@@ -31,9 +31,9 @@ Read before changing recording, the stop handshake, pause / resume or the record
 
 - Recording
 - Recording Stop Handshake Test Patterns
-- Stop Button Must Await `stopRecording` Before `editor.stop()`
+- Play, Pause and Stop During a Take
 - Pause/Resume Event Bus for Multi-Source State Sync
-- `editor.togglePauseRecording()` Is the Unified Pause Toggle
+- `togglePauseRecording()` Is `togglePlayPause()` During a Take
 
 ### The effects chain: `notes/effects.md`
 

@@ -422,25 +422,29 @@ Either provider. The actions both providers have, and the annotation store. The 
 ```typescript
 interface PlaybackControlsContextValue {
   play: (startTime?: number, playDuration?: number) => Promise<void>;
+  /** Pauses playback, and a running take with it. */
   pause: () => void;
   /**
    * Ends playback and returns the cursor to where playback started; after a
    * cursor move while paused (`seekTo`, a click), it leaves the cursor where
-   * it was moved.
+   * it was moved. A running take ends and is saved, and the cursor returns to
+   * where the take's playback began, also after a pause.
    */
   stop: () => void;
   /** Moves the cursor. Under WebAudioProvider the timeline has no end: any finite time
    *  from 0 on is kept, past the end of the audio included, and a time that is not a
    *  finite number (NaN, an infinity) changes nothing. Under MediaElementProvider it is
    *  held between 0 and the length of the audio (an infinity is its end), and NaN changes
-   *  nothing. During playback, playback restarts there. */
+   *  nothing. During playback, playback restarts there. While a take runs it does
+   *  nothing. */
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
    *  either order (the smaller is the start), and each is held at 0 or later; under
    *  MediaElementProvider also at the length of the audio. A call is ignored with a
    *  warning unless both times are finite numbers. During playback, playback
    *  restarts: a range is played start to end (open-ended under WebAudioProvider with
-   *  looping on), a collapsed one carries on from there. */
+   *  looping on), a collapsed one carries on from there. While a take runs it does
+   *  nothing. */
   setSelection: (start: number, end: number) => void;
   setTimeFormat: (format: TimeFormat) => void;
   setAutomaticScroll: (enabled: boolean) => void;
@@ -497,18 +501,6 @@ interface EditorControlsContextValue {
   /** The arrangement's history, engine or not. Does nothing during a clip or track drag (#848). */
   undo: () => void;
   redo: () => void;
-  /** Mark a recording session active/inactive. While active with a
-   *  recordingTrackId, that track is marked in the arrangement as the one the take is recording onto
-   *  (setTrackRecording), which plays it muted and is no undo step:
-   *  trackStates and the track's Mute button show it muted, the built-in
-   *  <TrackMuteButton /> of that track is unavailable (aria-disabled) and
-   *  useTrack().isRecording is true for it, while arrangement.getMixer()
-   *  keeps the track's own mute, so a mute changed during the take stays
-   *  after it. The take's mute is cleared when the session ends, when the
-   *  take's track changes and when the provider unmounts.
-   *  `useRecordingSession` calls it for the life of a take; overdub flows
-   *  should also call it eagerly (before play()). */
-  setRecordingActive: (active: boolean, recordingTrackId?: string | null) => void;
 }
 ```
 

@@ -233,7 +233,7 @@ Under `MediaElementWaveformRoot` it draws nothing.
 | ---------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `recordingState` | `WaveformRecordingState` | The take: `isRecording`, `trackId`, `startSample`, `progress` (from `useIntegratedRecording` / `useRecording`), `bits`, optional `latencyOffset` |
 
-It only draws the take. Call [`useRecordingSession`](/docs/react/api/hooks#userecordingsession) so the provider mutes the take's track for the take (the mixer shows it muted and its `<TrackMuteButton />` is unavailable until the take ends). See the [Recording guide](/docs/react/guides/recording).
+It only draws the take. While it runs, the take's track plays muted (the mixer shows it muted and its `<TrackMuteButton />` is unavailable until the take ends). See the [Recording guide](/docs/react/guides/recording).
 
 #### WaveformAnnotationBoxes
 
@@ -501,6 +501,7 @@ One button for Play and Pause. Its label names what a press does: "Play" while s
 - Unavailable (`aria-disabled`, focus kept) while not playing and `useIsPlaying().canPlay` is false: under `WebAudioProvider`, before the first ready. Otherwise focus stays on it after a click: Space or Enter presses it again and toggles playback
 - With a selection highlighted (and, under `WebAudioProvider`, looping off) a press plays the selection and stops at its end. If the cursor is inside the selection, it resumes from the cursor
 - Otherwise it plays from the cursor
+- While a take is recorded it names what a press does to the take: "Pause" pauses the take and playback, "Play" goes on with both
 - Works the same way under `MediaElementProvider`, which has no loop
 
 ### StopButton
@@ -514,11 +515,12 @@ Stops playback and returns the cursor to where the last play started.
 **Behavior:**
 
 - Available while playing and while paused, under both providers; unavailable (`aria-disabled="true"`) while stopped
+- Available while a take runs: a press ends and saves the take and stops playback, and the cursor returns to where the take's playback began
 - After a pause, Stop returns the cursor to where the paused play started, unless the cursor was moved while paused (a click, Rewind, a skip, `seekTo`): then Stop leaves it where it was moved. The same under both providers
 
 ### RewindButton
 
-Moves the cursor to the start: `seekTo(0)`. During playback, playback restarts there.
+Moves the cursor to the start: `seekTo(0)`. During playback, playback restarts there. Unavailable (`aria-disabled="true"`) while a take runs, as are the three buttons below: the playhead stays with the take.
 
 ```tsx
 <RewindButton />
@@ -526,7 +528,7 @@ Moves the cursor to the start: `seekTo(0)`. During playback, playback restarts t
 
 ### FastForwardButton
 
-Moves the cursor to the end of the audio: `seekTo` with the length of the audio (`useTimeline().duration` under `WebAudioProvider`, the track's length under `MediaElementProvider`). Never disabled. During playback, playback restarts there.
+Moves the cursor to the end of the audio: `seekTo` with the length of the audio (`useTimeline().duration` under `WebAudioProvider`, the track's length under `MediaElementProvider`). Unavailable only while a take runs. During playback, playback restarts there.
 
 ```tsx
 <FastForwardButton />

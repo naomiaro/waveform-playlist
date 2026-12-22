@@ -408,6 +408,8 @@ A recorded take has no `<daw-clip>` element; its engine clip id is the `clipId` 
 
 During a take the editor shows the live preview with full clip chrome (header label from `RecordingOptions.clipName`, trimmed, default "Recording…"; the clip is saved with the same name, default "Recording"), mutes the recorded track for the take (punch-in replaces whatever the take overlaps, so the doomed material never plays under the overdub: the track plays muted, its controls and `editor.tracks` show it muted, and an `exportAudio()` during the take leaves it out; the take's mute is not an undo step and does not change the track's own mute, so a mute changed during the take stays after it). Playback does not stop at the end of the audio, so a take runs past existing audio.
 
+Play, Pause and Stop act on a running take together with playback: `pause()`, the Play/Pause button and Space pause both and `play()` goes on with both; `stop()`, the Stop button and Escape end and save the take, and the playhead returns to where the take's playback began, also after a pause. The playhead cannot be moved during a take, also while it is paused: clicks, drags, `seekTo()`, `setSelection()`, `0` and `play(time)` elsewhere do nothing, and a loop that is on does not wrap until the take is over.
+
 ## Single-Track Player
 
 `<daw-player>` is a standalone element for single-track playback (podcasts, audiobooks, previewing one file) — it wraps `@waveform-playlist/media-element-playout` and needs no `adapter`, `AudioContext`, or `EditorEngine`. `@waveform-playlist/media-element-playout` ships as a direct dependency of `@dawcore/components`, so there's nothing extra to install:
@@ -446,11 +448,11 @@ Add `<daw-keyboard-shortcuts>` as a child of `<daw-editor>`:
 </daw-editor>
 ```
 
-| Attribute   | Shortcuts                                                                                                                                                                                                           |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `playback`  | Space (play/pause; plays the highlighted selection, else from the cursor), Escape (stop; with focus in an annotation lane or list, while not playing it first deselects a selected annotation), 0 (rewind to start) |
-| `splitting` | S (split at playhead)                                                                                                                                                                                               |
-| `undo`      | Cmd/Ctrl+Z (undo), Cmd/Ctrl+Shift+Z (redo)                                                                                                                                                                          |
+| Attribute   | Shortcuts                                                                                                                                                                                                                                                      |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `playback`  | Space (play/pause; plays the highlighted selection, else from the cursor), Escape (stop, and end and save a take; with focus in an annotation lane or list, while neither playing nor recording it first deselects a selected annotation), 0 (rewind to start) |
+| `splitting` | S (split at playhead)                                                                                                                                                                                                                                          |
+| `undo`      | Cmd/Ctrl+Z (undo), Cmd/Ctrl+Shift+Z (redo)                                                                                                                                                                                                                     |
 
 During a clip move or trim, or a track-reorder drag, undo and redo do nothing (the keys and `editor.undo()` / `redo()`), and Escape only cancels the drag: it does not also stop playback.
 
@@ -558,12 +560,12 @@ JS properties: `adapter` (required `PlayoutAdapter`), `arrangement` (the arrange
 
 Methods:
 
-- Playback: `play(startTime?, endTime?)`, `pause()`, `stop()`, `togglePlayPause()` (the Play button and Space: plays the highlighted selection, else from the cursor), `seekTo(time)`. `play()` does nothing before the first ready (`canPlay`, `daw-ready`)
+- Playback: `play(startTime?, endTime?)`, `pause()`, `stop()`, `togglePlayPause()` (the Play button and Space: plays the highlighted selection, else from the cursor), `seekTo(time)`. `play()` does nothing before the first ready (`canPlay`, `daw-ready`). During a take they act on the take too, and the playhead cannot be moved ([Recording](#recording))
 - Loading: `loadFiles(files, options?)`, `loadMidi(urlOrFile, options?)`, `ready()`. Each call (and each file drop) is one undo step for all the tracks it adds, or none with `options.undoable: false` (content the page loads itself); the files of one call load side by side. `options.signal` cancels the call (an `AbortError`; what it added is taken out, with no undo step). `loadMidi`'s `options.stallTimeout` is how long the fetch of a URL may go without receiving data, in milliseconds (30000 by default; `Infinity` for no limit): a fetch that stalls rejects with an `Error` named `'TimeoutError'` and adds no tracks. The editor's first ready waits for a `loadMidi()` in progress, so with `stallTimeout: Infinity` a fetch that never ends keeps it not ready until `options.signal` aborts it, the arrangement is swapped out or the editor leaves the page (it holds again if it comes back while the fetch still runs)
 - Display: `setTimeFormat(format)` — sugar over the `timeFormat` property, fires `daw-time-format-change`
 - Tracks & clips: `addTrack(config, options?)`, `removeTrack(id)`, `updateTrack(id, partial, options?)` (`options.gesture`: the mix changes of every call that shares it are one undo step, as a slider drag is), `reorderTrack(id, toIndex)`, `addClip(trackId, config, options?)`, `removeClip(clipId)`, `updateClip(clipId, partial)`. They are calls on `editor.arrangement`: `addTrack` and `addClip` create no element and are no undo step (what the page adds stays through every Undo) unless `options.undoable` is `true` (a user's own "Add track" button; an `addClip` on a track still waiting to enter arrives with the track, with no step of its own), `updateTrack` / `updateClip` / `reorderTrack` write and move no element, and `removeTrack` / `removeClip` remove the element when there is one, as one undo step
 - Editing: `splitAtPlayhead()`, `undo()`, `redo()`, `setSelection(start, end)` (the cursor moves to its start, and a running play starts again over it)
-- Recording (refused before the first ready, `canPlay`, with a `daw-recording-error`, as are a track the arrangement does not hold, a MIDI track and a track holding a clip whose audio is not loaded: engine's `takeRefusal`): `startRecording(stream?, options?)`, `stopRecording()`, `pauseRecording()`, `resumeRecording()`, `togglePauseRecording()`. Options include `overdub` (start playback with the take), `latencyOffset` (seconds), and `clipName` (live-preview header + finalized clip name, trimmed, default `"Recording…"` in the header and `"Recording"` for the clip; a blank name is no name). One take records at a time: `startRecording` on another track while a take is running (or starting) warns and starts nothing (check `editor.isRecording` first); start the next take after `await editor.stopRecording()`
+- Recording (refused before the first ready, `canPlay`, with a `daw-recording-error`, as are a track the arrangement does not hold, a MIDI track and a track holding a clip whose audio is not loaded: engine's `takeRefusal`): `startRecording(stream?, options?)`, `stopRecording()`, `pauseRecording()` and `resumeRecording()` (the take only), `togglePauseRecording()` (during a take, `togglePlayPause()`). Options include `overdub` (start playback with the take, or go on with the playback that runs), `latencyOffset` (seconds), and `clipName` (live-preview header + finalized clip name, trimmed, default `"Recording…"` in the header and `"Recording"` for the clip; a blank name is no name). One take records at a time: `startRecording` on another track while a take is running (or starting) warns and starts nothing (check `editor.isRecording` first); start the next take after `await editor.stopRecording()`
 - Effects & export: the master-chain effects API (see [Effects](#effects)), `getEffectsState()` / `setEffectsState(entries)`, `openEffectGui()` / `closeEffectGui()`, `exportAudio(options?)`
 
 ### `<daw-track>`
@@ -880,7 +882,7 @@ npm install @waveform-playlist/playout@^15.0.0
 
 ### Install `@waveform-playlist/engine` 16
 
-`@dawcore/components` calls the engine's clip methods by clip id (`removeClip(clipId, options)`, `moveClip(clipId, delta)`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`), which engine 15 does not have: its peer range is `>=16.0.0-next.4 <17.0.0-0`, and engine 15 is outside it. The range starts at the first engine with the `adaptererror` event, which `daw-error` (`operation: 'adapter'`) is sent from when audio arrives late; with an earlier 16.0.0 prerelease such a failure is only logged. A page that calls these methods on `editor.arrangement` or `editor.engine` drops the track id too (the engine's upgrade entry is in the [React upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#the-clip-methods-take-a-clip-id-and-no-track-id)).
+`@dawcore/components` calls the engine's clip methods by clip id (`removeClip(clipId, options)`, `moveClip(clipId, delta)`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`), which engine 15 does not have: its peer range is `>=16.0.0-next.5 <17.0.0-0`, and engine 15 is outside it. The range starts at the first engine whose arrangement holds the running takes (`arrangement.takes`), which the editor's Play, Pause and Stop read. A page that calls these methods on `editor.arrangement` or `editor.engine` drops the track id too (the engine's upgrade entry is in the [React upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#the-clip-methods-take-a-clip-id-and-no-track-id)).
 
 **Find:**
 
@@ -889,6 +891,40 @@ grep -n '"@waveform-playlist/engine"' package.json
 ```
 
 **Replace with:** `npm install @waveform-playlist/engine@16`.
+
+### Play, Pause and Stop act on a running take, and the playhead stays with it
+
+- **`pause()` and `play()` pause and resume the take too.** Before, the Play/Pause button and Space did, but `editor.pause()` paused playback alone and the take recorded on out of step. Use `pauseRecording()` and `resumeRecording()` for the take alone.
+- **`stop()` and Escape end and save the take,** as the Stop button does. Before, they stopped playback and the take recorded on. A play that reaches its end ends the take too. Pressing `<daw-stop-button>` sends one `daw-stop` (it sent two for an overdub), before `daw-recording-complete`.
+- **The playhead cannot be moved during a take,** also while it is paused. A click or a drag on the timeline, `seekTo()`, `setSelection()`, a play of an annotation, `0` and `play(time)` elsewhere do nothing, and a loop does not wrap; it stays switched on. Before, playback moved and the rest of the take landed at the wrong time.
+- **After a Stop the playhead is where the take's playback began,** also when the take was paused and resumed. Before, it went to the last resume.
+- **An overdub started while the editor plays joins that playback.** Before, playback started again at the cursor (`daw-play` fired a second time).
+- **A stop while a take is starting cancels it at once:** `daw-recording-error` fires and `stopRecording()` resolves without waiting for the microphone's audio context, and the next `startRecording()` may follow.
+- **`engine.setTrackRecording()` and `arrangement.setTrackRecording()` are removed.** Code that captures audio itself adds a take: `const remove = editor.arrangement.addTake(take)` (engine's `RecordingTake`), which mutes the track and lets the editor's controls reach the take.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "setTrackRecording|stopRecording\(|pauseRecording\(|resumeRecording\(|togglePauseRecording\(|daw-recording-(start|pause|resume)" .
+```
+
+**Replace with:**
+
+```js
+// Before: two calls, to keep the take and playback together
+editor.pauseRecording();
+editor.pause();
+// …
+await editor.stopRecording();
+editor.stop();
+
+// After
+editor.pause();
+// …
+editor.stop(); // daw-recording-complete follows
+```
+
+The first form still works. A page that seeks during a take stops the take first.
 
 ### The editor's scroll area is a region named `Timeline` and a Tab stop while it has something to scroll
 

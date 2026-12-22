@@ -57,8 +57,6 @@ import {
   useClipDragHandlers,
   // Clip editing
   useClipSplitting,
-  // Recording session (with @waveform-playlist/recording)
-  useRecordingSession,
 } from '@waveform-playlist/browser/web-audio';
 
 // MediaElementProvider only
@@ -261,7 +259,7 @@ interface TrackState {
 const anySolo = trackStates.some((s) => s.soloed);
 ```
 
-The values are the arrangement's mix (`arrangement.getMixer()`), kept by track id. A track keeps its mute, solo, volume and pan for as long as its id is in the arrangement: when other tracks are removed, when tracks are added in front of it, and when it is reordered. A mixer change is an undo step, so an undo or a redo brings back the values of the state it returns to. While a take is recorded onto a track (`setRecordingActive`, `useRecordingSession`), its `muted` is true: the take plays the track muted, while `arrangement.getMixer()` holds the track's own mute. A track that enters with an id the arrangement has no mix for starts from its own `muted`, `soloed`, `volume` and `pan` fields; after that those fields are only the values it entered with, and the current ones are here. The `name` follows the track's `name`.
+The values are the arrangement's mix (`arrangement.getMixer()`), kept by track id. A track keeps its mute, solo, volume and pan for as long as its id is in the arrangement: when other tracks are removed, when tracks are added in front of it, and when it is reordered. A mixer change is an undo step, so an undo or a redo brings back the values of the state it returns to. While a take is recorded onto a track (`arrangement.takes`), its `muted` is true: the take plays the track muted, while `arrangement.getMixer()` holds the track's own mute. A track that enters with an id the arrangement has no mix for starts from its own `muted`, `soloed`, `volume` and `pan` fields; after that those fields are only the values it entered with, and the current ones are here. The `name` follows the track's `name`.
 
 The array keeps its identity while no entry changed (a trim or another clip edit gives new `tracks` and the same `trackStates`), and a change to one track replaces the object of that track only.
 
@@ -890,27 +888,33 @@ interface PlaybackControlsContextValue {
    * the audio too (the timeline has no end); under MediaElementProvider it
    * stops at the end of the audio. A start that is not a finite number, or a
    * `playDuration` that leaves the end NaN, plays nothing.
+   * While a take runs (`useIntegratedRecording`) it starts from the cursor or
+   * not at all, and a paused take goes on with it.
    */
   play: (startTime?: number, playDuration?: number) => Promise<void>;
+  /** Pauses playback, and a running take with it. */
   pause: () => void;
   /**
    * Ends playback and returns the cursor to where playback started; after a
    * cursor move while paused (`seekTo`, a click), it leaves the cursor where
-   * it was moved.
+   * it was moved. A running take ends and is saved, and the cursor returns to
+   * where the take's playback began, also after a pause.
    */
   stop: () => void;
   /** Moves the cursor. Under WebAudioProvider the timeline has no end: any finite time
    *  from 0 on is kept, past the end of the audio included, and a time that is not a
    *  finite number (NaN, an infinity) changes nothing. Under MediaElementProvider it is
    *  held between 0 and the length of the audio (an infinity is its end), and NaN changes
-   *  nothing. During playback, playback restarts there. */
+   *  nothing. During playback, playback restarts there. While a take runs it does
+   *  nothing. */
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
    *  either order (the smaller is the start), and each is held at 0 or later; under
    *  MediaElementProvider also at the length of the audio. A call is ignored with a
    *  warning unless both times are finite numbers. During playback, playback
    *  restarts: a range is played start to end (open-ended under WebAudioProvider with
-   *  looping on), a collapsed one carries on from there. */
+   *  looping on), a collapsed one carries on from there. While a take runs it does
+   *  nothing. */
   setSelection: (start: number, end: number) => void;
 
   setTimeFormat: (format: TimeFormat) => void;
@@ -1067,25 +1071,6 @@ interface EditorControlsContextValue {
   // a clip move, a clip trim or a track-reorder drag is in progress (#848).
   undo: () => void;
   redo: () => void;
-
-  // Recording
-  /** Mark a recording session active/inactive. While active with a
-   *  `recordingTrackId`, that track is marked in the arrangement as the one
-   *  the take is recording onto (`setTrackRecording`): punch-in recording replaces whatever the take
-   *  overlaps, so the doomed material must not play under the overdub. The
-   *  take's mute plays the track muted and is no undo step. `trackStates`
-   *  and the track's Mute button show it muted, the built-in
-   *  `<TrackMuteButton />` of that track is unavailable (`aria-disabled`), and
-   *  `useTrack().isRecording` is true for it, while
-   *  `arrangement.getMixer()` keeps the track's own mute: nothing is written
-   *  to it, so a mute changed during the take stays after it. One track is
-   *  recorded onto at a time: naming one clears any other, and
-   *  `setRecordingActive(false)` clears every track. `useRecordingSession`
-   *  calls it for the length of a take; overdub flows should also call it
-   *  eagerly (before `play()`), so the material the take replaces does not
-   *  play before the hook's effect has run. Playback runs past the end of
-   *  the audio with or without a session: the timeline has no end (#851). */
-  setRecordingActive: (active: boolean, recordingTrackId?: string | null) => void;
 }
 ```
 
@@ -1156,8 +1141,8 @@ interface TrackContextValue {
    */
   hasSpectrogram: boolean;
   /**
-   * True while a take is being recorded onto this track (`setRecordingActive`,
-   * `useRecordingSession`). The track plays muted for the take and `muted` is
+   * True while a take is being recorded onto this track (one of
+   * `arrangement.takes`, past its start). The track plays muted for the take and `muted` is
    * true, while the track's own mute (`arrangement.getMixer()`) is not
    * changed by the take: a mute set meanwhile stays after it. The built-in
    * `<TrackMuteButton />` is unavailable (`aria-disabled`) while this is true; an app's own mute
@@ -1532,38 +1517,6 @@ function ElapsedTime({ progress }: { progress: RecordingProgressSource }) {
 ```
 
 ---
-
-### useRecordingSession
-
-`WebAudioProvider` only. Tells the playlist that a take is being recorded into a track, for as long as `isRecording` is true. The provider then marks the track in the arrangement as the one the take is recording onto (`arrangement.setTrackRecording`), which plays it muted for the take, so what it already holds does not play under a punch-in that replaces it. `useMixer().trackStates` and the track's Mute button show it muted, its built-in `<TrackMuteButton />` is unavailable (`aria-disabled="true"`) and `useTrack().isRecording` is true for it. The take's mute is no undo step and does not change the track's own mute (`arrangement.getMixer()`), so a mute changed during the take stays after it. The take's mute is cleared when the take ends, the track changes or the component unmounts; the provider also clears it when it unmounts itself. An `<Activity>` hide of the component ends the session the same way. When the component also calls `useIntegratedRecording`, that hide ends the take too (it is added to its track), so `isRecording` is `false` at the reveal; with `isRecording` from elsewhere still `true`, the reveal mutes the track again.
-
-```typescript
-function useRecordingSession(options: RecordingSessionOptions): void;
-
-interface RecordingSessionOptions {
-  /** True while a take is being recorded. */
-  isRecording: boolean;
-  /** The track being recorded into, or null when there is none. */
-  trackId: string | null | undefined;
-}
-```
-
-Call it in the component that calls `useIntegratedRecording`. `<WaveformRecordingPreview>` only draws the take: without this hook the track is not muted for the take and plays as it is.
-
-```tsx
-import { useRecordingSession } from '@waveform-playlist/browser/web-audio';
-
-const { isRecording, recordingTrackId } = useIntegratedRecording(arrangement, selectedTrackId);
-useRecordingSession({ isRecording, trackId: recordingTrackId });
-```
-
-The hook runs `setRecordingActive` (from `useEditorControls()`) in an effect, which is after the render that follows the start of the take. A handler that starts playback together with the recording should also call `setRecordingActive(true, trackId)` itself, before `play()`. `play()` does nothing before the playlist's first ready (`useTimeline().isReady`), so a take started during the first load records without playback.
-
-Edges to know: if the take's track is removed during a take as an undo step, the end of the take still clears its take mute, so undoing that removal after the take brings the track back with its own mute; undone during the take, it comes back muted until the take ends. An app's own mute control (one that does not use `<TrackMuteButton />`) reads `useTrack().isRecording` or tracks the take's track id itself: during a take `muted` is true because of the take, so a toggle from it (`setMuted(!muted)`) sets the track's own mute to false, and the track comes out of the take unmuted.
-
----
-
-## Drag & Drop Hooks
 
 ### useClipDragHandlers
 
@@ -2410,15 +2363,15 @@ function ExportButton() {
 
 ### usePlaybackShortcuts
 
-Enable common playback keyboard shortcuts, under `WebAudioProvider` or `MediaElementProvider`. The keys act on the whole window. While `enabled`, the hook's keys go before the keys of a focused annotation box or list row of the same provider, as `<KeyboardShortcuts playback />`'s do: its `additionalShortcuts` and Stop while playing; given a `shortcuts` list in place of the built-in keys, the keys of that list only (Stop goes first only if the list holds it). The first Escape of a playing editor there stops it and keeps the selection; the next one deselects.
+Enable common playback keyboard shortcuts, under `WebAudioProvider` or `MediaElementProvider`. The keys act on the whole window. While `enabled`, the hook's keys go before the keys of a focused annotation box or list row of the same provider, as `<KeyboardShortcuts playback />`'s do: its `additionalShortcuts` and Stop while playing or recording; given a `shortcuts` list in place of the built-in keys, the keys of that list only (Stop goes first only if the list holds it). The first Escape of a playing editor there stops it and keeps the selection; the next one deselects.
 
 #### Default Shortcuts
 
-| Key      | Action                                                       |
-| -------- | ------------------------------------------------------------ |
-| `Space`  | Toggle play/pause                                            |
-| `Escape` | Stop playback (during a drag it only cancels the drag, #848) |
-| `0`      | Rewind to start                                              |
+| Key      | Action                                                                                        |
+| -------- | --------------------------------------------------------------------------------------------- |
+| `Space`  | Toggle play/pause, of a running take too                                                      |
+| `Escape` | Stop playback, and end and save a running take (during a drag it only cancels the drag, #848) |
+| `0`      | Rewind to start (nothing while a take runs)                                                   |
 
 Each is the key alone: with Ctrl, Cmd or Alt held (Space also with Shift) the key is left to the browser and to your own shortcuts. The bindings are `DEFAULT_PLAYBACK_SHORTCUTS` in `@waveform-playlist/core`, the same keys `<daw-keyboard-shortcuts playback>` uses.
 

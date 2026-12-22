@@ -185,8 +185,9 @@ interface AudioClip {
   - `operations/clipOperations.ts` — Drag constraints, boundary trim, split
   - `operations/timelineOperations.ts` — Duration, zoom, seek
   - `arrangement/index.ts` — `createArrangement()` and the public arrangement types
-  - `arrangement/types.ts` — `Arrangement` (tracks, mix, history, the take's mute (`recordingTrackIds`), `sources`, `retry`), `ClipBounds`, `AddTrackOptions`, `AddClipOptions`, `RemoveTrackOptions`, `RemoveClipOptions`, `MixerChangeOptions`, `CreateArrangementOptions` (`tracks`, `undoLimit`, `loadSource`, `sourceTimeout`, `sourceStallTimeout`)
+  - `arrangement/types.ts` — `Arrangement` (tracks, mix, history, the running takes (`takes`, `addTake`) and the tracks they mute (`recordingTrackIds`), `sources`, `retry`), `ClipBounds`, `AddTrackOptions`, `AddClipOptions`, `RemoveTrackOptions`, `RemoveClipOptions`, `MixerChangeOptions`, `CreateArrangementOptions` (`tracks`, `undoLimit`, `loadSource`, `sourceTimeout`, `sourceStallTimeout`)
   - `arrangement/Arrangement.ts` — `ArrangementImpl` (internal): tracks (loaded and loading clips), mix, history, transactions, ordered delivery of changes
+  - `arrangement/takes.ts` — `RecordingTake`, `TakePhase`; the takes of one arrangement and the two lists derived from them
   - `arrangement/sources.ts` — `ArrangementSources`: which sources the states name, the one source loader, the switch of a loading clip to a loaded one, `ArrangementSourcesValue`
   - `arrangement/loadSource.ts` — `LoadSource`, `defaultLoadSource` (core's `fetchArrayBuffer` or a read, then decode; a fetch that receives no data for the stall limit fails)
   - `arrangement/resolveLoadingClip.ts` — A `LoadingClip` and its `AudioBuffer` become an `AudioClip`, or the reason they cannot
@@ -198,6 +199,7 @@ interface AudioClip {
   - `arrangement/validate.ts` — A track's clips are of its kind (a loading clip is an audio clip), unique track ids, unique clip ids within a track, clips that do not overlap, numbers that can be played (#985)
   - `arrangement/devFreeze.ts` — Freezes handed-out tracks outside production builds
   - `adapterSync.ts` — `AdapterSync`: the adapter call for each arrangement change, and the projection that `getState().tracks` and the adapter are given (each track without its loading clips, with the current mix)
+  - `takeTransport.ts` — `TakeTransport`: what Play, Pause and Stop do to a running take, for both editors
   - `EditorEngine.ts` — Transport, selection, loop, zoom + events; follows its arrangement by subscription and hands each change to its `AdapterSync`
 - **Build:** tsup (not vite) — `pnpm typecheck && tsup`. Outputs ESM + CJS + DTS.
 - **Testing:** vitest unit tests in `src/__tests__/`. Run with `npx vitest run` from `packages/engine/`.
@@ -208,7 +210,7 @@ interface AudioClip {
   - `trimClip()` accepts optional `skipAdapter` parameter.
   - `getClipBounds()` — returns clip boundary info for constraint calculations.
   - `constrainTrimDelta()` — wraps pure `constrainBoundaryTrim` for per-frame collision detection during trim drag.
-- **Undo/Redo:** Built-in undo stack with configurable `undoLimit` (default 100). `undo()`, `redo()`, `canUndo`, `canRedo` getters. Transactions (`beginTransaction()` / `commitTransaction()` / `abortTransaction()`) group multiple mutations (e.g., a drag gesture) into a single undo step. A transaction that changed nothing pushes no undo step, so a no-op drag leaves no phantom entry. Each saved state holds the tracks and the mix, so an undo, a redo or an abort also brings back volume, mute, solo and pan; the four mixer setters are undo steps (`{ gesture }` groups a fader drag into one, `{ undoable: false }` is no step), and the take's mute (`setTrackRecording`) is outside the history. `addTrack` / the arrangement's `addClip` are no step unless `{ undoable: true }`: what the page or the app adds is written into every saved state.
+- **Undo/Redo:** Built-in undo stack with configurable `undoLimit` (default 100). `undo()`, `redo()`, `canUndo`, `canRedo` getters. Transactions (`beginTransaction()` / `commitTransaction()` / `abortTransaction()`) group multiple mutations (e.g., a drag gesture) into a single undo step. A transaction that changed nothing pushes no undo step, so a no-op drag leaves no phantom entry. Each saved state holds the tracks and the mix, so an undo, a redo or an abort also brings back volume, mute, solo and pan; the four mixer setters are undo steps (`{ gesture }` groups a fader drag into one, `{ undoable: false }` is no step), and the running takes with their mute (`addTake`) are outside the history. `addTrack` / the arrangement's `addClip` are no step unless `{ undoable: true }`: what the page or the app adds is written into every saved state.
 - **Dependencies:** Only peer dependency is `@waveform-playlist/core`
 - **No React, no Tone.js** — zero framework dependencies
 
@@ -365,7 +367,7 @@ interface AudioClip {
   │   ├── arrangementIdentity.ts        # WebAudioProvider: the key of its body per arrangement object (a new object remounts everything below), warned once in development
   │   ├── useEngineLifetime.ts          # WebAudioProvider: builds an engine on the arrangement (mount, a new createAdapter, zoomLevels), disposes it, attaches the decode context once per mount; the provider's sample rate
   │   ├── useArrangementView.ts         # WebAudioProvider: what it publishes, derived from the arrangement: loaded tracks, peaks rows with placeholder records, duration, trackStates, canUndo/canRedo
-  │   ├── useArrangementEditing.ts      # WebAudioProvider: mixer setters, reorder, undo, redo and setRecordingActive on the arrangement; the take's track (RecordingTrackContext)
+  │   ├── useArrangementEditing.ts      # WebAudioProvider: mixer setters, reorder, undo and redo on the arrangement; the take's track (RecordingTrackContext)
   │   ├── useReadyOnce.ts               # WebAudioProvider: isReady, onReady and the ready event once per mount for each arrangement; Play refused before the first ready
   │   ├── useAnnotationState.ts         # the annotationStore prop's list (read, never written), getAnnotations for the loop, preview, the selected annotation and the playing one (two values, one writer each), the three options (state that follows the annotationList prop); AnnotationListProp
   │   ├── useScrollFollow.ts            # the views' scrolling elements (registry, view numbers, their documents), automatic scroll, centrePlayhead()
@@ -374,6 +376,7 @@ interface AudioClip {
   │   ├── followAnnotations.ts          # annotation step of the animation loop (pure): moves the playing annotation, ends a play of an annotation at its end; never writes the selection
   │   ├── usePlaybackPhase.ts           # the playback phase (stopped / playing / paused), one value per provider: isPlaying derives from it; PlaybackPhaseContext (internal) lets StopButton be available while paused
   │   ├── useMergedTheme.ts             # the theme prop merged over defaultTheme
+  │   ├── useTakeTransport.ts           # WebAudioProvider: joins engine's TakeTransport to its playback; the running take's phase
   │   ├── useTrimPreview.ts             # the clip trim preview source and the stable function that draws the previewed clip (internal contexts)
   │   ├── dragGuard.ts                  # WebAudioProvider: the drags in progress (a counter), during which undo and redo do nothing (internal DragGuardContext)
   │   └── DragWatch.tsx                 # inside ClipInteractionProvider: a change to the arrangement made elsewhere cancels a drag whose subject it changed (#848)
@@ -399,7 +402,6 @@ interface AudioClip {
   │   ├── useOutputMeter.ts             # Master bus output VU metering via worklet (returns a MeterSource)
   │   ├── usePlaybackShortcuts.ts       # Default playback shortcuts
   │   ├── useRecordingLayout.ts         # Channel count and stepped timeline end of a take in progress
-  │   ├── useRecordingSession.ts        # Tells the provider a take is running (setRecordingActive in an effect)
   │   ├── useSelectedTrack.ts           # Selected track ID (owned by the hook, handed to the engine), and how the use of a track's controls selects it (`trackUse`)
   │   ├── useSelectionDrag.ts           # The selection drag of both views; commits on release during playback
   │   ├── useSelectionDragTarget.ts     # What a drag at rest draws to, and how it is put back when it ends without a release (internal SelectionDragContext, both providers)
@@ -1141,8 +1143,6 @@ export interface EditorControlsContextValue {
   // Undo/Redo
   undo: () => void;
   redo: () => void;
-  // Recording (mutes the take's track in the arrangement for the take, not an undo step)
-  setRecordingActive: (active: boolean, recordingTrackId?: string | null) => void;
 }
 
 // 4. View - what the provider was configured with; changes on a prop change

@@ -584,7 +584,6 @@ import {
   WaveformRoot,
   WaveformTrackControls,
   WaveformRecordingPreview,
-  useRecordingSession,
 } from '@waveform-playlist/browser/web-audio';
 
 const LATENCY = 0.023; // your measured latency, in seconds
@@ -594,10 +593,6 @@ const { isRecording, progress, recordingTrackId, recordingClipName, ... } =
     currentTime,
     latencyOffset: LATENCY,
   });
-
-// While the take runs, the take's track plays muted (a punch-in replaces
-// what it holds).
-useRecordingSession({ isRecording, trackId: recordingTrackId });
 
 <WaveformRoot>
   <WaveformTimescale />
@@ -629,23 +624,53 @@ useRecordingSession({ isRecording, trackId: recordingTrackId });
 </WaveformRoot>
 ```
 
-`<WaveformRecordingPreview>` only draws the take. [`useRecordingSession`](/docs/react/api/hooks#userecordingsession) is what tells the provider that a take is running; call it in the component that calls `useIntegratedRecording`, under `WebAudioProvider`. A handler that starts playback together with the recording (an overdub) should also call `useEditorControls().setRecordingActive(true, trackId)` before `play()`, because the hook's effect runs a render later.
+`<WaveformRecordingPreview>` only draws the take. The provider knows that a take runs from the arrangement, where `useIntegratedRecording` puts it.
+
+### Play, Pause and Stop During a Take
+
+`useIntegratedRecording` adds the running take to the arrangement (`arrangement.takes`), so the playlist's controls act on the take and on playback together:
+
+| Control                                            | What it does while a take runs                                                                                        |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Pause, Space, `pause()`                            | pauses the take and playback                                                                                          |
+| Play, Space, `play()`                              | goes on with a paused take, and with playback when it was paused with the take                                        |
+| Stop, Escape, `stop()`                             | ends and saves the take and stops playback; the cursor returns to where the take's playback began, also after a pause |
+| the end of a play with a length, or of a selection | ends and saves the take, as Stop does                                                                                 |
+| `pauseRecording()`, `resumeRecording()`            | act on the take only: playback goes on                                                                                |
+| `stopRecording()`                                  | ends and saves the take only: playback goes on                                                                        |
+
+**An overdub** is a take with playback: start the take, then play once it has started.
+
+```tsx
+const { play } = usePlaybackControls();
+
+const handleOverdub = async () => {
+  // false: refused (`error` says why), or stopped while it was starting
+  if (await startRecording()) await play();
+};
+```
+
+A take started while the playlist plays joins the playback that runs (a punch-in): a Stop then returns to where that playback began. `pauseRecording()` leaves playback running, so what is recorded after the resume lies earlier in the take than where it was heard: use `pause()` to keep the two in step.
+
+**The playhead stays with the take**, also while the take is paused, since a take is one piece of audio. A click or a drag on the timeline, `seekTo()`, `setSelection()`, `playAnnotation()`, the `0` key and `play(time)` with a time other than the cursor's do nothing; a press on a track still selects it. The Rewind, Fast Forward and skip buttons are unavailable (`aria-disabled="true"`). A loop that is on does not wrap; it stays switched on and applies again after the take.
+
+Start playback with the take or not at all: a page that starts a take alone and calls `play()` some seconds into it hears the playlist behind the take, since the playhead did not move meanwhile.
 
 ### The Recorded Track Is Muted During the Take
 
-While a take records, the arrangement marks the track as the one the take is recording onto (`arrangement.setTrackRecording`), which plays it muted for the take, so what it already holds does not play under the punch-in that replaces it:
+While a take records, its track plays muted, so what it already holds does not play under the punch-in that replaces it:
 
 - the mixer (`useMixer().trackStates`) and the track's Mute button show it muted;
 - the built-in `<TrackMuteButton />` of that track is unavailable (`aria-disabled="true"`: it keeps focus and ignores a press), and `useTrack().isRecording` is true for it, for a mute control of your own;
 - the take's mute is not an undo step and does not change the track's own mute: `arrangement.getMixer()` keeps it, so a mute changed on that track during the take (a `setTrackMute`) stays after it;
-- the take's mute is cleared when the take ends or the take's track changes, and when the provider unmounts or is hidden by `<Activity>` while a take is recording.
+- the take's mute ends with the take, once the take is on its track.
 
 This is not a record-arm: it lasts only while a take is recorded, and the app does not set it.
 
 Edges to know:
 
 - A take does not start before the playlist's first [ready](/docs/react/guides/loading-audio#ready): `startRecording()` resolves `false` with `Cannot start recording: the playlist is not ready yet. …`. Read `useIsPlaying().canPlay` to show a record button as unavailable until then.
-- An `<Activity>` hide of the component that calls `useRecordingSession` ends the session (the take's mute is cleared). When that component also calls `useIntegratedRecording`, the hide ends the take as well: it is added to its track, and `isRecording` is `false` when the component is shown again. With `isRecording` from a component that was not hidden, the reveal mutes the track again.
+- An unmount or an `<Activity>` hide of the component that calls `useIntegratedRecording` ends the take: it is added to its track, and `isRecording` is `false` when the component is shown again.
 - Removing the take's track during a take as an undo step: the end of the take still clears its take mute, so undoing the removal after the take brings the track back with its own mute. Undone during the take, the track comes back muted until the take ends.
 - A mute control of your own that toggles from the reported value (`setMuted(!muted)`) during a take sets the track's own mute to false, because `muted` is true for the take: the track stays muted for the take and comes out of it unmuted. Make it unavailable while `isRecording`, as the built-in button is (`aria-disabled`, with `stopUnavailableClicks` from `@waveform-playlist/ui-components` as its `ref`).
 - Only the built-in Mute button is unavailable. Solo, volume and pan stay available.
@@ -743,7 +768,6 @@ import {
   WebAudioProvider,
   Waveform,
   useCreateArrangement,
-  useRecordingSession,
 } from '@waveform-playlist/browser/web-audio';
 import { ExportWavButton } from '@waveform-playlist/browser/tone';
 import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
@@ -777,12 +801,8 @@ function RecordingControls({
     startRecording,
     stopRecording,
     requestMicAccess,
-    recordingTrackId,
     error,
   } = useIntegratedRecording(arrangement, selectedTrackId, { currentTime });
-
-  // Tell the playlist a take is running (see "Keeping Preview and Clip in Sync").
-  useRecordingSession({ isRecording, trackId: recordingTrackId });
 
   const handleRecord = async () => {
     if (!stream) {

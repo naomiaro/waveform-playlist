@@ -140,7 +140,7 @@ slider.addEventListener('input', () => {
 
 `attach` ends the gesture on the input's `change` (the end of a pointer drag), except while an arrow, Page Up/Down, Home or End key is held: then on that key's `keyup`, so a held key is one step. A `blur` ends it too. Mute and solo buttons need no helper: each click is a step.
 
-**The take's mute.** `setTrackRecording(trackId, recording)` (arrangement and engine) marks the track a take is recording onto, and `arrangement.recordingTrackIds` is the set of those ids (`engine.recordingTrackIds` reads the same set, for example to disable that track's mute control). Such a track plays muted for the length of the take: `engine.getState().tracks` and the adapter have it muted, while its mute in `getMixer()` stays as it is and comes back when the take ends. It is not an undo step, and undo, redo, an abort, `setTracks` and `clearHistory` do not change which tracks are recording. It is not a record-arm: it lasts only while a take is recorded.
+**The running takes.** `arrangement.takes` lists the takes that are starting, recording or paused. A capture adds its take with `arrangement.addTake(take)` and calls the function it returns once the take is saved; `useIntegratedRecording` and `<daw-editor>` do it. That is how Play, Pause and Stop reach the take, and why the editors do not move the playhead and a loop does not wrap (its setting stays) while there is one. `arrangement.recordingTrackIds` (`engine.recordingTrackIds` reads the same set) is the tracks the takes record onto. Such a track plays muted for the length of the take: `engine.getState().tracks` and the adapter have it muted, while its mute in `getMixer()` stays as it is and comes back when the take ends. None of it is an undo step, and undo, redo, an abort, `setTracks` and `clearHistory` do not change the takes. It is not a record-arm: it lasts only while a take is recorded.
 
 ### Loading audio
 
@@ -298,7 +298,6 @@ class EditorEngine {
   setTrackSolo(trackId: string, soloed: boolean, options?: MixerChangeOptions): void;
   setTrackPan(trackId: string, pan: number, options?: MixerChangeOptions): void;
   setTrackPanLaw(trackId: string, panLaw: 'mono' | 'stereo', options?: MixerChangeOptions): void;
-  setTrackRecording(trackId: string, recording: boolean): void; // plays muted during the take; not an undo step
   readonly recordingTrackIds: ReadonlySet<string>; // the arrangement's set (the same object), read-only
   zoomIn(): void;
   zoomOut(): void;
@@ -388,9 +387,10 @@ interface Arrangement {
   setTrackPan(trackId: string, pan: number, options?: MixerChangeOptions): void;
   setTrackPanLaw(trackId: string, panLaw: 'mono' | 'stereo', options?: MixerChangeOptions): void;
 
-  // the take's mute: the tracks a take is recording onto (outside the history)
-  readonly recordingTrackIds: ReadonlySet<string>;
-  setTrackRecording(trackId: string, recording: boolean): void;
+  // the running takes (outside the history)
+  readonly takes: readonly RecordingTake[]; // starting, recording or paused
+  addTake(take: RecordingTake): () => void; // the returned function removes it
+  readonly recordingTrackIds: ReadonlySet<string>; // the tracks they record onto: play muted
 
   // history
   readonly undoLimit: number; // the undoLimit it was made with (default 100)
