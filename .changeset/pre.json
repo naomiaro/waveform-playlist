@@ -81,6 +81,7 @@
     "mono-mix-browser",
     "mono-mix-core",
     "native-loop-current-time",
+    "native-loop-resume-after-wrap",
     "nested-editor-refused-dawcore",
     "new-selection-and-annotation-click-dawcore",
     "new-selection-while-starting-browser",
