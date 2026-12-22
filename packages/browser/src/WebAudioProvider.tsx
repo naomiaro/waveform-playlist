@@ -381,7 +381,13 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
 
   // State
   // Stopped, playing or paused (#726): `isPlaying` is derived, and Stop reads the phase.
-  const { phase: playbackPhase, isPlaying, setIsPlaying, markPaused } = usePlaybackPhase();
+  const {
+    phase: playbackPhase,
+    isPlaying,
+    isPlayingRef,
+    setIsPlaying,
+    markPaused,
+  } = usePlaybackPhase();
   const [currentTime, setCurrentTime] = useState(0);
   // Live track-reorder drag preview (view-level only; see the "Track
   // Reordering" section of packages/browser/notes/track-controls-and-reorder.md).
@@ -390,9 +396,6 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   const [trackDragPreview, setTrackDragPreview] = useState<TrackDragPreview | null>(null);
 
   // Refs
-  // Ref for animation loop access (avoids adding the prop to useCallback deps)
-  const isPlayingRef = useRef<boolean>(false);
-  isPlayingRef.current = isPlaying;
   const playStartPositionRef = useRef<number>(0);
   const currentTimeRef = useRef<number>(0);
   // Visually-aligned playback time (see toVisualTime / getAudibleTime). The
@@ -459,7 +462,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     annotationPlaybackStopped();
     visualTimeRef.current = toVisualTime(currentTimeRef.current);
     setCurrentTime(currentTimeRef.current);
-  }, [setIsPlaying, stopAnimationFrameLoop, annotationPlaybackStopped]);
+  }, [isPlayingRef, setIsPlaying, stopAnimationFrameLoop, annotationPlaybackStopped]);
 
   // What a new engine is given comes from the hooks below, which need the
   // engine ref first; these two reach them through a ref set after them.
@@ -763,9 +766,8 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   const mirrorEnginePause = useCallback(
     (engine: EditorEngine) => {
       // Only a play that runs is paused; while nothing plays the cursor stays
-      // (see `pause()`). The frame loop tells, not `isPlayingRef`: that one is
-      // written during render, too late for a pause in the batch of its play.
-      if (animationFrameRef.current === null) return;
+      // (see `pause()`).
+      if (!isPlayingRef.current) return;
       // Play from the cursor carries on with a play of an annotation.
       if (playEndsWithAnnotationRef.current !== null) annotationPlayPausedRef.current = true;
       markPaused();
@@ -775,7 +777,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       setCurrentTime(pausedAt);
     },
     [
-      animationFrameRef,
+      isPlayingRef,
       playEndsWithAnnotationRef,
       annotationPlayPausedRef,
       markPaused,
@@ -952,14 +954,12 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
 
   // A play the engine refused to start (its adapter threw): nothing plays,
   // so nothing may still say it does. The transport shows stopped at once
-  // (also to a second call in the same tick: `isPlayingRef` is otherwise
-  // written only during render), the cursor state agrees with the time refs
+  // (also to a second call in the same tick), the cursor state agrees with the time refs
   // the play already moved, and no end or annotation of that play is kept
   // (#827, #870). The warning and `onPlayRefused` come last, so a play the
   // app starts from that callback is not ended by this one.
   const endRefusedPlay = useCallback(
     (err: unknown, position: number) => {
-      isPlayingRef.current = false;
       setIsPlaying(false);
       stopAnimationLoop();
       playbackEndTimeRef.current = null;
@@ -1437,6 +1437,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     setCurrentTimeRefs(pauseTime);
     setCurrentTime(pauseTime);
   }, [
+    isPlayingRef,
     markPaused,
     stopAnimationLoop,
     getPlaybackTime,
@@ -1550,7 +1551,14 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
         playStartPositionRef.current = clampedTime;
       }
     },
-    [play, setCurrentTimeRefs, annotationPlayPausedRef, redirectWaitingPlay, releaseDragCursor]
+    [
+      play,
+      isPlayingRef,
+      setCurrentTimeRefs,
+      annotationPlayPausedRef,
+      redirectWaitingPlay,
+      releaseDragCursor,
+    ]
   );
 
   // Selection — wraps hook setter with playback side-effects (provider concern).
@@ -1624,6 +1632,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     },
     [
       playEngine,
+      isPlayingRef,
       startAnimationLoop,
       stopEngineForRestart,
       setSelectionEngine,
