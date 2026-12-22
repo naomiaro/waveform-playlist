@@ -20,6 +20,7 @@ import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import {
   useIsPlaying,
   useEditorControlsOptional,
+  usePlaybackPhaseContext,
   useShortcutsEditor,
 } from '../contexts/providerContexts';
 
@@ -116,6 +117,7 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
   const editingActionsRef = useRef<EditingActions | null>(null);
 
   const { isPlaying } = useIsPlaying();
+  const isTakeRunning = usePlaybackPhaseContext().takePhase !== null;
   const { togglePlayPause, stopPlayback, rewindToStart } = usePlaybackShortcuts({
     enabled: false,
   });
@@ -127,7 +129,7 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
   const redo = useCallback(() => editingActionsRef.current?.redo(), []);
 
   // One list, so a key press runs one action: the first match. The order is
-  // <daw-editor>'s: the app's shortcuts, Stop while playing, then playback,
+  // <daw-editor>'s: the app's shortcuts, Stop while playing or recording, then playback,
   // splitting and undo, with core's bindings.
   const playbackBindings = remapBindings(DEFAULT_PLAYBACK_SHORTCUTS, playbackShortcuts);
   const stop = { action: stopPlayback, description: 'Stop' };
@@ -156,15 +158,15 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
 
   // A focused annotation lane or list of this provider (not of another one,
   // #1170) asks before it acts on a key: the app's shortcuts go first, and so
-  // does Stop while playing (maintainer). The first Escape of a playing editor
-  // stops it and keeps the selection, the next one, stopped, deselects. As in
-  // <daw-editor>.
+  // does Stop while playing (maintainer) or during a take (#1294). The first
+  // Escape of a playing editor stops it and keeps the selection, the next one,
+  // stopped, deselects. As in <daw-editor>.
   const takesFirstRef = useRef<(event: KeyboardEvent) => boolean>(() => false);
   useLayoutEffect(() => {
     takesFirstRef.current = (event) =>
       additionalShortcuts.some((shortcut) => matchesKeyBinding(event, shortcut)) ||
       (playback &&
-        isPlaying &&
+        (isPlaying || isTakeRunning) &&
         playbackBindings.stop.some((binding) => matchesKeyBinding(event, binding)));
   });
   const editor = useShortcutsEditor();

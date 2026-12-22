@@ -176,6 +176,40 @@ describe('pause and play during an overdub', () => {
     expect(s.editor.engine!.getCurrentTime()).toBe(2);
   });
 
+  it('play() while it plays keeps where a Stop returns to', async () => {
+    const s = await overdub();
+    await s.editor.play();
+    expect(s.editor.isPlaying).toBe(true);
+    s.editor.stop();
+    expect(s.editor.currentTime).toBe(2);
+  });
+
+  it.each<[string, (s: Setup) => void, (s: Setup) => unknown]>([
+    ['the editor', (s) => s.editor.pause(), (s) => s.editor.play()],
+    ['the engine', (s) => s.editor.engine!.pause(), (s) => s.editor.engine!.play()],
+  ])(
+    'a take begun under a play of an annotation: paused and resumed on %s, it is a plain play',
+    async (_name, pause, resume) => {
+      const s = await setup();
+      const track = s.editor.querySelector('daw-annotation-track') as DawAnnotationTrackElement;
+      track.activeAnnotationId = 'x';
+      track.playActive();
+      await tick(2);
+      expect(s.plays()[0].slice(0, 2)).toEqual([3, 6]);
+      s.clockAt(4);
+      await s.record(false);
+      pause(s);
+      await resume(s);
+      await tick(2);
+      expect(s.plays()).toHaveLength(2);
+      // It goes on past the annotation's end, and so does the take.
+      s.clockAt(6.5);
+      await frames(4);
+      expect(s.editor.isPlaying).toBe(true);
+      expect(s.editor.isRecording).toBe(true);
+    }
+  );
+
   it('a punch-in: a Stop returns to where the running play began, also after a pause', async () => {
     const s = await setup();
     await s.editor.play(2);

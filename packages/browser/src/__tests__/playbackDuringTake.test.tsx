@@ -8,7 +8,7 @@ import './jsdom-polyfills'; // must be first — sets globals the import graph n
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import React from 'react';
-import { createAnnotationStore } from '@waveform-playlist/core';
+import { createAnnotationStore, takenBeforeAnnotationKeys } from '@waveform-playlist/core';
 import type { AnnotationStore, ArrangementTrack } from '@waveform-playlist/core';
 import type { EditorEngine } from '@waveform-playlist/engine';
 import { renderWithArrangement } from './helpers/arrangementProvider';
@@ -20,7 +20,9 @@ import {
   useEngineRefs,
   usePlaybackControls,
   usePlaybackPhaseContext,
+  usePlaybackRefs,
   useSelection,
+  useShortcutsEditor,
   useTimeline,
   useActiveAnnotation,
 } from '../contexts/providerContexts';
@@ -33,6 +35,7 @@ import {
   StopButton,
 } from '../components/PlaybackControls';
 import { KeyboardShortcuts } from '../components/KeyboardShortcuts';
+import { usePlaybackShortcuts } from '../hooks/usePlaybackShortcuts';
 
 const TRACK = {
   kind: 'audio',
@@ -57,6 +60,8 @@ type Seen = ReturnType<typeof usePlaybackControls> &
     currentTime: number;
     activeAnnotationId: string | null;
     engine: () => EditorEngine;
+    shortcutsEditor: object | null;
+    cursor: () => number;
   };
 let seen: Seen;
 
@@ -69,6 +74,7 @@ const Probe: React.FC = () => {
   const { currentTime } = useCurrentTime();
   const { activeAnnotationId } = useActiveAnnotation();
   const { playoutRef } = useEngineRefs();
+  const { currentTimeRef } = usePlaybackRefs();
   seen = {
     ...controls,
     ...selection,
@@ -80,17 +86,28 @@ const Probe: React.FC = () => {
     currentTime,
     activeAnnotationId,
     engine: () => playoutRef.current!,
+    shortcutsEditor: useShortcutsEditor(),
+    cursor: () => currentTimeRef.current,
   };
   return null;
 };
 
-async function mount(annotationStore?: AnnotationStore) {
+/** An app that uses the hook instead of the component. */
+const HookShortcuts: React.FC = () => {
+  usePlaybackShortcuts();
+  return null;
+};
+
+async function mount(
+  annotationStore?: AnnotationStore,
+  shortcuts = <KeyboardShortcuts playback />
+) {
   const view = renderWithArrangement([TRACK], {
     annotationStore,
     children: (
       <>
         <Probe />
-        <KeyboardShortcuts playback />
+        {shortcuts}
         <PlayPauseButton />
         <StopButton />
         <RewindButton />
@@ -188,6 +205,39 @@ describe('pause and play during an overdub', () => {
     expect(seen.currentTime).toBe(2);
     expect(adapter.getCurrentTime()).toBe(2);
   });
+
+  it.each<[string, () => Promise<void>]>([
+    ['play() while it plays', () => act(async () => void (await seen.play()))],
+    [
+      'a pause and a play of the engine',
+      () =>
+        act(async () => {
+          seen.engine().pause();
+          seen.engine().play();
+        }),
+    ],
+  ])('%s keeps where a Stop returns to', async (_name, goOn) => {
+    await overdub();
+    // The cursor has followed the clock.
+    await waitFor(() => expect(seen.cursor()).toBe(5));
+    await goOn();
+    expect(seen.phase).toBe('playing');
+    await press('Stop');
+    expect(seen.currentTime).toBe(2);
+  });
+
+  it('a take begun under a play of an annotation: paused and resumed, it is a plain play', async () => {
+    const { arrangement, adapter } = await mount(createAnnotationStore([ANNOTATION]));
+    await act(async () => void (await seen.playAnnotation(ANNOTATION)));
+    adapter.setTime(4);
+    act(() => void addFakeTake(arrangement, 'a'));
+    await act(async () => seen.pause());
+    await act(async () => void (await seen.play()));
+    expect(plays(adapter)).toEqual([
+      [3, 6],
+      [4, undefined],
+    ]);
+  });
 });
 
 describe('the end of a take', () => {
@@ -235,6 +285,51 @@ describe('a take alone, with playback at rest', () => {
     await press('Stop');
     expect(take.stop).toHaveBeenCalledTimes(1);
     expect(button('Stop').getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('pause(), play() and stop() act on the take', async () => {
+    const { arrangement, adapter } = await mount();
+    let take!: ReturnType<typeof addFakeTake>;
+    act(() => {
+      take = addFakeTake(arrangement, 'a');
+    });
+    act(() => seen.pause());
+    expect(phaseOf(take)).toBe('paused');
+    await act(async () => void (await seen.play()));
+    expect(phaseOf(take)).toBe('recording');
+    expect(plays(adapter)).toEqual([]);
+    act(() => seen.stop());
+    expect(take.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('stop() ends it also while no engine is attached', () => {
+    const { arrangement } = renderWithArrangement([TRACK], { children: <Probe /> });
+    expect(seen.engine()).toBeNull();
+    let take!: ReturnType<typeof addFakeTake>;
+    act(() => {
+      take = addFakeTake(arrangement, 'a', 'starting');
+    });
+    act(() => seen.stop());
+    expect(take.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['<KeyboardShortcuts>', <KeyboardShortcuts key="k" playback />],
+    ['usePlaybackShortcuts()', <HookShortcuts key="k" />],
+  ])('%s: Escape goes before the annotation keys, also paused', async (_name, shortcuts) => {
+    const { arrangement } = await mount(undefined, shortcuts);
+    const escape = new KeyboardEvent('keydown', { key: 'Escape' });
+    const goesFirst = () => takenBeforeAnnotationKeys(seen.shortcutsEditor, escape);
+    expect(goesFirst()).toBe(false);
+    let take!: ReturnType<typeof addFakeTake>;
+    act(() => {
+      take = addFakeTake(arrangement, 'a');
+    });
+    expect(goesFirst()).toBe(true);
+    await press('Pause');
+    expect(goesFirst()).toBe(true);
+    act(() => take.end());
+    expect(goesFirst()).toBe(false);
   });
 
   it('started where playback was paused: Stop leaves the cursor where the take began', async () => {

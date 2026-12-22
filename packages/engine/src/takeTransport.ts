@@ -64,7 +64,7 @@ export class TakeTransport {
       const wasPlaying = this._pause?.wasPlaying ?? false;
       this._pause?.release();
       for (const take of paused) take.resume();
-      if (wasPlaying && !this._host.isPlaying()) this._host.play();
+      if (wasPlaying) this._host.play();
       return true;
     });
   }
