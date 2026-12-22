@@ -54,6 +54,8 @@ Tests: `providerInternals.test.tsx` (each piece alone), `mediaElementSharedLoop.
 
 A callback that throws inside `runFrameCallbacks` stops the whole loop, under both providers.
 
+A callback may pause, stop or start playback (an app that stops at a marker). Both loops read `animationFrameRef` before and after `runFrameCallbacks` and end the frame when it changed: its `time` is not where playback is any more, and a request for the next frame would leave a loop that runs while nothing plays and writes the engine's time over a later seek. `<daw-editor>`'s `AnimationController` has the same rule. Tests: `frameCallbackEndsLoop.test.tsx`.
+
 ## One Set of Context Objects for Both Providers
 
 `src/contexts/providerContexts.ts` holds every context object, its value type and its hook. `WebAudioProvider` and `MediaElementProvider` render the SAME context objects for what they share, so a component written against `useIsPlaying()` or `usePlaybackControls()` works under either. `useMediaElementAnimation()`, `useMediaElementState()`, `useMediaElementControls()`, `useMediaElementData()`, `usePlaylistControls()` and `usePlaylistAnnotations()` do not exist, and are not aliased (a missing export fails at import, a slimmed hook hands out `undefined`).

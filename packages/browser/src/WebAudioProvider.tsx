@@ -800,7 +800,11 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
         sampleRate: sr,
         samplesPerPixel: spp,
       };
+      const frame = animationFrameRef.current;
       runFrameCallbacks(frameData);
+      // A callback paused, stopped or started playback: `time` is not where it
+      // is any more, and the loop has ended or runs on in a new frame.
+      if (animationFrameRef.current !== frame) return;
 
       // Annotations. The playing highlight follows the playhead; the
       // selection is the user's and is not written here (#1080). Only a play
@@ -868,6 +872,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   }, [
     setIsPlaying,
     samplesPerPixelRef,
+    animationFrameRef,
     startAnimationFrameLoop,
     getPlaybackTime,
     setCurrentTimeRefs,
