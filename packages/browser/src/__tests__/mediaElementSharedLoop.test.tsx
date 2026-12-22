@@ -724,16 +724,16 @@ describe('MediaElement playback runs one animation loop', () => {
     expect(probe.animation.currentTime).toBe(0);
   });
 
-  it('the selection is kept across new audio', async () => {
+  it('new audio clears the selection made by a drag (#1298)', async () => {
     const { playout, changeTrack } = await mount();
     const overlay = clickOverlay();
     await press(overlay, 100);
     await moveTo(200);
     await release(200);
+    expect(selections()).toHaveLength(1);
     await act(async () => changeTrack({ source: 'other.mp3' }));
     await waitFor(() => expect(playout.addTrack).toHaveBeenCalledTimes(2));
-    expect(selections()).toHaveLength(1);
-    expect(selections()[0].style.left).toBe('100px');
+    expect(selections()).toHaveLength(0);
   });
 
   it('unmounting the provider during playback resets nothing and throws nothing', async () => {

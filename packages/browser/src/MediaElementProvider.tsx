@@ -100,6 +100,8 @@ import {
 
 // The one row of the view is always drawn as selected. One object, so the
 // context value never changes.
+/** Nothing is selected: a mount, and new audio (#1298). */
+const NO_SELECTION: SelectionContextValue = { selectionStart: 0, selectionEnd: 0 };
 const ONLY_ROW_SELECTED = { selectedTrackId: MEDIA_ELEMENT_TRACK_ID };
 
 // Configuration for a single media element track
@@ -344,10 +346,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   // The time selection. Setting it moves the cursor to its start, and Play
   // plays it (see `setSelection` and `play` below), as under the WebAudio
   // provider (#688).
-  const [selection, setSelectionState] = useState<SelectionContextValue>({
-    selectionStart: 0,
-    selectionEnd: 0,
-  });
+  const [selection, setSelectionState] = useState<SelectionContextValue>(NO_SELECTION);
   const selectionRef = useRef(selection);
 
   const { timeFormat, setTimeFormat } = useTimeFormat();
@@ -524,12 +523,13 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     },
     holdSelection: () => {
       const held = selectionRef.current;
-      const { waveformData } = latestAudioRef.current;
+      const { source, waveformData } = latestAudioRef.current;
       return () => {
-        // Another audio since: what there was is not its own.
-        if (latestAudioRef.current.waveformData !== waveformData) return;
-        selectionRef.current = held;
-        setSelectionState(held);
+        // New audio since: what there was is not its own (#1298).
+        const latest = latestAudioRef.current;
+        const isSameAudio = latest.source === source && latest.waveformData === waveformData;
+        selectionRef.current = isSameAudio ? held : NO_SELECTION;
+        setSelectionState(selectionRef.current);
       };
     },
     holdCursor: () => {
@@ -748,15 +748,17 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       playoutInFlightRef.current = true;
       const latest = latestAudioRef.current;
       if (latest.source !== source || latest.waveformData !== waveformData) {
-        // New audio: the old position, the selected annotation and the
-        // playing one mean nothing in it. Done here, in the cleanup, and not when the next
+        // New audio: the old position, the selection (#1298), the selected
+        // annotation and the playing one mean nothing in it. Done here, in the cleanup, and not when the next
         // player is set up: React runs every cleanup of a commit before any
         // effect, so an effect of a child that restores a saved position for
-        // the new audio (`seekTo`, `setActiveAnnotationId`) runs after this
+        // the new audio (`seekTo`, `setSelection`, `setActiveAnnotationId`) runs after this
         // and is kept.
         setIsPlaying(false);
         currentTimeRef.current = 0;
         setCurrentTime(0);
+        selectionRef.current = NO_SELECTION;
+        setSelectionState(NO_SELECTION);
         // A selection drag in progress does not bring the old position back.
         releaseDragCursor();
         setActiveAnnotationId(null);

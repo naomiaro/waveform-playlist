@@ -59,6 +59,30 @@ grep -rnE "playingAnnotationId|isPlaying.*annotation|aria-current" src
 
 **Replace with:** nothing to change for an app that shows where the cursor is. One that needs the annotation playback was paused in keeps the id itself when it pauses.
 
+## `MediaElementProvider`: new audio clears the selection
+
+**Packages:** `@waveform-playlist/browser`.
+
+When the track's `source` or `waveformData` changes, `selectionStart` and `selectionEnd` go to 0, as the cursor already did. In v18 the range stayed, so it could lie outside the new audio, and Play played that range of the new audio. The same audio in a new player (another `name`, fades, the pitch setting) keeps the selection.
+
+**Find:** a `setSelection` near a change of the `track` prop:
+
+```bash
+grep -rnE "MediaElementProvider|setSelection" src
+```
+
+**Replace with:** nothing to change when the range belongs to the audio. To keep a range for the next audio (two encodings of one recording, for example), set it in an effect of a component below the provider that runs for the new audio:
+
+```tsx
+function KeepRange({ source, start, end }: { source: string; start: number; end: number }) {
+  const { setSelection } = usePlaybackControls();
+  useEffect(() => {
+    if (end > start) setSelection(start, end);
+  }, [setSelection, source, start, end]);
+  return null;
+}
+```
+
 ## Under `mono`, a take's live preview draws the mix of its channels
 
 **Packages:** `@waveform-playlist/browser`.
