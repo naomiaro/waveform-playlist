@@ -105,7 +105,7 @@ interface SchedulerListener<T extends SchedulerEvent> {
 
 - **`generate()`** — Produce events for a tick window `[fromTick, toTick)`. Called by the scheduler when the window expands. Each listener converts ticks to its native unit internally (MetronomePlayer stays in ticks, ClipPlayer converts to samples).
 - **`consume()`** — Realize an event — create `AudioBufferSourceNode`, connect to audio graph, call `source.start()`. Each listener converts `event.tick` → seconds → audio time internally.
-- **`onPositionJump()`** — Position discontinuity (seek, loop wrap, resume from pause). ClipPlayer stops active sources and creates mid-clip sources for clips spanning the new position. MetronomePlayer is a no-op (clicks are short one-shots that finish naturally).
+- **`onPositionJump()`** — Position discontinuity (seek, loop wrap, resume from pause). ClipPlayer stops active sources at the context time the new position is heard (now for a seek, the loop's end for a wrap) and creates mid-clip sources for clips spanning the new position. MetronomePlayer is a no-op (clicks are short one-shots that finish naturally).
 - **`silence()`** — Emergency stop. Kill all active audio immediately.
 
 ### Generate-Once Scheduling
@@ -270,8 +270,8 @@ Key design choices:
 The scheduler detects when the lookahead window (in ticks) crosses `loopEnd`:
 
 1. Generate events up to `loopEnd` (clip durations clamped at boundary in samples)
-2. Call `onPositionJump(loopStart)` on all listeners — ClipPlayer stops sources and creates mid-clip sources; MetronomePlayer is a no-op (clicks finish naturally)
-3. Seek clock to `loopStart - timeToBoundary` where `timeToBoundary = loopEnd - clockTime` in seconds. This offset ensures post-wrap events schedule at the boundary's audio time, not at "now" (the advance runs ahead of real time by the lookahead)
+2. Seek clock to `loopStart - timeToBoundary` where `timeToBoundary = loopEnd - clockTime` in seconds. This offset ensures post-wrap events schedule at the boundary's audio time, not at "now" (the advance runs ahead of real time by the lookahead)
+3. Call `onPositionJump(loopStart)` on all listeners, after the clock has moved, so that what they do is timed for the boundary — ClipPlayer tells its sources to stop there and creates mid-clip sources that start there; MetronomePlayer is a no-op (clicks finish naturally)
 4. Continue generating from `loopStart` to fill remaining lookahead — events use the adjusted clock so `toAudioTime()` maps correctly
 5. Handles multiple wraps per advance for loop regions shorter than the lookahead
 6. `getCurrentTime()` clamps to `loopStart` during the brief window after wrap when the clock is behind (the lookahead offset)

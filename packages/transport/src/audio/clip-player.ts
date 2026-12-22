@@ -50,8 +50,11 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
   private _toAudioTime: (transportTime: number) => number;
   private _tracks: Map<string, TrackClipState> = new Map();
   private _trackNodes: Map<string, TrackNode> = new Map();
-  private _activeSources: Map<AudioBufferSourceNode, { trackId: string; gainNode: GainNode }> =
-    new Map();
+  /** `stopsAt`: the context time a position jump has told the source to stop at. */
+  private _activeSources: Map<
+    AudioBufferSourceNode,
+    { trackId: string; gainNode: GainNode; stopsAt?: number }
+  > = new Map();
   private _loopEnabled = false;
   private _loopEndSamples = 0;
 
@@ -243,9 +246,8 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
   }
 
   onPositionJump(newTick: Tick): void {
-    this.silence();
-
     const now = this._tempoMap.ticksToSeconds(newTick);
+    this._stopSourcesAt(this._toAudioTime(now));
     const nowUnits = clipTimeUnits(now);
 
     // Re-schedule mid-clip sources for clips that span the new position
@@ -295,6 +297,28 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
           clipElapsed: elapsed,
           clipDuration: clip.duration,
         });
+      }
+    }
+  }
+
+  /**
+   * Stops what plays when the new position is heard: at once for a seek, and at
+   * the loop's end for a wrap, which is scheduled up to the lookahead before it.
+   * The sources stay in the map until they have ended, so `silence()` reaches
+   * them meanwhile. One that already has a time to stop keeps it: a second
+   * `stop()` replaces the first, and a short loop wraps again before then.
+   */
+  private _stopSourcesAt(when: number): void {
+    for (const [source, info] of this._activeSources) {
+      if (info.stopsAt !== undefined && info.stopsAt <= when) continue;
+      try {
+        source.stop(Math.max(0, when));
+        this._activeSources.set(source, { ...info, stopsAt: when });
+      } catch (err) {
+        console.warn(
+          '[waveform-playlist] ClipPlayer.onPositionJump: error stopping source:',
+          String(err)
+        );
       }
     }
   }

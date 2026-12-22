@@ -4,10 +4,11 @@ import { assertValidLoopRange, assertLoopRangeSpansATick } from './loop-range';
 
 export interface SchedulerOptions {
   lookahead?: number;
-  /** Called when the scheduler wraps at loopEnd.
-   *  Receives loopStart, loopEnd, and the currentTimeSeconds snapshot from
-   *  advance() so the Transport can compute the correct clock seek target
-   *  without re-reading the live AudioContext.currentTime. */
+  /** Called when the scheduler wraps at loopEnd, before the listeners'
+   *  onPositionJump(). Receives loopStart, loopEnd, and the time advance() was
+   *  given, so the Transport can compute the correct clock seek target without
+   *  re-reading the live AudioContext.currentTime. For a second wrap in one
+   *  advance() that time is where the first one put the clock. */
   onLoop?: (loopStartSeconds: number, loopEndSeconds: number, currentTimeSeconds: number) => void;
   /** Called when a listener's generate(), consume() or onPositionJump()
    *  throws. The failing listener is skipped for that window (consume: that
@@ -188,6 +189,7 @@ export class Scheduler<T extends SchedulerEvent> {
 
     if (this._loopEnabled && this._loopEnd > this._loopStart) {
       let remaining = targetTick - this._rightEdge;
+      let now = currentTimeSeconds;
 
       while (remaining > 0) {
         const distToEnd = this._loopEnd - this._rightEdge;
@@ -203,6 +205,14 @@ export class Scheduler<T extends SchedulerEvent> {
         }
         // … then wrap. A cursor already at loopEnd (clamped there after a
         // tempo swap) wraps without generating anything first.
+        // The clock moves before the listeners jump: what they stop and start
+        // is timed with it, and the wrap is heard at loopEnd, not now. Passes
+        // the time advance() was given, not a live re-read of the clock.
+        const loopStartSeconds = tempoMap.ticksToSeconds(this._loopStart as Tick);
+        const loopEndSeconds = tempoMap.ticksToSeconds(this._loopEnd as Tick);
+        this._onLoop?.(loopStartSeconds, loopEndSeconds, now);
+        // Where that puts the clock, for a loop so short that it wraps again.
+        now = loopStartSeconds - (loopEndSeconds - now);
         for (const listener of this._listeners) {
           try {
             listener.onPositionJump(this._loopStart as Tick);
@@ -215,13 +225,6 @@ export class Scheduler<T extends SchedulerEvent> {
             });
           }
         }
-        // Seek clock — passes the currentTimeSeconds snapshot so Transport
-        // uses the same clock reading as advance(), not a live re-read.
-        this._onLoop?.(
-          tempoMap.ticksToSeconds(this._loopStart as Tick),
-          tempoMap.ticksToSeconds(this._loopEnd as Tick),
-          currentTimeSeconds
-        );
         this._rightEdge = this._loopStart;
       }
       return;

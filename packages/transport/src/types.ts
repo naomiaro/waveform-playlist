@@ -25,8 +25,9 @@ export interface SchedulerListener<T extends SchedulerEvent> {
   /** Realize an event (create audio nodes, start sources) */
   consume(event: T): void;
   /** Position jumped (loop/seek) — listeners may stop and re-schedule as appropriate
-   *  (ClipPlayer stops sources and creates mid-clip restarts; MetronomePlayer is a no-op
-   *  since clicks are short one-shots that finish naturally) */
+   *  (ClipPlayer stops its sources when the new position is heard and creates mid-clip
+   *  restarts; MetronomePlayer is a no-op since clicks are short one-shots that finish
+   *  naturally). At a loop wrap the clock has already moved. */
   onPositionJump(newTick: Tick): void;
   /** Stop all active audio immediately */
   silence(): void;
