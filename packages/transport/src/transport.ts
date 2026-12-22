@@ -138,6 +138,9 @@ export class Transport {
   private _countInMode: CountInMode = 'recording-only';
   private _recording = false;
   private _countingIn = false;
+  /** Playback is scheduled to begin on the bar that ends the count-in, and the
+   *  bar has not come: for anyone who asks, the count-in still runs. */
+  private _awaitingBar = false;
   private _countInStartPosition = 0;
   private _countInDuration = 0;
   private _countInPlayer!: CountInPlayer;
@@ -247,6 +250,17 @@ export class Transport {
         if (remaining <= this._countInMargin) this._finishCountIn(remaining >= 0);
         return;
       }
+      if (this._awaitingBar) {
+        if (this._isHeld()) {
+          this._scheduler.advance(time);
+          return;
+        }
+        if (!this._announceCountInEnd()) return;
+        this._emit('play');
+        // A listener may have stopped the transport, or moved it.
+        if (!this._isRolling()) return;
+        time = this._clock.getTime();
+      }
       if (this._endTime !== undefined && time >= this._endTime) {
         this.stop();
         this._emit('ended');
@@ -274,6 +288,7 @@ export class Transport {
       this._countInPlayer.silence();
       seconds = this._countInStartPosition;
     } else {
+      if (this._hold) this._hold = { ...this._hold, until: this._hold.until - shiftSeconds };
       seconds = this._rescheduleFromHere();
     }
     const listeners = this._listeners.get('discontinuity');
@@ -370,11 +385,14 @@ export class Transport {
   pause(): void {
     if (!this._playing) return;
 
-    if (this._countingIn) {
+    if (this.isCountingIn()) {
+      const position = this.getCurrentTime();
       this._cancelCountIn();
       this._clock.stop();
-      // The clock timed the count-in from 0: put it back where play() was to start.
-      this._clock.seekTo(this._countInStartPosition);
+      // The clock timed the count-in: put it back where play() was to start.
+      this._clock.seekTo(position);
+      this._forgetScheduled();
+      this._silenceAll();
       this._playing = false;
       this._emit('pause');
       return;
@@ -392,7 +410,7 @@ export class Transport {
 
   stop(): void {
     const wasPlaying = this._playing;
-    if (this._countingIn) {
+    if (this.isCountingIn()) {
       this._cancelCountIn();
     }
     this._timer.stop();
@@ -413,10 +431,11 @@ export class Transport {
     // "playing" with no timer and every source silenced.
     assertFiniteSeconds('seek', 'time', time);
     const wasPlaying = this._playing;
-    const wasCountingIn = this._countingIn;
+    const wasCountingIn = this.isCountingIn();
 
     if (wasCountingIn) {
       this._cancelCountIn();
+      this._clock.stop();
       this._playing = false;
     }
 
@@ -452,8 +471,15 @@ export class Transport {
    *  it is heard, and moves the clock behind the loop's start; until then the
    *  position is still in the pass before, at the end of the loop. */
   private _position(): number {
-    if (this._hold && this._audioContext.currentTime < this._hold.until) return this._hold.at;
+    if (this._hold && this._isHeld()) return this._hold.at;
     return this._unwrapped();
+  }
+
+  /** Whether the bar that playback begins on has not come. A time that is a
+   *  rounding short of it is the bar. */
+  private _isHeld(): boolean {
+    const halfFrame = 0.5 / this._audioContext.sampleRate;
+    return !!this._hold && this._audioContext.currentTime < this._hold.until - halfFrame;
   }
 
   /** The clock's position with the wraps that have not been heard undone. */
@@ -516,7 +542,8 @@ export class Transport {
     this._clipPlayer.setPlayEnd(endTime ?? null);
   }
 
-  /** Whether the timeline is moving: playing, and not in a count-in. */
+  /** Whether the timeline is scheduled: playing, and past the count-in or
+   *  waiting for the bar that ends it. */
   private _isRolling(): boolean {
     return this._playing && !this._countingIn;
   }
@@ -960,7 +987,7 @@ export class Transport {
   }
 
   isCountingIn(): boolean {
-    return this._countingIn;
+    return this._countingIn || this._awaitingBar;
   }
 
   // --- Effects Hook ---
@@ -1218,10 +1245,14 @@ export class Transport {
     else this._clock.seekTo(at);
     this._hold = { at, until: this._clock.toAudioTime(at) };
     this._countingIn = false;
-    const run = this._playRun;
-    this._emit('countInEnd');
-    // Stopped by a listener, or restarted: that play() has begun by itself.
-    if (!this._playing || this._playRun !== run) return;
+    if (inTime) {
+      // Scheduled ahead, so that it sounds on the bar; _tick() tells the
+      // listeners once the bar has come.
+      this._awaitingBar = true;
+      this._scheduleFromPosition();
+      return;
+    }
+    if (!this._announceCountInEnd()) return;
 
     // Transition to normal playback, at the original position or where a
     // listener moved it.
@@ -1232,11 +1263,24 @@ export class Transport {
     this._emit('play');
   }
 
+  /** False when a listener stopped the transport, or restarted it: that play()
+   *  has begun by itself. For the listeners the position is still where playback
+   *  begins, so that a pause in one goes on from there. */
+  private _announceCountInEnd(): boolean {
+    this._awaitingBar = false;
+    const run = this._playRun;
+    if (this._hold) this._hold = { ...this._hold, until: Infinity };
+    this._emit('countInEnd');
+    if (this._playRun === run) this._hold = null;
+    return this._playing && this._playRun === run;
+  }
+
   private _cancelCountIn(): void {
     this._countInPlayer.cancel();
     this._countInScheduler?.removeListener(this._countInPlayer);
     this._countInScheduler = null;
     this._countingIn = false;
+    this._awaitingBar = false;
     // Stop the main timer (which was driving the count-in scheduler)
     this._timer.stop();
   }
@@ -1277,8 +1321,9 @@ export class Transport {
       return;
     }
     const passes = past < 0 ? 0 : Math.floor(past / (end - start)) + 1;
-    if (passes > 0) this._hold = null;
-    this._rescheduleFromHere(-passes * (end - start));
+    const shift = -passes * (end - start);
+    if (this._hold) this._hold = { ...this._hold, at: this._hold.at + shift };
+    this._rescheduleFromHere(shift);
   }
 
   /** A disposed transport has no timer or audio graph; a late play()/seek()

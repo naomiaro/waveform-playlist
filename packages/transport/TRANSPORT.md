@@ -303,16 +303,17 @@ CountInPlayer implements `SchedulerListener<CountInEvent>` — same contract as 
 4. Then (`_finishCountIn()`):
    - Remove CountInPlayer from scheduler (don't silence — clicks finish naturally)
    - Move the clock to `_countInStartPosition` less the time left until the bar ends, so that playback sounds on the bar; the position is held until then
-   - Set `_countingIn = false`, emit `countInEnd`; a listener that pauses, stops or restarts ends it here
-   - Reset main scheduler, create mid-clip sources, emit `play`
-   - Timer continues — next tick falls through to main scheduler branch
+   - Set `_countingIn = false` and `_awaitingBar = true`, reset the main scheduler, create mid-clip sources
+5. First tick at or after the bar: emit `countInEnd` (a listener that pauses, stops or restarts ends it here), then `play`
+
+A tick that comes only after the bar does both at once: `countInEnd`, then the scheduling, then `play`.
 
 **Cancel:** `stop()`, `pause()`, and `seek()` during count-in call `_cancelCountIn()` which silences clicks, drops the beats still to come, removes the listener, and resets state. No `countInEnd` event. `pause()` then puts the clock back at `_countInStartPosition`; `stop()` and `seek()` set it themselves.
 
 **Events:**
 
 - `countIn` — fires per beat with `{ beat: number, totalBeats: number }` for UI countdown
-- `countInEnd` — fires when count-in completes; playback begins after it, unless a listener pauses or stops
+- `countInEnd` — fires at the first timer tick at or after the bar that ends the count-in; playback has begun on the bar, unless that tick came too late to schedule it there
 - `ended` — a bounded `play(start, end)` reached `end`; the transport stops itself (`stop` then `ended`, so an `ended` handler may restart playback). Consumer stops emit only `stop`. `NativePlayoutAdapter` forwards `ended` to the engine's `onPlaybackEnded` hook.
 - `discontinuity` — `{ seconds, shiftSeconds }`: the AudioContext's `currentTime` was read lower than before while playing. The clock held the position (`seconds` is what `getCurrentTime()` reports); outside a count-in the transport re-created every scheduled source from it (sources armed through the old anchor hold absolute context times and would have fired late by `shiftSeconds`), during a count-in it dropped the already-armed clicks. Defensive path; nothing for a consumer to do. With no subscriber the first occurrence is warned to the console, and `transport.rebaseCount` keeps the tally.
 

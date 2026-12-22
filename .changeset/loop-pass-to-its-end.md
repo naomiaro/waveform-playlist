@@ -13,7 +13,8 @@ Playback timing in `Transport` (#1326):
 - `addTrack()`, `updateTrack()` and `setTracks()` while playing: the tracks go on from the position. They were silent until the next clip started.
 - A clip that starts exactly where a play or a seek starts is heard at once, not up to 25 ms (one timer tick) late.
 - A play with an end time stops its clips at that time, not up to one tick after it.
-- After a count-in, playback begins on the bar, not up to one tick after it. `countInEnd` and `play` are emitted up to two ticks (50 ms) before the bar, and the position is held until it.
+- After a count-in, playback begins on the bar, not up to one tick after it. It is scheduled up to two ticks (50 ms) ahead; `countInEnd` and `play` are emitted once the bar has come, as before, and until then `isCountingIn()` is `true` and the position is held.
+- A `seek()` during a count-in leaves the position at the seek's target. It ran on from there while nothing played.
 - After the timer has been held up for longer than the lookahead, a late clip starts as far in as it is late, so it stays in time with the others, and the metronome drops the clicks it missed.
 
 `ClipPlayer`: the constructor no longer takes a `SampleTimeline`, and `setLoop()` and `setLoopSamples()` are gone: the jump at a wrap stops the clips. `onPositionJump()` stops its sources at the time the new position is heard; call `silence()` to stop them now. New: `restartTracks()` and `setPlayEnd()`. `Scheduler`: `onLoop` is called before the listeners' `onPositionJump()`. It gets a fourth argument, how far the clock has to move. New: `scheduledTo` and `loop`. `Clock`: new `shift()`.

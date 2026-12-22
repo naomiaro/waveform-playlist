@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { Transport } from '../transport';
-import type { Tick } from '../types';
+import type { Tick, TransportOptions } from '../types';
 import { DEFAULT_TIMER_INTERVAL_MS } from '../core/timer';
 
 const RATE = 48000;
@@ -86,9 +86,9 @@ function trackWithClip(start: number, duration: number): ClipTrack {
   };
 }
 
-function setUp(clipStart: number, clipDuration = 8) {
+function setUp(clipStart: number, clipDuration = 8, options?: TransportOptions) {
   const { context, played } = mockContext();
-  const transport = new Transport(context as unknown as AudioContext);
+  const transport = new Transport(context as unknown as AudioContext, options);
   transport.setTracks([trackWithClip(clipStart, clipDuration)]);
   let now = 0;
   const advanceTo = (seconds: number) => {
@@ -114,7 +114,12 @@ function setUp(clipStart: number, clipDuration = 8) {
       },
     });
   };
-  return { transport, played, advanceTo, stall, creep };
+  /** The context's clock goes back, and the ticks go on from there. */
+  const rebase = (seconds: number) => {
+    now -= seconds;
+    context.currentTime = now;
+  };
+  return { transport, played, advanceTo, stall, creep, rebase };
 }
 
 /** The places in the clip that sound at a context time. The clips here hold
@@ -453,9 +458,11 @@ describe('Transport: a change while playing', () => {
     transport.setLoopSeconds(true, 2, 3);
     transport.play(2.9); // the loop wraps as soon as playback is scheduled
     advanceTo(1.925);
-    expect(transport.isCountingIn()).toBe(false);
+    expect(played.some((sound) => sound.end - sound.start > 0.05)).toBe(true); // scheduled
+    expect(transport.isCountingIn()).toBe(true);
     expect(transport.getCurrentTime()).toBeCloseTo(2.9, 6);
     advanceTo(3);
+    expect(transport.isCountingIn()).toBe(false);
     const clips = played.filter((sound) => sound.end - sound.start > 0.05);
     // A position is rounded to a whole tick (0.5 ms), the start and the place alike.
     expect(clips[0].start).toBeCloseTo(bar, 3);
@@ -463,6 +470,126 @@ describe('Transport: a change while playing', () => {
     expect(clips[0].end).toBeCloseTo(bar + 0.1, 3);
     expect(transport.getCurrentTime()).toBeCloseTo(2 + (3 - bar - 0.1), 3);
     transport.stop();
+  });
+
+  describe('between the scheduling of playback and the bar that ends a count-in', () => {
+    const BAR = 240 / 124; // ends between two timer ticks
+    function awaitingBar(playFrom = 1.5, bar = BAR, clipStart = 0, options?: TransportOptions) {
+      const at = setUp(clipStart, 8, options);
+      const { transport } = at;
+      const click = { duration: 0.04, length: 1920, sampleRate: RATE, numberOfChannels: 1 };
+      transport.setMetronomeClickSounds(click as AudioBuffer, click as AudioBuffer);
+      transport.setTempo(240 / bar);
+      transport.setCountIn(true);
+      transport.setCountInMode('always');
+      const events: string[] = [];
+      for (const name of ['countInEnd', 'play', 'tick', 'pause', 'stop', 'seek'] as const) {
+        transport.on(name, () => events.push(name));
+      }
+      transport.play(playFrom);
+      at.advanceTo(1.925);
+      return { ...at, events };
+    }
+    const clipsHeard = (played: Played[]) =>
+      played.filter((sound) => sound.end - sound.start > 0.05);
+
+    it('nothing is announced before the bar', () => {
+      const { transport, advanceTo, events } = awaitingBar();
+      expect(events).toEqual([]);
+      advanceTo(BAR + 0.025);
+      expect(events.slice(0, 3)).toEqual(['countInEnd', 'play', 'tick']);
+      expect(transport.getCurrentTime()).toBeGreaterThanOrEqual(1.5);
+      transport.stop();
+    });
+
+    it.each([
+      ['pause', 1.5],
+      ['stop', 0],
+    ] as const)('%s() ends the count-in, and nothing is heard', (method, position) => {
+      const { transport, played, advanceTo, events } = awaitingBar();
+      transport[method]();
+      advanceTo(2.5);
+      expect(events).toEqual([method]);
+      expect(clipsHeard(played)).toEqual([]);
+      expect(transport.isCountingIn()).toBe(false);
+      expect(transport.isPlaying()).toBe(false);
+      expect(transport.getCurrentTime()).toBeCloseTo(position, 6);
+    });
+
+    it('seek() ends the count-in and stays stopped, as in the count-in', () => {
+      const { transport, played, advanceTo, events } = awaitingBar();
+      transport.seek(3);
+      advanceTo(2.5);
+      expect(events).toEqual(['seek']);
+      expect(clipsHeard(played)).toEqual([]);
+      expect(transport.isPlaying()).toBe(false);
+      expect(transport.getCurrentTime()).toBe(3);
+    });
+
+    it('a play listener that stops the transport leaves nothing scheduled', () => {
+      const { transport, played, advanceTo } = awaitingBar();
+      transport.on('play', () => transport.stop());
+      advanceTo(BAR + 0.025);
+      const count = played.length;
+      advanceTo(3);
+      expect(played).toHaveLength(count);
+      expect(heardAt(played, 2.5)).toEqual([]);
+      expect(transport.getCurrentTime()).toBe(0);
+    });
+
+    it('a context clock that goes back does not hold the position longer', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { transport, advanceTo, events, rebase } = awaitingBar();
+      rebase(1); // the bar is at BAR - 1 on this clock
+      advanceTo(BAR - 1 + 0.05);
+      expect(events.slice(0, 2)).toEqual(['countInEnd', 'play']);
+      advanceTo(BAR - 1 + 0.2);
+      expect(transport.getCurrentTime()).toBeGreaterThan(1.6);
+      transport.stop();
+      warn.mockRestore();
+    });
+
+    it('with a short lookahead, a clip just after the bar is on time', () => {
+      // Scheduled at 1.925 up to 1.955; the tick at 1.95 is still before the bar.
+      const bar = 1.952;
+      const { transport, played, advanceTo } = awaitingBar(1.5, bar, 1.51, {
+        schedulerLookahead: 0.03,
+      });
+      advanceTo(2.2);
+      expect(clipsHeard(played)[0].start).toBeCloseTo(bar + 0.01, 3);
+      transport.stop();
+    });
+
+    it('a pause in a countInEnd listener keeps the place playback began at', () => {
+      const { transport, advanceTo } = awaitingBar();
+      transport.on('countInEnd', () => transport.pause());
+      advanceTo(BAR + 0.025);
+      expect(transport.isPlaying()).toBe(false);
+      expect(transport.getCurrentTime()).toBeCloseTo(1.5, 6);
+    });
+
+    it('a tick a rounding short of the bar is at the bar', () => {
+      const { transport, advanceTo, events } = awaitingBar(1.5, 1.950001);
+      advanceTo(1.95);
+      expect(events.slice(0, 2)).toEqual(['countInEnd', 'play']);
+      transport.stop();
+    });
+
+    it('a faster tempo that puts the position past the loop still begins on the bar', () => {
+      const { transport, played, advanceTo } = awaitingBar(2.5);
+      transport.stop();
+      transport.setLoopSeconds(true, 2, 3);
+      transport.play(2.5);
+      const bar = 1.925 + BAR;
+      advanceTo(3.85); // the last tick before the bar
+      transport.setTempo(248); // the loop is 1 to 1.5 s now
+      expect(transport.getCurrentTime()).toBeCloseTo(1, 3);
+      advanceTo(bar + 0.2);
+      const first = clipsHeard(played).find((sound) => sound.start > 1.94)!;
+      expect(first.start).toBeCloseTo(bar, 2);
+      expect(heardAt(played, bar + 0.1)[0]).toBeCloseTo(1.1, 2);
+      transport.stop();
+    });
   });
 
   it('after the timer was held up, a clip and a pass that are late keep their place', () => {
