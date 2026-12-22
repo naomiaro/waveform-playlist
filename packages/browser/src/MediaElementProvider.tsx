@@ -252,13 +252,11 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   const {
     phase: playbackPhase,
     isPlaying,
-    setIsPlaying: setPlaybackPhase,
-    markPaused,
+    isPlayingRef,
+    setIsPlaying,
+    markPaused: pausePlayback,
     endPlayKeepingPause,
   } = usePlaybackPhase();
-  // Read by `seekTo` and `setSelection`, which must know at call time whether
-  // playback is running; written together with the state, never by a render.
-  const isPlayingRef = useRef(false);
   // The latest committed callback, read when a refusal arrives: not a
   // dependency of the init effect, so a new identity does not recreate the
   // player (as `onReady` and `onError` do).
@@ -266,18 +264,6 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   useLayoutEffect(() => {
     onPlayRefusedRef.current = onPlayRefused;
   });
-  const setIsPlaying = useCallback(
-    (playing: boolean) => {
-      isPlayingRef.current = playing;
-      setPlaybackPhase(playing);
-    },
-    [setPlaybackPhase]
-  );
-  // A pause: a running play becomes paused (Stop stays available).
-  const pausePlayback = useCallback(() => {
-    isPlayingRef.current = false;
-    markPaused();
-  }, [markPaused]);
   const [currentTime, setCurrentTime] = useState(0);
   const [isReady, setIsReady] = useState(false);
   const [playbackRate, setPlaybackRateState] = useState(initialPlaybackRate);
@@ -743,8 +729,9 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       // with no audio and no loop, and the playhead and progress overlay
       // (drawn at rest only while not playing) stopped following seeks.
       // The phase is set below: a pause is kept for the same audio (#726).
+      // Read now, not when the effect ran: it is a flag, not a node.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
       const wasPlaying = isPlayingRef.current;
-      isPlayingRef.current = false;
       // Whatever replaces this player has its own metadata to load.
       setIsReady(false);
       // A player is on its way again, also after an init that failed.
@@ -795,6 +782,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       playoutRef.current = null;
     };
   }, [
+    isPlayingRef,
     track.source,
     track.waveformData,
     track.name,
@@ -1024,7 +1012,13 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     const pausedAt = playoutRef.current.getCurrentTime();
     currentTimeRef.current = pausedAt;
     setCurrentTime(pausedAt);
-  }, [stopAnimationLoop, pausePlayback, annotationPlayPausedRef, playEndsWithAnnotationRef]);
+  }, [
+    stopAnimationLoop,
+    pausePlayback,
+    isPlayingRef,
+    annotationPlayPausedRef,
+    playEndsWithAnnotationRef,
+  ]);
 
   const stop = useCallback(() => {
     settleDragCursor();
@@ -1074,7 +1068,13 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         playout.seekTo(clampedTime);
       }
     },
-    [startAnimationLoop, playEndsWithAnnotationRef, annotationPlayPausedRef, releaseDragCursor]
+    [
+      startAnimationLoop,
+      isPlayingRef,
+      playEndsWithAnnotationRef,
+      annotationPlayPausedRef,
+      releaseDragCursor,
+    ]
   );
 
   // Selection. As under the WebAudio provider: the cursor moves to its start,
@@ -1126,6 +1126,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     },
     [
       startAnimationLoop,
+      isPlayingRef,
       playEndsWithAnnotationRef,
       annotationPlayPausedRef,
       heldSelection,

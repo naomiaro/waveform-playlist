@@ -230,6 +230,34 @@ describe.each([
     expect(probe.refs.currentTimeRef.current).toBe(1);
   });
 
+  it.each([
+    ['pause', 'setSelection', 'paused', 1],
+    ['stop', 'setSelection', 'stopped', 1],
+    ['pause', 'seekTo', 'paused', 8],
+    ['stop', 'seekTo', 'stopped', 8],
+  ] as const)('a %s and then a %s there stays %s', async (end, move, phase, position) => {
+    const player = await playingWith(() => {
+      probe.controls[end]();
+      if (move === 'seekTo') probe.controls.seekTo(8);
+      else probe.controls.setSelection(1, 2);
+    });
+    expect(probe.phase).toBe(phase);
+    expect(player.lastStart()).toBe(2); // the audio was not started again
+    expect(frames.size).toBe(0);
+    expect(probe.refs.currentTimeRef.current).toBe(position);
+  });
+
+  it('a pause, a play and a seek there goes on playing', async () => {
+    const player = await playingWith(() => {
+      probe.controls.pause();
+      void probe.controls.play();
+      probe.controls.seekTo(8);
+    });
+    expect(probe.phase).toBe('playing');
+    expect(player.lastStart()).toBe(8);
+    expect(frames.size).toBe(1);
+  });
+
   it('a seek ends the frame: nothing is marked at the time before it', async () => {
     const player = await playingWith(() => probe.controls.seekTo(12));
     expect(probe.phase).toBe('playing');
