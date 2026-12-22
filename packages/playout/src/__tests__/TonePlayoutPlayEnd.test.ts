@@ -102,3 +102,21 @@ describe('TonePlayout.setPlayEnd', () => {
     expect(ends()).toEqual([]);
   });
 });
+
+describe('TonePlayout.play over a running Transport', () => {
+  beforeEach(() => {
+    transport.events.clear();
+    transport.state = 'stopped';
+    vi.clearAllMocks();
+  });
+
+  // Tone's clock can tick between two reads in one task. A stop at a time read
+  // after the start's lies behind it: Tone ignores the start (the Transport is
+  // still started then), and the stop leaves it silent at 0.
+  it('stops it at the time the new play starts, not at a time read again', async () => {
+    const { playout } = await playing(5);
+    playout.play(0.3, 8);
+    expect(transport.stop.mock.calls).toEqual([[0.3]]);
+    expect(transport.start).toHaveBeenLastCalledWith(0.3, 8);
+  });
+});

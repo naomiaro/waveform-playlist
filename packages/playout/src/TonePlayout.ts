@@ -246,8 +246,10 @@ export class TonePlayout {
     try {
       // Stop all active native sources before restarting to prevent layered audio.
       // Native AudioBufferSourceNodes don't respond to Transport state changes.
+      // Stopped at the new play's own time: a time read again here can be later
+      // than `startTime`, and Tone then ignores the start and stops for good.
       if (transport.state !== 'stopped') {
-        transport.stop();
+        transport.stop(startTime);
       }
       this.tracks.forEach((track) => track.stopAllSources());
 
