@@ -3139,7 +3139,7 @@ function useIntegratedRecording(
 interface IntegratedRecordingOptions {
   audioConstraints?: MediaTrackConstraints;
   channelCount?: number; // Default: 1 (auto-detected from stream; fallback)
-  samplesPerPixel?: number; // Default: 1024
+  samplesPerPixel?: number; // Zoom of the preview's peaks while no provider plays the arrangement; default: 1024
   /** Latency to skip at the start of the recording, in seconds.
    *  Absolute replacement for the auto-computed value: outputLatency+lookAhead of the
    *  playlist's adapter, 0 for a take without playback.

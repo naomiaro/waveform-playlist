@@ -9,6 +9,7 @@ import type { ArrangementChange } from '../arrangement/Arrangement';
 import {
   createArrangement,
   playbackSampleRate,
+  playbackSamplesPerPixel,
   attachPlayback,
   endTakes,
   takePosition,
@@ -235,16 +236,23 @@ describe('a take starts at rest (maintainer)', () => {
     expect(takePosition(arrangement)).toBe(0);
   });
 
-  it('an editor also says the rate of its view, which an engine alone does not know', async () => {
+  it('an editor also says the rate and the zoom of its view, which an engine alone does not know', async () => {
     const { arrangement } = await played();
     expect(playbackSampleRate(arrangement)).toBeNull();
+    expect(playbackSamplesPerPixel(arrangement)).toBeNull();
     const player = { isPlaying: () => false, position: () => 3 };
-    const detach = attachPlayback(arrangement, { ...player, sampleRate: () => 44100 });
+    const detach = attachPlayback(arrangement, {
+      ...player,
+      sampleRate: () => 44100,
+      samplesPerPixel: () => 512,
+    });
     expect(playbackSampleRate(arrangement)).toBe(44100);
+    expect(playbackSamplesPerPixel(arrangement)).toBe(512);
     detach();
     expect(playbackSampleRate(arrangement)).toBeNull();
     attachPlayback(arrangement, player);
     expect(playbackSampleRate(arrangement)).toBeNull();
+    expect(playbackSamplesPerPixel(arrangement)).toBeNull();
     expect(playbackSampleRate(createArrangement())).toBeNull();
   });
 });

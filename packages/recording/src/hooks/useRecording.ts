@@ -39,9 +39,11 @@ export interface TakeOwner {
   onTakeEnding: () => void;
   /** Audio of the running take has arrived, with every message. */
   onTakeAudio: () => void;
-  /** The rate the view that draws the take counts samples at; `null` when
-   *  nothing says one. Asked with each message: it can change during a take. */
+  /** The rate the view that draws the take counts samples at, and its zoom;
+   *  `null` when nothing says one. Asked with each message: both can change
+   *  during a take. */
   viewSampleRate: () => number | null;
+  viewSamplesPerPixel: () => number | null;
   /** Filled in here: makes a start that has not begun to capture build nothing
    *  and resolve false, and a start made after it a new one, as an effect
    *  cleanup does. */
@@ -267,7 +269,7 @@ export function useRecordingWithTakeEnded(
       publishProgress();
       setAudioBuffer(null);
 
-      // `samplesPerPixel` counts samples of the view, which can be at another
+      // A zoom counts samples of the view, which can be at another
       // rate than the take (an adapter on a context of its own).
       const peaksRate = context.rawContext.sampleRate;
       let peaksScale: number | null = null;
@@ -308,9 +310,10 @@ export function useRecordingWithTakeEnded(
             // duration loop publishes it on the next frame.
             const previous = cutPeaks;
             const viewRate = ownerRef.current?.viewSampleRate() ?? peaksRate;
-            const scale = peaksScaleAtZoom(samplesPerPixel, viewRate, peaksRate);
-            // The view's rate changed (an adapter swapped during the take): the
-            // peaks so far were cut for the old one.
+            const viewZoom = ownerRef.current?.viewSamplesPerPixel() ?? samplesPerPixel;
+            const scale = peaksScaleAtZoom(viewZoom, viewRate, peaksRate);
+            // The view was zoomed, or its rate changed (an adapter swapped during
+            // the take): the peaks so far were cut for the old one.
             const isRecut = peaksScale !== null && peaksScale !== scale;
             peaksScale = scale;
             cutPeaks = channels.map((channel, ch) =>
@@ -327,7 +330,7 @@ export function useRecordingWithTakeEnded(
             peaksRef.current = fitTakePeaks(cutPeaks, {
               samples: totalSamplesRef.current,
               bits,
-              samplesPerPixel,
+              samplesPerPixel: viewZoom,
               viewRate,
               peaksRate,
             });

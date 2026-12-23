@@ -45,6 +45,7 @@ export {
   attachPlayback,
   endTakes,
   playbackSampleRate,
+  playbackSamplesPerPixel,
   takeLatency,
   takePosition,
 } from './arrangement';

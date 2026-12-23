@@ -10,10 +10,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { createAnnotationStore, takenBeforeAnnotationKeys } from '@waveform-playlist/core';
+import { DEFAULT_ZOOM_LEVELS } from '@waveform-playlist/core';
 import type { AnnotationStore, ArrangementTrack } from '@waveform-playlist/core';
 import {
   createArrangement,
   playbackSampleRate,
+  playbackSamplesPerPixel,
   takePosition,
   takeRefusal,
 } from '@waveform-playlist/engine';
@@ -61,7 +63,7 @@ type Seen = ReturnType<typeof usePlaybackControls> &
   ReturnType<typeof useSelection> &
   Pick<
     ReturnType<typeof useEditorControls>,
-    'setCurrentTime' | 'setLoopRegion' | 'setLoopEnabled'
+    'setCurrentTime' | 'setLoopRegion' | 'setLoopEnabled' | 'zoomIn'
   > & {
     phase: ReturnType<typeof usePlaybackPhaseContext>['phase'];
     isReady: boolean;
@@ -76,7 +78,7 @@ let seen: Seen;
 
 const Probe: React.FC = () => {
   const controls = usePlaybackControls();
-  const { setCurrentTime, setLoopRegion, setLoopEnabled } = useEditorControls();
+  const { setCurrentTime, setLoopRegion, setLoopEnabled, zoomIn } = useEditorControls();
   const selection = useSelection();
   const { phase } = usePlaybackPhaseContext();
   const { isReady } = useTimeline();
@@ -86,6 +88,7 @@ const Probe: React.FC = () => {
   const { playoutRef } = useEngineRefs();
   const { currentTimeRef } = usePlaybackRefs();
   seen = {
+    zoomIn,
     ...controls,
     ...selection,
     setCurrentTime,
@@ -579,6 +582,15 @@ describe('the start of a take', () => {
     expect(playbackSampleRate(arrangement)).toBe(44100);
   });
 
+  it('a capture reads the zoom the view is drawn at, also after a zoom', async () => {
+    const { arrangement } = await mount();
+    const before = playbackSamplesPerPixel(arrangement)!;
+    expect(DEFAULT_ZOOM_LEVELS).toContain(before);
+    act(() => seen.zoomIn());
+    const finer = DEFAULT_ZOOM_LEVELS[DEFAULT_ZOOM_LEVELS.indexOf(before) - 1];
+    expect(playbackSamplesPerPixel(arrangement)).toBe(finer);
+  });
+
   it('after a seek in the same handler it is placed at the new cursor', async () => {
     const { arrangement } = await mount();
     act(() => {
@@ -677,6 +689,29 @@ describe('the playhead cannot be moved during a take', () => {
     for (const name of names) expect(button(name).getAttribute('aria-disabled')).toBeNull();
     act(() => seen.seekTo(9));
     expect(seen.engine().getCurrentTime()).toBe(9);
+  });
+
+  it('clips, annotation edges and the loop region are edited; the take and playback go on', async () => {
+    const store = createAnnotationStore([ANNOTATION]);
+    const { arrangement, adapter, take } = await overdub(store);
+    adapter.calls.length = 0;
+    await act(async () => {
+      arrangement.moveClip('clip', 1);
+      arrangement.trimClip('clip', 'right', -2);
+      store.update((all) => all.map((one) => ({ ...one, end: 7 })));
+      seen.setLoopRegion(1, 4);
+      seen.setLoopEnabled(true);
+    });
+    expect(arrangement.getTracks()[0].clips[0]).toMatchObject({ start: 1, duration: 18 });
+    expect(store.getAnnotations()[0].end).toBe(7);
+    expect(seen.engine().getState()).toMatchObject({ loopStart: 1, loopEnd: 4 });
+    expect(take.stop).not.toHaveBeenCalled();
+    expect(seen.phase).toBe('playing');
+    const moving = adapter.calls.filter((c) =>
+      ['play', 'seek', 'pause', 'stop'].includes(c.method)
+    );
+    expect(moving).toEqual([]);
+    expect(seen.engine().getCurrentTime()).toBe(5);
   });
 
   it('a loop does not wrap during the take, and its setting stays', async () => {

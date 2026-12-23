@@ -385,6 +385,7 @@ export class ArrangementImpl implements Arrangement {
     isPlaying: () => this._players().some((playback) => playback.isPlaying()),
     position: () => this._players()[0]?.position() ?? 0,
     sampleRate: () => this._players()[0]?.sampleRate?.() ?? null,
+    samplesPerPixel: () => this._players()[0]?.samplesPerPixel?.() ?? null,
     latency: () => (this._takes.isEmpty ? this._latencyNow() : this._takeLatency.get()),
   };
 

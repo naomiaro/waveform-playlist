@@ -66,6 +66,8 @@ export interface ArrangementPlayback {
   position(): number;
   /** The rate its view counts samples at. Left out by a player without a view. */
   sampleRate?(): number;
+  /** Its zoom, in samples per pixel at that rate. Left out as `sampleRate`. */
+  samplesPerPixel?(): number;
   /** How late what it plays is heard; `null` while nothing plays. The engine
    *  says it, from its adapter; left out by the editor around it. */
   latency?(): PlaybackLatency | null;
@@ -73,8 +75,9 @@ export interface ArrangementPlayback {
 
 /** The arrangement's side of it. */
 export interface ArrangementPlaybackPoint
-  extends Omit<ArrangementPlayback, 'sampleRate' | 'latency'> {
+  extends Omit<ArrangementPlayback, 'sampleRate' | 'samplesPerPixel' | 'latency'> {
   sampleRate(): number | null;
+  samplesPerPixel(): number | null;
   /** Of the running take, or of what plays now while there is none. */
   latency(): PlaybackLatency | null;
   attach(playback: ArrangementPlayback): () => void;
@@ -175,6 +178,11 @@ export function takePosition(arrangement: Arrangement): number {
  */
 export function playbackSampleRate(arrangement: Arrangement): number | null {
   return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.sampleRate() ?? null;
+}
+
+/** The zoom of that editor, in samples per pixel at `playbackSampleRate`; `null` likewise. */
+export function playbackSamplesPerPixel(arrangement: Arrangement): number | null {
+  return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.samplesPerPixel() ?? null;
 }
 
 /**

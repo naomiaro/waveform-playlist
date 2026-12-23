@@ -11,6 +11,7 @@ import { ThemeProvider } from 'styled-components';
 import { endTakes, type Arrangement, type EditorEngine } from '@waveform-playlist/engine';
 import {
   DEFAULT_SAMPLE_RATE,
+  DEFAULT_SAMPLES_PER_PIXEL,
   DEFAULT_ZOOM_LEVELS,
   isSelectionPlay,
   newSelectionPlayEnd,
@@ -320,6 +321,7 @@ const NO_PLAYBACK: PlaybackOfProvider = {
   isPlayingOrWaiting: () => false,
   position: () => 0,
   sampleRate: () => DEFAULT_SAMPLE_RATE,
+  samplesPerPixel: () => DEFAULT_SAMPLES_PER_PIXEL,
   stop: () => {},
   restAtCursor: () => {},
 };
@@ -1569,6 +1571,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
         startingPlayRef.current?.requestId === playRequestIdRef.current,
       position: () => (isPlayingRef.current ? getPlaybackTime() : currentTimeRef.current),
       sampleRate: () => sampleRateRef.current,
+      samplesPerPixel: () => samplesPerPixel,
       stop: stopPlaybackOfTake,
       restAtCursor: () => {
         settleDragCursor();

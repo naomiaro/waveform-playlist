@@ -20,6 +20,8 @@ export interface PlaybackOfProvider {
   position(): number;
   /** The rate the provider counts samples at (`useAudioSettings().sampleRate`). */
   sampleRate(): number;
+  /** Its zoom (`useZoom().samplesPerPixel`). */
+  samplesPerPixel(): number;
   stop(): void;
   /** A take begins: a Stop returns to the cursor. */
   restAtCursor(): void;
@@ -37,6 +39,7 @@ export function useRunningTake(
         isPlaying: () => playbackRef.current.isPlayingOrWaiting(),
         position: () => playbackRef.current.position(),
         sampleRate: () => playbackRef.current.sampleRate(),
+        samplesPerPixel: () => playbackRef.current.samplesPerPixel(),
       }),
     [arrangement, playbackRef]
   );

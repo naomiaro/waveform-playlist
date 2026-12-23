@@ -916,6 +916,7 @@ describe('useRecording: a take-ended listener that throws', () => {
           onTakeStarted: () => {},
           onTakeAudio: () => {},
           viewSampleRate: () => null,
+          viewSamplesPerPixel: () => null,
           onTakeEnding: () => {},
           cancelStartRef: { current: () => {} },
         }

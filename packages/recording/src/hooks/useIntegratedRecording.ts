@@ -21,6 +21,7 @@ import {
 import {
   callPastAdapter,
   playbackSampleRate,
+  playbackSamplesPerPixel,
   takeLatency,
   takePosition,
   takeRefusal,
@@ -42,7 +43,8 @@ export interface IntegratedRecordingOptions {
   channelCount?: number;
 
   /**
-   * Samples per pixel for peak generation
+   * Samples per pixel the preview's peaks are cut at while no provider plays
+   * the arrangement: under `WebAudioProvider` they follow its zoom.
    * Default: 1024
    */
   samplesPerPixel?: number;
@@ -256,6 +258,10 @@ export function useIntegratedRecording(
     viewSampleRate: () => {
       const current = takeRef.current;
       return current && playbackSampleRate(current.arrangement);
+    },
+    viewSamplesPerPixel: () => {
+      const current = takeRef.current;
+      return current && playbackSamplesPerPixel(current.arrangement);
     },
     onTakeStarted: () => {
       const current = takeRef.current;

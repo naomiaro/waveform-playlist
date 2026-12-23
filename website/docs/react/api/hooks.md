@@ -1389,7 +1389,7 @@ The hook keeps no copy of the tracks: it reads the arrangement when a take start
 interface IntegratedRecordingOptions {
   audioConstraints?: MediaTrackConstraints; // Override recording-optimized defaults
   channelCount?: number; // Default: 1 (auto-detected from stream; fallback)
-  samplesPerPixel?: number; // Default: 1024
+  samplesPerPixel?: number; // The preview's zoom while no provider plays the arrangement (default: 1024); else the provider's
   latencyOffset?: number; // Seconds skipped at the start; omitted: auto (the adapter's outputLatency + lookAhead; 0 without playback)
 }
 ```

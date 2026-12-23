@@ -423,6 +423,7 @@ describe('where and when a take starts', () => {
       isPlaying: () => false,
       position: () => 10,
       sampleRate: () => rate,
+      samplesPerPixel: () => 512,
     });
     const { result } = renderHook(() => useIntegratedRecording(arrangement, 't1'));
     await openMic(result);
@@ -439,11 +440,59 @@ describe('where and when a take starts', () => {
     await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(result.current.recordingStartSample).toBe(441000);
     const [peaks] = result.current.progress.getSnapshot().peaks;
-    expect(peaks.length / 2).toBe(Math.ceil(((96128 / 48000) * 44100) / 1024));
+    expect(peaks.length / 2).toBe(Math.ceil(((96128 / 48000) * 44100) / 512));
     for (let x = 0; x < peaks.length / 2; x++) expect(peaks[2 * x + 1]).toBeGreaterThan(0);
 
     await act(async () => result.current.stopRecording());
     expect((clips(arrangement)[0] as AudioClip).start).toBe(10);
+  });
+
+  it("the provider is zoomed during the take: the preview's peaks are cut again, once", async () => {
+    const { appendPeaks, concatenateAudioData } =
+      await vi.importActual<typeof import('@waveform-playlist/core')>('@waveform-playlist/core');
+    coreOverrides.appendPeaks.mockImplementation(appendPeaks as never);
+    coreOverrides.concatenateAudioData.mockClear();
+    coreOverrides.concatenateAudioData.mockImplementationOnce(concatenateAudioData as never);
+    const arrangement = arrangementWithTrack();
+    let zoom = 2048;
+    attachPlayback(arrangement, {
+      isPlaying: () => false,
+      position: () => 0,
+      sampleRate: () => 48000,
+      samplesPerPixel: () => zoom,
+    });
+    // The provider's zoom counts, not the hook's option.
+    const { result } = renderHook(() =>
+      useIntegratedRecording(arrangement, 't1', { samplesPerPixel: 1024 })
+    );
+    const drawn = async () => {
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+      return result.current.progress.getSnapshot().peaks[0];
+    };
+    await openMic(result);
+    await act(async () => void (await result.current.startRecording()));
+    const push = (value: number) =>
+      act(() =>
+        env.recNode.port.onmessage!({
+          data: { channels: [new Float32Array(2048).fill(value)] },
+        } as MessageEvent)
+      );
+    push(0.5);
+    push(0);
+    expect((await drawn()).length / 2).toBe(2);
+    expect(coreOverrides.concatenateAudioData).not.toHaveBeenCalled();
+
+    zoom = 256;
+    push(0);
+    push(0);
+    push(0);
+    const peaks = await drawn();
+    // As fine as the audio: eight pixels for each message, the first eight loud.
+    expect(peaks.length / 2).toBe(40);
+    const loud = Array.from({ length: 40 }, (_, x) => peaks[2 * x + 1] > 0);
+    expect(loud).toEqual(Array.from({ length: 40 }, (_, x) => x < 8));
+    expect(coreOverrides.concatenateAudioData).toHaveBeenCalledTimes(1);
+    await act(async () => result.current.stopRecording());
   });
 
   it.each([
