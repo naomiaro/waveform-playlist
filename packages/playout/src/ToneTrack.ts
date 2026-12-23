@@ -244,8 +244,9 @@ export class ToneTrack {
 
   /**
    * Add a clip to this track: a native GainNode for its fade envelope, kept
-   * across play cycles (a loop pass that is still heard keeps the one it has), and a permanent Transport event at its place on the
-   * timeline, which starts the clip in every play and loop pass that reaches it.
+   * across play cycles (a loop pass that is still heard keeps the one it has),
+   * and a permanent Transport event at its place on the timeline, which starts
+   * the clip in every play and loop pass that is left to it.
    */
   addClip(clipInfo: ClipInfo): ScheduledClip {
     const absTransportTime = this.track.startTime + clipInfo.startTime;
