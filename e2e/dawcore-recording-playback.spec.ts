@@ -192,7 +192,7 @@ test.describe(
       ['taken off the page', false],
       ['moved in one task', true],
     ] as const) {
-      test(`the editor ${name} during a take: the take ends and is saved`, async ({ page }) => {
+      test(`the editor ${name} during a take: the whole take is saved`, async ({ page }) => {
         await openWithMicrophone(page);
         await record(page);
         const saved = await page.evaluate(async (move) => {
@@ -203,25 +203,36 @@ test.describe(
             editor.addEventListener(type, () => events.push(type));
           }
           const parent = editor.parentNode!;
+          // A busy page: 400 ms of audio have not been delivered as it leaves.
+          const before = editor.currentTime;
+          const busyUntil = performance.now() + 400;
+          while (performance.now() < busyUntil);
           editor.remove();
           if (move) parent.append(editor);
-          const eventsInTheTask = [...events];
           const deadline = performance.now() + 5000;
           while (!arrangement.getTracks()[0]?.clips.length && performance.now() < deadline) {
             await new Promise((resolve) => setTimeout(resolve, 20));
           }
           const [clip] = arrangement.getTracks()[0].clips;
+          // The microphone's level is the time: 1 is 100 s.
+          const samples = clip.audioBuffer.getChannelData(0);
+          const from = Math.round(0.3 * clip.audioBuffer.sampleRate);
           return {
-            eventsInTheTask,
+            before,
+            heard: (samples[samples.length - 1] - samples[from]) * 100,
+            lasted: (samples.length - 1 - from) / clip.audioBuffer.sampleRate,
             events,
             clip: { start: clip.start, duration: clip.duration, drift: window.__mic.drift(clip) },
           };
         }, isMove);
-        expect(saved.eventsInTheTask).toEqual(['daw-recording-complete']);
-        expect(saved.events).toHaveLength(1);
+        expect(saved.events).toEqual(['daw-recording-complete']);
         expect(saved.clip.start).toBe(0);
-        expect(saved.clip.duration).toBeGreaterThan(0.6);
-        expectInStep(saved.clip.drift, saved.clip.duration);
+        expect(saved.clip.duration).toBeGreaterThan(saved.before + 0.3);
+        // No gap in the audio, the busy time included.
+        expect(saved.heard).toBeCloseTo(saved.lasted, 2);
+        // The readout says nothing while the page is busy, nor once it has left.
+        const readable = Math.floor((saved.before - 0.3) * 10);
+        expectInStep(saved.clip.drift.slice(0, readable), saved.before);
       });
     }
 
