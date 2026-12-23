@@ -229,6 +229,12 @@ describe('a move or a trim on such a track stops at every clip (#1343)', () => {
     expect(places(arrangement)[1]).toEqual(['held', 2, 0.25]);
   });
 
+  it('a right edge past the end of the earlier clip can still grow', () => {
+    const { arrangement, engine } = overlapped();
+    engine.trimClip('b', 'right', 1);
+    expect(places(arrangement)[1]).toEqual(['b', 0.5, 2]);
+  });
+
   it('a clip under the long one can be moved out of it', () => {
     const { arrangement, engine } = hidden();
     engine.moveClip('held', 2.5);
