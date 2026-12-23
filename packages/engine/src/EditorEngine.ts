@@ -19,6 +19,7 @@ import {
 } from '@waveform-playlist/core';
 import { HeardPosition } from './heardPosition';
 import { LoopRegion } from './loopRegion';
+import { keepTempo, startTempo } from './arrangementTempo';
 import { AdapterSync } from './adapterSync';
 import { ArrangementImpl } from './arrangement/Arrangement';
 import type { ArrangementChange, ArrangementVersions } from './arrangement/Arrangement';
@@ -129,7 +130,6 @@ export class EditorEngine {
       );
     }
     this._zoomIndex = zoomIndex;
-    this._bpm = options.bpm ?? 120;
     // Adapter is the source of truth for PPQN when it supplies a whole number from 1 to 2^53 - 1;
     // otherwise fall back to options.ppqn (when valid) or 960 (#985). A value
     // that is not given (undefined or null) is passed over without a warning.
@@ -174,6 +174,10 @@ export class EditorEngine {
       this._arrangement = new ArrangementImpl({ undoLimit: options.undoLimit });
     }
     this.undoLimit = this._arrangement.undoLimit;
+
+    // The tempo is there before the clips are: they are on its beats.
+    this._bpm = options.bpm ?? startTempo(this._arrangement, this._adapter, this._ppqn);
+    keepTempo(this._arrangement, this._adapter, this._ppqn, this._bpm);
 
     // Attach first (clips without a tick get one), then follow, then bring
     // the adapter in step with the tracks that are already there.
@@ -530,24 +534,6 @@ export class EditorEngine {
     this._isPlaying = false;
   }
 
-  /**
-   * Gives the adapter the loop at its beats by the tempo there is, before that
-   * changes. It is elsewhere when it was taken over from the engine before, and
-   * when the tempo was changed on the adapter's own transport. One that keeps
-   * ticks moves the loop, and a position past it, inside its `setTempo`, so
-   * after it is too late. Returns whether it was given.
-   */
-  private _alignAdapterLoop(
-    adapter: PlayoutAdapter,
-    after: ((tick: number) => number) | undefined
-  ): boolean {
-    if (!after || !this._adapterLoops || this._arrangement.takes.length > 0) return false;
-    const beats = this._loop.beatsElsewhere(after);
-    if (!beats) return false;
-    adapter.setLoop(true, beats.start, beats.end);
-    return true;
-  }
-
   stop(): void {
     this._endPlaying();
     this._currentTime = this._playStartPosition;
@@ -638,22 +624,15 @@ export class EditorEngine {
     // and absent adapters count as accepted.
     const adapter = this._adapter;
     if (adapter && this._isPlaying) this._observeHeard(adapter);
-    const isAligned = adapter !== null && this._alignAdapterLoop(adapter, preview);
-    let accepted = false;
-    try {
-      accepted = adapter?.setTempo?.(bpm, tick) !== false;
-    } finally {
-      if (isAligned && !accepted) this._sendLoop(adapter, true);
-    }
-    if (!accepted) return;
+    if (adapter?.setTempo?.(bpm, tick) === false) return;
     if (adapter && this._isPlaying)
       this._heard.tempoChanged(adapter.getCurrentTime(), this._contextTime(adapter));
     this._bpm = bpm;
+    keepTempo(this._arrangement, adapter, this._ppqn, bpm, tick);
     // The loop stays on its beats, as the clips do. The adapter is told where
     // that is now (the native transport moved its own), and goes on looping, or
     // not, as before.
-    if ((this._loop.followTempo() || isAligned) && adapter)
-      this._sendLoop(adapter, this._adapterLoops);
+    if (this._loop.followTempo() && adapter) this._sendLoop(adapter, this._adapterLoops);
     // The arrangement announces the recompute; the engine's listener sends
     // every track to the adapter and emits statechange.
     this._arrangement.recomputeStarts();
@@ -732,10 +711,8 @@ export class EditorEngine {
   setLoopRegion(start: number, end: number): void {
     const s = Math.min(start, end);
     const e = Math.max(start, end);
-    const isSame = s === this._loop.start && e === this._loop.end;
-    const isTakenOver = this._loop.takeOver(this._arrangement, this._ppqn, s, e);
-    if (isSame) return;
-    if (!isTakenOver) this._loop.set(s, e);
+    if (s === this._loop.start && e === this._loop.end) return;
+    this._loop.set(s, e);
     if (this._adapter) this._sendLoop(this._adapter, this._isLoopEnabled && this._mayLoop());
     this._emitStateChange();
   }
@@ -878,7 +855,6 @@ export class EditorEngine {
       },
       () => {
         this._disposed = true;
-        this._loop.leave(this._arrangement, this._ppqn);
         this._stopFollowingArrangement();
       },
       () => this._detachFromArrangement(),

@@ -105,17 +105,10 @@ export function useLoopState({
       const from = Math.min(start, end);
       const to = Math.max(start, end);
       const engine = engineRef.current;
-      const held = engine?.getState();
-      // The same region again is on the beats it had, unless the engine's has
-      // moved: the tempo has changed, and this hook is not told yet.
-      const isSame =
-        from === loopStartRef.current &&
-        to === loopEndRef.current &&
-        (!held || (from === held.loopStart && to === held.loopEnd));
-      if (!isSame) loopBeatsRef.current = null;
+      loopBeatsRef.current = null;
       writeRegion(from, to);
       if (!engine) return;
-      if (loopBeatsRef.current === null) findBeats(engine);
+      findBeats(engine);
       engine.setLoopRegion(from, to);
     },
     [engineRef, findBeats, writeRegion]

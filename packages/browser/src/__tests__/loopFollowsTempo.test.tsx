@@ -234,7 +234,7 @@ describe('the loop is the provider’s, not the engine’s', () => {
   });
 });
 
-describe('a new engine is at 120 bpm until the app sets the tempo again', () => {
+describe('a new engine has the tempo of the one before it', () => {
   it.each([960, 192])(
     'the loop and the clips stay together (%i ticks to the beat)',
     async (ppqn) => {
@@ -249,13 +249,15 @@ describe('a new engine is at 120 bpm until the app sets the tempo again', () => 
       expect(region()).toEqual(at140);
       expect(clipStart()).toBe(at140[0]);
 
-      // The same region again is no new one.
+      expect(engine().getState().bpm).toBe(140);
+      expect(engineRegion()).toEqual(at140);
+      // The same region again is on the same beats.
       act(() => controls.setLoopRegion(at140[0], at140[1]));
       act(() => engine().play(1.8));
       const states: number[][] = [];
       engine().on('statechange', (state) => states.push([state.loopStart, state.loopEnd]));
       act(() => engine().setTempo(140));
-      expect(states).toEqual([at140]);
+      expect(states).toEqual([]);
       expect(region()).toEqual(at140);
       expect(clipStart()).toBeCloseTo(at140[0], 8);
       expect(engineRegion()).toEqual(at140);

@@ -324,104 +324,43 @@ describe('a play with an end does not loop (setLoopRegion, setLoopEnabled)', () 
   });
 });
 
-describe('a new engine on the arrangement, given the loop in seconds, at 120 bpm', () => {
+describe('a new engine on the arrangement, given the loop in seconds', () => {
   /** The loop is from 2 to 2.6 s at 120 bpm; the first engine leaves it at 140. */
-  function rebuilt(tempo: Tempo = oneTempo(960), ppqn = 960) {
+  function rebuilt(ppqn = 960) {
     const first = setUp();
     first.loopOver(2, 2.6);
     first.engine.setTempo(140);
     const [start, end] = first.region();
     first.engine.dispose();
-    const next = setUp({ tempo, ppqn, arrangement: first.arrangement });
+    const next = setUp({ tempo: oneTempo(ppqn), ppqn, arrangement: first.arrangement });
     return { ...next, start, end };
   }
 
-  it.each([960, 192])('stays where it is when the tempo is set again (%i ppqn)', (ppqn) => {
-    const { engine, loops, loopOver, region, start, end } = rebuilt(oneTempo(ppqn), ppqn);
+  it.each([960, 192])('has it on its beats (%i ppqn)', (ppqn) => {
+    const { engine, loops, loopOver, region, start, end } = rebuilt(ppqn);
     loopOver(start, end);
     engine.play(1.8);
     loops.length = 0;
-    const states: EngineState[] = [];
-    engine.on('statechange', (state) => states.push(state));
     engine.setTempo(140);
+    expect(loops).toEqual([]);
     expect(region()).toEqual([start, end]);
-    expect(states.map((state) => [state.loopStart, state.loopEnd])).toEqual([[start, end]]);
-    // Before the tempo changes the adapter gets the loop's beats at 120 bpm,
-    // for one that keeps ticks, and none after it: the loop has not moved.
-    expect(loops).toEqual([
-      [true, expect.closeTo(2, 8), expect.closeTo(2.6, 8)],
-      [true, start, end],
-    ]);
     engine.setTempo(120);
     expectRegion(region(), [2, 2.6]);
   });
 
-  it('a tempo that is refused gives the adapter its loop back', () => {
-    const refuses = rebuilt({ ...oneTempo(960), setTempo: () => false });
-    refuses.loopOver(refuses.start, refuses.end);
-    refuses.engine.play(1.8);
-    refuses.engine.setTempo(140);
-    expect(refuses.loops[refuses.loops.length - 1]).toEqual([true, refuses.start, refuses.end]);
+  it('any region, also when the tempo is set before it', () => {
+    const { engine, region } = rebuilt();
+    engine.setLoopRegion(1, 2);
+    engine.setTempo(70);
+    expectRegion(region(), [2, 4]);
 
-    const throws = rebuilt({
-      ...oneTempo(960),
-      setTempo: () => {
-        throw new Error('no');
-      },
-    });
-    throws.loopOver(throws.start, throws.end);
-    throws.engine.play(1.8);
-    expect(() => throws.engine.setTempo(140)).toThrow('no');
-    expect(throws.loops[throws.loops.length - 1]).toEqual([true, throws.start, throws.end]);
-  });
-
-  it('an adapter that does not loop is not told to: a play with an end, and a take', () => {
-    const bounded = rebuilt();
-    bounded.loopOver(bounded.start, bounded.end);
-    bounded.engine.play(1.8, 5);
-    bounded.loops.length = 0;
-    bounded.engine.setTempo(140);
-    expect(bounded.loops.filter(([enabled]) => enabled)).toEqual([]);
-
-    const taking = rebuilt();
-    taking.loopOver(taking.start, taking.end);
-    taking.arrangement.addTake(fakeTake('a').take);
-    taking.engine.play(1.8);
-    taking.loops.length = 0;
-    taking.engine.setTempo(140);
-    expect(taking.loops.filter(([enabled]) => enabled)).toEqual([]);
-  });
-
-  it('an engine in between that was given no loop does not lose it', () => {
-    const between = rebuilt();
-    between.engine.dispose();
-    const { engine, loopOver, region } = setUp({ arrangement: between.arrangement });
-    loopOver(between.start, between.end);
-    engine.setTempo(140);
-    expect(region()).toEqual([between.start, between.end]);
-  });
-
-  it.each([
-    ['start', 0.5, 0],
-    ['end', 0, 0.5],
-  ])('a region with another %s is at the tempo of the new engine', (_, from, to) => {
-    const { engine, region, start, end } = rebuilt();
-    engine.setLoopRegion(start + from, end + to);
-    engine.setTempo(140);
-    expectRegion(region(), [((start + from) * 120) / 140, ((end + to) * 120) / 140]);
-  });
-
-  it('another region, or the same one set later, is at the tempo of the new engine', () => {
-    const other = rebuilt();
-    other.engine.setLoopRegion(1, 2);
-    other.engine.setLoopRegion(other.start, other.end);
-    other.engine.setTempo(140);
-    expectRegion(other.region(), [(other.start * 120) / 140, (other.end * 120) / 140]);
-
-    const cleared = rebuilt();
-    cleared.engine.setLoopRegion(0, 0);
-    cleared.engine.setLoopRegion(cleared.start, cleared.end);
-    cleared.engine.setTempo(140);
-    expectRegion(cleared.region(), [(cleared.start * 120) / 140, (cleared.end * 120) / 140]);
+    const first = setUp();
+    first.engine.setLoopRegion(4, 8);
+    first.engine.dispose();
+    const next = setUp({ arrangement: first.arrangement });
+    next.engine.setTempo(60);
+    next.engine.setLoopRegion(4, 8);
+    next.engine.setTempo(120);
+    expectRegion(next.region(), [2, 4]);
   });
 });
