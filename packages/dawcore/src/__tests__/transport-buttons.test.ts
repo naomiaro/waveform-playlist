@@ -693,6 +693,22 @@ describe('a control whose target was swapped follows it without a render (#726 r
     cleanup(replacement, transport);
   });
 
+  it('<daw-transport for> moved from a playing editor to one at rest: a click on Record records', async () => {
+    const { editor, transport, recordBtn } = createTransport();
+    await settle();
+    fire(editor, 'daw-play');
+    await settle();
+    expect(unavailable(inner(recordBtn))).toBe(true);
+    const other = duckEditor('other-editor');
+    other.startRecording = vi.fn();
+    other.stopRecording = vi.fn();
+    document.body.appendChild(other);
+    transport.setAttribute('for', 'other-editor');
+    inner(recordBtn).click();
+    expect(other.startRecording).toHaveBeenCalledTimes(1);
+    cleanup(editor, other, transport);
+  });
+
   it('<daw-transport for> moved to a playing editor: a click on Stop stops it', async () => {
     const { editor, transport, stopBtn } = createTransport();
     await settle();

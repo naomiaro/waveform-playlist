@@ -270,7 +270,7 @@ const { error, audioBuffer } = useRecording(stream);
 
 React runs the hooks' effect cleanups when the component unmounts, when an `<Activity>` around it is hidden, and on Fast Refresh. The cleanups stop the recording worklet and the microphone stream, and the hooks' state says so:
 
-- `useRecording`: `isRecording` is `false`, and `audioBuffer` holds what was received until then (the worklet's last partial block, about 16 ms, and anything it had sent that had not arrived yet are not in it; `progress` keeps the last duration it published). `useIntegratedRecording` adds it to the take's track, also on an unmount.
+- `useRecording`: the take ends as with `stopRecording()`, whole. About 20 ms later (at most about a second, when the audio context was closed) `isRecording` is `false` and `audioBuffer` holds the take; until then `startRecording()` resolves `false`. `useIntegratedRecording` adds it to the take's track, also after an unmount: the arrangement outlives the component.
 - `useMicrophoneAccess`: `stream` is `null` and `isLoading` is `false`, as after `stopStream()`. A request that was waiting for the browser when the component was hidden opens nothing: the microphone the browser grants it is stopped, also when that happens after the component is shown again, and a refusal sets no `error`. Call `requestAccess()` again when the component is shown (`requestMicAccess()` of `useIntegratedRecording`). That opens the default microphone (or the one the `audioConstraints` option names), which `selectedDevice` then names; a microphone chosen earlier is opened again with `changeDevice(deviceId)`. The hooks keep no memory of it: keep the id in your app to offer it again.
 
 ### Without `navigator.mediaDevices`

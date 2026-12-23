@@ -89,6 +89,8 @@ export class DawRecordButtonElement extends DawTransportButton {
     this._cleanupListeners();
     if (!target) return;
     this._targetRef = target;
+    // A take that ended while this button heard nothing of the target.
+    if ((target as { isRecording?: boolean }).isRecording === false) this._isRecording = false;
     this._targetListeners = new AbortController();
     const { signal } = this._targetListeners;
     target.addEventListener('daw-recording-start', this._onStart, { signal });
@@ -104,12 +106,19 @@ export class DawRecordButtonElement extends DawTransportButton {
     }
   }
 
+  /** The target still saves a take, which its arrangement lists no longer. A
+   *  target that does not say so is read from its events. */
+  private get _isSaving(): boolean {
+    const { isRecording = this._isRecording } = (this.target ?? {}) as { isRecording?: boolean };
+    return isRecording;
+  }
+
   /** A press would start nothing now: before the target's first ready (#1203),
-   *  while it plays or a play waits, and during a take (#1294), which
-   *  `data-recording` shows. */
+   *  while it plays or a play waits, and during a take (#1294) until it is
+   *  saved, which `data-recording` shows. */
   private get _refused(): boolean {
     const { canPlay, phase, playWaiting, recording } = this._transport.state;
-    return recording || !canPlay || phase === 'playing' || playWaiting;
+    return this._isSaving || recording || !canPlay || phase === 'playing' || playWaiting;
   }
 
   protected override get _unavailable(): boolean {

@@ -5553,11 +5553,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._stopPlayhead();
     this._activePlayEndTime = null;
     if (this._inConsumerStop || this._inSeekTransition) return;
+    const { takes } = this._arrangement;
     if (this.isConnected) {
       this.dispatchEvent(new CustomEvent('daw-stop', { bubbles: true, composed: true }));
     }
     // It ended by itself, or the page stopped the engine: the take ends too.
-    endTakes(this._arrangement);
+    endTakes(this._arrangement, takes);
   }
   private _disposeEngine() {
     // A play still starting was for this engine.
@@ -6485,6 +6486,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     err: unknown,
     stoppedQuietly = false
   ): void {
+    // Not one the page starts from the `daw-stop` below.
+    const { takes } = this._arrangement;
     const announceStop = stoppedQuietly || this._isPlaying || this._paused;
     // A split under a running take: back to where the play began, as a Stop.
     const restAt = stoppedQuietly && this._playheadHeld ? this._playStart : position;
@@ -6510,7 +6513,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (announceStop) {
       this.dispatchEvent(new CustomEvent('daw-stop', { bubbles: true, composed: true }));
     }
-    endTakes(this._arrangement);
+    endTakes(this._arrangement, takes);
     console.warn('[dawcore] Playback failed (' + operation + '): ' + String(err));
     this.dispatchEvent(
       new CustomEvent<DawErrorDetail>('daw-error', {
@@ -6742,9 +6745,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** Stop playback. A running take ends and is saved, and one that is still
    *  starting is cancelled (#1294). */
   stop() {
+    // Not one the page starts from an event of this stop.
+    const { takes } = this._arrangement;
     if (this._playheadHeld) this._stopPlaybackOfTake();
     else this._stopPlayback();
-    endTakes(this._arrangement);
+    endTakes(this._arrangement, takes);
   }
   /** An engine that throws on the stop has failed: what it played is over. */
   private _stopPlaybackOfTake(): void {

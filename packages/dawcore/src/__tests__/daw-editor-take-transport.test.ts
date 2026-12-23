@@ -15,6 +15,7 @@ vi.mock('@waveform-playlist/worklets', async (importOriginal) => ({
 import { createTrack, takenBeforeAnnotationKeys } from '@waveform-playlist/core';
 import { createArrangement, takePosition, type Arrangement } from '@waveform-playlist/engine';
 import { makeFakeAdapter, mountEditor, stubPeakPipeline, tick } from './helpers/editor-harness';
+import { addFakeTake } from './helpers/fake-take';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 import type { RecordingOptions } from '../controllers/recording-controller';
 import type { DawErrorDetail, DawRecordingErrorDetail } from '../events';
@@ -25,8 +26,14 @@ beforeAll(async () => {
 beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
-afterEach(() => {
+afterEach(async () => {
+  const editors = [...document.querySelectorAll('daw-editor')];
   document.body.innerHTML = '';
+  // A take that ran is saved after its editor has left, with its own events.
+  await vi.waitFor(
+    () => expect(editors.some((e) => e['_recordingController'].isRecording)).toBe(false),
+    3000
+  );
   vi.restoreAllMocks();
 });
 
@@ -375,6 +382,16 @@ describe('a start with no track selected', () => {
     expect(s.editor.isPlaying).toBe(isPlaying);
   });
 
+  it('an empty id names no track', async () => {
+    const s = await setup();
+    const errors: DawRecordingErrorDetail[] = [];
+    s.editor.addEventListener('daw-recording-error', (e) =>
+      errors.push((e as CustomEvent<DawRecordingErrorDetail>).detail)
+    );
+    await s.editor.startRecording(STREAM, { trackId: '' });
+    expect(errors.map((detail) => detail.trackId)).toEqual([null]);
+  });
+
   it('while a take runs sends none, which would reset the buttons', async () => {
     const s = await setup();
     await s.record(false);
@@ -699,6 +716,68 @@ describe('a swap of the arrangement during a take', () => {
   });
 });
 
+describe('a take the page starts from an event of the end of the last one', () => {
+  const failingStop = (s: Setup) => {
+    (s.adapter.stop as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
+      throw new Error('stop failed');
+    });
+    s.editor.stop();
+  };
+  it.each<[string, string, (s: Setup) => void]>([
+    ['stop()', 'daw-stop', (s) => s.editor.stop()],
+    ['the end of the engine', 'daw-stop', (s) => s.editor.engine!.stop()],
+    ['a stop() that fails', 'daw-error', failingStop],
+    ['a stop() that fails', 'daw-stop', failingStop],
+  ])('%s, from %s: it goes on', async (_name, event, end) => {
+    const s = await overdub();
+    const { arrangement } = s.editor;
+    let next: ReturnType<typeof addFakeTake> | null = null;
+    s.editor.addEventListener(event, () => (next = addFakeTake(arrangement, s.trackId)), {
+      once: true,
+    });
+    const [first] = arrangement.takes;
+    end(s);
+    expect(next!.stop).not.toHaveBeenCalled();
+    expect(arrangement.takes.some((take) => take.phase === next!.phase)).toBe(true);
+    expect(arrangement.takes).not.toContain(first);
+  });
+});
+
+describe('<daw-record-button> while a take is saved', () => {
+  it('is unavailable until the take is saved', async () => {
+    const s = await setup();
+    stubPeakPipeline(s.editor);
+    await s.record(false);
+    s.capture(new Float32Array(4800).fill(0.25));
+    const start = vi.spyOn(s.editor, 'startRecording');
+    s.editor.stop();
+    await frames(1);
+    expect(s.editor.arrangement.takes).toEqual([]);
+    expect(s.seen).not.toContain('daw-recording-complete');
+    expect(s.recordButton().getAttribute('aria-disabled')).toBe('true');
+    s.recordButton().click();
+    expect(start).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(s.seen).toContain('daw-recording-complete'));
+    await frames(2);
+    expect(s.recordButton().hasAttribute('aria-disabled')).toBe(false);
+  });
+
+  it('that ends while the button is out of the page does not keep it unavailable', async () => {
+    const s = await setup();
+    await s.record(false);
+    await frames(1);
+    const button = document.querySelector('daw-record-button')!;
+    const transport = button.parentElement!;
+    button.remove();
+    await s.editor.stopRecording();
+    transport.append(button);
+    await frames(3);
+    const inner = s.recordButton();
+    expect(inner.hasAttribute('aria-disabled')).toBe(false);
+    expect(inner.hasAttribute('data-recording')).toBe(false);
+  });
+});
+
 describe('the editor leaves the page during a take', () => {
   it.each([
     ['a removal', false, false],
@@ -715,7 +794,17 @@ describe('the editor leaves the page during a take', () => {
     s.editor.remove();
     if (isMove) document.body.append(s.editor);
     expect(arrangement.takes).toEqual([]);
-    expect(s.seen).toEqual([...(isOverdub ? ['daw-stop'] : []), 'daw-recording-complete']);
+    const toDocument = vi.fn();
+    document.addEventListener('daw-recording-complete', toDocument, { once: true });
+    await vi.waitFor(() =>
+      expect(s.seen.slice(0, isOverdub ? 2 : 1)).toEqual([
+        ...(isOverdub ? ['daw-stop'] : []),
+        'daw-recording-complete',
+      ])
+    );
+    // An element out of the page: only its own listeners hear it.
+    expect(toDocument).toHaveBeenCalledTimes(isMove ? 1 : 0);
+    document.removeEventListener('daw-recording-complete', toDocument);
     const clips = () => arrangement.getTracks().find((t) => t.id === s.trackId)!.clips;
     await vi.waitFor(() => expect(clips()).toHaveLength(1));
     expect(clips()[0]).toMatchObject({ start: 2, duration: 0.5 });
@@ -843,6 +932,7 @@ describe('the playhead cannot be moved during a take', () => {
       if (name === 'a click on an annotation') expect(track(s).activeAnnotationId).toBeNull();
       expect(vi.mocked(console.warn).mock.calls).toEqual([]);
       document.body.innerHTML = '';
+      await vi.waitFor(() => expect(s.editor.isRecording).toBe(false));
     }
   });
 

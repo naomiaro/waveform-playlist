@@ -187,6 +187,12 @@ export function addRecordedClip(
       );
     }
   };
+  // Out of the page the editor draws nothing new, and a worker it started would
+  // not be ended: the peaks are made once it is back.
+  if (!host.isConnected) {
+    enterTake(null);
+    return Promise.resolve();
+  }
   return host._peakPipeline
     .generatePeaks(trimmedBuf, host.renderSamplesPerPixel, host.mono)
     .then(enterTake, (err: unknown) => {

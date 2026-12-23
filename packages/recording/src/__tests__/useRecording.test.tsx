@@ -1,5 +1,5 @@
 import { StrictMode, useEffect, useLayoutEffect } from 'react';
-import { renderHook, render, act, cleanup } from '@testing-library/react';
+import { renderHook, render, act, cleanup, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 
 interface MockWorkletNode {
@@ -700,7 +700,22 @@ describe('useRecording', () => {
 
     unmount();
 
+    // Once the last audio is in.
+    await waitFor(() => expect(mockWorkletNode.port.onmessage).toBeNull());
+  });
+
+  it('lets go of the worklet of a start that failed half-way on unmount', async () => {
+    const { result, unmount } = renderHook(() => useRecording(createMockStream()));
+    mockWorkletNode.port.postMessage.mockImplementationOnce(() => {
+      throw new Error('no port');
+    });
+    await act(async () => {
+      expect(await result.current.startRecording()).toBe(false);
+    });
+    expect(mockWorkletNode.port.onmessage).not.toBeNull();
+    unmount();
     expect(mockWorkletNode.port.onmessage).toBeNull();
+    expect(mockWorkletNode.disconnect).toHaveBeenCalled();
   });
 
   it('returns no per-frame values of its own', () => {

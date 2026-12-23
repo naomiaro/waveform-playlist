@@ -524,10 +524,12 @@ describe('addRecordedClip clip addressability (#659)', () => {
   it('does not dispatch on a disconnected editor', async () => {
     const host = makeLoadedHost({ isConnected: false });
 
-    addRecordedClip(host, 't1', makeBuffer(1024), 0, 1024 / RATE, 0);
-    await settle(host);
+    await addRecordedClip(host, 't1', makeBuffer(1024), 0, 1024 / RATE, 0);
 
     expect(host.dispatchEvent).not.toHaveBeenCalled();
+    // On its track, and no worker is started for its peaks.
+    expect(host._arrangement.getTracks()[0].clips.length).toBeGreaterThan(0);
+    expect(host._peakPipeline.generatePeaks).not.toHaveBeenCalled();
   });
 });
 

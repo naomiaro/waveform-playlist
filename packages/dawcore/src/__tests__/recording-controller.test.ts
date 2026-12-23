@@ -792,6 +792,7 @@ describe('RecordingController', () => {
     await controller.startRecording(createMockStream(), { trackId: 'track-1' });
 
     controller.hostDisconnected();
+    await controller.stopRecording();
 
     expect(controller.isRecording).toBe(false);
     expect(mockSource.disconnect).toHaveBeenCalled();
@@ -1338,10 +1339,23 @@ describe('RecordingController', () => {
     expect(waveform.setPeaksQuiet).not.toHaveBeenCalled();
   });
 
-  it('saves the take at once when the editor leaves the page mid-recording', async () => {
+  it('saves the whole take when the editor leaves the page mid-recording', async () => {
+    const { concatenateAudioData } = await import('@waveform-playlist/core');
+    vi.mocked(concatenateAudioData).mockClear();
     const controller = new RecordingController(host);
     await controller.startRecording(createMockStream(), { trackId: 'track-1' });
     simulateWorkletData('track-1', 512);
+    // The page was busy: more audio is on its way when the editor leaves.
+    mockWorkletNode.port.postMessage = vi.fn(() => {
+      setTimeout(() => simulateWorkletData('track-1', 700));
+      setTimeout(() =>
+        mockWorkletNode.port.onmessage?.({
+          data: { channels: [new Float32Array(100)], done: true },
+        } as MessageEvent)
+      );
+    });
+    // The editor lets go of its adapter as it leaves.
+    const { audioContext } = host;
 
     const events: CustomEvent[] = [];
     host.dispatchEvent = vi.fn((e: Event) => {
@@ -1350,14 +1364,40 @@ describe('RecordingController', () => {
     });
 
     controller.hostDisconnected();
+    Object.defineProperty(host, 'audioContext', {
+      configurable: true,
+      get() {
+        throw new Error('no adapter');
+      },
+    });
+    await controller.stopRecording();
 
-    // With no await: the adapter's context goes with the disconnect. The event
-    // also resets a record button in a still-connected <daw-transport> (#578).
+    // The event also resets a record button in a still-connected
+    // <daw-transport> (#578).
     expect(events.map((e) => [e.type, e.detail.trackId])).toEqual([
       ['daw-recording-complete', 'track-1'],
     ]);
     expect(host._addRecordedClip).toHaveBeenCalledTimes(1);
     expect(mockSource.disconnect).toHaveBeenCalledTimes(1);
+    const chunks = vi.mocked(concatenateAudioData).mock.lastCall![0];
+    expect(chunks.map((chunk) => chunk.length)).toEqual([512, 700, 100]);
+    const { createAudioBuffer } = await import('@waveform-playlist/core');
+    expect(vi.mocked(createAudioBuffer).mock.lastCall![0]).toBe(audioContext);
+  });
+
+  it('drops the late audio of a take that is over, also with a new take on its track', async () => {
+    const controller = new RecordingController(host);
+    await controller.startRecording(createMockStream(), { trackId: 'track-1' });
+    const late = mockWorkletNode.port.onmessage;
+    simulateWorkletData('track-1', 512);
+    await controller.stopRecording();
+    await controller.startRecording(createMockStream(), { trackId: 'track-1' });
+    const { appendPeaks } = await import('@waveform-playlist/core');
+    vi.mocked(appendPeaks).mockClear();
+    late({ data: { channels: [new Float32Array(700)] } } as MessageEvent);
+    // Nor is it drawn on the new one's preview.
+    expect(appendPeaks).not.toHaveBeenCalled();
+    expect(controller.getSession('track-1')!.totalSamples).toBe(0);
   });
 
   it('a take that is being stopped as the editor leaves the page is saved once', async () => {
@@ -1371,6 +1411,9 @@ describe('RecordingController', () => {
       const stopped = controller.stopRecording();
       expect(host._addRecordedClip).not.toHaveBeenCalled();
       controller.hostDisconnected();
+      // It has what arrived; a worklet that does not answer (a closed context)
+      // is waited for no longer than on any stop.
+      await vi.advanceTimersByTimeAsync(1500);
       expect(host._addRecordedClip).toHaveBeenCalledTimes(1);
       await vi.runAllTimersAsync();
       await stopped;
@@ -1472,6 +1515,7 @@ describe('RecordingController', () => {
         () => {
           controller.hostDisconnected();
           controller.hostConnected();
+          return controller.stopRecording();
         },
       ];
       for (const end of ends) {
@@ -1656,7 +1700,10 @@ describe('RecordingController', () => {
       },
       {
         name: 'the editor disconnects',
-        end: (controller) => controller.hostDisconnected(),
+        end: (controller) => {
+          controller.hostDisconnected();
+          return controller.stopRecording();
+        },
       },
       {
         name: 'an overdub start that fails after the take mutes its track',

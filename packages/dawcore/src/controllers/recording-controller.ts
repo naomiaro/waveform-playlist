@@ -65,6 +65,9 @@ export interface RecordingSession {
    * effectiveSampleRate can lag after a context swap, mislabeling the take
    * (~8.9% off-speed for 44.1k vs 48k). */
   readonly captureSampleRate: number;
+  /** The context the take is recorded with. An editor that leaves the page lets
+   *  go of its adapter while the take is still being saved. */
+  readonly context: BaseAudioContext;
   readonly bits: Bits;
   isFirstMessage: boolean;
   /** Latency samples to skip in live preview (outputLatency only). */
@@ -74,14 +77,11 @@ export interface RecordingSession {
   readonly take: ControlledTake;
   /** Set during stopRecording, cleared by the done message from the worklet. */
   stopAckResolve: (() => void) | null;
-  /** Set as the take is handed over: once, whoever ends it (a stop that waits
-   *  for the worklet, the editor leaving the page meanwhile). */
-  saving: Promise<void> | null;
 }
 
 /** Readonly view of a recording session for external consumers. */
 export type ReadonlyRecordingSession = Readonly<
-  Omit<RecordingSession, 'chunks' | 'peaks' | 'latencySamples' | 'take' | 'saving'>
+  Omit<RecordingSession, 'chunks' | 'peaks' | 'latencySamples' | 'take' | 'context'>
 > & {
   readonly latencySamples: number;
   readonly chunks: ReadonlyArray<ReadonlyArray<Float32Array>>;
@@ -190,10 +190,10 @@ export class RecordingController implements ReactiveController {
       if (!take.session) this._cancelStart(take, 'editor was disconnected during setup');
     }
     for (const session of [...this._sessions.values()]) {
-      // The arrangement outlives the element: the take ends and is saved, as
-      // React's on an unmount. Now, from the audio that has arrived: the
-      // adapter and its context go with this disconnect.
-      void this._end(session.take, true);
+      // The arrangement outlives the element: the take ends and is saved as on
+      // any stop, with the audio the worklet has not delivered yet, as React's
+      // on an unmount. The editor lets go of its adapter, whose context runs on.
+      void this._end(session.take);
     }
     this._workletLoadedCtx = null;
   }
@@ -345,20 +345,20 @@ export class RecordingController implements ReactiveController {
         start,
         channelCount,
         captureSampleRate: rawCtx.sampleRate,
+        context: rawCtx,
         bits,
         isFirstMessage: true,
         latencySamples,
         clipName: options.clipName,
         take,
         stopAckResolve: null,
-        saving: null,
       };
       this._sessions.set(trackId, session);
       take.session = session;
 
       // dawcore CLAUDE.md: wire onmessage BEFORE source.connect() and postMessage start
       workletNode.port.onmessage = (e: MessageEvent) => {
-        this._onWorkletMessage(trackId, e.data);
+        this._onWorkletMessage(session, e.data);
       };
       source.connect(workletNode);
       workletNode.port.postMessage({ command: 'start', channelCount });
@@ -478,23 +478,16 @@ export class RecordingController implements ReactiveController {
    * listener of this one) must not build a second AudioBuffer or dispatch a
    * second complete event, and one that comes after the end must not reach
    * the take that followed: all get the same promise.
-   * @param isLeaving the editor leaves the page: the take is saved now, also
-   *   one whose stop still waits for the worklet.
    */
-  private _end(take: ControlledTake, isLeaving = false): Promise<void> {
-    if (take.ended) {
-      if (isLeaving && take.session) {
-        void this._finishStopRecording(take.trackId, take.session, isLeaving);
-      }
-      return take.ended;
-    }
+  private _end(take: ControlledTake): Promise<void> {
+    if (take.ended) return take.ended;
     let settle = () => {};
     // Before anything is told of it: a listener may stop it again.
     take.ended = new Promise<void>((resolve) => (settle = resolve));
     const { session, ended } = take;
     if (session) {
       take.publish('stopping');
-      void this._finishStopRecording(take.trackId, session, isLeaving).finally(settle);
+      void this._finishStopRecording(take.trackId, session).finally(settle);
     } else {
       // startRecording is still in its async setup, which may never settle
       // (a context that does not resume): it is cancelled now, not after it.
@@ -504,15 +497,10 @@ export class RecordingController implements ReactiveController {
     return ended;
   }
 
-  private async _finishStopRecording(
-    id: string,
-    session: RecordingSession,
-    isLeaving: boolean
-  ): Promise<void> {
+  private async _finishStopRecording(id: string, session: RecordingSession): Promise<void> {
     try {
-      if (isLeaving) session.workletNode.port.postMessage({ command: 'stop' });
-      else await this._awaitLastSamples(session);
-      await this._saveOnce(id, session);
+      await this._awaitLastSamples(session);
+      await this._saveRecording(id, session);
     } catch (err) {
       // A throw anywhere in the stop pipeline (chunk concatenation
       // RangeError on a long take, AudioBuffer creation, clip insertion)
@@ -558,18 +546,7 @@ export class RecordingController implements ReactiveController {
     await this._drainWorkletQueue(session);
   }
 
-  private _saveOnce(id: string, session: RecordingSession): Promise<void> {
-    if (session.saving) return session.saving;
-    let settle = () => {};
-    // Set before anything is told of it: a listener of the complete event may
-    // take the editor off the page.
-    const saving = new Promise<void>((resolve) => (settle = resolve));
-    session.saving = saving;
-    return this._saveRecording(id, session).finally(settle);
-  }
-
-  /** The captured audio becomes a clip. No await before the complete event:
-   * an editor that leaves the page has its audio context until then. */
+  /** The captured audio becomes a clip. */
   private async _saveRecording(id: string, session: RecordingSession): Promise<void> {
     session.source.disconnect();
     session.workletNode.disconnect();
@@ -582,10 +559,9 @@ export class RecordingController implements ReactiveController {
       this._abandonFinalize(id, session, 'No audio data captured');
       return;
     }
-    const stopCtx = this._host.audioContext;
     const channelData = session.chunks.map((chunkArr) => concatenateAudioData(chunkArr));
     const audioBuffer = createAudioBuffer(
-      stopCtx,
+      session.context as AudioContext,
       channelData,
       session.captureSampleRate,
       session.channelCount
@@ -662,9 +638,10 @@ export class RecordingController implements ReactiveController {
   // This is intentional — creating new session objects + Map entries per message
   // would cause significant GC pressure. Mutations are confined to the controller's
   // private map and do not affect Lit's reactive rendering.
-  private _onWorkletMessage(trackId: string, data: unknown) {
-    const session = this._sessions.get(trackId);
-    if (!session) return;
+  private _onWorkletMessage(session: RecordingSession, data: unknown) {
+    const { trackId } = session;
+    // Not the late audio of a take that is over, also with a new one on its track.
+    if (this._sessions.get(trackId) !== session) return;
 
     const { channels, done } = data as { channels: Float32Array[]; done?: boolean };
 

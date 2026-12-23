@@ -380,6 +380,21 @@ describe('playback that fails during a take', () => {
     expect(seen.cursor()).toBe(2);
   });
 
+  it.each(['stop', 'pause'] as const)(
+    'a take the app starts as a failed %s() is reported goes on',
+    async (method) => {
+      const onPlayRefused = vi.fn();
+      const { arrangement, adapter, take } = await drawnAt5({ onPlayRefused });
+      refuse(adapter, 'stop');
+      let next!: ReturnType<typeof addFakeTake>;
+      onPlayRefused.mockImplementation(() => (next = addFakeTake(arrangement, 'a')));
+      act(() => seen[method]());
+      expect(take.stop).toHaveBeenCalledTimes(1);
+      expect(next.stop).not.toHaveBeenCalled();
+      expect(arrangement.takes).toHaveLength(1);
+    }
+  );
+
   it('the same when the take ends by itself', async () => {
     const { adapter, take } = await drawnAt5();
     refuse(adapter, 'stop');
@@ -398,6 +413,17 @@ describe('playback that fails during a take', () => {
     expect(arrangement.takes).toEqual([]);
     expect(seen.phase).toBe('stopped');
     expect(seen.currentTime).toBe(2);
+    expect(seen.cursor()).toBe(2);
+  });
+
+  it('a rebuild that fails stops playback also when the take does not end', async () => {
+    const { take, update, factory } = await drawnAt5({ onError: vi.fn() });
+    take.stop.mockImplementation(() => {
+      throw new Error('no capture');
+    });
+    factory.failNext(new Error('no engine'));
+    await act(async () => update({ createAdapter: () => factory.createAdapter() }));
+    await waitFor(() => expect(seen.phase).toBe('stopped'));
     expect(seen.cursor()).toBe(2);
   });
 

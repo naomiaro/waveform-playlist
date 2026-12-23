@@ -97,12 +97,20 @@ export class Takes {
  * End every running take of an arrangement, and save it; one that is still
  * starting is cancelled. What a pause or a stop of playback does to them, in
  * both editors (maintainer). A take that throws does not keep the others.
+ *
+ * @param takes Those that ran when the pause or stop was asked for: what it
+ *   reports on its way can make the app start another, which goes on. One of
+ *   them that is over by now is left alone.
  */
-export function endTakes(arrangement: { readonly takes: readonly RecordingTake[] }): void {
+export function endTakes(
+  arrangement: { readonly takes: readonly RecordingTake[] },
+  takes: readonly RecordingTake[] = arrangement.takes
+): void {
   const report = (err: unknown) => {
     console.warn('[waveform-playlist] The take could not be ended: ' + String(err));
   };
-  for (const take of arrangement.takes) {
+  for (const take of takes) {
+    if (!arrangement.takes.includes(take)) continue;
     try {
       take.stop().catch(report);
     } catch (err) {

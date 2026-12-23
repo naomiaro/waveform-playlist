@@ -127,6 +127,7 @@ describe('the running take on the arrangement', () => {
     const [first] = arrangement.takes;
     await act(async () => hide());
     expect(arrangement.takes).toEqual([]);
+    await act(async () => first.stop());
     expect(arrangement.recordingTrackIds.size).toBe(0);
     expect(clips(arrangement)).toHaveLength(1);
     await act(async () => show());
@@ -409,6 +410,40 @@ describe('where and when a take starts', () => {
     // Its length is of its own audio, at the rate it was recorded at.
     expect(clip.audioBuffer?.sampleRate).toBe(48000);
     expect(clip.duration).toBeCloseTo(clip.audioBuffer!.length / 48000, 9);
+  });
+
+  it("the provider's rate changes during the take: the preview's start and peaks follow", async () => {
+    const { appendPeaks, concatenateAudioData } =
+      await vi.importActual<typeof import('@waveform-playlist/core')>('@waveform-playlist/core');
+    coreOverrides.appendPeaks.mockImplementation(appendPeaks as never);
+    coreOverrides.concatenateAudioData.mockImplementationOnce(concatenateAudioData as never);
+    const arrangement = arrangementWithTrack();
+    let rate = 48000;
+    attachPlayback(arrangement, {
+      isPlaying: () => false,
+      position: () => 10,
+      sampleRate: () => rate,
+    });
+    const { result } = renderHook(() => useIntegratedRecording(arrangement, 't1'));
+    await openMic(result);
+    await act(async () => void (await result.current.startRecording()));
+    act(() => pushSamples(48000));
+    expect(result.current.recordingStartSample).toBe(480000);
+
+    rate = 44100;
+    act(() => pushSamples(48000));
+    // Cut again from the audio: the peaks so far were for the old rate.
+    expect(coreOverrides.concatenateAudioData).toHaveBeenCalledTimes(1);
+    act(() => pushSamples(128));
+    expect(coreOverrides.concatenateAudioData).toHaveBeenCalledTimes(1);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(result.current.recordingStartSample).toBe(441000);
+    const [peaks] = result.current.progress.getSnapshot().peaks;
+    expect(peaks.length / 2).toBe(Math.ceil(((96128 / 48000) * 44100) / 1024));
+    for (let x = 0; x < peaks.length / 2; x++) expect(peaks[2 * x + 1]).toBeGreaterThan(0);
+
+    await act(async () => result.current.stopRecording());
+    expect((clips(arrangement)[0] as AudioClip).start).toBe(10);
   });
 
   it.each([

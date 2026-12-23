@@ -3,7 +3,7 @@
  * the take added to the arrangement that owns the tracks (#812).
  */
 
-import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useRecordingWithTakeEnded } from './useRecording';
 import { useMicrophoneAccess } from './useMicrophoneAccess';
 import { useMicrophoneLevel } from './useMicrophoneLevel';
@@ -210,7 +210,8 @@ export function useIntegratedRecording(
   // take's id would be shown between the two (#1030). The same for the name.
   const [recordingTrackId, setRecordingTrackId] = useState<string | null>(null);
   const [recordingClipName, setRecordingClipName] = useState<string | null>(null);
-  const [recordingStartSample, setRecordingStartSample] = useState<number | null>(null);
+  /** In seconds. */
+  const [recordingStart, setRecordingStart] = useState<number | null>(null);
   // In a ref for the callbacks, which are not made again when it changes.
   const selectedTrackIdRef = useRef(selectedTrackId);
   selectedTrackIdRef.current = selectedTrackId;
@@ -258,14 +259,10 @@ export function useIntegratedRecording(
       if (!current) return;
       // Now, not when the take was asked for: an overdub's playback may have
       // begun while the capture was starting.
-      // One whole sample for the preview and the clip, at the rate the provider
-      // draws with: its adapter can be on another context than the one that
-      // records (playout's global one, whose rate counts with no provider).
-      const rate =
-        playbackSampleRate(current.arrangement) ?? getGlobalContext().rawContext.sampleRate;
-      const startSample = Math.floor(takePosition(current.arrangement) * rate);
-      current.start = startSample / rate;
-      setRecordingStartSample(startSample);
+      // On one whole sample for the preview and the clip.
+      const rate = drawingRate(current.arrangement);
+      current.start = Math.floor(takePosition(current.arrangement) * rate) / rate;
+      setRecordingStart(current.start);
       current.publishPhase('recording');
     },
     // The take ended without our stopRecording(): keep it (#822).
@@ -273,6 +270,12 @@ export function useIntegratedRecording(
     onTakeEnding: () => takeRef.current?.publishPhase('stopping'),
     cancelStartRef,
   });
+  // The provider's rate can change during a take (an adapter swapped). Read again
+  // with each frame of the take; this renders only when it is another one.
+  const readRate = () => (recordingStart === null ? null : drawingRate(arrangement));
+  const rate = useSyncExternalStore(progress.subscribe, readRate, readRate);
+  const recordingStartSample =
+    recordingStart === null || rate === null ? null : Math.round(recordingStart * rate);
   // The start below can wait on the audio context first. It then calls the
   // startRec of the latest render: the one it closed over may hold a stream
   // that a cleanup has stopped meanwhile (a hide and a reveal).
@@ -285,7 +288,7 @@ export function useIntegratedRecording(
     takeRef.current = null;
     setRecordingTrackId(null);
     setRecordingClipName(null);
-    setRecordingStartSample(null);
+    setRecordingStart(null);
     current.publishPhase('stopping');
     current.remove();
   }, []);
@@ -472,7 +475,7 @@ export function useIntegratedRecording(
     takeRef.current = null;
     setRecordingTrackId(null);
     setRecordingClipName(null);
-    setRecordingStartSample(null);
+    setRecordingStart(null);
     try {
       // The track the take was started on, not the one selected now (#756).
       // Null: nothing was captured, and nothing is added.
@@ -494,7 +497,7 @@ export function useIntegratedRecording(
     if (!current || current.arrangement === arrangement) return;
     // Its preview is not for a track of the same id in the other one.
     setRecordingTrackId(null);
-    setRecordingStartSample(null);
+    setRecordingStart(null);
     void endTake(current);
   }, [arrangement, endTake]);
 
@@ -574,6 +577,13 @@ export function useIntegratedRecording(
     requestMicAccess,
     changeDevice,
   };
+}
+
+/** The rate the provider draws with. Its adapter can be on another context than
+ *  the one that records (playout's global one, whose rate counts with no
+ *  provider). */
+function drawingRate(arrangement: Arrangement): number {
+  return playbackSampleRate(arrangement) ?? getGlobalContext().rawContext.sampleRate;
 }
 
 /** The device the stream's microphone track reports; `null` without one. */

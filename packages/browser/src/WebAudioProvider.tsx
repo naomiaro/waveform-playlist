@@ -1577,9 +1577,11 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     };
   });
   const stop = useCallback(() => {
+    // Not one the app starts from `onPlayRefused`, when this stop fails.
+    const { takes } = arrangement;
     if (holdsPlayhead()) stopPlaybackOfTake();
     else stopPlayback();
-    endTakes(arrangement);
+    endTakes(arrangement, takes);
   }, [holdsPlayhead, stopPlaybackOfTake, stopPlayback, arrangement]);
   // A take cannot be paused: a pause ends it, as a stop does (maintainer, #1294).
   const pause = useCallback(() => {

@@ -11,6 +11,7 @@ import {
   appendPeaks,
   createValueSource,
   fitTakePeaks,
+  generatePeaks,
   peaksScaleAtZoom,
   type RecordingProgress,
 } from '@waveform-playlist/core';
@@ -33,10 +34,11 @@ export interface TakeOwner {
   onTakeEnded: TakeEndedListener;
   /** The capture runs from here on, before `startRecording()` resolves. */
   onTakeStarted: () => void;
-  /** The microphone track ended: the take is being finished, and captures nothing more. */
+  /** The take ends by itself (an unplug, an unmount): it is being finished, and
+   *  captures nothing more. */
   onTakeEnding: () => void;
   /** The rate the view that draws the take counts samples at; `null` when
-   *  nothing says one. Asked as the capture begins. */
+   *  nothing says one. Asked with each message: it can change during a take. */
   viewSampleRate: () => number | null;
   /** Filled in here: makes a start that has not begun to capture build nothing
    *  and resolve false, and a start made after it a new one, as an effect
@@ -91,7 +93,7 @@ export function useRecordingWithTakeEnded(
   const isRecordingRef = useRef<boolean>(false);
   const audioTrackRef = useRef<MediaStreamTrack | null>(null);
   const onTrackEndedRef = useRef<(() => void) | null>(null);
-  const stopRecordingRef = useRef<(() => Promise<AudioBuffer | null>) | null>(null);
+  const endByItselfRef = useRef<() => void>(() => {});
   // Resolved when the worklet posts the final done message after a stop command.
   const stopAckResolveRef = useRef<(() => void) | null>(null);
   // True from the start of stopRecording until it resolves.
@@ -266,8 +268,7 @@ export function useRecordingWithTakeEnded(
       // `samplesPerPixel` counts samples of the view, which can be at another
       // rate than the take (an adapter on a context of its own).
       const peaksRate = context.rawContext.sampleRate;
-      const viewRate = ownerRef.current?.viewSampleRate() ?? peaksRate;
-      const peaksScale = peaksScaleAtZoom(samplesPerPixel, viewRate, peaksRate);
+      let peaksScale: number | null = null;
       let cutPeaks = peaksRef.current;
 
       // Listen for audio data from worklet
@@ -303,14 +304,22 @@ export function useRecordingWithTakeEnded(
             // A new outer array per message (one entry per channel); the
             // duration loop publishes it on the next frame.
             const previous = cutPeaks;
+            const viewRate = ownerRef.current?.viewSampleRate() ?? peaksRate;
+            const scale = peaksScaleAtZoom(samplesPerPixel, viewRate, peaksRate);
+            // The view's rate changed (an adapter swapped during the take): the
+            // peaks so far were cut for the old one.
+            const isRecut = peaksScale !== null && peaksScale !== scale;
+            peaksScale = scale;
             cutPeaks = channels.map((channel, ch) =>
-              appendPeaks(
-                previous[ch] ?? emptyPeaks(bits),
-                channel,
-                peaksScale,
-                samplesProcessedBefore,
-                bits
-              )
+              isRecut
+                ? generatePeaks(concatenateAudioData(recordedChunksRef.current[ch]), scale, bits)
+                : appendPeaks(
+                    previous[ch] ?? emptyPeaks(bits),
+                    channel,
+                    scale,
+                    samplesProcessedBefore,
+                    bits
+                  )
             );
             peaksRef.current = fitTakePeaks(cutPeaks, {
               samples: totalSamplesRef.current,
@@ -345,10 +354,8 @@ export function useRecordingWithTakeEnded(
           // Stop recording to clean up worklet, rAF loop, and UI state. The
           // take up to here is kept: it is in `audioBuffer`, and goes to the
           // listener.
-          ownerRef.current?.onTakeEnding();
-          const stopped = stopRecordingRef.current?.();
+          endByItselfRef.current();
           setError(new Error('Microphone disconnected during recording'));
-          stopped?.then((buffer) => ownerRef.current?.onTakeEnded(buffer));
         };
         onTrackEndedRef.current = onEnded;
         audioTrack.addEventListener('ended', onEnded);
@@ -521,10 +528,16 @@ export function useRecordingWithTakeEnded(
       setIsRecording(false);
     }
   }, [buildTakeBuffer, publishProgress]);
-  stopRecordingRef.current = stopRecording;
   finishStopRecordingRef.current = finishStopRecording;
-  const buildTakeBufferRef = useRef(buildTakeBuffer);
-  buildTakeBufferRef.current = buildTakeBuffer;
+  // A take nobody called stopRecording() for ends as any other, and goes to the owner.
+  endByItselfRef.current = () => {
+    ownerRef.current?.onTakeEnding();
+    stopRecording()
+      .then((buffer) => ownerRef.current?.onTakeEnded(buffer))
+      .catch((err: unknown) => {
+        console.warn('[waveform-playlist] Failed to hand over the ended take:', String(err));
+      });
+  };
 
   // Cleanup on unmount — the capture refs are read in the cleanup, not copied
   // in the effect body. Copying refs in the body (project skill
@@ -540,62 +553,25 @@ export function useRecordingWithTakeEnded(
       // not build the capture graph after unmount.
       isUnmountedRef.current = true;
       mountEpochRef.current = Symbol('mount');
-      // Remove mic-unplug listener
-      if (audioTrackRef.current && onTrackEndedRef.current) {
-        audioTrackRef.current.removeEventListener('ended', onTrackEndedRef.current);
-      }
-      if (workletNodeRef.current) {
-        workletNodeRef.current.port.postMessage({ command: 'stop' });
-        // Nothing the worklet still sends is part of the take.
-        workletNodeRef.current.port.onmessage = null;
-
-        // Disconnect worklet from source
-        if (mediaStreamSourceRef.current) {
-          try {
-            mediaStreamSourceRef.current.disconnect(workletNodeRef.current);
-          } catch (err) {
-            console.warn('[waveform-playlist] Source disconnect during cleanup:', String(err));
-          }
-        }
-        try {
-          workletNodeRef.current.disconnect();
-        } catch (err) {
-          console.warn('[waveform-playlist] Worklet disconnect during cleanup:', String(err));
-        }
-      }
-      if (animationFrameRef.current !== null) {
-        cancelAnimationFrame(animationFrameRef.current);
-      }
-      // Don't close the global AudioContext - it's shared across the app
-
       // The same cleanup runs for Fast Refresh and a hidden <Activity>, after
-      // which this hook lives on: the capture graph above is gone, so the take
-      // is over and the state has to say so (#822). A stop already in flight
-      // finishes by itself (its worklet no longer answers, so on its safety
-      // timeout) and delivers the take to its caller.
-      if (!isRecordingRef.current || isStoppingRef.current) return;
-      // The other refs of the take (the frame, the source, the track
-      // and its listener) keep their values: a start writes them before
-      // anything reads them, and a second cleanup only removes and cancels
-      // what is gone.
-      isRecordingRef.current = false;
-      workletNodeRef.current = null;
-      // What was received so far is the take. The worklet's last partial
-      // flush and any message it had posted that was not delivered yet are
-      // not in it: a cleanup cannot wait for the stop handshake and its drain.
-      let buffer: AudioBuffer | null = null;
-      try {
-        buffer = buildTakeBufferRef.current();
-      } catch (err) {
-        console.warn('[waveform-playlist] Failed to keep the interrupted take:', String(err));
+      // which this hook lives on. The take ends (#822) as on a stop, with the
+      // audio the worklet has not delivered yet: the global AudioContext, which
+      // the app shares, goes on. One already being stopped shares that stop.
+      if (isRecordingRef.current) {
+        endByItselfRef.current();
+        return;
       }
-      setIsRecording(false);
-      if (buffer) setAudioBuffer(buffer);
+      // What a start that failed half-way left.
+      const node = workletNodeRef.current;
+      if (!node) return;
+      workletNodeRef.current = null;
+      node.port.postMessage({ command: 'stop' });
+      node.port.onmessage = null;
       try {
-        ownerRef.current?.onTakeEnded(buffer);
+        mediaStreamSourceRef.current?.disconnect(node);
+        node.disconnect();
       } catch (err) {
-        // A throw must not leave an effect cleanup.
-        console.warn('[waveform-playlist] Failed to hand over the interrupted take:', String(err));
+        console.warn('[waveform-playlist] Worklet disconnect during cleanup:', String(err));
       }
     };
   }, []);

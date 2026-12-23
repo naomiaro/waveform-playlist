@@ -250,6 +250,20 @@ describe('a take starts at rest (maintainer)', () => {
 });
 
 describe('endTakes', () => {
+  it('given the takes of a moment ends those that still run, and no later one', () => {
+    const { arrangement } = setup();
+    const [over, running, later] = [fakeTake('A'), fakeTake('B'), fakeTake('A')];
+    const removeOver = arrangement.addTake(over.take);
+    arrangement.addTake(running.take);
+    const { takes } = arrangement;
+    removeOver();
+    arrangement.addTake(later.take);
+    endTakes(arrangement, takes);
+    expect(over.stop).not.toHaveBeenCalled();
+    expect(running.stop).toHaveBeenCalledTimes(1);
+    expect(later.stop).not.toHaveBeenCalled();
+  });
+
   it('ends every take, also when one of them throws or rejects', async () => {
     const { arrangement } = setup();
     const [a, b, c] = [fakeTake('A'), fakeTake('B'), fakeTake('B', 'starting')];
