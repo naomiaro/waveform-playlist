@@ -122,6 +122,41 @@ describe('useLoop() after a tempo change', () => {
     expectRegion(region(), [2, 2.6]);
   });
 
+  it('is moved by a tempo at a tick as the adapter converts it', async () => {
+    // 120 bpm to tick 3840 (2 s), then `later`.
+    let later = 120;
+    const seconds = (tick: number) =>
+      Math.min(tick, 3840) / 1920 + (Math.max(0, tick - 3840) * 60) / (later * 960);
+    const wholeTicks = (time: number) =>
+      Math.round(time <= 2 ? time * 1920 : 3840 + ((time - 2) * later * 960) / 60);
+    await mount(() =>
+      Object.assign(recordingAdapter(), {
+        setTempo: (bpm: number) => {
+          later = bpm;
+        },
+        ticksToSeconds: seconds,
+        secondsToTicks: wholeTicks,
+      })
+    );
+    act(() => controls.setLoopRegion(1, 3));
+    act(() => engine().setTempo(60, 3840));
+    expectRegion(region(), [1, 4]);
+    act(() => controls.setLoopRegion(1, 5));
+    act(() => engine().setTempo(120, 3840));
+    expectRegion(region(), [1, 3.5]);
+    expect(engineRegion()).toEqual(region());
+  });
+
+  it('comes back to times between two ticks, and keeps them where nothing moves', async () => {
+    await mount(() => tempoAdapter(192));
+    act(() => controls.setLoopRegion(Math.PI / 2, Math.E));
+    act(() => engine().setTempo(120));
+    expect(region()).toEqual([Math.PI / 2, Math.E]);
+    act(() => engine().setTempo(97.3));
+    act(() => engine().setTempo(120));
+    expectRegion(region(), [Math.PI / 2, Math.E]);
+  });
+
   it('a region set before there is an engine has its beats too', async () => {
     const { rebuild } = await mount();
     const finish = rebuild();

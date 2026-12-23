@@ -428,6 +428,34 @@ describe('getAudibleTime() at a loop wrap', () => {
     }
   );
 
+  it.each([
+    [
+      'the loop was given inside it',
+      (engine: EditorEngine) => {
+        engine.play(2.3);
+        engine.setLoopRegion(2, 2.6);
+      },
+    ],
+    [
+      'a seek came from past the loop',
+      (engine: EditorEngine) => {
+        engine.setLoopRegion(2, 2.6);
+        engine.play(4);
+        engine.seek(2.3);
+      },
+    ],
+  ])('a wrap made late, where %s: the pass ends at the loop', (_, begin) => {
+    const { engine, context, loopOver, setPosition } = setup();
+    loopOver(1, 5);
+    begin(engine);
+    setPosition(2.75);
+    context.currentTime += 0.45;
+    engine.getAudibleTime();
+    setPosition(2.05);
+    context.currentTime += 0.01;
+    expect(engine.getAudibleTime()).toBeCloseTo(2.55, 6);
+  });
+
   it('clocks read a block apart do not take it past the end of the loop', () => {
     const { engine, context, loopOver, setPosition } = setup();
     loopOver(2, 2.6);

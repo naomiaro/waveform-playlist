@@ -118,8 +118,13 @@ describe('a tempo change moves the loop', () => {
     expect(states).toHaveLength(1);
     expect(states[0].bpm).toBe(140);
     expectRegion([states[0].loopStart, states[0].loopEnd], AT_140);
-    expect(states[0].loopStart).toBe(states[0].tracks[0].clips[0].start);
     expect(region()).toEqual([states[0].loopStart, states[0].loopEnd]);
+    // The same time as a clip's that began with it, to the last bit.
+    for (const bpm of [140, 97.3, 61, 233.7]) {
+      engine.setTempo(bpm);
+      const { loopStart, tracks } = engine.getState();
+      expect(loopStart).toBe(tracks[0].clips[0].start);
+    }
   });
 
   it('an engine with no adapter, and an adapter that converts nothing', () => {
@@ -153,6 +158,15 @@ describe('a tempo change moves the loop', () => {
     expect(region()).toEqual([2, 2.6]);
     for (const bpm of [140, 97.3, 120]) engine.setTempo(bpm);
     expectRegion(region(), [2, 998 / 384]);
+  });
+
+  it('a start that alone goes to its tick reaches the adapter', () => {
+    const { secondsToTicksExact: _, ...tempo } = oneTempo(192);
+    const { engine, loops, region } = setUp({ tempo, ppqn: 192 });
+    engine.setLoopRegion(1.2345, 2);
+    engine.setTempo(120);
+    expectRegion(region(), [474 / 384, 2]);
+    expect(loops[loops.length - 1]).toEqual([false, ...region()]);
   });
 
   it('a tempo set at a tick moves what comes after it, also at the bpm there is', () => {
