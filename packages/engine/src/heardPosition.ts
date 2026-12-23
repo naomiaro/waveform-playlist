@@ -38,6 +38,8 @@ export class HeardPosition {
   private loop: Loop | null = null;
   /** The tempo has changed since the loop was given: one kept in ticks is elsewhere. */
   private loopMayHaveMoved = false;
+  /** The adapter was past the loop's end when it got it: it goes back from where it is. */
+  private isPastLoop = false;
   private ended: readonly EndedPass[] = [];
   /** Where the pass the adapter is in began: the play's start, then the loop's. */
   private passStart = 0;
@@ -46,6 +48,7 @@ export class HeardPosition {
   /** The audio is started at `position`: by a play, or by a seek during one. */
   begin(position: number, now: number): void {
     this.passStart = position;
+    this.isPastLoop = false;
     this.ended = [];
     this.last = Number.isFinite(now) ? { position, now } : null;
   }
@@ -54,6 +57,7 @@ export class HeardPosition {
   setLoop(loop: Loop | null): void {
     this.loop = loop;
     this.loopMayHaveMoved = false;
+    this.isPastLoop = loop !== null && this.last !== null && this.last.position >= loop.end;
   }
 
   /** The tempo changes, which moves a loop the adapter keeps in ticks. `observe()` first. */
@@ -94,7 +98,9 @@ export class HeardPosition {
     // The first one ends the pass that ran at the last reading. An adapter whose
     // timer was held up has gone far past the end by then; the pass has not.
     const reached = last.position + (at - last.now);
-    const passEnd = isKnown || Math.abs(reached - end) < SAME_TIME_SECONDS ? end : reached;
+    const endsAtLoop = isKnown || Math.abs(reached - end) < SAME_TIME_SECONDS;
+    const passEnd = endsAtLoop && !this.isPastLoop ? end : reached;
+    this.isPastLoop = false;
     passes.unshift({ at, start: this.passStart, end: passEnd });
     this.ended = [...this.ended, ...passes];
     this.passStart = loopStart;
