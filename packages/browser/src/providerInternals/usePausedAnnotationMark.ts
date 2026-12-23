@@ -1,9 +1,8 @@
 import { useLayoutEffect } from 'react';
-import type { AnnotationData, AnnotationLookup } from '@waveform-playlist/core';
-import type { PlaybackPhase } from './usePlaybackPhase';
+import type { AnnotationData, AnnotationLookup, ShownPhase } from '@waveform-playlist/core';
 
 export interface PausedAnnotationMarkOptions {
-  phase: PlaybackPhase;
+  phase: ShownPhase;
   /** The cursor, in seconds (the provider's state, not its ref). */
   currentTime: number;
   annotations: readonly AnnotationData[];

@@ -213,7 +213,7 @@ const MEDIA_ELEMENT_ONLY = {
 } as const;
 
 const SHARED_FIELDS: Record<keyof typeof SHARED, string[]> = {
-  isPlaying: ['canPlay', 'isPlaying'],
+  isPlaying: ['canPlay', 'isPlaying', 'isStarting'],
   currentTime: ['currentTime'],
   selection: ['selectionEnd', 'selectionStart'],
   activeAnnotation: ['activeAnnotationId', 'playingAnnotationId'],
@@ -468,8 +468,9 @@ describe('the shared hooks under MediaElementProvider', () => {
         await readers.values.controls.play(1);
       });
       readers.reset();
+      expect(readers.values.currentTime.currentTime).toBe(1);
       act(() => readers.values.controls.stop());
-      expect(readers.rendered()).toEqual(['currentTime', 'isPlaying']);
+      expect(readers.rendered()).toEqual(['isPlaying']);
       expect(readers.values.currentTime.currentTime).toBe(1);
     });
 
@@ -700,7 +701,6 @@ describe('the WebAudio provider splits its actions and refs', () => {
       'clearLoopRegion',
       'redo',
       'reorderTrack',
-      'setCurrentTime',
       'setLoopEnabled',
       'setLoopRegion',
       'setLoopRegionFromSelection',

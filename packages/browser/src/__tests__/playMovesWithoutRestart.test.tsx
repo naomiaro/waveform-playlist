@@ -223,13 +223,15 @@ describe('WebAudioProvider: a change of the running play is no new play', () => 
 });
 
 describe('WebAudioProvider: a play asked for with an end at its start', () => {
-  it('is given to the engine as it is, as in <daw-editor>', async () => {
+  it('moves the cursor and plays nothing, as in <daw-editor>', async () => {
     const player = mountWebAudio(undefined, { movesEnd: true });
     await ready();
     await act(async () => {
       await probe.controls.play(5, 0);
     });
-    expect(plays(player.adapter)).toEqual([[5, 5]]);
+    expect(plays(player.adapter)).toEqual([]);
+    expect(probe.phase).toBe('stopped');
+    expect(probe.refs.currentTimeRef.current).toBe(5);
   });
 
   it('one of an annotation of the list as it is starts there', async () => {

@@ -8,10 +8,8 @@
  * it in every cleanup, and gives the arrangement the context it decodes with.
  * A track edit builds nothing: the engine follows the arrangement (#798).
  *
- * It also owns what a play waiting for an engine needs (#675, the six rules of
- * `notes/playback-and-engine.md`, "Engine Rebuilds vs Playback"):
- * `pendingResumeRef`, `engineBuildInFlightRef` and `engineEpoch`. The
- * provider's `play`, `pause`, `stop` and resume effect read and write them.
+ * A play that waits for an engine asks `nextEngine()` (#675,
+ * `notes/playback-and-engine.md`, "Engine Rebuilds vs Playback").
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -23,13 +21,8 @@ import {
 import { DEFAULT_SAMPLE_RATE } from '@waveform-playlist/core';
 import type { CreateAdapter } from '../playout/createAdapter';
 import { docsUrl } from '../utils/docsUrl';
-
-/** A play that must start once the engine being built is assigned. */
-export interface PendingResume {
-  position: number;
-  /** Set for duration-limited playback. */
-  endTime?: number;
-}
+import { deferred, type Deferred } from '../utils/deferred';
+import { useNextPlayer } from './useNextPlayer';
 
 export interface UseEngineLifetimeOptions {
   arrangement: Arrangement;
@@ -47,56 +40,39 @@ export interface UseEngineLifetimeOptions {
   /** Compared by content: an inline array with the same levels builds nothing. */
   zoomLevels?: readonly number[];
   samplesPerPixelRef: React.RefObject<number>;
-  /** Where a bounded play stops: carried into the resume of a play a rebuild interrupts. */
-  playbackEndTimeRef: React.RefObject<number | null>;
   /** Give a new engine the provider's selection, loop, volume and selected track. */
   seedEngine: (engine: EditorEngine) => void;
   /** Subscribe to a new engine (`stop`). */
   onEngine: (engine: EditorEngine) => void;
-  stopAnimationFrameLoop: () => void;
+  /**
+   * The current engine is about to be disposed. It can still be read, and
+   * `nextEngine()` waits for the one after it.
+   */
+  onEngineLeaves: () => void;
   /** The latest committed `onError` (QG). */
   onErrorRef: React.RefObject<((error: Error) => void) | undefined>;
   /**
    * A build that is still current failed: no engine is coming until a later
-   * build. Called before `onError`, with a play that waited still in
-   * `pendingResumeRef`.
+   * build. Called before `onError`.
    */
-  onBuildFailure?: () => void;
+  onBuildFailure: () => void;
 }
 
 export interface EngineLifetime {
   engineRef: React.RefObject<EditorEngine | null>;
   adapterRef: React.RefObject<PlayoutAdapter | null>;
-  /** Bumped each time a freshly built engine is assigned. */
-  engineEpoch: number;
-  /** Ask for another run of what follows `engineEpoch` (a play handed to an engine already assigned). */
-  bumpEngineEpoch: () => void;
+  /**
+   * The engine in place, or the next one assigned while there is none or this
+   * one leaves. Rejects when the last build failed: none is coming then.
+   */
+  nextEngine: () => Promise<EditorEngine>;
   /** True while an assigned engine is current: false from the start of each
    *  build until its engine is assigned, and after a cleanup disposed it. */
   isEngineAttached: boolean;
-  /** True from the start of a build until its engine is assigned, it fails or it is superseded. */
-  engineBuildInFlightRef: React.RefObject<boolean>;
-  /** The play waiting for the engine being built (#675). */
-  pendingResumeRef: React.RefObject<PendingResume | null>;
-  /** Whether the current engine's `init()` has run; false for each new engine. */
-  audioInitializedRef: React.RefObject<boolean>;
   /** The `sampleRate` prop or 48000 until the first adapter exists, then the adapter's. */
   sampleRate: number;
   /** True from mount with the `sampleRate` prop, else from the first adapter on. */
   isSampleRateKnown: boolean;
-}
-
-interface Deferred<T> {
-  promise: Promise<T>;
-  resolve(value: T): void;
-}
-
-function deferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
 }
 
 /** What one run of the build effect needs; `latest` is read when the build reaches it. */
@@ -107,14 +83,12 @@ interface BuildContext {
   latest: React.RefObject<UseEngineLifetimeOptions>;
   engineRef: React.RefObject<EditorEngine | null>;
   adapterRef: React.RefObject<PlayoutAdapter | null>;
-  engineBuildInFlightRef: React.RefObject<boolean>;
-  pendingResumeRef: React.RefObject<PendingResume | null>;
-  audioInitializedRef: React.RefObject<boolean>;
-  /** Called with a new engine's adapter once the engine is assigned. */
-  onAssigned: (adapter: PlayoutAdapter) => void;
+  /** The engine is assigned, with its adapter. */
+  onAssigned: (engine: EditorEngine, adapter: PlayoutAdapter) => void;
+  /** No engine is coming. */
+  onFailed: () => void;
   setSampleRate: (rate: number) => void;
   setIsEngineAttached: (attached: boolean) => void;
-  bumpEngineEpoch: () => void;
 }
 
 interface BuildRun {
@@ -124,8 +98,6 @@ interface BuildRun {
 async function buildEngine(ctx: BuildContext, run: BuildRun): Promise<void> {
   let engine: EditorEngine | null = null;
   try {
-    // A new adapter needs its AudioContext resumed on the first play.
-    ctx.audioInitializedRef.current = false;
     // Called inside an async function: a factory that throws at once rejects,
     // and the rejection lands after the current tick, when a run that
     // StrictMode or a quick prop change superseded is already cancelled (a
@@ -135,7 +107,6 @@ async function buildEngine(ctx: BuildContext, run: BuildRun): Promise<void> {
       return ctx.createAdapter();
     })();
     if (run.cancelled) {
-      // Superseded: the next run owns engineBuildInFlightRef now.
       adapter.dispose();
       return;
     }
@@ -153,17 +124,14 @@ async function buildEngine(ctx: BuildContext, run: BuildRun): Promise<void> {
     latest.seedEngine(engine);
     latest.onEngine(engine);
     ctx.engineRef.current = engine;
-    ctx.engineBuildInFlightRef.current = false;
-    ctx.onAssigned(adapter);
     ctx.setIsEngineAttached(true);
-    // Starts any play queued for this engine (the provider's resume effect).
-    ctx.bumpEngineEpoch();
+    ctx.onAssigned(engine, adapter);
   } catch (error) {
     reportBuildFailure(ctx, run, engine, error);
   }
 }
 
-/** A build that failed: nothing it made stays reachable, and no queued play waits for it. */
+/** A build that failed: nothing it made stays reachable, and no play waits for it. */
 function reportBuildFailure(
   ctx: BuildContext,
   run: BuildRun,
@@ -188,11 +156,8 @@ function reportBuildFailure(
   // (maintainer, C1 = b; on `main` `onError` was called for it too).
   if (run.cancelled) return;
   const onError = ctx.latest.current.onErrorRef.current;
-  // No engine is coming: a queued play would otherwise wait forever and fire
-  // on some later, unrelated rebuild.
-  ctx.engineBuildInFlightRef.current = false;
-  ctx.latest.current.onBuildFailure?.();
-  ctx.pendingResumeRef.current = null;
+  ctx.onFailed();
+  ctx.latest.current.onBuildFailure();
   // An error, not a warning: the playlist cannot be played until a later
   // build succeeds.
   // Our own messages carry the prefix already: print it once.
@@ -246,43 +211,6 @@ function useDecodeContext(
     arrivalRef.current = null;
     arrival?.resolve(adapter.audioContext);
   }, []);
-}
-
-/**
- * Dispose the current engine ahead of a rebuild, leaving nothing reachable
- * through engineRef or adapterRef. If the engine is PLAYING at this moment,
- * queue a resume for its replacement. The engine is asked directly, not
- * React's `isPlaying`, which is only as fresh as the last render (#675).
- */
-function useDisposeKeepingPlayback(
-  refs: Pick<BuildContext, 'engineRef' | 'adapterRef' | 'pendingResumeRef' | 'latest'>
-): () => void {
-  const { engineRef, adapterRef, pendingResumeRef, latest } = refs;
-  return useCallback(() => {
-    const engine = engineRef.current;
-    if (!engine) return;
-    if (engine.getState().isPlaying && !pendingResumeRef.current) {
-      pendingResumeRef.current = {
-        position: engine.getCurrentTime(),
-        endTime: latest.current.playbackEndTimeRef.current ?? undefined,
-      };
-    }
-    // Let go of both before disposing: the adapter goes with the engine, and
-    // nothing may reach either (the clock and the decode context read
-    // adapterRef, #811), not even code the disposal itself runs (the
-    // adapter's onPlaybackEnded(null) and dispose()).
-    engineRef.current = null;
-    adapterRef.current = null;
-    // The engine attempts every step of its teardown (the adapter's disposal
-    // included) and throws the first error at the end. This runs in an effect
-    // cleanup, where a throw would take the editor down: it is warned, as
-    // `<daw-editor>` does, and the next build goes ahead (#1023).
-    try {
-      engine.dispose();
-    } catch (error) {
-      console.warn('[waveform-playlist] Error disposing the engine: ' + String(error));
-    }
-  }, [engineRef, adapterRef, pendingResumeRef, latest]);
 }
 
 // Built when thrown: a page without `createAdapter` (plain JavaScript, or
@@ -350,24 +278,41 @@ export function useEngineLifetime(options: UseEngineLifetimeOptions): EngineLife
 
   const engineRef = useRef<EditorEngine | null>(null);
   const adapterRef = useRef<PlayoutAdapter | null>(null);
-  const engineBuildInFlightRef = useRef(false);
-  const pendingResumeRef = useRef<PendingResume | null>(null);
-  const audioInitializedRef = useRef(false);
-  const [engineEpoch, setEngineEpoch] = useState(0);
   const [isEngineAttached, setIsEngineAttached] = useState(false);
-  const bumpEngineEpoch = useCallback(() => setEngineEpoch((epoch) => epoch + 1), []);
   const { sampleRate, isSampleRateKnown, setSampleRate } = useKnownSampleRate(sampleRateProp);
-  const onAssigned = useDecodeContext(arrangement, adapterRef);
-  const disposeEngineKeepingPlayback = useDisposeKeepingPlayback({
-    engineRef,
-    adapterRef,
-    pendingResumeRef,
-    latest,
-  });
+  const onDecodeContext = useDecodeContext(arrangement, adapterRef);
+  const waiting = useNextPlayer(engineRef);
+
+  // Leaves nothing reachable through `engineRef` or `adapterRef`.
+  const disposeEngine = useCallback(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    waiting.leaves(true);
+    try {
+      latest.current.onEngineLeaves();
+    } finally {
+      waiting.leaves(false);
+      // Let go of both before disposing: the adapter goes with the engine, and
+      // nothing may reach either (the clock and the decode context read
+      // adapterRef, #811), not even code the disposal itself runs (the
+      // adapter's onPlaybackEnded(null) and dispose()).
+      engineRef.current = null;
+      adapterRef.current = null;
+    }
+    // The engine attempts every step of its teardown (the adapter's disposal
+    // included) and throws the first error at the end. This runs in an effect
+    // cleanup, where a throw would take the editor down: it is warned, as
+    // `<daw-editor>` does, and the next build goes ahead (#1023).
+    try {
+      engine.dispose();
+    } catch (error) {
+      console.warn('[waveform-playlist] Error disposing the engine: ' + String(error));
+    }
+  }, [waiting]);
 
   useEffect(() => {
     const run: BuildRun = { cancelled: false };
-    engineBuildInFlightRef.current = true;
+    waiting.isExpected();
     setIsEngineAttached(false);
     const ctx: BuildContext = {
       arrangement,
@@ -376,37 +321,36 @@ export function useEngineLifetime(options: UseEngineLifetimeOptions): EngineLife
       latest,
       engineRef,
       adapterRef,
-      engineBuildInFlightRef,
-      pendingResumeRef,
-      audioInitializedRef,
-      onAssigned,
+      onAssigned: (engine, adapter) => {
+        onDecodeContext(adapter);
+        waiting.arrived(engine);
+      },
+      onFailed: waiting.failed,
       setSampleRate,
       setIsEngineAttached,
-      bumpEngineEpoch,
     };
     void buildEngine(ctx, run);
     return () => {
       run.cancelled = true;
-      engineBuildInFlightRef.current = false;
-      latest.current.stopAnimationFrameLoop();
+      // After a failed build another may be coming, if this is no unmount.
+      waiting.isExpected();
       // Never leave a disposed engine reachable (#675).
-      disposeEngineKeepingPlayback();
+      disposeEngine();
     };
   }, [
     arrangement,
     createAdapter,
     stableZoomLevels,
-    onAssigned,
+    onDecodeContext,
+    waiting,
     setSampleRate,
-    bumpEngineEpoch,
-    disposeEngineKeepingPlayback,
+    disposeEngine,
   ]);
 
   return {
     engineRef,
     adapterRef,
-    engineEpoch,
-    bumpEngineEpoch,
+    nextEngine: waiting.next,
     // The state goes false only when a build starts, so it is still true
     // after a cleanup disposed the engine without a new build yet (an
     // <Activity> hide): a render then must not see an engine. The ref is
@@ -416,9 +360,6 @@ export function useEngineLifetime(options: UseEngineLifetimeOptions): EngineLife
     // the state in the cleanup instead left published tracks stale after a
     // reveal in the final review's random probe (#812).
     isEngineAttached: isEngineAttached && engineRef.current !== null,
-    engineBuildInFlightRef,
-    pendingResumeRef,
-    audioInitializedRef,
     sampleRate,
     isSampleRateKnown,
   };

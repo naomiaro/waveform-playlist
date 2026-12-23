@@ -28,6 +28,7 @@ import type {
   MediaElementTrackContextValue,
   PlaybackRateContextValue,
 } from './mediaElementContexts';
+import type { ShownPhase } from '@waveform-playlist/core';
 import type { TimeFormat } from '@waveform-playlist/ui-components';
 import type { AnnotationPreviewHandle } from '../hooks/useAnnotationDragHandlers';
 import type { FrameData } from '../providerInternals/useFrameCallbacks';
@@ -35,7 +36,6 @@ import type { TrackDragPreview } from '../utils/trackOrderPreview';
 import type { TrimPreviewHandle, TrimPreviewPeaksValue } from '../providerInternals/useTrimPreview';
 import type { DragGuard } from '../providerInternals/dragGuard';
 import type { TrackUse } from '../hooks/useSelectedTrack';
-import type { PlaybackPhase } from '../providerInternals/usePlaybackPhase';
 import type { TrackClipPeaks, TrackState } from '../WebAudioProvider';
 
 export type { FrameData };
@@ -66,7 +66,17 @@ type Slot<T> = T | Blocked | null;
  * (`usePlaybackRefs`) must not re-render with it.
  */
 export interface IsPlayingContextValue {
+  /**
+   * There is sound, or there was when a play that waits took its place. False
+   * while a play from rest or from a pause waits (`isStarting`).
+   */
   isPlaying: boolean;
+  /**
+   * A play was asked for and waits: for the audio context, which starts with
+   * the first one, for a new engine or for the media player (#1341). `pause()`
+   * and `stop()` cancel it.
+   */
+  isStarting: boolean;
   /**
    * A press of Play would play (#1203). Under `WebAudioProvider`, false until
    * the first ready (an engine attached and no source pending, the first
@@ -84,7 +94,7 @@ export interface IsPlayingContextValue {
  * playing"). `<StopButton />` reads it: Stop is available while paused.
  */
 export interface PlaybackPhaseContextValue {
-  phase: PlaybackPhase;
+  phase: ShownPhase;
   /** A take is starting or recording (#1294); always false under `MediaElementProvider`. */
   isTakeRunning: boolean;
 }
@@ -358,12 +368,6 @@ export interface ZoomContextValue {
  * list count as different values).
  */
 export interface EditorControlsContextValue {
-  /**
-   * Moves the cursor without touching playback. `seekTo` is the one to use
-   * from a control; this is for the view's own press and drag handling.
-   */
-  setCurrentTime: (time: number) => void;
-
   // Track mixer, by track id (#687; by index until then). An id no track has
   // is ignored. They change the arrangement's mix, also while no engine is
   // attached (#812). Each call is an undo step of the arrangement (#843);

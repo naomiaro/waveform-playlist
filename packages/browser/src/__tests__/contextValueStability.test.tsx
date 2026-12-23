@@ -632,11 +632,11 @@ describe('the resting cursor position lives in its own context (#740)', () => {
     expect(animationProbe.renders).toBe(animationRendersBefore);
   });
 
-  it('setCurrentTime reaches useCurrentTime consumers', async () => {
+  it('seekTo reaches useCurrentTime consumers', async () => {
     await mount();
 
     await act(async () => {
-      probe.editor.setCurrentTime(0.75);
+      probe.controls.seekTo(0.75);
     });
 
     expect(currentTimeProbe.currentTime).toBe(0.75);
@@ -668,13 +668,12 @@ describe('the resting cursor position lives in its own context (#740)', () => {
       probe.controls.seekTo(0.25);
     });
     expect(currentTimeProbe.currentTime).toBe(0.25);
-    // Starting from another position moves the ref only; the state keeps 0.25
-    // until playback stops.
+    // Starting from another position moves it there (#1341).
     await act(async () => {
       await probe.controls.play(0.6);
     });
     expect(animationProbe.animation.isPlaying).toBe(true);
-    expect(currentTimeProbe.currentTime).toBe(0.25);
+    expect(currentTimeProbe.currentTime).toBe(0.6);
     // Relies on the fake adapter ignoring seek: the engine keeps reporting 1.5,
     // so only stop() itself can produce the 0.6 asserted below.
     (adapter as unknown as { getCurrentTime: () => number }).getCurrentTime = () => 1.5;

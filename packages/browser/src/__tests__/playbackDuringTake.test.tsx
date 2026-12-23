@@ -61,10 +61,7 @@ const ANNOTATION = { id: 'x', start: 3, end: 6, lines: ['x'] };
 
 type Seen = ReturnType<typeof usePlaybackControls> &
   ReturnType<typeof useSelection> &
-  Pick<
-    ReturnType<typeof useEditorControls>,
-    'setCurrentTime' | 'setLoopRegion' | 'setLoopEnabled' | 'zoomIn'
-  > & {
+  Pick<ReturnType<typeof useEditorControls>, 'setLoopRegion' | 'setLoopEnabled' | 'zoomIn'> & {
     phase: ReturnType<typeof usePlaybackPhaseContext>['phase'];
     isReady: boolean;
     sampleRate: number;
@@ -78,7 +75,7 @@ let seen: Seen;
 
 const Probe: React.FC = () => {
   const controls = usePlaybackControls();
-  const { setCurrentTime, setLoopRegion, setLoopEnabled, zoomIn } = useEditorControls();
+  const { setLoopRegion, setLoopEnabled, zoomIn } = useEditorControls();
   const selection = useSelection();
   const { phase } = usePlaybackPhaseContext();
   const { isReady } = useTimeline();
@@ -91,7 +88,6 @@ const Probe: React.FC = () => {
     zoomIn,
     ...controls,
     ...selection,
-    setCurrentTime,
     setLoopRegion,
     setLoopEnabled,
     phase,
@@ -336,7 +332,7 @@ describe('an overdub over the rest of the selection', () => {
   const overTheRest = async (isTake = true) => {
     const { arrangement, adapter } = await mount();
     act(() => seen.setSelection(2, 6));
-    act(() => seen.setCurrentTime(3));
+    act(() => seen.seekTo(3));
     if (isTake) act(() => void addFakeTake(arrangement, 'a'));
     await act(async () => void (await seen.play(3, 3)));
     expect(plays(adapter).slice(-1)[0]).toEqual([3, 6]);
@@ -370,7 +366,7 @@ describe('an overdub over the rest of the selection', () => {
   it('a refused one leaves the cursor there', async () => {
     const { arrangement, adapter } = await mount();
     act(() => seen.setSelection(2, 6));
-    act(() => seen.setCurrentTime(3));
+    act(() => seen.seekTo(3));
     act(() => void addFakeTake(arrangement, 'a'));
     vi.spyOn(adapter, 'play').mockImplementationOnce(() => {
       throw new Error('no play');
@@ -532,7 +528,7 @@ describe('playback that fails during a take', () => {
 
     const gate = factory.holdNext();
     await act(async () => update({ createAdapter: () => factory.createAdapter() }));
-    await act(async () => void (await seen.play()));
+    await act(async () => void seen.play());
     expect(take.stop).not.toHaveBeenCalled();
     await act(async () => gate.fail(new Error('no engine')));
     expect(take.stop).toHaveBeenCalledTimes(1);
@@ -700,7 +696,7 @@ describe('the start of an overdub', () => {
 
   it('play(position) at the cursor plays', async () => {
     const { arrangement, adapter } = await mount();
-    act(() => seen.setCurrentTime(2));
+    act(() => seen.seekTo(2));
     act(() => void addFakeTake(arrangement, 'a', 'starting'));
     await act(async () => void (await seen.play(seen.currentTime)));
     expect(plays(adapter)).toEqual([[2, undefined]]);
@@ -718,7 +714,6 @@ describe('the playhead cannot be moved during a take', () => {
   const moves: [string, () => void | Promise<void>][] = [
     ['seekTo()', () => seen.seekTo(8)],
     ['setSelection()', () => seen.setSelection(8, 12)],
-    ['setCurrentTime()', () => seen.setCurrentTime(8)],
     ['play() elsewhere', () => seen.play(8)],
     ['play() of an annotation', () => seen.playAnnotation(ANNOTATION)],
     ['the key 0', () => void fireEvent.keyDown(window, { key: '0' })],

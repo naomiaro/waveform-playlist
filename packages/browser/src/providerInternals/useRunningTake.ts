@@ -6,42 +6,43 @@
  *   starts at rest, at the cursor (maintainer);
  * - while a take runs nothing moves the playhead (`holdsPlayhead()`), and when
  *   the last one ends, for whatever reason, the playback that runs with it
- *   stops. `pause()` and `stop()` end the takes (engine's `endTakes`).
+ *   stops (`takesChanged`). `pause()` and `stop()` end the takes: core's play
+ *   state asks for it (#1341).
  */
-import { useCallback, useLayoutEffect, useSyncExternalStore } from 'react';
+import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { attachPlayback } from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
 
 /** The provider's playback, as the arrangement's takes see it. */
 export interface PlaybackOfProvider {
   /** Also true for a play that waits for an engine or the audio context. */
-  isPlayingOrWaiting(): boolean;
+  isPlayingOrStarting(): boolean;
   /** The playback position, or the resting cursor. */
   position(): number;
   /** The rate the provider counts samples at (`useAudioSettings().sampleRate`). */
-  sampleRate(): number;
+  sampleRate: number;
   /** Its zoom (`useZoom().samplesPerPixel`). */
-  samplesPerPixel(): number;
-  stop(): void;
-  /** A take begins: a Stop returns to the cursor. */
-  restAtCursor(): void;
+  samplesPerPixel: number;
+  /** The first take begins, or the last one has ended. */
+  takesChanged(isTakeRunning: boolean): void;
 }
 
-export function useRunningTake(
-  arrangement: Arrangement,
-  playbackRef: Readonly<React.RefObject<PlaybackOfProvider>>
-) {
+export function useRunningTake(arrangement: Arrangement, playback: PlaybackOfProvider) {
+  const playbackRef = useRef(playback);
+  useLayoutEffect(() => {
+    playbackRef.current = playback;
+  });
   const holdsPlayhead = useCallback(() => arrangement.takes.length > 0, [arrangement]);
 
   useLayoutEffect(
     () =>
       attachPlayback(arrangement, {
-        isPlaying: () => playbackRef.current.isPlayingOrWaiting(),
+        isPlaying: () => playbackRef.current.isPlayingOrStarting(),
         position: () => playbackRef.current.position(),
-        sampleRate: () => playbackRef.current.sampleRate(),
-        samplesPerPixel: () => playbackRef.current.samplesPerPixel(),
+        sampleRate: () => playbackRef.current.sampleRate,
+        samplesPerPixel: () => playbackRef.current.samplesPerPixel,
       }),
-    [arrangement, playbackRef]
+    [arrangement]
   );
 
   useLayoutEffect(() => {
@@ -50,10 +51,9 @@ export function useRunningTake(
       const holds = holdsPlayhead();
       if (holds === held) return;
       held = holds;
-      if (holds) playbackRef.current.restAtCursor();
-      else if (playbackRef.current.isPlayingOrWaiting()) playbackRef.current.stop();
+      playbackRef.current.takesChanged(holds);
     });
-  }, [arrangement, holdsPlayhead, playbackRef]);
+  }, [arrangement, holdsPlayhead]);
 
   const subscribe = useCallback(
     (listener: () => void) => arrangement.subscribe(listener),

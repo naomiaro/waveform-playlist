@@ -19,77 +19,51 @@ export interface SelectionDragTarget {
 
 export const SelectionDragContext = createContext<SelectionDragTarget | null>(null);
 
-interface Held {
-  readonly putBackSelection: () => void;
-  readonly putBackCursor: (() => void) | null;
-}
-
 export interface SelectionDragTargetOptions {
-  isPlaying: boolean;
   /** Left out where nothing records. */
   isPlayheadHeld?: () => boolean;
-  draw: (start: number, end: number) => void;
+  /** Shows the selection. Returns the place of its start, or `null` for one that is refused. */
+  drawSelection: (start: number, end: number) => number | null;
   /** Reads the selection; returns how to write it back. */
   holdSelection: () => () => void;
-  /** The same for the cursor. */
-  holdCursor: () => () => void;
-  /** The cursor is placed where it is drawn: a Stop returns there, and the
-   *  next Play is plain. */
-  restAtCursor: () => void;
+  /** Shows the cursor at `position`, until something else places it. */
+  drawCursor: (position: number) => void;
+  /** The cursor goes back to where it rests. */
+  dropCursor: () => void;
 }
 
-/** A provider's side of `SelectionDragContext`, with what its controls call. */
+/** A provider's side of `SelectionDragContext`, with what its `setSelection` calls. */
 export function useSelectionDragTarget(options: SelectionDragTargetOptions) {
-  const { isPlaying } = options;
   const optionsRef = useRef(options);
-  const heldRef = useRef<Held | null>(null);
+  const putBackSelectionRef = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     optionsRef.current = options;
   });
 
-  /** Something else has placed the cursor. */
-  const releaseCursor = useCallback(() => {
-    if (heldRef.current) heldRef.current = { ...heldRef.current, putBackCursor: null };
-  }, []);
-
-  // A play that was waiting has started under the drag: the cursor is its own.
-  useLayoutEffect(() => {
-    if (isPlaying) releaseCursor();
-  }, [isPlaying, releaseCursor]);
-
-  /** A Play or a Stop during the drag acts on the cursor it has drawn, as if
-   *  the drag had been released there. */
-  const settleCursor = useCallback(() => {
-    if (heldRef.current?.putBackCursor) optionsRef.current.restAtCursor();
-    releaseCursor();
-  }, [releaseCursor]);
-
   /** A new selection, the drag's release included. */
   const endHold = useCallback(() => {
-    heldRef.current = null;
+    putBackSelectionRef.current = null;
   }, []);
 
   const target = useMemo<SelectionDragTarget>(
     () => ({
       draw(start, end) {
-        const { holdSelection, holdCursor, draw } = optionsRef.current;
-        const held = heldRef.current;
-        heldRef.current = {
-          putBackSelection: held?.putBackSelection ?? holdSelection(),
-          putBackCursor: held?.putBackCursor ?? holdCursor(),
-        };
-        draw(start, end);
+        const { holdSelection, drawSelection, drawCursor } = optionsRef.current;
+        putBackSelectionRef.current ??= holdSelection();
+        const cursor = drawSelection(start, end);
+        if (cursor !== null) drawCursor(cursor);
       },
       putBack() {
-        const held = heldRef.current;
-        heldRef.current = null;
-        held?.putBackSelection();
-        held?.putBackCursor?.();
+        const putBackSelection = putBackSelectionRef.current;
+        if (putBackSelection === null) return;
+        putBackSelectionRef.current = null;
+        putBackSelection();
+        optionsRef.current.dropCursor();
       },
       isPlayheadHeld: () => optionsRef.current.isPlayheadHeld?.() ?? false,
     }),
     []
   );
 
-  return { target, releaseCursor, settleCursor, endHold };
+  return { target, endHold };
 }

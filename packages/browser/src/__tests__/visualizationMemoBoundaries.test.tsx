@@ -502,12 +502,12 @@ describe('visualization memo boundaries (#693)', () => {
         .filter((t) => t.startsWith('scaleX'));
 
     await act(async () => {
-      probe.editor.setCurrentTime(0.5);
+      probe.controls.seekTo(0.5);
     });
     expect(transforms().sort()).toEqual(['scaleX(0)', 'scaleX(0.5)', 'scaleX(0.5)', 'scaleX(0.5)']);
 
     await act(async () => {
-      probe.editor.setCurrentTime(2.25);
+      probe.controls.seekTo(2.25);
     });
     expect(transforms().sort()).toEqual(['scaleX(0.25)', 'scaleX(1)', 'scaleX(1)', 'scaleX(1)']);
   });
@@ -518,7 +518,7 @@ describe('visualization memo boundaries (#693)', () => {
     const px = (seconds: number) => (seconds * SAMPLE_RATE) / probe.data.samplesPerPixel;
 
     await act(async () => {
-      probe.editor.setCurrentTime(0.5);
+      probe.controls.seekTo(0.5);
     });
     expect(playhead()?.style.transform).toBe(`translate3d(${px(0.5)}px, 0, 0)`);
 

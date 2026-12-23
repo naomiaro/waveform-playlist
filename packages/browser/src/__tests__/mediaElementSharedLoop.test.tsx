@@ -388,12 +388,12 @@ describe('MediaElement selection lives in the provider', () => {
     const { playout } = await mount();
     const overlay = clickOverlay();
     await press(overlay, 100);
-    expect(playout.seekTo).toHaveBeenCalledExactlyOnceWith(seconds(100));
-    // A rightward drag keeps its start: the media element is not seeked per move.
+    // The media element is moved by the release alone.
     await moveTo(150);
     await moveTo(200);
+    expect(playout.seekTo).not.toHaveBeenCalled();
     await release(200);
-    expect(playout.seekTo).toHaveBeenCalledTimes(1);
+    expect(playout.seekTo).toHaveBeenCalledExactlyOnceWith(seconds(100));
     expect(probe.animation.currentTime).toBe(seconds(100));
     playout.seekTo.mockClear();
 

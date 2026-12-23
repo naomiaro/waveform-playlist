@@ -19,7 +19,6 @@ import { addFakeTake } from './helpers/fakeTake';
 import {
   useArrangement,
   useCurrentTime,
-  useEditorControls,
   useEngineRefs,
   useIsPlaying,
   usePlaybackControls,
@@ -70,14 +69,12 @@ const Page: React.FC = () => {
 };
 
 /** WebAudioProvider only. */
-let setCurrentTime: (time: number) => void;
 let arrangement: Arrangement;
 /** The page stops the engine itself, as an adapter that reports a play's end does. */
 let stopEngine: () => void;
 const EditorProbe: React.FC = () => {
   const { playoutRef } = useEngineRefs();
   arrangement = useArrangement();
-  setCurrentTime = useEditorControls().setCurrentTime;
   stopEngine = () => playoutRef.current!.stop();
   return null;
 };
@@ -481,15 +478,6 @@ describe.each([
   });
 });
 
-it('WebAudioProvider: a setCurrentTime() during the drag keeps its place', async () => {
-  await mountWebAudio(false);
-  await press(100);
-  await move(200);
-  await step(() => setCurrentTime(7));
-  await step(() => fireEvent.blur(window));
-  expect(probe).toMatchObject({ selectionStart: 0, selectionEnd: 0, currentTime: 7 });
-});
-
 it('WebAudioProvider: a take that begins during the drag keeps the cursor it began at', async () => {
   await mountWebAudio(false);
   await step(() => probe.seekTo(9));
@@ -549,11 +537,11 @@ describe('WebAudioProvider: the engine stops during the drag', () => {
   });
 });
 
-it('MediaElementProvider: the element goes back with the cursor', async () => {
+it('MediaElementProvider: the element stays where it is until the release', async () => {
   const { position } = await mountMediaElement(false);
   await step(() => probe.seekTo(9));
   await press(100);
-  expect(position()).toBe(2);
+  expect(position()).toBe(9);
   await step(() => fireEvent.blur(window));
   expect(position()).toBe(9);
 });

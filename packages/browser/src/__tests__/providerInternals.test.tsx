@@ -7,19 +7,16 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import React from 'react';
 import { renderHook, render, act, cleanup } from '@testing-library/react';
 import {
-  createAnnotationLookup,
   createAnnotationStore,
   type AnnotationData,
   type AnnotationStore,
 } from '@waveform-playlist/core';
-import { followAnnotations } from '../providerInternals/followAnnotations';
 import { centrePlayhead } from '../providerInternals/useScrollFollow';
 import { useScrollFollow } from '../providerInternals/useScrollFollow';
 import { useFrameCallbacks } from '../providerInternals/useFrameCallbacks';
 import { useAnnotationState } from '../providerInternals/useAnnotationState';
 import { useMergedTheme } from '../providerInternals/useMergedTheme';
 import { defaultTheme } from '@waveform-playlist/ui-components';
-import { usePlaybackPhase } from '../providerInternals/usePlaybackPhase';
 
 const ANNOTATIONS: AnnotationData[] = [
   { id: 'a', start: 0, end: 1, lines: ['a'] },
@@ -31,109 +28,6 @@ const ANNOTATIONS: AnnotationData[] = [
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-});
-
-function step(options: {
-  time: number;
-  visualTime?: number;
-  playingId: string | null;
-  endsAt?: number | null;
-  annotations?: AnnotationData[];
-}) {
-  const setPlayingAnnotationId = vi.fn();
-  const reachedEnd = followAnnotations({
-    annotations: options.annotations ?? ANNOTATIONS,
-    lookup: createAnnotationLookup<AnnotationData>(),
-    time: options.time,
-    visualTime: options.visualTime ?? options.time,
-    playingId: options.playingId,
-    endsAt: options.endsAt ?? null,
-    setPlayingAnnotationId,
-  });
-  return { reachedEnd, setPlayingAnnotationId };
-}
-
-describe('followAnnotations', () => {
-  it('does nothing without annotations and nothing playing', () => {
-    const { reachedEnd, setPlayingAnnotationId } = step({
-      time: 1.5,
-      playingId: null,
-      annotations: [],
-    });
-    expect(reachedEnd).toBe(false);
-    expect(setPlayingAnnotationId).not.toHaveBeenCalled();
-  });
-
-  it('clears the highlight when the annotations are gone', () => {
-    const { setPlayingAnnotationId } = step({ time: 1.5, playingId: 'b', annotations: [] });
-    expect(setPlayingAnnotationId).toHaveBeenCalledExactlyOnceWith(null);
-  });
-
-  describe('the playing highlight', () => {
-    it('moves to the annotation under the playhead', () => {
-      const { reachedEnd, setPlayingAnnotationId } = step({ time: 1.5, playingId: 'a' });
-      expect(reachedEnd).toBe(false);
-      expect(setPlayingAnnotationId).toHaveBeenCalledExactlyOnceWith('b');
-    });
-
-    it('is set from nothing: a play that no annotation ends is not cut (#1080)', () => {
-      // Before #1080 this play "adopted" the annotation and stopped at its end.
-      const first = step({ time: 3.5, playingId: null });
-      expect(first.reachedEnd).toBe(false);
-      expect(first.setPlayingAnnotationId).toHaveBeenCalledExactlyOnceWith('c');
-      // Past the end of the annotation it was in: still no end.
-      expect(step({ time: 4.5, playingId: 'c' }).reachedEnd).toBe(false);
-    });
-
-    it('is not set again while the playhead stays in the same annotation', () => {
-      const { setPlayingAnnotationId } = step({ time: 1.5, playingId: 'b' });
-      expect(setPlayingAnnotationId).not.toHaveBeenCalled();
-    });
-
-    it('is cleared in a gap, and no end is reported', () => {
-      const { reachedEnd, setPlayingAnnotationId } = step({ time: 2.5, playingId: 'b' });
-      expect(reachedEnd).toBe(false);
-      expect(setPlayingAnnotationId).toHaveBeenCalledExactlyOnceWith(null);
-    });
-  });
-
-  it('the highlight follows what is heard, the end the position of the player', () => {
-    const inFront = { time: 1.05, visualTime: 0.95, playingId: 'a' };
-    const running = step(inFront);
-    expect(running.reachedEnd).toBe(false);
-    expect(running.setPlayingAnnotationId).not.toHaveBeenCalled();
-    expect(step({ ...inFront, endsAt: 1 }).reachedEnd).toBe(true);
-  });
-
-  describe('a play that ends with an annotation', () => {
-    it('reports the end once the playhead reaches it, and leaves the highlight there', () => {
-      const { reachedEnd, setPlayingAnnotationId } = step({
-        time: 1,
-        playingId: 'a',
-        endsAt: 1,
-      });
-      expect(reachedEnd).toBe(true);
-      // Not moved on to 'b' first: the provider stops and clears it.
-      expect(setPlayingAnnotationId).not.toHaveBeenCalled();
-    });
-
-    it('does not report an end before it, and follows the playhead meanwhile', () => {
-      const { reachedEnd, setPlayingAnnotationId } = step({
-        time: 0.99,
-        playingId: null,
-        endsAt: 1,
-      });
-      expect(reachedEnd).toBe(false);
-      expect(setPlayingAnnotationId).toHaveBeenCalledExactlyOnceWith('a');
-    });
-
-    it('ends with ITS annotation, not with the one under the playhead', () => {
-      // Started before 'c' with the play bound to 'c': passing the end of 'a'
-      // and 'b' does not stop it.
-      expect(step({ time: 2, playingId: 'b', endsAt: 4 }).reachedEnd).toBe(false);
-      expect(step({ time: 4, playingId: 'c', endsAt: 4 }).reachedEnd).toBe(true);
-    });
-  });
 });
 
 describe('centrePlayhead', () => {
@@ -287,7 +181,6 @@ describe('useAnnotationState', () => {
     act(() => {
       result.current.setActiveAnnotationId('a');
       result.current.setPlayingAnnotationId('b');
-      result.current.playEndsWithAnnotationRef.current = 'b';
     });
     expect(result.current.activeAnnotationValue).toEqual({
       activeAnnotationId: 'a',
@@ -296,17 +189,16 @@ describe('useAnnotationState', () => {
 
     // Playback stopping clears what playback owns and leaves the selection.
     const value = result.current.activeAnnotationValue;
-    act(() => result.current.annotationPlaybackStopped());
+    act(() => result.current.setPlayingAnnotationId(null));
     expect(result.current.activeAnnotationValue).toEqual({
       activeAnnotationId: 'a',
       playingAnnotationId: null,
     });
-    expect(result.current.playEndsWithAnnotationRef.current).toBeNull();
 
     // Nothing to clear: the published value keeps its identity.
     const cleared = result.current.activeAnnotationValue;
     expect(cleared).not.toBe(value);
-    act(() => result.current.annotationPlaybackStopped());
+    act(() => result.current.setPlayingAnnotationId(null));
     expect(result.current.activeAnnotationValue).toBe(cleared);
   });
 
@@ -659,74 +551,5 @@ describe('useMergedTheme', () => {
   it('keeps a given falsy value that is not undefined or null', () => {
     const { result } = renderHook(() => useMergedTheme({ placeholderClipOpacity: 0 }));
     expect(result.current.placeholderClipOpacity).toBe(0);
-  });
-});
-
-describe('usePlaybackPhase (#726)', () => {
-  it('starts stopped; play, pause and stop move it, isPlaying derived', () => {
-    const { result } = renderHook(() => usePlaybackPhase());
-    expect(result.current.phase).toBe('stopped');
-    expect(result.current.isPlaying).toBe(false);
-
-    act(() => result.current.setIsPlaying(true));
-    expect(result.current.phase).toBe('playing');
-    expect(result.current.isPlaying).toBe(true);
-
-    act(() => result.current.markPaused());
-    expect(result.current.phase).toBe('paused');
-    expect(result.current.isPlaying).toBe(false);
-
-    // Every end of playback but a pause is a stop, also from paused.
-    act(() => result.current.setIsPlaying(false));
-    expect(result.current.phase).toBe('stopped');
-  });
-
-  it('a pause while stopped stays stopped, and one while paused changes nothing', () => {
-    const { result } = renderHook(() => usePlaybackPhase());
-    act(() => result.current.markPaused());
-    expect(result.current.phase).toBe('stopped');
-
-    act(() => result.current.setIsPlaying(true));
-    act(() => result.current.markPaused());
-    const paused = result.current;
-    act(() => result.current.markPaused());
-    expect(result.current.phase).toBe('paused');
-    // No new state: the value keeps its identity.
-    expect(result.current).toBe(paused);
-  });
-
-  it('a pause in the same batch as a play reads the play (functional update)', () => {
-    const { result } = renderHook(() => usePlaybackPhase());
-    act(() => {
-      result.current.setIsPlaying(true);
-      result.current.markPaused();
-    });
-    expect(result.current.phase).toBe('paused');
-  });
-
-  it('endPlayKeepingPause: playing becomes stopped, paused and stopped stay', () => {
-    const { result } = renderHook(() => usePlaybackPhase());
-    act(() => result.current.endPlayKeepingPause());
-    expect(result.current.phase).toBe('stopped');
-
-    act(() => result.current.setIsPlaying(true));
-    act(() => result.current.markPaused());
-    act(() => result.current.endPlayKeepingPause());
-    expect(result.current.phase).toBe('paused');
-
-    act(() => result.current.setIsPlaying(true));
-    act(() => result.current.endPlayKeepingPause());
-    expect(result.current.phase).toBe('stopped');
-  });
-
-  it('the setters keep their identity', () => {
-    const { result } = renderHook(() => usePlaybackPhase());
-    const { setIsPlaying, markPaused, endPlayKeepingPause } = result.current;
-    act(() => setIsPlaying(true));
-    act(() => markPaused());
-    act(() => endPlayKeepingPause());
-    expect(result.current.setIsPlaying).toBe(setIsPlaying);
-    expect(result.current.markPaused).toBe(markPaused);
-    expect(result.current.endPlayKeepingPause).toBe(endPlayKeepingPause);
   });
 });

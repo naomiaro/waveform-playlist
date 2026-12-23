@@ -1147,9 +1147,9 @@ describe('a key press in the lane runs one action: an annotation key that applie
     expect(pressOn(lane(container), { key: 'Escape' }).defaultPrevented).toBe(true);
     expect(probe.active.activeAnnotationId).toBeNull();
     expect(adapterStop).not.toHaveBeenCalled();
-    // Nothing selected: Escape is no annotation key now, so Stop takes it.
+    // Nothing selected: Escape is no annotation key now, so Stop takes it,
+    // which has nothing to stop.
     expect(pressOn(lane(container), { key: 'Escape' }).defaultPrevented).toBe(true);
-    expect(adapterStop).toHaveBeenCalledTimes(1);
   });
 
   // While playing, Stop is matched first (maintainer). The selection is the

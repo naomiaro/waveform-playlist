@@ -96,7 +96,9 @@ function createFakeAdapter(): FakeAdapter {
     addTrack() {},
     removeTrack() {},
     updateTrack() {},
-    play() {},
+    play(startTime = now) {
+      now = startTime;
+    },
     pause() {},
     stop() {
       if (!stopFails) return;
@@ -278,8 +280,9 @@ describe('engine-initiated stop mirror (final-review CRITICAL 1, #608 follow-up)
     await act(async () => {
       await probe.play(1);
     });
-    // Once more after the one that threw, which may have left it playing.
-    expect(stop).toHaveBeenCalledTimes(2);
+    // Again after the one that threw, which may have left it playing: by the
+    // engine and by the provider.
+    expect(stop).toHaveBeenCalledTimes(3);
     expect(probe.isPlaying).toBe(false);
     expect(probe.currentTime).toBe(1);
     expect(console.warn).toHaveBeenCalledWith(
@@ -368,7 +371,7 @@ describe('engine-initiated stop mirror (final-review CRITICAL 1, #608 follow-up)
     expect((onPlayRefused.mock.calls[0][0] as Error).message).toBe('Playback was refused');
   });
 
-  it('a restart whose engine seek throws ends as a refused play: play() and setSelection', async () => {
+  it('a running play whose engine seek throws ends as a refused play', async () => {
     const adapter = createFakeAdapter();
     const onPlayRefused = vi.fn();
     mountProvider(adapter, [makeTrack('track-a', [makeClip(0, 10, 'clip-a')])], undefined, {
@@ -378,22 +381,12 @@ describe('engine-initiated stop mirror (final-review CRITICAL 1, #608 follow-up)
     await act(async () => {
       await probe.play(0);
     });
-    adapter.failSeekTo(2);
-    await act(async () => {
-      await probe.play(2);
-    });
-    expect(probe.isPlaying).toBe(false);
-    expect(probe.currentTime).toBe(2);
-    expect(onPlayRefused).toHaveBeenCalledTimes(1);
-    expect((onPlayRefused.mock.calls[0][0] as Error).message).toBe('seek refused');
-
-    await act(async () => {
-      await probe.play(0);
-    });
     adapter.failSeekTo(4);
     act(() => probe.setSelection(4, 5));
     expect(probe.isPlaying).toBe(false);
-    expect(onPlayRefused).toHaveBeenCalledTimes(2);
+    expect(probe.currentTime).toBe(4);
+    expect(onPlayRefused).toHaveBeenCalledTimes(1);
+    expect((onPlayRefused.mock.calls[0][0] as Error).message).toBe('seek refused');
   });
 
   it('a refused restart (its engine stop throws) is reported through onPlayRefused', async () => {

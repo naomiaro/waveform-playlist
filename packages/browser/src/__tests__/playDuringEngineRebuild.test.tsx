@@ -243,7 +243,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     // still being created when Play is pressed.
     const finishBuild = startGatedRebuild(view);
     await act(async () => {
-      await probe.play(0);
+      void probe.play(0);
     });
     // Nothing is playing yet, and the UI must not claim otherwise.
     expect(adapters[0].playCalls).toEqual([]);
@@ -268,7 +268,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
 
     const finishBuild = startGatedRebuild(view);
     await act(async () => {
-      await probe.play(1, 0.5); // selection playback: 1 s → 1.5 s
+      void probe.play(1, 0.5); // selection playback: 1 s → 1.5 s
       finishBuild();
       await settle();
     });
@@ -282,7 +282,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
 
     const finishBuild = startGatedRebuild(view);
     await act(async () => {
-      await probe.play(0);
+      void probe.play(0);
       probe.stop();
       finishBuild();
       await settle();
@@ -299,7 +299,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
 
     const finishBuild = startGatedRebuild(view);
     await act(async () => {
-      await probe.play(0);
+      void probe.play(0);
       probe.pause();
       finishBuild();
       await settle();
@@ -444,7 +444,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     const view = await mountReady();
     const finishBuild = startGatedRebuild(view);
     await act(async () => {
-      await probe.play(1);
+      void probe.play(1);
       probe.seekTo(3);
       finishBuild();
       await settle();
@@ -513,6 +513,9 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     actEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
     try {
       void probe.play(1.5); // parked inside engine.init()
+      // Its own render first: in one commit with the new function React would
+      // flush the rebuild effect at once.
+      await settle();
       setAdapterOutsideAct(changedAdapter);
       await settle(150);
       // The play reached the old engine before the effect disposed it.
@@ -648,7 +651,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     });
     const finishBuild = startGatedRebuild(view);
     await act(async () => {
-      await probe.play(5); // queued for the new engine
+      void probe.play(5); // queued for the new engine
       init.open();
       await olderPlay;
       finishBuild();
@@ -865,9 +868,10 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     // moved and the pause made obsolete.
     const replaced = vi
       .mocked(console.warn)
-      .mock.calls.filter(
-        ([message]) =>
-          message === '[waveform-playlist] Playback failed to start on a replaced request:'
+      .mock.calls.filter(([message]) =>
+        String(message).startsWith(
+          '[waveform-playlist] A play that is no longer waited for could not start'
+        )
       );
     expect(replaced).toHaveLength(2);
     // No play was refused that still mattered: nothing for the app.

@@ -283,7 +283,7 @@ describe('MediaElement annotation boxes (#744)', () => {
       vi
         .mocked(console.warn)
         .mock.calls.some((call) =>
-          String(call[0]).includes('Failed to start playback for annotation n3')
+          String(call[0]).includes('Playback failed to start: Error: player broke')
         )
     ).toBe(true);
   });

@@ -9,14 +9,12 @@ import {
 } from 'react';
 import {
   annotationIdAfterChange,
-  annotationPlayEnd,
   createAnnotationLookup,
   createValueSource,
 } from '@waveform-playlist/core';
 import type {
   AnnotationData,
   AnnotationLookup,
-  AnnotationPlayEnd,
   AnnotationShortcutMap,
   AnnotationStore,
 } from '@waveform-playlist/core';
@@ -79,31 +77,6 @@ export interface AnnotationState {
    */
   playingAnnotationIdRef: React.RefObject<string | null>;
   setPlayingAnnotationId: (id: string | null) => void;
-  /**
-   * The id of the annotation the running play ends with, or `null`: set by
-   * the provider's `playAnnotation` with continuous play off, cleared by
-   * whatever replaces or ends that play. Not the selection.
-   */
-  playEndsWithAnnotationRef: React.RefObject<string | null>;
-  /**
-   * True while a play of an annotation is paused: set by the provider's
-   * `pause` (a second pause leaves it), cleared by its next play and by whatever moves the cursor
-   * (a seek, a cursor move, a Stop). An open-ended play from the cursor
-   * while it is set carries on as the annotation's play (maintainer, #1080).
-   */
-  annotationPlayPausedRef: React.RefObject<boolean>;
-  /**
-   * Playback stopped (not paused): nothing is playing and no play is left
-   * to end with an annotation. The selection is not touched. Stable.
-   */
-  annotationPlaybackStopped: () => void;
-  /**
-   * Where the running play of an annotation ends now (core's
-   * `annotationPlayEnd`, `<daw-editor>`'s rule too, #1295), read from the
-   * store at the moment of the call; `null` when the play is not one of an
-   * annotation. `heldEnd` is the end the play has. Stable.
-   */
-  playedAnnotationEnd: (heldEnd: number, position: number) => AnnotationPlayEnd | null;
   /** `{ activeAnnotationId, playingAnnotationId }`, memoized: the public value. */
   activeAnnotationValue: ActiveAnnotationContextValue;
   /** The widgets' Tab stop memory (internal context), memoized. */
@@ -252,10 +225,6 @@ export function useAnnotationState({
     );
   }
 
-  // The annotation the running or paused play ends with (see AnnotationState).
-  const playEndsWithAnnotationRef = useRef<string | null>(null);
-  const annotationPlayPausedRef = useRef(false);
-
   // The store state the Tab stop memory was last written for (a widget's
   // write is an id from after that change).
   const memoryWrittenForRef = useRef<readonly AnnotationData[] | null>(null);
@@ -279,12 +248,6 @@ export function useAnnotationState({
       if (!renamed || renamed.size === 0) return;
       const after = annotationStore.getAnnotations().map((a) => a.id);
       setRequest((r) => renameRequest(r, after, renamed));
-      // So does the annotation being played, whose end the play follows.
-      const played = playEndsWithAnnotationRef.current;
-      if (played !== null) {
-        playEndsWithAnnotationRef.current =
-          annotationIdAfterChange(played, after, renamed) ?? played;
-      }
       // The widgets' Tab stop memory follows its annotation too, unless a
       // widget's listener has already written it for this change (an id
       // from after the change). Listener order depends on when each
@@ -331,20 +294,6 @@ export function useAnnotationState({
     playingAnnotationIdRef.current = value;
     setPlayingAnnotationIdState(value);
   }, []);
-  const annotationPlaybackStopped = useCallback(() => {
-    playEndsWithAnnotationRef.current = null;
-    annotationPlayPausedRef.current = false;
-    setPlayingAnnotationId(null);
-  }, [setPlayingAnnotationId]);
-  const playedAnnotationEnd = useCallback(
-    (heldEnd: number, position: number) => {
-      const id = playEndsWithAnnotationRef.current;
-      if (id === null) return null;
-      const annotation = annotationLookup.byId(getAnnotations(), id);
-      return annotationPlayEnd({ annotation, heldEnd, position });
-    },
-    [annotationLookup, getAnnotations]
-  );
   const activeAnnotationValue = useMemo(
     () => ({ activeAnnotationId, playingAnnotationId }),
     [activeAnnotationId, playingAnnotationId]
@@ -413,10 +362,6 @@ export function useAnnotationState({
     setActiveAnnotationId,
     playingAnnotationIdRef,
     setPlayingAnnotationId,
-    playEndsWithAnnotationRef,
-    annotationPlayPausedRef,
-    annotationPlaybackStopped,
-    playedAnnotationEnd,
     activeAnnotationValue,
     annotationTabStopValue,
     continuousPlay,
