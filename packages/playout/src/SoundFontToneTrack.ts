@@ -4,6 +4,7 @@ import type { TrackEffectsFunction } from './ToneTrack';
 import type { PlayableTrack, MidiClipInfo } from './MidiToneTrack';
 import type { SoundFontCache, SoundFontSample } from './SoundFontCache';
 import { scheduleClipNotes, type ScheduledNotes } from './midiPart';
+import { ActiveSources } from './activeSources';
 
 export interface SoundFontToneTrackOptions {
   clips: MidiClipInfo[];
@@ -122,7 +123,7 @@ export class SoundFontToneTrack implements PlayableTrack {
    *  and soundfont swaps). */
   private _missingSampleWarned = false;
   private scheduledClips: ScheduledMidiClip[];
-  private activeSources: Set<AudioBufferSourceNode> = new Set();
+  private activeSources = new ActiveSources();
   private soundFontCache: SoundFontCache;
   private instrument: { programNumber: number; isPercussion: boolean };
   /** The raw context this track was built on — notes keep to it (#759). */
@@ -289,7 +290,8 @@ export class SoundFontToneTrack implements PlayableTrack {
     gainNode.connect(this.inputGain.input);
 
     // Track active sources for stopAllSources()
-    this.activeSources.add(source);
+    const stopTime = time + effectiveDuration + releaseVolEnv;
+    this.activeSources.add(source, stopTime);
     source.onended = () => {
       this.activeSources.delete(source);
       try {
@@ -300,7 +302,7 @@ export class SoundFontToneTrack implements PlayableTrack {
     };
 
     source.start(time);
-    source.stop(time + effectiveDuration + releaseVolEnv);
+    source.stop(stopTime);
   }
 
   /** Leave the notes after `offset` to the Transport; see `ScheduledNotes`. */
@@ -335,19 +337,10 @@ export class SoundFontToneTrack implements PlayableTrack {
   }
 
   /**
-   * Stop all active AudioBufferSourceNodes.
+   * Stop all active AudioBufferSourceNodes, now or at `when` (context time).
    */
-  stopAllSources(): void {
-    for (const source of this.activeSources) {
-      try {
-        source.stop();
-      } catch (err) {
-        console.warn(
-          '[waveform-playlist] Error stopping AudioBufferSourceNode:' + ' ' + String(err)
-        );
-      }
-    }
-    this.activeSources.clear();
+  stopAllSources(when?: number): void {
+    this.activeSources.stop(when, this.id);
   }
 
   /** No-op for MIDI — MIDI uses note velocity, not gain fades. */

@@ -1,7 +1,7 @@
 import { getTransport, Part } from 'tone';
 import type { MidiClipInfo } from './MidiToneTrack';
 import { noteInWindow } from './midiWindow';
-import { firstEventTick } from './transportTicks';
+import { isLeftToEvent } from './transportTicks';
 
 /** A note of a clip as it is played: its name and level, and the seconds that sound. */
 export interface PlayedNote {
@@ -28,7 +28,8 @@ export interface ScheduledNotes {
    */
   setScheduleGuardOffset(offset: number): void;
   /**
-   * The notes that have not ended at `offset` and that no event will start:
+   * The notes that have not ended at `offset` and that no event will start, as
+   * `setScheduleGuardOffset` decided it:
    * with what is left of them, and how long after `offset` they start.
    */
   soundingAt(offset: number): { note: PlayedNote; delay: number }[];
@@ -67,12 +68,12 @@ export function scheduleClipNotes(
   const ticks = new Map<PlayedNote, number>(
     events.map((event) => [event, Math.round(getTransport().toTicks(event.time))])
   );
-  let firstTick = 0;
-  const isLeftToEvent = (event: PlayedNote) => (ticks.get(event) ?? firstTick) >= firstTick;
+  // The notes `soundingAt` has: no event starts them in this pass.
+  let byHand = new Set<PlayedNote>();
 
   const lastFired = new Map<PlayedNote, number>();
   const part = new Part((time, event: (typeof events)[number]) => {
-    if (!isLeftToEvent(event)) return;
+    if (byHand.has(event)) return;
     const last = lastFired.get(event);
     if (last !== undefined && Math.abs(time - last) < SAME_FIRING_SECONDS) return;
     lastFired.set(event, time);
@@ -83,14 +84,13 @@ export function scheduleClipNotes(
   return {
     part,
     setScheduleGuardOffset: (offset) => {
-      firstTick = firstEventTick(offset);
+      byHand = new Set(
+        events.filter((event) => !isLeftToEvent(ticks.get(event) ?? 0, event.time, offset))
+      );
     },
     soundingAt: (offset) =>
       events
-        .filter(
-          (event) =>
-            event.time + event.duration > offset && (event.time < offset || !isLeftToEvent(event))
-        )
+        .filter((event) => byHand.has(event) && event.time + event.duration > offset)
         .map(({ time, ...note }) => ({
           note: { ...note, duration: note.duration - Math.max(0, offset - time) },
           delay: Math.max(0, time - offset),

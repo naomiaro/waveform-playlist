@@ -32,7 +32,8 @@ export interface PlayableTrack {
   startTime: number;
   muted: boolean;
   duration: number;
-  stopAllSources(): void;
+  /** Now, or at `when` (context time): the end of a loop pass that is still heard. */
+  stopAllSources(when?: number): void;
   startMidClipSources(offset: number, time: number): void;
   setScheduleGuardOffset(offset: number): void;
   prepareFades(when: number, offset: number): void;
@@ -325,10 +326,10 @@ export class MidiToneTrack implements PlayableTrack {
   }
 
   /**
-   * Stop all sounding notes and cancel scheduled Part events.
+   * Release all sounding notes, now or at `when` (context time).
    */
-  stopAllSources(): void {
-    const now = this.rawContext.currentTime;
+  stopAllSources(when?: number): void {
+    const time = when ?? this.rawContext.currentTime;
     // Per-synth guard: one failing releaseAll must not skip the others —
     // this runs on every stop() and loop boundary, and a skipped percussion
     // release leaves voices ringing/stuck.
@@ -341,10 +342,10 @@ export class MidiToneTrack implements PlayableTrack {
         );
       }
     };
-    release('melodic', () => this.synth.releaseAll(now));
-    release('kick', () => this.kickSynth.releaseAll(now));
-    release('cymbal', () => this.cymbalSynth.releaseAll(now));
-    release('tom', () => this.tomSynth.releaseAll(now));
+    release('melodic', () => this.synth.releaseAll(time));
+    release('kick', () => this.kickSynth.releaseAll(time));
+    release('cymbal', () => this.cymbalSynth.releaseAll(time));
+    release('tom', () => this.tomSynth.releaseAll(time));
     // NoiseSynth has no releaseAll — it decays naturally via short envelope
   }
 

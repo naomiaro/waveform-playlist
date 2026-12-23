@@ -24,6 +24,16 @@ export function firstEventTick(position: number): number {
   return Math.round(getTransport().toTicks(position)) + 1;
 }
 
+/**
+ * Whether an event at `tick`, for something that begins at `seconds`, is left
+ * to a Transport that is at `position`. The seconds count too: after an app
+ * slowed Tone's tempo itself, something that began before the position can have
+ * its tick still to come.
+ */
+export function isLeftToEvent(tick: number, seconds: number, position: number): boolean {
+  return tick >= firstEventTick(position) && seconds >= position;
+}
+
 /** `seconds`, or later the middle of the first tick that is visited from `position`. */
 export function reachableTime(seconds: number, position: number): number {
   const transport = getTransport();
@@ -38,6 +48,36 @@ export interface RunningPosition {
   audible: number;
   /** The position the Transport schedules at, the lookahead later, in seconds. */
   scheduling: number;
+}
+
+/** A wrap of the loop: at the context time `time` the Transport went back. */
+export interface LoopWrap {
+  time: number;
+  loopStart: number;
+  loopEnd: number;
+}
+
+/** A stretch of a running play that ends at the context time `until`, if it does. */
+export interface RunningStretch extends RunningPosition {
+  until?: number;
+}
+
+/**
+ * What a running Transport has scheduled and is not heard yet: one stretch, or,
+ * when it has wrapped ahead of what is heard, one for each pass. `wraps` are the
+ * loop's wraps in order; those already heard are left out.
+ */
+export function runningStretches(wraps: readonly LoopWrap[]): RunningStretch[] {
+  const running = runningPosition();
+  const ahead = wraps.filter((wrap) => wrap.time > running.time);
+  if (ahead.length === 0) return [running];
+  const passes = ahead.map((wrap, i) => {
+    const time = i === 0 ? running.time : ahead[i - 1].time;
+    const audible = i === 0 ? wrap.loopEnd - (wrap.time - time) : ahead[i - 1].loopStart;
+    return { time, audible, scheduling: wrap.loopEnd, until: wrap.time };
+  });
+  const last = ahead[ahead.length - 1];
+  return [...passes, { ...running, time: last.time, audible: last.loopStart }];
 }
 
 export function runningPosition(): RunningPosition {

@@ -14,7 +14,7 @@ import { ToneTrack, ToneTrackOptions, type ClipInfo } from './ToneTrack';
 import { MidiToneTrack, MidiToneTrackOptions } from './MidiToneTrack';
 import type { PlayableTrack } from './MidiToneTrack';
 import { SoundFontToneTrack, SoundFontToneTrackOptions } from './SoundFontToneTrack';
-import { reachableTime, runningPosition } from './transportTicks';
+import { reachableTime, runningStretches, type LoopWrap } from './transportTicks';
 
 export type EffectsFunction = (
   masterGainNode: Volume,
@@ -42,6 +42,8 @@ export class TonePlayout {
   private _loopEnabled = false;
   private _loopStart = 0;
   private _loopEnd = 0;
+  // Wraps of this play that may not be heard yet: the Transport runs ahead.
+  private _wraps: LoopWrap[] = [];
   private _masterChainNode: AudioNode | null = null;
 
   constructor(options: TonePlayoutOptions = {}) {
@@ -204,7 +206,7 @@ export class TonePlayout {
     if (panLaw != null) {
       toneTrack.setPanLaw(panLaw);
     }
-    toneTrack.replaceClips(newClips, newStartTime);
+    toneTrack.replaceClips(newClips, newStartTime, this._wraps);
     return true;
   }
 
@@ -221,13 +223,15 @@ export class TonePlayout {
     // From the audible position, so new sources overlap with remaining buffered
     // audio for a seamless transition; what the Transport has yet to schedule
     // is left to its events.
-    const { time, audible, scheduling } = runningPosition();
-    track.setScheduleGuardOffset(scheduling);
-    track.startMidClipSources(audible, time);
-    // Fades were last prepared at play(), before this track was added or
-    // swapped in — schedule its envelopes for the current cycle (no-op for
-    // MIDI tracks, whose prepareFades is empty).
-    track.prepareFades(time, audible);
+    for (const { time, audible, scheduling, until } of runningStretches(this._wraps)) {
+      track.setScheduleGuardOffset(scheduling);
+      track.startMidClipSources(audible, time);
+      // Fades were last prepared at play(), before this track was added or
+      // swapped in — schedule its envelopes for the current cycle (no-op for
+      // MIDI tracks, whose prepareFades is empty).
+      track.prepareFades(time, audible);
+      if (until !== undefined) track.stopAllSources(until);
+    }
   }
 
   play(when?: number, offset?: number, duration?: number): void {
@@ -239,6 +243,7 @@ export class TonePlayout {
     const transport = getTransport();
 
     this.clearCompletionEvent();
+    this._wraps = [];
 
     const transportOffset = offset ?? 0;
     this.tracks.forEach((track) => {
@@ -531,18 +536,25 @@ export class TonePlayout {
     if (enabled && !this._loopHandler) {
       this._loopHandler = (loopTime) => {
         // On loop boundary: stop old sources, re-schedule fades, start mid-clip sources.
+        // `loopTime` is when the Transport is at loopStart: the time the schedule
+        // callbacks count from, and up to the lookahead after now. The pass that
+        // ends is heard until then, so nothing here acts before it.
         // Event ordering in Transport's tick processing (Tone.js 15.x _processTick):
         //   loopEnd → ticks reset → loopStart → loop → forEachAtTime(ticks)
         // Our loop handler fires BEFORE schedule callbacks, so:
-        // 1. stopAllSources + cancelFades — clean slate
+        // 1. stopAllSources(loopTime) + cancelFades — a sounding clip keeps the
+        //    gain node and the fades it has; what is cancelled is not heard yet
         // 2. startMidClipSources — for clips spanning loopStart, or starting at it
         // 3. prepareFades — fresh fade envelopes
         // Then Transport fires schedule callbacks for clips after loopStart.
-        // `loopTime` is when the Transport is at loopStart: the time those
-        // callbacks count from.
+        const { currentTime } = getContext();
+        this._wraps = [
+          ...this._wraps.filter((wrap) => wrap.time > currentTime),
+          { time: loopTime, loopStart: this._loopStart, loopEnd: this._loopEnd },
+        ];
         this.tracks.forEach((track) => {
           try {
-            track.stopAllSources();
+            track.stopAllSources(loopTime);
             track.cancelFades();
             track.setScheduleGuardOffset(this._loopStart);
             track.startMidClipSources(this._loopStart, loopTime);

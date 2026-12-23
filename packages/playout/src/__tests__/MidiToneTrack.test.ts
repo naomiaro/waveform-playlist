@@ -543,6 +543,7 @@ describe('MidiToneTrack', () => {
       // Transport at 0.7s — both notes should be sounding
       // C4: started at 0, ends at 1.0, remaining = 0.3
       // E4: started at 0.5, ends at 1.5, remaining = 0.8
+      track.setScheduleGuardOffset(0.7);
       track.startMidClipSources(0.7, 0.1);
 
       expect(mockTriggerAttackRelease).toHaveBeenCalledTimes(2);
@@ -567,6 +568,7 @@ describe('MidiToneTrack', () => {
       });
 
       // Transport at 1.0 — C4 ended at 0.5, E4 starts at 2.0
+      track.setScheduleGuardOffset(1.0);
       track.startMidClipSources(1.0, 0.1);
       expect(mockTriggerAttackRelease).not.toHaveBeenCalled();
     });
@@ -594,18 +596,24 @@ describe('MidiToneTrack', () => {
       ]);
 
     it('the right half starts only the notes of its window, for what is left of them', () => {
-      halves().startMidClipSources(1.1, 0.1);
+      const track = halves();
+      track.setScheduleGuardOffset(1.1);
+      track.startMidClipSources(1.1, 0.1);
       // E4 sounds 1.0–1.25 in the right half; C4 ended at 0.75, before its window.
       expect(triggered()).toEqual([['E4', 0.15]]);
     });
 
     it('nothing is started where the window holds no sounding note', () => {
-      halves().startMidClipSources(1.3, 0.1);
+      const track = halves();
+      track.setScheduleGuardOffset(1.3);
+      track.startMidClipSources(1.3, 0.1);
       expect(mockTriggerAttackRelease).not.toHaveBeenCalled();
     });
 
     it('the left half cuts a crossing note at the split', () => {
-      halves().startMidClipSources(0.9, 0.1);
+      const track = halves();
+      track.setScheduleGuardOffset(0.9);
+      track.startMidClipSources(0.9, 0.1);
       // E4 runs to 1.25 in the source; the left half's window ends at 1.0.
       expect(triggered()).toEqual([['E4', 0.1]]);
     });
@@ -622,6 +630,7 @@ describe('MidiToneTrack', () => {
         ],
         track: makeTrack({ startTime: 0 }),
       });
+      track.setScheduleGuardOffset(0.75);
       track.startMidClipSources(0.75, 0.1);
       expect(triggered()).toEqual([['C4', 0.25]]);
     });

@@ -408,7 +408,7 @@ describe('TonePlayout', () => {
 
       expect(playout.replaceTrackClips('t1', [], 0, 'stereo')).toBe(true);
 
-      expect(track.replaceClips).toHaveBeenCalledWith([], 0);
+      expect(track.replaceClips).toHaveBeenCalledWith([], 0, []);
       expect(track.setPanLaw).toHaveBeenCalledWith('stereo');
     });
 
@@ -432,7 +432,7 @@ describe('TonePlayout', () => {
 
       expect(playout.replaceTrackClips('t1', [], 0, null as never)).toBe(true);
 
-      expect(track.replaceClips).toHaveBeenCalledWith([], 0);
+      expect(track.replaceClips).toHaveBeenCalledWith([], 0, []);
       expect(track.setPanLaw).not.toHaveBeenCalled();
     });
 
