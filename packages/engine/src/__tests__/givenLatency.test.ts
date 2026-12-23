@@ -200,6 +200,21 @@ describe('takeLatency', () => {
     expect(skipped()).toBeCloseTo(0.1, 9);
   });
 
+  it.each<[string, Latencies, number]>([
+    ['the browser’s figure', {}, 0.124],
+    ['a given output latency', { outputLatency: 0.3 }, 0.4],
+    ['a given round trip', { roundTripLatency: 0.05 }, 0.15],
+  ])('a tempo change during a take leaves what it skips: %s', async (_name, given, expected) => {
+    const { adapter, engine, skipped } = await playing(given, { outputLatency: 0.024 });
+    engine.setTempo(140);
+    expect(skipped()).toBeCloseTo(expected, 9);
+    Object.assign(adapter, { outputLatency: 0.2, roundTripLatency: 0.2 });
+    engine.setTempo(90);
+    expect(skipped()).toBeCloseTo(expected, 9);
+    engine.stop();
+    expect(skipped()).toBeCloseTo(expected, 9);
+  });
+
   it('a given round trip is 0 for a take without playback', async () => {
     const { arrangement, engine } = await playing({ roundTripLatency: 0.05 });
     engine.stop();

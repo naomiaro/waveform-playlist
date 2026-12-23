@@ -60,7 +60,7 @@ import { createToneAdapter, isToneAdapter } from '../TonePlayoutAdapter';
 import { TonePlayout } from '../TonePlayout';
 import { getGlobalAudioContext, getGlobalContext, isNativeGlobalContext } from '../audioContext';
 import type { ClipTrack, AudioClip, TrackKind } from '@waveform-playlist/core';
-import type { PlayoutAdapter } from '@waveform-playlist/engine';
+import { EditorEngine, type PlayoutAdapter } from '@waveform-playlist/engine';
 import type { SoundFontCache } from '../SoundFontCache';
 
 /** The cases count in samples at 44.1 kHz; a clip holds seconds. */
@@ -702,6 +702,25 @@ describe('createToneAdapter', () => {
   });
 
   describe('setLoop', () => {
+    it('a tempo change gives Tone.js the loop where its beats are now', async () => {
+      const adapter = createToneAdapter();
+      const engine = new EditorEngine({ adapter });
+      await engine.init();
+      engine.setTracks([
+        makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 44100 })]),
+      ]);
+      engine.setLoopRegion(2, 2.6);
+      engine.setLoopEnabled(true);
+      engine.setTempo(140);
+      const { results } = vi.mocked(TonePlayout).mock;
+      const playout = vi.mocked(results[results.length - 1].value as TonePlayout);
+      const [enabled, start, end] = playout.setLoop.mock.lastCall!;
+      expect(enabled).toBe(true);
+      expect(start).toBeCloseTo((2 * 120) / 140, 8);
+      expect(end).toBeCloseTo((2.6 * 120) / 140, 8);
+      expect(engine.getState()).toMatchObject({ loopStart: start, loopEnd: end });
+    });
+
     it('delegates to playout.setLoop', () => {
       const adapter = createToneAdapter();
       adapter.setTracks([

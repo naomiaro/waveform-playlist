@@ -108,9 +108,12 @@ describe('setTempo refuses a tempo that moves a clip to the limit (#1066)', () =
     const { engine } = engineWithFarClip(adapter);
     expect(() => engine.setTempo(59)).toThrow(RangeError);
     expect(adapter.setTempo).not.toHaveBeenCalled();
+    const before = engine.getState().tracks[0].clips[0].start;
     // The documented gap: the adapter's tempo map is unknown to the engine.
     engine.setTempo(59, 0);
     expect(adapter.setTempo).toHaveBeenCalledWith(59, 0);
+    // No clip is stored past the limit: it keeps the start it had.
+    expect(engine.getState().tracks[0].clips[0].start).toBe(before);
   });
 
   it('a tempo at a tick is checked with the preview of the adapter', () => {

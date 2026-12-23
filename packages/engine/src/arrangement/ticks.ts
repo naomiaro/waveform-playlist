@@ -38,7 +38,8 @@ export function withClips(track: ArrangementTrack, change: ClipChange): Arrangem
  * track objects (the track before and after another clip was added to it)
  * stays one object: the adapter's `_playsTheSame` and the purge's walk
  * (`sameTrackFields`) compare loaded clips by object (#996). It
- * returns the same array when nothing in it changed.
+ * returns the same array when nothing in it changed, and one new array for
+ * states that shared one: an undo of the mix alone is told by it.
  */
 export function clipMapper(change: ClipChange): (tracks: Tracks) => Tracks {
   const mapped = new Map<ArrangementTrack, ArrangementTrack>();
@@ -57,9 +58,14 @@ export function clipMapper(change: ClipChange): (tracks: Tracks) => Tracks {
     mapped.set(track, next);
     return next;
   };
+  const mappedArrays = new Map<Tracks, Tracks>();
   return (tracks) => {
-    const next = tracks.map(mapTrack);
-    return next.some((track, i) => track !== tracks[i]) ? next : tracks;
+    const known = mappedArrays.get(tracks);
+    if (known) return known;
+    const mapping = tracks.map(mapTrack);
+    const next = mapping.some((track, i) => track !== tracks[i]) ? mapping : tracks;
+    mappedArrays.set(tracks, next);
+    return next;
   };
 }
 

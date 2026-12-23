@@ -94,9 +94,9 @@ export interface PlayoutAdapter {
   secondsToTicks?(seconds: number): number;
   /** Convert seconds to a fractional tick position using the adapter's tempo
    *  map — for sub-tick placement (a recorded note between ticks, before
-   *  quantising). Optional; an adapter that cannot provide it leaves it out,
-   *  and a consumer that needs it should fall back to secondsToTicks (no
-   *  engine code path consumes it yet). */
+   *  quantising). The engine keeps the loop's place on the beats with it.
+   *  Optional; an adapter that cannot provide it leaves it out, and a consumer
+   *  that needs it falls back to secondsToTicks, as the engine does. */
   secondsToTicksExact?(seconds: number): number;
   /** Register a worklet module URL on this adapter's AudioContext.
    *  Abstracts native vs standardized-audio-context differences. */
@@ -166,9 +166,9 @@ export interface EngineState {
   selectionEnd: number;
   /** Master output volume (linear gain >= 0, default 1.0). */
   masterVolume: number;
-  /** Start of the loop region. Guaranteed: loopStart <= loopEnd. */
+  /** Start of the loop region, in seconds. A tempo change moves it, as a clip. Guaranteed: loopStart <= loopEnd. */
   loopStart: number;
-  /** End of the loop region. Guaranteed: loopStart <= loopEnd. */
+  /** End of the loop region, in seconds. A tempo change moves it, as a clip. Guaranteed: loopStart <= loopEnd. */
   loopEnd: number;
   /** Whether loop playback is active. */
   isLoopEnabled: boolean;
@@ -222,7 +222,11 @@ export interface EditorEngineOptions {
    * `dispose()`. An engine without an adapter has no context to attach.
    */
   attachDecodeContext?: boolean;
-  /** Initial tempo in BPM (default 120). Throws for a value that is not a positive finite number; `undefined` or `null` takes the default. */
+  /**
+   * Initial tempo in BPM. Default: the tempo the clips of a passed `arrangement` were left at by
+   * the engine before, which the adapter is given, else 120. Throws for a value that is not a
+   * positive finite number; `undefined` or `null` takes the default.
+   */
   bpm?: number;
   /**
    * Pulses per quarter note when there is no adapter, or when the adapter's `ppqn` is not a whole

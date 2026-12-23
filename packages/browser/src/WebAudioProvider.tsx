@@ -583,9 +583,8 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     setLoopRegion,
     clearLoopRegion,
     isLoopEnabledRef,
-    loopStartRef,
-    loopEndRef,
-  } = useLoopState({ engineRef });
+    seedLoop,
+  } = useLoopState({ engineRef, adapterRef, arrangement });
   const {
     selectedTrackId,
     setSelectedTrackId: setSelectedTrackIdControl,
@@ -843,8 +842,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     followersRef.current = {
       seed: (engine) => {
         engine.setSelection(selectionStartRef.current, selectionEndRef.current);
-        engine.setLoopRegion(loopStartRef.current, loopEndRef.current);
-        if (isLoopEnabledRef.current) engine.setLoopEnabled(true);
+        seedLoop(engine);
         engine.setMasterVolume(masterVolumeRef.current);
         if (selectedTrackIdRef.current) engine.selectTrack(selectedTrackIdRef.current);
         // A new engine is at 0: its own play starts at the cursor shown.

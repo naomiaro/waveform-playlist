@@ -438,6 +438,75 @@ function MyPlayhead(props: PlayheadProps) {
 <WaveformPlayhead renderPlayhead={(props) => <MyPlayhead {...props} />} />;
 ```
 
+## A loop stays on its beats when the tempo changes
+
+**Packages:** `@waveform-playlist/engine`, `browser`.
+
+`engine.setTempo()` moves the loop region with the clips. A loop from 2 to 2.6 s at 120 bpm is from about 1.71 to 2.23 s at 140 bpm: `useLoop()` and the engine's `loopStart` and `loopEnd` say so, the region is drawn there, and that is what plays. `<daw-editor>` does the same. In v18 `useLoop()` and the engine kept 2 to 2.6 s, and so did playback on the Tone.js adapter, while the clips moved.
+
+A loop that is set or switched on while a selection or an annotation plays no longer loops that play: it still ends at its end. The next play that has no end and starts before the loop's end loops; Play after a pause of that play still has the end.
+
+**Find:**
+
+```bash
+grep -rnwE "setTempo|setLoopRegion|setLoopRegionFromSelection|setLoopEnabled|loopStart|loopEnd" src
+```
+
+**Replace with:** code of yours that moves the loop after a tempo change goes. In a handler like this one, whose `loopStart` is from the last render, it only sets the loop where it is already. Code that reads the loop after the change (an effect on the tempo, `engine.getState()`) would move it twice:
+
+```tsx
+// Before
+engine.setTempo(140);
+setLoopRegion((loopStart * 120) / 140, (loopEnd * 120) / 140);
+
+// After
+engine.setTempo(140);
+```
+
+To keep a loop on its seconds, switch it off for the change and set it again. (With the loop on, the native transport takes a position past the moved loop's end back into it.)
+
+```tsx
+setLoopEnabled(false);
+engine.setTempo(140);
+setLoopRegion(loopStart, loopEnd); // the values from before the change
+setLoopEnabled(true);
+```
+
+For a loop that is set during a selection or an annotation there is nothing to replace.
+
+## A new engine keeps the tempo
+
+**Packages:** `@waveform-playlist/engine`, `browser`.
+
+`WebAudioProvider` builds a new engine when `createAdapter` or the content of `zoomLevels` changes (new master `effects`, for example). It now has the tempo that was set on the one before it. In v18 it was back at 120 bpm until your app set the tempo again. With the native transport the clips were then heard at the wrong time: one drawn at 1.71 s played at about 2 s. The Tone.js adapter played them where they are drawn.
+
+The same goes for `new EditorEngine({ adapter, arrangement })` with no `bpm`, on an arrangement another engine has played. A `bpm` that is given still wins. After a tempo that was set at a tick after 0 (`setTempo(bpm, tick)`, native transport only) a new engine starts at 120 bpm, as in v18: set those tempos again.
+
+**Find:**
+
+```bash
+grep -rnE "setTempo|new EditorEngine" src
+```
+
+**Replace with:** code of yours that sets the tempo again on each new engine can stay or go. Two kinds need a change:
+
+- Code that counts on 120 bpm sets it: `engine.setTempo(120)`.
+- Code that waits for the `statechange` of setting the tempo again reads `engine.getState().bpm` instead: a tempo the engine has already changes nothing and emits none.
+
+## An undo after a tempo change brings clips back to their beats
+
+**Packages:** `@waveform-playlist/engine`, `browser`.
+
+A tempo change is not an undo step. An undo, a redo or an aborted transaction after one now puts each clip on the beat it had, at the tempo there is. Move a clip away from 2 s at 120 bpm, set 140 bpm and undo: the clip is at about 1.71 s. In v18 it was drawn at 2 s; the native transport played it at 1.71 s, the Tone.js adapter at 2 s. `<daw-editor>` does the same. A clip that has no `startTick` (placed while no engine is attached) keeps its seconds until an engine gives it one.
+
+**Find:**
+
+```bash
+grep -rnwE "undo|redo|abortTransaction" src
+```
+
+**Replace with:** code of yours that corrects the clips after such an undo goes. For any other there is nothing to replace.
+
 ## A split at the playhead during playback is where the playhead is drawn
 
 **Packages:** `@waveform-playlist/browser`.

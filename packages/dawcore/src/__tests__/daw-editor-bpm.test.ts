@@ -30,6 +30,7 @@ function makeMockAdapter() {
     setTracks: vi.fn(),
     updateTrack: vi.fn(),
     setTempo: vi.fn(),
+    setLoop: vi.fn(),
     play: vi.fn(),
     pause: vi.fn(),
     stop: vi.fn(),
@@ -62,6 +63,36 @@ describe('<daw-editor> bpm tempo forwarding (#407)', () => {
     editor.bpm = 140;
 
     expect(adapter.setTempo).toHaveBeenCalledWith(140, undefined);
+  });
+
+  it('moves the loop with its beats, and the adapter loops over its new times', async () => {
+    const { editor, adapter } = await makeEditor();
+    editor.engine.setLoopRegion(2, 2.6);
+    editor.engine.setLoopEnabled(true);
+
+    editor.bpm = 140;
+
+    const { loopStart, loopEnd } = editor.engine.getState();
+    expect(loopStart).toBeCloseTo((2 * 120) / 140, 8);
+    expect(loopEnd).toBeCloseTo((2.6 * 120) / 140, 8);
+    expect(adapter.setLoop).toHaveBeenLastCalledWith(true, loopStart, loopEnd);
+    editor.bpm = 120;
+    expect(editor.engine.getState().loopStart).toBeCloseTo(2, 8);
+  });
+
+  it('an undo after a change of bpm brings a clip back to its beat', async () => {
+    const { editor } = await makeEditor();
+    const buffer = { duration: 9, sampleRate: 48000, length: 432000, numberOfChannels: 1 };
+    const track = { id: 't', kind: 'audio', name: 't', muted: false, soloed: false };
+    const times = { start: 2, duration: 1, offset: 0, sourceDuration: 9, gain: 1 };
+    const clips = [{ id: 'c', audioBuffer: buffer, ...times }];
+    editor.arrangement.setTracks([{ ...track, volume: 1, pan: 0, clips }]);
+    editor.engine.moveClip('c', 1);
+    editor.bpm = 140;
+    editor.undo();
+    expect(editor.arrangement.getTracks()[0].clips[0].start).toBeCloseTo((2 * 120) / 140, 8);
+    editor.redo();
+    expect(editor.arrangement.getTracks()[0].clips[0].start).toBeCloseTo((3 * 120) / 140, 8);
   });
 
   it('is display-only when both tick callbacks are set', async () => {

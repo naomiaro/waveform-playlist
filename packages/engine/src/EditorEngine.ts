@@ -13,10 +13,13 @@ import {
   DEFAULT_SAMPLE_RATE,
   DEFAULT_SAMPLES_PER_PIXEL,
   DEFAULT_ZOOM_LEVELS,
+  constantTempo,
   isValidPpqn,
   shownValue,
 } from '@waveform-playlist/core';
 import { HeardPosition } from './heardPosition';
+import { LoopRegion } from './loopRegion';
+import { keepTempo, startTempo } from './arrangementTempo';
 import { outputLatencyOf, takeLatencyOf } from './latency';
 import { AdapterSync } from './adapterSync';
 import { ArrangementImpl } from './arrangement/Arrangement';
@@ -68,9 +71,15 @@ export class EditorEngine {
   private _selectionStart = 0;
   private _selectionEnd = 0;
   private _masterVolume = 1.0;
-  private _loopStart = 0;
-  private _loopEnd = 0;
+  private readonly _loop = new LoopRegion({
+    ticksToSeconds: (tick) => this._ticksToSeconds(tick),
+    secondsToTicks: (seconds) => this._secondsToTicksExact(seconds),
+  });
   private _isLoopEnabled = false;
+  /** Whether the adapter was last told to loop, a take left out (`_sendLoop`). */
+  private _adapterLoops = false;
+  /** The play that runs was given an end: it does not loop. */
+  private _playHasEnd = false;
   private _bpm: number;
   private _ppqn: number;
   private _adapter: PlayoutAdapter | null;
@@ -122,7 +131,6 @@ export class EditorEngine {
       );
     }
     this._zoomIndex = zoomIndex;
-    this._bpm = options.bpm ?? 120;
     // Adapter is the source of truth for PPQN when it supplies a whole number from 1 to 2^53 - 1;
     // otherwise fall back to options.ppqn (when valid) or 960 (#985). A value
     // that is not given (undefined or null) is passed over without a warning.
@@ -164,6 +172,9 @@ export class EditorEngine {
       this._arrangement = new ArrangementImpl({ undoLimit: options.undoLimit });
     }
     this.undoLimit = this._arrangement.undoLimit;
+
+    // The tempo is there before the clips are: they are on its beats.
+    this._bpm = startTempo(this._arrangement, this._adapter, this._ppqn, options.bpm);
 
     // Attach first (clips without a tick get one), then follow, then bring
     // the adapter in step with the tracks that are already there.
@@ -247,8 +258,8 @@ export class EditorEngine {
       selectionStart: this._selectionStart,
       selectionEnd: this._selectionEnd,
       masterVolume: this._masterVolume,
-      loopStart: this._loopStart,
-      loopEnd: this._loopEnd,
+      loopStart: this._loop.start,
+      loopEnd: this._loop.end,
       isLoopEnabled: this._isLoopEnabled,
       bpm: this._bpm,
       ppqn: this._ppqn,
@@ -431,8 +442,9 @@ export class EditorEngine {
       // The loop is off while the play has an end, as in `play()`.
       if (end !== undefined) this._setAdapterLoop(adapter, this._currentTime, end);
       adapter.setPlayEnd(end);
-      if (end === undefined && this._isLoopEnabled) {
-        this._sendLoop(adapter, this._isBeforeLoopEnd());
+      if (end === undefined) {
+        this._playHasEnd = false;
+        if (this._isLoopEnabled) this._sendLoop(adapter, this._mayLoop());
       }
     });
   }
@@ -462,10 +474,11 @@ export class EditorEngine {
    *  selection, an annotation), and for one at or past the loop's end, which
    *  plays on without looping (click-past-loop behaviour). */
   private _setAdapterLoop(adapter: PlayoutAdapter, position: number, endTime?: number): void {
+    this._playHasEnd = endTime !== undefined;
     if (endTime !== undefined) {
       this._sendLoop(adapter, false);
     } else if (this._isLoopEnabled) {
-      this._sendLoop(adapter, position < this._loopEnd);
+      this._sendLoop(adapter, position < this._loop.end);
     }
   }
 
@@ -480,10 +493,12 @@ export class EditorEngine {
    * play that runs.
    */
   private _sendLoop(adapter: PlayoutAdapter, enabled: boolean): void {
+    this._adapterLoops = enabled;
     const wraps = enabled && this._arrangement.takes.length === 0;
+    const { start, end } = this._loop;
     if (this._isPlaying) this._observeHeard(adapter);
-    this._heard.setLoop(wraps ? { start: this._loopStart, end: this._loopEnd } : null);
-    adapter.setLoop(wraps, this._loopStart, this._loopEnd);
+    this._heard.setLoop(wraps ? { start, end } : null);
+    adapter.setLoop(wraps, start, end);
   }
 
   /** Records where the adapter is, before a change of its loop. */
@@ -593,7 +608,7 @@ export class EditorEngine {
     // the tick (`_ticksToSeconds`), so that preview is exact. With it, the
     // adapter's preview; one that has none is previewed as a single tempo,
     // and a tempo at a tick is then not checked.
-    const singleTempo = (t: number) => (t * 60) / (this._ppqn * bpm);
+    const singleTempo = constantTempo(bpm, [4, 4], this._ppqn).ticksToSeconds;
     const preview = !this._adapter?.ticksToSeconds
       ? singleTempo
       : tick === undefined
@@ -608,10 +623,15 @@ export class EditorEngine {
     // and absent adapters count as accepted.
     const adapter = this._adapter;
     if (adapter && this._isPlaying) this._observeHeard(adapter);
-    const accepted = adapter?.setTempo?.(bpm, tick);
-    if (accepted === false) return;
-    this._heard.tempoChanged();
+    if (adapter?.setTempo?.(bpm, tick) === false) return;
+    if (adapter && this._isPlaying)
+      this._heard.tempoChanged(adapter.getCurrentTime(), this._contextTime(adapter));
     this._bpm = bpm;
+    keepTempo(this._arrangement, adapter, this._ppqn, bpm, tick);
+    // The loop stays on its beats, as the clips do. The adapter is told where
+    // that is now (the native transport moved its own), and goes on looping, or
+    // not, as before.
+    if (this._loop.followTempo() && adapter) this._sendLoop(adapter, this._adapterLoops);
     // The arrangement announces the recompute; the engine's listener sends
     // every track to the adapter and emits statechange.
     this._arrangement.recomputeStarts();
@@ -689,22 +709,23 @@ export class EditorEngine {
     this._emitStateChange();
   }
 
+  /**
+   * Set the loop, in seconds. It stays on its beats: a tempo change
+   * (`setTempo`) moves `loopStart` and `loopEnd` with the clips.
+   */
   setLoopRegion(start: number, end: number): void {
     const s = Math.min(start, end);
     const e = Math.max(start, end);
-    if (s === this._loopStart && e === this._loopEnd) return;
-    this._loopStart = s;
-    this._loopEnd = e;
-    if (this._adapter) {
-      this._sendLoop(this._adapter, this._isLoopEnabled && this._isBeforeLoopEnd());
-    }
+    if (s === this._loop.start && e === this._loop.end) return;
+    this._loop.set(s, e);
+    if (this._adapter) this._sendLoop(this._adapter, this._isLoopEnabled && this._mayLoop());
     this._emitStateChange();
   }
 
   setLoopEnabled(enabled: boolean): void {
     if (enabled === this._isLoopEnabled) return;
     this._isLoopEnabled = enabled;
-    if (this._adapter) this._sendLoop(this._adapter, enabled && this._isBeforeLoopEnd());
+    if (this._adapter) this._sendLoop(this._adapter, enabled && this._mayLoop());
     this._emitStateChange();
   }
 
@@ -969,32 +990,43 @@ export class EditorEngine {
   }
 
   /**
-   * Returns whether the current playback position is before loopEnd.
-   * Used by setLoopEnabled/setLoopRegion during playback — if past loopEnd,
-   * Transport loop stays off so playback continues to the end.
-   * Note: play() uses an inline check instead — _isPlaying is still false
-   * when play() runs, and this method returns true unconditionally when
-   * not playing.
+   * Whether the play that runs may loop: not one with an end (a selection, an
+   * annotation), and not one past loopEnd, which plays on to the end of the
+   * audio. While nothing plays, true: the next play decides for itself
+   * (`_setAdapterLoop`), as `_isPlaying` is still false when it starts.
    */
-  private _isBeforeLoopEnd(): boolean {
+  private _mayLoop(): boolean {
     if (!this._isPlaying) return true;
+    if (this._playHasEnd) return false;
     // The adapter can be past the end while the last of the loop is heard, and
     // after a wrap it is in the loop while the end is still heard.
-    return Math.min(this.getCurrentTime(), this.getAudibleTime()) < this._loopEnd;
+    return Math.min(this.getCurrentTime(), this.getAudibleTime()) < this._loop.end;
+  }
+
+  /** Without an adapter's conversions there is one tempo. */
+  private _singleTempo() {
+    return constantTempo(this._bpm, [4, 4], this._ppqn);
   }
 
   private _ticksToSeconds(tick: number): number {
     if (this._adapter?.ticksToSeconds) {
       return this._adapter.ticksToSeconds(tick);
     }
-    return (tick * 60) / (this._ppqn * this._bpm);
+    return this._singleTempo().ticksToSeconds(tick);
   }
 
   private _secondsToTicks(seconds: number): number {
     if (this._adapter?.secondsToTicks) {
       return this._adapter.secondsToTicks(seconds);
     }
-    return Math.round((seconds * this._ppqn * this._bpm) / 60);
+    return Math.round(this._singleTempo().secondsToTicks(seconds));
+  }
+
+  /** Not rounded, where the adapter can: the loop's place between two ticks is kept. */
+  private _secondsToTicksExact(seconds: number): number {
+    if (this._adapter?.secondsToTicksExact) return this._adapter.secondsToTicksExact(seconds);
+    if (this._adapter?.secondsToTicks) return this._adapter.secondsToTicks(seconds);
+    return this._singleTempo().secondsToTicks(seconds);
   }
 
   private _emitStateChange(): void {

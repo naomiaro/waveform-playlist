@@ -454,7 +454,8 @@ export interface EngineRefsContextValue {
   playoutRef: React.RefObject<EditorEngine | null>;
 }
 
-/** Loop region (separate from selection), Audacity-style loop points (#768). */
+/** Loop region in seconds (separate from selection). It stays on its beats:
+ *  a tempo change on the engine moves loopStart and loopEnd, as it moves the clips. */
 export interface LoopContextValue {
   isLoopEnabled: boolean;
   loopStart: number;

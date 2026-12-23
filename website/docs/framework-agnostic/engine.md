@@ -85,7 +85,7 @@ const engine = new EditorEngine(options?: EditorEngineOptions);
 | `zoomLevels`          | `number[]`       | `[256, 512, 1024, 2048, 4096, 8192]` | Available zoom steps (samples per pixel)                                                                                                                                                                                                                                                                                        |
 | `undoLimit`           | `number`         | `100`                                | Maximum number of undo steps. Only when the engine makes its own arrangement; with `arrangement` it is ignored, with a console warning                                                                                                                                                                                          |
 | `attachDecodeContext` | `boolean`        | `true`                               | With an adapter, the engine gives its arrangement `adapter.audioContext` to decode audio with and takes it away in `dispose()`. `false`: the host attaches a context itself. See [Loading Audio](#loading-audio)                                                                                                                |
-| `bpm`                 | `number`         | `120`                                | Initial tempo. Throws for a value that is not a positive finite number; `undefined` or `null` takes the default                                                                                                                                                                                                                 |
+| `bpm`                 | `number`         | the clips' tempo, else `120`         | Initial tempo. The default is the tempo the clips of a passed `arrangement` were left at by the engine before ([Swapping the Engine](#swapping-the-engine)). Throws for a value that is not a positive finite number; `undefined` or `null` takes the default                                                                   |
 | `ppqn`                | `number`         | `960`                                | Pulses per quarter note without an adapter, or when the adapter's is invalid. A valid `adapter.ppqn` is used before it. Either one that is given but is not a whole number from 1 to 2^53 - 1 is ignored with a console warning: the next valid one is used, else `960`. `undefined` or `null` is passed over without a warning |
 
 ### State Snapshot
@@ -131,8 +131,8 @@ The returned `EngineState` contains:
 | `selectedTrackId` | `string \| null` | Currently selected track                                |
 | `selectionStart`  | `number`         | Start of selection range (guaranteed `<= selectionEnd`) |
 | `selectionEnd`    | `number`         | End of selection range                                  |
-| `loopStart`       | `number`         | Start of loop region (guaranteed `<= loopEnd`)          |
-| `loopEnd`         | `number`         | End of loop region                                      |
+| `loopStart`       | `number`         | Start of loop region (guaranteed `<= loopEnd`), seconds |
+| `loopEnd`         | `number`         | End of loop region, seconds                             |
 | `isLoopEnabled`   | `boolean`        | Whether loop playback is active                         |
 
 **Volume**
@@ -293,6 +293,21 @@ engine.setLoopRegion(start: number, end: number): void;
 // Toggle loop mode
 engine.setLoopEnabled(enabled: boolean): void;
 ```
+
+The loop stays on its beats: a tempo change (`setTempo`) moves `loopStart` and `loopEnd` as it moves the clips. A loop from 2 to 2.6 s at 120 bpm is from about 1.71 to 2.23 s at 140 bpm, and goes back to 2 to 2.6 s at 120 bpm. The new times come in the same `statechange` as the new `bpm` and the clips.
+
+A tempo that is set on the adapter's own transport (`adapter.transport.setTempo()`) is not seen by the engine: the `loopStart`, `loopEnd` and clip times it reports stay as they are until the next tempo change made with `engine.setTempo()`.
+
+To keep a loop on its seconds, switch it off for the change and set it again. With the loop on, the native transport takes a position past the moved loop's end back into it, and setting the loop again afterwards does not undo that:
+
+```typescript
+engine.setLoopEnabled(false);
+engine.setTempo(140);
+engine.setLoopRegion(2, 2.6);
+engine.setLoopEnabled(true);
+```
+
+A play with an end (`play(start, end)`, `setPlayEnd(end)`) does not loop. A loop that is set or switched on during one starts to loop when the end is taken away (`setPlayEnd()`), or at the next play that has no end and starts before the loop's end.
 
 ### Zoom
 
@@ -775,9 +790,13 @@ engine.canUndo; // true
 
 A clip's `startTick` is counted in an engine's `ppqn`. When an engine attaches, every clip without a `startTick` gets one from its `start`, and when the engine has another `ppqn` than the one before (the Tone.js adapter at 192 after the native transport at 960, or the reverse) every stored tick is converted to the new unit, rounded to the nearest tick. Both happen in the current tracks, in every undo and redo state and in the base of an open transaction. `start` is not touched and it is not an undo step. When the current tracks changed, subscribers are told once (`tracksVersion` goes up by one); with the same `ppqn` and a tick on every clip, nothing happens. It is all or nothing: if the engine's tempo map throws while the ticks are worked out, the constructor throws, nothing in the arrangement has changed and it is not attached.
 
-A `setTempo` places every clip that has a tick on the tick grid of the engine it is called on, swap or no swap. Going to a coarser `ppqn` rounds: 7 ticks at 960 become 1 at 192, and 5 when an engine at 960 takes over again. After such a swap the next tempo change can therefore place a clip up to half a tick of the coarser engine away from where it was: 0.5 × 60 × sampleRate / (ppqn × bpm) samples, about 62 samples (1.3 ms) at 192 ppqn, 120 bpm and 48 kHz.
+A `setTempo` places every clip that has a tick on the tick grid of the engine it is called on, swap or no swap, in every undo and redo state and in the base of an open transaction too. An undo after a tempo change therefore brings a clip back to its beat, not to its old seconds (a clip that would pass the limit of clip times there keeps its old seconds). Going to a coarser `ppqn` rounds: 7 ticks at 960 become 1 at 192, and 5 when an engine at 960 takes over again. After such a swap the next tempo change can therefore place a clip up to half a tick of the coarser engine away from where it was: 0.5 × 60 × sampleRate / (ppqn × bpm) samples, about 62 samples (1.3 ms) at 192 ppqn, 120 bpm and 48 kHz.
 
-A different tempo is not converted. A tick is the musical position, so an engine built at another tempo than the one the ticks were made under has clips whose `start` and `startTick` disagree until the next `setTempo`, which moves `start` to follow the tick. Clips added under the new engine get their ticks at its tempo and keep their place at that `setTempo`, while the older ones move.
+A new engine that is given no `bpm` starts at the tempo the arrangement's clips are at: the last one set with `setTempo()`, else the one of the first engine on it (while the arrangement has no clips, a `bpm` given to an engine counts too). Its adapter gets that tempo before it gets the tracks, so the clips are played where their `start` is, and `setTempo()` with the same tempo changes nothing and emits no `statechange`. The engine starts at 120 instead when its adapter comes with a tempo of its own (which it keeps) or does not take this one. Today it also does after a tempo that was set at a tick after 0: only one tempo for the whole timeline is handed on, so set such tempos again on the new engine.
+
+A `bpm` that is given wins, and moves no clip. The engine does not pass it on: give the adapter the same tempo first, `adapter.setTempo(bpm)`. A tick is the musical position, so an engine given another tempo than the one the clips are at has clips whose `start` and `startTick` disagree until the next change of the tempo, which moves `start` to follow the tick. Until then the native transport plays them by the tick and the Tone.js adapter by the `start`. Clips added under that engine get their ticks at its tempo and keep their place at that change, while the older ones move.
+
+The loop is not handed on: give it to the new engine with `setLoopRegion()`, after its tempo. It is then on the beats it had.
 
 The new engine sends the tracks it finds to its adapter once, in its constructor, with their mix. If that call throws, the constructor throws and the engine is no longer attached to the arrangement. After `dispose()`, the engine's track, clip, mixer, recording and history methods still change the arrangement, but call no adapter and emit no `statechange`, and `setTempo()` changes nothing (a `bpm` or an `atTick` that cannot be played still throws). Selection, loop, zoom, the playback position and the master volume belong to the engine and start from their defaults in the new one.
 

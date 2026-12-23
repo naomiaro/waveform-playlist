@@ -101,7 +101,7 @@ import {
   withoutEntry,
 } from './mixer';
 import type { Mixer, TrackMixerValues } from './mixer';
-import { forLoadedClips, tickPreparer, withClips } from './ticks';
+import { clipMapper, forLoadedClips, tickPreparer } from './ticks';
 import {
   assertClipsOfTrackKind,
   assertFiniteNumber,
@@ -987,27 +987,46 @@ export class ArrangementImpl implements Arrangement {
   /**
    * Re-derive `start` from `startTick` for every clip that has one (after a tempo
    * change), with the clip's length on the grid (`startFromTick`): `duration` can
-   * change by less than a grid unit.
+   * change by less than a grid unit. In every state the arrangement holds, as
+   * `attachEngine` does: a tempo change is no undo step, so what an undo, a redo
+   * or an abort goes back to is at the tempo of now.
    */
   recomputeStarts(): void {
     if (!this._timeBase) return;
     const { ticksToSeconds } = this._timeBase;
-    this._tracks = this._tracks.map((track) =>
-      withClips(
-        track,
-        forLoadedClips((clip) => {
-          if (clip.startTick === undefined) return clip;
-          // The same grid time is the same start: a start an edit stored is a
-          // grid value, which is seldom the double the tick gives.
-          const times = startFromTick(clip, clip.startTick, ticksToSeconds);
-          return clipTimeUnits(times.start) === clipTimeUnits(clip.start)
-            ? clip
-            : { ...clip, ...times };
-        })
-      )
+    const derive = clipMapper(
+      forLoadedClips((clip) => {
+        if (clip.startTick === undefined) return clip;
+        // The same grid time is the same start: a start an edit stored is a
+        // grid value, which is seldom the double the tick gives.
+        const times = startFromTick(clip, clip.startTick, ticksToSeconds);
+        if (clipTimeUnits(times.start) === clipTimeUnits(clip.start)) return clip;
+        // No clip is stored past the limit of clip times. `setTempo` refuses the
+        // tempo for a current clip (`startOverLimitWith`); one it does not check,
+        // in the history or with an adapter without a preview, keeps its start.
+        if (clipTimeOverLimit({ ...times, offset: clip.offset }) !== null) return clip;
+        return { ...clip, ...times };
+      })
     );
+    this._tracks = derive(this._tracks);
+    this._mapStoredTracks(derive);
     this._tracksVersion++;
     this._emit({ type: 'recompute' });
+  }
+
+  /** Change the tracks of every state the arrangement can return to. */
+  private _mapStoredTracks(
+    change: (tracks: readonly ArrangementTrack[]) => readonly ArrangementTrack[]
+  ): void {
+    this._history = mapHistoryTracks(this._history, change);
+    this._gesture = this._gesture && {
+      ...this._gesture,
+      before: mapHistoryTracks(this._gesture.before, change),
+    };
+    this._transaction = this._transaction && {
+      ...this._transaction,
+      state: withStateTracks(this._transaction.state, change(this._transaction.state.tracks)),
+    };
   }
 
   // ---------------------------------------------------------------------------
@@ -1413,20 +1432,7 @@ export class ArrangementImpl implements Arrangement {
     const pass = this._sources.beginPass((start) => this._tickAt(start));
     const previous = this._tracks;
     this._tracks = pass.current(previous);
-    this._history = mapHistoryTracks(this._history, pass.stored);
-    if (this._gesture) {
-      this._gesture = {
-        ...this._gesture,
-        before: mapHistoryTracks(this._gesture.before, pass.stored),
-      };
-    }
-    if (this._transaction) {
-      const { state } = this._transaction;
-      this._transaction = {
-        ...this._transaction,
-        state: withStateTracks(state, pass.stored(state.tracks)),
-      };
-    }
+    this._mapStoredTracks(pass.stored);
     // A clip with nothing of its audio left is taken out of every state
     // (maintainer, #859), as `removeClip(…, { undoable: false })` takes one:
     // a step that only added it no longer differs, and is dropped.

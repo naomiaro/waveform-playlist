@@ -339,6 +339,51 @@ describe('getAudibleTime() at a loop wrap', () => {
     expect(engine.getAudibleTime()).toBeCloseTo(2.21, 6);
   });
 
+  it('a faster tempo that puts the adapter past the loop: the pass is heard to where it went back', () => {
+    // The loop is 1.714 to 2.229 now. Tone.js goes back from 2.41, and 2.31 is heard.
+    const { engine, context, loopOver, setPosition } = setup();
+    loopOver(2, 2.6);
+    engine.play(2.1);
+    setPosition(2.4);
+    context.currentTime += 0.3;
+    engine.setTempo(140);
+    expect(engine.getAudibleTime()).toBeCloseTo(2.3, 6);
+    setPosition(1.7243);
+    context.currentTime += 0.02;
+    expect(engine.getAudibleTime()).toBeCloseTo(2.32, 3);
+    setPosition(1.7743);
+    context.currentTime += 0.05;
+    expect(engine.getAudibleTime()).toBeCloseTo(2.37, 3);
+    setPosition(1.8343);
+    context.currentTime += 0.06;
+    expect(engine.getAudibleTime()).toBeCloseTo(1.7343, 3);
+    // The next pass is a whole one, and ends at the loop's end.
+    setPosition(2.2);
+    context.currentTime += 0.3657;
+    engine.getAudibleTime();
+    setPosition(1.735);
+    context.currentTime += 0.05;
+    expect(engine.getAudibleTime()).toBeCloseTo((2.6 * 120) / 140 - 0.0793, 3);
+  });
+
+  it('the native transport goes on inside the moved loop at once: the pass is heard to there', () => {
+    const { engine, adapter, context, loopOver, setPosition } = setup({
+      lookAhead: 0,
+      outputLatency: 0.03,
+    });
+    loopOver(2, 2.6);
+    engine.play(2.1);
+    setPosition(2.4);
+    context.currentTime += 0.3;
+    // It moves its loop and its position inside setTempo().
+    Object.assign(adapter, { setTempo: () => setPosition(1.8857) });
+    engine.setTempo(140);
+    expect(engine.getAudibleTime()).toBeCloseTo(2.37, 3);
+    setPosition(1.9257);
+    context.currentTime += 0.04;
+    expect(engine.getAudibleTime()).toBeCloseTo(1.8957, 3);
+  });
+
   it('a loop moved behind its old end by a tempo the engine was not told of', () => {
     // The adapter loops 3 to 3.6 where the engine still has 2 to 2.6.
     const { engine, context, loopOver, setPosition } = setup();
@@ -382,6 +427,34 @@ describe('getAudibleTime() at a loop wrap', () => {
       expect(engine.getAudibleTime()).toBeCloseTo(2.55, 6);
     }
   );
+
+  it.each([
+    [
+      'the loop was given inside it',
+      (engine: EditorEngine) => {
+        engine.play(2.3);
+        engine.setLoopRegion(2, 2.6);
+      },
+    ],
+    [
+      'a seek came from past the loop',
+      (engine: EditorEngine) => {
+        engine.setLoopRegion(2, 2.6);
+        engine.play(4);
+        engine.seek(2.3);
+      },
+    ],
+  ])('a wrap made late, where %s: the pass ends at the loop', (_, begin) => {
+    const { engine, context, loopOver, setPosition } = setup();
+    loopOver(1, 5);
+    begin(engine);
+    setPosition(2.75);
+    context.currentTime += 0.45;
+    engine.getAudibleTime();
+    setPosition(2.05);
+    context.currentTime += 0.01;
+    expect(engine.getAudibleTime()).toBeCloseTo(2.55, 6);
+  });
 
   it('clocks read a block apart do not take it past the end of the loop', () => {
     const { engine, context, loopOver, setPosition } = setup();

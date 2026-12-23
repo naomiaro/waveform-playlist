@@ -47,7 +47,9 @@
  *
  * Not a new key (#826): `subscribe` listeners are called with `{ type }`. The
  * engine does not call `subscribe`, and a listener that takes no argument
- * works with either copy.
+ * works with either copy. Nor that `recomputeStarts()` goes through the undo
+ * steps too: it is called as before, and with an older arrangement only an undo
+ * after a tempo change is as it was there.
  */
 
 import type { PlaybackLatency } from './takeLatency';
