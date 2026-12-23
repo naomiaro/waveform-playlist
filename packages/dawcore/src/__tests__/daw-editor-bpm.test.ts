@@ -30,6 +30,7 @@ function makeMockAdapter() {
     setTracks: vi.fn(),
     updateTrack: vi.fn(),
     setTempo: vi.fn(),
+    setLoop: vi.fn(),
     play: vi.fn(),
     pause: vi.fn(),
     stop: vi.fn(),
@@ -62,6 +63,21 @@ describe('<daw-editor> bpm tempo forwarding (#407)', () => {
     editor.bpm = 140;
 
     expect(adapter.setTempo).toHaveBeenCalledWith(140, undefined);
+  });
+
+  it('moves the loop with its beats, and the adapter loops over its new times', async () => {
+    const { editor, adapter } = await makeEditor();
+    editor.engine.setLoopRegion(2, 2.6);
+    editor.engine.setLoopEnabled(true);
+
+    editor.bpm = 140;
+
+    const { loopStart, loopEnd } = editor.engine.getState();
+    expect(loopStart).toBeCloseTo((2 * 120) / 140, 8);
+    expect(loopEnd).toBeCloseTo((2.6 * 120) / 140, 8);
+    expect(adapter.setLoop).toHaveBeenLastCalledWith(true, loopStart, loopEnd);
+    editor.bpm = 120;
+    expect(editor.engine.getState().loopStart).toBeCloseTo(2, 8);
   });
 
   it('is display-only when both tick callbacks are set', async () => {

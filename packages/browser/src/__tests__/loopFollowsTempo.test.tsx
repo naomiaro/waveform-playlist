@@ -1,0 +1,202 @@
+// @vitest-environment jsdom
+//
+// The loop stays on its beats when the tempo changes: `useLoop()` gives its
+// new times. The provider owns the loop (#826), so only a tempo change moves
+// what it holds, and a loop set on the engine object does not.
+import './jsdom-polyfills'; // must be first — sets globals the import graph needs
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, waitFor } from '@testing-library/react';
+import React from 'react';
+import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
+import type { EditorEngine } from '@waveform-playlist/engine';
+import {
+  recordingAdapter,
+  renderWithArrangement,
+  type RecordingAdapter,
+} from './helpers/arrangementProvider';
+import { useEditorControls, useEngineRefs, useLoop } from '../contexts/providerContexts';
+
+type Loop = ReturnType<typeof useLoop>;
+type Controls = ReturnType<typeof useEditorControls>;
+let loop: Loop;
+let controls: Controls;
+let playoutRef: React.RefObject<EditorEngine | null>;
+let renders = 0;
+
+const Probe: React.FC = () => {
+  loop = useLoop();
+  controls = useEditorControls();
+  playoutRef = useEngineRefs().playoutRef;
+  renders += 1;
+  return null;
+};
+
+/** An adapter with one tempo, as the Tone.js one; it starts at 120 bpm. */
+function tempoAdapter(ppqn = 960): RecordingAdapter {
+  let bpm = 120;
+  return Object.assign(recordingAdapter(), {
+    ppqn,
+    setTempo: (next: number) => {
+      bpm = next;
+    },
+    ticksToSeconds: (tick: number) => (tick * 60) / (bpm * ppqn),
+    secondsToTicks: (seconds: number) => Math.round((seconds * bpm * ppqn) / 60),
+    secondsToTicksExact: (seconds: number) => (seconds * bpm * ppqn) / 60,
+  });
+}
+
+const clipAt = (start: number) =>
+  createTrack({
+    name: 'a',
+    clips: [createClipFromSeconds({ start, duration: 1, sourceDuration: 1 })],
+  });
+
+async function mount(make: () => RecordingAdapter = tempoAdapter) {
+  const adapters: RecordingAdapter[] = [];
+  let hold: Promise<void> | null = null;
+  const createAdapter = () => async () => {
+    const waiting = hold;
+    hold = null;
+    await waiting;
+    const adapter = make();
+    adapters.push(adapter);
+    return adapter;
+  };
+  const view = renderWithArrangement([clipAt(2)], {
+    createAdapter: createAdapter(),
+    children: <Probe />,
+  });
+  await waitFor(() => expect(playoutRef.current).not.toBeNull());
+  return {
+    adapters,
+    clipStart: () => view.arrangement.getTracks()[0].clips[0].start,
+    /** A new engine, held until the returned function is called. */
+    rebuild: (nextMake = make) => {
+      let open!: () => void;
+      hold = new Promise((resolve) => (open = resolve));
+      make = nextMake;
+      act(() => view.update({ createAdapter: createAdapter() }));
+      expect(playoutRef.current).toBeNull();
+      return async () => {
+        open();
+        await waitFor(() => expect(playoutRef.current).not.toBeNull());
+      };
+    },
+  };
+}
+
+const engine = () => playoutRef.current!;
+const region = () => [loop.loopStart, loop.loopEnd];
+const engineRegion = () => [engine().getState().loopStart, engine().getState().loopEnd];
+const lastLoop = (adapter: RecordingAdapter) =>
+  adapter.calls.filter((call) => call.method === 'setLoop').pop()!.args;
+
+function expectRegion(actual: number[], [start, end]: number[]) {
+  expect(actual[0]).toBeCloseTo(start, 8);
+  expect(actual[1]).toBeCloseTo(end, 8);
+}
+
+const AT_140 = [(2 * 120) / 140, (2.6 * 120) / 140];
+
+afterEach(async () => {
+  await act(async () => cleanup());
+  vi.restoreAllMocks();
+});
+
+describe('useLoop() after a tempo change', () => {
+  it.each([
+    ['an adapter that converts', tempoAdapter],
+    ['one that does not', () => recordingAdapter()],
+  ])('has the times the loop is at now, with %s', async (_, make) => {
+    const { adapters, clipStart } = await mount(make);
+    act(() => {
+      controls.setLoopRegion(2, 2.6);
+      controls.setLoopEnabled(true);
+    });
+    act(() => engine().setTempo(140));
+    expectRegion(region(), AT_140);
+    expect(loop.loopStart).toBe(clipStart());
+    expect(engineRegion()).toEqual(region());
+    expect(lastLoop(adapters[0])).toEqual([true, ...region()]);
+    act(() => engine().setTempo(120));
+    expectRegion(region(), [2, 2.6]);
+  });
+
+  it('a region set before there is an engine has its beats too', async () => {
+    const { rebuild } = await mount();
+    const finish = rebuild();
+    act(() => controls.setLoopRegion(2, 2.6));
+    await finish();
+    act(() => engine().setTempo(140));
+    expectRegion(region(), AT_140);
+  });
+
+  it('no loop region stays none, and renders nothing', async () => {
+    await mount();
+    const before = renders;
+    act(() => engine().setTempo(140));
+    expect(region()).toEqual([0, 0]);
+    expect(renders).toBe(before);
+  });
+});
+
+describe('the loop is the provider’s, not the engine’s', () => {
+  it('one set on the engine object is not followed, and gives way at a tempo change', async () => {
+    const { adapters } = await mount();
+    act(() => {
+      controls.setLoopRegion(2, 2.6);
+      controls.setLoopEnabled(true);
+    });
+    act(() => engine().setLoopRegion(5, 6));
+    expect(region()).toEqual([2, 2.6]);
+    act(() => engine().setTempo(140));
+    expectRegion(region(), AT_140);
+    expect(engineRegion()).toEqual(region());
+    expect(lastLoop(adapters[0])).toEqual([true, ...region()]);
+  });
+
+  it('an edit of a clip is no tempo change: the engine keeps the loop it was given', async () => {
+    await mount();
+    act(() => controls.setLoopRegion(2, 2.6));
+    act(() => engine().setLoopRegion(5, 6));
+    act(() => engine().setTracks([clipAt(3)]));
+    expect(region()).toEqual([2, 2.6]);
+    expect(engineRegion()).toEqual([5, 6]);
+  });
+
+  it('with no region of the provider, one set on the engine object stays there', async () => {
+    await mount();
+    act(() => engine().setLoopRegion(2, 2.6));
+    act(() => engine().setTempo(140));
+    expect(region()).toEqual([0, 0]);
+    expectRegion(engineRegion(), AT_140);
+  });
+});
+
+describe('a new engine is at 120 bpm until the app sets the tempo again', () => {
+  it.each([960, 192])(
+    'the loop and the clips stay together (%i ticks to the beat)',
+    async (ppqn) => {
+      const { adapters, clipStart, rebuild } = await mount();
+      act(() => {
+        controls.setLoopRegion(2, 2.6);
+        controls.setLoopEnabled(true);
+      });
+      act(() => engine().setTempo(140));
+      const at140 = region();
+      await rebuild(() => tempoAdapter(ppqn))();
+      expect(region()).toEqual(at140);
+      expect(clipStart()).toBe(at140[0]);
+
+      act(() => engine().setTempo(140));
+      expect(region()).toEqual(at140);
+      expect(clipStart()).toBeCloseTo(at140[0], 8);
+      expect(engineRegion()).toEqual(at140);
+      expect(lastLoop(adapters[1])).toEqual([true, ...at140]);
+
+      act(() => engine().setTempo(120));
+      expectRegion(region(), [2, 2.6]);
+      expect(clipStart()).toBeCloseTo(2, 8);
+    }
+  );
+});
