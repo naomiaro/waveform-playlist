@@ -80,6 +80,17 @@ function clampKeepingZero(delta: number, lower: number, upper: number): number {
 }
 
 /**
+ * Where the clips before `clipIndex` end, in grid units: the furthest end, not
+ * the end of the one next to it, since a long clip can reach past a shorter one
+ * that starts later (clips a tempo change made overlap, #1343).
+ */
+function endOfEarlierClips(sortedClips: readonly ClipSpan[], clipIndex: number): number {
+  return sortedClips
+    .slice(0, clipIndex)
+    .reduce((end, span) => Math.max(end, clipEndUnits(span)), Number.NEGATIVE_INFINITY);
+}
+
+/**
  * Constrain clip movement delta to prevent overlaps with adjacent clips,
  * going before 0 and ending at or past `CLIP_TIME_LIMIT_SECONDS`. A clip that
  * already overlaps a neighbour or starts before 0 can move away from it, not
@@ -103,10 +114,8 @@ export function constrainClipDrag(
   let lower = -start;
   let upper = CLIP_TIME_LIMIT_UNITS - 1 - clipEndUnits(clip);
 
-  // Cannot overlap previous clip: start + delta >= its end
-  if (clipIndex > 0) {
-    lower = Math.max(lower, clipEndUnits(sortedClips[clipIndex - 1]) - start);
-  }
+  // Cannot overlap an earlier clip: start + delta >= its end
+  lower = Math.max(lower, endOfEarlierClips(sortedClips, clipIndex) - start);
 
   // Cannot overlap next clip: end + delta <= its start
   if (clipIndex < sortedClips.length - 1) {
@@ -153,11 +162,8 @@ export function constrainBoundaryTrim(
 
   if (boundary === 'left') {
     // start + delta >= 0, and offset + delta >= 0
-    let lower = Math.max(-start, -offset);
-    // Cannot overlap previous clip: start + delta >= its end
-    if (clipIndex > 0) {
-      lower = Math.max(lower, clipEndUnits(sortedClips[clipIndex - 1]) - start);
-    }
+    // Cannot overlap an earlier clip: start + delta >= its end
+    const lower = Math.max(-start, -offset, endOfEarlierClips(sortedClips, clipIndex) - start);
     // duration - delta >= minimum (the end in the source does not move, so the
     // offset stays below it and below the limit of clip times)
     const upper = duration - minimum;
@@ -178,6 +184,8 @@ export function constrainBoundaryTrim(
     const nextClip = sortedClips[clipIndex + 1];
     upper = Math.min(upper, clipTimeUnits(nextClip.start) - start - duration);
   }
+  // An earlier clip that reaches past this end is over what the edge would uncover
+  if (endOfEarlierClips(sortedClips, clipIndex) > start + duration) upper = Math.min(upper, 0);
   return clampKeepingZero(clipTimeUnits(delta), lower, upper);
 }
 

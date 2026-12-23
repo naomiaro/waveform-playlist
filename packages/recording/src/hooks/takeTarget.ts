@@ -1,7 +1,6 @@
 /**
  * The error for a take the arrangement refused at the end (its track's kind
- * changed during the take, or the track with the take still has clips that
- * overlap: #859): says the recorded audio is lost, and keeps the
+ * changed during the take): says the recorded audio is lost, and keeps the
  * arrangement's error as `cause`. Whether a take may start is engine's
  * `takeRefusal`, shared with dawcore.
  */

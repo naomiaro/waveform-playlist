@@ -111,8 +111,8 @@ export function addRecordedClip(
     // stay. Punch-in replace (#579): the recorded clip owns [start,
     // start + duration) — carve overlapped content out before
     // inserting (parity with the React provider), a clip still loading in
-    // seconds (#859: clips do not overlap, and the arrangement refuses a
-    // track whose clips do). A loading tail the carve dropped (less than
+    // seconds (#859: clips do not overlap, and the arrangement refuses an
+    // edit that adds an overlap). A loading tail the carve dropped (less than
     // a grid unit of its peaks left) is reported with the change (#1067).
     // The tail of a split clip gets an id no clip of the arrangement holds
     // (#1119). Core's `withTake`, which React's recording hook calls too.

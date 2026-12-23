@@ -162,6 +162,14 @@ describe('an overlap that an edit adds to such a track is refused (#1343)', () =
     });
   });
 
+  it('where two overlapped already, the new clip is one of the two named', () => {
+    const before = [clip('a', 0, 2), clip('b', 0.5, 2)];
+    expect(findAddedClipOverlap([...before, clip('n', 1, 0.5)], before)).toEqual({
+      first: 'a',
+      second: 'n',
+    });
+  });
+
   it('findAddedClipOverlap names the pair in time order, with a clip that is new or moved', () => {
     const before = [clip('a', 0), clip('b', 0.5), clip('c', 4)];
     expect(findAddedClipOverlap(before, before)).toBeNull();
@@ -185,6 +193,46 @@ describe('an overlap that an edit adds to such a track is refused (#1343)', () =
   it('setTracks still refuses the list: it replaces everything', () => {
     const { arrangement } = overlapped();
     expect(() => arrangement.setTracks(arrangement.getTracks())).toThrow(OVERLAP);
+  });
+});
+
+describe('a move or a trim on such a track stops at every clip (#1343)', () => {
+  /** long (0 to 4 s) reaches past held (2 to 2.5 s), the clip next to n (6 to 7 s). */
+  function hidden() {
+    const arrangement = createArrangement({
+      tracks: [
+        track('T', clip('long', 0, 4), clip('held', 4, 0.5), { ...clip('n', 12), offset: 5 }),
+      ],
+    });
+    const engine = new EditorEngine({ arrangement });
+    engine.setTempo(240);
+    return { arrangement, engine };
+  }
+
+  it('a clip moved left stops at the end of the long one', () => {
+    const { arrangement, engine } = hidden();
+    engine.moveClip('n', -100);
+    expect(places(arrangement)[2]).toEqual(['n', 4, 1]);
+  });
+
+  it('a left edge stops at the end of the long one', () => {
+    const { arrangement, engine } = hidden();
+    engine.trimClip('n', 'left', -3);
+    expect(places(arrangement)[2]).toEqual(['n', 4, 3]);
+  });
+
+  it('a right edge under the long one can only move back', () => {
+    const { arrangement, engine } = hidden();
+    engine.trimClip('held', 'right', 1);
+    expect(places(arrangement)[1]).toEqual(['held', 2, 0.5]);
+    engine.trimClip('held', 'right', -0.25);
+    expect(places(arrangement)[1]).toEqual(['held', 2, 0.25]);
+  });
+
+  it('a clip under the long one can be moved out of it', () => {
+    const { arrangement, engine } = hidden();
+    engine.moveClip('held', 2.5);
+    expect(places(arrangement)[1]).toEqual(['held', 4.5, 0.5]);
   });
 });
 

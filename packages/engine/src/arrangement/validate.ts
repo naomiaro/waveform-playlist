@@ -182,8 +182,10 @@ function firstFullerUnit(now: readonly UnitSpan[], before: readonly UnitSpan[]):
  * edit of it is refused only where the track would hold more clips at once
  * than it did: a clip can be removed, renamed or added elsewhere, and a take
  * can cut a clip that overlaps (its tail is a new clip, over the same
- * neighbour). With no overlap in `before` it finds what `findClipOverlap`
- * does. One of the two clips it names is new, or has another place.
+ * neighbour). With no overlap in `before` it finds one where
+ * `findClipOverlap` does, for clips an arrangement can hold (each id once,
+ * each clip with a length). One of the two clips it names is new, or has
+ * another place.
  */
 export function findAddedClipOverlap(
   clips: readonly (AudioClip | LoadingClip)[],
