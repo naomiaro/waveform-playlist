@@ -16,6 +16,7 @@ import {
   type Fade,
   type PanStage,
 } from '@waveform-playlist/core';
+import { eventTick, firstEventTick, runningPosition } from './transportTicks';
 
 /**
  * Wires a track's effects, PRE-FADER (#660): connect `trackInput` through
@@ -63,6 +64,8 @@ interface ScheduledClip {
   clipInfo: ClipInfo;
   fadeGainNode: GainNode; // Native GainNode for per-clip fade envelope
   scheduleId: number; // Transport.schedule() event ID
+  tick: number; // The tick that event is at
+  firstTick: number; // The event starts the clip only when `tick` is not below this
 }
 
 export class ToneTrack {
@@ -77,13 +80,12 @@ export class ToneTrack {
   private effectsCleanup?: () => void;
   private _hasClosureEffects: boolean;
   private _effectsChain: { input: AudioNode; output: AudioNode } | null = null;
-  // Guard against ghost tick schedule callbacks. After stop/start cycles with
-  // loops, stale Clock._lastUpdate causes ticks from the previous cycle to fire
-  // Transport.schedule() callbacks at past positions (e.g., time 0 clips fire
-  // when starting at offset 5s). Clips before this offset are handled by
-  // startMidClipSources(); schedule callbacks should only create sources for
-  // clips at/after this offset.
-  private _scheduleGuardOffset = 0;
+  // The first tick whose events start their clips. Every clip is started once:
+  // by its event from this tick on, and by startMidClipSources() below it. It
+  // also refuses ghost ticks: after stop/start cycles with loops, a stale
+  // Clock._lastUpdate makes ticks of the previous cycle fire events at past
+  // positions (Tone.js #1419).
+  private _firstTick = 0;
 
   constructor(options: ToneTrackOptions) {
     this.track = options.track;
@@ -138,36 +140,8 @@ export class ToneTrack {
           ]
         : []);
 
-    const transport = getTransport();
-    const rawContext = getContext().rawContext as AudioContext;
-
-    // Native AudioNode behind the track input, for native→Tone connection
-    // (plain Gain.input is the native GainNode).
-    const trackNativeInput = this.inputGain.input;
-
-    // Schedule each clip via Transport.schedule() with native AudioBufferSourceNode
-    this.scheduledClips = clipInfos.map((clipInfo) => {
-      // Native GainNode for per-clip fade envelope — created once, reused across play cycles
-      const fadeGainNode = rawContext.createGain();
-      fadeGainNode.gain.value = clipInfo.gain;
-      fadeGainNode.connect(trackNativeInput);
-
-      // Schedule a permanent Transport event at the clip's absolute timeline position.
-      // This callback fires on every play and every loop iteration when Transport
-      // passes this point.
-      const absTransportTime = this.track.startTime + clipInfo.startTime;
-      const scheduleId = transport.schedule((audioContextTime: number) => {
-        // Guard: ghost ticks from stale Clock._lastUpdate can fire this callback
-        // at past positions (see Tone.js #1419). Clips before the play/loop offset
-        // are already handled by startMidClipSources().
-        if (absTransportTime < this._scheduleGuardOffset) {
-          return;
-        }
-        this.startClipSource(clipInfo, fadeGainNode, audioContextTime);
-      }, absTransportTime);
-
-      return { clipInfo, fadeGainNode, scheduleId };
-    });
+    this.scheduledClips = [];
+    clipInfos.forEach((clipInfo) => this.addClip(clipInfo));
   }
 
   /**
@@ -209,62 +183,71 @@ export class ToneTrack {
   }
 
   /**
-   * Set the schedule guard offset. Schedule callbacks for clips before this
-   * offset are suppressed (already handled by startMidClipSources).
-   * Must be called before transport.start() and in the loop handler.
+   * Leave the clips after `offset` (seconds) to their Transport events. Those
+   * at or before it are startMidClipSources()'s. Must be called before
+   * transport.start() and in the loop handler.
    */
   setScheduleGuardOffset(offset: number): void {
-    this._scheduleGuardOffset = offset;
+    this._firstTick = firstEventTick(offset);
+    this.scheduledClips.forEach((scheduled) => (scheduled.firstTick = this._firstTick));
   }
 
   /**
-   * Start sources for clips that span the given Transport position.
-   * Used for mid-playback seeking and loop boundary handling where
-   * Transport.schedule() callbacks have already passed.
-   *
-   * Uses strict < for absClipStart to avoid double-creation with
-   * schedule callbacks at exact Transport position (e.g., loopStart).
+   * Start the clips that have not ended at `transportOffset` and that no event
+   * will start: those the position is inside of, and those that begin at it or
+   * so close after it that the Transport may never visit their event's tick
+   * (setScheduleGuardOffset()). `audioContextTime` is when the position is at
+   * `transportOffset`; a clip that begins later starts that much later.
    */
   startMidClipSources(transportOffset: number, audioContextTime: number): void {
-    for (const { clipInfo, fadeGainNode } of this.scheduledClips) {
-      const absClipStart = this.track.startTime + clipInfo.startTime;
-      const absClipEnd = absClipStart + clipInfo.duration;
-
-      // Only handle clips that started before the transport position
-      // but haven't ended yet (i.e., the transport is "inside" the clip)
-      if (absClipStart < transportOffset && absClipEnd > transportOffset) {
-        const elapsed = transportOffset - absClipStart;
-        const adjustedOffset = clipInfo.offset + elapsed;
-        const remainingDuration = clipInfo.duration - elapsed;
-        this.startClipSource(
-          clipInfo,
-          fadeGainNode,
-          audioContextTime,
-          adjustedOffset,
-          remainingDuration
-        );
+    this.scheduledClips.forEach((scheduled) => {
+      const absClipStart = this.track.startTime + scheduled.clipInfo.startTime;
+      if (scheduled.tick < scheduled.firstTick || absClipStart < transportOffset) {
+        this.startClipAt(scheduled, transportOffset, audioContextTime);
       }
-    }
+    });
+  }
+
+  /** Start one clip by hand, inside it or at its start; nothing once it has ended. */
+  private startClipAt(
+    { clipInfo, fadeGainNode }: ScheduledClip,
+    transportOffset: number,
+    audioContextTime: number
+  ): void {
+    const untilStart = this.track.startTime + clipInfo.startTime - transportOffset;
+    if (untilStart + clipInfo.duration <= 0) return;
+    const elapsed = Math.max(0, -untilStart);
+    this.startClipSource(
+      clipInfo,
+      fadeGainNode,
+      audioContextTime + Math.max(0, untilStart),
+      clipInfo.offset + elapsed,
+      clipInfo.duration - elapsed
+    );
   }
 
   /**
-   * Add a clip to this track at runtime. Creates a Transport.schedule event
-   * and fadeGainNode. If playing, starts the source mid-clip if needed.
+   * Add a clip to this track: a native GainNode for its fade envelope, kept
+   * across play cycles, and a permanent Transport event at its place on the
+   * timeline, which starts the clip in every play and loop pass that reaches it.
    */
   addClip(clipInfo: ClipInfo): ScheduledClip {
-    const transport = getTransport();
     const rawContext = getContext().rawContext as AudioContext;
     const fadeGainNode = rawContext.createGain();
     fadeGainNode.gain.value = clipInfo.gain;
     fadeGainNode.connect(this.inputGain.input);
 
     const absTransportTime = this.track.startTime + clipInfo.startTime;
-    const scheduleId = transport.schedule((audioContextTime: number) => {
-      if (absTransportTime < this._scheduleGuardOffset) return;
-      this.startClipSource(clipInfo, fadeGainNode, audioContextTime);
-    }, absTransportTime);
-
-    const scheduled: ScheduledClip = { clipInfo, fadeGainNode, scheduleId };
+    const scheduled: ScheduledClip = {
+      clipInfo,
+      fadeGainNode,
+      scheduleId: getTransport().schedule((audioContextTime: number) => {
+        if (scheduled.tick < scheduled.firstTick) return;
+        this.startClipSource(clipInfo, fadeGainNode, audioContextTime);
+      }, absTransportTime),
+      tick: eventTick(absTransportTime),
+      firstTick: this._firstTick,
+    };
     this.scheduledClips.push(scheduled);
     return scheduled;
   }
@@ -383,42 +366,20 @@ export class ToneTrack {
 
     this.scheduledClips = kept;
 
-    // Add new/changed clips — start mid-clip source if Transport is running
-    const isPlaying = tp.state === 'started';
-    for (const clipInfo of toAdd) {
-      const scheduled = this.addClip(clipInfo);
-      if (isPlaying) {
-        const context = getContext();
-        const transportOffset = tp.seconds;
-        const audioContextTime = context.currentTime;
-        // Transport runs lookAhead ahead of what's audible. The old source was
-        // disconnected but had ~lookAhead of buffered audio still playing.
-        // Start the new source lookAhead earlier so it overlaps with the
-        // remaining buffered audio, producing a seamless transition.
-        const lookAhead = context.lookAhead ?? 0;
-        const audibleOffset = Math.max(0, transportOffset - lookAhead);
-        const absClipStart = this.track.startTime + clipInfo.startTime;
-        const absClipEnd = absClipStart + clipInfo.duration;
-        if (absClipStart < transportOffset && absClipEnd > audibleOffset) {
-          const elapsed = audibleOffset - absClipStart;
-          this.startClipSource(
-            clipInfo,
-            scheduled.fadeGainNode,
-            audioContextTime,
-            clipInfo.offset + Math.max(0, elapsed),
-            clipInfo.duration - Math.max(0, elapsed)
-          );
-          // Schedule the clip's fade envelope for this play cycle — without
-          // it the clip plays at flat gain until the next play().
-          this.scheduleFades(scheduled, audioContextTime, Math.max(0, elapsed));
-        } else if (absClipStart >= transportOffset) {
-          // Clip starts later this cycle: its schedule callback will create
-          // the source, but fades were prepared at play() — before this clip
-          // existed. Schedule them now at the clip's future start time.
-          const delay = absClipStart - transportOffset;
-          this.scheduleFades(scheduled, audioContextTime + delay);
-        }
-      }
+    const added = toAdd.map((clipInfo) => this.addClip(clipInfo));
+    if (tp.state !== 'started') return;
+
+    // The Transport runs the lookahead ahead of what is heard, and the audio of
+    // a removed clip ended just now, so a new clip takes over at the audible
+    // position. One reading of the clock places all of them, and says which
+    // are started here and which by their event.
+    const { time, audible, scheduling } = runningPosition();
+    const firstTick = firstEventTick(scheduling);
+    for (const scheduled of added) {
+      scheduled.firstTick = firstTick;
+      if (scheduled.tick < firstTick) this.startClipAt(scheduled, audible, time);
+      // Fades were prepared at play(), before this clip existed.
+      this.prepareClipFades(scheduled, time, audible);
     }
   }
 
@@ -485,21 +446,17 @@ export class ToneTrack {
    * Called before Transport.start() to schedule fades at correct AudioContext times.
    */
   prepareFades(when: number, transportOffset: number): void {
-    this.scheduledClips.forEach((scheduled) => {
-      const absClipStart = this.track.startTime + scheduled.clipInfo.startTime;
-      const absClipEnd = absClipStart + scheduled.clipInfo.duration;
+    this.scheduledClips.forEach((scheduled) =>
+      this.prepareClipFades(scheduled, when, transportOffset)
+    );
+  }
 
-      if (transportOffset >= absClipEnd) return; // clip already finished
-
-      if (transportOffset >= absClipStart) {
-        // Mid-clip: playing now
-        this.scheduleFades(scheduled, when, transportOffset - absClipStart);
-      } else {
-        // Clip starts later
-        const delay = absClipStart - transportOffset;
-        this.scheduleFades(scheduled, when + delay);
-      }
-    });
+  /** One clip's fade envelope for a cycle that is at `transportOffset` at `when`. */
+  private prepareClipFades(scheduled: ScheduledClip, when: number, transportOffset: number): void {
+    const { startTime, duration } = scheduled.clipInfo;
+    const untilStart = this.track.startTime + startTime - transportOffset;
+    if (untilStart + duration <= 0) return; // clip already finished
+    this.scheduleFades(scheduled, when + Math.max(0, untilStart), Math.max(0, -untilStart));
   }
 
   /**

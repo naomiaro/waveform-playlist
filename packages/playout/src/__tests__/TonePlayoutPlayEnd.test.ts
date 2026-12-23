@@ -7,6 +7,7 @@ const { transport } = vi.hoisted(() => {
   const transport = {
     events,
     seconds: 0,
+    toTicks: (seconds: number) => seconds * 384,
     state: 'stopped',
     loop: false,
     loopStart: 0,
@@ -100,6 +101,40 @@ describe('TonePlayout.setPlayEnd', () => {
     playout.setPlayEnd(end);
     expect(ended).toHaveBeenCalledTimes(1);
     expect(ends()).toEqual([]);
+  });
+});
+
+// Tone keeps an event at the floor of its tick (384 a second here) and, from a
+// position at a fraction of one, visits the rounded tick first.
+describe('an end within a tick of the position is at a tick that is still visited', () => {
+  beforeEach(() => {
+    transport.events.clear();
+    transport.state = 'stopped';
+    vi.clearAllMocks();
+  });
+  const position = 1000.7 / 384;
+  const end = position + 0.1 / 384;
+
+  it('moved there', async () => {
+    const { playout, ended } = await playing(5);
+    transport.seconds = position;
+    playout.setPlayEnd(end);
+    expect(ended).not.toHaveBeenCalled();
+    expect(Math.floor(ends()[0] * 384)).toBe(1002);
+  });
+
+  it('given to a play', async () => {
+    const playout = new TonePlayout({});
+    await playout.init();
+    playout.play(0.1, position, end - position);
+    expect(Math.floor(ends()[0] * 384)).toBe(1002);
+  });
+
+  it('one further on is where it was asked for', async () => {
+    const { playout } = await playing(5);
+    transport.seconds = position;
+    playout.setPlayEnd(position + 3 / 384);
+    expect(ends()[0]).toBe(position + 3 / 384);
   });
 });
 

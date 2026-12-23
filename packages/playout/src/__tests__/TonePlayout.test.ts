@@ -13,12 +13,15 @@ const { mockTransport, mockVolume, mockMasterTap } = vi.hoisted(() => {
     mockTransport: {
       stop: vi.fn(),
       off: vi.fn(),
+      on: vi.fn(),
       clear: vi.fn(),
       schedule: vi.fn().mockReturnValue(1),
       cancel: vi.fn(),
       start: vi.fn(),
       seconds: 0,
       state: 'stopped' as string,
+      toTicks: (seconds: number) => seconds * 384,
+      getSecondsAtTime: (): number => mockTransport.seconds,
       loop: false,
       loopStart: 0,
       loopEnd: 0,
@@ -45,7 +48,7 @@ vi.mock('tone', () => ({
   }),
   getTransport: vi.fn().mockReturnValue(mockTransport),
   getDestination: vi.fn(),
-  getContext: vi.fn().mockReturnValue({ sampleRate: 44100 }),
+  getContext: vi.fn().mockReturnValue({ sampleRate: 44100, now: () => 0.1 }),
   start: vi.fn().mockResolvedValue(undefined),
   now: vi.fn().mockReturnValue(0.1),
   ToneAudioNode: vi.fn(),
@@ -454,6 +457,18 @@ describe('TonePlayout', () => {
     });
   });
 
+  it('a loop pass starts its clips and fades at the time the Transport wraps', () => {
+    const playout = new TonePlayout();
+    const track = playout.addTrack({ clips: [], track: makeTrack('t1') });
+    playout.setLoop(true, 1, 3);
+    const wrap = mockTransport.on.mock.calls.find(([name]) => name === 'loop')![1];
+    wrap(7.5);
+    expect(track.setScheduleGuardOffset).toHaveBeenCalledWith(1);
+    expect(track.startMidClipSources).toHaveBeenCalledWith(1, 7.5);
+    expect(track.prepareFades).toHaveBeenCalledWith(7.5, 1);
+    playout.setLoop(false, 0, 0);
+  });
+
   describe('resumeTrackMidPlayback', () => {
     it('starts mid-clip sources AND prepares fades at the audible offset', () => {
       const playout = new TonePlayout();
@@ -464,6 +479,12 @@ describe('TonePlayout', () => {
 
       playout.resumeTrackMidPlayback('t1');
 
+      // What the Transport has not scheduled yet is left to its events; set
+      // first, since the sources that start now depend on it.
+      expect(track.setScheduleGuardOffset).toHaveBeenCalledWith(2.0);
+      expect(vi.mocked(track.setScheduleGuardOffset).mock.invocationCallOrder[0]).toBeLessThan(
+        vi.mocked(track.startMidClipSources).mock.invocationCallOrder[0]
+      );
       expect(track.startMidClipSources).toHaveBeenCalled();
       // Without fade preparation, a track added/swapped during playback
       // plays its clips at full gain until the next play().

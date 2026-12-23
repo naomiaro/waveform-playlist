@@ -69,6 +69,7 @@ vi.mock('@waveform-playlist/core', async (importOriginal) => ({
 }));
 
 vi.mock('tone', () => ({
+  getTransport: () => ({ toTicks: (seconds: number) => seconds * 384 }),
   // Tone's connect(src, dst) helper — used for the native → Tone edge.
   connect: vi.fn((src: { connect: (dst: unknown) => void }, dst: unknown) => src.connect(dst)),
   Volume: vi.fn().mockImplementation(function () {

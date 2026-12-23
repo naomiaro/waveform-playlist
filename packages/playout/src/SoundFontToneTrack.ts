@@ -1,11 +1,9 @@
 import { Volume, Gain, ToneAudioNode, connect, getDestination, getContext } from 'tone';
-import type { Part } from 'tone';
 import { Track, gainToDb, createPanStage, type PanStage } from '@waveform-playlist/core';
 import type { TrackEffectsFunction } from './ToneTrack';
 import type { PlayableTrack, MidiClipInfo } from './MidiToneTrack';
 import type { SoundFontCache, SoundFontSample } from './SoundFontCache';
-import { scheduleClipNotes } from './midiPart';
-import { noteInWindow } from './midiWindow';
+import { scheduleClipNotes, type ScheduledNotes } from './midiPart';
 
 export interface SoundFontToneTrackOptions {
   clips: MidiClipInfo[];
@@ -30,7 +28,7 @@ export interface SoundFontToneTrackOptions {
 /** Per-clip scheduling info */
 interface ScheduledMidiClip {
   clipInfo: MidiClipInfo;
-  part: Part;
+  notes: ScheduledNotes;
 }
 
 /**
@@ -175,7 +173,7 @@ export class SoundFontToneTrack implements PlayableTrack {
 
     this.scheduledClips = options.clips.map((clipInfo) => ({
       clipInfo,
-      part: scheduleClipNotes(
+      notes: scheduleClipNotes(
         clipInfo,
         this.track.startTime + clipInfo.startTime,
         ({ midi, duration, velocity, channel }, time) => {
@@ -305,47 +303,32 @@ export class SoundFontToneTrack implements PlayableTrack {
     source.stop(time + effectiveDuration + releaseVolEnv);
   }
 
-  /**
-   * No-op — Tone.Part handles scheduling internally, no ghost tick guard needed.
-   */
-  setScheduleGuardOffset(_offset: number): void {
-    // No-op
+  /** Leave the notes after `offset` to the Transport; see `ScheduledNotes`. */
+  setScheduleGuardOffset(offset: number): void {
+    this.scheduledClips.forEach(({ notes }) => notes.setScheduleGuardOffset(offset));
   }
 
   /**
-   * Start notes that should already be sounding at the current transport offset.
+   * Start the notes that sound at `transportOffset`, for what is left of them,
+   * and those that begin at it (no event starts them, see `ScheduledNotes`).
    */
   startMidClipSources(transportOffset: number, audioContextTime: number): void {
-    for (const { clipInfo } of this.scheduledClips) {
-      const absClipStart = this.track.startTime + clipInfo.startTime;
-      const absClipEnd = absClipStart + clipInfo.duration;
-
-      if (absClipStart < transportOffset && absClipEnd > transportOffset) {
-        // Notes that should be sounding now, inside the clip's window
-        for (const note of clipInfo.notes) {
-          const sounding = noteInWindow(note, clipInfo);
-          if (!sounding) continue;
-          const noteAbsStart = absClipStart + sounding.start;
-          const noteAbsEnd = noteAbsStart + sounding.duration;
-
-          if (noteAbsStart < transportOffset && noteAbsEnd > transportOffset) {
-            const remainingDuration = noteAbsEnd - transportOffset;
-            try {
-              this.triggerNote(
-                note.midi,
-                remainingDuration,
-                audioContextTime,
-                note.velocity,
-                note.channel
-              );
-            } catch (err) {
-              console.warn(
-                `[waveform-playlist] Failed to start mid-clip SoundFont note on track "${this.id}":` +
-                  ' ' +
-                  String(err)
-              );
-            }
-          }
+    for (const { notes } of this.scheduledClips) {
+      for (const { note, delay } of notes.soundingAt(transportOffset)) {
+        try {
+          this.triggerNote(
+            note.midi,
+            note.duration,
+            audioContextTime + delay,
+            note.velocity,
+            note.channel
+          );
+        } catch (err) {
+          console.warn(
+            `[waveform-playlist] Failed to start mid-clip SoundFont note on track "${this.id}":` +
+              ' ' +
+              String(err)
+          );
         }
       }
     }
@@ -411,9 +394,9 @@ export class SoundFontToneTrack implements PlayableTrack {
     this.stopAllSources();
 
     // Dispose Parts
-    this.scheduledClips.forEach(({ part }, index) => {
+    this.scheduledClips.forEach(({ notes }, index) => {
       try {
-        part.dispose();
+        notes.part.dispose();
       } catch (err) {
         console.warn(
           `[waveform-playlist] Error disposing Part ${index} on SoundFont track "${this.id}":` +

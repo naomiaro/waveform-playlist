@@ -14,6 +14,7 @@ import { ToneTrack, ToneTrackOptions, type ClipInfo } from './ToneTrack';
 import { MidiToneTrack, MidiToneTrackOptions } from './MidiToneTrack';
 import type { PlayableTrack } from './MidiToneTrack';
 import { SoundFontToneTrack, SoundFontToneTrackOptions } from './SoundFontToneTrack';
+import { reachableTime, runningPosition } from './transportTicks';
 
 export type EffectsFunction = (
   masterGainNode: Volume,
@@ -37,7 +38,7 @@ export class TonePlayout {
   private effectsCleanup?: () => void;
   private onPlaybackCompleteCallback?: () => void;
   private _completionEventId: number | null = null;
-  private _loopHandler: (() => void) | null = null;
+  private _loopHandler: ((loopTime: number) => void) | null = null;
   private _loopEnabled = false;
   private _loopStart = 0;
   private _loopEnd = 0;
@@ -71,12 +72,17 @@ export class TonePlayout {
   }
 
   /** The end of a bounded play is one Transport event. No source knows of it:
-   *  what stops them is the stop that follows the completion callback. */
-  private scheduleCompletion(endTime: number): void {
-    this._completionEventId = getTransport().scheduleOnce(() => {
-      this._completionEventId = null;
-      this.reportCompletion();
-    }, endTime);
+   *  what stops them is the stop that follows the completion callback. An end
+   *  within a tick after `position`, where the Transport is, waits for the next
+   *  tick: its own is one the Transport may never visit. */
+  private scheduleCompletion(endTime: number, position: number): void {
+    this._completionEventId = getTransport().scheduleOnce(
+      () => {
+        this._completionEventId = null;
+        this.reportCompletion();
+      },
+      reachableTime(endTime, position)
+    );
   }
 
   private reportCompletion(): void {
@@ -212,16 +218,16 @@ export class TonePlayout {
     if (!track) return;
     const transport = getTransport();
     if (transport.state !== 'started') return;
-    const context = getContext();
-    // Use audible position (transportOffset - lookAhead) so new sources
-    // overlap with remaining buffered audio for a seamless transition
-    const lookAhead = context.lookAhead ?? 0;
-    const audibleOffset = Math.max(0, transport.seconds - lookAhead);
-    track.startMidClipSources(audibleOffset, context.currentTime);
+    // From the audible position, so new sources overlap with remaining buffered
+    // audio for a seamless transition; what the Transport has yet to schedule
+    // is left to its events.
+    const { time, audible, scheduling } = runningPosition();
+    track.setScheduleGuardOffset(scheduling);
+    track.startMidClipSources(audible, time);
     // Fades were last prepared at play(), before this track was added or
     // swapped in — schedule its envelopes for the current cycle (no-op for
     // MIDI tracks, whose prepareFades is empty).
-    track.prepareFades(context.currentTime, audibleOffset);
+    track.prepareFades(time, audible);
   }
 
   play(when?: number, offset?: number, duration?: number): void {
@@ -240,7 +246,9 @@ export class TonePlayout {
       track.prepareFades(startTime, transportOffset);
     });
 
-    if (duration !== undefined) this.scheduleCompletion(transportOffset + duration);
+    if (duration !== undefined) {
+      this.scheduleCompletion(transportOffset + duration, transportOffset);
+    }
 
     // Start Transport — triggers schedule() callbacks for clips at/after offset
     try {
@@ -261,7 +269,7 @@ export class TonePlayout {
 
       // Set schedule guard BEFORE transport.start(). Ghost ticks from stale
       // Clock._lastUpdate can fire schedule callbacks at past positions;
-      // the guard suppresses callbacks for clips before the play offset
+      // the guard suppresses callbacks for clips up to the play offset
       // (those are handled by startMidClipSources below).
       this.tracks.forEach((track) => track.setScheduleGuardOffset(transportOffset));
 
@@ -287,8 +295,8 @@ export class TonePlayout {
       (transport as any)._clock._lastUpdate = startTime;
 
       // Start sources for clips that span the current Transport position.
-      // Transport.schedule() only fires for clips at/after the offset;
-      // clips whose start time is before the offset need manual creation.
+      // Transport.schedule() only fires for clips after the offset; clips that
+      // start before it, or at it, need manual creation (see transportTicks.ts).
       this.tracks.forEach((track) => {
         track.startMidClipSources(transportOffset, startTime);
       });
@@ -313,8 +321,9 @@ export class TonePlayout {
   setPlayEnd(endTime?: number): void {
     this.clearCompletionEvent();
     if (endTime === undefined) return;
-    if (endTime <= getTransport().seconds) this.reportCompletion();
-    else this.scheduleCompletion(endTime);
+    const position = getTransport().seconds;
+    if (endTime <= position) this.reportCompletion();
+    else this.scheduleCompletion(endTime, position);
   }
 
   pause(): void {
@@ -520,23 +529,24 @@ export class TonePlayout {
     }
 
     if (enabled && !this._loopHandler) {
-      this._loopHandler = () => {
+      this._loopHandler = (loopTime) => {
         // On loop boundary: stop old sources, re-schedule fades, start mid-clip sources.
         // Event ordering in Transport's tick processing (Tone.js 15.x _processTick):
         //   loopEnd → ticks reset → loopStart → loop → forEachAtTime(ticks)
         // Our loop handler fires BEFORE schedule callbacks, so:
         // 1. stopAllSources + cancelFades — clean slate
-        // 2. startMidClipSources — for clips spanning loopStart boundary
+        // 2. startMidClipSources — for clips spanning loopStart, or starting at it
         // 3. prepareFades — fresh fade envelopes
-        // Then Transport fires schedule callbacks for clips at/after loopStart.
-        const currentTime = now();
+        // Then Transport fires schedule callbacks for clips after loopStart.
+        // `loopTime` is when the Transport is at loopStart: the time those
+        // callbacks count from.
         this.tracks.forEach((track) => {
           try {
             track.stopAllSources();
             track.cancelFades();
             track.setScheduleGuardOffset(this._loopStart);
-            track.startMidClipSources(this._loopStart, currentTime);
-            track.prepareFades(currentTime, this._loopStart);
+            track.startMidClipSources(this._loopStart, loopTime);
+            track.prepareFades(loopTime, this._loopStart);
           } catch (err) {
             console.warn(
               `[waveform-playlist] Error re-scheduling track "${track.id}" on loop:` +

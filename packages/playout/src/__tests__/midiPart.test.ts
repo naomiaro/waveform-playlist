@@ -6,6 +6,7 @@ const parts = vi.hoisted(
   () => [] as Array<{ fire: (time: number, event: unknown) => void; events: { time: number }[] }>
 );
 vi.mock('tone', () => ({
+  getTransport: () => ({ toTicks: (seconds: number) => seconds * 384 }),
   Part: vi.fn().mockImplementation(function (
     fire: (time: number, event: unknown) => void,
     events: { time: number }[]

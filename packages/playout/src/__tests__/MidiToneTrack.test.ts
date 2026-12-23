@@ -56,6 +56,7 @@ vi.mock('@waveform-playlist/core', async (importOriginal) => ({
 }));
 
 vi.mock('tone', () => ({
+  getTransport: () => ({ toTicks: (seconds: number) => seconds * 384 }),
   // Tone's connect(src, dst) helper — used for the native → Tone edge.
   connect: vi.fn((src: { connect: (dst: unknown) => void }, dst: unknown) => src.connect(dst)),
   PolySynth: vi.fn().mockImplementation(function (voice: unknown, options: unknown) {
@@ -406,9 +407,21 @@ describe('MidiToneTrack', () => {
       expect(() => track.cancelFades()).not.toThrow();
     });
 
-    it('setScheduleGuardOffset is a no-op', () => {
-      const track = createTrack();
-      expect(() => track.setScheduleGuardOffset(5)).not.toThrow();
+    it('a note at the guard offset is started by hand, and not by its event as well', () => {
+      const track = new MidiToneTrack({
+        clips: [makeMidiClip()], // notes at 0, 0.5 and 1 s
+        track: makeTrack(),
+      });
+      const { callback, events } = mockPartInstances[mockPartInstances.length - 1];
+      track.setScheduleGuardOffset(0.5);
+      mockTriggerAttackRelease.mockClear();
+      track.startMidClipSources(0.5, 3);
+      expect(mockTriggerAttackRelease).toHaveBeenCalledTimes(1);
+      expect(mockTriggerAttackRelease).toHaveBeenLastCalledWith('E4', 0.5, 3, 0.6);
+      callback(3, events[1]);
+      expect(mockTriggerAttackRelease).toHaveBeenCalledTimes(1);
+      callback(3.5, events[2]);
+      expect(mockTriggerAttackRelease).toHaveBeenCalledTimes(2);
     });
   });
 

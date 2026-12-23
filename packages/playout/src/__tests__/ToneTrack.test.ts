@@ -6,6 +6,8 @@ const mockTransport = {
   clear: vi.fn(),
   seconds: 0,
   state: 'stopped' as string,
+  toTicks: (seconds: number) => seconds * 384,
+  getSecondsAtTime: () => mockTransport.seconds,
 };
 
 const mockGainNode = {
@@ -35,6 +37,7 @@ const mockContext = {
   },
   currentTime: 0,
   lookAhead: 0.1,
+  now: () => mockContext.currentTime + mockContext.lookAhead,
   sampleRate: 48000,
 };
 
@@ -253,7 +256,7 @@ describe('ToneTrack', () => {
       const source = createBufferSource.mock.results[0]?.value;
       expect(source).toBeTruthy();
       const [time, offset, duration] = source.start.mock.calls[0];
-      expect(time).toBe(5.0);
+      expect(time).toBeCloseTo(5.0, 10);
       // offset = clipInfo.offset + elapsed = 0.05 + 0.9 = 0.95
       expect(offset).toBeCloseTo(0.95, 10);
       // duration = clipInfo.duration - elapsed = 2 - 0.9 = 1.1
