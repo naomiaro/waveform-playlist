@@ -1376,6 +1376,18 @@ grep -rnE "daw-annotation|playActive" src
 
 **Replace with:** nothing to change. To play a range whatever happens to the annotation: `editor.play(annotation.start, annotation.end)`.
 
+### A cancelled edge drag leaves a neighbour where the page moved it
+
+With `link-endpoints`, an edge drag that is cancelled (Escape, or a page change that cancels it) puts back the edges it moved. An edge of a neighbour that the page set during the drag now stays as the page set it, also when the drag had carried that neighbour. Before, the neighbour went back to its place at the start of the drag, over the page's change. The dragged annotation goes back to its start as before. The React editor does the same.
+
+**Find:** a page that sets the times of annotations while the user may drag one (a live feed, a script):
+
+```bash
+grep -rnE "link-endpoints|linkEndpoints" src
+```
+
+**Replace with:** nothing to change. A page that set the neighbour again after a cancel no longer needs to.
+
 ### A count-in plays only when Play starts
 
 With `transport.setCountInMode('always')`, a `seekTo()`, a click on the timeline, a new selection, `splitAtPlayhead()`, `continuous-play` switched on and an annotation's end moved during playback go on with no count-in: they change the running play. Before, the editor stopped the engine and played it again for a `seekTo()`, a click on the timeline and `splitAtPlayhead()`, so each of these played the count-in in the middle of playback (a new selection, `continuous-play` and a moved end did not change the running play: see their entries). A `play()`, and a click or Enter on another annotation, are plays, and count in. A seek or a selection during the count-in starts the count-in again and then plays from the new place. The end of an annotation moved during the count-in lets it go on. The React editor does the same.

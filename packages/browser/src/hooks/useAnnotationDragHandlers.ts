@@ -54,8 +54,12 @@ interface UseAnnotationDragHandlersOptions {
 interface DragState {
   /** The store the drag began on: a drag ends when the provider's store changes. */
   store: AnnotationStore;
-  /** The annotations as they were when the drag began, for Escape. */
-  snapshot: readonly AnnotationData[];
+  /**
+   * For each touched annotation, the bounds Escape puts back: those it had
+   * when the drag first moved it, or, for a neighbour, those the app has given
+   * it since.
+   */
+  before: Map<string, { start: number; end: number }>;
   /**
    * The bounds of every annotation the drag has moved so far, by id, the
    * dragged one included. Kept for an annotation even when it is moved back
@@ -65,7 +69,7 @@ interface DragState {
   /**
    * For each touched neighbour, the bounds the store held for it when the drag
    * last wrote it (or, before any write, when the drag first moved it). A
-   * store that holds other bounds means the app moved it: the drag lets it go.
+   * bound that differs in the store is one the app moved: the drag lets it go.
    */
   seen: Map<string, { start: number; end: number }>;
   /** A refused write of this drag has warned: the drag warns once, not on every move. */
@@ -116,10 +120,11 @@ function writeDrag(
 }
 
 /**
- * Lets go of every touched neighbour the app moved or removed since the drag
- * last wrote it: the next move meets it where the app put it, and Escape and
- * the release leave it there (a neighbour the app moved is met "from where it
- * is now", maintainer, 2026-11-24). The dragged annotation stays touched.
+ * Lets go of every bound of a touched neighbour the app moved since the drag
+ * last wrote it, and of a neighbour it removed: the next move meets it where
+ * the app put it, and Escape and the release leave it there (a neighbour the
+ * app moved is met "from where it is now", maintainer, 2026-11-24). Its other
+ * bound stays the drag's. The dragged annotation stays touched.
  */
 function releaseAppMoved(drag: DragState): void {
   const now = new Map(drag.store.getAnnotations().map((a) => [a.id, a]));
@@ -127,9 +132,24 @@ function releaseAppMoved(drag: DragState): void {
     if (id === drag.draggedId) continue;
     const held = now.get(id);
     const seen = drag.seen.get(id);
-    if (held && seen && held.start === seen.start && held.end === seen.end) continue;
+    const before = drag.before.get(id);
+    const touched = drag.touched.get(id);
+    const startMoved = held?.start !== seen?.start;
+    const endMoved = held?.end !== seen?.end;
+    if (held && before && touched && !(startMoved && endMoved)) {
+      if (!startMoved && !endMoved) continue;
+      const kept = (bounds: { start: number; end: number }) => ({
+        start: startMoved ? held.start : bounds.start,
+        end: endMoved ? held.end : bounds.end,
+      });
+      drag.touched.set(id, { id, ...kept(touched) });
+      drag.before.set(id, kept(before));
+      drag.seen.set(id, { start: held.start, end: held.end });
+      continue;
+    }
     drag.touched.delete(id);
     drag.seen.delete(id);
+    drag.before.delete(id);
   }
 }
 
@@ -138,12 +158,11 @@ function touchedChanges(drag: DragState): AnnotationBoundsChange[] {
   return [...drag.touched.values()];
 }
 
-/** The touched ids with the bounds they had when the drag began. */
-function snapshotBounds(drag: DragState): AnnotationBoundsChange[] {
-  const before = new Map(drag.snapshot.map((a) => [a.id, a]));
+/** The touched ids with the bounds Escape puts back. */
+function boundsBefore(drag: DragState): AnnotationBoundsChange[] {
   return [...drag.touched.keys()].flatMap((id) => {
-    const old = before.get(id);
-    return old ? [{ id, start: old.start, end: old.end }] : [];
+    const old = drag.before.get(id);
+    return old ? [{ id, ...old }] : [];
   });
 }
 
@@ -249,9 +268,8 @@ export function useAnnotationDragHandlers({
       dragRef.current = null;
       return;
     }
-    const snapshot = owner.getAnnotations();
     const annotation =
-      data.annotationIndex === undefined ? undefined : snapshot[data.annotationIndex];
+      data.annotationIndex === undefined ? undefined : owner.getAnnotations()[data.annotationIndex];
     if (annotation && isTickBasedAnnotation(annotation)) {
       // The React editor edits seconds; a tick-based annotation's seconds
       // are a cache of its ticks, so its edges are not dragged (#960).
@@ -262,7 +280,7 @@ export function useAnnotationDragHandlers({
     dragRef.current = annotation
       ? {
           store: owner,
-          snapshot,
+          before: new Map(),
           touched: new Map(),
           seen: new Map(),
           warned: false,
@@ -324,6 +342,10 @@ export function useAnnotationDragHandlers({
         ) {
           if (!drag.touched.has(annotation.id)) {
             drag.seen.set(annotation.id, { start: was.start, end: was.end });
+            // The dragged annotation goes back to the drag's start, also when
+            // the app moved it before the first move.
+            const from = annotation.id === drag.draggedId ? drag : was;
+            drag.before.set(annotation.id, { start: from.start, end: from.end });
           }
           drag.touched.set(annotation.id, {
             id: annotation.id,
@@ -362,7 +384,7 @@ export function useAnnotationDragHandlers({
         // them all back, the neighbours it moved included.
         if (event.canceled) {
           releaseAppMoved(drag);
-          const restore = snapshotBounds(drag);
+          const restore = boundsBefore(drag);
           writeDrag(drag, (current) => applyAnnotationBounds(current, restore));
         }
         return;
