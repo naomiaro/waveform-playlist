@@ -7,8 +7,8 @@
 //    until an explicit stop or pause, on an empty timeline too.
 // 2. A recording session changes nothing about that: its end does not stop
 //    playback either.
-// 3. setRecordingActive(active, recordingTrackId) marks the track in the
-//    arrangement as the take's track (#843), which plays it muted (punch-in
+// 3. A take on the arrangement (`addTake()`, #1294) marks its track as the
+//    take's track (#843), which plays it muted (punch-in
 //    replaces its overlapped content — the doomed material must not play
 //    under the take); on release the track plays with its own mute again.
 // 4. Explicit ends still stop: selection playback passes a playDuration and
@@ -21,9 +21,10 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, act, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
 import { TestProvider } from './helpers/arrangementProvider';
+import { record } from './helpers/fakeTake';
 import {
   usePlaybackControls,
-  useEditorControls,
+  useArrangement,
   useTimeline,
   useIsPlaying,
   useCurrentTime,
@@ -113,7 +114,7 @@ interface Probe {
   isReady: boolean;
   currentTime: number;
   play: (startTime?: number, playDuration?: number) => Promise<void>;
-  setRecordingActive: (active: boolean, recordingTrackId?: string | null) => void;
+  record: (trackId: string | null) => void;
 }
 
 let probe: Probe;
@@ -121,7 +122,7 @@ let probe: Probe;
 const ProbeChild: React.FC = () => {
   const { isPlaying } = useIsPlaying();
   const { play } = usePlaybackControls();
-  const { setRecordingActive } = useEditorControls();
+  const arrangement = useArrangement();
   const { isReady } = useTimeline();
   const { currentTime } = useCurrentTime();
   probe = {
@@ -129,7 +130,7 @@ const ProbeChild: React.FC = () => {
     isReady,
     currentTime,
     play,
-    setRecordingActive,
+    record: (trackId) => record(arrangement, trackId),
   };
   return null;
 };
@@ -188,25 +189,26 @@ describe('no stop at the end of the audio (#851)', () => {
     expect(probe.isPlaying).toBe(true);
   });
 
-  it('the end of a recording session past the audio does not stop playback', async () => {
+  it('a take plays on past the end of the audio, and its end stops playback (#1294)', async () => {
     const adapter = createFakeAdapter();
     const trackA = makeTrack('track-a', [makeClip(0, 2, 'clip-a')]);
     mountProvider(adapter, [trackA]);
     await waitFor(() => expect(probe.isReady).toBe(true));
 
     await act(async () => {
-      probe.setRecordingActive(true, 'track-a');
+      probe.record('track-a');
       await probe.play(0);
     });
     await act(async () => {
       adapter.setNow(5);
       await settle();
     });
+    expect(probe.isPlaying).toBe(true);
     await act(async () => {
-      probe.setRecordingActive(false);
+      probe.record(null);
       await settle();
     });
-    expect(probe.isPlaying).toBe(true);
+    expect(probe.isPlaying).toBe(false);
   });
 
   it('still stops at an explicit playDuration end (selection playback)', async () => {
@@ -245,7 +247,7 @@ describe('no stop at the end of the audio (#851)', () => {
   });
 });
 
-describe("setRecordingActive mutes the take's track", () => {
+describe('a take mutes its track', () => {
   beforeEach(() => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -266,7 +268,7 @@ describe("setRecordingActive mutes the take's track", () => {
     await waitFor(() => expect(probe.isReady).toBe(true));
 
     await act(async () => {
-      probe.setRecordingActive(true, 'track-a');
+      probe.record('track-a');
     });
     expect(adapter.muteCalls).toContainEqual({ trackId: 'track-a', muted: true });
     // only the take's track is touched
@@ -274,22 +276,9 @@ describe("setRecordingActive mutes the take's track", () => {
 
     adapter.muteCalls.length = 0;
     await act(async () => {
-      probe.setRecordingActive(false);
+      probe.record(null);
     });
     expect(adapter.muteCalls).toContainEqual({ trackId: 'track-a', muted: false });
-  });
-
-  it('is idempotent while active (eager consumer call + prop-driven sync)', async () => {
-    const adapter = createFakeAdapter();
-    const trackA = makeTrack('track-a', [makeClip(0, 2, 'clip-a')]);
-    mountProvider(adapter, [trackA]);
-    await waitFor(() => expect(probe.isReady).toBe(true));
-
-    await act(async () => {
-      probe.setRecordingActive(true, 'track-a');
-      probe.setRecordingActive(true, 'track-a');
-    });
-    expect(adapter.muteCalls.filter((c) => c.trackId === 'track-a')).toHaveLength(1);
   });
 
   it("restores a previously-muted take's track to muted, not unmuted", async () => {
@@ -299,11 +288,11 @@ describe("setRecordingActive mutes the take's track", () => {
     await waitFor(() => expect(probe.isReady).toBe(true));
 
     await act(async () => {
-      probe.setRecordingActive(true, 'track-a');
+      probe.record('track-a');
     });
     adapter.muteCalls.length = 0;
     await act(async () => {
-      probe.setRecordingActive(false);
+      probe.record(null);
     });
     // release: the track plays with its own mute again, still muted.
     // Rule (#843): the end of the take sends the mute the track now plays with, its
@@ -311,18 +300,5 @@ describe("setRecordingActive mutes the take's track", () => {
     // provider wrote the mute from before the session back with the setter.
     // What matters is that it is never unmuted.
     expect(adapter.muteCalls).toEqual([{ trackId: 'track-a', muted: true }]);
-  });
-
-  it('activation without a trackId does not touch any track mute', async () => {
-    const adapter = createFakeAdapter();
-    const trackA = makeTrack('track-a', [makeClip(0, 2, 'clip-a')]);
-    mountProvider(adapter, [trackA]);
-    await waitFor(() => expect(probe.isReady).toBe(true));
-
-    await act(async () => {
-      probe.setRecordingActive(true);
-      probe.setRecordingActive(false);
-    });
-    expect(adapter.muteCalls).toHaveLength(0);
   });
 });

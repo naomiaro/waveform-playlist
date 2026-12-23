@@ -39,7 +39,7 @@ import { WaveformSelection } from '../components/VisualizationOverlays';
 const setSelection = vi.fn();
 const onRelease = vi.fn();
 /** What the drag shows while nothing plays. */
-const target = { draw: vi.fn(), putBack: vi.fn() };
+const target = { draw: vi.fn(), putBack: vi.fn(), isPlayheadHeld: vi.fn(() => false) };
 const CONTROLS = { setSelection } as unknown as PlaybackControlsContextValue;
 
 let preview: ValueSource<SelectionRange | null>;
@@ -147,6 +147,7 @@ afterEach(async () => {
     cleanup();
   });
   vi.clearAllMocks();
+  target.isPlayheadHeld.mockReturnValue(false);
 });
 
 describe('what starts a drag', () => {
@@ -511,6 +512,97 @@ describe('while playing, with automatic scroll on, a press and its release are o
     await act(async () => {
       fireEvent.blur(window);
     });
+    expect(setSelection).not.toHaveBeenCalled();
+  });
+});
+
+describe('while a take runs the playhead cannot be moved (#1294)', () => {
+  it.each([true, false])(
+    'a click and a drag only select the pressed track (playing: %s)',
+    async (isPlaying) => {
+      target.isPlayheadHeld.mockReturnValue(true);
+      mount({ isPlaying });
+      for (const releaseAt of [100, 300]) {
+        onRelease.mockClear();
+        await press(100);
+        await move(releaseAt);
+        expect(preview.getSnapshot()).toBeNull();
+        expect(onRelease).not.toHaveBeenCalled();
+        await release(releaseAt);
+        expect(onRelease).toHaveBeenCalledTimes(1);
+      }
+      expect(target.draw).not.toHaveBeenCalled();
+      expect(setSelection).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([true, false])(
+    'a click and a drag on the ruler do nothing (playing: %s)',
+    async (isPlaying) => {
+      target.isPlayheadHeld.mockReturnValue(true);
+      mount({ isPlaying });
+      for (const releaseAt of [100, 300]) {
+        await act(async () => {
+          fireEvent.mouseDown(document.querySelector('[data-strip]')!, { button: 0, clientX: 100 });
+        });
+        await move(releaseAt);
+        expect(preview.getSnapshot()).toBeNull();
+        await release(releaseAt);
+      }
+      expect(target.draw).not.toHaveBeenCalled();
+      expect(onRelease).not.toHaveBeenCalled();
+      expect(setSelection).not.toHaveBeenCalled();
+    }
+  );
+
+  it('a take that begins under a press at rest: what it drew is put back, the track selected', async () => {
+    mount({ isPlaying: false });
+    await press(100);
+    expect(target.draw).toHaveBeenCalledTimes(1);
+    target.isPlayheadHeld.mockReturnValue(true);
+    target.putBack.mockClear();
+    await release(100);
+    expect(target.putBack).toHaveBeenCalledTimes(1);
+    expect(onRelease).toHaveBeenCalledTimes(1);
+    expect(setSelection).not.toHaveBeenCalled();
+  });
+
+  it('a take that begins under a drag at rest: the drawn range is put back', async () => {
+    mount({ isPlaying: false });
+    await press(100);
+    await move(300);
+    target.isPlayheadHeld.mockReturnValue(true);
+    target.draw.mockClear();
+    await move(400);
+    expect(target.putBack).toHaveBeenCalledTimes(1);
+    // It is over: also when the take ends before the release.
+    target.isPlayheadHeld.mockReturnValue(false);
+    await release(400);
+    expect(target.draw).not.toHaveBeenCalled();
+    expect(onRelease).not.toHaveBeenCalled();
+    expect(setSelection).not.toHaveBeenCalled();
+  });
+
+  it('a take that begins under a drag, released with no further move, selects no track', async () => {
+    mount({ isPlaying: false });
+    await press(100);
+    await move(300);
+    target.isPlayheadHeld.mockReturnValue(true);
+    await release(300);
+    expect(target.putBack).toHaveBeenCalled();
+    expect(onRelease).not.toHaveBeenCalled();
+    expect(setSelection).not.toHaveBeenCalled();
+  });
+
+  it('a take that begins under a drag while playing: the preview is withdrawn', async () => {
+    mount({ isPlaying: true });
+    await press(100);
+    await move(300);
+    expect(preview.getSnapshot()).not.toBeNull();
+    target.isPlayheadHeld.mockReturnValue(true);
+    await move(400);
+    expect(preview.getSnapshot()).toBeNull();
+    await release(400);
     expect(setSelection).not.toHaveBeenCalled();
   });
 });

@@ -295,7 +295,13 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
     // A take of two channels being recorded into the track (nothing audible yet).
     vi.spyOn(editor._recordingController, 'getSession').mockImplementation((id: unknown) =>
       id === trackId
-        ? { channelCount: 2, peaks: [], totalSamples: 0, latencySamples: 0 }
+        ? {
+            channelCount: 2,
+            peaks: [],
+            totalSamples: 0,
+            latencySamples: 0,
+            captureSampleRate: 48000,
+          }
         : undefined
     );
     editor.requestUpdate();
@@ -315,6 +321,7 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
             peaks: [left, right],
             totalSamples: RATE,
             latencySamples: 0,
+            captureSampleRate: 48000,
             start: 0,
             clipName: 'take',
             bits: 16,

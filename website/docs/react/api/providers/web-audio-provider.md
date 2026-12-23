@@ -194,7 +194,7 @@ It is not called for audio that fails to load: that is in `useArrangementSources
 
 **Type:** `(error: Error) => void`
 
-Called when the engine refuses to start a play: a `play()` or a click on an annotation; the restart of a seek or a `setSelection` during playback; continuous play switched on during playback; or a play resumed on a rebuilt engine. The error is the engine's own: the audio context cannot start (the engine's `init()` throws), or the adapter throws (its `play()`, or its `stop()` or `seek()` before a restart). It is called after the provider has ended the play in its own state, so a `play()` called from the callback starts a new play; the `isPlaying` that components read turns `false` with the next render. The cursor is where that play started. The playlist still works, and the play can be tried again, for example after a click. `play()` itself resolves. A play that a newer request replaced is not reported. A throw from `onPlayRefused` is written to the console and goes no further. Like `onError`, it is read when it is called.
+Called when the engine refuses to start a play: a `play()` or a click on an annotation; a seek or a `setSelection` during playback; continuous play switched on during playback; or a play resumed on a rebuilt engine. During a take also an engine that throws on the stop, and a `play()` while there is no engine (its build failed): the take has then ended and is saved. The error is the engine's own: the audio context cannot start (the engine's `init()` throws), or the adapter throws (its `play()`, `stop()`, `seek()` or `setPlayEnd()`). It is called after the provider has ended the play in its own state, so a `play()` called from the callback starts a new play; the `isPlaying` that components read turns `false` with the next render. The cursor is where that play started. The playlist still works, and the play can be tried again, for example after a click. `play()` itself resolves. A play that a newer request replaced is not reported. A throw from `onPlayRefused` is written to the console and goes no further. Like `onError`, it is read when it is called.
 
 `onError` is not called for a refused play.
 
@@ -422,25 +422,32 @@ Either provider. The actions both providers have, and the annotation store. The 
 ```typescript
 interface PlaybackControlsContextValue {
   play: (startTime?: number, playDuration?: number) => Promise<void>;
+  /**
+   * Pauses playback. A take cannot be paused: while one runs this ends and
+   * saves it and stops playback, as `stop()` does.
+   */
   pause: () => void;
   /**
    * Ends playback and returns the cursor to where playback started; after a
    * cursor move while paused (`seekTo`, a click), it leaves the cursor where
-   * it was moved.
+   * it was moved. A running take ends and is saved, one that is still starting
+   * is cancelled, and the cursor returns to where the take began.
    */
   stop: () => void;
   /** Moves the cursor. Under WebAudioProvider the timeline has no end: any finite time
    *  from 0 on is kept, past the end of the audio included, and a time that is not a
    *  finite number (NaN, an infinity) changes nothing. Under MediaElementProvider it is
    *  held between 0 and the length of the audio (an infinity is its end), and NaN changes
-   *  nothing. During playback, playback goes on from there. */
+   *  nothing. During playback, playback goes on from there. While a take runs it does
+   *  nothing. */
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
    *  either order (the smaller is the start), and each is held at 0 or later; under
    *  MediaElementProvider also at the length of the audio. A call is ignored with a
    *  warning unless both times are finite numbers. During playback it is
    *  what plays from then on: a range is played start to end (open-ended under WebAudioProvider with
-   *  looping on), a collapsed one carries on from there. */
+   *  looping on), a collapsed one carries on from there. While a take runs it does
+   *  nothing. */
   setSelection: (start: number, end: number) => void;
   setTimeFormat: (format: TimeFormat) => void;
   setAutomaticScroll: (enabled: boolean) => void;
@@ -497,18 +504,6 @@ interface EditorControlsContextValue {
   /** The arrangement's history, engine or not. Does nothing during a clip or track drag (#848). */
   undo: () => void;
   redo: () => void;
-  /** Mark a recording session active/inactive. While active with a
-   *  recordingTrackId, that track is marked in the arrangement as the one the take is recording onto
-   *  (setTrackRecording), which plays it muted and is no undo step:
-   *  trackStates and the track's Mute button show it muted, the built-in
-   *  <TrackMuteButton /> of that track is unavailable (aria-disabled) and
-   *  useTrack().isRecording is true for it, while arrangement.getMixer()
-   *  keeps the track's own mute, so a mute changed during the take stays
-   *  after it. The take's mute is cleared when the session ends, when the
-   *  take's track changes and when the provider unmounts.
-   *  `useRecordingSession` calls it for the life of a take; overdub flows
-   *  should also call it eagerly (before play()). */
-  setRecordingActive: (active: boolean, recordingTrackId?: string | null) => void;
 }
 ```
 

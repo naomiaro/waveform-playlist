@@ -28,8 +28,8 @@ export interface RecordingClipHost {
   readonly mono: boolean;
   readonly isConnected: boolean;
   readonly effectiveSampleRate: number;
-  /** The take goes into the editor's arrangement (#848); the engine follows it. */
-  _arrangement: Arrangement;
+  /** The arrangement played now (#848). */
+  readonly _arrangement: Arrangement;
   _peaksData: Map<string, PeakData>;
   _clipBuffers: Map<string, AudioBuffer>;
   _clipOffsets: Map<string, { offsetSamples: number; durationSamples: number }>;
@@ -38,10 +38,11 @@ export interface RecordingClipHost {
   _raiseZoomFloor(scale: number): void;
   _peakPipeline: PeakPipeline;
   /** A refused edit is rethrown; one the playout adapter threw on stands: `daw-error`, `operation: 'adapter'`. */
-  _editPastAdapter(during: string, edit: () => void): void;
+  _editPastAdapter(during: string, edit: () => void, arrangement?: Arrangement): void;
   dispatchEvent(event: Event): boolean;
 }
 
+/** Resolves once the take is on its track, or was not kept (reported). */
 export function addRecordedClip(
   host: RecordingClipHost,
   trackId: string,
@@ -52,8 +53,11 @@ export function addRecordedClip(
   duration: number,
   /** Where in `buf` the take starts (the latency to skip), in seconds. */
   offset = 0,
-  clipName?: string
-) {
+  clipName?: string,
+  /** Where the take was started: it is saved there, also when the editor plays
+   *  another one since (#1294). */
+  arrangement: Arrangement = host._arrangement
+): Promise<void> {
   // The part of the buffer the take is, in the buffer's own samples.
   const { offsetSamples, durationSamples: durSamples } = clipSourceSamples(
     { start, offset, duration },
@@ -89,7 +93,10 @@ export function addRecordedClip(
   host._clipOffsets.set(clip.id, { offsetSamples: 0, durationSamples: durSamples });
   /** Puts the take in, with its peaks, or with none yet (the next sync makes them). */
   const enterTake = (pd: PeakData | null): void => {
-    if (!host._arrangement.getTracks().some((t) => t.id === trackId)) {
+    // The editor caches what it draws: a swap back makes the peaks.
+    const isPlayed = host._arrangement === arrangement;
+    if (!isPlayed) forgetClip(host, clip.id);
+    if (!arrangement.getTracks().some((t) => t.id === trackId)) {
       // Track was removed during peak generation — clean up the orphaned
       // buffer and never insert the peaks entry (this clip never reaches
       // the engine, so nothing else would ever delete it).
@@ -99,7 +106,7 @@ export function addRecordedClip(
       host._clipOffsets.delete(clip.id);
       return;
     }
-    if (pd) host._peaksData = new Map(host._peaksData).set(clip.id, pd);
+    if (pd && isPlayed) host._peaksData = new Map(host._peaksData).set(clip.id, pd);
     // One undo step, from the track as it is now so its loading clips
     // stay. Punch-in replace (#579): the recorded clip owns [start,
     // start + duration) — carve overlapped content out before
@@ -111,14 +118,16 @@ export function addRecordedClip(
     // (#1119). Core's `withTake`, which React's recording hook calls too.
     // A track removed meanwhile changes nothing, as before.
     try {
-      const tracks = host._arrangement.getTracks();
+      const tracks = arrangement.getTracks();
       const current = tracks.find((t) => t.id === trackId);
       if (current) {
         const { track, removedClips } = withTake(current, clip, tracks);
         // A take the playout adapter threw on is saved (#1118): reported,
         // and the rest goes on. Only a refusal reaches the catch.
-        host._editPastAdapter('a take was saved on track "' + trackId + '"', () =>
-          host._arrangement.updateTrack(trackId, track, { removedClips })
+        host._editPastAdapter(
+          'a take was saved on track "' + trackId + '"',
+          () => arrangement.updateTrack(trackId, track, { removedClips }),
+          arrangement
         );
         // The arrangement lists them as requested; the take reports them
         // itself, with what happened (#1067, maintainer's ruling 5).
@@ -164,10 +173,10 @@ export function addRecordedClip(
     // Once the take is in (a refused take raises nothing). The same floor policy as every loaded clip (_clipPeaksReady): the worker cached this
     // buffer's WaveformData at the base scale — zooming finer than it
     // would render the recorded waveform squeezed in its container.
-    host._raiseZoomFloor(host._peakPipeline.getCachedScale(trimmedBuf));
+    if (isPlayed) host._raiseZoomFloor(host._peakPipeline.getCachedScale(trimmedBuf));
     // daw-recording-complete fires BEFORE the clip exists (it is
     // cancelable), so it cannot carry the id. This follow-up fires once
-    // the clip is in the engine and addressable (#659).
+    // the clip is on its track (#659).
     if (host.isConnected) {
       host.dispatchEvent(
         new CustomEvent<DawRecordingClipAddDetail>('daw-recording-clip-add', {
@@ -178,7 +187,13 @@ export function addRecordedClip(
       );
     }
   };
-  host._peakPipeline
+  // Out of the page the editor draws nothing new, and a worker it started would
+  // not be ended: the peaks are made once it is back.
+  if (!host.isConnected) {
+    enterTake(null);
+    return Promise.resolve();
+  }
+  return host._peakPipeline
     .generatePeaks(trimmedBuf, host.renderSamplesPerPixel, host.mono)
     .then(enterTake, (err: unknown) => {
       // The take is kept without its peaks, as any clip whose peaks fail is

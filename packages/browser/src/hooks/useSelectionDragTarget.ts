@@ -13,6 +13,8 @@ export interface SelectionDragTarget {
   /** The drag ended without a release: the selection goes back to what it was,
    *  and the cursor too, unless a play, a Stop or a seek has placed it since. */
   putBack(): void;
+  /** A take runs: the playhead cannot be moved, and a drag draws nothing (#1294). */
+  isPlayheadHeld(): boolean;
 }
 
 export const SelectionDragContext = createContext<SelectionDragTarget | null>(null);
@@ -24,6 +26,8 @@ interface Held {
 
 export interface SelectionDragTargetOptions {
   isPlaying: boolean;
+  /** Left out where nothing records. */
+  isPlayheadHeld?: () => boolean;
   draw: (start: number, end: number) => void;
   /** Reads the selection; returns how to write it back. */
   holdSelection: () => () => void;
@@ -82,6 +86,7 @@ export function useSelectionDragTarget(options: SelectionDragTargetOptions) {
         held?.putBackSelection();
         held?.putBackCursor?.();
       },
+      isPlayheadHeld: () => optionsRef.current.isPlayheadHeld?.() ?? false,
     }),
     []
   );

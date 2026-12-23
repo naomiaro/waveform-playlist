@@ -141,7 +141,7 @@ slider.addEventListener('input', () => {
 
 `attach` ends the gesture on the input's `change` (the end of a pointer drag), except while an arrow, Page Up/Down, Home or End key is held: then on that key's `keyup`, so a held key is one step. A `blur` ends it too, and so does the lift of the pointer that pressed it (WebKit gives a tap no `change`). Mute and solo buttons need no helper: each click is a step.
 
-**The take's mute.** `setTrackRecording(trackId, recording)` (arrangement and engine) marks the track a take is recording onto, and `arrangement.recordingTrackIds` is the set of those ids (`engine.recordingTrackIds` reads the same set, for example to disable that track's mute control). Such a track plays muted for the length of the take: `engine.getState().tracks` and the adapter have it muted, while its mute in `getMixer()` stays as it is and comes back when the take ends. It is not an undo step, and undo, redo, an abort, `setTracks` and `clearHistory` do not change which tracks are recording. It is not a record-arm: it lasts only while a take is recorded.
+**The running takes.** `arrangement.takes` lists the takes that are starting or recording. A capture adds its take with `arrangement.addTake(take)` and calls the function it returns once the take is saved; `useIntegratedRecording` and `<daw-editor>` do it. `takePosition(arrangement)` is where a take that begins to capture now lies, in seconds: read it as the capture begins, for the clip's `start`. A take starts at rest and cannot be paused: `addTake()` throws while the arrangement plays, whatever pauses or stops the editor ends the take, and the end of the last take stops the playback that runs with it. While there is one, the editors do not move the playhead and a loop does not wrap (its setting stays). `arrangement.recordingTrackIds` (`engine.recordingTrackIds` reads the same set) is the tracks the takes record onto. Such a track plays muted for the length of the take: `engine.getState().tracks` and the adapter have it muted, while its mute in `getMixer()` stays as it is and comes back when the take ends. None of it is an undo step, and undo, redo, an abort, `setTracks` and `clearHistory` do not change the takes. It is not a record-arm: it lasts only while a take is recorded.
 
 ### Loading audio
 
@@ -228,7 +228,7 @@ The messages of `defaultLoadSource`'s own errors (`Failed to fetch <source>: <st
 
 **A load that takes too long fails.** Two options of `createArrangement`, in milliseconds: `sourceStallTimeout` (default `30000`) is how long a load may go without receiving data (no response yet, or no new bytes of the body); `defaultLoadSource` applies it to a fetch, so a download that keeps arriving is never cut off, and reading a `Blob` and decoding are not timed. `sourceTimeout` (default: no limit) is the total time of one `loadSource` call, decoding included, which the arrangement enforces around any `loadSource`, also one that ignores its signal. A load that runs into either fails its source with an `Error` whose `name` is `'TimeoutError'` (`No data arrived from <source> for 30 s`, `Loading <source> took longer than 300 s`; the number is the limit in force, in seconds), and `retry(src)` starts it again. `Infinity` switches a limit off, as does a number above 2147483647 (no timer holds more); `undefined` and `null` take the default; any other value that is not a number above 0 throws. The wait for an audio context is not counted. A `loadSource` of your own receives the stall limit as `stallTimeout` in its second argument and is not timed by it: `defaultLoadSource` applies it to a URL when you pass the argument on, and a fetch your loader makes itself is under no limit unless you time it or set `sourceTimeout`. A source can still load for ever where the stall limit does not look: a `loadSource` of your own, a download that keeps arriving and never ends (a live stream), a file read or a decode that never finishes, a limit set to `Infinity`. `sourceTimeout` ends each of these.
 
-**The first ready.** `canPlay` (also `arrangement.canPlay`) is `false` until the first time an engine is attached, no source is pending and no hold is open, and `true` from then on, never `false` again. It is checked in a microtask after each change, so tracks added in the same task count. A source that only an undo or redo state names counts as pending. Both editors read it: React's `useIsPlaying().canPlay`, `<daw-editor>`'s `canPlay` and `daw-ready`; Play does nothing before it. `arrangement.holdFirstReady()` returns a function that releases the hold, for tracks on their way (a project being fetched); holds add up, and after the first ready a hold does nothing. `takeRefusal(arrangement, trackId)` says why a recorded take cannot start on a track, or returns `null`: before the first ready, a track the arrangement does not hold, a MIDI track, a track holding a clip whose audio is not loaded. Both editors refuse a start with it.
+**The first ready.** `canPlay` (also `arrangement.canPlay`) is `false` until the first time an engine is attached, no source is pending and no hold is open, and `true` from then on, never `false` again. It is checked in a microtask after each change, so tracks added in the same task count. A source that only an undo or redo state names counts as pending. Both editors read it: React's `useIsPlaying().canPlay`, `<daw-editor>`'s `canPlay` and `daw-ready`; Play does nothing before it. `arrangement.holdFirstReady()` returns a function that releases the hold, for tracks on their way (a project being fetched); holds add up, and after the first ready a hold does nothing. `takeRefusal(arrangement, trackId)` says why a recorded take cannot start on a track, or returns `null`: no track (`null`), while the arrangement plays, before the first ready, a track the arrangement does not hold, a MIDI track, a track holding a clip whose audio is not loaded. Both editors refuse a start with it.
 
 Nothing is fetched until the arrangement has an audio context to decode with; until then its sources are `pending`. An `EditorEngine` built with an adapter attaches `adapter.audioContext` in its constructor and detaches it in `dispose()`. Without an engine, or with `new EditorEngine({ adapter, arrangement, attachDecodeContext: false })`, attach one yourself:
 
@@ -300,7 +300,6 @@ class EditorEngine {
   setTrackSolo(trackId: string, soloed: boolean, options?: MixerChangeOptions): void;
   setTrackPan(trackId: string, pan: number, options?: MixerChangeOptions): void;
   setTrackPanLaw(trackId: string, panLaw: 'mono' | 'stereo', options?: MixerChangeOptions): void;
-  setTrackRecording(trackId: string, recording: boolean): void; // plays muted during the take; not an undo step
   readonly recordingTrackIds: ReadonlySet<string>; // the arrangement's set (the same object), read-only
   zoomIn(): void;
   zoomOut(): void;
@@ -390,9 +389,10 @@ interface Arrangement {
   setTrackPan(trackId: string, pan: number, options?: MixerChangeOptions): void;
   setTrackPanLaw(trackId: string, panLaw: 'mono' | 'stereo', options?: MixerChangeOptions): void;
 
-  // the take's mute: the tracks a take is recording onto (outside the history)
-  readonly recordingTrackIds: ReadonlySet<string>;
-  setTrackRecording(trackId: string, recording: boolean): void;
+  // the running takes (outside the history)
+  readonly takes: readonly RecordingTake[]; // starting or recording
+  addTake(take: RecordingTake): () => void; // the returned function removes it
+  readonly recordingTrackIds: ReadonlySet<string>; // the tracks they record onto: play muted
 
   // history
   readonly undoLimit: number; // the undoLimit it was made with (default 100)

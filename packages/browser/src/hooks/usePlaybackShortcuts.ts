@@ -3,6 +3,7 @@ import {
   usePlaybackControls,
   useIsPlaying,
   useShortcutsEditor,
+  usePlaybackPhaseContext,
 } from '../contexts/providerContexts';
 import { usePlayFromSelectionOrCursor } from './usePlayFromSelectionOrCursor';
 import {
@@ -58,6 +59,8 @@ export interface UsePlaybackShortcutsReturn {
  * - `Escape` - Stop playback
  * - `0` - Rewind to start (seek to time 0)
  *
+ * While a take runs, `Space` and `Escape` end and save it, and `0` does nothing: the playhead cannot be moved.
+ *
  * @example
  * ```tsx
  * // Basic usage - enables default shortcuts
@@ -90,22 +93,25 @@ export const usePlaybackShortcuts = (
 
   // The same keys under either provider (#723); they act on the whole window.
   const { isPlaying } = useIsPlaying();
+  const { isTakeRunning } = usePlaybackPhaseContext();
   const { seekTo, pause, stop } = usePlaybackControls();
   // Space starts playback exactly as the Play button does.
   const playFromSelectionOrCursor = usePlayFromSelectionOrCursor();
 
   /**
-   * Toggle between play and pause.
+   * Toggle between play and pause; a running take is ended and saved (#1294).
    */
   const togglePlayPause = useCallback(() => {
-    if (isPlaying) {
+    if (isTakeRunning) {
+      stop();
+    } else if (isPlaying) {
       pause();
     } else {
       playFromSelectionOrCursor().catch((err) => {
         console.warn('[waveform-playlist] Playback failed to start: ' + String(err));
       });
     }
-  }, [isPlaying, playFromSelectionOrCursor, pause]);
+  }, [isTakeRunning, isPlaying, playFromSelectionOrCursor, pause, stop]);
 
   /**
    * Stop playback and return to start position.
@@ -144,7 +150,7 @@ export const usePlaybackShortcuts = (
 
   // A focused annotation lane or list of this provider asks before it acts on
   // a key (#723; not one of another provider, #1170):
-  // the app's own shortcuts go first, and so does Stop while playing, as
+  // the app's own shortcuts go first, and so does Stop while playing or recording, as
   // with <KeyboardShortcuts> (which calls this hook with `enabled: false` and
   // registers its own check). Read through a ref written in a layout effect,
   // so a key pressed right after a commit sees that render.
@@ -154,7 +160,8 @@ export const usePlaybackShortcuts = (
       overrideShortcuts
         ? overrideShortcuts.some((shortcut) => matchesKeyBinding(event, shortcut))
         : additionalShortcuts.some((shortcut) => matchesKeyBinding(event, shortcut)) ||
-          (isPlaying && playbackBindings.stop.some((binding) => matchesKeyBinding(event, binding)));
+          ((isPlaying || isTakeRunning) &&
+            playbackBindings.stop.some((binding) => matchesKeyBinding(event, binding)));
   });
   const editor = useShortcutsEditor();
   useLayoutEffect(() => {

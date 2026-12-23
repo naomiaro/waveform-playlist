@@ -291,8 +291,8 @@ test.describe('Focus ring of the React controls', TAGS, () => {
         await page.goto(`${baseURL}/examples/recording`);
         const enableMic = page.getByRole('button', { name: 'Enable Mic' });
         await expect(enableMic).toBeVisible({ timeout: 60_000 });
-        await test.step('Rewind to start', () =>
-          ringPixels(page, page.getByRole('button', { name: 'Rewind to start' })));
+        await test.step('Rewind', () =>
+          ringPixels(page, page.getByRole('button', { name: 'Rewind' })));
         await test.step('Enable Mic (Radix Themes)', () => ringPixels(page, enableMic));
       });
 

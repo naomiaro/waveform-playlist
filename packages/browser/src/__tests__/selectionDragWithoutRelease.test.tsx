@@ -10,11 +10,14 @@ import { render, act, cleanup, fireEvent, waitFor } from '@testing-library/react
 import React, { useState } from 'react';
 import WaveformData from 'waveform-data';
 import { type SnapTo, createAnnotationStore, type ClipTrack } from '@waveform-playlist/core';
-import type { PlayoutAdapter } from '@waveform-playlist/engine';
+import { takePosition } from '@waveform-playlist/engine';
+import type { Arrangement, PlayoutAdapter } from '@waveform-playlist/engine';
 import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
 import { MediaElementProvider } from '../MediaElementProvider';
 import { TestProvider } from './helpers/arrangementProvider';
+import { addFakeTake } from './helpers/fakeTake';
 import {
+  useArrangement,
   useCurrentTime,
   useEditorControls,
   useEngineRefs,
@@ -68,10 +71,12 @@ const Page: React.FC = () => {
 
 /** WebAudioProvider only. */
 let setCurrentTime: (time: number) => void;
+let arrangement: Arrangement;
 /** The page stops the engine itself, as an adapter that reports a play's end does. */
 let stopEngine: () => void;
 const EditorProbe: React.FC = () => {
   const { playoutRef } = useEngineRefs();
+  arrangement = useArrangement();
   setCurrentTime = useEditorControls().setCurrentTime;
   stopEngine = () => playoutRef.current!.stop();
   return null;
@@ -483,6 +488,19 @@ it('WebAudioProvider: a setCurrentTime() during the drag keeps its place', async
   await step(() => setCurrentTime(7));
   await step(() => fireEvent.blur(window));
   expect(probe).toMatchObject({ selectionStart: 0, selectionEnd: 0, currentTime: 7 });
+});
+
+it('WebAudioProvider: a take that begins during the drag keeps the cursor it began at', async () => {
+  await mountWebAudio(false);
+  await step(() => probe.seekTo(9));
+  await press(100);
+  await move(200);
+  await step(() => void addFakeTake(arrangement, 't'));
+  expect(takePosition(arrangement)).toBe(2);
+  await step(() => fireEvent.blur(window));
+  expect(probe.currentTime).toBe(2);
+  await step(() => probe.stop());
+  expect(probe.currentTime).toBe(2);
 });
 
 describe('WebAudioProvider: the engine stops during the drag', () => {

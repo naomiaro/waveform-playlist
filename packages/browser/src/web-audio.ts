@@ -78,8 +78,6 @@ export type { WaveformRootProps } from './components/WaveformRoot';
 export type { WaveformRecordingPreviewProps } from './components/TrackRows';
 export type { WaveformTrackControlsProps } from './components/TrackControlsColumn';
 export type { WaveformRecordingState } from './components/visualizationLayout';
-export { useRecordingSession } from './hooks/useRecordingSession';
-export type { RecordingSessionOptions } from './hooks/useRecordingSession';
 
 // Spectrogram integration context (the multitrack root draws spectrograms)
 export {

@@ -13,6 +13,7 @@ import type {
 import type { LoadSource } from './loadSource';
 import type { ArrangementSourcesValue } from './sources';
 import type { TrackMixerValues } from './mixer';
+import type { RecordingTake } from './takes';
 
 /** A clip's times, in seconds: what a trim is constrained by. */
 export interface ClipBounds {
@@ -119,7 +120,8 @@ export interface MixerChangeOptions {
  * - `'load'`: audio arrived and loading clips became loaded clips.
  * - `'mixer'`: one of the mixer setters changed a volume, mute, solo, pan
  *   or pan law.
- * - `'recording'`: a take started or stopped recording onto a track.
+ * - `'recording'`: a take was added or removed (`takes`), or it began to
+ *   record or is stopping.
  * - `'recompute'`: every track was gone through again: clip positions after
  *   a tempo change, or clip ticks when an engine attached.
  * - `'history'`: only what can be undone or redone changed.
@@ -301,23 +303,38 @@ export interface Arrangement {
    */
   setTrackPanLaw(trackId: string, panLaw: DecidedPanLaw, options?: MixerChangeOptions): void;
 
-  // recording mute (the track a take is recording onto)
+  // the running takes
   /**
-   * The ids of the tracks a take is recording onto. The same Set until one
-   * is added or removed; never write to it.
+   * The takes that are being started or recorded. One that is
+   * `'stopping'` is not in it any more. While there is one, the editors do
+   * not move the playhead, and an engine's loop does not wrap (its setting
+   * stays). The same array until one starts or ends; never write to it. A
+   * change of a take's phase is announced to `subscribe` as `'recording'`.
+   */
+  readonly takes: readonly RecordingTake[];
+  /**
+   * Add a take that is starting or running. The capture that records it calls
+   * this (`useIntegratedRecording` and `<daw-editor>` do), so that what pauses
+   * or stops playback ends the take, and the end of the last take stops the
+   * playback that runs with it. Throws while the arrangement plays: a take
+   * starts at rest, and an overdub is played after it. Returns the function
+   * that removes it: call it once the take is saved, or its start failed. Not
+   * an undo step, and undo, redo, an abort, `setTracks` and `clearHistory`
+   * change no take. A playout adapter that throws on the take's mute is
+   * reported by its engine (`adaptererror`), not thrown here. Adding a take
+   * twice throws.
+   */
+  addTake(take: RecordingTake): () => void;
+  /**
+   * The ids of the tracks a take is recording onto: those of the added takes
+   * that have begun to capture, until they are removed. Such a track plays
+   * muted: the engine's `getState().tracks` and its adapter have it muted,
+   * while its mute in `getMixer()` stays as it is and comes back when the take
+   * is over. An id that is not in the current tracks mutes nothing until a
+   * track of that id enters. The same Set until one is added or removed;
+   * never write to it.
    */
   readonly recordingTrackIds: ReadonlySet<string>;
-  /**
-   * Mark a track as the one a take is recording onto, or clear it when the
-   * take ends. Such a track plays muted: the engine's `getState().tracks`
-   * and its adapter have it muted, while its mute in `getMixer()` stays as
-   * it is and comes back when the take ends. This is not an undo step, and
-   * undo, redo, an abort, `setTracks` and `clearHistory` do not change which
-   * tracks are recording. An id that is not in the current tracks is
-   * recorded too, and mutes nothing until a track of that id enters. The
-   * same value changes nothing.
-   */
-  setTrackRecording(trackId: string, recording: boolean): void;
 
   // history
   /**

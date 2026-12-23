@@ -8,6 +8,8 @@
  * - VU meter for input level monitoring
  * - Recording starts at the cursor and replaces what the take overlaps (punch-in)
  * - Auto-scroll keeps recording in view
+ * - The library's Play/Pause and Stop buttons, and Space and Escape, end the
+ *   take together with playback; Record waits until nothing plays
  */
 
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
@@ -17,17 +19,15 @@ import '@radix-ui/themes/styles.css';
 import { audioTrack, createTrack } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 import {
-  // PlayPauseButton, StopButton omitted — recording example uses
-  // custom versions that are disabled during recording
   AudioPosition,
-  useCurrentTime,
+  PlayPauseButton,
+  RewindButton,
+  StopButton,
   usePlaybackControls,
-  useSelection,
   KeyboardShortcuts,
   useAudioSettings,
   useDisplaySettings,
   useZoom,
-  usePlaybackRefs,
   useIsPlaying,
   WaveformTimescale,
   WaveformTracks,
@@ -40,7 +40,6 @@ import {
   WebAudioProvider,
   ClipInteractionProvider,
   useEditorControls,
-  useLoop,
   useSelectedTrackId,
   WaveformRoot,
   WaveformLoopRegion,
@@ -48,7 +47,6 @@ import {
   DefaultTrackControls,
   TrackRemoveButton,
   WaveformRecordingPreview,
-  useRecordingSession,
   useCreateArrangement,
   useArrangementTracks,
 } from '@waveform-playlist/browser/web-audio';
@@ -61,10 +59,6 @@ import { useIntegratedRecording } from '@waveform-playlist/recording';
 const TRACK_CONTROLS_WIDTH = 200;
 import {
   RecordButton,
-  TransportPlayButton,
-  TransportPauseButton,
-  TransportStopButton,
-  RewindButton,
   MicrophoneSelector,
 } from './RecordingControls';
 import { SegmentedVUMeter, BaseControlButton } from '@waveform-playlist/ui-components';
@@ -198,17 +192,13 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
   setSelectedTrackId,
   onAddTrack,
 }) => {
-  const { currentTimeRef } = usePlaybackRefs();
   const { isPlaying } = useIsPlaying();
-  const { currentTime } = useCurrentTime();
   const { sampleRate } = useAudioSettings();
   const { isAutomaticScroll } = useDisplaySettings();
   const { samplesPerPixel } = useZoom();
-  const { getScrollContainers, play, stop, pause, seekTo } = usePlaybackControls();
-  const { setSelectedTrackId: setProviderSelectedTrackId, setRecordingActive } = useEditorControls();
-  const { isLoopEnabled } = useLoop();
+  const { getScrollContainers, play, seekTo } = usePlaybackControls();
+  const { setSelectedTrackId: setProviderSelectedTrackId } = useEditorControls();
   const { selectedTrackId: providerSelectedTrackId } = useSelectedTrackId();
-  const { selectionStart, selectionEnd } = useSelection();
   const trackCount = useArrangementTracks(arrangement).length;
   // Dropped files that could not be decoded: their tracks are removed, the list stays
   const failedDrops = useFailedDrops(arrangement);
@@ -237,13 +227,9 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
   // an externally-measured round-trip latency (issue #502).
   const [latencyOffset, setLatencyOffset] = useState<number | undefined>(undefined);
 
-  // Capture timeline position at record start for live preview positioning
-  const recordStartTimeRef = useRef(0);
-
   // Integrated recording hook
   const {
     isRecording,
-    isPaused,
     meter: inputMeter,
     progress: recordingProgress,
     devices,
@@ -252,27 +238,17 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
     stream,
     startRecording,
     stopRecording,
-    pauseRecording,
-    resumeRecording,
     requestMicAccess,
     changeDevice,
     error,
     recordingTrackId,
+    recordingStartSample,
   } = useIntegratedRecording(arrangement, selectedTrackId, {
-    currentTime,
     channelCount: 2,
     latencyOffset,
   });
   // A microphone is open while the hook holds a stream.
   const micOpen = stream !== null;
-
-  // The take's session: while recording, the provider keeps playback running
-  // and mutes what the take's track already holds. The preview part in the
-  // view only draws the take.
-  useRecordingSession({
-    isRecording: isRecording && recordingTrackId !== null,
-    trackId: recordingTrackId,
-  });
 
   // Sample rate info — flag potential resampling between mic and AudioContext
   const micSampleRate = stream?.getAudioTracks()[0]?.getSettings()?.sampleRate ?? null;
@@ -285,47 +261,18 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
   // No microphone is opened on load: the visitor enables one, or chooses one
   // from the list when the browser already names the devices (#945).
 
-  // Re-entrancy guard for record start: isRecording state only commits after
-  // startRecording's internal awaits (context resume, worklet load), so a
-  // rapid second Record press would re-enter and clobber recordStartTimeRef
-  // and the take's mute mid-start.
-  const isStartingRecordingRef = useRef(false);
-  // Set by handleStop when the user stops before the capture finished
-  // starting — cancels the pending session instead of playing a phantom one.
-  const cancelRecordingStartRef = useRef(false);
-
-  // Start recording and playback together (overdub)
+  // Start recording and playback together (overdub). The take is on the
+  // arrangement from here on: its track plays muted, and Play/Pause and Stop
+  // end it with playback. The take first, then play(): a take does not start
+  // while the playlist plays.
   const startRecordingWithPlayback = useCallback(async () => {
-    if (isStartingRecordingRef.current) return;
-    isStartingRecordingRef.current = true;
-    cancelRecordingStartRef.current = false;
-    try {
-      // Read from the ref: it follows playback, the `currentTime` state does not
-      recordStartTimeRef.current = currentTimeRef.current;
-      // Mute the recorded track BEFORE starting playback: punch-in replaces
-      // whatever the take overlaps, so its existing content is transiently
-      // muted for the session and must never blip. Release is automatic via
-      // useRecordingSession when the recording ends.
-      setRecordingActive(true, selectedTrackId);
-      const started = await startRecording();
-      if (!started || cancelRecordingStartRef.current) {
-        // Capture never started (no mic, no track, worklet failure) or the
-        // user stopped during startup — release the take's track and don't
-        // start playback.
-        if (started) stopRecording();
-        setRecordingActive(false);
-        return;
-      }
-      // Start Transport so playhead advances and user hears the other tracks (overdub)
-      try {
-        await play(currentTimeRef.current);
-      } catch (err) {
-        console.warn('[waveform-playlist] Overdub playback failed to start: ' + String(err));
-      }
-    } finally {
-      isStartingRecordingRef.current = false;
-    }
-  }, [startRecording, stopRecording, play, currentTimeRef, setRecordingActive, selectedTrackId]);
+    // A take runs, or is still starting.
+    if (arrangement.takes.length > 0) return;
+    // False: no microphone or track, a worklet that failed, or a Stop meanwhile
+    if (!(await startRecording())) return;
+    // Playback, so that the playhead advances and the other tracks are heard
+    await play();
+  }, [arrangement, startRecording, play]);
 
   // Auto-start recording when a new track is created and selected
   useEffect(() => {
@@ -335,44 +282,10 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
     }
   }, [shouldAutoStartRecording, selectedTrackId, startRecordingWithPlayback]);
 
-  // Rewind to start
-  const handleRewind = useCallback(() => {
-    stop();
-    seekTo(0);
-  }, [stop, seekTo]);
-
-  // Play with selection/loop awareness (mirrors PlayPauseButton's play)
-  const handlePlay = useCallback(async () => {
-    const hasSelection = selectionStart !== selectionEnd && selectionEnd > selectionStart;
-    if (hasSelection && !isLoopEnabled) {
-      const duration = selectionEnd - selectionStart;
-      await play(selectionStart, duration);
-    } else {
-      await play(currentTimeRef.current);
-    }
-  }, [selectionStart, selectionEnd, isLoopEnabled, play, currentTimeRef]);
-
-  // Stop both playback and recording. When recording, use pause() instead
-  // of stop() to keep the playhead where the user clicked stop. Engine.stop()
-  // rewinds to the last play-start position, which during a paused/resumed
-  // recording is the most recent resume point — jumping backwards on stop
-  // is jarring when you've just finished recording.
-  const handleStop = useCallback(() => {
-    if (isStartingRecordingRef.current) {
-      // Record was pressed moments ago and its async startup hasn't finished —
-      // cancel the pending session rather than stopping nothing.
-      cancelRecordingStartRef.current = true;
-    }
-    if (isRecording) {
-      stopRecording();
-      pause();
-    } else {
-      stop();
-    }
-  }, [isRecording, stopRecording, stop, pause]);
+  // Whether a take can start: a microphone, no take, and nothing playing.
+  const canRecord = micOpen && !isRecording && !isPlaying;
 
   const handleRecordClick = (e: React.MouseEvent) => {
-    if (isRecording) return;
 
     // Shift+click: always create a new track (like Shift+R)
     if (e.shiftKey) {
@@ -394,14 +307,14 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
 
   // Shift+R: always create a new track and record on it
   const handleForceNewTrackRecord = useCallback(() => {
-    if (isRecording || !micOpen) return;
+    if (!canRecord) return;
     setShouldAutoStartRecording(true);
     onAddTrack();
-  }, [isRecording, micOpen, onAddTrack]);
+  }, [canRecord, onAddTrack]);
 
   // R: record on selected track (auto-create if none selected)
   const handleRecordShortcut = useCallback(() => {
-    if (isRecording || !micOpen) return;
+    if (!canRecord) return;
 
     if (!selectedTrackId) {
       setShouldAutoStartRecording(true);
@@ -410,80 +323,10 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
     }
 
     startRecordingWithPlayback();
-  }, [isRecording, micOpen, selectedTrackId, onAddTrack, startRecordingWithPlayback]);
+  }, [canRecord, selectedTrackId, onAddTrack, startRecordingWithPlayback]);
 
-  // Track whether playback was running when recording was paused, so resume
-  // restarts both the worklet capture and the Transport for overdub.
-  const wasPlayingDuringRecordingRef = useRef(false);
-
-  // Reset on the recording falling edge so a paused-then-stopped session
-  // doesn't leak its overdub flag into the next pause cycle.
-  useEffect(() => {
-    if (!isRecording) {
-      wasPlayingDuringRecordingRef.current = false;
-    }
-  }, [isRecording]);
-
-  const handlePauseToggle = useCallback(() => {
-    if (isRecording) {
-      if (isPaused) {
-        resumeRecording();
-        if (wasPlayingDuringRecordingRef.current) {
-          wasPlayingDuringRecordingRef.current = false;
-          play(currentTimeRef.current).catch((err) => {
-            console.warn('[waveform-playlist] Resume playback failed:', String(err));
-          });
-        }
-      } else {
-        pauseRecording();
-        if (isPlaying) {
-          wasPlayingDuringRecordingRef.current = true;
-          pause();
-        }
-      }
-    } else if (isPlaying) {
-      pause();
-    }
-  }, [
-    isRecording,
-    isPaused,
-    isPlaying,
-    pauseRecording,
-    resumeRecording,
-    pause,
-    play,
-    currentTimeRef,
-  ]);
-
-  // Toggle play/pause
-  const handleTogglePlayPause = useCallback(() => {
-    if (isPlaying || isRecording) {
-      handlePauseToggle();
-    } else {
-      handlePlay();
-    }
-  }, [isPlaying, isRecording, handlePauseToggle, handlePlay]);
-
-  // All keyboard shortcuts — no presets, fully recording-aware
-  const allShortcuts = useMemo(() => [
-    {
-      key: ' ',
-      action: handleTogglePlayPause,
-      description: 'Play/Pause',
-      preventDefault: true,
-    },
-    {
-      key: 'Escape',
-      action: handleStop,
-      description: 'Stop playback and recording',
-      preventDefault: true,
-    },
-    {
-      key: '0',
-      action: handleRewind,
-      description: 'Rewind to start',
-      preventDefault: true,
-    },
+  // Space, Escape and 0 are the preset's
+  const recordShortcuts = useMemo(() => [
     {
       key: 'r',
       shiftKey: true,
@@ -498,24 +341,13 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
       description: 'Record on selected track',
       preventDefault: true,
     },
-  ], [handleTogglePlayPause, handleStop, handleRewind, handleRecordShortcut, handleForceNewTrackRecord]);
-
-  // Live-preview position: the punch-in position captured at record start.
-  // Punch-in semantics (#579): the finalized clip lands exactly at the
-  // record-start playhead position — the preview must render there too.
-  // (The old Math.max(start, lastClipEnd) clamp was pre-punch-in "append
-  // after last clip" behavior; it drew the preview at the end of existing
-  // clips, far ahead of the playhead.)
-  // Uses captured start time (not live currentTime which advances during overdub)
-  const recordingStartSample = isRecording
-    ? Math.floor(recordStartTimeRef.current * sampleRate)
-    : 0;
+  ], [handleRecordShortcut, handleForceNewTrackRecord]);
 
   // Auto-scroll to keep recording in view. The take's progress is a source
   // (it changes every animation frame), so this follows it with a
   // subscription and writes scrollLeft directly instead of re-rendering.
   useEffect(() => {
-    if (!isRecording || !isAutomaticScroll) return;
+    if (recordingStartSample === null || !isAutomaticScroll) return;
 
     const bufferZone = 100;
 
@@ -536,7 +368,7 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
 
     follow(recordingProgress.getSnapshot());
     return recordingProgress.subscribe(follow);
-  }, [isRecording, isAutomaticScroll, recordingProgress, recordingStartSample, sampleRate, samplesPerPixel, getScrollContainers]);
+  }, [isAutomaticScroll, recordingProgress, recordingStartSample, sampleRate, samplesPerPixel, getScrollContainers]);
 
   // Handle dropped/selected audio files: one track per file, named after the
   // file without its extension; the arrangement loads each one
@@ -558,7 +390,6 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
       // (the track the take was started on, which need not be the selected one).
       if (isRecording && trackToRemove.id === recordingTrackId) {
         await stopRecording();
-        stop();
       }
 
       // Clear selection if removed track was selected
@@ -583,14 +414,13 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
       isRecording,
       recordingTrackId,
       stopRecording,
-      stop,
       seekTo,
     ]
   );
 
   return (
     <>
-      <KeyboardShortcuts additionalShortcuts={allShortcuts} />
+      <KeyboardShortcuts playback additionalShortcuts={recordShortcuts} />
       {error && (
         <ErrorBanner>
           <Text size="2" color="red">
@@ -603,18 +433,14 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
       <Toolbar>
         {/* Transport */}
         <ToolbarSection>
-          <RewindButton onClick={handleRewind} disabled={isRecording} />
-          <TransportPlayButton onClick={handlePlay} disabled={isPlaying || isRecording} active={isPlaying} />
+          <RewindButton />
+          <PlayPauseButton />
           <RecordButton
             isRecording={isRecording}
             onClick={handleRecordClick}
-            disabled={!micOpen}
+            unavailable={!canRecord}
           />
-          <TransportPauseButton
-            onClick={handlePauseToggle}
-            disabled={!isPlaying && !isRecording}
-          />
-          <TransportStopButton onClick={handleStop} disabled={!isPlaying && !isRecording} />
+          <StopButton />
         </ToolbarSection>
 
         {/* Mic selector */}
@@ -720,13 +546,14 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
             </WaveformTrackControls>
             <WaveformTracks>
               <WaveformClipHeaders />
-              {isRecording && recordingTrackId ? (
+              {recordingTrackId !== null && recordingStartSample !== null ? (
                 <WaveformRecordingPreview
                   recordingState={{
                     isRecording: true,
                     // The track the take was started on: selecting another
                     // track mid-take does not move it.
                     trackId: recordingTrackId,
+                    // Where the take began, which is where its clip lands.
                     startSample: recordingStartSample,
                     // A source, not values: only the preview clip follows the
                     // take frame by frame; this component does not re-render.

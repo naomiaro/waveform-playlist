@@ -10,6 +10,7 @@ import { describe, it, expect, vi, beforeAll, afterAll, afterEach, beforeEach } 
 import { createArrangement } from '@waveform-playlist/engine';
 import { createTrack } from '@waveform-playlist/core';
 import { makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
+import { addFakeTake } from './helpers/fake-take';
 import { installCustomStates, unavailable } from './helpers/unavailable';
 
 let customStates: ReturnType<typeof installCustomStates>;
@@ -654,7 +655,7 @@ describe.each(KINDS)('<$tag> state', ({ tag, field, key }) => {
     async () => {
       const editor = await kickEditor();
       const el = await place(button(tag, { for: 'kick' }));
-      editor._arrangement.setTrackRecording(kickId(editor), true);
+      addFakeTake(editor._arrangement, kickId(editor));
       await redrawn(el);
       expect(unavailable(inner(el))).toBe(key === 'mute');
       if (key === 'mute') expect(inner(el).getAttribute('aria-pressed')).toBe('true');

@@ -12,6 +12,7 @@ import React from 'react';
 import * as contextModule from '../WebAudioProvider';
 import { publicApi } from './helpers/publicApi';
 import { TestProvider } from './helpers/arrangementProvider';
+import { record } from './helpers/fakeTake';
 import {
   useArrangement,
   usePlaybackControls,
@@ -300,7 +301,6 @@ describe('each hook returns its own group of fields (#768)', () => {
         'clearLoopRegion',
         'undo',
         'redo',
-        'setRecordingActive',
       ].sort()
     );
     expect(keys('trimPreview')).toEqual(['publish', 'source']);
@@ -475,24 +475,23 @@ describe('an action re-renders only the readers of the group it changes (#768)',
     // Rule (#843): the take's mute is no undo step. Before, it was a mute
     // written to the mix (#812), and in part 1 of #843 that write was an
     // undo step, so the first take also rendered the undo readers.
-    expect(await rendered(() => values.editorControls.setRecordingActive(true, 'track-1'))).toEqual(
-      ['mixer', 'recordingTrack']
-    );
+    expect(await rendered(() => record(values.arrangement, 'track-1'))).toEqual([
+      'mixer',
+      'recordingTrack',
+    ]);
     expect(values.undo).toEqual({ canUndo: false, canRedo: false });
     expect(values.recordingTrack.recordingTrackId).toBe('track-1');
     expect(values.mixer.trackStates[0].muted).toBe(true);
-    expect(await rendered(() => values.editorControls.setRecordingActive(true, 'track-2'))).toEqual(
-      ['mixer', 'recordingTrack']
-    );
-    expect(await rendered(() => values.editorControls.setRecordingActive(false))).toEqual([
+    expect(await rendered(() => record(values.arrangement, 'track-2'))).toEqual([
+      'mixer',
+      'recordingTrack',
+    ]);
+    expect(await rendered(() => record(values.arrangement, null))).toEqual([
       'mixer',
       'recordingTrack',
     ]);
     expect(values.recordingTrack.recordingTrackId).toBeNull();
     expect(values.mixer.trackStates.map((s) => s.muted)).toEqual([false, false]);
-    // A session without a track to record onto: no reader renders.
-    expect(await rendered(() => values.editorControls.setRecordingActive(true))).toEqual([]);
-    expect(await rendered(() => values.editorControls.setRecordingActive(false))).toEqual([]);
   });
 
   it('play: isPlaying only; pause: isPlaying and the resting position', async () => {

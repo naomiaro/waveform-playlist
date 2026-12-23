@@ -58,7 +58,8 @@ export interface UseEngineLifetimeOptions {
   onErrorRef: React.RefObject<((error: Error) => void) | undefined>;
   /**
    * A build that is still current failed: no engine is coming until a later
-   * build. Called before `onError`.
+   * build. Called before `onError`, with a play that waited still in
+   * `pendingResumeRef`.
    */
   onBuildFailure?: () => void;
 }
@@ -190,8 +191,8 @@ function reportBuildFailure(
   // No engine is coming: a queued play would otherwise wait forever and fire
   // on some later, unrelated rebuild.
   ctx.engineBuildInFlightRef.current = false;
-  ctx.pendingResumeRef.current = null;
   ctx.latest.current.onBuildFailure?.();
+  ctx.pendingResumeRef.current = null;
   // An error, not a warning: the playlist cannot be played until a later
   // build succeeds.
   // Our own messages carry the prefix already: print it once.

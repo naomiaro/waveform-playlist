@@ -1,6 +1,7 @@
 // #822: a take that ends without the app's stopRecording() (the microphone is
 // unplugged, the component is hidden or unmounted) is kept, and the hooks'
 // state says what happened to the worklet and the stream.
+import { endedListener } from './helpers/endedListener';
 import { startTransition } from 'react';
 import { renderHook, act, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -34,26 +35,6 @@ const arrangementOf = (...ids: string[]): Arrangement =>
   attachedArrangement({ tracks: ids.map(audioTrack) });
 const clipsOf = (arrangement: Arrangement, id: string) =>
   arrangement.getTracks().find((t) => t.id === id)!.clips as AudioClip[];
-
-/**
- * The browser ends the microphone track: every `ended` listener on it runs,
- * in the order they were added (the stream's owner first, then the take).
- */
-function endedListener(stream: MediaStream): () => void {
-  const track = stream.getAudioTracks()[0] as unknown as {
-    readyState: MediaStreamTrackState;
-    addEventListener: ReturnType<typeof vi.fn>;
-  };
-  const listeners = track.addEventListener.mock.calls
-    .filter(([type]) => type === 'ended')
-    .map(([, listener]) => listener as () => void);
-  expect(listeners.length).toBeGreaterThan(0);
-  return () => {
-    // The browser ends the track before it fires the event.
-    track.readyState = 'ended';
-    listeners.forEach((listener) => listener());
-  };
-}
 
 /** The browser reports a new device list. Call inside an async `act`. */
 function changeDevices(deviceIds: string[]): void {
@@ -159,9 +140,8 @@ describe('useIntegratedRecording: a take that ends without stopRecording()', () 
     );
     await startTake(result);
 
-    await act(async () => {
-      hide();
-    });
+    await act(async () => hide());
+    await act(async () => void (await settle()));
     expect(clipsOf(arrangement, 'track-1')).toHaveLength(1);
     expect(clipsOf(arrangement, 'track-1')[0].duration).toBe(1024 / 48000);
 
@@ -179,11 +159,30 @@ describe('useIntegratedRecording: a take that ends without stopRecording()', () 
     const { result, unmount } = renderHook(() => useIntegratedRecording(arrangement, 'track-1'));
     await startTake(result);
 
+    // The page was busy: more audio is on its way.
+    const { port } = env.recNode;
+    port.postMessage = vi.fn(() => {
+      setTimeout(() => pushSamples(700));
+      setTimeout(() => port.onmessage?.({ data: { channels: [], done: true } } as MessageEvent));
+    });
     await act(async () => {
       unmount();
+      await settle();
     });
 
     expect(clipsOf(arrangement, 'track-1')).toHaveLength(1);
+    expect(clipsOf(arrangement, 'track-1')[0].duration).toBe(1724 / 48000);
+  });
+
+  it('unmounted with a worklet that no longer answers, it has the audio that arrived', async () => {
+    const arrangement = arrangementOf('track-1');
+    const { result, unmount } = renderHook(() => useIntegratedRecording(arrangement, 'track-1'));
+    await startTake(result);
+    env.recNode.port.postMessage = vi.fn();
+    unmount();
+    await vi.waitFor(() => expect(clipsOf(arrangement, 'track-1')).toHaveLength(1), 3000);
+    expect(clipsOf(arrangement, 'track-1')[0].duration).toBe(1024 / 48000);
+    expect(arrangement.recordingTrackIds.size).toBe(0);
   });
 
   it('opens no other microphone when the selected one leaves the list, during a take or after it', async () => {
@@ -276,19 +275,15 @@ describe('useRecording: a hidden component', () => {
       await result.current.startRecording();
     });
     act(() => pushSamples(2048));
-    act(() => result.current.pauseRecording());
-    expect(result.current.isPaused).toBe(true);
     const firstNode = env.recNode;
 
-    await act(async () => {
-      hide();
-    });
+    await act(async () => hide());
+    await act(async () => void (await settle()));
     await act(async () => {
       show();
     });
 
     expect(result.current.isRecording).toBe(false);
-    expect(result.current.isPaused).toBe(false);
     expect(result.current.audioBuffer?.length).toBe(2048);
     expect(firstNode.port.onmessage).toBeNull();
 
@@ -312,15 +307,11 @@ describe('useRecording: a hidden component', () => {
     expect(started).toBe(true);
     expect(result.current.isRecording).toBe(true);
 
-    // The pause belonged to the first take: this one runs, and can be paused.
     const before = result.current.progress.getSnapshot().duration;
     await act(async () => {
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     });
     expect(result.current.progress.getSnapshot().duration).toBeGreaterThan(before);
-    act(() => result.current.pauseRecording());
-    expect(result.current.isPaused).toBe(true);
-    expect(env.recNode.port.postMessage).toHaveBeenLastCalledWith({ command: 'pause' });
   });
 
   it('and started again within one frame, publishes once per frame', async () => {
@@ -338,6 +329,7 @@ describe('useRecording: a hidden component', () => {
         await result.current.startRecording();
       });
       await act(async () => hide());
+      await act(async () => void (await settle()));
       await act(async () => show());
       env.recNode = createMockNode();
       await act(async () => {
@@ -421,30 +413,6 @@ it('a hide while a stop waits for the worklet keeps the track and the name of th
   });
   expect(result.current.recordingTrackId).toBeNull();
   expect(clipsOf(arrangement, 'track-1')).toHaveLength(1);
-});
-
-describe('useIntegratedRecording: a stop while the next take is starting', () => {
-  it('leaves that take on its track', async () => {
-    const arrangement = arrangementOf('track-1');
-    const { result } = renderHook(() => useIntegratedRecording(arrangement, 'track-1'));
-    await act(async () => {
-      await result.current.requestMicAccess();
-    });
-
-    await act(async () => {
-      const starting = result.current.startRecording();
-      // Nothing is recording yet: this stop has no take to add.
-      await result.current.stopRecording();
-      await starting;
-    });
-    expect(result.current.isRecording).toBe(true);
-    act(() => pushSamples(1024));
-    await act(async () => {
-      await result.current.stopRecording();
-    });
-
-    expect(clipsOf(arrangement, 'track-1')).toHaveLength(1);
-  });
 });
 
 describe('useRecording: a start that is waiting when the component is hidden', () => {
@@ -938,9 +906,21 @@ describe('useRecording: a take-ended listener that throws', () => {
   it('does not make the unmount throw', async () => {
     const stream = createMockStream('mic');
     const { result, unmount } = renderHook(() =>
-      useRecordingWithTakeEnded(stream, {}, () => {
-        throw new Error('listener failed');
-      })
+      useRecordingWithTakeEnded(
+        stream,
+        {},
+        {
+          onTakeEnded: () => {
+            throw new Error('listener failed');
+          },
+          onTakeStarted: () => {},
+          onTakeAudio: () => {},
+          viewSampleRate: () => null,
+          viewSamplesPerPixel: () => null,
+          onTakeEnding: () => {},
+          cancelStartRef: { current: () => {} },
+        }
+      )
     );
     await act(async () => {
       await result.current.startRecording();
@@ -948,8 +928,9 @@ describe('useRecording: a take-ended listener that throws', () => {
     act(() => pushSamples(256));
 
     expect(() => unmount()).not.toThrow();
+    await settle();
     expect(console.warn).toHaveBeenCalledWith(
-      '[waveform-playlist] Failed to hand over the interrupted take:',
+      '[waveform-playlist] Failed to hand over the ended take:',
       'Error: listener failed'
     );
   });

@@ -8,9 +8,10 @@ import { TransportStateController } from '../controllers/transport-state-control
  * the `play` slot ("Play") while stopped or paused, the `pause` slot
  * ("Pause") while playing; no `aria-pressed`. Play is the Space shortcut's
  * play (`togglePlayPause()`): the highlighted selection, else from the cursor;
- * a target without that method gets `play()`. During a recording it pauses
- * and resumes the take (`togglePauseRecording`), and a paused take shows
- * "Play". While a press would not play (the target's `canPlay` is false: a
+ * a target without that method gets `play()`. During a take, which cannot be
+ * paused, it shows the `stop` slot ("Stop"): a press ends and saves the take
+ * and stops playback, as `<daw-stop-button>` does, and cancels one that is
+ * still starting (#1294). While a press would not play (the target's `canPlay` is false: a
  * `<daw-editor>` before its first ready, #1203) it is unavailable: the inner
  * button gets `aria-disabled="true"`, keeps focus, ignores a press, and the
  * click stops at it. A target without `canPlay` counts as able to play.
@@ -19,6 +20,7 @@ import { TransportStateController } from '../controllers/transport-state-control
  * <daw-play-pause-button>
  *   <span slot="play">Lecture</span>
  *   <span slot="pause">Pause</span>
+ *   <span slot="stop">Arrêt</span>
  * </daw-play-pause-button>
  * ```
  */
@@ -26,17 +28,18 @@ import { TransportStateController } from '../controllers/transport-state-control
 export class DawPlayPauseButtonElement extends DawTransportButton {
   private readonly _transport = new TransportStateController(this, () => this.target);
 
-  /** True when a press pauses (playing, or a take that is not paused). */
-  private get _pausing(): boolean {
-    const { phase, recording, recordingPaused } = this._transport.state;
-    return recording ? !recordingPaused : phase === 'playing';
+  protected override get _unavailable(): boolean {
+    // Only a press that would play waits for `canPlay`.
+    const { phase, recording, canPlay } = this._transport.state;
+    return super._unavailable || (!recording && phase !== 'playing' && !canPlay);
   }
 
-  protected override get _unavailable(): boolean {
-    // A take (paused or not) is paused and resumed whatever the playlist's
-    // ready: only a press that would play waits for `canPlay`.
-    const { recording, canPlay } = this._transport.state;
-    return super._unavailable || (!recording && !this._pausing && !canPlay);
+  /** Names what a press does. */
+  private _label() {
+    const { phase, recording } = this._transport.state;
+    if (recording) return html`<slot name="stop">Stop</slot>`;
+    if (phase === 'playing') return html`<slot name="pause">Pause</slot>`;
+    return html`<slot name="play">Play</slot>`;
   }
 
   render() {
@@ -46,9 +49,7 @@ export class DawPlayPauseButtonElement extends DawTransportButton {
         aria-disabled=${this._unavailable ? 'true' : nothing}
         @click=${this._onClick}
       >
-        ${this._pausing
-          ? html`<slot name="pause">Pause</slot>`
-          : html`<slot name="play">Play</slot>`}
+        ${this._label()}
       </button>
     `;
   }
@@ -76,14 +77,11 @@ export class DawPlayPauseButtonElement extends DawTransportButton {
     // the target is ready for); a duck-typed target without them is read from
     // its events.
     const state = this._transport.state;
-    const recording =
-      typeof target.isRecording === 'boolean' ? target.isRecording : state.recording;
     const playing =
       typeof target.isPlaying === 'boolean' ? target.isPlaying : state.phase === 'playing';
-    if (recording && typeof target.togglePauseRecording === 'function') {
-      // Mid-recording, pause the TAKE: pausing only the transport would leave
-      // the worklet capturing. The recording events update the label.
-      target.togglePauseRecording();
+    // With an arrangement its takes say it; else the target's own getter, as below.
+    if (state.recording || (!target.arrangement && target.isRecording === true)) {
+      target.stop();
     } else if (playing) {
       target.pause();
     } else if (typeof target.togglePlayPause === 'function') {

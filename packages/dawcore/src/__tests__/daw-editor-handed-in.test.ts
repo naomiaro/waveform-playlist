@@ -140,16 +140,6 @@ describe('<daw-editor> editor.arrangement (#848)', () => {
     expect(editor.arrangement).toBe(own);
   });
 
-  it('a swap during a take is refused with a warning', async () => {
-    const { editor } = await setup();
-    Object.defineProperty(editor, 'isRecording', { get: () => true, configurable: true });
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const own = editor.arrangement;
-    editor.arrangement = other();
-    expect(editor.arrangement).toBe(own);
-    expect(String(warn.mock.calls[0]?.[0])).toMatch(/stopRecording/);
-  });
-
   it('a <daw-track> added while handed in enters the own arrangement when it is played again', async () => {
     const { editor } = await setup();
     const own = editor.arrangement!;

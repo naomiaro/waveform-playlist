@@ -62,14 +62,6 @@ class RecordingProcessor extends AudioWorkletProcessor {
           this.buffers[i] = new Float32Array(this.bufferSize);
         }
         this.samplesCollected = 0;
-      } else if (command === 'pause') {
-        this.isRecording = false;
-        // Flush partial buffer so peaks are up to date at pause point
-        if (this.samplesCollected > 0) {
-          this.flushBuffers();
-        }
-      } else if (command === 'resume') {
-        this.isRecording = true;
       } else if (command === 'stop') {
         this.isRecording = false;
 
@@ -78,8 +70,7 @@ class RecordingProcessor extends AudioWorkletProcessor {
         this.flushBuffers(true);
 
         // After the final flush the underlying buffers are detached. Drop
-        // them and zero bufferSize so a stray resume can't write into
-        // detached memory (writes would silently no-op in V8).
+        // them; the next 'start' allocates new ones.
         this.buffers = [];
         this.bufferSize = 0;
       }

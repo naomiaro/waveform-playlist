@@ -143,6 +143,10 @@ export const AutomaticScrollFlag = memo(function AutomaticScrollFlag({
  * cursor are put back (`SelectionDragContext`); a paused or waiting play was
  * never touched.
  *
+ * **While a take runs** the playhead cannot be moved (#1294): a press on the
+ * tracks only selects its track, at the release, and one on the ruler does
+ * nothing. A drag the take began under is dropped.
+ *
  * A press made while playing whose release comes after playback has stopped
  * follows the stopped rules at the release: a click collapses the selection at
  * the press, a range becomes the selection, unplayed.
@@ -225,7 +229,7 @@ export function useSelectionDrag({
     isDragRef.current = false;
     dragElementRef.current = event.currentTarget;
     setIsSelecting(true);
-    if (!isPlaying) drawAtRest(time, time);
+    if (!isPlaying && !target.isPlayheadHeld()) drawAtRest(time, time);
   };
   const handleMouseDown = (event: React.MouseEvent<HTMLDivElement>) => beginPress(event, 'tracks');
   const handleRulerMouseDown = (event: React.MouseEvent<HTMLDivElement>) => {
@@ -238,6 +242,11 @@ export function useSelectionDrag({
   };
 
   const handleDragMove = (event: MouseEvent) => {
+    if (target.isPlayheadHeld()) {
+      // A take began under the drag: it is dropped.
+      if (isDragRef.current) handleDragEnd(null);
+      return;
+    }
     if (!followsPointer(event)) return;
     if (isPlaying && automaticScrollRef.current) {
       // Also when the setting was switched on under a drag that had already
@@ -267,12 +276,15 @@ export function useSelectionDrag({
     // The window lost focus mid-drag, or the view has left the page: there is
     // no release position.
     const endTime = event === null ? null : timeAt(dragElementRef.current, event.clientX);
-    if (event === null || endTime === null) {
+    const isHeld = target.isPlayheadHeld();
+    if (event === null || endTime === null || (isHeld && isDragRef.current)) {
       putBack();
       return;
     }
+    if (isHeld) putBack();
     drawnRef.current = false;
     if (pressOffsetYRef.current !== null) onRelease?.({ offsetY: pressOffsetYRef.current });
+    if (isHeld) return;
 
     // Where the press landed: what a click seeks to.
     const pressTime = pressTimeRef.current;

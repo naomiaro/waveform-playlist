@@ -39,7 +39,7 @@ export function resolveRecordingOffsetSamples(params: {
   overrideSeconds?: number;
   /** Browser-reported output latency (seconds). */
   outputLatency: number;
-  /** Scheduler look-ahead (seconds). Pass 0 for engines without one (native transport). */
+  /** Look-ahead of the adapter that plays (seconds); 0 for one without. */
   lookAhead: number;
   /** Sample rate the recording was captured at. */
   sampleRate: number;

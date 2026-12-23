@@ -41,6 +41,8 @@ export interface PointerHandlerHost {
   /** The editor's `seekTo()` without its checks: moves the cursor and what
    *  plays, and sends `daw-seek`. */
   _seek(time: number): void;
+  /** A take runs: a press selects its track and moves nothing (#1294). */
+  readonly _playheadHeld: boolean;
   /** The cursor follows a press and a drag while nothing plays. */
   _dragRestingCursor(position: number): void;
   /** That press or drag is cancelled: the cursor goes back. */
@@ -335,7 +337,7 @@ export class PointerHandler {
       // only later.
       return;
     }
-    if (!this._host._isPlaying) this._drawPress();
+    if (!this._host._isPlaying && !this._host._playheadHeld) this._drawPress();
   };
 
   /**
@@ -354,6 +356,11 @@ export class PointerHandler {
 
   private _onPointerMove = (e: PointerEvent) => {
     if (!this._timeline || e.pointerId !== this._activePointerId) return;
+    if (this._host._playheadHeld) {
+      // A take began under the drag.
+      if (this._isDragging) this._onPointerCancel(e);
+      return;
+    }
 
     if (isPastDragThreshold(e.clientX - this._pressClientX)) this._isDragging = true;
 
@@ -427,6 +434,12 @@ export class PointerHandler {
 
   private _onPointerUp = (e: PointerEvent) => {
     if (!this._timeline || e.pointerId !== this._activePointerId) return;
+    if (this._host._playheadHeld) {
+      // Nothing is sought, and what was drawn before the take began goes back.
+      if (!this._isDragging) this._selectPressedRow();
+      this._onPointerCancel(e);
+      return;
+    }
 
     this._detachTimeline(e);
 

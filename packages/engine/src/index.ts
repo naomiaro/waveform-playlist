@@ -33,10 +33,22 @@ export type {
   ArrangementUpdateTrackOptions,
   AddTrackOptions,
   TrackMixerValues,
+  RecordingTake,
+  TakePhase,
 } from './arrangement';
 
 // Engine class
 export { EditorEngine } from './EditorEngine';
+
+// A running take and the playback around it: for the two editors
+export {
+  attachPlayback,
+  endTakes,
+  playbackSampleRate,
+  playbackSamplesPerPixel,
+  takeLatency,
+  takePosition,
+} from './arrangement';
 
 // Engine types
 export * from './types';

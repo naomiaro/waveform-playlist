@@ -5,7 +5,7 @@
 // audio is not loaded (a punch-in can only carve loaded clips).
 import { renderHook, act, cleanup, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { attachDecodeContext } from '@waveform-playlist/engine';
+import { attachDecodeContext, attachPlayback } from '@waveform-playlist/engine';
 import { attachedArrangement } from './helpers/attachedArrangement';
 import type { Arrangement, LoadSource } from '@waveform-playlist/engine';
 import { clipTimeUnits, isLoadingClip } from '@waveform-playlist/core';
@@ -169,7 +169,10 @@ describe('a take is an edit of the arrangement (#812)', () => {
     const arrangement = arrangementOf([track('track-1')]);
     const rendered = await mount(arrangement);
     const changes: unknown[] = [];
-    arrangement.subscribe((change) => changes.push(change));
+    arrangement.subscribe((change) => {
+      // The take's own announcements ('recording') are not edits.
+      if (change.type !== 'recording') changes.push(change);
+    });
     let started = false;
     await act(async () => {
       started = await rendered.result.current.startRecording();
@@ -204,7 +207,8 @@ describe('a take is an edit of the arrangement (#812)', () => {
     const holder = loadedClip(tailId, 0, 1024);
     const arrangement = arrangementOf([track('track-1', [split]), track('track-2', [holder])]);
     // The take starts at 1024 samples, inside S: S keeps a head and a tail.
-    const rendered = await mount(arrangement, 'track-1', { currentTime: 1024 / RATE });
+    attachPlayback(arrangement, { isPlaying: () => false, position: () => 1024 / RATE });
+    const rendered = await mount(arrangement, 'track-1');
     expect(await recordTake(rendered)).toBe(true);
     expect(rendered.result.current.error).toBeNull();
     const ids = clipsOf(arrangement, 'track-1').map((c) => c.id);

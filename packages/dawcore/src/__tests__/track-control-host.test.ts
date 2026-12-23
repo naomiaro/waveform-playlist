@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vite
 import { createArrangement } from '@waveform-playlist/engine';
 import { createTrack } from '@waveform-playlist/core';
 import { appendTrackElement, mountEditor, stubTrackRowRects, tick } from './helpers/editor-harness';
+import { addFakeTake } from './helpers/fake-take';
 import { trackControlHostOf, type TrackControlHost } from '../interactions/track-control-host';
 
 // The internal channel the track-control elements follow: the editor calls
@@ -84,7 +85,7 @@ describe('the track-control channel', () => {
   it('notifies when a take starts on the track', async () => {
     const { editor, id } = await editorWithTrack();
     const listener = listen(editor);
-    editor._arrangement.setTrackRecording(id, true);
+    addFakeTake(editor._arrangement, id);
     expect(listener).toHaveBeenCalled();
     const state = hostOf(editor)._trackControlState(id);
     expect(state?.recording).toBe(true);

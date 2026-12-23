@@ -20,13 +20,13 @@ This page contains all TypeScript interfaces extracted from source code. Designe
 
 ## Entries
 
-| Import from                                | What                                                                                                                                                                                                                                                                                                                                                     | Engine it loads                                                                |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `@waveform-playlist/browser`               | what works under both providers: the "either provider" context hooks, the shared controls and view parts, `KeyboardShortcuts`, the annotation store hooks, snap and drag helpers, the peaks loaders                                                                                                                                                      | none                                                                           |
-| `@waveform-playlist/browser/web-audio`     | `WebAudioProvider` and everything that works under it alone: the "WebAudioProvider only" hooks, the arrangement hooks, `Waveform`, `WaveformEditor`, `WaveformRoot`, the track controls, `ClipInteractionProvider`, `useClipDragHandlers`, `useClipSplitting`, `LoopButton`, zoom buttons, `MasterVolumeControl`, `useRecordingSession`, `CreateAdapter` | none: the app passes `createAdapter`                                           |
-| `@waveform-playlist/browser/media-element` | `MediaElementProvider`, `MediaElementTrackConfig`, `MediaElementWaveform`, `MediaElementWaveformRoot`, `usePlaybackRate`, `useMediaElementTrack`, `PlaybackRateSelect`                                                                                                                                                                                   | `@waveform-playlist/media-element-playout`, by `import()` (or `createPlayout`) |
-| `@waveform-playlist/browser/tone-adapter`  | `useToneAdapter`, `UseToneAdapterOptions`                                                                                                                                                                                                                                                                                                                | `@waveform-playlist/playout` + `tone`, by `import()` when an engine is built   |
-| `@waveform-playlist/browser/tone`          | effects hooks, WAM pieces, `useExportWav`, `ExportWavButton`, `useOutputMeter`, `useMasterAnalyser`                                                                                                                                                                                                                                                      | `tone`, `@waveform-playlist/playout` (static); `@dawcore/wam` by `import()`    |
+| Import from                                | What                                                                                                                                                                                                                                                                                                                              | Engine it loads                                                                |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `@waveform-playlist/browser`               | what works under both providers: the "either provider" context hooks, the shared controls and view parts, `KeyboardShortcuts`, the annotation store hooks, snap and drag helpers, the peaks loaders                                                                                                                               | none                                                                           |
+| `@waveform-playlist/browser/web-audio`     | `WebAudioProvider` and everything that works under it alone: the "WebAudioProvider only" hooks, the arrangement hooks, `Waveform`, `WaveformEditor`, `WaveformRoot`, the track controls, `ClipInteractionProvider`, `useClipDragHandlers`, `useClipSplitting`, `LoopButton`, zoom buttons, `MasterVolumeControl`, `CreateAdapter` | none: the app passes `createAdapter`                                           |
+| `@waveform-playlist/browser/media-element` | `MediaElementProvider`, `MediaElementTrackConfig`, `MediaElementWaveform`, `MediaElementWaveformRoot`, `usePlaybackRate`, `useMediaElementTrack`, `PlaybackRateSelect`                                                                                                                                                            | `@waveform-playlist/media-element-playout`, by `import()` (or `createPlayout`) |
+| `@waveform-playlist/browser/tone-adapter`  | `useToneAdapter`, `UseToneAdapterOptions`                                                                                                                                                                                                                                                                                         | `@waveform-playlist/playout` + `tone`, by `import()` when an engine is built   |
+| `@waveform-playlist/browser/tone`          | effects hooks, WAM pieces, `useExportWav`, `ExportWavButton`, `useOutputMeter`, `useMasterAnalyser`                                                                                                                                                                                                                               | `tone`, `@waveform-playlist/playout` (static); `@dawcore/wam` by `import()`    |
 
 ## useToneAdapter (`@waveform-playlist/browser/tone-adapter`)
 
@@ -101,13 +101,17 @@ interface WebAudioProviderProps {
    *  that fails to load (read useArrangementSources) and NOT for a track the
    *  arrangement refuses (that throws at the call). Read when called. */
   onError?: (err: Error) => void;
-  /** Called when the engine refuses to start a play (play() or an annotation click; the
-   *  restart of a seek or a setSelection; continuous play switched on; a play resumed
-   *  on a rebuilt engine) because init() or the adapter (play, or stop/seek before a
-   *  restart) threw. Receives the engine's error after the provider has ended the play
-   *  in its own state: a play() from the callback starts a new play; the rendered
-   *  isPlaying turns false with the next render. play() itself resolves. Not for a play
-   *  a newer request replaced; never onError. A throw from it is logged. Read when called. */
+  /** Called when the engine refuses to start a play: a `play()` or an
+   *  annotation click; a seek or a `setSelection` during playback;
+   *  continuous play switched on during playback; or a play resumed on a
+   *  rebuilt engine. The cause is the audio context that cannot start
+   *  (`init()` throws) or the adapter (its `play()`, `stop()`, `seek()` or
+   *  `setPlayEnd()`). Receives the engine's error after the
+   *  provider has ended the play in its own state: a `play()` from the
+   *  callback starts a new play, and the `isPlaying` components read turns
+   *  false with the next render. The cursor is where that play started; the
+   *  playlist still works. `play()` itself resolves. Not called for a play
+   *  that a newer request replaced. Read when called. */
   onPlayRefused?: (error: Error) => void;
   /** Called when the playout adapter throws on a change of the arrangement (an edit, the mix,
    *  an undo or redo, a recorded take and its mute) or on audio that arrives after its clip was
@@ -428,27 +432,37 @@ interface PlaybackControlsContextValue {
    * the audio too (the timeline has no end); under MediaElementProvider it
    * stops at the end of the audio. A start that is not a finite number, or a
    * `playDuration` that leaves the end NaN, plays nothing.
+   * While a take runs (`useIntegratedRecording`) this is how an overdub's
+   * playback starts: from the cursor or not at all, and a second one does
+   * nothing.
    */
   play: (startTime?: number, playDuration?: number) => Promise<void>;
+  /**
+   * Pauses playback. A take cannot be paused: while one runs this ends and
+   * saves it and stops playback, as `stop()` does.
+   */
   pause: () => void;
   /**
    * Ends playback and returns the cursor to where playback started; after a
    * cursor move while paused (`seekTo`, a click), it leaves the cursor where
-   * it was moved.
+   * it was moved. A running take ends and is saved, one that is still starting
+   * is cancelled, and the cursor returns to where the take began.
    */
   stop: () => void;
   /** Moves the cursor. Under WebAudioProvider the timeline has no end: any finite time
    *  from 0 on is kept, past the end of the audio included, and a time that is not a
    *  finite number (NaN, an infinity) changes nothing. Under MediaElementProvider it is
    *  held between 0 and the length of the audio (an infinity is its end), and NaN changes
-   *  nothing. During playback, playback goes on from there. */
+   *  nothing. During playback, playback goes on from there. While a take runs it does
+   *  nothing. */
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
    *  either order (the smaller is the start), and each is held at 0 or later; under
    *  MediaElementProvider also at the length of the audio. A call is ignored with a
    *  warning unless both times are finite numbers. During playback it is
    *  what plays from then on: a range is played start to end (open-ended under WebAudioProvider with
-   *  looping on), a collapsed one carries on from there. */
+   *  looping on), a collapsed one carries on from there. While a take runs it does
+   *  nothing. */
   setSelection: (start: number, end: number) => void;
 
   setTimeFormat: (format: TimeFormat) => void;
@@ -698,25 +712,6 @@ interface EditorControlsContextValue {
   // while a clip move, a clip trim or a track-reorder drag is in progress (#848).
   undo: () => void;
   redo: () => void;
-
-  // Recording
-  /** Mark a recording session active/inactive. While active with a
-   *  `recordingTrackId`, that track is marked in the arrangement as the one
-   *  the take is recording onto (`setTrackRecording`, #843): punch-in recording replaces whatever the
-   *  take overlaps (#579), so the doomed material must not play under the
-   *  overdub. The take's mute plays the track muted and is no undo step.
-   *  `trackStates` and the track's Mute button show it muted, the built-in
-   *  `<TrackMuteButton />` of that track is unavailable (`aria-disabled`), and
-   *  `useTrack().isRecording` is true for it, while
-   *  `arrangement.getMixer()` keeps the track's own mute: nothing is written
-   *  to it, so a mute changed during the take stays after it. One track is
-   *  recorded onto at a time: naming one clears any other, and
-   *  `setRecordingActive(false)` clears every track. `useRecordingSession`
-   *  calls it for the length of a take; overdub flows should also call it
-   *  eagerly (before `play()`), so the material the take replaces does not
-   *  play before the hook's effect has run. Playback runs past the end of
-   *  the audio with or without a session: the timeline has no end (#851). */
-  setRecordingActive: (active: boolean, recordingTrackId?: string | null) => void;
 }
 ```
 
@@ -737,13 +732,13 @@ interface EngineRefsContextValue {
   getAudioContextTime: () => number;
   /**
    * Returns the current adapter scheduler lookahead (Tone ~0.1s, native 0).
-   * Use this for any audible-latency calculation that must match the playhead
-   * (e.g., recording live-preview peak slicing).
+   * Use this for any audible-latency calculation that must match the playhead.
    */
   getLookAhead: () => number;
   /**
    * Returns the adapter AudioContext's output latency in seconds.
-   * Use this for audible-latency calculations (e.g., recording live-preview peak slicing).
+   * Use this for audible-latency calculations. A browser reports 0 until shortly
+   * after the context has started.
    */
   getOutputLatency: () => number;
   /**
@@ -1453,10 +1448,8 @@ function createAnnotationLookup<T extends TimedAnnotation>(): AnnotationLookup<T
  * still inside the annotation as it is now
  * (`start <= cursor < end`). A Stop, a seek, a cursor move or a new selection
  * while paused ends the paused play: the editor forgets the annotation, and
- * passes `undefined` here; so does a play while a take records (a recording
- * start or resume; in the React editor, a take the app has marked with
- * `setRecordingActive` or `useRecordingSession`) and a new play of an
- * annotation. Any other play is plain.
+ * passes `undefined` here; so does a play while a take runs (the
+ * start of a recording's overdub) and a new play of an annotation. Any other play is plain.
  * Other bounded plays (a selection, a play with an end of its own) do not
  * keep their end across a pause.
  */
@@ -2255,7 +2248,7 @@ function useAnnotationKeyboardControls(options: {
   editable?: boolean;
   /** Key combinations the app's own shortcuts use: an annotation key leaves a matching key
    *  press alone. The shortcuts of a <KeyboardShortcuts> mounted under the same provider (its
-   *  additionalShortcuts, and Stop while playing) go first without being listed here. */
+   *  additionalShortcuts, and Stop while playing or recording) go first without being listed here. */
   reservedBindings?: readonly KeyBinding[];
   /** Another key per annotation action; a remapped action loses its default keys. */
   shortcuts?: AnnotationShortcutMap | null;
@@ -2573,6 +2566,8 @@ import {
   attachDecodeContext,
   defaultLoadSource,
   takeRefusal,
+  takePosition,
+  takeLatency,
   callPastAdapter,
 } from '@waveform-playlist/engine';
 import type {
@@ -2798,24 +2793,35 @@ interface Arrangement {
   /** 'mono' or 'stereo'; any other value, 'auto' included, throws a TypeError. Nothing for a MIDI track. */
   setTrackPanLaw(trackId: string, panLaw: DecidedPanLaw, options?: MixerChangeOptions): void;
 
-  // recording mute (the track a take is recording onto)
+  // the running takes
   /**
-   * The ids of the tracks a take is recording onto. The same Set until one
-   * is added or removed; never write to it.
+   * The takes that are being started or recorded. One that is
+   * `'stopping'` is not in it any more. While there is one, the editors do
+   * not move the playhead, and an engine's loop does not wrap (its setting
+   * stays). The same array until one starts or ends; never write to it. A
+   * change of a take's phase is announced to `subscribe` as `'recording'`.
    */
-  readonly recordingTrackIds: ReadonlySet<string>;
+  readonly takes: readonly RecordingTake[];
   /**
-   * Mark a track as the one a take is recording onto, or clear it when the
-   * take ends. Such a track plays muted: the engine's `getState().tracks`
-   * and its adapter have it muted, while its mute in `getMixer()` stays as
-   * it is and comes back when the take ends. This is not an undo step, and
-   * undo, redo, an abort, `setTracks` and `clearHistory` do not change which
-   * tracks are recording. An id that is not in the current tracks is
-   * recorded too, and mutes nothing until a track of that id enters. The
-   * same value changes nothing.
+   * Add a take that is starting or running. The capture that records it calls
+   * this (`useIntegratedRecording` and `<daw-editor>` do), so that what pauses
+   * or stops playback ends the take, and the end of the last take stops the
+   * playback that runs with it. Throws while the arrangement plays: a take
+   * starts at rest, and an overdub is played after it. Returns the function
+   * that removes it: call it once the take is saved, or its start failed. Not
+   * an undo step, and undo, redo, an abort, `setTracks` and `clearHistory`
+   * change no take. A playout adapter that throws on the take's mute is
+   * reported by its engine (`adaptererror`), not thrown here. Adding a take
+   * twice throws.
    */
-  setTrackRecording(trackId: string, recording: boolean): void;
-  /** The tracks a take is recording onto, read from the arrangement (the same set object until it changes; never write to it). */
+  addTake(take: RecordingTake): () => void;
+  /**
+   * The ids of the tracks a take is recording onto: those of the added takes
+   * that have begun to capture, until they are removed. Such a track plays
+   * muted: the engine's `getState().tracks` and its adapter have it muted,
+   * while its mute in `getMixer()` stays as it is and comes back when the take
+   * is over. The same Set until one is added or removed; never write to it.
+   */
   readonly recordingTrackIds: ReadonlySet<string>;
 
   // history
@@ -2846,10 +2852,11 @@ interface Arrangement {
 // plus the src of a loaded clip that carries BOTH src and audioBuffer (its buffer is used; nothing is fetched).
 // A loaded clip with src and no audioBuffer is not fetched and not in `sources` (it never gets audio from the arrangement). A source no state names any more is dropped
 // (its load aborted); named again, it is fetched again.
-// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v6'),
+// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v7'),
 // not by instanceof, so an arrangement made by another installed copy of the package is accepted when both use the same
 // key version (v1 until the mixer became undoable, v2 until addTrack took an index, v3 until addTrack became no undo step by default and addClip
-// was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id: copies of different key versions
+// was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id, v6 until the
+// arrangement held the running takes: copies of different key versions
 // refuse each other).
 
 interface EngineState {
@@ -2877,11 +2884,20 @@ interface EngineState {
   canRedo: boolean;
 }
 
+// A take, and how the playback controls end it. It cannot be paused. useIntegratedRecording and
+// <daw-editor> make their own; code that captures audio itself makes one.
+type TakePhase = 'starting' | 'recording' | 'stopping';
+interface RecordingTake {
+  readonly trackId: string;
+  readonly phase: ValueSource<TakePhase>; // core's; written by the capture only
+  stop(): Promise<void>; // end and save it; while 'starting', cancel the start; a second call returns the same promise
+}
+
 // Key methods on EditorEngine:
 // Track management: setTracks(tracks: readonly ClipTrack[]), addTrack(track, options?: AddTrackOptions) (not an undo step unless { undoable: true }), removeTrack(), updateTrack(), reorderTrack(), selectTrack()
 // Clip editing: moveClip(), trimClip(), splitClip(), getClipBounds(), constrainTrimDelta()
 // Track mix (undo steps): setTrackVolume(trackId, volume, options?: MixerChangeOptions), setTrackMute(), setTrackSolo(), setTrackPan(), setTrackPanLaw(trackId, 'mono' | 'stereo', options?)
-// The take's mute (not an undo step; the track a take records onto plays muted): setTrackRecording(trackId: string, recording: boolean)
+// The take's mute: recordingTrackIds (read-only, the arrangement's; a take enters through arrangement.addTake()). A loop does not wrap while a take runs
 // History: undo(), redo(), clearHistory(), beginTransaction(), commitTransaction(), abortTransaction(), canUndo, canRedo
 // Playback: play(startTime?, endTime?), pause(), stop(), seek(time), setPlayEnd(endTime?)
 //   seek() during playback: the play goes on from there, with no end. setPlayEnd(): the end of the play that
@@ -2895,11 +2911,26 @@ interface EngineState {
 // Zoom: zoomIn(), zoomOut(), setZoomLevel()
 // Events: on(event, listener), off(event, listener)
 // isArrangement(value): boolean — exported; true for an arrangement made by createArrangement()
-// takeRefusal(arrangement: Arrangement, trackId: string): Error | null — why a recorded take cannot
-//   start on the track, or null (#812, #1203): before the first ready (arrangement.canPlay), a track
+// takeRefusal(arrangement: Arrangement, trackId: string | null): Error | null — why a recorded take cannot
+//   start on the track, or null (#812, #1203, #1294): no track (null: none selected), while the arrangement plays, before the first
+//   ready (arrangement.canPlay), a track
 //   the arrangement does not hold, a MIDI track, a track holding a clip whose audio is not loaded.
 //   Both editors refuse a start with it; messages start "Cannot start recording: " and name a
 //   nameless track "Untitled".
+// takePosition(arrangement: Arrangement): number — where a take that begins to capture now lies, in
+//   seconds: the playback position, or the cursor; 0 with no player. For code that captures audio itself.
+// takeLatency(arrangement: Arrangement, of: RecordingTake | string): { readonly lookAhead: number; readonly
+//   outputLatency: number } — how late, in seconds, the musician hears the playback a take runs with: what to skip
+//   at the take's start. `of`: the take given to addTake(), or a track id (the newest take on it; what plays now
+//   when there is none). Zeros for a take without playback. Read it while the take runs, with each block of audio (a
+//   context that has just started reports an outputLatency of 0), and before the take is removed. For code that
+//   captures audio itself.
+// For the two editors: attachPlayback(arrangement, playback): () => void — says how the editor around the engine
+//   plays, its view's rate and zoom included; returns the detach function.
+//   playbackSampleRate(arrangement): number | null and playbackSamplesPerPixel(arrangement): number | null —
+//   that rate and zoom, for the preview of a take; null with no editor.
+//   endTakes(arrangement, takes?: readonly RecordingTake[]): void — ends and saves every running take, or those of
+//   `takes` that still run.
 // callPastAdapter(arrangement: Pick<Arrangement, 'tracksVersion' | 'mixerVersion'>, call: () => void):
 //   AdapterFailure | null — runs one arrangement call. The arrangement throws a listener's error (the
 //   engine's, when its playout adapter throws) after the change is made: then it returns
@@ -3156,21 +3187,18 @@ function useIntegratedRecording(
   selectedTrackId: string | null, // the track the next take is recorded onto
   options?: IntegratedRecordingOptions
 ): UseIntegratedRecordingReturn;
-// Reads the arrangement when a take starts and ends; keeps no copy. The take is added with
+// Reads the arrangement when a take starts and ends; keeps no copy. The take lands at the
+// playlist's cursor and replaces the clip content it overlaps. It is added with
 // one arrangement.updateTrack() (take + punch-in carve, core's withTake): one undo step. A loading tail
 // the carve dropped is listed in that change's removedClips, with cause 'requested' (#1067).
 
 interface IntegratedRecordingOptions {
-  /** Current playback/cursor position in seconds. Punch-in semantics: the
-   *  recorded clip lands exactly at this position and REPLACES any existing
-   *  clip content it overlaps (partial overlaps trimmed, covered clips
-   *  removed, spanning clips split). */
-  currentTime?: number;
   audioConstraints?: MediaTrackConstraints;
   channelCount?: number; // Default: 1 (auto-detected from stream; fallback)
-  samplesPerPixel?: number; // Default: 1024
+  samplesPerPixel?: number; // Zoom of the preview's peaks while no provider plays the arrangement; default: 1024
   /** Latency to skip at the start of the recording, in seconds.
-   *  Absolute replacement for the auto-computed outputLatency+lookAhead value.
+   *  Absolute replacement for the auto-computed value: outputLatency+lookAhead of the
+   *  playlist's adapter, 0 for a take without playback.
    *  0 disables compensation; negative/non-finite treated as 0.
    *  Pass the same value to the preview's recordingState.latencyOffset so the live preview matches the finalized clip. */
   latencyOffset?: number;
@@ -3185,16 +3213,20 @@ interface StartRecordingOptions {
 
 interface UseIntegratedRecordingReturn {
   isRecording: boolean;
-  isPaused: boolean;
   /** The track the current take will be added to: the one selected when
    *  startRecording() was called. The target cannot be switched mid-take.
-   *  null whenever isRecording is false. Use it for recordingState.trackId. */
+   *  null whenever isRecording is false, and once the hook is given another arrangement (the
+   *  take is then being saved into its own). Use it for recordingState.trackId. */
   recordingTrackId: string | null;
   /** The clipName the running take was started with (startRecording({ clipName })), as given;
    *  null when it was started without one and whenever isRecording is false. Use it for
    *  recordingState.clipName, so the preview's header shows the take's name, which the clip is
    *  saved with (no name: the header reads 'Recording…', the clip is 'Recording'). */
   recordingClipName: string | null;
+  /** Where the running take begins, in samples at the provider's rate: the place its clip gets.
+   *  null whenever isRecording is false, and once the hook is given another arrangement. Use it
+   *  for recordingState.startSample. */
+  recordingStartSample: number | null;
   /** Live microphone levels. Stable identity; the hook does not re-render as
    *  they change. Array length = metered channel count. */
   meter: MeterSource;
@@ -3217,20 +3249,19 @@ interface UseIntegratedRecordingReturn {
    *  starting synchronized playback (overdub). Resolves false and sets `error`
    *  ("Cannot start recording: …", naming the track), recording nothing, when no
    *  track is selected, before the playlist's first ready (arrangement.canPlay,
-   *  #1203), when the arrangement holds no track of the selected id,
+   *  #1203), while the playlist plays (start the take, then play()), when the arrangement holds no track of the selected id,
    *  for a MIDI track, and for a track holding a clip whose audio is not loaded
    *  (still loading, failed, or a clip that cannot be made from it).
    *  options.clipName names the take: the clip is saved with it, trimmed, else
    *  'Recording' (core's recordedClipName, as <daw-editor>). */
   startRecording: (options?: StartRecordingOptions) => Promise<boolean>;
-  /** Stops the take and adds it to the track it was started on: one undo step.
+  /** Ends the take, stops the playback that runs with it, and adds the take to the
+   *  track it was started on: one undo step. Cancels one that is still starting.
    *  A track gone by then, or one the arrangement refuses the take on, sets
    *  `error` ("Recording completed but …") and keeps nothing. Never rejects.
    *  A take that ends by itself (microphone unplugged: `error` says so;
    *  component hidden or unmounted mid-take) is added the same way. */
   stopRecording: () => Promise<void>;
-  pauseRecording: () => void;
-  resumeRecording: () => void;
   requestMicAccess: () => Promise<void>; // Refused while recording (would record silence)
   changeDevice: (deviceId: string) => Promise<void>; // Refused while recording
 }
@@ -3243,7 +3274,6 @@ function useRecording(stream: MediaStream | null, options?: RecordingOptions): U
 
 interface UseRecordingReturn {
   isRecording: boolean;
-  isPaused: boolean;
   /** Elapsed time and live-preview peaks, published once per animation frame
    *  while recording. After a stop, duration is the recorded buffer's length;
    *  the next start resets both. */
@@ -3251,8 +3281,6 @@ interface UseRecordingReturn {
   audioBuffer: AudioBuffer | null;
   startRecording: () => Promise<boolean>;
   stopRecording: () => Promise<AudioBuffer | null>;
-  pauseRecording: () => void;
-  resumeRecording: () => void;
   error: Error | null;
 }
 ```
@@ -3300,14 +3328,12 @@ interface RecordingOptions {
   bits?: 8 | 16;
   /** Fallback channel count when stream doesn't report one via getSettings(). Must be 1 or 2. */
   channelCount?: 1 | 2;
-  /** Where the take starts on the timeline, in seconds. Default: the playhead. */
-  start?: number;
   /** Start playback during recording so user hears existing tracks. */
   overdub?: boolean;
   /** Latency to skip at the start of the recording, in seconds.
-   *  Absolute replacement for the auto-computed outputLatency-based value.
-   *  0 disables compensation; negative/non-finite treated as 0.
-   *  When omitted, the auto-computed outputLatency value is used. */
+   *  Absolute replacement for the auto-computed value: outputLatency+lookAhead of the
+   *  adapter, 0 for a take without playback.
+   *  0 disables compensation; negative/non-finite treated as 0. */
   latencyOffset?: number;
   /** Display name for the take: shown in the live-preview clip header while
    *  recording and used as the finalized clip's name, trimmed. None, empty or
@@ -3635,7 +3661,7 @@ function annotationFocusAfterChange(
   renamed?: ReadonlyMap<string, string>
 ): AnnotationFocusTarget | null;
 // Who takes a key press before the annotation keys: a mounted <KeyboardShortcuts> (its
-// additionalShortcuts, and with playback Stop while playing), usePlaybackShortcuts while
+// additionalShortcuts, and with playback Stop while playing or recording), usePlaybackShortcuts while
 // enabled, and <daw-keyboard-shortcuts> register a check for their own editor, and an annotation
 // widget asks the checks of its own editor only. `editor` is the <daw-editor> element, or in React
 // the provider's usePlaybackRefs().currentTimeRef; null: nothing is registered, nothing goes first.
@@ -3821,8 +3847,8 @@ interface TrackContextValue {
    *  and `openSpectrogramSettings` then do something. */
   hasSpectrogram: boolean;
   /**
-   * True while a take is being recorded onto this track (`setRecordingActive`,
-   * `useRecordingSession`). The track plays muted for the take and `muted` is
+   * True while a take is being recorded onto this track (one of
+   * `arrangement.takes`, past its start). The track plays muted for the take and `muted` is
    * true, while the track's own mute (`arrangement.getMixer()`) is not
    * changed by the take: a mute set meanwhile stays after it (#843). The
    * built-in `<TrackMuteButton />` is unavailable (`aria-disabled`) while this is true; an app's
@@ -4135,24 +4161,9 @@ interface WaveformPlayheadProps {
   renderPlayhead?: RenderPlayheadFunction;
 }
 
-// The view only draws a take. This tells the provider one is running
-// (WebAudioProvider only): the track is marked in the arrangement as the
-// take's (setTrackRecording,
-// #843), which plays it muted and is no undo step: trackStates and its Mute
-// button show it muted, its <TrackMuteButton /> is unavailable (aria-disabled),
-// useTrack().isRecording is true, and arrangement.getMixer() keeps the
-// track's own mute (a mute changed during the take stays after it). The
-// take's mute is cleared when the take ends, the track changes, this
-// component unmounts or the provider unmounts. play() does nothing before
-// the first ready, so a take started during the first load records without
-// playback.
-function useRecordingSession(options: RecordingSessionOptions): void;
-interface RecordingSessionOptions {
-  /** True while a take is being recorded. */
-  isRecording: boolean;
-  /** The track being recorded into, or null when there is none. */
-  trackId: string | null | undefined;
-}
+// The view only draws a take. That one runs is on the arrangement
+// (arrangement.takes): useIntegratedRecording adds it, and the provider's
+// Play/Pause and Stop and their keys end and save it, and stop playback.
 ```
 
 Rules:
@@ -4362,6 +4373,7 @@ interface PlaybackRateSelectProps {
 interface PlayPauseButtonProps {
   playLabel?: string; // the label while stopped or paused. Default 'Play'
   pauseLabel?: string; // the label while playing. Default 'Pause'
+  stopLabel?: string; // the label while a take runs: a press ends and saves it. Default 'Stop'
   className?: string;
 }
 // One button: a press while playing pauses; otherwise it plays the highlighted selection
@@ -4451,7 +4463,7 @@ interface KeyboardShortcutsProps {
   additionalShortcuts?: KeyboardShortcut[]; // Matched BEFORE every built-in key (playback, split, undo), and before the keys of a focused annotation lane or list of the same provider: one on the same combination runs in its place
   // One list, one action per key press, first match: additionalShortcuts, playback, splitting, undo.
   // While mounted it registers in core's registerShortcutsFirst: its additionalShortcuts and, with
-  // `playback`, Stop while playing go before the annotation keys of a focused lane or list of this
+  // `playback`, Stop while playing or recording go before the annotation keys of a focused lane or list of this
   // provider (not of another one on the page). Escape:
   // playing, it stops and the selected annotation stays selected; then, stopped, with focus in the lane
   // or the list and an annotation selected, it deselects; elsewhere it is Stop's. The same as <daw-editor>.
@@ -5054,6 +5066,19 @@ function peaksScaleAtZoom(samplesPerPixel: number, viewRate: number, peaksRate: 
 /** Fit a mixed-rate cut to the clip's width in whole pixels. Each pixel holds the
  *  extremes of the bins it overlaps, per channel. An empty slice stays empty. */
 function fitPeaksToWidth(peaks: PeakData, width: number): PeakData;
+/** The peaks of a running take, one array per channel, cut at peaksScaleAtZoom and fitted to the
+ *  pixels the take fills in the view; as given at equal rates. */
+function fitTakePeaks<T extends Int8Array | Int16Array>(
+  peaks: readonly T[],
+  take: TakePeaksScale
+): T[];
+interface TakePeaksScale {
+  readonly samples: number; // the peaks were made from, at peaksRate
+  readonly bits: Bits;
+  readonly samplesPerPixel: number; // the view's zoom, in samples at viewRate
+  readonly viewRate: number;
+  readonly peaksRate: number; // the rate the take is recorded at
+}
 /** A whole samplesPerPixel of the view that needs no finer peaks than these: a zoom floor. */
 function finestZoomOfPeaks(peaksScale: number, viewRate: number, peaksRate: number): number;
 

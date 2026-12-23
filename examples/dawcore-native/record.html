@@ -200,9 +200,8 @@
     // Auto-create track + overdub recording
     // Override record button click to handle auto-track creation
     recordBtn.addEventListener('click', async (e) => {
-      // Let the button handle stop if already recording
-      if (editor.isRecording) return;
-
+      // Not reached while the button is unavailable (playback, a take): it
+      // stops the press before a listener of the page.
       e.stopImmediatePropagation(); // prevent default button handler
 
       if (!editor.recordingStream) {
@@ -265,12 +264,6 @@
     });
     editor.addEventListener('daw-recording-error', (e) => {
       addLog('recording-error: ' + e.detail.error);
-    });
-    editor.addEventListener('daw-recording-pause', (e) => {
-      addLog('recording-pause: track=' + e.detail.trackId);
-    });
-    editor.addEventListener('daw-recording-resume', (e) => {
-      addLog('recording-resume: track=' + e.detail.trackId);
     });
 
     // Other editor events

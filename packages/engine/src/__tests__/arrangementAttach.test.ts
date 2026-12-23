@@ -423,13 +423,24 @@ describe('an arrangement made by another copy of the package', () => {
   // #843 moved the keys to v2 (the history holds the mix, the setters take
   // options, the take's mute); #848 to v3 (addTrack takes an index), so the
   // interface reached by name changed again; #1233 to v6 (the clip methods
-  // take a clip id and no track id).
-  it('the key strings end in /v6', () => {
+  // take a clip id and no track id); #1294 to v7 (`takes` and `addTake`).
+  it('the key strings end in /v7', () => {
     expect(ARRANGEMENT_ATTACH_DECODE.description).toBe(
-      '@waveform-playlist/engine/arrangement/attach-decode/v6'
+      '@waveform-playlist/engine/arrangement/attach-decode/v7'
     );
     expect(ARRANGEMENT_ATTACH_TIME_BASE.description).toBe(
-      '@waveform-playlist/engine/arrangement/time-base/v6'
+      '@waveform-playlist/engine/arrangement/time-base/v7'
+    );
+  });
+
+  // A v6 arrangement holds no takes, which the engine reads by name.
+  it('an arrangement of the v6 keys is refused by the engine', () => {
+    const v6 = {
+      [Symbol.for('@waveform-playlist/engine/arrangement/time-base/v6')]: () => () => {},
+      [Symbol.for('@waveform-playlist/engine/arrangement/attach-decode/v6')]: () => () => {},
+    };
+    expect(() => new EditorEngine({ arrangement: v6 as unknown as Arrangement })).toThrow(
+      /the `arrangement` option must be an arrangement made by createArrangement\(\)/
     );
   });
 

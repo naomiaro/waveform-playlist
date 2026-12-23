@@ -96,7 +96,6 @@ import {
   WaveformLoopRegion,
   WaveformTrackControls,
   WaveformRecordingPreview,
-  useRecordingSession,
   useSelectedTrackId,
   useEditorControls,
   useTimeline,
@@ -375,7 +374,6 @@ describe('the package exports', () => {
       'Waveform',
       'WaveformEditor',
       'MediaElementWaveform',
-      'useRecordingSession',
     ];
     const missing = names.filter((name) => !(name in api));
     expect(missing).toEqual([]);
@@ -945,59 +943,6 @@ describe('the recording session', () => {
     rerender();
     await act(async () => {});
     expect(adapter.setTrackMute).not.toHaveBeenCalled();
-  });
-
-  it("useRecordingSession mutes the take's track for the take and restores it", async () => {
-    let isRecording = false;
-    const Session: React.FC = () => {
-      useRecordingSession({ isRecording, trackId: 't1' });
-      return null;
-    };
-    const { adapter, rerender } = await mountMultitrack(() => <Session />);
-    expect(adapter.setTrackMute).not.toHaveBeenCalled();
-    isRecording = true;
-    rerender();
-    await act(async () => {});
-    expect(adapter.setTrackMute).toHaveBeenLastCalledWith('t1', true);
-    isRecording = false;
-    rerender();
-    await act(async () => {});
-    expect(adapter.setTrackMute).toHaveBeenLastCalledWith('t1', false);
-  });
-
-  it("the take's track changing during a take moves the mute", async () => {
-    let trackId: string | null = null;
-    const Session: React.FC = () => {
-      useRecordingSession({ isRecording: trackId !== null, trackId });
-      return null;
-    };
-    const { adapter, rerender } = await mountMultitrack(() => <Session />);
-    trackId = 't1';
-    rerender();
-    await act(async () => {});
-    expect(adapter.setTrackMute).toHaveBeenLastCalledWith('t1', true);
-    trackId = 't2';
-    rerender();
-    await act(async () => {});
-    expect(adapter.setTrackMute).toHaveBeenCalledWith('t1', false);
-    expect(adapter.setTrackMute).toHaveBeenLastCalledWith('t2', true);
-  });
-
-  it('the session ends when the component that holds it unmounts', async () => {
-    let mounted = true;
-    const Session: React.FC = () => {
-      useRecordingSession({ isRecording: true, trackId: 't2' });
-      return null;
-    };
-    const { adapter, rerender } = await mountMultitrack(() => (mounted ? <Session /> : <span />));
-    // The session began before the engine was built: since #812 the mute is
-    // the arrangement's, so the engine was built with the take's track muted.
-    const built = adapter.setTracks.mock.calls[0][0] as ClipTrack[];
-    expect(built.find((track) => track.id === 't2')?.muted).toBe(true);
-    mounted = false;
-    rerender();
-    await act(async () => {});
-    expect(adapter.setTrackMute).toHaveBeenLastCalledWith('t2', false);
   });
 });
 

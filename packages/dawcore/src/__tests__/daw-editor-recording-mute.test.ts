@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 
-// #843: a take mutes the track it is recording onto through the engine
-// (`setTrackRecording`), outside the undo history: the arrangement's
+// #843: a take mutes the track it is recording onto through the
+// arrangement (`addTake()`, #1294), outside the undo history: the arrangement's
 // `recordingTrackIds` holds that track, and the editor reads it (#848,
 // `mixOf` / `loadedTrack`) for the controls and for an export.
 

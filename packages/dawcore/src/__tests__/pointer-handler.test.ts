@@ -81,6 +81,7 @@ function createMockHost(
       host.dispatchEvent(new CustomEvent('daw-seek', { detail: { time } }));
     },
     _selectionBeforeDrag: null,
+    _playheadHeld: false,
     _dragRestingCursor: vi.fn(),
     _cancelRestingDrag: vi.fn(),
     dispatchEvent: vi.fn((event: Event) => {
@@ -488,6 +489,73 @@ describe('PointerHandler', () => {
       expect(host._selectionPreview).toBeNull();
       expect(host.setSelection).not.toHaveBeenCalled();
     });
+  });
+
+  describe('while a take runs the playhead cannot be moved (#1294)', () => {
+    const timelineOf = () => host.shadowRoot!.querySelector('.timeline')!;
+
+    it('a click and a drag select the track and move nothing', () => {
+      const engine = { setSelection: vi.fn(), selectTrack: vi.fn() };
+      for (const [releaseAt, pointerType] of [
+        [100, 'mouse'],
+        [300, 'mouse'],
+        [100, 'touch'],
+        [300, 'touch'],
+      ] as const) {
+        host = createMockHost({ _playheadHeld: true, _engine: engine });
+        host._selectionStartTime = 1;
+        host._selectionEndTime = 2;
+        handler = new PointerHandler(host);
+        handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100, pointerType }));
+        // Nothing is drawn at the press either.
+        expect([host._selectionStartTime, host._selectionEndTime]).toEqual([1, 2]);
+        timelineOf().dispatchEvent(pointerEvent('pointermove', { clientX: releaseAt }));
+        timelineOf().dispatchEvent(pointerEvent('pointerup', { clientX: releaseAt }));
+        expect(host.events.map((e) => e.type)).toEqual(['daw-track-select']);
+        expect([host._selectionStartTime, host._selectionEndTime]).toEqual([1, 2]);
+        expect(host._dragRestingCursor).not.toHaveBeenCalled();
+        expect(host.setSelection).not.toHaveBeenCalled();
+      }
+      expect(engine.setSelection).not.toHaveBeenCalled();
+    });
+
+    it('a press on no row, as on the ruler, does nothing', () => {
+      host = createMockHost({ _playheadHeld: true });
+      handler = new PointerHandler(host);
+      handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100, clientY: -500 }));
+      timelineOf().dispatchEvent(pointerEvent('pointerup', { clientX: 100, clientY: -500 }));
+      expect(host.events).toEqual([]);
+    });
+
+    it('a take that begins under a press at rest: what it drew goes back, the track is selected', () => {
+      host._selectionStartTime = 1;
+      host._selectionEndTime = 2;
+      handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
+      expect([host._selectionStartTime, host._selectionEndTime]).toEqual([0, 0]);
+      Object.assign(host, { _playheadHeld: true });
+      timelineOf().dispatchEvent(pointerEvent('pointerup', { clientX: 100 }));
+      expect([host._selectionStartTime, host._selectionEndTime]).toEqual([1, 2]);
+      expect(host._cancelRestingDrag).toHaveBeenCalledTimes(1);
+      expect(host.events.map((e) => e.type)).toEqual(['daw-track-select']);
+    });
+
+    it.each(['pointermove', 'pointerup'])(
+      'a take that begins under a drag: the next %s cancels the drag',
+      (type) => {
+        host._selectionStartTime = 1;
+        host._selectionEndTime = 2;
+        handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
+        timelineOf().dispatchEvent(pointerEvent('pointermove', { clientX: 300 }));
+        Object.assign(host, { _playheadHeld: true });
+        timelineOf().dispatchEvent(pointerEvent(type, { clientX: 400 }));
+        // It is over: also when the take ends before the release.
+        Object.assign(host, { _playheadHeld: false });
+        timelineOf().dispatchEvent(pointerEvent('pointerup', { clientX: 400 }));
+        expect([host._selectionStartTime, host._selectionEndTime]).toEqual([1, 2]);
+        expect(host._cancelRestingDrag).toHaveBeenCalledTimes(1);
+        expect(host.events).toEqual([]);
+      }
+    );
   });
 
   describe('track selection', () => {

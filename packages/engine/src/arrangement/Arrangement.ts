@@ -49,7 +49,16 @@ import {
   trackKind,
   shownValue,
 } from '@waveform-playlist/core';
-import { ARRANGEMENT_ATTACH_DECODE, ARRANGEMENT_ATTACH_TIME_BASE } from './attach';
+import {
+  ARRANGEMENT_ATTACH_DECODE,
+  ARRANGEMENT_ATTACH_TIME_BASE,
+  ARRANGEMENT_PLAYBACK,
+  type ArrangementPlayback,
+  type ArrangementPlaybackPoint,
+} from './attach';
+import { playingRefusal } from './takeRefusal';
+import { NOTHING_HEARD, type PlaybackLatency } from './takeLatency';
+import { Takes, type RecordingTake } from './takes';
 import type { ArrangementTimeBase, GetDecodeContext } from './attach';
 import { clipBounds, constrainTrim, moveClip, splitClip, trackOfClip, trimClip } from './clipEdits';
 import type { ClipEditTime } from './clipEdits';
@@ -125,7 +134,6 @@ import type {
 } from './types';
 
 const DEFAULT_UNDO_LIMIT = 100;
-const EMPTY_RECORDING: ReadonlySet<string> = new Set();
 /** No track is let off its pan law: steps compared as they are. */
 const NO_LAW_FREE: ReadonlySet<string> = new Set();
 
@@ -160,8 +168,11 @@ export type ArrangementChange =
   /** Audio arrived: loading clips of the current tracks became loaded clips. */
   | { type: 'load'; previous: readonly ArrangementTrack[] }
   | { type: 'mixer'; trackId: string; values: Partial<TrackMixerValues> }
-  /** A take started or ended recording onto a track (`recordingTrackIds` is another Set). */
-  | { type: 'recording'; trackId: string }
+  /**
+   * A take was added, removed or changed its phase. `muteChanged`: its track
+   * began or ceased to be recorded onto (`recordingTrackIds` is another Set).
+   */
+  | { type: 'recording'; trackId: string; muteChanged: boolean }
   | { type: 'recompute' }
   | { type: 'history' };
 
@@ -251,11 +262,15 @@ export class ArrangementImpl implements Arrangement {
   private _tracksVersion = 0;
   private _mixerVersion = 0;
   private _mixer: Mixer = EMPTY_MIXER;
-  /**
-   * The ids of the tracks a take is recording onto: outside the history and
-   * every saved state (#843). Replaced on a change, never written to.
-   */
-  private _recordingTrackIds: ReadonlySet<string> = EMPTY_RECORDING;
+  /** The takes, and the tracks they record onto: outside the history and every saved state (#843). */
+  private readonly _takes = new Takes(
+    (trackId, muteChanged) => {
+      // Only a current track's projection changes (the cache follows mixerVersion).
+      if (muteChanged && this._mixer.has(trackId)) this._mixerVersion++;
+      this._emit({ type: 'recording', trackId, muteChanged });
+    },
+    () => this._latencyNow()
+  );
   private _history: History = EMPTY_HISTORY;
   private _transaction: TransactionBase | null = null;
   /**
@@ -357,6 +372,37 @@ export class ArrangementImpl implements Arrangement {
   /** The attach point an engine uses (./attach.ts): `attachEngine`. */
   [ARRANGEMENT_ATTACH_TIME_BASE](timeBase: ArrangementTimeBase): () => void {
     return this.attachEngine(timeBase);
+  }
+
+  /** The editors that play the arrangement; the engine's own playback is in the time base. */
+  private _playbacks: readonly ArrangementPlayback[] = [];
+
+  /** The attach point an editor uses (./attach.ts): `attachPlayback`, `takePosition`. */
+  readonly [ARRANGEMENT_PLAYBACK]: ArrangementPlaybackPoint = {
+    attach: (playback) => {
+      this._playbacks = [...this._playbacks, playback];
+      return () => {
+        this._playbacks = this._playbacks.filter((held) => held !== playback);
+      };
+    },
+    isPlaying: () => this._players().some((playback) => playback.isPlaying()),
+    position: () => this._players()[0]?.position() ?? 0,
+    sampleRate: () => this._players()[0]?.sampleRate?.() ?? null,
+    samplesPerPixel: () => this._players()[0]?.samplesPerPixel?.() ?? null,
+    latency: (of) =>
+      this._takes.latencyOf(of) ??
+      (typeof of === 'string' ? this._latencyNow() : null) ??
+      NOTHING_HEARD,
+  };
+
+  private _latencyNow(): PlaybackLatency | null {
+    return this._timeBase?.playback?.latency?.() ?? null;
+  }
+
+  /** An editor before its engine: its cursor also stands while it has no engine. */
+  private _players(): readonly ArrangementPlayback[] {
+    const own = this._timeBase?.playback;
+    return own ? [...this._playbacks, own] : this._playbacks;
   }
 
   /** Counts structural changes. */
@@ -872,7 +918,7 @@ export class ArrangementImpl implements Arrangement {
   }
 
   // ---------------------------------------------------------------------------
-  // Recording mute (the track a take is recording onto)
+  // Takes, and the recording mute (the track a take is recording onto)
   // ---------------------------------------------------------------------------
   //
   // The track a take is recording onto plays muted: the engine's projection
@@ -881,24 +927,25 @@ export class ArrangementImpl implements Arrangement {
   // mute is no undo step, and undo, redo, abort, `setTracks` and
   // `clearHistory` leave it alone (#843).
 
-  /** The ids of the tracks a take is recording onto. The same Set until it changes; never written to. */
-  get recordingTrackIds(): ReadonlySet<string> {
-    return this._recordingTrackIds;
+  /** The takes that are running. The same array until one starts or ends. */
+  get takes(): readonly RecordingTake[] {
+    return this._takes.running;
   }
 
-  /**
-   * Mark a track as the one a take is recording onto, or clear it. An id
-   * that is not in the current tracks is recorded too, and mutes nothing
-   * until a track of that id enters. The same value does nothing.
-   */
-  setTrackRecording(trackId: string, recording: boolean): void {
-    if (this._recordingTrackIds.has(trackId) === recording) return;
-    this._recordingTrackIds = recording
-      ? new Set([...this._recordingTrackIds, trackId])
-      : new Set([...this._recordingTrackIds].filter((id) => id !== trackId));
-    // Only a current track's projection changes (the cache follows mixerVersion).
-    if (this._mixer.has(trackId)) this._mixerVersion++;
-    this._emit({ type: 'recording', trackId });
+  /** Hold a take until the returned function is called. Throws while the arrangement plays. */
+  addTake(take: RecordingTake): () => void {
+    if (this[ARRANGEMENT_PLAYBACK].isPlaying()) throw playingRefusal();
+    return this._takes.add(take);
+  }
+
+  /** For the engine, before its playback stops: what the takes heard of it. */
+  readTakeLatency(): void {
+    this._takes.readLatency();
+  }
+
+  /** The ids of the tracks a take is recording onto. The same Set until it changes; never written to. */
+  get recordingTrackIds(): ReadonlySet<string> {
+    return this._takes.trackIds;
   }
 
   // ---------------------------------------------------------------------------

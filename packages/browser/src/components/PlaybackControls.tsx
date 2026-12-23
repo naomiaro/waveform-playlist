@@ -28,6 +28,8 @@ export interface PlayPauseButtonProps {
   playLabel?: string;
   /** The label while playing, when a press pauses. Default: `'Pause'` */
   pauseLabel?: string;
+  /** The label while a take runs, when a press ends and saves it. Default: `'Stop'` */
+  stopLabel?: string;
   className?: string;
 }
 
@@ -38,25 +40,38 @@ export interface PlayPauseButtonProps {
  * highlighted, else from the cursor. It is unavailable (`aria-disabled`, focus
  * kept) while a press would not play (`useIsPlaying().canPlay` is false:
  * under `WebAudioProvider`, before the first ready, #1203).
+ *
+ * While a take runs its label is `stopLabel`: a press ends and saves the take
+ * and stops playback, as `<StopButton />` does; a take that is still starting
+ * is cancelled (#1294). A take cannot be paused.
  */
 export const PlayPauseButton: React.FC<PlayPauseButtonProps> = ({
   playLabel = 'Play',
   pauseLabel = 'Pause',
+  stopLabel = 'Stop',
   className,
 }) => {
   const { isPlaying, canPlay } = useIsPlaying();
-  const { pause } = usePlaybackControls();
+  const { isTakeRunning } = usePlaybackPhaseContext();
+  const { pause, stop } = usePlaybackControls();
   const play = usePlayFromSelectionOrCursor();
-  const unavailable = !isPlaying && !canPlay;
+  const unavailable = !isTakeRunning && !isPlaying && !canPlay;
+  const label = isPlaying ? pauseLabel : playLabel;
+
+  const handleClick = () => {
+    if (isTakeRunning) stop();
+    else if (isPlaying) pause();
+    else void play();
+  };
 
   return (
     <BaseControlButton
       ref={stopUnavailableClicks}
-      onClick={() => (isPlaying ? pause() : play())}
+      onClick={handleClick}
       aria-disabled={unavailable || undefined}
       className={className}
     >
-      {isPlaying ? pauseLabel : playLabel}
+      {isTakeRunning ? stopLabel : label}
     </BaseControlButton>
   );
 };
@@ -64,12 +79,12 @@ export const PlayPauseButton: React.FC<PlayPauseButtonProps> = ({
 /**
  * Stops playback and returns the cursor to where the play began. Available
  * while playing and while paused; unavailable (`aria-disabled`) while stopped
- * (#726).
+ * (#726). While a take runs it is available, and ends and saves the take (#1294).
  */
 export const StopButton: React.FC<{ className?: string }> = ({ className }) => {
-  const { phase } = usePlaybackPhaseContext();
+  const { phase, isTakeRunning } = usePlaybackPhaseContext();
   const { stop } = usePlaybackControls();
-  const unavailable = phase === 'stopped';
+  const unavailable = phase === 'stopped' && !isTakeRunning;
 
   return (
     <BaseControlButton
@@ -87,14 +102,35 @@ export const StopButton: React.FC<{ className?: string }> = ({ className }) => {
 // new position. Fast Forward goes to the end of the audio;
 // a skip may go past it under WebAudioProvider (no end, #851).
 
+// Unavailable (`aria-disabled`) while a take runs, when `seekTo` does nothing (#1294).
+interface SeekButtonProps {
+  seek: () => void;
+  className?: string;
+  children: React.ReactNode;
+}
+
+const SeekButton: React.FC<SeekButtonProps> = ({ seek, className, children }) => {
+  const { isTakeRunning } = usePlaybackPhaseContext();
+  return (
+    <BaseControlButton
+      ref={stopUnavailableClicks}
+      onClick={() => seek()}
+      aria-disabled={isTakeRunning || undefined}
+      className={className}
+    >
+      {children}
+    </BaseControlButton>
+  );
+};
+
 export const RewindButton: React.FC<{ className?: string }> = ({ className }) => {
   const { seekTo } = usePlaybackControls();
   const handleClick = () => seekTo(0);
 
   return (
-    <BaseControlButton onClick={handleClick} className={className}>
+    <SeekButton seek={handleClick} className={className}>
       Rewind
-    </BaseControlButton>
+    </SeekButton>
   );
 };
 
@@ -106,9 +142,9 @@ export const FastForwardButton: React.FC<{ className?: string }> = ({ className 
   const handleClick = () => seekTo(audioEnd);
 
   return (
-    <BaseControlButton onClick={handleClick} className={className}>
+    <SeekButton seek={handleClick} className={className}>
       Fast Forward
-    </BaseControlButton>
+    </SeekButton>
   );
 };
 
@@ -121,9 +157,9 @@ export const SkipBackwardButton: React.FC<{ skipAmount?: number; className?: str
   const handleClick = () => seekTo(currentTimeRef.current - skipAmount);
 
   return (
-    <BaseControlButton onClick={handleClick} className={className}>
+    <SeekButton seek={handleClick} className={className}>
       Skip Backward
-    </BaseControlButton>
+    </SeekButton>
   );
 };
 
@@ -136,9 +172,9 @@ export const SkipForwardButton: React.FC<{ skipAmount?: number; className?: stri
   const handleClick = () => seekTo(currentTimeRef.current + skipAmount);
 
   return (
-    <BaseControlButton onClick={handleClick} className={className}>
+    <SeekButton seek={handleClick} className={className}>
       Skip Forward
-    </BaseControlButton>
+    </SeekButton>
   );
 };
 

@@ -456,7 +456,7 @@ In development a part that is not where it can work says so once in the console,
 
 ## Recording
 
-`<WaveformRecordingPreview>` draws the take while it is recorded. It only draws: call `useRecordingSession` so that the provider mutes what the take's track already holds. See the [Recording guide](/docs/react/guides/recording#keeping-preview-and-clip-in-sync).
+`<WaveformRecordingPreview>` draws the take while it is recorded. It only draws: that a take runs is on the arrangement, where `useIntegratedRecording` puts it. See the [Recording guide](/docs/react/guides/recording#keeping-preview-and-clip-in-sync).
 
 ## Upgrading
 

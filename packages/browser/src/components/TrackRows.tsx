@@ -32,9 +32,10 @@ import {
   type TrackKind,
   type SpectrogramConfig,
 } from '@waveform-playlist/core';
+import { takeLatency } from '@waveform-playlist/engine';
 import { type ClipPeaks, type TrackClipPeaks } from '../WebAudioProvider';
 import {
-  useEngineRefs,
+  useArrangement,
   useAudioSettings,
   useZoom,
   useSelectedRow,
@@ -218,13 +219,10 @@ interface RecordingPreviewClipProps {
  *
  * Strips leading-silence peaks so the visible preview matches audible content.
  * The recorder runs at real time, but the user's first reaction lands
- * ~outputLatency+lookAhead seconds into the buffer (they hadn't heard the
- * backing track yet). Without this, the playhead — which uses audible time —
- * would appear behind the right edge of the recorded waveform. Mirrors
- * useIntegratedRecording's finalization compensation (shared
- * `resolveRecordingOffsetSamples`) and dawcore's preview-skip pattern.
- * `getLookAhead()` reads from the same engine the playhead's animation loop
- * uses — keeps the two in lockstep.
+ * outputLatency + lookAhead into the buffer (they hadn't heard the backing
+ * track yet). Without this, the playhead, which shows the audible time, would
+ * be behind the right edge of the recorded waveform. The clip skips the same:
+ * `useIntegratedRecording` and `<daw-editor>` read engine's `takeLatency` too.
  */
 const RecordingPreviewClip: React.FC<RecordingPreviewClipProps> = ({
   recordingState,
@@ -238,7 +236,7 @@ const RecordingPreviewClip: React.FC<RecordingPreviewClipProps> = ({
   mono,
   backgroundColor,
 }) => {
-  const { getLookAhead, getOutputLatency } = useEngineRefs();
+  const arrangement = useArrangement();
   // `Clip` registers its draggables under the clip id. A generated id is one
   // no clip of the track can have (a literal took over the draggables of a
   // real clip with the same id).
@@ -253,8 +251,7 @@ const RecordingPreviewClip: React.FC<RecordingPreviewClipProps> = ({
 
   const latencyOffsetSamples = resolveRecordingOffsetSamples({
     overrideSeconds: recordingState.latencyOffset,
-    outputLatency: getOutputLatency(),
-    lookAhead: getLookAhead(),
+    ...takeLatency(arrangement, trackId),
     sampleRate,
   });
   const latencyPixels = Math.floor(latencyOffsetSamples / samplesPerPixel);

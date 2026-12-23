@@ -40,6 +40,7 @@ interface AnnotationHostEditor extends HTMLElement {
   _onAnnotationContinuousPlay(track: DawAnnotationTrackElement): void;
   /** Before the first ready a play does nothing: true then. */
   _refusePlayBeforeReady(): boolean;
+  readonly _playheadHeld: boolean;
   _secondsToTicks(seconds: number): number;
   _ticksToSeconds(ticks: number): number;
   ppqn: number;
@@ -270,10 +271,12 @@ export class DawAnnotationTrackElement extends LitElement {
   /**
    * @internal A click on an annotation (its box, its list row) or Enter on it:
    * select it and play it, as the React editor's `playAnnotation` (#1272).
-   * Before the editor's first ready it does nothing, the selection included.
+   * Before the editor's first ready, and while a take runs (#1294), it does
+   * nothing, the selection included.
    */
   _selectAndPlay(id: string): void {
-    if (this._hostEditor('_refusePlayBeforeReady')?._refusePlayBeforeReady()) return;
+    const editor = this._hostEditor('_refusePlayBeforeReady');
+    if (editor?._refusePlayBeforeReady() || editor?._playheadHeld) return;
     this.activeAnnotationId = id;
     this.playActive();
   }

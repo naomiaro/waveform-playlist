@@ -10,7 +10,9 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, act, cleanup, waitFor } from '@testing-library/react';
 import React from 'react';
 import { TestProvider, testArrangement } from './helpers/arrangementProvider';
+import { record } from './helpers/fakeTake';
 import {
+  useArrangement,
   useEditorControls,
   useCurrentTime,
   useActiveAnnotation,
@@ -120,7 +122,7 @@ interface Probe {
   setCurrentTime: (time: number) => void;
   setContinuousPlay: (enabled: boolean) => void;
   setSelection: (start: number, end: number) => void;
-  setRecordingActive: (active: boolean, trackId?: string | null) => void;
+  record: (trackId: string | null) => void;
   stop: () => void;
   /** Where the provider counts the running audio from. */
   audioStart: () => number;
@@ -133,7 +135,8 @@ const ProbeChild: React.FC = () => {
   const { play, playAnnotation, pause, seekTo, setContinuousPlay, setSelection, stop } =
     usePlaybackControls();
   const { isReady, duration } = useTimeline();
-  const { setCurrentTime, setRecordingActive } = useEditorControls();
+  const { setCurrentTime } = useEditorControls();
+  const arrangement = useArrangement();
   const { continuousPlay } = useAnnotationOptions();
   const { audioStartPositionRef } = useEngineRefs();
   const { activeAnnotationId, playingAnnotationId } = useActiveAnnotation();
@@ -152,7 +155,7 @@ const ProbeChild: React.FC = () => {
     setCurrentTime,
     setContinuousPlay,
     setSelection,
-    setRecordingActive,
+    record: (trackId) => record(arrangement, trackId),
     stop,
     audioStart: () => audioStartPositionRef.current,
   };
@@ -1089,35 +1092,12 @@ describe('a play of an annotation, the cases a review found untested (#1080)', (
   it('paused, then a take starts and its overdub plays from the cursor: a plain play (maintainer, #1082)', async () => {
     const { log } = await pausedInA();
     // What a recording start does: the take's track first, then the overdub.
-    await act(async () => probe.setRecordingActive(true, 'short'));
+    await act(async () => probe.record('short'));
     await act(async () => {
       await probe.play(probe.currentTime);
     });
     await wait(60);
     expect(log[log.length - 1]).toBe('play(1.5,)');
-  });
-
-  it('paused while a take records, then the recording resumes its playback: a plain play (maintainer, #1082)', async () => {
-    const { log } = await playingInA();
-    await act(async () => probe.setRecordingActive(true, 'short'));
-    // The take pauses, and its playback with it.
-    await act(async () => probe.pause());
-    log.length = 0;
-    await act(async () => {
-      await probe.play(probe.currentTime);
-    });
-    await wait(60);
-    expect(log[log.length - 1]).toBe('play(1.5,)');
-    // The take ended: a later pause and Play are plain too, the play of the
-    // annotation having ended with the plain play.
-    await act(async () => probe.setRecordingActive(false));
-    await act(async () => probe.pause());
-    log.length = 0;
-    await act(async () => {
-      await probe.play();
-    });
-    await wait(60);
-    expect(log[log.length - 1]).toMatch(/^play\(1\.5\d*,\)$/);
   });
 
   it('paused, a cursor move, then a pause: the pause does not bring the play of the annotation back', async () => {

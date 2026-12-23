@@ -10,7 +10,6 @@ Audio recording support for waveform-playlist using AudioWorklet — mic capture
 - **Multi-channel recording** — auto-detects the microphone's actual channel count from the `MediaStream`
 - **Overdub with latency compensation** — record against existing playback; the finalized clip's timeline position accounts for output latency and Tone.js scheduling lookahead, with an optional manual override
 - **Device selection & hot-plug** — enumerate microphones, switch devices between takes (refused while actively recording — a mid-recording switch would silently record silence), no microphone is opened by the hooks themselves: when the open one is unplugged, `stream` is cleared and the app asks again
-- **Pause/resume** — pauses the worklet itself, not just the UI
 - **Hooks only** — no bundled UI components; wire the state into your own controls or `@waveform-playlist/ui-components`'s `SegmentedVUMeter`
 
 ## Installation
@@ -111,11 +110,9 @@ function ElapsedTime({ progress }: { progress: RecordingProgressSource }) {
 function Recorder({
   arrangement,
   selectedTrackId,
-  currentTime,
 }: {
   arrangement: Arrangement;
   selectedTrackId: string | null;
-  currentTime: number;
 }) {
   const {
     isRecording,
@@ -129,7 +126,6 @@ function Recorder({
     stopRecording,
     error,
   } = useIntegratedRecording(arrangement, selectedTrackId, {
-    currentTime,
     channelCount: 2,
   });
 
@@ -154,9 +150,9 @@ function Recorder({
 }
 ```
 
-Stopping adds a new `AudioClip` to the track that was selected when the take STARTED (`recordingTrackId`), at the timeline position captured then (punch-in semantics): the take lands exactly at the playhead and REPLACES any existing clip content it overlaps — partial overlaps are trimmed, fully-covered clips removed, and a clip spanning the take is split in two. The take and that carve are one `arrangement.updateTrack()`: one undo step. The clip is named by `startRecording({ clipName })`, trimmed, else `Recording`; the live preview's header reads the same name when `recordingState.clipName` is given (`recordingClipName`), else `Recording…`. To translate the default words, pass the translated name with each take.
+Stopping adds a new `AudioClip` to the track that was selected when the take STARTED (`recordingTrackId`), at the cursor: the take lands exactly there and REPLACES any existing clip content it overlaps — partial overlaps are trimmed, fully-covered clips removed, and a clip spanning the take is split in two. The take and that carve are one `arrangement.updateTrack()`: one undo step. The clip is named by `startRecording({ clipName })`, trimmed, else `Recording`; the live preview's header reads the same name when `recordingState.clipName` is given (`recordingClipName`), else `Recording…`. To translate the default words, pass the translated name with each take.
 
-`startRecording()` resolves `false`, records nothing and sets `error` (a message that starts with `Cannot start recording: ` and names the track) when no track is selected, before the playlist's first ready (`arrangement.canPlay`), when the arrangement holds no track of the selected id, for a MIDI track, and for a track holding a clip whose audio is not loaded (still loading, failed to load, or a clip that cannot be made from its audio).
+`startRecording()` resolves `false`, records nothing and sets `error` (a message that starts with `Cannot start recording: ` and names the track) when no track is selected, before the playlist's first ready (`arrangement.canPlay`), while the playlist plays, when the arrangement holds no track of the selected id, for a MIDI track, and for a track holding a clip whose audio is not loaded (still loading, failed to load, or a clip that cannot be made from its audio).
 
 ## API Reference
 
@@ -192,12 +188,11 @@ The core AudioWorklet-based recording hook.
 
 **Returns (`UseRecordingReturn`):**
 
-- `isRecording: boolean`, `isPaused: boolean`
+- `isRecording: boolean`
 - `progress: RecordingProgressSource` — a source of `{ duration: number; peaks: (Int8Array | Int16Array)[] }` (seconds elapsed; one peaks entry per channel, growing live). Published once per animation frame while recording; the hook does not re-render for it. After a stop, `duration` is the recorded buffer's length
 - `audioBuffer: AudioBuffer | null` — set after `stopRecording()` resolves, and when a take ends by itself (microphone unplugged, component hidden mid-take)
 - `startRecording: () => Promise<boolean>` — resolves `true` when the capture pipeline actually started (`false`: no stream, already recording, worklet failure); check it before starting synchronized playback
 - `stopRecording: () => Promise<AudioBuffer | null>` — awaits the worklet's final flush before resolving, so the last samples are never dropped
-- `pauseRecording: () => void`, `resumeRecording: () => void` — pause/resume the worklet itself, not just the UI
 - `error: Error | null`
 
 #### `useRecordingProgress(progress, options?)`
@@ -229,15 +224,14 @@ Batteries-included hook: wires `useMicrophoneAccess` + `useMicrophoneLevel` + `u
 
 - `arrangement: Arrangement` (from `@waveform-playlist/engine`; `useCreateArrangement` of `@waveform-playlist/browser`), `selectedTrackId: string | null` (the track the next take is recorded onto)
 - `options?: IntegratedRecordingOptions`
-  - `currentTime?: number` — playback/cursor position; the clip is captured at this position at record _start_ (not stop), so overdubbing while transport is running lands the clip correctly
   - `audioConstraints?: MediaTrackConstraints`
   - `channelCount?: number` (default: `1`)
-  - `samplesPerPixel?: number` (default: `1024`)
-  - `latencyOffset?: number` — seconds; overrides the auto-computed `outputLatency + lookAhead` compensation applied to the clip's start. `0` disables compensation; omit to auto-compute
+  - `samplesPerPixel?: number` — the zoom of the live preview's peaks while no provider plays the arrangement (default: `1024`); under `WebAudioProvider` they follow its zoom
+  - `latencyOffset?: number` — seconds; overrides the auto-computed compensation applied to the clip's start: `outputLatency + lookAhead` of the playlist's adapter, and 0 for a take without playback. `0` disables compensation; omit to auto-compute
 
-**Returns (`UseIntegratedRecordingReturn`):** recording state (`isRecording`, `isPaused`, `recordingTrackId`: the track the running take was started on, `null` when none is running; `recordingClipName`: the `clipName` it was started with, `null` without one or when none is running), the two live sources (`meter`: microphone levels; `progress`: the take's elapsed time and per-channel preview peaks), microphone state (`stream`, `null` while no microphone is open, `devices`, `hasLabels`, and `selectedDevice`: the id the open stream reports, `null` while no microphone is open; `'default'` in Chromium for the default microphone), controls (`startRecording({ clipName? })` — resolves `true` when capture actually started, `false` with `error` set when the take is refused, `stopRecording`, `pauseRecording`, `resumeRecording`, `requestMicAccess`, `changeDevice`), and a combined `error`.
+**Returns (`UseIntegratedRecordingReturn`):** recording state (`isRecording`, `recordingTrackId`: the track the running take was started on, `null` when none is running; `recordingClipName`: the `clipName` it was started with, `null` without one or when none is running; `recordingStartSample`: where it began, in samples at the provider's rate, `null` when none is running; pass it to the preview as `recordingState.startSample`), the two live sources (`meter`: microphone levels; `progress`: the take's elapsed time and per-channel preview peaks), microphone state (`stream`, `null` while no microphone is open, `devices`, `hasLabels`, and `selectedDevice`: the id the open stream reports, `null` while no microphone is open; `'default'` in Chromium for the default microphone), controls (`startRecording({ clipName? })` — resolves `true` when capture actually started, `false` with `error` set when the take is refused, `stopRecording`, `requestMicAccess`, `changeDevice`), and a combined `error`.
 
-**Recording into a `@waveform-playlist/browser` playlist:** call `useRecordingSession({ isRecording, trackId: recordingTrackId })` (from `@waveform-playlist/browser/web-audio`) in the component that calls `useIntegratedRecording`; the view's `<WaveformRecordingPreview>` only draws the take. For an overdub, also call `useEditorControls().setRecordingActive(true, trackId)` _before_ `play()` — while the session is active the recorded-over track plays muted for the take (punch-in replaces what it holds; `arrangement.setTrackRecording`, which leaves the track's own mute in the arrangement's mix alone): the mixer and the track's Mute button show it, the built-in `<TrackMuteButton />` is unavailable (`aria-disabled="true"`), and `useTrack().isRecording` is true for it. A mute set on the track during the take stays after it. The take's mute is cleared automatically when the recording ends; check `startRecording()`'s boolean and release the session on `false`. `play()` does nothing before the playlist's first ready, so a take started during the first load records without playback.
+**Recording into a `@waveform-playlist/browser` playlist:** nothing to wire: the hook adds the take to the arrangement (`arrangement.takes`), and the provider reads it there. A take starts at rest, at the cursor: while the playlist plays `startRecording()` is refused and playback goes on. It cannot be paused: Space, Play/Pause, `pause()`, Stop, Escape, `stop()` and `stopRecording()` all end and save it, stop the playback that runs with it, and return the cursor to where the take began. The playhead cannot be moved during a take and a loop does not wrap. The recorded-over track plays muted for the take (punch-in replaces what it holds) while its own mute stays as it is; its built-in `<TrackMuteButton />` is unavailable (`aria-disabled="true"`) and `useTrack().isRecording` is true for it. For an overdub, call `play()` once `startRecording()` has resolved `true`, not before it. `play()` does nothing before the playlist's first ready.
 
 ### Types
 

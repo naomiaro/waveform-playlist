@@ -145,6 +145,14 @@ export class EditorEngine {
       ppqn: this._ppqn,
       secondsToTicks: (seconds: number) => this._secondsToTicks(seconds),
       ticksToSeconds: (tick: number) => this._ticksToSeconds(tick),
+      playback: {
+        isPlaying: () => this._isPlaying,
+        position: () => this.getCurrentTime(),
+        latency: () =>
+          this._isPlaying
+            ? { lookAhead: this.lookAhead, outputLatency: this._outputLatency(this._adapter) }
+            : null,
+      },
     };
     if (options.arrangement) {
       this._arrangement = asArrangementImpl(options.arrangement);
@@ -461,11 +469,21 @@ export class EditorEngine {
     }
   }
 
-  /** Gives the adapter the loop. A wrap it has just made was one of the loop before. */
+  /**
+   * Gives the adapter the loop. A wrap it has just made was one of the loop
+   * before. (Once nothing plays that record is not read, and a stop must not
+   * fail on an adapter that cannot say its latency.)
+   *
+   * While a take runs a play does not loop: the take is one piece, and the
+   * playhead stays with it (#1294). The setting is not touched, and the next
+   * play without a take loops. A take begins at rest, so it never changes a
+   * play that runs.
+   */
   private _sendLoop(adapter: PlayoutAdapter, enabled: boolean): void {
-    this._observeHeard(adapter);
-    this._heard.setLoop(enabled ? { start: this._loopStart, end: this._loopEnd } : null);
-    adapter.setLoop(enabled, this._loopStart, this._loopEnd);
+    const wraps = enabled && this._arrangement.takes.length === 0;
+    if (this._isPlaying) this._observeHeard(adapter);
+    this._heard.setLoop(wraps ? { start: this._loopStart, end: this._loopEnd } : null);
+    adapter.setLoop(wraps, this._loopStart, this._loopEnd);
   }
 
   /** Records where the adapter is, before a change of its loop. */
@@ -481,11 +499,11 @@ export class EditorEngine {
 
   /** How far the adapter's position is ahead of what is heard, in seconds. */
   private _audibleDelay(adapter: PlayoutAdapter): number {
-    return (adapter.audioContext?.outputLatency ?? 0) + this.lookAhead;
+    return this._outputLatency(adapter) + this.lookAhead;
   }
 
   pause(): void {
-    this._isPlaying = false;
+    this._endPlaying();
     this._adapter?.pause();
     if (this._adapter) {
       this._currentTime = this._adapter.getCurrentTime();
@@ -494,8 +512,14 @@ export class EditorEngine {
     this._emitStateChange();
   }
 
-  stop(): void {
+  /** A take is saved after its playback, whose latency it has to skip. */
+  private _endPlaying(): void {
+    this._arrangement.readTakeLatency();
     this._isPlaying = false;
+  }
+
+  stop(): void {
+    this._endPlaying();
     this._currentTime = this._playStartPosition;
     if (this._adapter) this._sendLoop(this._adapter, false);
     this._adapter?.stop();
@@ -641,6 +665,11 @@ export class EditorEngine {
     return Number.isFinite(t) ? Math.max(0, t) : 0;
   }
 
+  /** 0 for a context that does not report one. */
+  private _outputLatency(adapter: PlayoutAdapter | null): number {
+    return adapter?.audioContext?.outputLatency ?? 0;
+  }
+
   // ---------------------------------------------------------------------------
   // Selection & Loop
   // ---------------------------------------------------------------------------
@@ -734,21 +763,9 @@ export class EditorEngine {
   }
 
   /**
-   * Mark a track as the one a take is recording onto, or clear it when the
-   * take ends: the arrangement's `setTrackRecording`. That track plays muted
-   * (here and in the adapter) while its mute in the mix stays as it is; the
-   * take's mute is not an undo step. The arrangement's `'recording'`
-   * announcement brings the adapter in step, so there is no adapter call of
-   * its own here; a disposed engine changes the arrangement only.
-   */
-  setTrackRecording(trackId: string, recording: boolean): void {
-    this._arrangement.setTrackRecording(trackId, recording);
-  }
-
-  /**
    * The tracks a take is recording onto, read from the arrangement (the
    * owner; no copy). The same set object until it changes; never write to
-   * it, use `setTrackRecording`. Such a track plays muted, so a UI can
+   * it: the arrangement's `addTake` is how a take enters. Such a track plays muted, so a UI can
    * disable its mute control while the id is in the set.
    */
   get recordingTrackIds(): ReadonlySet<string> {
@@ -812,6 +829,7 @@ export class EditorEngine {
       // The adapter outlives this engine: stop what it plays first.
       () => {
         if (options.keepAdapter && this._isPlaying) this.stop();
+        else this._arrangement.readTakeLatency();
       },
       () => {
         this._disposed = true;
@@ -867,17 +885,19 @@ export class EditorEngine {
    * told with `adaptererror`, once for each change; it stops the `statechange`
    * and fails the arrangement call that is delivering (for a change made from
    * inside a listener, that is the outer call, which throws only its first
-   * error). A `'load'` has no caller to fail: audio arrived by itself, so the
-   * `statechange` is still emitted (the tracks did change).
+   * error). A `'load'` has no caller to fail, as audio arrived by itself, and
+   * a `'recording'` change must not fail the capture that made it, so for these
+   * the `statechange` is still emitted.
    */
   private _onArrangementChange(change: ArrangementChange, at: ArrangementVersions): void {
     try {
       this._applyToAdapter(change, at);
     } catch (error) {
-      const hasCaller = change.type !== 'load';
+      const hasCaller = change.type !== 'load' && change.type !== 'recording';
       if (!hasCaller && !this._listeners.get('adaptererror')?.size) {
         console.error(
-          '[waveform-playlist] The playout adapter failed while loaded audio was applied:',
+          '[waveform-playlist] The playout adapter failed while ' +
+            (change.type === 'load' ? 'loaded audio was applied:' : 'a take was followed:'),
           error
         );
       }
@@ -897,6 +917,7 @@ export class EditorEngine {
         this._adapterSync.sendMixerDiff(change.previousMixer);
         break;
       case 'recording': {
+        if (!change.muteChanged) break;
         // The stored mute, which the adapter sync sends as the mute the track
         // plays with. A recording id that is not a current track has nothing to send.
         const values = this._arrangement.getMixer().get(change.trackId);

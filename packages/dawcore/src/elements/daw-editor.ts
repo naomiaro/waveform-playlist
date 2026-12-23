@@ -19,6 +19,7 @@ import type {
   SpectrogramConfig,
   StoredSelection,
   ColorMapValue,
+  ValueSource,
 } from '@waveform-playlist/core';
 import type {
   StoredTrackDescriptor,
@@ -53,6 +54,7 @@ import {
 import {
   createMixerGesture,
   clipPixelWidth,
+  fitTakePeaks,
   isSelectionPlay,
   newSelectionPlayEnd,
   selectionOrCursorPlay,
@@ -99,6 +101,7 @@ import {
   DEFAULT_FADE_TYPE,
   isToggleInput,
   mixPeaksToMono,
+  createValueSource,
 } from '@waveform-playlist/core';
 import { PeakPipeline, type PeakSlice } from '../workers/peakPipeline';
 import { drawnRows, PeaksFiles } from '../interactions/peaks-files';
@@ -125,9 +128,11 @@ import './daw-playhead';
 import './daw-waveform';
 import './daw-ruler';
 import {
+  attachPlayback,
   callPastAdapter,
   createArrangement,
   EditorEngine,
+  endTakes,
   takeRefusal,
 } from '@waveform-playlist/engine';
 import type {
@@ -136,6 +141,7 @@ import type {
   EngineState,
   MixerChangeOptions,
   PlayoutAdapter,
+  RecordingTake,
   TrackMixerValues,
 } from '@waveform-playlist/engine';
 import { DEFAULT_TRACK_MIX, declaredPanLaw, mixOfElement, mixOfTrack } from '../utils/track-mix';
@@ -1042,7 +1048,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * children are not added to it and show `:state(detached)` while it is
    * set; `null` (or the editor's own) goes back to the own arrangement with
    * what it held. A swap keeps the adapter: playback stops, a new engine is
-   * built on the new arrangement. Refused (with a warning) during a take.
+   * built on the new arrangement. A running take ends, and is saved into the
+   * arrangement it was started on (#1294).
    * The editor never disposes or clears an arrangement it was handed.
    * Throws a `TypeError` for a value that is not an arrangement, and an
    * `Error` naming the id for one that shares a track id or a clip id with
@@ -1107,8 +1114,19 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._announceFirstReady(arrangement);
       this.requestUpdate();
     });
+    // A take starts at rest, at the cursor (maintainer, #1294).
+    const stopPlayback = attachPlayback(arrangement, {
+      isPlaying: () => this._isPlaying || this._isPlayWaiting,
+      position: () => this.currentTime,
+    });
     let tracksVersion = arrangement.tracksVersion;
+    let held = arrangement.takes.length > 0;
     const stopTracks = arrangement.subscribe((info) => {
+      const holds = arrangement.takes.length > 0;
+      if (holds !== held) {
+        held = holds;
+        this._onTakesChange(holds);
+      }
       if (info.removedClips) this._reportRemovedClips(info.removedClips);
       if (info.type === 'remove' || info.type === 'restore' || info.type === 'update') {
         this._clearSelectionIfUnlisted();
@@ -1125,7 +1143,21 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._unfollow = () => {
       stopSources();
       stopTracks();
+      stopPlayback();
     };
+  }
+  /**
+   * The first take begins, or the last one ends (#1294). It begins where the
+   * cursor rests, and a Stop returns there. The playback that runs with it
+   * was started for it, and stops with it, however the take ended.
+   */
+  private _onTakesChange(isTakeRunning: boolean): void {
+    if (isTakeRunning) {
+      this._moveRestingCursor(this._currentTime, null);
+      this._cursorBeforeDrag = null;
+    } else if (this._isPlaying || this._isPlayWaiting) {
+      this._stopPlaybackOfTake();
+    }
   }
   /**
    * The clips the arrangement took out by itself because nothing of their
@@ -1419,8 +1451,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * engine's stop (a Stop, its end), a seek, a cursor move,
    * a new selection, its track's continuous play switched on (#1271), a
    * failed play or an engine dispose (running or paused).
-   * A play while a take records is plain, so a recording start or resume
-   * never carries it on. A track that left the editor keeps the record (a
+   * A take ends a paused one as it begins, so its overdub never carries it
+   * on. A track that left the editor keeps the record (a
    * Stop still returns to its start), but a resume needs the track in this
    * editor again.
    */
@@ -1441,6 +1473,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    *  context. A new selection or a seek changes it in place (#1270); it counts only
    *  while its `request` is the current one. */
   private _startingPlay: StartingPlay | null = null;
+  private readonly _playWaitingHandle = createValueSource(false);
+  /** @internal Whether a play waits for the engine or the audio context, for
+   *  `<daw-record-button>`: a take is refused then (#1294), and no event says it. */
+  readonly _playWaiting: ValueSource<boolean> = this._playWaitingHandle.source;
+  private _publishPlayWaiting(): void {
+    this._playWaitingHandle.publish(this._isPlayWaiting);
+  }
   @property({ attribute: false })
   set adapter(value: PlayoutAdapter | null) {
     if (value && value.audioContext.state === 'closed') {
@@ -1775,6 +1814,20 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   @property({ attribute: 'eager-resume' })
   eagerResume?: string;
   private _recordingController = new RecordingController(this);
+  /**
+   * @internal A take runs, or is starting: nothing moves the playhead
+   * (maintainer, #1294). A page's own, added with `arrangement.addTake()`,
+   * counts as well.
+   */
+  get _playheadHeld(): boolean {
+    return this._arrangement.takes.length > 0;
+  }
+  private get _isPlayWaiting(): boolean {
+    return this._startingPlay !== null && this._startingPlay.request === this._playRequest;
+  }
+  _addTake(take: RecordingTake): () => void {
+    return this._arrangement.addTake(take);
+  }
   private _annotations = new AnnotationController(this);
   /** Last engine BPM seen by the statechange handler — re-derives tick
    * annotation seconds caches only when it actually changes. */
@@ -2963,7 +3016,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * again there: a range plays to its end (open-ended while looping), and two
    * equal times go on with no end. Any end the play had is gone. While nothing
    * plays, nothing starts. A selection drag on the timeline does the same at
-   * its release. As the React editor's `setSelection` (#1270).
+   * its release. During a take it does nothing: the playhead cannot be moved
+   * (#1294). As the React editor's `setSelection` (#1270).
    */
   setSelection(start: number, end: number) {
     const stored = storedSelection(start, end);
@@ -2976,6 +3030,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       );
       return;
     }
+    // The cursor goes to a new selection, so there is none during a take.
+    if (this._playheadHeld) return;
     this._selectionBeforeDrag = null;
     this._selectionStartTime = stored.start;
     this._selectionEndTime = stored.end;
@@ -3773,7 +3829,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // play() would resume from the stale position while the display shows 0.
     // Playing, nothing happens: the timeline has no end, so an empty one
     // plays on until stop() or pause() (#851), as the React editor does.
-    if (existed && !swapped && !this._isPlaying && this._arrangement.getTracks().length === 0) {
+    // During a take nothing moves the cursor (#1294).
+    const rests = !this._isPlaying && !this._playheadHeld;
+    if (existed && !swapped && rests && this._arrangement.getTracks().length === 0) {
       this._engine?.seek(0);
       this._currentTime = 0;
       this._cursorBeforeDrag = null;
@@ -4973,9 +5031,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._hearAdapter(arrangement, during, call);
     this._adapterErrors.flush();
   }
-  /** @internal `_callPastAdapter` on the arrangement played: the drags, a split, a take. */
-  _editPastAdapter(during: string, call: () => void): void {
-    this._callPastAdapter(this._arrangement, during, call);
+  /** @internal `_callPastAdapter` on the arrangement played (the drags, a
+   *  split), or on the one a take was started on. */
+  _editPastAdapter(during: string, call: () => void, arrangement = this._arrangement): void {
+    this._callPastAdapter(arrangement, during, call);
   }
   /**
    * The adapter's error of a track that entered while it threw, kept for the
@@ -5511,6 +5570,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // While nothing plays the cursor stays, as in the React editor: a
     // selection drag may have drawn it elsewhere.
     if (!this._isPlaying) return;
+    // The page paused the engine itself during a take, which cannot be paused:
+    // the take ends, and playback stops (maintainer, #1294).
+    if (this._playheadHeld) {
+      this.stop();
+      return;
+    }
     this._currentTime = engine.getCurrentTime();
     // Not left to the engine's statechange, which comes after its 'pause': a
     // listener of the events below reads the new state.
@@ -5586,9 +5651,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._paused = false;
     this._stopPlayhead();
     this._activePlayEndTime = null;
-    if (!this._inConsumerStop && !this._inSeekTransition && this.isConnected) {
+    if (this._inConsumerStop || this._inSeekTransition) return;
+    const { takes } = this._arrangement;
+    if (this.isConnected) {
       this.dispatchEvent(new CustomEvent('daw-stop', { bubbles: true, composed: true }));
     }
+    // It ended by itself, or the page stopped the engine: the take ends too.
+    endTakes(this._arrangement, takes);
   }
   private _disposeEngine() {
     // A play still starting was for this engine.
@@ -6428,10 +6497,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * Pause and a Play carry on). With no arguments it plays from the cursor
    * with no end, also while a selection is highlighted: `togglePlayPause()`
    * is what plays the selection.
+   * While a take runs this is how an overdub's playback starts: from the
+   * cursor, and a second play, or one from anywhere else, does nothing (#1294).
    * Before the first ready (`canPlay` false) it does nothing and queues
    * nothing (#1203); wait for `daw-ready`.
    */
   async play(startTime?: number, endTime?: number) {
+    if (this._playheadHeld) {
+      if (startTime !== undefined && startTime !== this.currentTime) return;
+      if (this._isPlaying || this._isPlayWaiting) return;
+    }
     return this._startPlay(startTime, endTime, null, true);
   }
   /**
@@ -6442,6 +6517,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * plain play from the annotation's start.
    */
   _playAnnotation(track: AnnotationPlayTrack, annotation: AnnotationData): Promise<void> {
+    if (this._playheadHeld) return Promise.resolve();
     // A new play of an annotation never carries on a paused one, as React's
     // playAnnotation (it passes a length, or continuous play on).
     if (track.continuousPlay) return this._startPlay(annotation.start, undefined, null, false);
@@ -6482,8 +6558,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * The engine refused to play (its adapter or its audio context threw):
    * nothing plays, an earlier play included, and nothing still says so. The
    * cursor rests at `position`, where the play was to start, and a Stop leaves
-   * it there. Then `daw-stop`, unless the editor was stopped already, and
-   * `daw-error`. The one ending of every refused play and
+   * it there. Then `daw-stop`, unless the editor was stopped already, the end
+   * of a take that ran with the play or was to (it is saved, as on a stop;
+   * maintainer, #1294), and `daw-error`. The one ending of every refused play and
    * restart, as React's `endRefusedPlay`. An adapter that failed can fail here
    * too; the first error is the one reported.
    *
@@ -6496,6 +6573,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     err: unknown,
     stoppedQuietly = false
   ): void {
+    // Not one the page starts from the `daw-stop` below.
+    const { takes } = this._arrangement;
     const announceStop = stoppedQuietly || this._isPlaying || this._paused;
     try {
       // Also after a quiet stop: one that threw left the adapter
@@ -6519,6 +6598,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (announceStop) {
       this.dispatchEvent(new CustomEvent('daw-stop', { bubbles: true, composed: true }));
     }
+    endTakes(this._arrangement, takes);
     console.warn('[dawcore] Playback failed (' + operation + '): ' + String(err));
     this.dispatchEvent(
       new CustomEvent<DawErrorDetail>('daw-error', {
@@ -6557,6 +6637,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** A play asked for and still starting (the audio context) does not start. */
   _cancelStartingPlay(): void {
     this._playRequest += 1;
+    this._publishPlayWaiting();
   }
   /** @internal Whether a play asked for now is before the first ready, and so
    *  does nothing; says so once, in development. */
@@ -6594,8 +6675,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // annotation is paused, carries that play on to the annotation's end
     // (#1082; the rule is core's, the React providers' too). Any other play
     // is plain, and ends a paused play of an annotation: a play of an
-    // annotation, a play while a take records (a recording start or resume:
-    // the maintainer's ruling), and one whose track is no longer in this
+    // annotation, a play while a take records (the take has ended it as it
+    // began: the maintainer's ruling), and one whose track is no longer in this
     // editor. That is read from the page as it is now, not from the
     // annotation controller's list: a move drops the track from the list at
     // once (a microtask) and registers it again only on its connect timer,
@@ -6606,7 +6687,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       mayResume &&
       this._annotationPlayPaused &&
       held !== null &&
-      this._arrangement.recordingTrackIds.size === 0 &&
       held.track.closest('daw-editor') === this
         ? held
         : null;
@@ -6618,14 +6698,18 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     });
     const playEnd = resumedEnd ?? endTime;
     // Is this the highlighted selection being played? (core's rule, the React
-    // providers' too.) A resume has no end of its own, so it never is.
+    // providers' too.) A resume has no end of its own, so it never is. During a
+    // take it is a plain play: a Stop returns to where the take began
+    // (maintainer, #1294), as in the React provider.
     const selectionStart = this._selectionStartTime;
-    const playsSelection = isSelectionPlay({
-      start,
-      end: endTime,
-      selectionStart,
-      selectionEnd: this._selectionEndTime,
-    });
+    const playsSelection =
+      !this._playheadHeld &&
+      isSelectionPlay({
+        start,
+        end: endTime,
+        selectionStart,
+        selectionEnd: this._selectionEndTime,
+      });
     const asked = resumedEnd !== null ? paused : annotationPlay;
     const nextAnnotationPlay = asked && {
       ...asked,
@@ -6672,6 +6756,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       ...plan,
     };
     this._startingPlay = starting;
+    this._publishPlayWaiting();
     // This play stops one that is running: if it is refused, that stop is announced.
     let stopsAnother = false;
     try {
@@ -6707,6 +6792,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
           ? playedAnnotationEnd(played, this, starting.end, starting.from).end
           : starting.end;
       this._startingPlay = null;
+      this._publishPlayWaiting();
       if (end !== undefined && end !== starting.end && starting.from >= end) {
         // The annotation was moved ahead of the start: the play is over before
         // it began, and the cursor rests where it was to start.
@@ -6734,10 +6820,19 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         return;
       }
       this._startingPlay = null;
+      this._publishPlayWaiting();
       this._endRefusedPlayback('play', starting.from, err, stopsAnother);
     }
   }
+  /**
+   * Pause playback. A take cannot be paused: while one runs this ends and
+   * saves it and stops playback, as `stop()` does (maintainer, #1294).
+   */
   pause() {
+    if (this._playheadHeld) this.stop();
+    else this._pausePlayback();
+  }
+  private _pausePlayback() {
     this._cancelStartingPlay();
     if (!this._engine) return;
     const wasPlaying = this._isPlaying;
@@ -6748,7 +6843,26 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._stopPlayhead();
     this.dispatchEvent(new CustomEvent('daw-pause', { bubbles: true, composed: true }));
   }
+  /** Stop playback. A running take ends and is saved, and one that is still
+   *  starting is cancelled (#1294). */
   stop() {
+    // Not one the page starts from an event of this stop.
+    const { takes } = this._arrangement;
+    if (this._playheadHeld) this._stopPlaybackOfTake();
+    else this._stopPlayback();
+    endTakes(this._arrangement, takes);
+  }
+  /** An engine that throws on the stop has failed: what it played is over. */
+  private _stopPlaybackOfTake(): void {
+    // Where the take began: the clock of a running play is the engine's.
+    const start = this._currentTime;
+    try {
+      this._stopPlayback();
+    } catch (err) {
+      this._endRefusedPlayback('play', start, err);
+    }
+  }
+  private _stopPlayback() {
     this._settleRestingDrag();
     this._cancelStartingPlay();
     if (!this._engine) return;
@@ -6771,12 +6885,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * do. While nothing plays, a highlighted selection plays to its end (from
    * the cursor when that is inside it) unless looping is on; otherwise it
    * plays from the cursor, as `play()`. As the React editor's Play button.
-   * During a take it pauses or resumes the take.
+   * During a take it is `stop()`: the take ends and is saved (#1294).
    */
   togglePlayPause() {
-    if (this.isRecording) {
-      this.togglePauseRecording();
-    } else if (this._isPlaying) {
+    if (this._isPlaying || this._playheadHeld) {
       this.pause();
     } else {
       const { start, end } = selectionOrCursorPlay({
@@ -6852,6 +6964,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       console.warn('[dawcore] seekTo: ignoring non-finite time ' + shownValue(time));
       return;
     }
+    // The playhead cannot be moved during a take (maintainer, #1294).
+    if (this._playheadHeld) return;
     const target = Math.max(0, time);
     this._seek(target);
   }
@@ -7017,53 +7131,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   get duration(): number {
     return this._duration;
   }
+  /** Read-only: a take is starting, recording or being saved; one the page
+   *  added itself (`arrangement.addTake()`) counts (#1294). */
   get isRecording(): boolean {
-    return this._recordingController.isRecording;
+    return this._playheadHeld || this._recordingController.isRecording;
   }
-  get isRecordingPaused(): boolean {
-    return this._recordingController.isPaused;
-  }
-  pauseRecording(): void {
-    this._recordingController.pauseRecording();
-  }
-  resumeRecording(): void {
-    this._recordingController.resumeRecording();
-    // Programmatic resume bypasses togglePauseRecording — clear the
-    // ref so the next pause cycle doesn't restart Transport based on
-    // stale state from an earlier toggle.
-    this._wasPlayingDuringRecording = false;
-  }
-  /**
-   * Audacity-style pause toggle for active recordings: pauses both the
-   * worklet capture and (if running) the playback Transport. On resume,
-   * Transport restarts only if it was running before — non-overdub
-   * recordings stay silent on resume.
-   */
-  togglePauseRecording(): void {
-    if (!this.isRecording) return;
-    if (this.isRecordingPaused) {
-      // Snapshot the flag before resumeRecording — that method clears
-      // the ref defensively (so external callers don't leak it into the
-      // next cycle), so reading after the call is too late.
-      const wasPlaying = this._wasPlayingDuringRecording;
-      this.resumeRecording();
-      if (wasPlaying) {
-        // play() is async on the editor; fire and forget — caller doesn't await.
-        void this.play(this.currentTime);
-      }
-    } else {
-      this.pauseRecording();
-      if (this._isPlaying) {
-        this._wasPlayingDuringRecording = true;
-        this.pause();
-      }
-    }
-  }
-  /** Set in togglePauseRecording when Transport is paused alongside the
-   * worklet, so resume can restart it. Cleared on resume and on stop. */
-  private _wasPlayingDuringRecording = false;
+  /** End and save the take, and stop the playback that runs with it. */
   stopRecording(): Promise<void> {
-    this._wasPlayingDuringRecording = false;
     return this._recordingController.stopRecording();
   }
   _addRecordedClip(
@@ -7072,9 +7146,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     start: number,
     duration: number,
     offset = 0,
-    clipName?: string
-  ) {
-    addRecordedClip(this, trackId, buf, start, duration, offset, clipName);
+    clipName?: string,
+    arrangement?: Arrangement
+  ): Promise<void> {
+    return addRecordedClip(this, trackId, buf, start, duration, offset, clipName, arrangement);
   }
   // --- RecordingHost bridge methods for cross-context worklet support ---
   // These delegate to the adapter's context type (native or standardized-audio-context).
@@ -7110,23 +7185,23 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const targetId = options?.trackId ?? this._selectedTrackId;
     // Before the refusals below: their daw-recording-error would reset the transport
     // buttons while the running take goes on.
-    if (targetId && this._recordingController.refusesStart(targetId)) return;
-    // Engine's rule, as in the React hook: not before the first ready
-    // (#1203), not on a track the arrangement does not hold, not on a MIDI
+    if (this._recordingController.refusesStart(targetId)) return;
+    // Engine's rule, as in the React hook: not without a track, not before the
+    // first ready (#1203), not while the playlist plays or is about to (#1294), not on a track the arrangement does not hold, not on a MIDI
     // track (#756), not over a clip whose audio is not loaded.
-    const error = targetId ? takeRefusal(this._arrangement, targetId) : null;
-    if (targetId && error) {
-      console.warn('[dawcore] startRecording: ' + error.message);
+    const error = takeRefusal(this._arrangement, targetId);
+    if (!targetId || error) {
+      console.warn('[dawcore] startRecording: ' + String(error?.message));
       this.dispatchEvent(
         new CustomEvent<DawRecordingErrorDetail>('daw-recording-error', {
           bubbles: true,
           composed: true,
-          detail: { trackId: targetId, error },
+          detail: { trackId: targetId || null, error },
         })
       );
       return;
     }
-    await this._recordingController.startRecording(s, options);
+    await this._recordingController.startRecording(s, { ...options, trackId: targetId });
   }
 
   /** Live-recording preview left/width. Beats mode uses the same tick-space
@@ -7158,10 +7233,21 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (!rs) return '';
     // Skip latency samples in the preview — they'll be sliced on finalization.
     // Position stays at the take's start (same as finalized clip).
-    const audibleSamples = Math.max(0, rs.totalSamples - rs.latencySamples);
+    // Counted at the editor's rate: another than the take's once an adapter on
+    // a context of another rate is set during it.
+    const viewRate = this.effectiveSampleRate;
+    const atViewRate = (samples: number) => Math.round((samples * viewRate) / rs.captureSampleRate);
+    const audibleSamples = atViewRate(Math.max(0, rs.totalSamples - rs.latencySamples));
     if (audibleSamples === 0) return '';
     const renderSpp = this._renderSpp;
-    const latencyPixels = Math.floor(rs.latencySamples / renderSpp);
+    const latencyPixels = Math.floor(atViewRate(rs.latencySamples) / renderSpp);
+    const peaks = fitTakePeaks(rs.peaks, {
+      samples: rs.totalSamples,
+      bits: rs.bits,
+      samplesPerPixel: renderSpp,
+      viewRate,
+      peaksRate: rs.captureSampleRate,
+    });
     const { left, width: w } = this._previewPosition(rs.start, audibleSamples);
     // Same container + header chrome as finalized clips so the take reads as
     // a clip WHILE it's being captured, and the waveforms sit at the same
@@ -7172,7 +7258,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const hdrH = this.clipHeaders ? this.clipHeaderHeight : 0;
     // Under mono the mix of the take's channels (core's), as it is drawn once
     // it is a clip, and as the React editor's preview draws it.
-    const shown = this.mono && rs.peaks.length > 1 ? [mixPeaksToMono(rs.peaks, rs.bits)] : rs.peaks;
+    const shown = this.mono && peaks.length > 1 ? [mixPeaksToMono(peaks, rs.bits)] : peaks;
     const height = hdrH + chH * shown.length;
     return html`<div
       class="clip-container recording-preview"
@@ -7227,11 +7313,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       // adapter with the onPlaybackEnded hook reports its endTime self-stop
       // through the engine's `stop` event; this check is the fallback for
       // adapters without it.
-      if (
-        this._activePlayEndTime !== null &&
-        !this.isRecording &&
-        engine.getCurrentTime() >= this._activePlayEndTime
-      ) {
+      if (this._activePlayEndTime !== null && engine.getCurrentTime() >= this._activePlayEndTime) {
         this.stop();
         const t = this._currentTime;
         return Number.isFinite(t) ? Math.max(0, t) : 0;

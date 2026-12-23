@@ -1,4 +1,5 @@
-import { html, css, nothing } from 'lit';
+import { html, css, nothing, unsafeCSS } from 'lit';
+import { FORCED_COLORS_QUERY } from '@waveform-playlist/core';
 import type { PropertyValues } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { DawTransportButton } from './daw-transport-button';
@@ -13,7 +14,8 @@ export class DawRecordButtonElement extends DawTransportButton {
   ];
 
   @state() private _isRecording = false;
-  /** The target's `canPlay` (#1203): a take does not start before its first ready. */
+  /** The target's `canPlay` (#1203) and playback: a take does not start before
+   *  its first ready, nor while it plays (maintainer, #1294). */
   private readonly _transport = new TransportStateController(this, () => this.target);
   private _targetRef: HTMLElement | null = null;
   /** The listeners on `_targetRef`, aborted when the target changes or the button disconnects. */
@@ -36,8 +38,26 @@ export class DawRecordButtonElement extends DawTransportButton {
         border-color: #d08070;
         background: rgba(208, 128, 112, 0.15);
       }
+      /* Unavailable during a take, and drawn as recording rather than dimmed. */
+      button[data-recording] ::slotted(*) {
+        color: inherit;
+        opacity: 1;
+      }
+      @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
+        button[data-recording] {
+          color: GrayText;
+        }
+      }
     `,
   ];
+
+  constructor() {
+    super();
+    // Before the page can add a listener to the element: an unavailable
+    // button's press reaches no listener of the element, also a page's own
+    // capture listener that would take the press over.
+    this.addEventListener('click', this._stopUnavailablePress, { capture: true });
+  }
 
   connectedCallback() {
     super.connectedCallback();
@@ -69,6 +89,8 @@ export class DawRecordButtonElement extends DawTransportButton {
     this._cleanupListeners();
     if (!target) return;
     this._targetRef = target;
+    // A take that ended while this button heard nothing of the target.
+    if ((target as { isRecording?: boolean }).isRecording === false) this._isRecording = false;
     this._targetListeners = new AbortController();
     const { signal } = this._targetListeners;
     target.addEventListener('daw-recording-start', this._onStart, { signal });
@@ -84,13 +106,23 @@ export class DawRecordButtonElement extends DawTransportButton {
     }
   }
 
-  /** Before the target's first ready a take would be refused (#1203). */
-  private get _notReady(): boolean {
-    return !this._isRecording && !this._transport.state.canPlay;
+  /** The target still saves a take, which its arrangement lists no longer. A
+   *  target that does not say so is read from its events. */
+  private get _isSaving(): boolean {
+    const { isRecording = this._isRecording } = (this.target ?? {}) as { isRecording?: boolean };
+    return isRecording;
+  }
+
+  /** A press would start nothing now: before the target's first ready (#1203),
+   *  while it plays or a play waits, and during a take (#1294) until it is
+   *  saved, which `data-recording` shows. */
+  private get _refused(): boolean {
+    const { canPlay, phase, playWaiting, recording } = this._transport.state;
+    return this._isSaving || recording || !canPlay || phase === 'playing' || playWaiting;
   }
 
   protected override get _unavailable(): boolean {
-    return super._unavailable || this._notReady;
+    return super._unavailable || this._refused;
   }
 
   render() {
@@ -106,20 +138,19 @@ export class DawRecordButtonElement extends DawTransportButton {
     `;
   }
 
-  private _onClick(event: Event) {
+  /** The button keeps focus while it is unavailable (`aria-disabled`, #726),
+   *  so its press is ignored here. A target that cannot record (such as
+   *  <daw-player>) is explained once; one that is not ready yet (#1203), that
+   *  plays or records (#1294), becomes available again. */
+  private _stopUnavailablePress = (event: Event) => {
     this._transport.sync();
     this._transport.refreshCanPlay();
-    // Unavailable: the button keeps focus (`aria-disabled`, #726), so the
-    // press is ignored here and its click stops at the button. A target that
-    // cannot record (such as <daw-player>) is explained once; one that is not
-    // ready yet (#1203) becomes available at its `daw-ready`.
-    if (this._unavailable) {
-      event.stopPropagation();
-      if (!this._notReady) warnUnsupportedOnce(this, DawRecordButtonElement.requiredTargetMethods);
-      return;
-    }
-    // Start-only — stop is handled by the stop button
-    if (this._isRecording) return;
+    if (!this._unavailable) return;
+    event.stopImmediatePropagation();
+    if (!this._refused) warnUnsupportedOnce(this, DawRecordButtonElement.requiredTargetMethods);
+  };
+
+  private _onClick() {
     const target = this.target;
     // Stale-render race guard: the target can vanish between render and click.
     if (!target) {

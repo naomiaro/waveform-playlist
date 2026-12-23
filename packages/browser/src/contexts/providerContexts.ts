@@ -85,6 +85,8 @@ export interface IsPlayingContextValue {
  */
 export interface PlaybackPhaseContextValue {
   phase: PlaybackPhase;
+  /** A take is starting or recording (#1294); always false under `MediaElementProvider`. */
+  isTakeRunning: boolean;
 }
 
 /**
@@ -199,27 +201,37 @@ export interface PlaybackControlsContextValue {
    * the audio too (the timeline has no end); under MediaElementProvider it
    * stops at the end of the audio. A start that is not a finite number, or a
    * `playDuration` that leaves the end NaN, plays nothing.
+   * While a take runs (`useIntegratedRecording`) this is how an overdub's
+   * playback starts: from the cursor or not at all, and a second one does
+   * nothing.
    */
   play: (startTime?: number, playDuration?: number) => Promise<void>;
+  /**
+   * Pauses playback. A take cannot be paused: while one runs this ends and
+   * saves it and stops playback, as `stop()` does.
+   */
   pause: () => void;
   /**
    * Ends playback and returns the cursor to where playback started; after a
    * cursor move while paused (`seekTo`, a click), it leaves the cursor where
-   * it was moved.
+   * it was moved. A running take ends and is saved, one that is still starting
+   * is cancelled, and the cursor returns to where the take began.
    */
   stop: () => void;
   /** Moves the cursor. Under WebAudioProvider the timeline has no end: any finite time
    *  from 0 on is kept, past the end of the audio included, and a time that is not a
    *  finite number (NaN, an infinity) changes nothing. Under MediaElementProvider it is
    *  held between 0 and the length of the audio (an infinity is its end), and NaN changes
-   *  nothing. During playback, playback goes on from there. */
+   *  nothing. During playback, playback goes on from there. While a take runs it does
+   *  nothing. */
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
    *  either order (the smaller is the start), and each is held at 0 or later; under
    *  MediaElementProvider also at the length of the audio. A call is ignored with a
    *  warning unless both times are finite numbers. During playback it is
    *  what plays from then on: a range is played start to end (open-ended under WebAudioProvider with
-   *  looping on), a collapsed one carries on from there. */
+   *  looping on), a collapsed one carries on from there. While a take runs it does
+   *  nothing. */
   setSelection: (start: number, end: number) => void;
 
   setTimeFormat: (format: TimeFormat) => void;
@@ -405,25 +417,6 @@ export interface EditorControlsContextValue {
   // while a clip move, a clip trim or a track-reorder drag is in progress (#848).
   undo: () => void;
   redo: () => void;
-
-  // Recording
-  /** Mark a recording session active/inactive. While active with a
-   *  `recordingTrackId`, that track is marked in the arrangement as the one the take is recording onto
-   *  (`setTrackRecording`, #843): punch-in recording replaces whatever the
-   *  take overlaps (#579), so the doomed material must not play under the
-   *  overdub. The take's mute plays the track muted and is no undo step.
-   *  `trackStates` and the track's Mute button show it muted, the built-in
-   *  `<TrackMuteButton />` of that track is unavailable (`aria-disabled`), and
-   *  `useTrack().isRecording` is true for it, while
-   *  `arrangement.getMixer()` keeps the track's own mute: nothing is written
-   *  to it, so a mute changed during the take stays after it. One track is
-   *  recorded onto at a time: naming one clears any other, and
-   *  `setRecordingActive(false)` clears every track. `useRecordingSession`
-   *  calls it for the length of a take; overdub flows should also call it
-   *  eagerly (before `play()`), so the material the take replaces does not
-   *  play before the hook's effect has run. Playback runs past the end of
-   *  the audio with or without a session: the timeline has no end (#851). */
-  setRecordingActive: (active: boolean, recordingTrackId?: string | null) => void;
 }
 
 /**
@@ -440,13 +433,13 @@ export interface EngineRefsContextValue {
   getAudioContextTime: () => number;
   /**
    * Returns the current adapter scheduler lookahead (Tone ~0.1s, native 0).
-   * Use this for any audible-latency calculation that must match the playhead
-   * (e.g., recording live-preview peak slicing).
+   * Use this for any audible-latency calculation that must match the playhead.
    */
   getLookAhead: () => number;
   /**
    * Returns the adapter AudioContext's output latency in seconds.
-   * Use this for audible-latency calculations (e.g., recording live-preview peak slicing).
+   * Use this for audible-latency calculations. A browser reports 0 until shortly
+   * after the context has started.
    */
   getOutputLatency: () => number;
   /**
@@ -526,7 +519,7 @@ export interface TrackReorderPreviewContextValue {
  * INTERNAL (the context and its hook are not exported from the package,
  * #812): the track a take is being recorded onto, read from the
  * arrangement's `recordingTrackIds` (#843; the first id, or null: React
- * records onto one track at a time with `setRecordingActive`). Changes when
+ * records onto one track at a time). Changes when
  * a take starts and ends and when the take's track changes. The track
  * controls read it and give each track's panel `isRecording`.
  */
@@ -652,9 +645,9 @@ const EITHER = `${WEB_AUDIO} or ${MEDIA_ELEMENT}`;
 /** `{ isPlaying }`. Re-renders on play, pause and stop. */
 export const useIsPlaying = () => useSlot(IsPlayingContext, 'useIsPlaying', EITHER);
 
-/** INTERNAL (#726; not exported from the package): `{ phase }`, for `<StopButton />`. */
+/** INTERNAL (#726; not exported from the package): for the playback buttons and shortcuts. */
 export const usePlaybackPhaseContext = () =>
-  useSlot(PlaybackPhaseContext, '<StopButton />', EITHER);
+  useSlot(PlaybackPhaseContext, 'The playback controls', EITHER);
 
 /**
  * Refs and functions that never change identity: `currentTimeRef`,

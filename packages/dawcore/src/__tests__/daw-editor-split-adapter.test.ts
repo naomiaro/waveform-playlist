@@ -13,6 +13,8 @@ import {
   stubPeakPipeline,
 } from './helpers/editor-harness';
 import type { FakeAdapter } from './helpers/editor-harness';
+import { addFakeTake } from './helpers/fake-take';
+import type { Arrangement } from '@waveform-playlist/engine';
 
 vi.mock('../workers/waveformDataUtils', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../workers/waveformDataUtils')>();
@@ -36,11 +38,13 @@ const ONE_CLIP = '<daw-track name="A"><daw-clip src="/a.wav" duration="2"></daw-
 
 /** What the tests use of the editor. */
 interface SplitEditor extends HTMLElement {
-  _arrangement: { getTracks(): ReadonlyArray<{ id: string; clips: readonly unknown[] }> };
+  _arrangement: Arrangement;
+  readonly currentTime: number;
   selectedTrackId: string | null;
   readonly isPlaying: boolean;
   seekTo(time: number): void;
   play(): Promise<void>;
+  stop(): void;
   splitAtPlayhead(): boolean;
 }
 
@@ -114,5 +118,36 @@ describe('daw-editor: splitAtPlayhead() while the adapter throws (#1227)', () =>
     expect(fake.adapter.play).toHaveBeenCalledTimes(plays);
     expect(fake.adapter.stop).not.toHaveBeenCalled();
     expect(editor.isPlaying).toBe(true);
+  });
+});
+
+describe('a split during playback (#1294)', () => {
+  it('a running take records on, and Stop returns to where the play began, not to the split', async () => {
+    const fake = makeFakeAdapter();
+    const editor = await editorAtOneSecond(fake);
+    const take = addFakeTake(editor._arrangement, editor.selectedTrackId!);
+    await editor.play();
+    (fake.adapter.seek as (time: number) => void)(1.5);
+    expect(editor.splitAtPlayhead()).toBe(true);
+    expect(editor.isPlaying).toBe(true);
+    expect(take.stop).not.toHaveBeenCalled();
+    editor.stop();
+    expect(take.stop).toHaveBeenCalledTimes(1);
+    expect(editor.currentTime).toBe(1);
+  });
+
+  it('a Stop the adapter throws on after it returns to where the play began', async () => {
+    const fake = makeFakeAdapter();
+    const editor = await editorAtOneSecond(fake);
+    addFakeTake(editor._arrangement, editor.selectedTrackId!);
+    await editor.play();
+    (fake.adapter.seek as (time: number) => void)(1.5);
+    editor.splitAtPlayhead();
+    (fake.adapter.stop as Mock).mockImplementation(() => {
+      throw new Error('no stop');
+    });
+    editor.stop();
+    expect(editor.isPlaying).toBe(false);
+    expect(editor.currentTime).toBe(1);
   });
 });

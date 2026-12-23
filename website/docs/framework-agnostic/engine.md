@@ -345,14 +345,58 @@ interface MixerChangeOptions {
   undoable?: false;
 }
 
-// The take's mute: the track a take records onto plays muted; not an undo step
-engine.setTrackRecording(trackId: string, recording: boolean): void;
+// The tracks a take is recording onto: they play muted
 engine.recordingTrackIds: ReadonlySet<string>; // read-only: the arrangement's set
 ```
 
 Each per-track method stores the value in the arrangement's mix, calls the adapter, increments `mixerVersion` and emits `statechange`; the next `state.tracks` carries the value in that track's field. Each call is an undo step, unless its options say otherwise ([Mixer moves](#mixer-moves)). They act on a track that is in the current tracks, and on a value that changes. For any other track ID (one the engine has never seen, or a removed track) and for the value the track already has, no state changes, no undo step is made and no `statechange` is emitted, but the adapter method is still called.
 
-`setTrackRecording()` marks the track a take is recording onto, and clears it when the take ends. That track plays muted for the take: `state.tracks` and the adapter have it muted, while its mute in `arrangement.getMixer()` stays as it is and comes back when the take ends (`arrangement.recordingTrackIds` holds the IDs, and `engine.recordingTrackIds` is the same set: use it to disable that track's mute control). A mute set during the take is stored and heard after it. It is not an undo step, and undo, redo, an aborted transaction, `setTracks()` and `clearHistory()` do not change which tracks are recording. An ID that is not a current track can be set and mutes nothing until a track of that ID enters. It is not a record-arm: `<daw-editor>` sets it for the length of a take.
+`recordingTrackIds` holds the IDs of the tracks a take is recording onto. Such a track plays muted for the take: `state.tracks` and the adapter have it muted, while its mute in `arrangement.getMixer()` stays as it is and comes back when the take ends (use the set to disable that track's mute control). A mute set during the take is stored and heard after it.
+
+The set follows the arrangement's running takes. Code that records audio adds its take with `arrangement.addTake()` when it starts, and calls the function that returns once the take is saved; `useIntegratedRecording` and `<daw-editor>` do this. `arrangement.takes` lists the takes that are starting or recording:
+
+```typescript
+import { createValueSource } from '@waveform-playlist/core';
+import type { RecordingTake, TakePhase } from '@waveform-playlist/engine';
+
+const phase = createValueSource<TakePhase>('starting'); // phase.publish('recording') once it captures
+const take: RecordingTake = {
+  trackId: 'vocals',
+  phase: phase.source,
+  stop: () => capture.stopAndSave(), // a promise; publish 'stopping' first
+};
+const removeTake = arrangement.addTake(take);
+// Once the take is saved, or its start failed:
+removeTake();
+```
+
+`takePosition(arrangement)` is where on the timeline a take that begins to capture now lies, in seconds: the playback position, or the cursor while nothing plays; 0 with no player on the arrangement. Read it as the capture begins, not when the take is asked for (an overdub's playback may have begun in between), and place the clip there:
+
+```typescript
+import { takePosition } from '@waveform-playlist/engine';
+
+function onCaptureBegins() {
+  capture.start = takePosition(arrangement); // the clip's `start`
+  phase.publish('recording');
+}
+```
+
+The musician plays to what they hear, and playback is heard late: by the `outputLatency` of the adapter's audio context and the adapter's `lookAhead`. Skip that much at the take's start, as both editors do, or the performance lands late. `takeLatency(arrangement, take)` returns the two values in seconds, both 0 for a take without playback. Read it while the take runs, with each block of audio you capture: a context that has just started reports an `outputLatency` of 0. The first one above 0 stands for the rest of the take. Read it before `removeTake()`: a take that was removed has none.
+
+```typescript
+import { resolveRecordingOffsetSamples } from '@waveform-playlist/core';
+import { takeLatency } from '@waveform-playlist/engine';
+
+function onAudio() {
+  // Samples of the recording to skip: the clip's `offset` is `skipped / sampleRate` seconds
+  capture.skipped = resolveRecordingOffsetSamples({
+    ...takeLatency(arrangement, take),
+    sampleRate,
+  });
+}
+```
+
+A take starts at rest and cannot be paused: `addTake()` throws while the arrangement plays (an overdub starts the take and then the playback), and what the engine alone does with it is to mute its track and hold its loop. In an editor (`WebAudioProvider`, `<daw-editor>`) whatever pauses or stops playback ends the take, a playback that fails included, the end of the last take stops the playback that runs with it, and the playhead cannot be moved while there is one. The engine's loop does not wrap while a take runs; `isLoopEnabled` and the region stay as they are, and the loop applies again afterwards. The engine's own `seek()` and `play(time)` are not refused: do not call them during a take. A take is not an undo step, and undo, redo, an aborted transaction, `setTracks()` and `clearHistory()` do not change the takes. It is not a record-arm.
 
 ### Undo & Redo
 
@@ -369,7 +413,7 @@ engine.commitTransaction(): void;
 engine.abortTransaction(): void; // put the tracks and the mix back as they were at beginTransaction()
 ```
 
-- Undo steps are made by `addTrack(track, { undoable: true })`, `removeTrack()`, `updateTrack(id, track)`, `reorderTrack()`, `moveClip()`, `trimClip()`, `splitClip()`, `setTrackVolume()`, `setTrackMute()`, `setTrackSolo()`, `setTrackPan()` and `setTrackPanLaw()`. `setTracks()` clears the history. `addTrack()` without `{ undoable: true }`, `setTrackRecording()`, `setTempo()`, the master volume, selection, loop and zoom are not undo steps ([What you add is not an undo step](#what-you-add-is-not-an-undo-step)).
+- Undo steps are made by `addTrack(track, { undoable: true })`, `removeTrack()`, `updateTrack(id, track)`, `reorderTrack()`, `moveClip()`, `trimClip()`, `splitClip()`, `setTrackVolume()`, `setTrackMute()`, `setTrackSolo()`, `setTrackPan()` and `setTrackPanLaw()`. `setTracks()` clears the history. `addTrack()` without `{ undoable: true }`, `arrangement.addTake()`, `setTempo()`, the master volume, selection, loop and zoom are not undo steps ([What you add is not an undo step](#what-you-add-is-not-an-undo-step)).
 - Undo, redo and an aborted transaction restore the tracks, the clips and the mix of the state they return to. Undoing a `removeTrack()` brings the track back with the mix it had; undoing an `updateTrack()` that gave a track a new ID brings back the old ID with the mix it had then. An undoable mixer change made inside a transaction is part of it, and an abort takes it back; one made with `{ undoable: false }` is written into the transaction's base as well, so an abort keeps it. An undo that changes only the mix increments `mixerVersion`, not `tracksVersion`.
 - `undo()` and `redo()` called while a transaction is open abort the transaction first.
 - `commitTransaction()` adds one undo step and emits `statechange` when the transaction changed something. When the tracks and the mix are back where the transaction began (the same track objects in the same order and the same mixer values; for example a track added during the transaction and then taken out with the arrangement's `removeTrack(id, { undoable: false })`. A clip moved away and back is not that: the clip is a new object), it adds no step and emits nothing. `clearHistory()` emits `statechange` when there was history. So `canUndo` and `canRedo` in the state are current.
@@ -377,7 +421,7 @@ engine.abortTransaction(): void; // put the tracks and the mix back as they were
 
 #### Mixer moves
 
-By default each mixer call is an undo step of its own. A fader drag makes many calls, so pass the same `gesture` ID for all of them: calls with one ID, one after another, are one step. Another undo step, an undo, a redo, `clearHistory()`, `setTracks()`, a transaction, or a `removeTrack()` or `removeClip()` with `{ undoable: false }` that takes something out of the tracks or of a saved state, in between ends that step, and the next call with the ID makes a new one; a take's mute (`setTrackRecording()`), a call that changes nothing and an `{ undoable: false }` call do not (unless the `undoable: false` call makes the gesture's step equal to the current state, which drops the step; one that makes the step below equal to the gesture's step leaves the gesture going). When a gesture ends where its step began, the step is dropped and the history it found comes back: the redo states its first call cleared, and a step the undo limit evicted for it. `{ undoable: false }` makes no step: the value is written into every undo and redo state as well, so no undo or redo brings back an older one; it is for values that are not the user's edit, such as automation, and it wins over `gesture`.
+By default each mixer call is an undo step of its own. A fader drag makes many calls, so pass the same `gesture` ID for all of them: calls with one ID, one after another, are one step. Another undo step, an undo, a redo, `clearHistory()`, `setTracks()`, a transaction, or a `removeTrack()` or `removeClip()` with `{ undoable: false }` that takes something out of the tracks or of a saved state, in between ends that step, and the next call with the ID makes a new one; a take that starts or ends, a call that changes nothing and an `{ undoable: false }` call do not (unless the `undoable: false` call makes the gesture's step equal to the current state, which drops the step; one that makes the step below equal to the gesture's step leaves the gesture going). When a gesture ends where its step began, the step is dropped and the history it found comes back: the redo states its first call cleared, and a step the undo limit evicted for it. `{ undoable: false }` makes no step: the value is written into every undo and redo state as well, so no undo or redo brings back an older one; it is for values that are not the user's edit, such as automation, and it wins over `gesture`.
 
 `createMixerGesture()`, from `@waveform-playlist/core`, makes the IDs for one control. Use one per slider:
 
@@ -469,7 +513,7 @@ Make track changes from an event handler (or a listener of `arrangement.sources`
 
 ### Changing
 
-The arrangement has the engine's track, clip, mixer, recording and history methods: `setTracks`, `addTrack`, `removeTrack`, `updateTrack`, `reorderTrack`, `moveClip`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`, `setTrackVolume`, `setTrackMute`, `setTrackSolo`, `setTrackPan`, `setTrackPanLaw` (each with the same `options`), `setTrackRecording`, `undo`, `redo`, `clearHistory`, `beginTransaction`, `commitTransaction` and `abortTransaction`, and it tells you whether a transaction is open (`inTransaction`: code that groups its own changes into one step joins an open transaction rather than opening one, which would replace it). The engine's methods call them, so a change made through either reaches the adapter and emits `statechange`.
+The arrangement has the engine's track, clip, mixer and history methods: `setTracks`, `addTrack`, `removeTrack`, `updateTrack`, `reorderTrack`, `moveClip`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`, `setTrackVolume`, `setTrackMute`, `setTrackSolo`, `setTrackPan`, `setTrackPanLaw` (each with the same `options`), `undo`, `redo`, `clearHistory`, `beginTransaction`, `commitTransaction` and `abortTransaction`, and it tells you whether a transaction is open (`inTransaction`: code that groups its own changes into one step joins an open transaction rather than opening one, which would replace it). The engine's methods call them, so a change made through either reaches the adapter and emits `statechange`.
 
 Besides [loading audio](#loading-audio), four things are on the arrangement only:
 
@@ -628,7 +672,7 @@ try {
 }
 ```
 
-`takeRefusal(arrangement, trackId)` says why a recorded take cannot start on a track, or returns `null`: before the first ready, a track the arrangement does not hold, a MIDI track, a track holding a clip whose audio is not loaded. Both editors refuse a start with it.
+`takeRefusal(arrangement, trackId)` says why a recorded take cannot start on a track, or returns `null`: no track (`trackId` is `null` when none is selected), while the arrangement plays (a take starts at rest), before the first ready, a track the arrangement does not hold, a MIDI track, a track holding a clip whose audio is not loaded. Both editors refuse a start with it.
 
 #### How a source is loaded
 
@@ -740,7 +784,7 @@ A different tempo is not converted. A tick is the musical position, so an engine
 
 The new engine sends the tracks it finds to its adapter once, in its constructor, with their mix. If that call throws, the constructor throws and the engine is no longer attached to the arrangement. After `dispose()`, the engine's track, clip, mixer, recording and history methods still change the arrangement, but call no adapter and emit no `statechange`, and `setTempo()` changes nothing (a `bpm` or an `atTick` that cannot be played still throws). Selection, loop, zoom, the playback position and the master volume belong to the engine and start from their defaults in the new one.
 
-An arrangement plays through one engine at a time. Building a second engine on an arrangement whose first engine has not been disposed logs a console warning. Two engines alive on one arrangement is unsupported, in particular with different `ppqn`: the second engine's time base replaces the first's, so ticks the first engine gives later are computed with the second engine's. The `arrangement` option accepts only an object made by `createArrangement()`; anything else throws. `isArrangement(value)` (exported) tells whether a value is one, the way the engine checks it. The engine recognises an arrangement by a versioned `Symbol.for` key, not by `instanceof`, so one made by another installed copy of `@waveform-playlist/engine` (an app and a library that pin different versions) is accepted when both copies use the same key version. The keys are `@waveform-playlist/engine/arrangement/time-base/v6` and `@waveform-playlist/engine/arrangement/attach-decode/v6` (v1 until the mixer became undoable, v2 until `addTrack` took an `index`, v3 until `addTrack` became no undo step by default and `addClip` was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id): an engine and an arrangement from copies on either side of such a change refuse each other.
+An arrangement plays through one engine at a time. Building a second engine on an arrangement whose first engine has not been disposed logs a console warning. Two engines alive on one arrangement is unsupported, in particular with different `ppqn`: the second engine's time base replaces the first's, so ticks the first engine gives later are computed with the second engine's. The `arrangement` option accepts only an object made by `createArrangement()`; anything else throws. `isArrangement(value)` (exported) tells whether a value is one, the way the engine checks it. The engine recognises an arrangement by a versioned `Symbol.for` key, not by `instanceof`, so one made by another installed copy of `@waveform-playlist/engine` (an app and a library that pin different versions) is accepted when both copies use the same key version. The keys are `@waveform-playlist/engine/arrangement/time-base/v7`, `@waveform-playlist/engine/arrangement/attach-decode/v7` and `@waveform-playlist/engine/arrangement/playback/v7` (v1 until the mixer became undoable, v2 until `addTrack` took an `index`, v3 until `addTrack` became no undo step by default and `addClip` was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id, v6 until the arrangement held the running takes): an engine and an arrangement from copies on either side of such a change refuse each other.
 
 ## Implementing a PlayoutAdapter
 
@@ -1274,7 +1318,7 @@ type ArrangementChangeType =
   | 'restoreMix' // an undo, a redo or an abort changed the mix only
   | 'load' // audio arrived: loading clips became loaded clips (or were removed: removedClips)
   | 'mixer' // one of the mixer setters changed a volume, mute, solo, pan or pan law
-  | 'recording' // a take started or stopped recording onto a track
+  | 'recording' // a take was added or removed (`takes`), or it began to record or is stopping
   | 'recompute' // every track was gone through again: clip positions after a tempo change, or clip ticks when an engine attached
   | 'history'; // only what can be undone or redone changed
 
@@ -1359,9 +1403,10 @@ interface Arrangement {
   setTrackPan(trackId: string, pan: number, options?: MixerChangeOptions): void;
   setTrackPanLaw(trackId: string, panLaw: 'mono' | 'stereo', options?: MixerChangeOptions): void;
 
-  // the take's mute: the tracks a take is recording onto (outside the history)
-  readonly recordingTrackIds: ReadonlySet<string>;
-  setTrackRecording(trackId: string, recording: boolean): void;
+  // the running takes (outside the history)
+  readonly takes: readonly RecordingTake[]; // starting or recording
+  addTake(take: RecordingTake): () => void; // the returned function removes it
+  readonly recordingTrackIds: ReadonlySet<string>; // the tracks they record onto: play muted
 
   // history
   readonly undoLimit: number; // the undoLimit it was made with (default 100)

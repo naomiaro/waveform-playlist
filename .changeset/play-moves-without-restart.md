@@ -6,7 +6,7 @@
 '@dawcore/components': patch
 ---
 
-A count-in plays only when Play starts. In both editors a seek, a new selection, continuous play switched on and an annotation's end moved during playback change the running play and start nothing again: there is no gap for a moved end and, with `setCountInMode('always')`, no count-in. Before, the count-in played again in `WebAudioProvider` after a seek, a selection and continuous play switched on, and in `<daw-editor>` after a seek and a split. A seek or a selection during the count-in starts the count-in again for the new place. With `'recording-only'`, a seek during a take no longer counts in.
+A count-in plays only when Play starts. In both editors a seek, a new selection, continuous play switched on and an annotation's end moved during playback change the running play and start nothing again: there is no gap for a moved end and, with `setCountInMode('always')`, no count-in. Before, the count-in played again in `WebAudioProvider` after a seek, a selection and continuous play switched on, and in `<daw-editor>` after a seek and a split. A seek or a selection during the count-in starts the count-in again for the new place.
 
 `<daw-editor>`: `splitAtPlayhead()` leaves playback alone, as in the React editor; before, it stopped and started it.
 

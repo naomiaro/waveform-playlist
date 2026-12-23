@@ -110,7 +110,7 @@ export const AREAS: Readonly<Record<string, Area>> = {
     routes: ['/examples/midi', '/examples/midi-split'],
   },
   peaks: { servers: ['website'], routes: ['/examples/waveform-data'] },
-  recording: { servers: ['website'], routes: ['/examples/recording'] },
+  recording: { servers: ['website', 'dawcore-native'], routes: ['/examples/recording'] },
   spectrogram: {
     servers: ['website', 'dawcore-native'],
     routes: ['/examples/mir-spectrogram', '/examples/multiple-views'],

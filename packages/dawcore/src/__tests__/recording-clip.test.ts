@@ -524,10 +524,32 @@ describe('addRecordedClip clip addressability (#659)', () => {
   it('does not dispatch on a disconnected editor', async () => {
     const host = makeLoadedHost({ isConnected: false });
 
-    addRecordedClip(host, 't1', makeBuffer(1024), 0, 1024 / RATE, 0);
-    await settle(host);
+    await addRecordedClip(host, 't1', makeBuffer(1024), 0, 1024 / RATE, 0);
 
     expect(host.dispatchEvent).not.toHaveBeenCalled();
+    // On its track, and no worker is started for its peaks.
+    expect(host._arrangement.getTracks()[0].clips.length).toBeGreaterThan(0);
+    expect(host._peakPipeline.generatePeaks).not.toHaveBeenCalled();
+  });
+});
+
+describe('a take whose arrangement was swapped out while its peaks were made (#1294)', () => {
+  it('is saved there, with nothing kept for the arrangement played now', async () => {
+    const own = arrangementWith();
+    const edit = vi.fn((_during: string, call: () => void) => call());
+    const host = makeHost({ _arrangement: own, _editPastAdapter: edit });
+    const added = addRecordedClip(host, 't1', makeBuffer(RATE), 0, 1, 0, undefined, own);
+    const played = arrangementWith();
+    Object.assign(host, { _arrangement: played });
+    await added;
+    expect(own.getTracks()[0].clips).toHaveLength(1);
+    expect(played.getTracks()[0].clips).toEqual([]);
+    // An adapter's error is heard on the arrangement that changed.
+    expect(edit).toHaveBeenCalledWith(expect.any(String), expect.any(Function), own);
+    expect(host._raiseZoomFloor).not.toHaveBeenCalled();
+    expect([host._clipBuffers.size, host._clipOffsets.size, host._peaksData.size]).toEqual([
+      0, 0, 0,
+    ]);
   });
 });
 

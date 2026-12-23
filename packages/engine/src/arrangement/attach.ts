@@ -1,6 +1,6 @@
 /**
- * The two points where something attaches to an arrangement: a context to
- * decode audio with, and an engine's time base.
+ * The three points where something attaches to an arrangement: a context to
+ * decode audio with, an engine's time base, and the playback of an editor.
  *
  * They are reached through `Symbol.for` keys, not through `instanceof` or a
  * method name. An app whose own version of this package differs from the one
@@ -12,7 +12,7 @@
  * the object as an arrangement of this version and uses it BY NAME: the
  * whole public `Arrangement` interface (every track, clip, mixer, recording
  * and history method it delegates to, `getTracks`, `getMixer`,
- * `recordingTrackIds`, `undoLimit`,
+ * `takes`, `recordingTrackIds`, `undoLimit`,
  * the two version counters) and the internal `onChange(listener)` (with the
  * `ArrangementChange` and `ArrangementVersions` shapes of this version)
  * and `recomputeStarts()`. A change to any of that needs a
@@ -38,19 +38,51 @@
  * (`removeClip(clipId, options)`, `moveClip`, `trimClip`, `splitClip`,
  * `getClipBounds`, `constrainTrimDelta`).
  *
+ * v7 (#1294): the arrangement holds the running takes (`takes`, `addTake`),
+ * `setTrackRecording` is gone, `'recording'` says whether the mute changed,
+ * and the arrangement knows whether it plays (the playback key).
+ *
  * Not a new key (#826): `subscribe` listeners are called with `{ type }`. The
  * engine does not call `subscribe`, and a listener that takes no argument
  * works with either copy.
  */
 
+import { NOTHING_HEARD, type PlaybackLatency } from './takeLatency';
+import type { RecordingTake } from './takes';
 import type { Arrangement } from './types';
 
 export const ARRANGEMENT_ATTACH_DECODE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/attach-decode/v6'
+  '@waveform-playlist/engine/arrangement/attach-decode/v7'
 );
 export const ARRANGEMENT_ATTACH_TIME_BASE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/time-base/v6'
+  '@waveform-playlist/engine/arrangement/time-base/v7'
 );
+export const ARRANGEMENT_PLAYBACK = Symbol.for('@waveform-playlist/engine/arrangement/playback/v7');
+
+/** What a player tells the arrangement it plays: a take starts at rest, at the position. */
+export interface ArrangementPlayback {
+  /** Also true for a play that waits for its engine or the audio context. */
+  isPlaying(): boolean;
+  /** The playback position, or where the cursor rests, in seconds. */
+  position(): number;
+  /** The rate its view counts samples at. Left out by a player without a view. */
+  sampleRate?(): number;
+  /** Its zoom, in samples per pixel at that rate. Left out as `sampleRate`. */
+  samplesPerPixel?(): number;
+  /** How late what it plays is heard; `null` while nothing plays. The engine
+   *  says it, from its adapter; left out by the editor around it. */
+  latency?(): PlaybackLatency | null;
+}
+
+/** The arrangement's side of it. */
+export interface ArrangementPlaybackPoint
+  extends Omit<ArrangementPlayback, 'sampleRate' | 'samplesPerPixel' | 'latency'> {
+  sampleRate(): number | null;
+  samplesPerPixel(): number | null;
+  /** Of a take, or of the newest one on a track (no take on it: of what plays now). */
+  latency(of: RecordingTake | string): PlaybackLatency;
+  attach(playback: ArrangementPlayback): () => void;
+}
 
 /** How the arrangement converts time. The engine provides it from its adapter and tempo. */
 export interface ArrangementTimeBase {
@@ -58,6 +90,8 @@ export interface ArrangementTimeBase {
   ppqn: number;
   secondsToTicks(seconds: number): number;
   ticksToSeconds(tick: number): number;
+  /** The engine's own playback; an editor around it says more (`attachPlayback`). */
+  playback?: ArrangementPlayback;
 }
 
 export type GetDecodeContext = () => Promise<BaseAudioContext>;
@@ -65,6 +99,7 @@ export type GetDecodeContext = () => Promise<BaseAudioContext>;
 interface AttachPoints {
   [ARRANGEMENT_ATTACH_DECODE]?: (getContext: GetDecodeContext) => () => void;
   [ARRANGEMENT_ATTACH_TIME_BASE]?: (timeBase: ArrangementTimeBase) => () => void;
+  readonly [ARRANGEMENT_PLAYBACK]?: ArrangementPlaybackPoint;
 }
 
 function attachPoints(value: unknown): AttachPoints {
@@ -110,4 +145,57 @@ export function attachDecodeContext(
 export function attachTimeBase(arrangement: object, timeBase: ArrangementTimeBase): () => void {
   const attach = (arrangement as Required<AttachPoints>)[ARRANGEMENT_ATTACH_TIME_BASE];
   return attach.call(arrangement, timeBase);
+}
+
+/**
+ * For the two editors: tell an arrangement how the editor around its engine
+ * plays, plays that still wait included. Returns the function that detaches.
+ */
+export function attachPlayback(
+  arrangement: Arrangement,
+  playback: ArrangementPlayback
+): () => void {
+  return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.attach(playback) ?? (() => {});
+}
+
+/** Whether something plays the arrangement, or is about to. */
+export function isPlaybackRunning(arrangement: Arrangement): boolean {
+  return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.isPlaying() ?? false;
+}
+
+/**
+ * For a capture: where a take that begins to record now is on the timeline,
+ * in seconds. The playback position (the overdub may have begun first), or
+ * the cursor; 0 while nothing plays the arrangement.
+ */
+export function takePosition(arrangement: Arrangement): number {
+  return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.position() ?? 0;
+}
+
+/**
+ * For a capture whose preview an editor draws: the rate that editor counts
+ * samples at, which can differ from the rate of the context that records.
+ * `null` while no player says one.
+ */
+export function playbackSampleRate(arrangement: Arrangement): number | null {
+  return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.sampleRate() ?? null;
+}
+
+/** The zoom of that editor, in samples per pixel at `playbackSampleRate`; `null` likewise. */
+export function playbackSamplesPerPixel(arrangement: Arrangement): number | null {
+  return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.samplesPerPixel() ?? null;
+}
+
+/**
+ * For a capture and the preview of a take: how late the musician hears the
+ * playback that runs with it, 0 for a take without playback. The same for the
+ * whole take once the browser knows it, so ask while it runs, with each
+ * message of the capture, and before the take is removed.
+ *
+ * @param of The take given to `addTake()`, or, for a preview, the id of the
+ *   track it is on: then the newest take there, or what plays now when there
+ *   is none.
+ */
+export function takeLatency(arrangement: Arrangement, of: RecordingTake | string): PlaybackLatency {
+  return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.latency(of) ?? NOTHING_HEARD;
 }
