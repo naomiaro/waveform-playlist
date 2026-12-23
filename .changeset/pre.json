@@ -89,6 +89,7 @@
     "ime-composition-react",
     "load-files-undone-dawcore",
     "loop-pass-to-its-end",
+    "loop-stays-on-its-beats",
     "media-element-fade-types",
     "media-element-provider-fade-view",
     "midi-export-render",
