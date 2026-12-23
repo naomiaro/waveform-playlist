@@ -1,6 +1,6 @@
 {
   "name": "@waveform-playlist/worklets",
-  "version": "13.1.0-next.19",
+  "version": "14.0.0-next.20",
   "description": "AudioWorklet processors (metering, recording) and the peaks worker for waveform-playlist",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
