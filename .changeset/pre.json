@@ -115,6 +115,7 @@
     "playhead-stays-over-selection",
     "react-on-adapter-error",
     "recording-dead-resets",
+    "remove-clip-overlapping-track",
     "reorder-out-of-page-dawcore",
     "selected-track-mark-browser",
     "selected-track-mark-core",
