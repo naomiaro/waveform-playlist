@@ -224,7 +224,7 @@ Transport-specific APIs are on the `NativePlayoutAdapter` reference:
 
 ```javascript
 // Transport-specific APIs are on the NativePlayoutAdapter
-adapter.transport.setTempo(140);
+adapter.transport.setTempo(140); // the editor does not see it: `editor.bpm = 140` moves the clips and the loop too
 adapter.transport.setMeter(3, 4);
 adapter.transport.setMetronomeEnabled(true);
 adapter.transport.setCountIn(true);
@@ -1532,17 +1532,27 @@ grep -rnE "daw-annotation|playActive" src
 
 ### A loop stays on its beats when `bpm` changes
 
-A loop set on the engine (`editor.engine.setLoopRegion(2, 2.6)`) moves with the clips when `editor.bpm` or the `bpm` attribute changes: from 2 to 2.6 s at 120 bpm to about 1.71 to 2.23 s at 140 bpm. `editor.engine.getState()` reports the new times, and both adapters play them. Before, the engine kept 2 to 2.6 s; the Tone.js adapter played those, and the native one played the new times until the next Play, which went back to the old ones. The React editor does the same. With both `secondsToTicks` and `ticksToSeconds` set on the editor, `bpm` is a readout and moves nothing, as before.
+A loop set on the engine (`editor.engine.setLoopRegion(2, 2.6)`) moves with the clips when `editor.bpm` or the `bpm` attribute changes: from 2 to 2.6 s at 120 bpm to about 1.71 to 2.23 s at 140 bpm. `editor.engine.getState()` reports the new times, and both adapters play them. Before, the engine kept 2 to 2.6 s; the Tone.js adapter played those, and the native one played the new times until the next Play, which went back to the old ones. The React editor does the same. With both `secondsToTicks` and `ticksToSeconds` set on the editor, `bpm` is a readout and moves nothing, as before. A tempo set on the adapter's own `transport` is not seen by the editor: the loop and the clips it reports keep their seconds.
 
-A loop that is set or switched on while a play with an end runs (a selection, an annotation) no longer loops that play.
+A loop that is set or switched on while a play with an end runs (a selection, an annotation) no longer loops that play. The next play that has no end and starts before the loop's end loops.
 
 **Find:**
 
 ```bash
-grep -rnE "setLoopRegion|loopStart|loopEnd" src
+grep -rnE "setLoopRegion|setLoopEnabled|loopStart|loopEnd" src
 ```
 
-**Replace with:** code of yours that moves the loop after a tempo change goes. To keep a loop on its seconds, call `setLoopRegion()` again with them after the change.
+**Replace with:** code of yours that moves the loop after a tempo change goes. To keep a loop on its seconds, switch it off for the change and set it again (with the loop on, the native transport takes a position past the moved loop's end back into it):
+
+```javascript
+const { engine } = editor;
+engine.setLoopEnabled(false);
+editor.bpm = 140;
+engine.setLoopRegion(2, 2.6);
+engine.setLoopEnabled(true);
+```
+
+For a loop that is set during a selection or an annotation there is nothing to replace.
 
 ### A split at the playhead during playback is where the playhead is drawn
 

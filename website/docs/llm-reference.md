@@ -821,7 +821,7 @@ interface TrackReorderPreviewContextValue {
 ### useLoop()
 
 ```typescript
-/** Loop region in seconds (separate from selection), Audacity-style loop points (#768). It stays on its beats:
+/** Loop region in seconds (separate from selection). It stays on its beats:
  *  a tempo change on the engine moves loopStart and loopEnd, as it moves the clips. */
 interface LoopContextValue {
   isLoopEnabled: boolean;

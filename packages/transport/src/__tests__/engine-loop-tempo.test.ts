@@ -123,8 +123,8 @@ describe('EditorEngine with NativePlayoutAdapter: the loop after a tempo change'
     loopOver(2, 2.6);
     engine.play(2.1);
     run(0.1);
-    // The app's own tempo map: the loop, in ticks, is from 3 to 4.2 s now.
-    adapter.transport.setTempo(60, 960);
+    // The app's own tempo map: the loop, in ticks, is from 3.5 to 4.7 s now.
+    adapter.setTempo(60, 960);
     const setLoop = vi.spyOn(adapter, 'setLoop');
     const position = engine.getCurrentTime();
     engine.setTempo(100);

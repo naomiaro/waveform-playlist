@@ -394,17 +394,17 @@ function MyPlayhead(props: PlayheadProps) {
 
 **Packages:** `@waveform-playlist/engine`, `browser`.
 
-`engine.setTempo()` moves the loop region with the clips. A loop from 2 to 2.6 s at 120 bpm is from about 1.71 to 2.23 s at 140 bpm: `useLoop()` and the engine's `loopStart` and `loopEnd` say so, the region is drawn there, and that is what plays. In v18 `useLoop()` and the engine kept 2 to 2.6 s, and so did playback on the Tone.js adapter, while the clips moved. With `<daw-editor>` it is the same.
+`engine.setTempo()` moves the loop region with the clips. A loop from 2 to 2.6 s at 120 bpm is from about 1.71 to 2.23 s at 140 bpm: `useLoop()` and the engine's `loopStart` and `loopEnd` say so, the region is drawn there, and that is what plays. `<daw-editor>` does the same. In v18 `useLoop()` and the engine kept 2 to 2.6 s, and so did playback on the Tone.js adapter, while the clips moved.
 
-A loop that is set or switched on while a selection or an annotation plays no longer loops that play: it still ends at its end, and the next Play loops.
+A loop that is set or switched on while a selection or an annotation plays no longer loops that play: it still ends at its end. The next play that has no end and starts before the loop's end loops; Play after a pause of that play still has the end.
 
 **Find:**
 
 ```bash
-grep -rnwE "setTempo|loopStart|loopEnd" src
+grep -rnwE "setTempo|setLoopRegion|setLoopRegionFromSelection|setLoopEnabled|loopStart|loopEnd" src
 ```
 
-**Replace with:** code of yours that moves the loop after a tempo change goes. It would move the loop twice when it computes from the current `loopStart`:
+**Replace with:** code of yours that moves the loop after a tempo change goes. In a handler like this one, whose `loopStart` is from the last render, it only sets the loop where it is already. Code that reads the loop after the change (an effect on the tempo, `engine.getState()`) would move it twice:
 
 ```tsx
 // Before
@@ -415,12 +415,16 @@ setLoopRegion((loopStart * 120) / 140, (loopEnd * 120) / 140);
 engine.setTempo(140);
 ```
 
-To keep a loop on its seconds, set it again:
+To keep a loop on its seconds, switch it off for the change and set it again. (With the loop on, the native transport takes a position past the moved loop's end back into it.)
 
 ```tsx
+setLoopEnabled(false);
 engine.setTempo(140);
 setLoopRegion(loopStart, loopEnd); // the values from before the change
+setLoopEnabled(true);
 ```
+
+For a loop that is set during a selection or an annotation there is nothing to replace.
 
 ## A split at the playhead during playback is where the playhead is drawn
 

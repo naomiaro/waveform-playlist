@@ -294,9 +294,20 @@ engine.setLoopRegion(start: number, end: number): void;
 engine.setLoopEnabled(enabled: boolean): void;
 ```
 
-The loop stays on its beats: a tempo change (`setTempo`) moves `loopStart` and `loopEnd` as it moves the clips. A loop from 2 to 2.6 s at 120 bpm is from about 1.71 to 2.23 s at 140 bpm, and goes back to 2 to 2.6 s at 120 bpm. The new times come in the same `statechange` as the new `bpm` and the clips. To keep a loop on its seconds, set it again after the tempo change.
+The loop stays on its beats: a tempo change (`setTempo`) moves `loopStart` and `loopEnd` as it moves the clips. A loop from 2 to 2.6 s at 120 bpm is from about 1.71 to 2.23 s at 140 bpm, and goes back to 2 to 2.6 s at 120 bpm. The new times come in the same `statechange` as the new `bpm` and the clips.
 
-A play with an end (`play(start, end)`, `setPlayEnd(end)`) does not loop. A loop that is set or switched on during one starts to loop when the end is taken away (`setPlayEnd()`), or at the next play.
+A tempo that is set on the adapter's own transport (`adapter.transport.setTempo()`) is not seen by the engine: the `loopStart`, `loopEnd` and clip times it reports stay as they are until the next tempo change made with `engine.setTempo()`.
+
+To keep a loop on its seconds, switch it off for the change and set it again. With the loop on, the native transport takes a position past the moved loop's end back into it, and setting the loop again afterwards does not undo that:
+
+```typescript
+engine.setLoopEnabled(false);
+engine.setTempo(140);
+engine.setLoopRegion(2, 2.6);
+engine.setLoopEnabled(true);
+```
+
+A play with an end (`play(start, end)`, `setPlayEnd(end)`) does not loop. A loop that is set or switched on during one starts to loop when the end is taken away (`setPlayEnd()`), or at the next play that has no end and starts before the loop's end.
 
 ### Zoom
 
