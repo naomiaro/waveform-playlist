@@ -233,7 +233,7 @@ Without a `latencyOffset`, a take skips at its start what the playback that runs
 
 - With `useToneAdapter`, a take recorded with playback lands where it did.
 - With another adapter (a `NativePlayoutAdapter`), the clip skipped Tone's 0.1 s look-ahead although nothing was heard that late, so the performance landed 0.1 s too early. It lands 0.1 s later now, and the live preview agrees with the clip.
-- A take recorded without playback is kept whole. In v18 its first 0.1 s was cut off, plus the `outputLatency` of the Tone.js context, which differs per device.
+- A take recorded without playback is kept whole. In v18 its first 0.1 s was cut off (plus the `outputLatency` of the Tone.js context, with `configureGlobalContext({ nativeAudioContext: true })`: the default one does not report it).
 
 **Find:** the takes of an app that passes no `latencyOffset`:
 
@@ -241,10 +241,10 @@ Without a `latencyOffset`, a take skips at its start what the playback that runs
 grep -rnw useIntegratedRecording src
 ```
 
-**Replace with:** nothing, unless you moved the recorded clips yourself to make up for the 0.1 s: remove that. To skip as much as v18 did, pass the latency yourself, to the hook and to the preview's `recordingState`: 0.1 s plus the `outputLatency` of your device. For one with an `outputLatency` of 0.02 s:
+**Replace with:** nothing, unless you moved the recorded clips yourself to make up for the 0.1 s: remove that. To skip as much as v18 did, pass the latency yourself, to the hook and to the preview's `recordingState`: 0.1 s (plus the `outputLatency` of the context, with `nativeAudioContext: true`):
 
 ```tsx
-const recording = useIntegratedRecording(arrangement, selectedTrackId, { latencyOffset: 0.12 });
+const recording = useIntegratedRecording(arrangement, selectedTrackId, { latencyOffset: 0.1 });
 ```
 
 A `latencyOffset` also counts for a take without playback.
@@ -5933,7 +5933,7 @@ const canFastForward = !indefinitePlayback;
 
 Both providers take a new prop, `onPlayRefused?: (error: Error) => void`, called with the refusal when a play cannot start:
 
-- **Under `WebAudioProvider`:** the engine refuses to start a play: a `play()` or a click on an annotation; a seek or a `setSelection` during playback; continuous play switched on during playback; or a play resumed on a rebuilt engine. The error is the engine's own: the audio context cannot start (the engine's `init()` throws), or the adapter throws (its `play()`, `stop()`, `seek()` or `setPlayEnd()`). The cursor is where that play started.
+- **Under `WebAudioProvider`:** the engine refuses to start a play: a `play()` or a click on an annotation; the restart of a seek or a `setSelection` during playback; continuous play switched on during playback; or a play resumed on a rebuilt engine. The error is the engine's own: the audio context cannot start (the engine's `init()` throws), or the adapter throws (its `play()`, or its `stop()` or `seek()` before a restart). The cursor is where that play started.
 - **Under `MediaElementProvider`:** the browser refuses to start the media element (most often a play without a user gesture). The error is the browser's own, and the cursor stays where it was.
 
 It is called after the provider has ended the play in its own state, so a `play()` called from the callback starts a new play; the `isPlaying` that components read turns `false` with the next render. `play()` resolves in every one of these cases. `onError` is not called for a refused play: it reports failures of the provider itself (an engine or player that cannot be built, a throwing `onReady`, a media error under `MediaElementProvider`), while a refused play can be tried again. A throw from `onPlayRefused` is written to the console and goes no further. The prop is read when it is called, so an inline arrow is fine under both providers.

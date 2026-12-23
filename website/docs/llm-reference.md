@@ -101,13 +101,17 @@ interface WebAudioProviderProps {
    *  that fails to load (read useArrangementSources) and NOT for a track the
    *  arrangement refuses (that throws at the call). Read when called. */
   onError?: (err: Error) => void;
-  /** Called when the engine refuses to start a play (play() or an annotation click; the
-   *  restart of a seek or a setSelection; continuous play switched on; a play resumed
-   *  on a rebuilt engine) because init() or the adapter (play, or stop/seek before a
-   *  restart) threw. Receives the engine's error after the provider has ended the play
-   *  in its own state: a play() from the callback starts a new play; the rendered
-   *  isPlaying turns false with the next render. play() itself resolves. Not for a play
-   *  a newer request replaced; never onError. A throw from it is logged. Read when called. */
+  /** Called when the engine refuses to start a play: a `play()` or an
+   *  annotation click; a seek or a `setSelection` during playback;
+   *  continuous play switched on during playback; or a play resumed on a
+   *  rebuilt engine. The cause is the audio context that cannot start
+   *  (`init()` throws) or the adapter (its `play()`, `stop()`, `seek()` or
+   *  `setPlayEnd()`). Receives the engine's error after the
+   *  provider has ended the play in its own state: a `play()` from the
+   *  callback starts a new play, and the `isPlaying` components read turns
+   *  false with the next render. The cursor is where that play started; the
+   *  playlist still works. `play()` itself resolves. Not called for a play
+   *  that a newer request replaced. Read when called. */
   onPlayRefused?: (error: Error) => void;
   /** Called when the playout adapter throws on a change of the arrangement (an edit, the mix,
    *  an undo or redo, a recorded take and its mute) or on audio that arrives after its clip was

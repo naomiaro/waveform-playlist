@@ -558,7 +558,7 @@ const recording = useIntegratedRecording(arrangement, selectedTrackId, {
 
 `latencyOffset` is an **absolute replacement**, not an additive offset. Setting it to `0.023` always skips exactly 23 ms of captured audio, regardless of the hardware's `outputLatency`.
 
-The default audio context of Tone.js does not report an `outputLatency`, so only the 0.1 s look-ahead is skipped there. `configureGlobalContext({ nativeAudioContext: true })`, called before the adapter is made, gives a context that reports it.
+The default audio context of Tone.js does not report an `outputLatency`, so only the 0.1 s look-ahead is skipped there. `configureGlobalContext({ nativeAudioContext: true })` gives a context that reports it. Call it before any audio operation: once the global context exists it is ignored, with a warning. A browser without the `AudioListener` AudioParams (Firefox) also warns and keeps the default context.
 
 ### Keeping Preview and Clip in Sync
 
