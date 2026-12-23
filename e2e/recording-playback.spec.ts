@@ -100,7 +100,8 @@ async function pressAt(page: Page, seconds: number) {
 
 async function record(page: Page, start: number) {
   await page.getByRole('button', { name: 'Start recording' }).click();
-  await expect(page.getByRole('button', { name: 'Recording', exact: true })).toBeVisible({
+  // The toolbar's button: the clip of an earlier take has the same name.
+  await expect(page.getByRole('button', { name: 'Recording', exact: true }).first()).toBeVisible({
     timeout: 15000,
   });
   await expect.poll(() => position(page), { timeout: 10000 }).toBeGreaterThan(start + 0.8);
@@ -237,5 +238,27 @@ test.describe('A take and playback (#1294)', { tag: ['@react', '@recording'] }, 
     expect(Math.abs(clip.start - start)).toBeLessThan(0.01);
     expectInStep(clip.drift, clip.duration);
     await expect(rewind).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
+  test('a take skips the output latency of the browser, or the round trip that was typed in', async ({
+    page,
+    baseURL,
+  }) => {
+    await openWithTrack(page, baseURL);
+    const offsets = () =>
+      page.evaluate(() => window.__arrangement.getTracks()[0].clips.map((clip) => clip.offset));
+    await record(page, 0);
+    await stopButtons(page).last().click();
+    await savedTake(page);
+    // Tone.js's look-ahead is 0.1 s. More than that proves that the latency is
+    // read from the browser's context, behind a private field of Tone's.
+    const [reported] = await offsets();
+    expect(reported).toBeGreaterThan(0.102);
+    expect(reported).toBeLessThan(0.28);
+
+    await page.getByRole('spinbutton', { name: /Round.trip/ }).fill('0.2');
+    await record(page, 0);
+    await stopButtons(page).last().click();
+    await expect.poll(async () => (await offsets()).at(-1)).toBeCloseTo(0.3, 3);
   });
 });

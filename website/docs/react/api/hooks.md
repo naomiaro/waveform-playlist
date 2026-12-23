@@ -470,7 +470,8 @@ interface EngineRefsContextValue {
   /** Returns the current adapter scheduler lookahead (Tone ~0.1s, native 0). Use this
    *  for any audible-latency calculation that must match the playhead. */
   getLookAhead: () => number;
-  /** Returns the adapter AudioContext's output latency in seconds. */
+  /** Returns the engine's output latency in seconds: the value you gave the adapter, else
+   *  the browser's. `adapter.audioContext.outputLatency` is undefined with Tone.js. */
   getOutputLatency: () => number;
   /** The engine, from @waveform-playlist/engine. `current` is null until the
    *  first build and during a rebuild. */
@@ -1392,9 +1393,10 @@ interface IntegratedRecordingOptions {
   audioConstraints?: MediaTrackConstraints; // Override recording-optimized defaults
   channelCount?: number; // Default: 1 (auto-detected from stream; fallback)
   samplesPerPixel?: number; // The preview's zoom while no provider plays the arrangement (default: 1024); else the provider's
-  latencyOffset?: number; // Seconds skipped at the start; omitted: auto (the adapter's outputLatency + lookAhead; 0 without playback)
 }
 ```
+
+The latency a take skips at its start is the adapter's: give a value you measured to `useToneAdapter({ roundTripLatency })`. See [Latency Compensation](/docs/react/guides/recording#latency-compensation).
 
 #### Returns
 

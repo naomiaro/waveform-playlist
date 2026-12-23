@@ -17,6 +17,7 @@ import {
   shownValue,
 } from '@waveform-playlist/core';
 import { HeardPosition } from './heardPosition';
+import { outputLatencyOf, takeLatencyOf } from './latency';
 import { AdapterSync } from './adapterSync';
 import { ArrangementImpl } from './arrangement/Arrangement';
 import type { ArrangementChange, ArrangementVersions } from './arrangement/Arrangement';
@@ -148,10 +149,7 @@ export class EditorEngine {
       playback: {
         isPlaying: () => this._isPlaying,
         position: () => this.getCurrentTime(),
-        latency: () =>
-          this._isPlaying
-            ? { lookAhead: this.lookAhead, outputLatency: this._outputLatency(this._adapter) }
-            : null,
+        latency: () => (this._isPlaying && this._adapter ? takeLatencyOf(this._adapter) : null),
       },
     };
     if (options.arrangement) {
@@ -499,7 +497,7 @@ export class EditorEngine {
 
   /** How far the adapter's position is ahead of what is heard, in seconds. */
   private _audibleDelay(adapter: PlayoutAdapter): number {
-    return this._outputLatency(adapter) + this.lookAhead;
+    return outputLatencyOf(adapter) + this.lookAhead;
   }
 
   pause(): void {
@@ -636,6 +634,17 @@ export class EditorEngine {
   }
 
   /**
+   * Output latency in seconds: how long after the audio context has played a
+   * sound the listener hears it. The value the app gave the adapter, else what
+   * the browser reports, else 0. Read it here, not from
+   * `adapter.audioContext.outputLatency`, which is `undefined` on Tone.js's
+   * default context. It can change while the engine plays (another device).
+   */
+  get outputLatency(): number {
+    return outputLatencyOf(this._adapter);
+  }
+
+  /**
    * Playback position aligned with what the listener actually hears, for
    * visual consumers (playhead, progress overlays, auto-scroll).
    *
@@ -663,11 +672,6 @@ export class EditorEngine {
     const now = this._contextTime(adapter);
     const t = this._heard.at(adapter.getCurrentTime(), now, this._audibleDelay(adapter));
     return Number.isFinite(t) ? Math.max(0, t) : 0;
-  }
-
-  /** 0 for a context that does not report one. */
-  private _outputLatency(adapter: PlayoutAdapter | null): number {
-    return adapter?.audioContext?.outputLatency ?? 0;
   }
 
   // ---------------------------------------------------------------------------

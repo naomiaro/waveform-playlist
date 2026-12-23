@@ -111,6 +111,25 @@ describe('daw-editor daw-timeupdate', () => {
     expect(posSpy.mock.calls[0][0]).toBe(0);
   });
 
+  it('follows the output latency the app gives the adapter, during the play', async () => {
+    const adapter = editor.adapter as unknown as ReturnType<typeof makeMockAdapter> & {
+      outputLatency?: number;
+    };
+    const times: number[] = [];
+    editor.addEventListener('daw-timeupdate', (e) => {
+      times.push((e as CustomEvent<{ time: number }>).detail.time);
+    });
+    await editor.play();
+    adapter.getCurrentTime.mockReturnValue(2);
+    stepFrame();
+    adapter.outputLatency = 0.25;
+    stepFrame();
+    adapter.outputLatency = undefined;
+    stepFrame();
+    expect(times).toEqual([2, 1.75, 2]);
+    expect(adapter.play).toHaveBeenCalledTimes(1);
+  });
+
   it('dispatches one final daw-timeupdate on pause', async () => {
     await editor.play();
     stepFrame();

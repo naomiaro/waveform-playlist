@@ -253,12 +253,14 @@ Makes the playout adapter of each engine. The provider loads no engine of its ow
 
 For the Tone.js engine pass `useToneAdapter()` from `@waveform-playlist/browser/tone-adapter`. Nothing of `tone` or `playout` loads until the provider builds an engine. Its options are what the Tone.js adapter is made with:
 
-| Option           | Type                                                     | Notes                                                                                                                                                                                                                                   |
-| ---------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `effects`        | `EffectsFunction`                                        | Master effects chain from `useDynamicEffects()`. A new function returns a new `createAdapter`, so the provider builds a new engine.                                                                                                     |
-| `trackEffects`   | `(trackId: string) => TrackEffectsFunction \| undefined` | Returns the effects function of a track by id: pass `getTrackEffectsFunction` from `useTrackDynamicEffects()`. Called when a track's audio graph is built, with the function of the latest render, so an inline arrow rebuilds nothing. |
-| `soundFontCache` | `SoundFontCache`                                         | Sample-based MIDI playback: MIDI clips use SoundFont samples instead of PolySynth synthesis. The adapter is made with it and told when it changes, without a rebuild. See [MIDI](/docs/react/guides/midi).                              |
-| `sampleRate`     | `number`                                                 | The `AudioContext` rate to request, as described under [`sampleRate`](#samplerate).                                                                                                                                                     |
+| Option             | Type                                                     | Notes                                                                                                                                                                                                                                   |
+| ------------------ | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `effects`          | `EffectsFunction`                                        | Master effects chain from `useDynamicEffects()`. A new function returns a new `createAdapter`, so the provider builds a new engine.                                                                                                     |
+| `trackEffects`     | `(trackId: string) => TrackEffectsFunction \| undefined` | Returns the effects function of a track by id: pass `getTrackEffectsFunction` from `useTrackDynamicEffects()`. Called when a track's audio graph is built, with the function of the latest render, so an inline arrow rebuilds nothing. |
+| `soundFontCache`   | `SoundFontCache`                                         | Sample-based MIDI playback: MIDI clips use SoundFont samples instead of PolySynth synthesis. The adapter is made with it and told when it changes, without a rebuild. See [MIDI](/docs/react/guides/midi).                              |
+| `sampleRate`       | `number`                                                 | The `AudioContext` rate to request, as described under [`sampleRate`](#samplerate).                                                                                                                                                     |
+| `outputLatency`    | `number`                                                 | Output latency in seconds, when you know it better than the browser. The playhead waits for it. A change reaches the running engine, without a rebuild.                                                                                 |
+| `roundTripLatency` | `number`                                                 | Round trip in seconds, output and input together, as you measured it. Takes skip it. See [Latency Compensation](/docs/react/guides/recording#latency-compensation).                                                                     |
 
 ```tsx
 const trackFx = useTrackDynamicEffects();
@@ -266,6 +268,8 @@ const createAdapter = useToneAdapter({ trackEffects: trackFx.getTrackEffectsFunc
 
 <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
 ```
+
+With a `createAdapter` of your own, set `outputLatency` and `roundTripLatency` on the adapter it makes (`NativePlayoutAdapter` and `createToneAdapter()` take them as options and have them as properties): keep the adapter, and set them on it when they change. The provider has no props for them.
 
 Tracks are plain data and have no `effects` field.
 
@@ -321,7 +325,7 @@ interface EngineRefsContextValue {
   getAudioContextTime: () => number;
   /** Adapter scheduler lookahead in seconds (~0.1 s for Tone.js, 0 for native). */
   getLookAhead: () => number;
-  /** Adapter AudioContext output latency in seconds. */
+  /** Output latency in seconds: the value you gave the adapter, else the browser's. */
   getOutputLatency: () => number;
   /** The engine. `current` is null until the first build and during a rebuild. */
   playoutRef: RefObject<EditorEngine | null>;

@@ -437,9 +437,10 @@ export interface EngineRefsContextValue {
    */
   getLookAhead: () => number;
   /**
-   * Returns the adapter AudioContext's output latency in seconds.
-   * Use this for audible-latency calculations. A browser reports 0 until shortly
-   * after the context has started.
+   * Returns the engine's output latency in seconds: the value you gave the
+   * adapter, else what the browser reports (0 until shortly after the context
+   * has started). Read it here: `adapter.audioContext.outputLatency` is
+   * `undefined` with Tone.js. While playing, `visualTimeRef` has it taken off.
    */
   getOutputLatency: () => number;
   /**

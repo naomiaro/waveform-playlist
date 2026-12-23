@@ -15,7 +15,7 @@ import {
   type MeterSource,
   type RecordingProgressSource,
   recordedClipName,
-  resolveRecordingOffsetSamples,
+  latencySamples,
   withTake,
 } from '@waveform-playlist/core';
 import {
@@ -48,18 +48,6 @@ export interface IntegratedRecordingOptions {
    * Default: 1024
    */
   samplesPerPixel?: number;
-
-  /**
-   * Latency offset to skip at the start of the recording, in **seconds**.
-   * Absolute replacement for the auto-computed value: how late the playback that
-   * runs with the take is heard, `outputLatency + lookAhead` of the playlist's
-   * adapter, and 0 for a take without playback. Use this to apply an
-   * externally-measured round-trip latency. `0` disables compensation. Pass the same
-   * value into the preview's `recordingState.latencyOffset`
-   * (`<WaveformRecordingPreview recordingState>`) so the live preview
-   * matches the finalized clip. Negative or non-finite values are treated as 0.
-   */
-  latencyOffset?: number;
 }
 
 /** Options of one take, given to `startRecording()`. */
@@ -192,7 +180,7 @@ export function useIntegratedRecording(
   selectedTrackId: string | null,
   options: IntegratedRecordingOptions = {}
 ): UseIntegratedRecordingReturn {
-  const { audioConstraints, latencyOffset, ...recordingOptions } = options;
+  const { audioConstraints, ...recordingOptions } = options;
 
   // True once this hook has resumed the audio context. Nothing draws it, so
   // it is a ref: as state it gave startRecording a new identity.
@@ -414,17 +402,12 @@ export function useIntegratedRecording(
         return;
       }
 
-      // Latency compensation: an explicit latencyOffset (seconds) replaces the
-      // latency of the playback the take ran with, which the live preview
-      // (`WaveformRecordingPreview`) reads from the same place.
-      const latencyOffsetSamples = resolveRecordingOffsetSamples({
-        overrideSeconds: latencyOffset,
-        ...takeLatency(arrangement, take),
-        sampleRate: buffer.sampleRate,
-      });
+      // Latency compensation: that of the playback the take ran with, which the
+      // live preview (`WaveformRecordingPreview`) reads from the same place.
+      const skippedSamples = latencySamples(takeLatency(arrangement, take), buffer.sampleRate);
 
       // Guard: very short recordings (< latency compensation) would produce negative duration
-      const effectiveDuration = Math.max(0, buffer.length - latencyOffsetSamples);
+      const effectiveDuration = Math.max(0, buffer.length - skippedSamples);
       if (effectiveDuration === 0) {
         console.warn(
           '[waveform-playlist] Recording too short for latency compensation — discarding'
@@ -442,7 +425,7 @@ export function useIntegratedRecording(
         start,
         // Seconds: the counts are samples of the take's own buffer.
         duration: effectiveDuration / buffer.sampleRate,
-        offset: latencyOffsetSamples / buffer.sampleRate,
+        offset: skippedSamples / buffer.sampleRate,
         sourceDuration: buffer.length / buffer.sampleRate,
         gain: 1.0,
         name: recordedClipName(clipName),
@@ -467,7 +450,7 @@ export function useIntegratedRecording(
         setHookError(notSaved);
       }
     },
-    [latencyOffset]
+    []
   );
   // Called once per take that ends by whichever saw it end: endTake above, or
   // useRecording when the take ended by itself. Synchronous, so an effect

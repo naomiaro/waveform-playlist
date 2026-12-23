@@ -1,25 +1,25 @@
 /**
  * How late the musician hears the playback a take runs with (#1294). They play
  * to what they hear, so this much is skipped at the take's start
- * (core's `resolveRecordingOffsetSamples`), in its preview and its clip.
+ * (core's `latencySamples`), in its preview and its clip.
  */
 
-/** In seconds. */
 export interface PlaybackLatency {
-  /** How far ahead of what is heard the adapter's position is (`PlayoutAdapter.lookAhead`). */
-  readonly lookAhead: number;
-  /** The `outputLatency` of the adapter's context; 0 while the browser has none to say. */
-  readonly outputLatency: number;
+  /** The adapter's `lookAhead` and the device's latency together. */
+  readonly seconds: number;
+  /** Not one the browser may still have to say: it stands for the take. */
+  readonly isFinal: boolean;
 }
 
 /** Nothing plays: nothing is heard late. */
-export const NOTHING_HEARD: PlaybackLatency = Object.freeze({ lookAhead: 0, outputLatency: 0 });
+const NOTHING_HEARD: PlaybackLatency = Object.freeze({ seconds: 0, isFinal: false });
 
 /**
  * One value for a take, read while it runs. A context that has just started or
  * resumed reports an `outputLatency` of 0 at first, so the latest reading
- * counts until one is above 0. That one stands, also after playback has
- * stopped. What plays while the take is being saved is not its playback.
+ * counts until one is above 0, or is the app's own. That one stands, also after
+ * playback has stopped, and a value the app gives after it is for the next
+ * take. What plays while the take is being saved is not its playback.
  */
 export class TakeLatency {
   private _heard = NOTHING_HEARD;
@@ -35,8 +35,9 @@ export class TakeLatency {
     this._isOver = true;
   }
 
-  get(): PlaybackLatency {
-    if (this._isOver || this._heard.outputLatency > 0) return this._heard;
+  /** In seconds. */
+  get(): number {
+    if (this._isOver || this._heard.isFinal) return this._heard.seconds;
     try {
       this._heard = this._read() ?? this._heard;
     } catch (error) {
@@ -47,6 +48,6 @@ export class TakeLatency {
       }
       this._hasWarned = true;
     }
-    return this._heard;
+    return this._heard.seconds;
   }
 }

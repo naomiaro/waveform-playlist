@@ -289,6 +289,7 @@ class EditorEngine {
   seek(time: number): void; // while playing: goes on from there, with no end
   getCurrentTime(): number;
   getAudibleTime(): number; // latency-compensated position for playheads/UI
+  readonly outputLatency: number; // seconds: the app's (adapter.outputLatency), else the browser's, else 0
 
   // Selection, loop, zoom, volume
   setSelection(start: number, end: number): void;
@@ -504,6 +505,15 @@ interface PlayoutAdapter {
   previewTempo?(bpm: number, atTick?: number): (tick: number) => number;
 
   dispose(): void;
+
+  // Optional, in seconds. How far ahead of its context's clock the position runs (Tone.js 0.1)
+  readonly lookAhead?: number;
+  // Optional, in seconds. What the app gave: the output's latency, for the playhead and for takes, and
+  // the round trip (output and input), for takes alone. undefined: the browser's figure counts
+  readonly outputLatency?: number;
+  readonly roundTripLatency?: number;
+  // Optional, in seconds. The browser's figure, for an adapter whose audioContext does not report outputLatency
+  readonly contextOutputLatency?: number;
 }
 ```
 

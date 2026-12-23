@@ -531,38 +531,66 @@ startRecording({ clipName: t('Recording') });
 
 ## Latency Compensation
 
-A musician plays to what they hear, and playback is heard a little late: by the audio output's latency (`AudioContext.outputLatency`), and by the look-ahead of the adapter that plays (0.1 s with Tone.js, none with a `NativePlayoutAdapter`). By default a take skips that much at its start, in the live preview and in the clip. A take recorded without playback is kept whole.
+A musician plays to what they hear, and playback is heard a little late: by the latency of the audio output (the sound card, or Bluetooth headphones), and by the look-ahead of the adapter that plays (0.1 s with Tone.js, none with a `NativePlayoutAdapter`). A take skips that much at its start, in the live preview and in the clip, so that the performance lies where it was played. The playhead waits for the same latency during playback. A take recorded without playback is kept whole.
 
-:::tip Try it live
-The [recording example](/examples/recording) has a **Latency (s)** input in its toolbar — enter a value in seconds and record to apply the override, or leave it empty for the auto-computed value.
-:::
+By default the latency of the output is what the browser reports. That figure can be wrong for a device, and it leaves out the latency of the input. An app that measured better values gives them to the playlist's adapter, in seconds:
 
-### Overriding with a Measured Latency
+| Value              | What it is                                                                         | What uses it                                                                                                                      |
+| ------------------ | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `outputLatency`    | from the audio context to the ear: the output alone                                | the playhead, the time readout, the playing annotation, a split at the playhead; and a take, when `roundTripLatency` is not given |
+| `roundTripLatency` | from the audio context, out and back into the recording: output and input together | takes and their preview, in the place of `outputLatency`; never the playhead                                                      |
 
-If you have measured the actual round-trip latency of your audio interface (for example via a loopback test), you can supply that value directly with the `latencyOffset` option (in **seconds**):
+With Tone.js they are options of `useToneAdapter`:
 
 ```tsx
-const recording = useIntegratedRecording(arrangement, selectedTrackId, {
-  latencyOffset: 0.023, // 23 ms externally-measured round-trip latency
-});
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+
+const [latencies, setLatencies] = useState<{ outputLatency?: number; roundTripLatency?: number }>(
+  {}
+);
+const createAdapter = useToneAdapter(latencies);
+
+// after a measurement, also while playing
+setLatencies({ outputLatency: 0.18, roundTripLatency: 0.195 });
+// back to what the browser reports
+setLatencies({});
 ```
 
-**Semantics:**
+An adapter you make yourself (`NativePlayoutAdapter` of `@dawcore/transport`, `createToneAdapter()` of `@waveform-playlist/playout`) takes the same two names as options, and has them as properties:
 
-| Value                  | Behaviour                                                                                               |
-| ---------------------- | ------------------------------------------------------------------------------------------------------- |
-| Omitted                | Auto-computed: `outputLatency` + `lookAhead` of the playlist's adapter; `0` for a take without playback |
-| `0`                    | Compensation disabled: the clip starts at the first recorded sample                                     |
-| Positive number        | Absolute replacement for the auto-computed value (seconds), also for a take without playback            |
-| Negative or non-finite | Treated as `0` (no compensation)                                                                        |
+```tsx
+const adapter = new NativePlayoutAdapter(audioContext, { roundTripLatency: 0.031 });
 
-`latencyOffset` is an **absolute replacement**, not an additive offset. Setting it to `0.023` always skips exactly 23 ms of captured audio, regardless of the hardware's `outputLatency`.
+adapter.outputLatency = 0.024;
+adapter.roundTripLatency = undefined; // not given any more
+```
 
-The default audio context of Tone.js does not report an `outputLatency`, so only the 0.1 s look-ahead is skipped there. `configureGlobalContext({ nativeAudioContext: true })` gives a context that reports it. Call it before any audio operation: once the global context exists it is ignored, with a warning. A browser without the `AudioListener` AudioParams (Firefox) also warns and keeps the default context.
+- **A change needs no new engine and does not interrupt playback.** The playhead uses a new `outputLatency` at its next frame. A take keeps the value its playback began with, in the preview and in the clip; a change during a take is for the next one.
+- **Do not count the look-ahead in.** The adapter's look-ahead is added to either value.
+- **`0` is a value:** no latency. `undefined` is not given.
+- A value that is not a finite number of 0 or more (`NaN`, a negative one) counts as not given, with one console warning.
+
+To read the latency in use, call `useEngineRefs().getOutputLatency()`, or read `outputLatency` of the engine. `adapter.audioContext.outputLatency` is `undefined` with Tone.js, whose default audio context does not pass the browser's value on; the adapter reads it from the browser's context underneath.
+
+:::tip Try it live
+The [recording example](/examples/recording) has a **Round trip (s)** input in its toolbar: enter the round trip you measured and record, or leave it empty for the latency the browser reports.
+:::
+
+### Measuring the Latency
+
+The library has no calibration of its own. To measure the **round trip** in your app:
+
+1. Play a short burst of noise at a time you know, through the audio context your adapter plays on, and record the input the user records with, at the same time. The sound has to get back in: through the air from a loudspeaker to the microphone, or over a cable from an output to an input.
+2. Find the burst in the recording: compare the two at every offset (a cross-correlation) and take the offset where they agree best. Noise has one clear best place; a tone fits again at each of its cycles.
+3. The time from the burst's scheduled start to that place is the `roundTripLatency`. Measure a few times and take the middle value.
+
+A round trip does not say how much of it is output. For the playhead you need the output alone, `outputLatency`: ask the user to move a slider until a click is heard when a flash is seen, for example, or subtract an input latency you know. Do not give the round trip as `outputLatency`: the playhead would be late by the input's part.
+
+Schedule the burst on the audio context itself (`source.start(when)`), not through the playlist, so that no look-ahead is in the result. Measure again when the user changes the output or the input device, or the sample rate; until then, set both back to `undefined`.
 
 ### Keeping Preview and Clip in Sync
 
-The take is drawn while it is recorded by `<WaveformRecordingPreview>`, a child of `<WaveformTracks>` in your composition of the view. For the live preview to match the finalized clip, pass the **same** value to both `useIntegratedRecording` and the `latencyOffset` field of the preview's `recordingState`:
+The take is drawn while it is recorded by `<WaveformRecordingPreview>`, a child of `<WaveformTracks>` in your composition of the view. The preview and the clip skip the same latency, with nothing to pass between them:
 
 ```tsx
 import {
@@ -577,12 +605,8 @@ import {
   WaveformRecordingPreview,
 } from '@waveform-playlist/browser/web-audio';
 
-const LATENCY = 0.023; // your measured latency, in seconds
-
 const { progress, recordingTrackId, recordingStartSample, recordingClipName, ... } =
-  useIntegratedRecording(arrangement, selectedTrackId, {
-    latencyOffset: LATENCY,
-  });
+  useIntegratedRecording(arrangement, selectedTrackId);
 
 <WaveformRoot>
   <WaveformTimescale />
@@ -601,7 +625,6 @@ const { progress, recordingTrackId, recordingStartSample, recordingClipName, ...
           // follows it frame by frame; this component does not re-render.
           progress,
           bits: 16,
-          latencyOffset: LATENCY, // must match the value above
           // The name the take was started with: the header reads it, else 'Recording…'.
           clipName: recordingClipName,
         }}
@@ -686,8 +709,6 @@ Edges to know:
 - Removing the take's track during a take as an undo step: the end of the take still clears its take mute, so undoing the removal after the take brings the track back with its own mute. Undone during the take, the track comes back muted until the take ends.
 - A mute control of your own that toggles from the reported value (`setMuted(!muted)`) during a take sets the track's own mute to false, because `muted` is true for the take: the track stays muted for the take and comes out of it unmuted. Make it unavailable while `isRecording`, as the built-in button is (`aria-disabled`, with `stopUnavailableClicks` from `@waveform-playlist/ui-components` as its `ref`).
 - Only the built-in Mute button is unavailable. Solo, volume and pan stay available.
-
-If `latencyOffset` is omitted from `recordingState`, the preview uses the same auto-computed value as `useIntegratedRecording`.
 
 ---
 

@@ -8,7 +8,7 @@ Audio recording support for waveform-playlist using AudioWorklet — mic capture
 - **Live waveform preview** — incremental per-channel peaks as you record, before the final `AudioBuffer` exists
 - **Sample-accurate VU metering** — a dedicated meter worklet measures peak/RMS on every sample, not just once per animation frame
 - **Multi-channel recording** — auto-detects the microphone's actual channel count from the `MediaStream`
-- **Overdub with latency compensation** — record against existing playback; the finalized clip's timeline position accounts for output latency and Tone.js scheduling lookahead, with an optional manual override
+- **Overdub with latency compensation** — record against existing playback; the clip skips the output latency and look-ahead of the adapter that plays, or the round trip you measured (`useToneAdapter({ roundTripLatency })`)
 - **Device selection & hot-plug** — enumerate microphones, switch devices between takes (refused while actively recording — a mid-recording switch would silently record silence), no microphone is opened by the hooks themselves: when the open one is unplugged, `stream` is cleared and the app asks again
 - **Hooks only** — no bundled UI components; wire the state into your own controls or `@waveform-playlist/ui-components`'s `SegmentedVUMeter`
 
@@ -227,7 +227,6 @@ Batteries-included hook: wires `useMicrophoneAccess` + `useMicrophoneLevel` + `u
   - `audioConstraints?: MediaTrackConstraints`
   - `channelCount?: number` (default: `1`)
   - `samplesPerPixel?: number` — the zoom of the live preview's peaks while no provider plays the arrangement (default: `1024`); under `WebAudioProvider` they follow its zoom
-  - `latencyOffset?: number` — seconds; overrides the auto-computed compensation applied to the clip's start: `outputLatency + lookAhead` of the playlist's adapter, and 0 for a take without playback. `0` disables compensation; omit to auto-compute
 
 **Returns (`UseIntegratedRecordingReturn`):** recording state (`isRecording`, `recordingTrackId`: the track the running take was started on, `null` when none is running; `recordingClipName`: the `clipName` it was started with, `null` without one or when none is running; `recordingStartSample`: where it began, in samples at the provider's rate, `null` when none is running; pass it to the preview as `recordingState.startSample`), the two live sources (`meter`: microphone levels; `progress`: the take's elapsed time and per-channel preview peaks), microphone state (`stream`, `null` while no microphone is open, `devices`, `hasLabels`, and `selectedDevice`: the id the open stream reports, `null` while no microphone is open; `'default'` in Chromium for the default microphone), controls (`startRecording({ clipName? })` — resolves `true` when capture actually started, `false` with `error` set when the take is refused, `stopRecording`, `requestMicAccess`, `changeDevice`), and a combined `error`.
 

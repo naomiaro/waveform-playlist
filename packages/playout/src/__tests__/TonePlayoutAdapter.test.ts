@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Mock audioContext module
-vi.mock('../audioContext', () => ({
+vi.mock('../audioContext', async (importOriginal) => ({
+  browserOutputLatency: (await importOriginal<typeof import('../audioContext')>())
+    .browserOutputLatency,
   getGlobalAudioContext: vi.fn().mockReturnValue({
     sampleRate: 48000,
   } as unknown as AudioContext),
@@ -56,7 +58,7 @@ vi.mock('tone', () => ({
 
 import { createToneAdapter, isToneAdapter } from '../TonePlayoutAdapter';
 import { TonePlayout } from '../TonePlayout';
-import { getGlobalContext, isNativeGlobalContext } from '../audioContext';
+import { getGlobalAudioContext, getGlobalContext, isNativeGlobalContext } from '../audioContext';
 import type { ClipTrack, AudioClip, TrackKind } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import type { SoundFontCache } from '../SoundFontCache';
@@ -1052,6 +1054,62 @@ describe('createToneAdapter', () => {
     it('exposes the Tone Context lookAhead so consumers can align the playhead with audible output', () => {
       const adapter = createToneAdapter();
       expect(adapter.lookAhead).toBe(0.1);
+    });
+  });
+
+  describe('output latency', () => {
+    /** The adapter on Tone's context, whose own (raw) context is this. */
+    function adapterOn(raw: object) {
+      const context = { sampleRate: 48000, ...raw } as unknown as AudioContext;
+      vi.mocked(getGlobalAudioContext).mockReturnValue(context);
+      return createToneAdapter();
+    }
+
+    it('reads what the browser says from the context under the wrapper, each time', () => {
+      const under = { outputLatency: 0 };
+      const adapter = adapterOn({ _nativeAudioContext: under });
+      expect(adapter.contextOutputLatency).toBe(0);
+      under.outputLatency = 0.024;
+      expect(adapter.contextOutputLatency).toBe(0.024);
+    });
+
+    it('a context that reports it itself (native mode) is read first', () => {
+      const adapter = adapterOn({
+        outputLatency: 0.03,
+        _nativeAudioContext: { outputLatency: 0.5 },
+      });
+      expect(adapter.contextOutputLatency).toBe(0.03);
+    });
+
+    it.each([
+      ['no context under it', {}],
+      ['a browser that reports none', { _nativeAudioContext: {} }],
+      ['a field that holds something else', { _nativeAudioContext: null }],
+    ])('is 0 with %s', (_name, raw) => {
+      expect(adapterOn(raw).contextOutputLatency).toBe(0);
+    });
+
+    it('keeps what the app gives apart: options, then set and taken away at any time', () => {
+      expect(createToneAdapter().outputLatency).toBeUndefined();
+      expect(createToneAdapter().roundTripLatency).toBeUndefined();
+      const adapter = createToneAdapter({ outputLatency: 0.2, roundTripLatency: 0.25 });
+      expect([adapter.outputLatency, adapter.roundTripLatency]).toEqual([0.2, 0.25]);
+      adapter.outputLatency = 0.03;
+      adapter.roundTripLatency = undefined;
+      expect([adapter.outputLatency, adapter.roundTripLatency]).toEqual([0.03, undefined]);
+      adapter.outputLatency = undefined;
+      adapter.roundTripLatency = 0.05;
+      expect([adapter.outputLatency, adapter.roundTripLatency]).toEqual([undefined, 0.05]);
+    });
+
+    it('refuses one that is no latency, naming itself', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const adapter = createToneAdapter({ roundTripLatency: -1 });
+      expect(adapter.roundTripLatency).toBeUndefined();
+      expect(warn.mock.calls).toEqual([
+        [expect.stringContaining('createToneAdapter: roundTripLatency must be')],
+      ]);
+      warn.mockRestore();
     });
   });
 

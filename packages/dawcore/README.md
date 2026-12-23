@@ -414,6 +414,23 @@ A take starts at rest, at the playhead: to record elsewhere, call `editor.seekTo
 
 A take cannot be paused. `pause()`, the Play/Pause button (its label is then "Stop"), Space, `stop()`, the Stop button, Escape and `stopRecording()` all end and save the take and stop the playback that runs with it, and the playhead returns to where the take began. So does a play that reaches its end, a page that pauses or stops `editor.engine` itself, and a playback that fails (reported with `daw-error`). The playhead cannot be moved during a take: clicks, drags, `seekTo()`, `setSelection()`, `0` and `play(time)` elsewhere do nothing, and a loop that is on does not wrap until the take is over.
 
+### Recording latency
+
+A take skips at its start what the playback that runs with it is heard late, so that the performance lies where it was played: the adapter's look-ahead (0.1 s with Tone.js, none with `NativePlayoutAdapter`) and the output latency the browser reports. A page that measured better values gives them to the adapter, in seconds, as options when it makes it or as properties at any time:
+
+```js
+const adapter = new NativePlayoutAdapter(ctx, { outputLatency: 0.18 }); // or createToneAdapter({ … })
+editor.adapter = adapter;
+
+adapter.roundTripLatency = 0.195; // after a measurement
+adapter.outputLatency = undefined; // back to what the browser reports
+```
+
+- `outputLatency`: from the audio context to the ear. The playhead waits for it, and a take skips it when there is no round trip.
+- `roundTripLatency`: out and back into the recording, output and input together, without the look-ahead. For takes and their preview only, in the place of `outputLatency`.
+
+A change needs no new adapter and does not interrupt playback; during a take it is for the next take. `0` is a value, `undefined` is not given, and a value that is not a finite number of 0 or more counts as not given, with a warning. `editor.engine.outputLatency` is the output latency in use.
+
 ## Single-Track Player
 
 `<daw-player>` is a standalone element for single-track playback (podcasts, audiobooks, previewing one file) — it wraps `@waveform-playlist/media-element-playout` and needs no `adapter`, `AudioContext`, or `EditorEngine`. `@waveform-playlist/media-element-playout` ships as a direct dependency of `@dawcore/components`, so there's nothing extra to install:
@@ -570,7 +587,7 @@ Methods:
 - Display: `setTimeFormat(format)` — sugar over the `timeFormat` property, fires `daw-time-format-change`
 - Tracks & clips: `addTrack(config, options?)`, `removeTrack(id)`, `updateTrack(id, partial, options?)` (`options.gesture`: the mix changes of every call that shares it are one undo step, as a slider drag is), `reorderTrack(id, toIndex)`, `addClip(trackId, config, options?)`, `removeClip(clipId)`, `updateClip(clipId, partial)`. They are calls on `editor.arrangement`: `addTrack` and `addClip` create no element and are no undo step (what the page adds stays through every Undo) unless `options.undoable` is `true` (a user's own "Add track" button; an `addClip` on a track still waiting to enter arrives with the track, with no step of its own), `updateTrack` / `updateClip` / `reorderTrack` write and move no element, and `removeTrack` / `removeClip` remove the element when there is one, as one undo step
 - Editing: `splitAtPlayhead()`, `undo()`, `redo()`, `setSelection(start, end)` (the cursor moves to its start, and a running play goes on over it)
-- Recording (refused before the first ready, `canPlay`, with a `daw-recording-error`, as are a start with no track selected (`trackId: null`), one while the editor plays, a track the arrangement does not hold, a MIDI track and a track holding a clip whose audio is not loaded: engine's `takeRefusal`): `startRecording(stream?, options?)`, `stopRecording()` (stops the playback that runs with the take too, and resolves once its clip is on the track). Options include `overdub` (start playback with the take), `latencyOffset` (seconds), and `clipName` (live-preview header + finalized clip name, trimmed, default `"Recording…"` in the header and `"Recording"` for the clip; a blank name is no name). One take records at a time: `startRecording` on another track while a take is running (or starting) warns and starts nothing (check `editor.isRecording` first); start the next take after `await editor.stopRecording()`
+- Recording (refused before the first ready, `canPlay`, with a `daw-recording-error`, as are a start with no track selected (`trackId: null`), one while the editor plays, a track the arrangement does not hold, a MIDI track and a track holding a clip whose audio is not loaded: engine's `takeRefusal`): `startRecording(stream?, options?)`, `stopRecording()` (stops the playback that runs with the take too, and resolves once its clip is on the track). Options include `overdub` (start playback with the take) and `clipName` (live-preview header + finalized clip name, trimmed, default `"Recording…"` in the header and `"Recording"` for the clip; a blank name is no name). One take records at a time: `startRecording` on another track while a take is running (or starting) warns and starts nothing (check `editor.isRecording` first); start the next take after `await editor.stopRecording()`
 - Effects & export: the master-chain effects API (see [Effects](#effects)), `getEffectsState()` / `setEffectsState(entries)`, `openEffectGui()` / `closeEffectGui()`, `exportAudio(options?)`
 
 ### `<daw-track>`
@@ -986,30 +1003,57 @@ editor.addEventListener('daw-recording-error', (e) => {
 });
 ```
 
+### `latencyOffset` of `startRecording()` is removed: give the adapter the latency you measured
+
+`latencyOffset` replaced everything a take skips at its start. The device's latency is now a value of the adapter, `roundTripLatency` (seconds, output and input together), and the adapter's look-ahead (0.1 s on the Tone.js adapter, none on `NativePlayoutAdapter`) is added to it. A second value, `outputLatency`, is the output alone, and the playhead waits for it ([Recording latency](#recording-latency)).
+
+**Find:**
+
+```bash
+grep -rnw --exclude-dir=node_modules latencyOffset .
+```
+
+**Replace with:**
+
+```js
+// Before
+await editor.startRecording(stream, { overdub: true, latencyOffset: 0.023 });
+
+// After: once, before the take; set it again when the device changes
+adapter.roundTripLatency = 0.023;
+await editor.startRecording(stream, { overdub: true });
+```
+
+- On the Tone.js adapter, subtract 0.1 from a value that had its look-ahead counted in: a `latencyOffset` of 0.15 is a `roundTripLatency` of 0.05.
+- `latencyOffset: 0` (compensation off) is `roundTripLatency = 0` on a `NativePlayoutAdapter`. On the Tone.js adapter a take still skips the look-ahead: to keep all of the audio, cancel `daw-recording-complete` and use its `audioBuffer`, which holds the skipped start too.
+- A take without playback skips nothing. A `latencyOffset` was cut from it too.
+
 ### A take skips the adapter's look-ahead too, and nothing without playback
 
-Without a `latencyOffset`, a take skips at its start what the playback that runs with it is heard late: the `outputLatency` of the adapter's context plus the adapter's `lookAhead`, as in the React editor.
+A take skips at its start what the playback that runs with it is heard late: the round trip you gave the adapter, else its output latency, plus the adapter's `lookAhead`, as in the React editor.
 
-- With the Tone.js adapter, whose look-ahead is 0.1 s, a performance recorded with playback landed 0.1 s too late. It lands 0.1 s earlier now. With a `NativePlayoutAdapter`, which has no look-ahead, it lands where it did.
+- With the Tone.js adapter, whose look-ahead is 0.1 s, a performance recorded with playback landed 0.1 s too late. It lands 0.1 s earlier now, and earlier still by the output latency (the next entry). With a `NativePlayoutAdapter`, which has no look-ahead, it lands where it did.
 - A take recorded without playback is kept whole. The context's `outputLatency` was cut from its start.
 
 **Find:**
 
 ```bash
-grep -rnE --exclude-dir=node_modules "startRecording\(|latencyOffset|daw-recording-clip-add" .
+grep -rnE --exclude-dir=node_modules "startRecording\(|daw-recording-clip-add" .
 ```
 
-**Replace with:** nothing, unless you made up for the 0.1 s yourself, with a `latencyOffset` or by moving the clip:
+**Replace with:** nothing, unless you made up for the 0.1 s yourself, by moving the clip: remove that.
 
-```js
-// Before: 0.1 s for the Tone.js adapter's look-ahead
-await editor.startRecording(stream, { overdub: true, latencyOffset: 0.1 });
+### On the Tone.js adapter, the playhead and the takes allow for the latency of the audio output
 
-// After
-await editor.startRecording(stream, { overdub: true });
+Tone.js's default audio context does not report how late the output is heard, so the playhead ran ahead of the sound by that much. The adapter reads the browser's value now, as `NativePlayoutAdapter` always could.
+
+**Find:** corrections of your own, which are counted twice now:
+
+```bash
+grep -rn --exclude-dir=node_modules outputLatency .
 ```
 
-A `latencyOffset` you measured still replaces the computed value, also for a take without playback.
+**Replace with:** nothing: remove them. `editor.engine.outputLatency` is the value in use; `editor.audioContext.outputLatency` is still `undefined` with Tone.js.
 
 ### The editor's scroll area is a region named `Timeline` and a Tab stop while it has something to scroll
 

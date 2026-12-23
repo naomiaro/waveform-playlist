@@ -11,7 +11,7 @@ import type { Arrangement } from '@waveform-playlist/engine';
 import { ComposedWaveform } from './testCompositions';
 import { recordingAdapter, TestProvider } from './helpers/arrangementProvider';
 import { addFakeTake } from './helpers/fakeTake';
-import { useArrangement, usePlaybackControls } from '../contexts/providerContexts';
+import { useArrangement, useEngineRefs, usePlaybackControls } from '../contexts/providerContexts';
 import type * as UiComponents from '@waveform-playlist/ui-components';
 
 const drawn = vi.hoisted(() => ({ durations: [] as number[] }));
@@ -38,10 +38,12 @@ vi.stubGlobal(
 );
 
 let context: { outputLatency: number };
+let adapter: { outputLatency?: number; roundTripLatency?: number };
 const createAdapter = () => {
-  const adapter = { ...recordingAdapter(RATE), lookAhead: 0.1 };
-  context = adapter.audioContext as unknown as typeof context;
-  return adapter;
+  const made = { ...recordingAdapter(RATE), lookAhead: 0.1 };
+  context = made.audioContext as unknown as typeof context;
+  adapter = made;
+  return made;
 };
 
 const track = {
@@ -57,9 +59,11 @@ const track = {
 
 let arrangement: Arrangement;
 let controls: ReturnType<typeof usePlaybackControls>;
+let refs: ReturnType<typeof useEngineRefs>;
 const Probe: React.FC = () => {
   arrangement = useArrangement();
   controls = usePlaybackControls();
+  refs = useEngineRefs();
   return null;
 };
 
@@ -68,7 +72,7 @@ const progressAt = (duration: number): RecordingProgress => ({
   peaks: [new Int16Array(200)],
 });
 
-async function mountTake(latencyOffset?: number) {
+async function mountTake() {
   const { source, publish } = createValueSource(progressAt(1));
   render(
     <TestProvider
@@ -85,7 +89,6 @@ async function mountTake(latencyOffset?: number) {
           startSample: 0,
           progress: source,
           bits: 16,
-          latencyOffset,
         }}
       />
     </TestProvider>
@@ -123,9 +126,26 @@ it("skips the adapter's latency, and keeps it once the browser knows it", async 
   expect(skipped()).toBe(5760);
 });
 
-it("the app's latencyOffset replaces it", async () => {
-  const { skipped } = await mountTake(0.01);
-  expect(skipped()).toBe(480);
+it("the app's round trip takes the place of the output latency, beside the look-ahead", async () => {
+  const { skipped } = await mountTake();
+  adapter.outputLatency = 0.2;
+  adapter.roundTripLatency = 0.05;
+  expect(skipped()).toBe(0);
   await act(async () => void (await controls.play()));
-  expect(skipped()).toBe(480);
+  expect(skipped()).toBe(7200);
+  // A change during the take is for the next one.
+  adapter.roundTripLatency = 0.3;
+  expect(skipped()).toBe(7200);
+});
+
+it('useEngineRefs().getOutputLatency() is the engine’s: the browser’s, then the app’s', async () => {
+  await mountTake();
+  expect(refs.getOutputLatency()).toBe(0);
+  context.outputLatency = 0.02;
+  expect(refs.getOutputLatency()).toBe(0.02);
+  adapter.outputLatency = 0.2;
+  expect(refs.getOutputLatency()).toBe(0.2);
+  adapter.outputLatency = undefined;
+  context.outputLatency = NaN;
+  expect(refs.getOutputLatency()).toBe(0);
 });

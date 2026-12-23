@@ -693,9 +693,8 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   }, [engineRef]);
 
   const getOutputLatency = useCallback((): number => {
-    const audioCtx = adapterRef.current?.audioContext;
-    return audioCtx && 'outputLatency' in audioCtx ? (audioCtx as AudioContext).outputLatency : 0;
-  }, [adapterRef]);
+    return engineRef.current?.outputLatency ?? 0;
+  }, [engineRef]);
 
   // A running take (#1294): what pauses or stops playback ends it, and nothing
   // moves the playhead while there is one.

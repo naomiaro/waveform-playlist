@@ -11,7 +11,7 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 ## From v18 to v19
 
-The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `spectrogram`, `ui-components` and `worklets` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic; `core` also loses `trackChannelCount`, and `ui-components` the theme key `pianoRollSelectedNoteColor`). Upgrade all `@waveform-playlist/*` packages together.
+The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `spectrogram`, `ui-components` and `worklets` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic; `core` also loses `trackChannelCount`, `resolveRecordingOffsetSamples` and `audibleLatencySamples`, and `ui-components` the theme key `pianoRollSelectedNoteColor`). Upgrade all `@waveform-playlist/*` packages together.
 
 ## A take cannot be paused: `pauseRecording`, `resumeRecording` and `isPaused` are removed
 
@@ -225,29 +225,76 @@ const record = async () => {
 </WaveformTracks>;
 ```
 
+## `latencyOffset` is removed: give the adapter the latency you measured
+
+**Packages:** `@waveform-playlist/recording`, `browser`, `core`, `playout`.
+
+| Removed                                                                          | Instead                                                                                                                              |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| the `latencyOffset` option of `useIntegratedRecording()`                         | `roundTripLatency` of `useToneAdapter()`, or of the adapter you make                                                                 |
+| the `latencyOffset` of the preview's `recordingState` (`WaveformRecordingState`) | nothing: the preview reads what the clip reads                                                                                       |
+| `resolveRecordingOffsetSamples()` and `audibleLatencySamples()` of `core`        | `takeLatency(arrangement, take)` of `@waveform-playlist/engine` for the seconds, and `latencySamples(seconds, sampleRate)` of `core` |
+
+`latencyOffset` replaced everything a take skips, the look-ahead of the adapter included. With Tone.js a measured round trip of 0.05 s skipped 0.05 s where 0.15 s is right, and the take landed 0.1 s late. `roundTripLatency` is the device's part alone, output and input together, and the look-ahead is added to it. There is a second value, `outputLatency`, for the output alone: the playhead waits for it. [Latency Compensation](/docs/react/guides/recording#latency-compensation) has both.
+
+**Find:**
+
+```bash
+grep -rnwE "latencyOffset|resolveRecordingOffsetSamples|audibleLatencySamples" src
+```
+
+**Replace with:**
+
+```tsx
+// Before
+const createAdapter = useToneAdapter();
+const recording = useIntegratedRecording(arrangement, selectedTrackId, { latencyOffset: 0.05 });
+
+<WaveformRecordingPreview recordingState={{ …, latencyOffset: 0.05 }} />;
+
+// After
+const createAdapter = useToneAdapter({ roundTripLatency: 0.05 });
+const recording = useIntegratedRecording(arrangement, selectedTrackId);
+
+<WaveformRecordingPreview recordingState={{ … }} />;
+```
+
+- **A value that had Tone's 0.1 s look-ahead counted in** (one you found by moving it until takes landed right with Tone.js): subtract 0.1. A `latencyOffset` of 0.15 is a `roundTripLatency` of 0.05. A round trip you measured outside the playlist stays as it is.
+- **With a `NativePlayoutAdapter`**, which has no look-ahead, the value stays as it is: `new NativePlayoutAdapter(audioContext, { roundTripLatency: 0.05 })`, or `adapter.roundTripLatency = 0.05` later.
+- **`latencyOffset: 0`** (compensation off) has no exact equal. `roundTripLatency: 0` takes the device's part away; with Tone.js a take still skips the look-ahead, which the musician does hear. If you apply a correction of your own to the clips, take the clip's `offset` into account: it is what was skipped, and the audio before it is still in the clip's buffer.
+- **A take without playback skips nothing.** A `latencyOffset` was cut from it too.
+
 ## A take skips the latency of the adapter that plays, and nothing without playback
 
 **Packages:** `@waveform-playlist/browser`, `@waveform-playlist/recording`.
 
-Without a `latencyOffset`, a take skips at its start what the playback that runs with it is heard late: the `outputLatency` of your playlist adapter's context plus the adapter's `lookAhead`. In v18 the clip skipped the latency of the Tone.js context, whatever played.
+A take skips at its start what the playback that runs with it is heard late: the round trip you gave your playlist's adapter, else its output latency, plus the adapter's `lookAhead`. In v18 the clip skipped the latency of the Tone.js context, whatever played.
 
-- With `useToneAdapter`, a take recorded with playback lands where it did.
+- With `useToneAdapter`, a take recorded with playback skips the device's output latency as well as the 0.1 s look-ahead (the next entry).
 - With another adapter (a `NativePlayoutAdapter`), the clip skipped Tone's 0.1 s look-ahead although nothing was heard that late, so the performance landed 0.1 s too early. It lands 0.1 s later now, and the live preview agrees with the clip.
-- A take recorded without playback is kept whole. In v18 its first 0.1 s was cut off (plus the `outputLatency` of the Tone.js context, with `configureGlobalContext({ nativeAudioContext: true })`: the default one does not report it).
+- A take recorded without playback is kept whole. In v18 its first 0.1 s was cut off (plus the `outputLatency` of the Tone.js context, with `configureGlobalContext({ nativeAudioContext: true })`).
 
-**Find:** the takes of an app that passes no `latencyOffset`:
+**Find:**
 
 ```bash
 grep -rnw useIntegratedRecording src
 ```
 
-**Replace with:** nothing, unless you moved the recorded clips yourself to make up for the 0.1 s: remove that. To skip as much as v18 did, pass the latency yourself, to the hook and to the preview's `recordingState`: 0.1 s (plus the `outputLatency` of the context, with `nativeAudioContext: true`):
+**Replace with:** nothing, unless you moved the recorded clips yourself to make up for the 0.1 s: remove that.
 
-```tsx
-const recording = useIntegratedRecording(arrangement, selectedTrackId, { latencyOffset: 0.1 });
+## With Tone.js, the playhead and the takes allow for the latency of the audio output
+
+**Packages:** `@waveform-playlist/playout`, `engine`, `browser`, `recording`.
+
+The default audio context of Tone.js does not report how late the audio output is heard (`audioContext.outputLatency` is `undefined`), so with it the playhead ran ahead of the sound by that much, and a take recorded with playback landed late by it. The adapter reads the browser's value now, as a `NativePlayoutAdapter` always could: 24 ms on the Mac we ran it on (Chromium). The playhead, the time readout and the playing annotation come later by that much, and the clip of a take skips it.
+
+**Find:** corrections of your own, which are counted twice now:
+
+```bash
+grep -rnE "outputLatency|getOutputLatency|visualTimeRef|visualTime|nativeAudioContext" src
 ```
 
-A `latencyOffset` also counts for a take without playback.
+**Replace with:** nothing for the correction: remove it. If the browser's value is wrong for a device, give your own as `useToneAdapter({ outputLatency })`. `getOutputLatency()` returns the value in use, and no longer 0 with Tone.js: do not take it off `visualTimeRef`, which has it taken off already. A `configureGlobalContext({ nativeAudioContext: true })` that was there only to get the latency can go.
 
 ## `useIntegratedRecording`: the peaks of a running take follow the provider's zoom
 

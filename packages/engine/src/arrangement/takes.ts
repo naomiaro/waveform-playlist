@@ -60,7 +60,7 @@ export class Takes {
   }
 
   /** Of a take, or of the newest one on a track, one that is being saved included. */
-  latencyOf(of: RecordingTake | string): PlaybackLatency | null {
+  latencyOf(of: RecordingTake | string): number | null {
     const own = this._held.filter(
       ({ take }) => (typeof of === 'string' ? take.trackId : take) === of
     );

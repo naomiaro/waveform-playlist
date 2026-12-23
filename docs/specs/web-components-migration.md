@@ -406,7 +406,7 @@ editor.pause(): void                               // Pauses playback; during a 
 editor.stop(): void                                // Stops playback; ends and saves a running take
 editor.togglePlayPause(): void                     // Play (the highlighted selection, else from the cursor) or pause; during a take stop() (what Space and the Play button call)
 editor.record(): Promise<void>                     // Starts recording on all armed tracks — not implemented (#470)
-editor.startRecording(stream?, options?: RecordingOptions): Promise<void>  // Start a take with the given MediaStream (else editor.recordingStream), on options.trackId or the selected track; options: bits, channelCount, overdub, latencyOffset, clipName. One take at a time: a call for another track while a take runs warns and starts nothing; simultaneous takes: #471. Refused while the editor plays (daw-recording-error)
+editor.startRecording(stream?, options?: RecordingOptions): Promise<void>  // Start a take with the given MediaStream (else editor.recordingStream), on options.trackId or the selected track; options: bits, channelCount, overdub, clipName. The latency a take skips is the adapter's (roundTripLatency, else outputLatency). One take at a time: a call for another track while a take runs warns and starts nothing; simultaneous takes: #471. Refused while the editor plays (daw-recording-error)
 editor.stopRecording(): Promise<void>              // End and save the take, and stop the playback that runs with it; resolves once its clip is on the track
 editor.isRecording: boolean                        // (getter) any track currently recording
 editor.armTrack(trackId: string, deviceId?: string): Promise<void>  // Arm a track — not implemented (#470)

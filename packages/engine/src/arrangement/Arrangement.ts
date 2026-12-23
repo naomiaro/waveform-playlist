@@ -57,7 +57,7 @@ import {
   type ArrangementPlaybackPoint,
 } from './attach';
 import { playingRefusal } from './takeRefusal';
-import { NOTHING_HEARD, type PlaybackLatency } from './takeLatency';
+import type { PlaybackLatency } from './takeLatency';
 import { Takes, type RecordingTake } from './takes';
 import type { ArrangementTimeBase, GetDecodeContext } from './attach';
 import { clipBounds, constrainTrim, moveClip, splitClip, trackOfClip, trimClip } from './clipEdits';
@@ -391,8 +391,8 @@ export class ArrangementImpl implements Arrangement {
     samplesPerPixel: () => this._players()[0]?.samplesPerPixel?.() ?? null,
     latency: (of) =>
       this._takes.latencyOf(of) ??
-      (typeof of === 'string' ? this._latencyNow() : null) ??
-      NOTHING_HEARD,
+      (typeof of === 'string' ? this._latencyNow()?.seconds : null) ??
+      0,
   };
 
   private _latencyNow(): PlaybackLatency | null {

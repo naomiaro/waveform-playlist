@@ -46,7 +46,9 @@
 
 **Eager playout creation:** `createToneAdapter()` calls `getGlobalContext()` BEFORE `new TonePlayout()` so the playout's nodes share the same standardized-audio-context as `adapter.audioContext`. Without this, `Volume` is created on Tone's default context (replaced later by `setContext`), causing cross-context connect errors.
 
-**`adapter.lookAhead`** — `TonePlayoutAdapter` exposes the Tone Context's `lookAhead` (~0.1s default). Consumers visualizing playback position must subtract `adapter.lookAhead` from `getCurrentTime()` in addition to `audioContext.outputLatency` — `Transport.seconds` is the scheduling position, which runs `lookAhead` ahead of what the listener hears. Native adapter doesn't implement this getter (returns undefined → 0). The optional property lives on the engine `PlayoutAdapter` interface so consumers don't have to know about Tone Context vs raw AudioContext.
+**`adapter.lookAhead`** — `TonePlayoutAdapter` exposes the Tone Context's `lookAhead` (~0.1s default). Consumers visualizing playback position read `engine.getAudibleTime()`, which subtracts `adapter.lookAhead` and the output latency — `Transport.seconds` is the scheduling position, which runs `lookAhead` ahead of what the listener hears. Native adapter doesn't implement this getter (returns undefined → 0). The optional property lives on the engine `PlayoutAdapter` interface so consumers don't have to know about Tone Context vs raw AudioContext.
+
+**`adapter.contextOutputLatency`** — the browser's output latency. Tone's default context (standardized-audio-context 25) has no `outputLatency`, so `browserOutputLatency()` (`src/audioContext.ts`) reads it from `_nativeAudioContext`, the browser's context inside: the same value a context of the app's own reports (run on both Tone lines in Chromium, Firefox and WebKit, headless). `adapter.audioContext.outputLatency` stays `undefined`: readers use `engine.outputLatency`. Without the private field the value is 0, silently, which is why `toneInternals.test.ts` guards it. `outputLatency` / `roundTripLatency` are what the app gave (core's `GivenLatencies`, as on the native adapter).
 
 ## Transport.schedule() Architecture
 
