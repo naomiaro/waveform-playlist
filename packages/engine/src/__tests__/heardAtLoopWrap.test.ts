@@ -341,6 +341,45 @@ describe('getAudibleTime() at a loop wrap', () => {
     expect(engine.getAudibleTime()).toBeCloseTo(1.95, 6);
   });
 
+  describe('a loop set while the last of it is still heard', () => {
+    /** The adapter is past the end, at 2.63, and wraps at 2.65; 2.53 is heard. */
+    const atTheEnd = (looping = true) => {
+      const made = setup({ late: 0.05 });
+      made.engine.setLoopRegion(2, 2.6);
+      made.engine.setLoopEnabled(looping);
+      made.engine.play(2.2);
+      made.run(0.43);
+      expect(made.engine.getAudibleTime()).toBeCloseTo(2.53, 6);
+      return { ...made, setLoop: vi.spyOn(made.adapter, 'setLoop') };
+    };
+
+    it('goes on looping when its start is moved', () => {
+      const { engine, setLoop } = atTheEnd();
+      engine.setLoopRegion(1.9, 2.6);
+      expect(setLoop).toHaveBeenLastCalledWith(true, 1.9, 2.6);
+    });
+
+    it('loops when it is switched on', () => {
+      const { engine, setLoop } = atTheEnd(false);
+      engine.setLoopEnabled(true);
+      expect(setLoop).toHaveBeenLastCalledWith(true, 2, 2.6);
+    });
+
+    it('loops when the end of the play is taken away', () => {
+      const { engine, setLoop } = atTheEnd();
+      engine.setPlayEnd(4);
+      expect(setLoop).toHaveBeenLastCalledWith(false, 2, 2.6);
+      engine.setPlayEnd();
+      expect(setLoop).toHaveBeenLastCalledWith(true, 2, 2.6);
+    });
+
+    it('does not loop when its end is moved behind what is heard', () => {
+      const { engine, setLoop } = atTheEnd();
+      engine.setLoopRegion(2, 2.52);
+      expect(setLoop).toHaveBeenLastCalledWith(false, 2, 2.52);
+    });
+  });
+
   it('an adapter without an audio context plays and loops', () => {
     const { engine, adapter, loopOver, setPosition } = setup();
     Object.assign(adapter, { audioContext: undefined });

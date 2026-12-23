@@ -423,7 +423,9 @@ export class EditorEngine {
       // The loop is off while the play has an end, as in `play()`.
       if (end !== undefined) this._setAdapterLoop(adapter, this._currentTime, end);
       adapter.setPlayEnd(end);
-      if (end === undefined) this._setAdapterLoop(adapter, adapter.getCurrentTime(), end);
+      if (end === undefined && this._isLoopEnabled) {
+        this._sendLoop(adapter, this._isBeforeLoopEnd());
+      }
     });
   }
 
@@ -941,8 +943,9 @@ export class EditorEngine {
    */
   private _isBeforeLoopEnd(): boolean {
     if (!this._isPlaying) return true;
-    const t = this._adapter?.getCurrentTime() ?? this._currentTime;
-    return t < this._loopEnd;
+    // The adapter can be past the end while the last of the loop is heard, and
+    // after a wrap it is in the loop while the end is still heard.
+    return Math.min(this.getCurrentTime(), this.getAudibleTime()) < this._loopEnd;
   }
 
   private _ticksToSeconds(tick: number): number {
