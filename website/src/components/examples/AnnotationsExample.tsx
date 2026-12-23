@@ -222,7 +222,7 @@ const AnnotationsAppContent: React.FC<AnnotationsAppContentProps> = ({
   const { annotationStore } = usePlaybackControls();
   // The ref, not `useCurrentTime()`: the position is only needed when the
   // button is pressed, and this component renders the whole page.
-  const { currentTimeRef } = usePlaybackRefs();
+  const { visualTimeRef } = usePlaybackRefs();
   const arrangement = useArrangement();
   const { isLoading: isLoadingAudio } = useArrangementSources(arrangement);
   // Dropped files that could not be decoded: their tracks are removed, the list stays
@@ -284,7 +284,7 @@ const AnnotationsAppContent: React.FC<AnnotationsAppContentProps> = ({
   const addAnnotationAtPlayhead = useCallback(() => {
     if (duration <= 0) return;
     annotationStore?.update((annotations) => {
-      const gap = findNextAvailableGap(annotations, currentTimeRef.current);
+      const gap = findNextAvailableGap(annotations, visualTimeRef.current);
 
       if (!gap) {
         console.warn('Cannot create annotation: no available space found');
@@ -317,7 +317,7 @@ const AnnotationsAppContent: React.FC<AnnotationsAppContentProps> = ({
             ...sortedAnnotations.slice(insertIndex),
           ];
     });
-  }, [currentTimeRef, duration, annotationStore, defaultAnnotationDuration, findNextAvailableGap]);
+  }, [visualTimeRef, duration, annotationStore, defaultAnnotationDuration, findNextAvailableGap]);
 
   // Keyboard shortcut: 'A' to add annotation at playhead
   useEffect(() => {

@@ -61,6 +61,7 @@ vi.mock('@waveform-playlist/core', async (importOriginal) => ({
 
 const { getContextMock } = vi.hoisted(() => ({ getContextMock: vi.fn() }));
 vi.mock('tone', () => ({
+  getTransport: () => ({ state: 'started', toTicks: (seconds: number) => seconds * 384 }),
   connect: vi.fn((src: { connect: (dst: unknown) => void }, dst: unknown) => src.connect(dst)),
   Volume: vi.fn().mockImplementation(function () {
     return {

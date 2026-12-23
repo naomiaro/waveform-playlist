@@ -503,17 +503,13 @@ describe('splitAtPlayhead on a MIDI clip (#838)', () => {
     const events: CustomEvent[] = [];
     const result = splitAtPlayhead({
       selectedTrackId: 't1',
-      currentTime: 1.0,
-      isPlaying: false,
+      playheadTime: 1.0,
       engine,
       dispatchEvent: (event: Event) => {
         events.push(event as CustomEvent);
         return true;
       },
       editPastAdapter: (edit: () => void) => edit(),
-      stop: vi.fn(),
-      endRefusedPlayback: vi.fn(),
-      play: vi.fn(),
     });
 
     expect(result).toBe(true);
@@ -530,27 +526,6 @@ describe('splitAtPlayhead on a MIDI clip (#838)', () => {
       ['daw-clip-split', 'c1', 'c1'],
     ]);
     expect(events[0].detail.rightClipId).toBe(clips[1].id);
-    engine.dispose();
-  });
-
-  it('while playing: stops, splits, and plays again from the playhead', async () => {
-    const { splitAtPlayhead } = await import('../interactions/split-handler');
-    const { engine } = await engineWithMidiTrack();
-    const calls: string[] = [];
-    const result = splitAtPlayhead({
-      selectedTrackId: 't1',
-      currentTime: 1.0,
-      isPlaying: true,
-      engine,
-      dispatchEvent: () => true,
-      editPastAdapter: (edit: () => void) => edit(),
-      stop: () => calls.push('stop'),
-      endRefusedPlayback: vi.fn(),
-      play: (time?: number) =>
-        calls.push(`play ${time} with ${engine.getState().tracks[0].clips.length} clips`),
-    });
-    expect(result).toBe(true);
-    expect(calls).toEqual(['stop', 'play 1 with 2 clips']);
     engine.dispose();
   });
 });

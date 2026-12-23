@@ -103,6 +103,12 @@ export class NativePlayoutAdapter implements PlayoutAdapter {
     this._transport.play(startTime, endTime);
   }
 
+  /** Moves the end of the play that runs, without a restart or a count-in
+   *  (engine `PlayoutAdapter.setPlayEnd`). */
+  setPlayEnd(endTime?: number): void {
+    this._transport.setPlayEnd(endTime);
+  }
+
   pause(): void {
     this._transport.pause();
   }

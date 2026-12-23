@@ -110,6 +110,8 @@ transport.on('countInEnd', () => {
 transport.play(); // Plays count-in clicks, then starts playback
 ```
 
+A count-in belongs to a `play()`. `seek()`, `setPlayEnd()`, a loop wrap and a change of the tracks during playback go on without one. A `seek()` during the count-in cancels it and stops the transport at the new position; `setPlayEnd()` during it lets it go on.
+
 ### Mixed Meter
 
 ```typescript
@@ -245,6 +247,7 @@ new Transport(audioContext: AudioContext, options?: TransportOptions)
 **Playback:**
 
 - `play(startTime?, endTime?)` — Start or resume playback
+- `setPlayEnd(endTime?)` — Move the end of the play that runs, or take it away (no argument: it plays on). Nothing starts again: no gap, no count-in. What is scheduled past a nearer end does not sound, what a later end reaches does. An end at or before the position ends the play (`stop`, then `ended`). While a loop is on, an end inside it ends the play in this pass, and one past the loop's end is not reached. Does nothing while nothing plays; throws on an end that is not a finite number
 - `pause()` — Pause, preserving position
 - `stop()` — Stop and reset to beginning
 - `seek(time)` — Jump to a position (works during playback)
@@ -316,7 +319,7 @@ new Transport(audioContext: AudioContext, options?: TransportOptions)
 - `on(event, callback)` / `off(event, callback)`
 - Events: `play`, `pause`, `stop`, `ended`, `seek`, `loop`, `tick`, `tempochange`, `meterchange`, `countIn`, `countInEnd`, `discontinuity`, `error`
 - `tick` — `{ seconds }`: one scheduler tick advanced the timeline (every `timerIntervalMs`, default 25 ms, while playing; driven by the Worker timer so it keeps its cadence in a hidden tab). For consumers that must poll the playhead for state the transport does not announce (e.g. a tempo-map boundary crossed mid-playback); UI position updates should still use `requestAnimationFrame`
-- `ended` — a bounded `play(start, end)` reached `end` and the transport stopped itself; fires right after `stop` (so a handler may restart playback), never for a consumer `stop()`/`pause()`/`seek()`
+- `ended` — a play reached its end (the one given to `play(start, end)`, or moved by `setPlayEnd`) and the transport stopped itself; fires right after `stop` (so a handler may restart playback), never for a consumer `stop()`/`pause()`/`seek()`
 - `discontinuity` — `{ seconds, shiftSeconds }`: the AudioContext clock went backwards while playing (defensive; the spec makes it monotonic). The position was held (`seconds` is what `getCurrentTime()` reports) and, outside a count-in, scheduled audio re-created from it; during a count-in the already-armed clicks are dropped. Diagnostics only — with no subscriber the first occurrence is warned to the console
 - `seek` payload: `{ seconds: number }`
 - `tempochange` payload: `{ bpm: number, atTick: Tick }`

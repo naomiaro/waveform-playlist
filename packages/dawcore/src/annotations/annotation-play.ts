@@ -1,5 +1,9 @@
-import { resumesAnnotationPlay } from '@waveform-playlist/core';
-import type { AnnotationData } from '@waveform-playlist/core';
+import {
+  annotationIdAfterChange,
+  annotationPlayEnd,
+  resumesAnnotationPlay,
+} from '@waveform-playlist/core';
+import type { AnnotationData, AnnotationPlayEnd } from '@waveform-playlist/core';
 
 /** What the editor reads of the `<daw-annotation-track>` whose annotation it plays. */
 export interface AnnotationPlayTrack {
@@ -58,4 +62,35 @@ export function resumedAnnotationEnd(
     continuousPlay: track.continuousPlay,
   });
   return resumes ? pausedAnnotation.end : null;
+}
+
+/**
+ * Where a play of an annotation ends now (core's `annotationPlayEnd`, the rule
+ * of both editors, #1295). `heldEnd` is the end the play has: it keeps it when
+ * the annotation is gone, or its track has left `editor`.
+ */
+export function playedAnnotationEnd(
+  play: AnnotationPlay,
+  editor: Element,
+  heldEnd: number,
+  position: number
+): AnnotationPlayEnd {
+  const { track, id } = play;
+  const annotation =
+    track.closest('daw-editor') === editor
+      ? track.annotationStore.getAnnotations().find((a) => a.id === id)
+      : undefined;
+  return annotationPlayEnd({ annotation, heldEnd, position });
+}
+
+/** `play` with the id its annotation has after a rename in `track`; else `play` itself. */
+export function renamedAnnotationPlay<T extends AnnotationPlay | null>(
+  play: T,
+  track: AnnotationPlayTrack,
+  renamed: ReadonlyMap<string, string>
+): T {
+  if (play === null || play.track !== track) return play;
+  const after = track.annotationStore.getAnnotations().map((a) => a.id);
+  const id = annotationIdAfterChange(play.id, after, renamed) ?? play.id;
+  return id === play.id ? play : { ...play, id };
 }

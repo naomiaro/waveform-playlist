@@ -27,6 +27,7 @@ function makeHost() {
     ppqn: 960,
     _secondsToTicks: (s: number) => Math.round(s * 960),
     _ticksToSeconds: (t: number) => t / 960,
+    _annotationDragEnded: () => {},
   };
 }
 
@@ -649,6 +650,23 @@ describe('AnnotationDragHandler', () => {
       t.setB(3.5, 5);
       handler.cancel();
       expect(t.data('b')).toMatchObject({ start: 3.5, end: 5 });
+    });
+
+    it('carried, and the way back to the press refused: the drag goes on, and a cancel puts it back', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const t = await linkedPair();
+      t.move(350);
+      const refused = refuseWrites(t);
+      t.move(300);
+      expect(refused).toHaveBeenCalledTimes(1);
+      refused.mockRestore();
+      expect(t.data('b')).toMatchObject({ start: 3.5, end: 5 });
+      t.move(340);
+      expect(t.data('b')?.start).toBeCloseTo(3.4);
+      handler.cancel();
+      expect(t.data('a')).toMatchObject({ start: 1, end: 3 });
+      expect(t.data('b')).toMatchObject({ start: 3, end: 5 });
+      warn.mockRestore();
     });
 
     it('moved, then more moves that do not reach it', async () => {

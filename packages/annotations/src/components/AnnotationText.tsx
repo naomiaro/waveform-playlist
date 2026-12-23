@@ -202,7 +202,7 @@ export interface AnnotationTextProps {
   annotations: readonly AnnotationData[];
   /** The selected annotation. */
   activeAnnotationId?: string;
-  /** The annotation the playhead is in while playing. */
+  /** The annotation the playhead is in while playing, or the cursor while paused. */
   playingAnnotationId?: string;
   /**
    * Whether the list scrolls a row into view: the selected row when the

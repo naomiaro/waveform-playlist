@@ -20,6 +20,7 @@ vi.mock('../TonePlayout', () => {
         addSoundFontTrack: vi.fn(),
         applyInitialSoloState: vi.fn(),
         play: vi.fn(),
+        setPlayEnd: vi.fn(),
         pause: vi.fn(),
         stop: vi.fn(),
         seekTo: vi.fn(),
@@ -475,6 +476,51 @@ describe('createToneAdapter', () => {
       const mockInstance = (TonePlayout as unknown as ReturnType<typeof vi.fn>).mock.results[0]
         .value;
       expect(mockInstance.seekTo).toHaveBeenCalledWith(2.5);
+    });
+
+    // The sources are on the audio context's clock: a Transport moved alone
+    // leaves them playing where they were.
+    it('while playing, plays from the new position, with no end', () => {
+      const adapter = createToneAdapter();
+      const playout = vi.mocked(TonePlayout).mock.results[0].value;
+      adapter.play(1, 3);
+      adapter.seek(2.5);
+      expect(playout.play).toHaveBeenLastCalledWith(0.1, 2.5);
+      expect(playout.seekTo).not.toHaveBeenCalled();
+      expect(adapter.isPlaying()).toBe(true);
+    });
+
+    it('while playing, a refused seek leaves the adapter not playing', () => {
+      const adapter = createToneAdapter();
+      const playout = vi.mocked(TonePlayout).mock.results[0].value;
+      adapter.play(1);
+      playout.play.mockImplementationOnce(() => {
+        throw new Error('refused');
+      });
+      expect(() => adapter.seek(2.5)).toThrow('refused');
+      expect(adapter.isPlaying()).toBe(false);
+    });
+  });
+
+  describe('setPlayEnd', () => {
+    it('moves the end of the play that runs, and does not play again', () => {
+      const adapter = createToneAdapter();
+      const playout = vi.mocked(TonePlayout).mock.results[0].value;
+      adapter.play(1, 3);
+      adapter.setPlayEnd!(5);
+      adapter.setPlayEnd!();
+      expect(playout.setPlayEnd.mock.calls).toEqual([[5], [undefined]]);
+      expect(playout.play).toHaveBeenCalledTimes(1);
+    });
+
+    it('does nothing while nothing plays', () => {
+      const adapter = createToneAdapter();
+      const playout = vi.mocked(TonePlayout).mock.results[0].value;
+      adapter.setPlayEnd!(5);
+      adapter.play(1, 3);
+      adapter.pause();
+      adapter.setPlayEnd!(5);
+      expect(playout.setPlayEnd).not.toHaveBeenCalled();
     });
   });
 

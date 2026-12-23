@@ -1,11 +1,10 @@
 import { Volume, Gain, ToneAudioNode, connect, getDestination, getContext } from 'tone';
-import type { Part } from 'tone';
 import { Track, gainToDb, createPanStage, type PanStage } from '@waveform-playlist/core';
 import type { TrackEffectsFunction } from './ToneTrack';
 import type { PlayableTrack, MidiClipInfo } from './MidiToneTrack';
 import type { SoundFontCache, SoundFontSample } from './SoundFontCache';
-import { scheduleClipNotes } from './midiPart';
-import { noteInWindow } from './midiWindow';
+import { scheduleClipNotes, type ScheduledNotes } from './midiPart';
+import { ActiveSources } from './activeSources';
 
 export interface SoundFontToneTrackOptions {
   clips: MidiClipInfo[];
@@ -30,7 +29,7 @@ export interface SoundFontToneTrackOptions {
 /** Per-clip scheduling info */
 interface ScheduledMidiClip {
   clipInfo: MidiClipInfo;
-  part: Part;
+  notes: ScheduledNotes;
 }
 
 /**
@@ -124,7 +123,7 @@ export class SoundFontToneTrack implements PlayableTrack {
    *  and soundfont swaps). */
   private _missingSampleWarned = false;
   private scheduledClips: ScheduledMidiClip[];
-  private activeSources: Set<AudioBufferSourceNode> = new Set();
+  private activeSources = new ActiveSources();
   private soundFontCache: SoundFontCache;
   private instrument: { programNumber: number; isPercussion: boolean };
   /** The raw context this track was built on — notes keep to it (#759). */
@@ -175,7 +174,7 @@ export class SoundFontToneTrack implements PlayableTrack {
 
     this.scheduledClips = options.clips.map((clipInfo) => ({
       clipInfo,
-      part: scheduleClipNotes(
+      notes: scheduleClipNotes(
         clipInfo,
         this.track.startTime + clipInfo.startTime,
         ({ midi, duration, velocity, channel }, time) => {
@@ -291,7 +290,8 @@ export class SoundFontToneTrack implements PlayableTrack {
     gainNode.connect(this.inputGain.input);
 
     // Track active sources for stopAllSources()
-    this.activeSources.add(source);
+    const stopTime = time + effectiveDuration + releaseVolEnv;
+    this.activeSources.add(source, stopTime);
     source.onended = () => {
       this.activeSources.delete(source);
       try {
@@ -302,69 +302,45 @@ export class SoundFontToneTrack implements PlayableTrack {
     };
 
     source.start(time);
-    source.stop(time + effectiveDuration + releaseVolEnv);
+    source.stop(stopTime);
+  }
+
+  /** Leave the notes after `offset` to the Transport; see `ScheduledNotes`. */
+  setScheduleGuardOffset(offset: number): void {
+    this.scheduledClips.forEach(({ notes }) => notes.setScheduleGuardOffset(offset));
   }
 
   /**
-   * No-op — Tone.Part handles scheduling internally, no ghost tick guard needed.
-   */
-  setScheduleGuardOffset(_offset: number): void {
-    // No-op
-  }
-
-  /**
-   * Start notes that should already be sounding at the current transport offset.
+   * Start the notes that sound at `transportOffset`, for what is left of them,
+   * and those that begin at it (no event starts them, see `ScheduledNotes`).
    */
   startMidClipSources(transportOffset: number, audioContextTime: number): void {
-    for (const { clipInfo } of this.scheduledClips) {
-      const absClipStart = this.track.startTime + clipInfo.startTime;
-      const absClipEnd = absClipStart + clipInfo.duration;
-
-      if (absClipStart < transportOffset && absClipEnd > transportOffset) {
-        // Notes that should be sounding now, inside the clip's window
-        for (const note of clipInfo.notes) {
-          const sounding = noteInWindow(note, clipInfo);
-          if (!sounding) continue;
-          const noteAbsStart = absClipStart + sounding.start;
-          const noteAbsEnd = noteAbsStart + sounding.duration;
-
-          if (noteAbsStart < transportOffset && noteAbsEnd > transportOffset) {
-            const remainingDuration = noteAbsEnd - transportOffset;
-            try {
-              this.triggerNote(
-                note.midi,
-                remainingDuration,
-                audioContextTime,
-                note.velocity,
-                note.channel
-              );
-            } catch (err) {
-              console.warn(
-                `[waveform-playlist] Failed to start mid-clip SoundFont note on track "${this.id}":` +
-                  ' ' +
-                  String(err)
-              );
-            }
-          }
+    for (const { notes } of this.scheduledClips) {
+      for (const { note, delay } of notes.soundingAt(transportOffset)) {
+        try {
+          this.triggerNote(
+            note.midi,
+            note.duration,
+            audioContextTime + delay,
+            note.velocity,
+            note.channel
+          );
+        } catch (err) {
+          console.warn(
+            `[waveform-playlist] Failed to start mid-clip SoundFont note on track "${this.id}":` +
+              ' ' +
+              String(err)
+          );
         }
       }
     }
   }
 
   /**
-   * Stop all active AudioBufferSourceNodes.
+   * Stop all active AudioBufferSourceNodes, now or at `when` (context time).
    */
-  stopAllSources(): void {
-    for (const source of this.activeSources) {
-      try {
-        source.stop();
-      } catch (err) {
-        console.warn(
-          '[waveform-playlist] Error stopping AudioBufferSourceNode:' + ' ' + String(err)
-        );
-      }
-    }
-    this.activeSources.clear();
+  stopAllSources(when?: number): void {
+    this.activeSources.stop(when, this.id);
   }
 
   /** No-op for MIDI — MIDI uses note velocity, not gain fades. */
@@ -411,9 +387,9 @@ export class SoundFontToneTrack implements PlayableTrack {
     this.stopAllSources();
 
     // Dispose Parts
-    this.scheduledClips.forEach(({ part }, index) => {
+    this.scheduledClips.forEach(({ notes }, index) => {
       try {
-        part.dispose();
+        notes.part.dispose();
       } catch (err) {
         console.warn(
           `[waveform-playlist] Error disposing Part ${index} on SoundFont track "${this.id}":` +

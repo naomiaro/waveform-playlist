@@ -34,6 +34,8 @@ export interface AnnotationDragHost {
   ppqn: number;
   _secondsToTicks(seconds: number): number;
   _ticksToSeconds(ticks: number): number;
+  /** An edge drag on `track` ended: what it wrote is committed now (#1295). */
+  _annotationDragEnded(track: DawAnnotationTrackElement): void;
 }
 
 /** A gesture's own record, changed as the pointer moves (not annotation state). */
@@ -165,6 +167,10 @@ function rekeyed(drag: DragState, renamed: ReadonlyMap<string, string>): DragSta
 export class AnnotationDragHandler {
   private _host: AnnotationDragHost;
   private _drag: DragState | null = null;
+  private _committed: {
+    of: readonly AnnotationData[];
+    list: readonly AnnotationData[];
+  } | null = null;
   private readonly _convert: EdgeConverters;
 
   constructor(host: AnnotationDragHost) {
@@ -204,7 +210,7 @@ export class AnnotationDragHandler {
 
     // A press while another drag is in progress (a second touch) replaces
     // it: its listeners go, as they did when the same element was pressed.
-    if (this._drag) this._dropListeners(this._drag);
+    if (this._drag) this._teardown();
     const drag: DragState = {
       track,
       captureEl,
@@ -466,6 +472,25 @@ export class AnnotationDragHandler {
     return this._drag?.moved ?? false;
   }
 
+  /** True while an edge drag on `track` may still be cancelled: its moves are in
+   *  the store, and are not committed yet. */
+  isDraggingOn(track: unknown): boolean {
+    return this._drag !== null && this._drag.moved && this._drag.track === track;
+  }
+
+  /**
+   * `list`, the annotations of `track`, without the moves of an edge drag that
+   * may still be cancelled: what the playing mark reads, since a drag counts
+   * from its release. `list` itself when there are none.
+   */
+  committed(track: unknown, list: readonly AnnotationData[]): readonly AnnotationData[] {
+    const drag = this._drag;
+    if (drag === null || drag.track !== track || drag.touched.size === 0) return list;
+    // One object per list of the drag: the frames of a play ask with the same one.
+    if (this._committed?.of !== list) this._committed = { of: list, list: putBack(drag, list) };
+    return this._committed.list;
+  }
+
   /** Cancel the drag in progress (Escape, editor disconnect): the boundaries
    *  go back to where they were when it began (#848). */
   cancel(): void {
@@ -506,5 +531,7 @@ export class AnnotationDragHandler {
     } catch {
       // Already released or never captured.
     }
+    this._committed = null;
+    this._host._annotationDragEnded(drag.track);
   }
 }

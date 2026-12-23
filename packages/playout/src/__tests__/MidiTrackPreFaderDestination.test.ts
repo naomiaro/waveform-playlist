@@ -46,6 +46,7 @@ vi.mock('tone', () => {
     dispose: vi.fn(),
   });
   return {
+    getTransport: () => ({ toTicks: (seconds: number) => seconds * 384 }),
     connect: vi.fn((src: { connect: (dst: unknown) => void }, dst: unknown) => src.connect(dst)),
     Volume: vi.fn().mockImplementation(function () {
       const instance = {

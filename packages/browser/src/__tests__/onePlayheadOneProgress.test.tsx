@@ -398,47 +398,60 @@ describe('the default playhead in forced colours', () => {
   });
 });
 
-describe('the resting playhead under MediaElementProvider', () => {
-  const playhead = (container: HTMLElement) =>
-    container.querySelector<HTMLElement>('[data-playhead]');
+// Always drawn, a selected range or not, playing, paused or stopped: as in
+// `<daw-editor>`.
+describe.each([
+  ['MediaElementProvider', ComposedMediaElementWaveform, (at: number) => at * ME_PX_PER_SECOND],
+  ['WebAudioProvider', ComposedWaveform, waPx],
+] as const)('the playhead with a range selected, under %s', (name, Composed, px) => {
+  async function mount(renderPlayhead?: (props: PlayheadProps) => React.ReactElement) {
+    const view = <Composed renderPlayhead={renderPlayhead} />;
+    if (name === 'WebAudioProvider') {
+      const { adapter, view: mounted } = await mountWebAudio(view);
+      return { container: mounted.container, setTime: adapter.setNow };
+    }
+    const { fake, view: mounted } = await mountMediaElement(view);
+    const setTime = (time: number) => {
+      fake.time = time;
+    };
+    return { container: mounted.container, setTime };
+  }
+  const at = (seconds: number) => `translate3d(${px(seconds)}px, 0, 0)`;
 
-  it('is hidden while a range is highlighted and comes back when the selection collapses', async () => {
-    const { view } = await mountMediaElement();
-    expect(playhead(view.container)).not.toBeNull();
-
+  it('is drawn at rest, in playback, paused and stopped, one line all along', async () => {
+    const { container, setTime } = await mount();
+    const line = container.querySelector<HTMLElement>('[data-playhead]')!;
     act(() => controls.setSelection(2, 4));
-    expect(playhead(view.container)).toBeNull();
+    expect(line.style.transform).toBe(at(2));
+    expect(getComputedStyle(line).pointerEvents).toBe('none');
 
-    act(() => controls.setSelection(3, 3));
-    expect(playhead(view.container)?.style.transform).toBe(
-      `translate3d(${3 * ME_PX_PER_SECOND}px, 0, 0)`
-    );
-  });
-
-  it('is shown during playback even with a range highlighted, and hidden again at rest', async () => {
-    const { fake, view } = await mountMediaElement();
-    act(() => controls.setSelection(2, 4));
     await act(async () => {
       await controls.play(2, 2);
     });
-    fake.time = 2.5;
+    setTime(2.5);
     await runFrame();
-    expect(playhead(view.container)?.style.transform).toBe(
-      `translate3d(${2.5 * ME_PX_PER_SECOND}px, 0, 0)`
-    );
-
+    expect(line.style.transform).toBe(at(2.5));
+    // Paused inside the range: the mark of where it stopped.
     act(() => controls.pause());
-    expect(playhead(view.container)).toBeNull();
+    expect(line.style.transform).toBe(at(2.5));
+    act(() => controls.stop());
+    expect(line.style.transform).toBe(at(2));
+    expect(container.querySelector('[data-playhead]')).toBe(line);
   });
 
-  it('a custom playhead is not rendered either while a range is highlighted at rest', async () => {
-    const { renderPlayhead } = capturePlayhead();
-    const { view } = await mountMediaElement(
-      <ComposedMediaElementWaveform renderPlayhead={renderPlayhead} />
-    );
-    expect(view.container.querySelector('[data-custom-playhead]')).not.toBeNull();
+  it('a custom playhead too, and it is not called for a selection that leaves the cursor', async () => {
+    const { calls, renderPlayhead, last } = capturePlayhead();
+    const { container } = await mount(renderPlayhead);
+    const custom = container.querySelector('[data-custom-playhead]');
+    act(() => controls.setSelection(2, 3));
+    expect(last().position).toBe(px(2));
+    // The moves of a drag to the right.
+    const before = calls.length;
+    act(() => controls.setSelection(2, 3.5));
     act(() => controls.setSelection(2, 4));
-    expect(view.container.querySelector('[data-custom-playhead]')).toBeNull();
+    expect(calls).toHaveLength(before);
+    expect(custom).not.toBeNull();
+    expect(container.querySelector('[data-custom-playhead]')).toBe(custom);
   });
 });
 

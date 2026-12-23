@@ -83,8 +83,8 @@ export const StopButton: React.FC<{ className?: string }> = ({ className }) => {
   );
 };
 
-// The four below move the cursor with `seekTo`, which restarts playback at the
-// new position when it is running. Fast Forward goes to the end of the audio;
+// The four below move the cursor with `seekTo`; a running play goes on from the
+// new position. Fast Forward goes to the end of the audio;
 // a skip may go past it under WebAudioProvider (no end, #851).
 
 export const RewindButton: React.FC<{ className?: string }> = ({ className }) => {

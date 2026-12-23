@@ -367,7 +367,7 @@ export class PointerHandler {
   /**
    * The range of the drag so far. While nothing plays it is the selection
    * already, and the cursor follows its start. During playback it is only
-   * shown: a new selection restarts the play, so the release sets it, once
+   * shown: a new selection moves the play, so the release sets it, once
    * (the React editor's rule, #1270), and a range too short to be one is not
    * shown. Host fields are written directly (not @state) and <daw-selection>
    * imperatively: no Lit render per move.

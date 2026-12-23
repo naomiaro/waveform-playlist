@@ -91,6 +91,8 @@ interface Mounted {
   changeAudio?: (seconds: number) => Promise<void>;
   /** MediaElementProvider: gives the track another source with the same waveform data. */
   changeSource?: () => Promise<void>;
+  /** MediaElementProvider: gives the track other waveform data with the same source. */
+  changeWaveformData?: () => Promise<void>;
 }
 
 async function mountWebAudio(holdFirstPlay: boolean): Promise<Mounted> {
@@ -226,6 +228,7 @@ async function mountMediaElement(holdFirstPlay: boolean): Promise<Mounted> {
     position: () => now,
     changeAudio: (seconds) => step(() => view.rerender(tree(audio('b.mp3', seconds)))),
     changeSource: () => step(() => view.rerender(tree({ ...first, source: 'b.mp3' }))),
+    changeWaveformData: () => step(() => view.rerender(tree(audio(first.source, 20)))),
   };
 }
 
@@ -545,8 +548,7 @@ it('MediaElementProvider: another audio during the drag: the old range is not pu
   await move(200);
   await changeAudio!(5);
   await step(() => fireEvent.blur(window));
-  expect(probe.selectionEnd).toBeLessThanOrEqual(5);
-  expect(probe.currentTime).toBeLessThanOrEqual(5);
+  expect(probe).toMatchObject({ selectionStart: 0, selectionEnd: 0, currentTime: 0 });
 });
 
 describe('MediaElementProvider: new audio during the drag puts the cursor at 0', () => {
@@ -564,6 +566,7 @@ describe('MediaElementProvider: new audio during the drag puts the cursor at 0',
   ];
   const CHANGES: [string, (mounted: Mounted) => Promise<void>][] = [
     ['another source, the same waveform data', ({ changeSource }) => changeSource!()],
+    ['another waveform data, the same source', (mounted) => mounted.changeWaveformData!()],
     ['another source and waveform data', ({ changeAudio }) => changeAudio!(20)],
   ];
   const CASES = STARTS.flatMap(([from, start]) =>
@@ -575,12 +578,15 @@ describe('MediaElementProvider: new audio during the drag puts the cursor at 0',
     for (const moves of [[], [300]]) {
       const mounted = await mountMediaElement(false);
       await start(mounted);
+      await step(() => probe.setSelection(probe.currentTime, 12));
       await press(200);
       await move(250);
       await change(mounted);
+      expect(probe).toMatchObject({ selectionStart: 0, selectionEnd: 0, currentTime: 0 });
       for (const x of moves) await move(x);
       await step(() => fireEvent.blur(window));
-      expect(probe.currentTime).toBe(0);
+      // The selection of the old audio is not put back either (#1298).
+      expect(probe).toMatchObject({ selectionStart: 0, selectionEnd: 0, currentTime: 0 });
       mounted.plays.length = 0;
       await step(() => probe.play());
       expect(mounted.plays).toEqual([[0, undefined]]);

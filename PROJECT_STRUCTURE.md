@@ -103,6 +103,7 @@ waveform-playlist/
   - `holdFocus.ts` — `holdFocus(doc, isMoved)`: gives the focus back to an element that lost it by being moved in the DOM (a dragged clip or track in React, a track reorder in dawcore)
   - `annotations/bounds.ts` — `applyAnnotationBounds(current, changes)`, `AnnotationBoundsChange`: writes `start`/`end` by id, keeps everything else, returns `current` when nothing changes (what an edge drag's release writes)
   - `annotations/lookup.ts` — `createAnnotationLookup()`, `AnnotationLookup`: per-frame lookups for a playback loop, `atTime` (the annotation the playhead is in: `start <= time < end`, the first in list order) and `byId`, cached against the array's identity. Both React providers and dawcore's annotation lane and list find the playing annotation with it
+  - `annotations/playEnd.ts` — `annotationPlayEnd()`: where a running play of an annotation ends, the end the annotation has now; both React providers and `<daw-editor>` call it
   - `annotations/formatTime.ts` — `formatAnnotationTime(seconds)`: the time both annotation lists print (React's `AnnotationText` and the `formatTime` of its custom rows, dawcore's `<daw-annotation-list>`), `formatRulerTime(seconds, 3)`
   - `annotations/widgetKeys.ts` — the keys of the two annotation widgets of both editors, the lane (a `listbox`) and the list (a `grid`), which act only while focus is in one of them: `annotationWidgetAction` (the action a key press means, or `null`), `annotationIndexAfter` (where a navigation key moves the Tab stop), `annotationRowKey` (F2 / Escape in a list row), `annotationFocusAfterChange` (focus after a rename or a removal), `annotationBoxName` (a box's accessible name), `DEFAULT_ANNOTATION_WIDGET_LABEL`, `AnnotationWidgetState`
   - `dragThreshold.ts`, `mainButton.ts`, `touchHold.ts`, `timelinePointer.ts` — the start of a drag in both editors: how far a press moves first (`isPastDragThreshold`), which `mousedown` is a press (`isMainButtonPress`, for the React parts that follow mouse events), how long a finger holds with the touch option (`TOUCH_HOLD_DELAY`, `leavesTouchHold`, `TOUCH_HOLD_ACTION`) and when the held item moves (`movesHeldItem`), and where a snapped press or drag on the timeline is (`timelinePointerPosition`)
@@ -203,6 +204,7 @@ interface AudioClip {
   - `arrangement/validate.ts` — A track's clips are of its kind (a loading clip is an audio clip), unique track ids, unique clip ids within a track, clips that do not overlap, numbers that can be played (#985)
   - `arrangement/devFreeze.ts` — Freezes handed-out tracks outside production builds
   - `adapterSync.ts` — `AdapterSync`: the adapter call for each arrangement change, and the projection that `getState().tracks` and the adapter are given (each track without its loading clips, with the current mix)
+  - `heardPosition.ts` — `HeardPosition`: the position that is heard, for `getAudibleTime()` (latency, look-ahead, loop wraps)
   - `EditorEngine.ts` — Transport, selection, loop, zoom + events; follows its arrangement by subscription and hands each change to its `AdapterSync`
 - **Build:** tsup (not vite) — `pnpm typecheck && tsup`. Outputs ESM + CJS + DTS.
 - **Testing:** vitest unit tests in `src/__tests__/`. Run with `npx vitest run` from `packages/engine/`.
@@ -378,6 +380,7 @@ interface AudioClip {
   │   ├── zoomAnchor.ts                 # useZoomAnchor: a zoom keeps each view anchored on the hovering pointer, else the selection, else the cursor, else the centre; the committed zoom for the loop
   │   ├── useFrameCallbacks.ts          # frame-callback registry + FrameData
   │   ├── followAnnotations.ts          # annotation step of the animation loop (pure): moves the playing annotation, ends a play of an annotation at its end; never writes the selection
+  │   ├── usePausedAnnotationMark.ts    # while paused, the playing annotation is the one the cursor is in
   │   ├── usePlaybackPhase.ts           # the playback phase (stopped / playing / paused), one value per provider: isPlaying derives from it; PlaybackPhaseContext (internal) lets StopButton be available while paused
   │   ├── useMergedTheme.ts             # the theme prop merged over defaultTheme
   │   ├── useTrimPreview.ts             # the clip trim preview source and the stable function that draws the previewed clip (internal contexts)
@@ -871,7 +874,7 @@ WebAudioProvider (Split Contexts for Performance; everything below derived from 
     ├─→ CurrentTimeContext (seek, pause, stop, leftward selection drag)
     │   └─→ currentTime (the resting cursor position)
     ├─→ ActiveAnnotationContext (every annotation boundary during playback; a change of the selection)
-    │   └─→ activeAnnotationId (the selection), playingAnnotationId (written by playback only)
+    │   └─→ activeAnnotationId (the selection), playingAnnotationId (written by playback, and by the cursor while paused)
     ├─→ PlaylistControlsContext (stable functions)
     │   └─→ play(), pause(), zoomIn(), setSelection(), etc.
     ├─→ AudioSettingsContext (prop changes)
@@ -1015,6 +1018,7 @@ Rendered by `MediaElementProvider` only, blocked by `WebAudioProvider` (2):
 - `packages/engine/src/EditorEngine.ts` - Stateful timeline engine
 - `packages/engine/src/arrangement/` - The arrangement: tracks, mix, undo history
 - `packages/engine/src/adapterSync.ts` - Keeps the adapter in step with the arrangement
+- `packages/engine/src/heardPosition.ts` - Where a play is heard: latency, look-ahead and loop wraps
 - `packages/engine/src/operations/` - Pure clip/timeline/viewport operations
 - `packages/ui-components/src/components/WaveformFrame.tsx` - UI container
 - `packages/playout/src/TonePlayout.ts` - Audio playback
@@ -1099,7 +1103,7 @@ export interface CurrentTimeContextValue {
 //     annotation boundary during playback
 export interface ActiveAnnotationContextValue {
   activeAnnotationId: string | null; // the selection: the user and the app write it
-  playingAnnotationId: string | null; // the annotation the playhead is in; playback writes it
+  playingAnnotationId: string | null; // the annotation the playhead is in, or the cursor while paused
 }
 
 // 3. Control functions - Stable, don't cause re-renders
@@ -1291,7 +1295,7 @@ const [currentTime, setCurrentTime] = useState(0);
 
 // ActiveAnnotationContext (providerInternals/useAnnotationState.ts)
 const [activeAnnotationId, setActiveAnnotationId] = useState<string | null>(null); // the selection
-const [playingAnnotationId, setPlayingAnnotationId] = useState<string | null>(null); // the animation loop
+const [playingAnnotationId, setPlayingAnnotationId] = useState<string | null>(null); // the animation loop; usePausedAnnotationMark while paused
 
 // AnnotationsContext: the annotations are the `annotationStore` prop's (useSyncExternalStore), not state
 // AnnotationOptionsContext (providerInternals/useAnnotationState.ts): state that follows the prop

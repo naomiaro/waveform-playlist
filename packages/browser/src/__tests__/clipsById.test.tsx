@@ -16,11 +16,24 @@ const SAMPLE_RATE = 48000;
 
 let selectedTrackId: string | null = 'track-1';
 let currentTime = 0;
+// How far the drawn playhead is behind the engine's own time.
+let lookAhead = 0;
 vi.mock('../contexts/providerContexts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../contexts/providerContexts')>()),
   useAudioSettings: () => ({ sampleRate: SAMPLE_RATE }),
   useZoom: () => ({ samplesPerPixel: 1000, canZoomIn: false, canZoomOut: false }),
-  usePlaybackRefs: () => ({ currentTimeRef: { current: currentTime } }),
+  usePlaybackRefs: () => ({
+    currentTimeRef: {
+      get current() {
+        return currentTime;
+      },
+    },
+    visualTimeRef: {
+      get current() {
+        return currentTime - lookAhead;
+      },
+    },
+  }),
   useSelectedTrackId: () => ({ selectedTrackId }),
 }));
 
@@ -35,6 +48,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   selectedTrackId = 'track-1';
   currentTime = 0;
+  lookAhead = 0;
 });
 
 function clip(id: string, startSample: number, durationSamples: number): AudioClip {
@@ -104,6 +118,17 @@ describe('splitClipAt by ids', () => {
     });
     return { engine, result };
   }
+
+  it('during playback, splitClipAtPlayhead splits where the playhead is drawn', () => {
+    const { engine, result } = setup();
+    currentTime = 3;
+    lookAhead = 0.5;
+    expect(result.current.splitClipAtPlayhead()).toBe(true);
+    expect(engine.splitClip).toHaveBeenCalledWith('b', 2.5);
+    // Drawn before the clip, although the engine is inside it already.
+    currentTime = 2.2;
+    expect(result.current.splitClipAtPlayhead()).toBe(false);
+  });
 
   it('splits the named clip when it is not the first of its track', () => {
     const { engine, result } = setup();

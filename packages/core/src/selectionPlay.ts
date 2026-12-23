@@ -64,7 +64,7 @@ export function isClickRange(range: StoredSelection): boolean {
 
 /**
  * Where a play that is running, or waiting to start, ends once the selection
- * has been set to `selection`; it starts again at the selection's start. A
+ * has been set to `selection`; it goes on from the selection's start. A
  * range is played to its end, open-ended while looping is on (the loop holds
  * the bounds). A collapsed selection is a cursor move, and the play goes on
  * open-ended (`undefined`). Whatever end the play had is gone in each case.

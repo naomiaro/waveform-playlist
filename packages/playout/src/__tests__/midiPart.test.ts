@@ -5,7 +5,15 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const parts = vi.hoisted(
   () => [] as Array<{ fire: (time: number, event: unknown) => void; events: { time: number }[] }>
 );
+const newTransport = vi.hoisted(() => () => ({
+  state: 'started',
+  toTicks: (seconds: number) => seconds * 384,
+}));
+const current = vi.hoisted(
+  () => ({ transport: undefined as never }) as { transport: ReturnType<typeof newTransport> }
+);
 vi.mock('tone', () => ({
+  getTransport: () => current.transport,
   Part: vi.fn().mockImplementation(function (
     fire: (time: number, event: unknown) => void,
     events: { time: number }[]
@@ -27,6 +35,7 @@ const note = (time: number, duration = 0.5, midi = 60) => ({
 
 beforeEach(() => {
   parts.length = 0;
+  current.transport = newTransport();
 });
 
 describe('scheduleClipNotes', () => {
@@ -47,6 +56,29 @@ describe('scheduleClipNotes', () => {
     fire(1 + 1e-9, events[0]);
     expect(play).toHaveBeenCalledTimes(1);
     expect(play.mock.lastCall?.[1]).toBe(1);
+  });
+
+  it('plays nothing once the Transport is paused or stopped, whose late ticks still fire', () => {
+    const play = vi.fn();
+    scheduleClipNotes({ notes: [note(1)], startTime: 0, offset: 0, duration: 2 }, 0, play);
+    const { fire, events } = parts[0];
+    for (const state of ['paused', 'stopped']) {
+      current.transport.state = state;
+      fire(1, events[0]);
+    }
+    expect(play).not.toHaveBeenCalled();
+    current.transport.state = 'started';
+    fire(1, events[0]);
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks the Transport it is on: an offline render has its own', () => {
+    const play = vi.fn();
+    scheduleClipNotes({ notes: [note(1)], startTime: 0, offset: 0, duration: 2 }, 0, play);
+    // The page's own is current again while the render runs.
+    current.transport = { ...current.transport, state: 'stopped' };
+    parts[0].fire(1, parts[0].events[0]);
+    expect(play).toHaveBeenCalledTimes(1);
   });
 
   it('plays it again when a loop comes back to it', () => {

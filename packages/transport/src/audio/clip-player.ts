@@ -37,6 +37,21 @@ export interface ClipEvent extends SchedulerEvent {
   clipDuration?: number;
 }
 
+interface ActiveSource {
+  readonly trackId: string;
+  readonly gainNode: GainNode;
+  /** The tick of the clip's start for one the scheduler's window found; null
+   *  for one started mid-clip, which no window finds again. */
+  readonly startTick: Tick | null;
+  /** The clip's start in seconds when that is what places it (it has no
+   *  `startTick`): its tick is another one after a tempo change. */
+  readonly startSeconds: number | null;
+  /** The context time its clip ends at. */
+  readonly clipEndsAt: number;
+  /** The context time a position jump has told it to stop at. */
+  readonly stopsAt?: number;
+}
+
 interface TrackClipState {
   track: PlayoutTrack;
   clips: readonly AudioClip[];
@@ -48,11 +63,7 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
   private _toAudioTime: (transportTime: number) => number;
   private _tracks: Map<string, TrackClipState> = new Map();
   private _trackNodes: Map<string, TrackNode> = new Map();
-  /** `stopsAt`: the context time a position jump has told the source to stop at. */
-  private _activeSources: Map<
-    AudioBufferSourceNode,
-    { trackId: string; gainNode: GainNode; stopsAt?: number }
-  > = new Map();
+  private _activeSources: Map<AudioBufferSourceNode, ActiveSource> = new Map();
 
   private _playEnd: number | null = null;
 
@@ -69,12 +80,40 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
   /** Swap in a new (immutable) TempoMap (Transport does this on every tempo edit). */
   setTempoMap(tempoMap: TempoMap): void {
     this._tempoMap = tempoMap;
+    for (const [source, info] of this._activeSources) {
+      if (info.startTick === null || info.startSeconds === null) continue;
+      const startTick = tempoMap.secondsToTicks(info.startSeconds);
+      this._activeSources.set(source, { ...info, startTick });
+    }
   }
 
   /** Where playback ends, in seconds (a bounded play): sources stop there, not
-   *  at the timer tick that finds the end passed. Null: nowhere. */
+   *  at the timer tick that finds the end passed. Null: nowhere. What plays
+   *  now follows an end that moves, either way. */
   setPlayEnd(endSeconds: number | null): void {
+    if (endSeconds === this._playEnd) return;
     this._playEnd = endSeconds;
+    for (const [source, info] of this._activeSources) this._applyEnd(source, info);
+  }
+
+  /** Drops the clips that start at `tick` or later: the scheduler's cursor has
+   *  gone back there, and finds them again if playback gets that far. */
+  dropFrom(tick: Tick): void {
+    for (const [source, info] of this._activeSources) {
+      if (info.startTick !== null && info.startTick >= tick) this._silenceSource(source, info);
+    }
+  }
+
+  /** Tells a source when to stop: a second `stop()` replaces the first, so the
+   *  time can move later as well as earlier until it has stopped. */
+  private _applyEnd(source: AudioBufferSourceNode, info: ActiveSource): void {
+    const playEndsAt = this._playEnd === null ? Infinity : this._toAudioTime(this._playEnd);
+    const when = Math.min(info.clipEndsAt, info.stopsAt ?? Infinity, playEndsAt);
+    try {
+      source.stop(Math.max(0, when));
+    } catch (err) {
+      console.warn('[waveform-playlist] ClipPlayer: error stopping source:', String(err));
+    }
   }
 
   setTracks(tracks: readonly PlayoutTrack[], trackNodes: Map<string, TrackNode>): void {
@@ -163,8 +202,8 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     const when = due + late;
     const offsetSeconds = event.offset + late;
     const untilPlayEnd = (this._playEnd ?? Infinity) - transportSeconds;
-    const durationSeconds = Math.min(event.duration, untilPlayEnd) - late;
-    if (!(durationSeconds > 0)) return;
+    const durationSeconds = event.duration - late;
+    if (!(Math.min(durationSeconds, untilPlayEnd - late) > 0)) return;
 
     // Guard against invalid offset
     if (offsetSeconds >= event.audioBuffer.duration) {
@@ -223,8 +262,18 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     });
 
     source.start(when, offsetSeconds, durationSeconds);
+    const clip = this._tracks.get(event.trackId)?.clips.find(({ id }) => id === event.clipId);
     // Known only once it plays: a source the browser refused has no end to wait for.
-    this._activeSources.set(source, { trackId: event.trackId, gainNode });
+    const info: ActiveSource = {
+      trackId: event.trackId,
+      gainNode,
+      startTick: event.clipElapsed === undefined ? event.tick : null,
+      startSeconds: clip?.startTick === undefined ? event.start : null,
+      clipEndsAt: when + durationSeconds,
+    };
+    this._activeSources.set(source, info);
+    // Not by the duration given to `start()`, which could not grow again.
+    if (untilPlayEnd < event.duration) this._applyEnd(source, info);
   }
 
   onPositionJump(newTick: Tick): void {
@@ -308,59 +357,33 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
   private _stopSourcesAt(when: number): void {
     for (const [source, info] of this._activeSources) {
       if (info.stopsAt !== undefined && info.stopsAt <= when) continue;
-      try {
-        source.stop(Math.max(0, when));
-        this._activeSources.set(source, { ...info, stopsAt: when });
-      } catch (err) {
-        console.warn(
-          '[waveform-playlist] ClipPlayer.onPositionJump: error stopping source:',
-          String(err)
-        );
-      }
+      const stopped = { ...info, stopsAt: when };
+      this._activeSources.set(source, stopped);
+      this._applyEnd(source, stopped);
     }
   }
 
   silence(): void {
-    for (const [source, { gainNode }] of this._activeSources) {
-      try {
-        source.stop();
-      } catch (err) {
-        console.warn('[waveform-playlist] ClipPlayer.silence: error stopping source:', String(err));
-      }
-      try {
-        gainNode.disconnect();
-      } catch (err) {
-        console.warn('[waveform-playlist] ClipPlayer.silence: error disconnecting:', String(err));
-      }
-    }
-    this._activeSources.clear();
+    for (const [source, info] of this._activeSources) this._silenceSource(source, info);
   }
 
   private _silenceTrack(trackId: string): void {
-    const toDelete: AudioBufferSourceNode[] = [];
     for (const [source, info] of this._activeSources) {
-      if (info.trackId === trackId) {
-        try {
-          source.stop();
-        } catch (err) {
-          console.warn(
-            '[waveform-playlist] ClipPlayer._silenceTrack: error stopping source:',
-            String(err)
-          );
-        }
-        try {
-          info.gainNode.disconnect();
-        } catch (err) {
-          console.warn(
-            '[waveform-playlist] ClipPlayer._silenceTrack: error disconnecting:',
-            String(err)
-          );
-        }
-        toDelete.push(source);
-      }
+      if (info.trackId === trackId) this._silenceSource(source, info);
     }
-    for (const source of toDelete) {
-      this._activeSources.delete(source);
+  }
+
+  private _silenceSource(source: AudioBufferSourceNode, info: ActiveSource): void {
+    try {
+      source.stop();
+    } catch (err) {
+      console.warn('[waveform-playlist] ClipPlayer: error stopping source:', String(err));
     }
+    try {
+      info.gainNode.disconnect();
+    } catch (err) {
+      console.warn('[waveform-playlist] ClipPlayer: error disconnecting gain node:', String(err));
+    }
+    this._activeSources.delete(source);
   }
 }

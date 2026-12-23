@@ -60,7 +60,8 @@ engine.on('statechange', (state) => {
 
 // Transport
 engine.play(); // resumes from current position
-engine.seek(5); // seek to 5 seconds
+engine.seek(5); // seek to 5 seconds; while playing, the play goes on from there
+engine.setPlayEnd(8); // the running play ends at 8 s; with no argument it plays on
 engine.pause();
 engine.stop(); // returns to the position playback started from, or to where a seek() while stopped or paused moved it
 
@@ -282,9 +283,10 @@ class EditorEngine {
   // Playback (no-ops without an adapter)
   init(): Promise<void>;
   play(startTime?: number, endTime?: number): void;
+  setPlayEnd(endTime?: number): void; // the end of the play that runs; undefined takes it away
   pause(): void;
   stop(): void;
-  seek(time: number): void;
+  seek(time: number): void; // while playing: goes on from there, with no end
   getCurrentTime(): number;
   getAudibleTime(): number; // latency-compensated position for playheads/UI
 
@@ -470,9 +472,15 @@ interface PlayoutAdapter {
   updateTrack?(trackId: string, track: PlayoutTrack): void;
 
   play(startTime: number, endTime?: number): void;
+  // Optional. Moves the end of the play that runs, or takes it away, starting nothing again: no gap,
+  // no count-in. At or before the position it ends the play. Without it the engine stops the
+  // adapter and plays it again from the position that is heard, which is a gap, and a count-in.
+  setPlayEnd?(endTime?: number): void;
+  // Optional. Called once when a play reaches its end by itself, where the end is then.
+  onPlaybackEnded?(callback: (() => void) | null): void;
   pause(): void;
   stop(): void;
-  seek(time: number): void;
+  seek(time: number): void; // while playing: the audio has to go on from there (engine.seek() calls nothing else), with no end and no count-in
   getCurrentTime(): number;
   isPlaying(): boolean;
 

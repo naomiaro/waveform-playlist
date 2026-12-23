@@ -69,6 +69,7 @@ vi.mock('@waveform-playlist/core', async (importOriginal) => ({
 }));
 
 vi.mock('tone', () => ({
+  getTransport: () => ({ state: 'started', toTicks: (seconds: number) => seconds * 384 }),
   // Tone's connect(src, dst) helper — used for the native → Tone edge.
   connect: vi.fn((src: { connect: (dst: unknown) => void }, dst: unknown) => src.connect(dst)),
   Volume: vi.fn().mockImplementation(function () {
@@ -402,18 +403,21 @@ describe('SoundFontToneTrack startMidClipSources keeps to the clip window (#838)
 
   it('the right half starts only the notes of its window, for what is left of them', () => {
     const { track, started } = halves();
+    track.setScheduleGuardOffset(1.1);
     track.startMidClipSources(1.1, 0.1);
     expect(started).toEqual([[64, 0.15]]);
   });
 
   it('nothing is started where the window holds no sounding note', () => {
     const { track, started } = halves();
+    track.setScheduleGuardOffset(1.3);
     track.startMidClipSources(1.3, 0.1);
     expect(started).toEqual([]);
   });
 
   it('the left half cuts a crossing note at the split', () => {
     const { track, started } = halves();
+    track.setScheduleGuardOffset(0.9);
     track.startMidClipSources(0.9, 0.1);
     expect(started).toEqual([[64, 0.1]]);
   });
@@ -436,6 +440,7 @@ describe('SoundFontToneTrack startMidClipSources keeps to the clip window (#838)
     vi.spyOn(track as any, 'triggerNote').mockImplementation((...args: unknown[]) => {
       started.push([args[0] as number, Number((args[1] as number).toFixed(6))]);
     });
+    track.setScheduleGuardOffset(0.75);
     track.startMidClipSources(0.75, 0.1);
     expect(started).toEqual([[60, 0.25]]);
   });

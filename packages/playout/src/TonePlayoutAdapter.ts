@@ -407,6 +407,10 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
       _isPlaying = true;
     },
 
+    setPlayEnd(endTime?: number): void {
+      if (_isPlaying) playout?.setPlayEnd(endTime);
+    },
+
     pause(): void {
       playout?.pause();
       _isPlaying = false;
@@ -418,7 +422,15 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
     },
 
     seek(time: number): void {
-      playout?.seekTo(time);
+      if (!playout || !_isPlaying) {
+        playout?.seekTo(time);
+        return;
+      }
+      // The sources are on the audio context's clock and do not follow the
+      // Transport: they are started again at the new position.
+      _isPlaying = false; // stays so when the play below is refused
+      playout.play(now(), time);
+      _isPlaying = true;
     },
 
     getCurrentTime(): number {

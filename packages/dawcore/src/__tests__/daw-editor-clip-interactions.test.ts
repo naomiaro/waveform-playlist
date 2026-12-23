@@ -42,13 +42,9 @@ function createMockHost(overrides: Partial<SplitHost> = {}): SplitHost & { event
 
   const host: SplitHost & { events: CustomEvent[] } = {
     selectedTrackId: 'track-1',
-    currentTime: 0,
-    isPlaying: false,
+    playheadTime: 0,
     engine: null,
     editPastAdapter: (edit) => edit(),
-    stop: vi.fn(),
-    play: vi.fn(),
-    endRefusedPlayback: vi.fn(),
     dispatchEvent: vi.fn((event: Event) => {
       events.push(event as CustomEvent);
       return true;
@@ -77,7 +73,7 @@ describe('splitAtPlayhead', () => {
         getState: vi.fn().mockReturnValue({ tracks: [track] }),
         splitClip: vi.fn(),
       };
-      const host = createMockHost({ engine, selectedTrackId: null, currentTime: 1.0 });
+      const host = createMockHost({ engine, selectedTrackId: null, playheadTime: 1.0 });
       expect(splitAtPlayhead(host)).toBe(false);
     });
 
@@ -88,13 +84,13 @@ describe('splitAtPlayhead', () => {
         }),
         splitClip: vi.fn(),
       };
-      const host = createMockHost({ engine, selectedTrackId: 'track-999', currentTime: 1.0 });
+      const host = createMockHost({ engine, selectedTrackId: 'track-999', playheadTime: 1.0 });
       expect(splitAtPlayhead(host)).toBe(false);
     });
 
     it('returns false when playhead is not within any clip', () => {
       // Clip spans samples 0..47999 (1 second at 48000Hz)
-      // currentTime = 100.0s → way past the clip
+      // playheadTime = 100.0s → way past the clip
       const clip = makeClip('clip-1', 0, 48000);
       const track = makeTrack('track-1', [clip]);
 
@@ -106,7 +102,7 @@ describe('splitAtPlayhead', () => {
       };
       const host = createMockHost({
         engine,
-        currentTime: 100.0,
+        playheadTime: 100.0,
       });
 
       expect(splitAtPlayhead(host)).toBe(false);
@@ -125,8 +121,8 @@ describe('splitAtPlayhead', () => {
       };
       const host = createMockHost({
         engine,
-        // currentTime = 1.0s → the playhead = clip.startSample (not > startSample)
-        currentTime: 1.0,
+        // playheadTime = 1.0s → the playhead = clip.startSample (not > startSample)
+        playheadTime: 1.0,
       });
 
       expect(splitAtPlayhead(host)).toBe(false);
@@ -146,8 +142,8 @@ describe('splitAtPlayhead', () => {
       };
       const host = createMockHost({
         engine,
-        // currentTime = 1.0s → the playhead = end boundary (not < end)
-        currentTime: 1.0,
+        // playheadTime = 1.0s → the playhead = end boundary (not < end)
+        playheadTime: 1.0,
       });
 
       expect(splitAtPlayhead(host)).toBe(false);
@@ -180,7 +176,7 @@ describe('splitAtPlayhead', () => {
       };
       const host = createMockHost({
         engine,
-        currentTime: 1.0,
+        playheadTime: 1.0,
       });
 
       const result = splitAtPlayhead(host);
@@ -222,7 +218,7 @@ describe('splitAtPlayhead', () => {
       };
       const host = createMockHost({
         engine,
-        currentTime: 1.0,
+        playheadTime: 1.0,
       });
 
       splitAtPlayhead(host);
@@ -250,7 +246,7 @@ describe('splitAtPlayhead', () => {
       };
       const host = createMockHost({
         engine,
-        currentTime: 2.0,
+        playheadTime: 2.0,
       });
 
       splitAtPlayhead(host);
@@ -276,7 +272,7 @@ describe('splitAtPlayhead', () => {
       };
       const host = createMockHost({
         engine,
-        currentTime: 0.5,
+        playheadTime: 0.5,
       });
 
       splitAtPlayhead(host);
@@ -305,7 +301,7 @@ describe('splitAtPlayhead', () => {
       };
       const host = createMockHost({
         engine,
-        currentTime: 1.0,
+        playheadTime: 1.0,
       });
 
       const result = splitAtPlayhead(host);
@@ -352,7 +348,7 @@ describe('splitAtPlayhead', () => {
         ...throwingEngine(track, trackAfter, adapterError, (error) =>
           calls.push(['reported', error])
         ),
-        currentTime: 1.0,
+        playheadTime: 1.0,
         dispatchEvent: (event) => {
           calls.push([event.type, (event as CustomEvent).detail]);
           return true;
@@ -382,7 +378,7 @@ describe('splitAtPlayhead', () => {
       const report = vi.fn();
       const host = createMockHost({
         ...throwingEngine(track, trackAfter, adapterError, report),
-        currentTime: 1.0,
+        playheadTime: 1.0,
       });
 
       expect(splitAtPlayhead(host)).toBe(false);
@@ -396,7 +392,7 @@ describe('splitAtPlayhead', () => {
       const report = vi.fn();
       const host = createMockHost({
         ...throwingEngine(track, track, new Error('refused'), report),
-        currentTime: 1.0,
+        playheadTime: 1.0,
       });
 
       expect(splitAtPlayhead(host)).toBe(false);
@@ -405,176 +401,5 @@ describe('splitAtPlayhead', () => {
       expect(host.events).toHaveLength(0);
       consoleWarn.mockRestore();
     });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// splitAtPlayhead — stop/resume during playback
-// ---------------------------------------------------------------------------
-
-describe('splitAtPlayhead', () => {
-  function createPlaybackHost(overrides: Partial<SplitHost> = {}): SplitHost & { events: Event[] } {
-    const events: Event[] = [];
-    return {
-      selectedTrackId: 'track-1',
-      currentTime: 0.5,
-      isPlaying: false,
-      engine: null,
-      editPastAdapter: (edit) => edit(),
-      stop: vi.fn(),
-      play: vi.fn(),
-      endRefusedPlayback: vi.fn(),
-      dispatchEvent: vi.fn((event: Event) => {
-        events.push(event);
-        return true;
-      }),
-      events,
-      ...overrides,
-    };
-  }
-
-  it('stops playback before split and resumes after success', () => {
-    const clip = makeClip('clip-1', 0, 96000);
-    const track = makeTrack('track-1', [clip]);
-
-    const leftClip = makeClip('clip-1', 0, 24000);
-    const rightClip = makeClip('clip-right', 24000, 72000);
-    const trackAfter = makeTrack('track-1', [leftClip, rightClip]);
-
-    const stateBefore = { tracks: [track] };
-    const engine = {
-      getState: vi
-        .fn()
-        .mockReturnValueOnce(stateBefore) // canSplitAtTime check
-        .mockReturnValueOnce(stateBefore) // performSplit before
-        .mockReturnValueOnce({ tracks: [trackAfter] }), // after
-      splitClip: vi.fn(),
-    };
-
-    const host = createPlaybackHost({
-      engine,
-      currentTime: 0.5,
-      isPlaying: true,
-    });
-
-    const result = splitAtPlayhead(host);
-
-    expect(result).toBe(true);
-    expect(host.stop).toHaveBeenCalledTimes(1);
-    expect(host.play).toHaveBeenCalledWith(0.5);
-  });
-
-  it('does not stop or resume when not playing', () => {
-    const clip = makeClip('clip-1', 0, 96000);
-    const track = makeTrack('track-1', [clip]);
-
-    const leftClip = makeClip('clip-1', 0, 24000);
-    const rightClip = makeClip('clip-right', 24000, 72000);
-    const trackAfter = makeTrack('track-1', [leftClip, rightClip]);
-
-    const stateBefore = { tracks: [track] };
-    const engine = {
-      getState: vi
-        .fn()
-        .mockReturnValueOnce(stateBefore) // canSplitAtTime
-        .mockReturnValueOnce(stateBefore) // performSplit before
-        .mockReturnValueOnce({ tracks: [trackAfter] }), // after
-      splitClip: vi.fn(),
-    };
-
-    const host = createPlaybackHost({
-      engine,
-      currentTime: 0.5,
-      isPlaying: false,
-    });
-
-    const result = splitAtPlayhead(host);
-
-    expect(result).toBe(true);
-    expect(host.stop).not.toHaveBeenCalled();
-    expect(host.play).not.toHaveBeenCalled();
-  });
-
-  it('does not stop or resume when split would be a no-op (no engine)', () => {
-    const host = createPlaybackHost({
-      engine: null,
-      isPlaying: true,
-    });
-
-    const result = splitAtPlayhead(host);
-
-    expect(result).toBe(false);
-    expect(host.stop).not.toHaveBeenCalled();
-    expect(host.play).not.toHaveBeenCalled();
-  });
-
-  it('does not stop or resume when no track is selected', () => {
-    const engine = {
-      getState: vi.fn().mockReturnValue({
-        tracks: [makeTrack('track-1', [makeClip('clip-1', 0, 96000)])],
-      }),
-      splitClip: vi.fn(),
-    };
-    const host = createPlaybackHost({
-      selectedTrackId: null,
-      engine,
-      isPlaying: true,
-      currentTime: 1.0,
-    });
-
-    const result = splitAtPlayhead(host);
-
-    expect(result).toBe(false);
-    expect(host.stop).not.toHaveBeenCalled();
-    expect(host.play).not.toHaveBeenCalled();
-  });
-
-  it('does not stop or resume when playhead is not over a clip', () => {
-    const clip = makeClip('clip-1', 0, 48000);
-    const track = makeTrack('track-1', [clip]);
-    const engine = {
-      getState: vi.fn().mockReturnValue({ tracks: [track] }),
-      splitClip: vi.fn(),
-    };
-    const host = createPlaybackHost({
-      engine,
-      isPlaying: true,
-      currentTime: 100.0, // way past the clip
-    });
-
-    const result = splitAtPlayhead(host);
-
-    expect(result).toBe(false);
-    expect(host.stop).not.toHaveBeenCalled();
-    expect(host.play).not.toHaveBeenCalled();
-  });
-
-  it('resumes playback even when split fails (engine no-op)', () => {
-    const clip = makeClip('clip-1', 0, 96000);
-    const track = makeTrack('track-1', [clip]);
-
-    // canSplitAtTime passes, but engine no-ops (state unchanged after splitClip)
-    const state = { tracks: [track] };
-    const engine = {
-      getState: vi
-        .fn()
-        .mockReturnValueOnce(state) // canSplitAtTime
-        .mockReturnValueOnce(state) // performSplit before
-        .mockReturnValueOnce(state), // after — unchanged, no-op
-      splitClip: vi.fn(),
-    };
-
-    const host = createPlaybackHost({
-      engine,
-      currentTime: 0.5,
-      isPlaying: true,
-    });
-
-    const result = splitAtPlayhead(host);
-
-    expect(result).toBe(false);
-    expect(host.stop).toHaveBeenCalledTimes(1);
-    // Must resume even though split was a no-op
-    expect(host.play).toHaveBeenCalledWith(0.5);
   });
 });

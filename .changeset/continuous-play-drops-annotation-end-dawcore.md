@@ -2,7 +2,7 @@
 '@dawcore/components': patch
 ---
 
-`<daw-editor>`: switching `continuous-play` on on the `<daw-annotation-track>` whose annotation is playing drops the annotation's end and reschedules playback without an end, matching the React editor (#1271). It also ends the annotation play, so a subsequent Pause, `continuous-play` off and Play resumes as a plain play rather than stopping at the old annotation's end; a Stop returns the cursor to where the play began. The same holds for a play that is still starting when it is switched on (`playActive()` and `continuousPlay = true` in one task, or a first play that waits for the audio context): it starts with no end. Switching `continuous-play` off during playback leaves playback untouched, and switching it on during any other play (plain, selection, or an annotation from another track) changes nothing.
+`<daw-editor>`: switching `continuous-play` on on the `<daw-annotation-track>` whose annotation is playing drops the annotation's end, and playback goes on without one, matching the React editor (#1271). It also ends the annotation play, so a subsequent Pause, `continuous-play` off and Play resumes as a plain play rather than stopping at the old annotation's end; a Stop returns the cursor to where the play began. The same holds for a play that is still starting when it is switched on (`playActive()` and `continuousPlay = true` in one task, or a first play that waits for the audio context): it starts with no end. Switching `continuous-play` off during playback leaves playback untouched, and switching it on during any other play (plain, selection, or an annotation from another track) changes nothing.
 
 A play of the highlighted selection (one that starts in the selection and ends at its end, a play of an annotation included) ignores `continuous-play`, and a Stop, or its end, returns the cursor to the selection's start, as in the React editor.
 
@@ -10,8 +10,8 @@ A `stop()`, a `pause()`, a newer `play()`, and during another play a `seekTo()`,
 
 `play()` with a start that is not a finite number, or an end that is `NaN`, warns and does nothing, as in the React editor. Before, it reached the adapter.
 
-The mark of the playing annotation (`aria-current`) moves only while the editor plays; a Pause keeps it, a Stop or a refused play removes it. Before, a seek while nothing played moved it too.
+The mark of the playing annotation (`aria-current`) is drawn only while the editor plays or is paused; a Stop or a refused play removes it. Before, a seek while playback was stopped drew it too.
 
-A restart the adapter refuses (after a click on the timeline, `seekTo()`, a new selection or `splitAtPlayhead()`) ends playback with `daw-stop` and `daw-error`, the cursor where the play was to go on; so does a refused resume of a paused play. Before, the click sent neither, `seekTo()` sent no `daw-stop`, and `splitAtPlayhead()` threw. The split is made also when the adapter refuses to stop for it; before, it was not.
+A change of the running play that the adapter refuses (a click on the timeline, `seekTo()`, a new selection) ends playback with `daw-stop` and `daw-error`, the cursor where the play was to go on; so does a refused resume of a paused play. Before, the click sent neither and `seekTo()` sent no `daw-stop`.
 
 The peer range on `@waveform-playlist/core` is now `>=15.0.0-next.9 <16.0.0-0`, the first core with `isSelectionPlay`.
