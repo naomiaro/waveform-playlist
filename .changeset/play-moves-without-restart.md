@@ -10,7 +10,7 @@ A count-in plays only when Play starts. In both editors a seek, a new selection,
 
 `<daw-editor>`: `splitAtPlayhead()` leaves playback alone, as in the React editor; before, it stopped and started it.
 
-`engine.setPlayEnd(endTime?)` (engine): moves the end of the play that runs, or takes it away. `engine.seek()` during playback goes on from the new position with no end, on every adapter.
+`engine.setPlayEnd(endTime?)` (engine): moves the end of the play that runs, or takes it away. An end at or before the position ends the play, on every adapter. `engine.seek()` during playback goes on from the new position with no end, on every adapter.
 
 `PlayoutAdapter.setPlayEnd?(endTime?)` (engine), optional: `NativePlayoutAdapter`, `Transport` and the Tone.js adapter have it. `engine.setPlayEnd()` stops an adapter without it and plays it again from the position that is heard; both editors call it after every seek and selection during playback. `engine.seek()` by itself calls only the adapter's `seek()`, which has to move the audio.
 

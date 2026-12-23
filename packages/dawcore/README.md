@@ -1416,7 +1416,13 @@ grep -rnE "daw-annotation|playActive" src
 
 `editor.splitAtPlayhead()` and the S shortcut split where the playhead is drawn and heard, as the React editor does. Before, they split at `editor.currentTime`, which runs ahead of it during playback: by about 0.1 s with the Tone.js adapter. At rest nothing changes.
 
-**Replace with:** nothing to change. To split at a time of your own, call `editor.engine.splitClip(clipId, time)`.
+**Find:** code that moves the split back by that time:
+
+```bash
+grep -rnE "splitAtPlayhead|splitClip|lookAhead" src
+```
+
+**Replace with:** `editor.splitAtPlayhead()` alone. To split at a time of your own, call `editor.engine.splitClip(clipId, time)`.
 
 ### A count-in plays only when Play starts
 
