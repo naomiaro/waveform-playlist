@@ -129,6 +129,36 @@ grep -rnE "splitClipAtPlayhead|splitClipAt|lookAhead" src
 
 **Replace with:** `splitClipAtPlayhead()` alone. To split at a time of your own, call `splitClipAt(clipId, time)`.
 
+## The time readout and the playing annotation follow what is heard
+
+**Packages:** `@waveform-playlist/browser`.
+
+Under `WebAudioProvider`, `<AudioPosition />` shows the position that is heard, and `playingAnnotationId` changes when it gets to the annotation, as the playhead is drawn. In v18 both followed the engine's own position, which with the Tone.js adapter is about 0.1 s ahead of the sound during playback. Paused and stopped, the readout is as before. Nothing changes under `MediaElementProvider`.
+
+A readout, a meter or a highlight of your own that follows `usePlaybackRefs().currentTimeRef`, `useEngineRefs().getPlaybackTime()` or the `time` of a frame callback still works as in v18, so with Tone.js it now runs about 0.1 s ahead of the two.
+
+**Find:**
+
+```bash
+grep -rnE "currentTimeRef|getPlaybackTime|registerFrameCallback|getLookAhead" src
+```
+
+**Replace with:** `visualTimeRef`, or the callback's `visualTime`, wherever the position is shown:
+
+```tsx
+// Before
+registerFrameCallback('readout', ({ time }) => {
+  element.textContent = time.toFixed(2);
+});
+
+// After
+registerFrameCallback('readout', ({ visualTime }) => {
+  element.textContent = visualTime.toFixed(2);
+});
+```
+
+Keep `currentTimeRef` for the position you give to `play()` or `seekTo()`. Code that takes the 0.1 s (`getLookAhead()`) off `currentTimeRef` itself is still right, except at a loop's wrap; do not take it off `visualTimeRef` as well.
+
 ## `MediaElementProvider`: new audio clears the selection
 
 **Packages:** `@waveform-playlist/browser`.

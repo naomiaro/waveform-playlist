@@ -179,7 +179,8 @@ const { play, pause, stop, seekTo } = usePlaybackControls();
 
 // Playback state, refs and per-frame callbacks for 60fps UI
 const { isPlaying } = useIsPlaying();
-const { currentTimeRef } = usePlaybackRefs();
+// visualTimeRef: the position to show; currentTimeRef: the one to play or seek from
+const { visualTimeRef, currentTimeRef } = usePlaybackRefs();
 
 // Where the cursor rests (changes on seek, pause and stop)
 const { currentTime } = useCurrentTime();

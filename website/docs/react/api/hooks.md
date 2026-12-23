@@ -777,7 +777,7 @@ Available under either provider.
 
 ## useCurrentTime
 
-Where the cursor rests, in seconds: the position playback starts from. It changes on a seek (`seekTo`; under `WebAudioProvider` also `setCurrentTime`), a pause, a stop (including playback that ends by itself: the end of a range, and under `MediaElementProvider` the end of the audio) and a selection whose start moves. It does **not** advance during playback; for a live position read `currentTimeRef` or register a frame callback, both from `usePlaybackRefs()`.
+Where the cursor rests, in seconds: the position playback starts from. It changes on a seek (`seekTo`; under `WebAudioProvider` also `setCurrentTime`), a pause, a stop (including playback that ends by itself: the end of a range, and under `MediaElementProvider` the end of the audio) and a selection whose start moves. It does **not** advance during playback; for a live position read `visualTimeRef` (to show it) or `currentTimeRef` (to act on it), or register a frame callback, all from `usePlaybackRefs()`.
 
 It has its own context so that a component reading `isPlaying` (`useIsPlaying()`) or a ref (`usePlaybackRefs()`) is not re-rendered by every seek, nor by every pointer move of a selection drag to the left.
 

@@ -125,11 +125,11 @@ export interface SelectionContextValue {
 /**
  * Where the cursor rests, in seconds: the position playback starts from. It
  * changes on a seek, a pause, a stop (including a play with an end reaching it) and
- * a selection whose start moves; it does NOT advance during playback (read
- * `currentTimeRef`, or register a frame callback, for that). Apart from the
- * other values so that a component reading `isPlaying` or a ref is not
- * re-rendered by every seek, nor by every pointer move of a leftward selection
- * drag (#740).
+ * a selection whose start moves; it does NOT advance during playback (for that
+ * read `visualTimeRef` to show it, `currentTimeRef` to act on it, or register a
+ * frame callback). Apart from the other values so that a component reading
+ * `isPlaying` or a ref is not re-rendered by every seek, nor by every pointer
+ * move of a leftward selection drag (#740).
  */
 export interface CurrentTimeContextValue {
   currentTime: number;
