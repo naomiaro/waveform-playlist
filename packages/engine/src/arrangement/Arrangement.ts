@@ -110,6 +110,7 @@ import {
   assertRemovedClipIdList,
   assertUniqueClipIds,
   assertClipIdsNotHeldElsewhere,
+  assertNoAddedOverlap,
   assertNoOverlappingClips,
   assertUniqueTrackIds,
   assertNoOldClipFields,
@@ -118,7 +119,7 @@ import {
   assertValidTrackNumbers,
   assertValidVolume,
   duplicateTrackId,
-  findClipOverlap,
+  findAddedClipOverlap,
 } from './validate';
 import type {
   AddClipOptions,
@@ -139,15 +140,16 @@ const NO_LAW_FREE: ReadonlySet<string> = new Set();
 
 /**
  * Whether a saved state's track can take an added clip (#994, D5): the clips
- * match its kind and none overlap (the checks a track passes to enter).
+ * match its kind and it adds no overlap to those of `before`, the track
+ * without it (the checks of `addClip`).
  */
-function clipFits(track: ArrangementTrack): boolean {
+function clipFits(track: ArrangementTrack, before: ArrangementTrack): boolean {
   try {
     assertClipsOfTrackKind(track);
   } catch {
     return false;
   }
-  return findClipOverlap(track.clips) === null;
+  return findAddedClipOverlap(track.clips, before.clips) === null;
 }
 
 /** What changed, for a subscriber that has to act on it (the engine's adapter sync). */
@@ -665,7 +667,7 @@ export class ArrangementImpl implements Arrangement {
     const next: ArrangementTrack = { ...current, clips: [...current.clips, clip] };
     assertClipsOfTrackKind(next);
     assertUniqueClipIds(next);
-    assertNoOverlappingClips(next);
+    assertNoAddedOverlap(next, current);
     assertClipIdsNotHeldElsewhere(
       next,
       this._tracks.filter((t) => t.id !== trackId)
@@ -794,12 +796,10 @@ export class ArrangementImpl implements Arrangement {
     assertClipsOfTrackKind(track);
     assertUniqueClipIds(track);
     assertValidTrackNumbers(track);
-    // A list that only takes clips away cannot add an overlap: every clip
-    // kept is one the track already holds, so a track a tempo change made
-    // overlap can still lose a clip (#1343).
-    const removesOnly =
-      current !== undefined && track.clips.every((clip) => current.clips.includes(clip));
-    if (!removesOnly) assertNoOverlappingClips(track);
+    // Only an overlap the update adds: a tempo change can have made clips
+    // the track holds overlap (#1343).
+    if (current) assertNoAddedOverlap(track, current);
+    else assertNoOverlappingClips(track);
     assertRequestedRemovalsGone(
       [track, ...this._tracks.filter((t) => t.id !== trackId)],
       removedIds

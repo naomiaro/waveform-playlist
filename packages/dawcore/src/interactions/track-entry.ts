@@ -25,7 +25,7 @@ import type {
   MidiNoteData,
   TrackKind,
 } from '@waveform-playlist/core';
-import { findClipOverlap } from '@waveform-playlist/engine';
+import { findAddedClipOverlap } from '@waveform-playlist/engine';
 import type { TrackMixerValues } from '@waveform-playlist/engine';
 import type { DeclaredClipDescriptor, StoredTrackDescriptor } from '../types';
 import { isDomClip } from '../types';
@@ -205,16 +205,19 @@ export function withClipId(
 
 /**
  * The error for `clip` among `clips` of one track when it would overlap one
- * of them (#859: clips on a track do not overlap; the arrangement's rule,
- * `findClipOverlap`), or null.
+ * of them (#859: clips on a track do not overlap; the arrangement's rule for
+ * an edit, `findAddedClipOverlap`), or null. `before` is the track's clips
+ * until now, for a clip that is on it already: an overlap a tempo change made
+ * is not the edit's (#1343).
  */
 export function clipOverlapError(
   trackName: string,
   clips: readonly (AudioClip | LoadingClip)[],
   clip: AudioClip | LoadingClip,
-  clipLabel: string
+  clipLabel: string,
+  before: readonly (AudioClip | LoadingClip)[] = clips
 ): Error | null {
-  const overlap = findClipOverlap([...clips, clip]);
+  const overlap = findAddedClipOverlap([...clips, clip], before);
   if (!overlap) return null;
   const other = overlap.first === clip.id ? overlap.second : overlap.first;
   return new Error(

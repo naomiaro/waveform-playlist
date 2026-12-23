@@ -4302,7 +4302,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const track = this._arrangement.getTracks().find((t) => t.id === trackId);
     if (!track) return false;
     const others = track.clips.filter((c) => c.id !== clip.id);
-    const error = clipOverlapError(track.name || 'Untitled', others, clip, clip.name || clip.id);
+    const error = clipOverlapError(
+      track.name || 'Untitled',
+      others,
+      clip,
+      clip.name || clip.id,
+      track.clips
+    );
     if (!error) return false;
     console.warn('[dawcore] ' + error.message);
     this.dispatchEvent(

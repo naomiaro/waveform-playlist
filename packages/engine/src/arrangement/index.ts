@@ -34,7 +34,12 @@ export { endTakes } from './takes';
 export type { RecordingTake, TakePhase } from './takes';
 export { callPastAdapter } from './adapterFailure';
 export type { AdapterFailure } from './adapterFailure';
-export { assertClipsOfTrackKind, assertNoOverlappingClips, findClipOverlap } from './validate';
+export {
+  assertClipsOfTrackKind,
+  assertNoOverlappingClips,
+  findAddedClipOverlap,
+  findClipOverlap,
+} from './validate';
 export type { ClipOverlap } from './validate';
 export type { LoadSource } from './loadSource';
 
