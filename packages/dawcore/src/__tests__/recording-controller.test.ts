@@ -24,8 +24,9 @@ let mockSource: any;
 
 import { RecordingController } from '../controllers/recording-controller';
 import { attachPlayback, createArrangement, EditorEngine } from '@waveform-playlist/engine';
-import type { RecordingTake } from '@waveform-playlist/engine';
+import type { PlayoutAdapter, RecordingTake } from '@waveform-playlist/engine';
 import { createTrack } from '@waveform-playlist/core';
+import { makeFakeAdapter } from './helpers/editor-harness';
 
 function createMockHost() {
   const el = document.createElement('div');
@@ -77,6 +78,18 @@ function simulateWorkletData(_trackId = 'track-1', samples = 1024) {
   if (handler) {
     handler({ data: { channels: [new Float32Array(samples)] } } as MessageEvent);
   }
+}
+
+/** Plays the host's arrangement with an adapter heard this late. */
+function playHeardLate(host: any, lookAhead: number, outputLatency: number): EditorEngine {
+  const { adapter } = makeFakeAdapter();
+  const audioContext = Object.assign({}, adapter.audioContext, { outputLatency });
+  const engine = new EditorEngine({
+    arrangement: host._arrangement,
+    adapter: { ...adapter, lookAhead, audioContext } as unknown as PlayoutAdapter,
+  });
+  engine.play();
+  return engine;
 }
 
 describe('RecordingController', () => {
@@ -880,8 +893,8 @@ describe('RecordingController', () => {
   // --- Latency compensation tests ---
 
   it('passes the latency offset to _addRecordedClip, in seconds', async () => {
-    // Set up latency: outputLatency=0.01s (no Tone.js lookAhead)
-    host.audioContext.outputLatency = 0.01;
+    // 0.0025 s of look-ahead and 0.0075 s of output latency.
+    playHeardLate(host, 0.0025, 0.0075);
     host._addRecordedClip = vi.fn();
 
     const controller = new RecordingController(host);
@@ -908,7 +921,7 @@ describe('RecordingController', () => {
 
   it('dispatches error when recording too short for latency compensation', async () => {
     // Latency of 0.5s matches 0.5s recording — no usable samples
-    host.audioContext.outputLatency = 0.5;
+    playHeardLate(host, 0, 0.5);
     // Mock createAudioBuffer to return a buffer matching the short recording
     const { createAudioBuffer } = await import('@waveform-playlist/core');
     vi.mocked(createAudioBuffer).mockReturnValueOnce({
@@ -939,7 +952,7 @@ describe('RecordingController', () => {
   });
 
   it('daw-recording-complete carries the take in seconds', async () => {
-    host.audioContext.outputLatency = 0.02;
+    playHeardLate(host, 0, 0.02);
 
     const controller = new RecordingController(host);
     await controller.startRecording(createMockStream(), { trackId: 'track-1' });
@@ -963,8 +976,8 @@ describe('RecordingController', () => {
     expect(completeEvent!.detail).not.toHaveProperty('startSample');
   });
 
-  it('zero latency passes an offset of 0', async () => {
-    host.audioContext.outputLatency = 0;
+  it('a take without playback passes an offset of 0: nothing was heard late', async () => {
+    host.audioContext.outputLatency = 0.02;
     host._addRecordedClip = vi.fn();
 
     const controller = new RecordingController(host);
@@ -981,7 +994,7 @@ describe('RecordingController', () => {
       expect.anything(),
       expect.any(Number),
       1, // full duration — no offset
-      0, // zero latency
+      0,
       undefined, // clipName
       host._arrangement
     );
@@ -1322,6 +1335,27 @@ describe('RecordingController', () => {
     expect(host.requestUpdate).toHaveBeenCalled();
   });
 
+  it('the drawn waveform leaves out what was heard late, as the preview does', async () => {
+    host._addTake = (take: RecordingTake) => host._arrangement.addTake(take);
+    host._arrangement.addTrack({ ...createTrack({ name: 'v', clips: [] }), id: 'track-1' });
+    const { appendPeaks } = await import('@waveform-playlist/core');
+    const samples = (count: number) => Int16Array.from({ length: count * 2 }, (_, i) => i);
+    const controller = new RecordingController(host);
+    await controller.startRecording(createMockStream(), { trackId: 'track-1' });
+    playHeardLate(host, 0, 2048 / 48000);
+    const waveform = addPreviewWaveform();
+    vi.mocked(appendPeaks).mockReturnValueOnce(samples(4));
+    simulateWorkletData('track-1', 4096);
+    expect(controller.getSession('track-1')!.latencySamples).toBe(2048);
+    expect([...(waveform.peaks as Int16Array)]).toEqual([4, 5, 6, 7]);
+    vi.mocked(appendPeaks).mockReturnValueOnce(samples(5));
+    host.requestUpdate.mockClear();
+    simulateWorkletData('track-1', 1024);
+    expect([...waveform.setPeaksQuiet.mock.lastCall![0]]).toEqual([4, 5, 6, 7, 8, 9]);
+    expect(waveform.updatePeaks).toHaveBeenLastCalledWith(1, 3);
+    expect(host.requestUpdate).toHaveBeenCalledTimes(1); // a pixel wider
+  });
+
   it('cuts the peaks again when the zoom changes during the take', async () => {
     const { concatenateAudioData } = await import('@waveform-playlist/core');
     vi.mocked(concatenateAudioData).mockReturnValueOnce(new Float32Array(2048));
@@ -1335,7 +1369,7 @@ describe('RecordingController', () => {
     // The drawn waveform is given all of them, not the new ones only.
     const waveform = addPreviewWaveform();
     simulateWorkletData('track-1', 128);
-    expect(waveform.peaks).toBe(peaks[0]);
+    expect(waveform.peaks).toEqual(peaks[0]);
     expect(waveform.setPeaksQuiet).not.toHaveBeenCalled();
   });
 
@@ -1435,8 +1469,7 @@ describe('RecordingController', () => {
   });
 
   it('latencyOffset option overrides the auto-computed offset', async () => {
-    // outputLatency=0 → the auto-computed offset would be 0; the override must win.
-    host.audioContext.outputLatency = 0;
+    playHeardLate(host, 0.1, 0.02);
     host._addRecordedClip = vi.fn();
 
     const controller = new RecordingController(host);
@@ -1454,7 +1487,7 @@ describe('RecordingController', () => {
       expect.anything(),
       expect.any(Number),
       47520 / 48000, // the take, in seconds
-      480 / 48000, // the latency skipped (from the override, not outputLatency)
+      480 / 48000, // the latency skipped (from the override, not the adapter)
       undefined, // clipName
       host._arrangement
     );

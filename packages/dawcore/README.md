@@ -986,6 +986,31 @@ editor.addEventListener('daw-recording-error', (e) => {
 });
 ```
 
+### A take skips the adapter's look-ahead too, and nothing without playback
+
+Without a `latencyOffset`, a take skips at its start what the playback that runs with it is heard late: the `outputLatency` of the adapter's context plus the adapter's `lookAhead`, as in the React editor.
+
+- With the Tone.js adapter, whose look-ahead is 0.1 s, a performance recorded with playback landed 0.1 s too late. It lands 0.1 s earlier now. With a `NativePlayoutAdapter`, which has no look-ahead, it lands where it did.
+- A take recorded without playback is kept whole. The context's `outputLatency` was cut from its start.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "startRecording\(|latencyOffset" .
+```
+
+**Replace with:** nothing, unless you made up for the 0.1 s yourself, with a `latencyOffset` or by moving the clip:
+
+```js
+// Before: 0.1 s for the Tone.js adapter's look-ahead
+await editor.startRecording(stream, { overdub: true, latencyOffset: 0.1 });
+
+// After
+await editor.startRecording(stream, { overdub: true });
+```
+
+A `latencyOffset` you measured still replaces the computed value, also for a take without playback.
+
 ### The editor's scroll area is a region named `Timeline` and a Tab stop while it has something to scroll
 
 The scroll area in `<daw-editor>`'s shadow root (`.scroll-area`) is now `role="region"`, named by the new `timeline-label` attribute (`timelineLabel` property; `Timeline` when it is empty, blank or not set). It has `tabindex="0"` while its content is wider or taller than it (the timeline always runs past the visible width, so in practice always), and `tabindex="-1"` while everything fits. Tab reaches it in every browser; the arrow keys scroll it, checked in Chromium and Firefox. In Chromium (on an editor whose timeline holds focusable content, such as annotation boxes) and in WebKit (in our runs) it is one more Tab stop, before that content; Firefox already stopped on an overflowing area. The browser draws its own focus ring on it. A `timelineLabel` set from JavaScript to a value that is not a string is replaced by `Timeline`, with a warning in development.

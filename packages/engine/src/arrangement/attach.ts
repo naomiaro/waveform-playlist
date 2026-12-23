@@ -47,6 +47,7 @@
  * works with either copy.
  */
 
+import type { PlaybackLatency } from './takeLatency';
 import type { Arrangement } from './types';
 
 export const ARRANGEMENT_ATTACH_DECODE = Symbol.for(
@@ -65,11 +66,17 @@ export interface ArrangementPlayback {
   position(): number;
   /** The rate its view counts samples at. Left out by a player without a view. */
   sampleRate?(): number;
+  /** How late what it plays is heard; `null` while nothing plays. The engine
+   *  says it, from its adapter; left out by the editor around it. */
+  latency?(): PlaybackLatency | null;
 }
 
 /** The arrangement's side of it. */
-export interface ArrangementPlaybackPoint extends Omit<ArrangementPlayback, 'sampleRate'> {
+export interface ArrangementPlaybackPoint
+  extends Omit<ArrangementPlayback, 'sampleRate' | 'latency'> {
   sampleRate(): number | null;
+  /** Of the running take, or of what plays now while there is none. */
+  latency(): PlaybackLatency | null;
   attach(playback: ArrangementPlayback): () => void;
 }
 
@@ -168,4 +175,16 @@ export function takePosition(arrangement: Arrangement): number {
  */
 export function playbackSampleRate(arrangement: Arrangement): number | null {
   return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.sampleRate() ?? null;
+}
+
+/**
+ * For a capture and the preview of a take: how late the musician hears the
+ * playback that runs with it, 0 for a take without playback. The same for the
+ * whole take once the browser knows it, so ask while it runs, with each
+ * message of the capture.
+ */
+export function takeLatency(arrangement: Arrangement): PlaybackLatency {
+  return (
+    attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.latency() ?? { lookAhead: 0, outputLatency: 0 }
+  );
 }

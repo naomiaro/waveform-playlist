@@ -196,7 +196,7 @@ interface AudioClip {
   - `arrangement/sources.ts` — `ArrangementSources`: which sources the states name, the one source loader, the switch of a loading clip to a loaded one, `ArrangementSourcesValue`
   - `arrangement/loadSource.ts` — `LoadSource`, `defaultLoadSource` (core's `fetchArrayBuffer` or a read, then decode; a fetch that receives no data for the stall limit fails)
   - `arrangement/resolveLoadingClip.ts` — A `LoadingClip` and its `AudioBuffer` become an `AudioClip`, or the reason they cannot
-  - `arrangement/attach.ts` — The three attach points under `Symbol.for` keys: `attachDecodeContext()`, the engine's time base, and the playback of an editor (`attachPlayback()`, `takePosition()`)
+  - `arrangement/attach.ts` — The three attach points under `Symbol.for` keys: `attachDecodeContext()`, the engine's time base, and the playback of an editor (`attachPlayback()`, `takePosition()`, `takeLatency()`)
   - `arrangement/mixer.ts` — `TrackMixerValues`; the mix as pure functions over a Map by track id
   - `arrangement/history.ts` — Undo/redo as pure functions over references to earlier states (each a tracks array and a mixer Map)
   - `arrangement/clipEdits.ts` — Move, trim and split as pure functions over a tracks array
@@ -641,7 +641,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - **Multi-channel support** - Auto-detects mono/stereo from mic, mirrors mono to fill requested channel count
   - **Microphone selection** - Enumerate and switch between input devices, with hot-plug detection; the selected device is the one the open stream reports
   - **Recording-optimized constraints** - Default audio constraints prioritize raw quality and low latency
-  - **Overdub recording** - Record over existing audio with latency compensation (`outputLatency + lookAhead`)
+  - **Overdub recording** - Record over existing audio with latency compensation (`outputLatency + lookAhead` of the adapter that plays)
   - **Latency compensation** - Clip `offset` skips combined output + lookAhead latency
 
 - **Hooks:**

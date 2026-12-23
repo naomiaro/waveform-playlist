@@ -726,13 +726,13 @@ interface EngineRefsContextValue {
   getAudioContextTime: () => number;
   /**
    * Returns the current adapter scheduler lookahead (Tone ~0.1s, native 0).
-   * Use this for any audible-latency calculation that must match the playhead
-   * (e.g., recording live-preview peak slicing).
+   * Use this for any audible-latency calculation that must match the playhead.
    */
   getLookAhead: () => number;
   /**
    * Returns the adapter AudioContext's output latency in seconds.
-   * Use this for audible-latency calculations (e.g., recording live-preview peak slicing).
+   * Use this for audible-latency calculations. A browser reports 0 until shortly
+   * after the context has started.
    */
   getOutputLatency: () => number;
   /**
@@ -3141,7 +3141,8 @@ interface IntegratedRecordingOptions {
   channelCount?: number; // Default: 1 (auto-detected from stream; fallback)
   samplesPerPixel?: number; // Default: 1024
   /** Latency to skip at the start of the recording, in seconds.
-   *  Absolute replacement for the auto-computed outputLatency+lookAhead value.
+   *  Absolute replacement for the auto-computed value: outputLatency+lookAhead of the
+   *  playlist's adapter, 0 for a take without playback.
    *  0 disables compensation; negative/non-finite treated as 0.
    *  Pass the same value to the preview's recordingState.latencyOffset so the live preview matches the finalized clip. */
   latencyOffset?: number;
@@ -3271,14 +3272,12 @@ interface RecordingOptions {
   bits?: 8 | 16;
   /** Fallback channel count when stream doesn't report one via getSettings(). Must be 1 or 2. */
   channelCount?: 1 | 2;
-  /** Where the take starts on the timeline, in seconds. Default: the playhead. */
-  start?: number;
   /** Start playback during recording so user hears existing tracks. */
   overdub?: boolean;
   /** Latency to skip at the start of the recording, in seconds.
-   *  Absolute replacement for the auto-computed outputLatency-based value.
-   *  0 disables compensation; negative/non-finite treated as 0.
-   *  When omitted, the auto-computed outputLatency value is used. */
+   *  Absolute replacement for the auto-computed value: outputLatency+lookAhead of the
+   *  adapter, 0 for a take without playback.
+   *  0 disables compensation; negative/non-finite treated as 0. */
   latencyOffset?: number;
   /** Display name for the take: shown in the live-preview clip header while
    *  recording and used as the finalized clip's name, trimmed. None, empty or

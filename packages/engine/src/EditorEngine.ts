@@ -141,7 +141,14 @@ export class EditorEngine {
       ppqn: this._ppqn,
       secondsToTicks: (seconds: number) => this._secondsToTicks(seconds),
       ticksToSeconds: (tick: number) => this._ticksToSeconds(tick),
-      playback: { isPlaying: () => this._isPlaying, position: () => this.getCurrentTime() },
+      playback: {
+        isPlaying: () => this._isPlaying,
+        position: () => this.getCurrentTime(),
+        latency: () =>
+          this._isPlaying
+            ? { lookAhead: this.lookAhead, outputLatency: this._outputLatency() }
+            : null,
+      },
     };
     if (options.arrangement) {
       this._arrangement = asArrangementImpl(options.arrangement);
@@ -525,15 +532,18 @@ export class EditorEngine {
     if (!this._isPlaying) {
       return this._currentTime;
     }
-    const ctx = this._adapter?.audioContext;
-    const outputLatency =
-      ctx && 'outputLatency' in ctx ? ((ctx as AudioContext).outputLatency ?? 0) : 0;
     const raw = this.getCurrentTime();
-    let t = raw - outputLatency - this.lookAhead;
+    let t = raw - this._outputLatency() - this.lookAhead;
     if (raw >= this._playStartPosition && t < this._playStartPosition) {
       t = this._playStartPosition;
     }
     return Number.isFinite(t) ? Math.max(0, t) : 0;
+  }
+
+  /** 0 for a context that does not report one. */
+  private _outputLatency(): number {
+    const ctx = this._adapter?.audioContext;
+    return ctx && 'outputLatency' in ctx ? ((ctx as AudioContext).outputLatency ?? 0) : 0;
   }
 
   // ---------------------------------------------------------------------------

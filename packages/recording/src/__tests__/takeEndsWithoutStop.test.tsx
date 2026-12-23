@@ -914,6 +914,7 @@ describe('useRecording: a take-ended listener that throws', () => {
             throw new Error('listener failed');
           },
           onTakeStarted: () => {},
+          onTakeAudio: () => {},
           viewSampleRate: () => null,
           onTakeEnding: () => {},
           cancelStartRef: { current: () => {} },

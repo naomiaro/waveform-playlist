@@ -125,14 +125,17 @@ Both consumers add the take with core's `withTake(track, take, arrangement.getTr
 
 Clips on a track do not overlap, and the arrangement refuses a track whose clips do: dawcore reports a refused take as `daw-recording-error` (`Recording completed but the take could not be saved on track …`), React through `takeNotSaved` in `error`.
 
-**Latency compensation:** Two sources of delay between worklet capture and audible playback:
+**Latency compensation:** the playback that runs with a take is heard late, by the `lookAhead` of the adapter that plays (Tone 0.1 s, native 0) and the `outputLatency` of its context. Never the latency of the context that records (playout's global one), which the playlist's adapter need not use. Engine's `takeLatency(arrangement)` is the one value, for `saveTake`, the live preview and `<daw-editor>`:
 
-1. `getGlobalContext().lookAhead` (~100ms) — Tone.js Transport schedules audio ahead of real time
-2. `getGlobalAudioContext().outputLatency` — hardware DAC delay before audio reaches speakers
+- 0 while nothing plays, so a take without playback is kept whole;
+- a context reports `outputLatency` 0 for its first 20 to 30 ms, and again after a resume (Chromium, headless), so the latest reading counts until one is above 0, and that one stands for the take;
+- it can only be read while playback runs, and playback stops before the take is saved: `onTakeAudio` reads it with each message.
 
-The clip's `offset` skips this combined latency period and its `duration` is shorter by the same amount: both are whole samples of the take's own buffer, stored in seconds (`start` likewise, on a whole sample of the buffer; `sourceDuration` is the buffer's length). This aligns the user's performance (timed to what they hear) with the timeline.
+A loopback inside the audio graph proves the look-ahead only: it does not contain the hardware's output latency, and a MediaStream destination and source have a delay of their own (18 to 21 ms, Chromium headless), so a right clip can read a few ms early or late there.
 
-**Configurable offset:** `latencyOffset?` (seconds) on `RecordingOptions` (dawcore) / `IntegratedRecordingOptions` (React) overrides the auto-computed compensation — absolute replacement; `0` disables; negative/non-finite → 0; omitted → auto. All consumers (dawcore `RecordingController`, `useIntegratedRecording`, the browser view's `WaveformRecordingPreview`) resolve via `resolveRecordingOffsetSamples()` in core — the override-vs-auto single source of truth; don't reimplement `outputLatency`/`lookAhead` math. dawcore passes `lookAhead: 0` (native transport); the React live preview must thread the same value into the `latencyOffset` of `<WaveformRecordingPreview recordingState>` to match the finalized clip.
+The clip's `offset` skips this latency and its `duration` is shorter by the same amount: both are whole samples of the take's own buffer, stored in seconds (`start` likewise, on a whole sample of the buffer; `sourceDuration` is the buffer's length). This aligns the user's performance (timed to what they hear) with the timeline.
+
+**Configurable offset:** `latencyOffset?` (seconds) on `RecordingOptions` (dawcore) / `IntegratedRecordingOptions` (React) overrides the auto-computed compensation — absolute replacement; `0` disables; negative/non-finite → 0; omitted → auto. All consumers (dawcore `RecordingController`, `useIntegratedRecording`, the browser view's `WaveformRecordingPreview`) resolve via `resolveRecordingOffsetSamples()` in core — the override-vs-auto single source of truth; don't reimplement `outputLatency`/`lookAhead` math. The React live preview must thread the same value into the `latencyOffset` of `<WaveformRecordingPreview recordingState>` to match the finalized clip.
 
 **The take is on the arrangement (#1294).** `useIntegratedRecording` makes a `RecordingTake` (`hooks/currentTake.ts`) as `startRecording()` begins, adds it with `arrangement.addTake()` and removes it once the take is saved or its start failed. Whatever pauses or stops the provider ends the take that way, its track plays muted from the moment it captures, and the playhead is held. A take cannot be paused and starts only at rest (maintainer): `takeRefusal` refuses a start while the playlist plays. The take's `phase` is the one owner of "is it starting, is it stopping"; `isRecording` of the hook is React's view of it. `stop()` of an ended take returns its own promise and never reaches the next take. A take is saved into the arrangement it was started on, and ends when the hook is given another one.
 

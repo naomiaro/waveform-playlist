@@ -23,6 +23,7 @@ export {
   attachPlayback,
   isArrangement,
   playbackSampleRate,
+  takeLatency,
   takePosition,
 } from './attach';
 export type { ArrangementPlayback } from './attach';

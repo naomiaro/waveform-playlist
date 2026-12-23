@@ -531,7 +531,7 @@ startRecording({ clipName: t('Recording') });
 
 ## Latency Compensation
 
-When recording, there is typically a small delay between when audio enters the microphone and when it is captured. By default, `useIntegratedRecording` automatically compensates for this delay using `AudioContext.outputLatency` plus Tone.js scheduler lookahead (~0.1 s).
+A musician plays to what they hear, and playback is heard a little late: by the audio output's latency (`AudioContext.outputLatency`), and by the look-ahead of the adapter that plays (0.1 s with Tone.js, none with a `NativePlayoutAdapter`). By default a take skips that much at its start, in the live preview and in the clip. A take recorded without playback is kept whole.
 
 :::tip Try it live
 The [recording example](/examples/recording) has a **Latency (s)** input in its toolbar — enter a value in seconds and record to apply the override, or leave it empty for the auto-computed value.
@@ -549,12 +549,12 @@ const recording = useIntegratedRecording(arrangement, selectedTrackId, {
 
 **Semantics:**
 
-| Value                  | Behaviour                                                   |
-| ---------------------- | ----------------------------------------------------------- |
-| Omitted                | Auto-computed value (`outputLatency` + Tone.js `lookAhead`) |
-| `0`                    | Compensation disabled — clip starts at the recorded sample  |
-| Positive number        | Absolute replacement for the auto-computed value (seconds)  |
-| Negative or non-finite | Treated as `0` (no compensation)                            |
+| Value                  | Behaviour                                                                                               |
+| ---------------------- | ------------------------------------------------------------------------------------------------------- |
+| Omitted                | Auto-computed: `outputLatency` + `lookAhead` of the playlist's adapter; `0` for a take without playback |
+| `0`                    | Compensation disabled: the clip starts at the first recorded sample                                     |
+| Positive number        | Absolute replacement for the auto-computed value (seconds), also for a take without playback            |
+| Negative or non-finite | Treated as `0` (no compensation)                                                                        |
 
 `latencyOffset` is an **absolute replacement**, not an additive offset. Setting it to `0.023` always skips exactly 23 ms of captured audio, regardless of the hardware's `outputLatency`.
 

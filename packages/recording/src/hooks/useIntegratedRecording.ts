@@ -21,15 +21,12 @@ import {
 import {
   callPastAdapter,
   playbackSampleRate,
+  takeLatency,
   takePosition,
   takeRefusal,
   type Arrangement,
 } from '@waveform-playlist/engine';
-import {
-  resumeGlobalAudioContext,
-  getGlobalAudioContext,
-  getGlobalContext,
-} from '@waveform-playlist/playout';
+import { resumeGlobalAudioContext, getGlobalContext } from '@waveform-playlist/playout';
 
 export interface IntegratedRecordingOptions {
   /**
@@ -52,9 +49,10 @@ export interface IntegratedRecordingOptions {
 
   /**
    * Latency offset to skip at the start of the recording, in **seconds**.
-   * Absolute replacement for the auto-computed `outputLatency + lookAhead` value
-   * — use this to apply an externally-measured round-trip latency. `0` disables
-   * compensation; when omitted, the auto-computed value is used. Pass the same
+   * Absolute replacement for the auto-computed value: how late the playback that
+   * runs with the take is heard, `outputLatency + lookAhead` of the playlist's
+   * adapter, and 0 for a take without playback. Use this to apply an
+   * externally-measured round-trip latency. `0` disables compensation. Pass the same
    * value into the preview's `recordingState.latencyOffset`
    * (`<WaveformRecordingPreview recordingState>`) so the live preview
    * matches the finalized clip. Negative or non-finite values are treated as 0.
@@ -250,6 +248,11 @@ export function useIntegratedRecording(
     stopRecording: stopRec,
     error: recError,
   } = useRecordingWithTakeEnded(stream, recordingOptions, {
+    onTakeAudio: () => {
+      // It has to be read while playback runs: saveTake comes after it.
+      const current = takeRef.current;
+      if (current) takeLatency(current.arrangement);
+    },
     viewSampleRate: () => {
       const current = takeRef.current;
       return current && playbackSampleRate(current.arrangement);
@@ -406,17 +409,11 @@ export function useIntegratedRecording(
       }
 
       // Latency compensation: an explicit latencyOffset (seconds) replaces the
-      // auto-computed outputLatency + lookAhead window. Shared resolver with the
-      // live preview (`WaveformRecordingPreview`) — keep both using the same value so
-      // trim widths match.
-      const audioContext = getGlobalAudioContext();
-      const outputLatency = audioContext.outputLatency ?? 0;
-      const toneContext = getGlobalContext();
-      const lookAhead = toneContext.lookAhead ?? 0;
+      // latency of the playback the take ran with, which the live preview
+      // (`WaveformRecordingPreview`) reads from the same place.
       const latencyOffsetSamples = resolveRecordingOffsetSamples({
         overrideSeconds: latencyOffset,
-        outputLatency,
-        lookAhead,
+        ...takeLatency(arrangement),
         sampleRate: buffer.sampleRate,
       });
 

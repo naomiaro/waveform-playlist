@@ -37,6 +37,8 @@ export interface TakeOwner {
   /** The take ends by itself (an unplug, an unmount): it is being finished, and
    *  captures nothing more. */
   onTakeEnding: () => void;
+  /** Audio of the running take has arrived, with every message. */
+  onTakeAudio: () => void;
   /** The rate the view that draws the take counts samples at; `null` when
    *  nothing says one. Asked with each message: it can change during a take. */
   viewSampleRate: () => number | null;
@@ -301,6 +303,7 @@ export function useRecordingWithTakeEnded(
           // final clip (which is shorter due to latency compensation).
           // Chunks are already pushed above so no audio is lost.
           if (stopAckResolveRef.current === null) {
+            ownerRef.current?.onTakeAudio();
             // A new outer array per message (one entry per channel); the
             // duration loop publishes it on the next frame.
             const previous = cutPeaks;

@@ -57,6 +57,7 @@ import {
   type ArrangementPlaybackPoint,
 } from './attach';
 import { playingRefusal } from './takeRefusal';
+import { TakeLatency, type PlaybackLatency } from './takeLatency';
 import { Takes, type RecordingTake } from './takes';
 import type { ArrangementTimeBase, GetDecodeContext } from './attach';
 import { clipBounds, constrainTrim, moveClip, splitClip, trackOfClip, trimClip } from './clipEdits';
@@ -384,7 +385,14 @@ export class ArrangementImpl implements Arrangement {
     isPlaying: () => this._players().some((playback) => playback.isPlaying()),
     position: () => this._players()[0]?.position() ?? 0,
     sampleRate: () => this._players()[0]?.sampleRate?.() ?? null,
+    latency: () => (this._takes.isEmpty ? this._latencyNow() : this._takeLatency.get()),
   };
+
+  private readonly _takeLatency = new TakeLatency(() => this._latencyNow());
+
+  private _latencyNow(): PlaybackLatency | null {
+    return this._timeBase?.playback?.latency?.() ?? null;
+  }
 
   /** An editor before its engine: its cursor also stands while it has no engine. */
   private _players(): readonly ArrangementPlayback[] {
@@ -922,6 +930,7 @@ export class ArrangementImpl implements Arrangement {
   /** Hold a take until the returned function is called. Throws while the arrangement plays. */
   addTake(take: RecordingTake): () => void {
     if (this[ARRANGEMENT_PLAYBACK].isPlaying()) throw playingRefusal();
+    if (this._takes.isEmpty) this._takeLatency.reset();
     return this._takes.add(take);
   }
 

@@ -431,13 +431,13 @@ export interface EngineRefsContextValue {
   getAudioContextTime: () => number;
   /**
    * Returns the current adapter scheduler lookahead (Tone ~0.1s, native 0).
-   * Use this for any audible-latency calculation that must match the playhead
-   * (e.g., recording live-preview peak slicing).
+   * Use this for any audible-latency calculation that must match the playhead.
    */
   getLookAhead: () => number;
   /**
    * Returns the adapter AudioContext's output latency in seconds.
-   * Use this for audible-latency calculations (e.g., recording live-preview peak slicing).
+   * Use this for audible-latency calculations. A browser reports 0 until shortly
+   * after the context has started.
    */
   getOutputLatency: () => number;
   /**

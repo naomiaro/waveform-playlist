@@ -225,6 +225,30 @@ const record = async () => {
 </WaveformTracks>;
 ```
 
+## A take skips the latency of the adapter that plays, and nothing without playback
+
+**Packages:** `@waveform-playlist/browser`, `@waveform-playlist/recording`.
+
+Without a `latencyOffset`, a take skips at its start what the playback that runs with it is heard late: the `outputLatency` of your playlist adapter's context plus the adapter's `lookAhead`. In v18 the clip skipped the latency of the Tone.js context, whatever played.
+
+- With `useToneAdapter`, a take recorded with playback lands where it did.
+- With another adapter (a `NativePlayoutAdapter`), the clip skipped Tone's 0.1 s look-ahead although nothing was heard that late, so the performance landed 0.1 s too early. It lands 0.1 s later now, and the live preview agrees with the clip.
+- A take recorded without playback is kept whole. In v18 about 0.12 s was cut from its start.
+
+**Find:** the takes of an app that passes no `latencyOffset`:
+
+```bash
+grep -rnw useIntegratedRecording src
+```
+
+**Replace with:** nothing, unless you moved the recorded clips yourself to make up for the 0.1 s: remove that. To skip what v18 did, pass the latency yourself, to the hook and to the preview's `recordingState`:
+
+```tsx
+const recording = useIntegratedRecording(arrangement, selectedTrackId, { latencyOffset: 0.12 });
+```
+
+A `latencyOffset` also counts for a take without playback.
+
 ## A recording's playback no longer carries on a paused play of an annotation
 
 **Packages:** `@waveform-playlist/browser`.

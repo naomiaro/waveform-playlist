@@ -50,6 +50,11 @@ export class Takes {
     return this._running;
   }
 
+  /** No take, also none that is stopping. */
+  get isEmpty(): boolean {
+    return this._held.length === 0;
+  }
+
   /** The tracks of the takes that have captured. The same Set until it changes. */
   get trackIds(): ReadonlySet<string> {
     return this._trackIds;

@@ -1390,7 +1390,7 @@ interface IntegratedRecordingOptions {
   audioConstraints?: MediaTrackConstraints; // Override recording-optimized defaults
   channelCount?: number; // Default: 1 (auto-detected from stream; fallback)
   samplesPerPixel?: number; // Default: 1024
-  latencyOffset?: number; // Seconds skipped at the start; omitted: auto (outputLatency + lookAhead)
+  latencyOffset?: number; // Seconds skipped at the start; omitted: auto (the adapter's outputLatency + lookAhead; 0 without playback)
 }
 ```
 
