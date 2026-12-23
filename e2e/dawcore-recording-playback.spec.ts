@@ -23,6 +23,8 @@ interface EditorProbe extends HTMLElement {
   isRecording: boolean;
   canPlay: boolean;
   recordingStream: MediaStream | null;
+  selectedTrackId: string | null;
+  addTrack(config: { name: string }): Promise<string>;
   engine: { pause(): void };
   startRecording(stream: MediaStream, options: { overdub: boolean }): Promise<void>;
   arrangement: { getTracks(): { clips: Clip[] }[] };
@@ -166,10 +168,13 @@ test.describe(
         editor.addEventListener('daw-recording-error', (event) =>
           messages.push(String((event as CustomEvent<{ error: Error }>).detail.error.message))
         );
+        const tracks = editor.arrangement.getTracks().length;
+        editor.selectedTrackId = await editor.addTrack({ name: 'Take 1' });
         await editor.startRecording(editor.recordingStream!, { overdub: true });
-        return { messages, playing: editor.isPlaying, recording: editor.isRecording };
+        return { messages, tracks, playing: editor.isPlaying, recording: editor.isRecording };
       });
-      expect(refused).toMatchObject({ playing: true, recording: false });
+      // The unavailable button did nothing: the page adds a track for a press it takes.
+      expect(refused).toMatchObject({ tracks: 0, playing: true, recording: false });
       expect(refused.messages).toHaveLength(1);
       expect(refused.messages[0]).toContain('the playlist is playing');
 
