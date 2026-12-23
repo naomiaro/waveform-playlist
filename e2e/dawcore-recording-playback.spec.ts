@@ -188,6 +188,43 @@ test.describe(
       expect((await read(page)).time).toBeCloseTo(time, 2);
     });
 
+    for (const [name, isMove] of [
+      ['taken off the page', false],
+      ['moved in one task', true],
+    ] as const) {
+      test(`the editor ${name} during a take: the take ends and is saved`, async ({ page }) => {
+        await openWithMicrophone(page);
+        await record(page);
+        const saved = await page.evaluate(async (move) => {
+          const editor = document.querySelector('daw-editor') as unknown as EditorProbe;
+          const { arrangement } = editor;
+          const events: string[] = [];
+          for (const type of ['daw-recording-complete', 'daw-recording-error']) {
+            editor.addEventListener(type, () => events.push(type));
+          }
+          const parent = editor.parentNode!;
+          editor.remove();
+          if (move) parent.append(editor);
+          const eventsInTheTask = [...events];
+          const deadline = performance.now() + 5000;
+          while (!arrangement.getTracks()[0]?.clips.length && performance.now() < deadline) {
+            await new Promise((resolve) => setTimeout(resolve, 20));
+          }
+          const [clip] = arrangement.getTracks()[0].clips;
+          return {
+            eventsInTheTask,
+            events,
+            clip: { start: clip.start, duration: clip.duration, drift: window.__mic.drift(clip) },
+          };
+        }, isMove);
+        expect(saved.eventsInTheTask).toEqual(['daw-recording-complete']);
+        expect(saved.events).toHaveLength(1);
+        expect(saved.clip.start).toBe(0);
+        expect(saved.clip.duration).toBeGreaterThan(0.6);
+        expectInStep(saved.clip.drift, saved.clip.duration);
+      });
+    }
+
     test('nothing moves the playhead during a take, and Stop returns to where it began', async ({
       page,
     }) => {

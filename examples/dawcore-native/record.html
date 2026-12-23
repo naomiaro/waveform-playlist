@@ -200,9 +200,8 @@
     // Auto-create track + overdub recording
     // Override record button click to handle auto-track creation
     recordBtn.addEventListener('click', async (e) => {
-      // Unavailable (during playback or a take): the button ignores the press
-      if (recordBtn.matches(':state(unavailable)')) return;
-
+      // Not reached while the button is unavailable (playback, a take): it
+      // stops the press before a listener of the page.
       e.stopImmediatePropagation(); // prevent default button handler
 
       if (!editor.recordingStream) {
