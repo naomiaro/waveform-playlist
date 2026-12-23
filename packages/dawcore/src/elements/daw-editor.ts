@@ -6949,11 +6949,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     return this._arrangement.canRedo;
   }
 
-  /** Split the clip under the playhead on the selected track. */
+  /** Split the clip under the playhead on the selected track, where the playhead
+   *  is drawn and heard: `currentTime` runs ahead of it while playing. */
   splitAtPlayhead(): boolean {
     return performSplitAtPlayhead({
       selectedTrackId: this._selectedTrackId,
-      currentTime: this.currentTime,
+      playheadTime:
+        this._isPlaying && this._engine ? this._engine.getAudibleTime() : this._currentTime,
       engine: this._engine,
       dispatchEvent: (e: Event) => this.dispatchEvent(e),
       editPastAdapter: (edit: () => void) => this._editPastAdapter('splitting a clip', edit),

@@ -641,6 +641,17 @@ describe('daw-editor: a play that is still starting', () => {
     expect(editor.currentTime).toBe(2);
   });
 
+  it('splitAtPlayhead() splits where the playhead is drawn, behind an adapter that runs ahead', async () => {
+    const { editor, adapter } = await playingInAnnotation();
+    await addSplittableClip(editor);
+    Object.defineProperty(adapter, 'lookAhead', { value: 0.5 });
+    (adapter.seek as (time: number) => void)(5);
+    expect(editor.splitAtPlayhead()).toBe(true);
+    const starts = editor.engine!.getState().tracks.flatMap((t) => t.clips.map((c) => c.start));
+    expect(starts).toContain(4.5);
+    editor.stop();
+  });
+
   it('refused from a standstill: no daw-stop, only daw-error', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { editor, adapter } = await setup();

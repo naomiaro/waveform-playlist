@@ -969,9 +969,21 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   // (also to a second call in the same tick), the cursor state agrees with the time refs
   // the play already moved, and no end or annotation of that play is kept
   // (#827, #870). The warning and `onPlayRefused` come last, so a play the
-  // app starts from that callback is not ended by this one.
+  // app starts from that callback is not ended by this one. `stoppedQuietly`:
+  // the engine was stopped by the play or the change it refused, without the
+  // stop mirror.
   const endRefusedPlay = useCallback(
-    (err: unknown, position: number) => {
+    (err: unknown, position: number, stoppedQuietly = false) => {
+      const engine = engineRef.current;
+      // Also after a quiet stop: one that threw left the adapter playing, with
+      // the engine already reading as stopped.
+      if (engine && (stoppedQuietly || engine.getState().isPlaying)) {
+        try {
+          stopEngineForRestart(engine);
+        } catch (stopErr) {
+          console.warn('[waveform-playlist] The engine could not be stopped: ' + String(stopErr));
+        }
+      }
       setIsPlaying(false);
       stopAnimationLoop();
       playbackEndTimeRef.current = null;
@@ -984,7 +996,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       // cursor, where a play of the app's on it starts (#1297). An adapter that failed can fail
       // here too; the first error is the one reported.
       try {
-        engineRef.current?.seek(position);
+        engine?.seek(position);
       } catch (seekErr) {
         console.warn(
           '[waveform-playlist] The engine could not be moved to the cursor: ' + String(seekErr)
@@ -994,7 +1006,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       console.warn('[waveform-playlist] Playback failed to start:', err);
       reportRefusedPlay(onPlayRefusedRef.current, err);
     },
-    [engineRef, setIsPlaying, stopAnimationLoop, annotationPlaybackStopped]
+    [engineRef, stopEngineForRestart, setIsPlaying, stopAnimationLoop, annotationPlaybackStopped]
   );
 
   // The end a play starts with, read when the engine starts and not when the
@@ -1047,7 +1059,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       try {
         change();
       } catch (err) {
-        endRefusedPlay(err, position);
+        endRefusedPlay(err, position, true);
         return false;
       } finally {
         suppressEngineStopMirrorRef.current = false;
@@ -1136,7 +1148,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     try {
       engine.stop(); // the stop mirror ends the play, as at its end
     } catch (err) {
-      endRefusedPlay(err, playStartPositionRef.current);
+      endRefusedPlay(err, playStartPositionRef.current, true);
     }
   }, [
     annotations,
@@ -1372,7 +1384,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
         stopEngineForRestart(engine);
         engine.seek(actualStartTime);
       } catch (err) {
-        endRefusedPlay(err, actualStartTime);
+        endRefusedPlay(err, actualStartTime, true);
         return;
       }
       stopAnimationLoop();

@@ -503,7 +503,7 @@ describe('splitAtPlayhead on a MIDI clip (#838)', () => {
     const events: CustomEvent[] = [];
     const result = splitAtPlayhead({
       selectedTrackId: 't1',
-      currentTime: 1.0,
+      playheadTime: 1.0,
       engine,
       dispatchEvent: (event: Event) => {
         events.push(event as CustomEvent);

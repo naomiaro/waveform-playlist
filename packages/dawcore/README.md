@@ -1388,6 +1388,12 @@ grep -rnE "link-endpoints|linkEndpoints" src
 
 **Replace with:** nothing to change. A page that set the neighbour again after a cancel no longer needs to.
 
+### A split at the playhead during playback is where the playhead is drawn
+
+`editor.splitAtPlayhead()` and the S shortcut split where the playhead is drawn and heard, as the React editor does. Before, they split at `editor.currentTime`, which runs ahead of it during playback: by about 0.1 s with the Tone.js adapter. At rest nothing changes.
+
+**Replace with:** nothing to change. To split at a time of your own, call `editor.engine.splitClip(clipId, time)`.
+
 ### A count-in plays only when Play starts
 
 With `transport.setCountInMode('always')`, a `seekTo()`, a click on the timeline, a new selection, `splitAtPlayhead()`, `continuous-play` switched on and an annotation's end moved during playback go on with no count-in: they change the running play. Before, the editor stopped the engine and played it again for a `seekTo()`, a click on the timeline and `splitAtPlayhead()`, so each of these played the count-in in the middle of playback (a new selection, `continuous-play` and a moved end did not change the running play: see their entries). A `play()`, and a click or Enter on another annotation, are plays, and count in. A seek or a selection during the count-in starts the count-in again and then plays from the new place. The end of an annotation moved during the count-in lets it go on. The React editor does the same.

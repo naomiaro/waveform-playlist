@@ -5,7 +5,7 @@
 // played again, so there is no gap, no event and no new count-in. As in
 // `<daw-editor>` (daw-editor-play-moves-without-restart.test.ts).
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { act } from '@testing-library/react';
 import {
   LIST,
@@ -150,6 +150,56 @@ describe('WebAudioProvider: a change of the running play is no new play', () => 
       expect(plays(player.adapter)).toEqual([[9, undefined]]);
     }
   );
+
+  // The engine's own stop after the refusal failed too, and it reads as stopped.
+  it('an adapter that refuses the seek and then the stop is stopped all the same', async () => {
+    const { player, events } = await playing();
+    const { setPlayEnd, stop } = player.adapter;
+    player.adapter.setPlayEnd = () => {
+      player.adapter.setPlayEnd = setPlayEnd;
+      throw new Error('no device');
+    };
+    player.adapter.stop = () => {
+      player.adapter.stop = stop;
+      throw new Error('no device');
+    };
+    await act(async () => probe.controls.seekTo(9));
+    expect(callsOf(player, 'stop')).toHaveLength(1);
+    const methods = player.adapter.calls.map((call) => call.method);
+    expect(methods.lastIndexOf('seek')).toBeGreaterThan(methods.indexOf('stop'));
+    expect(events).toContain('stop');
+    expect(probe.phase).toBe('stopped');
+    expect(probe.refs.currentTimeRef.current).toBe(9);
+    expect(player.onPlayRefused).toHaveBeenCalledTimes(1);
+  });
+
+  it('an end moved behind the playhead whose stop is refused stops the adapter all the same', async () => {
+    const { player } = await playing();
+    const { stop } = player.adapter;
+    player.adapter.stop = () => {
+      player.adapter.stop = stop;
+      throw new Error('no device');
+    };
+    await setEnd(player, 3);
+    expect(callsOf(player, 'stop')).toHaveLength(1);
+    expect(probe.phase).toBe('stopped');
+  });
+
+  it('a first play that is refused stops nothing', async () => {
+    const player = mountWebAudio((adapter) => {
+      adapter.play = () => {
+        throw new Error('no device');
+      };
+    });
+    await ready();
+    const stopped = vi.fn();
+    engineRefs.playoutRef.current!.on('stop', stopped);
+    await act(async () => probe.controls.play(3));
+    expect(probe.phase).toBe('stopped');
+    expect(player.onPlayRefused).toHaveBeenCalledTimes(1);
+    // The one before every play.
+    expect(stopped).toHaveBeenCalledTimes(1);
+  });
 
   it('an adapter that refuses every seek ends the play all the same, reported once', async () => {
     const { player } = await playing();

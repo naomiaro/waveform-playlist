@@ -19,7 +19,8 @@ export interface SplitHost {
    * one owner of the selection (#971). The engine's own selection is not read.
    */
   readonly selectedTrackId: string | null;
-  readonly currentTime: number;
+  /** Where the playhead is drawn and heard, in seconds. */
+  readonly playheadTime: number;
   readonly engine: SplitEngineContract | null;
   dispatchEvent(event: Event): boolean;
   /**
@@ -45,7 +46,7 @@ export interface SplitHost {
  * Returns false for any guard failure, engine no-op or refused split.
  */
 export function splitAtPlayhead(host: SplitHost): boolean {
-  const time = host.currentTime;
+  const time = host.playheadTime;
 
   if (!canSplitAtTime(host, time)) return false;
 
