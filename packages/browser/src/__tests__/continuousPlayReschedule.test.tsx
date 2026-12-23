@@ -79,6 +79,7 @@ function createLoggingAdapter(): LoggingAdapter {
     updateTrack() {},
     play(startTime: number, endTime?: number) {
       log.push('play(' + startTime + ',' + (endTime ?? '') + ')');
+      now = startTime;
     },
     pause() {},
     stop() {
@@ -1209,6 +1210,7 @@ describe('a play of an annotation, the cases a review found untested (#1080)', (
       await act(async () => {
         annotationStore.update(change);
       });
+      log.length = 0; // an end that moved has restarted the audio (#1295)
       await act(async () => {
         probe.setContinuousPlay(true);
       });

@@ -424,8 +424,6 @@ describe('MediaElement selection lives in the provider', () => {
     const { show } = await mount();
     await act(async () => show(true, 2));
     await waitFor(() => expect(document.querySelectorAll('[data-playhead]')).toHaveLength(2));
-    // Both overlays are found through their playheads now: a resting playhead
-    // is hidden while a range is highlighted (#688, part 3).
     const first = clickOverlay(0);
     const overlay = clickOverlay(1);
     await press(overlay, 50);
@@ -433,7 +431,7 @@ describe('MediaElement selection lives in the provider', () => {
     await release(150);
     expect(selections()).toHaveLength(2);
     expect(selections().map((s) => s.style.left)).toEqual(['50px', '50px']);
-    expect(document.querySelectorAll('[data-playhead]')).toHaveLength(0);
+    expect(document.querySelectorAll('[data-playhead]')).toHaveLength(2);
 
     // A press on the other one (a click to seek) replaces the range in both.
     await press(first, 300);
@@ -586,7 +584,7 @@ describe('MediaElement playback runs one animation loop', () => {
     await act(async () => probe.controls.stop());
   });
 
-  it('the same audio in a new player keeps the cursor, the selected and the playing annotation', async () => {
+  it('the same audio in a new player keeps the cursor and the selected annotation, and marks none as playing', async () => {
     const { playout, changeTrack } = await mount({
       annotationList: { annotations: ANNOTATIONS, isContinuousPlay: true },
     });
@@ -605,8 +603,8 @@ describe('MediaElement playback runs one animation loop', () => {
     expect(probe.animation.currentTimeRef.current).toBe(2.5);
     // The resting position as state, for a consumer that shows it.
     expect(probe.animation.currentTime).toBe(2.5);
-    // Stopped where it was, as on a pause: the playing annotation is kept.
-    expect(probe.state).toEqual({ activeAnnotationId: 'n1', playingAnnotationId: 'n2' });
+    // Stopped where it was, not paused: only a pause has a mark at rest (#1084).
+    expect(probe.state).toEqual({ activeAnnotationId: 'n1', playingAnnotationId: null });
     expect(playhead().style.transform).toBe(`translate3d(${2.5 * PX_PER_SECOND}px, 0, 0)`);
 
     await act(async () => probe.controls.play());
@@ -724,16 +722,16 @@ describe('MediaElement playback runs one animation loop', () => {
     expect(probe.animation.currentTime).toBe(0);
   });
 
-  it('the selection is kept across new audio', async () => {
+  it('new audio clears the selection made by a drag (#1298)', async () => {
     const { playout, changeTrack } = await mount();
     const overlay = clickOverlay();
     await press(overlay, 100);
     await moveTo(200);
     await release(200);
+    expect(selections()).toHaveLength(1);
     await act(async () => changeTrack({ source: 'other.mp3' }));
     await waitFor(() => expect(playout.addTrack).toHaveBeenCalledTimes(2));
-    expect(selections()).toHaveLength(1);
-    expect(selections()[0].style.left).toBe('100px');
+    expect(selections()).toHaveLength(0);
   });
 
   it('unmounting the provider during playback resets nothing and throws nothing', async () => {

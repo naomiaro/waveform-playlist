@@ -361,6 +361,19 @@ describe('playback that fails during a take', () => {
     expect(s.seen).toEqual(['daw-stop', 'daw-recording-error']);
   });
 
+  it('one that throws once is stopped again, with the engine where the take began', async () => {
+    const s = await overdub();
+    await frames(2);
+    const { adapter } = s.editor;
+    const stop = vi.spyOn(adapter!, 'stop').mockImplementationOnce(() => {
+      throw new Error('no stop');
+    });
+    s.editor.stop();
+    expect(stop).toHaveBeenCalledTimes(2);
+    expect(s.editor.engine!.getCurrentTime()).toBe(2);
+    expect(s.editor.engine!.getState()).toMatchObject({ isPlaying: false, currentTime: 2 });
+  });
+
   it('a take without playback that is stopped then stays at its own start', async () => {
     const s = await setup();
     await s.editor.play(7);

@@ -383,6 +383,22 @@ describe('playback that fails during a take', () => {
     expect(seen.cursor()).toBe(2);
   });
 
+  it('one that throws once is stopped again, with the engine where the take began', async () => {
+    const { arrangement, adapter } = await drawnAt5();
+    let position = 5;
+    adapter.getCurrentTime = () => position;
+    adapter.seek = (time) => void (position = time);
+    adapter.stop = vi.fn().mockImplementationOnce(() => {
+      throw new Error('no stop');
+    });
+    act(() => seen.stop());
+    expect(arrangement.takes).toEqual([]);
+    expect(adapter.stop).toHaveBeenCalledTimes(2);
+    expect(seen.engine().getCurrentTime()).toBe(2);
+    // An app's own play on it starts there too.
+    expect(seen.engine().getState()).toMatchObject({ isPlaying: false, currentTime: 2 });
+  });
+
   it.each(['stop', 'pause'] as const)(
     'a take the app starts as a failed %s() is reported goes on',
     async (method) => {

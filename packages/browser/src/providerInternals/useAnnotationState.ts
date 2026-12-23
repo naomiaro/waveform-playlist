@@ -9,12 +9,14 @@ import {
 } from 'react';
 import {
   annotationIdAfterChange,
+  annotationPlayEnd,
   createAnnotationLookup,
   createValueSource,
 } from '@waveform-playlist/core';
 import type {
   AnnotationData,
   AnnotationLookup,
+  AnnotationPlayEnd,
   AnnotationShortcutMap,
   AnnotationStore,
 } from '@waveform-playlist/core';
@@ -71,8 +73,9 @@ export interface AnnotationState {
   /** The selection: written by the user and the app, never by playback. */
   setActiveAnnotationId: (id: string | null) => void;
   /**
-   * The annotation the playhead is in, for the animation loop, which is the
-   * only writer of it: the setter while playing, `null` when playback stops.
+   * The annotation the playhead is in. The animation loop writes it while
+   * playing, `usePausedAnnotationMark` while paused, and it is `null` when
+   * playback stops.
    */
   playingAnnotationIdRef: React.RefObject<string | null>;
   setPlayingAnnotationId: (id: string | null) => void;
@@ -94,6 +97,13 @@ export interface AnnotationState {
    * to end with an annotation. The selection is not touched. Stable.
    */
   annotationPlaybackStopped: () => void;
+  /**
+   * Where the running play of an annotation ends now (core's
+   * `annotationPlayEnd`, `<daw-editor>`'s rule too, #1295), read from the
+   * store at the moment of the call; `null` when the play is not one of an
+   * annotation. `heldEnd` is the end the play has. Stable.
+   */
+  playedAnnotationEnd: (heldEnd: number, position: number) => AnnotationPlayEnd | null;
   /** `{ activeAnnotationId, playingAnnotationId }`, memoized: the public value. */
   activeAnnotationValue: ActiveAnnotationContextValue;
   /** The widgets' Tab stop memory (internal context), memoized. */
@@ -242,6 +252,10 @@ export function useAnnotationState({
     );
   }
 
+  // The annotation the running or paused play ends with (see AnnotationState).
+  const playEndsWithAnnotationRef = useRef<string | null>(null);
+  const annotationPlayPausedRef = useRef(false);
+
   // The store state the Tab stop memory was last written for (a widget's
   // write is an id from after that change).
   const memoryWrittenForRef = useRef<readonly AnnotationData[] | null>(null);
@@ -265,6 +279,12 @@ export function useAnnotationState({
       if (!renamed || renamed.size === 0) return;
       const after = annotationStore.getAnnotations().map((a) => a.id);
       setRequest((r) => renameRequest(r, after, renamed));
+      // So does the annotation being played, whose end the play follows.
+      const played = playEndsWithAnnotationRef.current;
+      if (played !== null) {
+        playEndsWithAnnotationRef.current =
+          annotationIdAfterChange(played, after, renamed) ?? played;
+      }
       // The widgets' Tab stop memory follows its annotation too, unless a
       // widget's listener has already written it for this change (an id
       // from after the change). Listener order depends on when each
@@ -311,13 +331,20 @@ export function useAnnotationState({
     playingAnnotationIdRef.current = value;
     setPlayingAnnotationIdState(value);
   }, []);
-  const playEndsWithAnnotationRef = useRef<string | null>(null);
-  const annotationPlayPausedRef = useRef(false);
   const annotationPlaybackStopped = useCallback(() => {
     playEndsWithAnnotationRef.current = null;
     annotationPlayPausedRef.current = false;
     setPlayingAnnotationId(null);
   }, [setPlayingAnnotationId]);
+  const playedAnnotationEnd = useCallback(
+    (heldEnd: number, position: number) => {
+      const id = playEndsWithAnnotationRef.current;
+      if (id === null) return null;
+      const annotation = annotationLookup.byId(getAnnotations(), id);
+      return annotationPlayEnd({ annotation, heldEnd, position });
+    },
+    [annotationLookup, getAnnotations]
+  );
   const activeAnnotationValue = useMemo(
     () => ({ activeAnnotationId, playingAnnotationId }),
     [activeAnnotationId, playingAnnotationId]
@@ -389,6 +416,7 @@ export function useAnnotationState({
     playEndsWithAnnotationRef,
     annotationPlayPausedRef,
     annotationPlaybackStopped,
+    playedAnnotationEnd,
     activeAnnotationValue,
     annotationTabStopValue,
     continuousPlay,

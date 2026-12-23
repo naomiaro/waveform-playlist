@@ -57,7 +57,14 @@ export interface FakeAdapter {
   decodeCount(tag: string): number;
 }
 
-export function makeFakeAdapter(options: { sampleRate?: number } = {}): FakeAdapter {
+/**
+ * A fake playout adapter. `movesEnd`: one that has `setPlayEnd` and says
+ * whether it plays, as both real adapters do; without it, the engine starts it
+ * again for a moved end or a seek during playback.
+ */
+export function makeFakeAdapter(
+  options: { sampleRate?: number; movesEnd?: boolean } = {}
+): FakeAdapter {
   const sampleRate = options.sampleRate ?? 48000;
   const results = new Map<string, AudioBuffer | Error>();
   const held = new Map<string, Held>();
@@ -72,6 +79,7 @@ export function makeFakeAdapter(options: { sampleRate?: number } = {}): FakeAdap
     return result;
   });
   let position = 0;
+  let playing = false;
   const adapter = {
     audioContext: {
       sampleRate,
@@ -103,6 +111,22 @@ export function makeFakeAdapter(options: { sampleRate?: number } = {}): FakeAdap
     setTempo: vi.fn(),
     setLoop: vi.fn(),
     dispose: vi.fn(),
+    ...(options.movesEnd
+      ? {
+          setPlayEnd: vi.fn(),
+          play: vi.fn((start: number) => {
+            playing = true;
+            position = start;
+          }),
+          pause: vi.fn(() => {
+            playing = false;
+          }),
+          stop: vi.fn(() => {
+            playing = false;
+          }),
+          isPlaying: vi.fn(() => playing),
+        }
+      : {}),
   };
   return {
     adapter,

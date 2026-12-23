@@ -274,9 +274,12 @@ describe('engine-initiated stop mirror (final-review CRITICAL 1, #608 follow-up)
     expect(probe.isPlaying).toBe(true);
 
     adapter.failNextStop();
+    const stop = vi.spyOn(adapter, 'stop');
     await act(async () => {
       await probe.play(1);
     });
+    // Once more after the one that threw, which may have left it playing.
+    expect(stop).toHaveBeenCalledTimes(2);
     expect(probe.isPlaying).toBe(false);
     expect(probe.currentTime).toBe(1);
     expect(console.warn).toHaveBeenCalledWith(

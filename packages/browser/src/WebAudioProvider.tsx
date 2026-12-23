@@ -53,6 +53,7 @@ import { useReadyOnce } from './providerInternals/useReadyOnce';
 import { useArrangementEditing } from './providerInternals/useArrangementEditing';
 import { useRunningTake, type PlaybackOfProvider } from './providerInternals/useRunningTake';
 import { usePlaybackPhase } from './providerInternals/usePlaybackPhase';
+import { usePausedAnnotationMark } from './providerInternals/usePausedAnnotationMark';
 import { createDragGuard } from './providerInternals/dragGuard';
 import { useArrangementKey } from './providerInternals/arrangementIdentity';
 
@@ -357,6 +358,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   // The annotations are the annotation store's (#867); the provider derives
   // what it publishes from it. Shared with the MediaElement provider (#769).
   const {
+    annotations,
     getAnnotations,
     annotationLookup,
     annotationPreview,
@@ -366,6 +368,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     playEndsWithAnnotationRef,
     annotationPlayPausedRef,
     annotationPlaybackStopped,
+    playedAnnotationEnd,
     activeAnnotationValue,
     annotationTabStopValue,
     continuousPlay,
@@ -402,6 +405,13 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     markPaused,
   } = usePlaybackPhase();
   const [currentTime, setCurrentTime] = useState(0);
+  usePausedAnnotationMark({
+    phase: playbackPhase,
+    currentTime,
+    annotations,
+    lookup: annotationLookup,
+    setPlayingAnnotationId,
+  });
   // Live track-reorder drag preview (view-level only; see the "Track
   // Reordering" section of packages/browser/notes/track-controls-and-reorder.md).
   // Set by ClipInteractionProvider's onDragOver, cleared on drag end/cancel.
@@ -432,7 +442,8 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   const playbackEndTimeRef = useRef<number | null>(null); // Audio position where playback should stop (for selections)
   // Suppresses the engine 'stop' mirror (below) around provider-initiated
   // engine.stop() calls that immediately seek/restart playback in the same
-  // synchronous block (play(), setSelection, reschedulePlayback). Without
+  // synchronous block (play()), or that end a refused change of the running
+  // play (seekTo, setSelection, a moved end). Without
   // this, the mirror's ref writes would race the restart's own writes and
   // briefly show the pre-restart position/isPlaying=false. Stop paths that
   // don't restart afterward don't need suppression — see the mirror's own
@@ -751,9 +762,9 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   // paused and resumed) is the resume point (#851).
   //
   // Suppressed via suppressEngineStopMirrorRef around provider-initiated
-  // engine.stop() calls that immediately seek/restart playback (play(),
-  // setSelection, reschedulePlayback) — those already set the correct target
-  // position themselves; an unguarded mirror would clobber it mid-transition
+  // engine.stop() calls that immediately seek/restart playback (play()) and
+  // around a change of the running play (`changeRunningPlay`) — those set the
+  // correct target position themselves; an unguarded mirror would clobber it mid-transition
   // with the pre-restart position. Stop paths that terminate playback
   // (stop(), the rAF loop's own annotation-end and bounded-end branches)
   // don't need suppression: they either write the identical value the
@@ -885,14 +896,15 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       // selection is the user's and is not written here (#1080). Only a play
       // of an annotation (`playAnnotation`) with continuous play off ends at
       // an annotation's end: any other play is not cut at annotation
-      // boundaries. Continuous play is read on each frame, so switching it on
-      // takes that end away before the reschedule effect has run.
+      // boundaries. Continuous play switched on takes that end away (the effect
+      // below).
       const playedAnnotationEnded = followAnnotations({
         annotations: getAnnotations(),
         lookup: annotationLookup,
         time,
+        visualTime,
         playingId: playingAnnotationIdRef.current,
-        endsWithId: continuousPlayRef.current ? null : playEndsWithAnnotationRef.current,
+        endsAt: playEndsWithAnnotationRef.current === null ? null : playbackEndTimeRef.current,
         setPlayingAnnotationId,
       });
       if (playedAnnotationEnded) {
@@ -959,7 +971,6 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     setPlayingAnnotationId,
     playEndsWithAnnotationRef,
     annotationPlaybackStopped,
-    continuousPlayRef,
     isAutomaticScrollRef,
     getScrollContainers,
     runFrameCallbacks,
@@ -1000,11 +1011,22 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   // (#827, #870). A take it ran with, or was to run with, ends as on a stop,
   // with the cursor where the play began (maintainer, #1294). The warning and
   // `onPlayRefused` come last, so a play the app starts from that callback is
-  // not ended by this one.
+  // not ended by this one. `stoppedQuietly`: the engine was stopped by the play,
+  // the change or the stop it refused, without the stop mirror.
   const endRefusedPlay = useCallback(
-    (err: unknown, refusedAt: number) => {
+    (err: unknown, refusedAt: number, stoppedQuietly = false) => {
       const isTake = holdsPlayhead();
       const position = isTake ? playStartPositionRef.current : refusedAt;
+      const engine = engineRef.current;
+      // Also after a quiet stop: one that threw left the adapter playing, with
+      // the engine already reading as stopped.
+      if (engine && (stoppedQuietly || engine.getState().isPlaying)) {
+        try {
+          stopEngineForRestart(engine);
+        } catch (stopErr) {
+          console.warn('[waveform-playlist] The engine could not be stopped: ' + String(stopErr));
+        }
+      }
       setIsPlaying(false);
       stopAnimationLoop();
       playbackEndTimeRef.current = null;
@@ -1013,17 +1035,18 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       playStartPositionRef.current = position;
       setCurrentTimeRefs(position);
       setCurrentTime(position);
-      annotationPlaybackStopped();
-      if (isTake) {
-        try {
-          engineRef.current?.seek(position);
-        } catch (seekErr) {
-          console.warn(
-            '[waveform-playlist] The engine could not be moved to the cursor: ' + String(seekErr)
-          );
-        }
-        endTakes(arrangement);
+      // The engine went back to where the ended play began: it is moved to the
+      // cursor, where a play of the app's on it starts (#1297). An adapter that failed can fail
+      // here too; the first error is the one reported.
+      try {
+        engine?.seek(position);
+      } catch (seekErr) {
+        console.warn(
+          '[waveform-playlist] The engine could not be moved to the cursor: ' + String(seekErr)
+        );
       }
+      annotationPlaybackStopped();
+      if (isTake) endTakes(arrangement);
       console.warn('[waveform-playlist] Playback failed to start:', err);
       reportRefusedPlay(onPlayRefusedRef.current, err);
     },
@@ -1031,6 +1054,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       arrangement,
       engineRef,
       holdsPlayhead,
+      stopEngineForRestart,
       setIsPlaying,
       stopAnimationLoop,
       setCurrentTimeRefs,
@@ -1043,21 +1067,70 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   // for an engine being built, and continuous play switched on meanwhile takes
   // the end of a play of an annotation away, as it does during playback
   // (#1271). Any other bounded play keeps its end, the selection's included:
-  // continuous play has no effect on it (see the reschedule below).
+  // continuous play has no effect on it (see the effect below). A play of
+  // an annotation ends where the annotation ends now, which may have been
+  // edited meanwhile (#1295).
   const endAtStart = useCallback(
-    (endTime: number | undefined): number | undefined => {
-      if (
-        !continuousPlayRef.current ||
-        playEndsWithAnnotationRef.current === null ||
-        isSelectionPlayRef.current
-      ) {
-        return endTime;
+    (position: number, endTime: number | undefined): number | undefined => {
+      if (endTime === undefined || playEndsWithAnnotationRef.current === null) return endTime;
+      if (continuousPlayRef.current && !isSelectionPlayRef.current) {
+        playEndsWithAnnotationRef.current = null;
+        playbackEndTimeRef.current = null;
+        return undefined;
       }
-      playEndsWithAnnotationRef.current = null;
-      playbackEndTimeRef.current = null;
-      return undefined;
+      const end = playedAnnotationEnd(endTime, position)?.end ?? endTime;
+      playbackEndTimeRef.current = end;
+      return end;
     },
-    [continuousPlayRef, playEndsWithAnnotationRef]
+    [continuousPlayRef, playEndsWithAnnotationRef, playedAnnotationEnd]
+  );
+
+  // Starts the engine for a play that was asked for. Returns false when its
+  // annotation was moved ahead of its start while it waited: the play is over
+  // before it began, and the cursor rests where it was to start.
+  const startEngine = useCallback(
+    (engine: EditorEngine, position: number, endTime: number | undefined): boolean => {
+      const end = endAtStart(position, endTime);
+      if (end !== endTime && end !== undefined && position >= end) {
+        playbackEndTimeRef.current = null;
+        engine.stop(); // the stop mirror ends the play
+        return false;
+      }
+      playEngine(engine, position, end);
+      return true;
+    },
+    [endAtStart, playEngine]
+  );
+
+  // A change of the play that runs, not a new one: the engine sends no 'play'
+  // and no 'stop' for it, and the transport does not count in. One the engine
+  // refused has stopped it, without the stop mirror, and ends as a refused play
+  // at `position` (#870). Returns whether it plays on.
+  const changeRunningPlay = useCallback(
+    (change: () => void, position: number): boolean => {
+      suppressEngineStopMirrorRef.current = true;
+      try {
+        change();
+      } catch (err) {
+        endRefusedPlay(err, position, true);
+        return false;
+      } finally {
+        suppressEngineStopMirrorRef.current = false;
+      }
+      return true;
+    },
+    [endRefusedPlay]
+  );
+
+  // The running play goes on with another end, or none.
+  const movePlayEnd = useCallback(
+    (engine: EditorEngine, end: number | undefined): boolean => {
+      playbackEndTimeRef.current = end ?? null;
+      // The engine's time, not the last frame's: a tab in the background
+      // draws no frames.
+      return changeRunningPlay(() => engine.setPlayEnd(end), getPlaybackTime());
+    },
+    [changeRunningPlay, getPlaybackTime]
   );
 
   // Two jobs, during playback only:
@@ -1065,16 +1138,14 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   //    changes, so the running loop always has current values (its
   //    dependencies are stable today);
   //  - when continuous play is switched ON during a play of an annotation,
-  //    reschedule the audio without an end, so it runs past the annotation. Any
-  //    other play is left alone, as in `<daw-editor>`.
-  // The reschedule is tied to that false -> true transition, not to the current
-  // value: this effect also runs when playback starts and when the loop is
-  // rebuilt, and with continuous play already on those used to stop and restart
-  // the audio as well (every Play started twice; a duration change restarted it).
+  //    take the end of the audio away, so it runs past the annotation. Any
+  //    other play is left alone, as in `<daw-editor>`. Tied to that false ->
+  //    true transition, not to the current value: this effect also runs when
+  //    playback starts and when the loop is rebuilt.
   //
   // While the selection is what is playing, continuous play has no effect at
-  // all: the loop does not cut playback at annotation boundaries (see the loop)
-  // and switching the toggle reschedules nothing.
+  // all: the loop does not cut playback at annotation boundaries (see the
+  // loop), and the end stays.
   const prevContinuousPlayRef = useRef(continuousPlay);
   useEffect(() => {
     const dropsAnnotationEnd =
@@ -1084,53 +1155,61 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       playEndsWithAnnotationRef.current !== null;
     prevContinuousPlayRef.current = continuousPlay;
 
-    const reschedulePlayback = async () => {
-      if (isPlaying && animationFrameRef.current && engineRef.current) {
-        if (dropsAnnotationEnd) {
-          const currentPos = currentTimeRef.current;
-          // The ref says whether this is a play of an annotation: the
-          // annotation may have been moved or removed since, and its end is
-          // dropped all the same (and the loop's own end check with it, for
-          // the rest of this play).
-          playEndsWithAnnotationRef.current = null;
-          playbackEndTimeRef.current = null;
-
-          // Stop current playout (which may have duration limit + pause callback).
-          // Suppressed: this immediately restarts playback below — see
-          // suppressEngineStopMirrorRef declaration.
-          stopEngineForRestart(engineRef.current);
-          stopAnimationLoop();
-
-          const timeNow = getAudioContextTime();
-          playbackStartTimeRef.current = timeNow;
-          audioStartPositionRef.current = currentPos;
-
-          playEngine(engineRef.current, currentPos);
-          startAnimationLoop();
-        } else {
-          // Nothing about the audio changed: only refresh the loop.
-          stopAnimationLoop();
-          startAnimationLoop();
-        }
-      }
-    };
-
-    // A refused restart (its stop or its play threw) ends as a refused play,
-    // where it would have restarted (#870).
-    reschedulePlayback().catch((err) => endRefusedPlay(err, currentTimeRef.current));
+    const engine = engineRef.current;
+    if (!isPlaying || !animationFrameRef.current || !engine) return;
+    // (A play that still waits has no frame: it reads the toggle when it
+    // starts, `endAtStart`.)
+    if (dropsAnnotationEnd) {
+      // The ref says whether this is a play of an annotation: the
+      // annotation may have been moved or removed since, and its end is
+      // dropped all the same (and the loop's own end check with it, for
+      // the rest of this play).
+      playEndsWithAnnotationRef.current = null;
+      if (!movePlayEnd(engine, undefined)) return;
+    }
+    stopAnimationLoop();
+    startAnimationLoop();
   }, [
-    playEngine,
     continuousPlay,
     isPlaying,
     startAnimationLoop,
     stopAnimationLoop,
     animationFrameRef,
-    getAudioContextTime,
-    annotationLookup,
-    getAnnotations,
     playEndsWithAnnotationRef,
     engineRef,
-    stopEngineForRestart,
+    movePlayEnd,
+  ]);
+
+  // A play of an annotation ends where the annotation ends now (#1295): an
+  // edit of its end during the play (an edge moved, a linked neighbour, an
+  // Undo) moves the end of the audio too, and one that puts it at the playhead
+  // or behind it stops playback. A play that still waits reads the end when it
+  // starts (`endAtStart`), a paused one when it is carried on (`planPlay`).
+  useEffect(() => {
+    const engine = engineRef.current;
+    const heldEnd = playbackEndTimeRef.current;
+    if (!isPlayingRef.current || !engine || heldEnd === null) return;
+    // It still waits for this engine.
+    if (!engine.getState().isPlaying) return;
+    const next = playedAnnotationEnd(heldEnd, getPlaybackTime());
+    if (next === null || next.end === heldEnd) return;
+    if (!next.isOver) {
+      movePlayEnd(engine, next.end);
+      return;
+    }
+    playbackEndTimeRef.current = null;
+    try {
+      engine.stop(); // the stop mirror ends the play, as at its end
+    } catch (err) {
+      endRefusedPlay(err, playStartPositionRef.current, true);
+    }
+  }, [
+    annotations,
+    engineRef,
+    isPlayingRef,
+    getPlaybackTime,
+    playedAnnotationEnd,
+    movePlayEnd,
     endRefusedPlay,
   ]);
 
@@ -1167,7 +1246,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
 
       pendingResumeRef.current = null;
       started = true;
-      playEngine(engine, position, endAtStart(endTime));
+      if (!startEngine(engine, position, endTime)) return;
       setIsPlaying(true);
       startAnimationLoop();
     };
@@ -1188,8 +1267,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       endRefusedPlay(err, request.position);
     });
   }, [
-    playEngine,
-    endAtStart,
+    startEngine,
     setIsPlaying,
     engineEpoch,
     startAnimationLoop,
@@ -1359,7 +1437,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
         stopEngineForRestart(engine);
         engine.seek(actualStartTime);
       } catch (err) {
-        endRefusedPlay(err, actualStartTime);
+        endRefusedPlay(err, actualStartTime, true);
         return;
       }
       stopAnimationLoop();
@@ -1433,7 +1511,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       }
 
       try {
-        playEngine(engine, starting.position, endAtStart(starting.endTime));
+        if (!startEngine(engine, starting.position, starting.endTime)) return;
       } catch (err) {
         // The engine.stop() above is suppressed (the mirror would otherwise
         // clear the flag before the seek that follows it), so nothing else
@@ -1449,8 +1527,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     [
       planPlay,
       holdsPlayhead,
-      playEngine,
-      endAtStart,
+      startEngine,
       setIsPlaying,
       stopEngineForRestart,
       startAnimationLoop,
@@ -1559,7 +1636,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     try {
       stopPlayback();
     } catch (err) {
-      endRefusedPlay(err, playStartPositionRef.current);
+      endRefusedPlay(err, playStartPositionRef.current, true);
     }
   }, [stopPlayback, endRefusedPlay]);
 
@@ -1634,6 +1711,29 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     [pendingResumeRef, replaceBoundedPlay]
   );
 
+  // The running play goes on from `position`, as a plain one ending at `end`:
+  // the audio is scheduled anew there, and it is no new play (no count-in).
+  const movePlay = useCallback(
+    (engine: EditorEngine, position: number, end: number | undefined) => {
+      // Its start first: a refused one ends it, and a later Stop returns to
+      // where it began, not to the play it replaced.
+      replaceBoundedPlay(position, end);
+      const goesOn = changeRunningPlay(() => {
+        engine.seek(position);
+        engine.setPlayEnd(end);
+      }, position);
+      if (!goesOn) return;
+      // When and where it started, as `play()` says it: `useEngineRefs()`
+      // hands these two to consumers (a custom readout or playhead).
+      playbackStartTimeRef.current = getAudioContextTime();
+      audioStartPositionRef.current = position;
+      // The loop from here: a frame callback may have moved the play, and the
+      // time of its frame says nothing about it now.
+      startAnimationLoop();
+    },
+    [replaceBoundedPlay, changeRunningPlay, getAudioContextTime, startAnimationLoop]
+  );
+
   // Seek to a specific time - works whether playing or stopped
   const seekTo = useCallback(
     (time: number) => {
@@ -1648,28 +1748,27 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       // Update the current time state
       setCurrentTimeRefs(clampedTime);
       setCurrentTime(clampedTime);
-      // A seek ends a paused play of an annotation (a running one is
-      // restarted below as a plain play).
+      // A seek ends a paused play of an annotation (a running one goes on
+      // below as a plain play).
       annotationPlayPausedRef.current = false;
 
       // A play that has not started yet starts there, with no end, as a
       // running one goes on from there.
       if (redirectWaitingPlay(clampedTime, undefined)) return;
-      // If currently playing, restart at the new position. play() handles
-      // stop+seek+restart internally.
-      if (isPlayingRef.current) {
-        play(clampedTime);
+      const engine = engineRef.current;
+      if (isPlayingRef.current && engine) {
+        movePlay(engine, clampedTime, undefined);
       } else {
         // Stopped or paused: the cursor was moved here, so a later Stop
         // leaves it here (#726), as a click does (setSelection). The engine
         // is moved too: a play() of the app's on it starts there (#1297).
         playStartPositionRef.current = clampedTime;
-        engineRef.current?.seek(clampedTime);
+        engine?.seek(clampedTime);
       }
     },
     [
       holdsPlayhead,
-      play,
+      movePlay,
       engineRef,
       isPlayingRef,
       setCurrentTimeRefs,
@@ -1714,59 +1813,19 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
         return;
       }
 
-      if (engineRef.current) {
-        // Stop + seek before restarting playback from selection start.
-        // engine.stop() resets _currentTime and _isPlaying, creating a window
-        // where getCurrentTime() returns wrong value. seek() immediately
-        // corrects _currentTime so any RAF firing in between reads the
-        // intended position. engine.play() then restarts everything.
-        // Suppressed: seek()+play() below immediately re-establish the correct
-        // position — see suppressEngineStopMirrorRef declaration. Unguarded,
-        // the mirror would also flip isPlaying to false with nothing here to
-        // set it back true (isPlaying was already true on entry to this branch).
-        // The new play's start first: a refused stop or play ends it, and a
-        // later Stop returns to where it began, not to the play it replaced.
-        replaceBoundedPlay(start, endTime);
-        try {
-          stopEngineForRestart(engineRef.current);
-          engineRef.current.seek(start);
-        } catch (err) {
-          endRefusedPlay(err, start);
-          return;
-        }
-        // This is a new play: say when and where it started, as `play()` does.
-        // `useEngineRefs()` hands these two to consumers (a custom readout or
-        // playhead), and until 2026-11 they kept describing the play this one
-        // replaced.
-        playbackStartTimeRef.current = getAudioContextTime();
-        audioStartPositionRef.current = start;
-        try {
-          playEngine(engineRef.current, start, endTime);
-          // The loop from here: a frame callback may have set this selection,
-          // and the time of its frame says nothing about the new play.
-          startAnimationLoop();
-        } catch (err) {
-          // The stop above is suppressed, as in startPlay (#870).
-          endRefusedPlay(err, start);
-        }
-      }
+      if (engineRef.current) movePlay(engineRef.current, start, endTime);
     },
     [
       holdsPlayhead,
-      playEngine,
+      movePlay,
       isPlayingRef,
-      startAnimationLoop,
-      stopEngineForRestart,
       setSelectionEngine,
       setCurrentTimeRefs,
       isLoopEnabledRef,
-      replaceBoundedPlay,
       redirectWaitingPlay,
       restAtPosition,
       endDragHold,
-      getAudioContextTime,
       engineRef,
-      endRefusedPlay,
     ]
   );
 

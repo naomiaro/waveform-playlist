@@ -498,6 +498,8 @@ describe('an action re-renders only the readers of the group it changes (#768)',
     await mount();
     expect(await rendered(() => values.controls.play(0))).toEqual(['isPlaying']);
     expect(values.isPlaying.isPlaying).toBe(true);
+    // A frame marks the annotation the playhead is in; the pause keeps it.
+    await waitFor(() => expect(values.activeAnnotation.playingAnnotationId).not.toBeNull());
     const afterPause = await rendered(() => values.controls.pause());
     expect(afterPause).toContain('isPlaying');
     expect(afterPause.filter((n) => n !== 'isPlaying' && n !== 'currentTime')).toEqual([]);

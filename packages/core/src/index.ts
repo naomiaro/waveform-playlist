@@ -45,6 +45,7 @@ export * from './annotations/bounds';
 export * from './annotations/formatTime';
 export * from './annotations/lookup';
 export * from './annotations/resume';
+export * from './annotations/playEnd';
 export * from './dragThreshold';
 export * from './mainButton';
 export * from './timelinePointer';

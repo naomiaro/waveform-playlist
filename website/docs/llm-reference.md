@@ -291,11 +291,11 @@ interface IsPlayingContextValue {
 /**
  * Where the cursor rests, in seconds: the position playback starts from. It
  * changes on a seek, a pause, a stop (including a play with an end reaching it) and
- * a selection whose start moves; it does NOT advance during playback (read
- * `currentTimeRef`, or register a frame callback, for that). Apart from the
- * other values so that a component reading `isPlaying` or a ref is not
- * re-rendered by every seek, nor by every pointer move of a leftward selection
- * drag (#740).
+ * a selection whose start moves; it does NOT advance during playback (for that
+ * read `visualTimeRef` to show it, `currentTimeRef` to act on it, or register a
+ * frame callback). Apart from the other values so that a component reading
+ * `isPlaying` or a ref is not re-rendered by every seek, nor by every pointer
+ * move of a leftward selection drag (#740).
  */
 interface CurrentTimeContextValue {
   currentTime: number;
@@ -335,16 +335,16 @@ interface ActiveAnnotationContextValue {
   activeAnnotationId: string | null;
   /**
    * The annotation the playhead is in while playing (`start <= time < end`),
-   * `null` in a gap. Kept on pause, `null` once playback stops. Read-only:
-   * playback is its only writer.
+   * `null` in a gap. On pause it follows the cursor, `null` once playback
+   * stops. Read-only: the provider is its only writer.
    */
   playingAnnotationId: string | null;
 }
 ```
 
 - `activeAnnotationId` is written by a click on a box or a list row (`playAnnotation`), the keys of a focused box or list row (`<WaveformAnnotationBoxes>`, `<AnnotationList>`) and `setActiveAnnotationId`. Stop, the end of the audio (`MediaElementProvider`; the multitrack timeline has no end), a bounded play reaching its end, `seekTo` and `setSelection` leave it. Under `MediaElementProvider` new audio (another `source` or `waveformData`) sets both values to `null`. When the selected annotation leaves the store (removed, its id changed by `set` or `update`, another store), it becomes `null`; after the store's `rename(from, to)` (what the editable list's id edit calls) it is the new id. `setActiveAnnotationId(id)` is judged at the provider's next render: a call in the same batch as the change that adds the id is taken, and an id the store does not hold then is ignored, as if the call had not been made (a warning in development), as `<daw-annotation-track>` ignores one.
-- `playingAnnotationId`: the annotation that holds the playhead (`start <= time < end`). There is no setter.
-- With continuous play off, a play ends at an annotation's end only when it is a play of that annotation: `playAnnotation(annotation)`, or Enter on a focused box or list row. A plain play (`play()`, `play(start)`, `play(start, duration)`) is never cut at an annotation's end, with or without a selected annotation. A play of an annotation that is paused and resumed from the cursor (`play()`, or `play(cursor)`, which the Play button and Space call when no range is highlighted) is still that play: it ends at the annotation's end, and the cursor returns to where the play of the annotation began. A play from another position or with a duration is plain. A Stop, a `seekTo` or a `setSelection`, during it or while it is paused, ends the play of the annotation, and continuous play switched on while it is running takes its end away for the rest of the play.
+- `playingAnnotationId`: the annotation that holds the playhead (`start <= time < end`) while playing, or the cursor while paused; `null` when stopped. There is no setter.
+- With continuous play off, a play ends at an annotation's end only when it is a play of that annotation: `playAnnotation(annotation)`, or Enter on a focused box or list row. A plain play (`play()`, `play(start)`, `play(start, duration)`) is never cut at an annotation's end, with or without a selected annotation. A play of an annotation that is paused and resumed from the cursor (`play()`, or `play(cursor)`, which the Play button and Space call when no range is highlighted) is still that play: it ends at the annotation's end, and the cursor returns to where the play of the annotation began. A play from another position or with a duration is plain. A Stop, a `seekTo` or a `setSelection`, during it or while it is paused, ends the play of the annotation, and continuous play switched on while it is running takes its end away for the rest of the play (not for an annotation that starts inside the highlighted selection and ends where it ends, which is played as the selection).
 - The box and the list row's `gridcell` of the playing annotation carry `aria-current="true"`. The selected look is the active colours; a playing box or row that is not selected has a lighter look (theme keys `annotationBoxPlayingBackground`, `annotationTextItemPlayingBackground`, both optional); one that is both shows the selected look.
 - Coming from one value for both: [upgrade guide](./react/upgrading.md#the-annotation-selection-and-the-playing-annotation-are-two-values).
 
@@ -449,14 +449,14 @@ interface PlaybackControlsContextValue {
    *  from 0 on is kept, past the end of the audio included, and a time that is not a
    *  finite number (NaN, an infinity) changes nothing. Under MediaElementProvider it is
    *  held between 0 and the length of the audio (an infinity is its end), and NaN changes
-   *  nothing. During playback, playback restarts there. While a take runs it does
+   *  nothing. During playback, playback goes on from there. While a take runs it does
    *  nothing. */
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
    *  either order (the smaller is the start), and each is held at 0 or later; under
    *  MediaElementProvider also at the length of the audio. A call is ignored with a
-   *  warning unless both times are finite numbers. During playback, playback
-   *  restarts: a range is played start to end (open-ended under WebAudioProvider with
+   *  warning unless both times are finite numbers. During playback it is
+   *  what plays from then on: a range is played start to end (open-ended under WebAudioProvider with
    *  looping on), a collapsed one carries on from there. While a take runs it does
    *  nothing. */
   setSelection: (start: number, end: number) => void;
@@ -514,19 +514,17 @@ interface PlaybackControlsContextValue {
   setActiveAnnotationId: (id: string | null) => void;
   /**
    * What a click on an annotation does (its box, or its row in the list): the
-   * annotation becomes the selected one and is played from its start. With
-   * continuous play off, playback ends where the annotation ends: this is
-   * the only play an annotation's end cuts. Call it
-   * from a box or a row of your own. Each provider plays an annotation its
-   * own way: `WebAudioProvider` starts a play of the annotation's
-   * length, `MediaElementProvider` starts an open-ended play that its
-   * loop ends with that annotation. Left alone, both end at the
-   * annotation's end, also when the play is paused and resumed with
-   * `play()`; a Stop, a seek or a cursor move ends the play of the
-   * annotation, and what plays after it is not cut. They differ when something changes during the play:
-   * under MediaElement the play follows an end that is moved, and continuous
-   * play switched on lets it run on; under WebAudio the first keeps the end
-   * it started with. A start that fails is logged as a warning.
+   * annotation becomes the selected one and is played from its start. Call it
+   * from a box or a row of your own. With continuous play off, playback ends
+   * where the annotation ends, also when the play is paused and resumed with
+   * `play()`: this is the only play an annotation's end cuts. The end is the
+   * one the annotation has then: moved during the play, playback ends at the
+   * new end (an edge drag counts at its release), at once when that is at the
+   * playhead or behind it. An annotation removed during its play leaves the
+   * play its last end. Continuous play switched on lets the play run on. A
+   * Stop, a seek or a cursor move ends the play of the annotation, and what
+   * plays after it is not cut. The same under both providers. A start that
+   * fails is logged as a warning.
    */
   playAnnotation: (annotation: AnnotationData) => void;
 }
@@ -554,10 +552,14 @@ interface FrameData {
  * event handler, an effect or a frame callback, not during render.
  */
 interface PlaybackRefsContextValue {
-  /** The playback position, in seconds. Advances during playback. */
+  /**
+   * The playback position, in seconds: the one to give to `play()` and `seekTo()`.
+   * Advances during playback. The Tone.js adapter schedules ahead, so there it is
+   * about 0.1 s in front of the sound: show `visualTimeRef`.
+   */
   currentTimeRef: React.RefObject<number>;
   /**
-   * The position to DRAW. Under the WebAudio provider it is the audible
+   * The position to show: a playhead, a time readout. Under the WebAudio provider it is the audible
    * position (the raw time less output latency and lookahead while playing);
    * under the MediaElement provider it is `currentTimeRef` itself, because a
    * media element reports the audible position.
@@ -1240,7 +1242,7 @@ Removed (#812) from `@waveform-playlist/browser/tone`: `useAudioTracks`, `useDyn
 
 ## Annotation Store
 
-_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `isSelectionPlay`, `storedSelection`, `newSelectionPlayEnd`, `selectionOrCursorPlay`, `isClickRange`, `DRAG_THRESHOLD`, `isPastDragThreshold`, `TOUCH_HOLD_DELAY`, `TOUCH_HOLD_TOLERANCE`, `TOUCH_HOLD_ACTION`, `leavesTouchHold`, `movesHeldItem`, `timelinePointerPosition`, `isMainButtonPress`, `isContextMenuClick` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
+_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `annotationPlayEnd`, `isSelectionPlay`, `storedSelection`, `newSelectionPlayEnd`, `selectionOrCursorPlay`, `isClickRange`, `DRAG_THRESHOLD`, `isPastDragThreshold`, `TOUCH_HOLD_DELAY`, `TOUCH_HOLD_TOLERANCE`, `TOUCH_HOLD_ACTION`, `leavesTouchHold`, `movesHeldItem`, `timelinePointerPosition`, `isMainButtonPress`, `isContextMenuClick` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
 
 Both providers take the store as their `annotationStore` prop (#867). It is the one owner of the annotations: the provider, the boxes, the list, the keyboard shortcuts and the app read it, and every change is a call to `set` or `update`.
 
@@ -1465,6 +1467,39 @@ interface AnnotationPlayResume {
 
 function resumesAnnotationPlay(request: AnnotationPlayResume): boolean;
 
+/**
+ * Where a running play of an annotation ends. One rule for both
+ * editors.
+ *
+ * A play OF an annotation (a click or Enter on a box or a list row,
+ * `playActive()`; with continuous play off) ends at the end the annotation has
+ * now, not at the one it had when the play started: an edge moved, a
+ * neighbour with linked endpoints, a tempo change and an Undo all count. One
+ * that is no longer in the list has no end to follow, and the play keeps the
+ * last one it had. A play that has reached the end, because it was moved to
+ * the playhead or behind it, is over.
+ *
+ * "Now" is the list as it is committed: an edge drag moves the end at its
+ * release, not while it is drawn.
+ */
+interface AnnotationPlayEndRequest {
+  /** The annotation being played, as the list holds it now; `undefined` when it is gone. */
+  readonly annotation: { readonly end: number } | undefined;
+  /** The end the play has, in seconds. */
+  readonly heldEnd: number;
+  /** Where the play is, in seconds. */
+  readonly position: number;
+}
+
+interface AnnotationPlayEnd {
+  /** Where the play ends from here on, in seconds. */
+  readonly end: number;
+  /** The play is at its end or past it: playback stops now. */
+  readonly isOver: boolean;
+}
+
+function annotationPlayEnd(request: AnnotationPlayEndRequest): AnnotationPlayEnd;
+
 /** Whether a play with an end is the highlighted selection being played: it starts
  *  in the selection and ends at its end. While it plays, continuous play has no
  *  effect, and a Stop, or the end, returns the cursor to the selection's start. */
@@ -1516,7 +1551,7 @@ function isContextMenuClick(event: { readonly ctrlKey: boolean }): boolean;
  *  keys and the text fields of both editors ignore such a key. In React pass `event.nativeEvent`. */
 function isComposingKey(event: Pick<KeyboardEvent, 'isComposing' | 'key' | 'keyCode'>): boolean;
 /** Where a play that is running, or waiting to start, ends once the selection is set (it
- *  starts again at the selection's start): a range at its end, open-ended while looping;
+ *  goes on from the selection's start): a range at its end, open-ended while looping;
  *  a collapsed selection has no end (undefined). */
 function newSelectionPlayEnd(selection: StoredSelection, isLooping: boolean): number | undefined;
 
@@ -1592,7 +1627,7 @@ interface AnnotationTextProps {
   annotations: readonly AnnotationData[];
   /** The selected annotation. */
   activeAnnotationId?: string;
-  /** The annotation the playhead is in while playing. */
+  /** The annotation the playhead is in while playing, or the cursor while paused. */
   playingAnnotationId?: string;
   /**
    * Whether the list scrolls a row into view: the selected row when the
@@ -1643,7 +1678,7 @@ interface AnnotationTextProps {
 // AnnotationIntegration): the same fields, `store` and `playingAnnotationId` included; the
 // box it passes is typed AnnotationBoxIntegrationProps, which has `isActive?: boolean` (the
 // box is the selected annotation's) and `isPlaying?: boolean` (the playhead is in the box's
-// annotation while playing), as AnnotationBox's own props do.
+// annotation while playing, or the cursor while paused), as AnnotationBox's own props do.
 // What makes the two widgets work (#723), which a custom integration must apply:
 //   AnnotationBoxIntegrationProps: tabIndex?: 0 | -1 (0 on the lane's Tab stop) and
 //     accessibleName?: string (the box's aria-label: label and time range), on the element
@@ -2860,7 +2895,11 @@ interface RecordingTake {
 // Track mix (undo steps): setTrackVolume(trackId, volume, options?: MixerChangeOptions), setTrackMute(), setTrackSolo(), setTrackPan(), setTrackPanLaw(trackId, 'mono' | 'stereo', options?)
 // The take's mute: recordingTrackIds (read-only, the arrangement's; a take enters through arrangement.addTake()). A loop does not wrap while a take runs
 // History: undo(), redo(), clearHistory(), beginTransaction(), commitTransaction(), abortTransaction(), canUndo, canRedo
-// Playback: play(), pause(), stop(), seek()
+// Playback: play(startTime?, endTime?), pause(), stop(), seek(time), setPlayEnd(endTime?)
+//   seek() during playback: the play goes on from there, with no end. setPlayEnd(): the end of the play that
+//   runs, or none (undefined); at or before the position it ends the play; nothing while nothing plays. Neither
+//   sends 'stop' or 'play' (a play that ends does), and neither plays a count-in (a seek during one starts it again).
+//   PlayoutAdapter.setPlayEnd?(endTime?) is optional: without it the engine stops the adapter and plays it again.
 // State: setSelection(), setLoopRegion(), setLoopEnabled(), setMasterVolume(), setTempo() (throws a TypeError for a
 //   bpm that is not a finite number and a RangeError for one at or below 0, core's isValidTempo; throws a RangeError,
 //   before anything changes, when the tempo would move a clip with a startTick to CLIP_TIME_LIMIT_SECONDS or past it;
@@ -3638,7 +3677,7 @@ function usePlaybackShortcuts(options?: UsePlaybackShortcutsOptions): UsePlaybac
 // Default shortcuts: Space (play/pause), Escape (stop), 0 (rewind: seekTo(0))
 // Space starts playback exactly as <PlayPauseButton> does when not playing: the highlighted selection (looping off), else from the cursor.
 // With the cursor inside the selection (e.g. paused there) both resume from the cursor to the selection's end.
-// setSelection(start, end) during playback: a range restarts and plays start -> end; a collapsed selection continues open-ended.
+// setSelection(start, end) during playback: a range plays start -> end; a collapsed selection continues open-ended.
 // Pointer on the waveform during playback: nothing before the release. Automatic scroll off: a drag is previewed, then becomes the selection (played);
 // a click seeks to the press. Automatic scroll on: press + release = one seek to the press, no range.
 // A shortcut is skipped when the focused control uses the key itself, however it got focus:
@@ -4098,7 +4137,7 @@ interface RenderAnnotationItemProps {
   index: number;
   /** The annotation is the selected one. */
   isActive: boolean;
-  /** The playhead is in the annotation while playing (kept on pause). */
+  /** The playhead is in the annotation while playing (on pause: the cursor is). */
   isPlaying: boolean;
   onClick: () => void;
   /** The list's own formatter, `formatAnnotationTime`: `m:ss.mmm`, `h:mm:ss.mmm` from an hour. */
@@ -4306,7 +4345,7 @@ type RenderPlayheadFunction = (props: PlayheadProps) => React.ReactNode;
 // <WaveformPlayhead renderPlayhead={(props) => <PlayheadWithMarker {...props} />} />
 ```
 
-Removed from `PlayheadProps`: `currentTimeRef` (draw from `visualTimeRef`; the raw position is `usePlaybackRefs().currentTimeRef`, under either provider), `getPlaybackTime`, `getAudioContextTime`, `playbackStartTimeRef`, `audioStartPositionRef` (call `useEngineRefs()` in the playhead, `WebAudioProvider` only) and `controlsOffset` (always 0). The props are a plain object: a removed name reads `undefined`. The playhead (default or custom) is not rendered while a range is highlighted and playback is stopped or paused, under either provider; a custom playhead is unmounted while hidden. `PlayheadWithMarker` rendered by your own code needs `visualTimeRef`.
+Removed from `PlayheadProps`: `currentTimeRef` (draw from `visualTimeRef`; the raw position is `usePlaybackRefs().currentTimeRef`, under either provider), `getPlaybackTime`, `getAudioContextTime`, `playbackStartTimeRef`, `audioStartPositionRef` (call `useEngineRefs()` in the playhead, `WebAudioProvider` only) and `controlsOffset` (always 0). The props are a plain object: a removed name reads `undefined`. The playhead (default or custom) is always rendered, also while a range is highlighted and playback is stopped or paused, under either provider. `PlayheadWithMarker` rendered by your own code needs `visualTimeRef`.
 
 ```typescript
 // @waveform-playlist/browser/media-element: reads usePlaybackRate(). MediaElementProvider only.

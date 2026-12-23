@@ -62,7 +62,7 @@ export interface RenderAnnotationItemProps {
   index: number;
   /** The annotation is the selected one. */
   isActive: boolean;
-  /** The playhead is in the annotation while playing (kept on pause). */
+  /** The playhead is in the annotation while playing (on pause: the cursor is). */
   isPlaying: boolean;
   onClick: () => void;
   /** The list's own formatter, `formatAnnotationTime`: `m:ss.mmm`, `h:mm:ss.mmm` from an hour. */

@@ -405,10 +405,14 @@ interface FrameData {
 function usePlaybackRefs(): PlaybackRefsContextValue;
 
 interface PlaybackRefsContextValue {
-  /** The playback position, in seconds. Advances during playback. */
+  /**
+   * The playback position, in seconds: the one to give to `play()` and `seekTo()`.
+   * Advances during playback. The Tone.js adapter schedules ahead, so there it is
+   * about 0.1 s in front of the sound: show `visualTimeRef`.
+   */
   currentTimeRef: RefObject<number>;
   /**
-   * The position to DRAW. Under the WebAudio provider it is the audible
+   * The position to show: a playhead, a time readout. Under the WebAudio provider it is the audible
    * position (the raw time less output latency and lookahead while playing);
    * under the MediaElement provider it is `currentTimeRef` itself, because a
    * media element reports the audible position.
@@ -771,7 +775,7 @@ Available under either provider.
 
 ## useCurrentTime
 
-Where the cursor rests, in seconds: the position playback starts from. It changes on a seek (`seekTo`; under `WebAudioProvider` also `setCurrentTime`), a pause, a stop (including playback that ends by itself: the end of a range, and under `MediaElementProvider` the end of the audio) and a selection whose start moves. It does **not** advance during playback; for a live position read `currentTimeRef` or register a frame callback, both from `usePlaybackRefs()`.
+Where the cursor rests, in seconds: the position playback starts from. It changes on a seek (`seekTo`; under `WebAudioProvider` also `setCurrentTime`), a pause, a stop (including playback that ends by itself: the end of a range, and under `MediaElementProvider` the end of the audio) and a selection whose start moves. It does **not** advance during playback; for a live position read `visualTimeRef` (to show it) or `currentTimeRef` (to act on it), or register a frame callback, all from `usePlaybackRefs()`.
 
 It has its own context so that a component reading `isPlaying` (`useIsPlaying()`) or a ref (`usePlaybackRefs()`) is not re-rendered by every seek, nor by every pointer move of a selection drag to the left.
 
@@ -828,24 +832,24 @@ interface ActiveAnnotationContextValue {
   activeAnnotationId: string | null;
   /**
    * The annotation the playhead is in while playing (`start <= time < end`),
-   * `null` in a gap. Kept on pause, `null` once playback stops. Read-only:
-   * playback is its only writer.
+   * `null` in a gap. On pause it follows the cursor, `null` once playback
+   * stops. Read-only: the provider is its only writer.
    */
   playingAnnotationId: string | null;
 }
 ```
 
-|                                                                                                                                          | `activeAnnotationId` (the selection)                                                                                                                          | `playingAnnotationId`                                          |
-| ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| Written by                                                                                                                               | a click on a box or a list row (`playAnnotation`), the keys of a focused annotation box or list row, `setActiveAnnotationId(id)` from `usePlaybackControls()` | playback only; there is no setter                              |
-| During playback                                                                                                                          | does not change                                                                                                                                               | follows the playhead: the annotation it is in, `null` in a gap |
-| Pause                                                                                                                                    | kept                                                                                                                                                          | kept                                                           |
-| Stop, a play that reaches its own end (a play with a length, a play of an annotation), the end of the audio under `MediaElementProvider` | kept                                                                                                                                                          | `null`                                                         |
-| `seekTo`, `setSelection`                                                                                                                 | kept                                                                                                                                                          | follows the playhead while playing                             |
-| New audio under `MediaElementProvider` (another `source` or `waveformData`)                                                              | `null`                                                                                                                                                        | `null`                                                         |
-| The selected annotation leaves the store (removed, its id changed by `set` or `update`, another store)                                   | `null`                                                                                                                                                        | not changed                                                    |
-| The store's `rename(from, to)` of the selected annotation                                                                                | the new id                                                                                                                                                    | not changed                                                    |
-| `setActiveAnnotationId(id)` with an id the store does not hold when the provider renders                                                 | not changed (a warning in development)                                                                                                                        | not changed                                                    |
+|                                                                                                                                          | `activeAnnotationId` (the selection)                                                                                                                          | `playingAnnotationId`                                                                 |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Written by                                                                                                                               | a click on a box or a list row (`playAnnotation`), the keys of a focused annotation box or list row, `setActiveAnnotationId(id)` from `usePlaybackControls()` | the provider only; there is no setter                                                 |
+| During playback                                                                                                                          | does not change                                                                                                                                               | follows the playhead: the annotation it is in, `null` in a gap                        |
+| Pause                                                                                                                                    | kept                                                                                                                                                          | the annotation the cursor is in, `null` in a gap                                      |
+| Stop, a play that reaches its own end (a play with a length, a play of an annotation), the end of the audio under `MediaElementProvider` | kept                                                                                                                                                          | `null`                                                                                |
+| `seekTo`, `setSelection`                                                                                                                 | kept                                                                                                                                                          | follows the playhead while playing and the cursor while paused; stopped, stays `null` |
+| New audio under `MediaElementProvider` (another `source` or `waveformData`)                                                              | `null`                                                                                                                                                        | `null`                                                                                |
+| The selected annotation leaves the store (removed, its id changed by `set` or `update`, another store)                                   | `null`                                                                                                                                                        | worked out again: on the next frame, or at once while paused                          |
+| The store's `rename(from, to)` of the selected annotation                                                                                | the new id                                                                                                                                                    | worked out again: on the next frame, or at once while paused                          |
+| `setActiveAnnotationId(id)` with an id the store does not hold when the provider renders                                                 | not changed (a warning in development)                                                                                                                        | not changed                                                                           |
 
 The built-in boxes and list rows draw both: the selected look for the selected annotation, a lighter look for the playing one when it is not the selected one, and `aria-current="true"` on the playing one. See [Styling](../guides/annotations.md#styling-annotations) for the theme keys.
 
@@ -909,14 +913,14 @@ interface PlaybackControlsContextValue {
    *  from 0 on is kept, past the end of the audio included, and a time that is not a
    *  finite number (NaN, an infinity) changes nothing. Under MediaElementProvider it is
    *  held between 0 and the length of the audio (an infinity is its end), and NaN changes
-   *  nothing. During playback, playback restarts there. While a take runs it does
+   *  nothing. During playback, playback goes on from there. While a take runs it does
    *  nothing. */
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
    *  either order (the smaller is the start), and each is held at 0 or later; under
    *  MediaElementProvider also at the length of the audio. A call is ignored with a
-   *  warning unless both times are finite numbers. During playback, playback
-   *  restarts: a range is played start to end (open-ended under WebAudioProvider with
+   *  warning unless both times are finite numbers. During playback it is
+   *  what plays from then on: a range is played start to end (open-ended under WebAudioProvider with
    *  looping on), a collapsed one carries on from there. While a take runs it does
    *  nothing. */
   setSelection: (start: number, end: number) => void;
@@ -973,19 +977,17 @@ interface PlaybackControlsContextValue {
   setActiveAnnotationId: (id: string | null) => void;
   /**
    * What a click on an annotation does (its box, or its row in the list): the
-   * annotation becomes the selected one and is played from its start. With
-   * continuous play off, playback ends where the annotation ends: this is
-   * the only play an annotation's end cuts. Call it
-   * from a box or a row of your own. Each provider plays an annotation its
-   * own way: `WebAudioProvider` starts a play of the annotation's
-   * length, `MediaElementProvider` starts an open-ended play that its
-   * loop ends with that annotation. Left alone, both end at the
-   * annotation's end, also when the play is paused and resumed with
-   * `play()`; a Stop, a seek or a cursor move ends the play of the
-   * annotation, and what plays after it is not cut. They differ when something changes during the play:
-   * under MediaElement the play follows an end that is moved, and continuous
-   * play switched on lets it run on; under WebAudio the first keeps the end
-   * it started with. A start that fails is logged as a warning.
+   * annotation becomes the selected one and is played from its start. Call it
+   * from a box or a row of your own. With continuous play off, playback ends
+   * where the annotation ends, also when the play is paused and resumed with
+   * `play()`: this is the only play an annotation's end cuts. The end is the
+   * one the annotation has then: moved during the play, playback ends at the
+   * new end (an edge drag counts at its release), at once when that is at the
+   * playhead or behind it. An annotation removed during its play leaves the
+   * play its last end. Continuous play switched on lets the play run on. A
+   * Stop, a seek or a cursor move ends the play of the annotation, and what
+   * plays after it is not cut. The same under both providers. A start that
+   * fails is logged as a warning.
    */
   playAnnotation: (annotation: AnnotationData) => void;
 }
@@ -1677,7 +1679,7 @@ interface UseClipSplittingResult {
 }
 ```
 
-`splitClipAt` takes the clip's id (it finds the clip on whichever track holds it) and returns `false`, changing nothing, for a clip id that is not in the arrangement, for a clip still loading, and for a split point outside the clip or too close to one of its edges (with a console warning). Otherwise it returns `true`, also with no engine attached, and also when the playout adapter threw on the split: the split stands, and the provider's [`onAdapterError`](/docs/react/api/providers/web-audio-provider#onadaptererror) is called. A split the arrangement refuses warns and returns `false`. `splitClipAtPlayhead()` splits the loaded clip under the playhead on the selected track.
+`splitClipAt` takes the clip's id (it finds the clip on whichever track holds it) and returns `false`, changing nothing, for a clip id that is not in the arrangement, for a clip still loading, and for a split point outside the clip or too close to one of its edges (with a console warning). Otherwise it returns `true`, also with no engine attached, and also when the playout adapter threw on the split: the split stands, and the provider's [`onAdapterError`](/docs/react/api/providers/web-audio-provider#onadaptererror) is called. A split the arrangement refuses warns and returns `false`. `splitClipAtPlayhead()` splits the loaded clip under the playhead on the selected track, during playback where the playhead is drawn and heard (`visualTimeRef`).
 
 #### Example
 

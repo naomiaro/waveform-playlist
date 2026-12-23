@@ -11,7 +11,7 @@ import {
   getDestination,
   getContext,
 } from 'tone';
-import type { Part, SynthOptions } from 'tone';
+import type { SynthOptions } from 'tone';
 import {
   Track,
   gainToDb,
@@ -20,8 +20,7 @@ import {
   type PanStage,
 } from '@waveform-playlist/core';
 import type { TrackEffectsFunction } from './ToneTrack';
-import { scheduleClipNotes } from './midiPart';
-import { noteInWindow } from './midiWindow';
+import { scheduleClipNotes, type ScheduledNotes } from './midiPart';
 
 /**
  * Shared interface for tracks managed by TonePlayout.
@@ -33,7 +32,8 @@ export interface PlayableTrack {
   startTime: number;
   muted: boolean;
   duration: number;
-  stopAllSources(): void;
+  /** Now, or at `when` (context time): the end of a loop pass that is still heard. */
+  stopAllSources(when?: number): void;
   startMidClipSources(offset: number, time: number): void;
   setScheduleGuardOffset(offset: number): void;
   prepareFades(when: number, offset: number): void;
@@ -121,7 +121,7 @@ export function synthReleaseSeconds(midiNote: number, channel?: number): number 
 /** Per-clip scheduling info */
 interface ScheduledMidiClip {
   clipInfo: MidiClipInfo;
-  part: Part;
+  notes: ScheduledNotes;
 }
 
 /**
@@ -226,7 +226,7 @@ export class MidiToneTrack implements PlayableTrack {
 
     this.scheduledClips = options.clips.map((clipInfo) => ({
       clipInfo,
-      part: scheduleClipNotes(
+      notes: scheduleClipNotes(
         clipInfo,
         this.track.startTime + clipInfo.startTime,
         ({ midi, note, duration, velocity, channel }, time) =>
@@ -293,60 +293,43 @@ export class MidiToneTrack implements PlayableTrack {
     }
   }
 
-  /**
-   * No-op for MIDI — schedule guard is for AudioBufferSourceNode ghost tick prevention.
-   * Tone.Part handles its own scheduling relative to Transport.
-   */
-  setScheduleGuardOffset(_offset: number): void {
-    // No-op: Tone.Part handles scheduling internally
+  /** Leave the notes after `offset` to the Transport; see `ScheduledNotes`. */
+  setScheduleGuardOffset(offset: number): void {
+    this.scheduledClips.forEach(({ notes }) => notes.setScheduleGuardOffset(offset));
   }
 
   /**
-   * For MIDI, mid-clip sources are notes that should already be sounding.
-   * We trigger them with their remaining duration.
+   * Start the notes that sound at `transportOffset`, for what is left of them,
+   * and those that begin at it (no event starts them, see `ScheduledNotes`).
    */
   startMidClipSources(transportOffset: number, audioContextTime: number): void {
-    for (const { clipInfo } of this.scheduledClips) {
-      const absClipStart = this.track.startTime + clipInfo.startTime;
-      const absClipEnd = absClipStart + clipInfo.duration;
-
-      if (absClipStart < transportOffset && absClipEnd > transportOffset) {
-        // Find notes that should be currently sounding, inside the clip's window
-        for (const note of clipInfo.notes) {
-          const sounding = noteInWindow(note, clipInfo);
-          if (!sounding) continue;
-          const noteAbsStart = absClipStart + sounding.start;
-          const noteAbsEnd = noteAbsStart + sounding.duration;
-
-          if (noteAbsStart < transportOffset && noteAbsEnd > transportOffset) {
-            const remainingDuration = noteAbsEnd - transportOffset;
-            try {
-              this.triggerNote(
-                note.midi,
-                note.name,
-                remainingDuration,
-                audioContextTime,
-                note.velocity,
-                note.channel
-              );
-            } catch (err) {
-              console.warn(
-                `[waveform-playlist] Failed to start mid-clip MIDI note "${note.name}" on track "${this.id}":` +
-                  ' ' +
-                  String(err)
-              );
-            }
-          }
+    for (const { notes } of this.scheduledClips) {
+      for (const { note, delay } of notes.soundingAt(transportOffset)) {
+        try {
+          this.triggerNote(
+            note.midi,
+            note.note,
+            note.duration,
+            audioContextTime + delay,
+            note.velocity,
+            note.channel
+          );
+        } catch (err) {
+          console.warn(
+            `[waveform-playlist] Failed to start mid-clip MIDI note "${note.note}" on track "${this.id}":` +
+              ' ' +
+              String(err)
+          );
         }
       }
     }
   }
 
   /**
-   * Stop all sounding notes and cancel scheduled Part events.
+   * Release all sounding notes, now or at `when` (context time).
    */
-  stopAllSources(): void {
-    const now = this.rawContext.currentTime;
+  stopAllSources(when?: number): void {
+    const time = when ?? this.rawContext.currentTime;
     // Per-synth guard: one failing releaseAll must not skip the others —
     // this runs on every stop() and loop boundary, and a skipped percussion
     // release leaves voices ringing/stuck.
@@ -359,10 +342,10 @@ export class MidiToneTrack implements PlayableTrack {
         );
       }
     };
-    release('melodic', () => this.synth.releaseAll(now));
-    release('kick', () => this.kickSynth.releaseAll(now));
-    release('cymbal', () => this.cymbalSynth.releaseAll(now));
-    release('tom', () => this.tomSynth.releaseAll(now));
+    release('melodic', () => this.synth.releaseAll(time));
+    release('kick', () => this.kickSynth.releaseAll(time));
+    release('cymbal', () => this.cymbalSynth.releaseAll(time));
+    release('tom', () => this.tomSynth.releaseAll(time));
     // NoiseSynth has no releaseAll — it decays naturally via short envelope
   }
 
@@ -418,9 +401,9 @@ export class MidiToneTrack implements PlayableTrack {
     this.stopAllSources();
 
     // Dispose Parts
-    this.scheduledClips.forEach(({ part }, index) => {
+    this.scheduledClips.forEach(({ notes }, index) => {
       try {
-        part.dispose();
+        notes.part.dispose();
       } catch (err) {
         console.warn(
           `[waveform-playlist] Error disposing Part ${index} on MIDI track "${this.id}":` +

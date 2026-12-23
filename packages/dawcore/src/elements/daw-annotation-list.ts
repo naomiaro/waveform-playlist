@@ -33,6 +33,17 @@ interface AnnotationListHostEditor extends HTMLElement {
   ppqn: number;
 }
 
+/** What the playing mark reads of the host editor. */
+interface PlaybackHost extends HTMLElement {
+  readonly isPlaying: boolean;
+  readonly isPaused: boolean;
+  readonly currentTime: number;
+  _committedAnnotations(
+    track: DawAnnotationTrackElement,
+    list: readonly AnnotationData[]
+  ): readonly AnnotationData[];
+}
+
 /**
  * Scrollable text panel over a <daw-annotation-track>'s annotations — the same
  * store the editor lane draws from (#983). It subscribes to it; a text edit
@@ -62,7 +73,7 @@ export class DawAnnotationListElement extends LitElement {
 
   /** Playback-following highlight, separate from the track's selection so
    *  playback never disturbs selection/keyboard editing. Driven by
-   *  daw-timeupdate, cleared on daw-stop, retained on pause. */
+   *  daw-timeupdate while the editor plays or is paused (#1084), cleared on daw-stop. */
   private _playingId: string | null = null;
   /** Core's per-frame lookup of the annotation the playhead is in. */
   private _lookup = createAnnotationLookup<AnnotationData>();
@@ -252,15 +263,20 @@ export class DawAnnotationListElement extends LitElement {
     const stopStore = owner.subscribe(() => {
       // A change with no id change (an annotation put back) decides again too.
       if (this._focusBatch) this._moveFocusAfter(NO_ID_CHANGE);
+      this._markWhilePaused();
       redraw();
     });
     const stopIds = owner.onIdsChanged((change) => this._moveFocusAfter(change));
     track.addEventListener('daw-annotation-track-drawn-change', redraw);
+    const dragEnded = () => this._markWhilePaused();
+    track.addEventListener('daw-annotation-track-drag-end', dragEnded);
     this._unwatch = () => {
       stopStore();
       stopIds();
       track.removeEventListener('daw-annotation-track-drawn-change', redraw);
+      track.removeEventListener('daw-annotation-track-drag-end', dragEnded);
     };
+    this._markWhilePaused();
   }
 
   /**
@@ -372,10 +388,30 @@ export class DawAnnotationListElement extends LitElement {
    * (edits are rare and short-lived relative to playback).
    */
   private _onTimeUpdate = (e: CustomEvent<DawTimeUpdateDetail>): void => {
-    const editor = this.track?.closest('daw-editor') as { isPlaying?: boolean } | null | undefined;
-    // The cursor also moves while nothing plays (a seek, a play being asked for).
-    if (!editor?.isPlaying || e.target !== editor) return;
-    const playingId = this._lookup.atTime(this._listOf(this.track), e.detail.time)?.id ?? null;
+    const editor = this._playbackOf(this.track);
+    // Stopped, the cursor moves too (a seek, a play being asked for), and
+    // nothing is marked.
+    if (!editor || e.target !== editor || !(editor.isPlaying || editor.isPaused)) return;
+    this._markAt(e.detail.time);
+  };
+
+  private _playbackOf(track: DawAnnotationTrackElement | null): PlaybackHost | null {
+    return (track?.closest('daw-editor') as PlaybackHost | null | undefined) ?? null;
+  }
+
+  /** While paused no frame follows an edit of the annotations: mark again. */
+  private _markWhilePaused(): void {
+    const editor = this._playbackOf(this.track);
+    if (editor?.isPaused) this._markAt(editor.currentTime);
+  }
+
+  private _markAt(time: number): void {
+    const track = this.track;
+    const list = this._listOf(track);
+    // An edge drag counts from its release.
+    const editor = this._playbackOf(track);
+    const committed = track && editor ? editor._committedAnnotations(track, list) : list;
+    const playingId = this._lookup.atTime(committed, time)?.id ?? null;
     if (playingId === this._playingId) return;
     this._playingId = playingId;
     this.requestUpdate();
@@ -384,7 +420,7 @@ export class DawAnnotationListElement extends LitElement {
       // happy-dom lacks scrollIntoView — guard.
       (row as HTMLElement | null)?.scrollIntoView?.({ block: 'center' });
     });
-  };
+  }
 
   private _onStop = (e: Event): void => {
     if (e.target !== this.track?.closest('daw-editor')) return;

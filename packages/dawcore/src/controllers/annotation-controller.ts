@@ -29,12 +29,26 @@ function boxLabelText(mode: string, a: AnnotationData, index: number): string {
 
 export interface AnnotationControllerHost extends ReactiveControllerHost, HTMLElement {
   readonly isPlaying: boolean;
+  readonly isPaused: boolean;
+  readonly currentTime: number;
   effectiveSampleRate: number;
   /** Tick→seconds conversion (fixed BPM or variable-tempo callbacks) —
    * the editor owns tempo; the controller derives annotation seconds caches. */
   _ticksToSeconds(ticks: number): number;
   /** A registered track left the editor: the editor cancels a drag on it. */
   _annotationTrackDropped(track: DawAnnotationTrackElement): void;
+  /** `list`, the annotations of `track`, without the moves of an edge drag in
+   *  progress: the playing mark counts them from the release. */
+  _committedAnnotations(
+    track: DawAnnotationTrackElement,
+    list: readonly AnnotationData[]
+  ): readonly AnnotationData[];
+  /** A registered track's annotations changed (also: it was just registered);
+   *  `renamed` when ids did. The play of one of them follows it (#1295). */
+  _annotationsChanged(
+    track: DawAnnotationTrackElement,
+    renamed?: ReadonlyMap<string, string>
+  ): void;
 }
 
 /** The annotation tracks a removed node takes with it: itself, or tracks inside a wrapper. */
@@ -70,8 +84,8 @@ export class AnnotationController implements ReactiveController {
   private _warnedUnusable = new WeakMap<DawAnnotationTrackElement, ReadonlySet<string>>();
   /** Playback-following highlight per track, separate from each track's
    *  `activeAnnotationId` (selection) so playback never disturbs selection.
-   *  Driven by daw-timeupdate while the editor plays, cleared on daw-stop,
-   *  retained on pause. Replaced immutably (a fresh Map) on every change. */
+   *  Driven by daw-timeupdate while the editor plays or is paused (#1084),
+   *  cleared on daw-stop. Replaced immutably (a fresh Map) on every change. */
   private _playingIds: Map<DawAnnotationTrackElement, string | null> = new Map();
   /** Core's per-frame lookup, one per track: each caches against its track's list. */
   private _lookups = new WeakMap<DawAnnotationTrackElement, AnnotationLookup<AnnotationData>>();
@@ -180,13 +194,24 @@ export class AnnotationController implements ReactiveController {
    * Update only on annotation-boundary crossings, not per animation frame.
    */
   private _onTimeUpdate = (e: CustomEvent<DawTimeUpdateDetail>): void => {
-    // The cursor also moves while nothing plays (a seek, a play being asked for).
-    if (!this._host.isPlaying) return;
-    const time = e.detail.time;
+    // Stopped, the cursor moves too (a seek, a play being asked for), and
+    // nothing is marked.
+    if (this._host.isPlaying || this._host.isPaused) this._markAt(e.detail.time);
+  };
+
+  /** While paused no frame follows an edit of the annotations, or the release of
+   *  an edge drag: mark again. */
+  markWhilePaused(): void {
+    if (this._host.isPaused) this._markAt(this._host.currentTime);
+  }
+
+  /** The playing mark of each track: the annotation `time` is in, or none. */
+  private _markAt(time: number): void {
     let changed = false;
     const next = new Map(this._playingIds);
     for (const track of this._tracks) {
-      const playingId = this._lookupOf(track).atTime(trackOwner(track).list(), time)?.id ?? null;
+      const list = this._host._committedAnnotations(track, trackOwner(track).list());
+      const playingId = this._lookupOf(track).atTime(list, time)?.id ?? null;
       if (playingId !== (this._playingIds.get(track) ?? null)) {
         next.set(track, playingId);
         changed = true;
@@ -195,7 +220,7 @@ export class AnnotationController implements ReactiveController {
     if (!changed) return;
     this._playingIds = next;
     this._host.requestUpdate();
-  };
+  }
 
   private _lookupOf(track: DawAnnotationTrackElement): AnnotationLookup<AnnotationData> {
     const held = this._lookups.get(track);
@@ -225,15 +250,23 @@ export class AnnotationController implements ReactiveController {
       // A change with no id change (an annotation put back) decides again too.
       if (this._focusBatches.has(el)) this._onIdsChanged(el, NO_ID_CHANGE);
       this._sweep(el);
+      this.markWhilePaused();
+      this._host._annotationsChanged(el);
       this._host.requestUpdate();
     });
-    const stopIds = owner.onIdsChanged((change) => this._onIdsChanged(el, change));
+    const stopIds = owner.onIdsChanged((change) => {
+      this._onIdsChanged(el, change);
+      this._host._annotationsChanged(el, change.renamed);
+    });
     const unsubscribe = () => {
       stopStore();
       stopIds();
     };
     this._unsubscribers = new Map([...this._unsubscribers, [el, unsubscribe]]);
     this._sweep(el);
+    this.markWhilePaused();
+    // Edits made while no editor drew the track were not heard.
+    this._host._annotationsChanged(el);
     this._host.requestUpdate();
   }
 

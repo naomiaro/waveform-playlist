@@ -82,6 +82,31 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
     await expect(page.getByText('0:09.220 - 0:11.920')).toBeVisible();
   });
 
+  // #1084: while paused the mark follows the cursor.
+  test('paused, a click on the timeline moves the playing mark to the annotation there', async ({
+    page,
+  }) => {
+    await page.getByText('0:09.240 - 0:11.920').click();
+    const playing = page.locator('[aria-current="true"]').filter({ hasText: ' - ' });
+    await expect(playing).toContainText('0:09.240 - 0:11.920');
+    await page.getByRole('button', { name: 'Pause', exact: true }).click();
+    await expect(playing).toContainText('0:09.240 - 0:11.920');
+
+    const boxes = page.locator('[role="option"]');
+    await boxes.nth(4).scrollIntoViewIfNeeded();
+    const box = (await boxes.nth(4).boundingBox())!;
+    const row = (await page.locator('[data-track-row]').first().boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, row.y + row.height / 2);
+    await expect(playing).toHaveCount(1);
+    await expect(playing).toContainText('f000005');
+    await expect(boxes.nth(4)).toHaveAttribute('aria-current', 'true');
+
+    // The click selected the track, whose controls carry aria-current too.
+    await page.getByRole('button', { name: 'Stop', exact: true }).click();
+    await expect(playing).toHaveCount(0);
+    await expect(boxes.nth(4)).not.toHaveAttribute('aria-current', 'true');
+  });
+
   test.describe('Page Structure', () => {
     test('displays annotations with text content', async ({ page }) => {
       // Check for annotation text content (Shakespeare sonnet lines)

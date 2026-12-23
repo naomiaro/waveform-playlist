@@ -50,6 +50,8 @@ Sliding window event generation. `advance(currentTime)` expands the window to `c
 
 **Changes while playing:** `_scheduleFromPosition()` is the one way playback is (re)scheduled (play, seek, the end of a count-in, a resync, a loop or tempo change that what is scheduled does not fit): it resets the cursor, starts the clips under the position and runs one `advance()` at once, because a clip that starts at the position would otherwise wait for the first timer tick, 25 ms. `addTrack`/`updateTrack`/`setTracks` restart only their tracks from the position (`ClipPlayer.restartTracks`), the clips that start in the window already generated included.
 
+**The end of a play (`setPlayEnd`, `_setEndTime`):** the scheduler generates nothing at or past the end, and the clip player cuts what it starts there with `source.stop(at)`: a source is always started for the whole rest of its clip, so a later end moves its `stop()` and nothing has to start again. For a nearer end the clips and clicks already scheduled at or past it are dropped (`dropFrom`) and the scheduler's cursor goes back to it (`rewindTo`), so that a later end finds them again; for any end one `advance()` runs at once, because the old end may be nearer than the next timer tick. With a wrap scheduled and not heard yet, two passes are scheduled and the end is in the one that is heard: everything is scheduled again from the position. `ended` comes from `_endPlay()` alone (the timer tick at the end, an end set at or behind the position, or any `setPlayEnd()` after the old end has passed and before the timer noticed: its sources have stopped). `ClipPlayer.setTempoMap` gives a scheduled clip placed by its seconds its tick on the new map: `dropFrom` compares it with an end on that map.
+
 **Loop APIs:** `setLoop(enabled, startTick, endTick)` is the primary tick-based API. `setLoopSeconds()` and `setLoopSamples()` are convenience methods that convert at the boundary. `NativePlayoutAdapter.setLoop()` calls `setLoopSeconds()` since the engine speaks seconds.
 
 **Invalid loop points THROW:** `assertValidLoopRange()` (`core/loop-range.ts`) is shared by `Scheduler.setLoop/setLoopSeconds` and `Transport.setLoop/setLoopSeconds/setLoopSamples` — when `enabled`, a non-finite, empty or inverted range throws (same policy as `TempoMap._validateBpm`) and the previous loop stays in force; `enabled: false` is never validated. Transport validates before it calls the scheduler or the clip player, so the error names the Transport method.
@@ -189,6 +191,8 @@ Implements `SchedulerListener<MetronomeEvent>`. Receives integer ticks directly 
 | Stop during count-in          | Cancel entirely, silence clicks, no `countInEnd` emitted.                          |
 | Pause during count-in         | The same, and the clock goes back to the position the count-in led to.             |
 | Seek during count-in          | Cancel count-in, seek to new position, stop playback.                              |
+| Seek after it, while playing  | No count-in: it belongs to `play()`.                                               |
+| `setPlayEnd()` during it      | The count-in goes on; an end at or before the start ends the play at once.         |
 | Loop wrap                     | Count-in only on initial `play()`, never on loop wrap.                             |
 | `play()` during count-in      | No-op — `_playing` is `true` at count-in start.                                    |
 | `setCountInBars` out of range | Clamped to `MIN_COUNT_IN_BARS`–`MAX_COUNT_IN_BARS` with warn. Non-integer rounded. |
@@ -216,7 +220,7 @@ When any track is soloed, all non-soloed tracks are muted via `TrackNode.setMute
 
 ## NativePlayoutAdapter
 
-Thin bridge to `EditorEngine`. Implements all `PlayoutAdapter` methods (required + optional: `addTrack`, `removeTrack`, `updateTrack`). `init()` resumes suspended AudioContext and waits for Safari warmup (see Patterns). `transport` getter exposes the Transport for direct access to tempo, metronome, and effects hooks.
+Thin bridge to `EditorEngine`. Implements all `PlayoutAdapter` methods (required + optional: `addTrack`, `removeTrack`, `updateTrack`, `setPlayEnd`). A seek during a count-in stops the transport; the engine sees it with `isPlaying()` and plays it from the new position, so a user's seek then counts in again. `init()` resumes suspended AudioContext and waits for Safari warmup (see Patterns). `transport` getter exposes the Transport for direct access to tempo, metronome, and effects hooks.
 
 **`onPlaybackEnded(callback)`:** the adapter subscribes to the transport's **`ended` event** — emitted only by the timer tick's endTime self-stop, right AFTER `stop` (so an `ended` handler sees a stopped transport and may restart it) — and forwards it to the engine's hook. A `stop()` the consumer issues, through the adapter OR directly on `adapter.transport` (examples do this), emits only `stop` and is never reported as completion. The hook is load-bearing: the transport's Worker tick and a consumer's rAF loop run in no fixed order, so a consumer that mirrors `isPlaying` must not rely solely on polling time before the transport's tick — the engine's `stop` event is the signal; dawcore's own time check is the documented fallback for adapters without the hook.
 

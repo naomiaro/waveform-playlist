@@ -56,6 +56,7 @@ vi.mock('@waveform-playlist/core', async (importOriginal) => ({
 }));
 
 vi.mock('tone', () => ({
+  getTransport: () => ({ state: 'started', toTicks: (seconds: number) => seconds * 384 }),
   // Tone's connect(src, dst) helper — used for the native → Tone edge.
   connect: vi.fn((src: { connect: (dst: unknown) => void }, dst: unknown) => src.connect(dst)),
   PolySynth: vi.fn().mockImplementation(function (voice: unknown, options: unknown) {
@@ -406,9 +407,21 @@ describe('MidiToneTrack', () => {
       expect(() => track.cancelFades()).not.toThrow();
     });
 
-    it('setScheduleGuardOffset is a no-op', () => {
-      const track = createTrack();
-      expect(() => track.setScheduleGuardOffset(5)).not.toThrow();
+    it('a note at the guard offset is started by hand, and not by its event as well', () => {
+      const track = new MidiToneTrack({
+        clips: [makeMidiClip()], // notes at 0, 0.5 and 1 s
+        track: makeTrack(),
+      });
+      const { callback, events } = mockPartInstances[mockPartInstances.length - 1];
+      track.setScheduleGuardOffset(0.5);
+      mockTriggerAttackRelease.mockClear();
+      track.startMidClipSources(0.5, 3);
+      expect(mockTriggerAttackRelease).toHaveBeenCalledTimes(1);
+      expect(mockTriggerAttackRelease).toHaveBeenLastCalledWith('E4', 0.5, 3, 0.6);
+      callback(3, events[1]);
+      expect(mockTriggerAttackRelease).toHaveBeenCalledTimes(1);
+      callback(3.5, events[2]);
+      expect(mockTriggerAttackRelease).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -530,6 +543,7 @@ describe('MidiToneTrack', () => {
       // Transport at 0.7s — both notes should be sounding
       // C4: started at 0, ends at 1.0, remaining = 0.3
       // E4: started at 0.5, ends at 1.5, remaining = 0.8
+      track.setScheduleGuardOffset(0.7);
       track.startMidClipSources(0.7, 0.1);
 
       expect(mockTriggerAttackRelease).toHaveBeenCalledTimes(2);
@@ -554,6 +568,7 @@ describe('MidiToneTrack', () => {
       });
 
       // Transport at 1.0 — C4 ended at 0.5, E4 starts at 2.0
+      track.setScheduleGuardOffset(1.0);
       track.startMidClipSources(1.0, 0.1);
       expect(mockTriggerAttackRelease).not.toHaveBeenCalled();
     });
@@ -581,18 +596,24 @@ describe('MidiToneTrack', () => {
       ]);
 
     it('the right half starts only the notes of its window, for what is left of them', () => {
-      halves().startMidClipSources(1.1, 0.1);
+      const track = halves();
+      track.setScheduleGuardOffset(1.1);
+      track.startMidClipSources(1.1, 0.1);
       // E4 sounds 1.0–1.25 in the right half; C4 ended at 0.75, before its window.
       expect(triggered()).toEqual([['E4', 0.15]]);
     });
 
     it('nothing is started where the window holds no sounding note', () => {
-      halves().startMidClipSources(1.3, 0.1);
+      const track = halves();
+      track.setScheduleGuardOffset(1.3);
+      track.startMidClipSources(1.3, 0.1);
       expect(mockTriggerAttackRelease).not.toHaveBeenCalled();
     });
 
     it('the left half cuts a crossing note at the split', () => {
-      halves().startMidClipSources(0.9, 0.1);
+      const track = halves();
+      track.setScheduleGuardOffset(0.9);
+      track.startMidClipSources(0.9, 0.1);
       // E4 runs to 1.25 in the source; the left half's window ends at 1.0.
       expect(triggered()).toEqual([['E4', 0.1]]);
     });
@@ -609,6 +630,7 @@ describe('MidiToneTrack', () => {
         ],
         track: makeTrack({ startTime: 0 }),
       });
+      track.setScheduleGuardOffset(0.75);
       track.startMidClipSources(0.75, 0.1);
       expect(triggered()).toEqual([['C4', 0.25]]);
     });

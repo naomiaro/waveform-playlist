@@ -122,7 +122,7 @@ export const usePlaybackShortcuts = (
 
   /**
    * Rewind to the beginning of the timeline.
-   * If playing, stops and restarts playback from the beginning.
+   * If playing, playback goes on from the beginning.
    */
   const rewindToStart = useCallback(() => {
     seekTo(0);

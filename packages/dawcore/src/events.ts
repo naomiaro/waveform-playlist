@@ -273,7 +273,9 @@ export interface DawEventMap {
   'daw-annotation-track-connected': CustomEvent<DawAnnotationTrackConnectedDetail>;
   // Not listed, internal: 'daw-annotation-track-drawn-change', a plain Event
   // (not bubbling) a <daw-annotation-track> dispatches on itself when its
-  // `editable` changes, for the <daw-annotation-list> views of that track.
+  // `editable` or `name` changes, for the <daw-annotation-list> views of that
+  // track; and 'daw-annotation-track-drag-end', one the editor dispatches on it
+  // when an edge drag has ended, for the playing mark of those views.
 }
 
 // Helper type for creating typed custom events

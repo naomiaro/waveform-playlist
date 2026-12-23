@@ -19,8 +19,8 @@ export interface SplitHost {
    * one owner of the selection (#971). The engine's own selection is not read.
    */
   readonly selectedTrackId: string | null;
-  readonly currentTime: number;
-  readonly isPlaying: boolean;
+  /** Where the playhead is drawn and heard, in seconds. */
+  readonly playheadTime: number;
   readonly engine: SplitEngineContract | null;
   dispatchEvent(event: Event): boolean;
   /**
@@ -29,10 +29,6 @@ export interface SplitHost {
    * error (`daw-error`, `operation: 'adapter'`).
    */
   editPastAdapter(edit: () => void): void;
-  stop(): void;
-  play(time: number): void;
-  /** The stop or the replay threw: playback ends at `time`, and the editor reports the error. */
-  endRefusedPlayback(time: number, error: unknown): void;
 }
 
 // ---------------------------------------------------------------------------
@@ -41,11 +37,8 @@ export interface SplitHost {
 
 /**
  * Split the clip under the playhead on the selected track.
- * Stops playback before split and resumes after to avoid duplicate audio
- * from Transport rescheduling during playback.
- *
- * When the engine refuses the stop or the replay, the split is made all the
- * same and playback ends at the split (`host.endRefusedPlayback`).
+ * Playback goes on, its end included, as in the React editor: the adapter
+ * plays the changed track from the position by itself.
  *
  * Returns true if the split occurred and dispatched a daw-clip-split event,
  * also when the playout adapter threw after the arrangement made the split
@@ -53,47 +46,23 @@ export interface SplitHost {
  * Returns false for any guard failure, engine no-op or refused split.
  */
 export function splitAtPlayhead(host: SplitHost): boolean {
-  const wasPlaying = host.isPlaying;
-  const time = host.currentTime;
+  const time = host.playheadTime;
 
-  // Check guards before stopping playback — don't interrupt audio for a no-op
   if (!canSplitAtTime(host, time)) return false;
 
-  let refused: { error: unknown } | null = null;
-  if (wasPlaying) {
-    try {
-      host.stop();
-    } catch (error) {
-      refused = { error };
-    }
-  }
-
-  let result: boolean;
   try {
-    result = performSplit(host, time);
+    return performSplit(host, time);
   } catch (err) {
     console.warn('[dawcore] splitAtPlayhead failed: ' + String(err));
-    result = false;
+    return false;
   }
-
-  // Always resume if was playing — even on failed split, don't leave audio stopped
-  if (wasPlaying && refused === null) {
-    try {
-      host.play(time);
-    } catch (error) {
-      refused = { error };
-    }
-  }
-  if (refused !== null) host.endRefusedPlayback(time, refused.error);
-
-  return result;
 }
 
 // ---------------------------------------------------------------------------
 // Internal
 // ---------------------------------------------------------------------------
 
-/** Pre-flight check — can a split happen at this time without touching playback? */
+/** Pre-flight check — can a split happen at this time? */
 function canSplitAtTime(host: SplitHost, time: number): boolean {
   const { engine } = host;
   if (!engine) return false;

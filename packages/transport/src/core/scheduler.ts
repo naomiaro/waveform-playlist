@@ -176,13 +176,21 @@ export class Scheduler<T extends SchedulerEvent> {
     this.setLoop(enabled, startTick, endTick);
   }
 
-  /** Hard end bound (ticks) for non-loop playback: the lookahead window never
+  /** Hard end bound (ticks): the lookahead window never
    *  generates events at or beyond this tick, so audio (metronome clicks, clips)
    *  can't be scheduled past the playback end and sound a beat into the next
-   *  (nonexistent) bar. Null = unbounded. Set from Transport.play()'s endTime; the
-   *  loop path is unaffected (loopEnd already bounds it). */
+   *  (nonexistent) bar. Null = unbounded. Set from the end of the Transport's
+   *  play. An end at or before loopEnd is reached first, and the loop does not
+   *  wrap; one past loopEnd is never reached while the loop goes on. */
   setPlayEnd(endTick: Tick | null): void {
     this._playEnd = endTick == null ? null : Math.round(endTick);
+  }
+
+  /** Moves the cursor back to `tick` when it is past it: what the listeners
+   *  were given from there on is theirs to drop, and is generated again when
+   *  the window gets there. */
+  rewindTo(tick: Tick): void {
+    this._rightEdge = Math.min(this._rightEdge, Math.round(tick));
   }
 
   /** Reset scheduling cursor. Takes seconds (from Clock), converts to integer
@@ -282,6 +290,8 @@ export class Scheduler<T extends SchedulerEvent> {
     return (
       this._loopEnabled &&
       this._loopEnd > this._loopStart &&
+      // An end inside the loop is reached before the loop's own.
+      !(this._playEnd !== null && this._playEnd <= this._loopEnd) &&
       (this._rightEdge < this._loopEnd || this._wrapDue)
     );
   }

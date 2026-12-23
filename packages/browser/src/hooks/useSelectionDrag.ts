@@ -116,8 +116,8 @@ export const AutomaticScrollFlag = memo(function AutomaticScrollFlag({
  * then does a play that is waiting move.
  *
  * **While playback is running nothing is committed before the release.**
- * `setSelection` restarts a running play, so writing the selection on the
- * press and on each move would restart playback under the pointer; until
+ * `setSelection` moves a running play, so writing the selection on the
+ * press and on each move would move playback under the pointer; until
  * 2026-11 the press did exactly that, moves were ignored, and no range could
  * be drawn during playback. Now the press changes nothing and the release
  * calls `setSelection` once. What the release commits depends on the

@@ -37,7 +37,7 @@ export const useClipSplitting = (): UseClipSplittingResult => {
   const arrangement = useArrangement();
   const { samplesPerPixel } = useZoom();
   const { sampleRate } = useAudioSettings();
-  const { currentTimeRef } = usePlaybackRefs();
+  const { visualTimeRef } = usePlaybackRefs();
   const { selectedTrackId } = useSelectedTrackId();
 
   /**
@@ -104,8 +104,9 @@ export const useClipSplitting = (): UseClipSplittingResult => {
       return false;
     }
 
-    // Use ref for real-time position during playback (state updates are throttled)
-    const currentTime = currentTimeRef.current;
+    // Where the playhead is drawn and heard, as in `<daw-editor>`: the raw
+    // position runs ahead of it during playback (0.1 s on Tone.js).
+    const currentTime = visualTimeRef.current;
 
     // Find clip at current time on the selected track
     for (const clip of loadedClipsOf(track)) {
@@ -119,7 +120,7 @@ export const useClipSplitting = (): UseClipSplittingResult => {
 
     console.warn(`[waveform-playlist] No clip found at playhead position on track "${track.name}"`);
     return false;
-  }, [arrangement, currentTimeRef, selectedTrackId, splitClipAt]);
+  }, [arrangement, visualTimeRef, selectedTrackId, splitClipAt]);
 
   return {
     splitClipAtPlayhead,

@@ -270,7 +270,12 @@ engine.stop(): void;
 
 // Seek to a time position (any non-negative value — plays silence beyond audio)
 engine.seek(time: number): void;
+
+// Move the end of the play that runs, or take it away (no argument: it plays on)
+engine.setPlayEnd(endTime?: number): void;
 ```
+
+`seek()` and `setPlayEnd()` change a play that runs without starting it again: neither sends `stop` or `play`, `stop()` still returns to where the play began, and a count-in is not played again. After a `seek()` the play has no end; give it one with `setPlayEnd()`. An end at or before the position ends the play, as reaching it does (`stop` is sent). While nothing plays, `setPlayEnd()` does nothing: the next `play()` has an end of its own. An end that is not a finite number throws. A seek during a count-in starts the count-in again for the new position.
 
 :::note Adapter required
 Playback methods delegate to the `PlayoutAdapter`. Without an adapter, `play()` still updates `isPlaying` state and emits events, but no audio plays.
@@ -807,6 +812,17 @@ class MyAudioAdapter implements PlayoutAdapter {
     // Start audio playback from startTime
   }
 
+  // Optional: without it engine.setPlayEnd() stops the adapter and plays it
+  // again, which is heard as a gap. Both editors call it after every seek too.
+  setPlayEnd(endTime?: number): void {
+    // Move the end of the running play, or take it away (undefined)
+  }
+
+  // Optional: how the engine learns that a play came to its end
+  onPlaybackEnded(callback: (() => void) | null): void {
+    // Keep the callback; call it once when a play reaches its end
+  }
+
   pause(): void {
     // Pause audio playback
   }
@@ -816,7 +832,8 @@ class MyAudioAdapter implements PlayoutAdapter {
   }
 
   seek(time: number): void {
-    // Move playhead to time position
+    // Move playhead to time position; while playing, the audio has to go on
+    // from it: engine.seek() calls nothing else
   }
 
   getCurrentTime(): number {
@@ -1423,6 +1440,10 @@ interface PlayoutAdapter {
   removeTrack?(trackId: string): void;
   updateTrack?(trackId: string, track: PlayoutTrack): void;
   play(startTime: number, endTime?: number): void;
+  /** Optional. Move the end of the play that runs, or take it away, with no restart and no count-in. */
+  setPlayEnd?(endTime?: number): void;
+  /** Optional. The callback for a play that reached its end by itself. */
+  onPlaybackEnded?(callback: (() => void) | null): void;
   pause(): void;
   stop(): void;
   seek(time: number): void;
@@ -1441,7 +1462,7 @@ interface PlayoutAdapter {
 }
 ```
 
-The interface has further optional members (tempo and tick conversion, `onPlaybackEnded`, worklet helpers, `masterOutputNode`, `lookAhead`); see `packages/engine/src/types.ts`.
+The interface has further optional members (tempo and tick conversion, worklet helpers, `masterOutputNode`, `lookAhead`); see `packages/engine/src/types.ts`.
 
 ### EngineEvents
 

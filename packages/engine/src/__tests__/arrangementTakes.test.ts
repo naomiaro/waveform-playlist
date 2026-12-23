@@ -181,6 +181,38 @@ describe('a loop during a take', () => {
     engine.setLoopRegion(2, 5);
     expect(loops()).not.toContain(true);
   });
+
+  it('a play that is moved, or whose end is moved, during the take does not start one', () => {
+    const { arrangement, engine, adapter, loops } = playing();
+    adapter.setPlayEnd = vi.fn();
+    adapter.isPlaying = () => true;
+    arrangement.addTake(fakeTake('A').take);
+    engine.play(0);
+    engine.seek(2);
+    engine.setPlayEnd(6);
+    engine.setPlayEnd(undefined);
+    expect(adapter.setPlayEnd).toHaveBeenCalledTimes(2);
+    expect(loops()).not.toContain(true);
+  });
+
+  it('the playhead is drawn on past the end of the loop, and at a jump back too', () => {
+    const { arrangement, engine, adapter } = playing();
+    const clock = { currentTime: 10, outputLatency: 0.1 };
+    let position = 0;
+    Object.assign(adapter, { audioContext: clock, getCurrentTime: () => position });
+    const at = (time: number, now: number) => {
+      position = time;
+      clock.currentTime = now;
+      return engine.getAudibleTime();
+    };
+    arrangement.addTake(fakeTake('A').take);
+    engine.play(0);
+    expect(at(3.9, 13.9)).toBeCloseTo(3.8);
+    expect(at(4.05, 14.05)).toBeCloseTo(3.95);
+    expect(at(6, 16)).toBeCloseTo(5.9);
+    // With the loop this would be a wrap, whose end is heard first (3.98).
+    expect(at(1.02, 16.02)).toBeCloseTo(0.92);
+  });
 });
 
 describe('a take starts at rest (maintainer)', () => {

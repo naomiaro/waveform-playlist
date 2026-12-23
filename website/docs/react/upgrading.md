@@ -302,6 +302,162 @@ grep -rnw useIntegratedRecording src
 
 **Replace with:** nothing to change; a recording's playback no longer stops at a paused annotation's end.
 
+## An annotation's end edited while it plays moves the end of the play
+
+**Packages:** `@waveform-playlist/browser`.
+
+A play of an annotation (a click on it, Enter, `playAnnotation`, with continuous play off) ends where the annotation ends now, when its end is moved during the play: an edge drag (at its release), a boundary key, a linked neighbour, an undo, any change of the store.
+
+- Under `WebAudioProvider`, in v18 an end moved later did not count: playback stopped at the old end. Now playback ends at the new end, earlier or later, and nothing starts again: no gap and no count-in. An end at the playhead or behind it stops playback at once.
+- Under `MediaElementProvider`, in v18 an annotation removed or renamed during its play left the play without an end. Now a removed one leaves the play the last end it had, and a rename (with the store's `rename`) is followed.
+- A play that is still starting (the audio context) reads the end when it starts. One whose annotation was moved to end at or before the start of the play does not start.
+
+**Find:** code that writes annotations during playback:
+
+```bash
+grep -rnE "playAnnotation|annotationStore|useCreateAnnotationStore" src
+```
+
+**Replace with:** nothing to change. To play a range whatever happens to the annotation, play it as a range: `play(annotation.start, annotation.end - annotation.start)`.
+
+## A count-in plays only when Play starts
+
+**Packages:** `@waveform-playlist/browser`, `@waveform-playlist/engine`, `@waveform-playlist/playout`, `@dawcore/transport`.
+
+With the native transport (`createAdapter` returning a `NativePlayoutAdapter`) and `setCountInMode('always')`, a `seekTo`, a `setSelection` and continuous play switched on during playback go on with no count-in: they change the running play. In v18 the provider stopped the engine and played it again for each, so every one of them played the count-in in the middle of playback. A `play()`, and a click or Enter on another annotation, are plays, and count in. A seek or a selection during the count-in starts the count-in again and then plays from the new place. With `'recording-only'`, a seek during a take no longer counts in. `<daw-editor>` does the same.
+
+- **`engine.setPlayEnd(endTime?)` is new:** it moves the end of the play that runs, or takes it away, and sends no `stop` or `play`.
+- **`engine.seek(time)` during playback** moves the audio with every adapter of the library. On the Tone.js adapter it moved only the position in v18, and the clips that sounded played on from where they were. The play has no end after it.
+- **`PlayoutAdapter.setPlayEnd?(endTime?)` is new and optional.** `engine.setPlayEnd()` stops an adapter without it and plays it again from the position that is heard. The provider calls that after every seek, selection and moved end, so each is heard as a gap, and for an adapter with a count-in, as the count-in. `engine.seek()` by itself calls only the adapter's `seek()`: when that does not move the audio, call `engine.setPlayEnd()` after it.
+
+**Find:** the count-in, `engine.seek` and an adapter of your own:
+
+```bash
+grep -rnE "setCountIn|\.seek\(|onPlaybackEnded|PlayoutAdapter" src
+```
+
+**Replace with:** nothing to change with the library's adapters. To count in after a seek, stop first: `stop()`, `seekTo(time)`, `play()`. Code that calls `engine.stop()`, `engine.seek(time)` and `engine.play(time, end)` to move a running play can call `engine.seek(time)` and `engine.setPlayEnd(end)`. In an adapter of your own, add `setPlayEnd` ([Implementing a PlayoutAdapter](/docs/framework-agnostic/engine#implementing-a-playoutadapter)).
+
+## `MediaElementProvider`: an annotation played over its own selection keeps its end
+
+**Packages:** `@waveform-playlist/browser`.
+
+An annotation that starts inside the highlighted selection and ends where the selection ends is played as the selection, as under `WebAudioProvider`: continuous play switched on during that play leaves its end, and a Stop or the end returns the cursor to the selection's start. In v18 continuous play took the end away, and the cursor returned to the annotation's start.
+
+**Find:**
+
+```bash
+grep -rnE "setContinuousPlay|ContinuousPlayCheckbox" src
+```
+
+**Replace with:** nothing to change. To play on past the annotation, clear the selection first (`setSelection(t, t)`), or switch continuous play on before the play starts.
+
+## While paused, the playing annotation follows the cursor
+
+**Packages:** `@waveform-playlist/browser`.
+
+`playingAnnotationId` (and with it `aria-current="true"` and the playing look of the box and the list row) is the annotation the cursor is in while playback is paused: a `seekTo`, a `setSelection`, a click on the timeline or an edit of the annotations moves it, and it is `null` in a gap. The annotation list scrolls to the marked row, as during playback. In v18 it stayed on the annotation playback was paused in until playback ran again. Stopped, it is `null` as before, and a cursor moved then marks nothing. Under `MediaElementProvider`, a player replaced for the same audio during playback (the track renamed, for example) now sets it to `null`, since playback is stopped then; in v18 it kept it. `<daw-editor>` does the same.
+
+**Find:**
+
+```bash
+grep -rnE "playingAnnotationId|annotation.*\bisPlaying\b|\bisPlaying\b.*annotation|aria-current" src
+```
+
+**Replace with:** nothing to change for an app that shows where the cursor is. One that needs the annotation playback was paused in keeps the id itself when it pauses.
+
+## The playhead stays while a range is selected
+
+**Packages:** `@waveform-playlist/browser`.
+
+`<WaveformPlayhead />` draws the playhead at rest and paused with a range selected too, under both providers, and calls `renderPlayhead` then. In v18 it was hidden until playback started, so pausing inside a range left no mark of where it stopped. A custom playhead stays mounted and keeps its state; it is no longer called on a selection change that leaves the cursor where it is.
+
+**Find:** a custom playhead, and tests that expect none while a range is selected:
+
+```bash
+grep -rnE "renderPlayhead|WaveformPlayhead|data-playhead" src
+```
+
+**Replace with:** nothing to change when the playhead takes no clicks (`pointer-events: none`, as the default one and `PlayheadWithMarker` have). To hide a custom one as before:
+
+```tsx
+function MyPlayhead(props: PlayheadProps) {
+  const { selectionStart, selectionEnd } = useSelection();
+  if (!props.isPlaying && selectionStart !== selectionEnd) return null;
+  return <PlayheadWithMarker {...props} />;
+}
+
+<WaveformPlayhead renderPlayhead={(props) => <MyPlayhead {...props} />} />;
+```
+
+## A split at the playhead during playback is where the playhead is drawn
+
+**Packages:** `@waveform-playlist/browser`.
+
+`splitClipAtPlayhead()` and the S shortcut (`clipSplitting`) split where the playhead is drawn and heard. In v18 they split at the engine's own position, which runs ahead of it during playback: by about 0.1 s with the Tone.js adapter. At rest nothing changes.
+
+**Find:** code that moves the split back by that time:
+
+```bash
+grep -rnE "splitClipAtPlayhead|splitClipAt|lookAhead" src
+```
+
+**Replace with:** `splitClipAtPlayhead()` alone. To split at a time of your own, call `splitClipAt(clipId, time)`.
+
+## The time readout and the playing annotation follow what is heard
+
+**Packages:** `@waveform-playlist/browser`.
+
+Under `WebAudioProvider`, `<AudioPosition />` shows the position that is heard, and `playingAnnotationId` changes when it gets to the annotation, as the playhead is drawn. In v18 both followed the engine's own position, which with the Tone.js adapter is about 0.1 s ahead of the sound during playback. Paused and stopped, the readout is as before. Nothing changes under `MediaElementProvider`.
+
+A readout, a meter or a highlight of your own that follows `usePlaybackRefs().currentTimeRef`, `useEngineRefs().getPlaybackTime()` or the `time` of a frame callback still works as in v18, so with Tone.js it now runs about 0.1 s ahead of the two.
+
+**Find:**
+
+```bash
+grep -rnE "currentTimeRef|getPlaybackTime|registerFrameCallback|getLookAhead" src
+```
+
+**Replace with:** `visualTimeRef`, or the callback's `visualTime`, wherever the position is shown:
+
+```tsx
+// Before
+registerFrameCallback('readout', ({ time }) => {
+  element.textContent = time.toFixed(2);
+});
+
+// After
+registerFrameCallback('readout', ({ visualTime }) => {
+  element.textContent = visualTime.toFixed(2);
+});
+```
+
+Keep `currentTimeRef` for the position you give to `play()` or `seekTo()`. Code that takes the 0.1 s (`getLookAhead()`) off `currentTimeRef` itself is still right, except at a loop's wrap; do not take it off `visualTimeRef` as well.
+
+## `MediaElementProvider`: new audio clears the selection
+
+**Packages:** `@waveform-playlist/browser`.
+
+When the track's `source` or `waveformData` changes, `selectionStart` and `selectionEnd` go to 0, as the cursor already did. In v18 the range stayed, so it could lie outside the new audio, and Play played that range of the new audio. The same audio in a new player (another `name`, fades, the pitch setting) keeps the selection.
+
+**Find:** a `setSelection` near a change of the `track` prop:
+
+```bash
+grep -rnE "MediaElementProvider|setSelection" src
+```
+
+**Replace with:** nothing to change when the range belongs to the audio. To keep a range for the next audio (two encodings of one recording, for example), set it in an effect of a component below the provider that runs for the new audio:
+
+```tsx
+function KeepRange({ source, start, end }: { source: string; start: number; end: number }) {
+  const { setSelection } = usePlaybackControls();
+  useEffect(() => {
+    if (end > start) setSelection(start, end);
+  }, [setSelection, source, start, end]);
+  return null;
+}
+```
+
 ## `useAnnotationDragHandlers`: a neighbour your app changes during the drag
 
 **Packages:** `@waveform-playlist/browser`.
@@ -4486,7 +4642,7 @@ Under either provider: `PlayPauseButton`, `StopButton`, `RewindButton`, `FastFor
 ### Behaviour
 
 - **`StopButton` works under both providers, and is unavailable only while stopped.** Before: no library Stop button worked under `MediaElementProvider`, and the hand-built Stop on the MediaElement example pages was always enabled. Now: it is available while playing and while paused, and unavailable (`aria-disabled="true"`) while stopped (see [the `aria-disabled` entry](#unavailable-buttons-use-aria-disabled-and-stop-is-available-while-paused)). After Pause the cursor stays at the pause point until Stop, which returns it to where playback started, or leaves it where a move while paused put it.
-- **`RewindButton`, `FastForwardButton`, `SkipBackwardButton` and `SkipForwardButton` call only `seekTo`.** Before: each called `setCurrentTime(t)` and then, when playing, `play(t)`; Fast Forward and Skip Forward read `duration` from `useTimeline()` to clamp. Now: `seekTo(0)`, `seekTo(end of the audio)` (`useTimeline().duration` under `WebAudioProvider`, the track's `duration` under `MediaElementProvider`) and `seekTo(currentTimeRef.current ± skipAmount)`. `seekTo` holds the time at 0 or later (under `MediaElementProvider` also at the length of the audio; see the next item for `WebAudioProvider`) and, during playback, restarts playback at the new position.
+- **`RewindButton`, `FastForwardButton`, `SkipBackwardButton` and `SkipForwardButton` call only `seekTo`.** Before: each called `setCurrentTime(t)` and then, when playing, `play(t)`; Fast Forward and Skip Forward read `duration` from `useTimeline()` to clamp. Now: `seekTo(0)`, `seekTo(end of the audio)` (`useTimeline().duration` under `WebAudioProvider`, the track's `duration` under `MediaElementProvider`) and `seekTo(currentTimeRef.current ± skipAmount)`. `seekTo` holds the time at 0 or later (under `MediaElementProvider` also at the length of the audio; see the next item for `WebAudioProvider`) and, during playback, playback goes on from the new position.
 - **The `0` shortcut is `seekTo(0)`.** Before: `rewindToStart` of `usePlaybackShortcuts()` (the `0` key of the hook and of `<KeyboardShortcuts playback>`) called `setCurrentTime(0)` and then, when playing, `play(0)`. Now: it calls `seekTo(0)`, as `RewindButton` does.
 - **`seekTo` under `WebAudioProvider` keeps a position past the end of the audio.** Before: `seekTo(t)` clamped `t` to 0…the length of the timeline. `SkipBackwardButton` did not go through it: it called `setCurrentTime(Math.max(0, currentTimeRef.current - skipAmount))`, and `setCurrentTime` does not clamp. Now: the timeline has no end (see [the multitrack timeline has no end](#the-multitrack-timeline-has-no-end-indefiniteplayback-and-fillviewport-are-removed)), so any finite `t` from 0 on is kept, past the end of the audio included, and a `t` that is not a finite number (`NaN`, `Infinity`, `-Infinity`, or `undefined` from plain JavaScript) changes nothing. So `seekTo` called from your code can put the cursor past the end, and Skip Backward from a position past the end lands `skipAmount` earlier (from 30 s over 10 s of audio, at 25 s with the default 5). `SkipForwardButton` changes too: before, it stopped at the end of the audio (`Math.min(duration, …)`); now each press moves the cursor on by `skipAmount`, past the end. `FastForwardButton` goes to the end of the audio and is never disabled.
 - **`seekTo` under `WebAudioProvider` during playback, while the engine is being rebuilt.** Before: the cursor moved, and `play` was not called because there was no engine. Now: `seekTo` calls `play(t)` whenever playback is running, and `play` re-points the play that is waiting for the rebuilt engine to the new position. The re-pointed play is open-ended: if the waiting play was a selection or another range, its end is dropped, as for any `seekTo` during playback.

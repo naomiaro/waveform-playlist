@@ -911,6 +911,67 @@ describe('what counts as playing the selection', () => {
   });
 });
 
+describe('new audio clears the selection (#1298)', () => {
+  const NONE = { selectionStart: 0, selectionEnd: 0 };
+
+  it.each([
+    ['shorter audio', { source: 'other.mp3', waveformData: waveform(20), name: 'Other' }],
+    ['another encoding of the same recording', { ...TRACK, source: 'other.mp3' }],
+    ['another waveform data', { ...TRACK, waveformData: waveform(LENGTH) }],
+  ])('%s: nothing is selected, and Play plays from 0 with no end', async (_name, track) => {
+    const { playout, changeTrack } = await mount({ playlist: true });
+    await act(async () => probe.controls.setSelection(4, 6));
+    expect(document.querySelectorAll('[data-selection]')).toHaveLength(1);
+
+    await changeTrack(track);
+    expect(probe.selection).toEqual(NONE);
+    expect(document.querySelectorAll('[data-selection]')).toHaveLength(0);
+    await act(async () => probe.controls.play());
+    expect(playout().play).toHaveBeenLastCalledWith(undefined, 0);
+    await act(async () => probe.controls.stop());
+
+    // The same range again is a new selection, inside this audio.
+    const length = track.waveformData.duration;
+    await act(async () => probe.controls.setSelection(4, 6));
+    expect(probe.selection).toEqual({
+      selectionStart: Math.min(4, length),
+      selectionEnd: Math.min(6, length),
+    });
+  });
+
+  it('the same audio in a new player keeps it', async () => {
+    const { changeTrack } = await mount();
+    await act(async () => probe.controls.setSelection(4, 6));
+    await changeTrack({ ...TRACK, name: 'Renamed' });
+    expect(probe.selection).toEqual({ selectionStart: 4, selectionEnd: 6 });
+  });
+
+  it("one that a child's effect sets for the new audio is kept, with its cursor", async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const createPlayout = (() => createFakePlayout()) as unknown as () => MediaElementPlayout;
+    const Restore: React.FC<{ source: string }> = ({ source }) => {
+      const { setSelection } = usePlaybackControls();
+      React.useEffect(() => {
+        if (source === OTHER_TRACK.source) setSelection(1, 3);
+      }, [setSelection, source]);
+      return null;
+    };
+    const tree = (track: typeof TRACK) => (
+      <MediaElementProvider track={track} createPlayout={createPlayout}>
+        <ProbeChild />
+        <Restore source={track.source} />
+      </MediaElementProvider>
+    );
+    const view = render(tree(TRACK));
+    await act(async () => {});
+    await act(async () => probe.controls.setSelection(4, 6));
+    view.rerender(tree(OTHER_TRACK));
+    await act(async () => {});
+    expect(probe.selection).toEqual({ selectionStart: 1, selectionEnd: 3 });
+    expect(probe.animation.currentTime).toBe(1);
+  });
+});
+
 describe('setSelection, the remaining cases', () => {
   it('while stopped it is the new resting place: Stop does not go back to an old play start', async () => {
     const { playout } = await mount();

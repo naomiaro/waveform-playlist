@@ -151,6 +151,7 @@ function makeTrack(id: string): ClipTrack {
 const WEB_AUDIO_TRACKS = [makeTrack('track-1')];
 
 function createFakeAdapter(): PlayoutAdapter {
+  let position = 0;
   return {
     audioContext: {
       currentTime: 0,
@@ -167,8 +168,10 @@ function createFakeAdapter(): PlayoutAdapter {
     play: vi.fn(),
     pause() {},
     stop() {},
-    seek() {},
-    getCurrentTime: () => 0,
+    seek(time: number) {
+      position = time;
+    },
+    getCurrentTime: () => position,
     isPlaying: () => false,
     setMasterVolume() {},
     setTrackVolume() {},

@@ -47,8 +47,15 @@ export interface RecordingAdapter extends PlayoutAdapter {
   setTime(seconds: number): void;
 }
 
-/** A fake adapter that records every call; `getCurrentTime()` is what the test sets. */
-export function recordingAdapter(sampleRate = TEST_SAMPLE_RATE): RecordingAdapter {
+/**
+ * A fake adapter that records every call; `getCurrentTime()` is what the test
+ * sets. `movesEnd`: one that has `setPlayEnd`, as both real adapters do; without
+ * it, the engine starts it again for a moved end or a seek during playback.
+ */
+export function recordingAdapter(
+  sampleRate = TEST_SAMPLE_RATE,
+  { movesEnd = false } = {}
+): RecordingAdapter {
   let now = 0;
   let playing = false;
   const calls: AdapterCall[] = [];
@@ -103,6 +110,7 @@ export function recordingAdapter(sampleRate = TEST_SAMPLE_RATE): RecordingAdapte
     dispose: record('dispose', () => {
       adapter.disposed = true;
     }),
+    ...(movesEnd ? { setPlayEnd: record('setPlayEnd') } : {}),
   };
   return adapter;
 }

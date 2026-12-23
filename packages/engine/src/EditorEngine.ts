@@ -16,12 +16,14 @@ import {
   isValidPpqn,
   shownValue,
 } from '@waveform-playlist/core';
+import { HeardPosition } from './heardPosition';
 import { AdapterSync } from './adapterSync';
 import { ArrangementImpl } from './arrangement/Arrangement';
 import type { ArrangementChange, ArrangementVersions } from './arrangement/Arrangement';
 import type { AddTrackOptions, ClipBounds, MixerChangeOptions } from './arrangement';
 import { attachDecodeContext, attachTimeBase, isArrangement } from './arrangement/attach';
 import {
+  assertFiniteNumber,
   assertNonNegative,
   assertPositiveFinite,
   assertValidTempo,
@@ -53,6 +55,8 @@ export class EditorEngine {
   private _adapterSync: AdapterSync;
   private _currentTime = 0;
   private _playStartPosition = 0;
+  /** Follows the running play, for `getAudibleTime()`. */
+  private readonly _heard = new HeardPosition();
   private _isPlaying = false;
   /** Counts play() calls: an adapter's end belongs to the play it was counted in. */
   private _playCount = 0;
@@ -146,7 +150,7 @@ export class EditorEngine {
         position: () => this.getCurrentTime(),
         latency: () =>
           this._isPlaying
-            ? { lookAhead: this.lookAhead, outputLatency: this._outputLatency() }
+            ? { lookAhead: this.lookAhead, outputLatency: this._outputLatency(this._adapter) }
             : null,
       },
     };
@@ -378,20 +382,7 @@ export class EditorEngine {
     if (this._adapter) {
       try {
         if (restarting) this._adapter.stop();
-        // Configure loop state BEFORE play(). The adapter caches loopStart/
-        // loopEnd/enabled from setLoop(), then TonePlayout.play() applies
-        // them to the Transport before transport.start() and advances
-        // Clock._lastUpdate to skip stale ghost ticks.
-        if (endTime !== undefined) {
-          // Disable Transport loop for duration-limited playback (selection/annotation)
-          this._adapter.setLoop(false, this._loopStart, this._loopEnd);
-        } else if (this._isLoopEnabled) {
-          // Activate Transport loop if starting before loopEnd. Starting at or
-          // past loopEnd plays to the end without looping (click-past-loop behavior).
-          const wraps = !this._isTakeRunning() && this._currentTime < this._loopEnd;
-          this._adapter.setLoop(wraps, this._loopStart, this._loopEnd);
-        }
-        this._adapter.play(this._currentTime, endTime);
+        this._playAdapter(this._adapter, this._currentTime, endTime);
       } catch (err) {
         // Restore state so the engine isn't left with a moved playhead
         // but no audio. The throw propagates to the caller.
@@ -407,6 +398,108 @@ export class EditorEngine {
     this._isPlaying = true;
     this._emit('play');
     this._emitStateChange();
+  }
+
+  /**
+   * Move the end of the play that runs, or take it away (`undefined`): the
+   * play goes on, as one that `play(start, endTime)` gave this end. No event
+   * is sent, and where `stop()` returns stays. An end at or before the
+   * position ends the play. While nothing plays it does nothing.
+   *
+   * An adapter without `setPlayEnd` is stopped and played again from the
+   * position that is heard (see `PlayoutAdapter.setPlayEnd`).
+   */
+  setPlayEnd(endTime?: number): void {
+    // null: not given, for plain JavaScript.
+    const end = endTime ?? undefined;
+    if (end !== undefined) assertFiniteNumber(end, 'setPlayEnd: endTime', 'a finite number');
+    const adapter = this._adapter;
+    if (!this._isPlaying || !adapter) return;
+    this._changePlay(() => {
+      if (!adapter.setPlayEnd) {
+        const position = this.getAudibleTime();
+        if (end !== undefined && end <= position) {
+          this.stop();
+          return;
+        }
+        // An end the adapter has just reported was the old one's.
+        this._playCount++;
+        adapter.stop();
+        this._playAdapter(adapter, position, end);
+        return;
+      }
+      // The loop is off while the play has an end, as in `play()`.
+      if (end !== undefined) this._setAdapterLoop(adapter, this._currentTime, end);
+      adapter.setPlayEnd(end);
+      if (end === undefined && this._isLoopEnabled) {
+        this._sendLoop(adapter, this._isBeforeLoopEnd());
+      }
+    });
+  }
+
+  /** A change of the play that runs. When the adapter throws on it, the engine
+   *  is stopped, 'stop' event included, and the error goes on to the caller. */
+  private _changePlay(change: () => void): void {
+    try {
+      change();
+    } catch (err) {
+      this.stop();
+      throw err;
+    }
+  }
+
+  /** Starts the adapter. The loop is set BEFORE play(): the adapter caches it,
+   *  then TonePlayout.play() applies it to the Transport before
+   *  transport.start() and advances Clock._lastUpdate to skip stale ghost
+   *  ticks. */
+  private _playAdapter(adapter: PlayoutAdapter, position: number, endTime?: number): void {
+    this._setAdapterLoop(adapter, position, endTime);
+    this._heard.begin(position, this._contextTime(adapter));
+    adapter.play(position, endTime);
+  }
+
+  /** The adapter's loop for a play from `position`: off for one with an end (a
+   *  selection, an annotation), and for one at or past the loop's end, which
+   *  plays on without looping (click-past-loop behaviour). */
+  private _setAdapterLoop(adapter: PlayoutAdapter, position: number, endTime?: number): void {
+    if (endTime !== undefined) {
+      this._sendLoop(adapter, false);
+    } else if (this._isLoopEnabled) {
+      this._sendLoop(adapter, position < this._loopEnd);
+    }
+  }
+
+  /**
+   * Gives the adapter the loop. A wrap it has just made was one of the loop
+   * before. (Once nothing plays that record is not read, and a stop must not
+   * fail on an adapter that cannot say its latency.)
+   *
+   * While a take runs a play does not loop: the take is one piece, and the
+   * playhead stays with it (#1294). The setting is not touched, and the next
+   * play without a take loops. A take begins at rest, so it never changes a
+   * play that runs.
+   */
+  private _sendLoop(adapter: PlayoutAdapter, enabled: boolean): void {
+    const wraps = enabled && this._arrangement.takes.length === 0;
+    if (this._isPlaying) this._observeHeard(adapter);
+    this._heard.setLoop(wraps ? { start: this._loopStart, end: this._loopEnd } : null);
+    adapter.setLoop(wraps, this._loopStart, this._loopEnd);
+  }
+
+  /** Records where the adapter is, before a change of its loop. */
+  private _observeHeard(adapter: PlayoutAdapter): void {
+    const now = this._contextTime(adapter);
+    this._heard.observe(adapter.getCurrentTime(), now, this._audibleDelay(adapter));
+  }
+
+  /** The audio clock; NaN for an adapter in plain JavaScript that has no context. */
+  private _contextTime(adapter: PlayoutAdapter): number {
+    return adapter.audioContext?.currentTime ?? NaN;
+  }
+
+  /** How far the adapter's position is ahead of what is heard, in seconds. */
+  private _audibleDelay(adapter: PlayoutAdapter): number {
+    return this._outputLatency(adapter) + this.lookAhead;
   }
 
   pause(): void {
@@ -428,7 +521,7 @@ export class EditorEngine {
   stop(): void {
     this._endPlaying();
     this._currentTime = this._playStartPosition;
-    this._adapter?.setLoop(false, this._loopStart, this._loopEnd);
+    if (this._adapter) this._sendLoop(this._adapter, false);
     this._adapter?.stop();
     // Seek adapter to play-start position so getCurrentTime() returns it
     this._adapter?.seek(this._currentTime);
@@ -436,14 +529,35 @@ export class EditorEngine {
     this._emitStateChange();
   }
 
+  /**
+   * Move the position. While playing, the play goes on from there, with no
+   * end (give it one with `setPlayEnd()`), and where `stop()` returns stays.
+   * It is not a new play: the native transport does not count in, except when
+   * the seek comes during a count-in, which begins again for the new position.
+   */
   seek(time: number): void {
     this._currentTime = Math.max(0, time);
-    // Stopped or paused, a seek moves where stop() returns to: the cursor was
-    // put there, and the play that began elsewhere says nothing about it any
-    // more (#726). While playing, the play's start stays.
-    if (!this._isPlaying) this._playStartPosition = this._currentTime;
-    this._adapter?.seek(this._currentTime);
+    const adapter = this._adapter;
+    if (this._isPlaying && adapter) {
+      this._changePlay(() => this._seekPlaying(adapter, this._currentTime));
+    } else {
+      // Stopped or paused, a seek moves where stop() returns to: the cursor
+      // was put there, and the play that began elsewhere says nothing about it
+      // any more (#726). While playing, the play's start stays.
+      if (!this._isPlaying) this._playStartPosition = this._currentTime;
+      adapter?.seek(this._currentTime);
+    }
     this._emitStateChange();
+  }
+
+  private _seekPlaying(adapter: PlayoutAdapter, position: number): void {
+    this._setAdapterLoop(adapter, position);
+    this._heard.begin(position, this._contextTime(adapter));
+    adapter.seek(position);
+    // The native transport stops when it is moved during a count-in. (An
+    // adapter without `setPlayEnd` is played again by the call of that which
+    // follows, in both editors.)
+    if (adapter.setPlayEnd && !adapter.isPlaying()) this._playAdapter(adapter, position);
   }
 
   setMasterVolume(volume: number): void {
@@ -492,8 +606,11 @@ export class EditorEngine {
     // Commit only when the adapter accepts (an explicit `false` means refused,
     // e.g. the transport's multi-entry tempo-map guard — #407). Void-returning
     // and absent adapters count as accepted.
-    const accepted = this._adapter?.setTempo?.(bpm, tick);
+    const adapter = this._adapter;
+    if (adapter && this._isPlaying) this._observeHeard(adapter);
+    const accepted = adapter?.setTempo?.(bpm, tick);
     if (accepted === false) return;
+    this._heard.tempoChanged();
     this._bpm = bpm;
     // The arrangement announces the recompute; the engine's listener sends
     // every track to the adapter and emits statechange.
@@ -522,10 +639,12 @@ export class EditorEngine {
    * Playback position aligned with what the listener actually hears, for
    * visual consumers (playhead, progress overlays, auto-scroll).
    *
-   * While playing: `getCurrentTime() − outputLatency − lookAhead`, held at
-   * the play-start position during the pre-roll window (audio at the start
-   * position isn't audible until ~outputLatency + lookAhead after `play()`,
-   * so the cursor waits there instead of jumping backward).
+   * While playing: `getCurrentTime() − outputLatency − lookAhead`, held where
+   * the audio was started (by `play()`, or by a seek while playing) during the
+   * pre-roll window: it isn't audible until ~outputLatency + lookAhead after
+   * that, so the cursor waits there instead of jumping backward. When the
+   * adapter has gone back to the loop's start and the end of the pass is still
+   * heard, it is there, at the end of the loop.
    *
    * While not playing: the raw resting position. A stationary cursor has no
    * audible counterpart — seek/stop/pause positions display exactly.
@@ -538,18 +657,17 @@ export class EditorEngine {
     if (!this._isPlaying) {
       return this._currentTime;
     }
-    const raw = this.getCurrentTime();
-    let t = raw - this._outputLatency() - this.lookAhead;
-    if (raw >= this._playStartPosition && t < this._playStartPosition) {
-      t = this._playStartPosition;
-    }
+    const adapter = this._adapter;
+    if (!adapter) return Math.max(0, this._currentTime);
+    // The clock first: read after the position, it could have moved on.
+    const now = this._contextTime(adapter);
+    const t = this._heard.at(adapter.getCurrentTime(), now, this._audibleDelay(adapter));
     return Number.isFinite(t) ? Math.max(0, t) : 0;
   }
 
   /** 0 for a context that does not report one. */
-  private _outputLatency(): number {
-    const ctx = this._adapter?.audioContext;
-    return ctx && 'outputLatency' in ctx ? ((ctx as AudioContext).outputLatency ?? 0) : 0;
+  private _outputLatency(adapter: PlayoutAdapter | null): number {
+    return adapter?.audioContext?.outputLatency ?? 0;
   }
 
   // ---------------------------------------------------------------------------
@@ -571,14 +689,16 @@ export class EditorEngine {
     if (s === this._loopStart && e === this._loopEnd) return;
     this._loopStart = s;
     this._loopEnd = e;
-    this._adapter?.setLoop(this._isLoopEnabled && this._mayWrap(), this._loopStart, this._loopEnd);
+    if (this._adapter) {
+      this._sendLoop(this._adapter, this._isLoopEnabled && this._isBeforeLoopEnd());
+    }
     this._emitStateChange();
   }
 
   setLoopEnabled(enabled: boolean): void {
     if (enabled === this._isLoopEnabled) return;
     this._isLoopEnabled = enabled;
-    this._adapter?.setLoop(enabled && this._mayWrap(), this._loopStart, this._loopEnd);
+    if (this._adapter) this._sendLoop(this._adapter, enabled && this._isBeforeLoopEnd());
     this._emitStateChange();
   }
 
@@ -843,21 +963,6 @@ export class EditorEngine {
   }
 
   /**
-   * While a take runs a play does not loop: the take is one piece, and the
-   * playhead stays with it (#1294). The setting is not touched, and the next
-   * play without a take loops. A take begins at rest, so it never changes a
-   * play that runs.
-   */
-  private _isTakeRunning(): boolean {
-    return this._arrangement.takes.length > 0;
-  }
-
-  /** Whether an enabled loop wraps playback from where it is now. */
-  private _mayWrap(): boolean {
-    return !this._isTakeRunning() && this._isBeforeLoopEnd();
-  }
-
-  /**
    * Returns whether the current playback position is before loopEnd.
    * Used by setLoopEnabled/setLoopRegion during playback — if past loopEnd,
    * Transport loop stays off so playback continues to the end.
@@ -867,8 +972,9 @@ export class EditorEngine {
    */
   private _isBeforeLoopEnd(): boolean {
     if (!this._isPlaying) return true;
-    const t = this._adapter?.getCurrentTime() ?? this._currentTime;
-    return t < this._loopEnd;
+    // The adapter can be past the end while the last of the loop is heard, and
+    // after a wrap it is in the loop while the end is still heard.
+    return Math.min(this.getCurrentTime(), this.getAudibleTime()) < this._loopEnd;
   }
 
   private _ticksToSeconds(tick: number): number {

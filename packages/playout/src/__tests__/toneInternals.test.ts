@@ -38,6 +38,22 @@ describe('Tone.js ' + version + ' private internals playout relies on', () => {
     expect(clock).toMatch(/const startTime = this\._lastUpdate;/);
   });
 
+  // transportTicks.ts: which events a Transport at a position will fire. An
+  // event is kept at the floor of its tick, a start at a fraction of a tick
+  // visits the rounded one first, and a Part keeps its notes at rounded ticks.
+  it('schedule() floors to a tick, the clock visits rounded ticks', () => {
+    expect(source('core/clock/TransportEvent.js')).toMatch(
+      /this\.time = Math\.floor\(options\.time\)/
+    );
+    expect(source('core/clock/TickSource.js')).toMatch(
+      /callback\((nextTickTime|time), Math\.round\(this\.getTicksAtTime\(\1\)\)\)/
+    );
+    expect(source('event/ToneEvent.js')).toMatch(
+      /Math\.round\(this\.startOffset \/ this\._playbackRate\)/
+    );
+    expect(source('core/clock/Transport.js')).toMatch(/this\.emit\("loop", tickTime\)/);
+  });
+
   // Public API, but load-bearing: clip sources connect to `inputGain.input`,
   // an external effects chain returns into `volumeNode.input.input`, and mute
   // and export fades automate `gain.input.gain` (the native AudioParam — this
