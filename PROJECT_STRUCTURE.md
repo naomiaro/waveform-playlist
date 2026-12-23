@@ -106,6 +106,8 @@ waveform-playlist/
   - `annotations/playEnd.ts` — `annotationPlayEnd()`: where a running play of an annotation ends, the end the annotation has now; both React providers and `<daw-editor>` call it
   - `annotations/formatTime.ts` — `formatAnnotationTime(seconds)`: the time both annotation lists print (React's `AnnotationText` and the `formatTime` of its custom rows, dawcore's `<daw-annotation-list>`), `formatRulerTime(seconds, 3)`
   - `annotations/widgetKeys.ts` — the keys of the two annotation widgets of both editors, the lane (a `listbox`) and the list (a `grid`), which act only while focus is in one of them: `annotationWidgetAction` (the action a key press means, or `null`), `annotationIndexAfter` (where a navigation key moves the Tab stop), `annotationRowKey` (F2 / Escape in a list row), `annotationFocusAfterChange` (focus after a rename or a removal), `annotationBoxName` (a box's accessible name), `DEFAULT_ANNOTATION_WIDGET_LABEL`, `AnnotationWidgetState`
+  - `dragThreshold.ts`, `mainButton.ts`, `touchHold.ts`, `timelinePointer.ts` — the start of a drag in both editors: how far a press moves first (`isPastDragThreshold`), which `mousedown` is a press (`isMainButtonPress`, for the React parts that follow mouse events), how long a finger holds with the touch option (`TOUCH_HOLD_DELAY`, `leavesTouchHold`, `TOUCH_HOLD_ACTION`) and when the held item moves (`movesHeldItem`), and where a snapped press or drag on the timeline is (`timelinePointerPosition`)
+  - `clipBoundaryLook.ts` — the widths of a clip's trim handle, with and without the touch option, and of the line it draws, in both editors
   - `shortcutsFirst.ts` — `registerShortcutsFirst` / `takenBeforeAnnotationKeys` (`TakesKeyFirst`): the checks that take a key press before the annotation widgets' keys (the app's own shortcuts, Stop while playing); React's `<KeyboardShortcuts>` and `usePlaybackShortcuts` and dawcore's `<daw-keyboard-shortcuts>` register one for their own editor while mounted, and a widget asks its own editor's; a `WeakMap` by editor (the `<daw-editor>`, or the React provider's `currentTimeRef`) on `globalThis`, so two copies of core share it
   - `utils/meterLevels.ts` — `readMeterMessage()` (one meter-worklet message → `MeterLevels`; shared by `useOutputMeter` and `useMicrophoneLevel`)
   - `beatsAndBars.ts` — `PPQN` (192), `ticksPerBeat`, `ticksPerBar`, `ticksToSamples`, `samplesToTicks`, `snapToGrid`
@@ -419,7 +421,7 @@ interface AudioClip {
   │   ├── useWaveformDataCache.ts       # Web worker peak generation per AudioBuffer (lookup + version counter)
   │   └── useZoomControls.ts            # Zoom state (owned by the hook, handed to the engine)
   ├── components/                       # React components
-  │   ├── WaveformRoot.tsx              # Root of the multitrack view: timeline length, row layout, row selection on press, spectrogram modal
+  │   ├── WaveformRoot.tsx              # Root of the multitrack view: timeline length, row layout, row selection on the release of a press, spectrogram modal
   │   ├── waveformParts.tsx             # The parts by name (exported), the timescale part, sortWaveformParts
   │   ├── partWarnings.ts               # Development-only warnings, once per message: a part rendered where it cannot work, a call with an argument of an older signature
   │   ├── waveformLayoutContext.ts      # A root's two layout values (extent, rows) read by the parts; the view's identity (number and scrolling element, as getters)
@@ -754,6 +756,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - `<daw-time-display>`, `<daw-time-format>` — Transport-adjacent readouts/controls (target resolution like the transport buttons); target owns the state, controls sync via bubbled events.
   - `<daw-player>` — Lightweight single-track player, independent of `<daw-editor>`. Wraps `MediaElementPlayout` from `@waveform-playlist/media-element-playout` directly — no `EditorEngine`, no `PlayoutAdapter`, no AudioContext. Attributes: `src`, `peaks-src` (pre-computed BBC `.dat`/`.json` peaks), `wave-height`, `timescale`, `mono`, `bar-width`, `bar-gap`, `rounded-bars`, `playback-rate`. Composes `<daw-ruler>`/`<daw-waveform>`/`<daw-playhead>` internally; scrubber fallback when `peaks-src` is omitted.
 - **Clip Interactions:**
+  - `press-listeners.ts`, `touch-hold.ts` (`interactions/`) — the listeners of one press (its end anywhere, a second mouse button) and the hold of a finger with `touch-optimized`, shared by the four pointer drags
   - `ClipPointerHandler` (`interactions/clip-pointer-handler.ts`) — Move (header drag) and trim (boundary drag) with engine delegation
   - `snap-position.ts` — the snap of every site (clip move and trim, selection, seek click, annotation edges) in both scale modes: `snapSecondsAt` / `snapTickAt` over core's `snapTickLine`, `snapTick` and `snapSample`, from the editor's `snapTo`
   - `splitAtPlayhead` (`interactions/split-handler.ts`) — Split clip at current playhead position (S key)

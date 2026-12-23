@@ -100,8 +100,10 @@ export {
 } from './AnnotationIntegrationContext';
 export type { AnnotationIntegration } from './AnnotationIntegrationContext';
 
+// How the view's drags behave: snapping, touch, and whether clips drag
+export { ClipInteractionOptions } from './contexts/ClipInteractionContext';
+export type { ClipInteractionOptionsProps, SnapFunction } from './contexts/ClipInteractionContext';
 export { useSnapFunction } from './hooks/useSnapFunction';
-export type { SnapFunction } from './contexts/ClipInteractionContext';
 
 // Export modifiers and plugins for drag-and-drop
 export { ClipCollisionModifier } from './modifiers/ClipCollisionModifier';

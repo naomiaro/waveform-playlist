@@ -14,6 +14,7 @@ import { annotationLaneHeight } from '../utils/annotation-lane-height';
 import { derivedSeconds, withDerivedSeconds } from '../annotations/seconds-sweep';
 import { isGeneratedAnnotationId } from '../annotations/generated-id';
 import { trackOwner } from '../annotations/track-annotations';
+import { CANCELABLE_TOUCH } from '../interactions/touch-hold';
 import type { IdsChange } from '../annotations/track-flush';
 import { beginFocusBatch, decideFocus, NO_ID_CHANGE } from '../annotations/focus-after-removal';
 import type { FocusBatch } from '../annotations/focus-after-removal';
@@ -453,8 +454,16 @@ export class AnnotationController implements ReactiveController {
     spp: number,
     sampleRate: number,
     pointer: AnnotationLanePointer,
-    ticksPerPixel: number | null = null
+    ticksPerPixel: number | null = null,
+    touchHold = false
   ): ReturnType<typeof repeat> {
+    const edge = (which: 'start' | 'end') =>
+      html`<div
+        class="annotation-boundary"
+        data-edge=${which}
+        ?data-touch-hold=${touchHold}
+        @touchmove=${touchHold ? CANCELABLE_TOUCH : nothing}
+      ></div>`;
     return repeat(
       this._tracks,
       (track) => track,
@@ -494,13 +503,9 @@ export class AnnotationController implements ReactiveController {
                     aria-current=${a.id === playingId ? 'true' : nothing}
                     style="left: ${geo.left}px; width: ${geo.width}px;"
                   >
-                    ${track.editable
-                      ? html`<div class="annotation-boundary" data-edge="start"></div>`
-                      : ''}
+                    ${track.editable ? edge('start') : ''}
                     <span class="annotation-box-text">${label}</span>
-                    ${track.editable
-                      ? html`<div class="annotation-boundary" data-edge="end"></div>`
-                      : ''}
+                    ${track.editable ? edge('end') : ''}
                   </div>
                 `;
               }

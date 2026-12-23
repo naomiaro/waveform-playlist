@@ -13,7 +13,13 @@ import { render, act, waitFor, cleanup, screen, fireEvent, within } from '@testi
 import React from 'react';
 import { flushSync } from 'react-dom';
 import WaveformData from 'waveform-data';
-import type { ArrangementTrack, ClipTrack, AudioClip, LoadingClip } from '@waveform-playlist/core';
+import {
+  TOUCH_HOLD_ACTION,
+  type ArrangementTrack,
+  type ClipTrack,
+  type AudioClip,
+  type LoadingClip,
+} from '@waveform-playlist/core';
 import { EditorEngine, type PlayoutAdapter } from '@waveform-playlist/engine';
 import { resetPartWarnings } from '../components/partWarnings';
 import { SELECTED_TRACK_MARK_Z_INDEX } from '../components/visualizationLayout';
@@ -38,7 +44,7 @@ vi.mock('../components/visualizationLayout', async (importOriginal) => {
 import { DragDropProvider } from '@dnd-kit/react';
 import { DragDropManager } from '@dnd-kit/dom';
 import { publicApi as api } from './helpers/publicApi';
-import { WaveformTracks } from '../index';
+import { ClipInteractionOptions, WaveformTracks } from '../index';
 import {
   WaveformRoot,
   WaveformTrackControls,
@@ -1180,6 +1186,21 @@ describe('<TrackReorderGrip />', () => {
       expect(up(id)).toHaveProperty('disabled', false);
       expect(down(id)).toHaveProperty('disabled', false);
     }
+  });
+
+  it.each([
+    [false, 'none'],
+    [true, TOUCH_HOLD_ACTION],
+  ])('lets a finger scroll until it has held (touchOptimized %s, #1264)', async (on, action) => {
+    mount({
+      tracks: [A],
+      controls: <ClipInteractionOptions touchOptimized={on}>{WITH_GRIP}</ClipInteractionOptions>,
+    });
+    await ready();
+    const grip = screen.getByRole('button', { name: /^Drag to reorder track / });
+    const css = Array.from(document.querySelectorAll('style'), (el) => el.textContent).join('');
+    const own = Array.from(grip.classList).map((name) => css.split(`.${name}{`)[1] ?? '');
+    expect(own.join('')).toContain(`touch-action:${action};`);
   });
 
   it('a click on an unavailable move button moves nothing and stops at the button (#726)', async () => {

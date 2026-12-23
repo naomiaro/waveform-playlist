@@ -10,4 +10,4 @@
 
 `WebAudioProvider`: after a play the adapter refuses, `currentTimeRef` is where the cursor rests, as `currentTime` is.
 
-The peer range of `@dawcore/components` on `@waveform-playlist/core` is now `>=15.0.0-next.21 <16.0.0-0`, the first core with `annotationPlayEnd`.
+The peer range of `@dawcore/components` on `@waveform-playlist/core` is now `>=15.0.0-next.22 <16.0.0-0`, the first core with `annotationPlayEnd`.

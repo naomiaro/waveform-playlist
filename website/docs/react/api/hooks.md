@@ -1594,12 +1594,12 @@ import { DragDropProvider } from '@dnd-kit/react';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
 import {
   ClipCollisionModifier,
+  ClipInteractionOptions,
   useAudioSettings,
   useDragSensors,
   useZoom,
 } from '@waveform-playlist/browser';
 import {
-  ClipInteractionOptions,
   WaveformEditor,
   useArrangement,
   useClipDragHandlers,
@@ -1658,7 +1658,7 @@ The snap function `ClipInteractionProvider` builds for a snap value, for a drag 
 function useSnapFunction(value: SnapTo | SnapFunction | null | undefined): SnapFunction | undefined;
 ```
 
-`undefined` is no snap: `'off'`, `null`, `undefined`, `'smart'` at a zoom where the ruler drawn has no step, a musical value without a `BeatsAndBarsProvider` above the caller, a musical value or `'smart'` in beats mode under a provider with no tempo (`hasTempo` false), and a value that is not a `SnapTo`. A missing provider and a value that is not a `SnapTo` warn once per value for each calling component, in development builds. What each value snaps to: [Snap-to-Grid](/docs/react/guides/beats-and-bars#snap-to-grid); a full setup: [Custom Drag Setup](/docs/react/guides/custom-drag-setup#built-in-snap-values).
+`undefined` is no snap: `'off'`, `null`, `undefined`, `'smart'` at a zoom where the ruler drawn has no step, a musical value without a `BeatsAndBarsProvider` above the caller, a musical value or `'smart'` in beats mode under a provider with no tempo (`hasTempo` false), and a value that is not a `SnapTo`. A missing provider and a value that is not a `SnapTo` warn once per value for the page, in development builds. What each value snaps to: [Snap-to-Grid](/docs/react/guides/beats-and-bars#snap-to-grid); a full setup: [Custom Drag Setup](/docs/react/guides/custom-drag-setup#built-in-snap-values).
 
 ### useAnnotationDragHandlers
 
@@ -1680,6 +1680,8 @@ Pass `preview: annotationPreview` (from `usePlaybackControls()`) to keep the dra
 The drag ends and writes nothing more, its preview cleared, when the dragged annotation is removed from the store (a "clear all" included), when the `store` option becomes another store, or when the component unmounts. Without `preview` the moves already written stay.
 
 Pressing Escape cancels the drag and puts back every annotation it touched, carried neighbours included: with `preview` nothing was written; without it each touched annotation's bounds from the start of the drag are written back.
+
+The dragged edge snaps with the `snap` of a `ClipInteractionOptions` or `ClipInteractionProvider` above the component that calls the hook, as in the built-in boxes; `sampleRate` and `samplesPerPixel` are what the snap counts in. Without one it follows the pointer.
 
 ### useAnnotationsWithPreview
 

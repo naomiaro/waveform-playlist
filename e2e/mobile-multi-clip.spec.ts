@@ -49,7 +49,7 @@ test.describe('Mobile Multi-Clip Example', { tag: '@react' }, () => {
   });
 
   test.describe('Touch-Action CSS', () => {
-    test('clip headers have touch-action: none for drag support', async ({ page }) => {
+    test('clip headers let a swipe scroll until a finger has held (#1264)', async ({ page }) => {
       // Get a clip header (interactive one with data-clip-id)
       const header = page.locator('[data-clip-id]:not([data-boundary-edge])').first();
 
@@ -57,18 +57,18 @@ test.describe('Mobile Multi-Clip Example', { tag: '@react' }, () => {
         const touchAction = await header.evaluate((el) => {
           return window.getComputedStyle(el).touchAction;
         });
-        expect(touchAction).toBe('none');
+        expect(touchAction).toBe('manipulation');
       }).toPass({ timeout: 5000 });
     });
 
-    test('clip boundaries have touch-action: none', async ({ page }) => {
+    test('clip boundaries do too (#1264)', async ({ page }) => {
       const boundary = page.locator('[data-boundary-edge="left"]').first();
 
       await expect(async () => {
         const touchAction = await boundary.evaluate((el) => {
           return window.getComputedStyle(el).touchAction;
         });
-        expect(touchAction).toBe('none');
+        expect(touchAction).toBe('manipulation');
       }).toPass({ timeout: 5000 });
     });
   });
@@ -166,24 +166,6 @@ test.describe('Mobile Multi-Clip Example', { tag: '@react' }, () => {
   test.describe('Touch Simulation', () => {
     // These tests require a touch-enabled browser context
     // We use test.use() to configure touch support for this describe block
-
-    test('touch-action none prevents default touch behavior', async ({ page }) => {
-      // Verify that touch-action: none is set, which is the key CSS property
-      // that enables @dnd-kit touch handling
-      const header = page.locator('[data-clip-id]:not([data-boundary-edge])').first();
-      const boundary = page.locator('[data-boundary-edge="left"]').first();
-
-      await expect(async () => {
-        const headerTouchAction = await header.evaluate((el) => {
-          return window.getComputedStyle(el).touchAction;
-        });
-        const boundaryTouchAction = await boundary.evaluate((el) => {
-          return window.getComputedStyle(el).touchAction;
-        });
-        expect(headerTouchAction).toBe('none');
-        expect(boundaryTouchAction).toBe('none');
-      }).toPass({ timeout: 5000 });
-    });
 
     test(
       'the touch-sized header is a button and a Tab stop, the trim handle is pointer only (#1112)',

@@ -1,6 +1,6 @@
 import React, { FunctionComponent } from 'react';
 import styled, { type DefaultTheme } from 'styled-components';
-import { isContextMenuClick } from '@waveform-playlist/core';
+import { isContextMenuClick, TOUCH_HOLD_ACTION } from '@waveform-playlist/core';
 import { defaultTheme } from '@waveform-playlist/ui-components';
 import { useDraggable } from '@dnd-kit/react';
 import { Feedback } from '@dnd-kit/dom';
@@ -109,6 +109,7 @@ const Label = styled.span`
 interface ResizeHandleStyledProps {
   $position: 'left' | 'right';
   $isDragging?: boolean;
+  $touchOptimized: boolean;
 }
 
 // ResizeHandles sit inside their annotation's bounds so adjacent annotations'
@@ -126,7 +127,8 @@ const ResizeHandle = styled.div<ResizeHandleStyledProps>`
       ? props.theme?.annotationResizeHandleColor || defaultTheme.annotationResizeHandleColor
       : 'transparent'};
   border-radius: 4px;
-  touch-action: none; /* Important for @dnd-kit on touch devices */
+  /* A finger drags it at once, or after a hold until which it may scroll. */
+  touch-action: ${(props) => (props.$touchOptimized ? TOUCH_HOLD_ACTION : 'none')};
   pointer-events: auto;
 
   &::before {
@@ -176,6 +178,8 @@ export interface AnnotationBoxComponentProps {
   onClick?: () => void;
   /** Whether the two edge handles are drawn. Default false. */
   editable?: boolean;
+  /** A finger drags an edge only after a hold, so a swipe that starts on it scrolls. Default false. */
+  touchOptimized?: boolean;
   /** `0` on the box that is the lane's Tab stop, `-1` on the others (#723). Default -1. */
   tabIndex?: 0 | -1;
   /** The accessible name of the box (its label and time range). */
@@ -207,6 +211,7 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
   isPlaying = false,
   onClick,
   editable = false,
+  touchOptimized = false,
   tabIndex = -1,
   accessibleName,
 }) => {
@@ -276,6 +281,7 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
           onMouseDown={focusBoxOnPress}
           $position="left"
           $isDragging={isLeftDragging}
+          $touchOptimized={touchOptimized}
           onClick={handleHandleClick}
         />
       )}
@@ -287,6 +293,7 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
           onMouseDown={focusBoxOnPress}
           $position="right"
           $isDragging={isRightDragging}
+          $touchOptimized={touchOptimized}
           onClick={handleHandleClick}
         />
       )}

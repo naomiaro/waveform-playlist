@@ -15,11 +15,31 @@
  */
 
 import type { DraggedTrack } from './drag-watch';
+import { isPastDragThreshold } from '@waveform-playlist/core';
+import { listenForPress } from './press-listeners';
+import { TouchHold, waitsForHold } from './touch-hold';
 
 export interface TrackReorderHost {
   readonly isConnected: boolean;
   shadowRoot: ShadowRoot | null;
+  /** A finger holds before it drags a grip. */
+  readonly touchOptimized: boolean;
   reorderTrack(trackId: string, toIndex: number): void;
+  /** The drag of a track has started, from a press with this composed path. */
+  _onTrackDragStart(trackId: string, pressPath: readonly EventTarget[]): void;
+}
+
+/** A press on a grip, from the pointerdown to its end; its drag may never start. */
+interface GripPress {
+  readonly trackId: string;
+  readonly pointerId: number;
+  readonly startY: number;
+  readonly gripEl: HTMLElement;
+  readonly path: readonly EventTarget[];
+  /** The grip's listeners: one controller per press. */
+  readonly gesture: AbortController;
+  /** A finger's, in a `touch-optimized` editor. */
+  readonly hold: TouchHold | null;
 }
 
 interface RowInfo {
@@ -32,17 +52,14 @@ interface RowInfo {
 export class TrackReorderHandler {
   private _host: TrackReorderHost;
   private _trackId: string | null = null;
-  private _pointerId = -1;
-  private _startY = 0;
-  /** The point of the dragged row that moves with the pointer (viewport y at the grab). */
+  /** The point of the dragged row that moves with the pointer (viewport y at the press). */
   private _anchorY = 0;
   private _rows: RowInfo[] = [];
   private _lanes: (RowInfo | null)[] = []; // aligned with _rows indices; null = lane not found
   private _fromIndex = 0;
   private _targetIndex = 0;
-  private _gripEl: HTMLElement | null = null;
-  /** The grip's listeners of the drag in progress: one controller per drag. */
-  private _gesture: AbortController | null = null;
+
+  private _press: GripPress | null = null;
 
   constructor(host: TrackReorderHost) {
     this._host = host;
@@ -54,10 +71,72 @@ export class TrackReorderHandler {
     );
   }
 
+  /**
+   * A press on a grip. It is a drag once the pointer has moved past core's
+   * `DRAG_THRESHOLD` up or down, as in the React editor, or, for a finger in a
+   * `touch-optimized` editor, once it has held; the row follows that finger past
+   * the same distance.
+   */
   onGrab = (trackId: string, e: PointerEvent, gripEl: HTMLElement): void => {
-    if (this._trackId !== null) return; // one drag at a time
+    if (this.isActive) return; // one drag at a time
+    this._endPress();
+    const { pointerId } = e;
+    const gesture = new AbortController();
+    this._press = {
+      trackId,
+      pointerId,
+      startY: e.clientY,
+      gripEl,
+      path: e.composedPath(),
+      gesture,
+      hold: waitsForHold(this._host, e)
+        ? new TouchHold(e, gripEl, {
+            axis: 'y',
+            onHeld: () => this._startDrag(),
+            onLeft: () => this._endPress(),
+          })
+        : null,
+    };
+    try {
+      gripEl.setPointerCapture(pointerId);
+    } catch {
+      // Fabricated pointerIds (tests) can't be captured — listeners still work.
+    }
+    const { signal } = gesture;
+    const listeners = {
+      onMove: this._onPointerMove,
+      onUp: this._onPointerUp,
+      onCancel: this._onPointerCancel,
+    };
+    listenForPress(gripEl, pointerId, listeners, signal);
+  };
+
+  private _endPress(): void {
+    const press = this._press;
+    if (!press) return;
+    this._press = null;
+    press.hold?.end();
+    // Listeners first: releasing the capture fires lostpointercapture.
+    press.gesture.abort();
+    try {
+      press.gripEl.releasePointerCapture(press.pointerId);
+    } catch {
+      // already released / fabricated pointerId
+    }
+  }
+
+  /** The press becomes a drag of its track; one with nothing to drag ends. */
+  private _startDrag(): void {
+    const press = this._press;
+    if (!press) return;
+    if (this._measure(press)) this._host._onTrackDragStart(press.trackId, press.path);
+    else this._endPress();
+  }
+
+  /** The rows and lanes as they are when the drag starts. False: nothing to drag. */
+  private _measure({ trackId, startY }: GripPress): boolean {
     const column = this._host.shadowRoot?.querySelector('.controls-column');
-    if (!column) return;
+    if (!column) return false;
     // The editor's `.controls-row` wrappers: a strip row and a custom row
     // (a track's `slot="controls"` content) are the same thing to a drag.
     const rows = [...column.querySelectorAll('.controls-row')] as HTMLElement[];
@@ -76,16 +155,13 @@ export class TrackReorderHandler {
     // send the track to an end: refused (#484).
     if (this._fromIndex === -1 || !(this._rows[this._fromIndex].height > 0)) {
       this._rows = [];
-      return;
+      return false;
     }
     this._trackId = trackId;
     this._targetIndex = this._fromIndex;
-    this._pointerId = e.pointerId;
-    this._startY = e.clientY;
     const dragged = this._rows[this._fromIndex];
-    const inRow = e.clientY >= dragged.top && e.clientY <= dragged.top + dragged.height;
-    this._anchorY = inRow ? e.clientY : dragged.top + dragged.height / 2;
-    this._gripEl = gripEl;
+    const inRow = startY >= dragged.top && startY <= dragged.top + dragged.height;
+    this._anchorY = inRow ? startY : dragged.top + dragged.height / 2;
 
     // Waveform-lane parity (drag-preview spec): snapshot the shadow timeline's
     // .track-row lanes by trackId. Transform-only mirroring: the lanes' DOM
@@ -115,25 +191,16 @@ export class TrackReorderHandler {
       }
     }
 
-    try {
-      gripEl.setPointerCapture(e.pointerId);
-    } catch {
-      // Fabricated pointerIds (tests) can't be captured — listeners still work.
-    }
-    this._gesture = new AbortController();
-    const { signal } = this._gesture;
-    gripEl.addEventListener('pointermove', this._onPointerMove, { signal });
-    gripEl.addEventListener('pointerup', this._onPointerUp, { signal });
-    gripEl.addEventListener('pointercancel', this._onPointerCancel, { signal });
-  };
+    return true;
+  }
 
-  /** The dragged track and the order of the rows at the grab (#848), or null. */
+  /** The dragged track and the order of the rows when its drag started (#848), or null. */
   get draggedTrack(): DraggedTrack | null {
     if (this._trackId === null) return null;
     return { trackId: this._trackId, order: this._rows.map((r) => r.trackId) };
   }
 
-  /** True from the grab until the drag ends or is cancelled. */
+  /** True while a track is dragged: not for a press that has not moved or held far enough. */
   get isActive(): boolean {
     return this._trackId !== null;
   }
@@ -152,13 +219,16 @@ export class TrackReorderHandler {
    * lostpointercapture, and every later grab would be ignored (#484).
    */
   cancelFrom(gripEl: HTMLElement): void {
-    if (this._trackId !== null && this._gripEl === gripEl) this._cleanup();
+    if (this._press?.gripEl === gripEl) this._cleanup();
   }
 
   private _onPointerMove = (e: PointerEvent): void => {
-    if (e.pointerId !== this._pointerId || this._trackId === null) return;
+    const press = this._press;
+    if (!press || e.pointerId !== press.pointerId || press.hold?.keepsStill(e)) return;
+    const dy = e.clientY - press.startY;
+    if (!this.isActive && isPastDragThreshold(dy)) this._startDrag();
+    if (!this.isActive) return;
     const dragged = this._rows[this._fromIndex];
-    const dy = e.clientY - this._startY;
     dragged.el.style.transform = 'translateY(' + dy + 'px)';
     dragged.el.style.zIndex = '10';
     dragged.el.style.position = 'relative';
@@ -215,22 +285,23 @@ export class TrackReorderHandler {
   };
 
   private _onPointerUp = (e: PointerEvent): void => {
-    if (e.pointerId !== this._pointerId || this._trackId === null) return;
+    if (e.pointerId !== this._press?.pointerId) return;
     const trackId = this._trackId;
     const target = this._targetIndex;
     const from = this._fromIndex;
     this._cleanup();
-    if (target !== from) {
+    if (trackId !== null && target !== from) {
       this._host.reorderTrack(trackId, target);
     }
   };
 
   private _onPointerCancel = (e: PointerEvent): void => {
-    if (e.pointerId !== this._pointerId) return;
+    if (e.pointerId !== this._press?.pointerId) return;
     this._cleanup();
   };
 
   private _cleanup(): void {
+    this._endPress();
     for (const row of this._rows) {
       row.el.style.transform = '';
       row.el.style.zIndex = '';
@@ -246,19 +317,7 @@ export class TrackReorderHandler {
       lane.el.removeAttribute('data-track-drag-source');
     }
     this._lanes = [];
-    const grip = this._gripEl;
-    if (grip) {
-      this._gesture?.abort();
-      this._gesture = null;
-      try {
-        grip.releasePointerCapture(this._pointerId);
-      } catch {
-        // already released / fabricated pointerId
-      }
-    }
-    this._gripEl = null;
     this._trackId = null;
-    this._pointerId = -1;
     this._rows = [];
   }
 }

@@ -14,3 +14,9 @@ export const CLIP_BOUNDARY_LINE_WIDTH = 2;
 
 /** The width, in CSS pixels, of a dragged trim handle's line. */
 export const CLIP_BOUNDARY_DRAG_LINE_WIDTH = 4;
+
+/** The width, in CSS pixels, of a trim handle. */
+export const CLIP_BOUNDARY_HANDLE_WIDTH = 8;
+
+/** The width, in CSS pixels, of a trim handle where a view is touch-optimized. */
+export const CLIP_BOUNDARY_TOUCH_HANDLE_WIDTH = 24;

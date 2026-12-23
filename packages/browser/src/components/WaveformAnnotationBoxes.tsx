@@ -71,7 +71,8 @@ export interface WaveformAnnotationBoxesProps {
  * preview, one write to the annotation store on release. The edges can be dragged
  * while the provider's `editable` option is on; `linkEndpoints` and
  * `continuousPlay` come from the same place (`useAnnotationOptions()`). The
- * touch setting of the drag is `ClipInteractionOptions`' `touchOptimized`.
+ * touch setting and the snap of the drag are `ClipInteractionOptions`'
+ * `touchOptimized` and `snap`.
  * The box colour is the theme's `annotationBoxBorder`.
  *
  * It is the one part of the view that reads the annotations and the active
@@ -159,6 +160,7 @@ export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBox
         activeAnnotationId={activeAnnotationId}
         playingAnnotationId={playingAnnotationId}
         editable={editable}
+        touchOptimized={touchOptimized}
         width={width}
         height={rowHeight}
         color={theme.annotationBoxBorder}

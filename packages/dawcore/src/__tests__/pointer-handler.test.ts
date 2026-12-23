@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { PointerHandler } from '../interactions/pointer-handler';
 import type { PointerHandlerHost, PointerEngineContract } from '../interactions/pointer-handler';
+import { DRAG_THRESHOLD } from '@waveform-playlist/core';
 import { probeListeners } from './helpers/listener-probe';
 
 // ---------------------------------------------------------------------------
@@ -66,6 +67,7 @@ function createMockHost(
     samplesPerPixel: 1024,
     _engine: null as PointerHandlerHost['_engine'],
     _isPlaying: false,
+    touchOptimized: false,
     effectiveSampleRate: 48000,
     _selectionStartTime: 0,
     _selectionEndTime: 0,
@@ -113,6 +115,8 @@ function createMockHost(
   return host;
 }
 
+const timelineOf = (host: PointerHandlerHost) => host.shadowRoot!.querySelector('.timeline')!;
+
 function pointerEvent(
   type: string,
   opts: {
@@ -122,6 +126,7 @@ function pointerEvent(
     isPrimary?: boolean;
     pointerType?: string;
     button?: number;
+    buttons?: number;
   } = {}
 ): PointerEvent {
   // A mouse's left button unless told otherwise: a press from any other
@@ -133,7 +138,9 @@ function pointerEvent(
     isPrimary: opts.isPrimary ?? true,
     pointerType: opts.pointerType ?? 'mouse',
     button: opts.button ?? 0,
+    buttons: opts.buttons ?? 0,
     bubbles: true,
+    composed: true,
   });
 }
 
@@ -280,6 +287,94 @@ describe('PointerHandler', () => {
 
     const timeAt = (px: number) => (px * 1024) / 48000;
 
+    describe('a press (#1257)', () => {
+      const range = () => [host._selectionStartTime, host._selectionEndTime];
+      const withRange = (overrides: Partial<PointerHandlerHost> = {}) => {
+        host = createMockHost({ _selectionStartTime: 1, _selectionEndTime: 2, ...overrides });
+        handler = new PointerHandler(host);
+      };
+
+      it('at rest shows the cursor there and no range, before the release', () => {
+        withRange();
+        handler.onPointerDown(pointerEvent('pointerdown', { clientX: 200 }));
+
+        expect(host._dragRestingCursor).toHaveBeenCalledExactlyOnceWith(timeAt(200));
+        expect(range()).toEqual([0, 0]);
+        // Shown only: nothing is set, selected or announced yet.
+        expect(host.setSelection).not.toHaveBeenCalled();
+        expect(host.events).toEqual([]);
+      });
+
+      it('that is cancelled without a move puts the range and the cursor back and selects no track', () => {
+        withRange();
+        handler.onPointerDown(pointerEvent('pointerdown', { clientX: 200 }));
+        timelineOf(host).dispatchEvent(pointerEvent('pointercancel'));
+
+        expect(range()).toEqual([1, 2]);
+        expect(host._cancelRestingDrag).toHaveBeenCalledTimes(1);
+        expect(host._setSelectedTrackId).not.toHaveBeenCalled();
+        expect(host.events).toEqual([]);
+      });
+
+      it.each([
+        ['of a finger, which may start a scroll', {}, 'touch'],
+        ['during playback', { _isPlaying: true }, 'mouse'],
+      ])('%s changes nothing before the release', (_name, overrides, pointerType) => {
+        withRange(overrides);
+        handler.onPointerDown(pointerEvent('pointerdown', { clientX: 200, pointerType }));
+        expect(range()).toEqual([1, 2]);
+        expect(host._dragRestingCursor).not.toHaveBeenCalled();
+
+        timelineOf(host).dispatchEvent(pointerEvent('pointerup', { clientX: 200, pointerType }));
+        expect(range()).toEqual([0, 0]);
+        expect(host._selectedTrackId).toBe('track-1');
+      });
+
+      it('left of the timeline shows its start', () => {
+        withRange();
+        handler.onPointerDown(pointerEvent('pointerdown', { clientX: -50 }));
+        expect(host._dragRestingCursor).toHaveBeenCalledExactlyOnceWith(0);
+      });
+
+      it('shows the snapped time', () => {
+        withRange({ snapTo: 'second' });
+        handler.onPointerDown(pointerEvent('pointerdown', { clientX: 200 }));
+        expect(host._dragRestingCursor).toHaveBeenCalledExactlyOnceWith(4);
+      });
+    });
+
+    it('the release of a drag selects the track of the row that was pressed (#1257)', () => {
+      handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100, clientY: 50 }));
+      timelineOf(host).dispatchEvent(pointerEvent('pointermove', { clientX: 200, clientY: 300 }));
+      expect(host._setSelectedTrackId).not.toHaveBeenCalled();
+      timelineOf(host).dispatchEvent(pointerEvent('pointerup', { clientX: 200, clientY: 300 }));
+
+      expect(host._setSelectedTrackId).toHaveBeenCalledExactlyOnceWith('track-1');
+      expect(host.events.map((e) => e.type)).toEqual(['daw-track-select', 'daw-selection']);
+    });
+
+    it('a cancelled drag selects no track (#1257)', () => {
+      handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
+      timelineOf(host).dispatchEvent(pointerEvent('pointermove', { clientX: 200 }));
+      timelineOf(host).dispatchEvent(pointerEvent('pointercancel'));
+      expect(host._setSelectedTrackId).not.toHaveBeenCalled();
+    });
+
+    it(`a press that moved core's DRAG_THRESHOLD is a click, one more pixel a drag (#1264)`, () => {
+      // Zoomed out, so a few pixels are longer than a click's 0.1 s.
+      host = createMockHost({ samplesPerPixel: 8192 });
+      handler = new PointerHandler(host);
+      const dragBy = (px: number) => {
+        handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
+        timelineOf(host).dispatchEvent(pointerEvent('pointermove', { clientX: 100 + px }));
+        timelineOf(host).dispatchEvent(pointerEvent('pointerup', { clientX: 100 + px }));
+      };
+      dragBy(DRAG_THRESHOLD);
+      expect(host.setSelection).not.toHaveBeenCalled();
+      dragBy(DRAG_THRESHOLD + 1);
+      expect(host.setSelection).toHaveBeenCalledTimes(1);
+    });
+
     it('while nothing plays, the selection and the cursor follow the drag (#1270)', () => {
       const timeline = host.shadowRoot!.querySelector('.timeline')!;
 
@@ -289,7 +384,7 @@ describe('PointerHandler', () => {
       expect(host._selectionStartTime).toBeCloseTo(timeAt(100), 9);
       expect(host._selectionEndTime).toBeCloseTo(timeAt(200), 9);
       expect(host._selectionPreview).toBeNull();
-      expect(host._dragRestingCursor).toHaveBeenCalledExactlyOnceWith(timeAt(100));
+      expect(host._dragRestingCursor).toHaveBeenLastCalledWith(timeAt(100));
       expect(host.setSelection).not.toHaveBeenCalled();
     });
 
@@ -454,6 +549,7 @@ describe('PointerHandler', () => {
 
     it('delegates to clipHandler when tryHandle returns true', () => {
       const mockClipHandler = {
+        onHeld: vi.fn(),
         tryHandle: vi.fn().mockReturnValue(true),
         onPointerMove: vi.fn(),
         onPointerUp: vi.fn(),
@@ -481,6 +577,7 @@ describe('PointerHandler', () => {
 
     it('falls through to seek when clipHandler.tryHandle returns false', () => {
       const mockClipHandler = {
+        onHeld: vi.fn(),
         tryHandle: vi.fn().mockReturnValue(false),
         onPointerMove: vi.fn(),
         onPointerUp: vi.fn(),
@@ -503,6 +600,7 @@ describe('PointerHandler', () => {
 
     it('wires pointermove and pointerup to clipHandler after delegation', () => {
       const mockClipHandler = {
+        onHeld: vi.fn(),
         tryHandle: vi.fn().mockReturnValue(true),
         onPointerMove: vi.fn(),
         onPointerUp: vi.fn(),
@@ -543,6 +641,7 @@ describe('PointerHandler', () => {
 
     it('releases pointer capture and detaches listeners when clipHandler.onPointerUp throws (#1228)', () => {
       const mockClipHandler = {
+        onHeld: vi.fn(),
         tryHandle: vi.fn().mockReturnValue(true),
         onPointerMove: vi.fn(),
         onPointerUp: vi.fn(() => {
@@ -656,6 +755,7 @@ describe('PointerHandler', () => {
 
     it('a pointercancel from a different pointer does not detach a delegated clip drag', () => {
       const mockClipHandler = {
+        onHeld: vi.fn(),
         tryHandle: vi.fn().mockReturnValue(true),
         onPointerMove: vi.fn(),
         onPointerUp: vi.fn(),
@@ -682,6 +782,7 @@ describe('PointerHandler', () => {
 
     it('cancel is forwarded to the clip handler during a delegated drag', () => {
       const mockClipHandler = {
+        onHeld: vi.fn(),
         tryHandle: vi.fn().mockReturnValue(true),
         onPointerMove: vi.fn(),
         onPointerUp: vi.fn(),
@@ -715,6 +816,7 @@ describe('PointerHandler: one press at a time (#818)', () => {
   // pointer's main button, and hears its end anywhere in the document.
   function setup() {
     const clipHandler = {
+      onHeld: vi.fn(),
       tryHandle: vi.fn((target: Element) => target.classList.contains('clip-boundary')),
       onPointerMove: vi.fn(),
       onPointerUp: vi.fn(),
@@ -912,6 +1014,7 @@ describe('PointerHandler: one press at a time (#818)', () => {
 describe('PointerHandler.cancelClipDrag (#848)', () => {
   it('cancelClipDrag reverts an armed clip drag and detaches its listeners', () => {
     const mockClipHandler = {
+      onHeld: vi.fn(),
       tryHandle: vi.fn().mockReturnValue(true),
       onPointerMove: vi.fn(),
       onPointerUp: vi.fn(),
@@ -956,6 +1059,7 @@ describe('PointerHandler: the timeline listeners of a press (D8, #848)', () => {
 
   function clipSetup() {
     const clipHandler = {
+      onHeld: vi.fn(),
       tryHandle: vi.fn().mockReturnValue(true),
       onPointerMove: vi.fn(),
       onPointerUp: vi.fn(),
@@ -985,7 +1089,7 @@ describe('PointerHandler: the timeline listeners of a press (D8, #848)', () => {
     const { handler, timeline, probe } = seekSetup();
     handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
     expect(probe.live()).toBe(4); // move, up, cancel, lostpointercapture
-    expect(windowProbe.live()).toBe(3); // up, cancel, blur
+    expect(windowProbe.live()).toBe(4); // move, up, cancel, blur
     timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 100 }));
     expect(probe.live()).toBe(0);
     expect(windowProbe.live()).toBe(0);
@@ -1004,7 +1108,7 @@ describe('PointerHandler: the timeline listeners of a press (D8, #848)', () => {
     handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
     handler.onPointerDown(pointerEvent('pointerdown', { clientX: 120 }));
     expect(probe.live()).toBe(4);
-    expect(windowProbe.live()).toBe(3); // up, cancel, blur
+    expect(windowProbe.live()).toBe(4); // move, up, cancel, blur
     timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 120 }));
     expect(probe.live()).toBe(0);
     expect(windowProbe.live()).toBe(0);
@@ -1014,7 +1118,7 @@ describe('PointerHandler: the timeline listeners of a press (D8, #848)', () => {
     const { timeline, clipHeader, probe } = clipSetup();
     clipHeader.dispatchEvent(pointerEvent('pointerdown', { clientX: 150 }));
     expect(probe.live()).toBe(5); // pointerdown + the drag's four
-    expect(windowProbe.live()).toBe(2);
+    expect(windowProbe.live()).toBe(3); // move, up, cancel
     timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 170 }));
     expect(probe.live()).toBe(1);
     expect(windowProbe.live()).toBe(0);
@@ -1077,5 +1181,140 @@ describe('PointerHandler: the timeline listeners of a press (D8, #848)', () => {
 
     expect(host.events.filter((e) => e.type === 'daw-seek')).toHaveLength(1);
     expect(clipHandler.onPointerUp).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('PointerHandler: other pointers and buttons under a press (#1257)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function press(pointerType = 'mouse') {
+    const host = createMockHost();
+    const handler = new PointerHandler(host);
+    const timeline = timelineOf(host) as HTMLElement;
+    document.body.appendChild((timeline.getRootNode() as ShadowRoot).host);
+    timeline.addEventListener('pointerdown', handler.onPointerDown as EventListener);
+    const send = (type: string, opts: Parameters<typeof pointerEvent>[1] = {}) =>
+      timeline.dispatchEvent(pointerEvent(type, { pointerType, ...opts }));
+    send('pointerdown', { clientX: 100, buttons: 1 });
+    return { host, timeline, send };
+  }
+
+  // The events are what Chromium sends (run): the second button's press and
+  // release are `pointermove`s, and its release takes the capture away.
+  it('a right button pressed and released during it: the drag goes on', () => {
+    const { host, send } = press();
+    send('pointermove', { clientX: 150, button: -1, buttons: 1 });
+    send('pointermove', { clientX: 150, button: 2, buttons: 3 });
+    send('pointermove', { clientX: 170, button: -1, buttons: 3 });
+    send('pointermove', { clientX: 170, button: 2, buttons: 1 });
+    send('lostpointercapture', { button: -1, buttons: 1 });
+    // Without the capture: also outside the timeline.
+    const outside = { clientX: 180, button: -1, buttons: 1 };
+    document.body.dispatchEvent(pointerEvent('pointermove', outside));
+    expect(host._selectionEndTime).toBe((180 * 1024) / 48000);
+    send('pointermove', { clientX: 200, button: -1, buttons: 1 });
+    send('pointerup', { clientX: 200 });
+    expect(host.setSelection).toHaveBeenCalledTimes(1);
+    expect(host.setSelection).toHaveBeenCalledWith((100 * 1024) / 48000, (200 * 1024) / 48000);
+  });
+
+  it('a capture lost after that with its own button no longer held cancels it', () => {
+    const { host, send } = press();
+    send('pointermove', { clientX: 150, button: 2, buttons: 3 });
+    send('pointermove', { clientX: 150, button: 2, buttons: 1 });
+    send('lostpointercapture', { button: -1, buttons: 0 });
+    send('pointerup', { clientX: 150 });
+    expect(host.events).toEqual([]);
+  });
+
+  it('its own button released while the right one is held: that is the release', () => {
+    const { host, send } = press();
+    send('pointermove', { clientX: 150, button: -1, buttons: 1 });
+    send('pointermove', { clientX: 150, button: 2, buttons: 3 });
+    send('pointermove', { clientX: 150, button: 0, buttons: 2 });
+    expect(host.setSelection).toHaveBeenCalledTimes(1);
+    send('lostpointercapture', { button: -1, buttons: 2 });
+    send('pointermove', { clientX: 250, button: -1, buttons: 2 });
+    send('pointerup', { clientX: 250, button: 2 });
+    expect(host.setSelection).toHaveBeenCalledTimes(1);
+    expect(host._selectionEndTime).toBe((150 * 1024) / 48000);
+  });
+
+  it('a move with only the right button held: the release was lost, and it is cancelled', () => {
+    const { host, send } = press();
+    send('pointermove', { clientX: 150, button: 2, buttons: 3 });
+    send('pointermove', { clientX: 180, button: -1, buttons: 2 });
+    send('pointerup', { clientX: 180 });
+    expect(host.events).toEqual([]);
+  });
+
+  it('a capture lost with no other button released cancels it', () => {
+    const { host, send } = press();
+    send('pointermove', { clientX: 150, button: -1, buttons: 1 });
+    send('lostpointercapture', { button: -1, buttons: 1 });
+    send('pointerup', { clientX: 150 });
+    expect(host.events).toEqual([]);
+  });
+
+  it.each([
+    ['a move with no button held: the release was lost', 0, () => {}],
+    ['the timeline has left the page', 1, (timeline: HTMLElement) => timeline.remove()],
+  ])('after the right button, %s: cancelled', (_name, buttons, change) => {
+    const { host, timeline, send } = press();
+    send('pointermove', { clientX: 150, button: 2, buttons: 1 });
+    change(timeline);
+    document.body.dispatchEvent(pointerEvent('pointermove', { clientX: 180, button: -1, buttons }));
+    document.body.dispatchEvent(pointerEvent('pointerup', { clientX: 180 }));
+    expect(host.events).toEqual([]);
+  });
+
+  it('a second finger, anywhere on the page: neither seeks', () => {
+    const { host, send } = press('touch');
+    window.dispatchEvent(
+      pointerEvent('pointerdown', { pointerId: 2, isPrimary: false, pointerType: 'touch' })
+    );
+    send('pointerup', { pointerId: 2, isPrimary: false });
+    send('pointerup', { clientX: 100 });
+    expect(host.events).toEqual([]);
+
+    // One finger alone does.
+    send('pointerdown', { clientX: 100, buttons: 1 });
+    send('pointerup', { clientX: 100 });
+    expect(host.events.map((e) => e.type)).toContain('daw-seek');
+  });
+});
+
+describe('PointerHandler: the end of the timeline (#1287)', () => {
+  it.each([
+    ['temporal', 'off'],
+    ['temporal', 'second'],
+    ['beats', 'bar'],
+  ] as const)('a pointer near or past it is at it, also snapped (%s, %s)', (scaleMode, snapTo) => {
+    // The timeline of the mock is 500 px wide: 10.67 s, or 1.04 s in beats
+    // mode; the second, or the bar of 2 s, nearest to its end is past it.
+    const host = createMockHost({ scaleMode, snapTo });
+    const end = scaleMode === 'beats' ? host._ticksToSeconds(500 * 4) : (500 * 1024) / 48000;
+    const handler = new PointerHandler(host);
+    const timeline = timelineOf(host);
+    handler.onPointerDown(pointerEvent('pointerdown', { clientX: 499 }));
+    timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 499 }));
+    const seek = host.events.find((e) => e.type === 'daw-seek') as CustomEvent;
+    expect(seek.detail.time).toBeLessThanOrEqual(end);
+
+    handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
+    timeline.dispatchEvent(pointerEvent('pointermove', { clientX: 900 }));
+    expect(host._selectionEndTime).toBeCloseTo(end, 9);
+    timeline.dispatchEvent(pointerEvent('pointercancel'));
+  });
+
+  it('a pointer past it snaps as one at it: to a line before the end when that is nearest', () => {
+    const host = createMockHost({ snapTo: 'bar' });
+    const handler = new PointerHandler(host);
+    handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
+    timelineOf(host).dispatchEvent(pointerEvent('pointermove', { clientX: 900 }));
+    expect(host._selectionEndTime).toBe(10);
+    timelineOf(host).dispatchEvent(pointerEvent('pointercancel'));
   });
 });

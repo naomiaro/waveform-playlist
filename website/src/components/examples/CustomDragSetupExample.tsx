@@ -8,6 +8,7 @@ import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
 import { createTrack, type ArrangementTrack, type LoadingClip } from '@waveform-playlist/core';
 import {
   ClipCollisionModifier,
+  ClipInteractionOptions,
   PlayPauseButton,
   StopButton,
   AudioPosition,
@@ -18,7 +19,6 @@ import {
 } from '@waveform-playlist/browser';
 import {
   WebAudioProvider,
-  ClipInteractionOptions,
   useClipDragHandlers,
   useEditorControls,
   useTimeline,

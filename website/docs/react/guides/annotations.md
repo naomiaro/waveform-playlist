@@ -418,10 +418,10 @@ The row is a `listbox` (`aria-orientation="horizontal"`) and each box an `option
 
 The part wires the drag of the edges itself: it has its own `DragDropProvider` around the row. While the `editable` option is on, an edge can be dragged. The boxes and the list follow the drag as it moves, and the store is written once, on release (see [Changes During an Edge Drag](#changes-during-an-edge-drag)). Escape cancels the drag and puts back every annotation it moved. Under the multitrack view an edge has no end but the limit of an annotation's times (it stops at the last time below 2^22 s): it can be dragged past the end of the audio, on an empty timeline too, and the view widens to the furthest annotation, so annotations can mark what is not recorded yet. Under `<MediaElementWaveform />` an edge ends with the audio, as that timeline does. You do not call `useAnnotationDragHandlers` for it, and a `DragDropProvider` of your own around the view does not receive the drag of an annotation edge.
 
-By default the drag starts after the pointer has moved 1 px. With `<ClipInteractionOptions touchOptimized>` (or `<ClipInteractionProvider touchOptimized>`) above the view, a touch must be held 250 ms first, so a swipe can scroll the page:
+By default the drag starts once the pointer has moved more than 3 px along the timeline. The edge snaps with the `snap` of a `ClipInteractionOptions` or `ClipInteractionProvider` above the view ([Beats & Bars](/docs/react/guides/beats-and-bars#snap-to-grid)). With `<ClipInteractionOptions touchOptimized>` (or `<ClipInteractionProvider touchOptimized>`) above the view, a touch must be held 250 ms first (the edge then moves past 3 px too), so a swipe can scroll the page:
 
 ```tsx
-import { ClipInteractionOptions } from '@waveform-playlist/browser/web-audio';
+import { ClipInteractionOptions } from '@waveform-playlist/browser';
 
 <ClipInteractionOptions touchOptimized>
   <Waveform />

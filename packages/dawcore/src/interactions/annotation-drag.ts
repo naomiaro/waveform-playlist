@@ -2,6 +2,7 @@ import {
   ANNOTATION_LINK_THRESHOLD_TICKS,
   annotationMinDurationTicks,
   isContextMenuClick,
+  isPastDragThreshold,
   updateAnnotationBoundaries,
   isTickBasedAnnotation as isTickBased,
 } from '@waveform-playlist/core';
@@ -15,8 +16,9 @@ import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track
 import { edgeChangedIds, mergeBoundaryEdges, tickSpaceData } from '../annotations/boundary-merge';
 import type { EdgeConverters, EdgeUnit } from '../annotations/boundary-merge';
 import { trackOwner, warnRefusedWrite } from '../annotations/track-annotations';
-import { DRAG_THRESHOLD } from './constants';
+import { listenForPress } from './press-listeners';
 import { snapSecondsAt, snapTickAt } from './snap-position';
+import { TouchHold, waitsForHold } from './touch-hold';
 
 export interface AnnotationDragHost {
   effectiveSampleRate: number;
@@ -26,6 +28,8 @@ export interface AnnotationDragHost {
   scaleMode: 'temporal' | 'beats';
   ticksPerPixel: number;
   snapTo: SnapTo;
+  /** A finger holds before it drags an edge. */
+  readonly touchOptimized: boolean;
   _meterEntries: readonly MeterEntry[];
   ppqn: number;
   _secondsToTicks(seconds: number): number;
@@ -40,6 +44,8 @@ interface DragState {
   captureEl: HTMLElement;
   /** The listeners on `captureEl`: aborted when this drag ends. */
   listeners: AbortController;
+  /** The hold a finger's drag waits for; null for any other press. */
+  hold: TouchHold | null;
   /** Ends the track subscriptions (`onBeforeRemove`, `onIdsChanged`). */
   unsubscribe: () => void;
   pointerId: number;
@@ -209,6 +215,7 @@ export class AnnotationDragHandler {
       track,
       captureEl,
       listeners: new AbortController(),
+      hold: null,
       unsubscribe: () => {},
       pointerId: e.pointerId,
       startClientX: e.clientX,
@@ -223,6 +230,15 @@ export class AnnotationDragHandler {
     };
     drag.unsubscribe = this._watchIds(drag);
     this._drag = drag;
+    if (waitsForHold(this._host, e)) {
+      drag.hold = new TouchHold(e, captureEl, {
+        axis: 'x',
+        onHeld: () => {
+          drag.moved = true;
+        },
+        onLeft: () => this._teardown(),
+      });
+    }
 
     try {
       captureEl.setPointerCapture(e.pointerId);
@@ -230,9 +246,12 @@ export class AnnotationDragHandler {
       // Fabricated pointerIds (tests) or detached elements — capture is best-effort.
     }
     const { signal } = drag.listeners;
-    captureEl.addEventListener('pointermove', this._onPointerMove as EventListener, { signal });
-    captureEl.addEventListener('pointerup', this._onPointerUp as EventListener, { signal });
-    captureEl.addEventListener('pointercancel', this._onPointerCancel as EventListener, { signal });
+    const listeners = {
+      onMove: this._onPointerMove,
+      onUp: this._onPointerUp,
+      onCancel: this._onPointerCancel,
+    };
+    listenForPress(captureEl, e.pointerId, listeners, signal);
   };
 
   /**
@@ -278,14 +297,20 @@ export class AnnotationDragHandler {
   /** Non-private (underscore convention) so tests can drive moves directly. */
   _onPointerMove = (e: PointerEvent): void => {
     const drag = this._drag;
-    if (!drag || e.pointerId !== drag.pointerId) return;
+    if (!drag || e.pointerId !== drag.pointerId || drag.hold?.keepsStill(e)) return;
     // Flush first: a removal or rename the page made since the last move
     // cancels the drag here, and then this move must not be written.
     trackOwner(drag.track).list();
     if (this._drag !== drag) return;
     const deltaPx = e.clientX - drag.startClientX;
-    if (Math.abs(deltaPx) >= DRAG_THRESHOLD) drag.moved = true;
+    if (isPastDragThreshold(deltaPx)) drag.moved = true;
     if (!drag.moved) return;
+    if (deltaPx === 0) {
+      // A pointer at its press moves nothing, also an edge that is off the
+      // grid and only held; what the drag has moved goes back.
+      if (drag.touched.size > 0) this._restore(drag);
+      return;
+    }
 
     this._move(drag, drag.edge, deltaPx);
   };
@@ -301,7 +326,7 @@ export class AnnotationDragHandler {
    */
   private _move(drag: DragState, edge: 'start' | 'end', deltaPx: number): void {
     const convert = this._convert;
-    const touchedBefore = drag.touched;
+    const { before: beforeMove, touched: touchedBefore } = drag;
     const problem = trackOwner(drag.track).write(
       (current) => {
         const index = current.findIndex((a) => a.id === drag.annotationId);
@@ -324,8 +349,7 @@ export class AnnotationDragHandler {
           origin: [...before.values()],
         });
         const moved = new Set([...touchedBefore.keys(), ...edgeChangedIds(base, results)]);
-        // Now, not after the write: its listeners ask which edges the drag has
-        // moved (`committed`).
+        // Now, not after the write: a listener of it may cancel the drag.
         drag.before = before;
         drag.touched = byId(next.filter((a) => moved.has(a.id)));
         return next;
@@ -334,7 +358,10 @@ export class AnnotationDragHandler {
     );
     // Only a write that landed moved anything: a refused one leaves the
     // annotations, and so what the cancel puts back, as they were.
-    if (problem) drag.touched = touchedBefore;
+    if (problem) {
+      drag.before = beforeMove;
+      drag.touched = touchedBefore;
+    }
   }
 
   /** Core boundary math in tick space over `base` (the current list's ticks). */
@@ -397,20 +424,28 @@ export class AnnotationDragHandler {
   }
 
   /**
-   * The cancel's one write: every touched annotation gets the edges it had
+   * The one write of a cancel, or of a pointer back at its press: every touched annotation gets the edges it had
    * before the drag moved them (`putBack`; an annotation whose kind the page
    * changed during the drag keeps its own). A list that would break a rule (an
    * annotation the page added where an edge was) writes nothing and warns
    * (#960).
    */
   private _restore(drag: DragState): void {
-    trackOwner(drag.track).write(
+    const { before, touched } = drag;
+    const problem = trackOwner(drag.track).write(
       (current) => {
         const next = putBack(drag, current);
+        // The drag may go on: what the page changes from here is the page's.
+        drag.before = beforeWithPage(drag, current);
+        drag.touched = byId(next.filter((a) => touched.has(a.id)));
         return next.some((a, i) => a !== current[i]) ? next : current;
       },
       (refused) => warnOncePerDrag(drag, refused)
     );
+    if (problem) {
+      drag.before = before;
+      drag.touched = touched;
+    }
   }
 
   _onPointerUp = (e: PointerEvent): void => {
@@ -430,8 +465,9 @@ export class AnnotationDragHandler {
     return this._drag !== null;
   }
 
-  /** True once the pointer has moved at least `DRAG_THRESHOLD` px: a press
-   *  that has not moved is not a drag (#848). */
+  /** True once the press is a drag: the pointer has moved past core's
+   *  `DRAG_THRESHOLD` (a press that has not is no drag, #848), or the finger
+   *  has held (`touch-optimized`; the edge stays until it is past the threshold). */
   get isDragging(): boolean {
     return this._drag?.moved ?? false;
   }
@@ -480,19 +516,21 @@ export class AnnotationDragHandler {
 
   private _dropListeners(drag: DragState): void {
     drag.listeners.abort();
+    drag.hold?.end();
     drag.unsubscribe();
   }
 
   private _teardown(): void {
     const drag = this._drag;
     if (!drag) return;
+    // Listeners first: releasing the capture fires lostpointercapture.
+    this._dropListeners(drag);
+    this._drag = null;
     try {
       drag.captureEl.releasePointerCapture(drag.pointerId);
     } catch {
       // Already released or never captured.
     }
-    this._dropListeners(drag);
-    this._drag = null;
     this._committed = null;
     this._host._annotationDragEnded(drag.track);
   }

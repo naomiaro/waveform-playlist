@@ -511,9 +511,9 @@ describe('the drag in the MediaElement view', () => {
   it('a drag shorter than a tenth of a second is a click: nothing stays selected', async () => {
     await mount({ playlist: true });
     await press(100);
-    await moveTo(102);
-    expect(probe.selection).toEqual({ selectionStart: 2, selectionEnd: 2.04 });
-    await release(102);
+    await moveTo(104);
+    expect(probe.selection).toEqual({ selectionStart: 2, selectionEnd: 2.08 });
+    await release(104);
     expect(probe.selection).toEqual({ selectionStart: 2, selectionEnd: 2 });
     expect(probe.animation.currentTime).toBe(2);
   });

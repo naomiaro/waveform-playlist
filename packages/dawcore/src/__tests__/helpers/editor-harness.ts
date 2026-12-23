@@ -258,6 +258,23 @@ export async function stripControl(
 }
 
 /**
+ * Give the editor's timeline a width: happy-dom measures every element at
+ * zero, and a pointer is held to the timeline drawn, so every press would be
+ * at 0. `vi.restoreAllMocks()` undoes it.
+ */
+export function stubTimelineWidth(width = 100_000): void {
+  const measure = Element.prototype.getBoundingClientRect;
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: Element
+  ): DOMRect {
+    const rect = measure.call(this);
+    return this.classList?.contains('timeline')
+      ? new DOMRect(rect.x, rect.y, width, rect.height)
+      : rect;
+  });
+}
+
+/**
  * Give the editor's control rows (the `.controls-row` wrappers) a box: happy-dom
  * measures every element at zero, and a reorder grab whose row has no box
  * is refused (#484). Row i of its column is `height` tall at `i * height`;

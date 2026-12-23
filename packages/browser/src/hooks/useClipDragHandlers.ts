@@ -285,15 +285,20 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
         trimOrderRef.current = trimOrderFor(track, clip);
       }
 
-      const proposed = proposedTrimDelta({
-        drag,
-        clip,
-        pixelDelta,
-        samplesPerPixel,
-        sampleRate,
-        order: trimOrderRef.current,
-        snap: snapSamplePositionRef.current,
-      });
+      // A pointer at its press trims nothing, also an edge that is off the
+      // grid and only held.
+      const proposed =
+        pixelDelta === 0
+          ? 0
+          : proposedTrimDelta({
+              drag,
+              clip,
+              pixelDelta,
+              samplesPerPixel,
+              sampleRate,
+              order: trimOrderRef.current,
+              snap: snapSamplePositionRef.current,
+            });
       // What `trimClip` will apply on release: the clip has not been
       // changed during the drag, so it constrains from the same bounds.
       const delta = arrangement.constrainTrimDelta(drag.clipId, drag.boundary, proposed);

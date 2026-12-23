@@ -41,7 +41,7 @@ export default function CustomDragSetupExamplePage(): React.ReactElement {
             <li>Drag a clip header to move the clip; it stops at its neighbours</li>
             <li>Drag a clip edge to trim it</li>
             <li>Untick the first box: the trim handles go away and headers no longer drag</li>
-            <li>Tick the second box: trim handles widen from 8px to 24px, and a touch has to hold for 250ms before it drags</li>
+            <li>Tick the second box: trim handles widen from 8px to 24px, and a touch has to hold for 250ms, then move more than 3px, before it drags</li>
           </ul>
 
           <h3>How it is wired</h3>

@@ -15,6 +15,7 @@ import {
   type AnnotationStore,
   type ValueSourceHandle,
 } from '@waveform-playlist/core';
+import { useViewSnap } from './useSnapFunction';
 
 /**
  * Where an annotation edge drag shows its moves while it is in progress:
@@ -177,6 +178,8 @@ function shownDuringDrag(drag: DragState): readonly AnnotationData[] {
  * Provides drag handlers for use with @dnd-kit/react DragDropProvider.
  * Handles annotation boundary resizing with linked endpoints support.
  * A cancelled drag (Escape) puts back every annotation it moved.
+ * The edge snaps with the view's `snap` (`ClipInteractionOptions`,
+ * `ClipInteractionProvider`) above the caller, as in the built-in boxes.
  *
  * @example
  * ```tsx
@@ -211,6 +214,7 @@ export function useAnnotationDragHandlers({
   linkEndpoints,
   preview,
 }: UseAnnotationDragHandlersOptions) {
+  const snapPosition = useViewSnap(sampleRate, samplesPerPixel);
   const dragRef = React.useRef<DragState | null>(null);
 
   // Read through refs so the handlers keep their identity for the whole drag.
@@ -307,7 +311,10 @@ export function useAnnotationDragHandlers({
       const currentX = event.to?.x ?? event.operation.position.current.x;
       const rawDeltaX = currentX - event.operation.position.initial.x;
       const timeDelta = (rawDeltaX * samplesPerPixel) / sampleRate;
-      const newTime = drag.edge === 'start' ? drag.start + timeDelta : drag.end + timeDelta;
+      const pointerTime = drag.edge === 'start' ? drag.start + timeDelta : drag.end + timeDelta;
+      const snapped = snapPosition ? snapPosition(pointerTime * sampleRate) / sampleRate : NaN;
+      // An app's own snap function can answer anything.
+      const newTime = Number.isFinite(snapped) ? snapped : pointerTime;
 
       // Each move runs over the store's current list with the drag's moves so
       // far on top: a neighbour the app moved during the drag stops the edge,
@@ -323,40 +330,47 @@ export function useAnnotationDragHandlers({
         abandon();
         return;
       }
-      // The boundary logic (linked endpoints, hard stops) is core's, shared with
-      // dawcore's annotation track.
-      const updated = updateAnnotationBoundaries({
-        annotationIndex,
-        newTime,
-        isDraggingStart: drag.edge === 'start',
-        annotations: base,
-        duration,
-        linkEndpoints,
-      });
-      updated.forEach((annotation, i) => {
-        const was = base[i];
-        if (
-          drag.touched.has(annotation.id) ||
-          was.start !== annotation.start ||
-          was.end !== annotation.end
-        ) {
-          if (!drag.touched.has(annotation.id)) {
-            drag.seen.set(annotation.id, { start: was.start, end: was.end });
-            // The dragged annotation goes back to the drag's start, also when
-            // the app moved it before the first move.
-            const from = annotation.id === drag.draggedId ? drag : was;
-            drag.before.set(annotation.id, { start: from.start, end: from.end });
+      if (rawDeltaX === 0) {
+        // A pointer at its press moves nothing, also an edge that is off the
+        // grid and only held; what the drag has moved goes back.
+        if (drag.touched.size === 0) return;
+        for (const change of boundsBefore(drag)) drag.touched.set(change.id, change);
+      } else {
+        // The boundary logic (linked endpoints, hard stops) is core's, shared with
+        // dawcore's annotation track.
+        const updated = updateAnnotationBoundaries({
+          annotationIndex,
+          newTime,
+          isDraggingStart: drag.edge === 'start',
+          annotations: base,
+          duration,
+          linkEndpoints,
+        });
+        updated.forEach((annotation, i) => {
+          const was = base[i];
+          if (
+            drag.touched.has(annotation.id) ||
+            was.start !== annotation.start ||
+            was.end !== annotation.end
+          ) {
+            if (!drag.touched.has(annotation.id)) {
+              drag.seen.set(annotation.id, { start: was.start, end: was.end });
+              // The dragged annotation goes back to the drag's start, also when
+              // the app moved it before the first move.
+              const from = annotation.id === drag.draggedId ? drag : was;
+              drag.before.set(annotation.id, { start: from.start, end: from.end });
+            }
+            drag.touched.set(annotation.id, {
+              id: annotation.id,
+              start: annotation.start,
+              end: annotation.end,
+            });
           }
-          drag.touched.set(annotation.id, {
-            id: annotation.id,
-            start: annotation.start,
-            end: annotation.end,
-          });
-        }
-      });
+        });
+      }
 
       if (preview) {
-        preview.publish(updated);
+        preview.publish(shownDuringDrag(drag) as AnnotationData[]);
       } else {
         const changes = touchedChanges(drag);
         if (writeDrag(drag, (current) => applyAnnotationBounds(current, changes))) {
@@ -366,7 +380,7 @@ export function useAnnotationDragHandlers({
         }
       }
     },
-    [samplesPerPixel, sampleRate, duration, linkEndpoints, preview, abandon]
+    [samplesPerPixel, sampleRate, duration, linkEndpoints, preview, abandon, snapPosition]
   );
 
   const onDragEnd = React.useCallback(
