@@ -82,7 +82,7 @@ interface UseAnnotationKeyboardControlsOptions {
    * key press that matches one of them alone (it does nothing and does not
    * prevent the default), so the app's shortcut runs in its place. The
    * shortcuts of a `<KeyboardShortcuts>` mounted under the same provider (its
-   * `additionalShortcuts`, and Stop while playing) go first without being
+   * `additionalShortcuts`, and Stop while playing or recording) go first without being
    * listed here.
    */
   reservedBindings?: readonly KeyBinding[];

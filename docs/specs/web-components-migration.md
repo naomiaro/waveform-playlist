@@ -228,7 +228,7 @@ function snapSample(sample: number, snapTo: SnapTo, grid: SampleSnapGrid): numbe
 
 ### Multi-Track Record Arming
 
-> Epic #453 tracks open record-arming decisions for both React and dawcore. The recording backend already supports one take at a time, keyed by track, with pause/resume and latency compensation. The API, examples, and multi-track behavior below are proposals pending those decisions.
+> Epic #453 tracks open record-arming decisions for both React and dawcore. The recording backend already supports one take at a time, keyed by track, with latency compensation (a take cannot be paused and starts at rest). The API, examples, and multi-track behavior below are proposals pending those decisions.
 
 ```html
 <!-- Arm individual tracks for recording -->
@@ -250,7 +250,7 @@ function snapSample(sample: number, snapTo: SnapTo, grid: SampleSnapGrid): numbe
 - Tracks with `record-armed` attribute will record simultaneously when recording starts
 - Each armed track can have its own `input-device` for different mic inputs
 - Clicking `<daw-record-button>` during stop arms the selected track if none are armed, then starts record + play
-- Clicking `<daw-record-button>` during play starts overdub recording on all armed tracks
+- `<daw-record-button>` is unavailable during play and during a take: a take starts at rest, and an overdub starts playback with it (#1294)
 - `<daw-stop-button>` stops playback and finalizes all in-progress recordings into new clips
 - Tracks without `record-armed` play back normally during overdub
 - `<daw-vu-meter>` on an armed track shows input level from the mic stream before and during recording
@@ -2450,7 +2450,7 @@ Create `@dawcore/components` package with core elements:
 - [x] `<daw-ruler>` — time ruler (virtual scrolling pending — #490)
 - [x] CSS custom properties theme system
 - [x] Playback: play/pause/stop/seek via element methods
-- [x] Recording core: start/stop/pause/resume via editor methods, worklet capture, live waveform preview (arming surface — epic #453)
+- [x] Recording core: start/stop via editor methods, worklet capture, live waveform preview (arming surface — epic #453)
 - [x] Custom events for state changes (recording/track/clip/effect events; `daw-timeupdate` — #459; `daw-ready` on the editor — #1203; not yet: `daw-tracks-change` on the editor — #468, `daw-record-arm` — #469)
 - [ ] Accessibility — ARIA roles/labels, keyboard track navigation, live region, focus indicators → **epic #456**
 - [x] `<daw-player>` — lightweight single-track HTMLMediaElement player → core done (#473); follow-ups: effects (#475), `<daw-playback-rate>` (#476), transport-compat tests (#474), annotations (#477)

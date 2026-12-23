@@ -121,7 +121,7 @@ export interface MixerChangeOptions {
  * - `'mixer'`: one of the mixer setters changed a volume, mute, solo, pan
  *   or pan law.
  * - `'recording'`: a take was added or removed (`takes`), or it began to
- *   record, was paused, resumed or is stopping.
+ *   record or is stopping.
  * - `'recompute'`: every track was gone through again: clip positions after
  *   a tempo change, or clip ticks when an engine attached.
  * - `'history'`: only what can be undone or redone changed.

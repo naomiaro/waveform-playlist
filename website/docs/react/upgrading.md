@@ -20,14 +20,14 @@ The breaking changes since v18.0.0, and the changes a page or a test can observe
 | Removed                                                                                                   | Instead                                                     |
 | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | `pauseRecording()`, `resumeRecording()` and `isPaused` of `useIntegratedRecording()` and `useRecording()` | end the take with `stopRecording()` and record a second one |
-| the `pause` and `resume` commands of the `recording-processor` worklet (`worklets`)                       | `stop`, and a new node for the next take                    |
+| the `pause` and `resume` commands of the `recording-processor` worklet (`worklets`)                       | `stop`, then `start` for the next take                      |
 
 In v18 a paused take that was resumed was saved as one clip with the two parts joined. Two takes are two clips and two undo steps, and the second can start anywhere, on any track.
 
 **Find:**
 
 ```bash
-grep -rnwE "pauseRecording|resumeRecording|isPaused|command: '(pause|resume)'" src
+grep -rnwE "pauseRecording|resumeRecording|isPaused|command['\"]?: *['\"](pause|resume)" src
 ```
 
 **Replace with:**
@@ -112,6 +112,7 @@ What the playlist does during a take, in both editors:
 - **`<PlayPauseButton>` is labelled "Stop" during a take** (the new `stopLabel` prop).
 - **The playhead cannot be moved.** A click or a drag on the timeline, `seekTo()`, `setSelection()`, `setCurrentTime()`, `playAnnotation()`, the `0` key and `play(time)` with a time other than the cursor's do nothing. `<RewindButton>`, `<FastForwardButton>` and the skip buttons are unavailable (`aria-disabled="true"`). A loop does not wrap; it stays switched on and applies again after the take. In v18 the playback moved and the rest of the take landed at the wrong time.
 - **After a take the cursor is where the take began.** To leave it at the end of the take, call `seekTo()` once `stopRecording()` has resolved.
+- **Another arrangement given to the provider and the hook ends the take,** and saves it into the arrangement it was started on.
 - **A stop while the take is starting cancels it at once:** `startRecording()` resolves `false` with no `error`.
 
 **Find:**
@@ -199,7 +200,7 @@ grep -rlw mono --include='*.snap' src
 
 **Packages:** `@waveform-playlist/core`, `browser`, `annotations`.
 
-The app's own shortcuts (`additionalShortcuts`) and Stop while playing go before the keys of a focused annotation box or list row. In v18 that held for every annotation on the page; now it holds for the annotations under the same provider as the `<KeyboardShortcuts>` or `usePlaybackShortcuts()`. With one provider, nothing changes for `<AnnotationList>` and the boxes drawn under it. With several:
+The app's own shortcuts (`additionalShortcuts`) and Stop while playing or recording go before the keys of a focused annotation box or list row. In v18 that held for every annotation on the page; now it holds for the annotations under the same provider as the `<KeyboardShortcuts>` or `usePlaybackShortcuts()`. With one provider, nothing changes for `<AnnotationList>` and the boxes drawn under it. With several:
 
 - one editor plays and focus is on a selected annotation of another: Escape deselects the annotation and the first editor goes on playing; the next Escape stops it. In v18 the first Escape stopped the playing editor and the annotation stayed selected;
 - a shortcut of one editor on a key that a focused annotation of another uses (an arrow, Enter) does not run; in v18 it ran in place of the annotation key.

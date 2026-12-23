@@ -1517,6 +1517,8 @@ function ElapsedTime({ progress }: { progress: RecordingProgressSource }) {
 
 ---
 
+## Drag & Drop Hooks
+
 ### useClipDragHandlers
 
 Handles clip dragging (move) and boundary trimming on the provider's arrangement (`useArrangement()`): `WebAudioProvider` only; it throws outside one and under `MediaElementProvider`. A move is one `arrangement.moveClip()` on drop. A trim is previewed in the view while the handle is dragged (only the dragged clip's view follows; the tracks do not change) and is one `arrangement.trimClip()` on release, so each is one undo step. Escape clears the preview and changes nothing. From `onDragStart` of a clip to its `onDragEnd` (or the unmount of the component that holds the handlers) `useEditorControls().undo()` / `redo()` do nothing (#848); a setup that calls `onDragStart` must also call `onDragEnd`, or undo stays off until that component unmounts. A move or a trim released while no engine is attached (before the first build, during a rebuild) is kept, and the next engine plays it. A move or a trim commits the clip and track picked up at drag start (by their ids), also if the row moves or other clips change position during the drag. A move whose clip is no longer in that track at the drop is dropped with a console warning. A clip still loading cannot be dragged (its placeholder has no handles). Collision detection for moves is `ClipCollisionModifier`, passed to the `modifiers` prop of `DragDropProvider`. A pointer move is turned into samples at the provider's zoom level (`useZoom().samplesPerPixel`), which the hook reads itself.
@@ -2365,7 +2367,7 @@ Enable common playback keyboard shortcuts, under `WebAudioProvider` or `MediaEle
 
 | Key      | Action                                                                                        |
 | -------- | --------------------------------------------------------------------------------------------- |
-| `Space`  | Toggle play/pause, of a running take too                                                      |
+| `Space`  | Toggle play/pause; during a take, end and save it                                             |
 | `Escape` | Stop playback, and end and save a running take (during a drag it only cancels the drag, #848) |
 | `0`      | Rewind to start (nothing while a take runs)                                                   |
 

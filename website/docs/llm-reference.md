@@ -1442,8 +1442,8 @@ function createAnnotationLookup<T extends TimedAnnotation>(): AnnotationLookup<T
  * still inside the annotation as it is now
  * (`start <= cursor < end`). A Stop, a seek, a cursor move or a new selection
  * while paused ends the paused play: the editor forgets the annotation, and
- * passes `undefined` here; so does a play while a take runs (a recording
- * start or resume) and a new play of an annotation. Any other play is plain.
+ * passes `undefined` here; so does a play while a take runs (the
+ * start of a recording's overdub) and a new play of an annotation. Any other play is plain.
  * Other bounded plays (a selection, a play with an end of its own) do not
  * keep their end across a pause.
  */
@@ -2184,7 +2184,7 @@ function useAnnotationKeyboardControls(options: {
   editable?: boolean;
   /** Key combinations the app's own shortcuts use: an annotation key leaves a matching key
    *  press alone. The shortcuts of a <KeyboardShortcuts> mounted under the same provider (its
-   *  additionalShortcuts, and Stop while playing) go first without being listed here. */
+   *  additionalShortcuts, and Stop while playing or recording) go first without being listed here. */
   reservedBindings?: readonly KeyBinding[];
   /** Another key per annotation action; a remapped action loses its default keys. */
   shortcuts?: AnnotationShortcutMap | null;
@@ -2502,6 +2502,7 @@ import {
   attachDecodeContext,
   defaultLoadSource,
   takeRefusal,
+  takePosition,
   callPastAdapter,
 } from '@waveform-playlist/engine';
 import type {
@@ -2786,10 +2787,11 @@ interface Arrangement {
 // plus the src of a loaded clip that carries BOTH src and audioBuffer (its buffer is used; nothing is fetched).
 // A loaded clip with src and no audioBuffer is not fetched and not in `sources` (it never gets audio from the arrangement). A source no state names any more is dropped
 // (its load aborted); named again, it is fetched again.
-// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v6'),
+// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v7'),
 // not by instanceof, so an arrangement made by another installed copy of the package is accepted when both use the same
 // key version (v1 until the mixer became undoable, v2 until addTrack took an index, v3 until addTrack became no undo step by default and addClip
-// was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id: copies of different key versions
+// was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id, v6 until the
+// arrangement held the running takes: copies of different key versions
 // refuse each other).
 
 interface EngineState {
@@ -2841,8 +2843,11 @@ interface RecordingTake {
 // Events: on(event, listener), off(event, listener)
 // isArrangement(value): boolean — exported; true for an arrangement made by createArrangement()
 // takeRefusal(arrangement: Arrangement, trackId: string): Error | null — why a recorded take cannot
-//   start on the track, or null (#812, #1203): before the first ready (arrangement.canPlay), a track
+//   start on the track, or null (#812, #1203, #1294): while the arrangement plays, before the first
+//   ready (arrangement.canPlay), a track
 //   the arrangement does not hold, a MIDI track, a track holding a clip whose audio is not loaded.
+// takePosition(arrangement: Arrangement): number — where a take that begins to capture now lies, in
+//   seconds: the playback position, or the cursor; 0 with no player. For code that captures audio itself.
 //   Both editors refuse a start with it; messages start "Cannot start recording: " and name a
 //   nameless track "Untitled".
 // callPastAdapter(arrangement: Pick<Arrangement, 'tracksVersion' | 'mixerVersion'>, call: () => void):
@@ -3127,7 +3132,8 @@ interface UseIntegratedRecordingReturn {
   isRecording: boolean;
   /** The track the current take will be added to: the one selected when
    *  startRecording() was called. The target cannot be switched mid-take.
-   *  null whenever isRecording is false. Use it for recordingState.trackId. */
+   *  null whenever isRecording is false, and once the hook is given another arrangement (the
+   *  take is then being saved into its own). Use it for recordingState.trackId. */
   recordingTrackId: string | null;
   /** The clipName the running take was started with (startRecording({ clipName })), as given;
    *  null when it was started without one and whenever isRecording is false. Use it for
@@ -3564,7 +3570,7 @@ function annotationFocusAfterChange(
   renamed?: ReadonlyMap<string, string>
 ): AnnotationFocusTarget | null;
 // Who takes a key press before the annotation keys: a mounted <KeyboardShortcuts> (its
-// additionalShortcuts, and with playback Stop while playing), usePlaybackShortcuts while
+// additionalShortcuts, and with playback Stop while playing or recording), usePlaybackShortcuts while
 // enabled, and <daw-keyboard-shortcuts> register a check for their own editor, and an annotation
 // widget asks the checks of its own editor only. `editor` is the <daw-editor> element, or in React
 // the provider's usePlaybackRefs().currentTimeRef; null: nothing is registered, nothing goes first.
@@ -4066,7 +4072,7 @@ interface WaveformPlayheadProps {
 
 // The view only draws a take. That one runs is on the arrangement
 // (arrangement.takes): useIntegratedRecording adds it, and the provider's
-// Play, Pause, Stop and their keys act on it together with playback.
+// Play/Pause and Stop and their keys end and save it, and stop playback.
 ```
 
 Rules:
@@ -4364,7 +4370,7 @@ interface KeyboardShortcutsProps {
   additionalShortcuts?: KeyboardShortcut[]; // Matched BEFORE every built-in key (playback, split, undo), and before the keys of a focused annotation lane or list of the same provider: one on the same combination runs in its place
   // One list, one action per key press, first match: additionalShortcuts, playback, splitting, undo.
   // While mounted it registers in core's registerShortcutsFirst: its additionalShortcuts and, with
-  // `playback`, Stop while playing go before the annotation keys of a focused lane or list of this
+  // `playback`, Stop while playing or recording go before the annotation keys of a focused lane or list of this
   // provider (not of another one on the page). Escape:
   // playing, it stops and the selected annotation stays selected; then, stopped, with focus in the lane
   // or the list and an annotation selected, it deselects; elsewhere it is Stop's. The same as <daw-editor>.

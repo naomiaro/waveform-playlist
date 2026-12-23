@@ -50,7 +50,7 @@ export interface AnnotationTextIntegrationProps {
   tabStopId?: string | null;
   /**
    * Whether a shortcut of this provider goes before the list's own keys (an
-   * app's shortcut, Stop while playing): ask it before acting on a key that
+   * app's shortcut, Stop while playing or recording): ask it before acting on a key that
    * `gridProps.onKeyDown` does not handle (F2). Keeps its identity.
    */
   takesKeyFirst?: TakesKeyFirst;

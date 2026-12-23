@@ -1424,8 +1424,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * engine's stop (a Stop, its end, a seek's restart), a seek, a cursor move,
    * a new selection, its track's continuous play switched on (#1271), a
    * failed play or an engine dispose (running or paused).
-   * A play while a take records is plain, so a recording start or resume
-   * never carries it on. A track that left the editor keeps the record (a
+   * A take ends a paused one as it begins, so its overdub never carries it
+   * on. A track that left the editor keeps the record (a
    * Stop still returns to its start), but a resume needs the track in this
    * editor again.
    */

@@ -4,8 +4,8 @@
  * element, before the shortcut lists' listeners on the window or the document
  * see the key; they ask here first. Two things go first (maintainer): a
  * shortcut of the app's own (`additionalShortcuts`, `customShortcuts`), and
- * Stop while playing. React's `<KeyboardShortcuts>` and `usePlaybackShortcuts`
- * and dawcore's `<daw-keyboard-shortcuts>` register a check while they are
+ * Stop while playing or recording. React's `<KeyboardShortcuts>` and
+ * `usePlaybackShortcuts` and dawcore's `<daw-keyboard-shortcuts>` register a check while they are
  * mounted.
  *
  * A check belongs to one editor, and a widget asks its own editor's checks

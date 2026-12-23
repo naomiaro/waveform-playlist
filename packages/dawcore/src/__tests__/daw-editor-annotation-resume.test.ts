@@ -83,7 +83,7 @@ describe('daw-editor: a resume after Pause carries on a play of an annotation (#
     expect(lastPlay(adapter)).toEqual([4, 6]);
   });
 
-  it('play(cursor), as the transport buttons and the recording resume call it, keeps it too', async () => {
+  it('play(cursor), as the transport buttons call it, keeps it too', async () => {
     const { editor, adapter } = await pausedInAnnotation();
     await editor.play(editor.currentTime);
     expect(lastPlay(adapter)).toEqual([4, 6]);
