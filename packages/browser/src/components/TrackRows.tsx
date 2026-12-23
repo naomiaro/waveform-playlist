@@ -25,7 +25,7 @@ import {
   isGridDrawn,
   mixPeaksToMono,
   recordingPreviewName,
-  resolveRecordingOffsetSamples,
+  latencySamples,
   shownClipName,
   type Peaks,
   type RenderMode,
@@ -219,7 +219,7 @@ interface RecordingPreviewClipProps {
  *
  * Strips leading-silence peaks so the visible preview matches audible content.
  * The recorder runs at real time, but the user's first reaction lands
- * outputLatency + lookAhead into the buffer (they hadn't heard the backing
+ * the playback's latency into the buffer (they hadn't heard the backing
  * track yet). Without this, the playhead, which shows the audible time, would
  * be behind the right edge of the recorded waveform. The clip skips the same:
  * `useIntegratedRecording` and `<daw-editor>` read engine's `takeLatency` too.
@@ -249,14 +249,10 @@ const RecordingPreviewClip: React.FC<RecordingPreviewClipProps> = ({
   const progress = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const durationSamples = Math.floor(progress.duration * sampleRate);
 
-  const latencyOffsetSamples = resolveRecordingOffsetSamples({
-    overrideSeconds: recordingState.latencyOffset,
-    ...takeLatency(arrangement, trackId),
-    sampleRate,
-  });
-  const latencyPixels = Math.floor(latencyOffsetSamples / samplesPerPixel);
+  const skippedSamples = latencySamples(takeLatency(arrangement, trackId), sampleRate);
+  const latencyPixels = Math.floor(skippedSamples / samplesPerPixel);
   const skipPeakElements = latencyPixels * 2; // each pixel is a min/max pair
-  const previewDuration = Math.max(0, durationSamples - latencyOffsetSamples);
+  const previewDuration = Math.max(0, durationSamples - skippedSamples);
   // Under mono the mix of the take's channels, as it is drawn once it is a clip.
   const shownPeaks =
     mono && progress.peaks.length > 1

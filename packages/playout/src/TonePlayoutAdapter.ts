@@ -1,5 +1,5 @@
-import type { PanLaw, PlayoutTrack, Track } from '@waveform-playlist/core';
-import { ppqnProblem, trackPanLaw, trackKind } from '@waveform-playlist/core';
+import type { LatencyOptions, PanLaw, PlayoutTrack, Track } from '@waveform-playlist/core';
+import { GivenLatencies, ppqnProblem, trackPanLaw, trackKind } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import { TonePlayout } from './TonePlayout';
 import type { EffectsFunction } from './TonePlayout';
@@ -7,9 +7,14 @@ import type { ClipInfo, ToneTrack, TrackEffectsFunction } from './ToneTrack';
 import { midiTrackParts } from './midiTrackParts';
 import type { SoundFontCache } from './SoundFontCache';
 import { now } from 'tone';
-import { getGlobalAudioContext, getGlobalContext, isNativeGlobalContext } from './audioContext';
+import {
+  browserOutputLatency,
+  getGlobalAudioContext,
+  getGlobalContext,
+  isNativeGlobalContext,
+} from './audioContext';
 
-export interface ToneAdapterOptions {
+export interface ToneAdapterOptions extends LatencyOptions {
   /** Master effects chain. */
   effects?: EffectsFunction;
   /**
@@ -57,6 +62,12 @@ export interface ToneAdapter extends PlayoutAdapter {
    * an adapter that only has `setSoundFontCache` passes `isToneAdapter` too.
    */
   readonly soundFontCache?: SoundFontCache;
+  /** The output latency the app gave, in seconds; set it at any time, also
+   *  while playing. `undefined`: the engine uses what the browser reports. */
+  outputLatency?: number | undefined;
+  /** The round trip the app measured, in seconds, for the takes whose
+   *  playback begins after it is set. `undefined`: a take skips the output latency. */
+  roundTripLatency?: number | undefined;
   /** Effects wiring hooks (dawcore EffectsManager). Requires native-context mode. */
   readonly transport: ToneEffectsTransport;
 }
@@ -84,6 +95,7 @@ function adapterPpqn(given: number | null | undefined): number {
 export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
   // Checked before anything is built: a refused ppqn leaves no Tone graph behind.
   const _ppqn = adapterPpqn(options?.ppqn);
+  const _latencies = new GivenLatencies('createToneAdapter', options);
   // Ensure the global shared context exists BEFORE creating the playout.
   // Without this, TonePlayout's Volume is created on Tone's default context,
   // which is replaced by getGlobalContext() later — causing cross-context errors.
@@ -499,6 +511,26 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
       // Consumers visualizing playback should subtract this to align the playhead
       // with the listener's "now". Default is 0.1s on Tone Context wrappers.
       return getGlobalContext().lookAhead ?? 0;
+    },
+
+    get outputLatency(): number | undefined {
+      return _latencies.outputLatency;
+    },
+
+    set outputLatency(seconds: number | undefined) {
+      _latencies.outputLatency = seconds;
+    },
+
+    get roundTripLatency(): number | undefined {
+      return _latencies.roundTripLatency;
+    },
+
+    set roundTripLatency(seconds: number | undefined) {
+      _latencies.roundTripLatency = seconds;
+    },
+
+    get contextOutputLatency(): number {
+      return browserOutputLatency(getGlobalAudioContext());
     },
 
     get ppqn(): number {

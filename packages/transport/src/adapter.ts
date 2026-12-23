@@ -1,16 +1,22 @@
-import type { PanLaw, PlayoutTrack } from '@waveform-playlist/core';
+import { GivenLatencies } from '@waveform-playlist/core';
+import type { LatencyOptions, PanLaw, PlayoutTrack } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import { Transport } from './transport';
 import type { Tick, TransportOptions, CountInMode } from './types';
 
+/** The transport's options, and the latencies the app measured. */
+export interface NativePlayoutAdapterOptions extends TransportOptions, LatencyOptions {}
+
 export class NativePlayoutAdapter implements PlayoutAdapter {
   private _transport: Transport;
   private _audioContext: AudioContext;
+  private readonly _latencies: GivenLatencies;
 
   private _onPlaybackEnded: (() => void) | null = null;
 
-  constructor(audioContext: AudioContext, options?: TransportOptions) {
+  constructor(audioContext: AudioContext, options?: NativePlayoutAdapterOptions) {
     this._audioContext = audioContext;
+    this._latencies = new GivenLatencies('NativePlayoutAdapter', options);
     this._transport = new Transport(audioContext, options);
     // Bounded playback (#608 parity): the transport emits 'ended' (then 'stop')
     // when play(start, end) reaches end inside its timer tick. Only that
@@ -26,6 +32,26 @@ export class NativePlayoutAdapter implements PlayoutAdapter {
 
   get ppqn(): number {
     return this._transport.ppqn;
+  }
+
+  /** The output latency the app gave, in seconds; set it at any time, also
+   *  while playing. `undefined`: the engine uses what the context reports. */
+  get outputLatency(): number | undefined {
+    return this._latencies.outputLatency;
+  }
+
+  set outputLatency(seconds: number | undefined) {
+    this._latencies.outputLatency = seconds;
+  }
+
+  /** The round trip the app measured, in seconds, for the takes whose
+   *  playback begins after it is set. `undefined`: a take skips the output latency. */
+  get roundTripLatency(): number | undefined {
+    return this._latencies.roundTripLatency;
+  }
+
+  set roundTripLatency(seconds: number | undefined) {
+    this._latencies.roundTripLatency = seconds;
   }
 
   get transport(): Transport {

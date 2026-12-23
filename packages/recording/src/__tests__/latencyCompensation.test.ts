@@ -10,7 +10,7 @@ import { createMockNode, env, pushSamples, resetRecordingEnv } from './helpers/r
  * on an arrangement (#812).
  *
  * The playback that runs with a take is heard late, by the adapter's
- * `lookAhead` (Tone.js: 100 ms) and its context's `outputLatency`. The clip's
+ * `lookAhead` (Tone.js: 100 ms) and the device's latency. The clip's
  * offset skips both (engine's `takeLatency`), and its duration is shorter by
  * the same amount. A take shorter than that is discarded. The context that
  * records is another one here, with latencies of its own that count for nothing.
@@ -39,7 +39,6 @@ interface TakeInput {
   lookAhead: number;
   /** The take runs with no playback. */
   isSolo?: boolean;
-  overrideSeconds?: number;
   recordingStartTime: number;
   /** Clips already on the track. */
   clips?: AudioClip[];
@@ -78,18 +77,16 @@ async function recordTake(input: TakeInput): Promise<TakeResult> {
       isPlaying: () => isPlaying,
       position: () => 0,
       latency: () =>
-        isPlaying ? { lookAhead: input.lookAhead, outputLatency: input.outputLatency } : null,
+        isPlaying
+          ? { lookAhead: input.lookAhead, given: undefined, reported: () => input.outputLatency }
+          : null,
     }
   );
   attachPlayback(arrangement, {
     isPlaying: () => false,
     position: () => input.recordingStartTime,
   });
-  const { result } = renderHook(() =>
-    useIntegratedRecording(arrangement, TRACK_ID, {
-      latencyOffset: input.overrideSeconds,
-    })
-  );
+  const { result } = renderHook(() => useIntegratedRecording(arrangement, TRACK_ID));
   await act(async () => {
     await result.current.requestMicAccess();
   });
@@ -143,7 +140,7 @@ function playedLate() {
     {
       isPlaying: () => player.isPlaying,
       position: () => 0,
-      latency: () => (player.isPlaying ? { lookAhead: 0.1, outputLatency: 0.02 } : null),
+      latency: () => (player.isPlaying ? { lookAhead: 0, given: 0.12, reported: () => 0 } : null),
     }
   );
   const offsets = () => (arrangement.getTracks()[0].clips as AudioClip[]).map((c) => c.offset);
@@ -234,11 +231,6 @@ describe('latency compensation', () => {
     const result = await recordTake({ ...defaultInput, isSolo: true });
     expect(result.offsetSamples).toBe(0);
     expect(result.durationSamples).toBe(44100);
-  });
-
-  it('an override also counts for a take without playback', async () => {
-    const result = await recordTake({ ...defaultInput, isSolo: true, overrideSeconds: 0.05 });
-    expect(result.offsetSamples).toBe(2205);
   });
 
   it('discards recording shorter than latency compensation', async () => {
@@ -360,26 +352,5 @@ describe('latency compensation', () => {
 
     // totalLatency = 1.1s, offset = floor(1.1 * 44100) = 48510 > 44100
     expect(result.discarded).toBe(true);
-  });
-
-  it('override seconds replaces the auto-computed latency', async () => {
-    const result = await recordTake({
-      ...defaultInput,
-      overrideSeconds: 0.05, // 50ms wins over auto (0.11s)
-    });
-
-    // floor(0.05 * 44100) = 2205
-    expect(result.offsetSamples).toBe(2205);
-    expect(result.durationSamples).toBe(44100 - 2205);
-  });
-
-  it('override of 0 disables compensation', async () => {
-    const result = await recordTake({
-      ...defaultInput,
-      overrideSeconds: 0,
-    });
-
-    expect(result.offsetSamples).toBe(0);
-    expect(result.durationSamples).toBe(44100);
   });
 });

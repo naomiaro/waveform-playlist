@@ -60,14 +60,19 @@ export class Takes {
   }
 
   /** Of a take, or of the newest one on a track, one that is being saved included. */
-  latencyOf(of: RecordingTake | string): PlaybackLatency | null {
+  latencyOf(of: RecordingTake | string): number | null {
     const own = this._held.filter(
       ({ take }) => (typeof of === 'string' ? take.trackId : take) === of
     );
     return own.length > 0 ? own[own.length - 1].latency.get() : null;
   }
 
-  /** Playback is about to stop: a take that has not asked yet reads its latency. */
+  /** Playback has begun: what the app has given is the takes', asked for or not. */
+  beginLatency(): void {
+    for (const { latency } of this._held) latency.begin();
+  }
+
+  /** Playback is about to stop: a take reads its latency, asked for or not. */
   readLatency(): void {
     for (const { latency } of this._held) latency.get();
   }

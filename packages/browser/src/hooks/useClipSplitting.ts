@@ -105,7 +105,7 @@ export const useClipSplitting = (): UseClipSplittingResult => {
     }
 
     // Where the playhead is drawn and heard, as in `<daw-editor>`: the raw
-    // position runs ahead of it during playback (0.1 s on Tone.js).
+    // position runs ahead of it during playback (on Tone.js 0.1 s and the output latency).
     const currentTime = visualTimeRef.current;
 
     // Find clip at current time on the selected track

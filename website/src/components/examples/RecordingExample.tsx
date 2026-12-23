@@ -184,6 +184,8 @@ interface RecordingControlsInnerProps {
   selectedTrackId: string | null;
   setSelectedTrackId: (id: string | null) => void;
   onAddTrack: () => void;
+  roundTripLatency: number | undefined;
+  setRoundTripLatency: (seconds: number | undefined) => void;
 }
 
 const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
@@ -191,6 +193,8 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
   selectedTrackId,
   setSelectedTrackId,
   onAddTrack,
+  roundTripLatency,
+  setRoundTripLatency,
 }) => {
   const { isPlaying } = useIsPlaying();
   const { sampleRate } = useAudioSettings();
@@ -222,11 +226,6 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
   // Flag to auto-start recording after creating a new track
   const [shouldAutoStartRecording, setShouldAutoStartRecording] = useState(false);
 
-  // Optional manual latency-offset override, in SECONDS (matches the API unit).
-  // undefined = auto-computed (outputLatency + Tone lookAhead). Set this to try
-  // an externally-measured round-trip latency (issue #502).
-  const [latencyOffset, setLatencyOffset] = useState<number | undefined>(undefined);
-
   // Integrated recording hook
   const {
     isRecording,
@@ -245,7 +244,6 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
     recordingStartSample,
   } = useIntegratedRecording(arrangement, selectedTrackId, {
     channelCount: 2,
-    latencyOffset,
   });
   // A microphone is open while the hook holds a stream.
   const micOpen = stream !== null;
@@ -471,19 +469,19 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
           )}
         </ToolbarSection>
 
-        {/* Latency offset override (seconds) */}
+        {/* The round trip the user measured (seconds) */}
         <ToolbarSection>
-          <LatencyField title="Override the auto-computed latency compensation (outputLatency + lookAhead) with a value in seconds. Leave empty for auto. Set an externally-measured round-trip latency for best alignment (#502).">
-            Latency&nbsp;(s)
+          <LatencyField title="The round trip you measured, output and input together, in seconds. Takes skip it at their start. Leave empty for the output latency the browser reports.">
+            Round&nbsp;trip&nbsp;(s)
             <LatencyInput
               type="number"
               step="0.001"
               min="0"
               placeholder="auto"
-              value={latencyOffset ?? ''}
+              value={roundTripLatency ?? ''}
               disabled={isRecording}
               onChange={(e) =>
-                setLatencyOffset(e.target.value === '' ? undefined : Number(e.target.value))
+                setRoundTripLatency(e.target.value === '' ? undefined : Number(e.target.value))
               }
             />
           </LatencyField>
@@ -559,9 +557,6 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
                     // take frame by frame; this component does not re-render.
                     progress: recordingProgress,
                     bits: 16,
-                    // Same override the hook uses, so the live preview matches the
-                    // finalized clip (otherwise preview uses the auto value).
-                    latencyOffset,
                   }}
                 />
               ) : null}
@@ -603,7 +598,10 @@ export function RecordingExample() {
   const { theme, isDarkMode: isDark } = useDocusaurusTheme();
   // Starts empty: a take lands on a track the page adds (or a dropped file's)
   const arrangement = useCreateArrangement();
-  const createAdapter = useToneAdapter({ sampleRate: 48000 });
+  // In seconds; undefined: takes skip the output latency the browser reports.
+  // A change reaches the running adapter, for the next take.
+  const [roundTripLatency, setRoundTripLatency] = useState<number | undefined>(undefined);
+  const createAdapter = useToneAdapter({ sampleRate: 48000, roundTripLatency });
   const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
 
   // addTrack is synchronous: a take started right after finds the track
@@ -638,6 +636,8 @@ export function RecordingExample() {
             selectedTrackId={selectedTrackId}
             setSelectedTrackId={setSelectedTrackId}
             onAddTrack={handleAddTrack}
+            roundTripLatency={roundTripLatency}
+            setRoundTripLatency={setRoundTripLatency}
           />
         </WebAudioProvider>
       </Container>

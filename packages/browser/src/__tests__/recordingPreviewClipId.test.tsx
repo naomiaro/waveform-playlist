@@ -69,7 +69,6 @@ function recording(isRecording: boolean): WaveformRecordingState {
     startSample: 2 * SAMPLE_RATE,
     progress: source,
     bits: 16,
-    latencyOffset: 0,
   };
 }
 

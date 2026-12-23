@@ -18,8 +18,16 @@ function seeded(seed: number) {
 
 const STEP = 0.001;
 
-function toneLike({ lookAhead, outputLatency }: { lookAhead: number; outputLatency: number }) {
-  const context = { sampleRate: 48000, currentTime: 100, outputLatency };
+/** What the context says, or the adapter for it (Tone.js), or the app. */
+interface Latencies {
+  context?: number;
+  contextOutputLatency?: number;
+  outputLatency?: number;
+  roundTripLatency?: number;
+}
+
+function toneLike({ context: reported, ...latencies }: Latencies) {
+  const context = { sampleRate: 48000, currentTime: 100, outputLatency: reported };
   let loop = { enabled: false, start: 0, end: 0 };
   let playing = false;
   // The position is `from` at the time `since`, and runs on from there.
@@ -34,7 +42,8 @@ function toneLike({ lookAhead, outputLatency }: { lookAhead: number; outputLaten
   const adapter = {
     audioContext: context as unknown as AudioContext,
     ppqn: 960,
-    lookAhead,
+    lookAhead: 0.1,
+    ...latencies,
     init: () => Promise.resolve(),
     setTracks: () => undefined,
     play: (from: number) => {
@@ -76,47 +85,74 @@ function toneLike({ lookAhead, outputLatency }: { lookAhead: number; outputLaten
       const { from, since } = lines.filter((l) => l.since <= at).pop() ?? lines[0];
       return from + Math.max(0, at - since);
     });
-  return { adapter: adapter as unknown as PlayoutAdapter, context, step, positionsAt };
+  return { adapter: adapter as unknown as PlayoutAdapter & Latencies, context, step, positionsAt };
+}
+
+/** Plays loops with random tempo changes, and says where the playhead was wrong. */
+function wrongPlays(plays: number, given: Latencies, latencies: readonly number[]): string[] {
+  const random = seeded(7);
+  const wrong: string[] = [];
+  for (let play = 0; play < plays; play++) {
+    const { adapter, context, step, positionsAt } = toneLike(given);
+    const engine = new EditorEngine({ adapter });
+    const start = random(0.5, 3);
+    engine.setLoopRegion(start, start + random(0.3, 2));
+    engine.setLoopEnabled(true);
+    engine.play(random(start - 0.4, start + 0.2));
+    const [first, ...changed] = latencies;
+    let latency = first;
+    // A latency that rises holds the playhead until the sound is there again.
+    let settled = 0;
+    let nextTempo = context.currentTime + random(0.1, 1.5);
+    let nextLatency = changed.length > 0 ? context.currentTime + random(0.4, 1.2) : Infinity;
+    const until = context.currentTime + 5;
+    let changes = '';
+    while (context.currentTime < until) {
+      const frame = random(0, 1) < 0.03 ? random(0.1, 1.5) : random(0.004, 0.04);
+      for (let i = 0; i < frame / STEP; i++) step();
+      const at = (context.currentTime - 100).toFixed(3);
+      if (context.currentTime > nextTempo) {
+        const bpm = Math.round(random(60, 240));
+        engine.setTempo(bpm);
+        changes += ` ${bpm} at ${at}`;
+        nextTempo += random(0.05, 1.5);
+      }
+      if (context.currentTime > nextLatency) {
+        const next = changed[Math.floor(random(0, changed.length))];
+        if (next > latency) settled = context.currentTime + 0.1 + next;
+        latency = next;
+        adapter.outputLatency = next;
+        changes += ` latency ${next} at ${at}`;
+        nextLatency += random(0.4, 1.2);
+      }
+      const drawn = engine.getAudibleTime();
+      if (context.currentTime < settled) continue;
+      const heard = positionsAt(context.currentTime - 0.1 - latency);
+      if (!heard.some((position) => Math.abs(position - drawn) < 0.005)) {
+        wrong.push(
+          `play ${play},${changes}: at ${at} drawn ${drawn.toFixed(3)}, heard ${heard[1].toFixed(3)}`
+        );
+        break;
+      }
+    }
+    engine.dispose();
+  }
+  return wrong;
 }
 
 describe('getAudibleTime() after tempo changes in a loop', () => {
-  it.each([0, 0.03, 0.3])('is where the sound is, with an output latency of %s s', (latency) => {
-    const random = seeded(7);
-    const wrong: string[] = [];
-    for (let play = 0; play < 700; play++) {
-      const { adapter, context, step, positionsAt } = toneLike({
-        lookAhead: 0.1,
-        outputLatency: latency,
-      });
-      const engine = new EditorEngine({ adapter });
-      const start = random(0.5, 3);
-      engine.setLoopRegion(start, start + random(0.3, 2));
-      engine.setLoopEnabled(true);
-      engine.play(random(start - 0.4, start + 0.2));
-      let nextTempo = context.currentTime + random(0.1, 1.5);
-      const until = context.currentTime + 5;
-      let changes = '';
-      while (context.currentTime < until) {
-        const frame = random(0, 1) < 0.03 ? random(0.1, 1.5) : random(0.004, 0.04);
-        for (let i = 0; i < frame / STEP; i++) step();
-        if (context.currentTime > nextTempo) {
-          const bpm = Math.round(random(60, 240));
-          engine.setTempo(bpm);
-          changes += ` ${bpm} at ${(context.currentTime - 100).toFixed(3)}`;
-          nextTempo += random(0.05, 1.5);
-        }
-        const drawn = engine.getAudibleTime();
-        const heard = positionsAt(context.currentTime - 0.1 - latency);
-        if (!heard.some((position) => Math.abs(position - drawn) < 0.005)) {
-          wrong.push(
-            `play ${play},${changes}: at ${(context.currentTime - 100).toFixed(3)} drawn ` +
-              `${drawn.toFixed(3)}, heard ${heard[1].toFixed(3)}`
-          );
-          break;
-        }
-      }
-      engine.dispose();
-    }
-    expect(wrong).toEqual([]);
+  it.each<[string, Latencies, number]>([
+    ['none', { context: 0 }, 0],
+    ['0.03 s from the context', { context: 0.03 }, 0.03],
+    ['0.3 s from the context', { context: 0.3 }, 0.3],
+    ['0.024 s the adapter reads for its context', { contextOutputLatency: 0.024 }, 0.024],
+    ['0.3 s from the app', { outputLatency: 0.3, contextOutputLatency: 0.024 }, 0.3],
+    ['a round trip, which is for takes', { context: 0.03, roundTripLatency: 0.3 }, 0.03],
+  ])('is where the sound is, with an output latency of %s', (_name, given, latency) => {
+    expect(wrongPlays(700, given, [latency])).toEqual([]);
+  });
+
+  it('is there again after the app gives another latency in the middle of it', () => {
+    expect(wrongPlays(700, { contextOutputLatency: 0.024 }, [0.024, 0, 0.1, 0.3])).toEqual([]);
   });
 });

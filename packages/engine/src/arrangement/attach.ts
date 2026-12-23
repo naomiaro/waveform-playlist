@@ -42,22 +42,27 @@
  * `setTrackRecording` is gone, `'recording'` says whether the mute changed,
  * and the arrangement knows whether it plays (the playback key).
  *
+ * v8: the playback key's `latency` is one number of seconds, and a player's says
+ * what the app gave apart from what the browser reports.
+ *
  * Not a new key (#826): `subscribe` listeners are called with `{ type }`. The
  * engine does not call `subscribe`, and a listener that takes no argument
- * works with either copy.
+ * works with either copy. Nor that `recomputeStarts()` goes through the undo
+ * steps too: it is called as before, and with an older arrangement only an undo
+ * after a tempo change is as it was there.
  */
 
-import { NOTHING_HEARD, type PlaybackLatency } from './takeLatency';
+import type { PlaybackLatency } from './takeLatency';
 import type { RecordingTake } from './takes';
 import type { Arrangement } from './types';
 
 export const ARRANGEMENT_ATTACH_DECODE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/attach-decode/v7'
+  '@waveform-playlist/engine/arrangement/attach-decode/v8'
 );
 export const ARRANGEMENT_ATTACH_TIME_BASE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/time-base/v7'
+  '@waveform-playlist/engine/arrangement/time-base/v8'
 );
-export const ARRANGEMENT_PLAYBACK = Symbol.for('@waveform-playlist/engine/arrangement/playback/v7');
+export const ARRANGEMENT_PLAYBACK = Symbol.for('@waveform-playlist/engine/arrangement/playback/v8');
 
 /** What a player tells the arrangement it plays: a take starts at rest, at the position. */
 export interface ArrangementPlayback {
@@ -80,7 +85,7 @@ export interface ArrangementPlaybackPoint
   sampleRate(): number | null;
   samplesPerPixel(): number | null;
   /** Of a take, or of the newest one on a track (no take on it: of what plays now). */
-  latency(of: RecordingTake | string): PlaybackLatency;
+  latency(of: RecordingTake | string): number;
   attach(playback: ArrangementPlayback): () => void;
 }
 
@@ -187,15 +192,18 @@ export function playbackSamplesPerPixel(arrangement: Arrangement): number | null
 }
 
 /**
- * For a capture and the preview of a take: how late the musician hears the
- * playback that runs with it, 0 for a take without playback. The same for the
- * whole take once the browser knows it, so ask while it runs, with each
- * message of the capture, and before the take is removed.
+ * For a capture and the preview of a take: how late the musician lands in it,
+ * in seconds, to skip at its start (core's `latencySamples`). The adapter's
+ * `lookAhead`, and the round trip the app gave it, else its output latency, as
+ * the adapter had them when the playback began. 0 for a take without playback.
+ * The same for the whole take once the browser's is known,
+ * so ask while it runs, with each message of the capture, and before the take
+ * is removed.
  *
  * @param of The take given to `addTake()`, or, for a preview, the id of the
  *   track it is on: then the newest take there, or what plays now when there
  *   is none.
  */
-export function takeLatency(arrangement: Arrangement, of: RecordingTake | string): PlaybackLatency {
-  return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.latency(of) ?? NOTHING_HEARD;
+export function takeLatency(arrangement: Arrangement, of: RecordingTake | string): number {
+  return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.latency(of) ?? 0;
 }

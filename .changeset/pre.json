@@ -28,6 +28,7 @@
     "adapter-error-edits",
     "adapter-error-event",
     "adapter-failure-engine",
+    "adapter-latencies",
     "adapter-throw-on-entry",
     "addclip-peaks-reconnect",
     "annotation-drag-keeps-page-moves",

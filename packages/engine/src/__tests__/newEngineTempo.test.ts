@@ -2,8 +2,9 @@
 // whose clips are on beats of that tempo. Only one tempo for the whole timeline
 // is carried over.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createArrangement, type Arrangement } from '../arrangement';
+import { createArrangement, takeLatency, type Arrangement } from '../arrangement';
 import { EditorEngine } from '../EditorEngine';
+import { fakeTake } from './helpers/fakeTake';
 import type { EditorEngineOptions, PlayoutAdapter } from '../types';
 
 /** Tempos by tick, 120 bpm at the start; `null` for an adapter that converts nothing. */
@@ -104,6 +105,20 @@ describe('a new engine on an arrangement', () => {
     const plain = next({ arrangement }, makeAdapter({ tempos: null }));
     expect(plain.bpm()).toBe(140);
     expect(plain.log[0]).toBe('tempo 140');
+  });
+
+  it('and the latency the app gave its own adapter, for the playhead and a take', () => {
+    const arrangement = leftAt(140);
+    const made = makeAdapter();
+    const latencies = { outputLatency: 0.3, roundTripLatency: 0.35 };
+    Object.assign(made.adapter, latencies, { getCurrentTime: () => 2 });
+    const { engine, bpm } = next({ arrangement }, made);
+    const { take } = fakeTake('t');
+    arrangement.addTake(take);
+    engine.play(1);
+    expect(bpm()).toBe(140);
+    expect(engine.getAudibleTime()).toBeCloseTo(1.7, 9);
+    expect(takeLatency(arrangement, take)).toBeCloseTo(0.35, 9);
   });
 
   it('starts at 120 on an arrangement of its own, and on one no engine has played', () => {

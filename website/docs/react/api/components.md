@@ -229,9 +229,9 @@ Under `MediaElementWaveformRoot` it draws nothing.
 
 #### WaveformRecordingPreview
 
-| Prop             | Type                     | Description                                                                                                                                      |
-| ---------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `recordingState` | `WaveformRecordingState` | The take: `isRecording`, `trackId`, `startSample`, `progress` (from `useIntegratedRecording` / `useRecording`), `bits`, optional `latencyOffset` |
+| Prop             | Type                     | Description                                                                                                            |
+| ---------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `recordingState` | `WaveformRecordingState` | The take: `isRecording`, `trackId`, `startSample`, `progress` (from `useIntegratedRecording` / `useRecording`), `bits` |
 
 It only draws the take. While it runs, the take's track plays muted (the mixer shows it muted and its `<TrackMuteButton />` is unavailable until the take ends). See the [Recording guide](/docs/react/guides/recording).
 

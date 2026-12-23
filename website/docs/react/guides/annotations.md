@@ -200,7 +200,7 @@ import { usePlaybackControls, usePlaybackRefs } from '@waveform-playlist/browser
 
 function AddAtCursorButton() {
   const { annotationStore } = usePlaybackControls();
-  // What is drawn and heard; `currentTimeRef` runs about 0.1 s ahead on Tone.js
+  // What is drawn and heard; `currentTimeRef` runs ahead on Tone.js: 0.1 s plus the output latency
   const { visualTimeRef } = usePlaybackRefs();
   return (
     <button

@@ -31,6 +31,16 @@ export interface UseToneAdapterOptions {
    *  existing context's rate and which Tone.js 15.1.22 ignores (warning when
    *  the rates differ). Read when an adapter is made. */
   sampleRate?: number;
+  /** Output latency in seconds, when you know it better than the browser: the
+   *  playhead waits for it, and a take skips it when `roundTripLatency` is not
+   *  given. A change reaches the running adapter: no new engine, and playback
+   *  goes on. `undefined`: what the browser reports. */
+  outputLatency?: number | undefined;
+  /** Round trip in seconds, output and input together, as you measured it: a
+   *  take and its preview skip it in the place of the output latency. Tone.js's
+   *  look-ahead is added, so do not count it in. A take keeps the value its
+   *  playback began with; a change after that is for the next. */
+  roundTripLatency?: number | undefined;
 }
 
 // Built when thrown, so a bundler can drop it with the code that throws it.
@@ -55,10 +65,12 @@ interface MadeAdapter {
  */
 export function useToneAdapter(options: UseToneAdapterOptions = {}): CreateAdapter {
   const { effects, trackEffects, soundFontCache, sampleRate } = options;
+  const { outputLatency, roundTripLatency } = options;
   // The latest committed values, read when they are needed.
   const trackEffectsRef = useRef(trackEffects);
   const sampleRateRef = useRef(sampleRate);
   const soundFontCacheRef = useRef(soundFontCache);
+  const latenciesRef = useRef({ outputLatency, roundTripLatency });
   useLayoutEffect(() => {
     trackEffectsRef.current = trackEffects;
     sampleRateRef.current = sampleRate;
@@ -101,6 +113,7 @@ export function useToneAdapter(options: UseToneAdapterOptions = {}): CreateAdapt
       effects,
       trackEffects: resolveTrackEffects,
       soundFontCache: cache,
+      ...latenciesRef.current,
     });
     // A cache that changed while the adapter was being made was told to the
     // adapter made before (or to none): this one gets it now. If that throws,
@@ -128,6 +141,19 @@ export function useToneAdapter(options: UseToneAdapterOptions = {}): CreateAdapt
     madeRef.current = { ...made, soundFontCache };
     made.adapter.setSoundFontCache(soundFontCache);
   }, [soundFontCache]);
+
+  // A latency that changed is set on the adapter made last; the next one is
+  // made with it.
+  useEffect(() => {
+    const before = latenciesRef.current;
+    latenciesRef.current = { outputLatency, roundTripLatency };
+    const adapter = madeRef.current?.adapter;
+    if (!adapter) return;
+    if (!Object.is(before.outputLatency, outputLatency)) adapter.outputLatency = outputLatency;
+    if (!Object.is(before.roundTripLatency, roundTripLatency)) {
+      adapter.roundTripLatency = roundTripLatency;
+    }
+  }, [outputLatency, roundTripLatency]);
 
   return createAdapter;
 }

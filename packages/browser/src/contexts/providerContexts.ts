@@ -97,8 +97,8 @@ export interface PlaybackPhaseContextValue {
 export interface PlaybackRefsContextValue {
   /**
    * The playback position, in seconds: the one to give to `play()` and `seekTo()`.
-   * Advances during playback. The Tone.js adapter schedules ahead, so there it is
-   * about 0.1 s in front of the sound: show `visualTimeRef`.
+   * Advances during playback. The Tone.js adapter schedules ahead, so there it is about
+   * 0.1 s plus the output latency in front of the sound: show `visualTimeRef`.
    */
   currentTimeRef: React.RefObject<number>;
   /**
@@ -437,9 +437,10 @@ export interface EngineRefsContextValue {
    */
   getLookAhead: () => number;
   /**
-   * Returns the adapter AudioContext's output latency in seconds.
-   * Use this for audible-latency calculations. A browser reports 0 until shortly
-   * after the context has started.
+   * Returns the engine's output latency in seconds: the value you gave the
+   * adapter, else what the browser reports (0 until shortly after the context
+   * has started). Read it here: `adapter.audioContext.outputLatency` is
+   * `undefined` with Tone.js. While playing, `visualTimeRef` has it taken off.
    */
   getOutputLatency: () => number;
   /**

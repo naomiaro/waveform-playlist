@@ -209,6 +209,7 @@ interface AudioClip {
   - `heardPosition.ts` — `HeardPosition`: the position that is heard, for `getAudibleTime()` (latency, look-ahead, loop wraps)
   - `loopRegion.ts` — `LoopRegion`: the loop in ticks, and its seconds after a tempo change
   - `arrangementTempo.ts` — `startTempo()`, `keepTempo()`: the tempo an arrangement's clips are at, for the next engine on it
+  - `latency.ts` — Which latency counts: the app's on the adapter, else the browser's; a take's round trip
   - `EditorEngine.ts` — Transport, selection, loop, zoom + events; follows its arrangement by subscription and hands each change to its `AdapterSync`
 - **Build:** tsup (not vite) — `pnpm typecheck && tsup`. Outputs ESM + CJS + DTS.
 - **Testing:** vitest unit tests in `src/__tests__/`. Run with `npx vitest run` from `packages/engine/`.
@@ -647,8 +648,8 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - **Multi-channel support** - Auto-detects mono/stereo from mic, mirrors mono to fill requested channel count
   - **Microphone selection** - Enumerate and switch between input devices, with hot-plug detection; the selected device is the one the open stream reports
   - **Recording-optimized constraints** - Default audio constraints prioritize raw quality and low latency
-  - **Overdub recording** - Record over existing audio with latency compensation (`outputLatency + lookAhead` of the adapter that plays)
-  - **Latency compensation** - Clip `offset` skips combined output + lookAhead latency
+  - **Overdub recording** - Record over existing audio with latency compensation (the look-ahead of the adapter that plays, and the round trip or output latency)
+  - **Latency compensation** - Clip `offset` skips what engine's `takeLatency` says
 
 - **Hooks:**
   - `useIntegratedRecording` - Combined recording + track management (mic access, VU meter, clip creation)
@@ -1025,6 +1026,7 @@ Rendered by `MediaElementProvider` only, blocked by `WebAudioProvider` (2):
 - `packages/engine/src/heardPosition.ts` - Where a play is heard: latency, look-ahead and loop wraps
 - `packages/engine/src/loopRegion.ts` - The loop region, which stays on its beats
 - `packages/engine/src/arrangementTempo.ts` - The tempo a new engine starts at
+- `packages/engine/src/latency.ts` - Which latency counts: the app's on the adapter, else the browser's; a take's round trip
 - `packages/engine/src/operations/` - Pure clip/timeline/viewport operations
 - `packages/ui-components/src/components/WaveformFrame.tsx` - UI container
 - `packages/playout/src/TonePlayout.ts` - Audio playback

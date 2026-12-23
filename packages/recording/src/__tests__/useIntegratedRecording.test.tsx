@@ -398,10 +398,15 @@ describe('useIntegratedRecording', () => {
   });
 
   it('a take with latency skipped keeps its whole buffer as its source (#913)', async () => {
-    const arrangement = arrangementOf([makeTrack('track-1', [])]);
-    const rendered = renderHook(() =>
-      useIntegratedRecording(arrangement, 'track-1', { latencyOffset: 256 / 48000 })
+    const arrangement = attachedArrangement(
+      { tracks: [makeTrack('track-1', [])] },
+      {
+        isPlaying: () => false,
+        position: () => 0,
+        latency: () => ({ lookAhead: 0, given: 256 / 48000, reported: () => 0 }),
+      }
     );
+    const rendered = renderHook(() => useIntegratedRecording(arrangement, 'track-1'));
     await act(async () => {
       await rendered.result.current.requestMicAccess();
     });
