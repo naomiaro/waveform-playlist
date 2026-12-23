@@ -404,7 +404,7 @@ describe('a track whose clips a tempo change made overlap (#1343)', () => {
     });
     attachTimeBase(a, timeBase);
     setBpm(240); // c1 (0-1s) and c2 (.5-1.5s) now overlap, without an edit
-    a.recomputeStarts();
+    (a as ArrangementImpl).recomputeStarts();
 
     expect(() => a.removeClip('c3')).not.toThrow();
     expect(clipIds(a, 'T')).toEqual(['c1', 'c2']);
@@ -421,7 +421,7 @@ describe('a track whose clips a tempo change made overlap (#1343)', () => {
     });
     attachTimeBase(a, timeBase);
     setBpm(240);
-    a.recomputeStarts();
+    (a as ArrangementImpl).recomputeStarts();
 
     expect(() =>
       a.updateTrack('T', (t) => ({ ...t, clips: t.clips.filter((c) => c.id !== 'c3') }))
