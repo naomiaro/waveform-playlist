@@ -327,12 +327,12 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     const finishBuild = startGatedRebuild(view);
     await act(async () => {
       openGate();
-      await playPromise;
+      await settle();
     });
     expect(probe.isPlaying).toBe(false);
     await act(async () => {
       finishBuild();
-      await settle();
+      await playPromise;
     });
 
     expect(adapters).toHaveLength(2);
@@ -653,9 +653,9 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     await act(async () => {
       void probe.play(5); // queued for the new engine
       init.open();
-      await olderPlay;
-      finishBuild();
       await settle();
+      finishBuild();
+      await olderPlay;
     });
 
     expect(adapters[1].playCalls).toEqual([
@@ -712,7 +712,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     expect(probe.isPlaying).toBe(false);
     expect(probe.currentTime).toBe(1);
     expect(console.warn).toHaveBeenCalledWith(
-      '[waveform-playlist] Playback failed to start:',
+      '[waveform-playlist] Playback failed:',
       expect.any(Error)
     );
     expect(onPlayRefused).toHaveBeenCalledTimes(1);
@@ -794,7 +794,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     expect(onPlayRefused).toHaveBeenCalledTimes(1);
     expect(probe.playingAnnotationId).toBeNull();
     expect(console.warn).toHaveBeenCalledWith(
-      '[waveform-playlist] Playback failed to start:',
+      '[waveform-playlist] Playback failed:',
       expect.any(Error)
     );
   });
@@ -877,7 +877,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     // No play was refused that still mattered: nothing for the app.
     expect(onPlayRefused).not.toHaveBeenCalled();
     expect(console.warn).not.toHaveBeenCalledWith(
-      '[waveform-playlist] Playback failed to start:',
+      '[waveform-playlist] Playback failed:',
       expect.anything()
     );
   });
@@ -934,7 +934,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     expect(probe.isPlaying).toBe(false);
     // The pause ended it; the refusal is not reported as a refused play.
     expect(console.warn).not.toHaveBeenCalledWith(
-      '[waveform-playlist] Playback failed to start:',
+      '[waveform-playlist] Playback failed:',
       expect.anything()
     );
   });

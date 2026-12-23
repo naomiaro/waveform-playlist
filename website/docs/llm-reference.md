@@ -112,13 +112,16 @@ interface WebAudioProviderProps {
   /** Called when the engine refuses to start a play: a `play()` or an
    *  annotation click; a seek or a `setSelection` during playback;
    *  continuous play switched on during playback; or a play resumed on a
-   *  rebuilt engine. The cause is the audio context that cannot start
+   *  rebuilt engine. Also for a Stop, a Pause, a seek or a selection the
+   *  engine throws on, playing or not, and for a `play()` after a later
+   *  engine could not be built. A take that runs then has ended and is
+   *  saved. The cause is the audio context that cannot start
    *  (`init()` throws) or the adapter (its `play()`, `stop()`, `seek()` or
    *  `setPlayEnd()`). Receives the engine's error after the
    *  provider has ended the play in its own state: a `play()` from the
    *  callback starts a new play, and the `isPlaying` components read turns
-   *  false with the next render. The cursor is where that play started; the
-   *  playlist still works. `play()` itself resolves. Not called for a play
+   *  false with the next render. The cursor is where that play was to
+   *  start, or where playback was for a Pause; the playlist still works. `play()` itself resolves. Not called for a play
    *  that a newer request replaced. Read when called. */
   onPlayRefused?: (error: Error) => void;
   /** Called when the playout adapter throws on a change of the arrangement (an edit, the mix,
@@ -312,7 +315,7 @@ interface IsPlayingContextValue {
 ```typescript
 /**
  * Where the cursor rests, in seconds: the position playback starts from. It
- * changes on a seek, a pause, a stop (including a play with an end reaching it) and
+ * changes on a play (to where it starts), a seek, a pause, a stop (including a play with an end reaching it) and
  * a selection whose start moves; it does NOT advance during playback (for that
  * read `visualTimeRef` to show it, `currentTimeRef` to act on it, or register a
  * frame callback). Apart from the other values so that a component reading
@@ -436,9 +439,8 @@ interface AnnotationListProp {
 ```typescript
 /**
  * The actions both providers have (#688). The value changes only when the
- * provider's `annotationStore` prop does, and under `MediaElementProvider`
- * also when the sample rate of the track's waveform data does, so reading it
- * does not re-render on playback, edits or option changes.
+ * provider's `annotationStore` prop does, so reading it does not re-render on
+ * playback, edits or option changes.
  */
 interface PlaybackControlsContextValue {
   /**
@@ -453,6 +455,10 @@ interface PlaybackControlsContextValue {
    * While a take runs (`useIntegratedRecording`) this is how an overdub's
    * playback starts: from the cursor or not at all, and a second one does
    * nothing.
+   * The promise resolves when no play waits any more: it has started, was
+   * cancelled or was refused, or the provider is unmounted or hidden. A play
+   * that takes its place is waited for too. It never rejects: see
+   * `onPlayRefused`.
    */
   play: (startTime?: number, playDuration?: number) => Promise<void>;
   /**
@@ -470,8 +476,8 @@ interface PlaybackControlsContextValue {
   /** Moves the cursor. Under WebAudioProvider the timeline has no end: any finite time
    *  from 0 on is kept, past the end of the audio included, and a time that is not a
    *  finite number (NaN, an infinity) changes nothing. Under MediaElementProvider it is
-   *  held between 0 and the length of the audio (an infinity is its end), and NaN changes
-   *  nothing. During playback, playback goes on from there. While a take runs it does
+   *  held between 0 and the length of the audio (`Infinity` is its end), and NaN and
+   *  `-Infinity` change nothing. During playback, playback goes on from there. While a take runs it does
    *  nothing. */
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
@@ -551,8 +557,7 @@ interface PlaybackControlsContextValue {
   playAnnotation: (annotation: AnnotationData) => void;
 }
 // Removed (#867): setAnnotations. Write through `annotationStore` (set / update).
-// The value changes only when the provider is given another `annotationStore` (#867),
-// and under MediaElementProvider also when the sample rate of the track's waveform data does.
+// The value changes only when the provider is given another `annotationStore` (#867).
 ```
 
 ### usePlaybackRefs()
@@ -1591,7 +1596,9 @@ function isPlayingOrStarting<A>(state: PlayState<A>): boolean;
 /** What a player does for the play state it runs on. */
 interface PlaybackPort<A> {
   /** Read once for each event. */
-  now(): PlayFacts<A>;
+  now(): Omit<PlayFacts<A>, 'position'>;
+  /** Where the player is, in seconds; `null` without one. One that throws can still be stopped. */
+  position(): number | null;
   /**
    * Resolves when a player that will still be there can start; for one that is
    * being replaced, that is the next. Rejects when the play cannot start.
@@ -1608,7 +1615,11 @@ interface PlaybackPort<A> {
   place(at: number): void;
   /** End and save the takes that run (#1294). */
   endTakes(): void;
-  /** Last, with the state already changed: events, callbacks, the frame loop. */
+  /**
+   * Last, with the state already changed: events, callbacks, the frame loop.
+   * What it asks for is done at once and told after what is still to be told,
+   * so that whoever follows the news ends where the state is.
+   */
   tell(news: PlayNews): void;
 }
 
@@ -1621,8 +1632,9 @@ interface Playback<A> extends ValueSource<PlayState<A>> {
    */
   reached(position: number): boolean;
   /**
-   * Resolves when no play waits, or when the one that waits now has started,
-   * was replaced, or will not start. Never rejects: `tell` says why it did not.
+   * Resolves when no play waits (any more): it has started, or will not. A
+   * play that takes the place of the one that waits is waited for too. Never
+   * rejects: `tell` says why a play did not start.
    */
   settled(): Promise<void>;
 }
@@ -1646,7 +1658,7 @@ interface Play<A> {
 type ShownPhase = 'stopped' | 'playing' | 'paused';
 
 interface PlayStateBase {
-  /** Counts the plays asked for: an answer to an older one is ignored. */
+  /** Counts the preparations asked for: an answer to an older one is ignored. */
   readonly request: number;
   /**
    * Stopped or paused: where the cursor rests. Starting: where the play
@@ -1749,7 +1761,9 @@ interface PlayFailedEvent {
 
 /** What a player is told once its audio has been dealt with. */
 type PlayNews =
-  | { readonly what: 'starting' | 'playing' | 'paused' | 'stopped' | 'seeked' }
+  | { readonly what: 'starting' | 'playing' | 'paused' | 'stopped' }
+  /** The cursor, or what plays or waits, went to `at`, in seconds. */
+  | { readonly what: 'seeked'; readonly at: number }
   | { readonly what: 'refused'; readonly error: unknown; readonly during: PlayEventType };
 
 /** What a change of the state asks of the player, in order. */
@@ -5826,6 +5840,10 @@ function isSnapTo(value: unknown): value is SnapTo;
  *  read, by its type), anything else by its
  *  type (`a value of type object`). Never throws. */
 function shownValue(value: unknown): string;
+
+/** Whether an AudioContext has to be resumed before it sounds: it is not running and not
+ *  closed. Not only `suspended`: WebKit says `interrupted`, before a click too. */
+function needsResume(context: { readonly state: string }): boolean;
 
 /** True for a tempo that can be played: a finite number of beats per minute above 0. */
 function isValidTempo(bpm: unknown): boolean;

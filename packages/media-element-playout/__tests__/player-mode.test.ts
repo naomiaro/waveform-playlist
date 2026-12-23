@@ -363,7 +363,7 @@ describe('a start that waits for a suspended AudioContext', () => {
   // The smallest AudioContext the track needs: nodes that connect, and a
   // resume() the test settles by hand. EVERY pending resume() is settled, as
   // a real context does: two play() calls leave two starts waiting.
-  function createSuspendedContext() {
+  function createSuspendedContext(state = 'suspended') {
     const node = () => ({
       connect: vi.fn(),
       disconnect: vi.fn(),
@@ -377,7 +377,7 @@ describe('a start that waits for a suspended AudioContext', () => {
     });
     let pending: Array<{ resolve: () => void; reject: (reason: unknown) => void }> = [];
     const context = {
-      state: 'suspended',
+      state,
       currentTime: 0,
       destination: {},
       createMediaElementSource: vi.fn(node),
@@ -409,8 +409,9 @@ describe('a start that waits for a suspended AudioContext', () => {
     };
   }
 
-  it('starts the element once the context has resumed', async () => {
-    const { context, resumed } = createSuspendedContext();
+  // WebKit's is `interrupted` before a click.
+  it.each(['suspended', 'interrupted'])('starts once a context that is %s runs', async (state) => {
+    const { context, resumed } = createSuspendedContext(state);
     const playout = new MediaElementPlayout();
     playout.addTrack({ source: 'a.mp3', audioContext: context });
 

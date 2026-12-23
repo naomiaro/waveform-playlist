@@ -283,7 +283,7 @@ describe('engine-initiated stop mirror (final-review CRITICAL 1, #608 follow-up)
     expect(probe.isPlaying).toBe(false);
     expect(probe.currentTime).toBe(1);
     expect(console.warn).toHaveBeenCalledWith(
-      '[waveform-playlist] Playback failed to start:',
+      '[waveform-playlist] Playback failed:',
       expect.any(Error)
     );
 

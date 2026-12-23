@@ -17,7 +17,7 @@ interface MockSource {
 }
 
 interface MockContext {
-  state: 'running' | 'suspended';
+  state: 'running' | 'suspended' | 'interrupted';
   sampleRate: number;
   resume: ReturnType<typeof vi.fn>;
   createMediaStreamSource: ReturnType<typeof vi.fn>;
@@ -413,6 +413,17 @@ describe('useRecording', () => {
       });
     }
   }
+
+  // WebKit's is `interrupted` before a click.
+  it.each(['suspended', 'interrupted'] as const)('resumes a context that is %s', async (state) => {
+    mockContext.state = state;
+    const stream = createMockStream(1);
+    const { result } = renderHook(() => useRecording(stream));
+    await act(async () => {
+      await result.current.startRecording();
+    });
+    expect(mockContext.resume).toHaveBeenCalledTimes(1);
+  });
 
   it('a start made after a hide and a show replaces one still parked from before (#947)', async () => {
     const stream = createMockStream(1);

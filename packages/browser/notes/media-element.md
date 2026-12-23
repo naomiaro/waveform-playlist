@@ -25,4 +25,4 @@ The MediaElement view renders the shared `ChannelWithProgress`, through the shar
 
 ## MediaElement currentTime vs currentTimeRef
 
-`currentTime` (React state from `useCurrentTime()`) only updates on pause/stop/seek/playback-end, NOT during playback. For smooth real-time display, use `<AudioPosition />`, or `currentTimeRef` in a frame callback registered through `usePlaybackRefs()` with direct DOM manipulation (e.g., `ref.current.textContent = ...`). Never use `currentTime` for time displays that should update during playback.
+`currentTime` (React state from `useCurrentTime()`) updates on play (to where it starts), pause, stop, seek and the end of playback, NOT during playback. For smooth real-time display, use `<AudioPosition />`, or `currentTimeRef` in a frame callback registered through `usePlaybackRefs()` with direct DOM manipulation (e.g., `ref.current.textContent = ...`). Never use `currentTime` for time displays that should update during playback.

@@ -97,13 +97,13 @@ These hooks read the nearest playlist provider. Each one returns a group of fiel
 
 | Hook                                              | Returns                                                                                                                     | The component re-renders on                                                                                                                                                             |
 | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`useIsPlaying()`](#useisplaying)                 | `isPlaying`, `isStarting`, `canPlay`                                                                                        | play, pause, stop, the first ready                                                                                                                                                      |
-| [`useCurrentTime()`](#usecurrenttime)             | `currentTime`                                                                                                               | a seek, a pause, a stop, a selection whose start moves                                                                                                                                  |
+| [`useIsPlaying()`](#useisplaying)                 | `isPlaying`, `isStarting`, `canPlay`                                                                                        | play, a play that starts to wait, pause, stop, the first ready                                                                                                                          |
+| [`useCurrentTime()`](#usecurrenttime)             | `currentTime`                                                                                                               | a play, a seek, a pause, a stop, a selection whose start moves                                                                                                                          |
 | [`useSelection()`](#useselection)                 | `selectionStart`, `selectionEnd`                                                                                            | every pointer move of a selection drag                                                                                                                                                  |
 | [`useActiveAnnotation()`](#useactiveannotation)   | `activeAnnotationId`, `playingAnnotationId`                                                                                 | every annotation boundary during playback; a change of the selected annotation                                                                                                          |
 | [`useAnnotations()`](#useannotations)             | `annotations`                                                                                                               | an annotation edit                                                                                                                                                                      |
 | [`useAnnotationOptions()`](#useannotationoptions) | `editable`, `linkEndpoints`, `continuousPlay`, `shortcuts`                                                                  | one of the three options changing value (a toggle, or a field of the `annotationList` prop taking a value the option does not have), or `annotationList.shortcuts` changing its content |
-| [`usePlaybackControls()`](#useplaybackcontrols)   | `play`, `pause`, `stop`, `seekTo`, `setSelection`, the annotation store, and the annotation, scroll and time-format setters | a new `annotationStore` prop; under `MediaElementProvider` also a track whose waveform data has another sample rate                                                                     |
+| [`usePlaybackControls()`](#useplaybackcontrols)   | `play`, `pause`, `stop`, `seekTo`, `setSelection`, the annotation store, and the annotation, scroll and time-format setters | a new `annotationStore` prop                                                                                                                                                            |
 | [`usePlaybackRefs()`](#useplaybackrefs)           | `currentTimeRef`, `visualTimeRef`, `registerFrameCallback`, `unregisterFrameCallback`                                       | never                                                                                                                                                                                   |
 | [`useAudioSettings()`](#useaudiosettings)         | `sampleRate`, `mono`                                                                                                        | a provider prop change                                                                                                                                                                  |
 | [`useDisplaySettings()`](#usedisplaysettings)     | `timeFormat`, `isAutomaticScroll`                                                                                           | the user changing either setting                                                                                                                                                        |
@@ -879,7 +879,7 @@ Available under either provider.
 
 ## usePlaybackControls
 
-The actions both providers have. The value changes only when the provider is given another `annotationStore`, and under `MediaElementProvider` also when the sample rate of the track's waveform data changes, so calling this hook does not re-render the component otherwise.
+The actions both providers have. The value changes only when the provider is given another `annotationStore`, so calling this hook does not re-render the component otherwise.
 
 ### Signature
 
@@ -903,6 +903,10 @@ interface PlaybackControlsContextValue {
    * While a take runs (`useIntegratedRecording`) this is how an overdub's
    * playback starts: from the cursor or not at all, and a second one does
    * nothing.
+   * The promise resolves when no play waits any more: it has started, was
+   * cancelled or was refused, or the provider is unmounted or hidden. A play
+   * that takes its place is waited for too. It never rejects: see
+   * `onPlayRefused`.
    */
   play: (startTime?: number, playDuration?: number) => Promise<void>;
   /**
@@ -920,8 +924,8 @@ interface PlaybackControlsContextValue {
   /** Moves the cursor. Under WebAudioProvider the timeline has no end: any finite time
    *  from 0 on is kept, past the end of the audio included, and a time that is not a
    *  finite number (NaN, an infinity) changes nothing. Under MediaElementProvider it is
-   *  held between 0 and the length of the audio (an infinity is its end), and NaN changes
-   *  nothing. During playback, playback goes on from there. While a take runs it does
+   *  held between 0 and the length of the audio (`Infinity` is its end), and NaN and
+   *  `-Infinity` change nothing. During playback, playback goes on from there. While a take runs it does
    *  nothing. */
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in

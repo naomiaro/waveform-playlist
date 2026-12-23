@@ -15,13 +15,11 @@ import type {
 } from '@waveform-playlist/core';
 import type { FrameData } from './useFrameCallbacks';
 import { centrePlayhead } from './useScrollFollow';
+import { deferred } from '../utils/deferred';
 
 /** What a provider's engine or media player does for the play state, and knows. */
 export interface PlayerOfProvider extends Omit<PlaybackPort<string>, 'now' | 'tell'> {
-  /** `position` is `null` without a player. */
-  facts(): Omit<PlayFacts<string>, 'annotation' | 'isContinuous' | 'position'> & {
-    readonly position: number | null;
-  };
+  facts(): Omit<PlayFacts<string>, 'annotation' | 'isContinuous' | 'position'>;
   /** The times and the scale of the frame that is drawn now. */
   readFrame(): FrameData;
   /** A play, or a change of one, that the player refused. Playback has ended. */
@@ -57,7 +55,13 @@ export interface ProviderPlayback {
   drawDragCursor(position: number): void;
   /** What the drag has drawn is dropped: the cursor is where it rests. */
   dropDragCursor(): void;
+  /** Resolves when no play waits any more, or when the provider goes (`leave`). */
   play(startTime?: number, playDuration?: number): Promise<void>;
+  /**
+   * The provider is unmounted or hidden: nobody waits for a `play()` any more.
+   * The play state stays: a hidden provider may be shown again.
+   */
+  leave(): void;
   playAnnotation(annotation: AnnotationData): void;
   pause(): void;
   stop(): void;
@@ -79,6 +83,7 @@ export function createProviderPlayback(parts: ProviderPlaybackParts): ProviderPl
   const { playerRef, currentTimeRef, visualTimeRef, setPlayingAnnotationId } = parts;
   const { source: drag, publish: publishDrag } = createValueSource<number | null>(null);
   let isTakeBeginning = false;
+  let departure = deferred<void>();
 
   const annotationById = (id: string) => parts.annotationLookup.byId(parts.getAnnotations(), id);
 
@@ -92,18 +97,17 @@ export function createProviderPlayback(parts: ProviderPlaybackParts): ProviderPl
   const playback: Playback<string> = createPlayback<string>({
     now() {
       const facts = playerRef.current?.facts();
-      const { cursor } = playback.getSnapshot();
       return {
         isReady: facts?.isReady ?? false,
         canPlay: facts?.canPlay ?? false,
         isLooping: facts?.isLooping ?? false,
         selection: facts?.selection ?? { start: 0, end: 0 },
-        position: facts?.position ?? cursor,
         isTakeRunning: !isTakeBeginning && (facts?.isTakeRunning ?? false),
         annotation: annotationById,
         isContinuous: () => parts.continuousPlayRef.current,
       };
     },
+    position: () => playerRef.current?.position() ?? null,
     prepare: () => playerRef.current?.prepare() ?? new Promise<void>(() => {}),
     start(from, end) {
       writeTimes(from);
@@ -200,8 +204,8 @@ export function createProviderPlayback(parts: ProviderPlaybackParts): ProviderPl
   const dropDragCursor = () => {
     if (drag.getSnapshot() === null) return;
     publishDrag(null);
-    const { kind, cursor } = playback.getSnapshot();
-    if (kind !== 'playing') writeTimes(cursor);
+    // While something plays there is none: `follow` has dropped it.
+    writeTimes(playback.getSnapshot().cursor);
   };
 
   /** A Play or a Stop during a drag acts on the cursor it has drawn, as if it had been released there. */
@@ -230,7 +234,11 @@ export function createProviderPlayback(parts: ProviderPlaybackParts): ProviderPl
         const from = startTime ?? currentTimeRef.current;
         playback.send({ type: 'play', from, end: from + playDuration });
       }
-      return playback.settled();
+      return Promise.race([playback.settled(), departure.promise]);
+    },
+    leave() {
+      departure.resolve();
+      departure = deferred<void>();
     },
     playAnnotation({ id, start, end }) {
       const player = playerRef.current;

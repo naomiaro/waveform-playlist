@@ -178,7 +178,9 @@ export interface MediaElementProviderProps {
    *  provider already logs the error; use this to surface it in your UI. */
   onError?: (err: Error) => void;
   /** Called when the browser refuses to start a play (most often a play
-   *  without a user gesture). Receives the browser's error after the provider
+   *  without a user gesture), when the player throws on a Stop, a Pause, a
+   *  seek or a selection, playing or not, and for a `play()` after the player
+   *  could not be built. Receives the error after the provider
    *  has ended the play in its own state: a `play()` from the callback starts
    *  a new play, and the `isPlaying` components read turns false with the
    *  next render. The cursor stays where it was. Read when called: a new
@@ -513,8 +515,8 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   });
 
   usePlayer(playerRef, {
+    position: () => playoutRef.current?.getCurrentTime() ?? null,
     facts: () => ({
-      position: playoutRef.current?.getCurrentTime() ?? null,
       // The media element accepts a play before its metadata has loaded.
       isReady: playoutRef.current !== null,
       canPlay: true,
@@ -553,7 +555,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     refused(error) {
       // The player has warned of one that it reports itself.
       if (error !== warnedRefusalRef.current) {
-        console.warn('[waveform-playlist] Playback failed to start: ' + String(error));
+        console.warn('[waveform-playlist] Playback failed: ' + String(error));
       }
       warnedRefusalRef.current = null;
       reportRefusedPlay(onPlayRefusedRef.current, error);
@@ -721,8 +723,14 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         setActiveAnnotationId(null);
       } else {
         // The same audio (or an unmount): a play that ran ends with its player,
-        // where it was, and a pause is kept, as is a play that waits (#726).
-        playback.send({ type: 'playerSwapped' });
+        // where it was, a pause is kept, and one that waits goes on waiting,
+        // for the next player also when this one has just come (#726).
+        nextPlayer.leaves(true);
+        try {
+          playback.send({ type: 'playerSwapped' });
+        } finally {
+          nextPlayer.leaves(false);
+        }
       }
       if (createdPlayout) {
         createdPlayout.dispose();

@@ -194,7 +194,7 @@ It is not called for audio that fails to load: that is in `useArrangementSources
 
 **Type:** `(error: Error) => void`
 
-Called when the engine refuses to start a play: a `play()` or a click on an annotation; a seek or a `setSelection` during playback; continuous play switched on during playback; or a play resumed on a rebuilt engine. During a take also an engine that throws on the stop, and a `play()` while there is no engine (its build failed): the take has then ended and is saved. The error is the engine's own: the audio context cannot start (the engine's `init()` throws), or the adapter throws (its `play()`, `stop()`, `seek()` or `setPlayEnd()`). It is called after the provider has ended the play in its own state, so a `play()` called from the callback starts a new play; the `isPlaying` that components read turns `false` with the next render. The cursor is where that play started. The playlist still works, and the play can be tried again, for example after a click. `play()` itself resolves. A play that a newer request replaced is not reported. A throw from `onPlayRefused` is written to the console and goes no further. Like `onError`, it is read when it is called.
+Called when the engine refuses to start a play: a `play()` or a click on an annotation; a seek or a `setSelection` during playback; continuous play switched on during playback; or a play resumed on a rebuilt engine. Also a Stop, a Pause, a seek or a selection the engine throws on, playing or not, and a `play()` after a later engine could not be built. A take that runs then has ended and is saved. The error is the engine's own: the audio context cannot start (the engine's `init()` throws), or the adapter throws (its `play()`, `stop()`, `seek()` or `setPlayEnd()`). It is called after the provider has ended the play in its own state, so a `play()` called from the callback starts a new play; the `isPlaying` that components read turns `false` with the next render. The cursor is where that play was to start; after a Pause the engine throws on, where playback was. The playlist still works, and the play can be tried again, for example after a click. `play()` itself resolves. A play that a newer request replaced is not reported. A throw from `onPlayRefused` is written to the console and goes no further. Like `onError`, it is read when it is called.
 
 `onError` is not called for a refused play.
 
@@ -423,7 +423,7 @@ interface UndoRedoContextValue {
 
 ### Playback controls (usePlaybackControls)
 
-Either provider. The actions both providers have, and the annotation store. The value changes only when the `annotationStore` prop does, and under `MediaElementProvider` also when the sample rate of the track's waveform data does.
+Either provider. The actions both providers have, and the annotation store. The value changes only when the `annotationStore` prop does.
 
 ```typescript
 interface PlaybackControlsContextValue {

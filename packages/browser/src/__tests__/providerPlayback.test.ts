@@ -22,7 +22,6 @@ function setup({ annotations = ANNOTATIONS, isReady = true } = {}) {
   let frame: (() => void) | null = null;
   const heard = { time: 0, visualTime: 0 };
   const facts = {
-    position: 0 as number | null,
     isReady,
     canPlay: true,
     isTakeRunning: false,
@@ -30,7 +29,8 @@ function setup({ annotations = ANNOTATIONS, isReady = true } = {}) {
     selection: { start: 0, end: 0 },
   };
   const player = {
-    facts: () => ({ ...facts, position: heard.time }),
+    facts: () => ({ ...facts }),
+    position: () => heard.time,
     refusesPlay: vi.fn(() => false),
     prepare: vi.fn(() => new Promise<void>(() => {})),
     start: vi.fn(),
@@ -205,6 +205,16 @@ describe('the cursor a drag at rest draws', () => {
     other.facts.isTakeRunning = true;
     other.takesChanged(true);
     expect(other.playback.getSnapshot().cursor).toBe(2);
+  });
+
+  it('stays while a play waits for another player', () => {
+    const p = setup({ isReady: false });
+    void p.play(3);
+    p.drawDragCursor(5);
+    p.playback.send({ type: 'playerReplaced' });
+    expect(p.currentTimeRef.current).toBe(5);
+    p.dropDragCursor();
+    expect(p.currentTimeRef.current).toBe(3);
   });
 
   it('a seek places the cursor in its stead; one that is refused leaves it', () => {

@@ -244,7 +244,12 @@ export interface DawEventMap {
   'daw-ready': CustomEvent<void>;
   'daw-arrangement-change': CustomEvent<void>;
   'daw-ended': CustomEvent<void>;
-  /** A play was asked for and waits for the audio context: `daw-play`, or `daw-stop`, follows. */
+  /**
+   * A play was asked for and waits for the audio context. `daw-play` follows
+   * when it sounds; `daw-stop` when it is stopped or refused, or paused from
+   * rest; `daw-pause` when it is paused and took the place of a running or
+   * paused play.
+   */
   'daw-starting': CustomEvent<void>;
   'daw-play': CustomEvent<void>;
   'daw-pause': CustomEvent<void>;

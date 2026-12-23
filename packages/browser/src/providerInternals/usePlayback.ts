@@ -1,4 +1,11 @@
-import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { shownPhase } from '@waveform-playlist/core';
 import type {
   AnnotationData,
@@ -80,6 +87,8 @@ export function usePlayback(options: UsePlaybackOptions): PlaybackOfHook {
   useLayoutEffect(() => {
     provided.playback.send({ type: 'continuousPlayChanged' });
   }, [continuousPlay, provided]);
+
+  useEffect(() => () => provided.leave(), [provided]);
 
   const phase = usePlayStateField(provided, shownPhase);
   const isStarting = usePlayStateField(provided, isStartingOf);

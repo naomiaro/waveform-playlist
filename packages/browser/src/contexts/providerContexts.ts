@@ -136,7 +136,7 @@ export interface SelectionContextValue {
 
 /**
  * Where the cursor rests, in seconds: the position playback starts from. It
- * changes on a seek, a pause, a stop (including a play with an end reaching it) and
+ * changes on a play (to where it starts), a seek, a pause, a stop (including a play with an end reaching it) and
  * a selection whose start moves; it does NOT advance during playback (for that
  * read `visualTimeRef` to show it, `currentTimeRef` to act on it, or register a
  * frame callback). Apart from the other values so that a component reading
@@ -214,8 +214,10 @@ export interface PlaybackControlsContextValue {
    * While a take runs (`useIntegratedRecording`) this is how an overdub's
    * playback starts: from the cursor or not at all, and a second one does
    * nothing.
-   * The promise resolves when the play has started, was replaced by another
-   * one, or will not start. It never rejects: see `onPlayRefused`.
+   * The promise resolves when no play waits any more: it has started, was
+   * cancelled or was refused, or the provider is unmounted or hidden. A play
+   * that takes its place is waited for too. It never rejects: see
+   * `onPlayRefused`.
    */
   play: (startTime?: number, playDuration?: number) => Promise<void>;
   /**
@@ -233,8 +235,8 @@ export interface PlaybackControlsContextValue {
   /** Moves the cursor. Under WebAudioProvider the timeline has no end: any finite time
    *  from 0 on is kept, past the end of the audio included, and a time that is not a
    *  finite number (NaN, an infinity) changes nothing. Under MediaElementProvider it is
-   *  held between 0 and the length of the audio (an infinity is its end), and NaN changes
-   *  nothing. During playback, playback goes on from there. While a take runs it does
+   *  held between 0 and the length of the audio (`Infinity` is its end), and NaN and
+   *  `-Infinity` change nothing. During playback, playback goes on from there. While a take runs it does
    *  nothing. */
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
@@ -705,8 +707,7 @@ export const useAnnotationOptions = () =>
  * The actions both providers have: `play`, `pause`, `stop`, `seekTo`,
  * `setSelection`, the annotation store, and the annotation, scroll and
  * time-format setters. The value changes only when the provider's
- * `annotationStore` prop does, and under `MediaElementProvider` also when the
- * sample rate of the track's waveform data does.
+ * `annotationStore` prop does.
  */
 export const usePlaybackControls = () =>
   useSlot(PlaybackControlsContext, 'usePlaybackControls', EITHER);

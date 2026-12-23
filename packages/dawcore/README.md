@@ -713,7 +713,7 @@ A play the browser refuses (no source, or autoplay blocked) is reported as `daw-
 const editor = document.getElementById('editor');
 
 // Playback
-editor.addEventListener('daw-starting', () => {}); // a play waits for the audio context: daw-play or daw-stop follows
+editor.addEventListener('daw-starting', () => {}); // a play waits for the audio context: daw-play, daw-stop or daw-pause follows
 editor.addEventListener('daw-play', () => {});
 editor.addEventListener('daw-pause', () => {});
 editor.addEventListener('daw-stop', () => {}); // also when a playing or paused editor is removed, moved or handed a new arrangement
@@ -1642,7 +1642,7 @@ grep -rnE "setCountIn|onPlaybackEnded|PlayoutAdapter" src
 
 ### Switching `continuous-play` on during a play of an annotation drops its end
 
-Switching `continuous-play` on on a `<daw-annotation-track>` while `<daw-editor>` is playing an annotation from that track now drops the annotation's end, and playback goes on past it, matching the React editor. It also ends the annotation play: pausing, switching `continuous-play` off and pressing Play afterwards runs as a plain play with no end, and Stop returns the cursor to where the play began. A play that is still starting when it is switched on (in the task of `playActive()`, or while the first play waits for the audio context) starts with no end. Switching `continuous-play` off during playback leaves audio and any running play untouched, and switching it on during any other play (plain, selection, or another track's annotation) changes nothing. An annotation whose range is the highlighted selection (it starts in the selection and ends at its end) is a play of the selection, and keeps its end. Before, an annotation that was playing kept its end while it played on.
+Switching `continuous-play` on on a `<daw-annotation-track>` while `<daw-editor>` is playing an annotation from that track now drops the annotation's end, and playback goes on past it, matching the React editor. It also ends the annotation play: pausing, switching `continuous-play` off and pressing Play afterwards runs as a plain play with no end, and Stop returns the cursor to where the play began. A play that is still starting when it is switched on (the first play waits for the audio context) starts with no end. Switching `continuous-play` off during playback leaves audio and any running play untouched, and switching it on during any other play (plain, selection, or another track's annotation) changes nothing. An annotation whose range is the highlighted selection (it starts in the selection and ends at its end) is a play of the selection, and keeps its end. Before, an annotation that was playing kept its end while it played on.
 
 **Find:** a page that sets `continuous-play` on a `<daw-annotation-track>` during an active annotation play and relies on the running play still stopping at that annotation's end:
 
@@ -1778,12 +1778,12 @@ editor.pause();
 
 ### A play that waits is shown: `isStarting` and `daw-starting`
 
-Before the first play of a page can sound, the browser's audio context has to start. `<daw-editor>` now says so (#1341): it sends `daw-starting`, and the read-only `isStarting` is `true` until `daw-play` (it plays) or `daw-stop` (it was cancelled or refused; `daw-pause` when it was the resume of a paused play). `isPlaying` stays `false` meanwhile, unless the waiting play took the place of one that ran. `<daw-play-pause-button>` says Pause and cancels the play, `<daw-stop-button>` is available, `<daw-record-button>` is not, and Space and Escape cancel it. Before, the button went on saying Play. A play that has nothing to wait for sends `daw-play` alone, now inside `play()`.
+Before the first play of a page can sound, the browser's audio context has to start. `<daw-editor>` now says so (#1341): it sends `daw-starting`, and the read-only `isStarting` is `true` until the event that follows: `daw-play` when it sounds; `daw-stop` when it is stopped or refused, or paused from rest; `daw-pause` when it is paused and took the place of a running or paused play. `isPlaying` stays `false` meanwhile, unless the waiting play took the place of one that ran. `<daw-play-pause-button>` says Pause and cancels the play, `<daw-stop-button>` is available, `<daw-record-button>` is not, and Space and Escape cancel it. Before, the button went on saying Play. A play that has nothing to wait for sends `daw-play` alone, now inside `play()`.
 
 **Find:** controls of your own that follow the editor:
 
 ```bash
-grep -rnE "daw-(play|pause|stop)\b|\.isPlaying\b" --include='*.html' --include='*.ts' --include='*.tsx' --include='*.js' --exclude-dir=node_modules .
+grep -rnE 'daw-(play|pause|stop)([^-[:alnum:]]|$)|\bisPlaying\b' --include='*.html' --include='*.ts' --include='*.tsx' --include='*.js' --exclude-dir=node_modules .
 ```
 
 **Replace with:** `editor.isPlaying || editor.isStarting` where a control must treat a waiting play as playback, read again at `daw-starting`:
@@ -1803,11 +1803,13 @@ for (const name of ['daw-starting', 'daw-play', 'daw-pause', 'daw-stop']) {
 `<daw-editor>` and the two React providers run on one play state (#1341). What a page can notice:
 
 - **`pause()` while nothing plays sends no `daw-pause`, and `stop()` while stopped sends no `daw-stop`,** as an audio element sends no `pause` then. Before, both sent their event. A `stop()` during a take that records without playback still ends the take.
-- **A `stop()`, a `pause()`, a `seekTo()` or a `setSelection()` the engine throws on** ends the playback: `daw-stop`, then `daw-error`. Before, with no take running, some of them threw to the caller.
+- **A `stop()`, a `pause()`, a `seekTo()` or a `setSelection()` the engine throws on** ends the playback: `daw-stop` when something played, was paused or waited, then `daw-error`, whose `operation` is `'play'` for all but a `seekTo()`. Before, `stop()` and `pause()` threw to the caller.
 - **A play that waited and is refused** sends `daw-stop` before its `daw-error`, as one that played does.
 - **A new Play during a play, when the audio context has to start again,** silences the old play at once. Before, the old one went on until the new one began.
 - **`seekTo()` before there is an engine** moves the playhead. Before, it was ignored with a warning.
-- **`play(3, 3)`,** an end at the start, moves the playhead to 3 and sends nothing. Before, it sent `daw-play` and `daw-stop`.
+- **`play(3, 3)` while stopped,** an end at the start, moves the playhead to 3 and sends nothing. Before, it sent `daw-play` and `daw-stop`.
+- **The promise of `play()`** resolves when no play waits any more. A play that takes its place is waited for too.
+- **What a listener of the page asks for is told after what it was told of.** A `stop()` in a `daw-timeupdate` listener sends its `daw-stop` after the event of the change the listener heard of, so the last event says where the editor is.
 - **A pause of a paused annotation play that was being resumed** keeps the annotation's end: the next Play still stops there.
 
 **Find:**

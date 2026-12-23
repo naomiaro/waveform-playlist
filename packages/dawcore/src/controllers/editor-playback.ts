@@ -30,11 +30,11 @@ const EVENT_NAMES = {
   stopped: 'daw-stop',
 } as const;
 
-function tellPage(host: EditorPlaybackHost, news: PlayNews, cursor: number): void {
+function tellPage(host: EditorPlaybackHost, news: PlayNews): void {
   const send = <T>(name: string, detail?: T) =>
     host.dispatchEvent(new CustomEvent<T>(name, { bubbles: true, composed: true, detail }));
   if (news.what === 'seeked') {
-    send<DawSeekDetail>('daw-seek', { time: cursor });
+    send<DawSeekDetail>('daw-seek', { time: news.at });
   } else if (news.what === 'refused') {
     const operation = news.during === 'seek' ? 'seek' : 'play';
     console.warn('[dawcore] Playback failed (' + operation + '): ' + String(news.error));
@@ -50,11 +50,10 @@ export function createEditorPlayback(host: EditorPlaybackHost): Playback<PlayedA
   // before its own `init()`, and the native one waits there for Safari's output.
   const initialised = new WeakSet<EditorEngine>();
 
-  const playback: Playback<PlayedAnnotation> = createPlayback<PlayedAnnotation>({
+  return createPlayback<PlayedAnnotation>({
     now() {
       const engine = host._engine;
       return {
-        position: engine?.getCurrentTime() ?? playback.getSnapshot().cursor,
         isReady:
           engine !== null && initialised.has(engine) && host._engineContext?.state === 'running',
         canPlay: host.canPlay,
@@ -68,9 +67,11 @@ export function createEditorPlayback(host: EditorPlaybackHost): Playback<PlayedA
         isContinuous: ({ track }) => track.continuousPlay && isAnnotationTrackIn(track, host),
       };
     },
+    position: () => host._engine?.getCurrentTime() ?? null,
     async prepare() {
       const engine = await host._ensureEngine();
-      // Also resumes a suspended audio context, which needs a user's gesture.
+      // Resumes the audio context, which needs a user's gesture (Tone's adapter
+      // does that once: its later `init()` does nothing).
       await engine.init();
       initialised.add(engine);
     },
@@ -93,8 +94,7 @@ export function createEditorPlayback(host: EditorPlaybackHost): Playback<PlayedA
     tell(news) {
       // First, so that the last `daw-timeupdate` comes before the event.
       host._followPlayState();
-      tellPage(host, news, playback.getSnapshot().cursor);
+      tellPage(host, news);
     },
   });
-  return playback;
 }

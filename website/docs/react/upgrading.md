@@ -748,7 +748,7 @@ const { seekTo } = usePlaybackControls();
 seekTo(12);
 ```
 
-While stopped or paused the two do the same. During playback `seekTo` moves the playback too: it goes on from there.
+While stopped or paused both put the cursor there. After `seekTo` a Stop also leaves it there; after `setCurrentTime` it went back to the start of the last play. During playback `seekTo` moves the playback too: it goes on from there.
 
 ## Play, pause, stop and seek do the same under both providers and in `<daw-editor>`
 
@@ -757,12 +757,12 @@ While stopped or paused the two do the same. During playback `seekTo` moves the 
 The two providers and `<daw-editor>` now run on one play state (#1341). What an app can notice:
 
 - **`useCurrentTime().currentTime` is where the running play started:** 8 after `play(8)`. Before, a play did not change it.
-- **A Stop, a Pause, a `seekTo` or a `setSelection` the engine throws on** ends the playback, and the error goes to `onPlayRefused`. Before, with no take running, it was thrown to the caller, and after a Stop or a Pause `isPlaying` stayed true.
-- **A Play after a later engine or media player could not be built** calls `onPlayRefused` and moves the cursor to the time asked for. Before, it did nothing.
-- **The promise of `play()`** resolves when the play has started, was replaced by another, or will not start, also while there is no engine or player yet. Before, it resolved at once then. It still never rejects.
+- **A Stop, a Pause, a `seekTo` or a `setSelection` the engine throws on** ends the playback, and the error goes to `onPlayRefused`. Before, a Stop or a Pause threw to the caller and `isPlaying` stayed true. Under `WebAudioProvider` a `seekTo` or a `setSelection` refused during playback already went to `onPlayRefused`; at rest it now does too.
+- **A Play after a later engine, or any media player, could not be built** calls `onPlayRefused` and moves the cursor to the time asked for. Before, it did nothing.
+- **The promise of `play()`** resolves when no play waits any more: it has started, was cancelled or was refused, or the provider is unmounted or hidden. A play that takes its place is waited for too. Before, it resolved at once while there was no engine or player, and for a play that another one replaced. It still never rejects.
 - **A pause of a paused annotation play that was being resumed** keeps the annotation's end: the next Play still stops there.
 - **`play(3, 0)` while stopped** moves the cursor to 3 and plays nothing.
-- **A time that is not finite** given to `play` or `seekTo` is ignored with a warning in the console. Before, it was ignored without one. Under `MediaElementProvider` an infinite `seekTo` still goes to the end of the audio.
+- **A time that is not finite** given to `play` or `seekTo` is ignored with a warning in the console. Before, it was ignored without one. A play may still have an infinite duration: it has no end. Under `MediaElementProvider` `seekTo(Infinity)` still goes to the end of the audio, and `seekTo(-Infinity)`, which went to 0, is ignored.
 - **A Play from rest no longer calls the adapter's `stop()` first.** Only an adapter of your own, or a fake one in a test, can see this.
 - **Under `MediaElementProvider`** a selection drag while stopped seeks the audio element once, at the release, and a `timeupdate` of the element while nothing plays no longer moves `currentTimeRef`.
 
@@ -772,7 +772,7 @@ The two providers and `<daw-editor>` now run on one play state (#1341). What an 
 grep -rnE "(play|pause|stop|seekTo|setSelection)\(|onPlayRefused|currentTime" src
 ```
 
-**Replace with:** nothing for most apps. Move a `catch` around `stop()`, `pause()`, `seekTo()` or `setSelection()` to `onPlayRefused`. A component that took `currentTime` for the place of the last pause, stop or seek keeps that place itself.
+**Replace with:** nothing for most apps. Move a `catch` around `stop()` or `pause()` to `onPlayRefused`; under `MediaElementProvider` also one around `seekTo()` or `setSelection()`. A component that took `currentTime` for the place of the last pause, stop or seek keeps that place itself.
 
 ## The clip methods take a clip id, and no track id
 

@@ -234,13 +234,16 @@ export interface WebAudioProviderProps {
   /** Called when the engine refuses to start a play: a `play()` or an
    *  annotation click; a seek or a `setSelection` during playback;
    *  continuous play switched on during playback; or a play resumed on a
-   *  rebuilt engine. The cause is the audio context that cannot start
+   *  rebuilt engine. Also for a Stop, a Pause, a seek or a selection the
+   *  engine throws on, playing or not, and for a `play()` after a later
+   *  engine could not be built. A take that runs then has ended and is
+   *  saved. The cause is the audio context that cannot start
    *  (`init()` throws) or the adapter (its `play()`, `stop()`, `seek()` or
    *  `setPlayEnd()`). Receives the engine's error after the
    *  provider has ended the play in its own state: a `play()` from the
    *  callback starts a new play, and the `isPlaying` components read turns
-   *  false with the next render. The cursor is where that play started; the
-   *  playlist still works. `play()` itself resolves. Not called for a play
+   *  false with the next render. The cursor is where that play was to
+   *  start, or where playback was for a Pause; the playlist still works. `play()` itself resolves. Not called for a play
    *  that a newer request replaced. Read when called. */
   onPlayRefused?: (error: Error) => void;
   /** Called when the playout adapter throws on a change of the arrangement:
@@ -635,10 +638,10 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     audioStartPositionRef.current = from;
   };
   usePlayer(playerRef, {
+    position: () => engineRef.current?.getCurrentTime() ?? null,
     facts() {
       const engine = engineRef.current;
       return {
-        position: engine?.getCurrentTime() ?? null,
         isReady:
           engine !== null &&
           initialised.has(engine) &&
@@ -652,7 +655,8 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     refusesPlay: refusePlayBeforeFirstReady,
     async prepare() {
       const engine = await nextEngine();
-      // Also resumes a suspended audio context, which needs a user's gesture.
+      // Resumes the audio context, which needs a user's gesture (Tone's adapter
+      // does that once: its later `init()` does nothing).
       await engine.init();
       initialised.add(engine);
     },
@@ -686,7 +690,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       };
     },
     refused(error) {
-      console.warn('[waveform-playlist] Playback failed to start:', error);
+      console.warn('[waveform-playlist] Playback failed:', error);
       reportRefusedPlay(onPlayRefusedRef.current, error);
     },
   });
@@ -708,17 +712,14 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       },
       follow: (engine) => {
         // What the app does with the engine itself (#1297), and the engine's own
-        // end of a play. Nothing is heard of an engine the provider has let go.
-        const hear = (event: Parameters<typeof playback.send>[0]) => {
-          if (engineRef.current === engine) playback.send(event);
-        };
-        engine.on('stop', () => hear({ type: 'engineStopped' }));
-        engine.on('pause', () => hear({ type: 'enginePaused' }));
+        // end of a play. A disposed engine says nothing.
+        engine.on('stop', () => playback.send({ type: 'engineStopped' }));
+        engine.on('pause', () => playback.send({ type: 'enginePaused' }));
         engine.on('play', () => {
           // Exactly where it starts: the adapter's clock may have moved on.
           const from = engine.getState().currentTime;
           noteStart(from);
-          hear({ type: 'enginePlayed', from });
+          playback.send({ type: 'enginePlayed', from });
         });
         engine.on('adaptererror', (error) => reportAdapterError(onAdapterErrorRef.current, error));
       },

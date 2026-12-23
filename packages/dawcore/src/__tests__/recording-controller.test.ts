@@ -1332,17 +1332,21 @@ describe('RecordingController', () => {
     expect(session!.start).toBe(10);
   });
 
-  it('resumes a suspended AudioContext before recording starts', async () => {
-    host.audioContext.state = 'suspended';
-    const resumeSpy = host.audioContext.resume;
+  // WebKit's is `interrupted` before a click.
+  it.each(['suspended', 'interrupted'])(
+    'resumes an AudioContext that is %s first',
+    async (state) => {
+      host.audioContext.state = state;
+      const resumeSpy = host.audioContext.resume;
 
-    const controller = new RecordingController(host);
-    await controller.startRecording(createMockStream(), { trackId: 'track-1' });
-    simulateWorkletData('track-1', 512);
+      const controller = new RecordingController(host);
+      await controller.startRecording(createMockStream(), { trackId: 'track-1' });
+      simulateWorkletData('track-1', 512);
 
-    expect(resumeSpy).toHaveBeenCalled();
-    expect(controller.isRecording).toBe(true);
-  });
+      expect(resumeSpy).toHaveBeenCalled();
+      expect(controller.isRecording).toBe(true);
+    }
+  );
 
   it('labels the recorded AudioBuffer with the capture-time context rate (#576)', async () => {
     const { createAudioBuffer } = await import('@waveform-playlist/core');

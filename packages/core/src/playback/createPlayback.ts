@@ -4,6 +4,7 @@ import { playTransition, refusedPlayTime } from './transition';
 import type {
   PlayEffect,
   PlayEvent,
+  PlayEventType,
   PlayFacts,
   PlayFailedEvent,
   PlayNews,
@@ -13,7 +14,9 @@ import type {
 /** What a player does for the play state it runs on. */
 export interface PlaybackPort<A> {
   /** Read once for each event. */
-  now(): PlayFacts<A>;
+  now(): Omit<PlayFacts<A>, 'position'>;
+  /** Where the player is, in seconds; `null` without one. One that throws can still be stopped. */
+  position(): number | null;
   /**
    * Resolves when a player that will still be there can start; for one that is
    * being replaced, that is the next. Rejects when the play cannot start.
@@ -30,7 +33,11 @@ export interface PlaybackPort<A> {
   place(at: number): void;
   /** End and save the takes that run (#1294). */
   endTakes(): void;
-  /** Last, with the state already changed: events, callbacks, the frame loop. */
+  /**
+   * Last, with the state already changed: events, callbacks, the frame loop.
+   * What it asks for is done at once and told after what is still to be told,
+   * so that whoever follows the news ends where the state is.
+   */
   tell(news: PlayNews): void;
 }
 
@@ -43,14 +50,24 @@ export interface Playback<A> extends ValueSource<PlayState<A>> {
    */
   reached(position: number): boolean;
   /**
-   * Resolves when no play waits, or when the one that waits now has started,
-   * was replaced, or will not start. Never rejects: `tell` says why it did not.
+   * Resolves when no play waits (any more): it has started, or will not. A
+   * play that takes the place of the one that waits is waited for too. Never
+   * rejects: `tell` says why a play did not start.
    */
   settled(): Promise<void>;
 }
 
-/** What the engine says inside a call of ours is the echo of that call. */
-const ECHOES: ReadonlySet<string> = new Set(['enginePlayed', 'enginePaused', 'engineStopped']);
+/** What the engine says of a call of ours, inside that call. */
+const ECHOES: Partial<Record<PlayEffect['do'], PlayEventType>> = {
+  start: 'enginePlayed',
+  pause: 'enginePaused',
+  silence: 'engineStopped',
+};
+const ENGINE_EVENTS: ReadonlySet<PlayEventType> = new Set([
+  'enginePlayed',
+  'enginePaused',
+  'engineStopped',
+]);
 
 const warn = (what: string, error: unknown) =>
   console.warn('[waveform-playlist] ' + what + ': ' + String(error));
@@ -65,7 +82,12 @@ export function createPlayback<A>(port: PlaybackPort<A>, cursor = 0): Playback<A
   let published: PlayState<A> = state;
   let isRunningEffects = false;
   let isEndingTakes = false;
+  let isTelling = false;
+  /** What the engine is yet to say of the call that runs. */
+  let echo: PlayEventType | undefined;
+  /** Asked for inside a call to the player. */
   let queue: readonly PlayEvent<A>[] = [];
+  let untold: readonly PlayNews[] = [];
   const listeners = new Map<symbol, (value: PlayState<A>) => void>();
 
   const publish = () => {
@@ -96,7 +118,7 @@ export function createPlayback<A>(port: PlaybackPort<A>, cursor = 0): Playback<A
     );
   };
 
-  const run = (effect: Exclude<PlayEffect, { do: 'tell' }>) => {
+  const call = (effect: Exclude<PlayEffect, { do: 'tell' }>) => {
     switch (effect.do) {
       case 'prepare':
         return prepare(effect.request);
@@ -122,14 +144,39 @@ export function createPlayback<A>(port: PlaybackPort<A>, cursor = 0): Playback<A
     }
   };
 
-  const tellAll = (effects: readonly PlayEffect[]) => {
-    for (const effect of effects) {
-      if (effect.do !== 'tell') continue;
+  const run = (effect: Exclude<PlayEffect, { do: 'tell' }>) => {
+    echo = ECHOES[effect.do];
+    try {
+      call(effect);
+    } catch (error) {
+      // It is stopped now, whatever it said before.
+      queue = queue.filter((event) => !ENGINE_EVENTS.has(event.type));
+      throw error;
+    } finally {
+      echo = undefined;
+    }
+  };
+
+  const tellAll = () => {
+    isTelling = true;
+    while (untold.length > 0) {
+      const [first, ...rest] = untold;
+      untold = rest;
       try {
-        port.tell(effect.news);
+        port.tell(first);
       } catch (error) {
         warn('What follows the play state threw', error);
       }
+    }
+    isTelling = false;
+  };
+
+  const readPosition = (): number => {
+    try {
+      return port.position() ?? state.cursor;
+    } catch (error) {
+      warn('The player could not say where it is', error);
+      return state.cursor;
     }
   };
 
@@ -149,7 +196,7 @@ export function createPlayback<A>(port: PlaybackPort<A>, cursor = 0): Playback<A
   };
 
   const handle = (event: PlayEvent<A>) => {
-    const now = port.now();
+    const now = { ...port.now(), position: readPosition() };
     const wasActive = state.kind !== 'stopped';
     const [next, effects] = playTransition(state, event, now);
     state = next;
@@ -170,8 +217,7 @@ export function createPlayback<A>(port: PlaybackPort<A>, cursor = 0): Playback<A
     } finally {
       isRunningEffects = false;
     }
-    tellAll(told);
-    publish();
+    untold = [...untold, ...told.flatMap((effect) => (effect.do === 'tell' ? [effect.news] : []))];
   };
 
   function send(event: PlayEvent<A>): void {
@@ -187,17 +233,24 @@ export function createPlayback<A>(port: PlaybackPort<A>, cursor = 0): Playback<A
       return;
     }
     if (isRunningEffects) {
-      if (ECHOES.has(event.type)) return;
+      if (event.type === echo) {
+        echo = undefined;
+        return;
+      }
       if (event.type === 'takesEnded' && isEndingTakes) return;
       queue = [...queue, event];
       return;
     }
     handle(event);
-    while (queue.length > 0 && !isRunningEffects) {
+    while (queue.length > 0) {
       const [first, ...rest] = queue;
       queue = rest;
       handle(first);
     }
+    // Asked for by code that is being told: that call tells this too.
+    if (isTelling) return;
+    tellAll();
+    publish();
   }
 
   return {
@@ -211,12 +264,11 @@ export function createPlayback<A>(port: PlaybackPort<A>, cursor = 0): Playback<A
     },
     send,
     settled() {
-      const { kind, request } = state;
-      if (kind !== 'starting') return Promise.resolve();
+      if (state.kind !== 'starting') return Promise.resolve();
       return new Promise((resolve) => {
         const token = Symbol('settled');
         listeners.set(token, (value) => {
-          if (value.kind === 'starting' && value.request === request) return;
+          if (value.kind === 'starting') return;
           listeners.delete(token);
           resolve();
         });

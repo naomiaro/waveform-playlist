@@ -514,7 +514,7 @@ Stops playback and returns the cursor to where the last play started.
 
 **Behavior:**
 
-- Available while playing and while paused, under both providers; unavailable (`aria-disabled="true"`) while stopped
+- Available while playing, while paused and while a play waits to start, under both providers; unavailable (`aria-disabled="true"`) while stopped
 - Available while a take runs: a press ends and saves the take and stops playback, and the cursor returns to where the take began
 - After a pause, Stop returns the cursor to where the paused play started, unless the cursor was moved while paused (a click, Rewind, a skip, `seekTo`): then Stop leaves it where it was moved. The same under both providers
 

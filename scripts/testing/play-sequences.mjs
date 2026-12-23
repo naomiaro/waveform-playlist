@@ -88,8 +88,8 @@ export function createModelPlayer(createPlayback, { replaced = 'playerGone' } = 
     throw new Error('the player threw on ' + call);
   };
   const playback = createPlayback({
+    position: () => position,
     now: () => ({
-      position,
       isReady: isInitialised && !isSuspended,
       canPlay: true,
       isTakeRunning: takes > 0,

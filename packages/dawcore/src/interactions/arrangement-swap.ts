@@ -11,6 +11,7 @@ export interface ArrangementSwapHost {
   readonly _handedIn: Arrangement | null;
   readonly isPlaying: boolean;
   readonly isPaused: boolean;
+  readonly isStarting: boolean;
   /** The arrangement played now (handed-in ?? own). */
   readonly _arrangement: Arrangement;
   /**
@@ -103,11 +104,11 @@ function sharedIdOf(
 export function swapArrangement(host: ArrangementSwapHost, next: Arrangement | null): void {
   if (next === host._handedIn) return;
   host._cancelDrags();
-  // A playing or paused engine is stopped, as any other stop: `daw-stop`
-  // (#726). The engine released below is not stopped again.
+  // What plays, is paused or waits to play is stopped, as any other stop:
+  // `daw-stop` (#726), and a play asked for here never starts on `next`. The engine released below is not stopped again.
   // A take ends with it, also one that records with no playback.
   const isTakeRunning = host._arrangement.takes.length > 0;
-  if (host.isPlaying || host.isPaused || isTakeRunning) host.stop();
+  if (host.isPlaying || host.isPaused || host.isStarting || isTakeRunning) host.stop();
   const before = host._arrangement.getTracks().map((t) => t.id);
   host._releaseEngine();
   host._playArrangement(next);

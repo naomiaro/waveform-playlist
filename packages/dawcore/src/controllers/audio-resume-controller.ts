@@ -1,3 +1,4 @@
+import { needsResume } from '@waveform-playlist/core';
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
 
 export interface AudioResumeHost extends ReactiveControllerHost, HTMLElement {
@@ -86,7 +87,7 @@ export class AudioResumeController implements ReactiveController {
     }
     if (ctx.state === 'closed') {
       console.warn('[dawcore] AudioResumeController: AudioContext is closed, cannot resume.');
-    } else if (ctx.state === 'suspended') {
+    } else if (needsResume(ctx)) {
       ctx.resume().catch((err) => {
         console.warn(
           '[dawcore] AudioResumeController: eager resume failed, will retry on play: ' + String(err)

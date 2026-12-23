@@ -16,7 +16,7 @@ import type {
 type Next<A> = readonly [PlayState<A>, readonly PlayEffect[]];
 type ActiveState<A> = Exclude<PlayState<A>, { kind: 'stopped' }>;
 
-const tell = (what: Exclude<PlayNews['what'], 'refused'>): PlayEffect => ({
+const tell = (what: Exclude<PlayNews['what'], 'refused' | 'seeked'>): PlayEffect => ({
   do: 'tell',
   news: { what },
 });
@@ -169,8 +169,8 @@ function requestPlay<A>(state: PlayState<A>, request: PlayRequest<A>, now: PlayF
   const { from } = request;
   const next = { ...state, request: state.request + 1 };
   // One that ends where it starts has nothing to wait for.
-  const { end } = playAtStart(play, from, now);
-  if (now.isReady || (end !== undefined && from >= end)) return start(next, from, play, now);
+  if (now.isReady || (play.end !== undefined && from >= play.end))
+    return start(next, from, play, now);
   return [
     { request: next.request, cursor: from, kind: 'starting', play, shows: shownPhase(state) },
     [
@@ -290,10 +290,16 @@ function onContinuousPlayChanged<A>(state: PlayState<A>, now: PlayFacts<A>): Nex
   ];
 }
 
-function onPlayerReplaced<A>(state: PlayState<A>, now: PlayFacts<A>): Next<A> {
+/** A play that waited for a player that goes, or has just come, waits for the next one. */
+function waitForNextPlayer<A>(state: PlayState<A>): Next<A> {
+  if (state.kind !== 'starting') return [state, []];
   const request = state.request + 1;
-  if (state.kind === 'starting') return [{ ...state, request }, [{ do: 'prepare', request }]];
-  if (state.kind !== 'playing') return [state, []];
+  return [{ ...state, request }, [{ do: 'prepare', request }]];
+}
+
+function onPlayerReplaced<A>(state: PlayState<A>, now: PlayFacts<A>): Next<A> {
+  if (state.kind !== 'playing') return waitForNextPlayer(state);
+  const request = state.request + 1;
   return [
     { request, cursor: now.position, kind: 'starting', play: state.play, shows: 'playing' },
     [{ do: 'prepare', request }, tell('starting')],
@@ -363,7 +369,8 @@ export function playTransition<A>(
       return onStop(state, now);
     case 'seek': {
       if (now.isTakeRunning) return [state, []];
-      return withNews(moveTo(state, event.to, undefined), tell('seeked'));
+      const at = Math.max(0, event.to);
+      return withNews(moveTo(state, at, undefined), { do: 'tell', news: { what: 'seeked', at } });
     }
     case 'select': {
       if (now.isTakeRunning) return [state, []];
@@ -408,7 +415,7 @@ export function playTransition<A>(
       // A take that runs while this player is paused does not run with it.
       return halt(state, state.play.origin, state.kind === 'paused' ? withoutTake(now) : now);
     case 'playerSwapped':
-      return state.kind === 'playing' ? halt(state, now.position, now) : [state, []];
+      return state.kind === 'playing' ? halt(state, now.position, now) : waitForNextPlayer(state);
     case 'audioChanged':
       return halt(state, 0, state.kind === 'stopped' ? withoutTake(now) : now);
     case 'playerFailed':

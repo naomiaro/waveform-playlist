@@ -1,5 +1,10 @@
 import type { WaveformDataObject, FadeConfig } from '@waveform-playlist/core';
-import { fadeProblem, scheduleLiveClipFades, shownValue } from '@waveform-playlist/core';
+import {
+  fadeProblem,
+  needsResume,
+  scheduleLiveClipFades,
+  shownValue,
+} from '@waveform-playlist/core';
 
 /**
  * Package-internal (not exported by the package entry): one listener per
@@ -322,7 +327,7 @@ export class MediaElementTrack {
     // Resume AudioContext if suspended (browser autoplay policy).
     // Must await resume before scheduling fades — audioContext.currentTime
     // is 0 while suspended, which would schedule all fades in the past.
-    if (this._audioContext && this._audioContext.state === 'suspended') {
+    if (this._audioContext && needsResume(this._audioContext)) {
       this._audioContext
         .resume()
         .then(() => {

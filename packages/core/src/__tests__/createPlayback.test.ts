@@ -19,6 +19,8 @@ function player(given: Partial<PlayFacts<string>> = {}) {
   let throwing: string | null = null;
   let onNews: (news: PlayNews) => void = () => {};
   let inside: (call: string) => void = () => {};
+  let afterEcho: () => void = () => {};
+  let hasPosition = true;
   const call = (name: string, detail = '') => {
     calls.push((name + ' ' + detail).trim());
     inside(name);
@@ -26,6 +28,10 @@ function player(given: Partial<PlayFacts<string>> = {}) {
   };
   const port: PlaybackPort<string> = {
     now: () => ({ ...now }),
+    position: () => {
+      if (!hasPosition) throw new Error('no position');
+      return now.position;
+    },
     prepare: () => {
       call('prepare');
       return new Promise((resolve, reject) => waits.push({ resolve, reject }));
@@ -34,6 +40,7 @@ function player(given: Partial<PlayFacts<string>> = {}) {
       call('start', from + (end === undefined ? '' : ' to ' + end));
       now.position = from;
       playback.send({ type: 'enginePlayed', from });
+      afterEcho();
     },
     move: (to) => call('move', String(to)),
     setEnd: (end) => call('setEnd', String(end)),
@@ -73,6 +80,12 @@ function player(given: Partial<PlayFacts<string>> = {}) {
     onCall: (listener: (call: string) => void) => {
       inside = listener;
     },
+    onAfterEcho: (listener: () => void) => {
+      afterEcho = listener;
+    },
+    losePosition: () => {
+      hasPosition = false;
+    },
   };
 }
 
@@ -105,6 +118,35 @@ describe('an event', () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
+  it('of the engine inside a call that then throws starts nothing', () => {
+    const p = player();
+    p.playback.send({ type: 'play', from: 2 });
+    p.onCall((name) => {
+      if (name === 'move') p.playback.send({ type: 'enginePlayed', from: 7 });
+    });
+    p.throwOn('move');
+    p.playback.send({ type: 'seek', to: 7 });
+    expect(p.kind()).toBe('stopped');
+    expect(p.playback.getSnapshot().cursor).toBe(7);
+  });
+
+  it('without a player leaves the cursor where the play has it', () => {
+    const p = player();
+    p.playback.send({ type: 'play', from: 3 });
+    p.now.position = null as never;
+    p.playback.send({ type: 'playerReplaced' });
+    expect(p.playback.getSnapshot()).toMatchObject({ kind: 'starting', cursor: 3 });
+  });
+
+  it('that seeks before 0 is told as 0, where the cursor goes', () => {
+    const p = player();
+    const seen: PlayNews[] = [];
+    p.onNews((news) => seen.push(news));
+    p.playback.send({ type: 'seek', to: -5 });
+    expect(seen).toEqual([{ what: 'seeked', at: 0 }]);
+    expect(p.playback.getSnapshot().cursor).toBe(0);
+  });
+
   it('of the engine inside our own call is its echo', () => {
     const p = player();
     p.playback.send({ type: 'play', from: 2 });
@@ -127,7 +169,69 @@ describe('an event', () => {
       if (name === 'start') p.playback.send({ type: 'stop' });
     });
     p.playback.send({ type: 'play', from: 2 });
-    expect(p.calls).toEqual(['start 2', 'tell playing', 'silence 2', 'tell stopped']);
+    expect(p.calls).toEqual(['start 2', 'silence 2', 'tell playing', 'tell stopped']);
+  });
+
+  it.each([
+    ['start', { type: 'enginePaused' }, 'paused'],
+    ['start', { type: 'engineStopped' }, 'stopped'],
+    ['pause', { type: 'enginePlayed', from: 4 }, 'playing'],
+    ['silence', { type: 'enginePlayed', from: 4 }, 'playing'],
+  ] as const)('of the engine that a call to %s did not cause is heard: %o', (call, event, kind) => {
+    const p = player();
+    if (call !== 'start') p.playback.send({ type: 'play', from: 2 });
+    p.onCall((name) => {
+      if (name === call) p.playback.send(event);
+    });
+    if (call === 'start') p.playback.send({ type: 'play', from: 2 });
+    else p.playback.send({ type: call === 'pause' ? 'pause' : 'stop' });
+    expect(p.kind()).toBe(kind);
+  });
+
+  it("of the engine is an echo once: a second play inside our own is the app's", () => {
+    const p = player();
+    p.onAfterEcho(() => p.playback.send({ type: 'enginePlayed', from: 6 }));
+    p.playback.send({ type: 'play', from: 2 });
+    expect([p.kind(), p.cursor()]).toEqual(['playing', 6]);
+  });
+
+  it('of the engine inside a call that throws is not heard: the play told of the failure stays', () => {
+    const p = player();
+    p.throwOn('start');
+    p.onCall((name) => {
+      if (name === 'start') p.playback.send({ type: 'engineStopped' });
+    });
+    p.onNews((news) => {
+      if (news.what !== 'refused') return;
+      p.onCall(() => {});
+      p.throwOn(null);
+      p.playback.send({ type: 'play', from: 5 });
+    });
+    p.playback.send({ type: 'play', from: 2 });
+    expect([p.kind(), p.cursor()]).toEqual(['playing', 5]);
+  });
+
+  it('that the app sends inside our call is handled before those it sends when told', () => {
+    const p = player();
+    p.onCall((name) => {
+      if (name === 'start') p.playback.send({ type: 'seek', to: 7 });
+    });
+    p.onNews((news) => {
+      if (news.what === 'playing') p.playback.send({ type: 'seek', to: 3 });
+    });
+    p.playback.send({ type: 'play', from: 2 });
+    expect(p.cursor()).toBe(3);
+  });
+
+  it('is handled when the player cannot say where it is: the last known place counts', () => {
+    const p = player();
+    p.playback.send({ type: 'play', from: 2 });
+    p.losePosition();
+    p.playback.send({ type: 'pause' });
+    expect([p.kind(), p.cursor()]).toEqual(['paused', 2]);
+    p.playback.send({ type: 'stop' });
+    expect(p.kind()).toBe('stopped');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('no position'));
   });
 
   it('with a time that is not finite is refused with a warning', () => {
@@ -185,6 +289,17 @@ describe('a play that waits', () => {
     await settle();
     expect(p.kind()).toBe('stopped');
     expect(p.calls).toHaveLength(told);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('that another play replaced is only warned of when it could not start', async () => {
+    const p = player({ isReady: false });
+    p.playback.send({ type: 'play', from: 2 });
+    p.playback.send({ type: 'play', from: 5 });
+    p.waits[0].reject(new Error('late'));
+    await settle();
+    expect(p.kind()).toBe('starting');
+    expect(p.calls).not.toContain('tell refused');
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
@@ -254,6 +369,37 @@ describe('a player that throws', () => {
 });
 
 describe('code of the app that is told', () => {
+  it('may act: what follows from it is told after what was still to be told', () => {
+    const p = player();
+    const news: string[] = [];
+    let hasActed = false;
+    p.onNews(({ what }) => {
+      if (!hasActed) {
+        hasActed = true;
+        p.playback.send({ type: 'stop' });
+        // At once, though it is told later.
+        expect(p.kind()).toBe('stopped');
+      }
+      news.push(what);
+    });
+    p.playback.send({ type: 'play', from: 2 });
+    expect(news).toEqual(['playing', 'stopped']);
+  });
+
+  it('is told where each seek went, also when one asked for another', () => {
+    const p = player();
+    const news: PlayNews[] = [];
+    p.onNews((n) => {
+      if (news.length === 0) {
+        news.push(n);
+        p.playback.send({ type: 'seek', to: 4 });
+        p.playback.send({ type: 'seek', to: 5 });
+      } else news.push(n);
+    });
+    p.playback.send({ type: 'seek', to: 3 });
+    expect(news).toEqual([3, 4, 5].map((at) => ({ what: 'seeked', at })));
+  });
+
   it('may play again: that play goes on', () => {
     const p = player();
     p.playback.send({ type: 'play', from: 2 });
@@ -349,26 +495,49 @@ describe('settled', () => {
     await expect(player().playback.settled()).resolves.toBeUndefined();
   });
 
-  it.each(['starts', 'is refused', 'is stopped', 'is replaced'])(
+  /** Settled yet, once every microtask has run. */
+  const watch = (p: ReturnType<typeof player>) => {
+    let isSettled = false;
+    void p.playback.settled().then(() => {
+      isSettled = true;
+    });
+    return async () => {
+      await settle();
+      return isSettled;
+    };
+  };
+
+  it.each(['starts', 'is refused', 'is stopped'])(
     'resolves when the play that waits %s, and not before',
     async (how) => {
-      vi.spyOn(console, 'warn').mockImplementation(() => {});
       const p = player({ isReady: false });
       p.playback.send({ type: 'play', from: 2 });
-      let isSettled = false;
-      const settled = p.playback.settled().then(() => {
-        isSettled = true;
-      });
+      const isSettled = watch(p);
       p.playback.send({ type: 'continuousPlayChanged' });
-      await Promise.resolve();
-      expect(isSettled).toBe(false);
+      p.playback.send({ type: 'seek', to: 3 });
+      expect(await isSettled()).toBe(false);
       if (how === 'starts') p.waits[0].resolve();
       else if (how === 'is refused') p.waits[0].reject(new Error('no'));
-      else p.playback.send(how === 'is stopped' ? { type: 'stop' } : { type: 'play', from: 5 });
-      await settled;
-      expect(p.kind()).toBe(
-        { starts: 'playing', 'is replaced': 'starting' }[how as 'starts'] ?? 'stopped'
-      );
+      else p.playback.send({ type: 'stop' });
+      expect(await isSettled()).toBe(true);
+      expect(p.kind()).toBe(how === 'starts' ? 'playing' : 'stopped');
     }
   );
+
+  it.each([
+    { type: 'playerReplaced' },
+    { type: 'playerSwapped' },
+    { type: 'play', from: 5 },
+  ] as const)('waits on after %o, for the play that waits then', async (event) => {
+    const p = player({ isReady: false });
+    p.playback.send({ type: 'play', from: 2 });
+    const isSettled = watch(p);
+    p.playback.send(event);
+    p.waits[0].resolve();
+    expect(await isSettled()).toBe(false);
+    expect(p.kind()).toBe('starting');
+    p.waits[1].resolve();
+    expect(await isSettled()).toBe(true);
+    expect(p.kind()).toBe('playing');
+  });
 });

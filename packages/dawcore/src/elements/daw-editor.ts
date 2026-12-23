@@ -1837,10 +1837,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         renamed: (played) => renamedAnnotation(played, track, renamed),
       });
     }
-    queueMicrotask(() => {
-      if (this._annotationDrag.isDraggingOn(track)) return;
-      this._playback.send({ type: 'annotationsChanged' });
-    });
+    queueMicrotask(() => this._playback.send({ type: 'annotationsChanged' }));
   }
   /** @internal The selection a press or a drag at rest has drawn over (pointer-handler). */
   _selectionBeforeDrag: StoredSelection | null = null;
@@ -6248,8 +6245,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * cursor, and a second play, or one from anywhere else, does nothing (#1294).
    * Before the first ready (`canPlay` false) it does nothing and queues
    * nothing (#1203); wait for `daw-ready`.
-   * The promise resolves when the play has started, was replaced by another
-   * one, or will not start. It never rejects: `daw-error` says why.
+   * The promise resolves when no play waits any more: it has started, was
+   * cancelled or was refused. A play that takes its place is waited for too.
+   * It never rejects: `daw-error` says why a play did not start.
    */
   async play(startTime?: number, endTime?: number): Promise<void> {
     if (!this._mayAskToPlay()) return;

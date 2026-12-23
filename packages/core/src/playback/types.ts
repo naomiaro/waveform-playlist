@@ -19,7 +19,7 @@ export interface Play<A> {
 export type ShownPhase = 'stopped' | 'playing' | 'paused';
 
 interface PlayStateBase {
-  /** Counts the plays asked for: an answer to an older one is ignored. */
+  /** Counts the preparations asked for: an answer to an older one is ignored. */
   readonly request: number;
   /**
    * Stopped or paused: where the cursor rests. Starting: where the play
@@ -98,7 +98,7 @@ export type PlayEvent<A> =
   | { readonly type: 'playerReplaced' }
   /** The player is gone and none follows. */
   | { readonly type: 'playerGone' }
-  /** Another player for the same audio, which a running play does not go on in. */
+  /** Another player for the same audio: a play that waits goes on there, a running one does not. */
   | { readonly type: 'playerSwapped' }
   | { readonly type: 'audioChanged' }
   /** No player: its build failed, or the media element did. Reported elsewhere. */
@@ -122,7 +122,9 @@ export interface PlayFailedEvent {
 
 /** What a player is told once its audio has been dealt with. */
 export type PlayNews =
-  | { readonly what: 'starting' | 'playing' | 'paused' | 'stopped' | 'seeked' }
+  | { readonly what: 'starting' | 'playing' | 'paused' | 'stopped' }
+  /** The cursor, or what plays or waits, went to `at`, in seconds. */
+  | { readonly what: 'seeked'; readonly at: number }
   | { readonly what: 'refused'; readonly error: unknown; readonly during: PlayEventType };
 
 /** What a change of the state asks of the player, in order. */
