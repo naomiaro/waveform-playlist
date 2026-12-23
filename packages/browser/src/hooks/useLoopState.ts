@@ -18,8 +18,6 @@ export interface LoopControls {
   setLoopRegion: (start: number, end: number) => void;
   clearLoopRegion: () => void;
   isLoopEnabledRef: React.RefObject<boolean>;
-  loopStartRef: React.RefObject<number>;
-  loopEndRef: React.RefObject<number>;
   /** Give a new engine the loop. */
   seedLoop: (engine: EditorEngine) => void;
 }
@@ -106,9 +104,16 @@ export function useLoopState({
     (start: number, end: number) => {
       const from = Math.min(start, end);
       const to = Math.max(start, end);
-      if (from !== loopStartRef.current || to !== loopEndRef.current) loopBeatsRef.current = null;
-      writeRegion(from, to);
       const engine = engineRef.current;
+      const held = engine?.getState();
+      // The same region again is on the beats it had, unless the engine's has
+      // moved: the tempo has changed, and this hook is not told yet.
+      const isSame =
+        from === loopStartRef.current &&
+        to === loopEndRef.current &&
+        (!held || (from === held.loopStart && to === held.loopEnd));
+      if (!isSame) loopBeatsRef.current = null;
+      writeRegion(from, to);
       if (!engine) return;
       if (loopBeatsRef.current === null) findBeats(engine);
       engine.setLoopRegion(from, to);
@@ -131,7 +136,7 @@ export function useLoopState({
         if (change?.type !== 'recompute') return;
         const engine = engineRef.current;
         const beats = loopBeatsRef.current;
-        if (!engine || !beats || beats.start === beats.end) return;
+        if (!engine || !beats || beats.end === 0) return;
         const { toSeconds } = tempoOf(engine, adapterRef.current);
         writeRegion(
           secondsAt(beats.start, loopStartRef.current, toSeconds),
@@ -155,8 +160,6 @@ export function useLoopState({
     setLoopRegion,
     clearLoopRegion,
     isLoopEnabledRef,
-    loopStartRef,
-    loopEndRef,
     seedLoop,
   };
 }

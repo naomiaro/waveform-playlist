@@ -36,8 +36,6 @@ interface EndedPass {
 
 export class HeardPosition {
   private loop: Loop | null = null;
-  /** The tempo has changed since the loop was given: one kept in ticks is elsewhere. */
-  private loopMayHaveMoved = false;
   /** The adapter was past the loop's end when it got it: it goes back from where it is. */
   private isPastLoop = false;
   private ended: readonly EndedPass[] = [];
@@ -56,13 +54,19 @@ export class HeardPosition {
   /** The loop the adapter follows from now on. `observe()` first, for the one it had. */
   setLoop(loop: Loop | null): void {
     this.loop = loop;
-    this.loopMayHaveMoved = false;
     this.isPastLoop = loop !== null && this.last !== null && this.last.position >= loop.end;
   }
 
-  /** The tempo changes, which moves a loop the adapter keeps in ticks. `observe()` first. */
-  tempoChanged(): void {
-    this.loopMayHaveMoved = true;
+  /** The tempo has changed, which can take the adapter elsewhere at once: the
+   *  native transport stays inside its loop. `observe()` first, before it. */
+  tempoChanged(position: number, now: number): void {
+    const last = this.last;
+    if (!last || !Number.isFinite(now) || !Number.isFinite(position)) return;
+    const reached = last.position + (now - last.now);
+    if (Math.abs(position - reached) < NO_WRAP_SECONDS) return;
+    this.ended = [...this.ended, { at: now, start: this.passStart, end: reached }];
+    this.passStart = position;
+    this.last = { position, now };
   }
 
   /** The adapter is at `position`, `delay` seconds ahead of the sound. */
@@ -84,14 +88,20 @@ export class HeardPosition {
       Math.abs(behind - passesBehind * length) < Math.min(SAME_TIME_SECONDS, length / 4);
     if (!wentBack && !cameRound) return;
 
-    // The loop is the one that was given, unless its place shows otherwise.
-    const isKnown = !this.loopMayHaveMoved && position >= start && position < end;
+    // The loop is the one that was given, unless its place shows otherwise. The
+    // adapter can be a little past its end again, late with the next wrap.
+    const latest = cameRound || this.isPastLoop ? end + LATE_WRAP_SECONDS : end;
+    const isKnown = position >= start && position < latest;
     const loopStart = isKnown ? start : this.movedLoopStart(position, now, last, this.loop);
     const heard = now - delay;
-    // The wraps since then, the latest first, back to one that is heard already.
+    // The first wrap since then was at the loop's end, or at once from past it.
+    // One of a loop that is not known is taken to be the only one.
+    const first = last.now + (this.isPastLoop ? 0 : end - last.position);
+    const tolerance = Math.min(SAME_TIME_SECONDS, length / 4);
+    // The wraps, the latest first, back to one that is heard already.
     let at = now - (position - loopStart);
     const passes: EndedPass[] = [];
-    for (let made = 1; made < passesBehind && at > heard; made++) {
+    while (isKnown && at - length > first - tolerance && at > heard) {
       passes.unshift({ at, start: loopStart, end });
       at -= length;
     }

@@ -166,6 +166,32 @@ describe('useLoop() after a tempo change', () => {
     expectRegion(region(), AT_140);
   });
 
+  it('an empty region, where a click put it, moves as the one of the engine does', async () => {
+    await mount();
+    act(() => controls.setLoopRegion(2, 2));
+    act(() => engine().setTempo(140));
+    expectRegion(region(), [AT_140[0], AT_140[0]]);
+    expect(engineRegion()).toEqual(region());
+  });
+
+  it('is kept on its seconds by setting it again, also while the change is announced', async () => {
+    const { adapters } = await mount();
+    act(() => {
+      controls.setLoopRegion(2, 2.6);
+      controls.setLoopEnabled(true);
+    });
+    let bpm = 120;
+    engine().on('statechange', (state) => {
+      if (state.bpm === bpm) return;
+      bpm = state.bpm;
+      controls.setLoopRegion(2, 2.6);
+    });
+    act(() => engine().setTempo(140));
+    expect(region()).toEqual([2, 2.6]);
+    expect(engineRegion()).toEqual([2, 2.6]);
+    expect(lastLoop(adapters[0])).toEqual([true, 2, 2.6]);
+  });
+
   it('no loop region stays none, and renders nothing', async () => {
     await mount();
     const before = renders;

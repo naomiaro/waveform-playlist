@@ -7,7 +7,7 @@ import { DEFAULT_TIMER_INTERVAL_MS } from '../core/timer';
  * The engine and this adapter together: a loop stays on its beats when the
  * tempo changes, and the engine reports the times the transport loops over.
  */
-function setUp(arrangement = createArrangement()) {
+function setUp(arrangement = createArrangement(), outputLatency = 0) {
   const node = () => ({
     gain: { value: 1, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() },
     connect: vi.fn(),
@@ -16,6 +16,7 @@ function setUp(arrangement = createArrangement()) {
   const context = {
     sampleRate: 48000,
     currentTime: 1,
+    outputLatency,
     state: 'running',
     destination: node(),
     createGain: vi.fn(node),
@@ -41,7 +42,7 @@ function setUp(arrangement = createArrangement()) {
     return { low, high };
   };
   const region = () => [engine.getState().loopStart, engine.getState().loopEnd];
-  return { engine, arrangement, run, region, loopOver };
+  return { engine, adapter, context, arrangement, run, region, loopOver };
 }
 
 /** The passes went over the loop and nowhere else. */
@@ -115,4 +116,75 @@ describe('EditorEngine with NativePlayoutAdapter: the loop after a tempo change'
     expectPasses(run(3), region());
     engine.dispose();
   });
+
+  it('a tempo that is refused changes nothing in the transport', () => {
+    const { engine, adapter, run, loopOver } = setUp();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    loopOver(2, 2.6);
+    engine.play(2.1);
+    run(0.1);
+    // The app's own tempo map: the loop, in ticks, is from 3 to 4.2 s now.
+    adapter.transport.setTempo(60, 960);
+    const setLoop = vi.spyOn(adapter, 'setLoop');
+    const position = engine.getCurrentTime();
+    engine.setTempo(100);
+    expect(engine.getState().bpm).toBe(120);
+    expect(setLoop).not.toHaveBeenCalled();
+    expect(engine.getCurrentTime()).toBe(position);
+    engine.dispose();
+  });
+
+  // A tempo change takes the transport back by whole passes, at once.
+  it.each([0, 0.03, 0.3])(
+    'the playhead is where the sound is, with an output latency of %s s',
+    (latency) => {
+      const STEP = 0.001;
+      let state = 7;
+      const random = (from: number, to: number) => {
+        state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+        return from + (state / 2 ** 32) * (to - from);
+      };
+      const wrong: string[] = [];
+      for (let play = 0; play < 60; play++) {
+        const { engine, adapter, context, loopOver } = setUp(undefined, latency);
+        const start = random(0.5, 3);
+        loopOver(start, start + random(0.3, 2));
+        const from = random(start - 0.4, start + 0.2);
+        const began = context.currentTime;
+        engine.play(from);
+        const was = [{ time: began, position: adapter.getCurrentTime() }];
+        const record = () =>
+          was.push({ time: context.currentTime, position: adapter.getCurrentTime() });
+        let nextTempo = began + random(0.1, 1);
+        let changes = '';
+        while (context.currentTime < began + 4) {
+          const frame = random(0, 1) < 0.03 ? random(0.1, 1.5) : random(0.004, 0.04);
+          for (let i = 0; i < frame / STEP; i++) {
+            context.currentTime += STEP;
+            vi.advanceTimersByTime(1);
+            record();
+          }
+          if (context.currentTime > nextTempo) {
+            const bpm = Math.round(random(60, 240));
+            engine.setTempo(bpm);
+            record();
+            changes += ` ${bpm} at ${(context.currentTime - began).toFixed(3)}`;
+            nextTempo += random(0.05, 1);
+          }
+          const drawn = engine.getAudibleTime();
+          const at = Math.max(began, context.currentTime - latency);
+          const heard = was.filter(({ time }) => Math.abs(time - at) < 2.5 * STEP);
+          if (!heard.some(({ position }) => Math.abs(position - drawn) < 0.005)) {
+            wrong.push(
+              `play ${play},${changes}: at ${(context.currentTime - began).toFixed(3)} drawn ` +
+                `${drawn.toFixed(3)}, heard ${heard[0].position.toFixed(3)}`
+            );
+            break;
+          }
+        }
+        engine.dispose();
+      }
+      expect(wrong).toEqual([]);
+    }
+  );
 });

@@ -68,12 +68,16 @@ export class LoopRegion {
   }
 
   /** Where the beats are by the tempo there is, when that is not where the loop
-   *  is: it was taken over, and the tempo has not been set again. */
-  beatsElsewhere(): { start: number; end: number } | null {
+   *  is and `after`, the tempo to come, moves them. (Where it does not, it can
+   *  be one the adapter will refuse.) */
+  beatsElsewhere(after: (tick: number) => number): { start: number; end: number } | null {
     const start = this._followed(this._start);
     const end = this._followed(this._end);
     if (start === this._start && end === this._end) return null;
-    return { start: start.seconds, end: end.seconds };
+    const isMoved = [start, end].some(
+      ({ tick, seconds }) => clipTimeUnits(after(tick)) !== clipTimeUnits(seconds)
+    );
+    return isMoved ? { start: start.seconds, end: end.seconds } : null;
   }
 
   set(start: number, end: number): void {

@@ -531,15 +531,18 @@ export class EditorEngine {
   }
 
   /**
-   * Before a tempo change: gives an adapter that loops over other beats than
-   * the loop's the right ones, and returns whether it did. They differ when
-   * this engine took the loop over, in seconds, from the one before it. An
-   * adapter that keeps ticks moves its loop, and the position with it, inside
-   * `setTempo()`, so afterwards is too late.
+   * Gives the adapter the loop at its beats by the tempo there is, before that
+   * changes. It is elsewhere when it was taken over from the engine before, and
+   * when the tempo was changed on the adapter's own transport. One that keeps
+   * ticks moves the loop, and a position past it, inside its `setTempo`, so
+   * after it is too late. Returns whether it was given.
    */
-  private _alignAdapterLoop(adapter: PlayoutAdapter): boolean {
-    if (!this._adapterLoops || this._arrangement.takes.length > 0) return false;
-    const beats = this._loop.beatsElsewhere();
+  private _alignAdapterLoop(
+    adapter: PlayoutAdapter,
+    after: ((tick: number) => number) | undefined
+  ): boolean {
+    if (!after || !this._adapterLoops || this._arrangement.takes.length > 0) return false;
+    const beats = this._loop.beatsElsewhere(after);
     if (!beats) return false;
     adapter.setLoop(true, beats.start, beats.end);
     return true;
@@ -635,7 +638,7 @@ export class EditorEngine {
     // and absent adapters count as accepted.
     const adapter = this._adapter;
     if (adapter && this._isPlaying) this._observeHeard(adapter);
-    const isAligned = adapter !== null && this._alignAdapterLoop(adapter);
+    const isAligned = adapter !== null && this._alignAdapterLoop(adapter, preview);
     let accepted = false;
     try {
       accepted = adapter?.setTempo?.(bpm, tick) !== false;
@@ -643,7 +646,8 @@ export class EditorEngine {
       if (isAligned && !accepted) this._sendLoop(adapter, true);
     }
     if (!accepted) return;
-    this._heard.tempoChanged();
+    if (adapter && this._isPlaying)
+      this._heard.tempoChanged(adapter.getCurrentTime(), this._contextTime(adapter));
     this._bpm = bpm;
     // The loop stays on its beats, as the clips do. The adapter is told where
     // that is now (the native transport moved its own), and goes on looping, or
