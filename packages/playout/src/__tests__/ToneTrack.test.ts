@@ -105,7 +105,7 @@ vi.mock('@waveform-playlist/core', async (importOriginal) => ({
 import { ToneTrack } from '../ToneTrack';
 import type { ClipInfo } from '../ToneTrack';
 import { createPanStage, DEFAULT_FADE_TYPE } from '@waveform-playlist/core'; // mocked above
-import { Gain, Volume } from 'tone'; // mocked above
+import { Gain, getTransport, Volume } from 'tone'; // mocked above
 import type { Track } from '@waveform-playlist/core';
 
 function makeBuffer(length = 48000): AudioBuffer {
@@ -143,6 +143,28 @@ describe('ToneTrack', () => {
     mockTransport.state = 'stopped';
     mockContext.currentTime = 0;
     mockContext.lookAhead = 0.1;
+  });
+
+  it("a clip's event asks the Transport it is on, not the page's current one", () => {
+    // An offline render has a Transport of its own, and the page's is current
+    // again while it runs.
+    new ToneTrack({ clips: [makeClipInfo({ startTime: 1 })], track: makeTrack() });
+    const fire = mockTransport.schedule.mock.lastCall![0] as (time: number) => void;
+    const { createBufferSource } = mockContext.rawContext;
+    const other = { ...mockTransport, state: 'started' };
+    vi.mocked(getTransport).mockReturnValue(other as unknown as ReturnType<typeof getTransport>);
+    try {
+      fire(1);
+      expect(createBufferSource).not.toHaveBeenCalled();
+      mockTransport.state = 'started';
+      other.state = 'stopped';
+      fire(1);
+      expect(createBufferSource).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.mocked(getTransport).mockImplementation(
+        () => mockTransport as unknown as ReturnType<typeof getTransport>
+      );
+    }
   });
 
   describe('replaceClips', () => {
