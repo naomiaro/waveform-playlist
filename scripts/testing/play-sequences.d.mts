@@ -50,3 +50,18 @@ export function comparePlayers(
   model: ModelPlayer,
   player: { run(step: PlayStep): Promise<void>; look(): PlayLook }
 ): Promise<readonly PlayDifference[]>;
+
+/** The audio of the sequences: what sounds, and what each step does to it. */
+export interface SequenceAudio<Adapter> {
+  newAdapter(): Adapter;
+  look(): { isAudible: boolean; end: number | undefined };
+  advance(by: number): void;
+  suspend(): void;
+  answer(): void;
+  refuse(): void;
+  arm(call: string): void;
+}
+
+export function createSequenceAudio<Adapter extends { audioContext: object }>(
+  makeAdapter: () => Adapter
+): SequenceAudio<Adapter>;

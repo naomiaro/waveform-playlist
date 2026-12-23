@@ -161,7 +161,7 @@ export class DawKeyboardShortcutsElement extends LitElement {
   /**
    * The key presses that do not go to an annotation key of this element's
    * editor: the page's own shortcuts, and Stop while the editor is playing
-   * (maintainer) or records a take. The first
+   * (maintainer) or starting, or records a take. The first
    * Escape of a playing editor stops it, as in React's <KeyboardShortcuts>;
    * the next one, stopped, deselects when focus is in an annotation widget.
    */
@@ -170,7 +170,7 @@ export class DawKeyboardShortcutsElement extends LitElement {
     const editor = this._editor;
     // A take that is only being saved takes no key, as in the React editor.
     const isTakeRunning = (editor?.arrangement.takes.length ?? 0) > 0;
-    if (!this.playback || !(editor?.isPlaying || isTakeRunning)) return false;
+    if (!this.playback || !(editor?.isPlaying || editor?.isStarting || isTakeRunning)) return false;
     return remapBindings(DEFAULT_PLAYBACK_SHORTCUTS, this.playbackShortcuts).stop.some((binding) =>
       matchesKeyBinding(event, binding)
     );

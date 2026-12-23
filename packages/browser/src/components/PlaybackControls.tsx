@@ -26,7 +26,7 @@ import { usePlayFromSelectionOrCursor } from '../hooks/usePlayFromSelectionOrCur
 export interface PlayPauseButtonProps {
   /** The label while stopped or paused, when a press plays. Default: `'Play'` */
   playLabel?: string;
-  /** The label while playing, when a press pauses. Default: `'Pause'` */
+  /** The label while playing or starting, when a press pauses. Default: `'Pause'` */
   pauseLabel?: string;
   /** The label while a take runs, when a press ends and saves it. Default: `'Stop'` */
   stopLabel?: string;
@@ -35,7 +35,8 @@ export interface PlayPauseButtonProps {
 
 /**
  * One button for Play and Pause (#726). Its label names what a press does:
- * `playLabel` while stopped or paused, `pauseLabel` while playing (no
+ * `playLabel` while stopped or paused, `pauseLabel` while playing and while a
+ * play waits to start (`isStarting`), when a press cancels it (#1341; no
  * `aria-pressed`). Play is the Space shortcut's play: the selection if one is
  * highlighted, else from the cursor. It is unavailable (`aria-disabled`, focus
  * kept) while a press would not play (`useIsPlaying().canPlay` is false:
@@ -51,16 +52,17 @@ export const PlayPauseButton: React.FC<PlayPauseButtonProps> = ({
   stopLabel = 'Stop',
   className,
 }) => {
-  const { isPlaying, canPlay } = useIsPlaying();
+  const { isPlaying, isStarting, canPlay } = useIsPlaying();
   const { isTakeRunning } = usePlaybackPhaseContext();
+  const pauses = isPlaying || isStarting;
   const { pause, stop } = usePlaybackControls();
   const play = usePlayFromSelectionOrCursor();
-  const unavailable = !isTakeRunning && !isPlaying && !canPlay;
-  const label = isPlaying ? pauseLabel : playLabel;
+  const unavailable = !isTakeRunning && !pauses && !canPlay;
+  const label = pauses ? pauseLabel : playLabel;
 
   const handleClick = () => {
     if (isTakeRunning) stop();
-    else if (isPlaying) pause();
+    else if (pauses) pause();
     else void play();
   };
 
@@ -78,13 +80,14 @@ export const PlayPauseButton: React.FC<PlayPauseButtonProps> = ({
 
 /**
  * Stops playback and returns the cursor to where the play began. Available
- * while playing and while paused; unavailable (`aria-disabled`) while stopped
+ * while playing, while paused and while a play waits to start; unavailable (`aria-disabled`) while stopped
  * (#726). While a take runs it is available, and ends and saves the take (#1294).
  */
 export const StopButton: React.FC<{ className?: string }> = ({ className }) => {
   const { phase, isTakeRunning } = usePlaybackPhaseContext();
+  const { isStarting } = useIsPlaying();
   const { stop } = usePlaybackControls();
-  const unavailable = phase === 'stopped' && !isTakeRunning;
+  const unavailable = phase === 'stopped' && !isStarting && !isTakeRunning;
 
   return (
     <BaseControlButton

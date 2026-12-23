@@ -234,11 +234,13 @@ export function createModelPlayer(createPlayback, { replaced = 'playerGone' } = 
         armed = null;
         isLooping = false;
       }
-      send({ type: replaced });
       isInitialised = false;
       waits = [];
+      // A play that goes on asks the next engine at once.
+      send({ type: replaced });
       armed = null;
-      if (replaced === 'playerGone') isAudible = false;
+      // The one that left is disposed of, which silences it.
+      isAudible = false;
       position = playback.getSnapshot().cursor;
     },
   };
@@ -264,6 +266,111 @@ export function createModelPlayer(createPlayback, { replaced = 'playerGone' } = 
         },
         news: told,
       };
+    },
+  };
+}
+
+/**
+ * The audio behind an editor, kept when the editor gets another adapter: each
+ * `newAdapter()` is one of `makeAdapter()` whose clock and context the test
+ * drives. It counts for the rules of the real ones: a play before `init()`
+ * throws, and one with an end stops there and says so.
+ */
+export function createSequenceAudio(makeAdapter) {
+  let position = 0;
+  let isAudible = false;
+  let end;
+  let isInitialised = false;
+  let armed = null;
+  let waits = [];
+  let onEnded = null;
+  let current = null;
+  const context = { state: 'running' };
+  const mayThrow = (call) => {
+    if (armed !== call) return;
+    armed = null;
+    throw new Error('the adapter threw on ' + call);
+  };
+  const newAdapter = () => {
+    const adapter = makeAdapter();
+    isInitialised = false;
+    isAudible = false;
+    armed = null;
+    waits = [];
+    position = 0;
+    Object.defineProperty(adapter.audioContext, 'state', { get: () => context.state });
+    current = adapter;
+    return Object.assign(adapter, {
+      init: () => {
+        if (context.state === 'running') {
+          isInitialised = true;
+          return Promise.resolve();
+        }
+        return new Promise((resolve, reject) => {
+          waits = [...waits, { resolve, reject }];
+        });
+      },
+      play: (from, to) => {
+        // As Tone's adapter does.
+        if (!isInitialised) throw new Error('play() before init()');
+        mayThrow('play');
+        isAudible = true;
+        position = from;
+        end = to;
+      },
+      setPlayEnd: (to) => {
+        end = to;
+      },
+      pause: () => {
+        isAudible = false;
+        mayThrow('pause');
+      },
+      stop: () => {
+        isAudible = false;
+        mayThrow('stop');
+      },
+      seek: (to) => {
+        if (isAudible) mayThrow('seek');
+        position = to;
+      },
+      dispose: () => {
+        // A later adapter may already play.
+        if (current === adapter) isAudible = false;
+      },
+      getCurrentTime: () => position,
+      isPlaying: () => isAudible,
+      onPlaybackEnded: (callback) => {
+        onEnded = callback;
+      },
+    });
+  };
+  return {
+    newAdapter,
+    look: () => ({ isAudible, end: isAudible ? end : undefined }),
+    advance(by) {
+      if (!isAudible) return;
+      position = end === undefined ? position + by : Math.min(position + by, end);
+      if (position !== end) return;
+      isAudible = false;
+      // The engine stops itself for this, where nobody could catch a throw.
+      if (armed === 'stop') armed = null;
+      onEnded?.();
+    },
+    suspend() {
+      context.state = 'suspended';
+    },
+    answer() {
+      context.state = 'running';
+      if (waits.length > 0) isInitialised = true;
+      for (const wait of waits) wait.resolve();
+      waits = [];
+    },
+    refuse() {
+      for (const wait of waits) wait.reject(new Error('the context refused'));
+      waits = [];
+    },
+    arm(call) {
+      armed = call;
     },
   };
 }

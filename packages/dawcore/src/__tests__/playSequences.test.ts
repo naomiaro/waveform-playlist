@@ -7,6 +7,7 @@ import type { RecordingTake, TakePhase } from '@waveform-playlist/engine';
 import {
   comparePlayers,
   createModelPlayer,
+  createSequenceAudio,
   playSequence,
   SEQUENCE_ANNOTATIONS,
 } from '../../../../scripts/testing/play-sequences.mjs';
@@ -32,103 +33,8 @@ const NEWS: Readonly<Record<string, string>> = {
   'daw-error': 'refused',
 };
 
-/** The audio behind the editor, kept when the editor gets another adapter. */
-function createAudio() {
-  let position = 0;
-  let isAudible = false;
-  let end: number | undefined;
-  let isInitialised = false;
-  let armed: string | null = null;
-  let waits: readonly { resolve(): void; reject(error: Error): void }[] = [];
-  let onEnded: (() => void) | null = null;
-  const context = { state: 'running' };
-  const mayThrow = (call: string) => {
-    if (armed !== call) return;
-    armed = null;
-    throw new Error('the adapter threw on ' + call);
-  };
-  const newAdapter = () => {
-    const { adapter } = makeFakeAdapter({ movesEnd: true });
-    isInitialised = false;
-    isAudible = false;
-    armed = null;
-    waits = [];
-    position = 0;
-    const audioContext = adapter.audioContext as unknown as Record<string, unknown>;
-    Object.defineProperty(audioContext, 'state', { get: () => context.state });
-    return Object.assign(adapter, {
-      init: () => {
-        if (context.state === 'running') {
-          isInitialised = true;
-          return Promise.resolve();
-        }
-        return new Promise<void>((resolve, reject) => {
-          waits = [...waits, { resolve, reject }];
-        });
-      },
-      play: (from: number, to?: number) => {
-        // As Tone's adapter does.
-        if (!isInitialised) throw new Error('play() before init()');
-        mayThrow('play');
-        isAudible = true;
-        position = from;
-        end = to;
-      },
-      setPlayEnd: (to?: number) => {
-        end = to;
-      },
-      pause: () => {
-        isAudible = false;
-        mayThrow('pause');
-      },
-      stop: () => {
-        isAudible = false;
-        mayThrow('stop');
-      },
-      seek: (to: number) => {
-        if (isAudible) mayThrow('seek');
-        position = to;
-      },
-      getCurrentTime: () => position,
-      isPlaying: () => isAudible,
-      onPlaybackEnded: (callback: (() => void) | null) => {
-        onEnded = callback;
-      },
-    });
-  };
-  return {
-    newAdapter,
-    look: () => ({ isAudible, end: isAudible ? end : undefined }),
-    advance(by: number) {
-      if (!isAudible) return;
-      position = end === undefined ? position + by : Math.min(position + by, end);
-      if (position !== end) return;
-      isAudible = false;
-      // The engine stops itself for this, where nobody could catch a throw.
-      if (armed === 'stop') armed = null;
-      onEnded?.();
-    },
-    suspend() {
-      context.state = 'suspended';
-    },
-    answer() {
-      context.state = 'running';
-      if (waits.length > 0) isInitialised = true;
-      for (const wait of waits) wait.resolve();
-      waits = [];
-    },
-    refuse() {
-      for (const wait of waits) wait.reject(new Error('the context refused'));
-      waits = [];
-    },
-    arm(call: string) {
-      armed = call;
-    },
-  };
-}
-
 async function createEditorPlayer() {
-  const audio = createAudio();
+  const audio = createSequenceAudio(() => makeFakeAdapter({ movesEnd: true }).adapter);
   const { a, b } = SEQUENCE_ANNOTATIONS;
   const editor = await mountEditor({
     adapter: audio.newAdapter(),
