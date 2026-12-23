@@ -294,6 +294,64 @@ describe('the end of a take', () => {
 
 const takeStart = ({ session, trackId }: Setup) => session(trackId)?.start;
 
+describe('an overdub over the rest of the selection', () => {
+  /** The selection is 2 to 6 and the cursor at 3, with a take of the page's. */
+  async function atThree(isTake = true) {
+    const s = await setup();
+    s.editor.setSelection(2, 6);
+    s.editor.seekTo(3);
+    expect(s.editor.selection).toEqual({ start: 2, end: 6 });
+    const take = isTake ? addFakeTake(s.editor.arrangement, s.trackId) : null;
+    return { ...s, take };
+  }
+  async function overTheRest(isTake = true) {
+    const s = await atThree(isTake);
+    await s.editor.play(3, 6);
+    expect(s.plays().slice(-1)[0]).toEqual([3, 6]);
+    s.clockAt(5);
+    return s;
+  }
+
+  it.each<[string, (s: Setup) => void]>([
+    ['stop()', (s) => s.editor.stop()],
+    ['pause()', (s) => s.editor.pause()],
+    ['its end', (s) => s.clockAt(6.1)],
+    [
+      'a stop the adapter throws on once',
+      (s) => {
+        vi.spyOn(s.editor.adapter!, 'stop').mockImplementationOnce(() => {
+          throw new Error('no stop');
+        });
+        s.editor.stop();
+      },
+    ],
+  ])('%s returns the cursor to where the take began', async (_name, end) => {
+    const s = await overTheRest();
+    end(s);
+    await vi.waitFor(() => expect(s.editor.isPlaying).toBe(false));
+    expect(s.take!.stop).toHaveBeenCalled();
+    expect(s.editor.currentTime).toBe(3);
+    expect(s.editor.engine!.getState().currentTime).toBe(3);
+  });
+
+  it('a refused one leaves the cursor there', async () => {
+    const s = await atThree();
+    vi.spyOn(s.editor.adapter!, 'play').mockImplementationOnce(() => {
+      throw new Error('no play');
+    });
+    await s.editor.play(3, 6);
+    expect(s.take!.stop).toHaveBeenCalledTimes(1);
+    expect(s.editor.currentTime).toBe(3);
+    expect(s.editor.engine!.getState().currentTime).toBe(3);
+  });
+
+  it('without a take a Stop returns to the start of the selection', async () => {
+    const s = await overTheRest(false);
+    s.editor.stop();
+    expect(s.editor.currentTime).toBe(2);
+  });
+});
+
 describe('playback that fails during a take', () => {
   /** The errors reported, and whether a take still ran then. */
   const failures = (s: Setup) => {

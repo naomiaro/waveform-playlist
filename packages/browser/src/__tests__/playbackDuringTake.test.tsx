@@ -331,6 +331,63 @@ describe('the end of a take', () => {
   });
 });
 
+describe('an overdub over the rest of the selection', () => {
+  /** The selection is 2 to 6, the take begins at 3, and the clock has come to 5. */
+  const overTheRest = async (isTake = true) => {
+    const { arrangement, adapter } = await mount();
+    act(() => seen.setSelection(2, 6));
+    act(() => seen.setCurrentTime(3));
+    if (isTake) act(() => void addFakeTake(arrangement, 'a'));
+    await act(async () => void (await seen.play(3, 3)));
+    expect(plays(adapter).slice(-1)[0]).toEqual([3, 6]);
+    adapter.setTime(5);
+    return { arrangement, adapter };
+  };
+
+  it.each<[string, (adapter: RecordingAdapter) => void]>([
+    ['stop()', () => act(() => seen.stop())],
+    ['pause()', () => act(() => seen.pause())],
+    ['its end', (adapter) => adapter.setTime(6.1)],
+    [
+      'a stop the adapter throws on once',
+      (adapter) => {
+        vi.spyOn(adapter, 'stop').mockImplementationOnce(() => {
+          throw new Error('no stop');
+        });
+        act(() => seen.stop());
+      },
+    ],
+  ])('%s returns the cursor to where the take began', async (_name, end) => {
+    const { arrangement, adapter } = await overTheRest();
+    end(adapter);
+    await waitFor(() => expect(seen.phase).toBe('stopped'));
+    expect(arrangement.takes).toEqual([]);
+    expect(seen.currentTime).toBe(3);
+    expect(seen.cursor()).toBe(3);
+    expect(seen.engine().getState().currentTime).toBe(3);
+  });
+
+  it('a refused one leaves the cursor there', async () => {
+    const { arrangement, adapter } = await mount();
+    act(() => seen.setSelection(2, 6));
+    act(() => seen.setCurrentTime(3));
+    act(() => void addFakeTake(arrangement, 'a'));
+    vi.spyOn(adapter, 'play').mockImplementationOnce(() => {
+      throw new Error('no play');
+    });
+    await act(async () => void (await seen.play(3, 3)));
+    expect(arrangement.takes).toEqual([]);
+    expect(seen.currentTime).toBe(3);
+    expect(seen.engine().getState().currentTime).toBe(3);
+  });
+
+  it('without a take a Stop returns to the start of the selection', async () => {
+    await overTheRest(false);
+    act(() => seen.stop());
+    expect(seen.currentTime).toBe(2);
+  });
+});
+
 describe('playback that fails during a take', () => {
   const refuse = (adapter: RecordingAdapter, method: 'play' | 'stop') => {
     adapter[method] = () => {

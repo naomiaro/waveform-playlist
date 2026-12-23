@@ -1825,9 +1825,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private get _isPlayWaiting(): boolean {
     return this._startingPlay !== null && this._startingPlay.request === this._playRequest;
   }
-  /** Where the running play began: the cursor goes here when the engine throws
-   *  on the Stop of a take, and cannot say it. */
-  private _playStart = 0;
   _addTake(take: RecordingTake): () => void {
     return this._arrangement.addTake(take);
   }
@@ -5617,7 +5614,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._activePlayEndTime = plan.end ?? null;
     this._annotationPlay = plan.annotationPlay;
     this._stopReturnPosition = plan.stopReturn;
-    this._playStart = plan.stopReturn ?? start;
     this._currentTime = start;
     // Before the event, as in `_onEnginePause`.
     this._isPlaying = true;
@@ -6702,14 +6698,18 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     });
     const playEnd = resumedEnd ?? endTime;
     // Is this the highlighted selection being played? (core's rule, the React
-    // providers' too.) A resume has no end of its own, so it never is.
+    // providers' too.) A resume has no end of its own, so it never is. During a
+    // take it is a plain play: a Stop returns to where the take began
+    // (maintainer, #1294), as in the React provider.
     const selectionStart = this._selectionStartTime;
-    const playsSelection = isSelectionPlay({
-      start,
-      end: endTime,
-      selectionStart,
-      selectionEnd: this._selectionEndTime,
-    });
+    const playsSelection =
+      !this._playheadHeld &&
+      isSelectionPlay({
+        start,
+        end: endTime,
+        selectionStart,
+        selectionEnd: this._selectionEndTime,
+      });
     const asked = resumedEnd !== null ? paused : annotationPlay;
     const nextAnnotationPlay = asked && {
       ...asked,
@@ -6806,7 +6806,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._activePlayEndTime = end ?? null;
       this._annotationPlay = endDropped ? null : played;
       this._stopReturnPosition = starting.stopReturn;
-      this._playStart = starting.stopReturn ?? starting.from;
       this._startPlayhead();
       stopsAnother = this._isPlaying;
       // Suppressed: a refused play stops the running one inside this call, and
@@ -6855,7 +6854,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   /** An engine that throws on the stop has failed: what it played is over. */
   private _stopPlaybackOfTake(): void {
-    const start = this._isPlaying ? this._playStart : this._currentTime;
+    // Where the take began: the clock of a running play is the engine's.
+    const start = this._currentTime;
     try {
       this._stopPlayback();
     } catch (err) {

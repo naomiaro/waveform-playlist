@@ -1314,10 +1314,12 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
           : undefined;
 
       // Is this the highlighted selection being played? (core's rule,
-      // `<daw-editor>`'s too)
+      // `<daw-editor>`'s too) During a take it is a plain play: a Stop returns
+      // to where the take began (maintainer, #1294).
       const selectionStartNow = selectionStartRef.current;
       isSelectionPlayRef.current =
         !resumesAnnotation &&
+        !holdsPlayhead() &&
         isSelectionPlay({
           start: start,
           end: endTime,
@@ -1337,6 +1339,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       return { endTime, playStartPosition };
     },
     [
+      holdsPlayhead,
       settleDragCursor,
       playEndsWithAnnotationRef,
       annotationPlayPausedRef,
