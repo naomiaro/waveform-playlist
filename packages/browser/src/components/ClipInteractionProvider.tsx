@@ -29,15 +29,16 @@ import {
 
 export interface ClipInteractionProviderProps {
   /**
-   * Snapping of clip moves and trims: a value of core's `SnapTo`, or a
-   * function. `'off'`: no snap. `'smart'`: the smallest step the ruler on
+   * Snapping of clip moves and trims, of a selection drawn on the timeline and
+   * a click that seeks (both also with clips that do not drag), and of a
+   * dragged annotation edge: a value of core's `SnapTo`, or a function. `'off'`: no snap. `'smart'`: the smallest step the ruler on
    * screen draws at the zoom. A musical value (`'bar'`, `'beat'`, `'1/16'` …)
    * snaps to the beats grid of the `BeatsAndBarsProvider` above, in either of
    * its scale modes (without one it does not snap, with a development
    * warning, and under one with no tempo, `hasTempo` false, it does not snap
    * either); a time value (`'second'` … `'millisecond'`, `'sample'`) snaps to
-   * that step whatever the ruler shows. A function: your own snap, for moves
-   * and trims alike; it receives an absolute timeline position in samples (of
+   * that step whatever the ruler shows. A function: your own snap, for all of
+   * these; it receives an absolute timeline position in samples (of
    * the view's sample rate) and returns the snapped position. Keep its
    * identity stable (`useMemo`, `useCallback`): the drag modifiers are rebuilt
    * when it changes. `useSnapFunction` gives the built-in snap of a value for
@@ -46,7 +47,8 @@ export interface ClipInteractionProviderProps {
    */
   snap?: SnapTo | SnapFunction | null;
   /** Touch-friendly interaction: drag sensors that wait 250ms on touch (so a
-   *  swipe still scrolls) and wider clip trim handles. Left out: inherited from
+   *  swipe still scrolls), then move the item once the finger has moved more than
+   *  3px, and wider clip trim handles. Left out: inherited from
    *  a `ClipInteractionOptions` or `ClipInteractionProvider` above (false at
    *  the top). */
   touchOptimized?: boolean;

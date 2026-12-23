@@ -91,6 +91,14 @@ test.describe(
       await page.goto(`${DAWCORE_BASE}/multiclip.html`);
       const header = page.locator('daw-editor .clip-header').last();
       await expect(header).toBeVisible({ timeout: 30000 });
+      // The rows move while the tracks load, away from a measured header.
+      await page.waitForFunction(() => {
+        const editor = document.querySelector('daw-editor') as HTMLElement & {
+          canPlay: boolean;
+          arrangement: { sources: { getSnapshot(): { isLoading: boolean } } };
+        };
+        return editor.canPlay && !editor.arrangement.sources.getSnapshot().isLoading;
+      });
       const slider = page.getByRole('slider', { name: 'Pan, Kick' });
       await slider.focus();
       await dragBy(page, header, 30);

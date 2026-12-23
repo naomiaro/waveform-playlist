@@ -2,14 +2,19 @@ import React, { FunctionComponent } from 'react';
 import styled from 'styled-components';
 import {
   CLIP_BOUNDARY_DRAG_LINE_WIDTH,
+  CLIP_BOUNDARY_HANDLE_WIDTH,
   CLIP_BOUNDARY_LINE_WIDTH,
+  CLIP_BOUNDARY_TOUCH_HANDLE_WIDTH,
   FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
+  TOUCH_HOLD_ACTION,
 } from '@waveform-playlist/core';
 import { defaultTheme, type WaveformTheme } from '../wfpl-theme';
 
-export const CLIP_BOUNDARY_WIDTH = 8; // Width of the draggable boundary in pixels
-export const CLIP_BOUNDARY_WIDTH_TOUCH = 24; // Larger touch target for mobile (minimum 44px recommended, but 24px works well for trim handles)
+/** The width of a trim handle in pixels: core's, as `<daw-editor>`'s. */
+export const CLIP_BOUNDARY_WIDTH = CLIP_BOUNDARY_HANDLE_WIDTH;
+/** Its width with `touchOptimized`: core's, as `<daw-editor touch-optimized>`'s. */
+export const CLIP_BOUNDARY_WIDTH_TOUCH = CLIP_BOUNDARY_TOUCH_HANDLE_WIDTH;
 
 type BoundaryEdge = 'left' | 'right';
 
@@ -53,7 +58,8 @@ const BoundaryContainer = styled.div<BoundaryContainerProps>`
   user-select: none;
   z-index: 111; /* Above the waveform and the clip header */
   pointer-events: auto; /* Re-enable pointer events (parent ClipContainer has pointer-events: none) */
-  touch-action: none; /* Prevent browser scroll during drag on touch devices */
+  /* A finger drags it at once, or after a hold until which it may scroll. */
+  touch-action: ${(props) => (props.$touchOptimized ? TOUCH_HOLD_ACTION : 'none')};
 
   /* Nothing at rest; the :hover rule and the drag state below draw the line */
   ${(props) => line(props.$edge, 'transparent', CLIP_BOUNDARY_LINE_WIDTH)}
@@ -117,7 +123,8 @@ export interface ClipBoundaryProps {
   dragHandleProps?: BoundaryDragHandleProps;
   /**
    * Enable larger touch targets for mobile devices.
-   * When true, boundary width increases from 8px to 24px for easier touch targeting.
+   * When true, boundary width increases from 8px to 24px for easier touch targeting,
+   * and a swipe that starts on it scrolls (a finger drags it after a hold).
    */
   touchOptimized?: boolean;
 }

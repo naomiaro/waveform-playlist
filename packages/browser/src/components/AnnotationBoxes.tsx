@@ -19,6 +19,7 @@ interface AnnotationBoxItemProps {
   isActive: boolean;
   isPlaying: boolean;
   editable: boolean;
+  touchOptimized: boolean;
   isTabStop: boolean;
   onSelect: (annotation: AnnotationData) => void;
 }
@@ -39,6 +40,7 @@ const AnnotationBoxItem = React.memo(function AnnotationBoxItem({
   isActive,
   isPlaying,
   editable,
+  touchOptimized,
   isTabStop,
   onSelect,
 }: AnnotationBoxItemProps) {
@@ -54,6 +56,7 @@ const AnnotationBoxItem = React.memo(function AnnotationBoxItem({
       isPlaying={isPlaying}
       onClick={() => onSelect(annotation)}
       editable={editable}
+      touchOptimized={touchOptimized}
       tabIndex={isTabStop ? 0 : -1}
       accessibleName={annotationBoxName(label, annotation.start, annotation.end)}
     />
@@ -68,6 +71,8 @@ export interface AnnotationBoxesProps {
   playingAnnotationId: string | null;
   /** Whether the box edges can be dragged. */
   editable: boolean;
+  /** Whether a finger drags an edge only after a hold. */
+  touchOptimized: boolean;
   /** Width of the row in pixels (the full timeline width). */
   width: number;
   /** Height of the row in pixels. */
@@ -101,6 +106,7 @@ export const AnnotationBoxes: React.FC<AnnotationBoxesProps> = ({
   activeAnnotationId,
   playingAnnotationId,
   editable,
+  touchOptimized,
   width,
   height,
   color,
@@ -132,6 +138,7 @@ export const AnnotationBoxes: React.FC<AnnotationBoxesProps> = ({
           isActive={annotation.id === activeAnnotationId}
           isPlaying={annotation.id === playingAnnotationId}
           editable={editable}
+          touchOptimized={touchOptimized}
           isTabStop={annotation.id === tabStopId}
           onSelect={onSelect}
         />

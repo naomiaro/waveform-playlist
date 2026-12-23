@@ -75,6 +75,7 @@ import {
   FORCED_COLORS_QUERY,
   FORCED_SELECTED_TRACK_BAR_WIDTH,
   FORCED_SYSTEM_COLORS,
+  TOUCH_HOLD_ACTION,
   SELECTED_TRACK_BAR_WIDTH,
   SELECTED_TRACK_LINE_WIDTH,
   shownValue,
@@ -148,6 +149,7 @@ import { SpectrogramController } from '../controllers/spectrogram-controller';
 import { PointerHandler } from '../interactions/pointer-handler';
 import { ClipPointerHandler } from '../interactions/clip-pointer-handler';
 import { AnnotationDragHandler } from '../interactions/annotation-drag';
+import { CANCELABLE_TOUCH } from '../interactions/touch-hold';
 import { TrackReorderHandler } from '../interactions/track-reorder-handler';
 import type {
   DawSelectionDetail,
@@ -572,6 +574,26 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _clipHeaderHeight = DEFAULT_CLIP_HEADER_HEIGHT;
   @property({ type: Boolean, attribute: 'interactive-clips' }) interactiveClips = false;
   /**
+   * For fingers, as React's `touchOptimized`: one holds for 250 ms (core's
+   * `TOUCH_HOLD_DELAY`), within 5 px, before it picks up a clip, a trim handle,
+   * an annotation's edge or a track's grip, which moves once the finger has
+   * moved more than 3 px, so a swipe that starts on one scrolls; and the trim handles are 24 px wide instead of 8. A mouse and a
+   * pen drag as without it. Read at each press.
+   */
+  @property({ type: Boolean, attribute: 'touch-optimized', noAccessor: true })
+  get touchOptimized(): boolean {
+    return this._touchOptimized;
+  }
+  set touchOptimized(value: boolean) {
+    const next = Boolean(value);
+    const old = this._touchOptimized;
+    if (next === old) return;
+    this._touchOptimized = next;
+    this.requestUpdate('touchOptimized', old);
+    this._notifyTrackControls(); // the grips draw it
+  }
+  private _touchOptimized = false;
+  /**
    * The spoken name of the scroll area, a `role="region"` that is a Tab stop
    * while it has something to scroll (#1122). Empty, blank or removed:
    * `Timeline` (core's `DEFAULT_TIMELINE_LABEL`), as React's
@@ -596,7 +618,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (next === old) return;
     this._trackReordering = next;
     this.requestUpdate('trackReordering', old);
-    if (!next && this._trackReorderDrag.isActive) this._trackReorderDrag.cancel();
+    if (!next) this._trackReorderDrag.cancel();
     this._notifyTrackControls();
   }
   private _trackReordering = false;
@@ -1793,27 +1815,27 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._annotationPlayPaused = false;
     this._stopReturnPosition = null;
   }
-  /** @internal The selection a drag at rest has drawn over (pointer-handler). */
+  /** @internal The selection a press or a drag at rest has drawn over (pointer-handler). */
   _selectionBeforeDrag: StoredSelection | null = null;
-  /** Where the cursor was before a selection drag moved it while nothing
-   *  plays; null when none has. A paused play of an annotation, and where a
-   *  Stop returns, stay as they are until the release (`_placeCursor`), so a
-   *  cancelled drag changes nothing. */
+  /** Where the cursor was before a press or a selection drag moved it while
+   *  nothing plays; null when none has. A paused play of an annotation, and
+   *  where a Stop returns, stay as they are until the release
+   *  (`_placeCursor`), so a cancelled press or drag changes nothing. */
   private _cursorBeforeDrag: number | null = null;
-  /** @internal The cursor follows a selection drag while nothing plays. */
+  /** @internal The cursor follows a press and a selection drag while nothing plays. */
   _dragRestingCursor(position: number): void {
     this._cursorBeforeDrag ??= this._currentTime;
     this._drawRestingCursor(position);
   }
-  /** @internal The drag is cancelled: the cursor goes back, unless a play, a
+  /** @internal The press or drag is cancelled: the cursor goes back, unless a play, a
    *  Stop or a seek has placed it since. */
   _cancelRestingDrag(): void {
     const cursor = this._cursorBeforeDrag;
     this._cursorBeforeDrag = null;
     if (cursor !== null) this._drawRestingCursor(cursor);
   }
-  /** A Play or a Stop during such a drag acts on the cursor it has drawn, as
-   *  if the drag had been released there. */
+  /** A Play or a Stop during such a press or drag acts on the cursor it has
+   *  drawn, as if it had been released there. */
   private _settleRestingDrag(): void {
     if (this._cursorBeforeDrag !== null) this._moveRestingCursor(this._currentTime, null);
     this._cursorBeforeDrag = null;
@@ -2119,6 +2141,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         width: 6px;
         cursor: ew-resize;
         flex-shrink: 0;
+        /* A finger on it drags the edge: without this the browser scrolls. */
+        touch-action: none;
+      }
+      /* touch-optimized: it drags after a hold, until which it may scroll. */
+      .annotation-boundary[data-touch-hold] {
+        touch-action: ${unsafeCSS(TOUCH_HOLD_ACTION)};
       }
       .annotation-boundary[data-edge='start'] {
         left: 0;
@@ -5837,7 +5865,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
 
   /**
-   * @internal A grip's pointerdown starts the reorder drag of its track.
+   * @internal A grip's pointerdown, which may become the reorder drag of its track.
    * Refused while reordering is off (pointer events reach a disabled inner
    * button) and on a disconnected editor (its shadow root still has the
    * controls column; the drag would start on zero rects).
@@ -6766,8 +6794,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
 
   /**
    * A clip or track drag is in progress: undo and redo do nothing until it
-   * ends (#848). A clip counts once its pointer has moved past the drag
-   * threshold; annotation drags do not count (annotations are not in the
+   * ends (#848). Either counts once its pointer has moved past the drag
+   * threshold (or a finger has held); annotation drags do not count (annotations are not in the
    * undo history).
    */
   get _dragInProgress(): boolean {
@@ -6793,6 +6821,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       }
     };
     if (includePresses) {
+      // A press on a grip that is no drag yet too.
+      this._trackReorderDrag.cancel();
       // Every press, a seek or selection press included: its listeners are
       // also on the window, which an editor outside the page still hears.
       attempt(() => this._pointer.cancelPress());
@@ -7402,7 +7432,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       @click=${custom ? this._customRowCapture : this._rowCapture}
       @input=${custom ? this._customRowCapture : this._rowCapture}
       @focusin=${this._onRowSelect}
-      @pointermove=${this._onRowDrag}
     >
       ${custom
         ? html`<slot data-track-id=${t.trackId}></slot>`
@@ -7463,15 +7492,19 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     });
   }
   /**
-   * A reorder drag selects its track when it starts to move, as in React, also
-   * when it is then cancelled (no click follows on the grip). The grip holds
-   * the pointer, so its moves come through the row only for a grip in the row:
-   * one elsewhere on the page selects nothing.
+   * @internal A reorder drag selects its track when it starts, as in React,
+   * also when it is then cancelled (no click follows on the grip). Only from a
+   * grip in the row: one elsewhere on the page selects nothing.
    */
-  private _onRowDrag = (e: Event): void => {
-    const { trackId } = (e.currentTarget as HTMLElement).dataset;
-    if (trackId && this._trackReorderDrag.draggedTrack?.trackId === trackId) this._onRowSelect(e);
-  };
+  _onTrackDragStart(trackId: string, pressPath: readonly EventTarget[]): void {
+    const isInRow = pressPath.some(
+      (node) =>
+        node instanceof HTMLElement &&
+        node.classList.contains('controls-row') &&
+        node.dataset.trackId === trackId
+    );
+    if (isInRow) this.selectedTrackId = trackId;
+  }
 
   /** The box the clip and its mixed-rate peaks share (#1279). In beats mode
    *  the grid uses ticks directly, before the zoom is rounded to whole samples. */
@@ -7621,7 +7654,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
               spp,
               this.effectiveSampleRate,
               this._annotationDrag,
-              this.scaleMode === 'beats' ? this.ticksPerPixel : null
+              this.scaleMode === 'beats' ? this.ticksPerPixel : null,
+              this.touchOptimized
             )}
             ${this._gridDrawn
               ? html`<daw-grid
@@ -7740,6 +7774,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                               data-clip-id=${clip.id}
                               data-track-id=${t.trackId}
                               ?data-interactive=${this.interactiveClips}
+                              ?data-touch-hold=${this.interactiveClips && this.touchOptimized}
+                              @touchmove=${this.touchOptimized ? CANCELABLE_TOUCH : nothing}
                             >
                               ${clipHeaderName(
                                 shownClipName(clip.name, t.descriptor?.name, strings.untitledTrack)
@@ -7815,12 +7851,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                                 data-boundary-edge="left"
                                 data-clip-id=${clip.id}
                                 data-track-id=${t.trackId}
+                                ?data-touch-hold=${this.touchOptimized}
+                                @touchmove=${this.touchOptimized ? CANCELABLE_TOUCH : nothing}
                               ></div>
                               <div
                                 class="clip-boundary"
                                 data-boundary-edge="right"
                                 data-clip-id=${clip.id}
                                 data-track-id=${t.trackId}
+                                ?data-touch-hold=${this.touchOptimized}
+                                @touchmove=${this.touchOptimized ? CANCELABLE_TOUCH : nothing}
                               ></div>`
                           : ''}
                       </div>`;

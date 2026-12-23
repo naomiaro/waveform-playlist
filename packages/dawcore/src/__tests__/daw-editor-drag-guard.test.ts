@@ -25,6 +25,7 @@ function makeEngine() {
     moveClip: vi.fn((_t: string, _c: string, delta: number) => delta),
     trimClip: vi.fn(),
     updateTrack: vi.fn(),
+    selectTrack: vi.fn(),
     constrainTrimDelta: vi.fn((_t: string, _c: string, _b: string, d: number) => d),
     getClipBounds: vi.fn(() => ({
       offset: 0,
@@ -148,7 +149,9 @@ function grabTrack(editor: TestEditor): { handler: TrackReorderHandler; host: Tr
   });
   const host: TrackReorderHost = {
     isConnected: true,
+    touchOptimized: false,
     reorderTrack: vi.fn(),
+    _onTrackDragStart: vi.fn(),
     shadowRoot: {
       querySelector: (sel: string) => (sel === '.controls-column' ? column : null),
     } as unknown as ShadowRoot,
@@ -158,6 +161,7 @@ function grabTrack(editor: TestEditor): { handler: TrackReorderHandler; host: Tr
   const grip = document.createElement('button');
   rows[0].appendChild(grip);
   handler.onGrab('a', new PointerEvent('pointerdown', { pointerId: 2, clientY: 40 }), grip);
+  grip.dispatchEvent(new PointerEvent('pointermove', { pointerId: 2, clientY: 50 }));
   return { handler, host };
 }
 

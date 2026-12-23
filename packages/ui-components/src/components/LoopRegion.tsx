@@ -1,6 +1,10 @@
 import React, { useCallback, useRef, useState } from 'react';
 import styled from 'styled-components';
-import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
+import {
+  FORCED_COLORS_QUERY,
+  FORCED_SYSTEM_COLORS,
+  isMainButtonPress,
+} from '@waveform-playlist/core';
 
 // Draggable marker handle for timescale area
 interface DraggableMarkerHandleProps {
@@ -123,7 +127,8 @@ export interface LoopRegionMarkersProps {
 
 /**
  * Draggable loop region markers for the timescale area.
- * These are interactive and can be dragged to adjust loop boundaries.
+ * These are interactive and can be dragged to adjust loop boundaries, with the
+ * main button only.
  * The shaded region between markers can be dragged to move the entire loop.
  */
 export const LoopRegionMarkers: React.FC<LoopRegionMarkersProps> = ({
@@ -147,6 +152,7 @@ export const LoopRegionMarkers: React.FC<LoopRegionMarkersProps> = ({
   // Handle dragging individual markers
   const handleMarkerMouseDown = useCallback(
     (e: React.MouseEvent, marker: 'start' | 'end') => {
+      if (!isMainButtonPress(e)) return;
       e.preventDefault();
       e.stopPropagation();
       setDraggingMarker(marker);
@@ -183,6 +189,7 @@ export const LoopRegionMarkers: React.FC<LoopRegionMarkersProps> = ({
   // Handle dragging the entire region
   const handleRegionMouseDown = useCallback(
     (e: React.MouseEvent) => {
+      if (!isMainButtonPress(e)) return;
       e.preventDefault();
       e.stopPropagation();
       setDraggingMarker('region');
@@ -284,7 +291,8 @@ export interface TimescaleLoopRegionProps {
 
 /**
  * Complete timescale loop region component with:
- * - Click and drag to create a new loop region
+ * - Click and drag (the main button) to create a new loop region. The press's
+ *   default is prevented, so what the region is drawn over can leave it alone.
  * - Drag markers to resize existing loop region
  * - Drag the shaded region to move the entire loop
  */
@@ -306,6 +314,7 @@ export const TimescaleLoopRegion: React.FC<TimescaleLoopRegionProps> = ({
   // Handle creating a new loop region by clicking and dragging
   const handleBackgroundMouseDown = useCallback(
     (e: React.MouseEvent) => {
+      if (!isMainButtonPress(e)) return;
       // Only create new region if clicking on the background (not on markers or region)
       const target = e.target as HTMLElement;
       if (

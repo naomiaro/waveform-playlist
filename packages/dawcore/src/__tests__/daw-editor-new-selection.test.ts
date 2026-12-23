@@ -1,15 +1,17 @@
 // What a new selection (#1270) and a click on an annotation (#1272) do in
 // <daw-editor>, at the adapter: the React editor's behaviour.
-import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { createTrack } from '@waveform-playlist/core';
 import { createArrangement, type PlayoutAdapter } from '@waveform-playlist/engine';
-import { makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
+import { makeFakeAdapter, mountEditor, stubTimelineWidth, tick } from './helpers/editor-harness';
 import type { DawEditorElement } from '../elements/daw-editor';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 
 beforeAll(async () => {
   await import('../index');
 });
+
+beforeEach(() => stubTimelineWidth());
 
 afterEach(() => {
   document.body.innerHTML = '';

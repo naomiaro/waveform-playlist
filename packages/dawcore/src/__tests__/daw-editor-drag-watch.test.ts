@@ -97,6 +97,7 @@ function grabTrack(editor: Editor, trackId: string): HTMLElement {
   const grip = document.createElement('button');
   editor.shadowRoot!.appendChild(grip);
   editor._trackReorderDrag.onGrab(trackId, pe('pointerdown', 0, 10), grip);
+  grip.dispatchEvent(pe('pointermove', 0, 20));
   expect(editor._trackReorderDrag.isActive).toBe(true);
   return grip;
 }

@@ -5,7 +5,7 @@ description: 'Display bar and beat markers and a timeline grid, configure BPM an
 
 # Beats & Bars
 
-Waveform Playlist can display a musical timescale with bar and beat markers instead of the default time-based scale. Clips can snap to the bar, beat or note grid when dragged.
+Waveform Playlist can display a musical timescale with bar and beat markers instead of the default time-based scale. Clips, selections and seeking clicks can snap to the bar, beat or note grid.
 
 ## Setup
 
@@ -114,9 +114,11 @@ const createAdapter = useToneAdapter();
 - **Musical values**: `'bar'`, `'beat'`, the note values `'1/2'`, `'1/4'`, `'1/8'`, `'1/16'`, `'1/32'`, `'1/64'`, `'1/128'`, and the triplets `'1/2T'`, `'1/4T'`, `'1/8T'`, `'1/16T'`, `'1/32T'`, `'1/64T'`. They snap to the grid of the `BeatsAndBarsProvider`'s tempo and meter, in either `scaleMode`. Without a `BeatsAndBarsProvider` there is no tempo: a musical value does not snap, and development builds warn. The `BeatsAndBarsProvider` goes above the `ClipInteractionProvider`: one below it gives the snap no tempo.
 - **Time values**: `'second'`, `'decisecond'`, `'centisecond'`, `'millisecond'` snap to that step, whatever the timescale shows; `'sample'` rounds to the nearest whole sample.
 
-A value that is not a `SnapTo` (a leftover boolean `snap` from plain JavaScript, for one) does not snap, and development builds warn.
+A value that is not a `SnapTo` (a leftover boolean `snap` from plain JavaScript, for one) does not snap, and development builds warn. Each warning is printed once for the page.
 
-`snap` can also be a function, your own snap for moves and trims alike: it gets an absolute timeline position in samples and returns the snapped one; keep the function's identity stable (`useCallback`, `useMemo`). Left out, `snap` is inherited from a `ClipInteractionOptions` or `ClipInteractionProvider` above (`'off'` at the top), so a nested provider that must not snap says `snap="off"`.
+The same value snaps a selection drawn on the timeline, a click that seeks and the dragged edge of an annotation. For a view whose clips do not drag, or under `MediaElementProvider`, give it with `<ClipInteractionOptions snap="beat">` around the view (`import { ClipInteractionOptions } from '@waveform-playlist/browser'`).
+
+`snap` can also be a function, your own snap for all of these: it gets an absolute timeline position in samples and returns the snapped one; keep the function's identity stable (`useCallback`, `useMemo`). Left out, `snap` is inherited from a `ClipInteractionOptions` or `ClipInteractionProvider` above (`'off'` at the top), so a nested provider that must not snap says `snap="off"`.
 
 ```tsx
 import { snapSampleToStep } from '@waveform-playlist/core';
@@ -132,10 +134,10 @@ const snap = useCallback(
 </ClipInteractionProvider>;
 ```
 
-| Prop             | Type                     | Default                       | Description                                                                |
-| ---------------- | ------------------------ | ----------------------------- | -------------------------------------------------------------------------- |
-| `snap`           | `SnapTo \| SnapFunction` | inherited, `'off'` at the top | A `SnapTo` value (above), or a function: your own snap                     |
-| `touchOptimized` | `boolean`                | inherited, `false` at the top | 250ms delay activation for touch input, and wider (24px) clip trim handles |
+| Prop             | Type                     | Default                       | Description                                                                                             |
+| ---------------- | ------------------------ | ----------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `snap`           | `SnapTo \| SnapFunction` | inherited, `'off'` at the top | A `SnapTo` value (above), or a function: your own snap                                                  |
+| `touchOptimized` | `boolean`                | inherited, `false` at the top | 250ms delay activation for touch input, until which a swipe scrolls, and wider (24px) clip trim handles |
 
 :::info Advanced: Manual DragDropProvider Setup
 

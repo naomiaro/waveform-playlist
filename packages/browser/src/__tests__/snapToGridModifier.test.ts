@@ -27,6 +27,13 @@ describe('SnapToGridModifier', () => {
     expect(result).toEqual({ x: 100, y: 0 });
   });
 
+  it('leaves a clip off the grid where it is while the pointer is at its press', () => {
+    // A finger held on a clip starts its drag with no move at all (#1264).
+    const snap = vi.fn((pos: number) => Math.round(pos / 1000) * 1000);
+    const result = apply({ snap, samplesPerPixel: 10 }, { x: 0, y: 7 }, { startSample: 400 });
+    expect(result).toEqual({ x: 0, y: 0 });
+  });
+
   it('leaves a boundary trim to the drag handler', () => {
     const snap = vi.fn((pos: number) => pos + 1);
     const transform = { x: 5, y: 2 };

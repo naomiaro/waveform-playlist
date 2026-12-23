@@ -67,6 +67,7 @@ function createMockHost(
     renderSamplesPerPixel: 1024,
     effectiveSampleRate: 48000,
     interactiveClips: true,
+    selectedTrackId: null,
     engine,
     // The arrangement played: the tracks the mock engine's getState names.
     arrangement: {
@@ -1023,6 +1024,42 @@ describe('ClipPointerHandler.isDragging (#848)', () => {
   });
 });
 
+describe('a clip drag selects its track (#1257)', () => {
+  it.each([
+    ['a move', () => makeClipEl('clip-1', 'track-1')],
+    ['a trim', () => makeBoundaryEl('clip-1', 'track-1', 'right')],
+  ])('%s: once it starts, not at the press, and also when it is cancelled', (_name, target) => {
+    const host = createMockHost(createMockEngine());
+    const handler = new ClipPointerHandler(host);
+    handler.tryHandle(target(), pointerEvent('pointerdown', { clientX: 100 }));
+    handler.onPointerMove(pointerEvent('pointermove', { clientX: 103 }));
+    expect(host.selectedTrackId).toBeNull();
+    handler.onPointerMove(pointerEvent('pointermove', { clientX: 104 }));
+    expect(host.selectedTrackId).toBe('track-1');
+    handler.onPointerCancel(pointerEvent('pointercancel'));
+    expect(host.selectedTrackId).toBe('track-1');
+  });
+
+  it('a listener of the selection that cancels the drag ends it there', () => {
+    const engine = createMockEngine();
+    const host = createMockHost(engine);
+    const handler = new ClipPointerHandler(host);
+    Object.defineProperty(host, 'selectedTrackId', {
+      set: () => {
+        handler.onPointerCancel(pointerEvent('pointercancel'));
+      },
+    });
+    handler.tryHandle(
+      makeClipEl('clip-1', 'track-1'),
+      pointerEvent('pointerdown', { clientX: 100 })
+    );
+    handler.onPointerMove(pointerEvent('pointermove', { clientX: 120 }));
+    expect(handler.isActive).toBe(false);
+    handler.onPointerUp(pointerEvent('pointerup', { clientX: 120 }));
+    expect(engine.moveClip).not.toHaveBeenCalled();
+  });
+});
+
 describe('a drag next to a clip still loading (#859)', () => {
   const loaded = {
     id: 'clip-1',
@@ -1151,6 +1188,26 @@ describe('snap-to on clip moves and trims (#1139)', () => {
     );
     expect(lastDelta(engine.trimClip)).toBeCloseTo(-0.66, 9);
   });
+
+  it.each(['left', 'right'] as const)(
+    'the %s edge off the grid stays there when the pointer is back at its press (#1264)',
+    (edge) => {
+      const engine = createMockEngine();
+      const clip = { id: 'clip-1', start: 0.33, duration: 1, offset: 0, sourceDuration: 2 };
+      vi.mocked(engine.getClipBounds).mockReturnValue({ ...clip });
+      const handler = new ClipPointerHandler(createMockHost(engine, { snapTo: 'second' }));
+      const at = (type: string, clientX: number) => pointerEvent(type, { clientX });
+      handler.tryHandle(makeBoundaryEl('clip-1', 'track-1', edge), at('pointerdown', 100));
+      handler.onHeld();
+      // A drift up or down, then out and back.
+      handler.onPointerMove(at('pointermove', 100));
+      expect(vi.mocked(engine.constrainTrimDelta).mock.lastCall?.[2]).toBe(0);
+      handler.onPointerMove(at('pointermove', 130));
+      handler.onPointerMove(at('pointermove', 100));
+      handler.onPointerUp(at('pointerup', 100));
+      expect(engine.trimClip).not.toHaveBeenCalled();
+    }
+  );
 
   it('with no snap, a clip off the grid moves by the exact pixel delta in samples', () => {
     const engine = createMockEngine();

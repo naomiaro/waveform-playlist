@@ -4,7 +4,12 @@ import '../elements/daw-annotation-track';
 import { AnnotationDragHandler } from '../interactions/annotation-drag';
 import { trackOwner } from '../annotations/track-annotations';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
-import { CLIP_TIME_LIMIT_UNITS, clipTimeSeconds, type SnapTo } from '@waveform-playlist/core';
+import {
+  CLIP_TIME_LIMIT_UNITS,
+  clipTimeSeconds,
+  DRAG_THRESHOLD,
+  type SnapTo,
+} from '@waveform-playlist/core';
 import { probeListeners } from './helpers/listener-probe';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -17,6 +22,7 @@ function makeHost() {
     scaleMode: 'temporal' as 'temporal' | 'beats',
     ticksPerPixel: 10,
     snapTo: 'off' as SnapTo,
+    touchOptimized: false,
     _meterEntries: [{ tick: 0, numerator: 4, denominator: 4 }],
     ppqn: 960,
     _secondsToTicks: (s: number) => Math.round(s * 960),
@@ -127,6 +133,17 @@ describe('AnnotationDragHandler', () => {
     expect(track.annotations[0].end).toBeCloseTo(2.5);
   });
 
+  it("an edge moves once the pointer is past core's DRAG_THRESHOLD, not at it (#1264)", () => {
+    const boundary = lane.querySelector('.annotation-boundary') as HTMLElement;
+    handler.onPointerDown(fakePointer(boundary, 300), track);
+    handler._onPointerMove(fakePointer(boundary, 300 - DRAG_THRESHOLD));
+    expect(handler.isDragging).toBe(false);
+    expect(track.annotations[0].end).toBe(3);
+    handler._onPointerMove(fakePointer(boundary, 300 - DRAG_THRESHOLD - 1));
+    expect(handler.isDragging).toBe(true);
+    expect(track.annotations[0].end).toBeCloseTo(2.96);
+  });
+
   it('a dragged end has no upper limit: the timeline has no end (#851)', async () => {
     const lone = await trackWithLane(
       '<daw-annotation id="z" start="1" end="3">Z</daw-annotation>',
@@ -202,7 +219,7 @@ describe('AnnotationDragHandler', () => {
     const boundary = lane.querySelector('.annotation-boundary') as HTMLElement;
     const probe = probeListeners(boundary);
     handler.onPointerDown(fakePointer(boundary, 300), track);
-    expect(probe.live()).toBe(3);
+    expect(probe.live()).toBe(4);
     handler._onPointerUp(fakePointer(boundary, 300));
     expect(probe.live()).toBe(0);
     handler.onPointerDown(fakePointer(boundary, 300), track);
@@ -217,13 +234,13 @@ describe('AnnotationDragHandler', () => {
     const onBox = probeListeners(box);
     handler.onPointerDown(fakePointer(boundary, 300), track);
     handler.onPointerDown(fakePointer(boundary, 300, { pointerId: 2 }), track);
-    expect(onBoundary.live()).toBe(3);
+    expect(onBoundary.live()).toBe(4);
     handler._onPointerUp(fakePointer(boundary, 300, { pointerId: 2 }));
     expect(onBoundary.live()).toBe(0);
     // A press on a box during a drag leaves the drag alone: it is no drag.
     handler.onPointerDown(fakePointer(boundary, 300), track);
     handler.onPointerDown(fakePointer(box, 150, { pointerId: 2 }), track);
-    expect(onBoundary.live()).toBe(3);
+    expect(onBoundary.live()).toBe(4);
     expect(onBox.live()).toBe(0);
     handler._onPointerUp(fakePointer(boundary, 300));
     expect(onBoundary.live()).toBe(0);
@@ -589,6 +606,126 @@ describe('AnnotationDragHandler', () => {
     expect(t.data('c')).toMatchObject({ start: 6, end: 9 });
   });
 
+  describe('a linked neighbour the page changes during the drag stays where the page put it, as in React', () => {
+    const linkedPair = async () => {
+      const t = await trackWithLane(
+        '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +
+          '<daw-annotation id="b" start="3" end="5">B</daw-annotation>',
+        [['a', 'end']]
+      );
+      t.track.linkEndpoints = true;
+      handler.onPointerDown(fakePointer(t.boundary('a'), 300), t.track);
+      const move = (px: number) => handler._onPointerMove(fakePointer(t.boundary('a'), px));
+      const setB = (start: number, end: number) =>
+        Object.assign(t.element('b'), { start, end }) && t.data('b');
+      return { ...t, move, setB };
+    };
+
+    it('moved after the last move: a cancel leaves it', async () => {
+      const t = await linkedPair();
+      t.move(350); // b's start carried to 3.5
+      expect(t.setB(6, 7)).toMatchObject({ start: 6, end: 7 });
+      handler.cancel();
+      expect(t.data('a')).toMatchObject({ start: 1, end: 3 });
+      expect(t.data('b')).toMatchObject({ start: 6, end: 7 });
+    });
+
+    it('moved, and the pointer back at its press: it stays, then and after a cancel', async () => {
+      const t = await linkedPair();
+      t.move(350);
+      t.setB(8, 9);
+      t.move(300);
+      expect(t.data('a')).toMatchObject({ start: 1, end: 3 });
+      expect(t.data('b')).toMatchObject({ start: 8, end: 9 });
+      handler.cancel();
+      expect(t.data('b')).toMatchObject({ start: 8, end: 9 });
+    });
+
+    it('moved to where the drag had it, after the pointer was back at its press', async () => {
+      const t = await linkedPair();
+      t.move(350);
+      t.move(300);
+      expect(t.data('b')).toMatchObject({ start: 3, end: 5 });
+      t.setB(3.5, 5);
+      handler.cancel();
+      expect(t.data('b')).toMatchObject({ start: 3.5, end: 5 });
+    });
+
+    it('moved, then more moves that do not reach it', async () => {
+      const t = await linkedPair();
+      t.move(350);
+      t.setB(6, 7);
+      t.move(360);
+      t.move(340);
+      handler.cancel();
+      expect(t.data('a')).toMatchObject({ start: 1, end: 3 });
+      expect(t.data('b')).toMatchObject({ start: 6, end: 7 });
+    });
+
+    it('moved, then carried again: a cancel puts it where the page put it', async () => {
+      const t = await linkedPair();
+      t.move(350);
+      t.setB(3.6, 7);
+      t.move(360);
+      t.move(380);
+      expect(t.data('b')?.start).toBeCloseTo(3.8);
+      handler.cancel();
+      expect(t.data('a')).toMatchObject({ start: 1, end: 3 });
+      expect(t.data('b')).toMatchObject({ start: 3.6, end: 7 });
+    });
+
+    it('moved before the drag first carried it', async () => {
+      const t = await linkedPair();
+      t.setB(3.2, 5);
+      t.move(320);
+      t.move(350);
+      expect(t.data('b')?.start).toBeCloseTo(3.5);
+      handler.cancel();
+      expect(t.data('b')).toMatchObject({ start: 3.2, end: 5 });
+    });
+
+    it('one edge changed: the other, which the drag had moved, goes back', async () => {
+      const t = await linkedPair();
+      t.move(350);
+      t.element('b').end = 6;
+      expect(t.data('b')).toMatchObject({ start: 3.5, end: 6 });
+      handler.cancel();
+      expect(t.data('b')).toMatchObject({ start: 3, end: 6 });
+    });
+
+    it('added by the page and then carried', async () => {
+      const t = await linkedPair();
+      t.setB(6, 7);
+      const n = document.createElement('daw-annotation');
+      n.id = 'n';
+      n.setAttribute('start', '3.2');
+      n.setAttribute('end', '5');
+      t.track.insertBefore(n, t.element('b'));
+      t.move(320);
+      t.move(350);
+      expect(t.data('n')?.start).toBeCloseTo(3.5);
+      handler.cancel();
+      expect(t.data('n')).toMatchObject({ start: 3.2, end: 5 });
+    });
+
+    it('in a list in ticks', async () => {
+      const t = await trackWithLane(
+        '<daw-annotation id="a" start-tick="960" end-tick="2880">A</daw-annotation>' +
+          '<daw-annotation id="b" start-tick="2880" end-tick="4800">B</daw-annotation>',
+        [['a', 'end']]
+      );
+      t.track.linkEndpoints = true;
+      handler.onPointerDown(fakePointer(t.boundary('a'), 300), t.track);
+      handler._onPointerMove(fakePointer(t.boundary('a'), 350));
+      expect(t.data('b')).toMatchObject({ startTick: 3360, endTick: 4800 });
+      Object.assign(t.element('b'), { startTick: 5760, endTick: 6720 });
+      expect(t.data('b')).toMatchObject({ startTick: 5760, endTick: 6720 });
+      handler.cancel();
+      expect(t.data('a')).toMatchObject({ startTick: 960, endTick: 2880 });
+      expect(t.data('b')).toMatchObject({ startTick: 5760, endTick: 6720 });
+    });
+  });
+
   it('removing the dragged element during a drag ends it as a cancel', async () => {
     const t = await trackWithLane(
       '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +
@@ -830,6 +967,30 @@ describe('AnnotationDragHandler', () => {
       expect(lone.element('t').endTick).toBe(2496);
       handler._onPointerUp(fakePointer(lone.boundary('t'), 263));
     });
+
+    it.each([
+      ['seconds', 'start="1" end="2.33"', 'start="2.33" end="4"'],
+      ['ticks', 'start-tick="960" end-tick="2237"', 'start-tick="2237" end-tick="3840"'],
+    ])(
+      '%s: an edge off the grid stays there when the pointer is back at its press, a linked neighbour too (#1264)',
+      async (_name, a, b) => {
+        host.snapTo = 'second';
+        const pair = await trackWithLane(
+          `<daw-annotation id="p" ${a}>P</daw-annotation><daw-annotation id="q" ${b}>Q</daw-annotation>`,
+          [['p', 'end']]
+        );
+        pair.track.linkEndpoints = true;
+        const before = pair.track.annotations;
+        handler.onPointerDown(fakePointer(pair.boundary('p'), 233), pair.track);
+        handler._onPointerMove(fakePointer(pair.boundary('p'), 283));
+        expect(pair.data('p')?.end).toBeCloseTo(3, 9);
+        expect(pair.data('q')?.start).toBeCloseTo(3, 9);
+        handler._onPointerMove(fakePointer(pair.boundary('p'), 233));
+        expect(pair.track.annotations).toEqual(before);
+        handler._onPointerUp(fakePointer(pair.boundary('p'), 233));
+        expect(pair.track.annotations).toEqual(before);
+      }
+    );
 
     it('an unknown value moves the edge with the pointer', async () => {
       host.snapTo = 'nope' as SnapTo;

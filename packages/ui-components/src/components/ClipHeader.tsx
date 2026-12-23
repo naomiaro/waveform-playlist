@@ -1,6 +1,6 @@
 import React, { FunctionComponent } from 'react';
 import styled from 'styled-components';
-import { DEFAULT_CLIP_HEADER_HEIGHT } from '@waveform-playlist/core';
+import { DEFAULT_CLIP_HEADER_HEIGHT, TOUCH_HOLD_ACTION } from '@waveform-playlist/core';
 import { TIMELINE_PART_ATTRIBUTE } from '../utils/timelinePart';
 
 /** Height of the clip header in pixels, its line included: core's, as `<daw-editor>`'s default. */
@@ -9,6 +9,7 @@ export const CLIP_HEADER_HEIGHT = DEFAULT_CLIP_HEADER_HEIGHT;
 interface HeaderContainerProps {
   readonly $interactive?: boolean; // Whether it's draggable or just presentational
   readonly $isSelected?: boolean; // Whether the track is selected
+  readonly $touchOptimized?: boolean; // Whether a finger drags it only after a hold
 }
 
 const HeaderContainer = styled.div<HeaderContainerProps>`
@@ -28,8 +29,9 @@ const HeaderContainer = styled.div<HeaderContainerProps>`
   z-index: 110;
   flex-shrink: 0;
   pointer-events: auto; /* Re-enable pointer events (parent ClipContainer has pointer-events: none) */
+  /* A finger drags it at once, or after a hold until which it may scroll. */
   touch-action: ${(props) =>
-    props.$interactive ? 'none' : 'auto'}; /* Prevent browser scroll during drag on touch devices */
+    !props.$interactive ? 'auto' : props.$touchOptimized ? TOUCH_HOLD_ACTION : 'none'};
 
   ${(props) =>
     props.$interactive &&
@@ -95,6 +97,11 @@ export interface ClipHeaderProps {
   isSelected?: boolean; // Whether the track is selected
   disableDrag?: boolean; // Disable drag behavior (for presentation-only rendering in overlays)
   dragHandleProps?: DragHandleProps; // Props for drag handle functionality
+  /**
+   * A finger drags the header only after a hold (`useDragSensors({ touchOptimized: true })`
+   * in the browser package), so a swipe that starts on it scrolls. Default false.
+   */
+  touchOptimized?: boolean;
 }
 
 /**
@@ -116,6 +123,7 @@ export const ClipHeader: FunctionComponent<ClipHeaderProps> = ({
   isSelected = false,
   disableDrag = false,
   dragHandleProps,
+  touchOptimized = false,
 }) => {
   // Use purely presentational version when drag is disabled or no drag handle props
   if (disableDrag || !dragHandleProps) {
@@ -135,6 +143,7 @@ export const ClipHeader: FunctionComponent<ClipHeaderProps> = ({
       tabIndex={0}
       data-clip-id={clipId}
       $interactive={true}
+      $touchOptimized={touchOptimized}
       $isSelected={isSelected}
     >
       <HeaderName title={name}>{name}</HeaderName>

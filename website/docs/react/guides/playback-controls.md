@@ -362,7 +362,7 @@ function LoopExample() {
 **Workflow:**
 
 1. Click and drag on the waveform to create a selection
-2. Click "Set Loop" to create a loop region from the selection (or drag in the timescale)
+2. Click "Set Loop" to create a loop region from the selection (or, with looping on, drag in the timescale)
 3. Click "Loop On" to enable looping
 4. Press Play - when the cursor reaches the loop region, it will loop
 

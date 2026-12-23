@@ -12,7 +12,7 @@
 import { isLoadingClip } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 
-/** A clip drag past its threshold, with the clip's bounds when it started. */
+/** A clip drag (past the threshold, or a finger's hold), with the clip's bounds when it started. */
 export interface DraggedClip {
   trackId: string;
   clipId: string;
@@ -22,7 +22,7 @@ export interface DraggedClip {
   offset: number;
 }
 
-/** A track drag, with the order of the tracks at the grab. */
+/** A track drag, with the order of the tracks when it started. */
 export interface DraggedTrack {
   trackId: string;
   order: readonly string[];
@@ -40,7 +40,7 @@ export function clipDragChanged(arrangement: Arrangement, drag: DraggedClip): bo
   );
 }
 
-/** True when the dragged track is gone or the order of the tracks is not the one at the grab. */
+/** True when the dragged track is gone or the order of the tracks is not the one the drag started with. */
 export function trackDragChanged(arrangement: Arrangement, drag: DraggedTrack): boolean {
   const ids = arrangement.getTracks().map((t) => t.id);
   if (!ids.includes(drag.trackId) || ids.length !== drag.order.length) return true;

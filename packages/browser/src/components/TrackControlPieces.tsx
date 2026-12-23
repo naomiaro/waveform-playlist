@@ -34,6 +34,7 @@ import {
 } from '@waveform-playlist/ui-components';
 import { TrackControlsSharedContext, useTrack } from './trackContext';
 import { useTrackReorderHandle } from '../hooks/useTrackReorderHandle';
+import { useClipInteraction } from '../contexts/ClipInteractionContext';
 import { warnOnce } from './partWarnings';
 import { SELECTED_TRACK_MARK_Z_INDEX } from './visualizationLayout';
 
@@ -414,6 +415,7 @@ export const TrackReorderGrip: React.FC<TrackReorderGripProps> = ({
 }) => {
   const { name, isFirst, isLast, moveUp, moveDown } = useTrack();
   const { handleRef } = useTrackReorderHandle();
+  const { touchOptimized } = useClipInteraction();
   return (
     <span data-track-reorder-grip="" style={GRIP_ANCHOR_STYLE}>
       <ReorderRail
@@ -430,6 +432,7 @@ export const TrackReorderGrip: React.FC<TrackReorderGripProps> = ({
           DEFAULT_TRACK_CONTROL_TEXT.dragToReorder(name)
         }
         gripRef={handleRef as React.Ref<HTMLButtonElement>}
+        touchOptimized={touchOptimized}
         onGripClick={(e) => e.stopPropagation()}
         upDisabled={isFirst}
         downDisabled={isLast}

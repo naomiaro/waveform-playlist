@@ -19,6 +19,7 @@ import { TrackLinkedElement } from './track-linked-element';
 import { FORCED_COLORS_QUERY, readableText } from '@waveform-playlist/core';
 import type { ResolvedTrackControlStrings } from './track-control-strings';
 import { themeVar } from '../styles/theme';
+import { CANCELABLE_TOUCH } from '../interactions/touch-hold';
 import {
   INSET_BUTTON_RING,
   TARGET_SIZE,
@@ -84,6 +85,11 @@ export abstract class TrackActionButtonElement extends TrackLinkedElement {
   protected abstract _enabled(): boolean;
   /** The action, called from the inner button's `_actionEvent`. */
   protected abstract _act(e: Event): void;
+
+  /** A finger drags the button after a hold (the grip, in a `touch-optimized` editor). */
+  protected get _touchHold(): boolean {
+    return false;
+  }
 
   /** The inner button's event that acts. */
   protected readonly _actionEvent: 'click' | 'pointerdown' = 'click';
@@ -153,8 +159,10 @@ export abstract class TrackActionButtonElement extends TrackLinkedElement {
       aria-label=${name}
       title=${name}
       aria-disabled=${this._isEnabled ? nothing : 'true'}
+      ?data-touch-hold=${this._touchHold}
       @click=${this._on}
       @pointerdown=${this._on}
+      @touchmove=${this._touchHold ? CANCELABLE_TOUCH : nothing}
     >
       <slot><span aria-hidden="true">${this._glyph}</span></slot>
     </button>`;

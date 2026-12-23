@@ -305,12 +305,14 @@ describe('DawEditorElement: the listeners of a connection (D8, #848)', () => {
     const grip = document.createElement('button');
     document.body.appendChild(grip);
     const cancel = vi.spyOn(editor, '_cancelDrags');
-    const grab = () =>
+    const grab = () => {
       editor._beginTrackReorder(
         trackId,
         new PointerEvent('pointerdown', { pointerId: 1, clientY: 10, cancelable: true }),
         grip
       );
+      grip.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientY: 20 }));
+    };
     const escape = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     editor.remove();
     cancel.mockClear(); // the disconnect cancels the drags itself

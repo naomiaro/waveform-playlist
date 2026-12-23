@@ -66,6 +66,9 @@ function keyedByKind(parts: ReactNode[]): ReactElement[] {
 import type { TracksMarkers } from './TrackRows';
 import type { ResolvedViewOptions } from './WaveformViewOptions';
 
+/** A press on the ruler is the tracks' press, with the pointer they show. */
+const RULER_STYLE: React.CSSProperties = { cursor: 'crosshair' };
+
 export interface WaveformPartsByPlace {
   /** The parts of the timescale strip in one element, or null when there is none. */
   timescale: ReactElement | null;
@@ -138,7 +141,7 @@ export interface WaveformFrameOptions {
    */
   onScrollContainer?: (element: HTMLDivElement) => void;
   /** See `useSelectionDrag`. */
-  onPress?: UseSelectionDragOptions['onPress'];
+  onRelease?: UseSelectionDragOptions['onRelease'];
 }
 
 /**
@@ -161,7 +164,7 @@ export function useWaveformFrame({
   waveformState,
   controlsWidth,
   onScrollContainer,
-  onPress,
+  onRelease,
 }: WaveformFrameOptions): ReactElement {
   const theme = useTheme() as WaveformTheme;
   const { registerScrollContainer, getViewNumber } = usePlaybackControls();
@@ -205,9 +208,10 @@ export function useWaveformFrame({
   const {
     isSelecting,
     handleMouseDown,
+    handleRulerMouseDown,
     preview: selectionPreview,
     automaticScrollRef,
-  } = useSelectionDrag({ samplesPerPixel, sampleRate, onPress });
+  } = useSelectionDrag({ samplesPerPixel, sampleRate, onRelease });
 
   // The one publication of what a view draws with (#689): the options of
   // `<WaveformViewOptions>`, resolved by the root, with the zoom, the sample
@@ -270,7 +274,19 @@ export function useWaveformFrame({
                         data-waveform-state={waveformState}
                         trackControlsSlots={parts.controls}
                         timescaleGapHeight={timeScaleHeight}
-                        timescale={parts.timescale ?? undefined}
+                        timescale={
+                          parts.timescale === null ? undefined : (
+                            // The strip is as wide as the tracks, so a press on it is at
+                            // the same time as one below it.
+                            <div
+                              data-ruler=""
+                              style={RULER_STYLE}
+                              onMouseDown={handleRulerMouseDown}
+                            >
+                              {parts.timescale}
+                            </div>
+                          )
+                        }
                         timelineLabel={viewOptions.timelineLabel}
                       >
                         {parts.content}

@@ -161,7 +161,7 @@ export interface ClipProps {
    *  `gain`. */
   gain?: number;
   // Mobile optimization
-  touchOptimized?: boolean; // Enable larger touch targets for mobile devices
+  touchOptimized?: boolean; // Larger trim handles; a swipe on them or on the header scrolls
   /** The clip's audio is not loaded yet. Its body (the channels) is drawn
    *  dimmed at `theme.placeholderClipOpacity` (0.5 when the theme does not
    *  set it); the header keeps full opacity, and a loaded clip sets no
@@ -322,6 +322,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
           isSelected={isSelected}
           disableDrag={headerDragDisabled}
           dragHandleProps={enableDrag ? { handleRef: gate(handleRef) } : undefined}
+          touchOptimized={touchOptimized}
         />
       )}
       <ClipViewportOriginProvider originX={left}>
