@@ -12,9 +12,19 @@ vi.mock('@waveform-playlist/worklets', async (importOriginal) => ({
   }),
 }));
 
-import { createTrack, takenBeforeAnnotationKeys } from '@waveform-playlist/core';
+import {
+  createClipFromSeconds,
+  createTrack,
+  takenBeforeAnnotationKeys,
+} from '@waveform-playlist/core';
 import { createArrangement, takePosition, type Arrangement } from '@waveform-playlist/engine';
-import { makeFakeAdapter, mountEditor, stubPeakPipeline, tick } from './helpers/editor-harness';
+import {
+  makeAudioBuffer,
+  makeFakeAdapter,
+  mountEditor,
+  stubPeakPipeline,
+  tick,
+} from './helpers/editor-harness';
 import { addFakeTake } from './helpers/fake-take';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 import type { RecordingOptions } from '../controllers/recording-controller';
@@ -952,4 +962,42 @@ describe('the playhead cannot be moved during a take', () => {
     s.editor.seekTo(9);
     expect(s.editor.currentTime).toBe(9);
   });
+});
+
+it('clips, annotation edges and the loop region are edited; the take and playback go on', async () => {
+  const s = await setup();
+  const { arrangement } = s.editor;
+  const clip = {
+    ...createClipFromSeconds({
+      audioBuffer: makeAudioBuffer(10),
+      start: 0,
+      duration: 10,
+      offset: 0,
+    }),
+    id: 'clip',
+  };
+  arrangement.addTrack(createTrack({ name: 'Clips', clips: [clip] }));
+  s.editor.seekTo(2);
+  await s.record(true);
+  s.clockAt(5);
+  s.seen.length = 0;
+  const calls = ['play', 'seek', 'pause', 'stop'].map(
+    (name) => s.adapter[name] as ReturnType<typeof vi.fn>
+  );
+  calls.forEach((call) => call.mockClear());
+  arrangement.moveClip('clip', 1);
+  arrangement.trimClip('clip', 'right', -2);
+  const annotation = s.editor.querySelector('daw-annotation')!;
+  annotation.setAttribute('end', '7');
+  s.editor.engine!.setLoopRegion(1, 4);
+  s.editor.engine!.setLoopEnabled(true);
+  await tick(5);
+  const edited = arrangement.getTracks().flatMap((track) => track.clips);
+  expect(edited.find((c) => c.id === 'clip')).toMatchObject({ start: 1, duration: 8 });
+  expect(calls.flatMap((call) => call.mock.calls)).toEqual([]);
+  expect(s.editor.isPlaying).toBe(true);
+  expect(arrangement.takes).toHaveLength(1);
+  expect(s.editor.engine!.getCurrentTime()).toBe(5);
+  expect(s.seen.filter((name) => name !== 'daw-recording-start')).toEqual([]);
+  await s.editor.stopRecording();
 });
