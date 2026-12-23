@@ -158,6 +158,25 @@ describe('daw-editor: a change of the running play is no new play', () => {
     expect(s.editor.currentTime).toBe(rest);
   });
 
+  // The engine stopped where the play it refused to move had begun; a Play from
+  // there on, the page's on the engine included, starts at the cursor.
+  it.each(['seek', 'setPlayEnd'] as const)(
+    'after a seek the adapter refuses in %s(), the next play starts at the cursor',
+    async (method) => {
+      const { editor, adapter } = await playing();
+      (adapter[method] as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
+        throw new Error('no device');
+      });
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      editor.seekTo(9);
+      expect(editor.isPlaying).toBe(false);
+      expect(editor.currentTime).toBe(9);
+      expect(editor.engine!.getCurrentTime()).toBe(9);
+      editor.engine!.play();
+      expect(callsOf(adapter.play)).toEqual([[9, undefined]]);
+    }
+  );
+
   it('the stop of an end behind the playhead refused: the cursor is at the start of the play', async () => {
     const s = await playing();
     vi.spyOn(console, 'warn').mockImplementation(() => {});

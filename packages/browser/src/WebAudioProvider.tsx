@@ -980,11 +980,21 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       playStartPositionRef.current = position;
       currentTimeRef.current = position;
       setCurrentTime(position);
+      // The engine went back to where the ended play began: it is moved to the
+      // cursor, where a play of the app's on it starts (#1297). An adapter that failed can fail
+      // here too; the first error is the one reported.
+      try {
+        engineRef.current?.seek(position);
+      } catch (seekErr) {
+        console.warn(
+          '[waveform-playlist] The engine could not be moved to the cursor: ' + String(seekErr)
+        );
+      }
       annotationPlaybackStopped();
       console.warn('[waveform-playlist] Playback failed to start:', err);
       reportRefusedPlay(onPlayRefusedRef.current, err);
     },
-    [setIsPlaying, stopAnimationLoop, annotationPlaybackStopped]
+    [engineRef, setIsPlaying, stopAnimationLoop, annotationPlaybackStopped]
   );
 
   // The end a play starts with, read when the engine starts and not when the

@@ -129,6 +129,39 @@ describe('WebAudioProvider: a change of the running play is no new play', () => 
     expect(probe.refs.currentTimeRef.current).toBe(rest);
   });
 
+  // The engine stopped where the play it refused to move had begun; a Play from
+  // there on, the app's on the engine included, starts at the cursor.
+  it.each(['seek', 'setPlayEnd'] as const)(
+    'after a seek the adapter refuses in %s(), the next play starts at the cursor',
+    async (method) => {
+      const { player, engine } = await playing();
+      const works = { [method]: player.adapter[method] };
+      const refuses = () => {
+        Object.assign(player.adapter, works);
+        throw new Error('no device');
+      };
+      Object.assign(player.adapter, { [method]: refuses });
+      await act(async () => probe.controls.seekTo(9));
+      expect(probe.phase).toBe('stopped');
+      expect(probe.refs.currentTimeRef.current).toBe(9);
+      expect(engine.getCurrentTime()).toBe(9);
+      player.adapter.calls.length = 0;
+      await act(async () => engine.play());
+      expect(plays(player.adapter)).toEqual([[9, undefined]]);
+    }
+  );
+
+  it('an adapter that refuses every seek ends the play all the same, reported once', async () => {
+    const { player } = await playing();
+    player.adapter.seek = () => {
+      throw new Error('no device');
+    };
+    await act(async () => probe.controls.seekTo(9));
+    expect(probe.phase).toBe('stopped');
+    expect(probe.refs.currentTimeRef.current).toBe(9);
+    expect(player.onPlayRefused).toHaveBeenCalledTimes(1);
+  });
+
   it('an adapter without setPlayEnd is started again, with no event for it', async () => {
     const { player, events } = await playing(false);
     await setEnd(player, 8);
