@@ -307,7 +307,8 @@ export class EditorEngine {
       this._arrangement.updateTrack(trackId, track);
       return;
     }
-    // A disposed engine no longer follows the arrangement, and its adapter is disposed.
+    // A disposed engine no longer follows the arrangement, and its adapter is
+    // disposed or plays for the next engine.
     if (!this._disposed) this._adapterSync.sendTrack(trackId);
   }
 
