@@ -190,9 +190,10 @@ describe('a new engine on an arrangement', () => {
   });
 
   it('starts at 120 when its adapter refuses the tempo or throws on it', () => {
-    const refuses = makeAdapter();
-    refuses.adapter.setTempo.mockReturnValue(false);
-    expect(next({ arrangement: leftAt(140) }, refuses).bpm()).toBe(120);
+    for (const refuses of [makeAdapter(), makeAdapter({ tempos: null })]) {
+      refuses.adapter.setTempo.mockReturnValue(false);
+      expect(next({ arrangement: leftAt(140) }, refuses).bpm()).toBe(120);
+    }
 
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const throws = makeAdapter();
@@ -201,6 +202,15 @@ describe('a new engine on an arrangement', () => {
     });
     expect(next({ arrangement: leftAt(140) }, throws).bpm()).toBe(120);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('140'), expect.any(Error));
+  });
+
+  it('starts at 120 when its adapter plays on at 120 after the call, or cannot be asked', () => {
+    const ignores = makeAdapter();
+    ignores.adapter.setTempo.mockImplementation(() => undefined);
+    expect(next({ arrangement: leftAt(140) }, ignores).bpm()).toBe(120);
+    const cannot = makeAdapter();
+    Object.assign(cannot.adapter, { setTempo: undefined });
+    expect(next({ arrangement: leftAt(140) }, cannot).bpm()).toBe(120);
   });
 
   it('a tempo set again changes nothing, and an undo after it keeps the tempo', () => {

@@ -85,6 +85,29 @@ describe('EditorEngine with NativePlayoutAdapter: the loop after a tempo change'
     engine.dispose();
   });
 
+  it('an undo after it: a clip is where the transport plays it', () => {
+    const { engine, adapter, arrangement } = setUp();
+    const audioBuffer = { duration: 9, sampleRate: 48000, length: 432000, numberOfChannels: 1 };
+    const times = { start: 2, duration: 1, offset: 0, sourceDuration: 9, gain: 1 };
+    const clip = { id: 'c', audioBuffer: audioBuffer as unknown as AudioBuffer, ...times };
+    const mix = { muted: false, soloed: false, volume: 1, pan: 0 };
+    arrangement.setTracks([{ id: 't', kind: 'audio', name: 't', ...mix, clips: [clip] }]);
+    const drawnAndPlayed = () => {
+      const { start, startTick } = engine.getState().tracks[0].clips[0];
+      return [start, adapter.ticksToSeconds(startTick!)];
+    };
+    engine.moveClip('c', 1);
+    engine.setTempo(140);
+    engine.undo();
+    for (const time of drawnAndPlayed()) expect(time).toBeCloseTo(AT_140[0], 8);
+    engine.setTempo(120);
+    // A tempo at 1 s, before the clip: its second of 120 bpm takes two.
+    engine.setTempo(60, 1920);
+    engine.redo();
+    for (const time of drawnAndPlayed()) expect(time).toBeCloseTo(5, 8);
+    engine.dispose();
+  });
+
   it('a tempo at a tick after the loop leaves it, one inside it moves its end', () => {
     const { engine, run, region, loopOver } = setUp();
     loopOver(2, 2.6);

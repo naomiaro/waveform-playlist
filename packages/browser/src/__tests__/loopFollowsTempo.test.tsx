@@ -136,6 +136,20 @@ describe('useLoop() after a tempo change', () => {
     expectRegion(region(), [2, 2.6]);
   });
 
+  it('stays there in an undo, which brings a clip back to its beat', async () => {
+    const { adapters, clipStart } = await mount();
+    act(() => controls.setLoopRegion(2, 2.6));
+    act(() => engine().moveClip(engine().getState().tracks[0].clips[0].id, 1));
+    act(() => engine().setTempo(140));
+    act(() => controls.undo());
+    expect(clipStart()).toBe(loop.loopStart);
+    expectRegion(region(), AT_140);
+    act(() => engine().setTempo(120));
+    act(() => controls.redo());
+    expect(clipStart()).toBeCloseTo(3, 8);
+    expect(adapters).toHaveLength(1);
+  });
+
   it('is moved by a tempo at a tick as the adapter converts it', async () => {
     await mount(tickTempoAdapter);
     act(() => controls.setLoopRegion(1, 3));

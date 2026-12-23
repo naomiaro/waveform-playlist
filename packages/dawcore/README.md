@@ -1530,6 +1530,18 @@ grep -rnE "daw-annotation|playActive" src
 
 **Replace with:** nothing to change. To play a range whatever happens to the annotation: `editor.play(annotation.start, annotation.end)`.
 
+### An undo after a `bpm` change brings clips back to their beats
+
+An undo, a redo or an aborted transaction puts each clip on the beat it had, at the `bpm` there is: a clip moved away from 2 s at 120 bpm and undone at 140 bpm is at about 1.71 s. Before, it was drawn at 2 s, and the native adapter played it at 1.71 s. The React editor does the same.
+
+**Find:**
+
+```bash
+grep -rnwE "undo|redo|abortTransaction" src
+```
+
+**Replace with:** code of yours that corrects the clips after such an undo goes.
+
 ### A loop stays on its beats when `bpm` changes
 
 A loop set on the engine (`editor.engine.setLoopRegion(2, 2.6)`) moves with the clips when `editor.bpm` or the `bpm` attribute changes: from 2 to 2.6 s at 120 bpm to about 1.71 to 2.23 s at 140 bpm. `editor.engine.getState()` reports the new times, and both adapters play them. Before, the engine kept 2 to 2.6 s; the Tone.js adapter played those, and the native one played the new times until the next Play, which went back to the old ones. The React editor does the same. With both `secondsToTicks` and `ticksToSeconds` set on the editor, `bpm` is a readout and moves nothing, as before. A tempo set on the adapter's own `transport` is not seen by the editor: the loop and the clips it reports keep their seconds.

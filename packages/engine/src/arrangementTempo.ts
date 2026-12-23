@@ -61,7 +61,9 @@ function takeTempo(adapter: PlayoutAdapter | null, ppqn: number, last: number): 
   if (playsAt(adapter, ppqn, last)) return last;
   if (playsAt(adapter, ppqn, DEFAULT_BPM) === false) return DEFAULT_BPM;
   try {
-    return adapter?.setTempo?.(last) === false ? DEFAULT_BPM : last;
+    if (adapter?.setTempo?.(last) === false) return DEFAULT_BPM;
+    // One that converts and has not taken it plays on at 120.
+    return playsAt(adapter, ppqn, last) === false ? DEFAULT_BPM : last;
   } catch (error) {
     console.warn(
       `[waveform-playlist/engine] EditorEngine: the adapter did not take the tempo of the engine before it (${last} bpm); starting at ${DEFAULT_BPM}:`,

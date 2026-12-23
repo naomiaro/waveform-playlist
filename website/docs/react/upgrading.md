@@ -432,7 +432,7 @@ For a loop that is set during a selection or an annotation there is nothing to r
 
 `WebAudioProvider` builds a new engine when `createAdapter` or the content of `zoomLevels` changes (new master `effects`, for example). It now has the tempo that was set on the one before it. In v18 it was back at 120 bpm until your app set the tempo again. With the native transport the clips were then heard at the wrong time: one drawn at 1.71 s played at about 2 s. The Tone.js adapter played them where they are drawn.
 
-The same goes for `new EditorEngine({ adapter, arrangement })` with no `bpm`, on an arrangement another engine has played. A `bpm` that is given still wins. After a tempo that was set at a tick (`setTempo(bpm, tick)`, native transport only) a new engine starts at 120 bpm, as in v18: set those tempos again.
+The same goes for `new EditorEngine({ adapter, arrangement })` with no `bpm`, on an arrangement another engine has played. A `bpm` that is given still wins. After a tempo that was set at a tick after 0 (`setTempo(bpm, tick)`, native transport only) a new engine starts at 120 bpm, as in v18: set those tempos again.
 
 **Find:**
 
@@ -444,6 +444,20 @@ grep -rnE "setTempo|new EditorEngine" src
 
 - Code that counts on 120 bpm sets it: `engine.setTempo(120)`.
 - Code that waits for the `statechange` of setting the tempo again reads `engine.getState().bpm` instead: a tempo the engine has already changes nothing and emits none.
+
+## An undo after a tempo change brings clips back to their beats
+
+**Packages:** `@waveform-playlist/engine`, `browser`.
+
+A tempo change is not an undo step. An undo, a redo or an aborted transaction after one now puts each clip on the beat it had, at the tempo there is. Move a clip away from 2 s at 120 bpm, set 140 bpm and undo: the clip is at about 1.71 s. In v18 it was drawn at 2 s; the native transport played it at 1.71 s, the Tone.js adapter at 2 s. `<daw-editor>` does the same. A clip that has no `startTick` (placed while no engine is attached) keeps its seconds until an engine gives it one.
+
+**Find:**
+
+```bash
+grep -rnwE "undo|redo|abortTransaction" src
+```
+
+**Replace with:** code of yours that corrects the clips after such an undo goes. For any other there is nothing to replace.
 
 ## A split at the playhead during playback is where the playhead is drawn
 
