@@ -410,6 +410,10 @@ export class EditorEngine {
     this._changePlay(() => {
       if (!adapter.setPlayEnd) {
         const position = this.getAudibleTime();
+        if (end !== undefined && end <= position) {
+          this.stop();
+          return;
+        }
         // An end the adapter has just reported was the old one's.
         this._playCount++;
         adapter.stop();

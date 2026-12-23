@@ -43,6 +43,9 @@ interface ActiveSource {
   /** The tick of the clip's start for one the scheduler's window found; null
    *  for one started mid-clip, which no window finds again. */
   readonly startTick: Tick | null;
+  /** The clip's start in seconds when that is what places it (it has no
+   *  `startTick`): its tick is another one after a tempo change. */
+  readonly startSeconds: number | null;
   /** The context time its clip ends at. */
   readonly clipEndsAt: number;
   /** The context time a position jump has told it to stop at. */
@@ -77,6 +80,11 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
   /** Swap in a new (immutable) TempoMap (Transport does this on every tempo edit). */
   setTempoMap(tempoMap: TempoMap): void {
     this._tempoMap = tempoMap;
+    for (const [source, info] of this._activeSources) {
+      if (info.startTick === null || info.startSeconds === null) continue;
+      const startTick = tempoMap.secondsToTicks(info.startSeconds);
+      this._activeSources.set(source, { ...info, startTick });
+    }
   }
 
   /** Where playback ends, in seconds (a bounded play): sources stop there, not
@@ -254,11 +262,13 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     });
 
     source.start(when, offsetSeconds, durationSeconds);
+    const clip = this._tracks.get(event.trackId)?.clips.find(({ id }) => id === event.clipId);
     // Known only once it plays: a source the browser refused has no end to wait for.
     const info: ActiveSource = {
       trackId: event.trackId,
       gainNode,
       startTick: event.clipElapsed === undefined ? event.tick : null,
+      startSeconds: clip?.startTick === undefined ? event.start : null,
       clipEndsAt: when + durationSeconds,
     };
     this._activeSources.set(source, info);

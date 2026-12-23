@@ -116,7 +116,7 @@ function setUp(...clips: [start: number, duration: number][]) {
     audio()
       .filter((sound) => sound.start <= time && time < sound.end)
       .map((sound) => Number((sound.offset! + time - sound.start).toFixed(6)));
-  return { adapter, transport, events, advanceTo, audio, clicks, heardAt };
+  return { context, adapter, transport, events, advanceTo, audio, clicks, heardAt };
 }
 
 /** One source, from the start of the play: nothing was started again. */
@@ -224,6 +224,58 @@ describe('Transport.setPlayEnd', () => {
     expect(heardAt(1.01)).toEqual([]);
     transport.setPlayEnd(5);
     expect(transport.isPlaying()).toBe(false);
+  });
+
+  // The sources have stopped at the old end; the timer finds it a little later.
+  it.each([8, undefined])(
+    'an old end already passed ends the play, whatever the new one (%s)',
+    (end) => {
+      const { transport, events, advanceTo, context } = setUp([0, 20]);
+      transport.play(0, 2);
+      advanceTo(1.9);
+      context.currentTime = 2.01;
+      transport.setPlayEnd(end);
+      expect(transport.isPlaying()).toBe(false);
+      expect(events).toEqual(['play', 'stop', 'ended']);
+    }
+  );
+
+  // The clip has no `startTick`: its tick is the one its seconds have now.
+  it.each([75, 200])('after a tempo change to %s, what sounds goes on to the new end', (bpm) => {
+    const { transport, advanceTo, heardAt } = setUp([4, 10]);
+    transport.play(0);
+    advanceTo(4.9);
+    transport.setTempo(bpm);
+    transport.setPlayEnd(6);
+    expect(heardAt(5.9)).toEqual([5.9]);
+    expect(heardAt(6)).toEqual([]);
+    transport.stop();
+  });
+
+  it('after a slower tempo, a clip placed by its tick is past the end, and stops', () => {
+    const { transport, advanceTo, heardAt } = setUp();
+    const track = trackWith([4, 10]);
+    const [clip] = track.clips;
+    transport.setTracks([
+      { ...track, clips: [{ ...clip, startTick: transport.timeToTick(4) } as AudioClip] },
+    ]);
+    transport.play(0);
+    advanceTo(4.9);
+    transport.setTempo(75); // the clip is at 6.4 s now
+    transport.setPlayEnd(6);
+    expect(heardAt(5.9)).toEqual([]);
+    transport.stop();
+  });
+
+  it('after a tempo change, a clip scheduled past the new end does not sound', () => {
+    const { transport, advanceTo, heardAt } = setUp([0, 1], [1.1, 5]);
+    transport.play(0);
+    advanceTo(1);
+    transport.setTempo(200);
+    transport.setPlayEnd(1.05);
+    transport.setPlayEnd(4);
+    expect(heardAt(1.2)).toEqual([1.2]);
+    transport.stop();
   });
 
   it('does nothing while nothing plays, and leaves no end behind', () => {

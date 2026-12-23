@@ -440,7 +440,11 @@ export class Transport {
     const end = endTime ?? undefined;
     if (end !== undefined) assertFiniteSeconds('setPlayEnd', 'endTime', end);
     if (!this._playing || end === this._endTime) return;
-    if (end !== undefined && end <= this.getCurrentTime()) {
+    const position = this.getCurrentTime();
+    // The old end may have passed since the last timer tick: what played has
+    // stopped there, and nothing starts it again.
+    const hasEnded = this._endTime !== undefined && this._endTime <= position;
+    if (hasEnded || (end !== undefined && end <= position)) {
       this._endPlay();
       return;
     }

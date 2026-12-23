@@ -48,8 +48,9 @@ export interface PlayoutAdapter {
    * end, and with no count-in. An adapter that has `setPlayEnd` may stop
    * instead (`isPlaying()` is then false), as the native transport does during
    * a count-in: the engine plays it from `time`. For one that has not,
-   * `engine.seek()` calls this and nothing else: when it does not move the
-   * audio, `engine.setPlayEnd()` after it does, as both editors call it.
+   * `engine.seek()` calls this alone (after `setLoop()`, when a loop is on): when
+   * it does not move the audio, `engine.setPlayEnd()` after it does, as both
+   * editors call it.
    */
   seek(time: number): void;
   getCurrentTime(): number;

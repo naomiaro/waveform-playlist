@@ -174,6 +174,20 @@ describe('EditorEngine.setPlayEnd with an adapter that has no such method', () =
     engine.dispose();
   });
 
+  it.each([3.9, 3])('an end at or behind what is heard (%s) ends the play', (end) => {
+    const { engine, calls, events, at } = fakeAdapter({ movesEnd: false });
+    engine.play(1, 8);
+    at(4); // 3.9 is heard
+    calls.length = 0;
+    engine.setPlayEnd(end);
+    expect(calls.map(([method]) => method)).not.toContain('play');
+    expect(calls.map(([method]) => method)).toContain('stop');
+    expect(events).toEqual(['play', 'stop']);
+    expect(engine.getState().isPlaying).toBe(false);
+    expect(engine.getCurrentTime()).toBe(1);
+    engine.dispose();
+  });
+
   it('a refused restart stops the engine', () => {
     const { adapter, engine } = fakeAdapter({ movesEnd: false });
     engine.play(1, 5);
