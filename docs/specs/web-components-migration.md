@@ -371,6 +371,7 @@ editor.sampleRate: number            // Read-only: the adapter context's rate (w
 editor.arrangement: Arrangement      // The arrangement played. Set one to play it in place of the one the children declare; null goes back (see Element Lifecycle)
 editor.tracks: TrackWithId[]         // {trackId, name, …} for every track incl. element-less (dropped/programmatic); the trackId keys the per-track APIs (addTrackEffect, removeTrack, updateTrack, …)
 editor.isPlaying: boolean            // Playback state
+editor.isStarting: boolean           // Read-only: a play was asked for and waits for the audio context; pause() and stop() cancel it (#1341)
 editor.canPlay: boolean              // Read-only: the arrangement's canPlay; play() and startRecording() wait for it (#1203)
 editor.isPaused: boolean             // Read-only: a play was paused and not stopped since (#726)
 editor.isRecording: boolean          // Recording state (any track recording)
@@ -474,9 +475,10 @@ editor.loadFiles(files: File[] | FileList, options?: EditorCallOptions): Promise
 ```typescript
 'daw-ready'; // The first ready of the arrangement played (an engine built, no source pending, no track on its way), sent once by each editor for each arrangement it plays, when an engine is built on it and it can play (#1203); each track fires daw-track-ready
 'daw-arrangement-change'; // editor.arrangement swapped (#1203): canPlay is the new arrangement's, false while it loads, until its daw-ready
+'daw-starting'; // A play waits for the audio context; daw-play, daw-stop or daw-pause follows (#1341)
 'daw-play'; // Playback started
-'daw-pause'; // Playback paused
-'daw-stop'; // Playback stopped
+'daw-pause'; // Playback paused (nothing when nothing plays)
+'daw-stop'; // Playback stopped (nothing when stopped)
 'daw-recording-start'; // Recording started on a track: detail: {trackId, stream}
 'daw-recording-complete'; // Recording finalized: detail: {trackId, audioBuffer, start, duration, offset} (seconds) — cancelable; preventDefault() skips automatic clip creation
 'daw-recording-clip-add'; // The take's clip now exists (skipped when daw-recording-complete was cancelled, when the take's peak generation failed, or when the track was removed meanwhile): detail: {trackId, clipId} — clipId is the engine clip id for updateClip()/removeClip()

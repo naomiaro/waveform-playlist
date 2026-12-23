@@ -22,7 +22,7 @@ export interface PointerHandlerHost {
   readonly _engine: PointerEngineContract | null;
   /** False while the editor is inside another `<daw-editor>`: its shell is inert. */
   readonly _inPage: boolean;
-  readonly _isPlaying: boolean;
+  readonly isPlaying: boolean;
   /** A finger holds before it drags a clip or a trim handle. */
   readonly touchOptimized: boolean;
   readonly effectiveSampleRate: number;
@@ -337,7 +337,7 @@ export class PointerHandler {
       // only later.
       return;
     }
-    if (!this._host._isPlaying && !this._host._playheadHeld) this._drawPress();
+    if (!this._host.isPlaying && !this._host._playheadHeld) this._drawPress();
   };
 
   /**
@@ -382,7 +382,7 @@ export class PointerHandler {
   private _drawRange(range: StoredSelection) {
     const h = this._host;
     this._dragRange = range;
-    if (h._isPlaying) {
+    if (h.isPlaying) {
       h._selectionPreview = isClickRange(range) ? null : range;
     } else {
       h._selectionPreview = null;

@@ -1168,7 +1168,7 @@ describe('removeTrack timeline sync (audit wave 2)', () => {
     const { editor } = await setupLoadingEditor();
     const trackId = await editor.addTrack({ name: 'T', clips: [{ src: '/a.opus' }] });
     await settle(editor);
-    editor._currentTime = 30; // prior seek — engine holds 30 too
+    editor.seekTo(30);
     const seek = vi.spyOn(editor.engine, 'seek');
 
     editor.removeTrack(trackId);
@@ -1186,9 +1186,8 @@ describe('removeTrack timeline sync (audit wave 2)', () => {
     const { editor } = await setupLoadingEditor();
     const trackId = await editor.addTrack({ name: 'T', clips: [{ src: '/a.opus' }] });
     await settle(editor);
-    // Rolling for real: the engine's statechange is what sets _isPlaying.
     editor.engine.play(0);
-    expect(editor._isPlaying).toBe(true);
+    expect(editor.isPlaying).toBe(true);
     const stop = vi.spyOn(editor.engine, 'stop');
     const seek = vi.spyOn(editor.engine, 'seek');
 
@@ -1203,13 +1202,14 @@ describe('removeTrack timeline sync (audit wave 2)', () => {
     expect(stop).not.toHaveBeenCalled();
     expect(seek).not.toHaveBeenCalled();
     expect(events).toEqual([]);
-    expect(editor._isPlaying).toBe(true);
+    expect(editor.isPlaying).toBe(true);
     editor.remove();
   });
 
   it('removal of a never-registered track does not rewind the cursor', async () => {
     const editor = setupEditor();
-    editor._currentTime = 30; // user's cursor position on an empty timeline
+    editor.seekTo(30); // user's cursor position on an empty timeline
+    editor._engine.seek.mockClear();
 
     // MutationObserver fires _onTrackRemoved even for a <daw-track> removed
     // before its deferred daw-track-connected ran (framework churn) — the
@@ -1217,7 +1217,7 @@ describe('removeTrack timeline sync (audit wave 2)', () => {
     editor._onTrackRemoved('never-registered');
 
     expect(editor._engine.seek).not.toHaveBeenCalled();
-    expect(editor._currentTime).toBe(30);
+    expect(editor.currentTime).toBe(30);
     editor.remove();
   });
 });
@@ -1225,7 +1225,7 @@ describe('removeTrack timeline sync (audit wave 2)', () => {
 describe('seekTo semantics (audit wave 4)', () => {
   it('seekTo while playing dispatches daw-seek — not daw-stop/daw-play — and updates currentTime synchronously', () => {
     const editor = setupEditor();
-    editor._isPlaying = true;
+    editor._playback.send({ type: 'enginePlayed', from: 0 });
     const events: string[] = [];
     for (const t of ['daw-seek', 'daw-stop', 'daw-play']) {
       editor.addEventListener(t, ((e: Event) => {
@@ -1233,6 +1233,10 @@ describe('seekTo semantics (audit wave 4)', () => {
       }) as EventListener);
     }
 
+    editor._engine.seek.mockImplementation((time: number) => {
+      editor._engine.getCurrentTime.mockReturnValue(time);
+      editor._engine.getAudibleTime.mockReturnValue(time);
+    });
     editor.seekTo(45);
 
     // Consumers keyed on daw-stop (state persistence, transport UI) must not
@@ -1242,7 +1246,7 @@ describe('seekTo semantics (audit wave 4)', () => {
     expect(editor._engine.seek).toHaveBeenCalledWith(45);
     expect(editor._engine.setPlayEnd).toHaveBeenCalledWith(undefined);
     expect(editor._engine.stop).not.toHaveBeenCalled();
-    expect(editor._currentTime).toBe(45);
+    expect(editor.currentTime).toBe(45);
     editor.remove();
   });
 
@@ -1267,7 +1271,7 @@ describe('seekTo semantics (audit wave 4)', () => {
 
     editor.seekTo(-5);
     expect(editor._engine.seek).toHaveBeenCalledWith(0);
-    expect(editor._currentTime).toBe(0);
+    expect(editor.currentTime).toBe(0);
     editor.remove();
   });
 });
@@ -1275,7 +1279,7 @@ describe('seekTo semantics (audit wave 4)', () => {
 describe('seekTo error surfacing (audit wave 4)', () => {
   it('a seek the engine refuses while playing dispatches daw-error instead of throwing', () => {
     const editor = setupEditor();
-    editor._isPlaying = true;
+    editor._playback.send({ type: 'enginePlayed', from: 0 });
     editor._engine.seek = vi.fn().mockImplementationOnce(() => {
       throw new Error('adapter wedged');
     });

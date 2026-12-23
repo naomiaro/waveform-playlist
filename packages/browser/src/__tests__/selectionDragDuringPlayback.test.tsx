@@ -105,7 +105,7 @@ function mount(initial: Scene) {
   }: Scene) => (
     <PlaybackControlsContext value={CONTROLS}>
       <DisplaySettingsContext value={{ timeFormat: 'hh:mm:ss.uuu', isAutomaticScroll }}>
-        <IsPlayingContext value={{ isPlaying, canPlay: true }}>
+        <IsPlayingContext value={{ isPlaying, isStarting: false, canPlay: true }}>
           <SelectionDragContext value={target}>
             <AudioSettingsContext value={RATE}>
               <ZoomContext value={{ samplesPerPixel, canZoomIn: false, canZoomOut: false }}>

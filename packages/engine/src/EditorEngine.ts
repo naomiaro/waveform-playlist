@@ -307,7 +307,8 @@ export class EditorEngine {
       this._arrangement.updateTrack(trackId, track);
       return;
     }
-    // A disposed engine no longer follows the arrangement, and its adapter is disposed.
+    // A disposed engine no longer follows the arrangement, and its adapter is
+    // disposed or plays for the next engine.
     if (!this._disposed) this._adapterSync.sendTrack(trackId);
   }
 
@@ -373,6 +374,7 @@ export class EditorEngine {
   }
 
   play(startTime?: number, endTime?: number): void {
+    if (this._disposed) return;
     const prevCurrentTime = this._currentTime;
     const prevPlayStartPosition = this._playStartPosition;
     // A play while playing starts again at its own position. The adapter is
@@ -859,6 +861,11 @@ export class EditorEngine {
         else this._arrangement.readTakeLatency();
       },
       () => {
+        this._listeners.clear();
+        // A listener of that stop has played again.
+        if (options.keepAdapter && this._isPlaying) this.stop();
+      },
+      () => {
         this._disposed = true;
         this._stopFollowingArrangement();
       },
@@ -870,7 +877,11 @@ export class EditorEngine {
         this._adapter?.onPlaybackEnded?.(null);
       },
       () => this._releaseAdapter(options),
-      () => this._listeners.clear(),
+      // A kept adapter plays for the next engine: a page that still holds this
+      // one must not start, stop or move it.
+      () => {
+        this._adapter = null;
+      },
     ];
     const failures = steps.flatMap((step) => {
       try {

@@ -8,7 +8,6 @@ import { describe, it, expect } from 'vitest';
 import { act } from '@testing-library/react';
 import {
   installManualFrames,
-  loop,
   mountMediaElement,
   mountWebAudio,
   playA,
@@ -89,13 +88,4 @@ describe.each([
     await act(async () => probe.controls.seekTo(11));
     expect(mark()).toBeNull();
   });
-});
-
-it('WebAudioProvider: setCurrentTime moves the mark too', async () => {
-  const player = mountWebAudio();
-  await ready();
-  await playA(player);
-  await act(async () => probe.controls.pause());
-  await act(async () => loop.setCurrentTime(11));
-  expect(mark()).toBe('b');
 });

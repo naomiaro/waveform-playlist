@@ -472,12 +472,6 @@ export class AnnotationDragHandler {
     return this._drag?.moved ?? false;
   }
 
-  /** True while an edge drag on `track` may still be cancelled: its moves are in
-   *  the store, and are not committed yet. */
-  isDraggingOn(track: unknown): boolean {
-    return this._drag !== null && this._drag.moved && this._drag.track === track;
-  }
-
   /**
    * `list`, the annotations of `track`, without the moves of an edge drag that
    * may still be cancelled: what the playing mark reads, since a drag counts

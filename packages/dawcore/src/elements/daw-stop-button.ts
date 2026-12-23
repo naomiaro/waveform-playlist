@@ -5,7 +5,7 @@ import { TransportStateController } from '../controllers/transport-state-control
 
 /**
  * Stops playback, and a recording (#726: available while playing, while
- * paused and during a recording). While stopped it is unavailable: the inner
+ * paused, while a play waits for the audio and during a recording). While stopped it is unavailable: the inner
  * button gets `aria-disabled="true"`, keeps focus, ignores a press, and the
  * click stops at it, as a disabled button's does.
  */
@@ -14,8 +14,8 @@ export class DawStopButtonElement extends DawTransportButton {
   private readonly _transport = new TransportStateController(this, () => this.target);
 
   protected override get _unavailable(): boolean {
-    const { phase, recording } = this._transport.state;
-    return phase === 'stopped' && !recording;
+    const { phase, starting, recording } = this._transport.state;
+    return phase === 'stopped' && !starting && !recording;
   }
 
   render() {

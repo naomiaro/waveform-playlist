@@ -77,6 +77,15 @@ describe('useMicrophoneLevel', () => {
     warnSpy.mockRestore();
   });
 
+  // WebKit's is `interrupted` before a click.
+  it.each(['suspended', 'interrupted'])('resumes a context that is %s', async (state) => {
+    mockContext.state = state;
+    const stream = createMockStream('s1');
+    renderHook(() => useMicrophoneLevel(stream));
+    await act(async () => {});
+    expect(mockContext.resume).toHaveBeenCalledTimes(1);
+  });
+
   it('clears the error after a successful re-setup on a new stream', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.mocked(worklets.addMeterWorkletModule).mockRejectedValueOnce(new Error('CSP blocked'));

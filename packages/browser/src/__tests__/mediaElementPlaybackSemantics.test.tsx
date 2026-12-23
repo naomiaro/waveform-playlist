@@ -699,7 +699,7 @@ describe('Play before the player exists is queued', () => {
   it('starts when the player arrives; isPlaying stays false until then', async () => {
     const { playout, deliver } = await mount({ holdPlayer: true });
     await act(async () => {
-      await probe.controls.play(3);
+      void probe.controls.play(3);
     });
     expect(probe.animation.isPlaying).toBe(false);
     expect(playout().play).not.toHaveBeenCalled();
@@ -717,7 +717,7 @@ describe('Play before the player exists is queued', () => {
   it('a queued range keeps its end, and returns to its start there', async () => {
     const { playout, deliver } = await mount({ holdPlayer: true });
     await act(async () => {
-      await probe.controls.play(1, 2);
+      void probe.controls.play(1, 2);
     });
     await deliver();
     playout().time = 2.9;
@@ -732,7 +732,7 @@ describe('Play before the player exists is queued', () => {
   it.each(['stop', 'pause'] as const)('%s cancels it', async (action) => {
     const { playout, deliver } = await mount({ holdPlayer: true });
     await act(async () => {
-      await probe.controls.play(3);
+      void probe.controls.play(3);
     });
     await act(async () => probe.controls[action]());
     // The cancelled play had moved the cursor to its start: the state shows
@@ -747,7 +747,7 @@ describe('Play before the player exists is queued', () => {
   it('new audio drops it', async () => {
     const { playout, deliver, changeTrack } = await mount({ holdPlayer: true });
     await act(async () => {
-      await probe.controls.play(3);
+      void probe.controls.play(3);
     });
     await changeTrack(OTHER_TRACK);
     await deliver();
@@ -759,11 +759,17 @@ describe('Play before the player exists is queued', () => {
   it('is not queued when the player failed to arrive', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const onError = vi.fn();
+    const onPlayRefused = vi.fn();
     const createPlayout = (() => {
       throw new Error('no engine');
     }) as unknown as () => MediaElementPlayout;
     render(
-      <MediaElementProvider track={TRACK} createPlayout={createPlayout} onError={onError}>
+      <MediaElementProvider
+        track={TRACK}
+        createPlayout={createPlayout}
+        onError={onError}
+        onPlayRefused={onPlayRefused}
+      >
         <ProbeChild />
       </MediaElementProvider>
     );
@@ -771,8 +777,9 @@ describe('Play before the player exists is queued', () => {
     await act(async () => {
       await probe.controls.play(3);
     });
-    // Nothing will ever start it: the cursor is left alone.
-    expect(probe.animation.currentTimeRef.current).toBe(0);
+    // Nothing will ever start it: it is refused, as under WebAudioProvider.
+    expect(onPlayRefused).toHaveBeenCalledTimes(1);
+    expect(probe.animation.currentTimeRef.current).toBe(3);
     expect(probe.animation.isPlaying).toBe(false);
   });
 });
@@ -1003,7 +1010,7 @@ describe('a queued play follows what happens before the player arrives', () => {
   it('a seek re-points it and drops its end', async () => {
     const { playout, deliver } = await mount({ holdPlayer: true });
     await act(async () => {
-      await probe.controls.play(1, 2);
+      void probe.controls.play(1, 2);
     });
     await act(async () => probe.controls.seekTo(4));
     await deliver();
@@ -1016,7 +1023,7 @@ describe('a queued play follows what happens before the player arrives', () => {
   it('a selection re-points it and gives it the selection end', async () => {
     const { playout, deliver } = await mount({ holdPlayer: true });
     await act(async () => {
-      await probe.controls.play(1);
+      void probe.controls.play(1);
     });
     await act(async () => probe.controls.setSelection(3, 4));
     await deliver();
@@ -1030,7 +1037,7 @@ describe('a queued play follows what happens before the player arrives', () => {
   it('once started it is no longer queued: a seek restarts the running play', async () => {
     const { playout, deliver } = await mount({ holdPlayer: true });
     await act(async () => {
-      await probe.controls.play(1);
+      void probe.controls.play(1);
     });
     await deliver();
     await act(async () => probe.controls.seekTo(5));
@@ -1088,10 +1095,10 @@ describe('a hidden tab: no animation frames, the media element still reports its
     expect(probe.animation.isPlaying).toBe(true);
   });
 
-  it('while not playing it only keeps the cursor ref current', async () => {
+  it('while not playing it changes nothing: the cursor is where it was put', async () => {
     const { playout } = await mount({ annotationList: { annotations: ANNOTATIONS } });
     await act(async () => playout().emit('timeupdate', 2.5));
-    expect(probe.animation.currentTimeRef.current).toBe(2.5);
+    expect(probe.animation.currentTimeRef.current).toBe(0);
     expect(probe.state).toEqual({ activeAnnotationId: null, playingAnnotationId: null });
     expect(playout().pause).not.toHaveBeenCalled();
   });
@@ -1127,7 +1134,7 @@ describe('players that are gone', () => {
     const view = render(tree(TRACK));
     await act(async () => {});
     await act(async () => {
-      await probe.controls.play(3);
+      void probe.controls.play(3);
     });
     await act(async () => fail(new Error('no engine')));
     await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
@@ -1319,7 +1326,7 @@ describe('review round 1 (#782)', () => {
     const onPlayRefused = vi.fn();
     const { playout, deliver } = await mount({ holdPlayer: true, onError, onPlayRefused });
     await act(async () => {
-      await probe.controls.play(3);
+      void probe.controls.play(3);
     });
     await deliver();
     expect(probe.animation.isPlaying).toBe(true);
@@ -1449,7 +1456,7 @@ describe('review round 2 (#782)', () => {
     await act(async () => probe.controls.setSelection(2, 5));
     // Resume part-way: the cursor is at 3.5, the selection starts at 2.
     await act(async () => {
-      await probe.controls.play(3.5, 1.5);
+      void probe.controls.play(3.5, 1.5);
     });
     await changeTrack({ ...TRACK, name: 'Renamed' });
     await deliver();
@@ -1465,7 +1472,7 @@ describe('review round 2 (#782)', () => {
   it('Stop while a play is queued cancels it and leaves cursor and state at its start', async () => {
     const { playout, deliver } = await mount({ holdPlayer: true });
     await act(async () => {
-      await probe.controls.play(3);
+      void probe.controls.play(3);
     });
     await act(async () => probe.controls.stop());
     expect(probe.animation.currentTime).toBe(3);

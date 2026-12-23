@@ -31,7 +31,7 @@ function Controls() {
 }
 ```
 
-These buttons automatically connect to the playlist context and update their state accordingly. `PlayPauseButton` is one button for Play and Pause: its label names what a press does ("Play" while stopped or paused, "Pause" while playing; supply your own words with `playLabel` and `pauseLabel`). Stop is available while playing and while paused, and unavailable (`aria-disabled="true"`) while stopped. Rewind, Fast Forward and the two skip buttons call `seekTo`, which never goes below 0; during playback, playback goes on from the new position. Under `WebAudioProvider` the timeline has no end, so a finite time past the end of the audio is kept (Skip Forward keeps going); under `MediaElementProvider` the position is held at the end of the audio. Fast Forward goes to the end of the audio and is never unavailable. Playback under `WebAudioProvider` runs until Stop or Pause, past the end of the audio too.
+These buttons automatically connect to the playlist context and update their state accordingly. `PlayPauseButton` is one button for Play and Pause: its label names what a press does ("Play" while stopped or paused, "Pause" while playing and while a play waits to start; supply your own words with `playLabel` and `pauseLabel`). Stop is available while playing, while paused and while a play waits to start, and unavailable (`aria-disabled="true"`) while stopped. Rewind, Fast Forward and the two skip buttons call `seekTo`, which never goes below 0; during playback, playback goes on from the new position. Under `WebAudioProvider` the timeline has no end, so a finite time past the end of the audio is kept (Skip Forward keeps going); under `MediaElementProvider` the position is held at the end of the audio. Fast Forward goes to the end of the audio and is never unavailable. Playback under `WebAudioProvider` runs until Stop or Pause, past the end of the audio too.
 
 ### Which controls work under which provider
 
@@ -54,11 +54,13 @@ import { usePlaybackControls, useIsPlaying } from '@waveform-playlist/browser';
 
 function CustomControls() {
   const { play, pause, stop } = usePlaybackControls();
-  const { isPlaying } = useIsPlaying();
+  const { isPlaying, isStarting } = useIsPlaying();
+  // A play that waits for the audio is cancelled by a press, as one that runs is paused.
+  const pauses = isPlaying || isStarting;
 
   return (
     <div>
-      <button onClick={() => (isPlaying ? pause() : play())}>{isPlaying ? 'Pause' : 'Play'}</button>
+      <button onClick={() => (pauses ? pause() : play())}>{pauses ? 'Pause' : 'Play'}</button>
       <button onClick={stop}>Stop</button>
       <span>Status: {isPlaying ? 'Playing' : 'Stopped'}</span>
     </div>
@@ -114,7 +116,7 @@ function PositionDisplay() {
 
 ### Programmatic Access
 
-Access the resting cursor position from `useCurrentTime()` and duration from `useTimeline()` (under `MediaElementProvider`, from `useMediaElementTrack()`). `currentTime` changes on a seek, a pause and a stop; it does not advance during playback. For a display that runs during playback, use `<AudioPosition />` or register a frame callback with `usePlaybackRefs()`.
+Access the resting cursor position from `useCurrentTime()` and duration from `useTimeline()` (under `MediaElementProvider`, from `useMediaElementTrack()`). `currentTime` changes on a play (to where it starts), a seek, a pause and a stop; it does not advance during playback. For a display that runs during playback, use `<AudioPosition />` or register a frame callback with `usePlaybackRefs()`.
 
 ```tsx
 import { useCurrentTime } from '@waveform-playlist/browser';

@@ -112,7 +112,7 @@ interface Probe {
   isReady: boolean;
   isPlaying: boolean;
   setSelection: (start: number, end: number) => void;
-  setCurrentTime: (time: number) => void;
+  seekTo: (time: number) => void;
   setLoopEnabled: (enabled: boolean) => void;
   stop: () => void;
   pause: () => void;
@@ -121,10 +121,10 @@ let probe: Probe;
 
 const ProbeChild: React.FC = () => {
   const { isPlaying } = useIsPlaying();
-  const { setSelection, stop, pause } = usePlaybackControls();
-  const { setCurrentTime, setLoopEnabled } = useEditorControls();
+  const { setSelection, stop, pause, seekTo } = usePlaybackControls();
+  const { setLoopEnabled } = useEditorControls();
   const { isReady } = useTimeline();
-  probe = { isReady, isPlaying, setSelection, setCurrentTime, setLoopEnabled, stop, pause };
+  probe = { isReady, isPlaying, setSelection, seekTo, setLoopEnabled, stop, pause };
   return null;
 };
 
@@ -322,7 +322,7 @@ describe.each([
     });
     await wait(30);
     await act(async () => {
-      probe.setCurrentTime(7);
+      probe.seekTo(7);
     });
     await wait(30);
     log.length = 0;
@@ -334,7 +334,7 @@ describe.each([
   it('plays from the cursor, with no end, when nothing is selected', async () => {
     const { log } = await mount();
     await act(async () => {
-      probe.setCurrentTime(3);
+      probe.seekTo(3);
     });
     await wait(30);
     log.length = 0;
@@ -352,7 +352,7 @@ describe.each([
     });
     await wait(30);
     await act(async () => {
-      probe.setCurrentTime(1);
+      probe.seekTo(1);
     });
     await wait(30);
     log.length = 0;
@@ -433,7 +433,7 @@ describe.each([
     });
     await wait(30);
     await act(async () => {
-      probe.setCurrentTime(1);
+      probe.seekTo(1);
     });
     await wait(30);
     log.length = 0;

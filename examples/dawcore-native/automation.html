@@ -414,7 +414,7 @@
       const btn = document.createElement('button');
       btn.textContent = pattern.name;
       btn.addEventListener('click', async () => {
-        if (audioCtx.state === 'suspended') await audioCtx.resume();
+        if (audioCtx.state !== 'running') await audioCtx.resume();
         const wasPlaying = isPlaying;
         selectPattern(index);
         if (wasPlaying) {
@@ -438,7 +438,7 @@
     }
 
     playBtn.addEventListener('click', async () => {
-      if (audioCtx.state === 'suspended') await audioCtx.resume();
+      if (audioCtx.state !== 'running') await audioCtx.resume();
       transport.play();
       uiSetPlaying(true);
     });

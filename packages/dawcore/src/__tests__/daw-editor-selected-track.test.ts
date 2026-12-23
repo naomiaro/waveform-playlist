@@ -283,7 +283,7 @@ describe('the split reads the editor’s selection (#971)', () => {
     const { editor, ids } = await editorWithTracks('A', 'B');
     editor.selectedTrackId = ids[0];
     editor.engine.selectTrack(ids[1]);
-    editor._currentTime = 0.25;
+    editor.seekTo(0.25);
     const split: string[] = [];
     editor.addEventListener('daw-clip-split', (e: CustomEvent) => split.push(e.detail.trackId));
 
@@ -297,7 +297,7 @@ describe('the split reads the editor’s selection (#971)', () => {
   it('nothing is split while no track is selected, whatever the engine holds', async () => {
     const { editor, ids } = await editorWithTracks('A');
     editor.engine.selectTrack(ids[0]);
-    editor._currentTime = 0.25;
+    editor.seekTo(0.25);
 
     expect(editor.selectedTrackId).toBeNull();
     expect(editor.splitAtPlayhead()).toBe(false);

@@ -10,6 +10,7 @@ import {
   createAudioBuffer,
   appendPeaks,
   createValueSource,
+  needsResume,
   fitTakePeaks,
   generatePeaks,
   peaksScaleAtZoom,
@@ -208,7 +209,7 @@ export function useRecordingWithTakeEnded(
       const context = getGlobalContext();
 
       // Resume AudioContext if suspended
-      if (context.state === 'suspended') {
+      if (needsResume(context)) {
         await context.resume();
       }
 

@@ -243,7 +243,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     // still being created when Play is pressed.
     const finishBuild = startGatedRebuild(view);
     await act(async () => {
-      await probe.play(0);
+      void probe.play(0);
     });
     // Nothing is playing yet, and the UI must not claim otherwise.
     expect(adapters[0].playCalls).toEqual([]);
@@ -268,7 +268,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
 
     const finishBuild = startGatedRebuild(view);
     await act(async () => {
-      await probe.play(1, 0.5); // selection playback: 1 s → 1.5 s
+      void probe.play(1, 0.5); // selection playback: 1 s → 1.5 s
       finishBuild();
       await settle();
     });
@@ -282,7 +282,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
 
     const finishBuild = startGatedRebuild(view);
     await act(async () => {
-      await probe.play(0);
+      void probe.play(0);
       probe.stop();
       finishBuild();
       await settle();
@@ -299,7 +299,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
 
     const finishBuild = startGatedRebuild(view);
     await act(async () => {
-      await probe.play(0);
+      void probe.play(0);
       probe.pause();
       finishBuild();
       await settle();
@@ -327,12 +327,12 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     const finishBuild = startGatedRebuild(view);
     await act(async () => {
       openGate();
-      await playPromise;
+      await settle();
     });
     expect(probe.isPlaying).toBe(false);
     await act(async () => {
       finishBuild();
-      await settle();
+      await playPromise;
     });
 
     expect(adapters).toHaveLength(2);
@@ -444,7 +444,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     const view = await mountReady();
     const finishBuild = startGatedRebuild(view);
     await act(async () => {
-      await probe.play(1);
+      void probe.play(1);
       probe.seekTo(3);
       finishBuild();
       await settle();
@@ -475,8 +475,8 @@ describe('play() while the engine is being rebuilt (#675)', () => {
   it('a play that starts between the commit of a new createAdapter and the rebuild effect is carried over', async () => {
     // React commits the new `createAdapter` and runs the rebuild effect in a LATER
     // task. A play() whose init() resolves in between starts the old engine,
-    // which the effect then disposes. `isPlayingRef` is still a render behind
-    // at that point, so "was it playing?" has to come from the engine itself.
+    // which the effect then disposes. React's `isPlaying` is still a render
+    // behind at that point, so "was it playing?" comes from the play state.
     //
     // Reproducing that ordering needs real scheduling (act() flushes effects
     // before microtasks): the `createAdapter` change is made outside act(), and a
@@ -513,6 +513,9 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     actEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
     try {
       void probe.play(1.5); // parked inside engine.init()
+      // Its own render first: in one commit with the new function React would
+      // flush the rebuild effect at once.
+      await settle();
       setAdapterOutsideAct(changedAdapter);
       await settle(150);
       // The play reached the old engine before the effect disposed it.
@@ -648,11 +651,11 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     });
     const finishBuild = startGatedRebuild(view);
     await act(async () => {
-      await probe.play(5); // queued for the new engine
+      void probe.play(5); // queued for the new engine
       init.open();
-      await olderPlay;
-      finishBuild();
       await settle();
+      finishBuild();
+      await olderPlay;
     });
 
     expect(adapters[1].playCalls).toEqual([
@@ -709,7 +712,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     expect(probe.isPlaying).toBe(false);
     expect(probe.currentTime).toBe(1);
     expect(console.warn).toHaveBeenCalledWith(
-      '[waveform-playlist] Playback failed to start:',
+      '[waveform-playlist] Playback failed:',
       expect.any(Error)
     );
     expect(onPlayRefused).toHaveBeenCalledTimes(1);
@@ -791,7 +794,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     expect(onPlayRefused).toHaveBeenCalledTimes(1);
     expect(probe.playingAnnotationId).toBeNull();
     expect(console.warn).toHaveBeenCalledWith(
-      '[waveform-playlist] Playback failed to start:',
+      '[waveform-playlist] Playback failed:',
       expect.any(Error)
     );
   });
@@ -865,15 +868,16 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     // moved and the pause made obsolete.
     const replaced = vi
       .mocked(console.warn)
-      .mock.calls.filter(
-        ([message]) =>
-          message === '[waveform-playlist] Playback failed to start on a replaced request:'
+      .mock.calls.filter(([message]) =>
+        String(message).startsWith(
+          '[waveform-playlist] A play that is no longer waited for could not start'
+        )
       );
     expect(replaced).toHaveLength(2);
     // No play was refused that still mattered: nothing for the app.
     expect(onPlayRefused).not.toHaveBeenCalled();
     expect(console.warn).not.toHaveBeenCalledWith(
-      '[waveform-playlist] Playback failed to start:',
+      '[waveform-playlist] Playback failed:',
       expect.anything()
     );
   });
@@ -930,7 +934,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     expect(probe.isPlaying).toBe(false);
     // The pause ended it; the refusal is not reported as a refused play.
     expect(console.warn).not.toHaveBeenCalledWith(
-      '[waveform-playlist] Playback failed to start:',
+      '[waveform-playlist] Playback failed:',
       expect.anything()
     );
   });

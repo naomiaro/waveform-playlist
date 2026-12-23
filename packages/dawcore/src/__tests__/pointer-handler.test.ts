@@ -66,7 +66,7 @@ function createMockHost(
   const host = {
     samplesPerPixel: 1024,
     _engine: null as PointerHandlerHost['_engine'],
-    _isPlaying: false,
+    isPlaying: false,
     touchOptimized: false,
     effectiveSampleRate: 48000,
     _selectionStartTime: 0,
@@ -319,7 +319,7 @@ describe('PointerHandler', () => {
 
       it.each([
         ['of a finger, which may start a scroll', {}, 'touch'],
-        ['during playback', { _isPlaying: true }, 'mouse'],
+        ['during playback', { isPlaying: true }, 'mouse'],
       ])('%s changes nothing before the release', (_name, overrides, pointerType) => {
         withRange(overrides);
         handler.onPointerDown(pointerEvent('pointerdown', { clientX: 200, pointerType }));
@@ -390,7 +390,7 @@ describe('PointerHandler', () => {
     });
 
     it('while playing, the drag only shows its range; the release sets it once (#1270)', () => {
-      host = createMockHost({ _isPlaying: true, _selectionStartTime: 1, _selectionEndTime: 2 });
+      host = createMockHost({ isPlaying: true, _selectionStartTime: 1, _selectionEndTime: 2 });
       handler = new PointerHandler(host);
       const timeline = host.shadowRoot!.querySelector('.timeline')!;
 
@@ -412,13 +412,13 @@ describe('PointerHandler', () => {
     });
 
     it('playback that stops under the drag: the next move is the selection (#1270)', () => {
-      host = createMockHost({ _isPlaying: true });
+      host = createMockHost({ isPlaying: true });
       handler = new PointerHandler(host);
       const timeline = host.shadowRoot!.querySelector('.timeline')!;
       handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
       timeline.dispatchEvent(pointerEvent('pointermove', { clientX: 150 }));
 
-      (host as { _isPlaying: boolean })._isPlaying = false;
+      (host as { isPlaying: boolean }).isPlaying = false;
       timeline.dispatchEvent(pointerEvent('pointermove', { clientX: 200 }));
 
       expect(host._selectionPreview).toBeNull();
@@ -431,7 +431,7 @@ describe('PointerHandler', () => {
       (playing) => {
         // 4 px at 1024 samples per pixel: 0.085 s.
         host = createMockHost({
-          _isPlaying: playing,
+          isPlaying: playing,
           _selectionStartTime: 1,
           _selectionEndTime: 2,
         });
@@ -451,7 +451,7 @@ describe('PointerHandler', () => {
     );
 
     it('a drag that comes back to a range under 0.1 s shows none', () => {
-      host = createMockHost({ _isPlaying: true });
+      host = createMockHost({ isPlaying: true });
       handler = new PointerHandler(host);
       const timeline = host.shadowRoot!.querySelector('.timeline')!;
       handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
@@ -478,7 +478,7 @@ describe('PointerHandler', () => {
     });
 
     it('a drag during playback that is cancelled leaves the selection and no preview', () => {
-      host = createMockHost({ _isPlaying: true, _selectionStartTime: 1, _selectionEndTime: 2 });
+      host = createMockHost({ isPlaying: true, _selectionStartTime: 1, _selectionEndTime: 2 });
       handler = new PointerHandler(host);
       const timeline = host.shadowRoot!.querySelector('.timeline')!;
       handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));

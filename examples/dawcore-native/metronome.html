@@ -367,7 +367,7 @@
 
     // --- Play / Stop ---
     playBtn.addEventListener('click', async () => {
-      if (audioCtx.state === 'suspended') await audioCtx.resume();
+      if (audioCtx.state !== 'running') await audioCtx.resume();
       transport.play();
       uiSetPlaying(true);
     });
@@ -507,7 +507,7 @@
       btn.textContent = seq.label;
       btn.dataset.seqId = seq.id;
       btn.addEventListener('click', async () => {
-        if (audioCtx.state === 'suspended') await audioCtx.resume();
+        if (audioCtx.state !== 'running') await audioCtx.resume();
 
         // Stop and reset
         transport.stop();

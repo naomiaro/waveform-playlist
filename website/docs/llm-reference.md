@@ -112,14 +112,18 @@ interface WebAudioProviderProps {
   /** Called when the engine refuses to start a play: a `play()` or an
    *  annotation click; a seek or a `setSelection` during playback;
    *  continuous play switched on during playback; or a play resumed on a
-   *  rebuilt engine. The cause is the audio context that cannot start
+   *  rebuilt engine. Also for a Stop, a Pause, a seek or a selection the
+   *  engine throws on, playing or not, and for a `play()` after a later
+   *  engine could not be built. A take that runs then has ended and is
+   *  saved. The cause is the audio context that cannot start
    *  (`init()` throws) or the adapter (its `play()`, `stop()`, `seek()` or
    *  `setPlayEnd()`). Receives the engine's error after the
    *  provider has ended the play in its own state: a `play()` from the
    *  callback starts a new play, and the `isPlaying` components read turns
-   *  false with the next render. The cursor is where that play started; the
-   *  playlist still works. `play()` itself resolves. Not called for a play
-   *  that a newer request replaced. Read when called. */
+   *  false with the next render. The cursor is where the play was to
+   *  start or go on; when the engine throws on a Pause, or on continuous play
+   *  switched on, it is where playback was. The playlist still works. `play()`
+   *  itself resolves. Not called for a play that a newer request replaced. Read when called. */
   onPlayRefused?: (error: Error) => void;
   /** Called when the playout adapter throws on a change of the arrangement (an edit, the mix,
    *  an undo or redo, a recorded take and its mute) or on audio that arrives after its clip was
@@ -256,7 +260,7 @@ interface MediaElementProviderProps {
   annotationStore?: AnnotationStore; // the same prop as on WebAudioProvider
   annotationList?: AnnotationListProp; // the same prop as on WebAudioProvider
   onReady?: () => void; // the media element has loaded its metadata; once per player. Pass a stable function
-  onPlayRefused?: (error: Error) => void; // the browser refused a play (most often no user gesture), after the provider ended it (a play() from it starts anew); not onError. Read when called
+  onPlayRefused?: (error: Error) => void; // a play was refused (most often no user gesture) or the player threw, after the provider ended playback (a play() from it starts anew); not onError. Read when called
   onError?: (error: Error) => void; // player could not be created, the media failed (also mid-playback, which ends playback), or onReady threw (still ready); the provider adds no URL to the message. Pass a stable function
   /** Supply a custom MediaElementPlayout — skips dynamic import of @waveform-playlist/media-element-playout.
    *  It must implement on() and emit 'loadedmetadata' (without it isReady never turns true).
@@ -279,12 +283,22 @@ Rendered by both `WebAudioProvider` and `MediaElementProvider`; each hook reads 
 ```typescript
 /**
  * Whether playback is running, and whether a play would start. Its own
- * context (#768): it changes on play, pause and stop, and once more at the
- * first ready; a component that needs a ref or a frame callback
+ * context (#768): it changes on play, pause and stop, when a play starts to
+ * wait, and once more at the first ready; a component that needs a ref or a frame callback
  * (`usePlaybackRefs`) must not re-render with it.
  */
 interface IsPlayingContextValue {
+  /**
+   * There is sound, or there was when a play that waits took its place. False
+   * while a play from rest or from a pause waits (`isStarting`).
+   */
   isPlaying: boolean;
+  /**
+   * A play was asked for and waits: for the audio context, which starts with
+   * the first one, for a new engine or for the media player (#1341). `pause()`
+   * and `stop()` cancel it.
+   */
+  isStarting: boolean;
   /**
    * A press of Play would play (#1203). Under `WebAudioProvider`, false until
    * the first ready (an engine attached and no source pending, the first
@@ -302,7 +316,7 @@ interface IsPlayingContextValue {
 ```typescript
 /**
  * Where the cursor rests, in seconds: the position playback starts from. It
- * changes on a seek, a pause, a stop (including a play with an end reaching it) and
+ * changes on a play (to where it starts), a seek, a pause, a stop (including a play with an end reaching it) and
  * a selection whose start moves; it does NOT advance during playback (for that
  * read `visualTimeRef` to show it, `currentTimeRef` to act on it, or register a
  * frame callback). Apart from the other values so that a component reading
@@ -426,9 +440,8 @@ interface AnnotationListProp {
 ```typescript
 /**
  * The actions both providers have (#688). The value changes only when the
- * provider's `annotationStore` prop does, and under `MediaElementProvider`
- * also when the sample rate of the track's waveform data does, so reading it
- * does not re-render on playback, edits or option changes.
+ * provider's `annotationStore` prop does, so reading it does not re-render on
+ * playback, edits or option changes.
  */
 interface PlaybackControlsContextValue {
   /**
@@ -443,6 +456,10 @@ interface PlaybackControlsContextValue {
    * While a take runs (`useIntegratedRecording`) this is how an overdub's
    * playback starts: from the cursor or not at all, and a second one does
    * nothing.
+   * The promise resolves when no play waits any more: it has started, was
+   * cancelled or was refused, or the provider is unmounted or hidden. A play
+   * that takes its place is waited for too. It never rejects: see
+   * `onPlayRefused`.
    */
   play: (startTime?: number, playDuration?: number) => Promise<void>;
   /**
@@ -460,8 +477,8 @@ interface PlaybackControlsContextValue {
   /** Moves the cursor. Under WebAudioProvider the timeline has no end: any finite time
    *  from 0 on is kept, past the end of the audio included, and a time that is not a
    *  finite number (NaN, an infinity) changes nothing. Under MediaElementProvider it is
-   *  held between 0 and the length of the audio (an infinity is its end), and NaN changes
-   *  nothing. During playback, playback goes on from there. While a take runs it does
+   *  held between 0 and the length of the audio (`Infinity` is its end), and NaN and
+   *  `-Infinity` change nothing. During playback, playback goes on from there. While a take runs it does
    *  nothing. */
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
@@ -541,8 +558,7 @@ interface PlaybackControlsContextValue {
   playAnnotation: (annotation: AnnotationData) => void;
 }
 // Removed (#867): setAnnotations. Write through `annotationStore` (set / update).
-// The value changes only when the provider is given another `annotationStore` (#867),
-// and under MediaElementProvider also when the sample rate of the track's waveform data does.
+// The value changes only when the provider is given another `annotationStore` (#867).
 ```
 
 ### usePlaybackRefs()
@@ -667,12 +683,6 @@ function useArrangement(): Arrangement;
  * list count as different values).
  */
 interface EditorControlsContextValue {
-  /**
-   * Moves the cursor without touching playback. `seekTo` is the one to use
-   * from a control; this is for the view's own press and drag handling.
-   */
-  setCurrentTime: (time: number) => void;
-
   // Track mixer, by track id (#687; by index until then). An id no track has
   // is ignored. They change the arrangement's mix, also while no engine is
   // attached (#812). Each call is an undo step of the arrangement (#843);
@@ -1256,7 +1266,7 @@ Removed (#812) from `@waveform-playlist/browser/tone`: `useAudioTracks`, `useDyn
 
 ## Annotation Store
 
-_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `annotationPlayEnd`, `isSelectionPlay`, `storedSelection`, `newSelectionPlayEnd`, `selectionOrCursorPlay`, `isClickRange`, `DRAG_THRESHOLD`, `isPastDragThreshold`, `TOUCH_HOLD_DELAY`, `TOUCH_HOLD_TOLERANCE`, `TOUCH_HOLD_ACTION`, `leavesTouchHold`, `movesHeldItem`, `timelinePointerPosition`, `isMainButtonPress`, `isContextMenuClick` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
+_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `annotationPlayEnd`, `isSelectionPlay`, `storedSelection`, `newSelectionPlayEnd`, `selectionOrCursorPlay`, `createPlayback`, `playTransition`, `shownPhase`, `isPlayingOrStarting`, `isClickRange`, `DRAG_THRESHOLD`, `isPastDragThreshold`, `TOUCH_HOLD_DELAY`, `TOUCH_HOLD_TOLERANCE`, `TOUCH_HOLD_ACTION`, `leavesTouchHold`, `movesHeldItem`, `timelinePointerPosition`, `isMainButtonPress`, `isContextMenuClick` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
 
 Both providers take the store as their `annotationStore` prop (#867). It is the one owner of the annotations: the provider, the boxes, the list, the keyboard shortcuts and the app read it, and every change is a call to `set` or `update`.
 
@@ -1568,6 +1578,209 @@ function isComposingKey(event: Pick<KeyboardEvent, 'isComposing' | 'key' | 'keyC
  *  goes on from the selection's start): a range at its end, open-ended while looping;
  *  a collapsed selection has no end (undefined). */
 function newSelectionPlayEnd(selection: StoredSelection, isLooping: boolean): number | undefined;
+
+/** The play state of a player. Both React providers and `<daw-editor>` run on it; an app
+ *  needs it only for a player of its own. createPlayback() owns the state: send() changes it
+ *  by playTransition, then the player (the port) does what is asked, then `tell` and the
+ *  subscribers hear of it. */
+function createPlayback<A>(port: PlaybackPort<A>, cursor?: number): Playback<A>;
+/** What each event does in each state, and what the player is asked to do. Pure. */
+function playTransition<A>(
+  state: PlayState<A>,
+  event: PlayEvent<A> | PlayFailedEvent,
+  now: PlayFacts<A>
+): readonly [PlayState<A>, readonly PlayEffect[]];
+/** What isPlaying and isPaused read: a waiting play shows what was there before it. */
+function shownPhase<A>(state: PlayState<A>): ShownPhase;
+function isPlayingOrStarting<A>(state: PlayState<A>): boolean;
+
+/** What a player does for the play state it runs on. */
+interface PlaybackPort<A> {
+  /** Read once for each event. */
+  now(): Omit<PlayFacts<A>, 'position'>;
+  /** Where the player is, in seconds; `null` without one. One that throws can still be stopped. */
+  position(): number | null;
+  /**
+   * Resolves when a player that will still be there can start; for one that is
+   * being replaced, that is the next. Rejects when the play cannot start.
+   */
+  prepare(): Promise<void>;
+  start(from: number, end: number | undefined): void;
+  /** The running play goes on from `to`: no new play, and no count-in. */
+  move(to: number, end: number | undefined): void;
+  setEnd(end: number | undefined): void;
+  pause(): void;
+  /** Stop the audio, and rest at `at`, as `place` does. */
+  silence(at: number): void;
+  /**
+   * Move a player that is silent. Where the app can start the player itself
+   * inside a call, leave one it has started where it plays.
+   */
+  place(at: number): void;
+  /** End and save the takes that run (#1294). */
+  endTakes(): void;
+  /**
+   * Last, with the state already changed: events, callbacks, the frame loop.
+   * What it asks for is done at once and told after what is still to be told,
+   * so that whoever follows the news ends where the state is.
+   */
+  tell(news: PlayNews): void;
+}
+
+/** The play state of one player: read it as a `ValueSource`, change it with `send()`. */
+interface Playback<A> extends ValueSource<PlayState<A>> {
+  send(event: PlayEvent<A>): void;
+  /**
+   * The player is at `position`, in seconds: a play that has reached its end
+   * stops. For each frame. Returns whether it stopped.
+   */
+  reached(position: number): boolean;
+  /**
+   * Resolves when no play waits (any more): it has started, or will not. A
+   * play that takes the place of the one that waits is waited for too. Never
+   * rejects: `tell` says why a play did not start.
+   */
+  settled(): Promise<void>;
+}
+
+/**
+ * What is played. `A` is how a player names an annotation: its id under the
+ * React providers, the track with the id in `<daw-editor>`.
+ */
+interface Play<A> {
+  /** Where a Stop, and the play's own end, return the cursor, in seconds. */
+  readonly origin: number;
+  /** Where it ends, in seconds; `undefined` for a play with no end. */
+  readonly end: number | undefined;
+  /** The annotation this is a play OF, whose end it follows; `null` for any other play. */
+  readonly annotation: A | null;
+  /** The highlighted selection is what plays: continuous play has no effect on it. */
+  readonly isSelection: boolean;
+}
+
+/** What `isPlaying` and `isPaused` say. */
+type ShownPhase = 'stopped' | 'playing' | 'paused';
+
+interface PlayStateBase {
+  /** Counts the preparations asked for: an answer to an older one is ignored. */
+  readonly request: number;
+  /**
+   * Stopped or paused: where the cursor rests. Starting: where the play
+   * starts. Playing: where it last started or was moved to. In seconds.
+   */
+  readonly cursor: number;
+}
+
+/** The one play state of a player. */
+type PlayState<A> = PlayStateBase &
+  (
+    | { readonly kind: 'stopped' }
+    | {
+        /** Asked for, and waiting for an engine, a player or the audio context. */
+        readonly kind: 'starting';
+        readonly play: Play<A>;
+        /** What was shown when it was asked for, and is until it starts. */
+        readonly shows: ShownPhase;
+      }
+    | { readonly kind: 'playing'; readonly play: Play<A> }
+    | { readonly kind: 'paused'; readonly play: Play<A> }
+  );
+
+/** What a player knows when an event is sent. */
+interface PlayFacts<A> {
+  /** The player's own position, in seconds; the cursor when there is no player. */
+  readonly position: number;
+  /** A start may follow at once: nothing has to be built, initialised or resumed. */
+  readonly isReady: boolean;
+  /** Whether a play does anything (#1203). */
+  readonly canPlay: boolean;
+  /** A take starts or records (#1294). */
+  readonly isTakeRunning: boolean;
+  readonly isLooping: boolean;
+  /** The highlighted selection; an end not above the start is none. */
+  readonly selection: StoredSelection;
+  /** The annotation as it is now; `undefined` when it is gone. */
+  annotation(id: A): { readonly start: number; readonly end: number } | undefined;
+  /** Whether continuous play is on for this annotation. */
+  isContinuous(id: A): boolean;
+}
+
+/** What happens to playback: asked for by the user or the app, or reported by the player. */
+type PlayEvent<A> =
+  /** From the cursor without a `from`; `end` in seconds of the timeline. */
+  | { readonly type: 'play'; readonly from?: number; readonly end?: number }
+  | {
+      readonly type: 'playAnnotation';
+      readonly annotation: A;
+      readonly start: number;
+      readonly end: number;
+    }
+  /** Space and the Play/Pause button. */
+  | { readonly type: 'toggle' }
+  | { readonly type: 'pause' }
+  | { readonly type: 'stop' }
+  | { readonly type: 'seek'; readonly to: number }
+  /** A new selection, or a click (`start` and `end` the same), as it is stored. */
+  | { readonly type: 'select'; readonly start: number; readonly end: number }
+  /** The player is ready for the play `request`. */
+  | { readonly type: 'prepared'; readonly request: number }
+  /** The play `request` cannot start; without a `request`, the one that plays was refused late. */
+  | { readonly type: 'refused'; readonly error: unknown; readonly request?: number }
+  /** The play has reached its end, or the audio has. */
+  | { readonly type: 'ended' }
+  /** The app plays, pauses or stops the engine itself (#1297), or the engine ended the play. */
+  | { readonly type: 'enginePlayed'; readonly from: number }
+  | { readonly type: 'enginePaused' }
+  | { readonly type: 'engineStopped' }
+  /** The annotations are other ones now: the end of the one that plays may have moved. */
+  | { readonly type: 'annotationsChanged' }
+  /** `renamed` gives an annotation the name it has now. Sent before the change it came with. */
+  | { readonly type: 'annotationsRenamed'; readonly renamed: (id: A) => A }
+  | { readonly type: 'continuousPlayChanged' }
+  /** Another player takes over: a running play goes on there. Sent before the old one goes. */
+  | { readonly type: 'playerReplaced' }
+  /** The player is gone and none follows. */
+  | { readonly type: 'playerGone' }
+  /** Another player for the same audio: a play that waits goes on there, a running one does not. */
+  | { readonly type: 'playerSwapped' }
+  | { readonly type: 'audioChanged' }
+  /** No player: its build failed, or the media element did. Reported elsewhere. */
+  | { readonly type: 'playerFailed' }
+  | { readonly type: 'takeBegan' }
+  | { readonly type: 'takesEnded' };
+
+type PlayEventType = PlayEvent<unknown>['type'];
+
+/** The player threw while it did what an event asked for. Sent by `createPlayback` alone. */
+interface PlayFailedEvent {
+  readonly type: 'failed';
+  readonly error: unknown;
+  /** What it was asked for. */
+  readonly during: PlayEventType;
+  /** Where a start or a move was to go, in seconds. */
+  readonly at?: number;
+  /** Something played, was paused or waited before that event. */
+  readonly wasActive: boolean;
+}
+
+/** What a player is told once its audio has been dealt with. */
+type PlayNews =
+  | { readonly what: 'starting' | 'playing' | 'paused' | 'stopped' }
+  /** The cursor, or what plays or waits, went to `at`, in seconds. */
+  | { readonly what: 'seeked'; readonly at: number }
+  | { readonly what: 'refused'; readonly error: unknown; readonly during: PlayEventType };
+
+/** What a change of the state asks of the player, in order. */
+type PlayEffect =
+  | { readonly do: 'prepare'; readonly request: number }
+  | { readonly do: 'start'; readonly from: number; readonly end: number | undefined }
+  | { readonly do: 'move'; readonly to: number; readonly end: number | undefined }
+  | { readonly do: 'setEnd'; readonly end: number | undefined }
+  | { readonly do: 'pause' }
+  | { readonly do: 'silence'; readonly at: number }
+  | { readonly do: 'place'; readonly at: number }
+  | { readonly do: 'endTakes' }
+  | { readonly do: 'tell'; readonly news: PlayNews };
 
 // What the Play button and Space play, in both editors: a highlighted range to its
 // end (from the cursor when that is inside it) with looping off, else from the cursor.
@@ -4400,11 +4613,11 @@ interface PlaybackRateSelectProps {
 // @waveform-playlist/browser, either provider (#726: replaces PlayButton and PauseButton).
 interface PlayPauseButtonProps {
   playLabel?: string; // the label while stopped or paused. Default 'Play'
-  pauseLabel?: string; // the label while playing. Default 'Pause'
+  pauseLabel?: string; // the label while playing or while a play waits (isStarting). Default 'Pause'
   stopLabel?: string; // the label while a take runs: a press ends and saves it. Default 'Stop'
   className?: string;
 }
-// One button: a press while playing pauses; otherwise it plays the highlighted selection
+// One button: a press while playing pauses, and one while a play waits (isStarting) cancels it; otherwise it plays the highlighted selection
 // (looping off), else from the cursor. No aria-pressed: the label names the action.
 // Unavailable (aria-disabled) while not playing and useIsPlaying().canPlay is false: under
 // WebAudioProvider, before the first ready (#1203). Under MediaElementProvider never.
@@ -4413,7 +4626,7 @@ const PlayPauseButton: React.FC<PlayPauseButtonProps>;
 // Unavailable buttons have aria-disabled="true", never disabled (#726): they keep focus, ignore
 // a press, stop their click from bubbling, and Space/Enter on them go to the keyboard shortcuts.
 // Style with [aria-disabled='true']. StopButton: unavailable only while stopped (available
-// while playing and while paused). SetLoopRegionButton: with no selection and no loop region.
+// while playing, while paused and while a play waits). SetLoopRegionButton: with no selection and no loop region.
 // ZoomInButton / ZoomOutButton ({ className?, disabled? }): at their limit or with disabled.
 // ExportWavButton: while exporting or with no tracks. DownloadAnnotationsButton: with disabled
 // or no annotations. RewindButton / FastForwardButton /
@@ -5631,6 +5844,10 @@ function isSnapTo(value: unknown): value is SnapTo;
  *  read, by its type), anything else by its
  *  type (`a value of type object`). Never throws. */
 function shownValue(value: unknown): string;
+
+/** Whether an AudioContext has to be resumed before it sounds: it is not running and not
+ *  closed. Not only `suspended`: WebKit says `interrupted`, before a click too. */
+function needsResume(context: { readonly state: string }): boolean;
 
 /** True for a tempo that can be played: a finite number of beats per minute above 0. */
 function isValidTempo(bpm: unknown): boolean;

@@ -17,7 +17,6 @@ import React from 'react';
 import { renderWithArrangement, type ArrangementRender } from './helpers/arrangementProvider';
 import {
   useCurrentTime,
-  useEditorControls,
   useEngineRefs,
   useIsPlaying,
   usePlaybackControls,
@@ -59,7 +58,6 @@ interface Probe {
   isPlaying: boolean;
   isReady: boolean;
   controls: Pick<ReturnType<typeof usePlaybackControls>, 'setSelection' | 'play' | 'stop'>;
-  setCurrentTime: (time: number) => void;
   engine: () => EditorEngine | null;
 }
 
@@ -71,7 +69,6 @@ const ProbeChild: React.FC = () => {
   const isPlaying = useIsPlaying();
   const { isReady } = useTimeline();
   const { setSelection, play, stop } = usePlaybackControls();
-  const { setCurrentTime } = useEditorControls();
   const { playoutRef, audioStartPositionRef } = useEngineRefs();
   const { currentTimeRef } = usePlaybackRefs();
   probe = {
@@ -82,7 +79,6 @@ const ProbeChild: React.FC = () => {
     isPlaying: isPlaying.isPlaying,
     isReady,
     controls: { setSelection, play, stop },
-    setCurrentTime,
     engine: () => playoutRef.current,
   };
   return null;
@@ -120,12 +116,10 @@ describe('setSelection under WebAudioProvider uses the ordered pair (#825)', () 
     expect(probe.currentTimeRef()).toBe(1);
   });
 
-  it('a reversed pair while stopped: Stop returns the cursor to the smaller time', async () => {
+  it('a reversed pair while stopped: the cursor is at the smaller time, and stays there on Stop', async () => {
     await mountReady();
     act(() => probe.controls.setSelection(3, 1));
-    // Moves the cursor and nothing else, so what Stop returns to is still
-    // the start setSelection recorded.
-    act(() => probe.setCurrentTime(2));
+    expect(probe.currentTime).toBe(1);
     act(() => probe.controls.stop());
     expect(probe.currentTime).toBe(1);
   });

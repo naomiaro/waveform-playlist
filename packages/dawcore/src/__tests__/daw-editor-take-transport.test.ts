@@ -24,6 +24,7 @@ import {
   mountEditor,
   stubPeakPipeline,
   tick,
+  suspendAudio,
 } from './helpers/editor-harness';
 import { addFakeTake } from './helpers/fake-take';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
@@ -383,7 +384,7 @@ describe('playback that fails during a take', () => {
     expect(errors).toEqual([['play', 'Error: no play', 0]]);
     await vi.waitFor(() => expect(clipsOf(s)).toHaveLength(1));
     expect(clipsOf(s)[0]).toMatchObject({ start: 2, duration: 0.5 });
-    expect(s.seen).toEqual(['daw-recording-start', 'daw-recording-complete']);
+    expect(s.seen).toEqual(['daw-recording-start', 'daw-stop', 'daw-recording-complete']);
     expect(s.editor.currentTime).toBe(2);
     expect(s.editor.isRecording).toBe(false);
   });
@@ -398,7 +399,7 @@ describe('playback that fails during a take', () => {
     await s.editor.play();
     expect(s.editor.isRecording).toBe(false);
     expect(errors).toEqual([['play', 'Error: no context', 0]]);
-    expect(s.seen).toEqual(['daw-recording-error']);
+    expect(s.seen).toEqual(['daw-recording-error', 'daw-stop']);
   });
 
   it.each<[string, (s: Setup) => void]>([
@@ -543,8 +544,7 @@ describe('the start of a take', () => {
   it('the Record button is unavailable while a play waits, and during a take', async () => {
     const s = await setup();
     const isUnavailable = () => s.recordButton().getAttribute('aria-disabled') === 'true';
-    let resume = () => {};
-    s.adapter.init = vi.fn(() => new Promise<void>((resolve) => (resume = resolve)));
+    const audio = suspendAudio(s.adapter);
     void s.editor.play(2);
     await frames(2);
     expect(s.editor.isPlaying).toBe(false);
@@ -553,13 +553,13 @@ describe('the start of a take', () => {
     s.editor.stop();
     await frames(2);
     expect(isUnavailable()).toBe(false);
-    resume();
-    s.adapter.init = vi.fn(async () => {
-      throw new Error('no audio');
-    });
-    await s.editor.play(2);
+    const refused = s.editor.play(2);
+    await tick(2);
+    audio.refuse(new Error('no audio'));
+    await refused;
     await frames(2);
     expect(isUnavailable()).toBe(false);
+    audio.resume();
     s.adapter.init = vi.fn(async () => {});
     const release = s.holdSetup();
     const started = s.record(false);
@@ -623,11 +623,11 @@ describe('the start of a take', () => {
   it('during a selection drag that is then cancelled: the cursor stays at the take', async () => {
     const s = await setup();
     s.editor.seekTo(2);
-    // What a drag leaves: the cursor drawn elsewhere, and where it goes back to.
-    const internals = s.editor as unknown as { _cursorBeforeDrag: number | null };
-    internals._cursorBeforeDrag = 0.5;
+    s.editor._dragRestingCursor(4);
     await s.record(false);
-    expect(internals._cursorBeforeDrag).toBeNull();
+    s.editor._cancelRestingDrag();
+    expect(takeStart(s)).toBe(4);
+    expect(s.editor.currentTime).toBe(4);
   });
 
   it('a paused play of an annotation is over: the overdub is a plain play', async () => {
@@ -737,7 +737,7 @@ describe('a swap of the arrangement during a take', () => {
     expect(next.getTracks()).toEqual([]);
     expect(own.recordingTrackIds.size).toBe(0);
     expect(s.editor.isRecording).toBe(false);
-    expect(s.seen).toEqual(['daw-stop', 'daw-recording-complete']);
+    expect(s.seen).toEqual([...(isOverdub ? ['daw-stop'] : []), 'daw-recording-complete']);
     // Nothing of it is kept for the arrangement played now.
     const caches = s.editor as unknown as Record<string, Map<string, unknown>>;
     for (const cache of ['_clipBuffers', '_clipOffsets', '_peaksData']) {
@@ -787,13 +787,13 @@ describe('a swap of the arrangement during a take', () => {
     expect(s.plays()).toEqual([]);
   });
 
-  it('a second swap while the take is saved sends no second daw-stop', async () => {
+  it('a swap, and a second one while the take is saved, send no daw-stop when nothing played', async () => {
     const s = await setup();
     await take(s, false);
     s.seen.length = 0;
     s.editor.arrangement = createArrangement({ tracks: [] });
     s.editor.arrangement = createArrangement({ tracks: [] });
-    expect(s.seen).toEqual(['daw-stop']);
+    expect(s.seen).toEqual([]);
   });
 });
 

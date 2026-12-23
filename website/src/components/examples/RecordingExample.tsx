@@ -196,7 +196,7 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
   roundTripLatency,
   setRoundTripLatency,
 }) => {
-  const { isPlaying } = useIsPlaying();
+  const { isPlaying, isStarting } = useIsPlaying();
   const { sampleRate } = useAudioSettings();
   const { isAutomaticScroll } = useDisplaySettings();
   const { samplesPerPixel } = useZoom();
@@ -280,8 +280,8 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
     }
   }, [shouldAutoStartRecording, selectedTrackId, startRecordingWithPlayback]);
 
-  // Whether a take can start: a microphone, no take, and nothing playing.
-  const canRecord = micOpen && !isRecording && !isPlaying;
+  // Whether a take can start: a microphone, no take, and nothing playing or about to.
+  const canRecord = micOpen && !isRecording && !isPlaying && !isStarting;
 
   const handleRecordClick = (e: React.MouseEvent) => {
 

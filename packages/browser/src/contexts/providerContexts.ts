@@ -28,6 +28,7 @@ import type {
   MediaElementTrackContextValue,
   PlaybackRateContextValue,
 } from './mediaElementContexts';
+import type { ShownPhase } from '@waveform-playlist/core';
 import type { TimeFormat } from '@waveform-playlist/ui-components';
 import type { AnnotationPreviewHandle } from '../hooks/useAnnotationDragHandlers';
 import type { FrameData } from '../providerInternals/useFrameCallbacks';
@@ -35,7 +36,6 @@ import type { TrackDragPreview } from '../utils/trackOrderPreview';
 import type { TrimPreviewHandle, TrimPreviewPeaksValue } from '../providerInternals/useTrimPreview';
 import type { DragGuard } from '../providerInternals/dragGuard';
 import type { TrackUse } from '../hooks/useSelectedTrack';
-import type { PlaybackPhase } from '../providerInternals/usePlaybackPhase';
 import type { TrackClipPeaks, TrackState } from '../WebAudioProvider';
 
 export type { FrameData };
@@ -66,7 +66,17 @@ type Slot<T> = T | Blocked | null;
  * (`usePlaybackRefs`) must not re-render with it.
  */
 export interface IsPlayingContextValue {
+  /**
+   * There is sound, or there was when a play that waits took its place. False
+   * while a play from rest or from a pause waits (`isStarting`).
+   */
   isPlaying: boolean;
+  /**
+   * A play was asked for and waits: for the audio context, which starts with
+   * the first one, for a new engine or for the media player (#1341). `pause()`
+   * and `stop()` cancel it.
+   */
+  isStarting: boolean;
   /**
    * A press of Play would play (#1203). Under `WebAudioProvider`, false until
    * the first ready (an engine attached and no source pending, the first
@@ -84,7 +94,7 @@ export interface IsPlayingContextValue {
  * playing"). `<StopButton />` reads it: Stop is available while paused.
  */
 export interface PlaybackPhaseContextValue {
-  phase: PlaybackPhase;
+  phase: ShownPhase;
   /** A take is starting or recording (#1294); always false under `MediaElementProvider`. */
   isTakeRunning: boolean;
 }
@@ -126,7 +136,7 @@ export interface SelectionContextValue {
 
 /**
  * Where the cursor rests, in seconds: the position playback starts from. It
- * changes on a seek, a pause, a stop (including a play with an end reaching it) and
+ * changes on a play (to where it starts), a seek, a pause, a stop (including a play with an end reaching it) and
  * a selection whose start moves; it does NOT advance during playback (for that
  * read `visualTimeRef` to show it, `currentTimeRef` to act on it, or register a
  * frame callback). Apart from the other values so that a component reading
@@ -187,9 +197,8 @@ export interface AnnotationOptionsContextValue {
 
 /**
  * The actions both providers have (#688). The value changes only when the
- * provider's `annotationStore` prop does, and under `MediaElementProvider`
- * also when the sample rate of the track's waveform data does, so reading it
- * does not re-render on playback, edits or option changes.
+ * provider's `annotationStore` prop does, so reading it does not re-render on
+ * playback, edits or option changes.
  */
 export interface PlaybackControlsContextValue {
   /**
@@ -204,6 +213,10 @@ export interface PlaybackControlsContextValue {
    * While a take runs (`useIntegratedRecording`) this is how an overdub's
    * playback starts: from the cursor or not at all, and a second one does
    * nothing.
+   * The promise resolves when no play waits any more: it has started, was
+   * cancelled or was refused, or the provider is unmounted or hidden. A play
+   * that takes its place is waited for too. It never rejects: see
+   * `onPlayRefused`.
    */
   play: (startTime?: number, playDuration?: number) => Promise<void>;
   /**
@@ -221,8 +234,8 @@ export interface PlaybackControlsContextValue {
   /** Moves the cursor. Under WebAudioProvider the timeline has no end: any finite time
    *  from 0 on is kept, past the end of the audio included, and a time that is not a
    *  finite number (NaN, an infinity) changes nothing. Under MediaElementProvider it is
-   *  held between 0 and the length of the audio (an infinity is its end), and NaN changes
-   *  nothing. During playback, playback goes on from there. While a take runs it does
+   *  held between 0 and the length of the audio (`Infinity` is its end), and NaN and
+   *  `-Infinity` change nothing. During playback, playback goes on from there. While a take runs it does
    *  nothing. */
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
@@ -358,12 +371,6 @@ export interface ZoomContextValue {
  * list count as different values).
  */
 export interface EditorControlsContextValue {
-  /**
-   * Moves the cursor without touching playback. `seekTo` is the one to use
-   * from a control; this is for the view's own press and drag handling.
-   */
-  setCurrentTime: (time: number) => void;
-
   // Track mixer, by track id (#687; by index until then). An id no track has
   // is ignored. They change the arrangement's mix, also while no engine is
   // attached (#812). Each call is an undo step of the arrangement (#843);
@@ -699,8 +706,7 @@ export const useAnnotationOptions = () =>
  * The actions both providers have: `play`, `pause`, `stop`, `seekTo`,
  * `setSelection`, the annotation store, and the annotation, scroll and
  * time-format setters. The value changes only when the provider's
- * `annotationStore` prop does, and under `MediaElementProvider` also when the
- * sample rate of the track's waveform data does.
+ * `annotationStore` prop does.
  */
 export const usePlaybackControls = () =>
   useSlot(PlaybackControlsContext, 'usePlaybackControls', EITHER);

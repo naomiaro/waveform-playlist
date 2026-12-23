@@ -7,6 +7,7 @@ import {
   concatenateAudioData,
   createAudioBuffer,
   createValueSource,
+  needsResume,
   generatePeaks,
   peaksScaleAtZoom,
   latencySamples,
@@ -254,7 +255,7 @@ export class RecordingController implements ReactiveController {
       // A suspended context delivers no samples while the UI shows recording
       // (worklet process() never runs). Resume before wiring the capture
       // graph — parity with the React hook, which resumes at record start.
-      if (rawCtx.state === 'suspended') {
+      if (needsResume(rawCtx)) {
         await rawCtx.resume();
       }
 

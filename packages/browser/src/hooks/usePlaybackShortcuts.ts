@@ -92,26 +92,27 @@ export const usePlaybackShortcuts = (
   } = options;
 
   // The same keys under either provider (#723); they act on the whole window.
-  const { isPlaying } = useIsPlaying();
+  const { isPlaying, isStarting } = useIsPlaying();
   const { isTakeRunning } = usePlaybackPhaseContext();
   const { seekTo, pause, stop } = usePlaybackControls();
   // Space starts playback exactly as the Play button does.
   const playFromSelectionOrCursor = usePlayFromSelectionOrCursor();
 
   /**
-   * Toggle between play and pause; a running take is ended and saved (#1294).
+   * Toggle between play and pause; a play that waits to start is cancelled
+   * (#1341), and a running take is ended and saved (#1294).
    */
   const togglePlayPause = useCallback(() => {
     if (isTakeRunning) {
       stop();
-    } else if (isPlaying) {
+    } else if (isPlaying || isStarting) {
       pause();
     } else {
       playFromSelectionOrCursor().catch((err) => {
         console.warn('[waveform-playlist] Playback failed to start: ' + String(err));
       });
     }
-  }, [isTakeRunning, isPlaying, playFromSelectionOrCursor, pause, stop]);
+  }, [isTakeRunning, isPlaying, isStarting, playFromSelectionOrCursor, pause, stop]);
 
   /**
    * Stop playback and return to start position.
@@ -150,7 +151,7 @@ export const usePlaybackShortcuts = (
 
   // A focused annotation lane or list of this provider asks before it acts on
   // a key (#723; not one of another provider, #1170):
-  // the app's own shortcuts go first, and so does Stop while playing or recording, as
+  // the app's own shortcuts go first, and so does Stop while playing, starting or recording, as
   // with <KeyboardShortcuts> (which calls this hook with `enabled: false` and
   // registers its own check). Read through a ref written in a layout effect,
   // so a key pressed right after a commit sees that render.
@@ -160,7 +161,7 @@ export const usePlaybackShortcuts = (
       overrideShortcuts
         ? overrideShortcuts.some((shortcut) => matchesKeyBinding(event, shortcut))
         : additionalShortcuts.some((shortcut) => matchesKeyBinding(event, shortcut)) ||
-          ((isPlaying || isTakeRunning) &&
+          ((isPlaying || isStarting || isTakeRunning) &&
             playbackBindings.stop.some((binding) => matchesKeyBinding(event, binding)));
   });
   const editor = useShortcutsEditor();

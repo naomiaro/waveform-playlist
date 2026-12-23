@@ -156,16 +156,7 @@ describe('daw-editor: what ends a paused play of an annotation (#1082)', () => {
 
   it('a click on the timeline while paused (the pointer seek): the next play is plain', async () => {
     const { editor, adapter } = await pausedInAnnotation();
-    // The pointer handler's seek while paused: the engine's seek, the
-    // editor's time, and the report that the cursor moved.
-    const internals = editor as unknown as {
-      _engine: { seek(t: number): void };
-      _currentTime: number;
-      _endAnnotationPlay(): void;
-    };
-    internals._engine.seek(4);
-    internals._currentTime = 4;
-    internals._endAnnotationPlay();
+    editor._seek(4);
     await editor.play();
     expect(lastPlay(adapter)).toEqual([4, undefined]);
   });

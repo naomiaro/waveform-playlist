@@ -245,7 +245,7 @@ describe('each hook returns its own group of fields (#768)', () => {
     expect(keys('loop')).toEqual(['isLoopEnabled', 'loopEnd', 'loopStart']);
     expect(keys('selectedTrack')).toEqual(['selectedTrackId']);
     expect(keys('undo')).toEqual(['canRedo', 'canUndo']);
-    expect(keys('isPlaying')).toEqual(['canPlay', 'isPlaying']);
+    expect(keys('isPlaying')).toEqual(['canPlay', 'isPlaying', 'isStarting']);
     expect(keys('refs')).toEqual(
       ['currentTimeRef', 'visualTimeRef', 'registerFrameCallback', 'unregisterFrameCallback'].sort()
     );
@@ -283,7 +283,6 @@ describe('each hook returns its own group of fields (#768)', () => {
     );
     expect(keys('editorControls')).toEqual(
       [
-        'setCurrentTime',
         'setTrackMute',
         'setTrackSolo',
         'setTrackVolume',
