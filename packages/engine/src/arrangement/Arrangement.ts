@@ -794,7 +794,12 @@ export class ArrangementImpl implements Arrangement {
     assertClipsOfTrackKind(track);
     assertUniqueClipIds(track);
     assertValidTrackNumbers(track);
-    assertNoOverlappingClips(track);
+    // A list that only takes clips away cannot add an overlap: every clip
+    // kept is one the track already holds, so a track a tempo change made
+    // overlap can still lose a clip (#1343).
+    const removesOnly =
+      current !== undefined && track.clips.every((clip) => current.clips.includes(clip));
+    if (!removesOnly) assertNoOverlappingClips(track);
     assertRequestedRemovalsGone(
       [track, ...this._tracks.filter((t) => t.id !== trackId)],
       removedIds
