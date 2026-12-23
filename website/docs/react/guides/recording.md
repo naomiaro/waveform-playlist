@@ -558,6 +558,8 @@ const recording = useIntegratedRecording(arrangement, selectedTrackId, {
 
 `latencyOffset` is an **absolute replacement**, not an additive offset. Setting it to `0.023` always skips exactly 23 ms of captured audio, regardless of the hardware's `outputLatency`.
 
+The default audio context of Tone.js does not report an `outputLatency`, so only the 0.1 s look-ahead is skipped there. `configureGlobalContext({ nativeAudioContext: true })`, called before the adapter is made, gives a context that reports it.
+
 ### Keeping Preview and Clip in Sync
 
 The take is drawn while it is recorded by `<WaveformRecordingPreview>`, a child of `<WaveformTracks>` in your composition of the view. For the live preview to match the finalized clip, pass the **same** value to both `useIntegratedRecording` and the `latencyOffset` field of the preview's `recordingState`:

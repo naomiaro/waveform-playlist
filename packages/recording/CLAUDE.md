@@ -130,6 +130,7 @@ Clips on a track do not overlap, and the arrangement refuses a track whose clips
 - 0 while nothing plays, so a take without playback is kept whole;
 - a context reports `outputLatency` 0 for its first 20 to 30 ms, and again after a resume (Chromium, headless), so the latest reading counts until one is above 0, and that one stands for the take;
 - it can only be read while playback runs, and playback stops before the take is saved: `onTakeAudio` reads it with each message, and the engine a last time before its playback stops, for a take whose audio all arrives after that.
+- Tone's default context (standardized-audio-context) has no `outputLatency`: it reads `undefined`, so only the look-ahead is skipped there, and `getAudibleTime()` leaves it out too. A native context has it (`configureGlobalContext({ nativeAudioContext: true })`).
 
 A loopback inside the audio graph proves the look-ahead only: it does not contain the hardware's output latency, and a MediaStream destination and source have a delay of their own (18 to 21 ms, Chromium headless), so a right clip can read a few ms early or late there.
 
