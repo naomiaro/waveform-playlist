@@ -930,6 +930,18 @@ grep -rnE --exclude-dir=node_modules "daw-track-select|daw-timeupdate|selectedTr
 
 **Replace with:** nothing, unless a page relied on a drag leaving the selected track alone: Split and a take act on the selected track, which is now the one last dragged on. A `daw-timeupdate` listener that takes the event as a sign of playback checks `editor.isPlaying`.
 
+### A cancelled edge drag leaves a neighbour where the page moved it
+
+With `link-endpoints`, an edge drag that is cancelled (Escape, or a page change that cancels it) puts back the edges it moved. An edge of a neighbour that the page set during the drag now stays as the page set it, also when the drag had carried that neighbour. Before, the neighbour went back to its place at the start of the drag, over the page's change. The dragged annotation goes back to its start as before. The React editor does the same.
+
+**Find:** a page that sets the times of annotations while the user may drag one (a live feed, a script):
+
+```bash
+grep -rnE "link-endpoints|linkEndpoints" src
+```
+
+**Replace with:** nothing to change. A page that set the neighbour again after a cancel no longer needs to.
+
 ### A new `start` of a loaded clip moves its place in the music too
 
 `editor.updateClip(id, { start })` and a `start` set on a live `<daw-clip>` (the property or the attribute) now write the clip's `startTick` with its start, as `editor.arrangement.moveClip()` does. Before, a loaded clip kept its old tick: `NativePlayoutAdapter` played it at its old place, `scale-mode="beats"` drew it there, and the next `bpm` change put its `start` back there.

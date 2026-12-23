@@ -27,6 +27,19 @@ grep -rnE "useRecordingSession|setRecordingActive" src
 
 **Replace with:** nothing to change; a recording's playback no longer stops at a paused annotation's end.
 
+## `useAnnotationDragHandlers`: a neighbour your app changes during the drag
+
+**Packages:** `@waveform-playlist/browser`.
+
+In v18 an edge drag let go of a neighbour it had moved as soon as your app changed either of its times. Now it lets go of the changed one only:
+
+- When your app sets the `end` of a neighbour whose `start` the drag carries, the `start` stays the drag's and the release lands. In v18 the release could be refused with a warning, because the two annotations overlapped. This holds for the built-in boxes too.
+- Without `preview`, Escape puts such a `start` back, and puts a neighbour your app had moved before the drag reached it back where your app put it. In v18 the first stayed where the drag had it, and the second went to where it was at the start of the drag.
+
+**Find:** `grep -rnE "useAnnotationDragHandlers|annotationStore" src`
+
+**Replace with:** nothing to change.
+
 ## Under `mono`, a take's live preview draws the mix of its channels
 
 **Packages:** `@waveform-playlist/browser`.
@@ -8013,7 +8026,7 @@ A function update reads the store's list at the moment of the call: two updates 
 
 Both hooks take `store: AnnotationStore | undefined` in place of `annotations` and `onAnnotationsChange`. They read the annotations from the store and write their changes to it:
 
-- **The drag** keeps the `start` and `end` of every annotation it has touched (the dragged one and the neighbours it moved, also one moved back to where it was). Each move is worked out over the store's current list with those bounds on top, so a neighbour your app moved during the drag stops the edge, or is carried by it, from where it is now. With `preview`, the moves are published to the preview (the store's current list with the drag's bounds on top, so a change made elsewhere is drawn at once) and only the release writes: the touched bounds, by id, onto the store's list as it is then; an annotation added during the drag stays, and so does any other edit made elsewhere, except to the `start` and `end` of an annotation the drag has touched: those are the drag's, and Escape writes nothing. Without `preview`, every move writes all the touched bounds, and Escape writes each touched annotation's bounds from the start of the drag back, by id.
+- **The drag** keeps the `start` and `end` of every annotation it has touched (the dragged one and the neighbours it moved, also one moved back to where it was). Each move is worked out over the store's current list with those bounds on top, so a neighbour your app moved during the drag stops the edge, or is carried by it, from where it is now. With `preview`, the moves are published to the preview (the store's current list with the drag's bounds on top, so a change made elsewhere is drawn at once) and only the release writes: the touched bounds, by id, onto the store's list as it is then; an annotation added during the drag stays, and so does any other edit made elsewhere, except to the `start` and `end` of the dragged annotation: those are the drag's, and Escape writes nothing. A neighbour the drag had moved and your app then moved stays where your app put it. Without `preview`, every move writes all the touched bounds, and Escape writes each touched annotation's bounds from the start of the drag back, by id.
 - **The drag ends** and writes nothing more (its preview cleared) when the dragged annotation is removed from the store (a "clear all" included), when the provider is given another store, or when the component unmounts. Without `preview` the moves already written stay.
 - **The boundary keys** (`[`, `]`, `Shift+[`, `Shift+]`) find the active annotation by id in the store's list when the key is pressed. A key at a limit (a start at 0, an end at the end of the audio, an annotation at its shortest) changes nothing and tells no subscriber.
 - **Without a store** (`store: undefined`) both hooks do nothing: there are no annotations to drag, select or move.

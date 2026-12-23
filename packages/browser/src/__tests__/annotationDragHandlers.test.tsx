@@ -631,6 +631,85 @@ describe('useAnnotationDragHandlers', () => {
       expect(byId(store, 'b')).toMatchObject({ start: 6, end: 7 });
     });
 
+    it.each([false, true])(
+      'a neighbour the app moved stays there when the pointer is back at its press (preview %s)',
+      (preview) => {
+        const { run, store } = setupStore({ preview });
+        run((h) => h.onDragStart(startEvent(0, 'end')));
+        run((h) => h.onDragMove(moveEvent(0, 'end', 50)));
+        moveB(store, 8, 9);
+        run((h) => h.onDragMove(moveEvent(0, 'end', 0)));
+        run((h) => h.onDragEnd(endEvent(false)));
+        expect(byId(store, 'a')).toMatchObject({ start: 0, end: 1 });
+        expect(byId(store, 'b')).toMatchObject({ start: 8, end: 9 });
+      }
+    );
+
+    it('Escape puts a neighbour the app moved before the drag carried it where the app put it', () => {
+      const { run, store } = setupStore();
+      run((h) => h.onDragStart(startEvent(0, 'end')));
+      moveB(store, 1.2, 2);
+      run((h) => h.onDragMove(moveEvent(0, 'end', 20)));
+      run((h) => h.onDragMove(moveEvent(0, 'end', 50)));
+      expect(byId(store, 'b')?.start).toBeCloseTo(1.5, 5);
+      run((h) => h.onDragEnd(endEvent(true)));
+      expect(byId(store, 'b')).toMatchObject({ start: 1.2, end: 2 });
+    });
+
+    it('Escape puts back the edge the drag moved of a neighbour whose other edge the app changed', () => {
+      const { run, store } = setupStore();
+      run((h) => h.onDragStart(startEvent(0, 'end')));
+      run((h) => h.onDragMove(moveEvent(0, 'end', 50)));
+      moveB(store, 1.5, 2.5); // its end only: 1.5 is where the drag has it
+      run((h) => h.onDragEnd(endEvent(true)));
+      expect(byId(store, 'a')).toMatchObject({ start: 0, end: 1 });
+      expect(byId(store, 'b')).toMatchObject({ start: 1, end: 2.5 });
+    });
+
+    it('Escape leaves the edge the app moved of a neighbour the drag carried by it', () => {
+      const { run, store } = setupStore();
+      run((h) => h.onDragStart(startEvent(0, 'end')));
+      run((h) => h.onDragMove(moveEvent(0, 'end', 50)));
+      moveB(store, 1.7, 2); // its start only
+      run((h) => h.onDragEnd(endEvent(true)));
+      expect(byId(store, 'a')).toMatchObject({ start: 0, end: 1 });
+      expect(byId(store, 'b')).toMatchObject({ start: 1.7, end: 2 });
+    });
+
+    it('Escape puts the dragged annotation back to the start of the drag, also when the app moved it since', () => {
+      const { run, store } = setupStore();
+      run((h) => h.onDragStart(startEvent(0, 'end')));
+      store.update((c) => c.map((x) => (x.id === 'a' ? { ...x, start: 0.2 } : x)));
+      run((h) => h.onDragMove(moveEvent(0, 'end', 50)));
+      run((h) => h.onDragEnd(endEvent(true)));
+      expect(byId(store, 'a')).toMatchObject({ start: 0, end: 1 });
+    });
+
+    it('an edge the app changes twice during the drag keeps its last value at the release', () => {
+      const { run, store } = setupStore({ preview: true });
+      run((h) => h.onDragStart(startEvent(0, 'end')));
+      run((h) => h.onDragMove(moveEvent(0, 'end', 50)));
+      moveB(store, 1, 2.5);
+      run((h) => h.onDragMove(moveEvent(0, 'end', 60)));
+      moveB(store, 1, 2);
+      run((h) => h.onDragEnd(endEvent(false)));
+      expect(byId(store, 'b')?.start).toBeCloseTo(1.6, 5);
+      expect(byId(store, 'b')?.end).toBe(2);
+    });
+
+    it('the preview release lands when the app changed the other edge of a carried neighbour', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { run, store } = setupStore({ preview: true });
+      run((h) => h.onDragStart(startEvent(0, 'end')));
+      run((h) => h.onDragMove(moveEvent(0, 'end', 50)));
+      moveB(store, 1, 2.5);
+      run((h) => h.onDragEnd(endEvent(false)));
+      expect(warn).not.toHaveBeenCalled();
+      expect(byId(store, 'a')?.end).toBeCloseTo(1.5, 5);
+      expect(byId(store, 'b')).toMatchObject({ start: 1.5, end: 2.5 });
+      warn.mockRestore();
+    });
+
     it('the preview release leaves a carried neighbour the app moved after the last move where the app put it', () => {
       const { run, store } = setupStore({ preview: true });
       run((h) => h.onDragStart(startEvent(0, 'end')));
