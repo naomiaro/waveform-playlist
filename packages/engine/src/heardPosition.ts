@@ -36,6 +36,8 @@ interface EndedPass {
 
 export class HeardPosition {
   private loop: Loop | null = null;
+  /** The tempo has changed since the loop was given: one kept in ticks is elsewhere. */
+  private loopMayHaveMoved = false;
   private ended: readonly EndedPass[] = [];
   /** Where the pass the adapter is in began: the play's start, then the loop's. */
   private passStart = 0;
@@ -51,6 +53,12 @@ export class HeardPosition {
   /** The loop the adapter follows from now on. `observe()` first, for the one it had. */
   setLoop(loop: Loop | null): void {
     this.loop = loop;
+    this.loopMayHaveMoved = false;
+  }
+
+  /** The tempo changes, which moves a loop the adapter keeps in ticks. `observe()` first. */
+  tempoChanged(): void {
+    this.loopMayHaveMoved = true;
   }
 
   /** The adapter is at `position`, `delay` seconds ahead of the sound. */
@@ -72,26 +80,39 @@ export class HeardPosition {
       Math.abs(behind - passesBehind * length) < Math.min(SAME_TIME_SECONDS, length / 4);
     if (!wentBack && !cameRound) return;
 
-    // The adapter can have gone past the end before it made the wrap. Further
-    // past it, the loop is another one: a tempo change moves a loop kept in ticks.
-    const past = Math.max(0, last.position - end);
-    const earliest = past < LATE_WRAP_SECONDS ? last.now - past : last.now;
-    // The wrap was since then, so the adapter went back to here at the earliest.
-    const loopStart = Math.min(position, Math.max(start, position - (now - earliest)));
+    // The loop is the one that was given, unless its place shows otherwise.
+    const isKnown = !this.loopMayHaveMoved && position >= start && position < end;
+    const loopStart = isKnown ? start : this.movedLoopStart(position, now, last, this.loop);
     const heard = now - delay;
     // The wraps since then, the latest first, back to one that is heard already.
     let at = now - (position - loopStart);
     const passes: EndedPass[] = [];
-    while (at - length > earliest && at > heard) {
+    for (let made = 1; made < passesBehind && at > heard; made++) {
       passes.unshift({ at, start: loopStart, end });
       at -= length;
     }
-    // The first one ends the pass that ran at the last reading.
+    // The first one ends the pass that ran at the last reading. An adapter whose
+    // timer was held up has gone far past the end by then; the pass has not.
     const reached = last.position + (at - last.now);
-    const passEnd = Math.abs(reached - end) < SAME_TIME_SECONDS ? end : reached;
+    const passEnd = isKnown || Math.abs(reached - end) < SAME_TIME_SECONDS ? end : reached;
     passes.unshift({ at, start: this.passStart, end: passEnd });
     this.ended = [...this.ended, ...passes];
     this.passStart = loopStart;
+  }
+
+  /** Where a loop that has moved begins, as near as the last reading tells. */
+  private movedLoopStart(
+    position: number,
+    now: number,
+    last: { position: number; now: number },
+    { start, end }: Loop
+  ): number {
+    // The adapter can have gone past the end before it made the wrap; further
+    // past it, the loop has moved to later.
+    const past = Math.max(0, last.position - end);
+    const earliest = past < LATE_WRAP_SECONDS ? last.now - past : last.now;
+    // The wrap was since then, so the adapter went back to here at the earliest.
+    return Math.min(position, Math.max(start, position - (now - earliest)));
   }
 
   /** What is heard when the adapter is at `position`, `delay` seconds ahead of it. */

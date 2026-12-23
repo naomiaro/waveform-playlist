@@ -463,10 +463,15 @@ export class EditorEngine {
 
   /** Gives the adapter the loop. A wrap it has just made was one of the loop before. */
   private _sendLoop(adapter: PlayoutAdapter, enabled: boolean): void {
-    const now = this._contextTime(adapter);
-    this._heard.observe(adapter.getCurrentTime(), now, this._audibleDelay(adapter));
+    this._observeHeard(adapter);
     this._heard.setLoop(enabled ? { start: this._loopStart, end: this._loopEnd } : null);
     adapter.setLoop(enabled, this._loopStart, this._loopEnd);
+  }
+
+  /** Records where the adapter is, before a change of its loop. */
+  private _observeHeard(adapter: PlayoutAdapter): void {
+    const now = this._contextTime(adapter);
+    this._heard.observe(adapter.getCurrentTime(), now, this._audibleDelay(adapter));
   }
 
   /** The audio clock; NaN for an adapter in plain JavaScript that has no context. */
@@ -577,8 +582,11 @@ export class EditorEngine {
     // Commit only when the adapter accepts (an explicit `false` means refused,
     // e.g. the transport's multi-entry tempo-map guard — #407). Void-returning
     // and absent adapters count as accepted.
-    const accepted = this._adapter?.setTempo?.(bpm, tick);
+    const adapter = this._adapter;
+    if (adapter && this._isPlaying) this._observeHeard(adapter);
+    const accepted = adapter?.setTempo?.(bpm, tick);
     if (accepted === false) return;
+    this._heard.tempoChanged();
     this._bpm = bpm;
     // The arrangement announces the recompute; the engine's listener sends
     // every track to the adapter and emits statechange.
