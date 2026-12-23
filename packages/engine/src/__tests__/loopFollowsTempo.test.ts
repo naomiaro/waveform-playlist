@@ -375,6 +375,42 @@ describe('a new engine on the arrangement, given the loop in seconds, at 120 bpm
     expect(throws.loops[throws.loops.length - 1]).toEqual([true, throws.start, throws.end]);
   });
 
+  it('an adapter that does not loop is not told to: a play with an end, and a take', () => {
+    const bounded = rebuilt();
+    bounded.loopOver(bounded.start, bounded.end);
+    bounded.engine.play(1.8, 5);
+    bounded.loops.length = 0;
+    bounded.engine.setTempo(140);
+    expect(bounded.loops.filter(([enabled]) => enabled)).toEqual([]);
+
+    const taking = rebuilt();
+    taking.loopOver(taking.start, taking.end);
+    taking.arrangement.addTake(fakeTake('a').take);
+    taking.engine.play(1.8);
+    taking.loops.length = 0;
+    taking.engine.setTempo(140);
+    expect(taking.loops.filter(([enabled]) => enabled)).toEqual([]);
+  });
+
+  it('an engine in between that was given no loop does not lose it', () => {
+    const between = rebuilt();
+    between.engine.dispose();
+    const { engine, loopOver, region } = setUp({ arrangement: between.arrangement });
+    loopOver(between.start, between.end);
+    engine.setTempo(140);
+    expect(region()).toEqual([between.start, between.end]);
+  });
+
+  it.each([
+    ['start', 0.5, 0],
+    ['end', 0, 0.5],
+  ])('a region with another %s is at the tempo of the new engine', (_, from, to) => {
+    const { engine, region, start, end } = rebuilt();
+    engine.setLoopRegion(start + from, end + to);
+    engine.setTempo(140);
+    expectRegion(region(), [((start + from) * 120) / 140, ((end + to) * 120) / 140]);
+  });
+
   it('another region, or the same one set later, is at the tempo of the new engine', () => {
     const other = rebuilt();
     other.engine.setLoopRegion(1, 2);
