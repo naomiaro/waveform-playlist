@@ -400,18 +400,21 @@ for (const [name, tag, editor] of [
     }) => {
       const grips = await editor.openGrips(page);
       const grip = grips.nth(1);
-      const box = await boxOf(grip);
       const top = async () =>
         (await grip.boundingBox())!.y - (await grips.first().boundingBox())!.y;
+      await boxOf(grip);
       const before = await top();
-      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
       const drag = async () => {
+        // Read each time: the page scrolls by itself under a drag near its edge.
+        const box = await boxOf(grip);
+        const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
         await page.mouse.move(x, y);
         await page.mouse.down();
         await page.mouse.move(x, y + 20, { steps: 10 });
         await expect.poll(top).toBeGreaterThan(before + 15);
+        return [x, y];
       };
-      await drag();
+      const [x, y] = await drag();
       await page.mouse.down({ button: 'right' });
       await page.mouse.up();
       // Less than half a row down: back in its place.
