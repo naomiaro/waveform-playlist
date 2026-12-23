@@ -28,8 +28,8 @@ export interface PlaybackAnimationOptions {
  * HTMLMediaElement-adjacent: `stop()` dispatches one final event so idle
  * displays settle on the exact commanded position (media elements fire
  * `timeupdate` on pause and seek too). Pass `{ dispatch: false }` for
- * transitional stops (stop+play seeks) whose settle position must not leak
- * to consumers.
+ * stops whose settle position must not leak to consumers (a play, or a
+ * change of the running one, that the adapter refused).
  */
 export class PlaybackAnimationController {
   private _animation: AnimationController;

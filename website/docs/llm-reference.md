@@ -1536,7 +1536,7 @@ function isContextMenuClick(event: { readonly ctrlKey: boolean }): boolean;
  *  keys and the text fields of both editors ignore such a key. In React pass `event.nativeEvent`. */
 function isComposingKey(event: Pick<KeyboardEvent, 'isComposing' | 'key' | 'keyCode'>): boolean;
 /** Where a play that is running, or waiting to start, ends once the selection is set (it
- *  starts again at the selection's start): a range at its end, open-ended while looping;
+ *  goes on from the selection's start): a range at its end, open-ended while looping;
  *  a collapsed selection has no end (undefined). */
 function newSelectionPlayEnd(selection: StoredSelection, isLooping: boolean): number | undefined;
 
@@ -2854,7 +2854,11 @@ interface EngineState {
 // Track mix (undo steps): setTrackVolume(trackId, volume, options?: MixerChangeOptions), setTrackMute(), setTrackSolo(), setTrackPan(), setTrackPanLaw(trackId, 'mono' | 'stereo', options?)
 // The take's mute (not an undo step; the track a take records onto plays muted): setTrackRecording(trackId: string, recording: boolean)
 // History: undo(), redo(), clearHistory(), beginTransaction(), commitTransaction(), abortTransaction(), canUndo, canRedo
-// Playback: play(), pause(), stop(), seek()
+// Playback: play(startTime?, endTime?), pause(), stop(), seek(time), setPlayEnd(endTime?)
+//   seek() during playback: the play goes on from there, with no end. setPlayEnd(): the end of the play that
+//   runs, or none (undefined); at or before the position it ends the play; nothing while nothing plays. Neither
+//   sends 'stop' or 'play' (a play that ends does), and neither plays a count-in (a seek during one starts it again).
+//   PlayoutAdapter.setPlayEnd?(endTime?) is optional: without it the engine stops the adapter and plays it again.
 // State: setSelection(), setLoopRegion(), setLoopEnabled(), setMasterVolume(), setTempo() (throws a TypeError for a
 //   bpm that is not a finite number and a RangeError for one at or below 0, core's isValidTempo; throws a RangeError,
 //   before anything changes, when the tempo would move a clip with a startTick to CLIP_TIME_LIMIT_SECONDS or past it;

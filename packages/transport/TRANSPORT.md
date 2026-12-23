@@ -265,6 +265,19 @@ Key design choices:
 6. Call `clipPlayer.onPositionJump()` for mid-clip sources, and advance the scheduler once
 7. Restart timer
 
+No count-in: it belongs to `play()`. During a count-in, `seek()` cancels it and leaves the transport stopped at the new position.
+
+### Moved End (`setPlayEnd`)
+
+Nothing starts again; the clock and the timer go on.
+
+1. An end at or before the position: `stop()`, then `ended`
+2. The scheduler and the clip player take the new end: sources already started stop there (`source.stop(at)`), or at the end of their clip when there is no end
+3. A nearer end: clips and clicks already scheduled at or past it are dropped, and the scheduler's cursor goes back to it
+4. Advance the scheduler once, since the old end may be nearer than the next timer tick
+
+During a count-in only the end is taken over, and the count-in goes on. With a loop wrap scheduled and not heard yet, everything is scheduled again from the position. While stopped or paused it does nothing.
+
 ### Loop
 
 The scheduler detects when the lookahead window (in ticks) crosses `loopEnd`:
@@ -314,7 +327,7 @@ A tick that comes only after the bar does both at once, and playback begins ther
 
 - `countIn` — fires per beat with `{ beat: number, totalBeats: number }` for UI countdown
 - `countInEnd` — fires at the first timer tick at or after the bar that ends the count-in; playback has begun on the bar, unless that tick came too late to schedule it there
-- `ended` — a bounded `play(start, end)` reached `end`; the transport stops itself (`stop` then `ended`, so an `ended` handler may restart playback). Consumer stops emit only `stop`. `NativePlayoutAdapter` forwards `ended` to the engine's `onPlaybackEnded` hook.
+- `ended` — a play reached its end, as given to `play(start, end)` or as moved by `setPlayEnd()`; the transport stops itself (`stop` then `ended`, so an `ended` handler may restart playback). Consumer stops emit only `stop`. `NativePlayoutAdapter` forwards `ended` to the engine's `onPlaybackEnded` hook.
 - `discontinuity` — `{ seconds, shiftSeconds }`: the AudioContext's `currentTime` was read lower than before while playing. The clock held the position (`seconds` is what `getCurrentTime()` reports); outside a count-in the transport re-created every scheduled source from it (sources armed through the old anchor hold absolute context times and would have fired late by `shiftSeconds`), during a count-in it dropped the already-armed clicks. Defensive path; nothing for a consumer to do. With no subscriber the first occurrence is warned to the console, and `transport.rebaseCount` keeps the tally.
 
 **Error surfacing (#636):** both schedulers are constructed with an `onError` handler that forwards `SchedulerListenerError` (a union on `phase`: `generate` with `fromTick`/`toTick`, `consume` with `event`, `positionJump` with `tick`; all with `listener` and `error`) to the transport `error` event, delivered on a microtask after the window completes (the subscriber check happens at delivery, so an unsubscribe or dispose in between falls back to the console). A failing `generate()` skips that listener for the window; a failing `consume()` skips that one event; a failing `onPositionJump()` skips that listener's jump without aborting the loop wrap. Nothing is retried. With no `error` subscriber the transport falls back to `console.warn`, once per listener and phase, so the failure is never silent. Invalid loop points (`setLoop`/`setLoopSeconds`/`setLoopSamples` with `enabled` and a non-finite, empty or inverted range) throw instead of warning — `NativePlayoutAdapter.setLoop` translates the engine's empty default region (`loopStart = loopEnd = 0`) to a disabled loop before it gets there.

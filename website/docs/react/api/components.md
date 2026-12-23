@@ -534,7 +534,7 @@ Moves the cursor to the end of the audio: `seekTo` with the length of the audio 
 
 ### SkipBackwardButton and SkipForwardButton
 
-Move the cursor back or forward by `skipAmount` seconds from the current playback position, never below 0. Under `WebAudioProvider` the timeline has no end, so Skip Forward keeps going past the end of the audio; under `MediaElementProvider` it stops at the end of the audio. During playback, playback restarts at the new position.
+Move the cursor back or forward by `skipAmount` seconds from the current playback position, never below 0. Under `WebAudioProvider` the timeline has no end, so Skip Forward keeps going past the end of the audio; under `MediaElementProvider` it stops at the end of the audio. During playback, playback goes on from the new position.
 
 ```tsx
 <SkipBackwardButton />

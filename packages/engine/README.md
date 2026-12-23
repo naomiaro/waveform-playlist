@@ -480,7 +480,7 @@ interface PlayoutAdapter {
   onPlaybackEnded?(callback: (() => void) | null): void;
   pause(): void;
   stop(): void;
-  seek(time: number): void; // while playing: the audio goes on from there, with no end and no count-in
+  seek(time: number): void; // while playing: the audio has to go on from there (engine.seek() calls nothing else), with no end and no count-in
   getCurrentTime(): number;
   isPlaying(): boolean;
 

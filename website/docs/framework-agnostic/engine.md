@@ -768,8 +768,8 @@ class MyAudioAdapter implements PlayoutAdapter {
     // Start audio playback from startTime
   }
 
-  // Optional: without it the engine stops the adapter and plays it again when
-  // the end of a play moves, or a play is moved, which is heard as a gap.
+  // Optional: without it engine.setPlayEnd() stops the adapter and plays it
+  // again, which is heard as a gap. Both editors call it after every seek too.
   setPlayEnd(endTime?: number): void {
     // Move the end of the running play, or take it away (undefined)
   }
@@ -788,7 +788,8 @@ class MyAudioAdapter implements PlayoutAdapter {
   }
 
   seek(time: number): void {
-    // Move playhead to time position; while playing, the audio goes on from it
+    // Move playhead to time position; while playing, the audio has to go on
+    // from it: engine.seek() calls nothing else
   }
 
   getCurrentTime(): number {
