@@ -204,6 +204,7 @@ interface AudioClip {
   - `arrangement/validate.ts` — A track's clips are of its kind (a loading clip is an audio clip), unique track ids, unique clip ids within a track, clips that do not overlap, numbers that can be played (#985)
   - `arrangement/devFreeze.ts` — Freezes handed-out tracks outside production builds
   - `adapterSync.ts` — `AdapterSync`: the adapter call for each arrangement change, and the projection that `getState().tracks` and the adapter are given (each track without its loading clips, with the current mix)
+  - `heardPosition.ts` — `HeardPosition`: the position that is heard, for `getAudibleTime()` (latency, look-ahead, loop wraps)
   - `EditorEngine.ts` — Transport, selection, loop, zoom + events; follows its arrangement by subscription and hands each change to its `AdapterSync`
 - **Build:** tsup (not vite) — `pnpm typecheck && tsup`. Outputs ESM + CJS + DTS.
 - **Testing:** vitest unit tests in `src/__tests__/`. Run with `npx vitest run` from `packages/engine/`.
@@ -1017,6 +1018,7 @@ Rendered by `MediaElementProvider` only, blocked by `WebAudioProvider` (2):
 - `packages/engine/src/EditorEngine.ts` - Stateful timeline engine
 - `packages/engine/src/arrangement/` - The arrangement: tracks, mix, undo history
 - `packages/engine/src/adapterSync.ts` - Keeps the adapter in step with the arrangement
+- `packages/engine/src/heardPosition.ts` - Where a play is heard: latency, look-ahead and loop wraps
 - `packages/engine/src/operations/` - Pure clip/timeline/viewport operations
 - `packages/ui-components/src/components/WaveformFrame.tsx` - UI container
 - `packages/playout/src/TonePlayout.ts` - Audio playback

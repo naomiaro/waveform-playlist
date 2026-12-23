@@ -16,6 +16,7 @@ import {
   isValidPpqn,
   shownValue,
 } from '@waveform-playlist/core';
+import { HeardPosition } from './heardPosition';
 import { AdapterSync } from './adapterSync';
 import { ArrangementImpl } from './arrangement/Arrangement';
 import type { ArrangementChange, ArrangementVersions } from './arrangement/Arrangement';
@@ -54,9 +55,8 @@ export class EditorEngine {
   private _adapterSync: AdapterSync;
   private _currentTime = 0;
   private _playStartPosition = 0;
-  /** Where the adapter's audio was last started: the play's start, or where a
-   *  seek or a restart during it has put it. */
-  private _audioStartPosition = 0;
+  /** Follows the running play, for `getAudibleTime()`. */
+  private readonly _heard = new HeardPosition();
   private _isPlaying = false;
   /** Counts play() calls: an adapter's end belongs to the play it was counted in. */
   private _playCount = 0;
@@ -443,8 +443,8 @@ export class EditorEngine {
    *  transport.start() and advances Clock._lastUpdate to skip stale ghost
    *  ticks. */
   private _playAdapter(adapter: PlayoutAdapter, position: number, endTime?: number): void {
-    this._audioStartPosition = position;
     this._setAdapterLoop(adapter, position, endTime);
+    this._heard.begin(position, this._contextTime(adapter));
     adapter.play(position, endTime);
   }
 
@@ -453,10 +453,28 @@ export class EditorEngine {
    *  plays on without looping (click-past-loop behaviour). */
   private _setAdapterLoop(adapter: PlayoutAdapter, position: number, endTime?: number): void {
     if (endTime !== undefined) {
-      adapter.setLoop(false, this._loopStart, this._loopEnd);
+      this._sendLoop(adapter, false);
     } else if (this._isLoopEnabled) {
-      adapter.setLoop(position < this._loopEnd, this._loopStart, this._loopEnd);
+      this._sendLoop(adapter, position < this._loopEnd);
     }
+  }
+
+  /** Gives the adapter the loop. A wrap it has just made was one of the loop before. */
+  private _sendLoop(adapter: PlayoutAdapter, enabled: boolean): void {
+    const now = this._contextTime(adapter);
+    this._heard.observe(adapter.getCurrentTime(), now, this._audibleDelay(adapter));
+    this._heard.setLoop(enabled ? { start: this._loopStart, end: this._loopEnd } : null);
+    adapter.setLoop(enabled, this._loopStart, this._loopEnd);
+  }
+
+  /** The audio clock; NaN for an adapter in plain JavaScript that has no context. */
+  private _contextTime(adapter: PlayoutAdapter): number {
+    return adapter.audioContext?.currentTime ?? NaN;
+  }
+
+  /** How far the adapter's position is ahead of what is heard, in seconds. */
+  private _audibleDelay(adapter: PlayoutAdapter): number {
+    return (adapter.audioContext?.outputLatency ?? 0) + this.lookAhead;
   }
 
   pause(): void {
@@ -472,7 +490,7 @@ export class EditorEngine {
   stop(): void {
     this._isPlaying = false;
     this._currentTime = this._playStartPosition;
-    this._adapter?.setLoop(false, this._loopStart, this._loopEnd);
+    if (this._adapter) this._sendLoop(this._adapter, false);
     this._adapter?.stop();
     // Seek adapter to play-start position so getCurrentTime() returns it
     this._adapter?.seek(this._currentTime);
@@ -502,8 +520,8 @@ export class EditorEngine {
   }
 
   private _seekPlaying(adapter: PlayoutAdapter, position: number): void {
-    this._audioStartPosition = position;
     this._setAdapterLoop(adapter, position);
+    this._heard.begin(position, this._contextTime(adapter));
     adapter.seek(position);
     // The native transport stops when it is moved during a count-in. (An
     // adapter without `setPlayEnd` is played again by the call of that which
@@ -590,7 +608,9 @@ export class EditorEngine {
    * While playing: `getCurrentTime() − outputLatency − lookAhead`, held where
    * the audio was started (by `play()`, or by a seek while playing) during the
    * pre-roll window: it isn't audible until ~outputLatency + lookAhead after
-   * that, so the cursor waits there instead of jumping backward.
+   * that, so the cursor waits there instead of jumping backward. When the
+   * adapter has gone back to the loop's start and the end of the pass is still
+   * heard, it is there, at the end of the loop.
    *
    * While not playing: the raw resting position. A stationary cursor has no
    * audible counterpart — seek/stop/pause positions display exactly.
@@ -603,14 +623,11 @@ export class EditorEngine {
     if (!this._isPlaying) {
       return this._currentTime;
     }
-    const ctx = this._adapter?.audioContext;
-    const outputLatency =
-      ctx && 'outputLatency' in ctx ? ((ctx as AudioContext).outputLatency ?? 0) : 0;
-    const raw = this.getCurrentTime();
-    let t = raw - outputLatency - this.lookAhead;
-    if (raw >= this._audioStartPosition && t < this._audioStartPosition) {
-      t = this._audioStartPosition;
-    }
+    const adapter = this._adapter;
+    if (!adapter) return Math.max(0, this._currentTime);
+    // The clock first: read after the position, it could have moved on.
+    const now = this._contextTime(adapter);
+    const t = this._heard.at(adapter.getCurrentTime(), now, this._audibleDelay(adapter));
     return Number.isFinite(t) ? Math.max(0, t) : 0;
   }
 
@@ -633,18 +650,16 @@ export class EditorEngine {
     if (s === this._loopStart && e === this._loopEnd) return;
     this._loopStart = s;
     this._loopEnd = e;
-    this._adapter?.setLoop(
-      this._isLoopEnabled && this._isBeforeLoopEnd(),
-      this._loopStart,
-      this._loopEnd
-    );
+    if (this._adapter) {
+      this._sendLoop(this._adapter, this._isLoopEnabled && this._isBeforeLoopEnd());
+    }
     this._emitStateChange();
   }
 
   setLoopEnabled(enabled: boolean): void {
     if (enabled === this._isLoopEnabled) return;
     this._isLoopEnabled = enabled;
-    this._adapter?.setLoop(enabled && this._isBeforeLoopEnd(), this._loopStart, this._loopEnd);
+    if (this._adapter) this._sendLoop(this._adapter, enabled && this._isBeforeLoopEnd());
     this._emitStateChange();
   }
 
