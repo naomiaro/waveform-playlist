@@ -22,10 +22,10 @@ let mockAudioBuffer: any;
 let mockWorkletNode: any;
 let mockSource: any;
 
-import { RecordingController } from '../controllers/recording-controller';
+import { RecordingController, type RecordingHost } from '../controllers/recording-controller';
 import { attachPlayback, createArrangement, EditorEngine } from '@waveform-playlist/engine';
-import type { PlayoutAdapter, RecordingTake } from '@waveform-playlist/engine';
-import { createTrack } from '@waveform-playlist/core';
+import type { PlayoutAdapter, RecordingTake, TakePhase } from '@waveform-playlist/engine';
+import { createTrack, createValueSource } from '@waveform-playlist/core';
 import { makeFakeAdapter } from './helpers/editor-harness';
 
 function createMockHost() {
@@ -81,7 +81,7 @@ function simulateWorkletData(_trackId = 'track-1', samples = 1024) {
 }
 
 /** The host holds its takes on the arrangement, as the editor does. */
-function holdTakes(host: any): void {
+function holdTakes(host: Pick<RecordingHost, '_arrangement' | '_addTake'>): void {
   host._addTake = (take: RecordingTake) => host._arrangement.addTake(take);
 }
 
@@ -1026,6 +1026,27 @@ describe('RecordingController', () => {
     await saved;
     const [, , , duration, offset] = host._addRecordedClip.mock.lastCall!;
     expect([duration, offset]).toEqual([1, 0]);
+  });
+
+  it('an overdub keeps its latency when another take begins on the track before its audio arrives', async () => {
+    holdTakes(host);
+    const controller = new RecordingController(host);
+    await controller.startRecording(createMockStream(), { trackId: 'track-1' });
+    const engine = playHeardLate(host, 0.1, 0.02);
+    engine.stop();
+    const acknowledge = mockWorkletNode.port.postMessage;
+    mockWorkletNode.port.postMessage = vi.fn((msg: { command?: string }) => {
+      setTimeout(() => {
+        simulateWorkletData('track-1', 48000);
+        acknowledge(msg);
+      });
+    });
+    const saved = controller.stopRecording();
+    // The page's own capture, with nothing playing.
+    const phase = createValueSource<TakePhase>('recording').source;
+    host._arrangement.addTake({ trackId: 'track-1', phase, stop: async () => {} });
+    await saved;
+    expect(host._addRecordedClip.mock.lastCall![4]).toBe(0.12);
   });
 
   it('an overdub whose audio all arrives after the stop still skips the latency', async () => {

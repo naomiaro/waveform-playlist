@@ -2886,7 +2886,8 @@ interface RecordingTake {
 //   plays, its view's rate and zoom included; returns the detach function.
 //   playbackSampleRate(arrangement): number | null and playbackSamplesPerPixel(arrangement): number | null —
 //   that rate and zoom, for the preview of a take; null with no editor.
-//   endTakes(arrangement): void — ends and saves every running take.
+//   endTakes(arrangement, takes?: readonly RecordingTake[]): void — ends and saves every running take, or those of
+//   `takes` that still run.
 // callPastAdapter(arrangement: Pick<Arrangement, 'tracksVersion' | 'mixerVersion'>, call: () => void):
 //   AdapterFailure | null — runs one arrangement call. The arrangement throws a listener's error (the
 //   engine's, when its playout adapter throws) after the change is made: then it returns

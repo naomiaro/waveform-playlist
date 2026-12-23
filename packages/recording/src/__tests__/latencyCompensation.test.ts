@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { attachedArrangement } from './helpers/attachedArrangement';
 import { attachPlayback, type Arrangement, type TakePhase } from '@waveform-playlist/engine';
 import { createValueSource, type ArrangementTrack, type AudioClip } from '@waveform-playlist/core';
-import { env, pushSamples, resetRecordingEnv } from './helpers/recordingEnv';
+import { createMockNode, env, pushSamples, resetRecordingEnv } from './helpers/recordingEnv';
 
 /**
  * Latency compensation of a finalized take, run through useIntegratedRecording
@@ -167,6 +167,33 @@ describe('the latency is the take’s own', () => {
       player.isPlaying = true;
       await saved;
     });
+    expect(offsets()).toEqual([0]);
+  });
+
+  it('of two takes on one track, the one being saved keeps its own', async () => {
+    const { arrangement, player, offsets } = playedLate();
+    const first = await mountRecorder(arrangement);
+    const node = env.recNode;
+    node.port.postMessage = vi.fn(); // the end of the first take waits
+    player.isPlaying = true;
+    act(() => pushSamples(48000));
+    let saved = Promise.resolve();
+    act(() => {
+      saved = first.result.current.stopRecording();
+    });
+    player.isPlaying = false;
+
+    env.recNode = createMockNode();
+    const second = await mountRecorder(arrangement);
+    expect(arrangement.takes).toHaveLength(1);
+    await act(async () => {
+      node.port.onmessage!({ data: { channels: [], done: true } } as MessageEvent);
+      await saved;
+    });
+    expect(offsets()).toEqual([0.12]);
+    act(() => pushSamples(48000 * 2));
+    await act(async () => second.result.current.stopRecording());
+    // It is longer than the first, which it replaces.
     expect(offsets()).toEqual([0]);
   });
 

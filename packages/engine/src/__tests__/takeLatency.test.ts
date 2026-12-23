@@ -18,14 +18,12 @@ async function playlist(context: { outputLatency?: number }, lookAhead?: number)
     tracks: [{ ...createTrack({ name: 'A', clips: [] }), id: 'A' }],
   });
   const audioContext = context as unknown as AudioContext;
-  const engine = new EditorEngine({
-    arrangement,
-    adapter: { ...recordingAdapter(), audioContext, lookAhead },
-  });
+  const adapter = { ...recordingAdapter(), audioContext, lookAhead };
+  const engine = new EditorEngine({ arrangement, adapter });
   await engine.init();
   // The editor around it says no latency.
   attachPlayback(arrangement, { isPlaying: () => false, position: () => 0 });
-  return { arrangement, engine };
+  return { arrangement, engine, adapter };
 }
 
 afterEach(() => {
@@ -134,6 +132,53 @@ describe('takeLatency', () => {
     end(engine);
     publish('stopping');
     expect(takeLatency(arrangement, take)).toEqual(HEARD);
+  });
+
+  it.each([
+    ['stop', 'stop', (engine: EditorEngine) => engine.stop()],
+    ['pause', 'pause', (engine: EditorEngine) => engine.pause()],
+    ['dispose', 'dispose', (engine: EditorEngine) => engine.dispose()],
+    [
+      'dispose({ keepAdapter: true })',
+      'stop',
+      (engine: EditorEngine) => engine.dispose({ keepAdapter: true }),
+    ],
+  ] as const)('an adapter that cannot say its latency: %s', async (_name, method, end) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const error = new Error('no latency');
+    const context = {
+      get outputLatency(): number {
+        throw error;
+      },
+    };
+    const { arrangement, engine, adapter } = await playlist(context, 0.1);
+    const { take, publish } = fakeTake('A');
+    arrangement.addTake(take);
+    engine.play();
+    // With each message of the capture; it warns once.
+    takeLatency(arrangement, take);
+    takeLatency(arrangement, take);
+    const ended = vi.spyOn(adapter, method);
+    end(engine);
+    expect(ended).toHaveBeenCalledTimes(1);
+    publish('stopping');
+    expect(takeLatency(arrangement, take)).toEqual(NONE);
+    expect(warn.mock.calls.filter((call) => call[1] === error)).toHaveLength(1);
+  });
+
+  it('a take ends although the adapter that plays cannot say its latency', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const context = {
+      get outputLatency(): number {
+        throw new Error('no latency');
+      },
+    };
+    const { arrangement, engine } = await playlist(context, 0.1);
+    const { take, publish } = fakeTake('A');
+    arrangement.addTake(take);
+    engine.play();
+    publish('stopping');
+    expect(arrangement.takes).toEqual([]);
   });
 
   it('a take that ends before its playback does has it too', async () => {

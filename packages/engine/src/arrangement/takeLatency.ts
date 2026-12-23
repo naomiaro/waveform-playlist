@@ -24,6 +24,7 @@ export const NOTHING_HEARD: PlaybackLatency = Object.freeze({ lookAhead: 0, outp
 export class TakeLatency {
   private _heard = NOTHING_HEARD;
   private _isOver = false;
+  private _hasWarned = false;
 
   /** `read`: the latency of what plays now, `null` while nothing does. */
   constructor(private readonly _read: () => PlaybackLatency | null) {}
@@ -36,7 +37,16 @@ export class TakeLatency {
 
   get(): PlaybackLatency {
     if (this._isOver || this._heard.outputLatency > 0) return this._heard;
-    this._heard = this._read() ?? this._heard;
+    try {
+      this._heard = this._read() ?? this._heard;
+    } catch (error) {
+      // An adapter that cannot say it: neither a stop of its playback nor the
+      // end of the take may fail for that. Once per take, not with each message.
+      if (!this._hasWarned) {
+        console.warn('[waveform-playlist] The latency of the playback could not be read:', error);
+      }
+      this._hasWarned = true;
+    }
     return this._heard;
   }
 }
