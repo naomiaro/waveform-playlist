@@ -237,6 +237,8 @@ export function createProviderPlayback(parts: ProviderPlaybackParts): ProviderPl
         const from = startTime ?? currentTimeRef.current;
         playback.send({ type: 'play', from, end: from + playDuration });
       }
+      // A child's layout effect runs before `arrive()` of the same commit.
+      await Promise.resolve();
       return Promise.race([playback.settled(), departure.promise]);
     },
     arrive() {

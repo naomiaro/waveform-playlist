@@ -5,7 +5,7 @@
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
-import React, { Activity, StrictMode, useEffect } from 'react';
+import React, { Activity, StrictMode, useEffect, useLayoutEffect } from 'react';
 import type { ArrangementTrack } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
@@ -143,6 +143,41 @@ describe('WebAudioProvider', () => {
     await settle();
     expect(isSettled()).toBe(true);
     expect(held.plays).toEqual([]);
+  });
+
+  it("a play from a child's layout effect waits as the provider is shown again", async () => {
+    const held = heldAdapter();
+    let isSettled = () => false;
+    const PlayInLayout = () => {
+      const { play } = usePlaybackControls();
+      useLayoutEffect(() => {
+        isSettled = watch(play(2));
+      }, [play]);
+      return null;
+    };
+    const arrangement = testArrangement([track]);
+    const createAdapter = () => held.adapter;
+    const tree = (mode: 'visible' | 'hidden', plays: boolean) => (
+      <Activity mode={mode}>
+        <TestProvider arrangement={arrangement} sampleRate={48000} createAdapter={createAdapter}>
+          <Probe />
+          {plays ? <PlayInLayout /> : null}
+        </TestProvider>
+      </Activity>
+    );
+    const view = render(tree('visible', false));
+    await settle();
+    view.rerender(tree('visible', true));
+    view.rerender(tree('hidden', true));
+    await settle();
+    expect(isSettled()).toBe(true);
+    view.rerender(tree('visible', true));
+    await settle();
+    expect(probe.isStarting).toBe(true);
+    expect(isSettled()).toBe(false);
+    held.open();
+    await settle();
+    expect(isSettled()).toBe(true);
   });
 
   it('play() settles while the provider is hidden, and waits again once it is shown', async () => {

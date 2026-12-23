@@ -206,7 +206,8 @@ describe('another arrangement', () => {
   it('given while a page plays the engine again on its stop: silent, and its take goes on', async () => {
     const { editor, adapter } = await setup();
     await editor.play(1);
-    editor.engine!.on('stop', () => editor.engine?.play(4));
+    const engine = editor.engine!;
+    engine.on('stop', () => engine.play(4));
     const other = createArrangement();
     const stop = vi.fn(async () => {});
     const phase = createValueSource<TakePhase>('recording');

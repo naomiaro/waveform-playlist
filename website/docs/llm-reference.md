@@ -1612,7 +1612,10 @@ interface PlaybackPort<A> {
   pause(): void;
   /** Stop the audio, and rest at `at`, as `place` does. */
   silence(at: number): void;
-  /** Move a player that is silent. One the app has started again itself stays where it plays. */
+  /**
+   * Move a player that is silent. Where the app can start the player itself
+   * inside a call, leave one it has started where it plays.
+   */
   place(at: number): void;
   /** End and save the takes that run (#1294). */
   endTakes(): void;

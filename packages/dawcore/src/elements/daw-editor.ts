@@ -1201,7 +1201,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     } catch (err) {
       console.warn('[dawcore] Error releasing the engine: ' + String(err));
     }
-    this._dragCursor = null;
     // While the arrangement that goes is still the one played: its takes end, not the next one's.
     this._playback.send({ type: 'audioChanged' });
   }

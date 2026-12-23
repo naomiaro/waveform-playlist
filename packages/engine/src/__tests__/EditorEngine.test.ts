@@ -1874,6 +1874,26 @@ describe('EditorEngine', () => {
       warn.mockRestore();
     });
 
+    it.each(['stop', 'statechange'] as const)(
+      'a page that plays again on the %s of a disposal leaves nothing playing on the kept adapter',
+      (event) => {
+        const adapter = createMockAdapter();
+        const engine = new EditorEngine({ adapter, sampleRate: 48000 });
+        engine.play(3);
+        const heard = vi.fn(() => {
+          if (!engine.getState().isPlaying) engine.play(4);
+        });
+        engine.on(event, heard);
+        engine.dispose({ keepAdapter: true });
+        expect(heard).toHaveBeenCalled();
+        const last = (method: 'play' | 'stop') =>
+          Math.max(...vi.mocked(adapter[method]).mock.invocationCallOrder);
+        expect(adapter.play).toHaveBeenCalledTimes(2);
+        expect(last('stop')).toBeGreaterThan(last('play'));
+        expect(engine.getState().isPlaying).toBe(false);
+      }
+    );
+
     it('an engine disposed while playing is not playing', () => {
       const adapter = createMockAdapter();
       const arrangement = createArrangement();

@@ -859,6 +859,11 @@ export class EditorEngine {
         else this._arrangement.readTakeLatency();
       },
       () => {
+        this._listeners.clear();
+        // A listener of that stop has played again.
+        if (options.keepAdapter && this._isPlaying) this.stop();
+      },
+      () => {
         this._disposed = true;
         this._stopFollowingArrangement();
       },
@@ -870,7 +875,6 @@ export class EditorEngine {
         this._adapter?.onPlaybackEnded?.(null);
       },
       () => this._releaseAdapter(options),
-      () => this._listeners.clear(),
     ];
     const failures = steps.flatMap((step) => {
       try {

@@ -29,7 +29,10 @@ export interface PlaybackPort<A> {
   pause(): void;
   /** Stop the audio, and rest at `at`, as `place` does. */
   silence(at: number): void;
-  /** Move a player that is silent. One the app has started again itself stays where it plays. */
+  /**
+   * Move a player that is silent. Where the app can start the player itself
+   * inside a call, leave one it has started where it plays.
+   */
   place(at: number): void;
   /** End and save the takes that run (#1294). */
   endTakes(): void;
@@ -146,19 +149,12 @@ export function createPlayback<A>(port: PlaybackPort<A>, cursor = 0): Playback<A
     }
   };
 
-  /** What the engine said before this is no longer so. */
-  const dropEngineEvents = () => {
-    queue = queue.filter((event) => !ENGINE_EVENTS.has(event.type));
-  };
-
   const run = (effect: Exclude<PlayEffect, { do: 'tell' }>) => {
     echo = ECHOES[effect.do];
-    if (echo !== undefined) dropEngineEvents();
+    // What the engine said before this is no longer so.
+    if (echo !== undefined) queue = queue.filter((event) => !ENGINE_EVENTS.has(event.type));
     try {
       call(effect);
-    } catch (error) {
-      dropEngineEvents();
-      throw error;
     } finally {
       echo = undefined;
     }
@@ -227,8 +223,8 @@ export function createPlayback<A>(port: PlaybackPort<A>, cursor = 0): Playback<A
     untold = [...untold, ...told.flatMap((effect) => (effect.do === 'tell' ? [effect.news] : []))];
   };
 
-  /** Also while something asked for inside a call to the player is still to be done. */
-  const waitsForPlay = () => state.kind === 'starting' || isRunningEffects || queue.length > 0;
+  /** Also inside a call to the player: what is asked for there is done after it. */
+  const waitsForPlay = () => state.kind === 'starting' || isRunningEffects;
 
   function send(event: PlayEvent<A>): void {
     const refused = refusedPlayTime(event);
