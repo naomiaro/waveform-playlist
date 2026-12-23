@@ -373,6 +373,13 @@ describe('getAudibleTime() at a loop wrap', () => {
       expect(setLoop).toHaveBeenLastCalledWith(true, 2, 2.6);
     });
 
+    it('stays off when it was off and the end of the play is taken away', () => {
+      const { engine, setLoop } = atTheEnd(false);
+      engine.setPlayEnd(4);
+      engine.setPlayEnd();
+      expect(setLoop.mock.calls.some(([enabled]) => enabled)).toBe(false);
+    });
+
     it('does not loop when its end is moved behind what is heard', () => {
       const { engine, setLoop } = atTheEnd();
       engine.setLoopRegion(2, 2.52);

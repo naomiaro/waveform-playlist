@@ -35,6 +35,7 @@ afterEach(() => {
 
 function step(options: {
   time: number;
+  visualTime?: number;
   playingId: string | null;
   endsAt?: number | null;
   annotations?: AnnotationData[];
@@ -44,7 +45,7 @@ function step(options: {
     annotations: options.annotations ?? ANNOTATIONS,
     lookup: createAnnotationLookup<AnnotationData>(),
     time: options.time,
-    visualTime: options.time,
+    visualTime: options.visualTime ?? options.time,
     playingId: options.playingId,
     endsAt: options.endsAt ?? null,
     setPlayingAnnotationId,
@@ -94,6 +95,14 @@ describe('followAnnotations', () => {
       expect(reachedEnd).toBe(false);
       expect(setPlayingAnnotationId).toHaveBeenCalledExactlyOnceWith(null);
     });
+  });
+
+  it('the highlight follows what is heard, the end the position of the player', () => {
+    const inFront = { time: 1.05, visualTime: 0.95, playingId: 'a' };
+    const running = step(inFront);
+    expect(running.reachedEnd).toBe(false);
+    expect(running.setPlayingAnnotationId).not.toHaveBeenCalled();
+    expect(step({ ...inFront, endsAt: 1 }).reachedEnd).toBe(true);
   });
 
   describe('a play that ends with an annotation', () => {
