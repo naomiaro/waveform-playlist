@@ -51,6 +51,14 @@ export class DawRecordButtonElement extends DawTransportButton {
     `,
   ];
 
+  constructor() {
+    super();
+    // Before the page can add a listener to the element: an unavailable
+    // button's press reaches no listener of the element, also a page's own
+    // capture listener that would take the press over.
+    this.addEventListener('click', this._stopUnavailablePress, { capture: true });
+  }
+
   connectedCallback() {
     super.connectedCallback();
     // Defer so <daw-transport for="..."> and the target editor are resolved
@@ -121,18 +129,19 @@ export class DawRecordButtonElement extends DawTransportButton {
     `;
   }
 
-  private _onClick(event: Event) {
+  /** The button keeps focus while it is unavailable (`aria-disabled`, #726),
+   *  so its press is ignored here. A target that cannot record (such as
+   *  <daw-player>) is explained once; one that is not ready yet (#1203), that
+   *  plays or records (#1294), becomes available again. */
+  private _stopUnavailablePress = (event: Event) => {
     this._transport.sync();
     this._transport.refreshCanPlay();
-    // Unavailable: the button keeps focus (`aria-disabled`, #726), so the
-    // press is ignored here and its click stops at the button. A target that
-    // cannot record (such as <daw-player>) is explained once; one that is not
-    // ready yet (#1203), that plays or records (#1294), becomes available again.
-    if (this._unavailable) {
-      event.stopPropagation();
-      if (!this._refused) warnUnsupportedOnce(this, DawRecordButtonElement.requiredTargetMethods);
-      return;
-    }
+    if (!this._unavailable) return;
+    event.stopImmediatePropagation();
+    if (!this._refused) warnUnsupportedOnce(this, DawRecordButtonElement.requiredTargetMethods);
+  };
+
+  private _onClick() {
     const target = this.target;
     // Stale-render race guard: the target can vanish between render and click.
     if (!target) {

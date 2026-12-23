@@ -23,14 +23,16 @@ let mockWorkletNode: any;
 let mockSource: any;
 
 import { RecordingController } from '../controllers/recording-controller';
-import { createArrangement, EditorEngine } from '@waveform-playlist/engine';
+import { attachPlayback, createArrangement, EditorEngine } from '@waveform-playlist/engine';
 import type { RecordingTake } from '@waveform-playlist/engine';
 import { createTrack } from '@waveform-playlist/core';
 
 function createMockHost() {
   const el = document.createElement('div');
   document.body.appendChild(el);
-  return Object.assign(el, {
+  const arrangement = createArrangement({});
+  const host = Object.assign(el, {
+    _arrangement: arrangement,
     addController: vi.fn(),
     requestUpdate: vi.fn(),
     updateComplete: Promise.resolve(true),
@@ -54,6 +56,8 @@ function createMockHost() {
     _selectedTrackId: 'track-1',
     currentTime: 0,
   }) as any;
+  attachPlayback(arrangement, { isPlaying: () => false, position: () => host.currentTime });
+  return host;
 }
 
 function createMockStream(channelCount = 1): MediaStream {
@@ -482,7 +486,7 @@ describe('RecordingController', () => {
       expect.any(Number), // duration (seconds)
       expect.any(Number), // offset (latency compensation, seconds)
       undefined, // clipName
-      undefined // arrangement (a host with none)
+      host._arrangement
     );
   });
 
@@ -504,7 +508,7 @@ describe('RecordingController', () => {
       expect.any(Number),
       expect.any(Number),
       'Take 1',
-      undefined // arrangement (a host with none)
+      host._arrangement
     );
   });
 
@@ -905,7 +909,7 @@ describe('RecordingController', () => {
       47520 / 48000, // the take, in seconds
       480 / 48000, // the latency skipped, in seconds
       undefined, // clipName
-      undefined // arrangement (a host with none)
+      host._arrangement
     );
   });
 
@@ -986,7 +990,7 @@ describe('RecordingController', () => {
       1, // full duration — no offset
       0, // zero latency
       undefined, // clipName
-      undefined // arrangement (a host with none)
+      host._arrangement
     );
   });
 
@@ -1298,7 +1302,7 @@ describe('RecordingController', () => {
     expect(vi.mocked(appendPeaks).mock.calls[0][2]).toBe(512);
   });
 
-  it('dispatches daw-recording-error when the editor is disposed mid-recording (#578)', async () => {
+  it('saves the take at once when the editor leaves the page mid-recording', async () => {
     const controller = new RecordingController(host);
     await controller.startRecording(createMockStream(), { trackId: 'track-1' });
     simulateWorkletData('track-1', 512);
@@ -1311,11 +1315,44 @@ describe('RecordingController', () => {
 
     controller.hostDisconnected();
 
-    // Without this, a record button in a still-connected <daw-transport>
-    // stays wedged red forever — its listeners are on the dead editor.
-    const errorEvent = events.find((e) => e.type === 'daw-recording-error');
-    expect(errorEvent).toBeTruthy();
-    expect(errorEvent!.detail.trackId).toBe('track-1');
+    // With no await: the adapter's context goes with the disconnect. The event
+    // also resets a record button in a still-connected <daw-transport> (#578).
+    expect(events.map((e) => [e.type, e.detail.trackId])).toEqual([
+      ['daw-recording-complete', 'track-1'],
+    ]);
+    expect(host._addRecordedClip).toHaveBeenCalledTimes(1);
+    expect(mockSource.disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('a take that is being stopped as the editor leaves the page is saved once', async () => {
+    // The worklet never answers the stop.
+    mockWorkletNode.port.postMessage = vi.fn();
+    const controller = new RecordingController(host);
+    await controller.startRecording(createMockStream(), { trackId: 'track-1' });
+    simulateWorkletData('track-1', 512);
+    vi.useFakeTimers();
+    try {
+      const stopped = controller.stopRecording();
+      expect(host._addRecordedClip).not.toHaveBeenCalled();
+      controller.hostDisconnected();
+      expect(host._addRecordedClip).toHaveBeenCalledTimes(1);
+      await vi.runAllTimersAsync();
+      await stopped;
+      expect(host._addRecordedClip).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a listener of the complete event that takes the editor off the page: one take', async () => {
+    const controller = new RecordingController(host);
+    const complete = vi.fn(() => controller.hostDisconnected());
+    host.addEventListener('daw-recording-complete', complete);
+    await controller.startRecording(createMockStream(), { trackId: 'track-1' });
+    simulateWorkletData('track-1', 512);
+    await controller.stopRecording();
+    expect(complete).toHaveBeenCalledTimes(1);
+    expect(host._addRecordedClip).toHaveBeenCalledTimes(1);
   });
 
   it('latencyOffset option overrides the auto-computed offset', async () => {
@@ -1340,7 +1377,7 @@ describe('RecordingController', () => {
       47520 / 48000, // the take, in seconds
       480 / 48000, // the latency skipped (from the override, not outputLatency)
       undefined, // clipName
-      undefined // arrangement (a host with none)
+      host._arrangement
     );
   });
 

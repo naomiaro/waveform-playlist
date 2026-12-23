@@ -292,6 +292,9 @@ describe('the end of a take', () => {
       take = addFakeTake(arrangement, 'a');
     });
     expect(goesFirst()).toBe(true);
+    // Being saved: it is over for the keys, as in <daw-editor>.
+    act(() => take.publish('stopping'));
+    expect(goesFirst()).toBe(false);
     act(() => take.end());
     expect(goesFirst()).toBe(false);
   });
@@ -375,6 +378,20 @@ describe('the start of a take', () => {
     expect(takeRefusal(arrangement, 'a')?.message).toMatch(/the playlist is playing/);
     act(() => seen.stop());
     expect(takeRefusal(arrangement, 'a')).toBeNull();
+  });
+
+  it('is refused while a play waits for an engine that is being built', async () => {
+    const view = renderWithArrangement([TRACK], { children: <Probe /> });
+    await waitFor(() => expect(seen.isReady).toBe(true));
+    const gate = view.factory.holdNext();
+    act(() => view.update({ createAdapter: () => view.factory.createAdapter() }));
+    expect(takeRefusal(view.arrangement, 'a')).toBeNull();
+    await act(async () => void seen.play());
+    expect(seen.phase).toBe('stopped');
+    expect(takeRefusal(view.arrangement, 'a')?.message).toMatch(/the playlist is playing/);
+    act(() => seen.stop());
+    expect(takeRefusal(view.arrangement, 'a')).toBeNull();
+    await act(async () => gate.open());
   });
 
   it('is placed where playback has come to by the time it captures', async () => {

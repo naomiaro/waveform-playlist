@@ -12,8 +12,8 @@ vi.mock('@waveform-playlist/worklets', async (importOriginal) => ({
   }),
 }));
 
-import { createTrack } from '@waveform-playlist/core';
-import { createArrangement, type Arrangement } from '@waveform-playlist/engine';
+import { createTrack, takenBeforeAnnotationKeys } from '@waveform-playlist/core';
+import { createArrangement, takePosition, type Arrangement } from '@waveform-playlist/engine';
 import { makeFakeAdapter, mountEditor, stubPeakPipeline, tick } from './helpers/editor-harness';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 
@@ -388,6 +388,15 @@ describe('the start of a take', () => {
     expect(s.editor.currentTime).toBe(5);
   });
 
+  it("a page's own take reads its place while the editor plays, and at rest", async () => {
+    const s = await setup();
+    s.editor.seekTo(2);
+    expect(takePosition(s.editor.arrangement)).toBe(2);
+    await s.editor.play();
+    s.clockAt(5);
+    expect(takePosition(s.editor.arrangement)).toBe(5);
+  });
+
   it('after a seek in the same handler it is at the new cursor', async () => {
     const s = await setup();
     s.editor.seekTo(7);
@@ -437,6 +446,44 @@ describe('an arrangement the editor no longer plays', () => {
     });
     expect(() => s.editor.arrangement.addTake(take('b'))).toThrow(/the playlist is playing/);
     expect(() => old.addTake(take(s.trackId))()).not.toThrow();
+  });
+});
+
+describe('Escape goes before the annotation keys', () => {
+  it('during a take, and no longer while it is being saved', async () => {
+    const s = await setup();
+    const escape = new KeyboardEvent('keydown', { key: 'Escape' });
+    // The element inside the editor registers for that editor.
+    s.editor.append(
+      Object.assign(document.createElement('daw-keyboard-shortcuts'), { playback: true })
+    );
+    const goesFirst = () => takenBeforeAnnotationKeys(s.editor, escape);
+    expect(goesFirst()).toBe(false);
+    await s.record(false);
+    expect(goesFirst()).toBe(true);
+    s.capture(new Float32Array(512));
+    const saved = s.editor.stopRecording();
+    expect(s.editor.isRecording).toBe(true);
+    expect(goesFirst()).toBe(false);
+    await saved;
+  });
+});
+
+describe('a press on the unavailable Record button', () => {
+  it('reaches no listener of the element, also a capture listener', async () => {
+    const s = await setup();
+    const button = s.recordButton();
+    const host = (button.getRootNode() as ShadowRoot).host;
+    const pressed = vi.fn((event: Event) => event.stopImmediatePropagation());
+    host.addEventListener('click', pressed, { capture: true });
+    button.click();
+    expect(pressed).toHaveBeenCalledTimes(1);
+    await s.editor.play();
+    button.click();
+    expect(pressed).toHaveBeenCalledTimes(1);
+    s.editor.pause();
+    button.click();
+    expect(pressed).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -531,6 +578,32 @@ describe('a swap of the arrangement during a take', () => {
     s.editor.arrangement = createArrangement({ tracks: [] });
     s.editor.arrangement = createArrangement({ tracks: [] });
     expect(s.seen).toEqual(['daw-stop']);
+  });
+});
+
+describe('the editor leaves the page during a take', () => {
+  it.each([
+    ['a removal', false, false],
+    ['a removal while an overdub plays', true, false],
+    ['a move in one task', true, true],
+  ])('%s ends the take and saves it', async (_name, isOverdub, isMove) => {
+    const s = await setup();
+    stubPeakPipeline(s.editor);
+    s.editor.seekTo(2);
+    await s.record(isOverdub);
+    s.capture(new Float32Array(24000).fill(0.25));
+    const { arrangement } = s.editor;
+    s.seen.length = 0;
+    s.editor.remove();
+    if (isMove) document.body.append(s.editor);
+    expect(arrangement.takes).toEqual([]);
+    expect(s.seen).toEqual([...(isOverdub ? ['daw-stop'] : []), 'daw-recording-complete']);
+    const clips = () => arrangement.getTracks().find((t) => t.id === s.trackId)!.clips;
+    await vi.waitFor(() => expect(clips()).toHaveLength(1));
+    expect(clips()[0]).toMatchObject({ start: 2, duration: 0.5 });
+    expect(arrangement.canUndo).toBe(true);
+    expect(arrangement.recordingTrackIds.size).toBe(0);
+    expect(s.editor.isRecording).toBe(false);
   });
 });
 

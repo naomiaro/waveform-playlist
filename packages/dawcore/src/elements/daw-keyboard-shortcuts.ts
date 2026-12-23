@@ -168,7 +168,9 @@ export class DawKeyboardShortcutsElement extends LitElement {
   private _takesBeforeAnnotationKeys(event: KeyboardEvent): boolean {
     if (this.customShortcuts.some((shortcut) => matchesKeyBinding(event, shortcut))) return true;
     const editor = this._editor;
-    if (!this.playback || !(editor?.isPlaying || editor?.isRecording)) return false;
+    // A take that is only being saved takes no key, as in the React editor.
+    const isTakeRunning = (editor?.arrangement.takes.length ?? 0) > 0;
+    if (!this.playback || !(editor?.isPlaying || isTakeRunning)) return false;
     return remapBindings(DEFAULT_PLAYBACK_SHORTCUTS, this.playbackShortcuts).stop.some((binding) =>
       matchesKeyBinding(event, binding)
     );

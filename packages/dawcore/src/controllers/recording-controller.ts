@@ -9,6 +9,7 @@ import {
   createValueSource,
   resolveRecordingOffsetSamples,
 } from '@waveform-playlist/core';
+import { takePosition } from '@waveform-playlist/engine';
 import type { Arrangement, RecordingTake, TakePhase } from '@waveform-playlist/engine';
 import type {
   DawRecordingStartDetail,
@@ -69,11 +70,14 @@ export interface RecordingSession {
   readonly take: ControlledTake;
   /** Set during stopRecording, cleared by the done message from the worklet. */
   stopAckResolve: (() => void) | null;
+  /** Set as the take is handed over: once, whoever ends it (a stop that waits
+   *  for the worklet, the editor leaving the page meanwhile). */
+  saving: Promise<void> | null;
 }
 
 /** Readonly view of a recording session for external consumers. */
 export type ReadonlyRecordingSession = Readonly<
-  Omit<RecordingSession, 'chunks' | 'peaks' | 'latencySamples' | 'take'>
+  Omit<RecordingSession, 'chunks' | 'peaks' | 'latencySamples' | 'take' | 'saving'>
 > & {
   readonly latencySamples: number;
   readonly chunks: ReadonlyArray<ReadonlyArray<Float32Array>>;
@@ -91,13 +95,9 @@ export interface RecordingHost extends ReactiveControllerHost {
   readonly renderSamplesPerPixel: number;
   readonly effectiveSampleRate: number;
   readonly _selectedTrackId: string | null;
-  /** Live playhead position in seconds. Must read from the engine during
-   * playback: the page's play() may have begun while the take was starting,
-   * and a cached field only written on pause/stop/seek would misplace it. */
-  readonly currentTime: number;
   readonly shadowRoot: ShadowRoot | null;
   /** The arrangement played now; a take keeps the one it was started on. */
-  readonly _arrangement?: Arrangement;
+  readonly _arrangement: Arrangement;
   _addRecordedClip?(
     trackId: string,
     buf: AudioBuffer,
@@ -138,7 +138,7 @@ export interface RecordingHost extends ReactiveControllerHost {
 interface ControlledTake {
   readonly trackId: string;
   /** The take is saved here, whatever the editor plays since. */
-  readonly arrangement: Arrangement | undefined;
+  readonly arrangement: Arrangement;
   /** null until the capture is set up. From then on the session itself says
    * whether the take is running. */
   session: RecordingSession | null;
@@ -187,10 +187,10 @@ export class RecordingController implements ReactiveController {
       if (!take.session) this._cancelStart(take, 'editor was disconnected during setup');
     }
     for (const session of [...this._sessions.values()]) {
-      // notifyError: captured audio is silently discarded here — without an
-      // event, record buttons living in a still-connected <daw-transport>
-      // stay wedged in their recording state forever.
-      this._cleanupSession(session, true);
+      // The arrangement outlives the element: the take ends and is saved, as
+      // React's on an unmount. Now, from the audio that has arrived: the
+      // adapter and its context go with this disconnect.
+      void this._end(session.take, true);
     }
     this._workletLoadedCtx = null;
   }
@@ -294,9 +294,11 @@ export class RecordingController implements ReactiveController {
       }
       const channelCount = detectedChannelCount ?? options.channelCount ?? 1;
 
-      // The playhead, on a whole sample of the editor's rate (as the preview is drawn).
+      // The playhead as the capture begins (the page's play() may have begun
+      // while the take was starting), on a whole sample of the editor's rate
+      // (as the preview is drawn).
       const rate = this._host.effectiveSampleRate;
-      const start = options.start ?? Math.floor(this._host.currentTime * rate) / rate;
+      const start = options.start ?? Math.floor(takePosition(take.arrangement) * rate) / rate;
 
       // Compute latency offset once at start (doesn't change during session).
       // An explicit latencyOffset option (seconds) replaces the outputLatency
@@ -345,6 +347,7 @@ export class RecordingController implements ReactiveController {
         clipName: options.clipName,
         take,
         stopAckResolve: null,
+        saving: null,
       };
       this._sessions.set(trackId, session);
       take.session = session;
@@ -459,16 +462,23 @@ export class RecordingController implements ReactiveController {
    * listener of this one) must not build a second AudioBuffer or dispatch a
    * second complete event, and one that comes after the end must not reach
    * the take that followed: all get the same promise.
+   * @param isLeaving the editor leaves the page: the take is saved now, also
+   *   one whose stop still waits for the worklet.
    */
-  private _end(take: ControlledTake): Promise<void> {
-    if (take.ended) return take.ended;
+  private _end(take: ControlledTake, isLeaving = false): Promise<void> {
+    if (take.ended) {
+      if (isLeaving && take.session) {
+        void this._finishStopRecording(take.trackId, take.session, isLeaving);
+      }
+      return take.ended;
+    }
     let settle = () => {};
     // Before anything is told of it: a listener may stop it again.
     take.ended = new Promise<void>((resolve) => (settle = resolve));
     const { session, ended } = take;
     if (session) {
       take.publish('stopping');
-      void this._finishStopRecording(take.trackId, session).finally(settle);
+      void this._finishStopRecording(take.trackId, session, isLeaving).finally(settle);
     } else {
       // startRecording is still in its async setup, which may never settle
       // (a context that does not resume): it is cancelled now, not after it.
@@ -478,9 +488,15 @@ export class RecordingController implements ReactiveController {
     return ended;
   }
 
-  private async _finishStopRecording(id: string, session: RecordingSession): Promise<void> {
+  private async _finishStopRecording(
+    id: string,
+    session: RecordingSession,
+    isLeaving: boolean
+  ): Promise<void> {
     try {
-      await this._finalizeRecording(id, session);
+      if (isLeaving) session.workletNode.port.postMessage({ command: 'stop' });
+      else await this._awaitLastSamples(session);
+      await this._saveOnce(id, session);
     } catch (err) {
       // A throw anywhere in the stop pipeline (chunk concatenation
       // RangeError on a long take, AudioBuffer creation, clip insertion)
@@ -504,9 +520,9 @@ export class RecordingController implements ReactiveController {
     }
   }
 
-  private async _finalizeRecording(id: string, session: RecordingSession): Promise<void> {
-    // Await the worklet's terminal flush so the partial buffer at stop time
-    // isn't silently dropped.
+  /** Stops the capture and waits for the worklet's terminal flush, so the
+   * partial buffer at stop time isn't silently dropped. */
+  private async _awaitLastSamples(session: RecordingSession): Promise<void> {
     const stopAck = new Promise<void>((resolve) => {
       session.stopAckResolve = resolve;
     });
@@ -524,6 +540,21 @@ export class RecordingController implements ReactiveController {
     session.stopAckResolve = null;
 
     await this._drainWorkletQueue(session);
+  }
+
+  private _saveOnce(id: string, session: RecordingSession): Promise<void> {
+    if (session.saving) return session.saving;
+    let settle = () => {};
+    // Set before anything is told of it: a listener of the complete event may
+    // take the editor off the page.
+    const saving = new Promise<void>((resolve) => (settle = resolve));
+    session.saving = saving;
+    return this._saveRecording(id, session).finally(settle);
+  }
+
+  /** The captured audio becomes a clip. No await before the complete event:
+   * an editor that leaves the page has its audio context until then. */
+  private async _saveRecording(id: string, session: RecordingSession): Promise<void> {
     session.source.disconnect();
     session.workletNode.disconnect();
 
@@ -769,10 +800,8 @@ export class RecordingController implements ReactiveController {
     this._dispatchRecordingError(id, new Error(errorMessage));
   }
 
-  /** @param notifyError dispatch daw-recording-error after cleanup — used by
-   * disposal paths that would otherwise discard the session silently. The
-   * startRecording catch path passes false (it dispatches its own error). */
-  private _cleanupSession(session: RecordingSession, notifyError = false) {
+  /** Drop a session with nothing saved; the caller reports why. */
+  private _cleanupSession(session: RecordingSession) {
     const { trackId } = session;
     try {
       this._removeTrackEndedListener(session);
@@ -789,11 +818,5 @@ export class RecordingController implements ReactiveController {
     }
     this._sessions.delete(trackId);
     this._letGo(session.take);
-    if (notifyError) {
-      this._dispatchRecordingError(
-        trackId,
-        new Error('Recording cancelled: editor was disconnected mid-recording')
-      );
-    }
   }
 }

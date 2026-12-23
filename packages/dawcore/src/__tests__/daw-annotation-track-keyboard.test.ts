@@ -657,12 +657,16 @@ describe('<daw-annotation-list> keys (the grid widget)', () => {
     });
 
     describe('Stop while playing comes before the annotation keys', () => {
-      let editor: { isPlaying: boolean; stop: ReturnType<typeof vi.fn> };
+      let editor: {
+        isPlaying: boolean;
+        stop: ReturnType<typeof vi.fn>;
+        arrangement: { takes: unknown[] };
+      };
       const withEditor = (
         playing: boolean,
         props: Record<string, unknown> = { playback: true }
       ) => {
-        editor = { isPlaying: playing, stop: vi.fn() };
+        editor = { isPlaying: playing, stop: vi.fn(), arrangement: { takes: [] } };
         host.appendChild(shortcuts);
         Object.assign(shortcuts, props, { _editor: editor, _cachedShortcuts: null });
         track.activeAnnotationId = 'a';
