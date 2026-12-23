@@ -62,7 +62,8 @@ export class NativePlayoutAdapter implements PlayoutAdapter {
     if (this._audioContext.state === 'closed') {
       throw new Error('[waveform-playlist] Cannot init: AudioContext is closed');
     }
-    if (this._audioContext.state === 'suspended') {
+    // Not only `suspended`: WebKit says `interrupted`, before a gesture too.
+    if (this._audioContext.state !== 'running') {
       await this._audioContext.resume();
       // Safari's audio thread may not be ready to output audio immediately
       // after resume() resolves. Wait for currentTime to advance past the

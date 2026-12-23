@@ -151,6 +151,15 @@ describe('NativePlayoutAdapter', () => {
     expect(ctx.resume).toHaveBeenCalled();
   });
 
+  // WebKit's state before a gesture, and after another app took the audio device.
+  it('init resumes an interrupted AudioContext', async () => {
+    const ctx = mockAudioContext();
+    (ctx as unknown as { state: string }).state = 'interrupted';
+    const adapter = new NativePlayoutAdapter(ctx);
+    await adapter.init();
+    expect(ctx.resume).toHaveBeenCalledTimes(1);
+  });
+
   it('init warmup loop polls (setTimeout, not rAF) until currentTime advances', async () => {
     vi.useFakeTimers();
     const ctx = mockAudioContext();
