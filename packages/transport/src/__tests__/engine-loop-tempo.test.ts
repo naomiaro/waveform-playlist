@@ -105,7 +105,9 @@ describe('EditorEngine with NativePlayoutAdapter: the loop after a tempo change'
     const [start, end] = first.region();
     first.engine.dispose();
 
-    const { engine, run, region, loopOver } = setUp(first.arrangement);
+    const { engine, adapter, run, region, loopOver } = setUp(first.arrangement);
+    // Before the app sets a tempo: the transport plays the beats where they are drawn.
+    expect(adapter.ticksToSeconds(960 * 4)).toBeCloseTo(start, 8);
     loopOver(start, end);
     engine.play(1.8);
     run(0.25);

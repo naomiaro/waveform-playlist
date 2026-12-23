@@ -176,8 +176,7 @@ export class EditorEngine {
     this.undoLimit = this._arrangement.undoLimit;
 
     // The tempo is there before the clips are: they are on its beats.
-    this._bpm = options.bpm ?? startTempo(this._arrangement, this._adapter, this._ppqn);
-    keepTempo(this._arrangement, this._adapter, this._ppqn, this._bpm);
+    this._bpm = startTempo(this._arrangement, this._adapter, this._ppqn, options.bpm);
 
     // Attach first (clips without a tick get one), then follow, then bring
     // the adapter in step with the tracks that are already there.

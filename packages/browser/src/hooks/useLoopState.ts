@@ -136,8 +136,8 @@ export function useLoopState({
           secondsAt(beats.end, loopEndRef.current, toSeconds)
         );
         // The engine has moved the loop it was given. That is another one when
-        // it was given this one's seconds at another tempo (a new engine is at
-        // 120 bpm), or a loop was set on the engine object.
+        // it was given this one's seconds at another tempo (a new engine after a
+        // tempo at a tick), or a loop was set on the engine object.
         engine.setLoopRegion(loopStartRef.current, loopEndRef.current);
       }),
     [arrangement, engineRef, adapterRef, writeRegion]

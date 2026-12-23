@@ -53,22 +53,22 @@ const clip = {
   gain: 1,
 };
 
+const track = {
+  id: 't',
+  kind: 'audio' as const,
+  name: 't',
+  muted: false,
+  soloed: false,
+  volume: 1,
+  pan: 0,
+  clips: [clip],
+};
+
 /** An arrangement whose engine has set `bpm`, and is gone. */
 function leftAt(bpm: number, tick?: number, made = makeAdapter()): Arrangement {
   const arrangement = createArrangement();
   const engine = new EditorEngine({ adapter: made.adapter, arrangement });
-  arrangement.setTracks([
-    {
-      id: 't',
-      kind: 'audio',
-      name: 't',
-      muted: false,
-      soloed: false,
-      volume: 1,
-      pan: 0,
-      clips: [clip],
-    },
-  ]);
+  arrangement.setTracks([track]);
   engine.setTempo(bpm, tick);
   engine.dispose();
   return arrangement;
@@ -114,13 +114,38 @@ describe('a new engine on an arrangement', () => {
     expect(fresh.adapter.setTempo).not.toHaveBeenCalled();
   });
 
-  it('keeps the bpm it is given, and hands that on when its adapter plays it', () => {
-    const arrangement = leftAt(140);
+  it('keeps the bpm it is given, and hands that on when its clips are at it', () => {
+    const arrangement = createArrangement();
     const given = next({ arrangement, bpm: 100 }, makeAdapter({ tempos: [[0, 100]] }));
     expect(given.bpm()).toBe(100);
     expect(given.adapter.setTempo).not.toHaveBeenCalled();
     given.engine.dispose();
     expect(next({ arrangement }).bpm()).toBe(100);
+  });
+
+  it('hands on the bpm given to the first engine, also when the clips came before it', () => {
+    const arrangement = createArrangement();
+    arrangement.setTracks([track]);
+    next({ arrangement, bpm: 100 }, makeAdapter({ tempos: [[0, 100]] })).engine.dispose();
+    expect(next({ arrangement }).bpm()).toBe(100);
+  });
+
+  it('a bpm given to one in between, which moves no clip, is not handed on', () => {
+    const at100 = () => makeAdapter({ tempos: [[0, 100]] });
+    const arrangement = leftAt(140);
+    next({ arrangement, bpm: 100 }, at100()).engine.dispose();
+    expect(next({ arrangement }).bpm()).toBe(140);
+
+    const moved = leftAt(140);
+    const between = next({ arrangement: moved, bpm: 100 }, at100()).engine;
+    between.setTempo(90);
+    between.dispose();
+    expect(next({ arrangement: moved }).bpm()).toBe(90);
+
+    const emptied = leftAt(140);
+    emptied.setTracks([]);
+    next({ arrangement: emptied, bpm: 100 }, at100()).engine.dispose();
+    expect(next({ arrangement: emptied }).bpm()).toBe(100);
   });
 
   it('a bpm its adapter does not play is not handed on', () => {
@@ -150,6 +175,12 @@ describe('a new engine on an arrangement', () => {
     expect(next({ arrangement: leftAt(60, 3840) }).bpm()).toBe(120);
     expect(next({ arrangement: leftAt(60, 3840, makeAdapter({ tempos: null })) }).bpm()).toBe(120);
     expect(next({ arrangement: leftAt(60, 0) }).bpm()).toBe(60);
+    expect(next({ arrangement: leftAt(60, 0, makeAdapter({ tempos: null })) }).bpm()).toBe(60);
+    const several = leftAt(140);
+    const setsAtTick = next({ arrangement: several }).engine;
+    setsAtTick.setTempo(60, 3840);
+    setsAtTick.dispose();
+    expect(next({ arrangement: several }).bpm()).toBe(120);
 
     const arrangement = leftAt(60, 3840);
     const between = next({ arrangement });

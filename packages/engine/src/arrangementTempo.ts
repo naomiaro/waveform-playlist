@@ -1,16 +1,17 @@
 /**
- * The tempo of the last engine on an arrangement, for the next one. The clips'
- * ticks stay in the arrangement and are beats of that tempo: at another one an
- * adapter that plays from ticks would not play a clip where its `start` is.
+ * The tempo an arrangement's clips are at, for the next engine on it. Their
+ * ticks are beats of that tempo: at another one an adapter that plays from
+ * ticks would not play a clip where its `start` is.
  *
  * Only one tempo for the whole timeline is kept. Not every adapter takes a
  * tempo at a tick, and one that has several refuses the next `setTempo(bpm)`,
  * with which an app gives a new engine its base tempo.
  */
 
+import type { Arrangement } from './arrangement/types';
 import type { PlayoutAdapter } from './types';
 
-export const DEFAULT_BPM = 120;
+const DEFAULT_BPM = 120;
 
 /** A beat past every clip: a tempo that is not there from the first beat to
  *  this one puts it at another time. */
@@ -38,16 +39,26 @@ export function keepTempo(
 }
 
 /**
- * The tempo a new engine starts at when it is given none, which its adapter
- * gets here. An adapter that comes with a tempo of its own keeps it.
+ * The tempo a new engine starts at: the one it is `given`, else the clips',
+ * which its adapter gets here. An adapter that comes with a tempo of its own
+ * keeps it. A `given` one moves no clip, so the clips there are stay at theirs.
  */
 export function startTempo(
-  arrangement: object,
+  arrangement: Arrangement,
   adapter: PlayoutAdapter | null,
-  ppqn: number
+  ppqn: number,
+  given: number | null | undefined
 ): number {
   const last = lastTempos.get(arrangement);
-  if (last === undefined || playsAt(adapter, ppqn, last)) return last ?? DEFAULT_BPM;
+  const bpm = given ?? (last === undefined ? DEFAULT_BPM : takeTempo(adapter, ppqn, last));
+  if (last === undefined || arrangement.getTracks().every((track) => track.clips.length === 0)) {
+    keepTempo(arrangement, adapter, ppqn, bpm);
+  }
+  return bpm;
+}
+
+function takeTempo(adapter: PlayoutAdapter | null, ppqn: number, last: number): number {
+  if (playsAt(adapter, ppqn, last)) return last;
   if (playsAt(adapter, ppqn, DEFAULT_BPM) === false) return DEFAULT_BPM;
   try {
     return adapter?.setTempo?.(last) === false ? DEFAULT_BPM : last;

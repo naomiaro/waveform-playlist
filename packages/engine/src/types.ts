@@ -206,7 +206,11 @@ export interface EditorEngineOptions {
    * `dispose()`. An engine without an adapter has no context to attach.
    */
   attachDecodeContext?: boolean;
-  /** Initial tempo in BPM (default 120). Throws for a value that is not a positive finite number; `undefined` or `null` takes the default. */
+  /**
+   * Initial tempo in BPM. Default: the tempo the clips of a passed `arrangement` were left at by
+   * the engine before, which the adapter is given, else 120. Throws for a value that is not a
+   * positive finite number; `undefined` or `null` takes the default.
+   */
   bpm?: number;
   /**
    * Pulses per quarter note when there is no adapter, or when the adapter's `ppqn` is not a whole
