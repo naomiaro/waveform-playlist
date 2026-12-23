@@ -1,7 +1,7 @@
 import { getTransport, Part } from 'tone';
 import type { MidiClipInfo } from './MidiToneTrack';
 import { noteInWindow } from './midiWindow';
-import { isLeftToEvent } from './transportTicks';
+import { isLeftToEvent, mayStartFrom } from './transportTicks';
 
 /** A note of a clip as it is played: its name and level, and the seconds that sound. */
 export interface PlayedNote {
@@ -64,16 +64,17 @@ export function scheduleClipNotes(
     ];
   });
 
+  const transport = getTransport();
   // A Part keeps a note at its ROUNDED tick (ToneEvent rounds its start offset).
   const ticks = new Map<PlayedNote, number>(
-    events.map((event) => [event, Math.round(getTransport().toTicks(event.time))])
+    events.map((event) => [event, Math.round(transport.toTicks(event.time))])
   );
   // The notes `soundingAt` has: no event starts them in this pass.
   let byHand = new Set<PlayedNote>();
 
   const lastFired = new Map<PlayedNote, number>();
   const part = new Part((time, event: (typeof events)[number]) => {
-    if (byHand.has(event)) return;
+    if (byHand.has(event) || !mayStartFrom(transport)) return;
     const last = lastFired.get(event);
     if (last !== undefined && Math.abs(time - last) < SAME_FIRING_SECONDS) return;
     lastFired.set(event, time);

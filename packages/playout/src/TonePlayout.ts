@@ -14,7 +14,7 @@ import { ToneTrack, ToneTrackOptions, type ClipInfo } from './ToneTrack';
 import { MidiToneTrack, MidiToneTrackOptions } from './MidiToneTrack';
 import type { PlayableTrack } from './MidiToneTrack';
 import { SoundFontToneTrack, SoundFontToneTrackOptions } from './SoundFontToneTrack';
-import { reachableTime, runningStretches, type LoopWrap } from './transportTicks';
+import { mayStartFrom, reachableTime, runningStretches, type LoopWrap } from './transportTicks';
 
 export type EffectsFunction = (
   masterGainNode: Volume,
@@ -550,6 +550,7 @@ export class TonePlayout {
         // 2. startMidClipSources — for clips spanning loopStart, or starting at it
         // 3. prepareFades — fresh fade envelopes
         // Then Transport fires schedule callbacks for clips after loopStart.
+        if (!mayStartFrom(transport)) return;
         const { currentTime } = getContext();
         this._wraps = [
           ...this._wraps.filter((wrap) => wrap.time > currentTime),

@@ -20,6 +20,7 @@ import { ActiveSources } from './activeSources';
 import {
   eventTick,
   isLeftToEvent,
+  mayStartFrom,
   runningStretches,
   type LoopWrap,
   type RunningStretch,
@@ -250,12 +251,13 @@ export class ToneTrack {
    */
   addClip(clipInfo: ClipInfo): ScheduledClip {
     const absTransportTime = this.track.startTime + clipInfo.startTime;
+    const transport = getTransport();
     const scheduled: ScheduledClip = {
       clipInfo,
       fadeGainNode: this.createFadeGain(clipInfo),
       sources: new ActiveSources(),
-      scheduleId: getTransport().schedule((audioContextTime: number) => {
-        if (!scheduled.leftToEvent) return;
+      scheduleId: transport.schedule((audioContextTime: number) => {
+        if (!scheduled.leftToEvent || !mayStartFrom(transport)) return;
         this.startClipSource(scheduled, audioContextTime, clipInfo.offset, clipInfo.duration);
       }, absTransportTime),
       tick: eventTick(absTransportTime),

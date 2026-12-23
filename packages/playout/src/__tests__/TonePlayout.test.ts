@@ -462,6 +462,7 @@ describe('TonePlayout', () => {
     const track = playout.addTrack({ clips: [], track: makeTrack('t1') });
     playout.setLoop(true, 1, 3);
     const wrap = mockTransport.on.mock.calls.find(([name]) => name === 'loop')![1];
+    mockTransport.state = 'started';
     wrap(7.5);
     expect(track.setScheduleGuardOffset).toHaveBeenCalledWith(1);
     expect(track.startMidClipSources).toHaveBeenCalledWith(1, 7.5);

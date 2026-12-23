@@ -7,3 +7,5 @@ Tone.js adapter: every clip and MIDI note plays once from where playback starts.
 A loop is heard to its end. Before, every pass lost its last 50 to 100 ms: the clips and notes were stopped when Tone.js scheduled the wrap, not when it is heard.
 
 A loop that is switched off, or moved behind the playhead, while it plays lets go of the playhead at once. Before, playback could jump to the new loop's start, or go back once more from the old loop's end, up to 0.15 s after the change.
+
+Nothing starts after Stop or Pause. Before, a clip or MIDI note whose start had just been passed could begin after them and sound on, since Tone.js still fires the events of the last 50 ms.

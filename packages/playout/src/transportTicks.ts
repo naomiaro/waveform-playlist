@@ -10,6 +10,18 @@ import { getContext, getTransport } from 'tone';
  * hand, one from it on fires.
  */
 
+type TransportState = Pick<ReturnType<typeof getTransport>, 'state'>;
+
+/**
+ * Whether an event that fires now may start something. Tone processes its ticks
+ * up to 50 ms late: a Transport that has been paused or stopped still fires the
+ * events of the ticks before that, after everything was silenced. Asked of the
+ * Transport the event is on: an offline render has its own.
+ */
+export function mayStartFrom(transport: TransportState): boolean {
+  return transport.state === 'started';
+}
+
 /** The tick `Transport.schedule(…, seconds)` keeps an event at. */
 export function eventTick(seconds: number): number {
   return Math.floor(getTransport().toTicks(seconds));

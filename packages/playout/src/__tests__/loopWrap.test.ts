@@ -483,3 +483,38 @@ describe('a loop that is switched off while it runs, with ticks still to be proc
     expect(transport).toMatchObject({ loop: true, loopStart: 2, loopEnd: 2.6 });
   });
 });
+
+describe.each(['pause', 'stop'] as const)('after %s, whose late ticks still fire', (end) => {
+  /** Ended at 10.1, with the ticks around 2.2 s still to be processed. */
+  async function ended(...clips: ClipInfo[]) {
+    const playout = new TonePlayout();
+    await playout.init();
+    playout.addTrack({ clips, track });
+    playout.setLoop(true, 2, 2.6);
+    playout.play(10, 2);
+    const wrap = transport.onLoop!;
+    clock.time = 10.1;
+    playout[end]();
+    return { playout, wrap };
+  }
+
+  it('no clip starts, and none in a loop pass', async () => {
+    const { wrap } = await ended(clip(0, 30), clip(2.2, 1));
+    transport.fire(2.15, 2.25);
+    wrap(10.15);
+    transport.fire(2, 2.25);
+    expect(sources).toHaveLength(1); // the clip that sounded, and has been stopped
+    expect(heard(10.3)).toEqual([]);
+  });
+
+  it('the next play starts them again, also on a track added meanwhile', async () => {
+    const { playout } = await ended(clip(2.25, 1));
+    playout.addTrack({ clips: [clip(2.25, 1, { offset: 7 })], track: { ...track, id: 'u' } });
+    transport.fire(2.15, 2.3);
+    expect(sources).toHaveLength(0);
+    clock.time = 11;
+    playout.play(11, 2);
+    transport.fire(2, 2.3);
+    expect(heard(11.3)).toEqual([2.3, 7.05]);
+  });
+});
