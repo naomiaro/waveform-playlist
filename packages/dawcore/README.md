@@ -996,7 +996,7 @@ Without a `latencyOffset`, a take skips at its start what the playback that runs
 **Find:**
 
 ```bash
-grep -rnE --exclude-dir=node_modules "startRecording\(|latencyOffset" .
+grep -rnE --exclude-dir=node_modules "startRecording\(|latencyOffset|daw-recording-clip-add" .
 ```
 
 **Replace with:** nothing, unless you made up for the 0.1 s yourself, with a `latencyOffset` or by moving the clip:

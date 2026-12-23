@@ -233,7 +233,7 @@ Without a `latencyOffset`, a take skips at its start what the playback that runs
 
 - With `useToneAdapter`, a take recorded with playback lands where it did.
 - With another adapter (a `NativePlayoutAdapter`), the clip skipped Tone's 0.1 s look-ahead although nothing was heard that late, so the performance landed 0.1 s too early. It lands 0.1 s later now, and the live preview agrees with the clip.
-- A take recorded without playback is kept whole. In v18 about 0.12 s was cut from its start.
+- A take recorded without playback is kept whole. In v18 its first 0.1 s was cut off, plus the `outputLatency` of the Tone.js context, which differs per device.
 
 **Find:** the takes of an app that passes no `latencyOffset`:
 
@@ -241,13 +241,52 @@ Without a `latencyOffset`, a take skips at its start what the playback that runs
 grep -rnw useIntegratedRecording src
 ```
 
-**Replace with:** nothing, unless you moved the recorded clips yourself to make up for the 0.1 s: remove that. To skip what v18 did, pass the latency yourself, to the hook and to the preview's `recordingState`:
+**Replace with:** nothing, unless you moved the recorded clips yourself to make up for the 0.1 s: remove that. To skip as much as v18 did, pass the latency yourself, to the hook and to the preview's `recordingState`: 0.1 s plus the `outputLatency` of your device. For one with an `outputLatency` of 0.02 s:
 
 ```tsx
 const recording = useIntegratedRecording(arrangement, selectedTrackId, { latencyOffset: 0.12 });
 ```
 
 A `latencyOffset` also counts for a take without playback.
+
+## `useIntegratedRecording`: the peaks of a running take follow the provider's zoom
+
+**Package:** `@waveform-playlist/recording`.
+
+In v18 the `progress.peaks` of `useIntegratedRecording` were cut at its `samplesPerPixel` option (1024 by default), counted at the rate of the recording. Under `WebAudioProvider` they are cut at the provider's zoom now, counted at the provider's rate, and cut again when the view is zoomed; the option counts only while no provider plays the arrangement. `useRecording` alone is unchanged.
+
+**Find:**
+
+```bash
+grep -rnE "useIntegratedRecording|useRecordingProgress|progress\.(getSnapshot|subscribe)" src
+```
+
+**Replace with:**
+
+- An app that passes its zoom so that `<WaveformRecordingPreview>` fits: drop the option.
+
+  ```tsx
+  // Before
+  const { samplesPerPixel } = useZoom();
+  const recording = useIntegratedRecording(arrangement, selectedTrackId, { samplesPerPixel });
+
+  // After
+  const recording = useIntegratedRecording(arrangement, selectedTrackId);
+  ```
+
+- An app that draws `progress.peaks` itself: read their scale from the provider instead of from the option. A pair of values (minimum, maximum) is one pixel of the view, `samplesPerPixel / sampleRate` seconds. To draw at a scale of your own, stretch them from that one.
+
+  ```tsx
+  // Before: the option's scale
+  const secondsPerPair = 1024 / recordingSampleRate;
+
+  // After
+  const { samplesPerPixel } = useZoom();
+  const { sampleRate } = useAudioSettings();
+  const secondsPerPair = samplesPerPixel / sampleRate;
+  ```
+
+  The peaks have the new scale from the first audio that arrives after the zoom.
 
 ## A recording's playback no longer carries on a paused play of an annotation
 

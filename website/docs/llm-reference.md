@@ -2528,6 +2528,7 @@ import {
   defaultLoadSource,
   takeRefusal,
   takePosition,
+  takeLatency,
   callPastAdapter,
 } from '@waveform-playlist/engine';
 import type {
@@ -2871,10 +2872,19 @@ interface RecordingTake {
 //   start on the track, or null (#812, #1203, #1294): no track (null: none selected), while the arrangement plays, before the first
 //   ready (arrangement.canPlay), a track
 //   the arrangement does not hold, a MIDI track, a track holding a clip whose audio is not loaded.
-// takePosition(arrangement: Arrangement): number — where a take that begins to capture now lies, in
-//   seconds: the playback position, or the cursor; 0 with no player. For code that captures audio itself.
 //   Both editors refuse a start with it; messages start "Cannot start recording: " and name a
 //   nameless track "Untitled".
+// takePosition(arrangement: Arrangement): number — where a take that begins to capture now lies, in
+//   seconds: the playback position, or the cursor; 0 with no player. For code that captures audio itself.
+// takeLatency(arrangement: Arrangement): { readonly lookAhead: number; readonly outputLatency: number } — how
+//   late, in seconds, the musician hears the playback a take runs with: what to skip at the take's start. Zeros
+//   for a take without playback. Read it while the take runs, with each block of audio (a context that has just
+//   started reports an outputLatency of 0). For code that captures audio itself.
+// For the two editors: attachPlayback(arrangement, playback): () => void — says how the editor around the engine
+//   plays, its view's rate and zoom included; returns the detach function.
+//   playbackSampleRate(arrangement): number | null and playbackSamplesPerPixel(arrangement): number | null —
+//   that rate and zoom, for the preview of a take; null with no editor.
+//   endTakes(arrangement): void — ends and saves every running take.
 // callPastAdapter(arrangement: Pick<Arrangement, 'tracksVersion' | 'mixerVersion'>, call: () => void):
 //   AdapterFailure | null — runs one arrangement call. The arrangement throws a listener's error (the
 //   engine's, when its playout adapter throws) after the change is made: then it returns

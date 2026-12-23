@@ -14,6 +14,6 @@ The `start` option of `startRecording()` is removed: a take is placed at the pla
 
 Setting `editor.arrangement` during a take ends the take and saves it into the arrangement it was started on; it was refused with a warning. A take whose arrangement was swapped out while its peaks were made is no longer lost. Taking the editor off the page during a take, or moving it, also ends and saves the take, whole (its audio was discarded with a `daw-recording-error`). `daw-recording-complete` then fires on the element, not on the document.
 
-A press on `<daw-record-button>` while it is unavailable reaches no listener the page added to the element, a capture listener included. Escape goes before the annotation keys during a take and no longer while the take is being saved, as in the React editor.
+A press on `<daw-record-button>` while it is unavailable reaches no listener the page added to the element, a capture listener included. Escape goes before the annotation keys during a take, as in the React editor.
 
 Needs `@waveform-playlist/engine` 16.0.0-next.5 or later (`arrangement.takes`); `engine.setTrackRecording()` is removed.

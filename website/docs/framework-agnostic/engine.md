@@ -375,6 +375,18 @@ function onCaptureBegins() {
 }
 ```
 
+The musician plays to what they hear, and playback is heard late: by the `outputLatency` of the adapter's audio context and the adapter's `lookAhead`. Skip that much at the take's start, as both editors do, or the performance lands late. `takeLatency(arrangement)` returns the two values in seconds, both 0 for a take without playback. Read it while the take runs, with each block of audio you capture: a context that has just started reports an `outputLatency` of 0. The first one above 0 stands for the rest of the take.
+
+```typescript
+import { resolveRecordingOffsetSamples } from '@waveform-playlist/core';
+import { takeLatency } from '@waveform-playlist/engine';
+
+function onAudio() {
+  // Samples of the recording to skip: the clip's `offset` is `skipped / sampleRate` seconds
+  capture.skipped = resolveRecordingOffsetSamples({ ...takeLatency(arrangement), sampleRate });
+}
+```
+
 A take starts at rest and cannot be paused: `addTake()` throws while the arrangement plays (an overdub starts the take and then the playback), and what the engine alone does with it is to mute its track and hold its loop. In an editor (`WebAudioProvider`, `<daw-editor>`) whatever pauses or stops playback ends the take, a playback that fails included, the end of the last take stops the playback that runs with it, and the playhead cannot be moved while there is one. The engine's loop does not wrap while a take runs; `isLoopEnabled` and the region stay as they are, and the loop applies again afterwards. The engine's own `seek()` and `play(time)` are not refused: do not call them during a take. A take is not an undo step, and undo, redo, an aborted transaction, `setTracks()` and `clearHistory()` do not change the takes. It is not a record-arm.
 
 ### Undo & Redo

@@ -11,6 +11,6 @@ React with an adapter that is not Tone.js (a `NativePlayoutAdapter`): the clip s
 
 `<daw-editor>`: the drawn waveform of a running take leaves out what the clip will skip, a `latencyOffset` included; between two renders the skipped part was drawn. An `outputLatency` that still read 0 as the take began (the context had just started) was not skipped.
 
-A take recorded without playback is kept whole: nothing was heard late. The React hook cut about 0.12 s from its start, `<daw-editor>` the context's `outputLatency`.
+A take recorded without playback is kept whole: nothing was heard late. The React hook cut 0.1 s plus the `outputLatency` of Tone's context from its start, `<daw-editor>` its context's `outputLatency`.
 
-Engine: `takeLatency(arrangement)` is exported for the two editors.
+Engine: `takeLatency(arrangement)` is exported for the two editors and for code that captures audio itself.
