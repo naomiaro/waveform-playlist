@@ -18,6 +18,21 @@ interface Point {
   readonly seconds: number;
 }
 
+/** A loop an engine leaves behind, counted in its ppqn. */
+interface LeftLoop {
+  readonly start: Point;
+  readonly end: Point;
+  readonly ppqn: number;
+}
+
+/**
+ * The loop of the last engine on an arrangement, for the next one. That engine
+ * is given the loop in seconds before it has the tempo they were made at, so
+ * it could not find the beats itself. The clips' ticks stay in the arrangement
+ * for the same reason.
+ */
+const leftLoops = new WeakMap<object, LeftLoop>();
+
 const ORIGIN: Point = { tick: 0, seconds: 0 };
 
 export class LoopRegion {
@@ -32,6 +47,33 @@ export class LoopRegion {
 
   get end(): number {
     return this._end.seconds;
+  }
+
+  /** The engine is disposed: the next one on `arrangement` can take the loop over. */
+  leave(arrangement: object, ppqn: number): void {
+    if (this._start.tick === this._end.tick) return;
+    leftLoops.set(arrangement, { start: this._start, end: this._end, ppqn });
+  }
+
+  /** The first loop this engine is given: the one left on `arrangement`, when
+   *  it has the same seconds. Returns whether it was. */
+  takeOver(arrangement: object, ppqn: number, start: number, end: number): boolean {
+    const left = leftLoops.get(arrangement);
+    leftLoops.delete(arrangement);
+    if (!left || left.start.seconds !== start || left.end.seconds !== end) return false;
+    const inPpqn = ({ tick, seconds }: Point) => ({ seconds, tick: (tick * ppqn) / left.ppqn });
+    this._start = inPpqn(left.start);
+    this._end = inPpqn(left.end);
+    return true;
+  }
+
+  /** Where the beats are by the tempo there is, when that is not where the loop
+   *  is: it was taken over, and the tempo has not been set again. */
+  beatsElsewhere(): { start: number; end: number } | null {
+    const start = this._followed(this._start);
+    const end = this._followed(this._end);
+    if (start === this._start && end === this._end) return null;
+    return { start: start.seconds, end: end.seconds };
   }
 
   set(start: number, end: number): void {

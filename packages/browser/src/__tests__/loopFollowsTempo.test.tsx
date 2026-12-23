@@ -223,7 +223,11 @@ describe('a new engine is at 120 bpm until the app sets the tempo again', () => 
       expect(region()).toEqual(at140);
       expect(clipStart()).toBe(at140[0]);
 
+      act(() => engine().play(1.8));
+      const states: number[][] = [];
+      engine().on('statechange', (state) => states.push([state.loopStart, state.loopEnd]));
       act(() => engine().setTempo(140));
+      expect(states).toEqual([at140]);
       expect(region()).toEqual(at140);
       expect(clipStart()).toBeCloseTo(at140[0], 8);
       expect(engineRegion()).toEqual(at140);

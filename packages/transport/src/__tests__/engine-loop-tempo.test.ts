@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EditorEngine } from '@waveform-playlist/engine';
+import { createArrangement, EditorEngine } from '@waveform-playlist/engine';
 import { NativePlayoutAdapter } from '../adapter';
 import { DEFAULT_TIMER_INTERVAL_MS } from '../core/timer';
 
@@ -7,7 +7,7 @@ import { DEFAULT_TIMER_INTERVAL_MS } from '../core/timer';
  * The engine and this adapter together: a loop stays on its beats when the
  * tempo changes, and the engine reports the times the transport loops over.
  */
-function setUp() {
+function setUp(arrangement = createArrangement()) {
   const node = () => ({
     gain: { value: 1, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() },
     connect: vi.fn(),
@@ -23,9 +23,11 @@ function setUp() {
     createChannelMerger: vi.fn(node),
   };
   const adapter = new NativePlayoutAdapter(context as unknown as AudioContext);
-  const engine = new EditorEngine({ adapter });
-  engine.setLoopRegion(2, 2.6);
-  engine.setLoopEnabled(true);
+  const engine = new EditorEngine({ adapter, arrangement });
+  const loopOver = (start: number, end: number) => {
+    engine.setLoopRegion(start, end);
+    engine.setLoopEnabled(true);
+  };
   /** The lowest and the highest position in the time that passes. */
   const run = (seconds: number) => {
     let low = Infinity;
@@ -39,7 +41,7 @@ function setUp() {
     return { low, high };
   };
   const region = () => [engine.getState().loopStart, engine.getState().loopEnd];
-  return { engine, run, region };
+  return { engine, arrangement, run, region, loopOver };
 }
 
 /** The passes went over the loop and nowhere else. */
@@ -61,7 +63,8 @@ describe('EditorEngine with NativePlayoutAdapter: the loop after a tempo change'
   });
 
   it('while it plays', () => {
-    const { engine, run, region } = setUp();
+    const { engine, run, region, loopOver } = setUp();
+    loopOver(2, 2.6);
     engine.play(2.1);
     run(0.4);
     engine.setTempo(140);
@@ -72,7 +75,8 @@ describe('EditorEngine with NativePlayoutAdapter: the loop after a tempo change'
   });
 
   it('at rest, for the play after it', () => {
-    const { engine, run, region } = setUp();
+    const { engine, run, region, loopOver } = setUp();
+    loopOver(2, 2.6);
     engine.setTempo(140);
     engine.play(1.8);
     expectPasses(run(3), region());
@@ -81,13 +85,33 @@ describe('EditorEngine with NativePlayoutAdapter: the loop after a tempo change'
   });
 
   it('a tempo at a tick after the loop leaves it, one inside it moves its end', () => {
-    const { engine, run, region } = setUp();
+    const { engine, run, region, loopOver } = setUp();
+    loopOver(2, 2.6);
     engine.setTempo(60, 960 * 6); // 3 s
     expect(region()).toEqual([2, 2.6]);
     engine.setTempo(60, 960 * 4.5); // 2.25 s
     expect(region()[0]).toBe(2);
     expect(region()[1]).toBeCloseTo(2.25 + 0.35 * 2, 8);
     engine.play(2.1);
+    expectPasses(run(3), region());
+    engine.dispose();
+  });
+
+  it('a new engine that plays while the tempo is set again: neither the loop nor the position moves', () => {
+    const first = setUp();
+    first.loopOver(2, 2.6);
+    first.engine.setTempo(140);
+    const [start, end] = first.region();
+    first.engine.dispose();
+
+    const { engine, run, region, loopOver } = setUp(first.arrangement);
+    loopOver(start, end);
+    engine.play(1.8);
+    run(0.25);
+    const position = engine.getCurrentTime();
+    engine.setTempo(140);
+    expect(engine.getCurrentTime()).toBeCloseTo(position, 6);
+    expect(region()).toEqual([start, end]);
     expectPasses(run(3), region());
     engine.dispose();
   });

@@ -2,7 +2,7 @@
 // start, and gives the adapter the loop where it is then.
 import { describe, it, expect, vi } from 'vitest';
 import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
-import { createArrangement } from '../arrangement';
+import { createArrangement, type Arrangement } from '../arrangement';
 import { EditorEngine } from '../EditorEngine';
 import { fakeTake } from './helpers/fakeTake';
 import type { EngineState, PlayoutAdapter } from '../types';
@@ -45,7 +45,11 @@ function tempoAt(ppqn: number): Tempo {
   };
 }
 
-function setUp({ tempo = oneTempo(960), ppqn = 960 }: { tempo?: Tempo; ppqn?: number } = {}) {
+function setUp({
+  tempo = oneTempo(960),
+  ppqn = 960,
+  arrangement = createArrangement(),
+}: { tempo?: Tempo; ppqn?: number; arrangement?: Arrangement } = {}) {
   let position = 0;
   const loops: [boolean, number, number][] = [];
   const adapter = {
@@ -73,7 +77,6 @@ function setUp({ tempo = oneTempo(960), ppqn = 960 }: { tempo?: Tempo; ppqn?: nu
     dispose: vi.fn(),
     ...tempo,
   } satisfies PlayoutAdapter;
-  const arrangement = createArrangement();
   const engine = new EditorEngine({ adapter, arrangement });
   const loopOver = (start: number, end: number) => {
     engine.setLoopRegion(start, end);
@@ -318,5 +321,71 @@ describe('a play with an end does not loop (setLoopRegion, setLoopEnabled)', () 
     engine.stop();
     engine.setLoopEnabled(true);
     expect(loops[loops.length - 1]).toEqual([true, 1, 2]);
+  });
+});
+
+describe('a new engine on the arrangement, given the loop in seconds, at 120 bpm', () => {
+  /** The loop is from 2 to 2.6 s at 120 bpm; the first engine leaves it at 140. */
+  function rebuilt(tempo: Tempo = oneTempo(960), ppqn = 960) {
+    const first = setUp();
+    first.loopOver(2, 2.6);
+    first.engine.setTempo(140);
+    const [start, end] = first.region();
+    first.engine.dispose();
+    const next = setUp({ tempo, ppqn, arrangement: first.arrangement });
+    return { ...next, start, end };
+  }
+
+  it.each([960, 192])('stays where it is when the tempo is set again (%i ppqn)', (ppqn) => {
+    const { engine, loops, loopOver, region, start, end } = rebuilt(oneTempo(ppqn), ppqn);
+    loopOver(start, end);
+    engine.play(1.8);
+    loops.length = 0;
+    const states: EngineState[] = [];
+    engine.on('statechange', (state) => states.push(state));
+    engine.setTempo(140);
+    expect(region()).toEqual([start, end]);
+    expect(states.map((state) => [state.loopStart, state.loopEnd])).toEqual([[start, end]]);
+    // Before the tempo changes the adapter gets the loop's beats at 120 bpm,
+    // for one that keeps ticks, and none after it: the loop has not moved.
+    expect(loops).toEqual([
+      [true, expect.closeTo(2, 8), expect.closeTo(2.6, 8)],
+      [true, start, end],
+    ]);
+    engine.setTempo(120);
+    expectRegion(region(), [2, 2.6]);
+  });
+
+  it('a tempo that is refused gives the adapter its loop back', () => {
+    const refuses = rebuilt({ ...oneTempo(960), setTempo: () => false });
+    refuses.loopOver(refuses.start, refuses.end);
+    refuses.engine.play(1.8);
+    refuses.engine.setTempo(140);
+    expect(refuses.loops[refuses.loops.length - 1]).toEqual([true, refuses.start, refuses.end]);
+
+    const throws = rebuilt({
+      ...oneTempo(960),
+      setTempo: () => {
+        throw new Error('no');
+      },
+    });
+    throws.loopOver(throws.start, throws.end);
+    throws.engine.play(1.8);
+    expect(() => throws.engine.setTempo(140)).toThrow('no');
+    expect(throws.loops[throws.loops.length - 1]).toEqual([true, throws.start, throws.end]);
+  });
+
+  it('another region, or the same one set later, is at the tempo of the new engine', () => {
+    const other = rebuilt();
+    other.engine.setLoopRegion(1, 2);
+    other.engine.setLoopRegion(other.start, other.end);
+    other.engine.setTempo(140);
+    expectRegion(other.region(), [(other.start * 120) / 140, (other.end * 120) / 140]);
+
+    const cleared = rebuilt();
+    cleared.engine.setLoopRegion(0, 0);
+    cleared.engine.setLoopRegion(cleared.start, cleared.end);
+    cleared.engine.setTempo(140);
+    expectRegion(cleared.region(), [(cleared.start * 120) / 140, (cleared.end * 120) / 140]);
   });
 });

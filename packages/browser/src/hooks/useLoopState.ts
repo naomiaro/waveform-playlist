@@ -106,11 +106,11 @@ export function useLoopState({
     (start: number, end: number) => {
       const from = Math.min(start, end);
       const to = Math.max(start, end);
+      if (from !== loopStartRef.current || to !== loopEndRef.current) loopBeatsRef.current = null;
       writeRegion(from, to);
-      loopBeatsRef.current = null;
       const engine = engineRef.current;
       if (!engine) return;
-      findBeats(engine);
+      if (loopBeatsRef.current === null) findBeats(engine);
       engine.setLoopRegion(from, to);
     },
     [engineRef, findBeats, writeRegion]

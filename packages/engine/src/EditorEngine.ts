@@ -13,6 +13,7 @@ import {
   DEFAULT_SAMPLE_RATE,
   DEFAULT_SAMPLES_PER_PIXEL,
   DEFAULT_ZOOM_LEVELS,
+  constantTempo,
   isValidPpqn,
   shownValue,
 } from '@waveform-playlist/core';
@@ -529,6 +530,21 @@ export class EditorEngine {
     this._isPlaying = false;
   }
 
+  /**
+   * Before a tempo change: gives an adapter that loops over other beats than
+   * the loop's the right ones, and returns whether it did. They differ when
+   * this engine took the loop over, in seconds, from the one before it. An
+   * adapter that keeps ticks moves its loop, and the position with it, inside
+   * `setTempo()`, so afterwards is too late.
+   */
+  private _alignAdapterLoop(adapter: PlayoutAdapter): boolean {
+    if (!this._adapterLoops || this._arrangement.takes.length > 0) return false;
+    const beats = this._loop.beatsElsewhere();
+    if (!beats) return false;
+    adapter.setLoop(true, beats.start, beats.end);
+    return true;
+  }
+
   stop(): void {
     this._endPlaying();
     this._currentTime = this._playStartPosition;
@@ -604,7 +620,7 @@ export class EditorEngine {
     // the tick (`_ticksToSeconds`), so that preview is exact. With it, the
     // adapter's preview; one that has none is previewed as a single tempo,
     // and a tempo at a tick is then not checked.
-    const singleTempo = (t: number) => (t * 60) / (this._ppqn * bpm);
+    const singleTempo = constantTempo(bpm, [4, 4], this._ppqn).ticksToSeconds;
     const preview = !this._adapter?.ticksToSeconds
       ? singleTempo
       : tick === undefined
@@ -619,14 +635,21 @@ export class EditorEngine {
     // and absent adapters count as accepted.
     const adapter = this._adapter;
     if (adapter && this._isPlaying) this._observeHeard(adapter);
-    const accepted = adapter?.setTempo?.(bpm, tick);
-    if (accepted === false) return;
+    const isAligned = adapter !== null && this._alignAdapterLoop(adapter);
+    let accepted = false;
+    try {
+      accepted = adapter?.setTempo?.(bpm, tick) !== false;
+    } finally {
+      if (isAligned && !accepted) this._sendLoop(adapter, true);
+    }
+    if (!accepted) return;
     this._heard.tempoChanged();
     this._bpm = bpm;
     // The loop stays on its beats, as the clips do. The adapter is told where
     // that is now (the native transport moved its own), and goes on looping, or
     // not, as before.
-    if (this._loop.followTempo() && adapter) this._sendLoop(adapter, this._adapterLoops);
+    if ((this._loop.followTempo() || isAligned) && adapter)
+      this._sendLoop(adapter, this._adapterLoops);
     // The arrangement announces the recompute; the engine's listener sends
     // every track to the adapter and emits statechange.
     this._arrangement.recomputeStarts();
@@ -705,8 +728,10 @@ export class EditorEngine {
   setLoopRegion(start: number, end: number): void {
     const s = Math.min(start, end);
     const e = Math.max(start, end);
-    if (s === this._loop.start && e === this._loop.end) return;
-    this._loop.set(s, e);
+    const isSame = s === this._loop.start && e === this._loop.end;
+    const isTakenOver = this._loop.takeOver(this._arrangement, this._ppqn, s, e);
+    if (isSame) return;
+    if (!isTakenOver) this._loop.set(s, e);
     if (this._adapter) this._sendLoop(this._adapter, this._isLoopEnabled && this._mayLoop());
     this._emitStateChange();
   }
@@ -849,6 +874,7 @@ export class EditorEngine {
       },
       () => {
         this._disposed = true;
+        this._loop.leave(this._arrangement, this._ppqn);
         this._stopFollowingArrangement();
       },
       () => this._detachFromArrangement(),
@@ -992,25 +1018,30 @@ export class EditorEngine {
     return Math.min(this.getCurrentTime(), this.getAudibleTime()) < this._loop.end;
   }
 
+  /** Without an adapter's conversions there is one tempo. */
+  private _singleTempo() {
+    return constantTempo(this._bpm, [4, 4], this._ppqn);
+  }
+
   private _ticksToSeconds(tick: number): number {
     if (this._adapter?.ticksToSeconds) {
       return this._adapter.ticksToSeconds(tick);
     }
-    return (tick * 60) / (this._ppqn * this._bpm);
+    return this._singleTempo().ticksToSeconds(tick);
   }
 
   private _secondsToTicks(seconds: number): number {
     if (this._adapter?.secondsToTicks) {
       return this._adapter.secondsToTicks(seconds);
     }
-    return Math.round((seconds * this._ppqn * this._bpm) / 60);
+    return Math.round(this._singleTempo().secondsToTicks(seconds));
   }
 
   /** Not rounded, where the adapter can: the loop's place between two ticks is kept. */
   private _secondsToTicksExact(seconds: number): number {
     if (this._adapter?.secondsToTicksExact) return this._adapter.secondsToTicksExact(seconds);
     if (this._adapter?.secondsToTicks) return this._adapter.secondsToTicks(seconds);
-    return (seconds * this._ppqn * this._bpm) / 60;
+    return this._singleTempo().secondsToTicks(seconds);
   }
 
   private _emitStateChange(): void {
