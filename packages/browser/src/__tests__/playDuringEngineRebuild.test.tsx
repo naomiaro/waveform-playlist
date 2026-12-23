@@ -475,8 +475,8 @@ describe('play() while the engine is being rebuilt (#675)', () => {
   it('a play that starts between the commit of a new createAdapter and the rebuild effect is carried over', async () => {
     // React commits the new `createAdapter` and runs the rebuild effect in a LATER
     // task. A play() whose init() resolves in between starts the old engine,
-    // which the effect then disposes. `isPlayingRef` is still a render behind
-    // at that point, so "was it playing?" has to come from the engine itself.
+    // which the effect then disposes. React's `isPlaying` is still a render
+    // behind at that point, so "was it playing?" comes from the play state.
     //
     // Reproducing that ordering needs real scheduling (act() flushes effects
     // before microtasks): the `createAdapter` change is made outside act(), and a

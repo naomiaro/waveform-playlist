@@ -1006,7 +1006,6 @@ describe('what #769 shares between the providers stays internal', () => {
       'useAnnotationState',
       'useScrollFollow',
       'useViewDefaults',
-      'followAnnotations',
       'centrePlayhead',
     ]) {
       expect(entry[name], name).toBeUndefined();

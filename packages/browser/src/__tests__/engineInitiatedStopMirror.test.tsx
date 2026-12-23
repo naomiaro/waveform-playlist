@@ -4,15 +4,12 @@
 // #608 follow-up): EditorEngine now stops ITSELF (via a queued microtask) when
 // a bounded play(start, end) completes on an adapter that reports onPlaybackEnded
 // (the Tone path). That self-stop rewinds the engine's own current time to
-// playStartPosition BEFORE the rAF loop's own end-of-playback check
-// (`time >= playbackEndTimeRef`) can ever observe it — so that check never
-// fires, and without a mirror React `isPlaying` stays `true`
-// forever with the playhead frozen at the rewound position.
+// playStartPosition BEFORE the animation loop can see the play's end reached,
+// so without a report of the stop React `isPlaying` stays `true` forever with
+// the playhead frozen at the rewound position.
 //
-// The fix subscribes the provider to the engine's 'stop' event and mirrors it
-// into React state (isPlaying, animation loop, time refs) — see
-// WebAudioProvider.tsx's `engine.on('stop', ...)` handler and the
-// `suppressEngineStopMirrorRef` guard around provider-initiated restarts.
+// The provider hands the engine's 'stop' event to the shared play state
+// (core's `createPlayback`, `engineStopped`), which decides what it means.
 //
 // This test drives the mirror directly by capturing the adapter's
 // onPlaybackEnded callback (EditorEngine subscribes to it in its
@@ -220,8 +217,8 @@ describe('engine-initiated stop mirror (final-review CRITICAL 1, #608 follow-up)
     expect(probe.isPlaying).toBe(true);
 
     // Simulate the adapter's completion callback firing WITHOUT the adapter
-    // clock ever reaching the bound — the rAF loop's own
-    // `time >= playbackEndTimeRef` check can never observe this on its own,
+    // clock ever reaching the bound: the animation loop can never see the
+    // play's end reached on its own,
     // which is exactly the #608 race (Tone's scheduleOnce fires ~lookAhead
     // before Transport.seconds visibly reaches the bound).
     await act(async () => {
