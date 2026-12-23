@@ -54,14 +54,14 @@ describe('PlaybackAnimationController', () => {
       getPlayhead: () => null,
     });
     controller.start(() => {
-      controller.stop(2, { dispatch: false });
+      controller.stop(2);
       controller.start(() => 5);
       return 9;
     });
     rafCallbacks[0](16);
-    expect(dispatchEvent).not.toHaveBeenCalled();
     rafCallbacks[1](32);
-    expect(dispatchEvent.mock.calls.map(([event]) => event.detail.time)).toEqual([5]);
+    // The stop's own, and the new loop's: never the 9.
+    expect(dispatchEvent.mock.calls.map(([event]) => event.detail.time)).toEqual([2, 5]);
   });
 
   it('does not dispatch a trailing daw-timeupdate for a frame whose getTime() callback called stop() mid-frame', () => {

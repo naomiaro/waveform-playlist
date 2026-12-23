@@ -40,6 +40,15 @@ describe('the table: every event in every state', () => {
   });
 });
 
+describe('a play that ends where it starts', () => {
+  it.each([true, false])('moves the cursor and says nothing (ready: %s)', (isReady) => {
+    const now = facts({ isReady });
+    const [next, effects] = run(state({}), { type: 'play', from: 5, end: 5 }, now);
+    expect(next).toMatchObject({ kind: 'stopped', cursor: 5 });
+    expect(effects.filter((effect) => effect.do === 'tell' || effect.do === 'prepare')).toEqual([]);
+  });
+});
+
 describe('what a play is', () => {
   const paused = state({ kind: 'paused', play: ofAnnotation });
 

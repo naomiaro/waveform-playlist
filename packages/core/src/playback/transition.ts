@@ -168,7 +168,9 @@ function requestPlay<A>(state: PlayState<A>, request: PlayRequest<A>, now: PlayF
   const play = planPlay(state, request, now);
   const { from } = request;
   const next = { ...state, request: state.request + 1 };
-  if (now.isReady) return start(next, from, play, now);
+  // One that ends where it starts has nothing to wait for.
+  const { end } = playAtStart(play, from, now);
+  if (now.isReady || (end !== undefined && from >= end)) return start(next, from, play, now);
   return [
     { request: next.request, cursor: from, kind: 'starting', play, shows: shownPhase(state) },
     [

@@ -69,6 +69,7 @@ function makeMockAdapter() {
     pause: vi.fn(),
     stop: vi.fn(),
     seek: vi.fn(),
+    getCurrentTime: vi.fn().mockReturnValue(0),
     init: vi.fn().mockResolvedValue(undefined),
     dispose: vi.fn(),
     isPlaying: vi.fn().mockReturnValue(false),

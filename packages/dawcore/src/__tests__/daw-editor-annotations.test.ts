@@ -65,6 +65,7 @@ function makeMockAdapter() {
     pause: vi.fn(),
     stop: vi.fn(),
     seek: vi.fn(),
+    getCurrentTime: vi.fn().mockReturnValue(0),
     init: vi.fn().mockResolvedValue(undefined),
     dispose: vi.fn(),
     isPlaying: vi.fn().mockReturnValue(false),
@@ -123,7 +124,7 @@ describe('<daw-editor> annotation lanes', () => {
       );
     expect(current()).toEqual([]);
 
-    editor._isPlaying = true;
+    vi.spyOn(editor, 'isPlaying', 'get').mockReturnValue(true);
     editor.dispatchEvent(new CustomEvent('daw-timeupdate', { detail: { time: 3.5 } }));
     await editor.updateComplete;
     expect(current()).toEqual(['b']);

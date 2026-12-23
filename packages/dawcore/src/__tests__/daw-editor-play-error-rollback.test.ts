@@ -23,6 +23,7 @@ function makeMockAdapter() {
     pause: vi.fn(),
     stop: vi.fn(),
     seek: vi.fn(),
+    getCurrentTime: vi.fn().mockReturnValue(0),
     setLoop: vi.fn(),
     init: vi.fn().mockResolvedValue(undefined),
     dispose: vi.fn(),
@@ -37,7 +38,7 @@ describe('editor.play error-path rollback', () => {
     editor?.remove();
   });
 
-  it('stops the playhead loop and clears the endTime watermark when engine.play throws', async () => {
+  it('stops the playhead loop when engine.play throws', async () => {
     editor = document.createElement('daw-editor') as DawEditorElement;
     document.body.appendChild(editor);
     const adapter = makeMockAdapter();
@@ -66,12 +67,8 @@ describe('editor.play error-path rollback', () => {
       (editor as unknown as { _playbackAnimation: { _running: boolean } })._playbackAnimation
         ._running
     ).toBe(false);
-    expect(
-      (editor as unknown as { _activePlayEndTime: number | null })._activePlayEndTime
-    ).toBeNull();
-
-    // No spurious daw-stop should fire during a short flush window.
+    // One daw-stop, for the daw-starting of a play that had to wait.
     await new Promise((r) => setTimeout(r, 50));
-    expect(stopSpy).not.toHaveBeenCalled();
+    expect(stopSpy).toHaveBeenCalledTimes(1);
   });
 });

@@ -117,8 +117,8 @@ export class DawRecordButtonElement extends DawTransportButton {
    *  while it plays or a play waits, and during a take (#1294) until it is
    *  saved, which `data-recording` shows. */
   private get _refused(): boolean {
-    const { canPlay, phase, playWaiting, recording } = this._transport.state;
-    return this._isSaving || recording || !canPlay || phase === 'playing' || playWaiting;
+    const { canPlay, phase, starting, recording } = this._transport.state;
+    return this._isSaving || recording || !canPlay || phase === 'playing' || starting;
   }
 
   protected override get _unavailable(): boolean {

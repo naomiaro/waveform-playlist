@@ -2,7 +2,7 @@
 // `annotationPlayEnd`, the React providers' rule too): an end edited while it
 // plays moves the end of the play, the audio's included.
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
-import { makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
+import { makeFakeAdapter, mountEditor, suspendAudio, tick } from './helpers/editor-harness';
 import type { DawEditorElement } from '../elements/daw-editor';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 
@@ -362,14 +362,11 @@ describe('daw-editor: the end of an annotation edited while it plays (#1295)', (
   describe('a play that waits for the audio context', () => {
     async function waiting() {
       const s = await setup();
-      let resume = () => {};
-      (s.adapter.init as ReturnType<typeof vi.fn>).mockImplementation(
-        () => new Promise<void>((resolve) => (resume = resolve))
-      );
+      const { resume } = suspendAudio(s.adapter);
       s.track.activeAnnotationId = 'a';
       s.track.playActive();
       await tick(1);
-      return { ...s, resume: () => resume() };
+      return { ...s, resume };
     }
 
     it('starts with the end the annotation has then', async () => {
@@ -392,17 +389,14 @@ describe('daw-editor: the end of an annotation edited while it plays (#1295)', (
       await tick(2);
       expect(plays(s.adapter)).toEqual([]);
       expect(s.editor.isPlaying).toBe(false);
-      expect(s.events).toEqual([]);
+      expect(s.events).toEqual(['daw-stop']);
       expect(s.editor.currentTime).toBe(2);
     });
 
     it('does not start over another play that runs: that one is stopped', async () => {
       const s = await setup();
       await s.editor.play(10);
-      let resume = () => {};
-      (s.adapter.init as ReturnType<typeof vi.fn>).mockImplementation(
-        () => new Promise<void>((resolve) => (resume = resolve))
-      );
+      const { resume } = suspendAudio(s.adapter);
       s.track.activeAnnotationId = 'a';
       s.track.playActive();
       await tick(1);

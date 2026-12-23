@@ -81,9 +81,6 @@ describe('editor.play endTime forwarding', () => {
 
     expect(dawStopEvents).toHaveLength(1);
     expect(editor.isPlaying).toBe(false);
-    expect((editor as unknown as { _activePlayEndTime: number | null })._activePlayEndTime).toBe(
-      null
-    );
   });
 
   it('isPaused (#726): a pause of a play; not a pause while stopped; cleared by stop and by a bounded end; kept by a seek', async () => {

@@ -3,7 +3,7 @@
 // and ends the annotation play, matching React's WebAudioProvider. Switching
 // `continuous-play` off leaves playback untouched.
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
-import { makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
+import { makeFakeAdapter, mountEditor, suspendAudio, tick } from './helpers/editor-harness';
 import '../elements/daw-annotation-list';
 import type { DawEditorElement } from '../elements/daw-editor';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
@@ -89,7 +89,7 @@ async function playingInAnnotation(html = DEFAULT_HTML): Promise<Setup> {
 }
 
 describe('daw-editor: switching continuous-play on during a play of an annotation (#1271)', () => {
-  it('property set reschedules playback without an end and clears _activePlayEndTime', async () => {
+  it('property set reschedules playback without an end', async () => {
     const { editor, track, adapter } = await playingInAnnotation();
     const stopEvents: Event[] = [];
     const playEvents: Event[] = [];
@@ -103,9 +103,6 @@ describe('daw-editor: switching continuous-play on during a play of an annotatio
     expect(adapter.stop).toHaveBeenCalledTimes(1);
     expect(playCalls(adapter)).toEqual([[4, undefined]]);
     expect(editor.isPlaying).toBe(true);
-    expect((editor as unknown as { _activePlayEndTime: number | null })._activePlayEndTime).toBe(
-      null
-    );
     // Reschedule is transparent to consumers: no spurious daw-stop / daw-play.
     expect(stopEvents).toHaveLength(0);
     expect(playEvents).toHaveLength(0);
@@ -123,16 +120,13 @@ describe('daw-editor: switching continuous-play on during a play of an annotatio
   });
 
   it('setting the continuous-play attribute also drops the end synchronously', async () => {
-    const { editor, track, adapter } = await playingInAnnotation();
+    const { track, adapter } = await playingInAnnotation();
     (adapter.play as ReturnType<typeof vi.fn>).mockClear();
 
     track.setAttribute('continuous-play', '');
 
     expect(track.continuousPlay).toBe(true);
     expect(playCalls(adapter)).toEqual([[4, undefined]]);
-    expect((editor as unknown as { _activePlayEndTime: number | null })._activePlayEndTime).toBe(
-      null
-    );
   });
 
   it('continuous-play on, Pause, continuous-play off, Play: resume is plain (#1271 / #1269)', async () => {
@@ -144,9 +138,6 @@ describe('daw-editor: switching continuous-play on during a play of an annotatio
     await editor.play();
 
     expect(lastPlay(adapter)).toEqual([4, undefined]);
-    expect((editor as unknown as { _activePlayEndTime: number | null })._activePlayEndTime).toBe(
-      null
-    );
   });
 
   it('continuous-play on then off while still playing: the end does not come back', async () => {
@@ -162,9 +153,6 @@ describe('daw-editor: switching continuous-play on during a play of an annotatio
     track.continuousPlay = false;
     expect(adapter.stop).not.toHaveBeenCalled();
     expect(adapter.play).not.toHaveBeenCalled();
-    expect((editor as unknown as { _activePlayEndTime: number | null })._activePlayEndTime).toBe(
-      null
-    );
     (adapter.seek as (time: number) => void)(7);
     await tick(3);
     expect(editor.isPlaying).toBe(true);
@@ -232,9 +220,6 @@ describe('daw-editor: switching continuous-play on during a play of an annotatio
     track.continuousPlay = true;
 
     expect(playCalls(adapter)).toEqual([[4, undefined]]);
-    expect((editor as unknown as { _activePlayEndTime: number | null })._activePlayEndTime).toBe(
-      null
-    );
   });
 });
 
@@ -406,9 +391,11 @@ describe('daw-editor: a play that is still starting', () => {
     const { editor, adapter } = await playingInAnnotation();
     editor.pause();
     (adapter.play as ReturnType<typeof vi.fn>).mockClear();
+    const { resume } = suspendAudio(adapter);
 
     void editor.play();
     editor.stop();
+    resume();
     await tick(3);
 
     expect(playCalls(adapter)).toEqual([]);
@@ -492,11 +479,14 @@ describe('daw-editor: a play that is still starting', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { editor, adapter } = await setup();
     await editor.play(1);
-    (adapter.init as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('no context'));
+    const { refuse } = suspendAudio(adapter);
     const stops = vi.fn();
     editor.addEventListener('daw-stop', stops);
 
-    await editor.play(8);
+    const started = editor.play(8);
+    await tick(1);
+    refuse(new Error('no context'));
+    await started;
 
     expect(editor.isPlaying).toBe(false);
     expect(stops).toHaveBeenCalledTimes(1);
@@ -609,15 +599,21 @@ describe('daw-editor: a play that is still starting', () => {
   it.each([
     ['seekTo()', (editor: Setup['editor']) => editor.seekTo(4)],
     ['a click on the timeline', clickTimeline],
-  ] as const)('during a play, %s cancels a newer play that is starting', async (_name, seek) => {
-    const { editor, adapter } = await setup();
-    await editor.play(1);
-    const starting = editor.play(8);
-    seek(editor);
-    await starting;
-    expect(editor.isPlaying).toBe(true);
-    expect(playCalls(adapter).some(([start]) => start === 8)).toBe(false);
-  });
+  ] as const)(
+    'during a play, %s takes the place of a newer play that is starting',
+    async (_name, seek) => {
+      const { editor, adapter } = await setup();
+      await editor.play(1);
+      const { resume } = suspendAudio(adapter);
+      const starting = editor.play(8);
+      seek(editor);
+      await tick(1);
+      resume();
+      await starting;
+      expect(editor.isPlaying).toBe(true);
+      expect(playCalls(adapter).some(([start]) => start === 8)).toBe(false);
+    }
+  );
 
   it('splitAtPlayhead() leaves the play alone: its end, and no restart', async () => {
     const { editor, adapter } = await playingInAnnotation();
@@ -652,13 +648,19 @@ describe('daw-editor: a play that is still starting', () => {
     editor.stop();
   });
 
-  it('refused from a standstill: no daw-stop, only daw-error', async () => {
+  it('refused from a standstill: daw-stop only for one that had to wait, then daw-error', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { editor, adapter } = await setup();
     const events: string[] = [];
     for (const type of ['daw-stop', 'daw-error']) {
       editor.addEventListener(type, () => events.push(type));
     }
+    (adapter.play as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
+      throw new Error('no audio');
+    });
+    await editor.play(3);
+    expect(events).toEqual(['daw-stop', 'daw-error']);
+    events.length = 0;
     (adapter.play as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
       throw new Error('no audio');
     });
@@ -819,14 +821,17 @@ describe('daw-editor: a play that is still starting', () => {
     const { editor, adapter } = await setup();
     const errors: Event[] = [];
     editor.addEventListener('daw-error', (e) => errors.push(e));
-    adapter.init = vi.fn().mockRejectedValue(new Error('no audio'));
+    const { refuse } = suspendAudio(adapter);
 
     const started = editor.play(1);
+    await tick(1);
     editor.stop();
+    refuse(new Error('no audio'));
     await started;
+    await tick(1);
 
     expect(errors).toHaveLength(0);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('on a replaced request'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('no longer waited for'));
   });
 });
 
@@ -864,7 +869,9 @@ describe('daw-editor: when continuous-play changes must leave playback alone (#1
 
     expect(adapter.stop).not.toHaveBeenCalled();
     expect(adapter.play).not.toHaveBeenCalled();
-    expect((editor as unknown as { _activePlayEndTime: number | null })._activePlayEndTime).toBe(6);
+    (adapter.seek as (time: number) => void)(6.1);
+    await tick(3);
+    expect(editor.isPlaying).toBe(false);
   });
 
   it('switching continuous-play on on a different annotation track leaves the playing track untouched', async () => {
@@ -883,7 +890,9 @@ describe('daw-editor: when continuous-play changes must leave playback alone (#1
 
     expect(adapter.stop).not.toHaveBeenCalled();
     expect(adapter.play).not.toHaveBeenCalled();
-    expect((editor as unknown as { _activePlayEndTime: number | null })._activePlayEndTime).toBe(6);
+    (adapter.seek as (time: number) => void)(6.1);
+    await tick(3);
+    expect(editor.isPlaying).toBe(false);
   });
 
   it('switching continuous-play on while paused does not start playback', async () => {
@@ -928,9 +937,6 @@ describe('daw-editor: continuous-play reschedule failures (#1271)', () => {
 
     expect(editor.isPlaying).toBe(false);
     expect(editor.currentTime).toBe(4);
-    expect((editor as unknown as { _activePlayEndTime: number | null })._activePlayEndTime).toBe(
-      null
-    );
     expect(stops).toHaveLength(1);
     expect(errors).toHaveLength(1);
     expect(errors[0].detail.operation).toBe('play');

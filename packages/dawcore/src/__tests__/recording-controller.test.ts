@@ -1323,10 +1323,7 @@ describe('RecordingController', () => {
   });
 
   it('computes the start from the live currentTime getter (the page began to play meanwhile)', async () => {
-    // Live playhead is at 10s; the cached private field lags at 0 (it is only
-    // written on pause/stop/seek). The take must use the live value.
     host.currentTime = 10.0;
-    host._currentTime = 0;
 
     const controller = new RecordingController(host);
     await controller.startRecording(createMockStream(), { trackId: 'track-1' });

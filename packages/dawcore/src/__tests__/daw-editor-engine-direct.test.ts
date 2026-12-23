@@ -123,10 +123,10 @@ describe('daw-editor: the page pauses the engine itself (#1297)', () => {
     expect(editor.currentTime).toBe(3);
   });
 
-  it('leaves pause() while nothing plays at one daw-pause', async () => {
+  it('sends nothing for a pause() while nothing plays', async () => {
     const { editor, seen } = await setup();
     editor.pause();
-    expect(seen).toEqual(['daw-pause: stopped']);
+    expect(seen).toEqual([]);
   });
 
   it('leaves pause() at one daw-pause', async () => {

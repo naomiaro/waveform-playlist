@@ -156,6 +156,29 @@ export function makeFakeAdapter(
   };
 }
 
+/**
+ * The adapter's audio context is suspended: a play waits until `resume()`, or
+ * is refused with the error of `refuse()`.
+ */
+export function suspendAudio(adapter: FakeAdapter['adapter']): {
+  resume: () => void;
+  refuse: (error: Error) => void;
+} {
+  const context = adapter.audioContext as unknown as { state: string };
+  context.state = 'suspended';
+  const waits: Array<{ resolve: () => void; reject: (error: Error) => void }> = [];
+  adapter.init = vi.fn(
+    () => new Promise<void>((resolve, reject) => void waits.push({ resolve, reject }))
+  );
+  return {
+    resume: () => {
+      context.state = 'running';
+      waits.splice(0).forEach((wait) => wait.resolve());
+    },
+    refuse: (error) => waits.splice(0).forEach((wait) => wait.reject(error)),
+  };
+}
+
 /** What a stubbed URL answers: bytes tagged with the URL, an HTTP status, or a rejection. */
 export type FetchAnswer = 'ok' | number | Error;
 

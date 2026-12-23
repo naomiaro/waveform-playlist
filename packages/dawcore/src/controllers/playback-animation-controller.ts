@@ -27,9 +27,7 @@ export interface PlaybackAnimationOptions {
  *
  * HTMLMediaElement-adjacent: `stop()` dispatches one final event so idle
  * displays settle on the exact commanded position (media elements fire
- * `timeupdate` on pause and seek too). Pass `{ dispatch: false }` for
- * stops whose settle position must not leak to consumers (a play, or a
- * change of the running one, that the adapter refused).
+ * `timeupdate` on pause and seek too).
  */
 export class PlaybackAnimationController {
   private _animation: AnimationController;
@@ -68,20 +66,13 @@ export class PlaybackAnimationController {
     });
   }
 
-  stop(finalTime: number, opts?: { dispatch?: boolean }): void {
-    // The editor's stop path reaches here twice (the engine 'stop' handler
-    // registered in _buildEngine AND editor.stop() both call _stopPlayhead).
-    // Dedupe: dispatch only when the loop was actually running or the settled
+  stop(finalTime: number): void {
+    // Dispatch only when the loop was actually running or the settled
     // time changed (seek-while-stopped must still fire its event).
     const wasRunning = this._running;
     this._running = false;
     this._animation.stop();
     this._options.getPlayhead()?.setPosition(this._options.timeToPixels(finalTime));
-    // dispatch === false: transitional stop (seek-while-playing) — stop the
-    // loop and position the playhead, but don't leak the settle time to
-    // consumers; _lastDispatchedTime stays untouched so the dedupe logic
-    // still reflects the last event consumers actually saw.
-    if (opts?.dispatch === false) return;
     if (wasRunning || finalTime !== this._lastDispatchedTime) {
       this._dispatchTimeUpdate(finalTime);
     }

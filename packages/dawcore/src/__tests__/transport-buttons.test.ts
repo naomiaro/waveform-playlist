@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach, type Mock } from 'vitest';
-import { createValueSource } from '@waveform-playlist/core';
 import { probeListeners } from './helpers/listener-probe';
 import { installCustomStates, unavailable } from './helpers/unavailable';
 
@@ -33,6 +32,7 @@ type FakeTarget = HTMLElement & {
   isPlaying: boolean;
   isPaused: boolean;
   isRecording: boolean;
+  isStarting: boolean;
 };
 
 function fakeTarget(): FakeTarget {
@@ -320,14 +320,12 @@ describe('Play/Pause button (#726)', () => {
     cleanup(editor, other, transport);
   });
 
-  it('a pause announced while stopped leaves it saying Play; the end of audio stops it', async () => {
+  it('says Play again at the end of the audio', async () => {
     const { editor, transport, toggleBtn } = createTransport();
     await settle();
-    fire(editor, 'daw-pause');
-    await settle();
-    expect(label(toggleBtn)).toBe('Play');
     fire(editor, 'daw-play');
     await settle();
+    expect(label(toggleBtn)).toBe('Pause');
     editor.isPlaying = false;
     editor.dispatchEvent(new CustomEvent('daw-ended', { bubbles: true }));
     await settle();
@@ -441,33 +439,25 @@ describe("the takes of the target's arrangement (#1294)", () => {
     expect(unavailable(inner(recordBtn))).toBe(false);
   });
 
-  it('Record is unavailable while a play waits, and lets go of a target it leaves', async () => {
-    const { editor, recordBtn } = createTransport();
-    const { source, publish } = createValueSource(false);
-    const unsubscribe = vi.fn();
-    Object.assign(editor, {
-      _playWaiting: {
-        ...source,
-        subscribe: (listener: (value: boolean) => void) => {
-          const stop = source.subscribe(listener);
-          return () => {
-            unsubscribe();
-            stop();
-          };
-        },
-      },
-    });
+  it('while a play waits: Play/Pause is Pause, Stop is available, Record is not', async () => {
+    const { editor, toggleBtn, stopBtn, recordBtn } = createTransport();
     await settle();
-    expect(unavailable(inner(recordBtn))).toBe(false);
-    publish(true);
+    editor.isStarting = true;
+    editor.dispatchEvent(new CustomEvent('daw-starting'));
     await settle();
+    expect(label(toggleBtn)).toBe('Pause');
+    expect(unavailable(inner(toggleBtn))).toBe(false);
+    expect(unavailable(inner(stopBtn))).toBe(false);
     expect(unavailable(inner(recordBtn))).toBe(true);
-    publish(false);
+    inner(toggleBtn).click();
+    expect(editor.pause).toHaveBeenCalledTimes(1);
+    expect(editor.play).not.toHaveBeenCalled();
+    editor.isStarting = false;
+    editor.dispatchEvent(new CustomEvent('daw-stop'));
     await settle();
+    expect(label(toggleBtn)).toBe('Play');
+    expect(unavailable(inner(stopBtn))).toBe(true);
     expect(unavailable(inner(recordBtn))).toBe(false);
-    unsubscribe.mockClear();
-    recordBtn.remove();
-    expect(unsubscribe).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -502,15 +492,6 @@ describe('Stop button', () => {
     inner(stopBtn).click();
     expect(editor.stop).not.toHaveBeenCalled();
     expect(parentClicks).not.toHaveBeenCalled();
-    cleanup(editor, transport);
-  });
-
-  it('a pause announced while stopped leaves it unavailable (the editor announces every pause())', async () => {
-    const { editor, transport, stopBtn } = createTransport();
-    await settle();
-    fire(editor, 'daw-pause');
-    await settle();
-    expect(unavailable(inner(stopBtn))).toBe(true);
     cleanup(editor, transport);
   });
 

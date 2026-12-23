@@ -2,7 +2,7 @@
 // adapter that has `setPlayEnd` (both of ours do) nothing is stopped and
 // played again, so there is no gap, no event and no new count-in.
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
-import { makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
+import { makeFakeAdapter, mountEditor, suspendAudio, tick } from './helpers/editor-harness';
 import type { DawEditorElement } from '../elements/daw-editor';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 
@@ -194,10 +194,7 @@ describe('daw-editor: a change of the running play is no new play', () => {
 describe('daw-editor: a play that is over before it began', () => {
   /** Annotation `a` is asked for and waits; it is moved ahead of its start. */
   async function overBeforeItBegan(s: Setup) {
-    let resume = () => {};
-    (s.adapter.init as ReturnType<typeof vi.fn>).mockImplementation(
-      () => new Promise<void>((resolve) => (resume = resolve))
-    );
+    const { resume } = suspendAudio(s.adapter);
     s.track.activeAnnotationId = 'a';
     s.track.playActive();
     await tick(1);
@@ -223,10 +220,7 @@ describe('daw-editor: a play that is over before it began', () => {
   it('one resumed part-way rests where the play of the annotation began', async () => {
     const s = await playing();
     s.editor.pause();
-    let resume = () => {};
-    (s.adapter.init as ReturnType<typeof vi.fn>).mockImplementation(
-      () => new Promise<void>((resolve) => (resume = resolve))
-    );
+    const { resume } = suspendAudio(s.adapter);
     void s.editor.play();
     await tick(1);
     s.annotation.end = 3; // behind the cursor at 4
@@ -238,9 +232,11 @@ describe('daw-editor: a play that is over before it began', () => {
     expect(s.editor.currentTime).toBe(2);
   });
 
-  it('a play asked for with an end at its start is given to the engine as it is', async () => {
+  it('a play asked for with an end at its start plays nothing, and says nothing', async () => {
     const s = await setup();
     await s.editor.play(5, 5);
-    expect(callsOf(s.adapter.play)).toEqual([[5, 5]]);
+    expect(callsOf(s.adapter.play)).toEqual([]);
+    expect(s.events.filter((e) => e.startsWith('daw'))).toEqual([]);
+    expect(s.editor.currentTime).toBe(5);
   });
 });

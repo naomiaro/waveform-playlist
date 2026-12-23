@@ -330,7 +330,7 @@ describe('daw-editor: a new selection while a play is starting (#1270)', () => {
     expect(editor.currentTime).toBe(3);
   });
 
-  it('asked for during another play, that one starts again at once in its place', async () => {
+  it('asked for during another play, it starts at once and the selection moves it', async () => {
     const { editor, plays } = await setup();
     await editor.play(1);
     const started = editor.play(8);
@@ -338,11 +338,12 @@ describe('daw-editor: a new selection while a play is starting (#1270)', () => {
     editor.setSelection(3, 5);
     expect(plays()).toEqual([
       [1, undefined],
+      [8, undefined],
       [3, 5],
     ]);
     await started;
 
-    expect(plays()).toHaveLength(2);
+    expect(plays()).toHaveLength(3);
   });
 
   it('refused, the cursor rests at the selection', async () => {

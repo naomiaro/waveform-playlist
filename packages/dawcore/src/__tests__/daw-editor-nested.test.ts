@@ -20,6 +20,7 @@ afterEach(() => {
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 type Editor = HTMLElement & {
+  currentTime: number;
   adapter: unknown;
   tracks: readonly { name?: string }[];
   _engine: unknown;
@@ -509,7 +510,7 @@ describe('<daw-editor> inside another <daw-editor> is refused (#1226)', () => {
     for (const name of ['daw-seek', 'daw-timeupdate', 'daw-selection', 'daw-track-select']) {
       other.addEventListener(name, sent);
     }
-    const cursor = () => (other as unknown as { _currentTime: number })._currentTime;
+    const cursor = () => other.currentTime;
     outer.appendChild(other);
     await settled(other);
     clickTimeline(other);
