@@ -249,6 +249,10 @@ export function useIntegratedRecording(
     stopRecording: stopRec,
     error: recError,
   } = useRecordingWithTakeEnded(stream, recordingOptions, {
+    viewSampleRate: () => {
+      const current = takeRef.current;
+      return current && playbackSampleRate(current.arrangement);
+    },
     onTakeStarted: () => {
       const current = takeRef.current;
       if (!current) return;

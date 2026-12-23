@@ -7,6 +7,8 @@ import {
   concatenateAudioData,
   createAudioBuffer,
   createValueSource,
+  generatePeaks,
+  peaksScaleAtZoom,
   resolveRecordingOffsetSamples,
 } from '@waveform-playlist/core';
 import { takePosition } from '@waveform-playlist/engine';
@@ -50,7 +52,11 @@ export interface RecordingSession {
   readonly workletNode: { port: MessagePort; disconnect(): void };
   readonly chunks: Float32Array[][];
   totalSamples: number;
+  /** Cut at `peaksScale`, in samples as captured; `fitTakePeaks` fits them to
+   *  a view at another rate. */
   readonly peaks: (Int8Array | Int16Array)[];
+  /** Samples per peak: the zoom, at the capture's rate (`peaksScaleAtZoom`). */
+  peaksScale: number;
   /** Where the take starts on the timeline, in seconds. */
   readonly start: number;
   readonly channelCount: number;
@@ -335,6 +341,7 @@ export class RecordingController implements ReactiveController {
         peaks: Array.from({ length: channelCount }, () =>
           bits === 8 ? new Int8Array(0) : new Int16Array(0)
         ),
+        peaksScale: this._peaksScale(rawCtx.sampleRate),
         start,
         channelCount,
         captureSampleRate: rawCtx.sampleRate,
@@ -682,6 +689,13 @@ export class RecordingController implements ReactiveController {
     }
   }
 
+  /** Render-space zoom (in beats mode it differs from samplesPerPixel, and the
+   *  preview is laid out in render space), at the rate of the capture. */
+  private _peaksScale(captureRate: number): number {
+    const { renderSamplesPerPixel, effectiveSampleRate } = this._host;
+    return peaksScaleAtZoom(renderSamplesPerPixel, effectiveSampleRate, captureRate);
+  }
+
   private _processWorkletSamples(
     trackId: string,
     session: RecordingSession,
@@ -706,6 +720,27 @@ export class RecordingController implements ReactiveController {
     // `done` message sooner.
     if (session.stopAckResolve !== null) return;
 
+    // The zoom or the editor's rate (an adapter set during the take) changed:
+    // the peaks so far were cut for the old one.
+    const peaksScale = this._peaksScale(session.captureSampleRate);
+    if (peaksScale !== session.peaksScale) {
+      session.peaksScale = peaksScale;
+      session.chunks.forEach((chunks, ch) => {
+        (session.peaks as (Int8Array | Int16Array)[])[ch] = generatePeaks(
+          concatenateAudioData(chunks),
+          peaksScale,
+          session.bits
+        );
+      });
+      session.isFirstMessage = true;
+      this._host.requestUpdate();
+      return;
+    }
+
+    // At another rate than the take's the editor draws them fitted to its
+    // pixels, all of them again.
+    const isFitted = session.captureSampleRate !== this._host.effectiveSampleRate;
+
     // Generate peaks per channel and update live preview waveforms
     for (let ch = 0; ch < session.channelCount; ch++) {
       if (!channels[ch]) continue;
@@ -713,14 +748,13 @@ export class RecordingController implements ReactiveController {
       (session.peaks as (Int8Array | Int16Array)[])[ch] = appendPeaks(
         session.peaks[ch],
         channels[ch],
-        // Render-space scale — in beats mode this differs from
-        // samplesPerPixel, and the preview container is laid out in
-        // render space (see RecordingHost.renderSamplesPerPixel).
-        this._host.renderSamplesPerPixel,
+        peaksScale,
         samplesProcessedBefore,
         session.bits
       );
       const newPeakCount = Math.floor(session.peaks[ch].length / 2);
+
+      if (isFitted) continue;
 
       // Update live preview waveform — host is already & HTMLElement so shadowRoot is typed
       const waveformSelector = `daw-waveform[data-recording-track="${trackId}"][data-recording-channel="${ch}"]`;
@@ -738,6 +772,10 @@ export class RecordingController implements ReactiveController {
     }
 
     session.isFirstMessage = false;
+    if (isFitted) {
+      this._host.requestUpdate();
+      return;
+    }
 
     // Throttle requestUpdate — only when container width needs to grow
     const newPixelWidth = Math.floor(session.totalSamples / this._host.renderSamplesPerPixel);

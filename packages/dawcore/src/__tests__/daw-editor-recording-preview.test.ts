@@ -50,6 +50,7 @@ function fakeSession(trackId: string, overrides: Record<string, unknown> = {}) {
     trackId,
     totalSamples: 48000, // 1s → 46 px at 1024 spp
     latencySamples: 0,
+    captureSampleRate: 48000,
     startSample: 0,
     channelCount: 1,
     peaks: [new Int16Array(200)],
@@ -171,5 +172,44 @@ describe('daw-editor recording live-preview clip chrome', () => {
     expect((waveforms[1] as HTMLElement).style.top).toBe(
       `${DEFAULT_CLIP_HEADER_HEIGHT + DEFAULT_WAVE_HEIGHT}px`
     );
+  });
+
+  it.each([44100, 96000])('a take recorded at %i Hz fills its box at 48000 Hz', async (rate) => {
+    await setup(false);
+    const seconds = 10;
+    const scale = Math.floor((1024 * rate) / 48000);
+    stubSession(
+      fakeSession(trackId, {
+        totalSamples: seconds * rate,
+        captureSampleRate: rate,
+        start: 0,
+        peaks: [new Int16Array(2 * Math.ceil((seconds * rate) / scale))],
+      })
+    );
+    editor.requestUpdate();
+    await editor.updateComplete;
+    const container = editor.shadowRoot!.querySelector<HTMLElement>('.recording-preview')!;
+    const waveform = container.querySelector('daw-waveform') as unknown as { peaks: Int16Array };
+    expect(container.style.width).toBe(`${Math.floor((seconds * 48000) / 1024)}px`);
+    expect(waveform.peaks.length / 2).toBe(Math.ceil((seconds * 48000) / 1024));
+  });
+
+  it('skips the latency of a take of another rate in pixels of the view', async () => {
+    await setup(false);
+    stubSession(
+      fakeSession(trackId, {
+        totalSamples: 960000,
+        captureSampleRate: 96000,
+        latencySamples: 96000,
+        start: 0,
+        peaks: [new Int16Array(2 * Math.ceil(960000 / 2048))],
+      })
+    );
+    editor.requestUpdate();
+    await editor.updateComplete;
+    const container = editor.shadowRoot!.querySelector<HTMLElement>('.recording-preview')!;
+    const waveform = container.querySelector('daw-waveform') as unknown as { peaks: Int16Array };
+    expect(container.style.width).toBe(`${Math.floor((9 * 48000) / 1024)}px`);
+    expect(waveform.peaks.length / 2).toBe(Math.ceil(480000 / 1024) - Math.floor(48000 / 1024));
   });
 });

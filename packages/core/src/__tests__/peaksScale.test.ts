@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { finestZoomOfPeaks, fitPeaksToWidth, peaksScaleAtZoom } from '../peaksScale';
+import { finestZoomOfPeaks, fitPeaksToWidth, fitTakePeaks, peaksScaleAtZoom } from '../peaksScale';
+import { appendPeaks } from '../utils/peaksGenerator';
 
 describe('peaksScaleAtZoom', () => {
   it('cuts at the nearest finer whole scale when the rates differ (#1279)', () => {
@@ -52,6 +53,62 @@ describe('fitPeaksToWidth (#1279)', () => {
     expect(fitPeaksToWidth(peaks, 0)).toEqual(empty);
     for (const width of [-1, 1.5, NaN, Infinity]) {
       expect(fitPeaksToWidth(peaks, width)).toBe(peaks);
+    }
+  });
+});
+
+describe('fitTakePeaks', () => {
+  const ZOOM = 1024;
+
+  /** A take with a click at each second, its peaks as the messages arrive. */
+  function draw(viewRate: number, peaksRate: number, seconds: number) {
+    const scale = peaksScaleAtZoom(ZOOM, viewRate, peaksRate);
+    const chunk = 800;
+    let cut: Int8Array | Int16Array = new Int16Array(0);
+    let samples = 0;
+    while (samples < seconds * peaksRate) {
+      const audio = Float32Array.from({ length: chunk }, (_, i) =>
+        (samples + i) % peaksRate === 0 ? 0.9 : 0
+      );
+      cut = appendPeaks(cut, audio, scale, samples, 16);
+      samples += chunk;
+    }
+    const [fitted] = fitTakePeaks([cut], {
+      samples,
+      bits: 16,
+      samplesPerPixel: ZOOM,
+      viewRate,
+      peaksRate,
+    });
+    const loud = Array.from({ length: fitted.length / 2 }, (_, x) => x).filter(
+      (x) => fitted[2 * x + 1] > 1000
+    );
+    return { fitted, loud, samples };
+  }
+
+  it.each([
+    [44100, 48000],
+    [48000, 44100],
+    [48000, 96000],
+    [48000, 48000],
+  ])('at a view of %i Hz a take of %i Hz fills its own time', (viewRate, peaksRate) => {
+    const { fitted, loud, samples } = draw(viewRate, peaksRate, 20.5);
+    expect(fitted.length / 2).toBe(Math.ceil((samples * viewRate) / peaksRate / ZOOM));
+    for (let second = 0; second <= 20; second++) {
+      const pixel = Math.floor((second * viewRate) / ZOOM);
+      expect(loud.some((x) => Math.abs(x - pixel) <= 1)).toBe(true);
+    }
+    for (const x of loud) {
+      const second = Math.round((x * ZOOM) / viewRate);
+      expect(Math.abs(x - (second * viewRate) / ZOOM)).toBeLessThan(2);
+    }
+  });
+
+  it('leaves the peaks as they are at equal rates, or when a rate is not a positive number', () => {
+    const peaks = [new Int16Array([-1, 2, -3, 4])];
+    const take = { samples: 99999, bits: 16, samplesPerPixel: 1024, peaksRate: 48000 } as const;
+    for (const viewRate of [48000, 0, NaN]) {
+      expect(fitTakePeaks(peaks, { ...take, viewRate })[0]).toBe(peaks[0]);
     }
   });
 });

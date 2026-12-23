@@ -133,6 +133,19 @@ describe('RecordingController', () => {
     vi.unstubAllGlobals();
   });
 
+  /** The `<daw-waveform>` the editor draws for channel 0 of the take. */
+  function addPreviewWaveform() {
+    const root = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
+    const element = Object.assign(document.createElement('div'), {
+      peaks: null as unknown,
+      setPeaksQuiet: vi.fn(),
+      updatePeaks: vi.fn(),
+    });
+    // By its tag, without defining the element.
+    vi.spyOn(root, 'querySelector').mockReturnValue(element);
+    return element;
+  }
+
   it('startRecording creates a session', async () => {
     const controller = new RecordingController(host);
     const stream = createMockStream();
@@ -1279,6 +1292,50 @@ describe('RecordingController', () => {
     simulateWorkletData('track-1', 512);
 
     expect(vi.mocked(appendPeaks).mock.calls[0][2]).toBe(512);
+  });
+
+  it("cuts the peaks at the capture's rate when an adapter of another rate is set during the take", async () => {
+    const { appendPeaks, concatenateAudioData } = await import('@waveform-playlist/core');
+    vi.mocked(appendPeaks).mockClear();
+    vi.mocked(concatenateAudioData).mockReturnValueOnce(new Float32Array(48000).fill(0.5));
+    const controller = new RecordingController(host);
+    await controller.startRecording(createMockStream(), { trackId: 'track-1' });
+    simulateWorkletData('track-1', 24000);
+    expect(vi.mocked(appendPeaks).mock.calls[0][2]).toBe(1024);
+
+    host.effectiveSampleRate = 44100;
+    host.requestUpdate.mockClear();
+    simulateWorkletData('track-1', 24000);
+    // Those so far are cut again, from the audio.
+    const scale = Math.floor((1024 * 48000) / 44100);
+    expect(controller.getSession('track-1')!.peaks[0].length / 2).toBe(Math.ceil(48000 / scale));
+    expect(host.requestUpdate).toHaveBeenCalled();
+
+    const waveform = addPreviewWaveform();
+    host.requestUpdate.mockClear();
+    simulateWorkletData('track-1', 128);
+    expect(waveform.setPeaksQuiet).not.toHaveBeenCalled();
+    expect(waveform.peaks).toBeNull();
+    expect(vi.mocked(appendPeaks).mock.lastCall![2]).toBe(scale);
+    // The editor draws them, fitted; the element is not given them as cut.
+    expect(host.requestUpdate).toHaveBeenCalled();
+  });
+
+  it('cuts the peaks again when the zoom changes during the take', async () => {
+    const { concatenateAudioData } = await import('@waveform-playlist/core');
+    vi.mocked(concatenateAudioData).mockReturnValueOnce(new Float32Array(2048));
+    const controller = new RecordingController(host);
+    await controller.startRecording(createMockStream(), { trackId: 'track-1' });
+    simulateWorkletData('track-1', 1024);
+    host.renderSamplesPerPixel = 512;
+    simulateWorkletData('track-1', 1024);
+    const { peaks } = controller.getSession('track-1')!;
+    expect(peaks[0].length / 2).toBe(4);
+    // The drawn waveform is given all of them, not the new ones only.
+    const waveform = addPreviewWaveform();
+    simulateWorkletData('track-1', 128);
+    expect(waveform.peaks).toBe(peaks[0]);
+    expect(waveform.setPeaksQuiet).not.toHaveBeenCalled();
   });
 
   it('saves the take at once when the editor leaves the page mid-recording', async () => {

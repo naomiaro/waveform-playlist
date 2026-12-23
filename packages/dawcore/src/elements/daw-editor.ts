@@ -50,6 +50,7 @@ import {
 import {
   createMixerGesture,
   clipPixelWidth,
+  fitTakePeaks,
   isSelectionPlay,
   newSelectionPlayEnd,
   selectionOrCursorPlay,
@@ -7140,10 +7141,21 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (!rs) return '';
     // Skip latency samples in the preview — they'll be sliced on finalization.
     // Position stays at the take's start (same as finalized clip).
-    const audibleSamples = Math.max(0, rs.totalSamples - rs.latencySamples);
+    // Counted at the editor's rate: another than the take's once an adapter on
+    // a context of another rate is set during it.
+    const viewRate = this.effectiveSampleRate;
+    const atViewRate = (samples: number) => Math.round((samples * viewRate) / rs.captureSampleRate);
+    const audibleSamples = atViewRate(Math.max(0, rs.totalSamples - rs.latencySamples));
     if (audibleSamples === 0) return '';
     const renderSpp = this._renderSpp;
-    const latencyPixels = Math.floor(rs.latencySamples / renderSpp);
+    const latencyPixels = Math.floor(atViewRate(rs.latencySamples) / renderSpp);
+    const peaks = fitTakePeaks(rs.peaks, {
+      samples: rs.totalSamples,
+      bits: rs.bits,
+      samplesPerPixel: renderSpp,
+      viewRate,
+      peaksRate: rs.captureSampleRate,
+    });
     const { left, width: w } = this._previewPosition(rs.start, audibleSamples);
     // Same container + header chrome as finalized clips so the take reads as
     // a clip WHILE it's being captured, and the waveforms sit at the same
@@ -7154,7 +7166,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const hdrH = this.clipHeaders ? this.clipHeaderHeight : 0;
     // Under mono the mix of the take's channels (core's), as it is drawn once
     // it is a clip, and as the React editor's preview draws it.
-    const shown = this.mono && rs.peaks.length > 1 ? [mixPeaksToMono(rs.peaks, rs.bits)] : rs.peaks;
+    const shown = this.mono && peaks.length > 1 ? [mixPeaksToMono(peaks, rs.bits)] : peaks;
     const height = hdrH + chH * shown.length;
     return html`<div
       class="clip-container recording-preview"

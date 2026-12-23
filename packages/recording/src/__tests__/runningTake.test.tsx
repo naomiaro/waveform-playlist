@@ -3,7 +3,7 @@
 // it there.
 import { renderHook, act, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clipTimelineSamples } from '@waveform-playlist/core';
+import { clipTimelineSamples, peaksScaleAtZoom } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip } from '@waveform-playlist/core';
 import { attachPlayback, type Arrangement } from '@waveform-playlist/engine';
 import { attachedArrangement } from './helpers/attachedArrangement';
@@ -30,7 +30,7 @@ vi.mock('@waveform-playlist/core', async (importOriginal) => {
 });
 
 const { useIntegratedRecording } = await import('../hooks/useIntegratedRecording');
-const { playoutModule, workletsModule } = await import('./helpers/recordingEnv');
+const { coreOverrides, playoutModule, workletsModule } = await import('./helpers/recordingEnv');
 
 type Hook = { current: ReturnType<typeof useIntegratedRecording> };
 
@@ -65,6 +65,7 @@ function parkWorkletLoad(): () => void {
 }
 
 beforeEach(() => {
+  coreOverrides.appendPeaks.mockImplementation((existing) => existing);
   resetRecordingEnv();
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
@@ -408,5 +409,44 @@ describe('where and when a take starts', () => {
     // Its length is of its own audio, at the rate it was recorded at.
     expect(clip.audioBuffer?.sampleRate).toBe(48000);
     expect(clip.duration).toBeCloseTo(clip.audioBuffer!.length / 48000, 9);
+  });
+
+  it.each([
+    [44100, 48000],
+    [48000, 44100],
+    [undefined, 44100],
+  ])("the preview's peaks fill its box: provider %s Hz, take %i Hz", async (viewRate, rate) => {
+    const { appendPeaks } =
+      await vi.importActual<typeof import('@waveform-playlist/core')>('@waveform-playlist/core');
+    coreOverrides.appendPeaks.mockImplementation(appendPeaks as never);
+    resetRecordingEnv(rate);
+    const arrangement = arrangementWithTrack();
+    attachPlayback(arrangement, {
+      isPlaying: () => false,
+      position: () => 0,
+      ...(viewRate && { sampleRate: () => viewRate }),
+    });
+    const { result } = renderHook(() => useIntegratedRecording(arrangement, 't1'));
+    await openMic(result);
+    await act(async () => void (await result.current.startRecording()));
+    // Ten seconds in messages, the first of each second loud.
+    for (let i = 0; i < 100; i++) {
+      const samples = new Float32Array(rate / 10).fill(i % 10 === 0 ? 0.5 : 0);
+      act(() => env.recNode.port.onmessage!({ data: { channels: [samples] } } as MessageEvent));
+    }
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+    const [peaks] = result.current.progress.getSnapshot().peaks;
+    const pixelsPerSecond = (viewRate ?? rate) / 1024;
+    expect(peaks.length / 2).toBe(Math.ceil(10 * pixelsPerSecond));
+    const isLoud = (x: number) => peaks[2 * x + 1] > 0;
+    for (let second = 0; second < 10; second++) {
+      expect(isLoud(Math.floor((second + 0.05) * pixelsPerSecond))).toBe(true);
+      expect(isLoud(Math.floor((second + 0.15) * pixelsPerSecond))).toBe(false);
+      expect(isLoud(Math.floor((second + 0.95) * pixelsPerSecond))).toBe(false);
+    }
+    expect(coreOverrides.appendPeaks.mock.lastCall![2 as 0]).toBe(
+      peaksScaleAtZoom(1024, viewRate ?? rate, rate)
+    );
+    await act(async () => result.current.stopRecording());
   });
 });

@@ -1,6 +1,6 @@
 import { aggregatePeaks } from './peakBars';
 import { isPositiveFinite } from './positiveFinite';
-import type { PeakData } from './types';
+import type { Bits, PeakData } from './types';
 
 /**
  * The scale (source samples per peak) to cut peaks at for a view's zoom.
@@ -49,6 +49,35 @@ export function fitPeaksToWidth(peaks: PeakData, width: number): PeakData {
     return fitted;
   });
   return { length: width, bits, data };
+}
+
+/** The audio of a running take, and the view that draws it. */
+export interface TakePeaksScale {
+  /** How many samples the peaks were made from, at `peaksRate`. */
+  readonly samples: number;
+  readonly bits: Bits;
+  /** The view's zoom, in samples at `viewRate`. */
+  readonly samplesPerPixel: number;
+  readonly viewRate: number;
+  /** The rate the take is recorded at. */
+  readonly peaksRate: number;
+}
+
+/**
+ * The peaks of a running take, one array per channel, as the view draws them:
+ * cut at `peaksScaleAtZoom`, fitted to the pixels the take fills in the view.
+ * With equal rates they are the peaks as given.
+ */
+export function fitTakePeaks<T extends Int8Array | Int16Array>(
+  peaks: readonly T[],
+  { samples, bits, samplesPerPixel, viewRate, peaksRate }: TakePeaksScale
+): T[] {
+  if (viewRate === peaksRate || !isPositiveFinite(viewRate) || !isPositiveFinite(peaksRate)) {
+    return [...peaks];
+  }
+  const width = Math.ceil((samples * viewRate) / (peaksRate * samplesPerPixel));
+  const length = Math.floor((peaks[0]?.length ?? 0) / 2);
+  return fitPeaksToWidth({ length, bits, data: [...peaks] }, width).data as T[];
 }
 
 /**

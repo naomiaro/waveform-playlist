@@ -4977,6 +4977,19 @@ function peaksScaleAtZoom(samplesPerPixel: number, viewRate: number, peaksRate: 
 /** Fit a mixed-rate cut to the clip's width in whole pixels. Each pixel holds the
  *  extremes of the bins it overlaps, per channel. An empty slice stays empty. */
 function fitPeaksToWidth(peaks: PeakData, width: number): PeakData;
+/** The peaks of a running take, one array per channel, cut at peaksScaleAtZoom and fitted to the
+ *  pixels the take fills in the view; as given at equal rates. */
+function fitTakePeaks<T extends Int8Array | Int16Array>(
+  peaks: readonly T[],
+  take: TakePeaksScale
+): T[];
+interface TakePeaksScale {
+  readonly samples: number; // the peaks were made from, at peaksRate
+  readonly bits: Bits;
+  readonly samplesPerPixel: number; // the view's zoom, in samples at viewRate
+  readonly viewRate: number;
+  readonly peaksRate: number; // the rate the take is recorded at
+}
 /** A whole samplesPerPixel of the view that needs no finer peaks than these: a zoom floor. */
 function finestZoomOfPeaks(peaksScale: number, viewRate: number, peaksRate: number): number;
 

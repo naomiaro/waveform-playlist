@@ -10,6 +10,8 @@ import {
   createAudioBuffer,
   appendPeaks,
   createValueSource,
+  fitTakePeaks,
+  peaksScaleAtZoom,
   type RecordingProgress,
 } from '@waveform-playlist/core';
 import { getGlobalContext } from '@waveform-playlist/playout';
@@ -33,6 +35,9 @@ export interface TakeOwner {
   onTakeStarted: () => void;
   /** The microphone track ended: the take is being finished, and captures nothing more. */
   onTakeEnding: () => void;
+  /** The rate the view that draws the take counts samples at; `null` when
+   *  nothing says one. Asked as the capture begins. */
+  viewSampleRate: () => number | null;
   /** Filled in here: makes a start that has not begun to capture build nothing
    *  and resolve false, and a start made after it a new one, as an effect
    *  cleanup does. */
@@ -258,6 +263,13 @@ export function useRecordingWithTakeEnded(
       publishProgress();
       setAudioBuffer(null);
 
+      // `samplesPerPixel` counts samples of the view, which can be at another
+      // rate than the take (an adapter on a context of its own).
+      const peaksRate = context.rawContext.sampleRate;
+      const viewRate = ownerRef.current?.viewSampleRate() ?? peaksRate;
+      const peaksScale = peaksScaleAtZoom(samplesPerPixel, viewRate, peaksRate);
+      let cutPeaks = peaksRef.current;
+
       // Listen for audio data from worklet
       workletNode.port.onmessage = (event: MessageEvent) => {
         const { channels, done } = event.data as {
@@ -290,16 +302,23 @@ export function useRecordingWithTakeEnded(
           if (stopAckResolveRef.current === null) {
             // A new outer array per message (one entry per channel); the
             // duration loop publishes it on the next frame.
-            const previous = peaksRef.current;
-            peaksRef.current = channels.map((channel, ch) =>
+            const previous = cutPeaks;
+            cutPeaks = channels.map((channel, ch) =>
               appendPeaks(
                 previous[ch] ?? emptyPeaks(bits),
                 channel,
-                samplesPerPixel,
+                peaksScale,
                 samplesProcessedBefore,
                 bits
               )
             );
+            peaksRef.current = fitTakePeaks(cutPeaks, {
+              samples: totalSamplesRef.current,
+              bits,
+              samplesPerPixel,
+              viewRate,
+              peaksRate,
+            });
           }
         }
 
