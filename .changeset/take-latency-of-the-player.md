@@ -13,4 +13,4 @@ React with an adapter that is not Tone.js (a `NativePlayoutAdapter`): the clip s
 
 A take recorded without playback is kept whole: nothing was heard late. The React hook cut 0.1 s plus the `outputLatency` of Tone's context from its start, `<daw-editor>` its context's `outputLatency`.
 
-Engine: `takeLatency(arrangement)` is exported for the two editors and for code that captures audio itself.
+Engine: `takeLatency(arrangement, take)` is exported for the two editors and for code that captures audio itself.

@@ -5,6 +5,7 @@
  * through the arrangement. Outside the history, like the take's mute.
  */
 import type { ValueSource } from '@waveform-playlist/core';
+import { TakeLatency, type PlaybackLatency } from './takeLatency';
 
 /**
  * - `'starting'`: asked for, not capturing yet (a permission, a worklet).
@@ -31,6 +32,8 @@ interface HeldTake {
   readonly take: RecordingTake;
   /** It has captured: its track plays muted until it is removed. */
   readonly recorded: boolean;
+  /** How late the playback it runs with is heard. */
+  readonly latency: TakeLatency;
 }
 
 const EMPTY_TAKES: readonly RecordingTake[] = Object.freeze([]);
@@ -42,17 +45,31 @@ export class Takes {
   private _running: readonly RecordingTake[] = EMPTY_TAKES;
   private _trackIds: ReadonlySet<string> = EMPTY_IDS;
 
-  /** `changed`: a take was added, removed or changed its phase. */
-  constructor(private readonly _changed: (trackId: string, idsChanged: boolean) => void) {}
+  /**
+   * `changed`: a take was added, removed or changed its phase. `latencyNow`: of
+   * what plays now, `null` while nothing does.
+   */
+  constructor(
+    private readonly _changed: (trackId: string, idsChanged: boolean) => void,
+    private readonly _latencyNow: () => PlaybackLatency | null
+  ) {}
 
   /** The takes that are not stopping. The same array until it changes. */
   get running(): readonly RecordingTake[] {
     return this._running;
   }
 
-  /** No take, also none that is stopping. */
-  get isEmpty(): boolean {
-    return this._held.length === 0;
+  /** Of a take, or of the newest one on a track, one that is being saved included. */
+  latencyOf(of: RecordingTake | string): PlaybackLatency | null {
+    const own = this._held.filter(
+      ({ take }) => (typeof of === 'string' ? take.trackId : take) === of
+    );
+    return own.length > 0 ? own[own.length - 1].latency.get() : null;
+  }
+
+  /** Playback is about to stop: a take that has not asked yet reads its latency. */
+  readLatency(): void {
+    for (const { latency } of this._held) latency.get();
   }
 
   /** The tracks of the takes that have captured. The same Set until it changes. */
@@ -63,12 +80,17 @@ export class Takes {
   add(take: RecordingTake): () => void {
     const isHeld = () => this._held.some((held) => held.take === take);
     if (isHeld()) throw new Error('[waveform-playlist] addTake: this take was added already.');
-    this._held = [...this._held, { take, recorded: take.phase.getSnapshot() === 'recording' }];
+    const latency = new TakeLatency(this._latencyNow);
+    this._held = [
+      ...this._held,
+      { take, recorded: take.phase.getSnapshot() === 'recording', latency },
+    ];
     const unsubscribe = take.phase.subscribe((phase) => {
       if (!isHeld()) return;
+      if (phase === 'stopping') latency.end();
       if (phase === 'recording') {
         this._held = this._held.map((held) =>
-          held.take === take && !held.recorded ? { take, recorded: true } : held
+          held.take === take && !held.recorded ? { ...held, recorded: true } : held
         );
       }
       this._derive(take.trackId);

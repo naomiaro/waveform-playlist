@@ -1,8 +1,8 @@
 import { renderHook, act, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { attachedArrangement } from './helpers/attachedArrangement';
-import { attachPlayback, type Arrangement } from '@waveform-playlist/engine';
-import type { ArrangementTrack, AudioClip } from '@waveform-playlist/core';
+import { attachPlayback, type Arrangement, type TakePhase } from '@waveform-playlist/engine';
+import { createValueSource, type ArrangementTrack, type AudioClip } from '@waveform-playlist/core';
 import { env, pushSamples, resetRecordingEnv } from './helpers/recordingEnv';
 
 /**
@@ -128,6 +128,61 @@ afterEach(async () => {
   });
   vi.clearAllMocks();
   vi.restoreAllMocks();
+});
+
+/** One track, played by an adapter 0.12 s ahead of what is heard while `player.isPlaying`. */
+function playedLate() {
+  resetRecordingEnv();
+  const player = { isPlaying: false };
+  const track = {
+    ...{ kind: 'audio', id: TRACK_ID, name: TRACK_ID, clips: [] },
+    ...{ muted: false, soloed: false, volume: 1, pan: 0 },
+  } as ArrangementTrack;
+  const arrangement = attachedArrangement(
+    { tracks: [track] },
+    {
+      isPlaying: () => player.isPlaying,
+      position: () => 0,
+      latency: () => (player.isPlaying ? { lookAhead: 0.1, outputLatency: 0.02 } : null),
+    }
+  );
+  const offsets = () => (arrangement.getTracks()[0].clips as AudioClip[]).map((c) => c.offset);
+  return { arrangement, player, offsets };
+}
+
+async function mountRecorder(arrangement: Arrangement) {
+  const hook = renderHook(() => useIntegratedRecording(arrangement, TRACK_ID));
+  await act(async () => hook.result.current.requestMicAccess());
+  await act(async () => void (await hook.result.current.startRecording()));
+  return hook;
+}
+
+describe('the latency is the take’s own', () => {
+  it('a play that begins while a take without playback is being saved takes nothing from it', async () => {
+    const { arrangement, player, offsets } = playedLate();
+    const { result } = await mountRecorder(arrangement);
+    act(() => pushSamples(48000));
+    await act(async () => {
+      const saved = result.current.stopRecording();
+      player.isPlaying = true;
+      await saved;
+    });
+    expect(offsets()).toEqual([0]);
+  });
+
+  it('a take without playback that starts while an overdub is being saved is kept whole', async () => {
+    const { arrangement, player, offsets } = playedLate();
+    // The overdub of another capture, held until it is on its track.
+    const phase = createValueSource<TakePhase>('recording');
+    arrangement.addTake({ trackId: TRACK_ID, phase: phase.source, stop: async () => {} });
+    player.isPlaying = true;
+    phase.publish('stopping');
+    player.isPlaying = false;
+    const { result } = await mountRecorder(arrangement);
+    act(() => pushSamples(48000));
+    await act(async () => result.current.stopRecording());
+    expect(offsets()).toEqual([0]);
+  });
 });
 
 describe('latency compensation', () => {

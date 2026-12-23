@@ -80,6 +80,11 @@ function simulateWorkletData(_trackId = 'track-1', samples = 1024) {
   }
 }
 
+/** The host holds its takes on the arrangement, as the editor does. */
+function holdTakes(host: any): void {
+  host._addTake = (take: RecordingTake) => host._arrangement.addTake(take);
+}
+
 /** Plays the host's arrangement with an adapter heard this late. */
 function playHeardLate(host: any, lookAhead: number, outputLatency: number): EditorEngine {
   const { adapter } = makeFakeAdapter();
@@ -893,12 +898,13 @@ describe('RecordingController', () => {
   // --- Latency compensation tests ---
 
   it('passes the latency offset to _addRecordedClip, in seconds', async () => {
-    // 0.0025 s of look-ahead and 0.0075 s of output latency.
-    playHeardLate(host, 0.0025, 0.0075);
     host._addRecordedClip = vi.fn();
+    holdTakes(host);
 
     const controller = new RecordingController(host);
     await controller.startRecording(createMockStream(), { trackId: 'track-1' });
+    // 0.0025 s of look-ahead and 0.0075 s of output latency.
+    playHeardLate(host, 0.0025, 0.0075);
     simulateWorkletData('track-1', 48000); // 1 second of audio
 
     const origDispatch = host.dispatchEvent.bind(host);
@@ -920,8 +926,7 @@ describe('RecordingController', () => {
   });
 
   it('dispatches error when recording too short for latency compensation', async () => {
-    // Latency of 0.5s matches 0.5s recording — no usable samples
-    playHeardLate(host, 0, 0.5);
+    holdTakes(host);
     // Mock createAudioBuffer to return a buffer matching the short recording
     const { createAudioBuffer } = await import('@waveform-playlist/core');
     vi.mocked(createAudioBuffer).mockReturnValueOnce({
@@ -932,6 +937,8 @@ describe('RecordingController', () => {
 
     const controller = new RecordingController(host);
     await controller.startRecording(createMockStream(), { trackId: 'track-1' });
+    // Latency of 0.5s matches 0.5s recording — no usable samples
+    playHeardLate(host, 0, 0.5);
     simulateWorkletData('track-1', 24000); // 0.5 seconds at 48kHz
 
     const events: CustomEvent[] = [];
@@ -952,10 +959,11 @@ describe('RecordingController', () => {
   });
 
   it('daw-recording-complete carries the take in seconds', async () => {
-    playHeardLate(host, 0, 0.02);
+    holdTakes(host);
 
     const controller = new RecordingController(host);
     await controller.startRecording(createMockStream(), { trackId: 'track-1' });
+    playHeardLate(host, 0, 0.02);
     simulateWorkletData('track-1', 48000);
 
     const events: CustomEvent[] = [];
@@ -998,6 +1006,43 @@ describe('RecordingController', () => {
       undefined, // clipName
       host._arrangement
     );
+  });
+
+  it('a play that begins while a take without playback is being saved takes nothing from it', async () => {
+    holdTakes(host);
+    const controller = new RecordingController(host);
+    await controller.startRecording(createMockStream(), { trackId: 'track-1' });
+    simulateWorkletData('track-1', 24000);
+    const acknowledge = mockWorkletNode.port.postMessage;
+    mockWorkletNode.port.postMessage = vi.fn((msg: { command?: string }) => {
+      // Audio that was on its way arrives once the playlist plays.
+      setTimeout(() => {
+        simulateWorkletData('track-1', 24000);
+        acknowledge(msg);
+      });
+    });
+    const saved = controller.stopRecording();
+    playHeardLate(host, 0.1, 0.02);
+    await saved;
+    const [, , , duration, offset] = host._addRecordedClip.mock.lastCall!;
+    expect([duration, offset]).toEqual([1, 0]);
+  });
+
+  it('an overdub whose audio all arrives after the stop still skips the latency', async () => {
+    holdTakes(host);
+    const controller = new RecordingController(host);
+    await controller.startRecording(createMockStream(), { trackId: 'track-1' });
+    const engine = playHeardLate(host, 0.1, 0.02);
+    engine.stop();
+    const acknowledge = mockWorkletNode.port.postMessage;
+    mockWorkletNode.port.postMessage = vi.fn((msg: { command?: string }) => {
+      setTimeout(() => {
+        simulateWorkletData('track-1', 48000);
+        acknowledge(msg);
+      });
+    });
+    await controller.stopRecording();
+    expect(host._addRecordedClip.mock.lastCall![4]).toBe(0.12);
   });
 
   // --- stop handshake tests ---
@@ -1328,15 +1373,20 @@ describe('RecordingController', () => {
     const waveform = addPreviewWaveform();
     host.requestUpdate.mockClear();
     simulateWorkletData('track-1', 128);
+    // The editor draws them, fitted; the element is not given them as cut.
     expect(waveform.setPeaksQuiet).not.toHaveBeenCalled();
     expect(waveform.peaks).toBeNull();
     expect(vi.mocked(appendPeaks).mock.lastCall![2]).toBe(scale);
-    // The editor draws them, fitted; the element is not given them as cut.
-    expect(host.requestUpdate).toHaveBeenCalled();
+    // Once per pixel of its own: 48128 samples are 43.18 of them, 49000 are
+    // 43.96 (47.85 counted at the take's rate) and 49060 are 44.02.
+    simulateWorkletData('track-1', 872);
+    expect(host.requestUpdate).not.toHaveBeenCalled();
+    simulateWorkletData('track-1', 60);
+    expect(host.requestUpdate).toHaveBeenCalledTimes(1);
   });
 
   it('the drawn waveform leaves out what was heard late, as the preview does', async () => {
-    host._addTake = (take: RecordingTake) => host._arrangement.addTake(take);
+    holdTakes(host);
     host._arrangement.addTrack({ ...createTrack({ name: 'v', clips: [] }), id: 'track-1' });
     const { appendPeaks } = await import('@waveform-playlist/core');
     const samples = (count: number) => Int16Array.from({ length: count * 2 }, (_, i) => i);
@@ -1354,6 +1404,19 @@ describe('RecordingController', () => {
     expect([...waveform.setPeaksQuiet.mock.lastCall![0]]).toEqual([4, 5, 6, 7, 8, 9]);
     expect(waveform.updatePeaks).toHaveBeenLastCalledWith(1, 3);
     expect(host.requestUpdate).toHaveBeenCalledTimes(1); // a pixel wider
+  });
+
+  it('asks for a render when the browser knows the latency: the preview gets narrower', async () => {
+    holdTakes(host);
+    const controller = new RecordingController(host);
+    await controller.startRecording(createMockStream(), { trackId: 'track-1' });
+    simulateWorkletData('track-1', 8192);
+    playHeardLate(host, 0, 2048 / 48000);
+    host.requestUpdate.mockClear();
+    simulateWorkletData('track-1', 128);
+    expect(host.requestUpdate).toHaveBeenCalledTimes(1);
+    simulateWorkletData('track-1', 128);
+    expect(host.requestUpdate).toHaveBeenCalledTimes(1); // as wide as before
   });
 
   it('cuts the peaks again when the zoom changes during the take', async () => {

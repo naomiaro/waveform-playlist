@@ -47,7 +47,8 @@
  * works with either copy.
  */
 
-import type { PlaybackLatency } from './takeLatency';
+import { NOTHING_HEARD, type PlaybackLatency } from './takeLatency';
+import type { RecordingTake } from './takes';
 import type { Arrangement } from './types';
 
 export const ARRANGEMENT_ATTACH_DECODE = Symbol.for(
@@ -78,8 +79,8 @@ export interface ArrangementPlaybackPoint
   extends Omit<ArrangementPlayback, 'sampleRate' | 'samplesPerPixel' | 'latency'> {
   sampleRate(): number | null;
   samplesPerPixel(): number | null;
-  /** Of the running take, or of what plays now while there is none. */
-  latency(): PlaybackLatency | null;
+  /** Of a take, or of the newest one on a track (no take on it: of what plays now). */
+  latency(of: RecordingTake | string): PlaybackLatency;
   attach(playback: ArrangementPlayback): () => void;
 }
 
@@ -189,10 +190,12 @@ export function playbackSamplesPerPixel(arrangement: Arrangement): number | null
  * For a capture and the preview of a take: how late the musician hears the
  * playback that runs with it, 0 for a take without playback. The same for the
  * whole take once the browser knows it, so ask while it runs, with each
- * message of the capture.
+ * message of the capture, and before the take is removed.
+ *
+ * @param of The take given to `addTake()`, or, for a preview, the id of the
+ *   track it is on: then the newest take there, or what plays now when there
+ *   is none.
  */
-export function takeLatency(arrangement: Arrangement): PlaybackLatency {
-  return (
-    attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.latency() ?? { lookAhead: 0, outputLatency: 0 }
-  );
+export function takeLatency(arrangement: Arrangement, of: RecordingTake | string): PlaybackLatency {
+  return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.latency(of) ?? NOTHING_HEARD;
 }

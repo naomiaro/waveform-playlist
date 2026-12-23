@@ -691,7 +691,7 @@ export class RecordingController implements ReactiveController {
     const latencyBefore = session.latencySamples;
     session.latencySamples = resolveRecordingOffsetSamples({
       overrideSeconds: session.latencyOffset,
-      ...takeLatency(session.take.arrangement),
+      ...takeLatency(session.take.arrangement, session.take.held),
       sampleRate: session.captureSampleRate,
     });
 
@@ -760,18 +760,15 @@ export class RecordingController implements ReactiveController {
     }
 
     session.isFirstMessage = false;
-    if (isFitted) {
-      this._host.requestUpdate();
-      return;
-    }
 
-    // Throttle requestUpdate — only when container width needs to grow
+    // Throttle requestUpdate — only when the preview's width changes: it grows
+    // with the take, and is less once the browser knows the latency to skip.
+    const toView = this._host.effectiveSampleRate / session.captureSampleRate;
     const widthOf = (samples: number, latency: number) =>
-      Math.floor((samples - latency) / this._host.renderSamplesPerPixel);
+      Math.floor(((samples - latency) * toView) / this._host.renderSamplesPerPixel);
     if (
-      session.latencySamples !== latencyBefore ||
-      widthOf(session.totalSamples, session.latencySamples) >
-        widthOf(samplesProcessedBefore, latencyBefore)
+      widthOf(session.totalSamples, session.latencySamples) !==
+      widthOf(samplesProcessedBefore, latencyBefore)
     ) {
       this._host.requestUpdate();
     }

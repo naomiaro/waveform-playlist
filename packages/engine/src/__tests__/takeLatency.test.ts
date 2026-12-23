@@ -10,6 +10,7 @@ import { fakeTake } from './helpers/fakeTake';
 import { recordingAdapter } from './helpers/recordingAdapter';
 
 const NONE = { lookAhead: 0, outputLatency: 0 };
+const HEARD = { lookAhead: 0.1, outputLatency: 0.02 };
 
 /** An engine on an adapter whose context says `context.outputLatency`. */
 async function playlist(context: { outputLatency?: number }, lookAhead?: number) {
@@ -34,24 +35,37 @@ afterEach(() => {
 describe('takeLatency', () => {
   it('is the look-ahead and the output latency of the adapter that plays', async () => {
     const { arrangement, engine } = await playlist({ outputLatency: 0.02 }, 0.1);
-    arrangement.addTake(fakeTake('A').take);
+    const { take } = fakeTake('A');
+    arrangement.addTake(take);
     engine.play();
-    expect(takeLatency(arrangement)).toEqual({ lookAhead: 0.1, outputLatency: 0.02 });
+    expect(takeLatency(arrangement, take)).toEqual({ lookAhead: 0.1, outputLatency: 0.02 });
+    // A preview knows the track its take is on.
+    expect(takeLatency(arrangement, 'A')).toBe(takeLatency(arrangement, take));
   });
 
   it('is 0 for a take without playback, and for an arrangement nothing plays', async () => {
     const { arrangement } = await playlist({ outputLatency: 0.02 }, 0.1);
-    expect(takeLatency(arrangement)).toEqual(NONE);
-    arrangement.addTake(fakeTake('A').take);
-    expect(takeLatency(arrangement)).toEqual(NONE);
-    expect(takeLatency(createArrangement())).toEqual(NONE);
+    const { take } = fakeTake('A');
+    expect(takeLatency(arrangement, 'A')).toEqual(NONE);
+    arrangement.addTake(take);
+    expect(takeLatency(arrangement, take)).toEqual(NONE);
+    expect(takeLatency(createArrangement(), take)).toEqual(NONE);
+  });
+
+  it('a track no take is on: what plays now', async () => {
+    const { arrangement, engine } = await playlist({ outputLatency: 0.02 }, 0.1);
+    engine.play();
+    expect(takeLatency(arrangement, 'A')).toEqual(HEARD);
+    // A take that is not there has none.
+    expect(takeLatency(arrangement, fakeTake('A').take)).toEqual(NONE);
   });
 
   it('an adapter without a look-ahead on a context without an output latency: 0', async () => {
     const { arrangement, engine } = await playlist({});
-    arrangement.addTake(fakeTake('A').take);
+    const { take } = fakeTake('A');
+    arrangement.addTake(take);
     engine.play();
-    expect(takeLatency(arrangement)).toEqual(NONE);
+    expect(takeLatency(arrangement, take)).toEqual(NONE);
   });
 
   it('takes an output latency the browser says late, and keeps it for the whole take', async () => {
@@ -60,37 +74,75 @@ describe('takeLatency', () => {
     const { take, publish } = fakeTake('A');
     const remove = arrangement.addTake(take);
     engine.play();
-    expect(takeLatency(arrangement)).toEqual({ lookAhead: 0.1, outputLatency: 0 });
+    expect(takeLatency(arrangement, take)).toEqual({ lookAhead: 0.1, outputLatency: 0 });
     context.outputLatency = 0.024;
-    const heard = takeLatency(arrangement);
+    const heard = takeLatency(arrangement, take);
     expect(heard).toEqual({ lookAhead: 0.1, outputLatency: 0.024 });
     context.outputLatency = 0.2; // another output device
-    expect(takeLatency(arrangement)).toBe(heard);
+    expect(takeLatency(arrangement, take)).toBe(heard);
     // The take is saved after playback has stopped.
     engine.stop();
     publish('stopping');
-    expect(takeLatency(arrangement)).toBe(heard);
+    expect(takeLatency(arrangement, take)).toBe(heard);
     remove();
-    expect(takeLatency(arrangement)).toEqual(NONE);
+    expect(takeLatency(arrangement, take)).toEqual(NONE);
   });
 
   it('keeps the look-ahead of a context that says no output latency, once stopped', async () => {
     const { arrangement, engine } = await playlist({}, 0.1);
-    arrangement.addTake(fakeTake('A').take);
+    const { take } = fakeTake('A');
+    arrangement.addTake(take);
     engine.play();
-    takeLatency(arrangement);
+    takeLatency(arrangement, take);
     engine.stop();
-    expect(takeLatency(arrangement)).toEqual({ lookAhead: 0.1, outputLatency: 0 });
+    expect(takeLatency(arrangement, take)).toEqual({ lookAhead: 0.1, outputLatency: 0 });
   });
 
-  it('the next take reads its own', async () => {
+  it('what plays while the take is being saved is not its playback', async () => {
     const { arrangement, engine } = await playlist({ outputLatency: 0.02 }, 0.1);
-    const remove = arrangement.addTake(fakeTake('A').take);
+    const { take, publish } = fakeTake('A');
+    arrangement.addTake(take);
+    publish('stopping');
     engine.play();
-    takeLatency(arrangement);
+    expect(takeLatency(arrangement, take)).toEqual(NONE);
+    expect(takeLatency(arrangement, 'A')).toEqual(NONE);
+  });
+
+  it('each take has its own, also while another is being saved', async () => {
+    const { arrangement, engine } = await playlist({ outputLatency: 0.02 }, 0.1);
+    const first = fakeTake('A');
+    arrangement.addTake(first.take);
+    engine.play();
     engine.stop();
-    remove();
-    arrangement.addTake(fakeTake('A').take);
-    expect(takeLatency(arrangement)).toEqual(NONE);
+    first.publish('stopping');
+    const second = fakeTake('A');
+    arrangement.addTake(second.take);
+    expect(takeLatency(arrangement, first.take)).toEqual(HEARD);
+    expect(takeLatency(arrangement, second.take)).toEqual(NONE);
+    expect(takeLatency(arrangement, 'A')).toEqual(NONE);
+  });
+
+  it.each([
+    ['a stop', (engine: EditorEngine) => engine.stop()],
+    ['a pause', (engine: EditorEngine) => engine.pause()],
+    ['an engine that is disposed', (engine: EditorEngine) => engine.dispose()],
+  ])('%s: a take nothing asked for before has it', async (_name, end) => {
+    const { arrangement, engine } = await playlist({ outputLatency: 0.02 }, 0.1);
+    const { take, publish } = fakeTake('A');
+    arrangement.addTake(take);
+    engine.play();
+    end(engine);
+    publish('stopping');
+    expect(takeLatency(arrangement, take)).toEqual(HEARD);
+  });
+
+  it('a take that ends before its playback does has it too', async () => {
+    const { arrangement, engine } = await playlist({ outputLatency: 0.02 }, 0.1);
+    const { take, publish } = fakeTake('A');
+    arrangement.addTake(take);
+    engine.play();
+    publish('stopping');
+    engine.stop();
+    expect(takeLatency(arrangement, take)).toEqual(HEARD);
   });
 });

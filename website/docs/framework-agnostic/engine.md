@@ -352,14 +352,15 @@ The set follows the arrangement's running takes. Code that records audio adds it
 
 ```typescript
 import { createValueSource } from '@waveform-playlist/core';
-import type { TakePhase } from '@waveform-playlist/engine';
+import type { RecordingTake, TakePhase } from '@waveform-playlist/engine';
 
 const phase = createValueSource<TakePhase>('starting'); // phase.publish('recording') once it captures
-const removeTake = arrangement.addTake({
+const take: RecordingTake = {
   trackId: 'vocals',
   phase: phase.source,
-  stop: () => capture.stopAndSave(), // a promise
-});
+  stop: () => capture.stopAndSave(), // a promise; publish 'stopping' first
+};
+const removeTake = arrangement.addTake(take);
 // Once the take is saved, or its start failed:
 removeTake();
 ```
@@ -375,7 +376,7 @@ function onCaptureBegins() {
 }
 ```
 
-The musician plays to what they hear, and playback is heard late: by the `outputLatency` of the adapter's audio context and the adapter's `lookAhead`. Skip that much at the take's start, as both editors do, or the performance lands late. `takeLatency(arrangement)` returns the two values in seconds, both 0 for a take without playback. Read it while the take runs, with each block of audio you capture: a context that has just started reports an `outputLatency` of 0. The first one above 0 stands for the rest of the take.
+The musician plays to what they hear, and playback is heard late: by the `outputLatency` of the adapter's audio context and the adapter's `lookAhead`. Skip that much at the take's start, as both editors do, or the performance lands late. `takeLatency(arrangement, take)` returns the two values in seconds, both 0 for a take without playback. Read it while the take runs, with each block of audio you capture: a context that has just started reports an `outputLatency` of 0. The first one above 0 stands for the rest of the take. Read it before `removeTake()`: a take that was removed has none.
 
 ```typescript
 import { resolveRecordingOffsetSamples } from '@waveform-playlist/core';
@@ -383,7 +384,10 @@ import { takeLatency } from '@waveform-playlist/engine';
 
 function onAudio() {
   // Samples of the recording to skip: the clip's `offset` is `skipped / sampleRate` seconds
-  capture.skipped = resolveRecordingOffsetSamples({ ...takeLatency(arrangement), sampleRate });
+  capture.skipped = resolveRecordingOffsetSamples({
+    ...takeLatency(arrangement, take),
+    sampleRate,
+  });
 }
 ```
 

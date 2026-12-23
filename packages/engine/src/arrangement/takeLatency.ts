@@ -13,27 +13,29 @@ export interface PlaybackLatency {
 }
 
 /** Nothing plays: nothing is heard late. */
-const NOTHING_HEARD: PlaybackLatency = Object.freeze({ lookAhead: 0, outputLatency: 0 });
+export const NOTHING_HEARD: PlaybackLatency = Object.freeze({ lookAhead: 0, outputLatency: 0 });
 
 /**
  * One value for a take, read while it runs. A context that has just started or
  * resumed reports an `outputLatency` of 0 at first, so the latest reading
  * counts until one is above 0. That one stands, also after playback has
- * stopped and the take is being saved.
+ * stopped. What plays while the take is being saved is not its playback.
  */
 export class TakeLatency {
   private _heard = NOTHING_HEARD;
+  private _isOver = false;
 
   /** `read`: the latency of what plays now, `null` while nothing does. */
   constructor(private readonly _read: () => PlaybackLatency | null) {}
 
-  /** A first take begins. */
-  reset(): void {
-    this._heard = NOTHING_HEARD;
+  /** The take captures nothing more: read a last time. */
+  end(): void {
+    this.get();
+    this._isOver = true;
   }
 
   get(): PlaybackLatency {
-    if (this._heard.outputLatency > 0) return this._heard;
+    if (this._isOver || this._heard.outputLatency > 0) return this._heard;
     this._heard = this._read() ?? this._heard;
     return this._heard;
   }

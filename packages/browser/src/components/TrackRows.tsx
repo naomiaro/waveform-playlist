@@ -251,7 +251,7 @@ const RecordingPreviewClip: React.FC<RecordingPreviewClipProps> = ({
 
   const latencyOffsetSamples = resolveRecordingOffsetSamples({
     overrideSeconds: recordingState.latencyOffset,
-    ...takeLatency(arrangement),
+    ...takeLatency(arrangement, trackId),
     sampleRate,
   });
   const latencyPixels = Math.floor(latencyOffsetSamples / samplesPerPixel);

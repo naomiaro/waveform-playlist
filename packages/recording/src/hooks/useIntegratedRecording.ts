@@ -253,7 +253,7 @@ export function useIntegratedRecording(
     onTakeAudio: () => {
       // It has to be read while playback runs: saveTake comes after it.
       const current = takeRef.current;
-      if (current) takeLatency(current.arrangement);
+      if (current) takeLatency(current.arrangement, current.take);
     },
     viewSampleRate: () => {
       const current = takeRef.current;
@@ -401,7 +401,7 @@ export function useIntegratedRecording(
 
   // Add a finished take to the track it was started on.
   const saveTake = useCallback(
-    ({ arrangement, trackId, clipName, start }: CurrentTake, buffer: AudioBuffer) => {
+    ({ arrangement, trackId, clipName, start, take }: CurrentTake, buffer: AudioBuffer) => {
       // Read from the arrangement now, after the stop handshake (which can
       // take more than a second): an edit made meanwhile is in its tracks.
       const target = arrangement.getTracks().find((t) => t.id === trackId);
@@ -419,7 +419,7 @@ export function useIntegratedRecording(
       // (`WaveformRecordingPreview`) reads from the same place.
       const latencyOffsetSamples = resolveRecordingOffsetSamples({
         overrideSeconds: latencyOffset,
-        ...takeLatency(arrangement),
+        ...takeLatency(arrangement, take),
         sampleRate: buffer.sampleRate,
       });
 

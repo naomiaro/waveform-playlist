@@ -410,7 +410,7 @@ export class EditorEngine {
   }
 
   pause(): void {
-    this._isPlaying = false;
+    this._endPlaying();
     this._adapter?.pause();
     if (this._adapter) {
       this._currentTime = this._adapter.getCurrentTime();
@@ -419,8 +419,14 @@ export class EditorEngine {
     this._emitStateChange();
   }
 
-  stop(): void {
+  /** A take is saved after its playback, whose latency it has to skip. */
+  private _endPlaying(): void {
+    this._arrangement.readTakeLatency();
     this._isPlaying = false;
+  }
+
+  stop(): void {
+    this._endPlaying();
     this._currentTime = this._playStartPosition;
     this._adapter?.setLoop(false, this._loopStart, this._loopEnd);
     this._adapter?.stop();
@@ -703,6 +709,7 @@ export class EditorEngine {
       // The adapter outlives this engine: stop what it plays first.
       () => {
         if (options.keepAdapter && this._isPlaying) this.stop();
+        else this._arrangement.readTakeLatency();
       },
       () => {
         this._disposed = true;

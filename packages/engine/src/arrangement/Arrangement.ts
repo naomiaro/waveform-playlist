@@ -57,7 +57,7 @@ import {
   type ArrangementPlaybackPoint,
 } from './attach';
 import { playingRefusal } from './takeRefusal';
-import { TakeLatency, type PlaybackLatency } from './takeLatency';
+import { NOTHING_HEARD, type PlaybackLatency } from './takeLatency';
 import { Takes, type RecordingTake } from './takes';
 import type { ArrangementTimeBase, GetDecodeContext } from './attach';
 import { clipBounds, constrainTrim, moveClip, splitClip, trackOfClip, trimClip } from './clipEdits';
@@ -263,11 +263,14 @@ export class ArrangementImpl implements Arrangement {
   private _mixerVersion = 0;
   private _mixer: Mixer = EMPTY_MIXER;
   /** The takes, and the tracks they record onto: outside the history and every saved state (#843). */
-  private readonly _takes = new Takes((trackId, muteChanged) => {
-    // Only a current track's projection changes (the cache follows mixerVersion).
-    if (muteChanged && this._mixer.has(trackId)) this._mixerVersion++;
-    this._emit({ type: 'recording', trackId, muteChanged });
-  });
+  private readonly _takes = new Takes(
+    (trackId, muteChanged) => {
+      // Only a current track's projection changes (the cache follows mixerVersion).
+      if (muteChanged && this._mixer.has(trackId)) this._mixerVersion++;
+      this._emit({ type: 'recording', trackId, muteChanged });
+    },
+    () => this._latencyNow()
+  );
   private _history: History = EMPTY_HISTORY;
   private _transaction: TransactionBase | null = null;
   /**
@@ -386,10 +389,11 @@ export class ArrangementImpl implements Arrangement {
     position: () => this._players()[0]?.position() ?? 0,
     sampleRate: () => this._players()[0]?.sampleRate?.() ?? null,
     samplesPerPixel: () => this._players()[0]?.samplesPerPixel?.() ?? null,
-    latency: () => (this._takes.isEmpty ? this._latencyNow() : this._takeLatency.get()),
+    latency: (of) =>
+      this._takes.latencyOf(of) ??
+      (typeof of === 'string' ? this._latencyNow() : null) ??
+      NOTHING_HEARD,
   };
-
-  private readonly _takeLatency = new TakeLatency(() => this._latencyNow());
 
   private _latencyNow(): PlaybackLatency | null {
     return this._timeBase?.playback?.latency?.() ?? null;
@@ -931,8 +935,12 @@ export class ArrangementImpl implements Arrangement {
   /** Hold a take until the returned function is called. Throws while the arrangement plays. */
   addTake(take: RecordingTake): () => void {
     if (this[ARRANGEMENT_PLAYBACK].isPlaying()) throw playingRefusal();
-    if (this._takes.isEmpty) this._takeLatency.reset();
     return this._takes.add(take);
+  }
+
+  /** For the engine, before its playback stops: what the takes heard of it. */
+  readTakeLatency(): void {
+    this._takes.readLatency();
   }
 
   /** The ids of the tracks a take is recording onto. The same Set until it changes; never written to. */
