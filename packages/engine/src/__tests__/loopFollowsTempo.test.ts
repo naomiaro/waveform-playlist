@@ -164,7 +164,7 @@ describe('a tempo change moves the loop', () => {
     const { secondsToTicksExact: _, ...tempo } = oneTempo(192);
     const { engine, loops, region } = setUp({ tempo, ppqn: 192 });
     engine.setLoopRegion(1.2345, 2);
-    engine.setTempo(120);
+    engine.setTempo(120, 0);
     expectRegion(region(), [474 / 384, 2]);
     expect(loops[loops.length - 1]).toEqual([false, ...region()]);
   });

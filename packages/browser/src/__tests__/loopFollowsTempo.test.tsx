@@ -150,7 +150,7 @@ describe('useLoop() after a tempo change', () => {
   it('comes back to times between two ticks, and keeps them where nothing moves', async () => {
     await mount(() => tempoAdapter(192));
     act(() => controls.setLoopRegion(Math.PI / 2, Math.E));
-    act(() => engine().setTempo(120));
+    act(() => engine().setTempo(120, 0));
     expect(region()).toEqual([Math.PI / 2, Math.E]);
     act(() => engine().setTempo(97.3));
     act(() => engine().setTempo(120));
