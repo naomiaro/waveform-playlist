@@ -189,16 +189,57 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+it("a press on the view's ruler seeks, a drag there selects, and no track is selected (#1257)", async () => {
+  await mount();
+  const ruler = document.querySelector('[data-ruler]') as HTMLElement;
+  ruler.getBoundingClientRect = () => ({ left: 0, top: 0, width: 2000 }) as DOMRect;
+  const selected = probe.selectedTrackId;
+
+  await press(ruler, 250, 10);
+  await release(250);
+  expect(probe.currentTime).toBe(5);
+
+  await press(ruler, 100, 10);
+  await move(200);
+  await release(200);
+  expect(probe.selection).toEqual({ selectionStart: 2, selectionEnd: 4 });
+  expect(probe.selectedTrackId).toBe(selected);
+});
+
 describe('a press on the tracks of the multitrack view', () => {
-  it('while stopped: selects the row under the pointer and moves the cursor there', async () => {
+  it('while stopped: moves the cursor there; the release selects the row that was pressed (#1257)', async () => {
     const { overlay } = await mount();
 
     await press(overlay, 250, WAVE_HEIGHT * 1.5);
-    expect(probe.selectedTrackId).toBe('two');
+    const before = probe.selectedTrackId;
+    expect(before).not.toBe('two');
     expect(probe.currentTime).toBe(5);
     expect(probe.selection).toEqual({ selectionStart: 5, selectionEnd: 5 });
+    // The pointer is over the first row by now.
     await release(250);
+    expect(probe.selectedTrackId).toBe('two');
     expect(probe.currentTime).toBe(5);
+  });
+
+  it('a drag selects the row that was pressed, at its release (#1257)', async () => {
+    const { overlay } = await mount();
+    await press(overlay, 250, WAVE_HEIGHT * 1.5);
+    await move(350);
+    expect(probe.selectedTrackId).not.toBe('two');
+    await release(350);
+    expect(probe.selectedTrackId).toBe('two');
+    expect(probe.selection).toEqual({ selectionStart: 5, selectionEnd: 7 });
+  });
+
+  it('a press that ends without a release selects no track (#1257)', async () => {
+    const { overlay } = await mount();
+    const before = probe.selectedTrackId;
+    await press(overlay, 250, WAVE_HEIGHT * 1.5);
+    await move(350);
+    await act(async () => {
+      fireEvent.blur(window);
+    });
+    expect(probe.selectedTrackId).toBe(before);
   });
 
   it('while stopped, moved and released a little to the left: a click where it was pressed', async () => {
@@ -212,20 +253,21 @@ describe('a press on the tracks of the multitrack view', () => {
     expect(probe.selection).toEqual({ selectionStart: 5, selectionEnd: 5 });
   });
 
-  it('while playing: selects the row, and moves neither the cursor nor playback', async () => {
+  it('while playing: changes nothing; the release selects the row and seeks once', async () => {
     const { overlay, play } = await mount();
     await startPlayback();
     const playsBefore = play.mock.calls.length;
     const cursorBefore = probe.currentTime;
 
     await press(overlay, 250, WAVE_HEIGHT * 1.5);
-    expect(probe.selectedTrackId).toBe('two');
+    expect(probe.selectedTrackId).not.toBe('two');
     expect(probe.currentTime).toBe(cursorBefore);
     expect(probe.selection).toEqual({ selectionStart: 0, selectionEnd: 0 });
     expect(play.mock.calls.length).toBe(playsBefore);
 
     // The one seek comes with the release.
     await release(250);
+    expect(probe.selectedTrackId).toBe('two');
     expect(probe.selection).toEqual({ selectionStart: 5, selectionEnd: 5 });
     expect(probe.currentTime).toBe(5);
     expect(play.mock.calls.length).toBe(playsBefore + 1);

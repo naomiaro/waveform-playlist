@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo } from 'react';
 import {
   PPQN,
   beatRulerSteps,
@@ -12,8 +12,9 @@ import {
   shownValue,
 } from '@waveform-playlist/core';
 import { useBeatsAndBars, type BeatsAndBarsContextValue } from '@waveform-playlist/ui-components';
+import { warnOnce } from '../components/partWarnings';
 import { useAudioSettings, useZoom } from '../contexts/providerContexts';
-import type { SnapFunction } from '../contexts/ClipInteractionContext';
+import { useClipInteraction, type SnapFunction } from '../contexts/ClipInteractionContext';
 
 /** Why a value gives no snap, when the app should hear about it. */
 type Problem = 'unknown' | 'no-tempo';
@@ -88,28 +89,42 @@ export function useSnapFunction(
 ): SnapFunction | undefined {
   const { sampleRate } = useAudioSettings();
   const { samplesPerPixel } = useZoom();
+  return useResolvedSnap(value, sampleRate, samplesPerPixel);
+}
+
+/**
+ * The snap of the view (`ClipInteractionOptions`) for what the view snaps
+ * itself: the selection drag and the annotation edges. The rate and the zoom
+ * are the caller's, so it works outside a provider too. Internal: not exported
+ * from the package.
+ */
+export function useViewSnap(sampleRate: number, samplesPerPixel: number): SnapFunction | undefined {
+  return useResolvedSnap(useClipInteraction().snap, sampleRate, samplesPerPixel);
+}
+
+function useResolvedSnap(
+  value: SnapTo | SnapFunction | null | undefined,
+  sampleRate: number,
+  samplesPerPixel: number
+): SnapFunction | undefined {
   const beats = useBeatsAndBars();
-  const resolved = useMemo(
+  const { snap, problem } = useMemo(
     () => resolve(value, beats, sampleRate, samplesPerPixel),
     [value, beats, sampleRate, samplesPerPixel]
   );
 
-  // One warning per value and problem for this caller (the set survives
-  // StrictMode's second run of the effect).
-  const warned = useRef(new Set<string>());
-  const { problem } = resolved;
+  // Every caller warns: only the one that reads a value can tell that it does
+  // not work there, and the clip drags, the selection and the annotation edges
+  // of one page can read different ones. `warnOnce` prints it once.
   const shown = typeof value === 'function' ? '' : shownValue(value);
   useEffect(() => {
     if (problem == null) return;
-    const key = `${problem}:${shown}`;
-    if (warned.current.has(key)) return;
-    warned.current.add(key);
     try {
       if (process.env.NODE_ENV !== 'production') {
-        console.warn(
+        warnOnce(
           problem === 'unknown'
-            ? `useSnapFunction: ${shown} is not a snap value (core's SnapTo); snapping is off. A boolean snap was replaced by a SnapTo value: see the upgrade guide.`
-            : `useSnapFunction: ${shown} is a musical snap value and needs a BeatsAndBarsProvider for its tempo, above the ClipInteractionProvider (or the useSnapFunction caller); snapping is off.`
+            ? `snap: ${shown} is not a snap value (core's SnapTo); snapping is off. A boolean snap was replaced by a SnapTo value: see the upgrade guide.`
+            : `snap: ${shown} is a musical snap value and needs a BeatsAndBarsProvider for its tempo, above the ClipInteractionProvider and the view (or the useSnapFunction caller); snapping is off.`
         );
       }
     } catch {
@@ -117,5 +132,5 @@ export function useSnapFunction(
     }
   }, [problem, shown]);
 
-  return resolved.snap;
+  return snap;
 }

@@ -1,4 +1,9 @@
-import { shownValue, isPositiveFinite } from '@waveform-playlist/core';
+import {
+  SLIDER_TOUCH_ACTION,
+  followSliderTouch,
+  isPositiveFinite,
+  shownValue,
+} from '@waveform-playlist/core';
 
 const PREFIX = '[waveform-playlist] ';
 
@@ -226,10 +231,13 @@ function createParamRow(
   slider.value = String(initial);
   slider.style.width = '100%';
   slider.style.margin = '0';
+  slider.style.touchAction = SLIDER_TOUCH_ACTION;
   slider.style.accentColor = 'var(--daw-wave-color, #ffc47a)';
 
   readout.textContent = formatValue(initial, param.unit);
 
+  // A scroll that starts on the slider leaves its value as it was (#1293).
+  slider.addEventListener('pointerdown', (event) => followSliderTouch(slider, event));
   slider.addEventListener('input', () => {
     const value = Number(slider.value);
     if (!Number.isFinite(value)) return;

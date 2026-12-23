@@ -1,4 +1,6 @@
+import type React from 'react';
 import styled from 'styled-components';
+import { SLIDER_TOUCH_ACTION, followSliderTouch } from '@waveform-playlist/core';
 
 // ---------------------------------------------------------------------------
 // Styled components for WamEffectsExample (Berlin-underground dark palette via
@@ -237,7 +239,11 @@ export const ParamName = styled.span`
   flex-shrink: 0;
 `;
 
-export const ParamSlider = styled.input`
+export const ParamSlider = styled.input.attrs({
+  onPointerDownCapture: (e: React.PointerEvent<HTMLInputElement>) =>
+    followSliderTouch(e.currentTarget, e.nativeEvent),
+})`
+  touch-action: ${SLIDER_TOUCH_ACTION};
   flex: 1;
   accent-color: var(--ifm-color-primary, #3578e5);
 `;

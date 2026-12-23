@@ -4,6 +4,11 @@ import {
   trackPanLaw,
   isPositiveFinite,
   exportChannelCount,
+  exportDuration,
+  exportRenderFrames,
+  exportTracksWithTail,
+  exportEndFrame,
+  cutExport,
 } from '@waveform-playlist/core';
 import type { ExportChannels, Fade, PanLaw } from '@waveform-playlist/core';
 import {
@@ -23,7 +28,13 @@ export interface ExportOptions {
   sampleRate?: number;
   /** Window start in seconds. Default: 0. */
   startTime?: number;
-  /** Window length in seconds. Default: host duration minus startTime. */
+  /**
+   * Window length in seconds: exactly this much is rendered, and what it cuts
+   * off is not faded. `undefined` and `null` are the default; a value that is
+   * not a finite number above 0 rejects the export. Default: to the
+   * end of the session (its duration minus `startTime`), and with effects on
+   * until their tail is quiet, at most 60 s.
+   */
   duration?: number;
   /**
    * Channels of the buffer: 2, or 1 for the mix of both sides,
@@ -70,6 +81,15 @@ export interface ExportAudioHost {
   getTrackEffectsState(trackId: string): Promise<SerializedEffectEntry[]>;
 }
 
+/** A track that is heard, with what decides whether it can ring on. */
+interface AudibleTrack {
+  track: ExportTrack;
+  effects: SerializedEffectEntry[];
+  hasEffect: boolean;
+  /** Whether a clip of it is heard in the window. */
+  plays: boolean;
+}
+
 interface OfflineChain {
   input: AudioNode;
   output: AudioNode;
@@ -98,26 +118,54 @@ export async function exportAudioImpl(
 ): Promise<AudioBuffer> {
   const sampleRate = options.sampleRate ?? host.effectiveSampleRate;
   const startTime = options.startTime ?? 0;
-  const duration = options.duration ?? Math.max(0, host.duration - startTime);
   const channels = exportChannelCount(options.channels);
+  const givenDuration = exportDuration(options.duration);
+  const duration = givenDuration ?? Math.max(0, host.duration - startTime);
   if (!isPositiveFinite(sampleRate)) {
     throw new Error(PREFIX + 'exportAudio: invalid sampleRate ' + shownValue(sampleRate));
   }
-  if (!isPositiveFinite(duration)) {
+  // A length of less than half a sample is none: an offline context needs one.
+  const contentFrames = Math.round(duration * sampleRate);
+  if (!isPositiveFinite(contentFrames)) {
     throw new Error(
       PREFIX + 'exportAudio: nothing to render (duration ' + shownValue(duration) + ')'
     );
   }
 
+  const anySoloed = host.tracks.some((t) => t.soloed);
+  const masterEffects = await host.getMasterEffectsState();
+  const audible: AudibleTrack[] = [];
+  for (const track of host.tracks) {
+    if (track.muted || (anySoloed && !track.soloed)) {
+      continue;
+    }
+    const effects = await host.getTrackEffectsState(track.id);
+    audible.push({
+      track,
+      effects,
+      hasEffect: hasActiveEffect(effects),
+      plays: track.clips.some(
+        (clip) => clip.audioBuffer && clip.duration > 0 && clip.start + clip.duration > startTime
+      ),
+    });
+  }
+
+  // An effect may ring on after the content: render the longest tail and cut
+  // it where it is quiet. A given duration is the caller's choice, and a
+  // session without effects renders no more than its content.
+  const rings =
+    givenDuration === undefined &&
+    exportTracksWithTail(audible, hasActiveEffect(masterEffects)).length > 0;
+
   const ctx = new OfflineAudioContext({
     numberOfChannels: channels,
-    length: Math.round(duration * sampleRate),
+    length: rings ? exportRenderFrames(contentFrames, sampleRate) : contentFrames,
     sampleRate,
   });
 
   const cleanups: Array<() => void> = [];
   try {
-    const masterChain = await buildOfflineChain(ctx, await host.getMasterEffectsState());
+    const masterChain = await buildOfflineChain(ctx, masterEffects);
     cleanups.push(masterChain.dispose);
     // Master volume stage BEFORE the master chain — parity with live
     // playback, where MasterNode's gain feeds connectMasterOutput → chain.
@@ -128,11 +176,7 @@ export async function exportAudioImpl(
     masterVolume.connect(masterChain.input);
     masterChain.output.connect(ctx.destination);
 
-    const anySoloed = host.tracks.some((t) => t.soloed);
-    for (const track of host.tracks) {
-      if (track.muted || (anySoloed && !track.soloed)) {
-        continue;
-      }
+    for (const { track, effects } of audible) {
       // exportAudio has no MIDI voices (#759): say so once per track, rather
       // than leaving the export silently short.
       const missing = track.clips.some(
@@ -150,7 +194,7 @@ export async function exportAudioImpl(
             '" has MIDI clips, which exportAudio does not render — the exported audio will not include them'
         );
       }
-      const chain = await buildOfflineChain(ctx, await host.getTrackEffectsState(track.id));
+      const chain = await buildOfflineChain(ctx, effects);
       cleanups.push(chain.dispose);
 
       // Live track order (TrackNode, #660): clips → effects → volume → pan.
@@ -172,7 +216,8 @@ export async function exportAudioImpl(
       }
     }
 
-    return await ctx.startRendering();
+    const rendered = await ctx.startRendering();
+    return rings ? cutExport(rendered, exportEndFrame(rendered, contentFrames)) : rendered;
   } finally {
     for (const dispose of cleanups) {
       try {
@@ -182,6 +227,14 @@ export async function exportAudioImpl(
       }
     }
   }
+}
+
+/**
+ * Whether a chain holds an effect that is heard: neither bypassed nor the
+ * placeholder of a plugin that failed to load.
+ */
+function hasActiveEffect(entries: readonly SerializedEffectEntry[]): boolean {
+  return entries.some((entry) => !entry.bypassed && !entry.placeholder);
 }
 
 /** Schedule one clip's source into the render window, clamping at both edges. */

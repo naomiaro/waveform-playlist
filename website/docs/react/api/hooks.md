@@ -1245,6 +1245,8 @@ function TrackStrip() {
 </WaveformTrackControls>;
 ```
 
+A range input of your own also needs two lines for touch screens, or a scroll that starts on it changes its value: see [Touch](/docs/react/guides/track-management#a-panel-of-your-own-with-usetrack).
+
 ### Where it throws
 
 Outside the children of `<WaveformTrackControls>` the hook throws `useTrack must be used within <WaveformTrackControls>…`. That is the case for a mixer strip elsewhere on the page: there, read `useMixer().trackStates` and call the setters of `useEditorControls()` with a track id. It is also the case everywhere under `MediaElementProvider`, which has one track and no mixer (those two hooks throw there as well). A scope that makes the pieces work outside the part is tracked in #797.
@@ -1552,12 +1554,12 @@ import { DragDropProvider } from '@dnd-kit/react';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
 import {
   ClipCollisionModifier,
+  ClipInteractionOptions,
   useAudioSettings,
   useDragSensors,
   useZoom,
 } from '@waveform-playlist/browser';
 import {
-  ClipInteractionOptions,
   WaveformEditor,
   useArrangement,
   useClipDragHandlers,
@@ -1616,7 +1618,7 @@ The snap function `ClipInteractionProvider` builds for a snap value, for a drag 
 function useSnapFunction(value: SnapTo | SnapFunction | null | undefined): SnapFunction | undefined;
 ```
 
-`undefined` is no snap: `'off'`, `null`, `undefined`, `'smart'` at a zoom where the ruler drawn has no step, a musical value without a `BeatsAndBarsProvider` above the caller, a musical value or `'smart'` in beats mode under a provider with no tempo (`hasTempo` false), and a value that is not a `SnapTo`. A missing provider and a value that is not a `SnapTo` warn once per value for each calling component, in development builds. What each value snaps to: [Snap-to-Grid](/docs/react/guides/beats-and-bars#snap-to-grid); a full setup: [Custom Drag Setup](/docs/react/guides/custom-drag-setup#built-in-snap-values).
+`undefined` is no snap: `'off'`, `null`, `undefined`, `'smart'` at a zoom where the ruler drawn has no step, a musical value without a `BeatsAndBarsProvider` above the caller, a musical value or `'smart'` in beats mode under a provider with no tempo (`hasTempo` false), and a value that is not a `SnapTo`. A missing provider and a value that is not a `SnapTo` warn once per value for the page, in development builds. What each value snaps to: [Snap-to-Grid](/docs/react/guides/beats-and-bars#snap-to-grid); a full setup: [Custom Drag Setup](/docs/react/guides/custom-drag-setup#built-in-snap-values).
 
 ### useAnnotationDragHandlers
 
@@ -1633,11 +1635,13 @@ function useAnnotationDragHandlers(options: {
 }): { onDragStart; onDragMove; onDragEnd };
 ```
 
-Pass `preview: annotationPreview` (from `usePlaybackControls()`) to keep the drag out of the store until it ends: each move is published to the preview, which the built-in annotation boxes and list follow, and the store is written once, on release. The drag keeps the `start` and `end` of every annotation it has touched (the dragged one and the neighbours it moved, also one moved back to where it was), and works out each move over the store's current list with those bounds on top, so a neighbour moved elsewhere during the drag stops the edge, or is carried by it, from where it is now. The release writes the touched bounds, by id, onto the store's list as it is then: an annotation added during the drag stays, and so does any other edit made elsewhere, except to the `start` and `end` of an annotation the drag has touched: those are the drag's. During the drag the preview shows the store's current list with the drag's bounds on top, so a change made elsewhere is drawn at once. Without `preview`, every move writes all the touched bounds, which re-renders whatever reads the annotations for each one. Without a store the handlers do nothing.
+Pass `preview: annotationPreview` (from `usePlaybackControls()`) to keep the drag out of the store until it ends: each move is published to the preview, which the built-in annotation boxes and list follow, and the store is written once, on release. The drag keeps the `start` and `end` of every annotation it has touched (the dragged one and the neighbours it moved, also one moved back to where it was), and works out each move over the store's current list with those bounds on top, so a neighbour moved elsewhere during the drag stops the edge, or is carried by it, from where it is now. The release writes the touched bounds, by id, onto the store's list as it is then: an annotation added during the drag stays, and so does any other edit made elsewhere, also a `start` or `end` your app gave a neighbour the drag had moved; the `start` and `end` of the dragged annotation are the drag's. During the drag the preview shows the store's current list with the drag's bounds on top, so a change made elsewhere is drawn at once. Without `preview`, every move writes all the touched bounds, which re-renders whatever reads the annotations for each one. Without a store the handlers do nothing.
 
 The drag ends and writes nothing more, its preview cleared, when the dragged annotation is removed from the store (a "clear all" included), when the `store` option becomes another store, or when the component unmounts. Without `preview` the moves already written stay.
 
 Pressing Escape cancels the drag and puts back every annotation it touched, carried neighbours included: with `preview` nothing was written; without it each touched annotation's bounds from the start of the drag are written back.
+
+The dragged edge snaps with the `snap` of a `ClipInteractionOptions` or `ClipInteractionProvider` above the component that calls the hook, as in the built-in boxes; `sampleRate` and `samplesPerPixel` are what the snap counts in. Without one it follows the pointer.
 
 ### useAnnotationsWithPreview
 
@@ -1750,7 +1754,7 @@ interface UseDynamicEffectsReturn {
   masterEffects: EffectsFunction;
   /**
    * Returns the effects function for offline rendering (the same function on
-   * every call). It rebuilds the chain as it is when the export runs:
+   * every call). It rebuilds the chain as it is when the export starts:
    * built-in effects are re-created on the offline context, WAM entries
    * re-instantiated with the live instance's state, registered custom effects
    * prepared and created there; with no active effect it passes the audio
@@ -1846,7 +1850,7 @@ interface UseTrackDynamicEffectsReturn {
   /**
    * Returns a track's effects function for offline rendering (the same
    * function for the same track id). It rebuilds the chain as it is when the
-   * export runs; with no active effect it passes the audio straight through.
+   * export starts; with no active effect it passes the audio straight through.
    * It is async and may reject — a WAV export never silently renders without
    * an effect the live chain has.
    */
@@ -2280,7 +2284,7 @@ function useExportWav(): {
 };
 ```
 
-`trackStates[i]` is the mix of `tracks[i]`; a track with no entry is rendered with its own `muted`, `soloed`, `volume` and `pan`, the values it was created with and not the arrangement's current mix (under the provider, `useMixer().trackStates` has an entry for every track). An export refused at once (no tracks, an unknown `trackId`, a `channels` that is not 1 or 2) rejects and sets `error` without changing `isExporting` or `progress`. The state belongs to the hook call: each `useExportWav()` has its own, so `ExportWavButton`'s is not visible to the page. To show it, call `useExportWav()` and draw the button yourself (the example below).
+`trackStates[i]` is the mix of `tracks[i]`; a track with no entry is rendered with its own `muted`, `soloed`, `volume` and `pan`, the values it was created with and not the arrangement's current mix (under the provider, `useMixer().trackStates` has an entry for every track). An export refused at once (no tracks or no clips and no `duration`, an unknown `trackId`, a `channels` that is not 1 or 2, a `duration` that is not a finite number above 0) rejects and sets `error` without changing `isExporting` or `progress`. The state belongs to the hook call: each `useExportWav()` has its own, so `ExportWavButton`'s is not visible to the page. To show it, call `useExportWav()` and draw the button yourself (the example below).
 
 `progress` is a milestone, not a measured fraction of rendering. It resets to 0 on start. The `onProgress` callback reports 0.1 before offline rendering, 0.9 after it, and 1 after WAV encoding. It does not run during the offline render, so show an indeterminate state if you draw your own export button.
 
@@ -2291,6 +2295,7 @@ interface ExportOptions {
   filename?: string; // Filename for download (default: 'export'); one track: '<filename>_<track name>', control characters and / \ : * ? " < > | in the name replaced by _
   trackId?: string; // The one track to export; left out or undefined, the mix
   channels?: 1 | 2; // Channels of the file (default: 2)
+  duration?: number; // Length of the file in seconds, exactly (default: the content and the tail of its effects)
   bitDepth?: 16 | 32; // WAV bit depth (default: 16)
   effectsFunction?: OfflineEffectsFunction; // Master effects chain for export (native + WAM)
   createOfflineTrackEffects?: (trackId: string) => OfflineTrackEffectsFunction | undefined; // Each track's chain
@@ -2300,10 +2305,13 @@ interface ExportOptions {
 ```
 
 - **The mix** (no `trackId`): every audible track. A muted track is left out, soloed or not; when a track is soloed, only soloed tracks are audible.
-- **One track** (`trackId`): that track as it sounds on its own, with its volume, pan and track effects, through the master chain when `effectsFunction` is given; its mute and the other tracks' solo are ignored. The file lasts as long as the mix (to the end of the last clip on any track, or of the last MIDI note still fading out after it, plus 0.1 s), so stems exported one by one line up (when each is exported after loading has finished: `tracks` hold loaded clips only). Any value that is not the id of one of `tracks` (`null` included; only a left-out or `undefined` `trackId` means the mix) rejects with `No track with id "<id>" to export`.
+- **One track** (`trackId`): that track as it sounds on its own, with its volume, pan and track effects, through the master chain when `effectsFunction` is given; its mute and the other tracks' solo are ignored. The file lasts as long as the mix, so stems exported one by one line up (when each is exported after loading has finished: `tracks` hold loaded clips only). Any value that is not the id of one of `tracks` (`null` included; only a left-out or `undefined` `trackId` means the mix) rejects with `No track with id "<id>" to export`.
+- **Length**: the file ends at the end of the last clip on any track, rendered or not, or of the last MIDI note still fading out after it. With effects it runs on until their tail is quiet (about -90 dBFS), at most 60 s; an effect that still sounds then is cut there, with a 10 ms fade. Bypassed effects, those of a track that is not heard and those with nothing to play into them (no clips) add nothing, also when an effect makes a sound by itself. An export with effects renders 60 s more than the content and cuts off what is not needed: most of the time of a short project's export, and more memory for a long one.
+- **One track's length** is the mix's, so its export also renders the tracks of the mix that can ring on, to find it. A track that is not heard in the mix (muted, or not soloed) and rings on longer is cut at the mix's end, with a 10 ms fade. When the mix cannot be rendered, the file keeps the length of its own sound, with a warning in the console.
+- **A given `duration`** is the file's length exactly, for the mix and for one track: no tail is looked for, a tail or a clip past it is cut off without a fade, and a longer one ends in silence. Tracks without clips are then exported too, as silence. `undefined` and `null` are the default; any other value that is not a finite number above 0 rejects with a `TypeError`. For several tracks, pass the mix's ([One File per Track](#one-file-per-track)).
 - **Channels**: two by default, for the mix and for one track, also when every track is mono: effects and pan can differ between the sides. `channels: 1` writes the mix of both sides, (left + right) / 2; the built-in Tremolo on a centred mono track is then a fixed gain, since it moves the two sides in opposite directions. Any other value rejects with a `TypeError`.
 - **MIDI tracks** are rendered with the voices that play them: the SoundFont given to `useToneAdapter({ soundFontCache })`, read from the provider's adapter when the export starts, so `useExportWav()` in a button of your own needs no option for it; without a loaded SoundFont, the built-in synths. An export started before the engine is ready cannot know the SoundFont: it uses the synths and logs a warning. Outside `WebAudioProvider` there is no adapter, so MIDI is always rendered with the synths.
-- **Fades** are always rendered. **Effects** are rendered when their functions are given: leave out `effectsFunction` and `createOfflineTrackEffects` for an export without effects.
+- **Fades** are always rendered. **Effects** are rendered when their functions are given: leave out `effectsFunction` and `createOfflineTrackEffects` for an export without effects. The chains of the effects hooks are rendered as they are when the export starts, also when it has to wait for another one.
 
 ### Effects Function
 
@@ -2325,7 +2333,25 @@ type OfflineEffectsFunction = (
 interface ExportResult {
   audioBuffer: AudioBuffer; // Rendered audio buffer
   blob: Blob; // WAV file as Blob
-  duration: number; // Duration in seconds
+  duration: number; // Duration of audioBuffer in seconds, the effects' tail included
+}
+```
+
+### One File per Track
+
+Export the mix first and give its `duration` to each track. Every file then has the same length, and none of the exports has to measure the mix again. Without it the lengths can differ: Tone's `Reverb` makes a new random impulse response for every render, so its tail does not end at the same time twice.
+
+```tsx
+const options = { effectsFunction, createOfflineTrackEffects, autoDownload: false };
+const mix = await exportWav(tracks, trackStates, options);
+const stems = [];
+for (const { id } of tracks) {
+  const stem = await exportWav(tracks, trackStates, {
+    ...options,
+    trackId: id,
+    duration: mix.duration,
+  });
+  stems.push(stem.blob);
 }
 ```
 

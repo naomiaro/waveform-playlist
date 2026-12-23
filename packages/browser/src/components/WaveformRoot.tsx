@@ -249,8 +249,8 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children 
     ]
   );
 
-  // The frame, with the multitrack extras of the selection drag: a press
-  // selects the row under the pointer.
+  // The frame, with the multitrack extras of the selection drag: its release
+  // selects the row that was pressed.
   const annotationEdgeEnd = useAnnotationEdgeEnd();
   const frame = useWaveformFrame({
     className,
@@ -262,8 +262,8 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children 
     waveformState: isReady ? 'ready' : 'loading',
     controlsWidth: parts.controlsWidth,
     onScrollContainer: setScrollContainerElement,
-    onPress: ({ offsetY }) => {
-      // The row under the pointer, from the layout the rows are positioned with.
+    onRelease: ({ offsetY }) => {
+      // The pressed row, from the layout the rows are positioned with.
       const clickedTrackId = trackIdAtOffset(
         displayOrderIds,
         trackLayout,

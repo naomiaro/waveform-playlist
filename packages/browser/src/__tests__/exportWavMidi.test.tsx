@@ -377,7 +377,7 @@ describe('exportWav renders MIDI clips (#759)', () => {
   it('warns when the engine is not ready, for MIDI tracks alone', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { result } = exportUnder(null);
-    const audio = { ...midiTrack('A'), kind: 'audio', clips: [] } as ClipTrack;
+    const audio = { ...midiTrack('A'), kind: 'audio', muted: true } as ClipTrack;
     await act(async () => {
       await result.current.exportWav([audio], [], { autoDownload: false });
     });
@@ -416,7 +416,7 @@ describe('exportWav renders MIDI clips (#759)', () => {
       });
     }
     expect(renderMock.durations).toHaveLength(3);
-    for (const duration of renderMock.durations) expect(duration).toBeCloseTo(2.1, 9);
+    for (const duration of renderMock.durations) expect(duration).toBeCloseTo(2, 9);
   });
 
   it('keeps the length of the timeline when no note rings past it', async () => {
@@ -426,7 +426,7 @@ describe('exportWav renders MIDI clips (#759)', () => {
         autoDownload: false,
       });
     });
-    expect(renderMock.durations[0]).toBeCloseTo(5.1, 9);
+    expect(renderMock.durations[0]).toBeCloseTo(5, 9);
   });
 
   it('skips a MIDI clip on an audio track, as playback does, with a warning', async () => {

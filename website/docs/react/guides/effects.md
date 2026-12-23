@@ -318,6 +318,8 @@ function EffectsRack({ masterFx }: { masterFx: UseDynamicEffectsReturn }) {
 }
 ```
 
+A range input of your own also needs two lines for touch screens, or a scroll that starts on it changes its value: see [Touch](/docs/react/guides/track-management#a-panel-of-your-own-with-usetrack).
+
 `addEffect(id)` returns a `Promise<string>` that resolves with the new entry's `instanceId`. A built-in effect is in the chain before the call returns; the promise is there for [custom effects](#custom-effects), which may load a worklet first. An id that is neither a built-in nor a registered type rejects.
 
 `availableEffects` lists the effects that can be added: the built-in effects and, when the app is in native AudioContext mode, the [custom effects](#custom-effects) registered so far. It is read when the component that called the hook renders and is not a subscription, so a type registered after that render appears only on that component's next render. Adding by id does not depend on the list: `addEffect('my-id')` works for any registered type. Effects that belong to another library's own catalogue in the shared registry are not listed: when `@dawcore/components` is loaded on the same page, its `native-*` effects stay out of the React list (they are marked `builtIn`), and can still be added by id.
@@ -450,7 +452,9 @@ Bypassed effects are left out of a WAV export.
 
 ### Exporting with Effects
 
-Pass the offline effects functions to `useExportWav()` or `ExportWavButton`. Both hooks always return a function, the same one on every call, and it reads the chain when the export runs. With no active effect it passes the audio straight through.
+Pass the offline effects functions to `useExportWav()` or `ExportWavButton`. Both hooks always return a function, the same one on every call, and it reads the chain when the export starts. With no active effect it passes the audio straight through.
+
+The file runs on after the last clip until the tail of the effects (a reverb, a delay) is quiet, at most 60 s. Pass `duration` to end it at a time of your own. To export every track to a file of its own, export the mix first and pass its `duration` for each track: [One File per Track](../api/hooks.md#one-file-per-track).
 
 ```tsx
 import { useTimeline, useMixer } from '@waveform-playlist/browser/web-audio';

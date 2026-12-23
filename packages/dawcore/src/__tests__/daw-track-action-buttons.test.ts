@@ -242,6 +242,14 @@ const pointerDown = (el: Any, clientY = 10): PointerEvent => {
   return e;
 };
 
+/** A press on the grip and a move past the drag threshold; the press event. */
+const dragGrip = (el: Any): PointerEvent => {
+  const e = pointerDown(el);
+  const at = { pointerId: 1, clientY: 20, bubbles: true, composed: true };
+  inner(el).dispatchEvent(new PointerEvent('pointermove', at));
+  return e;
+};
+
 /** The declarations of every rule of the element's styles whose selector is exactly `selector`. */
 /** The muted text's declaration value, as `themeVar` writes it. */
 const MUTED =
@@ -487,7 +495,7 @@ describe.each(MODES)('<daw-track-grip> linked by %s', (mode) => {
     const editor = await reorderEditor();
     const el = await grip(editor, 'a');
     const spy = vi.spyOn(editor, '_beginTrackReorder');
-    const e = pointerDown(el);
+    const e = dragGrip(el);
     expect(spy).toHaveBeenCalledTimes(1);
     expect(spy).toHaveBeenCalledWith(idOf(editor, 'a'), e, el);
     expect(e.defaultPrevented).toBe(true);
@@ -509,7 +517,7 @@ describe.each(MODES)('<daw-track-grip> linked by %s', (mode) => {
     editor.removeAttribute('track-reordering');
     await redrawn(el);
     expect(unavailable(inner(el))).toBe(true);
-    const e = pointerDown(el);
+    const e = dragGrip(el);
     expect(spy).not.toHaveBeenCalled();
     expect(e.defaultPrevented).toBe(false);
     editor.setAttribute('track-reordering', '');
@@ -522,7 +530,7 @@ describe.each(MODES)('<daw-track-grip> linked by %s', (mode) => {
     const el = await grip(editor, 'a');
     const spy = vi.spyOn(editor, '_beginTrackReorder');
     expect(unavailable(inner(el))).toBe(true);
-    pointerDown(el);
+    dragGrip(el);
     expect(spy).not.toHaveBeenCalled();
   });
 
@@ -540,11 +548,11 @@ describe.each(MODES)('<daw-track-grip> linked by %s', (mode) => {
     const editor = await reorderEditor();
     const first = await grip(editor, 'a');
     const second = await grip(editor, 'b');
-    pointerDown(first);
+    dragGrip(first);
     expect(editor._trackReorderDrag.isActive).toBe(true);
     first.remove();
     expect(editor._trackReorderDrag.isActive).toBe(false);
-    pointerDown(second);
+    dragGrip(second);
     expect(editor._trackReorderDrag.isActive).toBe(true);
     expect(editor._trackReorderDrag.draggedTrack.trackId).toBe(idOf(editor, 'b'));
   });
@@ -552,7 +560,7 @@ describe.each(MODES)('<daw-track-grip> linked by %s', (mode) => {
   it('moved mid-drag (connectedMoveCallback): the drag ends', async () => {
     const editor = await reorderEditor();
     const el = await grip(editor, 'a');
-    pointerDown(el);
+    dragGrip(el);
     expect(editor._trackReorderDrag.isActive).toBe(true);
     el.connectedMoveCallback();
     expect(editor._trackReorderDrag.isActive).toBe(false);
@@ -572,21 +580,21 @@ describe.each(MODES)('<daw-track-grip> linked by %s', (mode) => {
     // The move button works on a detached editor: unchanged.
     expect(unavailable(inner(down))).toBe(false);
     const spy = vi.spyOn(editor, '_beginTrackReorder');
-    const e = pointerDown(el);
+    const e = dragGrip(el);
     expect(spy).not.toHaveBeenCalled();
     expect(e.defaultPrevented).toBe(false);
     expect(editor._trackReorderDrag.isActive).toBe(false);
     document.body.appendChild(editor);
     await redrawn(el);
     expect(unavailable(inner(el))).toBe(false);
-    pointerDown(el);
+    dragGrip(el);
     expect(editor._trackReorderDrag.isActive).toBe(true);
   });
 
   it('its link changed mid-drag (to no track): the drag ends', async () => {
     const editor = await reorderEditor();
     const el = await grip(editor, 'a');
-    pointerDown(el);
+    dragGrip(el);
     expect(editor._trackReorderDrag.isActive).toBe(true);
     if (mode === 'for') el.for = 'nope';
     else el.trackId = 'nope';
@@ -599,7 +607,7 @@ describe.each(MODES)('<daw-track-grip> linked by %s', (mode) => {
     const editor = await reorderEditor();
     const dragging = await grip(editor, 'a');
     const other = await grip(editor, 'b');
-    pointerDown(dragging);
+    dragGrip(dragging);
     other.remove();
     expect(editor._trackReorderDrag.isActive).toBe(true);
   });
@@ -641,7 +649,7 @@ describe('<daw-track-grip> on an editor with no layout (every row measures zero)
     const el = await linkedTo('for', 'daw-track-grip', editor, 'b');
     expect(unavailable(inner(el))).toBe(false);
     const spy = vi.spyOn(editor, 'reorderTrack');
-    pointerDown(el, 300);
+    dragGrip(el);
     expect(editor._trackReorderDrag.isActive).toBe(false);
     inner(el).dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientY: 301 }));
     inner(el).dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, clientY: 301 }));
@@ -656,7 +664,7 @@ describe('<daw-track-grip> keeps the editor it began the drag with', () => {
     const editor = await reorderEditor();
     const other = await reorderEditor();
     const el = await linkedTo('trackId', 'daw-track-grip', editor, 'a');
-    pointerDown(el);
+    dragGrip(el);
     expect(editor._trackReorderDrag.isActive).toBe(true);
     const cancelInOther = vi.spyOn(other, '_cancelTrackReorderFrom');
     el.editor = other;
@@ -665,7 +673,7 @@ describe('<daw-track-grip> keeps the editor it began the drag with', () => {
     expect(editor._trackReorderDrag.isActive).toBe(false);
     expect(cancelInOther).not.toHaveBeenCalled();
     // The grip now drags in the other editor.
-    pointerDown(el);
+    dragGrip(el);
     expect(other._trackReorderDrag.isActive).toBe(true);
     el.remove();
     expect(other._trackReorderDrag.isActive).toBe(false);

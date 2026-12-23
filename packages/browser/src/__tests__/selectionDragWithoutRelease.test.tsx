@@ -9,7 +9,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, act, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import React, { useState } from 'react';
 import WaveformData from 'waveform-data';
-import { createAnnotationStore, type ClipTrack } from '@waveform-playlist/core';
+import { type SnapTo, createAnnotationStore, type ClipTrack } from '@waveform-playlist/core';
 import { takePosition } from '@waveform-playlist/engine';
 import type { Arrangement, PlayoutAdapter } from '@waveform-playlist/engine';
 import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
@@ -25,6 +25,7 @@ import {
   usePlaybackControls,
   useSelection,
 } from '../contexts/providerContexts';
+import { ClipInteractionOptions } from '../index';
 import { useSelectionDrag } from '../hooks/useSelectionDrag';
 
 const RATE = 48000;
@@ -53,15 +54,18 @@ const Surface: React.FC = () => {
   );
 };
 
+/** The snap of the view, for the next mount. */
+let snap: SnapTo | undefined;
+
 const Page: React.FC = () => {
   const [shown, setShown] = useState(true);
   removeView = () => setShown(false);
   probe = { ...usePlaybackControls(), ...useSelection(), ...useCurrentTime(), ...useIsPlaying() };
   return (
-    <>
+    <ClipInteractionOptions snap={snap}>
       {shown && <Surface />}
       <Surface />
-    </>
+    </ClipInteractionOptions>
   );
 };
 
@@ -242,6 +246,10 @@ const move = (x: number) =>
 
 const ENDS: [string, () => unknown][] = [
   ['the window loses the focus', () => fireEvent.blur(window)],
+  [
+    'the browser takes the pointer',
+    () => window.dispatchEvent(new PointerEvent('pointercancel', { pointerType: 'mouse' })),
+  ],
   ['the release is lost', () => fireEvent.mouseMove(window, { buttons: 0, clientX: 400 })],
   ['the view leaves the page', () => removeView()],
 ];
@@ -251,6 +259,7 @@ afterEach(async () => {
     cleanup();
   });
   vi.restoreAllMocks();
+  snap = undefined;
 });
 
 describe.each([
@@ -285,6 +294,30 @@ describe.each([
     await press(100);
     expect(probe.currentTime).toBe(2);
     await step(() => fireEvent.blur(window));
+    expect(probe).toMatchObject({ selectionStart: 0, selectionEnd: 0, currentTime: 9 });
+  });
+
+  it.each(ENDS)('while playing, %s: a Pause stays where it paused', async (_name, end) => {
+    const { at } = await mount();
+    await step(() => probe.setSelection(3, 5));
+    await step(() => probe.play());
+    at(4);
+    await press(350);
+    await move(450);
+    await step(end);
+    at(4.5);
+    await step(() => probe.pause());
+    expect(probe).toMatchObject({ selectionStart: 3, selectionEnd: 5, currentTime: 4.5 });
+  });
+
+  it('a left press while the right button is held is none (#1257)', async () => {
+    await mount();
+    await step(() => probe.seekTo(9));
+    await step(() =>
+      fireEvent.mouseDown(surface(), { button: 0, buttons: 3, clientX: 100, clientY: 0 })
+    );
+    await step(() => fireEvent.mouseMove(window, { buttons: 3, clientX: 200 }));
+    await step(() => fireEvent.mouseUp(window, { button: 0, buttons: 2, clientX: 200 }));
     expect(probe).toMatchObject({ selectionStart: 0, selectionEnd: 0, currentTime: 9 });
   });
 
@@ -408,6 +441,29 @@ describe.each([
     expect(probe).toMatchObject({ selectionStart: 6, selectionEnd: 8 });
     await step(() => removeView());
     expect(probe).toMatchObject({ selectionStart: 6, selectionEnd: 8, currentTime: 6 });
+  });
+
+  it("another pointer's cancel, of a finger, leaves it", async () => {
+    await mount();
+    await press(100);
+    await move(200);
+    await step(() =>
+      window.dispatchEvent(new PointerEvent('pointercancel', { pointerType: 'touch' }))
+    );
+    await step(() => fireEvent.mouseUp(window, { button: 0, clientX: 200 }));
+    expect(probe).toMatchObject({ selectionStart: 2, selectionEnd: 4, currentTime: 2 });
+  });
+
+  it('a click and a selection snap with ClipInteractionOptions (#1287)', async () => {
+    snap = 'second';
+    await mount();
+    await press(130);
+    await step(() => fireEvent.mouseUp(window, { button: 0, clientX: 130 }));
+    expect(probe).toMatchObject({ selectionStart: 3, selectionEnd: 3, currentTime: 3 });
+    await press(130);
+    await move(230);
+    await step(() => fireEvent.mouseUp(window, { button: 0, clientX: 230 }));
+    expect(probe).toMatchObject({ selectionStart: 3, selectionEnd: 5, currentTime: 3 });
   });
 
   it('a release keeps the range, also when the window loses the focus after it', async () => {

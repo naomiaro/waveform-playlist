@@ -99,10 +99,14 @@ waveform-playlist/
   - `annotations/store.ts` — `createAnnotationStore(initial?, { beforeChange? })`, `AnnotationStore`, `AnnotationStoreOptions`: the one owner of the annotations, which both React providers take as `annotationStore` (#867). `set` / `update` apply before they return; every list is put in time order and validated (finite numeric `start`/`end` and ticks, unique ids, and the rules of `listRules.ts`; a `TypeError` otherwise); `beforeChange(next, current)` accepts, refuses or adjusts each change; `updateAnnotationsIfValid(store, fn)` is one `update` that returns the rule broken instead of throwing (the editors' own edits use it and warn). `annotations/devFreeze.ts` (not exported) freezes what it holds outside production builds
   - `annotations/listRules.ts` — the rules a list of annotations follows (#960): every time in range (`isAnnotationTime`: from 0 to under the clip-time limit on the grid; a given tick 0 or more), one kind (`isTickBasedAnnotation`: both ticks), none ending before it starts, no overlap; a tick list judged on its ticks, a seconds list on the clip-time grid. `compareAnnotationOrder` (the store's order: start, then end, judged on ticks or the grid), `annotationEntryProblem`, `annotationListProblem` (internal: the store's), `annotationProblemMessage`, `changedTickBasedAnnotation` (the React editor's seconds-only check), `AnnotationProblem`, `AnnotationTimeField`. dawcore's `<daw-annotation-track>` judges its entries and requests with them.
   - `mixerGesture.ts` — `createMixerGesture()`, `MixerGesture`: the gesture id of one mixer control, so that a fader drag is one undo step of the engine's mixer setters (#843). In core, not the engine, so dawcore's `<daw-editor>` can use it and keep its engine import lazy
+  - `sliderTouch.ts` — `followSliderTouch(input, press)`, `SLIDER_TOUCH_ACTION`: a finger that scrolls from a range input leaves its value; every slider of both editors and of the WAM parameter panel uses it
+  - `holdFocus.ts` — `holdFocus(doc, isMoved)`: gives the focus back to an element that lost it by being moved in the DOM (a dragged clip or track in React, a track reorder in dawcore)
   - `annotations/bounds.ts` — `applyAnnotationBounds(current, changes)`, `AnnotationBoundsChange`: writes `start`/`end` by id, keeps everything else, returns `current` when nothing changes (what an edge drag's release writes)
   - `annotations/lookup.ts` — `createAnnotationLookup()`, `AnnotationLookup`: per-frame lookups for a playback loop, `atTime` (the annotation the playhead is in: `start <= time < end`, the first in list order) and `byId`, cached against the array's identity. Both React providers and dawcore's annotation lane and list find the playing annotation with it
   - `annotations/formatTime.ts` — `formatAnnotationTime(seconds)`: the time both annotation lists print (React's `AnnotationText` and the `formatTime` of its custom rows, dawcore's `<daw-annotation-list>`), `formatRulerTime(seconds, 3)`
   - `annotations/widgetKeys.ts` — the keys of the two annotation widgets of both editors, the lane (a `listbox`) and the list (a `grid`), which act only while focus is in one of them: `annotationWidgetAction` (the action a key press means, or `null`), `annotationIndexAfter` (where a navigation key moves the Tab stop), `annotationRowKey` (F2 / Escape in a list row), `annotationFocusAfterChange` (focus after a rename or a removal), `annotationBoxName` (a box's accessible name), `DEFAULT_ANNOTATION_WIDGET_LABEL`, `AnnotationWidgetState`
+  - `dragThreshold.ts`, `mainButton.ts`, `touchHold.ts`, `timelinePointer.ts` — the start of a drag in both editors: how far a press moves first (`isPastDragThreshold`), which `mousedown` is a press (`isMainButtonPress`, for the React parts that follow mouse events), how long a finger holds with the touch option (`TOUCH_HOLD_DELAY`, `leavesTouchHold`, `TOUCH_HOLD_ACTION`) and when the held item moves (`movesHeldItem`), and where a snapped press or drag on the timeline is (`timelinePointerPosition`)
+  - `clipBoundaryLook.ts` — the widths of a clip's trim handle, with and without the touch option, and of the line it draws, in both editors
   - `shortcutsFirst.ts` — `registerShortcutsFirst` / `takenBeforeAnnotationKeys` (`TakesKeyFirst`): the checks that take a key press before the annotation widgets' keys (the app's own shortcuts, Stop while playing or recording); React's `<KeyboardShortcuts>` and `usePlaybackShortcuts` and dawcore's `<daw-keyboard-shortcuts>` register one for their own editor while mounted, and a widget asks its own editor's; a `WeakMap` by editor (the `<daw-editor>`, or the React provider's `currentTimeRef`) on `globalThis`, so two copies of core share it
   - `utils/meterLevels.ts` — `readMeterMessage()` (one meter-worklet message → `MeterLevels`; shared by `useOutputMeter` and `useMicrophoneLevel`)
   - `beatsAndBars.ts` — `PPQN` (192), `ticksPerBeat`, `ticksPerBar`, `ticksToSamples`, `samplesToTicks`, `snapToGrid`
@@ -115,6 +119,7 @@ waveform-playlist/
   - `drawnChannels.ts` — `drawnChannelCount`, how many channels a clip is drawn with (React's waveform and spectrogram)
   - `monoMix.ts` — `mixPeaksToMono`, the mono mix of a clip's channel peaks, which every view draws for a clip drawn with one channel
   - `exportChannels.ts` — `exportChannelCount`, the channels both editors' exports render with (two unless one is asked for)
+  - `exportLength.ts` — how long both editors' exports are: the content, and with effects on until their tail is quiet (`exportEndFrame`, `cutExport`), or the caller's `duration` (`exportDuration`)
   - `drawnSizes.ts` — the sizes both editors draw with and their defaults (`DEFAULT_WAVE_HEIGHT` 100, `DEFAULT_CLIP_HEADER_HEIGHT` 24, `DEFAULT_BAR_WIDTH` 1, `DEFAULT_BAR_GAP` 0, `DEFAULT_ANNOTATION_LANE_HEIGHT` 32, `DEFAULT_TIMESCALE_HEIGHT` 30, `DEFAULT_EMPTY_TRACKS_HEIGHT` 200, `DEFAULT_PLAYHEAD_WIDTH` 1, `MAX_PIXELS`) and the rules for what can be drawn (`drawnPixels`, `isValidBarWidth`, `isValidBarGap`, and `WHOLE_PIXELS_RULE`, `WHOLE_PIXELS_OR_ZERO_RULE`, `POSITIVE_RULE`, `BAR_WIDTH_RULE`, `BAR_GAP_RULE`, `PLAYBACK_RATE_RULE` for `numberUnder`): React's `useResolvedViewOptions` and `<WaveformAnnotationBoxes>`, dawcore's waveform number specs and lane height; the timescale height is read by React's `<WaveformTimescale>` and `WaveformViewInfoContext`, dawcore's ruler band and `<daw-ruler>`; the empty tracks height by React's `<WaveformViewOptions emptyTracksHeight>` and dawcore's scroll-area `min-height` fallback
   - `htmlNumbers.ts` — how both editors read a number given as text: HTML's parsers (lenient and strict) and `numberUnder(given, rule)`; dawcore's number attributes and React's size options read through it
   - `positiveFinite.ts` — `isPositiveFinite`, the finite-and-above-0 check every package that depends on core calls (the worklets and the spectrogram worker keep their own: no core at run time there; transport's tempo-ramp curve checks a different rule, above 0 and below 1)
@@ -327,6 +332,7 @@ interface AudioClip {
   - `SegmentedVUMeter` - LED-style VU meter (horizontal/vertical, multi-channel, configurable dB range/color stops/peak hold). Takes a `MeterSource` (`meter` prop, drawn directly to the DOM) or `levels`/`peakLevels` props
   - `useThrottledValue` / `useMeterLevels` (`src/hooks/useThrottledValue.ts`) - a `ValueSource` as React state, at most `updateRate` times a second
   - `useProviderGatedDragRefs` (`src/hooks/useProviderGatedDragRefs.ts`) - hands a draggable's elements to dnd-kit only under a `DragDropProvider` (never to dnd-kit's default manager); used by `Clip` and browser's track reorder grip
+  - `useFocusKeptThroughDrag` (`src/hooks/useFocusKeptThroughDrag.ts`, internal) - keeps the focus in a clip that dnd-kit moves in the DOM; used by `Clip`
   - `WaveformErrorBoundary` - Error boundary with plain CSS (no ThemeProvider dependency)
   - `TimeInput` / `SelectionTimeInputs` - Time value inputs
   - `TimeScale` / `SmartScale` - Timeline ruler: `SmartScale` computes core's time or beats ruler for the visible chunks (`computeTimeTicks`, `computeMusicalTicks`) and `TimeScale` draws them (`chunkTicks(chunkIndex)`, `renderChunkLabels(chunkIndex)`). `SmartGrid` (`durationMs`, `width`, `height`) draws the timeline grid from the same ticks (`hooks/useRulerChunkTicks.ts`, shared with `SmartScale`): a line at every tick, and in beats mode every other beat striped (core's `beatStripeRanges`)
@@ -414,7 +420,7 @@ interface AudioClip {
   │   ├── useWaveformDataCache.ts       # Web worker peak generation per AudioBuffer (lookup + version counter)
   │   └── useZoomControls.ts            # Zoom state (owned by the hook, handed to the engine)
   ├── components/                       # React components
-  │   ├── WaveformRoot.tsx              # Root of the multitrack view: timeline length, row layout, row selection on press, spectrogram modal
+  │   ├── WaveformRoot.tsx              # Root of the multitrack view: timeline length, row layout, row selection on the release of a press, spectrogram modal
   │   ├── waveformParts.tsx             # The parts by name (exported), the timescale part, sortWaveformParts
   │   ├── partWarnings.ts               # Development-only warnings, once per message: a part rendered where it cannot work, a call with an argument of an older signature
   │   ├── waveformLayoutContext.ts      # A root's two layout values (extent, rows) read by the parts; the view's identity (number and scrolling element, as getters)
@@ -749,6 +755,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - `<daw-time-display>`, `<daw-time-format>` — Transport-adjacent readouts/controls (target resolution like the transport buttons); target owns the state, controls sync via bubbled events.
   - `<daw-player>` — Lightweight single-track player, independent of `<daw-editor>`. Wraps `MediaElementPlayout` from `@waveform-playlist/media-element-playout` directly — no `EditorEngine`, no `PlayoutAdapter`, no AudioContext. Attributes: `src`, `peaks-src` (pre-computed BBC `.dat`/`.json` peaks), `wave-height`, `timescale`, `mono`, `bar-width`, `bar-gap`, `rounded-bars`, `playback-rate`. Composes `<daw-ruler>`/`<daw-waveform>`/`<daw-playhead>` internally; scrubber fallback when `peaks-src` is omitted.
 - **Clip Interactions:**
+  - `press-listeners.ts`, `touch-hold.ts` (`interactions/`) — the listeners of one press (its end anywhere, a second mouse button) and the hold of a finger with `touch-optimized`, shared by the four pointer drags
   - `ClipPointerHandler` (`interactions/clip-pointer-handler.ts`) — Move (header drag) and trim (boundary drag) with engine delegation
   - `snap-position.ts` — the snap of every site (clip move and trim, selection, seek click, annotation edges) in both scale modes: `snapSecondsAt` / `snapTickAt` over core's `snapTickLine`, `snapTick` and `snapSample`, from the editor's `snapTo`
   - `splitAtPlayhead` (`interactions/split-handler.ts`) — Split clip at current playhead position (S key)
@@ -776,7 +783,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - `effects-manager.ts` — `EffectsManager`, per-editor ownership of the master chain + per-track chains, wiring into the transport's `connectTrackEffects` (pre-fader track insert) / `connectMasterOutput` hooks, GUI lifecycle cache, persistence (`getEffectsState()` / `setEffectsState()`), and the WAM transport bridge
   - `optional-modules.ts` — dynamic imports of the optional `@dawcore/wam` / `@dawcore/faust` peers with install-hint rethrow (the `@dawcore/midi` pattern)
   - Element API: `addEffect` / `addWamPlugin(url)` / `addFaustEffect(dspCode)` / `removeEffect` / `setEffectParams` / `setEffectBypassed` / `moveEffect` / `openEffectGui` / `closeEffectGui` on `<daw-editor>` (master chain) and `<daw-track>` (delegates to the editor); `daw-effect-*` events
-- **Offline Export (`interactions/export-audio.ts`):** `editor.exportAudio({sampleRate?, startTime?, duration?, channels?})` renders through all effect chains on an `OfflineAudioContext` — clips scheduled statically (no Transport), chains rebuilt from persisted state
+- **Offline Export (`interactions/export-audio.ts`):** `editor.exportAudio({sampleRate?, startTime?, duration?, channels?})` renders through all effect chains on an `OfflineAudioContext` — clips scheduled statically (no Transport), chains rebuilt from persisted state; with an effect and no `duration` the longest tail is rendered and cut where it is quiet (core's `exportLength.ts`)
 - **Dependencies:** Lit, `@dawcore/spectrogram`, `@waveform-playlist/worklets` (the peaks worker and the recording processor), `waveform-data`; peers: `@waveform-playlist/core`, `@waveform-playlist/engine` (required), `@dawcore/transport`, `@dawcore/midi`, `@dawcore/wam`, `@dawcore/faust` (optional — adapter, MIDI loading, WAM plugins, Faust compilation)
 - **Location:** `packages/dawcore/`
 
@@ -1458,13 +1465,13 @@ WAM transport bridge broadcasts wam-transport events (play/seek/tempo/meter)
 **Offline export path** (`editor.exportAudio()`):
 
 ```
-OfflineAudioContext
+OfflineAudioContext (the content; with an effect and no `duration`, 60 s more)
     ├─ Clips scheduled statically: source.start(when, offset, duration) — no Transport
     ├─ Chains rebuilt from persisted state (getEffectsState):
     │   ├─ native entries via the effect registry
     │   └─ WAM entries via ensureWamHost(offlineCtx) + re-instantiation with saved state
     │       (worklets are context-bound; Faust entries recompile from saved DSP)
-    └─ startRendering() → AudioBuffer → WAV
+    └─ startRendering() → AudioBuffer → cut where the tail is quiet (core's exportEndFrame, cutExport) → WAV
 ```
 
 ## Example Page Flow

@@ -2,10 +2,13 @@ import { css, unsafeCSS } from 'lit';
 import type { CSSResult } from 'lit';
 import {
   CLIP_BOUNDARY_DRAG_LINE_WIDTH,
+  CLIP_BOUNDARY_HANDLE_WIDTH,
   CLIP_BOUNDARY_LINE_WIDTH,
+  CLIP_BOUNDARY_TOUCH_HANDLE_WIDTH,
   FORCED_COLORS_QUERY,
   FORCED_FADE_FILL_OPACITY,
   FORCED_SYSTEM_COLORS,
+  TOUCH_HOLD_ACTION,
 } from '@waveform-playlist/core';
 
 /**
@@ -198,7 +201,7 @@ export const clipStyles = css`
   .clip-boundary {
     position: absolute;
     top: 0;
-    width: 8px;
+    width: ${CLIP_BOUNDARY_HANDLE_WIDTH}px;
     height: 100%;
     box-sizing: border-box;
     z-index: 2;
@@ -208,6 +211,11 @@ export const clipStyles = css`
     user-select: none;
     -webkit-user-drag: none;
     transition: border-color 0.1s;
+  }
+  /* touch-optimized: a finger drags it after a hold, until which it may scroll. */
+  .clip-boundary[data-touch-hold] {
+    width: ${CLIP_BOUNDARY_TOUCH_HANDLE_WIDTH}px;
+    touch-action: ${unsafeCSS(TOUCH_HOLD_ACTION)};
   }
   .clip-boundary[data-boundary-edge='left'] {
     left: 0;
@@ -256,8 +264,13 @@ export const clipStyles = css`
       stroke: ${unsafeCSS(FORCED_SYSTEM_COLORS.fade)};
     }
   }
+  /* A finger on it moves the clip: without this the browser scrolls. */
   .clip-header[data-interactive] {
     cursor: grab;
+    touch-action: none;
+  }
+  .clip-header[data-interactive][data-touch-hold] {
+    touch-action: ${unsafeCSS(TOUCH_HOLD_ACTION)};
   }
   .clip-header[data-interactive]:active {
     cursor: grabbing;

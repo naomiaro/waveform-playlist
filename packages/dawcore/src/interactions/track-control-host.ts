@@ -33,6 +33,8 @@ export interface TrackControlHost {
   updateTrack(trackId: string, partial: Partial<TrackConfig>, options?: UpdateTrackOptions): void;
   /** `<daw-editor track-reordering>`: the grip and the move buttons are enabled. */
   readonly trackReordering: boolean;
+  /** `<daw-editor touch-optimized>`: a finger holds before it drags the grip. */
+  readonly touchOptimized: boolean;
   /** The editor is in the page: the grip is enabled only then (a drag needs the drawn rows). */
   readonly isConnected: boolean;
   /**
@@ -43,7 +45,7 @@ export interface TrackControlHost {
   removeTrack(trackId: string): void;
   reorderTrack(trackId: string, toIndex: number): void;
   /**
-   * Start the reorder drag of `trackId` from a grip's pointerdown; nothing
+   * Take a grip's pointerdown, which may become the reorder drag of `trackId`; nothing
    * when the editor is not connected or reordering is off.
    */
   _beginTrackReorder(trackId: string, e: PointerEvent, gripEl: HTMLElement): void;

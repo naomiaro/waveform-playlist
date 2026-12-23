@@ -239,6 +239,19 @@ grep -rnw useIntegratedRecording src
 
 **Replace with:** nothing to change; a recording's playback no longer stops at a paused annotation's end.
 
+## `useAnnotationDragHandlers`: a neighbour your app changes during the drag
+
+**Packages:** `@waveform-playlist/browser`.
+
+In v18 an edge drag let go of a neighbour it had moved as soon as your app changed either of its times. Now it lets go of the changed one only:
+
+- When your app sets the `end` of a neighbour whose `start` the drag carries, the `start` stays the drag's and the release lands. In v18 the release could be refused with a warning, because the two annotations overlapped. This holds for the built-in boxes too.
+- Without `preview`, Escape puts such a `start` back, and puts a neighbour your app had moved before the drag reached it back where your app put it. In v18 the first stayed where the drag had it, and the second went to where it was at the start of the drag.
+
+**Find:** `grep -rnE "useAnnotationDragHandlers|annotationStore" src`
+
+**Replace with:** nothing to change.
+
 ## Under `mono`, a take's live preview draws the mix of its channels
 
 **Packages:** `@waveform-playlist/browser`.
@@ -442,7 +455,7 @@ grep -rnE "<(Waveform|WaveformEditor|MediaElementWaveform|WaveformFrame|Waveform
 | The clip container (`[data-clip-container]`) | `tabindex="-1"`; and `role="button"`, `aria-disabled="true"`, `aria-roledescription="draggable"`, … when its header did not drag (clip interaction off), it had no header, or it was drawn while loading; a press on such a header focused it | no role, no `tabindex` and no dnd-kit attribute; a press on a header that does not drag is the timeline's (below)          |
 | The track reorder grip                       | `aria-roledescription="draggable"`, `aria-pressed`, `aria-grabbed`, `aria-describedby`                                                                                                                                                        | a native `button` named `Drag to reorder track <name>`, with none of them                                                  |
 
-A clip header that does not drag is part of the timeline, as on `<daw-editor>`. With clip interaction off, or on a clip still loading, a press on it moves the playhead, selects the track under the pointer and starts a selection, and focus goes to the timeline, as for a press on the clip body; it did none of these and focused the clip, because the check for "this press starts a drag" read dnd-kit's attributes, which the clip's container had in those cases. On the take being recorded, a press on its header moves the playhead and selects the track, and focus goes to the timeline; it reached no handler and focused the clip. A custom view on ui-components' `WaveformFrame` gets this through its `onTracksMouseDown` and `onTracksClick`: a press that starts on such a header reaches them, with the tracks area as `currentTarget`.
+A clip header that does not drag is part of the timeline, as on `<daw-editor>`. With clip interaction off, or on a clip still loading, a click on it moves the playhead and selects the track, a drag from it draws a selection, and focus goes to the timeline, as for a press on the clip body; it did none of these and focused the clip, because the check for "this press starts a drag" read dnd-kit's attributes, which the clip's container had in those cases. On the take being recorded, a click on its header moves the playhead and selects the track, and focus goes to the timeline; it reached no handler and focused the clip. A custom view on ui-components' `WaveformFrame` gets this through its `onTracksMouseDown` and `onTracksClick`: a press that starts on such a header reaches them, with the tracks area as `currentTarget`.
 
 **Find:** tests, CSS and markup that select the parts by dnd-kit's attributes or by `role="button"`, tests that count Tab stops or buttons, and a `DragDropProvider` of your own:
 
@@ -564,6 +577,37 @@ const channels = trackChannelCount(track);
 
 // After
 const channels = Math.max(1, ...track.clips.map((clip) => clip.audioBuffer?.numberOfChannels ?? 1));
+```
+
+## A WAV export runs on until its effects are quiet, and ends with the last clip without them
+
+**Package:** `@waveform-playlist/browser`.
+
+A file made by `exportWav()` or `<ExportWavButton>` ended 0.1 s after the last clip, and cut off a reverb or delay that was still ringing. Now:
+
+- **With an effect that is heard** (on the master chain or on an audible track, and not bypassed) the file runs on until the output is quiet, about -90 dBFS, at most 60 s after the last clip. An effect that still sounds then ends there, with a 10 ms fade. The export renders 60 s more than the content and cuts off what is not needed: most of the time of a short project's export, and more memory for a long one.
+- **Without effects** the file ends exactly at the end of the last clip, or of the last MIDI note still fading out. The 0.1 s of silence is gone.
+- **One track's file** (`trackId`) is as long as the mix, tail included. To know that length its export also renders the tracks of the mix that can ring on, so it takes longer. `createOfflineTrackEffects` is called for every track in every export; v18 called it only for the tracks it rendered.
+- **A new `duration`** (`exportWav()`'s options, a prop of `<ExportWavButton>`) is the file's length exactly. To export every track, export the mix first and pass its `duration` for each: equal lengths, and the mix is measured once ([One File per Track](./api/hooks.md#one-file-per-track)).
+- **The chains of the effects hooks** are rendered as they are when the export starts. In v18 an export that waited for another one read them when its own render began.
+- **Tone's `Reverb` is in every export** through the functions of `useDynamicEffects()` and `useTrackDynamicEffects()`. It makes its impulse response asynchronously, and the export of a short project started without it, so the file had no reverb. An `effectsFunction` of your own still has to wait for it: `await reverb.ready`.
+- `ExportResult.duration` is the length of `audioBuffer`, the tail included.
+- **Tracks without any clip** reject with `No clips to export`. Before, the file was 0.1 s of silence. `<ExportWavButton>` is available while the first clips load, so a press then goes to `onExportError`. With a `duration` they are exported, as silence.
+
+**Find:** code that works out an exported file's length from the timeline:
+
+```bash
+grep -rnE "\bexportWav\b|useExportWav|ExportWavButton|duration \+ 0?\.1" src
+```
+
+**Replace with:** the length the export returns. `<ExportWavButton>`'s `onExportComplete` gets only the file: call `useExportWav()` from a button of your own to have the length.
+
+```tsx
+// Before
+const seconds = duration + 0.1;
+
+// After
+const { duration: seconds } = await exportWav(tracks, trackStates, options);
 ```
 
 ## Fades are drawn with a line along the curve, and at the lengths they play
@@ -744,6 +788,50 @@ grep -rnE "useSelectedTrackId|setSelectedTrackId|stopPropagation" src
 <button onClick={openNotes}>Notes</button>
 ```
 
+## A scroll that starts on a slider leaves its value; a tap sets it at the release
+
+**Packages:** `@waveform-playlist/ui-components` (`BaseSlider`, `Slider`, `MasterVolumeControl`), `browser` (the track sliders and `<MasterVolumeControl />`), `core`.
+
+On a touch screen, a vertical scroll that starts on a slider scrolls the page and leaves the value as it was: `onChange` is not called, no undo step is made and the track is not selected. In v18 the value jumped to where the finger landed. A tap calls `onChange` at the release, and a horizontal drag from its first 10 px on; both called it as soon as the finger landed. The mouse, a pen and the keyboard are as before. `<daw-editor>`'s sliders do the same.
+
+**Find:** tests that touch a slider, and range inputs of your own that are not ui-components' sliders:
+
+```bash
+grep -rnE "type['\"]? *[=:,] *\{?[\"']?range|touchscreen|touchStart" src
+```
+
+**Replace with:** nothing to change for the library's sliders. A range input of your own gets the same with core's `followSliderTouch`:
+
+```tsx
+import { SLIDER_TOUCH_ACTION, followSliderTouch } from '@waveform-playlist/core';
+
+// Before
+<input type="range" value={volume} onChange={onChange} />;
+
+// After
+<input
+  type="range"
+  value={volume}
+  onChange={onChange}
+  style={{ touchAction: SLIDER_TOUCH_ACTION }}
+  onPointerDown={(e) => followSliderTouch(e.currentTarget, e.nativeEvent)}
+/>;
+```
+
+## A dragged clip or track keeps the focus
+
+**Packages:** `@waveform-playlist/ui-components` (`Clip`), `browser`.
+
+A press on a clip's header or on a track's reorder grip can give it the focus. In v18 the focus was on `<body>` after the drop, or after an Escape that cancelled the drag: always for a clip, and for a track once it had been dragged past another one. It now stays on the header or the grip, unless your app moved it during the drag.
+
+**Find:** code that puts the focus back after a drag:
+
+```bash
+grep -rn "onDragEnd" src
+```
+
+**Replace with:** remove a `focus()` call that was there for that only.
+
 ## An edit the playout adapter throws on is reported through `onAdapterError`, and the library's own edits no longer throw it
 
 **Packages:** `@waveform-playlist/browser` (new prop `onAdapterError` of `WebAudioProvider`), `engine` (new event `adaptererror`), `recording`, `spectrogram`.
@@ -784,6 +872,71 @@ try {
   createAdapter={createAdapter}
   onAdapterError={() => showProblem('The sound may be out of step with the tracks')}
 >
+```
+
+## `ClipInteractionOptions` is imported from the main entry
+
+**Package:** `@waveform-playlist/browser`.
+
+`ClipInteractionOptions` and its type `ClipInteractionOptionsProps` moved from `@waveform-playlist/browser/web-audio` to `@waveform-playlist/browser`: its `snap` and `touchOptimized` also work under `MediaElementProvider`, for the selection, the click that seeks and the annotation edges ([the next entry](#a-press-on-the-timeline-and-the-start-of-a-drag-do-the-same-as-in-daw-editor)). `ClipInteractionProvider` and `useClipInteractionEnabled` stay in `/web-audio`.
+
+**Find:**
+
+```bash
+grep -rnw "ClipInteractionOptions\|ClipInteractionOptionsProps" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules .
+```
+
+**Replace with:**
+
+```tsx
+// Before
+import { ClipInteractionOptions, WaveformEditor } from '@waveform-playlist/browser/web-audio';
+
+// After
+import { ClipInteractionOptions } from '@waveform-playlist/browser';
+import { WaveformEditor } from '@waveform-playlist/browser/web-audio';
+```
+
+## A press on the timeline and the start of a drag do the same as in `<daw-editor>`
+
+**Packages:** `@waveform-playlist/browser`, `ui-components`, `annotations`.
+
+- **The track is selected by the release**, of a click or of a selection drag: the track whose row was pressed. Before, the press selected it at once, so a press that ended without a release (the window lost the focus) left it selected.
+- **A drag starts once the pointer has moved more than 3 px** (`DRAG_THRESHOLD` of `@waveform-playlist/core`): a clip move or trim, an annotation's edge, a track's grip and a selection. Before, a clip, an edge and a grip started past 1 px, and a selection at the first move, so a click with a small slip on a zoomed-out view left a range. For a clip, a trim handle and an annotation's edge only the distance along the timeline counts; before, moving straight down picked the clip up.
+- **`snap` applies to a drawn selection, a click that seeks and an annotation's edge too**, not only to clip moves and trims. It is read from the `ClipInteractionProvider` or `ClipInteractionOptions` above the view; under `MediaElementProvider`, from `ClipInteractionOptions` (`ClipInteractionProvider` needs `WebAudioProvider`). `useAnnotationDragHandlers` reads it by itself, so the edges of a row of boxes you draw yourself snap as well.
+- **A press on the ruler seeks, and a drag there draws a selection**, under both providers, as one below it; it selects no track. Before, the ruler took no press. With a loop region drawn on the ruler (`<WaveformLoopRegion />` and looping on) the ruler's presses stay the loop's: a drag draws a new region and a click beside the region clears it. Only the main button does so now: a right press on the region or a marker changed the loop.
+- **With `touchOptimized`, a swipe that starts on a clip header, a trim handle, an annotation's edge or a track's grip scrolls**, until the finger has held for 250 ms. The item then moves once the finger has moved more than 3 px, as with a mouse; before, with the first pixel. Before, those parts had `touch-action: none` with the option too, and a swipe on them did nothing. `ClipHeader`, `ReorderRail` (ui-components) and `AnnotationBox` (annotations) take `touchOptimized` for it.
+- **A pointer that is where it pressed moves nothing**, also after a drag out and back. A clip, a trim handle or an annotation's edge off the snap grid that was picked up and held jumped to the grid.
+- **Only the main button presses and drags.** Its release ends a clip, trim, annotation edge or grip drag while the right button is held; the drag went on to the right button's release. Pressed while another button is held, it starts no selection.
+- **A finger that holds a clip and lifts without moving it does not move the cursor.** The mouse press that the browser sends after the lift sought there.
+- **The browser taking the pointer away (`pointercancel`) cancels a selection drag**, as the window losing the focus does.
+
+**Find:**
+
+```bash
+grep -rnE "useDragSensors|mouseDistance|<ClipInteraction(Provider|Options)|useAnnotationDragHandlers|mouse\.down|mouseDown|<(ClipHeader|ReorderRail|AnnotationBox)\b" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules .
+```
+
+**Replace with:** nothing for most apps. A test that presses and then reads the selected track releases first, and one that drags by 2 or 3 px moves further. In a drag setup of your own:
+
+- `useDragSensors({ mouseDistance: 1 })` keeps the old distance.
+- Put `snap` on your `ClipInteractionOptions` as well as in the modifier and the trim handler, or clips snap and selections do not.
+- A `ClipHeader`, `ReorderRail` or `AnnotationBox` you render yourself takes `touchOptimized` when its sensors have it.
+
+To snap clips and not selections, put the value on the provider and switch it off around the view:
+
+```tsx
+// Before
+<ClipInteractionProvider snap="beat">
+  <Waveform />
+</ClipInteractionProvider>
+
+// After: clips snap, selections, seek clicks and annotation edges do not
+<ClipInteractionProvider snap="beat">
+  <ClipInteractionOptions snap="off">
+    <Waveform />
+  </ClipInteractionOptions>
+</ClipInteractionProvider>
 ```
 
 ## From v17 to v18
@@ -8085,7 +8238,7 @@ A function update reads the store's list at the moment of the call: two updates 
 
 Both hooks take `store: AnnotationStore | undefined` in place of `annotations` and `onAnnotationsChange`. They read the annotations from the store and write their changes to it:
 
-- **The drag** keeps the `start` and `end` of every annotation it has touched (the dragged one and the neighbours it moved, also one moved back to where it was). Each move is worked out over the store's current list with those bounds on top, so a neighbour your app moved during the drag stops the edge, or is carried by it, from where it is now. With `preview`, the moves are published to the preview (the store's current list with the drag's bounds on top, so a change made elsewhere is drawn at once) and only the release writes: the touched bounds, by id, onto the store's list as it is then; an annotation added during the drag stays, and so does any other edit made elsewhere, except to the `start` and `end` of an annotation the drag has touched: those are the drag's, and Escape writes nothing. Without `preview`, every move writes all the touched bounds, and Escape writes each touched annotation's bounds from the start of the drag back, by id.
+- **The drag** keeps the `start` and `end` of every annotation it has touched (the dragged one and the neighbours it moved, also one moved back to where it was). Each move is worked out over the store's current list with those bounds on top, so a neighbour your app moved during the drag stops the edge, or is carried by it, from where it is now. With `preview`, the moves are published to the preview (the store's current list with the drag's bounds on top, so a change made elsewhere is drawn at once) and only the release writes: the touched bounds, by id, onto the store's list as it is then; an annotation added during the drag stays, and so does any other edit made elsewhere, except to the `start` and `end` of the dragged annotation: those are the drag's, and Escape writes nothing. A neighbour the drag had moved and your app then moved stays where your app put it. Without `preview`, every move writes all the touched bounds, and Escape writes each touched annotation's bounds from the start of the drag back, by id.
 - **The drag ends** and writes nothing more (its preview cleared) when the dragged annotation is removed from the store (a "clear all" included), when the provider is given another store, or when the component unmounts. Without `preview` the moves already written stay.
 - **The boundary keys** (`[`, `]`, `Shift+[`, `Shift+]`) find the active annotation by id in the store's list when the key is pressed. A key at a limit (a start at 0, an end at the end of the audio, an annotation at its shortest) changes nothing and tells no subscriber.
 - **Without a store** (`store: undefined`) both hooks do nothing: there are no annotations to drag, select or move.

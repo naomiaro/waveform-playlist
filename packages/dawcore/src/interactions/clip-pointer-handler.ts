@@ -1,9 +1,13 @@
-import { clipTimeSeconds, clipTimeUnits, isLoadingClip } from '@waveform-playlist/core';
+import {
+  clipTimeSeconds,
+  clipTimeUnits,
+  isLoadingClip,
+  isPastDragThreshold,
+} from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, SnapTo, MeterEntry } from '@waveform-playlist/core';
 import { constrainClipDrag, trackClipSpans } from '@waveform-playlist/engine';
 import type { Arrangement, ClipSpan } from '@waveform-playlist/engine';
 import type { DraggedClip } from './drag-watch';
-import { DRAG_THRESHOLD } from './constants';
 import { snapSecondsAt } from './snap-position';
 import { previewClipFades, restoreClipFades } from './clip-fade-overlay';
 
@@ -55,6 +59,8 @@ export interface ClipPointerHost {
   readonly _secondsToTicks: (seconds: number) => number;
   readonly _ticksToSeconds: (ticks: number) => number;
   dispatchEvent(event: Event): boolean;
+  /** The editor's setter: selects the track and sends `daw-track-select` once. */
+  selectedTrackId: string | null;
   /**
    * One engine edit of a drop. A refused edit is rethrown; one the playout
    * adapter threw on stands: the editor reports the error (`daw-error`,
@@ -134,9 +140,11 @@ export class ClipPointerHandler {
    * position — not just the delta — ensures clips land exactly on grid lines
    * even if they started off-grid. In beats mode the pointer moves in ticks;
    * in temporal mode the delta is a whole number of samples at the editor's
-   * rate, as a pixel is. With no snap the delta is the pointer's.
+   * rate, as a pixel is. With no snap the delta is the pointer's. A pointer
+   * at its press moves nothing, also a clip or an edge that is off the grid.
    */
   private _snapDeltaToSeconds(totalDeltaPx: number, anchor: number): number {
+    if (totalDeltaPx === 0) return 0;
     const h = this._host;
     if (h.scaleMode === 'beats') {
       const targetTick = h._secondsToTicks(anchor) + totalDeltaPx * h.ticksPerPixel;
@@ -167,14 +175,15 @@ export class ClipPointerHandler {
     return this._mode !== null;
   }
 
-  /** True once the pointer of the current press has moved past the drag
-   *  threshold: a press that has not moved is not a drag (#848). */
+  /** True once the current press is a drag: its pointer has moved past the drag
+   *  threshold, or its finger has held (`touch-optimized`; the clip stays until it is past
+   *  the threshold). A press that has done neither is not a drag (#848). */
   get isDragging(): boolean {
     return this._isDragging;
   }
 
   /**
-   * The clip being dragged (past the threshold) with its bounds at the drag's
+   * The clip being dragged (`isDragging`) with its bounds at the drag's
    * start, or null; null too while the release makes its one arrangement
    * call, so that call is not taken for an outside change (#848).
    */
@@ -332,20 +341,32 @@ export class ClipPointerHandler {
     const totalDeltaPx = e.clientX - this._startPx;
 
     // Activate drag after threshold is exceeded
-    if (!this._isDragging && Math.abs(totalDeltaPx) > DRAG_THRESHOLD) {
-      if (!this._startDrag()) {
-        this._reset();
-        return;
-      }
-      this._isDragging = true;
-      // Apply .dragging class to boundary element for active drag styling
-      if (this._boundaryEl) {
-        this._boundaryEl.classList.add('dragging');
-      }
-    }
+    if (!this._isDragging && isPastDragThreshold(totalDeltaPx)) this._becomeDrag();
 
     if (!this._isDragging) return;
     this._applyDrag(totalDeltaPx);
+  }
+
+  /**
+   * The finger of the press has held (`touch-optimized`): the press is a drag
+   * from here, before any move, as in React's editor. The clip follows the
+   * finger past the threshold (`TouchHold.keepsStill`).
+   */
+  onHeld(): void {
+    if (this._mode !== null && !this._isDragging) this._becomeDrag();
+  }
+
+  private _becomeDrag(): void {
+    if (!this._startDrag()) {
+      this._reset();
+      return;
+    }
+    this._isDragging = true;
+    // Apply .dragging class to boundary element for active drag styling
+    this._boundaryEl?.classList.add('dragging');
+    // A drag of a clip selects its track as it starts, as a drag of the
+    // track's grip does (React's editor too). A listener may end the drag.
+    this._host.selectedTrackId = this._trackId;
   }
 
   /** Draw the drag `totalDeltaPx` from its start, constrained as the release will be. */

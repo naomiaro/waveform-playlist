@@ -45,6 +45,10 @@ export * from './annotations/bounds';
 export * from './annotations/formatTime';
 export * from './annotations/lookup';
 export * from './annotations/resume';
+export * from './dragThreshold';
+export * from './mainButton';
+export * from './timelinePointer';
+export * from './touchHold';
 export * from './selectionPlay';
 export * from './contextMenuClick';
 export * from './panStage';
@@ -68,6 +72,15 @@ export * from './peaksScale';
 export * from './drawnChannels';
 export * from './monoMix';
 export * from './exportChannels';
+// Named: the quiet level, the longest tail and the fade are read in this file alone.
+export {
+  exportDuration,
+  exportFramesPast,
+  exportRenderFrames,
+  exportTracksWithTail,
+  exportEndFrame,
+  cutExport,
+} from './exportLength';
 export * from './drawnSizes';
 export * from './htmlNumbers';
 export * from './positiveFinite';
@@ -78,5 +91,7 @@ export * from './trackButtonLook';
 export * from './clipBoundaryLook';
 export * from './selectedTrackLook';
 export * from './toggleInput';
+export * from './sliderTouch';
+export * from './holdFocus';
 export * from './timelineArea';
 export * from './workers';

@@ -162,7 +162,7 @@
   <div id="log"></div>
 
   <script type="module">
-    import { detectMeterChanges } from '@waveform-playlist/core';
+    import { SLIDER_TOUCH_ACTION, detectMeterChanges, followSliderTouch } from '@waveform-playlist/core';
 
     import { NativePlayoutAdapter } from '@dawcore/transport';
 
@@ -471,6 +471,9 @@
       const normal = createClickBuffer(800, 0.04, 0.5 * vol);
       transport.setMetronomeClickSounds(accent, normal);
     }
+    // A scroll that starts on the slider leaves its value.
+    metroVolEl.style.touchAction = SLIDER_TOUCH_ACTION;
+    metroVolEl.addEventListener('pointerdown', (e) => followSliderTouch(metroVolEl, e));
     metroVolEl.addEventListener('input', (e) => applyMetroVolume(e.target.value / 100));
     applyMetroVolume(metroVolEl.value / 100);
 

@@ -639,6 +639,8 @@ describe('<daw-editor> reorder drag over controls rows (#484)', () => {
     const { editor, A, grip } = await withGrip();
     const reorder = vi.spyOn(editor, 'reorderTrack');
     editor._beginTrackReorder(A, down(20), grip);
+    expect(editor._trackReorderDrag.isActive).toBe(false);
+    grip.dispatchEvent(move(30));
     expect(editor._trackReorderDrag.isActive).toBe(true);
     expect(editor._trackReorderDrag.draggedTrack.order[0]).toBe(A);
     grip.dispatchEvent(move(70)); // past row 1's midpoint (60)
@@ -655,7 +657,10 @@ describe('<daw-editor> reorder drag over controls rows (#484)', () => {
     const moveThrough = (clientY: number) =>
       new PointerEvent('pointermove', { pointerId: 1, clientY, bubbles: true, composed: true });
     strip.dispatchEvent(moveThrough(58)); // a hover, no drag
-    editor._beginTrackReorder(B, down(60), strip);
+    const press = down(60);
+    vi.spyOn(press, 'composedPath').mockReturnValue([strip, rowOf(editor, B)!]);
+    editor._beginTrackReorder(B, press, strip);
+    strip.dispatchEvent(moveThrough(58));
     expect(seen).toEqual([]);
     strip.dispatchEvent(moveThrough(50));
     strip.dispatchEvent(moveThrough(40));
@@ -702,8 +707,8 @@ describe('<daw-editor> reorder drag over controls rows (#484)', () => {
         cancelable: true,
       })
     );
-    expect(editor._trackReorderDrag.isActive).toBe(true);
     grip.dispatchEvent(move(50));
+    expect(editor._trackReorderDrag.isActive).toBe(true);
     a.querySelector('.holder').remove();
     expect(editor._trackReorderDrag.isActive).toBe(false);
     const rows = [...editor.shadowRoot.querySelectorAll('.controls-row')] as HTMLElement[];
@@ -712,6 +717,7 @@ describe('<daw-editor> reorder drag over controls rows (#484)', () => {
     await drawn(editor);
     const strip = stripOf(editor, B);
     editor._beginTrackReorder(B, down(60), strip);
+    strip.dispatchEvent(move(50));
     expect(editor._trackReorderDrag.isActive).toBe(true);
   });
 });

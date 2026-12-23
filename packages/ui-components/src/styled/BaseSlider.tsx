@@ -1,14 +1,29 @@
 import styled from 'styled-components';
-import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
+import type { InputHTMLAttributes, PointerEvent } from 'react';
+import {
+  FORCED_COLORS_QUERY,
+  FORCED_SYSTEM_COLORS,
+  SLIDER_TOUCH_ACTION,
+  followSliderTouch,
+} from '@waveform-playlist/core';
 
 /**
  * BaseSlider - Themed range input for volume controls, etc.
  *
  * Uses theme values for consistent styling across light/dark modes.
  * Provides custom styling for the track and thumb, and core's system colours
- * for both in forced colours.
+ * for both in forced colours. A finger that scrolls the page from it leaves
+ * its value as it was (core's `followSliderTouch`, #1293).
  */
-export const BaseSlider = styled.input.attrs({ type: 'range' })`
+export const BaseSlider = styled.input.attrs(
+  ({ onPointerDownCapture }: InputHTMLAttributes<HTMLInputElement>) => ({
+    type: 'range',
+    onPointerDownCapture: (event: PointerEvent<HTMLInputElement>) => {
+      followSliderTouch(event.currentTarget, event.nativeEvent);
+      onPointerDownCapture?.(event);
+    },
+  })
+)`
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
@@ -16,6 +31,7 @@ export const BaseSlider = styled.input.attrs({ type: 'range' })`
   background: ${(props) => props.theme.sliderTrackColor};
   border-radius: 3px;
   cursor: pointer;
+  touch-action: ${SLIDER_TOUCH_ACTION};
 
   /* WebKit (Chrome, Safari) */
   &::-webkit-slider-thumb {

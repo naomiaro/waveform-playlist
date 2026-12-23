@@ -99,13 +99,13 @@ The two annotation components draw nothing while the playlist has no annotations
 
 What the view is made of is not an option of `Waveform`. To leave a part out, give a part an option (a label for the annotation boxes, a height or action buttons for the annotation list), set the width of the controls column or add your own element, write the composition yourself with `WaveformRoot`.
 
-Whether clips can be dragged and trimmed, and whether their trim handles are widened for touch, is not a prop either. Wrap the view in `ClipInteractionProvider`, or, with your own `DragDropProvider`, in `ClipInteractionOptions`:
+Whether clips can be dragged and trimmed, how a pointer snaps and whether the parts are set up for touch are not props either. Wrap the view in `ClipInteractionProvider`, or, with your own `DragDropProvider`, in `ClipInteractionOptions` (from `@waveform-playlist/browser`; `snap` and `touchOptimized` work under `MediaElementProvider` too):
 
-| `ClipInteractionOptions` prop | Type                     | Default                       | Description                                                                                                                                       |
-| ----------------------------- | ------------------------ | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `enabled`                     | `boolean`                | inherited, `false` at the top | Clips below can be dragged and trimmed                                                                                                            |
-| `touchOptimized`              | `boolean`                | inherited, `false` at the top | Clips below get 24px trim handles instead of 8px                                                                                                  |
-| `snap`                        | `SnapTo \| SnapFunction` | inherited, `'off'` at the top | The snap a `ClipInteractionProvider` below uses when it has no `snap` of its own ([Beats & Bars](/docs/react/guides/beats-and-bars#snap-to-grid)) |
+| `ClipInteractionOptions` prop | Type                     | Default                       | Description                                                                                                                                                                                                                                                                                                                                                                                 |
+| ----------------------------- | ------------------------ | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enabled`                     | `boolean`                | inherited, `false` at the top | Clips below can be dragged and trimmed                                                                                                                                                                                                                                                                                                                                                      |
+| `touchOptimized`              | `boolean`                | inherited, `false` at the top | Clips below get 24px trim handles instead of 8px, and a touch on an annotation's edge must be held 250 ms and then moved more than 3 px. A swipe on a clip's header, a trim handle, an annotation's edge or a track's grip may scroll. Clips and grips wait for the hold under `ClipInteractionProvider`, or with `useDragSensors({ touchOptimized: true })` on your own `DragDropProvider` |
+| `snap`                        | `SnapTo \| SnapFunction` | inherited, `'off'` at the top | The snap of drawn selections, seek clicks and annotation edges below, and the one a `ClipInteractionProvider` below uses when it has no `snap` of its own ([Beats & Bars](/docs/react/guides/beats-and-bars#snap-to-grid))                                                                                                                                                                  |
 
 See [Custom Drag Setup](/docs/react/guides/custom-drag-setup#clipinteractionoptions).
 
@@ -159,7 +159,7 @@ The frame of the view: the scrolling area, the timescale strip above it and the 
 | `className` | `string`    | Class of the view's outermost element                |
 | `children`  | `ReactNode` | The parts, and anything else to draw over the tracks |
 
-A press on the tracks area starts the selection drag; under `WaveformRoot` it also selects the track under the pointer.
+A press on the tracks area or on the ruler seeks or starts a selection drag; under `WaveformRoot` its release, of a click or a drag, also selects the track that was pressed (a press on the ruler is on none). A press that ends without a release (the window loses the focus, the browser takes the pointer) changes nothing. The times snap with the `snap` of a `ClipInteractionOptions` or `ClipInteractionProvider` above.
 
 ### Parts
 
@@ -251,7 +251,7 @@ The row is a `listbox` and each box an `option` (`aria-selected`, named by its l
 
 The part has its own `DragDropProvider` around the row and wires the drag of the edges itself. An edge can be dragged while the provider's `editable` option is on; whether it takes the edge it touches along is the provider's `linkEndpoints` option. The moves are shown as they happen and the provider's annotation store is written once, on release: the `start` and `end` of the annotations the drag touched, found by id in the store's list as it is then. A drag whose annotation is removed from the store meanwhile ends and writes nothing. Under the multitrack view an edge has no end but the limit of an annotation's times (it stops at the last time below 2^22 s): it can be dragged past the end of the audio, and the view widens to it. Under `<MediaElementWaveform />` it ends with the audio. A `DragDropProvider` of your own above the view, `ClipInteractionProvider` included, does not receive the drag of an annotation edge.
 
-The drag starts after 1 px of pointer travel. With `touchOptimized` on a `ClipInteractionOptions` or `ClipInteractionProvider` above, a touch must be held 250 ms first.
+The drag starts once the pointer has moved more than 3 px along the timeline (core's `DRAG_THRESHOLD`). With `touchOptimized` on a `ClipInteractionOptions` or `ClipInteractionProvider` above, a touch must be held 250 ms first. A dragged edge snaps with the `snap` of the same component above.
 
 The border of a box that is not active is the theme's `annotationBoxBorder`. See the [Annotations guide](/docs/react/guides/annotations).
 
@@ -577,11 +577,12 @@ Toggles loop mode for the loop region.
 - If no loop region exists when enabling, creates a default loop region (first 10s or 25% of duration)
 - When enabled, playback loops when the cursor enters and reaches the end of the loop region
 - Loop region is displayed in the timescale area and can be dragged to adjust
+- While it is, a press on the ruler belongs to the loop: a drag draws a new region, a click beside the region clears it, and neither seeks
 
 **Workflow:**
 
 1. Create a selection by clicking and dragging on the waveform
-2. Click SetLoopRegionButton to create a loop region from the selection (or drag in the timescale)
+2. Click SetLoopRegionButton to create a loop region from the selection (or, with looping on, drag in the timescale)
 3. Click LoopButton to enable looping
 4. Play - when the cursor reaches the loop region, it will loop
 
@@ -883,6 +884,7 @@ Export the playlist to a WAV file.
 | `filename`                  | `string`                                                        | `'export'`         | Downloaded file name (without extension). A single track's file is `<filename>_<track name>.wav`, with control characters and `/ \ : * ? " < > \|` in the track name replaced by `_`  |
 | `trackId`                   | `string`                                                        | -                  | The one track to export. Left out, the mix is exported                                                                                                                                |
 | `channels`                  | `1 \| 2`                                                        | `2`                | Channels of the file. `1` is the mix of both sides, (left + right) / 2                                                                                                                |
+| `duration`                  | `number`                                                        | -                  | Length of the file in seconds, exactly. Left out, the file ends with its content and the tail of its effects                                                                          |
 | `bitDepth`                  | `16 \| 32`                                                      | `16`               | WAV bit depth (16-bit PCM or 32-bit float)                                                                                                                                            |
 | `effectsFunction`           | `OfflineEffectsFunction`                                        | -                  | Master effects chain for the offline render, e.g. `createOfflineEffectsFunction()` of `useDynamicEffects()`                                                                           |
 | `createOfflineTrackEffects` | `(trackId: string) => OfflineTrackEffectsFunction \| undefined` | -                  | Each track's effects chain for the offline render, e.g. `createOfflineTrackEffectsFunction` of `useTrackDynamicEffects()`                                                             |
@@ -894,9 +896,11 @@ Export the playlist to a WAV file.
 **Behavior:**
 
 - Shows `exportingLabel` while it exports, without a percentage: `useExportWav().progress` moves in milestones and does not follow the render
-- Unavailable (`aria-disabled="true"`) while it exports, and when the playlist has no tracks. A track whose audio is still loading counts as a track: the export then renders the clips that have loaded
+- Unavailable (`aria-disabled="true"`) while it exports, and when the playlist has no tracks. A track whose audio is still loading counts as a track: the export then renders the clips that have loaded. While none has, a press fails with `No clips to export` (`onExportError`), unless `duration` is given
 - Automatically triggers download when complete
 - Clip fades are always exported. Effects are exported when their functions are given: leave out `effectsFunction` and `createOfflineTrackEffects` for an export without effects.
+- The file ends at the end of the last clip, or of the last MIDI note still fading out, and with effects runs on until their tail is quiet, at most 60 s. A `duration` ends it there instead, without a fade.
+- `onExportComplete` gets the file only. For its length, call `useExportWav()`, whose result has `duration`.
 - The mix is every audible track: a muted track is left out, soloed or not, and when a track is soloed only soloed tracks are heard.
 - The file has two channels, also when every track is mono, unless `channels` is `1`.
 - The button keeps its export state to itself. To show `isExporting` or `progress` elsewhere on the page, call [`useExportWav()`](./hooks.md#useexportwav) and draw your own button.
@@ -926,7 +930,7 @@ function ExportMix() {
 
 **Single Track Export:**
 
-The track named by `trackId` is exported as it sounds on its own: with its volume, pan and track effects, and through the master chain when `effectsFunction` is given; its mute and the other tracks' solo are ignored. The file lasts as long as the mix, so stems exported one by one line up when each is exported after loading has finished.
+The track named by `trackId` is exported as it sounds on its own: with its volume, pan and track effects, and through the master chain when `effectsFunction` is given; its mute and the other tracks' solo are ignored. The file lasts as long as the mix, so stems exported one by one line up when each is exported after loading has finished. For all of them at once, see [One File per Track](./hooks.md#one-file-per-track).
 
 ```tsx
 import { useTimeline } from '@waveform-playlist/browser/web-audio';
@@ -944,8 +948,10 @@ function ExportFirstTrack() {
 import { Reverb } from 'tone';
 
 // Define effects chain
-const createEffectsChain = (masterVolume, destination, isOffline) => {
+const createEffectsChain = async (masterVolume, destination, isOffline) => {
   const reverb = new Reverb({ decay: 2.5, wet: 0.3 });
+  // A Reverb is silent until it has made its impulse response
+  await reverb.ready;
   masterVolume.connect(reverb);
   reverb.connect(destination);
 
@@ -962,6 +968,8 @@ const createEffectsChain = (masterVolume, destination, isOffline) => {
   effectsFunction={createEffectsChain}
 />;
 ```
+
+Stop playback before an export whose own function waits: while it does, the offline context is Tone's current one, and a clip or a node of the live playback that starts then lands on it. The functions of `useDynamicEffects()` and `useTrackDynamicEffects()` do not wait there for Tone's effects; they do for WAM plugins and registered effects.
 
 ---
 

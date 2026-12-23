@@ -89,8 +89,4 @@ export type { SpectrogramIntegration } from './SpectrogramIntegrationContext';
 // Clip drag, trim, snap and collision
 export { ClipInteractionProvider } from './components/ClipInteractionProvider';
 export type { ClipInteractionProviderProps } from './components/ClipInteractionProvider';
-export {
-  ClipInteractionOptions,
-  useClipInteractionEnabled,
-} from './contexts/ClipInteractionContext';
-export type { ClipInteractionOptionsProps } from './contexts/ClipInteractionContext';
+export { useClipInteractionEnabled } from './contexts/ClipInteractionContext';

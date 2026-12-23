@@ -19,6 +19,7 @@ import {
   type AnnotationStore,
   type AnnotationStoreOptions,
 } from '@waveform-playlist/core';
+import { ClipInteractionOptions, type SnapFunction } from '../contexts/ClipInteractionContext';
 import { useAnnotationDragHandlers } from '../hooks/useAnnotationDragHandlers';
 import { useAnnotationsWithPreview } from '../hooks/useAnnotationsWithPreview';
 
@@ -79,6 +80,77 @@ function setup(options: { preview?: boolean } = {}) {
 }
 
 const times = (list: readonly AnnotationData[]) => list.map((a) => [a.start, a.end]);
+
+describe("useAnnotationDragHandlers: the view's snap (#1287)", () => {
+  afterEach(() => cleanup());
+
+  /** An annotation from 1 to 2 s, with the snap of the view above the hook. */
+  function mount(initial?: SnapFunction) {
+    const store = createAnnotationStore([annotation('a', 1, 2)]);
+    const view = { snap: initial };
+    const { result, rerender } = renderHook(
+      () =>
+        useAnnotationDragHandlers({
+          store,
+          samplesPerPixel: SAMPLES_PER_PIXEL,
+          sampleRate: SAMPLE_RATE,
+          duration: 10,
+          linkEndpoints: false,
+        }),
+      {
+        wrapper: ({ children }) => (
+          <ClipInteractionOptions snap={view.snap}>{children}</ClipInteractionOptions>
+        ),
+      }
+    );
+    return {
+      start: (edge: 'start' | 'end') => act(() => result.current.onDragStart(startEvent(0, edge))),
+      move: (edge: 'start' | 'end', px: number) => {
+        act(() => result.current.onDragMove(moveEvent(0, edge, px)));
+        return times(store.getAnnotations());
+      },
+      setSnap: (snap: SnapFunction) => {
+        view.snap = snap;
+        rerender();
+      },
+    };
+  }
+  const drag = (edge: 'start' | 'end', px: number, snap?: SnapFunction) => {
+    const { start, move } = mount(snap);
+    start(edge);
+    return move(edge, px);
+  };
+  const toHalfSeconds = (position: number) => Math.round(position / 500) * 500;
+  const toSeconds = (position: number) => Math.round(position / 1000) * 1000;
+
+  it('an edge lands where the snap puts its position on the timeline', () => {
+    expect(drag('end', 63, toHalfSeconds)).toEqual([[1, 2.5]]);
+    expect(drag('start', -37, toHalfSeconds)).toEqual([[0.5, 2]]);
+  });
+
+  it('an edge off the grid stays there while the pointer is at its press, also out and back (#1264)', () => {
+    const { start, move } = mount((position) => Math.round(position / 300) * 300);
+    start('end');
+    expect(move('end', 0)).toEqual([[1, 2]]);
+    expect(move('end', 20)).toEqual([[1, 2.1]]);
+    expect(move('end', 0)).toEqual([[1, 2]]);
+  });
+
+  it('a snap that changes during the drag applies to its next move', () => {
+    const { start, move, setSnap } = mount(toHalfSeconds);
+    start('end');
+    expect(move('end', 63)).toEqual([[1, 2.5]]);
+    setSnap(toSeconds);
+    expect(move('end', 63)).toEqual([[1, 3]]);
+  });
+
+  it.each([
+    ['no snap', undefined],
+    ['a function that answers no number', () => NaN],
+  ])('%s: it follows the pointer', (_name, snap) => {
+    expect(drag('end', 63, snap)[0][1]).toBeCloseTo(2.63, 9);
+  });
+});
 
 describe('useAnnotationDragHandlers', () => {
   afterEach(() => cleanup());
@@ -557,6 +629,85 @@ describe('useAnnotationDragHandlers', () => {
       run((h) => h.onDragEnd(endEvent(true)));
       expect(byId(store, 'a')).toMatchObject({ start: 0, end: 1 });
       expect(byId(store, 'b')).toMatchObject({ start: 6, end: 7 });
+    });
+
+    it.each([false, true])(
+      'a neighbour the app moved stays there when the pointer is back at its press (preview %s)',
+      (preview) => {
+        const { run, store } = setupStore({ preview });
+        run((h) => h.onDragStart(startEvent(0, 'end')));
+        run((h) => h.onDragMove(moveEvent(0, 'end', 50)));
+        moveB(store, 8, 9);
+        run((h) => h.onDragMove(moveEvent(0, 'end', 0)));
+        run((h) => h.onDragEnd(endEvent(false)));
+        expect(byId(store, 'a')).toMatchObject({ start: 0, end: 1 });
+        expect(byId(store, 'b')).toMatchObject({ start: 8, end: 9 });
+      }
+    );
+
+    it('Escape puts a neighbour the app moved before the drag carried it where the app put it', () => {
+      const { run, store } = setupStore();
+      run((h) => h.onDragStart(startEvent(0, 'end')));
+      moveB(store, 1.2, 2);
+      run((h) => h.onDragMove(moveEvent(0, 'end', 20)));
+      run((h) => h.onDragMove(moveEvent(0, 'end', 50)));
+      expect(byId(store, 'b')?.start).toBeCloseTo(1.5, 5);
+      run((h) => h.onDragEnd(endEvent(true)));
+      expect(byId(store, 'b')).toMatchObject({ start: 1.2, end: 2 });
+    });
+
+    it('Escape puts back the edge the drag moved of a neighbour whose other edge the app changed', () => {
+      const { run, store } = setupStore();
+      run((h) => h.onDragStart(startEvent(0, 'end')));
+      run((h) => h.onDragMove(moveEvent(0, 'end', 50)));
+      moveB(store, 1.5, 2.5); // its end only: 1.5 is where the drag has it
+      run((h) => h.onDragEnd(endEvent(true)));
+      expect(byId(store, 'a')).toMatchObject({ start: 0, end: 1 });
+      expect(byId(store, 'b')).toMatchObject({ start: 1, end: 2.5 });
+    });
+
+    it('Escape leaves the edge the app moved of a neighbour the drag carried by it', () => {
+      const { run, store } = setupStore();
+      run((h) => h.onDragStart(startEvent(0, 'end')));
+      run((h) => h.onDragMove(moveEvent(0, 'end', 50)));
+      moveB(store, 1.7, 2); // its start only
+      run((h) => h.onDragEnd(endEvent(true)));
+      expect(byId(store, 'a')).toMatchObject({ start: 0, end: 1 });
+      expect(byId(store, 'b')).toMatchObject({ start: 1.7, end: 2 });
+    });
+
+    it('Escape puts the dragged annotation back to the start of the drag, also when the app moved it since', () => {
+      const { run, store } = setupStore();
+      run((h) => h.onDragStart(startEvent(0, 'end')));
+      store.update((c) => c.map((x) => (x.id === 'a' ? { ...x, start: 0.2 } : x)));
+      run((h) => h.onDragMove(moveEvent(0, 'end', 50)));
+      run((h) => h.onDragEnd(endEvent(true)));
+      expect(byId(store, 'a')).toMatchObject({ start: 0, end: 1 });
+    });
+
+    it('an edge the app changes twice during the drag keeps its last value at the release', () => {
+      const { run, store } = setupStore({ preview: true });
+      run((h) => h.onDragStart(startEvent(0, 'end')));
+      run((h) => h.onDragMove(moveEvent(0, 'end', 50)));
+      moveB(store, 1, 2.5);
+      run((h) => h.onDragMove(moveEvent(0, 'end', 60)));
+      moveB(store, 1, 2);
+      run((h) => h.onDragEnd(endEvent(false)));
+      expect(byId(store, 'b')?.start).toBeCloseTo(1.6, 5);
+      expect(byId(store, 'b')?.end).toBe(2);
+    });
+
+    it('the preview release lands when the app changed the other edge of a carried neighbour', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { run, store } = setupStore({ preview: true });
+      run((h) => h.onDragStart(startEvent(0, 'end')));
+      run((h) => h.onDragMove(moveEvent(0, 'end', 50)));
+      moveB(store, 1, 2.5);
+      run((h) => h.onDragEnd(endEvent(false)));
+      expect(warn).not.toHaveBeenCalled();
+      expect(byId(store, 'a')?.end).toBeCloseTo(1.5, 5);
+      expect(byId(store, 'b')).toMatchObject({ start: 1.5, end: 2.5 });
+      warn.mockRestore();
     });
 
     it('the preview release leaves a carried neighbour the app moved after the last move where the app put it', () => {

@@ -43,6 +43,10 @@ export class SnapToGridModifier extends Modifier<
     };
     if (boundary) return transform;
 
+    // A pointer at its press moves nothing: a clip that is off the grid and is
+    // only held (a finger's hold starts the drag with no move) stays there.
+    if (transform.x === 0) return { x: 0, y: 0 };
+
     const { snap, samplesPerPixel } = this.options;
 
     // Snap the absolute position (not just the delta) so clips land exactly

@@ -243,6 +243,7 @@ describe('position, the reorder flag and the drag (#484)', () => {
   }
 
   const down = (clientY: number) => new PointerEvent('pointerdown', { pointerId: 1, clientY });
+  const dragged = (clientY: number) => new PointerEvent('pointermove', { pointerId: 1, clientY });
 
   function gripIn(editor: Editor): HTMLElement {
     const grip = document.createElement('button');
@@ -297,7 +298,9 @@ describe('position, the reorder flag and the drag (#484)', () => {
 
   it('_beginTrackReorder does nothing while reordering is off', async () => {
     const { editor, ids } = await editorWithTwo();
-    hostOf(editor)._beginTrackReorder(ids[0], down(10), gripIn(editor));
+    const grip = gripIn(editor);
+    hostOf(editor)._beginTrackReorder(ids[0], down(10), grip);
+    grip.dispatchEvent(dragged(40));
     expect(editor._trackReorderDrag.isActive).toBe(false);
   });
 
@@ -308,6 +311,7 @@ describe('position, the reorder flag and the drag (#484)', () => {
     const grip = gripIn(editor);
     editor.remove();
     hostOf(editor)._beginTrackReorder(ids[0], down(10), grip);
+    grip.dispatchEvent(dragged(40));
     expect(editor._trackReorderDrag.isActive).toBe(false);
   });
 
@@ -317,8 +321,8 @@ describe('position, the reorder flag and the drag (#484)', () => {
     await editor.updateComplete;
     const grip = gripIn(editor);
     hostOf(editor)._beginTrackReorder(ids[0], down(10), grip);
+    grip.dispatchEvent(dragged(40));
     expect(editor._trackReorderDrag.isActive).toBe(true);
-    grip.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientY: 40 }));
     const rows = [...editor.shadowRoot.querySelectorAll('.controls-row')] as HTMLElement[];
     expect(rows[0].style.transform).not.toBe('');
     editor.trackReordering = false;
@@ -332,6 +336,7 @@ describe('position, the reorder flag and the drag (#484)', () => {
     await editor.updateComplete;
     const grip = gripIn(editor);
     hostOf(editor)._beginTrackReorder(ids[0], down(10), grip);
+    grip.dispatchEvent(dragged(40));
     hostOf(editor)._cancelTrackReorderFrom(gripIn(editor));
     expect(editor._trackReorderDrag.isActive).toBe(true);
     hostOf(editor)._cancelTrackReorderFrom(grip);

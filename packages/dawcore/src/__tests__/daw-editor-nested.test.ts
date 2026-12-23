@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
 import { createArrangement } from '@waveform-playlist/engine';
-import { makeFakeAdapter } from './helpers/editor-harness';
+import { makeFakeAdapter, stubTimelineWidth } from './helpers/editor-harness';
 
 beforeAll(async () => {
   await import('../index'); // registers all elements
@@ -502,6 +502,7 @@ describe('<daw-editor> inside another <daw-editor> is refused (#1226)', () => {
   };
 
   it("a click on a refused editor's timeline moves no cursor and sends no event", async () => {
+    stubTimelineWidth();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { outer, other } = await workingMovedIn('');
     const sent = vi.fn();

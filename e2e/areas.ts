@@ -93,8 +93,14 @@ export const AREAS: Readonly<Record<string, Area>> = {
       '/examples/mobile-annotations',
     ],
   },
-  effects: { servers: ['website'], routes: ['/examples/effects', '/examples/wam-effects'] },
-  export: { servers: ['website'], routes: ['/examples/effects', '/examples/wam-effects'] },
+  effects: {
+    servers: ['website', 'dawcore-native'],
+    routes: ['/examples/effects', '/examples/wam-effects'],
+  },
+  export: {
+    servers: ['website', 'dawcore-native'],
+    routes: ['/examples/effects', '/examples/wam-effects'],
+  },
   'media-element': {
     servers: ['website'],
     routes: ['/examples/fades', '/examples/media-element', '/examples/media-element-annotations'],

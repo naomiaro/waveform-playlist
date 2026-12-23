@@ -22,11 +22,13 @@ vi.mock('../contexts/providerContexts', async (importOriginal) => ({
 }));
 
 import { useSnapFunction } from '../hooks/useSnapFunction';
+import { resetPartWarnings } from '../components/partWarnings';
 import type { SnapFunction } from '../contexts/ClipInteractionContext';
 
 type Input = Parameters<typeof useSnapFunction>[0];
 let warn: MockInstance<typeof console.warn>;
 beforeEach(() => {
+  resetPartWarnings();
   warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 afterEach(() => {
@@ -125,15 +127,16 @@ describe('useSnapFunction', () => {
   it('a leftover boolean from plain JavaScript is an unknown value', () => {
     expect(hook(true as unknown as SnapTo)).toBeUndefined();
     expect(hook(false as unknown as SnapTo)).toBeUndefined();
-    expect(warnings().filter((w) => w.includes('is not a snap value'))).toHaveLength(2);
+    // One message for both: it names the type.
+    expect(warnings().filter((w) => w.includes('is not a snap value'))).toHaveLength(1);
   });
 
   it("names the refused value with core's shownValue (#1156)", () => {
     hook('nope' as SnapTo);
     hook(true as unknown as SnapTo);
     expect(warnings().filter((w) => w.includes('is not a snap value'))).toEqual([
-      expect.stringContaining('useSnapFunction: the string "nope" is not a snap value'),
-      expect.stringContaining('useSnapFunction: a value of type boolean is not a snap value'),
+      expect.stringContaining('snap: the string "nope" is not a snap value'),
+      expect.stringContaining('snap: a value of type boolean is not a snap value'),
     ]);
   });
 
