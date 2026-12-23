@@ -13,6 +13,8 @@ export interface EditorPlaybackHost extends HTMLElement {
   readonly _engineContext: AudioContext | null;
   readonly _arrangement: Arrangement;
   readonly canPlay: boolean;
+  /** Another arrangement is being handed in: a play asked for now would be of the one that goes. */
+  readonly _isSwapping: boolean;
   readonly _playheadHeld: boolean;
   readonly _selectionStartTime: number;
   readonly _selectionEndTime: number;
@@ -49,6 +51,11 @@ export function createEditorPlayback(host: EditorPlaybackHost): Playback<PlayedA
   // A running audio context does not say it: Tone's adapter throws on a play
   // before its own `init()`, and the native one waits there for Safari's output.
   const initialised = new WeakSet<EditorEngine>();
+  /** Not when the page has played the engine again meanwhile: that play stays where it began. */
+  const place = (at: number) => {
+    const engine = host._engine;
+    if (engine && !engine.getState().isPlaying) engine.seek(at);
+  };
 
   return createPlayback<PlayedAnnotation>({
     now() {
@@ -56,7 +63,7 @@ export function createEditorPlayback(host: EditorPlaybackHost): Playback<PlayedA
       return {
         isReady:
           engine !== null && initialised.has(engine) && host._engineContext?.state === 'running',
-        canPlay: host.canPlay,
+        canPlay: host.canPlay && !host._isSwapping,
         isTakeRunning: host._playheadHeld,
         isLooping: engine?.getState().isLoopEnabled ?? false,
         selection: { start: host._selectionStartTime, end: host._selectionEndTime },
@@ -86,10 +93,10 @@ export function createEditorPlayback(host: EditorPlaybackHost): Playback<PlayedA
       try {
         host._engine?.stop();
       } finally {
-        host._engine?.seek(at);
+        place(at);
       }
     },
-    place: (at) => host._engine?.seek(at),
+    place,
     endTakes: () => endTakes(host._arrangement),
     tell(news) {
       // First, so that the last `daw-timeupdate` comes before the event.

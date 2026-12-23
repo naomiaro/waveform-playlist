@@ -5,13 +5,18 @@
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
-import React, { useEffect } from 'react';
+import React, { Activity, StrictMode, useEffect } from 'react';
 import type { ArrangementTrack } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
 import { recordingAdapter, TestProvider, testArrangement } from './helpers/arrangementProvider';
 import { MediaElementProvider } from '../MediaElementProvider';
-import { useCurrentTime, useIsPlaying, usePlaybackControls } from '../contexts/providerContexts';
+import {
+  useCurrentTime,
+  useEngineRefs,
+  useIsPlaying,
+  usePlaybackControls,
+} from '../contexts/providerContexts';
 import { ComposedMediaElementWaveform } from './testCompositions';
 
 let probe: ReturnType<typeof useIsPlaying> &
@@ -126,6 +131,121 @@ describe('WebAudioProvider', () => {
     await settle();
     expect(isSettled()).toBe(true);
     expect(held.plays).toEqual([]);
+  });
+
+  it('play() called once the provider has gone settles, and plays nothing', async () => {
+    const held = heldAdapter();
+    held.open();
+    const view = await mount(() => held.adapter);
+    const { play } = probe;
+    view.unmount();
+    const isSettled = watch(play(2));
+    await settle();
+    expect(isSettled()).toBe(true);
+    expect(held.plays).toEqual([]);
+  });
+
+  it('play() settles while the provider is hidden, and waits again once it is shown', async () => {
+    const made: ReturnType<typeof heldAdapter>[] = [];
+    const createAdapter = () => {
+      made.push(heldAdapter());
+      return made[made.length - 1].adapter;
+    };
+    const arrangement = testArrangement([track]);
+    const tree = (mode: 'visible' | 'hidden') => (
+      <StrictMode>
+        <Activity mode={mode}>
+          <TestProvider arrangement={arrangement} sampleRate={48000} createAdapter={createAdapter}>
+            <Probe />
+          </TestProvider>
+        </Activity>
+      </StrictMode>
+    );
+    const ask = (from: number) => {
+      let isSettled = () => false;
+      act(() => {
+        isSettled = watch(probe.play(from));
+      });
+      return isSettled;
+    };
+    const view = render(tree('visible'));
+    await settle();
+    const before = ask(1);
+    await settle();
+    expect(before()).toBe(false);
+    view.rerender(tree('hidden'));
+    await settle();
+    expect(before()).toBe(true);
+    const hidden = ask(2);
+    await settle();
+    expect(hidden()).toBe(true);
+    view.rerender(tree('visible'));
+    await settle();
+    const after = ask(3);
+    await settle();
+    expect(after()).toBe(false);
+    made.forEach(({ open }) => open());
+    await settle();
+    expect(after()).toBe(true);
+    expect(made[made.length - 1].plays).toEqual([3]);
+  });
+
+  describe('an app that asks the provider and its engine in one listener', () => {
+    type Engine = NonNullable<ReturnType<typeof useEngineRefs>['playoutRef']['current']>;
+    let readEngine: () => Engine | null = () => null;
+    const EngineProbe = () => {
+      const { playoutRef } = useEngineRefs();
+      readEngine = () => playoutRef.current;
+      return null;
+    };
+
+    async function mountPlaying() {
+      const adapter = recordingAdapter(undefined, { movesEnd: true });
+      render(
+        <TestProvider
+          arrangement={testArrangement([track])}
+          sampleRate={48000}
+          createAdapter={() => adapter}
+        >
+          <Probe />
+          <EngineProbe />
+        </TestProvider>
+      );
+      await settle();
+      await act(async () => probe.play(1));
+      return { adapter, engine: readEngine()! };
+    }
+
+    it.each<[string, (engine: Engine) => void]>([
+      ['play(5), engine.stop()', (e) => (void probe.play(5), e.stop())],
+      ['pause(), engine.play(4)', (e) => (probe.pause(), e.play(4))],
+    ])('%s: what it says is what is heard', async (_name, act1) => {
+      const { adapter, engine: playing } = await mountPlaying();
+      act(() => probe.stop());
+      let isDone = false;
+      playing.on('play', () => {
+        if (isDone) return;
+        isDone = true;
+        act1(playing);
+      });
+      await act(async () => probe.play(3));
+      expect(probe.isPlaying).toBe(adapter.isPlaying());
+      act(() => probe.stop());
+      expect(adapter.isPlaying()).toBe(false);
+    });
+
+    it('engine.play(4) on its stop plays from there', async () => {
+      const { adapter, engine: playing } = await mountPlaying();
+      let isDone = false;
+      playing.on('stop', () => {
+        if (isDone) return;
+        isDone = true;
+        playing.play(4);
+      });
+      act(() => probe.stop());
+      expect(probe.isPlaying).toBe(true);
+      expect(adapter.getCurrentTime()).toBe(4);
+    });
   });
 
   it("after a build that failed, a play from a child's effect waits for the next engine", async () => {

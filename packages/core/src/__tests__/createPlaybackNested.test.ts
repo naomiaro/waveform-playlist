@@ -63,11 +63,14 @@ async function runSeed(seed: number): Promise<string[]> {
   };
   /** A listener of the page's, which may act; a few times for each step, or it never ends. */
   const listener = (chance: number, where: string) => {
-    if (mayAct === 0 || random() > chance) return;
-    mayAct--;
-    log.push('in ' + where);
-    if (random() < 0.3) engineCall();
-    else send(event());
+    // Twice in one call: an engine event can then be older than a call of ours.
+    for (let i = 0; i < 2; i++) {
+      if (mayAct === 0 || random() > chance) return;
+      mayAct--;
+      log.push('in ' + where);
+      if (random() < 0.4) engineCall();
+      else send(event());
+    }
   };
   const send = (sent: PlayEvent<string>) => {
     log.push(JSON.stringify(sent));
@@ -113,7 +116,7 @@ async function runSeed(seed: number): Promise<string[]> {
   playback.subscribe(() => listener(0.2, 'subscriber'));
 
   for (let i = 0; i < 25 && faults.length === 0; i++) {
-    mayAct = 3;
+    mayAct = 4;
     isReady = random() < 0.7;
     if (random() < 0.2) engineCall();
     else send(event());

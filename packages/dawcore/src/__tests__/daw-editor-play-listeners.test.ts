@@ -129,7 +129,95 @@ describe('a page that calls the engine inside its own event', () => {
   });
 });
 
+describe('a page that asks the editor and its engine in one listener', () => {
+  type Act = (editor: DawEditorElement) => void;
+  const both = (editor: DawEditorElement) => ({
+    engine: editor.engine!.getState().isPlaying,
+    editor: editor.isPlaying,
+  });
+  it.each<[string, Act]>([
+    ['play(5), engine.stop()', (e) => (void e.play(5), e.engine!.stop())],
+    ['pause(), engine.play(4)', (e) => (e.pause(), e.engine!.play(4))],
+    ['stop(), engine.play(4)', (e) => (e.stop(), e.engine!.play(4))],
+  ])('%s: what it says is what is heard', async (_name, act) => {
+    const { editor, adapter } = await setup();
+    await editor.play(1);
+    editor.stop();
+    let isDone = false;
+    editor.engine!.on('play', () => {
+      if (isDone) return;
+      isDone = true;
+      act(editor);
+    });
+    await editor.play(3);
+    await tick(2);
+    const isAudible = (adapter.isPlaying as () => boolean)();
+    expect(both(editor)).toEqual({ engine: isAudible, editor: isAudible });
+    editor.stop();
+    expect((adapter.isPlaying as () => boolean)()).toBe(false);
+  });
+
+  it.each<[string, 'play' | 'stop', Act]>([
+    ['engine.play(4) on stop', 'stop', (e) => e.engine!.play(4)],
+    ['engine.stop(), engine.play(4) on play', 'play', (e) => (e.engine!.stop(), e.engine!.play(4))],
+  ])('%s: plays from there', async (_name, event, act) => {
+    const { editor, adapter } = await setup();
+    await editor.play(1);
+    if (event === 'play') editor.stop();
+    let isDone = false;
+    editor.engine!.on(event, () => {
+      if (isDone) return;
+      isDone = true;
+      act(editor);
+    });
+    if (event === 'play') void editor.play(3);
+    else editor.stop();
+    expect(editor.isPlaying).toBe(true);
+    expect((adapter.getCurrentTime as () => number)()).toBe(4);
+    expect(editor.currentTime).toBe(4);
+  });
+});
+
 describe('another arrangement', () => {
+  it.each(['playing', 'paused'] as const)(
+    'given while %s, with a page that plays on each daw-stop: silent, and its take goes on',
+    async (state) => {
+      const { editor, adapter, events } = await setup();
+      await editor.play(1);
+      if (state === 'paused') editor.pause();
+      events.length = 0;
+      let mayPlay = 20;
+      editor.addEventListener('daw-stop', () => {
+        if (mayPlay-- > 0) void editor.play(5);
+      });
+      const other = createArrangement();
+      const stop = vi.fn(async () => {});
+      const phase = createValueSource<TakePhase>('recording');
+      other.addTake({ trackId: 'elsewhere', phase: phase.source, stop });
+      editor.arrangement = other;
+      await tick(3);
+      expect(events).toEqual(['daw-stop']);
+      expect(editor.isStarting || editor.isPlaying || editor.isPaused).toBe(false);
+      expect((adapter.isPlaying as () => boolean)()).toBe(false);
+      expect(stop).not.toHaveBeenCalled();
+    }
+  );
+
+  it('given while a page plays the engine again on its stop: silent, and its take goes on', async () => {
+    const { editor, adapter } = await setup();
+    await editor.play(1);
+    editor.engine!.on('stop', () => editor.engine?.play(4));
+    const other = createArrangement();
+    const stop = vi.fn(async () => {});
+    const phase = createValueSource<TakePhase>('recording');
+    other.addTake({ trackId: 'elsewhere', phase: phase.source, stop });
+    editor.arrangement = other;
+    await tick(3);
+    expect(editor.isPlaying).toBe(false);
+    expect((adapter.isPlaying as () => boolean)()).toBe(false);
+    expect(stop).not.toHaveBeenCalled();
+  });
+
   it.each(['stopped', 'starting', 'playing', 'paused'] as const)(
     'given while %s: nothing plays on it, and its take goes on',
     async (state) => {

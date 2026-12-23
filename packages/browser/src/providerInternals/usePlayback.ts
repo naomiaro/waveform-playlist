@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { shownPhase } from '@waveform-playlist/core';
 import type {
   AnnotationData,
@@ -88,7 +81,12 @@ export function usePlayback(options: UsePlaybackOptions): PlaybackOfHook {
     provided.playback.send({ type: 'continuousPlayChanged' });
   }, [continuousPlay, provided]);
 
-  useEffect(() => () => provided.leave(), [provided]);
+  // Before any passive effect of the tree, so that a play a child's effect asks
+  // for as the provider is shown again is waited for.
+  useLayoutEffect(() => {
+    provided.arrive();
+    return () => provided.leave();
+  }, [provided]);
 
   const phase = usePlayStateField(provided, shownPhase);
   const isStarting = usePlayStateField(provided, isStartingOf);

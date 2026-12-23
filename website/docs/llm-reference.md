@@ -120,9 +120,10 @@ interface WebAudioProviderProps {
    *  `setPlayEnd()`). Receives the engine's error after the
    *  provider has ended the play in its own state: a `play()` from the
    *  callback starts a new play, and the `isPlaying` components read turns
-   *  false with the next render. The cursor is where that play was to
-   *  start, or where playback was for a Pause; the playlist still works. `play()` itself resolves. Not called for a play
-   *  that a newer request replaced. Read when called. */
+   *  false with the next render. The cursor is where the play was to
+   *  start or go on; when the engine throws on a Pause, or on continuous play
+   *  switched on, it is where playback was. The playlist still works. `play()`
+   *  itself resolves. Not called for a play that a newer request replaced. Read when called. */
   onPlayRefused?: (error: Error) => void;
   /** Called when the playout adapter throws on a change of the arrangement (an edit, the mix,
    *  an undo or redo, a recorded take and its mute) or on audio that arrives after its clip was
@@ -259,7 +260,7 @@ interface MediaElementProviderProps {
   annotationStore?: AnnotationStore; // the same prop as on WebAudioProvider
   annotationList?: AnnotationListProp; // the same prop as on WebAudioProvider
   onReady?: () => void; // the media element has loaded its metadata; once per player. Pass a stable function
-  onPlayRefused?: (error: Error) => void; // the browser refused a play (most often no user gesture), after the provider ended it (a play() from it starts anew); not onError. Read when called
+  onPlayRefused?: (error: Error) => void; // a play was refused (most often no user gesture) or the player threw, after the provider ended playback (a play() from it starts anew); not onError. Read when called
   onError?: (error: Error) => void; // player could not be created, the media failed (also mid-playback, which ends playback), or onReady threw (still ready); the provider adds no URL to the message. Pass a stable function
   /** Supply a custom MediaElementPlayout — skips dynamic import of @waveform-playlist/media-element-playout.
    *  It must implement on() and emit 'loadedmetadata' (without it isReady never turns true).
@@ -1609,9 +1610,9 @@ interface PlaybackPort<A> {
   move(to: number, end: number | undefined): void;
   setEnd(end: number | undefined): void;
   pause(): void;
-  /** Stop the audio, and rest at `at`. */
+  /** Stop the audio, and rest at `at`, as `place` does. */
   silence(at: number): void;
-  /** Move a player that is silent. */
+  /** Move a player that is silent. One the app has started again itself stays where it plays. */
   place(at: number): void;
   /** End and save the takes that run (#1294). */
   endTakes(): void;
@@ -1737,7 +1738,7 @@ type PlayEvent<A> =
   | { readonly type: 'playerReplaced' }
   /** The player is gone and none follows. */
   | { readonly type: 'playerGone' }
-  /** Another player for the same audio, which a running play does not go on in. */
+  /** Another player for the same audio: a play that waits goes on there, a running one does not. */
   | { readonly type: 'playerSwapped' }
   | { readonly type: 'audioChanged' }
   /** No player: its build failed, or the media element did. Reported elsewhere. */

@@ -1190,14 +1190,20 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   // --- The swap (interactions/arrangement-swap.ts) ---
   /** @internal */
+  _isSwapping = false;
+  /** @internal */
   _releaseEngine(): void {
-    if (!this._engine) return;
+    const engine = this._engine;
+    // Let go of it first, as `_disposeEngine` does: it is not asked for anything more.
+    this._engine = null;
     try {
-      this._engine.dispose({ keepAdapter: true });
+      engine?.dispose({ keepAdapter: true });
     } catch (err) {
       console.warn('[dawcore] Error releasing the engine: ' + String(err));
     }
-    this._engine = null;
+    this._dragCursor = null;
+    // While the arrangement that goes is still the one played: its takes end, not the next one's.
+    this._playback.send({ type: 'audioChanged' });
   }
   /** @internal */
   _disposeTrackChain(trackId: string): void {
@@ -1222,8 +1228,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // A new load cycle: every track of the arrangement now played is announced.
     this._announcer = new LoadAnnouncer((event) => this.dispatchEvent(event));
     this._follow(this._arrangement);
-    this._dragCursor = null;
-    this._playback.send({ type: 'audioChanged' });
     this._refreshLinkStates();
     this._drawTracks();
     this._notifyTrackControls();

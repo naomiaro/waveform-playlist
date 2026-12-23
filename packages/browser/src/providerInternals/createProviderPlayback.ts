@@ -57,9 +57,11 @@ export interface ProviderPlayback {
   dropDragCursor(): void;
   /** Resolves when no play waits any more, or when the provider goes (`leave`). */
   play(startTime?: number, playDuration?: number): Promise<void>;
+  /** The provider is mounted, or shown again: `play()` waits. */
+  arrive(): void;
   /**
-   * The provider is unmounted or hidden: nobody waits for a `play()` any more.
-   * The play state stays: a hidden provider may be shown again.
+   * The provider is unmounted or hidden: nobody waits for a `play()`, also one
+   * asked for from now on. The play state stays: it may be shown again.
    */
   leave(): void;
   playAnnotation(annotation: AnnotationData): void;
@@ -83,6 +85,7 @@ export function createProviderPlayback(parts: ProviderPlaybackParts): ProviderPl
   const { playerRef, currentTimeRef, visualTimeRef, setPlayingAnnotationId } = parts;
   const { source: drag, publish: publishDrag } = createValueSource<number | null>(null);
   let isTakeBeginning = false;
+  let isHere = true;
   let departure = deferred<void>();
 
   const annotationById = (id: string) => parts.annotationLookup.byId(parts.getAnnotations(), id);
@@ -236,9 +239,14 @@ export function createProviderPlayback(parts: ProviderPlaybackParts): ProviderPl
       }
       return Promise.race([playback.settled(), departure.promise]);
     },
-    leave() {
-      departure.resolve();
+    arrive() {
+      if (isHere) return;
+      isHere = true;
       departure = deferred<void>();
+    },
+    leave() {
+      isHere = false;
+      departure.resolve();
     },
     playAnnotation({ id, start, end }) {
       const player = playerRef.current;

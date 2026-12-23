@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
 import { createPlayback } from '../playback';
-import type { Playback, PlaybackPort, PlayFacts, PlayNews } from '../playback';
+import type { Playback, PlaybackPort, PlayEvent, PlayFacts, PlayNews } from '../playback';
 import { facts } from './playTable';
 
 interface Wait {
@@ -452,7 +452,72 @@ describe('code of the app that is told', () => {
   });
 });
 
+describe('what the engine said before a later call of ours', () => {
+  it.each<[string, PlayEvent<string>, PlayEvent<string>, string]>([
+    ['a play', { type: 'play', from: 5 }, { type: 'engineStopped' }, 'playing'],
+    ['a pause', { type: 'pause' }, { type: 'enginePlayed', from: 4 }, 'paused'],
+    ['a stop', { type: 'stop' }, { type: 'enginePlayed', from: 4 }, 'stopped'],
+  ])('is not believed after %s', (_name, ours, engines, kind) => {
+    const p = player();
+    let isDone = false;
+    p.onAfterEcho(() => {
+      if (isDone) return;
+      isDone = true;
+      p.playback.send(ours);
+      p.playback.send(engines);
+    });
+    p.playback.send({ type: 'play', from: 3 });
+    expect(p.kind()).toBe(kind);
+  });
+});
+
+describe('settled()', () => {
+  it('asked for inside a call to the player waits for the play asked for there', async () => {
+    const p = player({ isReady: false });
+    p.playback.send({ type: 'play' });
+    p.waits[0].resolve();
+    await settle();
+    let isSettled = false;
+    p.onCall((name) => {
+      if (name !== 'pause') return;
+      p.playback.send({ type: 'play', from: 2 });
+      void p.playback.settled().then(() => (isSettled = true));
+    });
+    p.playback.send({ type: 'pause' });
+    await settle();
+    expect([p.kind(), isSettled]).toEqual(['starting', false]);
+    p.waits[1].resolve();
+    await settle();
+    expect([p.kind(), isSettled]).toEqual(['playing', true]);
+  });
+
+  it('asked for there resolves when nothing that was asked for changes anything', async () => {
+    const p = player();
+    p.playback.send({ type: 'play' });
+    let isSettled = false;
+    p.onCall((name) => {
+      if (name === 'pause') void p.playback.settled().then(() => (isSettled = true));
+    });
+    p.playback.send({ type: 'pause' });
+    await settle();
+    expect(isSettled).toBe(true);
+  });
+});
+
 describe('takes', () => {
+  it('that end while a play asked for inside that call waits its turn leave that play', () => {
+    const p = player({ isTakeRunning: true });
+    p.playback.send({ type: 'play' });
+    let isDone = false;
+    p.onCall((name) => {
+      if (name !== 'endTakes' || isDone) return;
+      isDone = true;
+      p.playback.send({ type: 'play', from: 4 });
+    });
+    p.playback.send({ type: 'stop' });
+    expect([p.kind(), p.cursor()]).toEqual(['playing', 4]);
+  });
+
   it('that end by themselves stop the playback; ended by us, that is no event', () => {
     const p = player({ isTakeRunning: true });
     p.playback.send({ type: 'play' });

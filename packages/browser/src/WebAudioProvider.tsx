@@ -242,9 +242,10 @@ export interface WebAudioProviderProps {
    *  `setPlayEnd()`). Receives the engine's error after the
    *  provider has ended the play in its own state: a `play()` from the
    *  callback starts a new play, and the `isPlaying` components read turns
-   *  false with the next render. The cursor is where that play was to
-   *  start, or where playback was for a Pause; the playlist still works. `play()` itself resolves. Not called for a play
-   *  that a newer request replaced. Read when called. */
+   *  false with the next render. The cursor is where the play was to
+   *  start or go on; when the engine throws on a Pause, or on continuous play
+   *  switched on, it is where playback was. The playlist still works. `play()`
+   *  itself resolves. Not called for a play that a newer request replaced. Read when called. */
   onPlayRefused?: (error: Error) => void;
   /** Called when the playout adapter throws on a change of the arrangement:
    *  an edit (a track or clip added, changed, moved, trimmed, split or
@@ -637,6 +638,11 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     playbackStartTimeRef.current = getAudioContextTime();
     audioStartPositionRef.current = from;
   };
+  /** Not when the app has played the engine again meanwhile: that play stays where it began. */
+  const place = (at: number) => {
+    const engine = engineRef.current;
+    if (engine && !engine.getState().isPlaying) engine.seek(at);
+  };
   usePlayer(playerRef, {
     position: () => engineRef.current?.getCurrentTime() ?? null,
     facts() {
@@ -672,10 +678,10 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       try {
         engineRef.current?.stop();
       } finally {
-        engineRef.current?.seek(at);
+        place(at);
       }
     },
-    place: (at) => engineRef.current?.seek(at),
+    place,
     endTakes: () => endTakes(arrangement),
     readFrame() {
       // The engine's time wraps at the loop's end. `getAudibleTime()` is what

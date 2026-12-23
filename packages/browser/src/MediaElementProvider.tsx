@@ -183,8 +183,10 @@ export interface MediaElementProviderProps {
    *  could not be built. Receives the error after the provider
    *  has ended the play in its own state: a `play()` from the callback starts
    *  a new play, and the `isPlaying` components read turns false with the
-   *  next render. The cursor stays where it was. Read when called: a new
-   *  function identity does not recreate the player. */
+   *  next render. The cursor is where the play was to start, or where the
+   *  seek or selection was to go; after a Stop where the play began, after a
+   *  Pause where playback was. Read when called: a new function identity does
+   *  not recreate the player. */
   onPlayRefused?: (error: Error) => void;
   /** Factory for a custom MediaElement playout. When omitted, the bundled engine
    *  (@waveform-playlist/media-element-playout) is dynamically imported. A
@@ -757,7 +759,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   ]);
 
   const seekTo = useCallback(
-    // Held to the length of the audio: an infinity is its end. A time that is
+    // Held to the length of the audio: `Infinity` is its end. A time that is
     // no number is refused with a warning (#954).
     (time: number) => seekPlayback(Math.min(time, latestAudioRef.current.waveformData.duration)),
     [seekPlayback]

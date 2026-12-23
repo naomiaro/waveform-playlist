@@ -27,9 +27,9 @@ export interface PlaybackPort<A> {
   move(to: number, end: number | undefined): void;
   setEnd(end: number | undefined): void;
   pause(): void;
-  /** Stop the audio, and rest at `at`. */
+  /** Stop the audio, and rest at `at`, as `place` does. */
   silence(at: number): void;
-  /** Move a player that is silent. */
+  /** Move a player that is silent. One the app has started again itself stays where it plays. */
   place(at: number): void;
   /** End and save the takes that run (#1294). */
   endTakes(): void;
@@ -88,6 +88,8 @@ export function createPlayback<A>(port: PlaybackPort<A>, cursor = 0): Playback<A
   /** Asked for inside a call to the player. */
   let queue: readonly PlayEvent<A>[] = [];
   let untold: readonly PlayNews[] = [];
+  /** Who waits until no play waits. */
+  let waiting: readonly (() => void)[] = [];
   const listeners = new Map<symbol, (value: PlayState<A>) => void>();
 
   const publish = () => {
@@ -144,13 +146,18 @@ export function createPlayback<A>(port: PlaybackPort<A>, cursor = 0): Playback<A
     }
   };
 
+  /** What the engine said before this is no longer so. */
+  const dropEngineEvents = () => {
+    queue = queue.filter((event) => !ENGINE_EVENTS.has(event.type));
+  };
+
   const run = (effect: Exclude<PlayEffect, { do: 'tell' }>) => {
     echo = ECHOES[effect.do];
+    if (echo !== undefined) dropEngineEvents();
     try {
       call(effect);
     } catch (error) {
-      // It is stopped now, whatever it said before.
-      queue = queue.filter((event) => !ENGINE_EVENTS.has(event.type));
+      dropEngineEvents();
       throw error;
     } finally {
       echo = undefined;
@@ -220,6 +227,9 @@ export function createPlayback<A>(port: PlaybackPort<A>, cursor = 0): Playback<A
     untold = [...untold, ...told.flatMap((effect) => (effect.do === 'tell' ? [effect.news] : []))];
   };
 
+  /** Also while something asked for inside a call to the player is still to be done. */
+  const waitsForPlay = () => state.kind === 'starting' || isRunningEffects || queue.length > 0;
+
   function send(event: PlayEvent<A>): void {
     const refused = refusedPlayTime(event);
     if (refused !== null) {
@@ -251,6 +261,10 @@ export function createPlayback<A>(port: PlaybackPort<A>, cursor = 0): Playback<A
     if (isTelling) return;
     tellAll();
     publish();
+    if (waitsForPlay()) return;
+    const settled = waiting;
+    waiting = [];
+    for (const resolve of settled) resolve();
   }
 
   return {
@@ -264,14 +278,9 @@ export function createPlayback<A>(port: PlaybackPort<A>, cursor = 0): Playback<A
     },
     send,
     settled() {
-      if (state.kind !== 'starting') return Promise.resolve();
+      if (!waitsForPlay()) return Promise.resolve();
       return new Promise((resolve) => {
-        const token = Symbol('settled');
-        listeners.set(token, (value) => {
-          if (value.kind === 'starting') return;
-          listeners.delete(token);
-          resolve();
-        });
+        waiting = [...waiting, resolve];
       });
     },
     reached(position) {

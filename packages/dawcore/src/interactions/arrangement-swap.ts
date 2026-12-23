@@ -22,6 +22,8 @@ export interface ArrangementSwapHost {
    */
   _pageHeldIds(): { readonly trackIds: ReadonlySet<string>; readonly clipIds: ReadonlySet<string> };
   _cancelDrags(): boolean;
+  /** While true a play that is asked for does nothing. */
+  _isSwapping: boolean;
   stop(): void;
   /** Let the engine go without disposing the adapter (`dispose({ keepAdapter: true })`). */
   _releaseEngine(): void;
@@ -108,10 +110,15 @@ export function swapArrangement(host: ArrangementSwapHost, next: Arrangement | n
   // `daw-stop` (#726), and a play asked for here never starts on `next`. The engine released below is not stopped again.
   // A take ends with it, also one that records with no playback.
   const isTakeRunning = host._arrangement.takes.length > 0;
-  if (host.isPlaying || host.isPaused || host.isStarting || isTakeRunning) host.stop();
   const before = host._arrangement.getTracks().map((t) => t.id);
-  host._releaseEngine();
-  host._playArrangement(next);
+  host._isSwapping = true;
+  try {
+    if (host.isPlaying || host.isPaused || host.isStarting || isTakeRunning) host.stop();
+    host._releaseEngine();
+    host._playArrangement(next);
+  } finally {
+    host._isSwapping = false;
+  }
   const kept = new Set(host._arrangement.getTracks().map((t) => t.id));
   for (const id of before) if (!kept.has(id)) host._disposeTrackChain(id);
   host._buildEngineIfReady();

@@ -202,7 +202,7 @@ Called when the player could not be created (a missing optional peer, a throwing
 
 **Type:** `(error: Error) => void`
 
-Called when the browser refuses to start a play, most often a play without a user gesture (a play from a mount effect, or one queued until the player arrived). Also a Stop, a Pause, a seek or a selection the player throws on, playing or not, and a `play()` after the player could not be built. The error is the browser's or the player's own. It is called after the provider has ended the play in its own state, so a `play()` called from the callback starts a new play; the `isPlaying` that components read turns `false` with the next render. The cursor stays where it was, and the play can be tried again, for example after a click. A refusal the browser reports while nothing plays is not passed on. A throw from `onPlayRefused` is written to the console and goes no further. It is read when it is called: unlike `onReady` and `onError`, a new function identity does not recreate the player.
+Called when the browser refuses to start a play, most often a play without a user gesture (a play from a mount effect, or one queued until the player arrived). Also a Stop, a Pause, a seek or a selection the player throws on, playing or not, and a `play()` after the player could not be built. The error is the browser's or the player's own. It is called after the provider has ended the play in its own state, so a `play()` called from the callback starts a new play; the `isPlaying` that components read turns `false` with the next render. The cursor is where the play was to start, or where the seek or selection was to go; after a Stop it is where the play began, and after a Pause where playback was. The play can be tried again, for example after a click. A refusal the browser reports while nothing plays is not passed on. A throw from `onPlayRefused` is written to the console and goes no further. It is read when it is called: unlike `onReady` and `onError`, a new function identity does not recreate the player.
 
 `onError` is not called for a refused play.
 
@@ -306,7 +306,7 @@ interface MediaElementProviderProps {
   // Callbacks
   onReady?: () => void;
   onError?: (error: Error) => void;
-  onPlayRefused?: (error: Error) => void; // the browser refused a play, after it has ended; read when called
+  onPlayRefused?: (error: Error) => void; // a play was refused, or the player threw; playback has ended; read when called
 
   // Custom engine
   /** Supply a custom MediaElementPlayout — skips dynamic import of @waveform-playlist/media-element-playout.

@@ -716,7 +716,7 @@ const editor = document.getElementById('editor');
 editor.addEventListener('daw-starting', () => {}); // a play waits for the audio context: daw-play, daw-stop or daw-pause follows
 editor.addEventListener('daw-play', () => {});
 editor.addEventListener('daw-pause', () => {});
-editor.addEventListener('daw-stop', () => {}); // also when a playing or paused editor is removed, moved or handed a new arrangement
+editor.addEventListener('daw-stop', () => {}); // also when a playing, paused or waiting editor is removed, moved or handed a new arrangement
 editor.addEventListener('daw-seek', (e) => console.log(e.detail.time));
 
 // Selection & tracks
@@ -1815,7 +1815,7 @@ for (const name of ['daw-starting', 'daw-play', 'daw-pause', 'daw-stop']) {
 **Find:**
 
 ```bash
-grep -rnE "daw-(pause|stop)\b|\.(pause|stop|seekTo)\(" --include='*.html' --include='*.ts' --include='*.tsx' --include='*.js' --exclude-dir=node_modules .
+grep -rnE 'daw-(pause|stop)([^-[:alnum:]]|$)|\.(pause|stop|seekTo)\(' --include='*.html' --include='*.ts' --include='*.tsx' --include='*.js' --exclude-dir=node_modules .
 ```
 
 **Replace with:** code that must run whether or not something played goes after the call, not in the listener:

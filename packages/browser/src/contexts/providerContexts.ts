@@ -197,9 +197,8 @@ export interface AnnotationOptionsContextValue {
 
 /**
  * The actions both providers have (#688). The value changes only when the
- * provider's `annotationStore` prop does, and under `MediaElementProvider`
- * also when the sample rate of the track's waveform data does, so reading it
- * does not re-render on playback, edits or option changes.
+ * provider's `annotationStore` prop does, so reading it does not re-render on
+ * playback, edits or option changes.
  */
 export interface PlaybackControlsContextValue {
   /**
