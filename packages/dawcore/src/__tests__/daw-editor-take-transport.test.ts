@@ -331,6 +331,7 @@ describe('playback that fails during a take', () => {
     ['stopRecording()', (s) => void s.editor.stopRecording()],
   ])('an engine that throws on %s: the take ends, back at its start', async (_name, end) => {
     const s = await overdub();
+    await frames(2);
     const errors = failures(s);
     refuse(s, 'stop');
     end(s);

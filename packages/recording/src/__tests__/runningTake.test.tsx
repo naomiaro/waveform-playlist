@@ -4,7 +4,7 @@
 import { renderHook, act, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clipTimelineSamples } from '@waveform-playlist/core';
-import type { AudioClip, ArrangementTrack } from '@waveform-playlist/core';
+import type { ArrangementTrack, AudioClip } from '@waveform-playlist/core';
 import { attachPlayback, type Arrangement } from '@waveform-playlist/engine';
 import { attachedArrangement } from './helpers/attachedArrangement';
 import {
@@ -384,6 +384,7 @@ describe('where and when a take starts', () => {
     expect(start).toBe(Math.floor(2.50001 * sampleRate));
     await act(async () => result.current.stopRecording());
     expect(result.current.recordingStartSample).toBeNull();
-    expect(clipTimelineSamples(clips(arrangement)[0], sampleRate).startSample).toBe(start);
+    const clip = clips(arrangement)[0] as AudioClip;
+    expect(clipTimelineSamples(clip, sampleRate).startSample).toBe(start);
   });
 });

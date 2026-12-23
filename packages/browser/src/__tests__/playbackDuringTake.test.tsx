@@ -326,6 +326,13 @@ describe('playback that fails during a take', () => {
     };
   };
 
+  /** An overdub from 2 whose cursor is drawn at 5. */
+  const drawnAt5 = async (options?: Parameters<typeof overdub>[1]) => {
+    const running = await overdub(undefined, options);
+    await waitFor(() => expect(seen.cursor()).toBe(5));
+    return running;
+  };
+
   it('a refused overdub ends the take, the cursor stays, and it is reported last', async () => {
     const onPlayRefused = vi.fn();
     const { arrangement, adapter } = await mount(undefined, undefined, { onPlayRefused });
@@ -353,7 +360,7 @@ describe('playback that fails during a take', () => {
 
   it('an engine that throws on the stop: the take ends, back at its start', async () => {
     const onPlayRefused = vi.fn();
-    const { arrangement, adapter, take } = await overdub(undefined, { onPlayRefused });
+    const { arrangement, adapter, take } = await drawnAt5({ onPlayRefused });
     refuse(adapter, 'stop');
     act(() => seen.stop());
     expect(take.stop).toHaveBeenCalledTimes(1);
@@ -365,7 +372,7 @@ describe('playback that fails during a take', () => {
   });
 
   it('the same when the take ends by itself', async () => {
-    const { adapter, take } = await overdub();
+    const { adapter, take } = await drawnAt5();
     refuse(adapter, 'stop');
     act(() => take.publish('stopping'));
     expect(seen.phase).toBe('stopped');
@@ -374,7 +381,7 @@ describe('playback that fails during a take', () => {
 
   it('a rebuild that fails under an overdub ends it, back at its start', async () => {
     const onError = vi.fn();
-    const { arrangement, take, update, factory } = await overdub(undefined, { onError });
+    const { arrangement, take, update, factory } = await drawnAt5({ onError });
     factory.failNext(new Error('no engine'));
     await act(async () => update({ createAdapter: () => factory.createAdapter() }));
     await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
@@ -387,7 +394,7 @@ describe('playback that fails during a take', () => {
 
   it('a rebuilt engine that refuses to go on ends it, back at its start', async () => {
     const onPlayRefused = vi.fn();
-    const { take, update, factory } = await overdub(undefined, { onPlayRefused });
+    const { take, update, factory } = await drawnAt5({ onPlayRefused });
     await act(async () =>
       update({
         createAdapter: () => {

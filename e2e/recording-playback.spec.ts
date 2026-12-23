@@ -21,6 +21,8 @@ interface PageArrangement {
 declare global {
   interface Window {
     __arrangement: PageArrangement;
+    __play: () => Promise<void>;
+    __slowWorklets: boolean;
   }
 }
 
@@ -33,6 +35,29 @@ function findArrangement() {
   while (fiber && !fiber.memoizedProps?.arrangement) fiber = fiber.return;
   if (!fiber) throw new Error('No component above the view has an arrangement prop');
   window.__arrangement = fiber.memoizedProps!.arrangement!;
+}
+
+/** `play()` of the provider, for a page that does not wait for the take. */
+function findPlay() {
+  const row = document.querySelector('[data-waveform-state]')!;
+  const key = Object.keys(row).find((name) => name.startsWith('__reactFiber$'))!;
+  type Value = { play?: () => Promise<void>; seekTo?: unknown };
+  type Fiber = { memoizedProps?: { value?: Value }; return: Fiber | null };
+  let fiber = (row as unknown as Record<string, Fiber | null>)[key];
+  while (fiber && !(fiber.memoizedProps?.value?.play && fiber.memoizedProps.value.seekTo)) {
+    fiber = fiber.return;
+  }
+  if (!fiber) throw new Error('No provider above the view has a play()');
+  window.__play = fiber.memoizedProps!.value!.play!;
+}
+
+/** Once `__slowWorklets` is set, a worklet module takes 600 ms more to load. */
+function slowWorklets() {
+  const { addModule } = AudioWorklet.prototype;
+  AudioWorklet.prototype.addModule = async function (...args) {
+    if (window.__slowWorklets) await new Promise((resolve) => setTimeout(resolve, 600));
+    return addModule.apply(this, args);
+  };
 }
 
 const readout = (page: Page) => page.locator('[aria-label="Audio position"]');
@@ -157,6 +182,34 @@ test.describe('A take and playback (#1294)', { tag: ['@react', '@recording'] }, 
     expect(Math.abs(clip.start - start)).toBeLessThan(0.01);
     expectInStep(clip.drift, clip.duration);
     await expect.poll(() => position(page)).toBeCloseTo(start, 2);
+  });
+
+  test('a play that does not wait for the take: the preview and the clip start at one pixel', async ({
+    page,
+    baseURL,
+  }) => {
+    await page.addInitScript(slowWorklets);
+    await openWithTrack(page, baseURL);
+    await pressAt(page, 2);
+    const start = await position(page);
+    await page.evaluate(findPlay);
+    await page.evaluate(() => (window.__slowWorklets = true));
+    await page.getByRole('button', { name: 'Start recording' }).click();
+    await page.waitForFunction(() => window.__arrangement.takes.length > 0);
+    await page.evaluate(() => window.__play());
+
+    const drawn = page.locator('[data-clip-container]');
+    const left = () => drawn.evaluate((element) => (element as HTMLElement).style.left);
+    await expect(drawn).toHaveCount(1, { timeout: 15000 });
+    const preview = await left();
+    await expect.poll(() => position(page)).toBeGreaterThan(start + 2);
+    await stopButtons(page).last().click();
+    const [clip] = await savedTake(page);
+    // The capture began while playback already ran.
+    expect(clip.start).toBeGreaterThan(start + 0.4);
+    await expect(drawn).toHaveCount(1);
+    expect(await left()).toBe(preview);
+    expect(parseFloat(preview)).toBe(Math.floor(clip.start * PX_PER_SECOND));
   });
 
   test('nothing moves the playhead during a take, and Stop returns to where it began', async ({
