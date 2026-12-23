@@ -176,8 +176,8 @@ export class ClipPointerHandler {
   }
 
   /** True once the current press is a drag: its pointer has moved past the drag
-   *  threshold, or its finger has held (`touch-optimized`). A press that has
-   *  done neither is not a drag (#848). */
+   *  threshold, or its finger has held (`touch-optimized`; the clip stays until it is past
+   *  the threshold). A press that has done neither is not a drag (#848). */
   get isDragging(): boolean {
     return this._isDragging;
   }
@@ -349,7 +349,8 @@ export class ClipPointerHandler {
 
   /**
    * The finger of the press has held (`touch-optimized`): the press is a drag
-   * from here, before any move, as in React's editor.
+   * from here, before any move, as in React's editor. The clip follows the
+   * finger past the threshold (`TouchHold.keepsStill`).
    */
   onHeld(): void {
     if (this._mode !== null && !this._isDragging) this._becomeDrag();

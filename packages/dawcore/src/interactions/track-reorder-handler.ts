@@ -74,7 +74,8 @@ export class TrackReorderHandler {
   /**
    * A press on a grip. It is a drag once the pointer has moved past core's
    * `DRAG_THRESHOLD` up or down, as in the React editor, or, for a finger in a
-   * `touch-optimized` editor, once it has held.
+   * `touch-optimized` editor, once it has held; the row follows that finger past
+   * the same distance.
    */
   onGrab = (trackId: string, e: PointerEvent, gripEl: HTMLElement): void => {
     if (this.isActive) return; // one drag at a time
@@ -90,6 +91,7 @@ export class TrackReorderHandler {
       gesture,
       hold: waitsForHold(this._host, e)
         ? new TouchHold(e, gripEl, {
+            axis: 'y',
             onHeld: () => this._startDrag(),
             onLeft: () => this._endPress(),
           })
@@ -222,7 +224,7 @@ export class TrackReorderHandler {
 
   private _onPointerMove = (e: PointerEvent): void => {
     const press = this._press;
-    if (!press || e.pointerId !== press.pointerId || press.hold?.isWaiting) return;
+    if (!press || e.pointerId !== press.pointerId || press.hold?.keepsStill(e)) return;
     const dy = e.clientY - press.startY;
     if (!this.isActive && isPastDragThreshold(dy)) this._startDrag();
     if (!this.isActive) return;

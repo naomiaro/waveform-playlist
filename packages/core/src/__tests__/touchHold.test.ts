@@ -3,6 +3,7 @@ import {
   CLIP_BOUNDARY_HANDLE_WIDTH,
   CLIP_BOUNDARY_TOUCH_HANDLE_WIDTH,
   leavesTouchHold,
+  movesHeldItem,
   TOUCH_HOLD_ACTION,
   TOUCH_HOLD_DELAY,
   TOUCH_HOLD_TOLERANCE,
@@ -29,5 +30,19 @@ describe('the touch hold', () => {
     [-4, -4, true],
   ])('a finger that moved by %s, %s has left it: %s', (dx, dy, expected) => {
     expect(leavesTouchHold(dx, dy)).toBe(expected);
+  });
+
+  it.each([
+    [3, 3, false],
+    [-3, -3, false],
+    [4, 4, true],
+    [-4, -4, true],
+    // It drifted by 4 during the hold: one more pixel is no move, four are.
+    [5, 1, false],
+    [8, 4, true],
+    // Back over its press.
+    [-1, -5, false],
+  ])('a finger %s px from its press and %s from its hold moves the item: %s', (p, h, expected) => {
+    expect(movesHeldItem(p, h)).toBe(expected);
   });
 });

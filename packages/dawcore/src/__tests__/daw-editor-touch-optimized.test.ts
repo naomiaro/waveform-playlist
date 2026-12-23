@@ -6,7 +6,7 @@
  * `e2e/timeline-press-and-drag.spec.ts`.
  */
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
-import { TOUCH_HOLD_DELAY, TOUCH_HOLD_TOLERANCE } from '@waveform-playlist/core';
+import { DRAG_THRESHOLD, TOUCH_HOLD_DELAY, TOUCH_HOLD_TOLERANCE } from '@waveform-playlist/core';
 import {
   makeFakeAdapter,
   mountEditor,
@@ -209,7 +209,7 @@ describe('<daw-editor touch-optimized>', () => {
     });
   });
 
-  it('a held clip drags from the press, with no threshold of its own, and its track is selected at once', async () => {
+  it('a held clip follows the finger from its press once past the drag threshold, and its track is selected at the hold', async () => {
     const editor = await setup();
     const header = inEditor(editor, '.clip-header');
     const { start } = editor._arrangement.getTracks()[0].clips[0];
@@ -217,9 +217,63 @@ describe('<daw-editor touch-optimized>', () => {
     header.dispatchEvent(pointer('pointerdown'));
     vi.advanceTimersByTime(TOUCH_HOLD_DELAY);
     expect(editor.selectedTrackId).toBe(editor.tracks[0]?.id ?? editor.querySelector('#t').trackId);
+    header.dispatchEvent(pointer('pointermove', 4));
+    // Back under the threshold: a drag stays one.
     header.dispatchEvent(pointer('pointermove', 2));
     header.dispatchEvent(pointer('pointerup', 2));
     expect(editor._arrangement.getTracks()[0].clips[0].start - start).toBeCloseTo(2048 / 48000, 9);
+  });
+
+  describe('a finger that has held moves nothing up to the drag threshold', () => {
+    /** What a move would change, for a part of PARTS. */
+    const placeOf = (editor: Any) =>
+      JSON.stringify([
+        inEditor(editor, '.clip-container').style.cssText,
+        editor.querySelector('daw-annotation-track').annotations,
+        [...editor.shadowRoot.querySelectorAll('.controls-row')].map(
+          (row: HTMLElement) => row.style.transform
+        ),
+      ]);
+
+    it.each(PARTS)('$name', async ({ name, element }) => {
+      const editor = await setup();
+      // Off the snap grid, where one pixel would jump.
+      editor._arrangement.moveClip(editor._arrangement.getTracks()[0].clips[0].id, 0.3);
+      editor.querySelector('daw-annotation').end = 3.3;
+      editor.snapTo = 'second';
+      await editor.updateComplete;
+      await tick(2);
+      const { tracksVersion } = editor._arrangement;
+      const events: string[] = [];
+      for (const name of ['daw-clip-move', 'daw-clip-trim', 'daw-seek', 'daw-selection']) {
+        editor.addEventListener(name, () => events.push(name));
+      }
+      const target = element(editor);
+      const before = placeOf(editor);
+      vi.useFakeTimers();
+      target.dispatchEvent(pointer('pointerdown'));
+      // It drifts during the hold: the next pixel is no move either.
+      target.dispatchEvent(pointer('pointermove', 3, 3));
+      vi.advanceTimersByTime(TOUCH_HOLD_DELAY);
+      for (const px of [4, -DRAG_THRESHOLD, 0, DRAG_THRESHOLD]) {
+        target.dispatchEvent(pointer('pointermove', px, px));
+        expect(placeOf(editor)).toBe(before);
+      }
+      // The other way does not count, as for a mouse.
+      const across = name === 'a grip' ? ([40, 2] as const) : ([2, 40] as const);
+      target.dispatchEvent(pointer('pointermove', ...across));
+      expect(placeOf(editor)).toBe(before);
+      target.dispatchEvent(pointer('pointerup', DRAG_THRESHOLD, DRAG_THRESHOLD));
+      expect(placeOf(editor)).toBe(before);
+      expect(editor._arrangement.tracksVersion).toBe(tracksVersion);
+      expect(events).toEqual([]);
+
+      target.dispatchEvent(pointer('pointerdown'));
+      vi.advanceTimersByTime(TOUCH_HOLD_DELAY);
+      target.dispatchEvent(pointer('pointermove', DRAG_THRESHOLD + 1, DRAG_THRESHOLD + 1));
+      expect(placeOf(editor)).not.toBe(before);
+      target.dispatchEvent(pointer('pointercancel'));
+    });
   });
 
   it('a clip that was held and not moved is where it was, with no undo step', async () => {

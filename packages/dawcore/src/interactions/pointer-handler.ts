@@ -212,7 +212,7 @@ export class PointerHandler {
           let hold: TouchHold | null = null;
           const onMove = (me: Event) => {
             if ((me as PointerEvent).pointerId !== downPointerId) return;
-            if (hold?.isWaiting) return;
+            if (hold?.keepsStill(me as PointerEvent)) return;
             clipHandler.onPointerMove(me as PointerEvent);
           };
           // This clip drag's listeners: aborted on every way it ends.
@@ -271,6 +271,7 @@ export class PointerHandler {
           listenForPress(this._timeline, downPointerId, { onMove, onUp, onCancel }, signal);
           if (waitsForHold(this._host, e)) {
             hold = new TouchHold(e, target as HTMLElement, {
+              axis: 'x',
               onHeld: () => clipHandler.onHeld(),
               onLeft: this._gesture.cancel,
             });

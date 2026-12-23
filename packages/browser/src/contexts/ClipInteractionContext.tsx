@@ -10,7 +10,8 @@ export interface ClipInteractionContextValue {
   enabled: boolean;
   /**
    * Touch handling below: clips widen their trim handles, and a touch on an
-   * annotation edge must be held (250 ms) before it drags.
+   * annotation edge must be held (250 ms), then moved more than 3 px, before
+   * the edge moves.
    */
   touchOptimized: boolean;
   /**
@@ -49,8 +50,8 @@ export interface ClipInteractionOptionsProps {
   /**
    * Touch handling below: clips get wider trim handles, a swipe that starts
    * on a clip header, a trim handle, an annotation edge or a track's grip
-   * scrolls, and a touch on an annotation edge must be held (250 ms) before
-   * it drags. A clip and a grip wait for the hold under
+   * scrolls, and a touch on an annotation edge must be held (250 ms) and
+   * then moved more than 3 px. A clip and a grip wait for the hold under
    * `ClipInteractionProvider`, or with your own
    * `useDragSensors({ touchOptimized: true })`. Left out: inherited (false at
    * the top).

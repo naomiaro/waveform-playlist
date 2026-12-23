@@ -575,9 +575,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   @property({ type: Boolean, attribute: 'interactive-clips' }) interactiveClips = false;
   /**
    * For fingers, as React's `touchOptimized`: one holds for 250 ms (core's
-   * `TOUCH_HOLD_DELAY`), within 5 px, before it drags a clip, a trim handle,
-   * an annotation's edge or a track's grip, so a swipe that starts on one
-   * scrolls; and the trim handles are 24 px wide instead of 8. A mouse and a
+   * `TOUCH_HOLD_DELAY`), within 5 px, before it picks up a clip, a trim handle,
+   * an annotation's edge or a track's grip, which moves once the finger has
+   * moved more than 3 px, so a swipe that starts on one scrolls; and the trim handles are 24 px wide instead of 8. A mouse and a
    * pen drag as without it. Read at each press.
    */
   @property({ type: Boolean, attribute: 'touch-optimized', noAccessor: true })

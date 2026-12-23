@@ -47,7 +47,8 @@ export interface ClipInteractionProviderProps {
    */
   snap?: SnapTo | SnapFunction | null;
   /** Touch-friendly interaction: drag sensors that wait 250ms on touch (so a
-   *  swipe still scrolls) and wider clip trim handles. Left out: inherited from
+   *  swipe still scrolls), then move the item once the finger has moved more than
+   *  3px, and wider clip trim handles. Left out: inherited from
    *  a `ClipInteractionOptions` or `ClipInteractionProvider` above (false at
    *  the top). */
   touchOptimized?: boolean;

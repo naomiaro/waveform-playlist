@@ -110,7 +110,7 @@ function PlaylistWithDrag() {
 
 :::note Key Components
 
-- **`useDragSensors()`** — Configures pointer activation. A drag starts past 3 px (`mouseDistance`). Pass `{ touchOptimized: true }` for mobile (250ms touch delay).
+- **`useDragSensors()`** — Configures pointer activation. A drag starts past 3 px (`mouseDistance`). Pass `{ touchOptimized: true }` for mobile (250ms touch delay, then the same 3 px).
 - **`useClipDragHandlers()`** — Returns `onDragStart`, `onDragMove`, `onDragEnd` for clip movement and boundary trimming, on the provider's arrangement (it reads it from context, so the component must be under `WebAudioProvider`; it throws elsewhere). A move is one `arrangement.moveClip()` on drop; a trim is previewed in the view while it is dragged and is one `arrangement.trimClip()` on release, so the tracks change once per drag and not per pointer move. Each is one undo step, and one made while no engine is attached is kept. From a clip drag's start to its end (or the unmount of the component that holds the handlers), `useEditorControls().undo()` / `redo()` and the undo keys do nothing, so a drag in a `DragDropProvider` of your own is covered too. A track-reorder drag is covered when `ClipInteractionProvider` handles it; an `onDragEnd` of your own for track reordering is not.
 - **`ClipCollisionModifier`** — Prevents clips from overlapping on the same track. Give it the arrangement's tracks, `tracks: () => arrangement.getTracks()`: a move stops at a clip still loading as `arrangement.moveClip()` does on the drop (where its length is known from a `duration` or peaks, else at its start). `useTimeline().tracks` holds loaded clips only, so a move drawn from them can pass over a clip still loading and then land short of where it was drawn. A function also keeps the configured modifier stable, so you can memoise the `modifiers` array without rebuilding it each time tracks change.
 - **Feedback plugin config is per-entity** — the clip components declare their own `@dnd-kit` Feedback settings (no drop animation on clip moves, no Feedback on trim handles) via `useDraggable({ plugins })`, so a plain `DragDropProvider` needs no `plugins` prop for them.
@@ -247,7 +247,7 @@ A clip drag setup has no annotation branch. `<WaveformAnnotationBoxes>` has its 
 </DragDropProvider>
 ```
 
-Whether an edge can be dragged is the provider's `editable` option, and `linkEndpoints` decides whether it takes its neighbour along (see the [Annotations guide](/docs/react/guides/annotations)). The annotation drag takes two settings from the `ClipInteractionOptions` (or `ClipInteractionProvider`) above: `touchOptimized`, with which a touch on an edge handle must be held 250 ms before the drag starts, and `snap`, the grid the edge lands on.
+Whether an edge can be dragged is the provider's `editable` option, and `linkEndpoints` decides whether it takes its neighbour along (see the [Annotations guide](/docs/react/guides/annotations)). The annotation drag takes two settings from the `ClipInteractionOptions` (or `ClipInteractionProvider`) above: `touchOptimized`, with which a touch on an edge handle must be held 250 ms, then moved more than 3 px, before the edge moves, and `snap`, the grid the edge lands on.
 
 `useAnnotationDragHandlers` stays exported for a row of boxes you draw yourself; that row needs a `DragDropProvider` of its own. The hook reads the same `snap`.
 
@@ -259,7 +259,7 @@ For mobile, configure touch-optimized sensors with a 250ms delay:
 const sensors = useDragSensors({ touchOptimized: true });
 ```
 
-This uses delay-based activation for touch events (distinguishes drag from scroll) while keeping distance-based activation for mouse/pen.
+This uses delay-based activation for touch events (distinguishes drag from scroll) while keeping distance-based activation for mouse/pen. At the end of the hold the item is picked up; it moves once the finger has moved more than 3 px (core's `DRAG_THRESHOLD`; `mouseDistance` does not change it), so a finger that wobbles moves nothing.
 
 The sensors do not change the clips. `touchOptimized` on `ClipInteractionOptions` widens the trim handles, and lets a swipe that starts on a header, a handle or a track's grip scroll until the touch has been held (`touch-action: manipulation`; without it the browser takes no gesture there):
 
@@ -279,11 +279,11 @@ The view reads three options from context: whether clips can be dragged and trim
 
 Under `MediaElementProvider`, whose one track is not edited, `snap` and `touchOptimized` work and `enabled` has nothing to act on.
 
-| Prop             | Type                     | Default                       | Description                                                                                                                                                                                                                                                                             |
-| ---------------- | ------------------------ | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `enabled`        | `boolean`                | inherited, `false` at the top | Clips below can be dragged and trimmed. Without it they show no trim handles and their headers do not drag                                                                                                                                                                              |
-| `touchOptimized` | `boolean`                | inherited, `false` at the top | Clips below get 24px trim handles, and a touch on an annotation's edge must be held 250 ms. A swipe on a clip's header, a trim handle, an annotation's edge or a track's grip may scroll. Whether a clip or a grip waits for the hold is up to [your sensors](#touch-optimized-sensors) |
-| `snap`           | `SnapTo \| SnapFunction` | inherited, `'off'` at the top | The snap of drawn selections, seek clicks and annotation edges below, and of a `ClipInteractionProvider` below that has no `snap` of its own                                                                                                                                            |
+| Prop             | Type                     | Default                       | Description                                                                                                                                                                                                                                                                                                           |
+| ---------------- | ------------------------ | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enabled`        | `boolean`                | inherited, `false` at the top | Clips below can be dragged and trimmed. Without it they show no trim handles and their headers do not drag                                                                                                                                                                                                            |
+| `touchOptimized` | `boolean`                | inherited, `false` at the top | Clips below get 24px trim handles, and a touch on an annotation's edge must be held 250 ms and then moved more than 3 px. A swipe on a clip's header, a trim handle, an annotation's edge or a track's grip may scroll. Whether a clip or a grip waits for the hold is up to [your sensors](#touch-optimized-sensors) |
+| `snap`           | `SnapTo \| SnapFunction` | inherited, `'off'` at the top | The snap of drawn selections, seek clicks and annotation edges below, and of a `ClipInteractionProvider` below that has no `snap` of its own                                                                                                                                                                          |
 
 A prop you leave out keeps the value from the nearest `ClipInteractionOptions` or `ClipInteractionProvider` above, so it can also be nested to change one option for part of the tree. `ClipInteractionProvider` follows the same rule for its own `touchOptimized` (left out, it takes the value from above for its sensors and for the handles) and for its own `snap`.
 

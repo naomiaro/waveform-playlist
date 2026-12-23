@@ -4,25 +4,28 @@
  * Provides consistent drag activation behavior across all examples.
  * Always overrides PointerSensor defaults with custom activation constraints:
  * - Default mode: distance-based activation (core's `DRAG_THRESHOLD`) for all pointer types
- * - Touch-optimized mode: delay-based activation for touch (250ms),
- *   distance-based for mouse/pen
+ * - Touch-optimized mode: delay-based activation for touch (250ms), after which
+ *   the item follows the finger past `DRAG_THRESHOLD`; distance-based for mouse/pen
  */
 
 import { useMemo, useRef } from 'react';
-import { PointerSensor, PointerActivationConstraints } from '@dnd-kit/dom';
+import { PointerActivationConstraints, type PointerSensor } from '@dnd-kit/dom';
 import type { PluginDescriptor } from '@dnd-kit/abstract';
 import { followDragPress } from '../utils/dragPressEnd';
+import { HoldPointerSensor, isAlongTimeline } from '../utils/holdPointerSensor';
 import { DRAG_THRESHOLD, TOUCH_HOLD_DELAY, TOUCH_HOLD_TOLERANCE } from '@waveform-playlist/core';
 
 export interface DragSensorOptions {
   /**
    * Enable mobile-optimized touch handling with delay-based activation.
-   * When true, touch events get delay-based activation while mouse/pen get distance-based.
+   * When true, touch events get delay-based activation while mouse/pen get distance-based:
+   * a finger picks the item up after `touchDelay`, and the item follows it once it has
+   * moved more than core's `DRAG_THRESHOLD` (3px), as with a mouse.
    * When false (default), all pointer types use distance-based activation (`mouseDistance`).
    */
   touchOptimized?: boolean;
   /**
-   * Delay in milliseconds before touch drag activates (only when touchOptimized is true).
+   * Delay in milliseconds before a finger picks the item up (only when touchOptimized is true).
    * Default: core's `TOUCH_HOLD_DELAY` (250ms), as in `<daw-editor>` - long enough to distinguish from scroll intent
    */
   touchDelay?: number;
@@ -39,11 +42,6 @@ export interface DragSensorOptions {
    * Default: core's `DRAG_THRESHOLD` (3px), as in `<daw-editor>`
    */
   mouseDistance?: number;
-}
-
-/** A clip, a trim handle or an annotation's edge: what the pointer drags sideways only. */
-function isAlongTimeline(data: unknown): boolean {
-  return typeof data === 'object' && data !== null && ('clipId' in data || 'annotationId' in data);
 }
 
 /**
@@ -79,7 +77,7 @@ export function useDragSensors(
 
   return useMemo(
     () => [
-      PointerSensor.configure({
+      HoldPointerSensor.configure({
         activationConstraints(event, source) {
           const now = latest.current;
           // Asked once per press, before anything drags.

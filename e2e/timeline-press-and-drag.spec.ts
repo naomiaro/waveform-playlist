@@ -720,6 +720,52 @@ for (const [name, tag, editor] of [
       await expect.poll(async () => (await editor.view(page)).cursor).toBeGreaterThan(20);
     });
 
+    for (const part of ['clip', 'handle', 'edge'] as const) {
+      const what = { clip: 'a clip', handle: 'a trim handle', edge: "an annotation's edge" }[part];
+      test(`${what} that is held moves with the finger past the drag threshold only (#1264)`, async ({
+        page,
+      }) => {
+        await (part === 'edge' ? editor.openAnnotations(page) : editor.open(page));
+        const target = page.locator(editor[part]).last();
+        const moved = part === 'clip' ? target : target.locator('..');
+        const place = () =>
+          (part === 'handle' ? page.locator(editor.clip).last() : moved).evaluate((el) => {
+            const { left, width } = getComputedStyle(el);
+            return [Math.round(parseFloat(left)), Math.round(parseFloat(width))];
+          });
+        const point = async () => {
+          if (part === 'clip') return onHeader(page, target);
+          const box = await boxOf(target);
+          return [box.x + box.width / 2, box.y + box.height / 2] as const;
+        };
+        const session = await page.context().newCDPSession(page);
+        const touch = (
+          type: 'touchStart' | 'touchMove' | 'touchEnd',
+          ...touchPoints: { x: number; y: number }[]
+        ) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
+        /** Holds, moves to each of `path` (px from the press) and lifts. */
+        const holdAndMove = async (...path: number[]) => {
+          const [x, y] = await point();
+          await touch('touchStart', { x, y });
+          await page.waitForTimeout(HOLD);
+          for (const dx of path) {
+            await touch('touchMove', { x: x + dx, y });
+            await page.waitForTimeout(30);
+          }
+          await touch('touchEnd');
+          await page.waitForTimeout(100);
+        };
+
+        const [left, width] = await place();
+        await holdAndMove(-1, -DRAG_THRESHOLD, 1, -DRAG_THRESHOLD);
+        expect(await place()).toEqual([left, width]);
+        // Past it, the item is where the finger is, counted from the press.
+        const dx = -DRAG_THRESHOLD - 1;
+        await holdAndMove(-2, dx);
+        await expect.poll(place).toEqual(part === 'clip' ? [left + dx, width] : [left, width + dx]);
+      });
+    }
+
     test('a trim handle is 24 px wide; it trims after the hold only', async ({ page }) => {
       await editor.open(page);
       const clip = page.locator(editor.clip).first();

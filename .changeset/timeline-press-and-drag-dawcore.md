@@ -2,7 +2,7 @@
 '@dawcore/components': patch
 ---
 
-New attribute `touch-optimized` on `<daw-editor>` (`touchOptimized`, off by default), the React editor's `touchOptimized` (#1264): a finger holds a clip header, a trim handle, an annotation's edge or a track's grip for 250 ms before it drags it, so a swipe that starts there scrolls, and the trim handles are 24 px wide.
+New attribute `touch-optimized` on `<daw-editor>` (`touchOptimized`, off by default), the React editor's `touchOptimized` (#1264): a finger holds a clip header, a trim handle, an annotation's edge or a track's grip for 250 ms before it picks it up, so a swipe that starts there scrolls, and the trim handles are 24 px wide. The item moves once the finger has then moved more than 3 px.
 
 A press on `<daw-editor>`'s timeline and the start of a drag do the same as in the React editor.
 

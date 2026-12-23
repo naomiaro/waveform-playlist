@@ -1249,7 +1249,7 @@ Removed (#812) from `@waveform-playlist/browser/tone`: `useAudioTracks`, `useDyn
 
 ## Annotation Store
 
-_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `isSelectionPlay`, `storedSelection`, `newSelectionPlayEnd`, `selectionOrCursorPlay`, `isClickRange`, `DRAG_THRESHOLD`, `isPastDragThreshold`, `TOUCH_HOLD_DELAY`, `TOUCH_HOLD_TOLERANCE`, `TOUCH_HOLD_ACTION`, `leavesTouchHold`, `timelinePointerPosition`, `isMainButtonPress`, `isContextMenuClick` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
+_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `isSelectionPlay`, `storedSelection`, `newSelectionPlayEnd`, `selectionOrCursorPlay`, `isClickRange`, `DRAG_THRESHOLD`, `isPastDragThreshold`, `TOUCH_HOLD_DELAY`, `TOUCH_HOLD_TOLERANCE`, `TOUCH_HOLD_ACTION`, `leavesTouchHold`, `movesHeldItem`, `timelinePointerPosition`, `isMainButtonPress`, `isContextMenuClick` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
 
 Both providers take the store as their `annotationStore` prop (#867). It is the one owner of the annotations: the provider, the boxes, the list, the keyboard shortcuts and the app read it, and every change is a call to `set` or `update`.
 
@@ -1511,6 +1511,9 @@ const TOUCH_HOLD_TOLERANCE = 5;
 /** True when a finger that has moved by (dx, dy) during the hold is not holding: a scroll. */
 function leavesTouchHold(dx: number, dy: number): boolean;
 /** The `touch-action` of such a part: the browser scrolls until the hold is over. */
+// Whether a finger that has held moves the item: past DRAG_THRESHOLD from its press and from
+// where the hold ended. Ask until it is true once; then the item follows it from the press.
+function movesHeldItem(fromPress: number, fromHold: number): boolean;
 const TOUCH_HOLD_ACTION = 'manipulation';
 /** Where a press or a drag on the timeline is: `snapped` (the pointer's own position when
  *  that is not a finite number), held to 0 and the end of the timeline drawn. Any unit. */
@@ -2302,7 +2305,7 @@ interface DragSensorOptions {
 }
 ```
 
-Returns configured PointerSensor descriptors for DragDropProvider's `sensors` prop. Default mode uses distance-based activation for all pointer types. Touch-optimized mode uses delay-based activation for touch and distance-based for mouse/pen. The distance of a clip, a trim handle or an annotation edge (drag data with a `clipId` or an `annotationId`) is counted along the timeline only; any other draggable's (a track's grip) in every direction.
+Returns configured PointerSensor descriptors for DragDropProvider's `sensors` prop. Default mode uses distance-based activation for all pointer types. Touch-optimized mode uses delay-based activation for touch and distance-based for mouse/pen: `onDragStart` comes at the end of the hold, and the first `onDragMove` once the finger has moved more than core's `DRAG_THRESHOLD` (3 px; not `mouseDistance`) from its press and from where the hold ended (`movesHeldItem`). The distance of a clip, a trim handle or an annotation edge (drag data with a `clipId` or an `annotationId`) is counted along the timeline only; any other draggable's (a track's grip) in every direction.
 
 ### useProviderGatedDragRefs
 

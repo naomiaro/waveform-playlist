@@ -226,6 +226,7 @@ export class AnnotationDragHandler {
     this._drag = drag;
     if (waitsForHold(this._host, e)) {
       drag.hold = new TouchHold(e, captureEl, {
+        axis: 'x',
         onHeld: () => {
           drag.moved = true;
         },
@@ -290,7 +291,7 @@ export class AnnotationDragHandler {
   /** Non-private (underscore convention) so tests can drive moves directly. */
   _onPointerMove = (e: PointerEvent): void => {
     const drag = this._drag;
-    if (!drag || e.pointerId !== drag.pointerId || drag.hold?.isWaiting) return;
+    if (!drag || e.pointerId !== drag.pointerId || drag.hold?.keepsStill(e)) return;
     // Flush first: a removal or rename the page made since the last move
     // cancels the drag here, and then this move must not be written.
     trackOwner(drag.track).list();
@@ -460,7 +461,7 @@ export class AnnotationDragHandler {
 
   /** True once the press is a drag: the pointer has moved past core's
    *  `DRAG_THRESHOLD` (a press that has not is no drag, #848), or the finger
-   *  has held (`touch-optimized`). */
+   *  has held (`touch-optimized`; the edge stays until it is past the threshold). */
   get isDragging(): boolean {
     return this._drag?.moved ?? false;
   }
