@@ -394,6 +394,8 @@ export class EditorEngine {
     }
 
     this._isPlaying = true;
+    // Before anyone is told: a latency the app gives from here is for the next take.
+    this._arrangement.readTakeLatency();
     this._emit('play');
     this._emitStateChange();
   }

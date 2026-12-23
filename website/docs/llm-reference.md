@@ -52,7 +52,7 @@ interface UseToneAdapterOptions {
   outputLatency?: number;
   /** Round trip in seconds, output and input together, as you measured it, without Tone's
    *  look-ahead (it is added): takes and their preview skip it in the place of the output
-   *  latency. A change is for the takes that start after it. */
+   *  latency. A take keeps the value its playback began with. */
   roundTripLatency?: number;
 }
 /** WebAudioProvider's createAdapter for Tone.js. Imports @waveform-playlist/playout
@@ -566,8 +566,8 @@ interface FrameData {
 interface PlaybackRefsContextValue {
   /**
    * The playback position, in seconds: the one to give to `play()` and `seekTo()`.
-   * Advances during playback. The Tone.js adapter schedules ahead, so there it is
-   * about 0.1 s in front of the sound: show `visualTimeRef`.
+   * Advances during playback. The Tone.js adapter schedules ahead, so there it is about
+   * 0.1 s plus the output latency in front of the sound: show `visualTimeRef`.
    */
   currentTimeRef: React.RefObject<number>;
   /**
@@ -2110,10 +2110,10 @@ interface ToneEffectsTransport {
 //   setSoundFontCache(cache: SoundFontCache | undefined): void;
 //   readonly soundFontCache?: SoundFontCache; // the one given last; the WAV export reads it
 //   outputLatency?: number; roundTripLatency?: number; // seconds, as the options; settable, undefined = not given
-//   readonly contextOutputLatency: number; // the browser's figure (audioContext.outputLatency is undefined on Tone's default context)
+//   readonly contextOutputLatency?: number; // the browser's figure (audioContext.outputLatency is undefined on Tone's default context)
 
 interface ToneAdapterOptions {
-  outputLatency?: number; // LatencyOptions (core), as in NativePlayoutAdapterOptions
+  outputLatency?: number; // with roundTripLatency: LatencyOptions (core, below)
   roundTripLatency?: number;
   effects?: EffectsFunction; // master chain
   trackEffects?: (trackId: string) => TrackEffectsFunction | undefined; // asked per track build
@@ -2124,6 +2124,24 @@ interface ToneAdapterOptions {
   ppqn?: number;
 }
 function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter;
+
+/** From @waveform-playlist/core: the latencies an app gives an adapter, in seconds. */
+interface LatencyOptions {
+  outputLatency?: number | undefined; // the output alone: the playhead waits for it, and a take without a round trip skips it
+  roundTripLatency?: number | undefined; // output and input together, without the look-ahead: takes and their preview only
+}
+/** From @dawcore/transport: new NativePlayoutAdapter(audioContext, options?). The adapter has both
+ *  latencies as settable properties too. */
+interface NativePlayoutAdapterOptions extends TransportOptions, LatencyOptions {}
+/** From core: how both adapters hold what the app gave. Settable; undefined is not given; a value that
+ *  is not a finite number of 0 or more (isLatency) counts as not given, with one warning per name. */
+class GivenLatencies implements LatencyOptions {
+  constructor(owner: string, given?: LatencyOptions | null); // owner: the adapter, as the warnings name it
+  outputLatency: number | undefined;
+  roundTripLatency: number | undefined;
+}
+function isLatency(value: unknown): value is number;
+function latencySamples(seconds: number, sampleRate: number): number; // whole samples, rounded down; 0 for a latency or rate that is not above 0
 
 /** How a MIDI track is voiced, for playback and for an offline render; null with no notes. */
 interface MidiTrackParts {
@@ -2917,6 +2935,9 @@ interface RecordingTake {
 //   runs, or none (undefined); at or before the position it ends the play; nothing while nothing plays. Neither
 //   sends 'stop' or 'play' (a play that ends does), and neither plays a count-in (a seek during one starts it again).
 //   PlayoutAdapter.setPlayEnd?(endTime?) is optional: without it the engine stops the adapter and plays it again.
+// Position: getCurrentTime() (raw: the one to give to play() and seek()), getAudibleTime() (what is heard: while
+//   playing, less the look-ahead and the output latency), outputLatency (readonly, seconds: the adapter's own
+//   outputLatency, which the app gave, else what the browser reports, else 0)
 // State: setSelection(), setLoopRegion(), setLoopEnabled(), setMasterVolume(), setTempo() (throws a TypeError for a
 //   bpm that is not a finite number and a RangeError for one at or below 0, core's isValidTempo; throws a RangeError,
 //   before anything changes, when the tempo would move a clip with a startTick to CLIP_TIME_LIMIT_SECONDS or past it;

@@ -122,17 +122,17 @@ export interface PlayoutAdapter {
    *  follows what is heard wait for it, and a take skips it unless
    *  `roundTripLatency` is given. `undefined`: the browser's figure counts. Read
    *  on every frame, so it can change during a play. */
-  readonly outputLatency?: number;
+  readonly outputLatency?: number | undefined;
   /** The round trip the app measured, in seconds: output and input latency together,
    *  without `lookAhead`, which is added. A take and its preview skip it in the place
    *  of the output latency; the playhead does not use it. `undefined`: a take skips
-   *  the output latency. A take keeps the value its playback began with. */
-  readonly roundTripLatency?: number;
+   *  the output latency. A take keeps what the adapter had when its playback began. */
+  readonly roundTripLatency?: number | undefined;
   /** The browser's figure for the output latency, in seconds, for an adapter whose
    *  `audioContext` does not report `outputLatency` itself (Tone.js's default
    *  context). Return the current value; 0 while it is not known. Left out: the
    *  engine reads `audioContext.outputLatency`. */
-  readonly contextOutputLatency?: number;
+  readonly contextOutputLatency?: number | undefined;
   dispose(): void;
 }
 

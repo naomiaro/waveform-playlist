@@ -231,7 +231,7 @@
         editor.selectedTrackId = trackId;
       }
 
-      // Read actual channel count from stream, matching openDAW's approach
+      // Read the actual channel count from the stream
       const streamChannels = editor.recordingStream.getAudioTracks()[0]?.getSettings()?.channelCount;
       // Name the take after its track — shown in the live-preview clip header
       // during recording and used as the finalized clip's name.

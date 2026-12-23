@@ -565,7 +565,7 @@ adapter.outputLatency = 0.024;
 adapter.roundTripLatency = undefined; // not given any more
 ```
 
-- **A change needs no new engine and does not interrupt playback.** The playhead uses a new `outputLatency` at its next frame. A take keeps the value its playback began with, in the preview and in the clip; a change during a take is for the next one.
+- **A change needs no new engine and does not interrupt playback.** The playhead uses a new `outputLatency` at its next frame. A take keeps the values the adapter had when its playback began, also when it had none, in the preview and in the clip; a change after that is for the next one.
 - **Do not count the look-ahead in.** The adapter's look-ahead is added to either value.
 - **`0` is a value:** no latency. `undefined` is not given.
 - A value that is not a finite number of 0 or more (`NaN`, a negative one) counts as not given, with one console warning.
@@ -580,13 +580,14 @@ The [recording example](/examples/recording) has a **Round trip (s)** input in i
 
 The library has no calibration of its own. To measure the **round trip** in your app:
 
-1. Play a short burst of noise at a time you know, through the audio context your adapter plays on, and record the input the user records with, at the same time. The sound has to get back in: through the air from a loudspeaker to the microphone, or over a cable from an output to an input.
-2. Find the burst in the recording: compare the two at every offset (a cross-correlation) and take the offset where they agree best. Noise has one clear best place; a tone fits again at each of its cycles.
-3. The time from the burst's scheduled start to that place is the `roundTripLatency`. Measure a few times and take the middle value.
+1. Play a short burst of noise at a time you know, through the audio context your adapter plays on, and record the input the user records with, at the same time. Take the `stream` that `useIntegratedRecording` returns, or open the input with `echoCancellation`, `noiseSuppression` and `autoGainControl` set to `false`: echo cancellation removes the burst from the recording. The sound has to get back in: through the air from a loudspeaker to the microphone, or over a cable from an output to an input.
+2. Capture in an `AudioWorklet` on that same context, and keep the worklet's `currentTime` of the first block it captured: that puts the recording on the clock the burst was scheduled on. A `MediaRecorder` does not say when its recording began on that clock.
+3. Find the burst in the recording: compare the two at every offset (a cross-correlation) and take the offset where they agree best. Noise has one clear best place; a tone fits again at each of its cycles.
+4. The burst came back at that `currentTime` plus the offset in samples divided by the sample rate. Take off the `when` you gave to `source.start(when)`, and you have the `roundTripLatency`. Measure a few times and take the middle value.
 
 A round trip does not say how much of it is output. For the playhead you need the output alone, `outputLatency`: ask the user to move a slider until a click is heard when a flash is seen, for example, or subtract an input latency you know. Do not give the round trip as `outputLatency`: the playhead would be late by the input's part.
 
-Schedule the burst on the audio context itself (`source.start(when)`), not through the playlist, so that no look-ahead is in the result. Measure again when the user changes the output or the input device, or the sample rate; until then, set both back to `undefined`.
+Schedule the burst on the audio context itself, not through the playlist, so that no look-ahead is in the result. Measure again when the user changes the output or the input device, or the sample rate; until then, set both back to `undefined`.
 
 ### Keeping Preview and Clip in Sync
 

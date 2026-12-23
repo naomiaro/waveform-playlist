@@ -42,8 +42,8 @@
  * `setTrackRecording` is gone, `'recording'` says whether the mute changed,
  * and the arrangement knows whether it plays (the playback key).
  *
- * v8: the playback key's `latency` is one number of seconds, and a player's is
- * `{ seconds, isFinal }`.
+ * v8: the playback key's `latency` is one number of seconds, and a player's says
+ * what the app gave apart from what the browser reports.
  *
  * Not a new key (#826): `subscribe` listeners are called with `{ type }`. The
  * engine does not call `subscribe`, and a listener that takes no argument
@@ -192,8 +192,9 @@ export function playbackSamplesPerPixel(arrangement: Arrangement): number | null
 /**
  * For a capture and the preview of a take: how late the musician lands in it,
  * in seconds, to skip at its start (core's `latencySamples`). The adapter's
- * `lookAhead`, and the round trip the app gave it, else its output latency. 0
- * for a take without playback. The same for the whole take once it is known,
+ * `lookAhead`, and the round trip the app gave it, else its output latency, as
+ * the adapter had them when the playback began. 0 for a take without playback.
+ * The same for the whole take once the browser's is known,
  * so ask while it runs, with each message of the capture, and before the take
  * is removed.
  *

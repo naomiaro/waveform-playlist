@@ -86,7 +86,7 @@ function holdTakes(host: Pick<RecordingHost, '_arrangement' | '_addTake'>): void
   host._addTake = (take: RecordingTake) => host._arrangement.addTake(take);
 }
 
-/** Plays the host's arrangement with an adapter heard this late. */
+/** Plays the host's arrangement with an adapter heard this late: `given` is that adapter. */
 function playHeardLate(
   host: any,
   lookAhead: number,
@@ -97,7 +97,7 @@ function playHeardLate(
   const audioContext = Object.assign({}, adapter.audioContext, { outputLatency });
   const engine = new EditorEngine({
     arrangement: host._arrangement,
-    adapter: { ...adapter, ...given, lookAhead, audioContext } as unknown as PlayoutAdapter,
+    adapter: Object.assign(given, { ...adapter, lookAhead, audioContext }) as PlayoutAdapter,
   });
   engine.play();
   return engine;
@@ -1580,6 +1580,26 @@ describe('RecordingController', () => {
       48000 - Math.floor(skipped * 48000),
     ]);
   });
+
+  it.each([
+    ['nothing given', {}, { roundTripLatency: 0.3 }, 0.1],
+    ['0 given', { outputLatency: 0 }, { roundTripLatency: 0.3 }, 0.1],
+    ['a round trip taken away', { roundTripLatency: 0.05 }, { roundTripLatency: undefined }, 0.15],
+  ])(
+    '%s, changed while the browser still says 0: the take keeps what it began with',
+    async (_name, given, later, skipped) => {
+      holdTakes(host);
+      const controller = new RecordingController(host);
+      await controller.startRecording(createMockStream(), { trackId: 'track-1' });
+      const adapter = { ...given };
+      playHeardLate(host, 0.1, 0, adapter);
+      Object.assign(adapter, later);
+      simulateWorkletData('track-1', 48000);
+      const { latencySamples } = controller.getSession('track-1')!;
+      expect(latencySamples).toBe(Math.floor(skipped * 48000));
+      await controller.stopRecording();
+    }
+  );
 
   // --- the take's mute (#843). Punch-in replaces what the take overlaps, so
   // the recorded-over track must not play under the take: the controller

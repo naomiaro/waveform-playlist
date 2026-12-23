@@ -35,12 +35,12 @@ export interface UseToneAdapterOptions {
    *  playhead waits for it, and a take skips it when `roundTripLatency` is not
    *  given. A change reaches the running adapter: no new engine, and playback
    *  goes on. `undefined`: what the browser reports. */
-  outputLatency?: number;
+  outputLatency?: number | undefined;
   /** Round trip in seconds, output and input together, as you measured it: a
    *  take and its preview skip it in the place of the output latency. Tone.js's
-   *  look-ahead is added, so do not count it in. A change is for the takes that
-   *  start after it. */
-  roundTripLatency?: number;
+   *  look-ahead is added, so do not count it in. A take keeps the value its
+   *  playback began with; a change after that is for the next. */
+  roundTripLatency?: number | undefined;
 }
 
 // Built when thrown, so a bundler can drop it with the code that throws it.

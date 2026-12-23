@@ -57,7 +57,7 @@ import {
   type ArrangementPlaybackPoint,
 } from './attach';
 import { playingRefusal } from './takeRefusal';
-import type { PlaybackLatency } from './takeLatency';
+import { playbackLatencySeconds, type PlaybackLatency } from './takeLatency';
 import { Takes, type RecordingTake } from './takes';
 import type { ArrangementTimeBase, GetDecodeContext } from './attach';
 import { clipBounds, constrainTrim, moveClip, splitClip, trackOfClip, trimClip } from './clipEdits';
@@ -389,10 +389,12 @@ export class ArrangementImpl implements Arrangement {
     position: () => this._players()[0]?.position() ?? 0,
     sampleRate: () => this._players()[0]?.sampleRate?.() ?? null,
     samplesPerPixel: () => this._players()[0]?.samplesPerPixel?.() ?? null,
-    latency: (of) =>
-      this._takes.latencyOf(of) ??
-      (typeof of === 'string' ? this._latencyNow()?.seconds : null) ??
-      0,
+    latency: (of) => {
+      const ofTake = this._takes.latencyOf(of);
+      if (ofTake !== null || typeof of !== 'string') return ofTake ?? 0;
+      const now = this._latencyNow();
+      return now ? playbackLatencySeconds(now) : 0;
+    },
   };
 
   private _latencyNow(): PlaybackLatency | null {
@@ -938,7 +940,10 @@ export class ArrangementImpl implements Arrangement {
     return this._takes.add(take);
   }
 
-  /** For the engine, before its playback stops: what the takes heard of it. */
+  /**
+   * For the engine, as its playback begins (the app's values of then are the
+   * takes') and before it stops: what the takes hear of it.
+   */
   readTakeLatency(): void {
     this._takes.readLatency();
   }

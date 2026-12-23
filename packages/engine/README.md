@@ -510,10 +510,10 @@ interface PlayoutAdapter {
   readonly lookAhead?: number;
   // Optional, in seconds. What the app gave: the output's latency, for the playhead and for takes, and
   // the round trip (output and input), for takes alone. undefined: the browser's figure counts
-  readonly outputLatency?: number;
-  readonly roundTripLatency?: number;
+  readonly outputLatency?: number | undefined;
+  readonly roundTripLatency?: number | undefined;
   // Optional, in seconds. The browser's figure, for an adapter whose audioContext does not report outputLatency
-  readonly contextOutputLatency?: number;
+  readonly contextOutputLatency?: number | undefined;
 }
 ```
 

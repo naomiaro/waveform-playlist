@@ -381,7 +381,7 @@ function onCaptureBegins() {
 }
 ```
 
-The musician plays to what they hear, and playback is heard late: by the latency of the audio output and the adapter's `lookAhead`. Skip that much at the take's start, as both editors do, or the performance lands late. `takeLatency(arrangement, take)` returns how much, in seconds: the `lookAhead`, plus the round trip the app gave the adapter (`roundTripLatency`), else the output latency (`outputLatency` of the adapter, else what the browser reports). It is 0 for a take without playback. Read it while the take runs, with each block of audio you capture: a context that has just started reports a latency of 0. The first one above 0, or the one the app gave, stands for the rest of the take. Read it before `removeTake()`: a take that was removed has none.
+The musician plays to what they hear, and playback is heard late: by the latency of the audio output and the adapter's `lookAhead`. Skip that much at the take's start, as both editors do, or the performance lands late. `takeLatency(arrangement, take)` returns how much, in seconds: the `lookAhead`, plus the round trip the app gave the adapter (`roundTripLatency`), else the output latency (`outputLatency` of the adapter, else what the browser reports). It is 0 for a take without playback. Read it while the take runs, with each block of audio you capture: a context that has just started reports a latency of 0. The first one above 0 stands for the rest of the take. What the app gave counts as the adapter had it when the playback began, and a change after that is for the next take. Read it before `removeTake()`: a take that was removed has none.
 
 ```typescript
 import { latencySamples } from '@waveform-playlist/core';
@@ -1461,16 +1461,16 @@ interface PlayoutAdapter {
   readonly lookAhead?: number;
   // Optional, in seconds. What the app gave: the output's latency, for the playhead and for takes, and
   // the round trip (output and input), for takes alone. undefined: the browser's figure counts
-  readonly outputLatency?: number;
-  readonly roundTripLatency?: number;
+  readonly outputLatency?: number | undefined;
+  readonly roundTripLatency?: number | undefined;
   // Optional, in seconds. The browser's figure, for an adapter whose audioContext does not report outputLatency
-  readonly contextOutputLatency?: number;
+  readonly contextOutputLatency?: number | undefined;
 }
 ```
 
 The interface has further optional members (tempo and tick conversion, worklet helpers, `masterOutputNode`); see `packages/engine/src/types.ts`.
 
-**The output latency in use** is `engine.outputLatency`, in seconds: the adapter's `outputLatency` when the app gave one, else its `contextOutputLatency`, else `audioContext.outputLatency`; a value that is not a finite number above 0 counts as 0. Read it there: on the Tone.js adapter `adapter.audioContext.outputLatency` is `undefined`. `engine.getAudibleTime()` has it taken off, with the look-ahead. The engine reads it on every call, so an adapter can change it during a play.
+**The output latency in use** is `engine.outputLatency`, in seconds: the adapter's `outputLatency` when the app gave one, else what the browser reports: the adapter's `contextOutputLatency`, else `audioContext.outputLatency`. An `outputLatency` or `roundTripLatency` that is not a finite number of 0 or more counts as not given, on any adapter; a figure of the browser that is none counts as 0. Read it there: on the Tone.js adapter `adapter.audioContext.outputLatency` is `undefined`. `engine.getAudibleTime()` has it taken off, with the look-ahead. The engine reads it on every call, so an adapter can change it during a play.
 
 ### EngineEvents
 

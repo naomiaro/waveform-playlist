@@ -138,6 +138,21 @@ it("the app's round trip takes the place of the output latency, beside the look-
   expect(skipped()).toBe(7200);
 });
 
+it.each([
+  ['nothing given', {}, { roundTripLatency: 0.3 }, 4800],
+  ['0 given', { outputLatency: 0 }, { roundTripLatency: 0.3 }, 4800],
+  ['a round trip taken away', { roundTripLatency: 0.05 }, { roundTripLatency: undefined }, 7200],
+])(
+  '%s, changed while the browser still says 0: the take keeps what it began with',
+  async (_name, given, later, expected) => {
+    const { skipped } = await mountTake();
+    Object.assign(adapter, given);
+    await act(async () => void (await controls.play()));
+    Object.assign(adapter, later);
+    expect(skipped()).toBe(expected);
+  }
+);
+
 it('useEngineRefs().getOutputLatency() is the engine’s: the browser’s, then the app’s', async () => {
   await mountTake();
   expect(refs.getOutputLatency()).toBe(0);

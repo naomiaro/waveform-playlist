@@ -1,5 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { GivenLatencies, latencySamples } from '../utils/latency';
+import { GivenLatencies, isLatency, latencySamples } from '../utils/latency';
+
+describe('isLatency', () => {
+  it.each([0, 0.024, 2])('%s is one', (value) => {
+    expect(isLatency(value)).toBe(true);
+  });
+
+  it.each([-0.001, NaN, Infinity, '0.02', null, undefined])('%s is none', (value) => {
+    expect(isLatency(value)).toBe(false);
+  });
+});
 
 describe('latencySamples', () => {
   it('is the whole samples of a latency at the rate', () => {
@@ -82,4 +92,11 @@ describe('GivenLatencies', () => {
     new GivenLatencies('TestAdapter', { outputLatency: NaN, roundTripLatency: NaN });
     expect(warn).toHaveBeenCalledTimes(2);
   });
+});
+
+it.each([undefined, null])('GivenLatencies reads %s as no options', (none) => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const given = new GivenLatencies('createToneAdapter', none);
+  expect([given.outputLatency, given.roundTripLatency]).toEqual([undefined, undefined]);
+  expect(warn).not.toHaveBeenCalled();
 });

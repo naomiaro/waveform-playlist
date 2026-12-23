@@ -5,24 +5,33 @@
  */
 
 export interface PlaybackLatency {
-  /** The adapter's `lookAhead` and the device's latency together. */
-  readonly seconds: number;
-  /** Not one the browser may still have to say: it stands for the take. */
-  readonly isFinal: boolean;
+  /** How far ahead of its context's clock the adapter's position runs, in seconds. */
+  readonly lookAhead: number;
+  /** The device's latency the app gave, in seconds; `undefined` when it gave none. */
+  readonly given: number | undefined;
+  /** What the browser says now, in seconds; 0 while it does not know. */
+  reported(): number;
 }
 
-/** Nothing plays: nothing is heard late. */
-const NOTHING_HEARD: PlaybackLatency = Object.freeze({ seconds: 0, isFinal: false });
+/** In seconds, with the app's value as the adapter has it now. */
+export function playbackLatencySeconds({ lookAhead, given, reported }: PlaybackLatency): number {
+  return lookAhead + (given ?? reported());
+}
 
 /**
- * One value for a take, read while it runs. A context that has just started or
- * resumed reports an `outputLatency` of 0 at first, so the latest reading
- * counts until one is above 0, or is the app's own. That one stands, also after
- * playback has stopped, and a value the app gives after it is for the next
- * take. What plays while the take is being saved is not its playback.
+ * One value for a take. The app's is the one the adapter had as the playback
+ * began, none included: what the app gives or takes away after that is for the
+ * next take. With none, the browser's counts, which can come later: a context
+ * that has just started or resumed reports an `outputLatency` of 0 at first, so
+ * the latest reading counts until one is above 0. That one stands, also after
+ * playback has stopped. What plays while the take is being saved is not its
+ * playback.
  */
 export class TakeLatency {
-  private _heard = NOTHING_HEARD;
+  private _seconds = 0;
+  private _isFinal = false;
+  /** What the app had given as the playback began; `null` before it does. */
+  private _app: { readonly given: number | undefined } | null = null;
   private _isOver = false;
   private _hasWarned = false;
 
@@ -37,9 +46,15 @@ export class TakeLatency {
 
   /** In seconds. */
   get(): number {
-    if (this._isOver || this._heard.isFinal) return this._heard.seconds;
+    if (this._isOver || this._isFinal) return this._seconds;
     try {
-      this._heard = this._read() ?? this._heard;
+      const now = this._read();
+      if (now === null) return this._seconds;
+      this._app ??= { given: now.given };
+      const { given } = this._app;
+      const device = given ?? now.reported();
+      this._seconds = now.lookAhead + device;
+      this._isFinal = given !== undefined || device > 0;
     } catch (error) {
       // An adapter that cannot say it: neither a stop of its playback nor the
       // end of the take may fail for that. Once per take, not with each message.
@@ -48,6 +63,6 @@ export class TakeLatency {
       }
       this._hasWarned = true;
     }
-    return this._heard.seconds;
+    return this._seconds;
   }
 }

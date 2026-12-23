@@ -9,7 +9,11 @@ import { createTrack, isLoadingClip } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, ClipSource, LoadingClip } from '@waveform-playlist/core';
 import { EditorEngine, attachDecodeContext, createArrangement } from '../index';
 import type { Arrangement, LoadSource } from '../index';
-import { ARRANGEMENT_ATTACH_DECODE, ARRANGEMENT_ATTACH_TIME_BASE } from '../arrangement/attach';
+import {
+  ARRANGEMENT_PLAYBACK,
+  ARRANGEMENT_ATTACH_DECODE,
+  ARRANGEMENT_ATTACH_TIME_BASE,
+} from '../arrangement/attach';
 import { recordingAdapter } from './helpers/recordingAdapter';
 import { sampleClip, toSamples } from './helpers/samples';
 
@@ -431,6 +435,9 @@ describe('an arrangement made by another copy of the package', () => {
     );
     expect(ARRANGEMENT_ATTACH_TIME_BASE.description).toBe(
       '@waveform-playlist/engine/arrangement/time-base/v8'
+    );
+    expect(ARRANGEMENT_PLAYBACK.description).toBe(
+      '@waveform-playlist/engine/arrangement/playback/v8'
     );
   });
 

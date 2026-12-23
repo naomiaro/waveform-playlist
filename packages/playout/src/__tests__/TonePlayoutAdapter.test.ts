@@ -1102,6 +1102,11 @@ describe('createToneAdapter', () => {
       expect([adapter.outputLatency, adapter.roundTripLatency]).toEqual([undefined, 0.05]);
     });
 
+    it('null options are none, as in plain JavaScript', () => {
+      const adapter = createToneAdapter(null as unknown as undefined);
+      expect([adapter.outputLatency, adapter.roundTripLatency]).toEqual([undefined, undefined]);
+    });
+
     it('refuses one that is no latency, naming itself', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const adapter = createToneAdapter({ roundTripLatency: -1 });

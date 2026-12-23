@@ -77,7 +77,9 @@ async function recordTake(input: TakeInput): Promise<TakeResult> {
       isPlaying: () => isPlaying,
       position: () => 0,
       latency: () =>
-        isPlaying ? { seconds: input.lookAhead + input.outputLatency, isFinal: true } : null,
+        isPlaying
+          ? { lookAhead: input.lookAhead, given: undefined, reported: () => input.outputLatency }
+          : null,
     }
   );
   attachPlayback(arrangement, {
@@ -138,7 +140,7 @@ function playedLate() {
     {
       isPlaying: () => player.isPlaying,
       position: () => 0,
-      latency: () => (player.isPlaying ? { seconds: 0.12, isFinal: true } : null),
+      latency: () => (player.isPlaying ? { lookAhead: 0, given: 0.12, reported: () => 0 } : null),
     }
   );
   const offsets = () => (arrangement.getTracks()[0].clips as AudioClip[]).map((c) => c.offset);

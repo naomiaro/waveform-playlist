@@ -44,8 +44,8 @@ export class NativePlayoutAdapter implements PlayoutAdapter {
     this._latencies.outputLatency = seconds;
   }
 
-  /** The round trip the app measured, in seconds, for the takes that start
-   *  after it is set. `undefined`: a take skips the output latency. */
+  /** The round trip the app measured, in seconds, for the takes whose
+   *  playback begins after it is set. `undefined`: a take skips the output latency. */
   get roundTripLatency(): number | undefined {
     return this._latencies.roundTripLatency;
   }

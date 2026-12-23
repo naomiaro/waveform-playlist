@@ -8,14 +8,22 @@ export interface LatencyOptions {
    * a take skips it unless `roundTripLatency` is given. Left out: what the
    * browser reports.
    */
-  outputLatency?: number;
+  outputLatency?: number | undefined;
   /**
    * How long after the audio context has played a sound it comes back in a
    * recording: output and input together, as a loopback measures it. For takes
    * and their preview only, in the place of the output latency. Do not count
    * the adapter's `lookAhead` in: it is added.
    */
-  roundTripLatency?: number;
+  roundTripLatency?: number | undefined;
+}
+
+/**
+ * Whether a value is a latency an app can give: a finite number of seconds, 0
+ * or more. Anything else counts as not given.
+ */
+export function isLatency(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
 }
 
 const LATENCY_NAMES = ['outputLatency', 'roundTripLatency'] as const;
@@ -31,12 +39,15 @@ export class GivenLatencies {
   private _given: Partial<Record<LatencyName, number>> = {};
   private _warned: readonly LatencyName[] = [];
 
-  /** @param _owner The adapter, as its warnings name it. */
+  /**
+   * @param _owner The adapter, as its warnings name it.
+   * @param given The adapter's options, if any (`null` in plain JavaScript).
+   */
   constructor(
     private readonly _owner: string,
-    given: LatencyOptions = {}
+    given?: LatencyOptions | null
   ) {
-    for (const name of LATENCY_NAMES) this._set(name, given[name]);
+    for (const name of LATENCY_NAMES) this._set(name, given?.[name]);
   }
 
   get outputLatency(): number | undefined {
@@ -56,9 +67,9 @@ export class GivenLatencies {
   }
 
   private _set(name: LatencyName, seconds: unknown): void {
-    const isLatency = typeof seconds === 'number' && Number.isFinite(seconds) && seconds >= 0;
-    this._given = { ...this._given, [name]: isLatency ? seconds : undefined };
-    if (isLatency || seconds == null || this._warned.includes(name)) return;
+    const isGiven = isLatency(seconds);
+    this._given = { ...this._given, [name]: isGiven ? seconds : undefined };
+    if (isGiven || seconds == null || this._warned.includes(name)) return;
     this._warned = [...this._warned, name];
     console.warn(
       `[waveform-playlist] ${this._owner}: ${name} must be a finite number of seconds, 0 or more, ` +

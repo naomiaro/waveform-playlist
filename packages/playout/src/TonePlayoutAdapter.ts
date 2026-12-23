@@ -65,8 +65,8 @@ export interface ToneAdapter extends PlayoutAdapter {
   /** The output latency the app gave, in seconds; set it at any time, also
    *  while playing. `undefined`: the engine uses what the browser reports. */
   outputLatency?: number | undefined;
-  /** The round trip the app measured, in seconds, for the takes that start
-   *  after it is set. `undefined`: a take skips the output latency. */
+  /** The round trip the app measured, in seconds, for the takes whose
+   *  playback begins after it is set. `undefined`: a take skips the output latency. */
   roundTripLatency?: number | undefined;
   /** Effects wiring hooks (dawcore EffectsManager). Requires native-context mode. */
   readonly transport: ToneEffectsTransport;

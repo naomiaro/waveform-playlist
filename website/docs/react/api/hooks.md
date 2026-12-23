@@ -408,7 +408,7 @@ interface PlaybackRefsContextValue {
   /**
    * The playback position, in seconds: the one to give to `play()` and `seekTo()`.
    * Advances during playback. The Tone.js adapter schedules ahead, so there it is
-   * about 0.1 s in front of the sound: show `visualTimeRef`.
+   * about 0.1 s plus the output latency in front of the sound: show `visualTimeRef`.
    */
   currentTimeRef: RefObject<number>;
   /**

@@ -8,7 +8,7 @@ Audio recording support for waveform-playlist using AudioWorklet — mic capture
 - **Live waveform preview** — incremental per-channel peaks as you record, before the final `AudioBuffer` exists
 - **Sample-accurate VU metering** — a dedicated meter worklet measures peak/RMS on every sample, not just once per animation frame
 - **Multi-channel recording** — auto-detects the microphone's actual channel count from the `MediaStream`
-- **Overdub with latency compensation** — record against existing playback; the clip skips the output latency and look-ahead of the adapter that plays, or the round trip you measured (`useToneAdapter({ roundTripLatency })`)
+- **Overdub with latency compensation** — record against existing playback; the clip skips the look-ahead of the adapter that plays, and its output latency or the round trip you measured (`useToneAdapter({ roundTripLatency })`)
 - **Device selection & hot-plug** — enumerate microphones, switch devices between takes (refused while actively recording — a mid-recording switch would silently record silence), no microphone is opened by the hooks themselves: when the open one is unplugged, `stream` is cleared and the app asks again
 - **Hooks only** — no bundled UI components; wire the state into your own controls or `@waveform-playlist/ui-components`'s `SegmentedVUMeter`
 

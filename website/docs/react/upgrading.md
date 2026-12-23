@@ -261,8 +261,9 @@ const recording = useIntegratedRecording(arrangement, selectedTrackId);
 
 - **A value that had Tone's 0.1 s look-ahead counted in** (one you found by moving it until takes landed right with Tone.js): subtract 0.1. A `latencyOffset` of 0.15 is a `roundTripLatency` of 0.05. A round trip you measured outside the playlist stays as it is.
 - **With a `NativePlayoutAdapter`**, which has no look-ahead, the value stays as it is: `new NativePlayoutAdapter(audioContext, { roundTripLatency: 0.05 })`, or `adapter.roundTripLatency = 0.05` later.
-- **`latencyOffset: 0`** (compensation off) has no exact equal. `roundTripLatency: 0` takes the device's part away; with Tone.js a take still skips the look-ahead, which the musician does hear. If you apply a correction of your own to the clips, take the clip's `offset` into account: it is what was skipped, and the audio before it is still in the clip's buffer.
+- **`latencyOffset: 0`** (compensation off) is `roundTripLatency: 0` with a `NativePlayoutAdapter`. With Tone.js it has no exact equal: `roundTripLatency: 0` takes the device's part away, and a take still skips the look-ahead, by which the musician does hear the playback late. If you apply a correction of your own to the clips, take the clip's `offset` into account: it is what was skipped, and the audio before it is still in the clip's buffer.
 - **A take without playback skips nothing.** A `latencyOffset` was cut from it too.
+- **The first `next` builds with the two options** are `@waveform-playlist/browser` 19.0.0-next.36 (`useToneAdapter`), `@waveform-playlist/playout` 15.0.0-next.26 (`createToneAdapter`) and `@dawcore/transport` 0.0.18-next.27 (`NativePlayoutAdapter`). An earlier adapter ignores them without a word.
 
 ## A take skips the latency of the adapter that plays, and nothing without playback
 
@@ -270,7 +271,7 @@ const recording = useIntegratedRecording(arrangement, selectedTrackId);
 
 A take skips at its start what the playback that runs with it is heard late: the round trip you gave your playlist's adapter, else its output latency, plus the adapter's `lookAhead`. In v18 the clip skipped the latency of the Tone.js context, whatever played.
 
-- With `useToneAdapter`, a take recorded with playback skips the device's output latency as well as the 0.1 s look-ahead (the next entry).
+- With `useToneAdapter`, a take recorded with playback skips the device's output latency as well as the 0.1 s look-ahead (the next entry). With `configureGlobalContext({ nativeAudioContext: true })` it did in v18 already.
 - With another adapter (a `NativePlayoutAdapter`), the clip skipped Tone's 0.1 s look-ahead although nothing was heard that late, so the performance landed 0.1 s too early. It lands 0.1 s later now, and the live preview agrees with the clip.
 - A take recorded without playback is kept whole. In v18 its first 0.1 s was cut off (plus the `outputLatency` of the Tone.js context, with `configureGlobalContext({ nativeAudioContext: true })`).
 
@@ -291,10 +292,10 @@ The default audio context of Tone.js does not report how late the audio output i
 **Find:** corrections of your own, which are counted twice now:
 
 ```bash
-grep -rnE "outputLatency|getOutputLatency|visualTimeRef|visualTime|nativeAudioContext" src
+grep -rnE "outputLatency|getOutputLatency|getLookAhead|visualTimeRef|visualTime|nativeAudioContext" src
 ```
 
-**Replace with:** nothing for the correction: remove it. If the browser's value is wrong for a device, give your own as `useToneAdapter({ outputLatency })`. `getOutputLatency()` returns the value in use, and no longer 0 with Tone.js: do not take it off `visualTimeRef`, which has it taken off already. A `configureGlobalContext({ nativeAudioContext: true })` that was there only to get the latency can go.
+**Replace with:** nothing for the correction: remove it. If the browser's value is wrong for a device, give your own as `useToneAdapter({ outputLatency })`. `getOutputLatency()` returns the value in use, and no longer 0 with Tone.js: do not take it off `visualTimeRef`, which has it taken off already. A position of your own that takes only `getLookAhead()` off `currentTimeRef` is ahead of the playhead by the output latency now: show `visualTimeRef`. A `configureGlobalContext({ nativeAudioContext: true })` that was there only to get the latency can go.
 
 ## `useIntegratedRecording`: the peaks of a running take follow the provider's zoom
 
@@ -455,9 +456,9 @@ grep -rnE "splitClipAtPlayhead|splitClipAt|lookAhead" src
 
 **Packages:** `@waveform-playlist/browser`.
 
-Under `WebAudioProvider`, `<AudioPosition />` shows the position that is heard, and `playingAnnotationId` changes when it gets to the annotation, as the playhead is drawn. In v18 both followed the engine's own position, which with the Tone.js adapter is about 0.1 s ahead of the sound during playback. Paused and stopped, the readout is as before. Nothing changes under `MediaElementProvider`.
+Under `WebAudioProvider`, `<AudioPosition />` shows the position that is heard, and `playingAnnotationId` changes when it gets to the annotation, as the playhead is drawn. In v18 both followed the engine's own position, which with the Tone.js adapter is about 0.1 s plus the output latency ahead of the sound during playback. Paused and stopped, the readout is as before. Nothing changes under `MediaElementProvider`.
 
-A readout, a meter or a highlight of your own that follows `usePlaybackRefs().currentTimeRef`, `useEngineRefs().getPlaybackTime()` or the `time` of a frame callback still works as in v18, so with Tone.js it now runs about 0.1 s ahead of the two.
+A readout, a meter or a highlight of your own that follows `usePlaybackRefs().currentTimeRef`, `useEngineRefs().getPlaybackTime()` or the `time` of a frame callback still works as in v18, so with Tone.js it now runs about 0.1 s plus the output latency ahead of the two.
 
 **Find:**
 
@@ -479,7 +480,7 @@ registerFrameCallback('readout', ({ visualTime }) => {
 });
 ```
 
-Keep `currentTimeRef` for the position you give to `play()` or `seekTo()`. Code that takes the 0.1 s (`getLookAhead()`) off `currentTimeRef` itself is still right, except at a loop's wrap; do not take it off `visualTimeRef` as well.
+Keep `currentTimeRef` for the position you give to `play()` or `seekTo()`. Code that takes only the 0.1 s (`getLookAhead()`) off `currentTimeRef` itself is ahead of the playhead by the output latency: show `visualTimeRef`, or take `getOutputLatency()` off as well, which is right except at a loop's wrap. Take neither off `visualTimeRef`.
 
 ## `MediaElementProvider`: new audio clears the selection
 

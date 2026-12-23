@@ -48,6 +48,15 @@ describe('EditorEngine.outputLatency', () => {
     ],
     ['the app’s value before both', { outputLatency: 0.2, contextOutputLatency: 0.03 }, 0.02, 0.2],
     ['a 0 of the app before the browser', { outputLatency: 0 }, 0.02, 0],
+    // What our own adapters refuse, on an adapter that does not check it.
+    ['NaN from the app is not given', { outputLatency: NaN }, 0.02, 0.02],
+    ['Infinity from the app is not given', { outputLatency: Infinity }, 0.02, 0.02],
+    [
+      'a negative value from the app is not given',
+      { outputLatency: -1, contextOutputLatency: 0.03 },
+      0.02,
+      0.03,
+    ],
     ['NaN from the browser', {}, NaN, 0],
     ['Infinity from the adapter', { contextOutputLatency: Infinity }, 0.02, 0],
     ['a negative value from the browser', {}, -0.05, 0],
@@ -81,7 +90,8 @@ describe('takeLatency', () => {
       0.15,
     ],
     ['a round trip of 0', { roundTripLatency: 0 }, 0.1],
-    ['a round trip that is no latency counts as 0', { roundTripLatency: NaN }, 0.1],
+    ['a round trip that is no latency is not given', { roundTripLatency: NaN }, 0.12],
+    ['and the app’s output latency counts then', { roundTripLatency: -1, outputLatency: 0.2 }, 0.3],
   ])('%s', async (_name, given, expected) => {
     const { skipped } = await playing(given, { outputLatency: 0.02 });
     expect(skipped()).toBeCloseTo(expected, 9);
@@ -102,6 +112,54 @@ describe('takeLatency', () => {
     arrangement.addTake(next);
     engine.play(0);
     expect(takeLatency(arrangement, next)).toBeCloseTo(0.4, 9);
+  });
+
+  // The browser says 0 or nothing at first: nothing is known yet, and the app
+  // has still said what it had to say.
+  describe.each([
+    ['0', { outputLatency: 0 }],
+    ['nothing', {}],
+  ] as [string, { outputLatency?: number }][])('while the browser says %s', (_name, reported) => {
+    it.each<[string, Latencies, Latencies, number]>([
+      ['nothing given, then a round trip', {}, { roundTripLatency: 0.3 }, 0.1],
+      ['nothing given, then an output latency', {}, { outputLatency: 0.3 }, 0.1],
+      ['0 given, then a round trip', { outputLatency: 0 }, { roundTripLatency: 0.3 }, 0.1],
+      [
+        'a round trip given, then taken away',
+        { roundTripLatency: 0.05 },
+        { roundTripLatency: undefined },
+        0.15,
+      ],
+    ])('%s: the take keeps what its playback began with', async (_case, given, later, expected) => {
+      const { adapter, skipped } = await playing(given, { ...reported });
+      // Before anything has asked for the latency: the playback has begun.
+      Object.assign(adapter, later);
+      expect(skipped()).toBeCloseTo(expected, 9);
+      expect(skipped()).toBeCloseTo(expected, 9);
+    });
+
+    it('a figure the browser says later still arrives, beside a value the app gives', async () => {
+      const context = { ...reported };
+      const { adapter, skipped } = await playing({}, context);
+      expect(skipped()).toBeCloseTo(0.1, 9);
+      adapter.outputLatency = 0.5;
+      context.outputLatency = 0.024;
+      expect(skipped()).toBeCloseTo(0.124, 9);
+    });
+
+    it('a 0 the app gave stands with the look-ahead of its first reading', async () => {
+      const { adapter, skipped } = await playing({ roundTripLatency: 0 }, { ...reported });
+      Object.assign(adapter, { lookAhead: 0.4 });
+      expect(skipped()).toBeCloseTo(0.1, 9);
+    });
+
+    it('it does not arrive for a take the app gave a value for, 0 included', async () => {
+      const context = { ...reported };
+      const { adapter, skipped } = await playing({ roundTripLatency: 0 }, context);
+      adapter.roundTripLatency = undefined;
+      context.outputLatency = 0.024;
+      expect(skipped()).toBeCloseTo(0.1, 9);
+    });
   });
 
   it('a given round trip is 0 for a take without playback', async () => {
