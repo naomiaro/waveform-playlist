@@ -200,13 +200,14 @@ import { usePlaybackControls, usePlaybackRefs } from '@waveform-playlist/browser
 
 function AddAtCursorButton() {
   const { annotationStore } = usePlaybackControls();
-  const { currentTimeRef } = usePlaybackRefs();
+  // What is drawn and heard; `currentTimeRef` runs about 0.1 s ahead on Tone.js
+  const { visualTimeRef } = usePlaybackRefs();
   return (
     <button
       type="button"
       disabled={!annotationStore}
       onClick={() => {
-        const start = currentTimeRef.current;
+        const start = visualTimeRef.current;
         annotationStore?.update((current) => [
           ...current,
           { id: crypto.randomUUID(), start, end: start + 2, lines: [''] },

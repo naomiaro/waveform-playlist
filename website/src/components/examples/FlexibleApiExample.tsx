@@ -631,7 +631,7 @@ export function FlexibleApiExample() {
             </Text>
             <ul style={{ margin: 0, paddingLeft: '1.5rem' }}>
               <li><Text size="2" color="gray"><code>usePlaybackControls()</code> - Get <code>play</code>, <code>pause</code>, <code>stop</code> functions; <code>useEditorControls()</code> - Get the mixer, zoom and loop setters</Text></li>
-              <li><Text size="2" color="gray"><code>useIsPlaying()</code> and <code>usePlaybackRefs()</code> - Get <code>isPlaying</code>, and <code>currentTimeRef</code> for the live position</Text></li>
+              <li><Text size="2" color="gray"><code>useIsPlaying()</code> and <code>usePlaybackRefs()</code> - Get <code>isPlaying</code>, and <code>visualTimeRef</code> for the position to show, <code>currentTimeRef</code> for the one to play or seek from</Text></li>
               <li><Text size="2" color="gray"><code>useTimeline()</code> and <code>useMixer()</code> - Get <code>duration</code>, <code>tracks</code>, <code>masterVolume</code></Text></li>
               <li><Text size="2" color="gray"><code>useTrack()</code> - Inside the track controls: the track's name, <code>muted</code>, <code>soloed</code>, <code>volume</code> and their setters</Text></li>
               <li><Text size="2" color="gray"><code>useDisplaySettings()</code>, <code>useAudioSettings()</code> and <code>useLoop()</code> - Get <code>timeFormat</code>, <code>isAutomaticScroll</code>, <code>sampleRate</code>, and the loop region</Text></li>
