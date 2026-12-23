@@ -12,6 +12,7 @@ import {
 import {
   createValueSource,
   isClickRange,
+  isMainButtonPress,
   isPastDragThreshold,
   timelinePointerPosition,
   type ValueSource,
@@ -209,8 +210,9 @@ export function useSelectionDrag({
 
   const beginPress = (event: React.MouseEvent<HTMLDivElement>, on: 'tracks' | 'ruler') => {
     // Primary button only: a right-click opens the context menu and its
-    // release may never be delivered.
-    if (event.button !== 0) return;
+    // release may never be delivered. Nor while another button is held: that
+    // press is the other button's, as a pointer's is in `<daw-editor>`.
+    if (!isMainButtonPress(event)) return;
     const time = timeAt(event.currentTarget, event.clientX);
     if (time === null) return;
 

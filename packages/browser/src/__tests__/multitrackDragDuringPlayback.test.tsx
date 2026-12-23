@@ -189,6 +189,23 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+it("a press on the view's ruler seeks, a drag there selects, and no track is selected (#1257)", async () => {
+  await mount();
+  const ruler = document.querySelector('[data-ruler]') as HTMLElement;
+  ruler.getBoundingClientRect = () => ({ left: 0, top: 0, width: 2000 }) as DOMRect;
+  const selected = probe.selectedTrackId;
+
+  await press(ruler, 250, 10);
+  await release(250);
+  expect(probe.currentTime).toBe(5);
+
+  await press(ruler, 100, 10);
+  await move(200);
+  await release(200);
+  expect(probe.selection).toEqual({ selectionStart: 2, selectionEnd: 4 });
+  expect(probe.selectedTrackId).toBe(selected);
+});
+
 describe('a press on the tracks of the multitrack view', () => {
   it('while stopped: moves the cursor there; the release selects the row that was pressed (#1257)', async () => {
     const { overlay } = await mount();

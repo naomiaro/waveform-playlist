@@ -128,6 +128,14 @@ describe("useAnnotationDragHandlers: the view's snap (#1287)", () => {
     expect(drag('start', -37, toHalfSeconds)).toEqual([[0.5, 2]]);
   });
 
+  it('an edge off the grid stays there while the pointer is at its press, also out and back (#1264)', () => {
+    const { start, move } = mount((position) => Math.round(position / 300) * 300);
+    start('end');
+    expect(move('end', 0)).toEqual([[1, 2]]);
+    expect(move('end', 20)).toEqual([[1, 2.1]]);
+    expect(move('end', 0)).toEqual([[1, 2]]);
+  });
+
   it('a snap that changes during the drag applies to its next move', () => {
     const { start, move, setSnap } = mount(toHalfSeconds);
     start('end');

@@ -44,6 +44,8 @@ interface Editor {
   snapToSeconds(page: Page): Promise<void>;
   /** A page with reorder grips, and its grips. */
   openGrips(page: Page): Promise<Locator>;
+  /** A page with annotations, and the end edge of its last one. */
+  openEdge(page: Page): Promise<Locator>;
 }
 
 const REACT: Editor = {
@@ -80,6 +82,11 @@ const REACT: Editor = {
     await page.goto(`${test.info().project.use.baseURL}/examples/stem-tracks`);
     await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
     return page.getByRole('button', { name: /^Drag to reorder track/ });
+  },
+  async openEdge(page) {
+    await page.goto(`${test.info().project.use.baseURL}/examples/annotations`);
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
+    return page.locator('[data-edge="end"]').last();
   },
 };
 
@@ -132,6 +139,10 @@ const DAW_EDITOR: Editor = {
   async openGrips(page) {
     await openDawcore(page, 'multiclip.html');
     return page.locator('daw-editor daw-track-grip');
+  },
+  async openEdge(page) {
+    await openDawcore(page, 'annotations.html');
+    return page.locator('daw-editor .annotation-boundary[data-edge="end"]').last();
   },
 };
 
@@ -318,6 +329,115 @@ for (const [name, tag, editor] of [
       await page.mouse.move(box.x + 300, box.y + ON_WAVEFORM, { steps: 5 });
       await page.mouse.up({ button: 'right' });
       expect(await editor.view(page)).toMatchObject({ range: [100, 160], selectedRow: 1 });
+    });
+
+    for (const part of ['header', 'left', 'right', 'edge'] as const) {
+      const what = {
+        header: 'a clip',
+        left: "a clip's start",
+        right: "a clip's end",
+        edge: "an annotation's edge",
+      }[part];
+      test(`${what} is dropped where its own button is released, the right one held (#1257)`, async ({
+        page,
+      }) => {
+        let handle: Locator;
+        let moved: Locator;
+        if (part === 'edge') {
+          handle = await editor.openEdge(page);
+          moved = handle.locator('..');
+        } else {
+          await editor.open(page);
+          moved = editor.clip(page, 1);
+          handle = moved.locator(`[data-boundary-edge="${part}"]`);
+        }
+        const place = () =>
+          moved.evaluate((el) => {
+            const { left, width } = getComputedStyle(el);
+            return [Math.round(parseFloat(left)), Math.round(parseFloat(width))];
+          });
+        // Inwards, where nothing stops it.
+        const dx = part === 'right' || part === 'edge' ? -30 : 30;
+        const after = ([left, width]: number[], by: number) =>
+          part === 'header'
+            ? [left + by, width]
+            : part === 'left'
+              ? [left + by, width - by]
+              : [left, width + by];
+        const grab = async () => {
+          const box = await boxOf(part === 'header' ? moved : handle);
+          const at =
+            part === 'header'
+              ? [box.x + 60, box.y + 8]
+              : [box.x + box.width / 2, box.y + box.height / 2];
+          await page.mouse.move(at[0], at[1]);
+          await page.mouse.down();
+          await page.mouse.move(at[0] + dx, at[1], { steps: 10 });
+          return at;
+        };
+
+        const before = await place();
+        const [x, y] = await grab();
+        await page.mouse.down({ button: 'right' });
+        await page.mouse.up();
+        await expect.poll(place).toEqual(after(before, dx));
+        await page.mouse.move(x + dx * 2, y, { steps: 5 });
+        await page.mouse.up({ button: 'right' });
+        await page.waitForTimeout(100);
+        expect(await place()).toEqual(after(before, dx));
+
+        // The next drag is an ordinary one.
+        await grab();
+        await page.mouse.up();
+        await expect.poll(place).toEqual(after(before, dx * 2));
+        await page.mouse.move(x, y, { steps: 5 });
+        expect(await place()).toEqual(after(before, dx * 2));
+      });
+    }
+
+    test("a track is dropped where its grip's own button is released, the right one held (#1257)", async ({
+      page,
+    }) => {
+      const grips = await editor.openGrips(page);
+      const grip = grips.nth(1);
+      const box = await boxOf(grip);
+      const top = async () =>
+        (await grip.boundingBox())!.y - (await grips.first().boundingBox())!.y;
+      const before = await top();
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      const drag = async () => {
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x, y + 20, { steps: 10 });
+        await expect.poll(top).toBeGreaterThan(before + 15);
+      };
+      await drag();
+      await page.mouse.down({ button: 'right' });
+      await page.mouse.up();
+      // Less than half a row down: back in its place.
+      await expect.poll(top).toBeCloseTo(before, 1);
+      await page.mouse.move(x, y + 50, { steps: 5 });
+      await page.waitForTimeout(100);
+      expect(await top()).toBeCloseTo(before, 1);
+      await page.mouse.up({ button: 'right' });
+
+      await drag();
+      await page.mouse.up();
+      await expect.poll(top).toBeCloseTo(before, 1);
+    });
+
+    test('a left press while the right button is held is none (#1257)', async ({ page }) => {
+      await editor.open(page);
+      const row = editor.row(page, 1);
+      const box = await boxOf(row);
+      await page.mouse.move(box.x + 100, box.y + ON_WAVEFORM);
+      await page.mouse.down({ button: 'right' });
+      await page.mouse.down();
+      await page.mouse.move(box.x + 200, box.y + ON_WAVEFORM, { steps: 10 });
+      await page.mouse.up();
+      await page.mouse.up({ button: 'right' });
+      await page.waitForTimeout(100);
+      expect(await editor.view(page)).toMatchObject({ cursor: 0, range: null });
     });
 
     test('a track moves once its grip is dragged past the threshold (#1264)', async ({ page }) => {
@@ -569,6 +689,32 @@ for (const [name, tag, editor] of [
       await swipe(page, ...at, { dx: 60, dy: 40, hold: HOLD });
       await expect.poll(() => leftOf(clip)).toBeGreaterThan(before + 50);
       expect(await scrollLeft(page)).toBe(scrolled);
+    });
+
+    test('a clip that is held and lifted moves neither itself nor the cursor (#1257)', async ({
+      page,
+    }) => {
+      await editor.open(page);
+      const clip = page.locator(editor.clip).first();
+      const [x, y] = await onHeader(page, clip);
+      const before = await leftOf(clip);
+      const session = await page.context().newCDPSession(page);
+      // Up to the browser's own long press, which sends no mouse press after it.
+      for (const hold of [270, 300, 330, 270, 300, 330]) {
+        await session.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          touchPoints: [{ x, y }],
+        });
+        await page.waitForTimeout(hold);
+        await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await page.waitForTimeout(100);
+      }
+      expect((await editor.view(page)).cursor).toBe(0);
+      expect(await leftOf(clip)).toBe(before);
+      // The next tap on the timeline is one (clear of the trim handle, which
+      // Chromium gives a tap close to it).
+      await page.touchscreen.tap(x + 60, y + ON_WAVEFORM - 8);
+      await expect.poll(async () => (await editor.view(page)).cursor).toBeGreaterThan(20);
     });
 
     test('a trim handle is 24 px wide; it trims after the hold only', async ({ page }) => {

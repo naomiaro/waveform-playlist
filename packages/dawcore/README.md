@@ -915,9 +915,10 @@ A press and the start of a drag do the same in `<daw-editor>` and in the React e
 - **The release of a selection drag selects the track whose row was pressed**, as a click does: `daw-track-select`, then `daw-selection`. Before, a drag selected no track. A click selects the row that was pressed, not the one under the release.
 - **A clip move or trim selects the clip's track when the drag starts**, with one `daw-track-select`, unless it is selected already. Before, it did not.
 - **An annotation's edge starts to move past 3 px**, as a clip does. Before, at 3 px.
-- **A track's grip starts to move its track past 3 px** too, and selects it then. Before, the press selected the track and the row moved from the first pixel.
+- **A track's grip starts to move its track past 3 px** too, and selects it then. Before, both came with the first pixel.
 - **A pointer near the end of the timeline does not snap past it**: a click or a drag there is held to the end of the timeline drawn.
 - **With a second mouse button** the left one still decides: a right press during a drag no longer cancels it, and the left release under a held right button ends the drag there. Before, that release did nothing and the next move cancelled the drag.
+- **A pointer dragged out and back to where it was pressed changes nothing**: a clip, a trim handle or an annotation's edge off the snap grid is where it was, and so is a linked neighbour. Before, it went to the grid.
 - **A second finger** while the first presses the timeline cancels the press: nothing is sought.
 - **A finger moves a clip by its header and drags an annotation's edge**: both have `touch-action: none`. Before, the browser scrolled the page and cancelled the drag. On a page that must scroll from there, set `touch-optimized`: a finger then holds 250 ms before it drags.
 

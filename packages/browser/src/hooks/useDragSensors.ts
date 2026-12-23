@@ -11,6 +11,7 @@
 import { useMemo, useRef } from 'react';
 import { PointerSensor, PointerActivationConstraints } from '@dnd-kit/dom';
 import type { PluginDescriptor } from '@dnd-kit/abstract';
+import { followDragPress } from '../utils/dragPressEnd';
 import { DRAG_THRESHOLD, TOUCH_HOLD_DELAY, TOUCH_HOLD_TOLERANCE } from '@waveform-playlist/core';
 
 export interface DragSensorOptions {
@@ -81,6 +82,8 @@ export function useDragSensors(
       PointerSensor.configure({
         activationConstraints(event, source) {
           const now = latest.current;
+          // Asked once per press, before anything drags.
+          followDragPress(event, () => source.manager?.dragOperation.status.initialized === true);
           // A finger holds first, so that a swipe scrolls.
           if (now.touchOptimized && event.pointerType === 'touch') {
             return [

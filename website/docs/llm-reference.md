@@ -1249,7 +1249,7 @@ Removed (#812) from `@waveform-playlist/browser/tone`: `useAudioTracks`, `useDyn
 
 ## Annotation Store
 
-_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `isSelectionPlay`, `storedSelection`, `newSelectionPlayEnd`, `selectionOrCursorPlay`, `isClickRange`, `DRAG_THRESHOLD`, `isPastDragThreshold`, `TOUCH_HOLD_DELAY`, `TOUCH_HOLD_TOLERANCE`, `TOUCH_HOLD_ACTION`, `leavesTouchHold`, `timelinePointerPosition`, `isContextMenuClick` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
+_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `isSelectionPlay`, `storedSelection`, `newSelectionPlayEnd`, `selectionOrCursorPlay`, `isClickRange`, `DRAG_THRESHOLD`, `isPastDragThreshold`, `TOUCH_HOLD_DELAY`, `TOUCH_HOLD_TOLERANCE`, `TOUCH_HOLD_ACTION`, `leavesTouchHold`, `timelinePointerPosition`, `isMainButtonPress`, `isContextMenuClick` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
 
 Both providers take the store as their `annotationStore` prop (#867). It is the one owner of the annotations: the provider, the boxes, the list, the keyboard shortcuts and the app read it, and every change is a call to `set` or `update`.
 
@@ -1515,6 +1515,8 @@ const TOUCH_HOLD_ACTION = 'manipulation';
 /** Where a press or a drag on the timeline is: `snapped` (the pointer's own position when
  *  that is not a finite number), held to 0 and the end of the timeline drawn. Any unit. */
 function timelinePointerPosition(pointer: number, snapped: number, end: number): number;
+/** Whether a `mousedown` starts a press: the main button, with no other one held. */
+function isMainButtonPress(event: { readonly button: number; readonly buttons: number }): boolean;
 /** A click with Ctrl on a Mac, which opens the context menu (Safari and Firefox send it). */
 function isContextMenuClick(event: { readonly ctrlKey: boolean }): boolean;
 /** A key of an input method's composition (`isComposing`, the key 'Process' or keyCode 229):

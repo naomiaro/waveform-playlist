@@ -1189,6 +1189,26 @@ describe('snap-to on clip moves and trims (#1139)', () => {
     expect(lastDelta(engine.trimClip)).toBeCloseTo(-0.66, 9);
   });
 
+  it.each(['left', 'right'] as const)(
+    'the %s edge off the grid stays there when the pointer is back at its press (#1264)',
+    (edge) => {
+      const engine = createMockEngine();
+      const clip = { id: 'clip-1', start: 0.33, duration: 1, offset: 0, sourceDuration: 2 };
+      vi.mocked(engine.getClipBounds).mockReturnValue({ ...clip });
+      const handler = new ClipPointerHandler(createMockHost(engine, { snapTo: 'second' }));
+      const at = (type: string, clientX: number) => pointerEvent(type, { clientX });
+      handler.tryHandle(makeBoundaryEl('clip-1', 'track-1', edge), at('pointerdown', 100));
+      handler.onHeld();
+      // A drift up or down, then out and back.
+      handler.onPointerMove(at('pointermove', 100));
+      expect(vi.mocked(engine.constrainTrimDelta).mock.lastCall?.[2]).toBe(0);
+      handler.onPointerMove(at('pointermove', 130));
+      handler.onPointerMove(at('pointermove', 100));
+      handler.onPointerUp(at('pointerup', 100));
+      expect(engine.trimClip).not.toHaveBeenCalled();
+    }
+  );
+
   it('with no snap, a clip off the grid moves by the exact pixel delta in samples', () => {
     const engine = createMockEngine();
     const start = 1 / 3;

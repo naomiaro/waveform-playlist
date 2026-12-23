@@ -140,9 +140,11 @@ export class ClipPointerHandler {
    * position — not just the delta — ensures clips land exactly on grid lines
    * even if they started off-grid. In beats mode the pointer moves in ticks;
    * in temporal mode the delta is a whole number of samples at the editor's
-   * rate, as a pixel is. With no snap the delta is the pointer's.
+   * rate, as a pixel is. With no snap the delta is the pointer's. A pointer
+   * at its press moves nothing, also a clip or an edge that is off the grid.
    */
   private _snapDeltaToSeconds(totalDeltaPx: number, anchor: number): number {
+    if (totalDeltaPx === 0) return 0;
     const h = this._host;
     if (h.scaleMode === 'beats') {
       const targetTick = h._secondsToTicks(anchor) + totalDeltaPx * h.ticksPerPixel;
@@ -375,9 +377,7 @@ export class ClipPointerHandler {
     if (this._mode === 'move') {
       // Move: snap the clip start, constrain against the track's clips as
       // moveClip will on release, and draw the clip there. Nothing is written.
-      // A pointer at its press moves nothing, also a clip that is off the grid.
-      const totalSnappedDelta =
-        totalDeltaPx === 0 ? 0 : this._snapDeltaToSeconds(totalDeltaPx, this._originalStart);
+      const totalSnappedDelta = this._snapDeltaToSeconds(totalDeltaPx, this._originalStart);
       const clip = this._moveClip;
       const index = clip ? this._moveSorted.indexOf(clip) : -1;
       const delta =

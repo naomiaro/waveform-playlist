@@ -848,6 +848,30 @@ describe('AnnotationDragHandler', () => {
       handler._onPointerUp(fakePointer(lone.boundary('t'), 263));
     });
 
+    it.each([
+      ['seconds', 'start="1" end="2.33"', 'start="2.33" end="4"'],
+      ['ticks', 'start-tick="960" end-tick="2237"', 'start-tick="2237" end-tick="3840"'],
+    ])(
+      '%s: an edge off the grid stays there when the pointer is back at its press, a linked neighbour too (#1264)',
+      async (_name, a, b) => {
+        host.snapTo = 'second';
+        const pair = await trackWithLane(
+          `<daw-annotation id="p" ${a}>P</daw-annotation><daw-annotation id="q" ${b}>Q</daw-annotation>`,
+          [['p', 'end']]
+        );
+        pair.track.linkEndpoints = true;
+        const before = pair.track.annotations;
+        handler.onPointerDown(fakePointer(pair.boundary('p'), 233), pair.track);
+        handler._onPointerMove(fakePointer(pair.boundary('p'), 283));
+        expect(pair.data('p')?.end).toBeCloseTo(3, 9);
+        expect(pair.data('q')?.start).toBeCloseTo(3, 9);
+        handler._onPointerMove(fakePointer(pair.boundary('p'), 233));
+        expect(pair.track.annotations).toEqual(before);
+        handler._onPointerUp(fakePointer(pair.boundary('p'), 233));
+        expect(pair.track.annotations).toEqual(before);
+      }
+    );
+
     it('an unknown value moves the edge with the pointer', async () => {
       host.snapTo = 'nope' as SnapTo;
       const lone = await trackWithLane(

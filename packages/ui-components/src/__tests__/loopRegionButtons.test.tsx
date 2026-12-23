@@ -1,4 +1,4 @@
-// The loop region takes the main button only, and its press on the background
+// The loop region takes the main button alone, and its press on the background
 // is marked taken (`preventDefault()`): the ruler below seeks on the others'.
 import './jsdom-polyfills'; // must be first
 import React from 'react';
@@ -14,10 +14,12 @@ describe.each([
   ['a marker', '[data-loop-marker-handle="end"]'],
 ])('a press on %s of the loop region', (_name, selector) => {
   it.each([
-    [0, true],
-    [1, false],
-    [2, false],
-  ])('with button %s changes the loop: %s', (button, changes) => {
+    [0, 1, true],
+    [1, 4, false],
+    [2, 2, false],
+    // The main button under a held right one.
+    [0, 3, false],
+  ])('with button %s of buttons %s changes the loop: %s', (button, buttons, changes) => {
     const onLoopRegionChange = vi.fn();
     const { container } = render(
       <TimescaleLoopRegion
@@ -29,6 +31,7 @@ describe.each([
     );
     const notPrevented = fireEvent.mouseDown(container.querySelector(selector)!, {
       button,
+      buttons,
       clientX: 150,
     });
     fireEvent.mouseMove(document, { clientX: 170 });

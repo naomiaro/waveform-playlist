@@ -254,6 +254,12 @@ export class AnnotationDragHandler {
     const deltaPx = e.clientX - drag.startClientX;
     if (isPastDragThreshold(deltaPx)) drag.moved = true;
     if (!drag.moved) return;
+    if (deltaPx === 0) {
+      // A pointer at its press moves nothing, also an edge that is off the
+      // grid and only held; what the drag has moved goes back.
+      if (drag.touched.size > 0) this._restore(drag);
+      return;
+    }
 
     this._move(drag, drag.edge, deltaPx);
   };

@@ -292,6 +292,30 @@ describe.each([
     expect(probe).toMatchObject({ selectionStart: 0, selectionEnd: 0, currentTime: 9 });
   });
 
+  it.each(ENDS)('while playing, %s: a Pause stays where it paused', async (_name, end) => {
+    const { at } = await mount();
+    await step(() => probe.setSelection(3, 5));
+    await step(() => probe.play());
+    at(4);
+    await press(350);
+    await move(450);
+    await step(end);
+    at(4.5);
+    await step(() => probe.pause());
+    expect(probe).toMatchObject({ selectionStart: 3, selectionEnd: 5, currentTime: 4.5 });
+  });
+
+  it('a left press while the right button is held is none (#1257)', async () => {
+    await mount();
+    await step(() => probe.seekTo(9));
+    await step(() =>
+      fireEvent.mouseDown(surface(), { button: 0, buttons: 3, clientX: 100, clientY: 0 })
+    );
+    await step(() => fireEvent.mouseMove(window, { buttons: 3, clientX: 200 }));
+    await step(() => fireEvent.mouseUp(window, { button: 0, buttons: 2, clientX: 200 }));
+    expect(probe).toMatchObject({ selectionStart: 0, selectionEnd: 0, currentTime: 9 });
+  });
+
   it('a paused play of an annotation goes on to its end, and a Stop returns to its start', async () => {
     const { plays, at } = await mount();
     await step(() => probe.playAnnotation(ANNOTATION));

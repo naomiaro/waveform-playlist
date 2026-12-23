@@ -312,36 +312,43 @@ export function useAnnotationDragHandlers({
         abandon();
         return;
       }
-      // The boundary logic (linked endpoints, hard stops) is core's, shared with
-      // dawcore's annotation track.
-      const updated = updateAnnotationBoundaries({
-        annotationIndex,
-        newTime,
-        isDraggingStart: drag.edge === 'start',
-        annotations: base,
-        duration,
-        linkEndpoints,
-      });
-      updated.forEach((annotation, i) => {
-        const was = base[i];
-        if (
-          drag.touched.has(annotation.id) ||
-          was.start !== annotation.start ||
-          was.end !== annotation.end
-        ) {
-          if (!drag.touched.has(annotation.id)) {
-            drag.seen.set(annotation.id, { start: was.start, end: was.end });
+      if (rawDeltaX === 0) {
+        // A pointer at its press moves nothing, also an edge that is off the
+        // grid and only held; what the drag has moved goes back.
+        if (drag.touched.size === 0) return;
+        for (const change of snapshotBounds(drag)) drag.touched.set(change.id, change);
+      } else {
+        // The boundary logic (linked endpoints, hard stops) is core's, shared with
+        // dawcore's annotation track.
+        const updated = updateAnnotationBoundaries({
+          annotationIndex,
+          newTime,
+          isDraggingStart: drag.edge === 'start',
+          annotations: base,
+          duration,
+          linkEndpoints,
+        });
+        updated.forEach((annotation, i) => {
+          const was = base[i];
+          if (
+            drag.touched.has(annotation.id) ||
+            was.start !== annotation.start ||
+            was.end !== annotation.end
+          ) {
+            if (!drag.touched.has(annotation.id)) {
+              drag.seen.set(annotation.id, { start: was.start, end: was.end });
+            }
+            drag.touched.set(annotation.id, {
+              id: annotation.id,
+              start: annotation.start,
+              end: annotation.end,
+            });
           }
-          drag.touched.set(annotation.id, {
-            id: annotation.id,
-            start: annotation.start,
-            end: annotation.end,
-          });
-        }
-      });
+        });
+      }
 
       if (preview) {
-        preview.publish(updated);
+        preview.publish(shownDuringDrag(drag) as AnnotationData[]);
       } else {
         const changes = touchedChanges(drag);
         if (writeDrag(drag, (current) => applyAnnotationBounds(current, changes))) {

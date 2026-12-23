@@ -1,6 +1,10 @@
 import React, { useCallback, useRef, useState } from 'react';
 import styled from 'styled-components';
-import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
+import {
+  FORCED_COLORS_QUERY,
+  FORCED_SYSTEM_COLORS,
+  isMainButtonPress,
+} from '@waveform-playlist/core';
 
 // Draggable marker handle for timescale area
 interface DraggableMarkerHandleProps {
@@ -148,7 +152,7 @@ export const LoopRegionMarkers: React.FC<LoopRegionMarkersProps> = ({
   // Handle dragging individual markers
   const handleMarkerMouseDown = useCallback(
     (e: React.MouseEvent, marker: 'start' | 'end') => {
-      if (e.button !== 0) return;
+      if (!isMainButtonPress(e)) return;
       e.preventDefault();
       e.stopPropagation();
       setDraggingMarker(marker);
@@ -185,7 +189,7 @@ export const LoopRegionMarkers: React.FC<LoopRegionMarkersProps> = ({
   // Handle dragging the entire region
   const handleRegionMouseDown = useCallback(
     (e: React.MouseEvent) => {
-      if (e.button !== 0) return;
+      if (!isMainButtonPress(e)) return;
       e.preventDefault();
       e.stopPropagation();
       setDraggingMarker('region');
@@ -310,7 +314,7 @@ export const TimescaleLoopRegion: React.FC<TimescaleLoopRegionProps> = ({
   // Handle creating a new loop region by clicking and dragging
   const handleBackgroundMouseDown = useCallback(
     (e: React.MouseEvent) => {
-      if (e.button !== 0) return;
+      if (!isMainButtonPress(e)) return;
       // Only create new region if clicking on the background (not on markers or region)
       const target = e.target as HTMLElement;
       if (

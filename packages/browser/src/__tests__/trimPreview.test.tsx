@@ -654,9 +654,11 @@ function renderHandlers(
     act(() => handlers.onDragEnd(hookTrimEvent(dx, boundary, true)));
     return inSamples(preview as TrimPreview);
   };
-  const release = (dx: number, boundary: Boundary = 'left') => {
+  /** A drag to `dx`, by way of `via`. */
+  const release = (dx: number, boundary: Boundary = 'left', via = dx) => {
     const handlers = hook.result.current;
     act(() => handlers.onDragStart(hookTrimEvent(0, boundary)));
+    act(() => handlers.onDragMove(hookTrimEvent(via, boundary)));
     act(() => handlers.onDragMove(hookTrimEvent(dx, boundary)));
     const preview = handle.source.getSnapshot();
     act(() => handlers.onDragEnd(hookTrimEvent(dx, boundary)));
@@ -692,6 +694,25 @@ describe('the preview is computed as the release commits', () => {
       durationSamples: 1.5 * SAMPLE_RATE,
       offsetSamples: SAMPLE_RATE,
     });
+  });
+
+  it('an edge off the snap grid stays there while the pointer is at its press, also out and back (#1264)', () => {
+    const grid = SAMPLE_RATE * 0.3;
+    const snap = (sample: number) => Math.round(sample / grid) * grid;
+    for (const boundary of ['left', 'right'] as const) {
+      const held = renderHandlers({ snapSamplePosition: snap });
+      expect(held.release(0, boundary)).toMatchObject({
+        startSample: SAMPLE_RATE,
+        durationSamples: SAMPLE_RATE,
+      });
+      expect(held.engine.trimClip).toHaveBeenCalledWith('b', boundary, 0);
+      const back = renderHandlers({ snapSamplePosition: snap });
+      expect(back.release(0, boundary, 20)).toMatchObject({
+        startSample: SAMPLE_RATE,
+        durationSamples: SAMPLE_RATE,
+      });
+      expect(back.engine.trimClip).toHaveBeenCalledWith('b', boundary, 0);
+    }
   });
 
   it("the arrangement's constraint decides the preview, and the release sends the delta of the last preview", () => {

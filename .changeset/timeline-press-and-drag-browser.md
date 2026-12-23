@@ -14,4 +14,7 @@ A press on the timeline and the start of a drag do the same as in `<daw-editor>`
 - An option of `useDragSensors` that changes while the view is mounted, `touchOptimized` included, applies from the next press. dnd-kit kept a mounted clip, handle or grip on the options it was mounted with.
 - `snap` also applies to a drawn selection, a click that seeks and a dragged annotation edge (#1287): the `snap` of `ClipInteractionProvider` or `ClipInteractionOptions` above, with clips that do not drag too, and under `MediaElementProvider` that of `ClipInteractionOptions`. `useAnnotationDragHandlers` reads it by itself, so a row of boxes you draw yourself snaps as the built-in one.
 - A `snap` value that cannot work warns once for the page in development, wherever it is given. One given on a `ClipInteractionOptions` inside a clip drag's provider did not warn.
-- A clip off the snap grid that is picked up and not moved stays where it is.
+- A clip, a trim handle or an annotation's edge off the snap grid that is picked up and not moved, or dragged out and back to where it was pressed, stays where it is (#1264); a linked neighbour does too.
+- The main button's release ends a drag of a clip, a trim handle, an annotation's edge or a grip while the right button is held (#1257). It ended at the right button's release. `useDragSensors` does it, so a drag setup of your own has it too.
+- A main button pressed while another is held starts no selection and does not seek (#1257).
+- A finger that holds a clip and lifts without moving it does not move the cursor (#1264): the mouse press that the browser sends after the lift landed on the timeline.
