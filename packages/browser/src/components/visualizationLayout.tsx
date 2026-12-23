@@ -27,12 +27,6 @@ export interface WaveformRecordingState {
   /** Bit depth of the peak values. */
   bits: 8 | 16;
   /**
-   * Latency offset (seconds) to skip in the live preview. Absolute replacement
-   * for the auto-computed outputLatency + lookAhead value. Pass the same value
-   * given to useIntegratedRecording so preview and finalized clip match.
-   */
-  latencyOffset?: number;
-  /**
    * The take's name, drawn in the preview's header: `useIntegratedRecording`'s
    * `recordingClipName`, the take's name, which the clip is saved with. Trimmed; with no
    * name (none, `null`, or empty or only whitespace) the header reads

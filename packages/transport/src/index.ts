@@ -37,4 +37,4 @@ export { MetronomePlayer, type MetronomeEvent } from './audio/metronome-player';
 export type { CountInEvent } from './audio/count-in-player';
 export type { ClickSoundOptions } from './audio/click-sounds';
 export { Transport, type TransportEvents } from './transport';
-export { NativePlayoutAdapter } from './adapter';
+export { NativePlayoutAdapter, type NativePlayoutAdapterOptions } from './adapter';

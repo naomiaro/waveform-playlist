@@ -25,7 +25,8 @@ interface EditorProbe extends HTMLElement {
   recordingStream: MediaStream | null;
   selectedTrackId: string | null;
   addTrack(config: { name: string }): Promise<string>;
-  engine: { pause(): void };
+  engine: { pause(): void; getCurrentTime(): number; getAudibleTime(): number };
+  adapter: object;
   startRecording(stream: MediaStream, options: { overdub: boolean }): Promise<void>;
   arrangement: { getTracks(): { clips: Clip[] }[] };
   seekTo(time: number): void;
@@ -256,6 +257,55 @@ test.describe(
       expect((await read(page)).time).toBeCloseTo(2, 2);
       expect(Math.abs(clip.start - 2)).toBeLessThan(0.01);
       expectInStep(clip.drift, clip.duration);
+    });
+
+    test('the playhead waits for the output latency of the app, a take skips its round trip', async ({
+      page,
+    }) => {
+      await openWithMicrophone(page);
+      const giveLatencies = (outputLatency?: number, roundTripLatency?: number) =>
+        page.evaluate(
+          (given) => {
+            const editor = document.querySelector('daw-editor') as unknown as EditorProbe;
+            Object.assign(editor.adapter, given);
+          },
+          { outputLatency, roundTripLatency }
+        );
+      const behind = () =>
+        page.evaluate(() => {
+          const { engine } = document.querySelector('daw-editor') as unknown as EditorProbe;
+          return engine.getCurrentTime() - engine.getAudibleTime();
+        });
+      const takeOffset = async () => {
+        const offset = page.evaluate(
+          () =>
+            new Promise<number>((resolve) =>
+              document
+                .querySelector('daw-editor')!
+                .addEventListener(
+                  'daw-recording-complete',
+                  (event) => resolve((event as CustomEvent<{ offset: number }>).detail.offset),
+                  { once: true }
+                )
+            )
+        );
+        await page.keyboard.press('Escape');
+        return offset;
+      };
+
+      await giveLatencies(0.4);
+      await record(page);
+      expect(await behind()).toBeCloseTo(0.4, 1);
+      expect(await takeOffset()).toBeCloseTo(0.4, 3);
+
+      await expect.poll(async () => (await read(page)).recording).toBe(false);
+      await giveLatencies(0.4, 0.25);
+      await record(page);
+      expect(await behind()).toBeCloseTo(0.4, 1);
+      // Changed during the take: the playhead follows, the take keeps its own.
+      await giveLatencies(0.1, 0.05);
+      expect(await behind()).toBeCloseTo(0.1, 1);
+      expect(await takeOffset()).toBeCloseTo(0.25, 3);
     });
   }
 );

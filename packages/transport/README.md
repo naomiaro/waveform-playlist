@@ -334,13 +334,15 @@ new Transport(audioContext: AudioContext, options?: TransportOptions)
 ### NativePlayoutAdapter
 
 ```typescript
-new NativePlayoutAdapter(audioContext: AudioContext, options?: TransportOptions)
+new NativePlayoutAdapter(audioContext: AudioContext, options?: NativePlayoutAdapterOptions)
 ```
 
-Implements `PlayoutAdapter` from `@waveform-playlist/engine`. All methods delegate to the internal `Transport` instance.
+`NativePlayoutAdapterOptions` is `TransportOptions` with `outputLatency` and `roundTripLatency`. Implements `PlayoutAdapter` from `@waveform-playlist/engine`. All methods delegate to the internal `Transport` instance.
 
 - `adapter.transport` — Direct access to the `Transport` for tempo, metronome, count-in, and effects APIs
 - `adapter.ppqn` — Tick resolution, read by the engine on construction
+- `adapter.outputLatency` — Output latency in seconds, when the app knows it better than the browser: the playhead waits for it. Also an option of the constructor; set it at any time, `undefined` for what the context reports
+- `adapter.roundTripLatency` — Output and input latency together, in seconds, as the app measured it: a recorded take skips it in the place of the output latency. Also an option of the constructor; a change is for the takes whose playback begins after it
 - `adapter.masterOutputNode` — Master gain node for parallel taps (analyzers, recorders)
 - `adapter.init()` — Resumes a suspended AudioContext and waits for the hardware pipeline to warm up (Safari needs this before clips scheduled at time 0 play on time)
 - `setTempo(bpm, atTick?)`, `setMeter(numerator, denominator, atTick?)`, `ticksToSeconds(tick)`, `secondsToTicks(seconds)`, `secondsToTicksExact(seconds)` — tempo/meter surface the engine uses for tick-based timeline math

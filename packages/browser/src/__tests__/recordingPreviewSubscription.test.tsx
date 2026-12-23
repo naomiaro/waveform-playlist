@@ -183,7 +183,6 @@ async function mountRecording(initial: RecordingProgress, clipName?: string | nu
     startSample: 0,
     progress: source,
     bits: 16 as const,
-    latencyOffset: 0,
     clipName,
   };
   render(

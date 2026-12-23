@@ -9,7 +9,7 @@ import {
   createValueSource,
   generatePeaks,
   peaksScaleAtZoom,
-  resolveRecordingOffsetSamples,
+  latencySamples,
 } from '@waveform-playlist/core';
 import { takeLatency, takePosition } from '@waveform-playlist/engine';
 import type { Arrangement, RecordingTake, TakePhase } from '@waveform-playlist/engine';
@@ -26,15 +26,6 @@ export interface RecordingOptions {
   channelCount?: 1 | 2;
   /** Start playback with the take, so the user hears the existing tracks. */
   overdub?: boolean;
-  /**
-   * Latency offset to skip at the start of the recording, in **seconds**.
-   * Absolute replacement for the auto-computed value: how late the playback
-   * that runs with the take is heard, `outputLatency` plus the adapter's
-   * `lookAhead`, and 0 for a take without playback. Use this to apply an
-   * externally-measured round-trip latency. `0` disables compensation.
-   * Negative or non-finite values are treated as 0.
-   */
-  latencyOffset?: number;
   /**
    * Display name for the take: shown in the live-preview clip header while
    * recording and used as the finalized clip's name, trimmed. With no name
@@ -73,8 +64,6 @@ export interface RecordingSession {
   isFirstMessage: boolean;
   /** Samples skipped at the start of the take, in the preview and the clip. */
   latencySamples: number;
-  /** The page's own latency, in seconds. */
-  readonly latencyOffset?: number;
   /** Display name for the take (preview header + finalized clip name). */
   readonly clipName?: string;
   readonly take: ControlledTake;
@@ -84,10 +73,7 @@ export interface RecordingSession {
 
 /** Readonly view of a recording session for external consumers. */
 export type ReadonlyRecordingSession = Readonly<
-  Omit<
-    RecordingSession,
-    'chunks' | 'peaks' | 'latencySamples' | 'latencyOffset' | 'take' | 'context'
-  >
+  Omit<RecordingSession, 'chunks' | 'peaks' | 'latencySamples' | 'take' | 'context'>
 > & {
   readonly latencySamples: number;
   readonly chunks: ReadonlyArray<ReadonlyArray<Float32Array>>;
@@ -345,7 +331,6 @@ export class RecordingController implements ReactiveController {
         bits,
         isFirstMessage: true,
         latencySamples: 0,
-        latencyOffset: options.latencyOffset,
         clipName: options.clipName,
         take,
         stopAckResolve: null,
@@ -565,8 +550,8 @@ export class RecordingController implements ReactiveController {
     );
 
     // Latency compensation
-    const latencyOffsetSamples = session.latencySamples;
-    const effectiveDuration = Math.max(0, audioBuffer.length - latencyOffsetSamples);
+    const skippedSamples = session.latencySamples;
+    const effectiveDuration = Math.max(0, audioBuffer.length - skippedSamples);
 
     if (effectiveDuration === 0) {
       this._abandonFinalize(
@@ -588,7 +573,7 @@ export class RecordingController implements ReactiveController {
         audioBuffer,
         start: session.start,
         duration: effectiveDuration / audioBuffer.sampleRate,
-        offset: latencyOffsetSamples / audioBuffer.sampleRate,
+        offset: skippedSamples / audioBuffer.sampleRate,
       },
     });
     const notPrevented = this._host.dispatchEvent(event);
@@ -605,7 +590,7 @@ export class RecordingController implements ReactiveController {
         audioBuffer,
         session.start,
         effectiveDuration / audioBuffer.sampleRate,
-        latencyOffsetSamples / audioBuffer.sampleRate,
+        skippedSamples / audioBuffer.sampleRate,
         session.clipName,
         session.take.arrangement
       );
@@ -689,11 +674,10 @@ export class RecordingController implements ReactiveController {
 
     // Read while playback runs, which it does not when the take is saved.
     const latencyBefore = session.latencySamples;
-    session.latencySamples = resolveRecordingOffsetSamples({
-      overrideSeconds: session.latencyOffset,
-      ...takeLatency(session.take.arrangement, session.take.held),
-      sampleRate: session.captureSampleRate,
-    });
+    session.latencySamples = latencySamples(
+      takeLatency(session.take.arrangement, session.take.held),
+      session.captureSampleRate
+    );
 
     // If stop is already in flight, skip peak generation and live-preview
     // waveform updates. The recording is ending; the AudioBuffer's final

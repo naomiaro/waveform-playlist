@@ -46,6 +46,14 @@ interface UseToneAdapterOptions {
    *  adapter is made (keeps an existing context's rate; Tone.js 15.1.22 ignores
    *  it, warning when the rates differ). Read when an adapter is made. */
   sampleRate?: number;
+  /** Output latency in seconds, when you know it better than the browser: the playhead waits
+   *  for it, and a take skips it when roundTripLatency is not given. A change reaches the
+   *  running adapter: no new engine, playback goes on. undefined: what the browser reports. */
+  outputLatency?: number | undefined;
+  /** Round trip in seconds, output and input together, as you measured it, without Tone's
+   *  look-ahead (it is added): takes and their preview skip it in the place of the output
+   *  latency. A take keeps the value its playback began with. */
+  roundTripLatency?: number | undefined;
 }
 /** WebAudioProvider's createAdapter for Tone.js. Imports @waveform-playlist/playout
  *  (and tone) only when called, i.e. when the provider builds an engine; a missing
@@ -558,8 +566,8 @@ interface FrameData {
 interface PlaybackRefsContextValue {
   /**
    * The playback position, in seconds: the one to give to `play()` and `seekTo()`.
-   * Advances during playback. The Tone.js adapter schedules ahead, so there it is
-   * about 0.1 s in front of the sound: show `visualTimeRef`.
+   * Advances during playback. The Tone.js adapter schedules ahead, so there it is about
+   * 0.1 s plus the output latency in front of the sound: show `visualTimeRef`.
    */
   currentTimeRef: React.RefObject<number>;
   /**
@@ -736,9 +744,10 @@ interface EngineRefsContextValue {
    */
   getLookAhead: () => number;
   /**
-   * Returns the adapter AudioContext's output latency in seconds.
-   * Use this for audible-latency calculations. A browser reports 0 until shortly
-   * after the context has started.
+   * Returns the engine's output latency in seconds: the value you gave the
+   * adapter, else what the browser reports (0 until shortly after the context
+   * has started). Read it here: `adapter.audioContext.outputLatency` is
+   * `undefined` with Tone.js. While playing, `visualTimeRef` has it taken off.
    */
   getOutputLatency: () => number;
   /**
@@ -2100,8 +2109,12 @@ interface ToneEffectsTransport {
 //   readonly transport: ToneEffectsTransport;
 //   setSoundFontCache(cache: SoundFontCache | undefined): void;
 //   readonly soundFontCache?: SoundFontCache; // the one given last; the WAV export reads it
+//   outputLatency?: number | undefined; roundTripLatency?: number | undefined; // seconds, as the options; settable, undefined = not given
+//   readonly contextOutputLatency?: number; // the browser's figure (audioContext.outputLatency is undefined on Tone's default context)
 
 interface ToneAdapterOptions {
+  outputLatency?: number | undefined; // with roundTripLatency: LatencyOptions (core, below)
+  roundTripLatency?: number | undefined;
   effects?: EffectsFunction; // master chain
   trackEffects?: (trackId: string) => TrackEffectsFunction | undefined; // asked per track build
   soundFontCache?: SoundFontCache; // MIDI through SoundFont samples
@@ -2111,6 +2124,24 @@ interface ToneAdapterOptions {
   ppqn?: number;
 }
 function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter;
+
+/** From @waveform-playlist/core: the latencies an app gives an adapter, in seconds. */
+interface LatencyOptions {
+  outputLatency?: number | undefined; // the output alone: the playhead waits for it, and a take without a round trip skips it
+  roundTripLatency?: number | undefined; // output and input together, without the look-ahead: takes and their preview only
+}
+/** From @dawcore/transport: new NativePlayoutAdapter(audioContext, options?). The adapter has both
+ *  latencies as settable properties too. */
+interface NativePlayoutAdapterOptions extends TransportOptions, LatencyOptions {}
+/** From core: how both adapters hold what the app gave. Settable; undefined is not given; a value that
+ *  is not a finite number of 0 or more (isLatency) counts as not given, with one warning per name. */
+class GivenLatencies implements LatencyOptions {
+  constructor(owner: string, given?: LatencyOptions | null); // owner: the adapter, as the warnings name it
+  outputLatency: number | undefined;
+  roundTripLatency: number | undefined;
+}
+function isLatency(value: unknown): value is number;
+function latencySamples(seconds: number, sampleRate: number): number; // whole samples, rounded down; 0 for a latency or rate that is not above 0
 
 /** How a MIDI track is voiced, for playback and for an offline render; null with no notes. */
 interface MidiTrackParts {
@@ -2852,11 +2883,11 @@ interface Arrangement {
 // plus the src of a loaded clip that carries BOTH src and audioBuffer (its buffer is used; nothing is fetched).
 // A loaded clip with src and no audioBuffer is not fetched and not in `sources` (it never gets audio from the arrangement). A source no state names any more is dropped
 // (its load aborted); named again, it is fetched again.
-// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v7'),
+// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v8'),
 // not by instanceof, so an arrangement made by another installed copy of the package is accepted when both use the same
 // key version (v1 until the mixer became undoable, v2 until addTrack took an index, v3 until addTrack became no undo step by default and addClip
 // was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id, v6 until the
-// arrangement held the running takes: copies of different key versions
+// arrangement held the running takes, v7 until a take's latency became one number: copies of different key versions
 // refuse each other).
 
 interface EngineState {
@@ -2904,6 +2935,9 @@ interface RecordingTake {
 //   runs, or none (undefined); at or before the position it ends the play; nothing while nothing plays. Neither
 //   sends 'stop' or 'play' (a play that ends does), and neither plays a count-in (a seek during one starts it again).
 //   PlayoutAdapter.setPlayEnd?(endTime?) is optional: without it the engine stops the adapter and plays it again.
+// Position: getCurrentTime() (raw: the one to give to play() and seek()), getAudibleTime() (what is heard: while
+//   playing, less the look-ahead and the output latency), outputLatency (readonly, seconds: the adapter's own
+//   outputLatency, which the app gave, else what the browser reports, else 0)
 // State: setSelection(), setLoopRegion(), setLoopEnabled(), setMasterVolume(), setTempo() (throws a TypeError for a
 //   bpm that is not a finite number and a RangeError for one at or below 0, core's isValidTempo; throws a RangeError,
 //   before anything changes, when the tempo would move a clip with a startTick to CLIP_TIME_LIMIT_SECONDS or past it;
@@ -2919,11 +2953,11 @@ interface RecordingTake {
 //   nameless track "Untitled".
 // takePosition(arrangement: Arrangement): number — where a take that begins to capture now lies, in
 //   seconds: the playback position, or the cursor; 0 with no player. For code that captures audio itself.
-// takeLatency(arrangement: Arrangement, of: RecordingTake | string): { readonly lookAhead: number; readonly
-//   outputLatency: number } — how late, in seconds, the musician hears the playback a take runs with: what to skip
-//   at the take's start. `of`: the take given to addTake(), or a track id (the newest take on it; what plays now
-//   when there is none). Zeros for a take without playback. Read it while the take runs, with each block of audio (a
-//   context that has just started reports an outputLatency of 0), and before the take is removed. For code that
+// takeLatency(arrangement: Arrangement, of: RecordingTake | string): number — how late, in seconds, the musician
+//   lands in the take: what to skip at its start (core's latencySamples(seconds, sampleRate) gives the samples). The
+//   adapter's lookAhead plus its roundTripLatency, else the output latency (EditorEngine.outputLatency). `of`: the take given to addTake(), or a track id (the newest take on it; what plays now
+//   when there is none). 0 for a take without playback. Read it while the take runs, with each block of audio (a
+//   context that has just started reports an output latency of 0), and before the take is removed. For code that
 //   captures audio itself.
 // For the two editors: attachPlayback(arrangement, playback): () => void — says how the editor around the engine
 //   plays, its view's rate and zoom included; returns the detach function.
@@ -3196,12 +3230,7 @@ interface IntegratedRecordingOptions {
   audioConstraints?: MediaTrackConstraints;
   channelCount?: number; // Default: 1 (auto-detected from stream; fallback)
   samplesPerPixel?: number; // Zoom of the preview's peaks while no provider plays the arrangement; default: 1024
-  /** Latency to skip at the start of the recording, in seconds.
-   *  Absolute replacement for the auto-computed value: outputLatency+lookAhead of the
-   *  playlist's adapter, 0 for a take without playback.
-   *  0 disables compensation; negative/non-finite treated as 0.
-   *  Pass the same value to the preview's recordingState.latencyOffset so the live preview matches the finalized clip. */
-  latencyOffset?: number;
+  // The latency a take skips is the adapter's: useToneAdapter({ roundTripLatency })
 }
 
 interface StartRecordingOptions {
@@ -3330,11 +3359,6 @@ interface RecordingOptions {
   channelCount?: 1 | 2;
   /** Start playback during recording so user hears existing tracks. */
   overdub?: boolean;
-  /** Latency to skip at the start of the recording, in seconds.
-   *  Absolute replacement for the auto-computed value: outputLatency+lookAhead of the
-   *  adapter, 0 for a take without playback.
-   *  0 disables compensation; negative/non-finite treated as 0. */
-  latencyOffset?: number;
   /** Display name for the take: shown in the live-preview clip header while
    *  recording and used as the finalized clip's name, trimmed. None, empty or
    *  only whitespace: "Recording…" in the header, "Recording" for the clip
@@ -4032,9 +4056,6 @@ interface WaveformRecordingState {
   progress: RecordingProgressSource;
   /** Bit depth of the peak values. */
   bits: 8 | 16;
-  /** Latency to skip in the live preview, in seconds. Pass the same value given to
-   *  useIntegratedRecording so preview and finalized clip match. Omit for the auto-computed value. */
-  latencyOffset?: number;
   /** The take's name, drawn in the preview's header: useIntegratedRecording's recordingClipName.
    *  Trimmed; none, null, empty or only whitespace: 'Recording…' (core's recordingPreviewName). */
   clipName?: string | null;

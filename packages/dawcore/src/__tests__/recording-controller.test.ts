@@ -26,6 +26,7 @@ import { RecordingController, type RecordingHost } from '../controllers/recordin
 import { attachPlayback, createArrangement, EditorEngine } from '@waveform-playlist/engine';
 import type { PlayoutAdapter, RecordingTake, TakePhase } from '@waveform-playlist/engine';
 import { createTrack, createValueSource } from '@waveform-playlist/core';
+import type { DawRecordingCompleteDetail } from '../events';
 import { makeFakeAdapter } from './helpers/editor-harness';
 
 function createMockHost() {
@@ -85,13 +86,18 @@ function holdTakes(host: Pick<RecordingHost, '_arrangement' | '_addTake'>): void
   host._addTake = (take: RecordingTake) => host._arrangement.addTake(take);
 }
 
-/** Plays the host's arrangement with an adapter heard this late. */
-function playHeardLate(host: any, lookAhead: number, outputLatency: number): EditorEngine {
+/** Plays the host's arrangement with an adapter heard this late: `given` is that adapter. */
+function playHeardLate(
+  host: any,
+  lookAhead: number,
+  outputLatency: number,
+  given: Pick<PlayoutAdapter, 'outputLatency' | 'roundTripLatency'> = {}
+): EditorEngine {
   const { adapter } = makeFakeAdapter();
   const audioContext = Object.assign({}, adapter.audioContext, { outputLatency });
   const engine = new EditorEngine({
     arrangement: host._arrangement,
-    adapter: { ...adapter, lookAhead, audioContext } as unknown as PlayoutAdapter,
+    adapter: Object.assign(given, { ...adapter, lookAhead, audioContext }) as PlayoutAdapter,
   });
   engine.play();
   return engine;
@@ -1552,30 +1558,48 @@ describe('RecordingController', () => {
     expect(host._addRecordedClip).toHaveBeenCalledTimes(1);
   });
 
-  it('latencyOffset option overrides the auto-computed offset', async () => {
-    playHeardLate(host, 0.1, 0.02);
-    host._addRecordedClip = vi.fn();
-
+  it.each([
+    ['the output latency the app gave', { outputLatency: 0.05 }, 0.15],
+    ['its round trip, beside the look-ahead', { outputLatency: 0.2, roundTripLatency: 0.05 }, 0.15],
+    ['a round trip of 0: the look-ahead alone', { roundTripLatency: 0 }, 0.1],
+  ])('skips %s', async (_name, given, skipped) => {
+    holdTakes(host);
     const controller = new RecordingController(host);
-    await controller.startRecording(createMockStream(), {
-      trackId: 'track-1',
-      latencyOffset: 0.01, // 10ms
+    await controller.startRecording(createMockStream(), { trackId: 'track-1' });
+    playHeardLate(host, 0.1, 0.02, given);
+    const completed = new Promise<DawRecordingCompleteDetail>((resolve) => {
+      host.addEventListener('daw-recording-complete', (e: CustomEvent) => resolve(e.detail));
     });
-    simulateWorkletData('track-1', 48000); // 1 second of audio
-
+    simulateWorkletData('track-1', 48000);
+    // The preview leaves out what the clip skips.
+    expect(controller.getSession('track-1')!.latencySamples).toBe(Math.floor(skipped * 48000));
     await controller.stopRecording();
-
-    // offsetSamples = floor(0.01 * 48000) = 480; durationSamples = 48000 - 480 = 47520
-    expect(host._addRecordedClip).toHaveBeenCalledWith(
-      'track-1',
-      expect.anything(),
-      expect.any(Number),
-      47520 / 48000, // the take, in seconds
-      480 / 48000, // the latency skipped (from the override, not the adapter)
-      undefined, // clipName
-      host._arrangement
-    );
+    const { offset, duration } = await completed;
+    expect([offset * 48000, duration * 48000]).toEqual([
+      Math.floor(skipped * 48000),
+      48000 - Math.floor(skipped * 48000),
+    ]);
   });
+
+  it.each([
+    ['nothing given', {}, { roundTripLatency: 0.3 }, 0.1],
+    ['0 given', { outputLatency: 0 }, { roundTripLatency: 0.3 }, 0.1],
+    ['a round trip taken away', { roundTripLatency: 0.05 }, { roundTripLatency: undefined }, 0.15],
+  ])(
+    '%s, changed while the browser still says 0: the take keeps what it began with',
+    async (_name, given, later, skipped) => {
+      holdTakes(host);
+      const controller = new RecordingController(host);
+      await controller.startRecording(createMockStream(), { trackId: 'track-1' });
+      const adapter = { ...given };
+      playHeardLate(host, 0.1, 0, adapter);
+      Object.assign(adapter, later);
+      simulateWorkletData('track-1', 48000);
+      const { latencySamples } = controller.getSession('track-1')!;
+      expect(latencySamples).toBe(Math.floor(skipped * 48000));
+      await controller.stopRecording();
+    }
+  );
 
   // --- the take's mute (#843). Punch-in replaces what the take overlaps, so
   // the recorded-over track must not play under the take: the controller
@@ -1783,9 +1807,17 @@ describe('RecordingController', () => {
         end: (controller) => controller.stopRecording(),
       },
       {
-        name: 'a take too short for the latency offset',
-        options: { latencyOffset: 2 }, // 96000 samples, more than the 48000 captured
+        name: 'a take too short for its latency',
+        before: () => {
+          // On the arrangement too, whose playback it is heard with.
+          const mutes = host._addTake;
+          host._addTake = vi.fn((take: RecordingTake) => {
+            const removers = [host._arrangement.addTake(take), mutes(take)];
+            return () => removers.forEach((remove) => remove());
+          });
+        },
         end: async (controller) => {
+          playHeardLate(host, 0, 0.02, { roundTripLatency: 2 }); // longer than what is captured
           simulateWorkletData('track-1');
           await controller.stopRecording();
           expect(host._addRecordedClip).not.toHaveBeenCalled();

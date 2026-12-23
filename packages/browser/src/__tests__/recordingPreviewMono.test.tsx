@@ -104,7 +104,6 @@ async function drawTake(mono: boolean): Promise<Int16Array[]> {
     startSample: 0,
     progress: source,
     bits: 16 as const,
-    latencyOffset: 0,
   };
   render(
     <TestProvider

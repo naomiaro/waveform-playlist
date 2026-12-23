@@ -170,6 +170,18 @@ export function getGlobalAudioContext(): AudioContext {
 }
 
 /**
+ * The `outputLatency` the browser reports for a context, in seconds; 0 when it
+ * says none. Tone.js's default context is a wrapper (standardized-audio-context)
+ * that does not pass the value on, so it is read from the browser's context
+ * inside, through a private field: `toneInternals.test.ts` fails when an update
+ * no longer has it. Not exported from the package index.
+ */
+export function browserOutputLatency(context: AudioContext): number {
+  const wrapper = context as { outputLatency?: number; _nativeAudioContext?: AudioContext | null };
+  return wrapper.outputLatency ?? wrapper._nativeAudioContext?.outputLatency ?? 0;
+}
+
+/**
  * @deprecated Use getGlobalContext() instead
  * Get the Tone.js Context's rawContext typed as IAudioContext
  * @returns The rawContext cast as IAudioContext

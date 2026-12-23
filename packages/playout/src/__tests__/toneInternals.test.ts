@@ -72,4 +72,18 @@ describe('Tone.js ' + version + ' private internals playout relies on', () => {
   it('Listener still wraps the raw AudioListener params at construction', () => {
     expect(source('core/context/Listener.js')).toMatch(/rawContext\.listener\.positionX/);
   });
+
+  // TonePlayoutAdapter's `contextOutputLatency`: Tone's default context wraps
+  // the browser's and does not pass its `outputLatency` on, so it is read from
+  // the wrapped one. Without the field the latency reads 0 and the playhead
+  // runs ahead of the sound, with no error.
+  it('the context Tone wraps the browser’s in keeps it on _nativeAudioContext', () => {
+    expect(source('core/context/AudioContext.js')).toMatch(/from "standardized-audio-context"/);
+    const entry = createRequire(require.resolve('tone')).resolve('standardized-audio-context');
+    const wrapper = readFileSync(
+      path.join(entry, '..', '..', 'es2019', 'factories', 'audio-context-constructor.js'),
+      'utf8'
+    );
+    expect(wrapper).toMatch(/this\._nativeAudioContext = nativeAudioContext;/);
+  });
 });

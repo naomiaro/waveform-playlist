@@ -67,9 +67,9 @@
       <option value="">No mic access</option>
     </select>
     <span id="mic-status" style="font-size:0.7rem;font-family:'Courier New',monospace;color:#888;"></span>
-    <label style="font-size:0.7rem;font-family:'Courier New',monospace;color:#888;display:flex;align-items:center;gap:4px;" title="Override the auto-computed outputLatency compensation with a value in SECONDS. Leave empty for auto.">
-      latency (s)
-      <input id="latency-input" type="number" step="0.001" min="0" placeholder="auto" style="width:70px;background:#1a1a2e;color:#e0d4c8;border:1px solid currentColor;padding:4px;font:inherit;" />
+    <label style="font-size:0.7rem;font-family:'Courier New',monospace;color:#888;display:flex;align-items:center;gap:4px;" title="The round trip you measured (output and input together), in SECONDS, for the next take. Leave empty to use the output latency the browser reports.">
+      round trip (s)
+      <input id="latency-input" type="number" autocomplete="off" step="0.001" min="0" placeholder="auto" style="width:70px;background:#1a1a2e;color:#e0d4c8;border:1px solid currentColor;padding:4px;font:inherit;" />
     </label>
   </div>
 
@@ -98,6 +98,10 @@
     const audioCtx = new AudioContext({ sampleRate: 48000, latencyHint: 0 });
     const adapter = new NativePlayoutAdapter(audioCtx);
     editor.adapter = adapter;
+    // The app's own measurement, for the takes that start after it; empty: not given.
+    document.getElementById('latency-input').addEventListener('input', (e) => {
+      adapter.roundTripLatency = e.target.value === '' ? undefined : Number(e.target.value);
+    });
     // Pre-build the engine so the first record/play has no engine-build latency.
     // dawcore keeps the engine alive for the editor's lifetime once built.
     editor.ready().catch((err) => addLog('engine init failed: ' + err.message));
@@ -227,17 +231,14 @@
         editor.selectedTrackId = trackId;
       }
 
-      // Read actual channel count from stream, matching openDAW's approach
+      // Read the actual channel count from the stream
       const streamChannels = editor.recordingStream.getAudioTracks()[0]?.getSettings()?.channelCount;
-      // Optional manual latency override (seconds) — empty = auto-computed.
-      const latencyRaw = document.getElementById('latency-input').value;
       // Name the take after its track — shown in the live-preview clip header
       // during recording and used as the finalized clip's name.
       const takeName = editor.tracks.find(t => t.trackId === editor.selectedTrackId)?.name;
       await editor.startRecording(editor.recordingStream, {
         overdub: true,
         ...(streamChannels && { channelCount: streamChannels }),
-        ...(latencyRaw !== '' && { latencyOffset: Number(latencyRaw) }),
         ...(takeName && { clipName: takeName }),
       });
     }, { capture: true }); // capture phase to run before the button's own handler
