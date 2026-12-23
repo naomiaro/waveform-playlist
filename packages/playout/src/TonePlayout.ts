@@ -266,11 +266,7 @@ export class TonePlayout {
       }
       this.tracks.forEach((track) => track.stopAllSources());
 
-      // Set loop boundaries BEFORE enabling loop. _processTick checks
-      // `ticks >= _loopEnd` every tick; _loopEnd defaults to 0.
-      transport.loopStart = this._loopStart;
-      transport.loopEnd = this._loopEnd;
-      transport.loop = this._loopEnabled;
+      this._applyLoop();
 
       // Set schedule guard BEFORE transport.start(). Ghost ticks from stale
       // Clock._lastUpdate can fire schedule callbacks at past positions;
@@ -511,6 +507,19 @@ export class TonePlayout {
     }
   }
 
+  /** Gives the Transport the cached loop. The boundaries go before the switch:
+   *  Tone.js's _processTick checks `ticks >= _loopEnd` on every tick, and a stale
+   *  end (0 by default) would wrap at once. A loop that is off has no end: the
+   *  switch counts from the Transport's scheduling time, so the ticks before it
+   *  that are still to be processed loop yet, and would wrap at any end they have
+   *  reached. */
+  private _applyLoop(): void {
+    const transport = getTransport();
+    if (this._loopEnabled) transport.loopStart = this._loopStart;
+    transport.loopEnd = this._loopEnabled ? this._loopEnd : Infinity;
+    transport.loop = this._loopEnabled;
+  }
+
   setLoop(enabled: boolean, loopStart: number, loopEnd: number): void {
     // Update cached state first — play() uses these values to configure
     // the Transport on next start, so they must reflect the caller's intent
@@ -521,13 +530,7 @@ export class TonePlayout {
 
     const transport = getTransport();
     try {
-      // Set boundaries BEFORE enabling loop. Tone.js's _processTick checks
-      // `ticks >= _loopEnd` on every tick. If we set transport.loop = true
-      // first, a tick could fire before loopEnd is updated, seeing the stale
-      // _loopEnd value (0 from Transport default) and wrapping immediately.
-      transport.loopStart = loopStart;
-      transport.loopEnd = loopEnd;
-      transport.loop = enabled;
+      this._applyLoop();
     } catch (err) {
       console.warn('[waveform-playlist] Error configuring Transport loop:' + ' ' + String(err));
       return;

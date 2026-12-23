@@ -41,6 +41,10 @@ const { clock, transport, sources, synths, gains } = vi.hoisted(() => {
     },
     stop: () => (transport.state = 'stopped'),
     pause: () => (transport.state = 'paused'),
+    /** Whether a tick that is still to be processed wraps. Tone switches the loop on
+     *  and off from its scheduling time on, and compares every tick with the end
+     *  it has now: an earlier tick of a loop just switched off still loops. */
+    pendingTickWraps: (seconds: number) => seconds >= transport.loopEnd,
     /** The Transport goes back to the loop's start, at `time`. */
     wrap: (time: number) => {
       Object.assign(at, { time, seconds: transport.loopStart });
@@ -432,5 +436,50 @@ describe('ActiveSources', () => {
     expect(warn).toHaveBeenCalledTimes(2);
     expect(warn.mock.calls[0][0]).toContain('drums');
     warn.mockRestore();
+  });
+});
+
+describe('a loop that is switched off while it runs, with ticks still to be processed', () => {
+  /** The Transport is at 2.62, and has processed its ticks up to 2.58. */
+  const running = async () => {
+    const playout = new TonePlayout();
+    await playout.init();
+    playout.setLoop(true, 2, 2.6);
+    playout.play(clock.time, 2.2);
+    return playout;
+  };
+
+  it('does not wrap at the end it had', async () => {
+    const playout = await running();
+    expect(transport.pendingTickWraps(2.6)).toBe(true);
+    playout.setLoop(false, 2, 2.6);
+    expect(transport.loop).toBe(false);
+    expect(transport.pendingTickWraps(2.6)).toBe(false);
+  });
+
+  it('does not wrap at a new end behind the position', async () => {
+    (await running()).setLoop(false, 1, 1.5);
+    expect(transport.pendingTickWraps(2.58)).toBe(false);
+  });
+
+  it('switched on again with other bounds, it wraps at those', async () => {
+    const playout = await running();
+    playout.setLoop(false, 2, 2.6);
+    playout.setLoop(true, 2.1, 3);
+    expect(transport).toMatchObject({ loop: true, loopStart: 2.1, loopEnd: 3 });
+    expect(transport.pendingTickWraps(2.62)).toBe(false);
+    expect(transport.onLoop).toBeDefined();
+  });
+
+  it('a play with the loop off does not bring the end back, one with it on does', async () => {
+    const playout = await running();
+    playout.setLoop(false, 2, 2.6);
+    playout.play(clock.time, 2.2);
+    expect(transport.loop).toBe(false);
+    expect(transport.pendingTickWraps(2.6)).toBe(false);
+    playout.setLoop(true, 2, 2.6);
+    Object.assign(transport, { loop: false, loopEnd: 0 }); // it did not take it, or lost it
+    playout.play(clock.time, 2.2);
+    expect(transport).toMatchObject({ loop: true, loopStart: 2, loopEnd: 2.6 });
   });
 });
