@@ -111,7 +111,7 @@ const normalized = gainToNormalized(rawPeak);
 
 ## Overdub Recording & Latency Compensation
 
-**Pattern:** the take's place is the playlist's position as the capture begins (engine's `takePosition(arrangement)`, read in `onTakeStarted`), not at the stop, and not a prop: the app's copy of the cursor (`useCurrentTime()`) does not advance during playback, so a take started with the overdub's playback already running would lie too early.
+**Pattern:** the take's place is the playlist's position as the capture begins (engine's `takePosition(arrangement)`, read in `onTakeStarted` as a whole sample of the recording context, `startSample`, which is returned as `recordingStartSample` for the preview and is where the clip lands), not at the stop, and not a prop: the app's copy of the cursor (`useCurrentTime()`) does not advance during playback, so a take started with the overdub's playback already running would lie too early.
 
 **Punch-in replace:** The finalized clip lands exactly at the captured start position and REPLACES overlapped content (trim partial overlaps, remove fully-covered clips, split spanning clips). There is no clamp-to-last-clip-end. dawcore's `addRecordedClip` applies the same carve — keep both consumers in sync. Both use core's `carveTrackClipRange` (over `carveClipRange`), which also carves a clip still loading (one an Undo brought back during the take, since a take does not start on a track that holds one):
 

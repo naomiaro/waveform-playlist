@@ -408,9 +408,9 @@ A recorded take has no `<daw-clip>` element; its engine clip id is the `clipId` 
 
 During a take the editor shows the live preview with full clip chrome (header label from `RecordingOptions.clipName`, trimmed, default "Recording…"; the clip is saved with the same name, default "Recording"), mutes the recorded track for the take (punch-in replaces whatever the take overlaps, so the doomed material never plays under the overdub: the track plays muted, its controls and `editor.tracks` show it muted, and an `exportAudio()` during the take leaves it out; the take's mute is not an undo step and does not change the track's own mute, so a mute changed during the take stays after it). Playback does not stop at the end of the audio, so a take runs past existing audio.
 
-A take starts at rest, at the playhead. While the editor plays, or a play still waits for the audio context, `startRecording()` is refused, with and without `overdub`: playback goes on, nothing is recorded, and the call resolves with a console warning and a `daw-recording-error` (`Cannot start recording: the playlist is playing. …`). `<daw-record-button>` is unavailable (`aria-disabled="true"`) meanwhile, and during a take, when it is drawn as recording and not dimmed. Paused playback is not playing. To hear the other tracks, start the take with `overdub: true`, or call `play()` after `startRecording()`; `play()` before it is refused.
+A take starts at rest, at the playhead: to record elsewhere, call `editor.seekTo()` first. With no track selected and no `trackId` option it is refused with a `daw-recording-error` whose `trackId` is `null`. While the editor plays, or a play still waits for the audio context, `startRecording()` is refused, with and without `overdub`: playback goes on, nothing is recorded, and the call resolves with a console warning and a `daw-recording-error` (`Cannot start recording: the playlist is playing. …`). `<daw-record-button>` is unavailable (`aria-disabled="true"`) meanwhile, and during a take, when it is drawn as recording and not dimmed. Paused playback is not playing. To hear the other tracks, start the take with `overdub: true`, or call `play()` after `startRecording()`; `play()` before it is refused.
 
-A take cannot be paused. `pause()`, the Play/Pause button (its label is then "Stop"), Space, `stop()`, the Stop button, Escape and `stopRecording()` all end and save the take and stop the playback that runs with it, and the playhead returns to where the take began. So does a play that reaches its end, and a page that pauses or stops `editor.engine` itself. The playhead cannot be moved during a take: clicks, drags, `seekTo()`, `setSelection()`, `0` and `play(time)` elsewhere do nothing, and a loop that is on does not wrap until the take is over.
+A take cannot be paused. `pause()`, the Play/Pause button (its label is then "Stop"), Space, `stop()`, the Stop button, Escape and `stopRecording()` all end and save the take and stop the playback that runs with it, and the playhead returns to where the take began. So does a play that reaches its end, a page that pauses or stops `editor.engine` itself, and a playback that fails (reported with `daw-error`). The playhead cannot be moved during a take: clicks, drags, `seekTo()`, `setSelection()`, `0` and `play(time)` elsewhere do nothing, and a loop that is on does not wrap until the take is over.
 
 ## Single-Track Player
 
@@ -567,7 +567,7 @@ Methods:
 - Display: `setTimeFormat(format)` — sugar over the `timeFormat` property, fires `daw-time-format-change`
 - Tracks & clips: `addTrack(config, options?)`, `removeTrack(id)`, `updateTrack(id, partial, options?)` (`options.gesture`: the mix changes of every call that shares it are one undo step, as a slider drag is), `reorderTrack(id, toIndex)`, `addClip(trackId, config, options?)`, `removeClip(clipId)`, `updateClip(clipId, partial)`. They are calls on `editor.arrangement`: `addTrack` and `addClip` create no element and are no undo step (what the page adds stays through every Undo) unless `options.undoable` is `true` (a user's own "Add track" button; an `addClip` on a track still waiting to enter arrives with the track, with no step of its own), `updateTrack` / `updateClip` / `reorderTrack` write and move no element, and `removeTrack` / `removeClip` remove the element when there is one, as one undo step
 - Editing: `splitAtPlayhead()`, `undo()`, `redo()`, `setSelection(start, end)` (the cursor moves to its start, and a running play starts again over it)
-- Recording (refused before the first ready, `canPlay`, with a `daw-recording-error`, as are a start while the editor plays, a track the arrangement does not hold, a MIDI track and a track holding a clip whose audio is not loaded: engine's `takeRefusal`): `startRecording(stream?, options?)`, `stopRecording()` (stops the playback that runs with the take too, and resolves once its clip is on the track). Options include `overdub` (start playback with the take), `latencyOffset` (seconds), and `clipName` (live-preview header + finalized clip name, trimmed, default `"Recording…"` in the header and `"Recording"` for the clip; a blank name is no name). One take records at a time: `startRecording` on another track while a take is running (or starting) warns and starts nothing (check `editor.isRecording` first); start the next take after `await editor.stopRecording()`
+- Recording (refused before the first ready, `canPlay`, with a `daw-recording-error`, as are a start with no track selected (`trackId: null`), one while the editor plays, a track the arrangement does not hold, a MIDI track and a track holding a clip whose audio is not loaded: engine's `takeRefusal`): `startRecording(stream?, options?)`, `stopRecording()` (stops the playback that runs with the take too, and resolves once its clip is on the track). Options include `overdub` (start playback with the take), `latencyOffset` (seconds), and `clipName` (live-preview header + finalized clip name, trimmed, default `"Recording…"` in the header and `"Recording"` for the clip; a blank name is no name). One take records at a time: `startRecording` on another track while a take is running (or starting) warns and starts nothing (check `editor.isRecording` first); start the next take after `await editor.stopRecording()`
 - Effects & export: the master-chain effects API (see [Effects](#effects)), `getEffectsState()` / `setEffectsState(entries)`, `openEffectGui()` / `closeEffectGui()`, `exportAudio(options?)`
 
 ### `<daw-track>`
@@ -899,6 +899,7 @@ grep -n '"@waveform-playlist/engine"' package.json
 - **`pauseRecording()`, `resumeRecording()`, `togglePauseRecording()`, `isRecordingPaused` and the `daw-recording-pause` / `daw-recording-resume` events are removed.** End the take and record a second one: two takes are two clips and two undo steps.
 - **Space, the Play/Pause button, `pause()`, `stop()`, Escape and `stopRecording()` end and save the take and stop playback.** Before, Space and the button paused the take, and `editor.pause()`, `editor.stop()` and Escape stopped playback alone while the take recorded on. A play that reaches its end, and a page that pauses or stops `editor.engine` itself, end the take too. An overdub sends one `daw-stop` (the Stop button sent two), before `daw-recording-complete`.
 - **`<daw-play-pause-button>` is labelled "Stop" during a take,** with a new `stop` slot for a word of your own.
+- **A playback that fails ends the take, which is saved:** the adapter or the audio context refuses the overdub, or the adapter throws on a stop or on the restart after `splitAtPlayhead()`. The playhead returns to where the take began, and `daw-error` (`operation: 'play'`) reports the error. Before, a refused overdub left the take recording alone. A take recorded without playback has none to fail.
 - **`startRecording()` while the editor plays is refused,** with and without `overdub`: a warning and a `daw-recording-error`, and playback goes on. Before, the take started, and an overdub restarted playback at the cursor. `<daw-record-button>` is unavailable while the editor plays or a play waits for the audio context, and during a take (before, a press then did nothing); during a take it is drawn as recording and not dimmed. `play()` followed by `startRecording()` in one handler is refused too; the other order works.
 - **The playhead cannot be moved during a take.** A click or a drag on the timeline, `seekTo()`, `setSelection()`, a play of an annotation, `0` and `play(time)` elsewhere do nothing, and a loop does not wrap; it stays switched on. Before, playback moved and the rest of the take landed at the wrong time.
 - **After a take the playhead is where the take began.** Before, it went to the last resume.
@@ -932,6 +933,55 @@ await editor.startRecording(stream, { overdub: true });
 ```
 
 A page that records under running playback pauses first (`editor.pause()`): the take then begins where the playhead rests. A page that seeks during a take stops the take first.
+
+### `startRecording()` has no `start` option: move the playhead first
+
+`RecordingOptions.start` is removed: a take is always placed at the playhead, as in the React editor. With `start: 8` and the playhead at 2 s, the playback of an overdub began at 2 s while the take was saved at 8 s. In TypeScript the option no longer compiles; a page in plain JavaScript that still passes it records at the playhead, with no warning.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules -A 8 "startRecording\(" . | grep -E "\bstart\b"
+```
+
+**Replace with:**
+
+```js
+// Before
+await editor.startRecording(stream, { start: 8 });
+
+// After
+editor.seekTo(8);
+await editor.startRecording(stream);
+```
+
+`seekTo()` does nothing during a take: call it before the start.
+
+### A recording with no track selected sends `daw-recording-error`, with `trackId: null`
+
+`startRecording()` with no track selected and no `trackId` option wrote a console warning only. It now also sends `daw-recording-error`, at rest and during playback, as the React hook sets `error`; the message is `Cannot start recording: no track selected. Select or create a track first.` The event names no track then, so `DawRecordingErrorDetail.trackId` is `string | null`: TypeScript code that uses it as a string stops compiling.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "daw-recording-error|DawRecordingErrorDetail" .
+```
+
+**Replace with:**
+
+```ts
+// Before
+editor.addEventListener('daw-recording-error', (e) => {
+  markFailed(e.detail.trackId, e.detail.error);
+});
+
+// After
+editor.addEventListener('daw-recording-error', (e) => {
+  const { trackId, error } = e.detail;
+  if (trackId === null) showMessage(String(error));
+  else markFailed(trackId, error);
+});
+```
 
 ### The editor's scroll area is a region named `Timeline` and a Tab stop while it has something to scroll
 

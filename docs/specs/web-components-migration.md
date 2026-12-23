@@ -405,7 +405,7 @@ editor.pause(): void                               // Pauses playback; during a 
 editor.stop(): void                                // Stops playback; ends and saves a running take
 editor.togglePlayPause(): void                     // Play (the highlighted selection, else from the cursor) or pause; during a take stop() (what Space and the Play button call)
 editor.record(): Promise<void>                     // Starts recording on all armed tracks — not implemented (#470)
-editor.startRecording(stream?, options?: RecordingOptions): Promise<void>  // Start a take with the given MediaStream (else editor.recordingStream), on options.trackId or the selected track; options: bits, channelCount, start (seconds), overdub, latencyOffset, clipName. One take at a time: a call for another track while a take runs warns and starts nothing; simultaneous takes: #471. Refused while the editor plays (daw-recording-error)
+editor.startRecording(stream?, options?: RecordingOptions): Promise<void>  // Start a take with the given MediaStream (else editor.recordingStream), on options.trackId or the selected track; options: bits, channelCount, overdub, latencyOffset, clipName. One take at a time: a call for another track while a take runs warns and starts nothing; simultaneous takes: #471. Refused while the editor plays (daw-recording-error)
 editor.stopRecording(): Promise<void>              // End and save the take, and stop the playback that runs with it; resolves once its clip is on the track
 editor.isRecording: boolean                        // (getter) any track currently recording
 editor.armTrack(trackId: string, deviceId?: string): Promise<void>  // Arm a track — not implemented (#470)
@@ -479,7 +479,7 @@ editor.loadFiles(files: File[] | FileList, options?: EditorCallOptions): Promise
 'daw-recording-start'; // Recording started on a track: detail: {trackId, stream}
 'daw-recording-complete'; // Recording finalized: detail: {trackId, audioBuffer, start, duration, offset} (seconds) — cancelable; preventDefault() skips automatic clip creation
 'daw-recording-clip-add'; // The take's clip now exists (skipped when daw-recording-complete was cancelled, when the take's peak generation failed, or when the track was removed meanwhile): detail: {trackId, clipId} — clipId is the engine clip id for updateClip()/removeClip()
-'daw-recording-error'; // Recording failed: detail: {trackId, error}
+'daw-recording-error'; // Recording failed: detail: {trackId, error}; trackId null: refused, no track selected
 'daw-record-arm'; // Track armed/disarmed: detail: {trackId, armed, armedTrackIds} — not implemented (#469)
 'daw-timeupdate'; // Playback time changed (RAF): detail: {time} — seconds, latency-compensated while playing
 'daw-seek'; // The playhead was placed (seekTo(), a click on the timeline): detail: {time}

@@ -53,7 +53,6 @@ function createMockHost() {
     _addRecordedClip: vi.fn(),
     play: vi.fn(() => Promise.resolve()),
     stop: vi.fn(),
-    _selectedTrackId: 'track-1',
     currentTime: 0,
   }) as any;
   attachPlayback(arrangement, { isPlaying: () => false, position: () => host.currentTime });
@@ -166,22 +165,9 @@ describe('RecordingController', () => {
 
     await controller.startRecording(createMockStream(), { trackId: 'track-1' });
     await controller.stopRecording();
-    host._selectedTrackId = 'track-2';
     await controller.startRecording(createMockStream(), { trackId: 'track-2' });
 
     expect(host.audioContext.audioWorklet.addModule).toHaveBeenCalledTimes(1);
-  });
-
-  it('startRecording warns and returns when no trackId', async () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const controller = new RecordingController(host);
-    host._selectedTrackId = null;
-
-    await controller.startRecording(createMockStream());
-
-    expect(controller.isRecording).toBe(false);
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('No track selected'));
-    warnSpy.mockRestore();
   });
 
   it('stopRecording dispatches cancelable event and cleans up', async () => {
@@ -390,23 +376,27 @@ describe('RecordingController', () => {
 
     expect(errors).toEqual([]);
     expect(controller.getSession('track-2')).toBeDefined();
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Failed to start recording'));
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('could not play'));
     warnSpy.mockRestore();
   });
 
-  it('playback that fails while the overdub take runs ends it with an error', async () => {
+  it('playback that fails while the overdub take runs ends it and saves it', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    host.play = vi.fn(() => Promise.reject(new Error('play failed')));
-    const errors: string[] = [];
-    host.addEventListener('daw-recording-error', (e: Event) =>
-      errors.push((e as CustomEvent).detail.trackId)
-    );
+    host._addRecordedClip = vi.fn();
+    host.play = vi.fn(() => {
+      simulateWorkletData('track-1');
+      return Promise.reject(new Error('play failed'));
+    });
+    const errors = vi.fn();
+    host.addEventListener('daw-recording-error', errors);
     const controller = new RecordingController(host);
 
     await controller.startRecording(createMockStream(), { trackId: 'track-1', overdub: true });
 
-    expect(errors).toEqual(['track-1']);
+    expect(host._addRecordedClip).toHaveBeenCalledTimes(1);
+    expect(errors).not.toHaveBeenCalled();
     expect(controller.isRecording).toBe(false);
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('play failed'));
     warnSpy.mockRestore();
   });
 
@@ -445,17 +435,6 @@ describe('RecordingController', () => {
 
     const session = controller.getSession('track-1');
     expect(session!.start).toBe(2.5);
-  });
-
-  it('uses an explicit start (seconds) from options', async () => {
-    const controller = new RecordingController(host);
-    await controller.startRecording(createMockStream(), {
-      trackId: 'track-1',
-      start: 1.25,
-    });
-
-    const session = controller.getSession('track-1');
-    expect(session!.start).toBe(1.25);
   });
 
   it('detects channel count from stream', async () => {

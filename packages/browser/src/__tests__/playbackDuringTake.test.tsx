@@ -14,7 +14,7 @@ import type { AnnotationStore, ArrangementTrack } from '@waveform-playlist/core'
 import { createArrangement, takePosition, takeRefusal } from '@waveform-playlist/engine';
 import type { EditorEngine } from '@waveform-playlist/engine';
 import { renderWithArrangement } from './helpers/arrangementProvider';
-import type { RecordingAdapter } from './helpers/arrangementProvider';
+import type { RecordingAdapter, RenderWithArrangementOptions } from './helpers/arrangementProvider';
 import { addFakeTake } from './helpers/fakeTake';
 import {
   useCurrentTime,
@@ -102,9 +102,11 @@ const HookShortcuts: React.FC = () => {
 
 async function mount(
   annotationStore?: AnnotationStore,
-  shortcuts = <KeyboardShortcuts playback />
+  shortcuts = <KeyboardShortcuts playback />,
+  options: Pick<RenderWithArrangementOptions, 'onPlayRefused' | 'onError'> = {}
 ) {
   const view = renderWithArrangement([TRACK], {
+    ...options,
     annotationStore,
     children: (
       <>
@@ -120,12 +122,17 @@ async function mount(
     ),
   });
   await waitFor(() => expect(seen.isReady).toBe(true));
-  return { arrangement: view.arrangement, adapter: view.factory.latest() };
+  const { arrangement, factory, update } = view;
+  return { arrangement, factory, update, adapter: factory.latest() };
 }
 
 /** An overdub: the take and playback began at 2, and the clock has come to 5. */
-async function overdub(annotationStore?: AnnotationStore) {
-  const { arrangement, adapter } = await mount(annotationStore);
+async function overdub(annotationStore?: AnnotationStore, options?: Parameters<typeof mount>[2]) {
+  const { arrangement, adapter, factory, update } = await mount(
+    annotationStore,
+    undefined,
+    options
+  );
   act(() => seen.seekTo(2));
   let take!: ReturnType<typeof addFakeTake>;
   await act(async () => {
@@ -134,7 +141,7 @@ async function overdub(annotationStore?: AnnotationStore) {
   });
   expect(seen.phase).toBe('playing');
   adapter.setTime(5);
-  return { arrangement, adapter, take };
+  return { arrangement, adapter, factory, update, take };
 }
 
 const button = (name: string) => screen.getByRole('button', { name });
@@ -309,6 +316,120 @@ describe('the end of a take', () => {
     await click(stopButton());
     expect(seen.currentTime).toBe(5);
     expect(adapter.getCurrentTime()).toBe(5);
+  });
+});
+
+describe('playback that fails during a take', () => {
+  const refuse = (adapter: RecordingAdapter, method: 'play' | 'stop') => {
+    adapter[method] = () => {
+      throw new Error(`no ${method}`);
+    };
+  };
+
+  it('a refused overdub ends the take, the cursor stays, and it is reported last', async () => {
+    const onPlayRefused = vi.fn();
+    const { arrangement, adapter } = await mount(undefined, undefined, { onPlayRefused });
+    act(() => seen.seekTo(2));
+    refuse(adapter, 'play');
+    const take = addFakeTake(arrangement, 'a');
+    onPlayRefused.mockImplementation(() => expect(take.stop).toHaveBeenCalledTimes(1));
+    await act(async () => void (await seen.play()));
+    expect(take.stop).toHaveBeenCalledTimes(1);
+    expect(arrangement.takes).toEqual([]);
+    expect(onPlayRefused).toHaveBeenCalledTimes(1);
+    expect(seen.phase).toBe('stopped');
+    expect(seen.currentTime).toBe(2);
+  });
+
+  it('an audio context that does not start ends one that is starting', async () => {
+    const onPlayRefused = vi.fn();
+    const { arrangement } = await mount(undefined, undefined, { onPlayRefused });
+    vi.spyOn(seen.engine(), 'init').mockRejectedValue(new Error('no context'));
+    const take = addFakeTake(arrangement, 'a', 'starting');
+    await act(async () => void (await seen.play()));
+    expect(take.stop).toHaveBeenCalledTimes(1);
+    expect(onPlayRefused).toHaveBeenCalledTimes(1);
+  });
+
+  it('an engine that throws on the stop: the take ends, back at its start', async () => {
+    const onPlayRefused = vi.fn();
+    const { arrangement, adapter, take } = await overdub(undefined, { onPlayRefused });
+    refuse(adapter, 'stop');
+    act(() => seen.stop());
+    expect(take.stop).toHaveBeenCalledTimes(1);
+    expect(arrangement.takes).toEqual([]);
+    expect(onPlayRefused).toHaveBeenCalledTimes(1);
+    expect(seen.phase).toBe('stopped');
+    expect(seen.currentTime).toBe(2);
+    expect(seen.cursor()).toBe(2);
+  });
+
+  it('the same when the take ends by itself', async () => {
+    const { adapter, take } = await overdub();
+    refuse(adapter, 'stop');
+    act(() => take.publish('stopping'));
+    expect(seen.phase).toBe('stopped');
+    expect(seen.cursor()).toBe(2);
+  });
+
+  it('a rebuild that fails under an overdub ends it, back at its start', async () => {
+    const onError = vi.fn();
+    const { arrangement, take, update, factory } = await overdub(undefined, { onError });
+    factory.failNext(new Error('no engine'));
+    await act(async () => update({ createAdapter: () => factory.createAdapter() }));
+    await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
+    expect(take.stop).toHaveBeenCalledTimes(1);
+    expect(arrangement.takes).toEqual([]);
+    expect(seen.phase).toBe('stopped');
+    expect(seen.currentTime).toBe(2);
+    expect(seen.cursor()).toBe(2);
+  });
+
+  it('a rebuilt engine that refuses to go on ends it, back at its start', async () => {
+    const onPlayRefused = vi.fn();
+    const { take, update, factory } = await overdub(undefined, { onPlayRefused });
+    await act(async () =>
+      update({
+        createAdapter: () => {
+          const next = factory.createAdapter() as RecordingAdapter;
+          refuse(next, 'play');
+          return next;
+        },
+      })
+    );
+    await waitFor(() => expect(onPlayRefused).toHaveBeenCalledTimes(1));
+    expect(take.stop).toHaveBeenCalledTimes(1);
+    expect(seen.currentTime).toBe(2);
+    expect(seen.engine().getCurrentTime()).toBe(2);
+  });
+
+  it('a rebuild that fails leaves a take without playback, and ends one whose play waits', async () => {
+    const { arrangement, update, factory } = await mount();
+    const take = addFakeTake(arrangement, 'a');
+    factory.failNext(new Error('no engine'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await act(async () => update({ createAdapter: () => factory.createAdapter() }));
+    expect(seen.engine()).toBeNull();
+    expect(take.stop).not.toHaveBeenCalled();
+
+    const gate = factory.holdNext();
+    await act(async () => update({ createAdapter: () => factory.createAdapter() }));
+    await act(async () => void (await seen.play()));
+    expect(take.stop).not.toHaveBeenCalled();
+    await act(async () => gate.fail(new Error('no engine')));
+    expect(take.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('a play with no engine left ends the take and is reported', async () => {
+    const onPlayRefused = vi.fn();
+    const { arrangement, update, factory } = await mount(undefined, undefined, { onPlayRefused });
+    factory.failNext(new Error('no engine'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await act(async () => update({ createAdapter: () => factory.createAdapter() }));
+    const take = addFakeTake(arrangement, 'a');
+    await act(async () => void (await seen.play()));
+    expect(take.stop).toHaveBeenCalledTimes(1);
+    expect(onPlayRefused).toHaveBeenCalledTimes(1);
   });
 });
 

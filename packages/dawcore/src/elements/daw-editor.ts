@@ -1129,7 +1129,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._moveRestingCursor(this._currentTime, null);
       this._cursorBeforeDrag = null;
     } else if (this._isPlaying || this._isPlayWaiting) {
-      this._stopPlayback();
+      this._stopPlaybackOfTake();
     }
   }
   /**
@@ -6469,8 +6469,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * The engine refused to play (its adapter or its audio context threw):
    * nothing plays, an earlier play included, and nothing still says so. The
    * cursor rests at `position`, where the play was to start, and a Stop leaves
-   * it there. Then `daw-stop`, unless the editor was stopped already, and
-   * `daw-error`. The one ending of every refused play and
+   * it there. Then `daw-stop`, unless the editor was stopped already, the end
+   * of a take that ran with the play or was to (it is saved, as on a stop;
+   * maintainer, #1294), and `daw-error`. The one ending of every refused play and
    * restart, as React's `endRefusedPlay`. An adapter that failed can fail here
    * too; the first error is the one reported.
    *
@@ -6484,6 +6485,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     stoppedQuietly = false
   ): void {
     const announceStop = stoppedQuietly || this._isPlaying || this._paused;
+    // A split under a running take: back to where the play began, as a Stop.
+    const restAt = stoppedQuietly && this._playheadHeld ? this._playStart : position;
     try {
       // Also after a restart's quiet stop: one that threw left the adapter
       // playing, with the engine already reading as stopped.
@@ -6497,7 +6500,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._paused = false;
     this._activePlayEndTime = null;
     try {
-      this._restAtPlayStart(position, null);
+      this._restAtPlayStart(restAt, null);
     } catch (seekErr) {
       console.warn('[dawcore] The engine could not be moved to the cursor: ' + String(seekErr));
     }
@@ -6506,6 +6509,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (announceStop) {
       this.dispatchEvent(new CustomEvent('daw-stop', { bubbles: true, composed: true }));
     }
+    endTakes(this._arrangement);
     console.warn('[dawcore] Playback failed (' + operation + '): ' + String(err));
     this.dispatchEvent(
       new CustomEvent<DawErrorDetail>('daw-error', {
@@ -6737,8 +6741,18 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** Stop playback. A running take ends and is saved, and one that is still
    *  starting is cancelled (#1294). */
   stop() {
-    this._stopPlayback();
+    if (this._playheadHeld) this._stopPlaybackOfTake();
+    else this._stopPlayback();
     endTakes(this._arrangement);
+  }
+  /** An engine that throws on the stop has failed: what it played is over. */
+  private _stopPlaybackOfTake(): void {
+    const start = this._isPlaying ? this._playStart : this._currentTime;
+    try {
+      this._stopPlayback();
+    } catch (err) {
+      this._endRefusedPlayback('play', start, err);
+    }
   }
   private _stopPlayback() {
     this._settleRestingDrag();
@@ -7078,23 +7092,23 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const targetId = options?.trackId ?? this._selectedTrackId;
     // Before the refusals below: their daw-recording-error would reset the transport
     // buttons while the running take goes on.
-    if (targetId && this._recordingController.refusesStart(targetId)) return;
-    // Engine's rule, as in the React hook: not before the first ready
-    // (#1203), not while the playlist plays or is about to (#1294), not on a track the arrangement does not hold, not on a MIDI
+    if (this._recordingController.refusesStart(targetId)) return;
+    // Engine's rule, as in the React hook: not without a track, not before the
+    // first ready (#1203), not while the playlist plays or is about to (#1294), not on a track the arrangement does not hold, not on a MIDI
     // track (#756), not over a clip whose audio is not loaded.
-    const error = targetId ? takeRefusal(this._arrangement, targetId) : null;
-    if (targetId && error) {
-      console.warn('[dawcore] startRecording: ' + error.message);
+    const error = takeRefusal(this._arrangement, targetId);
+    if (!targetId || error) {
+      console.warn('[dawcore] startRecording: ' + String(error?.message));
       this.dispatchEvent(
         new CustomEvent<DawRecordingErrorDetail>('daw-recording-error', {
           bubbles: true,
           composed: true,
-          detail: { trackId: targetId, error },
+          detail: { trackId: targetId || null, error },
         })
       );
       return;
     }
-    await this._recordingController.startRecording(s, options);
+    await this._recordingController.startRecording(s, { ...options, trackId: targetId });
   }
 
   /** Live-recording preview left/width. Beats mode uses the same tick-space

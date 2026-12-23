@@ -103,7 +103,9 @@ export interface DawRecordingClipAddDetail {
 }
 
 export interface DawRecordingErrorDetail {
-  trackId: string;
+  /** The track of the take. `null`: the start was refused because no track is
+   *  selected (and `startRecording()` named none). */
+  trackId: string | null;
   error: unknown;
 }
 

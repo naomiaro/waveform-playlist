@@ -13,8 +13,9 @@ export interface CurrentTake {
   readonly trackId: string;
   /** As given to `startRecording()`. */
   readonly clipName: string | null;
-  /** Where on the timeline it began, in seconds; set when the capture begins. */
-  startTime: number;
+  /** Where on the timeline it began, in samples of the context it is recorded
+   *  with; set when the capture begins. */
+  startSample: number;
   /** The one end of the take: a second stop returns it. */
   ended: Promise<void> | null;
   /** Takes it out of the arrangement. */
@@ -32,7 +33,7 @@ export function createCurrentTake(
     arrangement,
     trackId,
     clipName,
-    startTime: 0,
+    startSample: 0,
     ended: null,
     remove: () => {},
     publishPhase,

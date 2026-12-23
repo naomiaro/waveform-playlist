@@ -577,7 +577,7 @@ import {
 
 const LATENCY = 0.023; // your measured latency, in seconds
 
-const { isRecording, progress, recordingTrackId, recordingClipName, ... } =
+const { progress, recordingTrackId, recordingStartSample, recordingClipName, ... } =
   useIntegratedRecording(arrangement, selectedTrackId, {
     latencyOffset: LATENCY,
   });
@@ -586,16 +586,15 @@ const { isRecording, progress, recordingTrackId, recordingClipName, ... } =
   <WaveformTimescale />
   <WaveformTrackControls />
   <WaveformTracks>
-    {isRecording && recordingTrackId ? (
+    {recordingTrackId !== null && recordingStartSample !== null ? (
       <WaveformRecordingPreview
         recordingState={{
-          isRecording,
+          isRecording: true,
           // The track the take was started on (from useIntegratedRecording): the
           // take is added there even if another track is selected meanwhile.
           trackId: recordingTrackId,
-          // startSample is derived by the consumer: the timeline position captured
-          // when recording started — see the full recording example.
-          startSample,
+          // Where the take began, which is where its clip lands.
+          startSample: recordingStartSample,
           // The take's elapsed time and peaks, as a source. Only the preview clip
           // follows it frame by frame; this component does not re-render.
           progress,
@@ -625,6 +624,7 @@ A take starts at rest, records in one piece and lies where the cursor was when i
 | `stopRecording()`                                             | the same                                                           |
 | a play with a length reaches its end                          | the same                                                           |
 | the app pauses or stops the engine itself                     | the same                                                           |
+| the playback fails                                            | the same, and the error is reported (below)                        |
 | `play()`                                                      | starts playback from the cursor with the take; nothing if it plays |
 
 A take that is still starting (the microphone's audio context, the recording worklet) is cancelled by the same controls: `startRecording()` resolves `false` with no `error`. After a take the user can record a second one from where the first ended: move the cursor there and press Record.
@@ -639,6 +639,8 @@ const handleOverdub = async () => {
   if (await startRecording()) await play();
 };
 ```
+
+**When the playback fails, the take ends and is saved,** with the cursor back where it began: the audio context or the adapter refuses the `play()` of an overdub, the engine throws, or an engine built during the take fails. The error is reported as it is without a take, through the provider's `onPlayRefused` or, for a build that failed, `onError`. A take recorded without playback goes on when an engine cannot be built.
 
 The other order is refused. **A take does not start while the playlist plays**, and a play that still waits for its engine or the audio context counts as playing: `play()` followed by `startRecording()` in one handler goes on playing and records nothing (`false`, and `error` says the playlist is playing). Paused playback is not playing: a take started there begins at the cursor. Show your record button as unavailable meanwhile, with `aria-disabled` so that it keeps focus:
 

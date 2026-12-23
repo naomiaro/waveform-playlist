@@ -460,18 +460,29 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   const { animationFrameRef, startAnimationFrameLoop, stopAnimationFrameLoop } =
     useAnimationFrameLoop();
 
+  // What this provider's playback does without a take, for a running one
+  // (`useRunningTake`); written below.
+  const playbackRef = useRef<PlaybackOfProvider>(NO_PLAYBACK);
+
   // A build that fails while playback shows as running (a rebuild began
   // during playback and queued its resume, which the failure dropped): no
   // engine is coming, so playback shows stopped where it was. Nothing starts
   // by itself after a later build (maintainer, D3).
+  // During a take the playback that ran with it, or waited for this engine,
+  // has failed: the take ends and is saved (maintainer, #1294).
   const onBuildFailure = useCallback(() => {
+    if (arrangement.takes.length > 0 && playbackRef.current.isPlayingOrWaiting()) {
+      playbackRef.current.stop();
+      endTakes(arrangement);
+      return;
+    }
     if (!isPlayingRef.current) return;
     setIsPlaying(false);
     stopAnimationFrameLoop();
     annotationPlaybackStopped();
     visualTimeRef.current = toVisualTime(currentTimeRef.current);
     setCurrentTime(currentTimeRef.current);
-  }, [isPlayingRef, setIsPlaying, stopAnimationFrameLoop, annotationPlaybackStopped]);
+  }, [arrangement, isPlayingRef, setIsPlaying, stopAnimationFrameLoop, annotationPlaybackStopped]);
 
   // What a new engine is given comes from the hooks below, which need the
   // engine ref first; these two reach them through a ref set after them.
@@ -672,9 +683,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   }, [adapterRef]);
 
   // A running take (#1294): what pauses or stops playback ends it, and nothing
-  // moves the playhead while there is one. What this provider's playback does
-  // without a take is written to the ref below.
-  const playbackRef = useRef<PlaybackOfProvider>(NO_PLAYBACK);
+  // moves the playhead while there is one.
   const { holdsPlayhead, isTakeRunning } = useRunningTake(arrangement, playbackRef);
 
   /**
@@ -984,22 +993,45 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   // so nothing may still say it does. The transport shows stopped at once
   // (also to a second call in the same tick), the cursor state agrees with the time refs
   // the play already moved, and no end or annotation of that play is kept
-  // (#827, #870). The warning and `onPlayRefused` come last, so a play the
-  // app starts from that callback is not ended by this one.
+  // (#827, #870). A take it ran with, or was to run with, ends as on a stop,
+  // with the cursor where the play began (maintainer, #1294). The warning and
+  // `onPlayRefused` come last, so a play the app starts from that callback is
+  // not ended by this one.
   const endRefusedPlay = useCallback(
-    (err: unknown, position: number) => {
+    (err: unknown, refusedAt: number) => {
+      const isTake = holdsPlayhead();
+      const position = isTake ? playStartPositionRef.current : refusedAt;
       setIsPlaying(false);
       stopAnimationLoop();
       playbackEndTimeRef.current = null;
       isSelectionPlayRef.current = false;
       // The cursor rests here, and a Stop pressed now leaves it here.
       playStartPositionRef.current = position;
+      setCurrentTimeRefs(position);
       setCurrentTime(position);
       annotationPlaybackStopped();
+      if (isTake) {
+        try {
+          engineRef.current?.seek(position);
+        } catch (seekErr) {
+          console.warn(
+            '[waveform-playlist] The engine could not be moved to the cursor: ' + String(seekErr)
+          );
+        }
+        endTakes(arrangement);
+      }
       console.warn('[waveform-playlist] Playback failed to start:', err);
       reportRefusedPlay(onPlayRefusedRef.current, err);
     },
-    [setIsPlaying, stopAnimationLoop, annotationPlaybackStopped]
+    [
+      arrangement,
+      engineRef,
+      holdsPlayhead,
+      setIsPlaying,
+      stopAnimationLoop,
+      setCurrentTimeRefs,
+      annotationPlaybackStopped,
+    ]
   );
 
   // The end a play starts with, read when the engine starts and not when the
@@ -1295,6 +1327,10 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
           setCurrentTimeRefs(actualStartTime);
           playbackEndTimeRef.current = endTime ?? null;
           pendingResumeRef.current = { position: actualStartTime, endTime };
+        } else if (holdsPlayhead()) {
+          // The last build failed and was reported then. An overdub without its
+          // playback is not recorded on.
+          endRefusedPlay(new Error('There is no playback engine to play with.'), actualStartTime);
         }
         return;
       }
@@ -1408,6 +1444,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     },
     [
       planPlay,
+      holdsPlayhead,
       playEngine,
       endAtStart,
       setIsPlaying,
@@ -1513,6 +1550,15 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     settleDragCursor,
   ]);
 
+  // An engine that throws on the stop has failed: what it played is over.
+  const stopPlaybackOfTake = useCallback(() => {
+    try {
+      stopPlayback();
+    } catch (err) {
+      endRefusedPlay(err, playStartPositionRef.current);
+    }
+  }, [stopPlayback, endRefusedPlay]);
+
   useLayoutEffect(() => {
     playbackRef.current = {
       isPlayingOrWaiting: () =>
@@ -1520,7 +1566,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
         pendingResumeRef.current !== null ||
         startingPlayRef.current?.requestId === playRequestIdRef.current,
       position: () => (isPlayingRef.current ? getPlaybackTime() : currentTimeRef.current),
-      stop: stopPlayback,
+      stop: stopPlaybackOfTake,
       restAtCursor: () => {
         settleDragCursor();
         restAtPosition(currentTimeRef.current);
@@ -1528,9 +1574,10 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     };
   });
   const stop = useCallback(() => {
-    stopPlayback();
+    if (holdsPlayhead()) stopPlaybackOfTake();
+    else stopPlayback();
     endTakes(arrangement);
-  }, [stopPlayback, arrangement]);
+  }, [holdsPlayhead, stopPlaybackOfTake, stopPlayback, arrangement]);
   // A take cannot be paused: a pause ends it, as a stop does (maintainer, #1294).
   const pause = useCallback(() => {
     if (holdsPlayhead()) stop();

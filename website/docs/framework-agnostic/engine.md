@@ -375,7 +375,7 @@ function onCaptureBegins() {
 }
 ```
 
-A take starts at rest and cannot be paused: `addTake()` throws while the arrangement plays (an overdub starts the take and then the playback), and what the engine alone does with it is to mute its track and hold its loop. In an editor (`WebAudioProvider`, `<daw-editor>`) whatever pauses or stops playback ends the take, the end of the last take stops the playback that runs with it, and the playhead cannot be moved while there is one. The engine's loop does not wrap while a take runs; `isLoopEnabled` and the region stay as they are, and the loop applies again afterwards. The engine's own `seek()` and `play(time)` are not refused: do not call them during a take. A take is not an undo step, and undo, redo, an aborted transaction, `setTracks()` and `clearHistory()` do not change the takes. It is not a record-arm.
+A take starts at rest and cannot be paused: `addTake()` throws while the arrangement plays (an overdub starts the take and then the playback), and what the engine alone does with it is to mute its track and hold its loop. In an editor (`WebAudioProvider`, `<daw-editor>`) whatever pauses or stops playback ends the take, a playback that fails included, the end of the last take stops the playback that runs with it, and the playhead cannot be moved while there is one. The engine's loop does not wrap while a take runs; `isLoopEnabled` and the region stay as they are, and the loop applies again afterwards. The engine's own `seek()` and `play(time)` are not refused: do not call them during a take. A take is not an undo step, and undo, redo, an aborted transaction, `setTracks()` and `clearHistory()` do not change the takes. It is not a record-arm.
 
 ### Undo & Redo
 
@@ -651,7 +651,7 @@ try {
 }
 ```
 
-`takeRefusal(arrangement, trackId)` says why a recorded take cannot start on a track, or returns `null`: while the arrangement plays (a take starts at rest), before the first ready, a track the arrangement does not hold, a MIDI track, a track holding a clip whose audio is not loaded. Both editors refuse a start with it.
+`takeRefusal(arrangement, trackId)` says why a recorded take cannot start on a track, or returns `null`: no track (`trackId` is `null` when none is selected), while the arrangement plays (a take starts at rest), before the first ready, a track the arrangement does not hold, a MIDI track, a track holding a clip whose audio is not loaded. Both editors refuse a start with it.
 
 #### How a source is loaded
 

@@ -135,4 +135,24 @@ describe('a split during playback (#1294)', () => {
     expect(take.stop).toHaveBeenCalledTimes(1);
     expect(editor.currentTime).toBe(1);
   });
+
+  it('one the adapter does not play on from ends the take, back at its start', async () => {
+    const fake = makeFakeAdapter();
+    const editor = await editorAtOneSecond(fake);
+    const take = addFakeTake(editor._arrangement, editor.selectedTrackId!);
+    await editor.play();
+    (fake.adapter.seek as (time: number) => void)(1.5);
+    (fake.adapter.play as Mock).mockImplementation(() => {
+      throw new Error('no play');
+    });
+    const events = record(editor);
+    editor.splitAtPlayhead();
+    expect(events).toContainEqual([
+      'daw-error',
+      { operation: 'play', error: new Error('no play') },
+    ]);
+    expect(take.stop).toHaveBeenCalledTimes(1);
+    expect(editor.isPlaying).toBe(false);
+    expect(editor.currentTime).toBe(1);
+  });
 });

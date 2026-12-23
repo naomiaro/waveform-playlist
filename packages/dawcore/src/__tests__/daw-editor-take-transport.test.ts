@@ -16,6 +16,8 @@ import { createTrack, takenBeforeAnnotationKeys } from '@waveform-playlist/core'
 import { createArrangement, takePosition, type Arrangement } from '@waveform-playlist/engine';
 import { makeFakeAdapter, mountEditor, stubPeakPipeline, tick } from './helpers/editor-harness';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
+import type { RecordingOptions } from '../controllers/recording-controller';
+import type { DawErrorDetail, DawRecordingErrorDetail } from '../events';
 
 beforeAll(async () => {
   await import('../index');
@@ -274,6 +276,121 @@ describe('the end of a take', () => {
 });
 
 const takeStart = ({ session, trackId }: Setup) => session(trackId)?.start;
+
+describe('playback that fails during a take', () => {
+  /** The errors reported, and whether a take still ran then. */
+  const failures = (s: Setup) => {
+    const seen: unknown[] = [];
+    s.editor.addEventListener('daw-error', (e) => {
+      const { operation, error } = (e as CustomEvent<DawErrorDetail>).detail;
+      seen.push([operation, String(error), s.editor.arrangement.takes.length]);
+    });
+    return seen;
+  };
+  const refuse = (s: Setup, method: 'play' | 'stop') =>
+    (s.adapter[method] as ReturnType<typeof vi.fn>).mockImplementation(() => {
+      throw new Error('no ' + method);
+    });
+  const clipsOf = (s: Setup) =>
+    s.editor.arrangement.getTracks().find((t) => t.id === s.trackId)!.clips;
+
+  it('a refused overdub ends the take and saves it at the cursor', async () => {
+    const s = await setup();
+    stubPeakPipeline(s.editor);
+    s.editor.seekTo(2);
+    s.seen.length = 0;
+    const errors = failures(s);
+    refuse(s, 'play');
+    s.editor.addEventListener('daw-recording-start', () =>
+      s.capture(new Float32Array(24000).fill(0.25))
+    );
+    await s.record(true);
+    expect(errors).toEqual([['play', 'Error: no play', 0]]);
+    await vi.waitFor(() => expect(clipsOf(s)).toHaveLength(1));
+    expect(clipsOf(s)[0]).toMatchObject({ start: 2, duration: 0.5 });
+    expect(s.seen).toEqual(['daw-recording-start', 'daw-recording-complete']);
+    expect(s.editor.currentTime).toBe(2);
+    expect(s.editor.isRecording).toBe(false);
+  });
+
+  it('an audio context that does not start cancels a take that is starting', async () => {
+    const s = await setup();
+    const errors = failures(s);
+    s.holdSetup();
+    void s.record(false);
+    await tick(2);
+    vi.spyOn(s.editor.engine!, 'init').mockRejectedValue(new Error('no context'));
+    await s.editor.play();
+    expect(s.editor.isRecording).toBe(false);
+    expect(errors).toEqual([['play', 'Error: no context', 0]]);
+    expect(s.seen).toEqual(['daw-recording-error']);
+  });
+
+  it.each<[string, (s: Setup) => void]>([
+    ['stop()', (s) => s.editor.stop()],
+    ['stopRecording()', (s) => void s.editor.stopRecording()],
+  ])('an engine that throws on %s: the take ends, back at its start', async (_name, end) => {
+    const s = await overdub();
+    const errors = failures(s);
+    refuse(s, 'stop');
+    end(s);
+    expect(s.editor.isPlaying).toBe(false);
+    expect(s.editor.arrangement.takes).toEqual([]);
+    expect(s.editor.currentTime).toBe(2);
+    expect(errors).toEqual([['play', 'Error: no stop', 0]]);
+    await vi.waitFor(() => expect(s.editor.isRecording).toBe(false));
+    expect(s.commands).toEqual(['stop']);
+    expect(s.seen).toEqual(['daw-stop', 'daw-recording-error']);
+  });
+
+  it('a take without playback that is stopped then stays at its own start', async () => {
+    const s = await setup();
+    await s.editor.play(7);
+    s.editor.stop();
+    s.editor.seekTo(2);
+    await s.record(false);
+    refuse(s, 'stop');
+    s.editor.stop();
+    expect(s.editor.arrangement.takes).toEqual([]);
+    expect(s.editor.currentTime).toBe(2);
+  });
+});
+
+describe('a start with no track selected', () => {
+  it.each([false, true])('is refused with an event (playing: %s)', async (isPlaying) => {
+    const s = await setup();
+    s.editor.selectedTrackId = null;
+    if (isPlaying) await s.editor.play();
+    const errors: DawRecordingErrorDetail[] = [];
+    s.editor.addEventListener('daw-recording-error', (e) =>
+      errors.push((e as CustomEvent<DawRecordingErrorDetail>).detail)
+    );
+    await s.editor.startRecording(STREAM);
+    expect(errors).toEqual([{ trackId: null, error: expect.any(Error) }]);
+    expect((errors[0].error as Error).message).toBe(
+      'Cannot start recording: no track selected. Select or create a track first.'
+    );
+    expect(s.commands).toEqual([]);
+    expect(s.editor.isPlaying).toBe(isPlaying);
+  });
+
+  it('while a take runs sends none, which would reset the buttons', async () => {
+    const s = await setup();
+    await s.record(false);
+    s.editor.selectedTrackId = null;
+    s.seen.length = 0;
+    await s.editor.startRecording(STREAM);
+    expect(s.seen).toEqual([]);
+    expect(s.editor.isRecording).toBe(true);
+  });
+});
+
+it('a `start` from plain JavaScript is ignored: the take is at the cursor', async () => {
+  const s = await setup();
+  s.editor.seekTo(2);
+  await s.editor.startRecording(STREAM, { trackId: s.trackId, start: 8 } as RecordingOptions);
+  expect(s.session(s.trackId)?.start).toBe(2);
+});
 
 describe('the start of a take', () => {
   it.each<[string, (s: Setup) => unknown]>([

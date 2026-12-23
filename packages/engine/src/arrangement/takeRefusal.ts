@@ -76,12 +76,15 @@ function loadingClipRefusal(
 }
 
 /**
- * Why a take cannot start on `trackId`, or `null` when it can: before the
- * arrangement's first ready, while the playlist plays, a track that is not
+ * Why a take cannot start on `trackId`, the selected track or `null` for none,
+ * or `null` when it can: no track, before the arrangement's first ready, while the playlist plays, a track that is not
  * there, a MIDI track, a track holding a clip whose audio is not loaded. Read
  * from the arrangement as it is now. Both editors refuse a start with it.
  */
-export function takeRefusal(arrangement: Arrangement, trackId: string): Error | null {
+export function takeRefusal(arrangement: Arrangement, trackId: string | null): Error | null {
+  if (!trackId) {
+    return new Error(`${PREFIX}no track selected. Select or create a track first.`);
+  }
   // Not before the first ready (#1203): an overdub would play nothing, and a
   // punch-in could not carve clips that have not arrived.
   if (!arrangement.canPlay) {

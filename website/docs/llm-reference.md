@@ -2842,8 +2842,8 @@ interface RecordingTake {
 // Zoom: zoomIn(), zoomOut(), setZoomLevel()
 // Events: on(event, listener), off(event, listener)
 // isArrangement(value): boolean — exported; true for an arrangement made by createArrangement()
-// takeRefusal(arrangement: Arrangement, trackId: string): Error | null — why a recorded take cannot
-//   start on the track, or null (#812, #1203, #1294): while the arrangement plays, before the first
+// takeRefusal(arrangement: Arrangement, trackId: string | null): Error | null — why a recorded take cannot
+//   start on the track, or null (#812, #1203, #1294): no track (null: none selected), while the arrangement plays, before the first
 //   ready (arrangement.canPlay), a track
 //   the arrangement does not hold, a MIDI track, a track holding a clip whose audio is not loaded.
 // takePosition(arrangement: Arrangement): number — where a take that begins to capture now lies, in
@@ -3140,6 +3140,10 @@ interface UseIntegratedRecordingReturn {
    *  recordingState.clipName, so the preview's header shows the take's name, which the clip is
    *  saved with (no name: the header reads 'Recording…', the clip is 'Recording'). */
   recordingClipName: string | null;
+  /** Where the running take begins, in samples at the provider's rate: the place its clip gets.
+   *  null whenever isRecording is false, and once the hook is given another arrangement. Use it
+   *  for recordingState.startSample. */
+  recordingStartSample: number | null;
   /** Live microphone levels. Stable identity; the hook does not re-render as
    *  they change. Array length = metered channel count. */
   meter: MeterSource;

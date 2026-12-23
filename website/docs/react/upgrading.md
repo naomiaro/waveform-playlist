@@ -109,6 +109,7 @@ A page that let the user press Record while listening stops or pauses first (`pa
 What the playlist does during a take, in both editors:
 
 - **Space, the Play/Pause button, `pause()`, Stop, Escape, `stop()` and `stopRecording()` do one thing:** the take ends and is saved, and the playback that runs with it stops. A play that reaches its own end, and an app that pauses or stops the engine itself, end the take too. In v18 the take recorded on, and `stopRecording()` left playback running.
+- **A playback that fails ends the take too,** and it is saved: the audio engine refuses the `play()` of an overdub or breaks, or an engine built during the take fails. The error goes to `onPlayRefused`, or to `onError` for a failed build. In v18 the take recorded on alone, with the playhead standing still. A take recorded without playback goes on.
 - **`<PlayPauseButton>` is labelled "Stop" during a take** (the new `stopLabel` prop).
 - **The playhead cannot be moved.** A click or a drag on the timeline, `seekTo()`, `setSelection()`, `setCurrentTime()`, `playAnnotation()`, the `0` key and `play(time)` with a time other than the cursor's do nothing. `<RewindButton>`, `<FastForwardButton>` and the skip buttons are unavailable (`aria-disabled="true"`). A loop does not wrap; it stays switched on and applies again after the take. In v18 the playback moved and the rest of the take landed at the wrong time.
 - **After a take the cursor is where the take began.** To leave it at the end of the take, call `seekTo()` once `stopRecording()` has resolved.
@@ -166,6 +167,63 @@ removeTake();
 ```
 
 An arrangement and an engine come from the same version of `@waveform-playlist/engine`: the arrangement's interface changed, so an engine of an earlier 16.0.0 prerelease refuses this one's arrangement.
+
+## `useIntegratedRecording` returns where the take starts: drop your own `startSample`
+
+**Packages:** `@waveform-playlist/recording`.
+
+The new `recordingStartSample` is where the running take begins, in samples at the provider's rate (`null` whenever `isRecording` is false). It is the value `<WaveformRecordingPreview>` takes as `recordingState.startSample`, and the place the clip gets. An app that noted the cursor itself may keep doing so, but its preview is drawn too early when playback starts before the capture does (a `play()` that does not wait for `startRecording()`).
+
+**Find:**
+
+```bash
+grep -rnw "startSample" src
+```
+
+(and keep the hits in a `recordingState`.)
+
+**Replace with:**
+
+```tsx
+// Before
+const startRef = useRef(0);
+const record = async () => {
+  startRef.current = currentTimeRef.current;
+  if (await startRecording()) await play();
+};
+const startSample = Math.floor(startRef.current * sampleRate);
+
+<WaveformTracks>
+  {isRecording && recordingTrackId ? (
+    <WaveformRecordingPreview
+      recordingState={{ isRecording, trackId: recordingTrackId, startSample, progress, bits: 16 }}
+    />
+  ) : null}
+</WaveformTracks>;
+
+// After
+const { recordingTrackId, recordingStartSample, progress, startRecording } = useIntegratedRecording(
+  arrangement,
+  selectedTrackId
+);
+const record = async () => {
+  if (await startRecording()) await play();
+};
+
+<WaveformTracks>
+  {recordingTrackId !== null && recordingStartSample !== null ? (
+    <WaveformRecordingPreview
+      recordingState={{
+        isRecording: true,
+        trackId: recordingTrackId,
+        startSample: recordingStartSample,
+        progress,
+        bits: 16,
+      }}
+    />
+  ) : null}
+</WaveformTracks>;
+```
 
 ## A recording's playback no longer carries on a paused play of an annotation
 
@@ -2719,7 +2777,7 @@ The pattern also finds names that stay: `startSample`, `durationSamples` and `of
 | `@dawcore/transport`'s `ClipEvent`: `startSample`, `offsetSamples`, `durationSamples`, `fadeInDurationSamples`, `fadeOutDurationSamples`                                                                                                                 | `start`, `offset`, `duration`, `fadeInDuration`, `fadeOutDuration`, seconds                                                                                                         |
 | `<daw-editor>` events `daw-clip-move` and `daw-clip-trim`: `detail.deltaSamples`                                                                                                                                                                         | `detail.delta`, seconds                                                                                                                                                             |
 | `<daw-editor>` event `daw-recording-complete`: `detail.startSample`, `detail.durationSamples`, `detail.offsetSamples`                                                                                                                                    | `detail.start`, `detail.duration`, `detail.offset`, seconds                                                                                                                         |
-| `editor.startRecording(stream, { startSample })` (dawcore's `RecordingOptions`)                                                                                                                                                                          | `{ start }`, seconds                                                                                                                                                                |
+| `editor.startRecording(stream, { startSample })` (dawcore's `RecordingOptions`)                                                                                                                                                                          | `{ start }`, seconds (removed in the next release of `@dawcore/components`: call `seekTo()` first)                                                                                  |
 
 ```typescript
 // Before

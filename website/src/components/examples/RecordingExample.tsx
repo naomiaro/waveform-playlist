@@ -28,7 +28,6 @@ import {
   useAudioSettings,
   useDisplaySettings,
   useZoom,
-  usePlaybackRefs,
   useIsPlaying,
   WaveformTimescale,
   WaveformTracks,
@@ -193,7 +192,6 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
   setSelectedTrackId,
   onAddTrack,
 }) => {
-  const { currentTimeRef } = usePlaybackRefs();
   const { isPlaying } = useIsPlaying();
   const { sampleRate } = useAudioSettings();
   const { isAutomaticScroll } = useDisplaySettings();
@@ -229,9 +227,6 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
   // an externally-measured round-trip latency (issue #502).
   const [latencyOffset, setLatencyOffset] = useState<number | undefined>(undefined);
 
-  // Capture timeline position at record start for live preview positioning
-  const recordStartTimeRef = useRef(0);
-
   // Integrated recording hook
   const {
     isRecording,
@@ -247,6 +242,7 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
     changeDevice,
     error,
     recordingTrackId,
+    recordingStartSample,
   } = useIntegratedRecording(arrangement, selectedTrackId, {
     channelCount: 2,
     latencyOffset,
@@ -272,13 +268,11 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
   const startRecordingWithPlayback = useCallback(async () => {
     // A take runs, or is still starting.
     if (arrangement.takes.length > 0) return;
-    // Read from the ref: it follows playback, the `currentTime` state does not
-    recordStartTimeRef.current = currentTimeRef.current;
     // False: no microphone or track, a worklet that failed, or a Stop meanwhile
     if (!(await startRecording())) return;
     // Playback, so that the playhead advances and the other tracks are heard
     await play();
-  }, [arrangement, startRecording, play, currentTimeRef]);
+  }, [arrangement, startRecording, play]);
 
   // Auto-start recording when a new track is created and selected
   useEffect(() => {
@@ -349,22 +343,11 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
     },
   ], [handleRecordShortcut, handleForceNewTrackRecord]);
 
-  // Live-preview position: the punch-in position captured at record start.
-  // Punch-in semantics (#579): the finalized clip lands exactly at the
-  // record-start playhead position — the preview must render there too.
-  // (The old Math.max(start, lastClipEnd) clamp was pre-punch-in "append
-  // after last clip" behavior; it drew the preview at the end of existing
-  // clips, far ahead of the playhead.)
-  // Uses captured start time (not live currentTime which advances during overdub)
-  const recordingStartSample = isRecording
-    ? Math.floor(recordStartTimeRef.current * sampleRate)
-    : 0;
-
   // Auto-scroll to keep recording in view. The take's progress is a source
   // (it changes every animation frame), so this follows it with a
   // subscription and writes scrollLeft directly instead of re-rendering.
   useEffect(() => {
-    if (!isRecording || !isAutomaticScroll) return;
+    if (recordingStartSample === null || !isAutomaticScroll) return;
 
     const bufferZone = 100;
 
@@ -385,7 +368,7 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
 
     follow(recordingProgress.getSnapshot());
     return recordingProgress.subscribe(follow);
-  }, [isRecording, isAutomaticScroll, recordingProgress, recordingStartSample, sampleRate, samplesPerPixel, getScrollContainers]);
+  }, [isAutomaticScroll, recordingProgress, recordingStartSample, sampleRate, samplesPerPixel, getScrollContainers]);
 
   // Handle dropped/selected audio files: one track per file, named after the
   // file without its extension; the arrangement loads each one
@@ -563,13 +546,14 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
             </WaveformTrackControls>
             <WaveformTracks>
               <WaveformClipHeaders />
-              {isRecording && recordingTrackId ? (
+              {recordingTrackId !== null && recordingStartSample !== null ? (
                 <WaveformRecordingPreview
                   recordingState={{
                     isRecording: true,
                     // The track the take was started on: selecting another
                     // track mid-take does not move it.
                     trackId: recordingTrackId,
+                    // Where the take began, which is where its clip lands.
                     startSample: recordingStartSample,
                     // A source, not values: only the preview clip follows the
                     // take frame by frame; this component does not re-render.

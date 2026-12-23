@@ -22,8 +22,6 @@ export interface RecordingOptions {
   bits?: 8 | 16;
   /** Fallback channel count when stream doesn't report one via getSettings(). Must be 1 or 2. */
   channelCount?: 1 | 2;
-  /** Where the take starts on the timeline, in seconds. Default: the playhead. */
-  start?: number;
   /** Start playback with the take, so the user hears the existing tracks. */
   overdub?: boolean;
   /**
@@ -94,7 +92,6 @@ export interface RecordingHost extends ReactiveControllerHost {
    * preview container's width/position. */
   readonly renderSamplesPerPixel: number;
   readonly effectiveSampleRate: number;
-  readonly _selectedTrackId: string | null;
   readonly shadowRoot: ShadowRoot | null;
   /** The arrangement played now; a take keeps the one it was started on. */
   readonly _arrangement: Arrangement;
@@ -219,8 +216,8 @@ export class RecordingController implements ReactiveController {
    * waiting for overdub playback does not block another track: its take is
    * in `_sessions` while it runs, and gone once it was stopped.
    */
-  refusesStart(trackId: string): boolean {
-    if (this._sessions.has(trackId) || this._starting.has(trackId)) {
+  refusesStart(trackId: string | null): boolean {
+    if (trackId !== null && (this._sessions.has(trackId) || this._starting.has(trackId))) {
       console.warn('[dawcore] RecordingController: Already recording on track "' + trackId + '"');
       return true;
     }
@@ -232,19 +229,19 @@ export class RecordingController implements ReactiveController {
     console.warn(
       '[dawcore] RecordingController: A take is running on track "' +
         runningTrackId +
-        '"; recording on track "' +
-        trackId +
-        '" was not started. Stop the running take first: one take records at a time.'
+        '"; recording on ' +
+        (trackId === null ? 'no selected track' : 'track "' + trackId + '"') +
+        ' was not started. Stop the running take first: one take records at a time.'
     );
     return true;
   }
 
-  async startRecording(stream: MediaStream, options: RecordingOptions = {}): Promise<void> {
-    const trackId = options.trackId ?? this._host._selectedTrackId;
-    if (!trackId) {
-      console.warn('[dawcore] RecordingController: No track selected for recording');
-      return;
-    }
+  /** The editor chose the track and checked that a take may start. */
+  async startRecording(
+    stream: MediaStream,
+    options: RecordingOptions & { trackId: string }
+  ): Promise<void> {
+    const { trackId } = options;
     if (this.refusesStart(trackId)) return;
     const take = this._createTake(trackId);
     this._starting.set(trackId, take);
@@ -298,7 +295,7 @@ export class RecordingController implements ReactiveController {
       // while the take was starting), on a whole sample of the editor's rate
       // (as the preview is drawn).
       const rate = this._host.effectiveSampleRate;
-      const start = options.start ?? Math.floor(takePosition(take.arrangement) * rate) / rate;
+      const start = Math.floor(takePosition(take.arrangement) * rate) / rate;
 
       // Compute latency offset once at start (doesn't change during session).
       // An explicit latencyOffset option (seconds) replaces the outputLatency
@@ -383,12 +380,12 @@ export class RecordingController implements ReactiveController {
       this._host.requestUpdate();
 
       // A listener of the phase or of the event may have stopped the take.
-      if (options.overdub && !take.ended) await this._host.play?.();
+      if (options.overdub && !take.ended) await this._playOverdub(take);
     } catch (err) {
       if (take.cancelled) return; // reported by the cancel
-      // The take already ended (stopped while overdub playback was starting):
-      // it had its complete or error event, and another take may be running,
-      // which a daw-recording-error would reset the transport buttons under.
+      // The take already ended (stopped by a listener of its start): it had its
+      // complete or error event, and another take may be running, which a
+      // daw-recording-error would reset the transport buttons under.
       const takeAlreadyEnded = take.ended !== null;
       if (!takeAlreadyEnded) {
         // Clean up a partially-created session to prevent stuck isRecording state
@@ -400,6 +397,18 @@ export class RecordingController implements ReactiveController {
     } finally {
       // A cancelled start is out already, and a newer one may have its place.
       if (this._starting.get(trackId) === take) this._starting.delete(trackId);
+    }
+  }
+
+  /** A playback that fails ends and saves the take, as every stop of playback
+   *  (maintainer, #1294). The editor's `play()` does both itself and reports
+   *  the error (`daw-error`); this is for a host whose `play()` rejects. */
+  private async _playOverdub(take: ControlledTake): Promise<void> {
+    try {
+      await this._host.play?.();
+    } catch (err) {
+      console.warn('[dawcore] RecordingController: The overdub could not play: ' + String(err));
+      await this._end(take);
     }
   }
 

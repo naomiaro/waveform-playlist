@@ -3,7 +3,8 @@
 // it there.
 import { renderHook, act, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ArrangementTrack } from '@waveform-playlist/core';
+import { clipTimelineSamples } from '@waveform-playlist/core';
+import type { AudioClip, ArrangementTrack } from '@waveform-playlist/core';
 import { attachPlayback, type Arrangement } from '@waveform-playlist/engine';
 import { attachedArrangement } from './helpers/attachedArrangement';
 import {
@@ -321,6 +322,7 @@ describe('the end of a take', () => {
     // Still being saved: `other` has a track of the same id, which records nothing.
     expect(result.current.isRecording).toBe(true);
     expect(result.current.recordingTrackId).toBeNull();
+    expect(result.current.recordingStartSample).toBeNull();
     await act(async () => vi.waitFor(() => expect(clips(own)).toHaveLength(1)));
     expect(clips(other)).toHaveLength(0);
     expect(result.current.isRecording).toBe(false);
@@ -365,16 +367,23 @@ describe('where and when a take starts', () => {
     attachPlayback(arrangement, { isPlaying: () => isPlaying, position: () => position });
     const { result } = renderHook(() => useIntegratedRecording(arrangement, 't1'));
     await openMic(result);
+    expect(result.current.recordingStartSample).toBeNull();
     const release = parkWorkletLoad();
     act(() => void result.current.startRecording());
     await act(async () => {});
+    expect(result.current.recordingStartSample).toBeNull();
     // The app's overdub began to play while the worklet loaded.
     isPlaying = true;
-    position = 2.5;
+    position = 2.50001;
     await act(async () => release());
     position = 4;
     act(() => pushSamples(1024));
+    expect(result.current.isRecording).toBe(true);
+    const start = result.current.recordingStartSample!;
+    const { sampleRate } = env.rawAudioContext;
+    expect(start).toBe(Math.floor(2.50001 * sampleRate));
     await act(async () => result.current.stopRecording());
-    expect(clips(arrangement)[0].start).toBe(2.5);
+    expect(result.current.recordingStartSample).toBeNull();
+    expect(clipTimelineSamples(clips(arrangement)[0], sampleRate).startSample).toBe(start);
   });
 });

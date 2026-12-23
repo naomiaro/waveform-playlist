@@ -1404,6 +1404,10 @@ interface UseIntegratedRecordingReturn {
   // The clipName the running take was started with, as given; null without one
   // and whenever isRecording is false. Pass it on as recordingState.clipName.
   recordingClipName: string | null;
+  // Where the running take begins, in samples at the provider's rate: the place
+  // its clip gets. null whenever isRecording is false. Pass it on as
+  // recordingState.startSample.
+  recordingStartSample: number | null;
 
   // Live microphone levels: { levels, peakLevels, rmsLevels } per channel (0-1).
   // A source, not state: the hook does not re-render as levels change.

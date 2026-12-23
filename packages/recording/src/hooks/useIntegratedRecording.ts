@@ -96,6 +96,14 @@ export interface UseIntegratedRecordingReturn {
    */
   recordingClipName: string | null;
   /**
+   * Where the running take begins on the timeline, in samples at the
+   * provider's rate: the place its clip gets. `null` whenever `isRecording` is
+   * false, and once the hook is given another arrangement. Pass it to the live
+   * preview as `recordingState.startSample`. It is read as the capture begins,
+   * so it is right also when playback started before that.
+   */
+  recordingStartSample: number | null;
+  /**
    * Live microphone levels (`useMicrophoneLevel`'s `meter`). The hook does not
    * re-render as they change: pass it to `<SegmentedVUMeter meter={meter} />`
    * or read it with `meter.subscribe()` / `useMeterLevels(meter)`.
@@ -201,6 +209,7 @@ export function useIntegratedRecording(
   // take's id would be shown between the two (#1030). The same for the name.
   const [recordingTrackId, setRecordingTrackId] = useState<string | null>(null);
   const [recordingClipName, setRecordingClipName] = useState<string | null>(null);
+  const [recordingStartSample, setRecordingStartSample] = useState<number | null>(null);
   // In a ref for the callbacks, which are not made again when it changes.
   const selectedTrackIdRef = useRef(selectedTrackId);
   selectedTrackIdRef.current = selectedTrackId;
@@ -244,7 +253,11 @@ export function useIntegratedRecording(
       if (!current) return;
       // Now, not when the take was asked for: an overdub's playback may have
       // begun while the capture was starting.
-      current.startTime = takePosition(current.arrangement);
+      // One count for the preview and the clip, at the rate of the context the
+      // take is recorded with, which the provider plays with too.
+      const { sampleRate } = getGlobalContext().rawContext;
+      current.startSample = Math.floor(takePosition(current.arrangement) * sampleRate);
+      setRecordingStartSample(current.startSample);
       current.publishPhase('recording');
     },
     // The take ended without our stopRecording(): keep it (#822).
@@ -264,6 +277,7 @@ export function useIntegratedRecording(
     takeRef.current = null;
     setRecordingTrackId(null);
     setRecordingClipName(null);
+    setRecordingStartSample(null);
     current.publishPhase('stopping');
     current.remove();
   }, []);
@@ -317,17 +331,11 @@ export function useIntegratedRecording(
       // track or its start position (useRecording would refuse further down,
       // after both had been overwritten).
       if (takeRef.current) return false;
+      // Refuse before anything is captured: no track, one that is not there, a
+      // MIDI track (#756), a track holding a clip whose audio is not loaded.
       const trackId = selectedTrackIdRef.current;
-      if (!trackId) {
-        setHookError(
-          new Error('Cannot start recording: no track selected. Select or create a track first.')
-        );
-        return false;
-      }
-      // Refuse before anything is captured: a track that is not there, a MIDI
-      // track (#756), a track holding a clip whose audio is not loaded.
       const refusal = takeRefusal(arrangement, trackId);
-      if (refusal) {
+      if (trackId === null || refusal) {
         setHookError(refusal);
         return false;
       }
@@ -373,7 +381,7 @@ export function useIntegratedRecording(
 
   // Add a finished take to the track it was started on.
   const saveTake = useCallback(
-    ({ arrangement, trackId, clipName, startTime }: CurrentTake, buffer: AudioBuffer) => {
+    ({ arrangement, trackId, clipName, startSample }: CurrentTake, buffer: AudioBuffer) => {
       // Read from the arrangement now, after the stop handshake (which can
       // take more than a second): an edit made meanwhile is in its tracks.
       const target = arrangement.getTracks().find((t) => t.id === trackId);
@@ -388,8 +396,7 @@ export function useIntegratedRecording(
 
       // Punch-in replace (#579): the take lands exactly where it began;
       // overlapped content is carved out below when the clip list is assembled.
-      // On a whole sample of the take's buffer, in seconds.
-      const start = Math.floor(startTime * buffer.sampleRate) / buffer.sampleRate;
+      const start = startSample / buffer.sampleRate;
 
       // Latency compensation: an explicit latencyOffset (seconds) replaces the
       // auto-computed outputLatency + lookAhead window. Shared resolver with the
@@ -459,6 +466,7 @@ export function useIntegratedRecording(
     takeRef.current = null;
     setRecordingTrackId(null);
     setRecordingClipName(null);
+    setRecordingStartSample(null);
     try {
       // The track the take was started on, not the one selected now (#756).
       // Null: nothing was captured, and nothing is added.
@@ -480,6 +488,7 @@ export function useIntegratedRecording(
     if (!current || current.arrangement === arrangement) return;
     // Its preview is not for a track of the same id in the other one.
     setRecordingTrackId(null);
+    setRecordingStartSample(null);
     void endTake(current);
   }, [arrangement, endTake]);
 
@@ -542,6 +551,7 @@ export function useIntegratedRecording(
     // stopRecording (the microphone is unplugged and useRecording stops itself).
     recordingTrackId: isRecording ? recordingTrackId : null,
     recordingClipName: isRecording ? recordingClipName : null,
+    recordingStartSample: isRecording ? recordingStartSample : null,
     meter,
     progress,
     error: hookError || micError || meterError || recError,
