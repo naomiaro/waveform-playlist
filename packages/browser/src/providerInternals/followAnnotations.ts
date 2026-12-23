@@ -3,8 +3,10 @@ import type { AnnotationData, AnnotationLookup } from '@waveform-playlist/core';
 export interface FollowAnnotationsOptions {
   annotations: readonly AnnotationData[];
   lookup: AnnotationLookup<AnnotationData>;
-  /** Playback position of this frame, in seconds. */
+  /** The player's position in this frame, in seconds: a play ends by it. */
   time: number;
+  /** The position that is heard and drawn, in seconds: the highlight follows it. */
+  visualTime: number;
   /** The annotation shown as playing before this frame. */
   playingId: string | null;
   /**
@@ -30,12 +32,13 @@ export function followAnnotations({
   annotations,
   lookup,
   time,
+  visualTime,
   playingId,
   endsAt,
   setPlayingAnnotationId,
 }: FollowAnnotationsOptions): boolean {
   if (endsAt !== null && time >= endsAt) return true;
-  const current = lookup.atTime(annotations, time)?.id ?? null;
+  const current = lookup.atTime(annotations, visualTime)?.id ?? null;
   if (current !== playingId) setPlayingAnnotationId(current);
   return false;
 }

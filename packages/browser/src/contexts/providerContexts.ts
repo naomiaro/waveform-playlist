@@ -93,10 +93,14 @@ export interface PlaybackPhaseContextValue {
  * event handler, an effect or a frame callback, not during render.
  */
 export interface PlaybackRefsContextValue {
-  /** The playback position, in seconds. Advances during playback. */
+  /**
+   * The playback position, in seconds: the one to give to `play()` and `seekTo()`.
+   * Advances during playback. The Tone.js adapter schedules ahead, so there it is
+   * about 0.1 s in front of the sound: show `visualTimeRef`.
+   */
   currentTimeRef: React.RefObject<number>;
   /**
-   * The position to DRAW. Under the WebAudio provider it is the audible
+   * The position to show: a playhead, a time readout. Under the WebAudio provider it is the audible
    * position (the raw time less output latency and lookahead while playing);
    * under the MediaElement provider it is `currentTimeRef` itself, because a
    * media element reports the audible position.
@@ -672,8 +676,8 @@ export const useSelection = () => useSlot(SelectionContext, 'useSelection', EITH
  * Where the cursor rests, in seconds. A component that calls this re-renders
  * on every seek, pause and stop, and on every pointer move of a selection drag
  * to the left. The value does not advance during playback: for a live position
- * read `currentTimeRef` from `usePlaybackRefs()` or register a frame callback
- * there.
+ * read `visualTimeRef` (to show it) or `currentTimeRef` (to act on it) from
+ * `usePlaybackRefs()`, or register a frame callback there.
  */
 export const useCurrentTime = () => useSlot(CurrentTimeContext, 'useCurrentTime', EITHER);
 

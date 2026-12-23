@@ -346,7 +346,7 @@ interface CurrentTimeContextValue {
 }
 ```
 
-Changes on a seek, a pause, a stop and a selection whose start moves. For a live position during playback use `currentTimeRef` or a frame callback from `usePlaybackRefs()`.
+Changes on a seek, a pause, a stop and a selection whose start moves. For a live position during playback use `usePlaybackRefs()`: `visualTimeRef` to show it, `currentTimeRef` to act on it, or a frame callback.
 
 ### Selected and playing annotation (useActiveAnnotation)
 

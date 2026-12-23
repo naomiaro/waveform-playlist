@@ -44,6 +44,7 @@ function step(options: {
     annotations: options.annotations ?? ANNOTATIONS,
     lookup: createAnnotationLookup<AnnotationData>(),
     time: options.time,
+    visualTime: options.time,
     playingId: options.playingId,
     endsAt: options.endsAt ?? null,
     setPlayingAnnotationId,

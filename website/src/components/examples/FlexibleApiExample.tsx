@@ -11,7 +11,6 @@
 
 import { sitePath } from '../../utils/sitePath';
 import React, { useRef, useEffect, useState } from 'react';
-import { getContext } from 'tone';
 import styled from 'styled-components';
 import { Theme, Button, Flex, Card, Text, Separator, Slider, Select, Switch, TextField } from '@radix-ui/themes';
 import {
@@ -47,7 +46,6 @@ import {
 import {
   WebAudioProvider,
   useEditorControls,
-  useEngineRefs,
   ClipInteractionProvider,
   useTimeline,
   useMixer,
@@ -97,8 +95,8 @@ interface AnimatedTimeDisplayProps {
 const AnimatedTimeDisplayComponent: React.FC<AnimatedTimeDisplayProps> = ({ duration, format }) => {
   const timeRef = useRef<HTMLSpanElement>(null);
   const animationFrameRef = useRef<number | null>(null);
-  const { currentTimeRef } = usePlaybackRefs();
-  const { playbackStartTimeRef, audioStartPositionRef } = useEngineRefs();
+  // The position that is heard, as the playhead draws it.
+  const { visualTimeRef } = usePlaybackRefs();
   const { isPlaying } = useIsPlaying();
   // Where the cursor rests. It changes on a seek, a pause and a stop (not
   // during playback), which is when the stopped display below must update.
@@ -109,14 +107,7 @@ const AnimatedTimeDisplayComponent: React.FC<AnimatedTimeDisplayProps> = ({ dura
   useEffect(() => {
     const updateTime = () => {
       if (timeRef.current) {
-        let time: number;
-        if (isPlaying) {
-          const elapsed = getContext().currentTime - playbackStartTimeRef.current;
-          time = audioStartPositionRef.current + elapsed;
-        } else {
-          time = currentTimeRef.current;
-        }
-        timeRef.current.textContent = formatTime(time, format);
+        timeRef.current.textContent = formatTime(visualTimeRef.current, format);
       }
 
       if (isPlaying) {
@@ -136,7 +127,7 @@ const AnimatedTimeDisplayComponent: React.FC<AnimatedTimeDisplayProps> = ({ dura
         animationFrameRef.current = null;
       }
     };
-  }, [isPlaying, format, currentTimeRef, playbackStartTimeRef, audioStartPositionRef]);
+  }, [isPlaying, format, visualTimeRef]);
 
   // Update when stopped (for seeks)
   useEffect(() => {

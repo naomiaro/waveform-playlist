@@ -72,7 +72,8 @@ export const AudioPosition: React.FC<AudioPositionProps> = ({
   'aria-label': ariaLabel = 'Audio position',
 }) => {
   const timeRef = useRef<HTMLSpanElement>(null);
-  const { currentTimeRef, registerFrameCallback, unregisterFrameCallback } = usePlaybackRefs();
+  // The position that is heard, as the playhead beside it.
+  const { visualTimeRef, registerFrameCallback, unregisterFrameCallback } = usePlaybackRefs();
   const { isPlaying } = useIsPlaying();
   // Subscribed for the re-render only: what is shown comes from the ref.
   useCurrentTime();
@@ -82,12 +83,12 @@ export const AudioPosition: React.FC<AudioPositionProps> = ({
   // under the same provider replaced the first one's callback.
   const id = useId();
 
-  // Register per-frame callback during playback — uses raw time for display
+  // Register per-frame callback during playback
   useEffect(() => {
     if (isPlaying) {
-      registerFrameCallback(id, ({ time }) => {
+      registerFrameCallback(id, ({ visualTime }) => {
         if (timeRef.current) {
-          timeRef.current.textContent = formatTime(time, format);
+          timeRef.current.textContent = formatTime(visualTime, format);
         }
       });
     }
@@ -97,13 +98,13 @@ export const AudioPosition: React.FC<AudioPositionProps> = ({
   // Update when stopped (for seeks)
   useEffect(() => {
     if (!isPlaying && timeRef.current) {
-      timeRef.current.textContent = formatTime(currentTimeRef.current, format);
+      timeRef.current.textContent = formatTime(visualTimeRef.current, format);
     }
   });
 
   return (
     <PositionDisplay ref={timeRef} className={className} role="timer" aria-label={ariaLabel}>
-      {formatTime(currentTimeRef.current, format)}
+      {formatTime(visualTimeRef.current, format)}
     </PositionDisplay>
   );
 };

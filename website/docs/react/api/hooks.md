@@ -407,10 +407,14 @@ interface FrameData {
 function usePlaybackRefs(): PlaybackRefsContextValue;
 
 interface PlaybackRefsContextValue {
-  /** The playback position, in seconds. Advances during playback. */
+  /**
+   * The playback position, in seconds: the one to give to `play()` and `seekTo()`.
+   * Advances during playback. The Tone.js adapter schedules ahead, so there it is
+   * about 0.1 s in front of the sound: show `visualTimeRef`.
+   */
   currentTimeRef: RefObject<number>;
   /**
-   * The position to DRAW. Under the WebAudio provider it is the audible
+   * The position to show: a playhead, a time readout. Under the WebAudio provider it is the audible
    * position (the raw time less output latency and lookahead while playing);
    * under the MediaElement provider it is `currentTimeRef` itself, because a
    * media element reports the audible position.

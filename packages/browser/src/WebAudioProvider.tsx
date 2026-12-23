@@ -863,6 +863,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
         annotations: getAnnotations(),
         lookup: annotationLookup,
         time,
+        visualTime,
         playingId: playingAnnotationIdRef.current,
         endsAt: playEndsWithAnnotationRef.current === null ? null : playbackEndTimeRef.current,
         setPlayingAnnotationId,

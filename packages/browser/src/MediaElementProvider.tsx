@@ -863,6 +863,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         annotations: getAnnotations(),
         lookup: annotationLookup,
         time,
+        visualTime: time,
         playingId: playingAnnotationIdRef.current,
         endsAt: playEndsWithAnnotationRef.current === null ? null : playbackEndTimeRef.current,
         setPlayingAnnotationId,
