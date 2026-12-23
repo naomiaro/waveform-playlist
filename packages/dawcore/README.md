@@ -1530,6 +1530,20 @@ grep -rnE "daw-annotation|playActive" src
 
 **Replace with:** nothing to change. To play a range whatever happens to the annotation: `editor.play(annotation.start, annotation.end)`.
 
+### A loop stays on its beats when `bpm` changes
+
+A loop set on the engine (`editor.engine.setLoopRegion(2, 2.6)`) moves with the clips when `editor.bpm` or the `bpm` attribute changes: from 2 to 2.6 s at 120 bpm to about 1.71 to 2.23 s at 140 bpm. `editor.engine.getState()` reports the new times, and both adapters play them. Before, the engine kept 2 to 2.6 s; the Tone.js adapter played those, and the native one played the new times until the next Play, which went back to the old ones. The React editor does the same. With both `secondsToTicks` and `ticksToSeconds` set on the editor, `bpm` is a readout and moves nothing, as before.
+
+A loop that is set or switched on while a play with an end runs (a selection, an annotation) no longer loops that play.
+
+**Find:**
+
+```bash
+grep -rnE "setLoopRegion|loopStart|loopEnd" src
+```
+
+**Replace with:** code of yours that moves the loop after a tempo change goes. To keep a loop on its seconds, call `setLoopRegion()` again with them after the change.
+
 ### A split at the playhead during playback is where the playhead is drawn
 
 `editor.splitAtPlayhead()` and the S shortcut split where the playhead is drawn and heard, as the React editor does. Before, they split at `editor.currentTime`, which runs ahead of it during playback: by about 0.1 s with the Tone.js adapter. At rest nothing changes.

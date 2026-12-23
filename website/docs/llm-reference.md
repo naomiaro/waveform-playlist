@@ -821,7 +821,8 @@ interface TrackReorderPreviewContextValue {
 ### useLoop()
 
 ```typescript
-/** Loop region (separate from selection), Audacity-style loop points (#768). */
+/** Loop region in seconds (separate from selection), Audacity-style loop points (#768). It stays on its beats:
+ *  a tempo change on the engine moves loopStart and loopEnd, as it moves the clips. */
 interface LoopContextValue {
   isLoopEnabled: boolean;
   loopStart: number;
@@ -2875,7 +2876,7 @@ interface EngineState {
   selectionStart: number; // Guaranteed: selectionStart <= selectionEnd
   selectionEnd: number;
   masterVolume: number; // linear gain, 0 or more (default 1.0)
-  loopStart: number; // Guaranteed: loopStart <= loopEnd
+  loopStart: number; // Seconds; setTempo() moves both, as the clips. Guaranteed: loopStart <= loopEnd
   loopEnd: number;
   isLoopEnabled: boolean;
   bpm: number; // Current base tempo
@@ -2907,7 +2908,9 @@ interface RecordingTake {
 // State: setSelection(), setLoopRegion(), setLoopEnabled(), setMasterVolume(), setTempo() (throws a TypeError for a
 //   bpm that is not a finite number and a RangeError for one at or below 0, core's isValidTempo; throws a RangeError,
 //   before anything changes, when the tempo would move a clip with a startTick to CLIP_TIME_LIMIT_SECONDS or past it;
-//   with an adapter, a tempo at a tick is checked with its optional previewTempo(bpm, atTick?), else not checked)
+//   with an adapter, a tempo at a tick is checked with its optional previewTempo(bpm, atTick?), else not checked).
+//   setTempo() moves the clips that have a startTick and the loop region, which stay on their beats.
+//   A play with an end does not loop, also when the loop is set or switched on during it.
 // Zoom: zoomIn(), zoomOut(), setZoomLevel()
 // Events: on(event, listener), off(event, listener)
 // isArrangement(value): boolean — exported; true for an arrangement made by createArrangement()

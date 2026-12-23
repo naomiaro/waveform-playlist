@@ -131,8 +131,8 @@ The returned `EngineState` contains:
 | `selectedTrackId` | `string \| null` | Currently selected track                                |
 | `selectionStart`  | `number`         | Start of selection range (guaranteed `<= selectionEnd`) |
 | `selectionEnd`    | `number`         | End of selection range                                  |
-| `loopStart`       | `number`         | Start of loop region (guaranteed `<= loopEnd`)          |
-| `loopEnd`         | `number`         | End of loop region                                      |
+| `loopStart`       | `number`         | Start of loop region (guaranteed `<= loopEnd`), seconds |
+| `loopEnd`         | `number`         | End of loop region, seconds                             |
 | `isLoopEnabled`   | `boolean`        | Whether loop playback is active                         |
 
 **Volume**
@@ -293,6 +293,10 @@ engine.setLoopRegion(start: number, end: number): void;
 // Toggle loop mode
 engine.setLoopEnabled(enabled: boolean): void;
 ```
+
+The loop stays on its beats: a tempo change (`setTempo`) moves `loopStart` and `loopEnd` as it moves the clips. A loop from 2 to 2.6 s at 120 bpm is from about 1.71 to 2.23 s at 140 bpm, and goes back to 2 to 2.6 s at 120 bpm. The new times come in the same `statechange` as the new `bpm` and the clips. To keep a loop on its seconds, set it again after the tempo change.
+
+A play with an end (`play(start, end)`, `setPlayEnd(end)`) does not loop. A loop that is set or switched on during one starts to loop when the end is taken away (`setPlayEnd()`), or at the next play.
 
 ### Zoom
 

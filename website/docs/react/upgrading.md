@@ -390,6 +390,38 @@ function MyPlayhead(props: PlayheadProps) {
 <WaveformPlayhead renderPlayhead={(props) => <MyPlayhead {...props} />} />;
 ```
 
+## A loop stays on its beats when the tempo changes
+
+**Packages:** `@waveform-playlist/engine`, `browser`.
+
+`engine.setTempo()` moves the loop region with the clips. A loop from 2 to 2.6 s at 120 bpm is from about 1.71 to 2.23 s at 140 bpm: `useLoop()` and the engine's `loopStart` and `loopEnd` say so, the region is drawn there, and that is what plays. In v18 `useLoop()` and the engine kept 2 to 2.6 s, and so did playback on the Tone.js adapter, while the clips moved. With `<daw-editor>` it is the same.
+
+A loop that is set or switched on while a selection or an annotation plays no longer loops that play: it still ends at its end, and the next Play loops.
+
+**Find:**
+
+```bash
+grep -rnwE "setTempo|loopStart|loopEnd" src
+```
+
+**Replace with:** code of yours that moves the loop after a tempo change goes. It would move the loop twice when it computes from the current `loopStart`:
+
+```tsx
+// Before
+engine.setTempo(140);
+setLoopRegion((loopStart * 120) / 140, (loopEnd * 120) / 140);
+
+// After
+engine.setTempo(140);
+```
+
+To keep a loop on its seconds, set it again:
+
+```tsx
+engine.setTempo(140);
+setLoopRegion(loopStart, loopEnd); // the values from before the change
+```
+
 ## A split at the playhead during playback is where the playhead is drawn
 
 **Packages:** `@waveform-playlist/browser`.

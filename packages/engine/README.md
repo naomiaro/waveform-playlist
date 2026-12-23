@@ -292,7 +292,7 @@ class EditorEngine {
 
   // Selection, loop, zoom, volume
   setSelection(start: number, end: number): void;
-  setLoopRegion(start: number, end: number): void;
+  setLoopRegion(start: number, end: number): void; // seconds; it stays on its beats: setTempo moves it with the clips
   setLoopEnabled(enabled: boolean): void;
   setMasterVolume(volume: number): void;
   setTrackVolume(trackId: string, volume: number, options?: MixerChangeOptions): void; // an undo step

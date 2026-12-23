@@ -316,7 +316,9 @@ The options are provider state. Each starts from its field of the provider's `an
 
 ### useLoop
 
-`WebAudioProvider` only. The loop region, which is separate from the selection. The value changes on a loop change.
+`WebAudioProvider` only. The loop region, in seconds, which is separate from the selection. The value changes on a loop change.
+
+The loop stays on its beats: a tempo change on the engine (`playoutRef.current.setTempo(140)`) moves `loopStart` and `loopEnd`, as it moves the clips. A loop set on the engine itself is not followed; use `setLoopRegion` of `useEditorControls()`.
 
 ```typescript
 function useLoop(): LoopContextValue;
