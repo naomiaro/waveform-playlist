@@ -1894,6 +1894,27 @@ describe('EditorEngine', () => {
       }
     );
 
+    it('a disposed engine sends a kept adapter nothing: the next engine plays on it', async () => {
+      const adapter = createMockAdapter();
+      const engine = new EditorEngine({ adapter, sampleRate: 48000 });
+      engine.play(3);
+      engine.dispose({ keepAdapter: true });
+      const methods = Object.values(adapter).filter((value) => vi.isMockFunction(value));
+      methods.forEach((method) => method.mockClear());
+
+      engine.play(4);
+      expect(engine.getState().isPlaying).toBe(false);
+      engine.pause();
+      engine.stop();
+      engine.seek(2);
+      engine.setPlayEnd(5);
+      engine.setLoopRegion(1, 2);
+      engine.setLoopEnabled(true);
+      engine.setMasterVolume(0.5);
+      await engine.init();
+      expect(methods.filter((method) => method.mock.calls.length > 0)).toEqual([]);
+    });
+
     it('an engine disposed while playing is not playing', () => {
       const adapter = createMockAdapter();
       const arrangement = createArrangement();

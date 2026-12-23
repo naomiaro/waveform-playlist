@@ -203,6 +203,21 @@ describe('another arrangement', () => {
     }
   );
 
+  it('the engine of the arrangement that went plays nothing, and stops nothing', async () => {
+    const { editor, adapter } = await setup();
+    await editor.play(1);
+    const engine = editor.engine!;
+    const sounds = () => (adapter.isPlaying as () => boolean)();
+    editor.arrangement = createArrangement();
+    await tick(3);
+    engine.play(4);
+    expect(sounds()).toBe(false);
+    await editor.play(2);
+    engine.stop();
+    expect(sounds()).toBe(true);
+    expect(editor.isPlaying).toBe(true);
+  });
+
   it('given while a page plays the engine again on its stop: silent, and its take goes on', async () => {
     const { editor, adapter } = await setup();
     await editor.play(1);
