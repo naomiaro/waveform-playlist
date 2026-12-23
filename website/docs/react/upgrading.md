@@ -104,6 +104,44 @@ grep -rnE "playingAnnotationId|annotation.*\bisPlaying\b|\bisPlaying\b.*annotati
 
 **Replace with:** nothing to change for an app that shows where the cursor is. One that needs the annotation playback was paused in keeps the id itself when it pauses.
 
+## The playhead stays while a range is selected
+
+**Packages:** `@waveform-playlist/browser`.
+
+`<WaveformPlayhead />` draws the playhead at rest and paused with a range selected too, under both providers, and calls `renderPlayhead` then. In v18 it was hidden until playback started, so pausing inside a range left no mark of where it stopped. A custom playhead stays mounted and keeps its state; it is no longer called on a selection change that leaves the cursor where it is.
+
+**Find:** a custom playhead, and tests that expect none while a range is selected:
+
+```bash
+grep -rnE "renderPlayhead|WaveformPlayhead|data-playhead" src
+```
+
+**Replace with:** nothing to change when the playhead takes no clicks (`pointer-events: none`, as the default one and `PlayheadWithMarker` have). To hide a custom one as before:
+
+```tsx
+function MyPlayhead(props: PlayheadProps) {
+  const { selectionStart, selectionEnd } = useSelection();
+  if (!props.isPlaying && selectionStart !== selectionEnd) return null;
+  return <PlayheadWithMarker {...props} />;
+}
+
+<WaveformPlayhead renderPlayhead={(props) => <MyPlayhead {...props} />} />;
+```
+
+## A split at the playhead during playback is where the playhead is drawn
+
+**Packages:** `@waveform-playlist/browser`.
+
+`splitClipAtPlayhead()` and the S shortcut (`clipSplitting`) split where the playhead is drawn and heard. In v18 they split at the engine's own position, which runs ahead of it during playback: by about 0.1 s with the Tone.js adapter. At rest nothing changes.
+
+**Find:** code that moves the split back by that time:
+
+```bash
+grep -rnE "splitClipAtPlayhead|splitClipAt|lookAhead" src
+```
+
+**Replace with:** `splitClipAtPlayhead()` alone. To split at a time of your own, call `splitClipAt(clipId, time)`.
+
 ## `MediaElementProvider`: new audio clears the selection
 
 **Packages:** `@waveform-playlist/browser`.

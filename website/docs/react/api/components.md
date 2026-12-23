@@ -261,7 +261,7 @@ The border of a box that is not active is the theme's `annotationBoxBorder`. See
 | ---------------- | ------------------------ | -------------------------------------------------------- |
 | `renderPlayhead` | `RenderPlayheadFunction` | Custom playhead. See [Custom Playhead](#custom-playhead) |
 
-The playhead is shown while playing, and at rest when no range is selected.
+The playhead is always drawn: while playing, paused and at rest, with a range selected or not. It takes no clicks.
 
 ### WaveformViewOptions
 
@@ -406,9 +406,7 @@ interface PlayheadProps {
 
 `position` is enough for a playhead that only needs to be right while stopped. To move during playback, read `visualTimeRef.current` in your own animation frame while `isPlaying` is true, as `PlayheadWithMarker` does.
 
-`<WaveformPlayhead>` renders nothing (and `renderPlayhead` is not called) while a range is highlighted and playback is stopped or paused.
-
-The raw playback position is not a prop: a playhead that needs it reads `currentTimeRef` from [`usePlaybackRefs()`](/docs/react/api/hooks#useplaybackrefs), under either provider. Engine values are not props either. A playhead for `WebAudioProvider` that needs one calls [`useEngineRefs()`](/docs/react/api/hooks#useenginerefs); the function passed as `renderPlayhead` may call hooks, the same ones on every render (or return your own component: `(props) => <MyPlayhead {...props} />`). A custom playhead is unmounted while it is hidden, so state it holds starts again.
+The raw playback position is not a prop: a playhead that needs it reads `currentTimeRef` from [`usePlaybackRefs()`](/docs/react/api/hooks#useplaybackrefs), under either provider. Engine values are not props either. A playhead for `WebAudioProvider` that needs one calls [`useEngineRefs()`](/docs/react/api/hooks#useenginerefs); the function passed as `renderPlayhead` may call hooks, the same ones on every render (or return your own component: `(props) => <MyPlayhead {...props} />`). A custom playhead stays mounted, also while a range is selected, so it keeps the state it holds. Give it `pointer-events: none`, so that a click or a drag on it reaches the waveform.
 
 ### Built-in Playhead Components
 

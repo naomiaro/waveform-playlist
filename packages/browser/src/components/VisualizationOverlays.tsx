@@ -107,17 +107,13 @@ export interface WaveformPlayheadProps {
 }
 
 /**
- * The playhead: shown while playing, and at rest when no range is selected.
- * The same under either provider.
+ * The playhead, always drawn: while playing, paused and at rest, with a range
+ * selected or not. The same under either provider, and as in `<daw-editor>`.
  */
 export const WaveformPlayhead: React.FC<WaveformPlayheadProps> = ({ renderPlayhead }) => {
   const theme = useTheme() as WaveformTheme;
-  const { isPlaying } = useIsPlaying();
-  const { selectionStart, selectionEnd } = useSelection();
   const { sampleRate } = useAudioSettings();
   const { samplesPerPixel } = useZoom();
-
-  if (!isPlaying && selectionStart !== selectionEnd) return null;
 
   return renderPlayhead ? (
     <CustomPlayhead

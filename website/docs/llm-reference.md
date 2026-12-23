@@ -4306,7 +4306,7 @@ type RenderPlayheadFunction = (props: PlayheadProps) => React.ReactNode;
 // <WaveformPlayhead renderPlayhead={(props) => <PlayheadWithMarker {...props} />} />
 ```
 
-Removed from `PlayheadProps`: `currentTimeRef` (draw from `visualTimeRef`; the raw position is `usePlaybackRefs().currentTimeRef`, under either provider), `getPlaybackTime`, `getAudioContextTime`, `playbackStartTimeRef`, `audioStartPositionRef` (call `useEngineRefs()` in the playhead, `WebAudioProvider` only) and `controlsOffset` (always 0). The props are a plain object: a removed name reads `undefined`. The playhead (default or custom) is not rendered while a range is highlighted and playback is stopped or paused, under either provider; a custom playhead is unmounted while hidden. `PlayheadWithMarker` rendered by your own code needs `visualTimeRef`.
+Removed from `PlayheadProps`: `currentTimeRef` (draw from `visualTimeRef`; the raw position is `usePlaybackRefs().currentTimeRef`, under either provider), `getPlaybackTime`, `getAudioContextTime`, `playbackStartTimeRef`, `audioStartPositionRef` (call `useEngineRefs()` in the playhead, `WebAudioProvider` only) and `controlsOffset` (always 0). The props are a plain object: a removed name reads `undefined`. The playhead (default or custom) is always rendered, also while a range is highlighted and playback is stopped or paused, under either provider. `PlayheadWithMarker` rendered by your own code needs `visualTimeRef`.
 
 ```typescript
 // @waveform-playlist/browser/media-element: reads usePlaybackRate(). MediaElementProvider only.
