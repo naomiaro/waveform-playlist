@@ -66,7 +66,8 @@ describe('moveClipToTrack (#1034)', () => {
       const error = moveClipToTrack(arrangement, 'A', 'B', 'm', 'audio');
 
       expect(error?.message).toBe(
-        '[waveform-playlist] Track "B": clip "m" overlaps clip "b1". Clips on a track cannot overlap.'
+        'clip "m" overlaps clip "b1" on track "B". ' +
+          'Clips on a track cannot overlap: give it a start after the other ends.'
       );
       expect(arrangement.getTracks()).toBe(before);
       expect(arrangement.inTransaction).toBe(inApp);

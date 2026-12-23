@@ -138,15 +138,96 @@ export function findClipOverlap(clips: readonly (AudioClip | LoadingClip)[]): Cl
   return null;
 }
 
+/** A span's place on the clip-time grid. */
+interface UnitSpan {
+  id: string;
+  start: number;
+  end: number;
+}
+
+const unitSpans = (clips: readonly (AudioClip | LoadingClip)[]): UnitSpan[] =>
+  trackClipSpans(clips).map((span) => ({
+    id: span.id,
+    start: clipTimeUnits(span.start),
+    end: clipEndUnits(span),
+  }));
+
+/** The first unit where `now` holds two clips or more, and more than `before` does. */
+function firstFullerUnit(now: readonly UnitSpan[], before: readonly UnitSpan[]): number | null {
+  const steps = new Map<number, { now: number; before: number }>();
+  const step = (unit: number, list: 'now' | 'before', by: number) => {
+    const at = steps.get(unit) ?? { now: 0, before: 0 };
+    steps.set(unit, { ...at, [list]: at[list] + by });
+  };
+  for (const [list, spans] of [['now', now] as const, ['before', before] as const]) {
+    for (const { start, end } of spans) {
+      step(start, list, 1);
+      step(end, list, -1);
+    }
+  }
+  let held = 0;
+  let heldBefore = 0;
+  for (const [unit, by] of [...steps].sort(([a], [b]) => a - b)) {
+    held += by.now;
+    heldBefore += by.before;
+    if (held > 1 && held > heldBefore) return unit;
+  }
+  return null;
+}
+
+/**
+ * The first overlap in `clips` that `before`, the track's clips until now,
+ * did not have, or null (#1343). A tempo change moves starts and leaves
+ * lengths, so a track can hold clips that overlap without an edit (#1062). An
+ * edit of it is refused only where the track would hold more clips at once
+ * than it did: a clip can be removed, renamed or added elsewhere, and a take
+ * can cut a clip that overlaps (its tail is a new clip, over the same
+ * neighbour). With no overlap in `before` it finds one where
+ * `findClipOverlap` does, for clips an arrangement can hold (each id once,
+ * each clip with a length). One of the two clips it names is new, or has
+ * another place.
+ */
+export function findAddedClipOverlap(
+  clips: readonly (AudioClip | LoadingClip)[],
+  before: readonly (AudioClip | LoadingClip)[]
+): ClipOverlap | null {
+  // The usual case, and nothing to compare.
+  if (findClipOverlap(clips) === null) return null;
+  const now = unitSpans(clips);
+  const held = unitSpans(before);
+  const unit = firstFullerUnit(now, held);
+  if (unit === null) return null;
+  const there = now.filter((span) => span.start <= unit && unit < span.end);
+  const places = new Map(held.map((span) => [span.id, span]));
+  const changed = there.find(({ id, start, end }) => {
+    const place = places.get(id);
+    return place?.start !== start || place.end !== end;
+  });
+  const other = there.find((span) => span !== changed);
+  // More clips there than before, so one of the two or more has changed.
+  if (!changed || !other) return null;
+  const [first, second] =
+    there.indexOf(changed) < there.indexOf(other) ? [changed, other] : [other, changed];
+  return { first: first.id, second: second.id };
+}
+
+function overlapError(track: ArrangementTrack, overlap: ClipOverlap): Error {
+  return new Error(
+    `[waveform-playlist] Track "${track.id}": clip "${overlap.first}" overlaps clip ` +
+      `"${overlap.second}". Clips on a track cannot overlap.`
+  );
+}
+
 /** A track whose clips overlap (`findClipOverlap`) cannot enter. */
 export function assertNoOverlappingClips(track: ArrangementTrack): void {
   const overlap = findClipOverlap(track.clips);
-  if (overlap) {
-    throw new Error(
-      `[waveform-playlist] Track "${track.id}": clip "${overlap.first}" overlaps clip ` +
-        `"${overlap.second}". Clips on a track cannot overlap.`
-    );
-  }
+  if (overlap) throw overlapError(track, overlap);
+}
+
+/** An edit of a track cannot add an overlap (`findAddedClipOverlap`). */
+export function assertNoAddedOverlap(track: ArrangementTrack, before: ArrangementTrack): void {
+  const overlap = findAddedClipOverlap(track.clips, before.clips);
+  if (overlap) throw overlapError(track, overlap);
 }
 
 /** Mixer values, adapter nodes and every edit are keyed by track id. */

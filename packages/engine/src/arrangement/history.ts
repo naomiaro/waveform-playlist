@@ -563,7 +563,7 @@ export function stateWithTrack(
 export function stateWithClip(
   trackId: string,
   clip: SavedTrack['clips'][number],
-  fits: (track: SavedTrack) => boolean,
+  fits: (track: SavedTrack, before: SavedTrack) => boolean,
   current?: {
     track: readonly [SavedTrack, SavedTrack];
     tracks: readonly [Tracks, Tracks];
@@ -576,7 +576,7 @@ export function stateWithClip(
     const known = tracks.get(track);
     if (known) return known;
     const candidate = { ...track, clips: [...track.clips, clip] };
-    const next = fits(candidate) ? candidate : track;
+    const next = fits(candidate, track) ? candidate : track;
     tracks.set(track, next);
     return next;
   };

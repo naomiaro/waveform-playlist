@@ -10,6 +10,7 @@ export {
   callPastAdapter,
   assertClipsOfTrackKind,
   assertNoOverlappingClips,
+  findAddedClipOverlap,
   findClipOverlap,
   isArrangement,
 } from './arrangement';

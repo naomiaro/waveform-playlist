@@ -6,7 +6,8 @@
  * - Clips can be positioned anywhere on the timeline
  * - Clips have independent trim points (offset/duration)
  * - Gaps between clips are silent
- * - Clips on a track do not overlap: an arrangement refuses a track whose clips do (#859)
+ * - Clips on a track do not overlap: an arrangement refuses a track that enters with
+ *   clips that do, and an edit that adds an overlap (#859)
  */
 
 import { Fade } from './index';

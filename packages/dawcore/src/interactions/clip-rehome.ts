@@ -5,14 +5,10 @@
  * (its times, its audio), in one undo step. On `dev` the new track took the
  * clip and the old one kept it.
  */
-import {
-  assertClipsOfTrackKind,
-  assertNoOverlappingClips,
-  callPastAdapter,
-} from '@waveform-playlist/engine';
+import { assertClipsOfTrackKind, callPastAdapter } from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
 import type { TrackKind } from '@waveform-playlist/core';
-import { clipKindError } from './track-entry';
+import { clipKindError, clipOverlapError } from './track-entry';
 
 /**
  * One `updateTrack` past a playout adapter that throws (engine's
@@ -65,16 +61,16 @@ export function moveClipToTrack(
   if (kindError) return kindError;
   // The clip leaves its track before it enters the other (a clip id is on one
   // track only, #1034), so what could refuse the entry is checked here, with
-  // the engine's own checks, before anything changes: a refusal must change
+  // the engine's own rules, before anything changes: a refusal must change
   // nothing, also inside the app's transaction (a put-back would leave it a
   // step). The kind is the track's, which the caller's `toKind` may not be.
   try {
-    const entered = { ...to, clips: [...to.clips, clip] };
-    assertClipsOfTrackKind(entered);
-    assertNoOverlappingClips(entered);
+    assertClipsOfTrackKind({ ...to, clips: [...to.clips, clip] });
   } catch (err) {
     return err instanceof Error ? err : new Error(String(err));
   }
+  const overlap = clipOverlapError(to.name || 'Untitled', to.clips, clip, clip.name || clipId);
+  if (overlap) return overlap;
   // Joined, not replaced, when the app has a transaction open.
   const own = arrangement.inTransaction !== true;
   if (own) arrangement.beginTransaction();
