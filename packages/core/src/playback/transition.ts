@@ -51,12 +51,16 @@ const stoppedAt = <A>(state: PlayState<A>, cursor: number): PlayState<A> => ({
 const cursorNow = <A>(state: PlayState<A>, now: PlayFacts<A>): number =>
   state.kind === 'playing' ? now.position : state.cursor;
 
+/** What brings the player to rest: one that is stopped is not stopped again, which an app would hear. */
+const restAudio = <A>(state: PlayState<A>): 'silence' | 'place' =>
+  state.kind === 'stopped' ? 'place' : 'silence';
+
 /** Playback is over: silent, at rest at `at`, and a running take ends with it (#1294). */
 function halt<A>(
   state: PlayState<A>,
   at: number,
   now: PlayFacts<A>,
-  audio: 'silence' | 'place' = 'silence'
+  audio: 'silence' | 'place' = restAudio(state)
 ): Next<A> {
   return [
     stoppedAt(state, at),
@@ -67,6 +71,8 @@ function halt<A>(
     ],
   ];
 }
+
+const withoutTake = <A>(now: PlayFacts<A>): PlayFacts<A> => ({ ...now, isTakeRunning: false });
 
 const withNews = <A>([state, effects]: Next<A>, ...news: readonly PlayEffect[]): Next<A> => [
   state,
@@ -166,7 +172,7 @@ function requestPlay<A>(state: PlayState<A>, request: PlayRequest<A>, now: PlayF
   return [
     { request: next.request, cursor: from, kind: 'starting', play, shows: shownPhase(state) },
     [
-      { do: 'silence', at: from },
+      { do: restAudio(state), at: from },
       { do: 'prepare', request: next.request },
       // One `starting` for each play that is told of afterwards.
       ...(state.kind === 'starting' ? [] : [tell('starting')]),
@@ -248,26 +254,26 @@ function moveTo<A>(state: PlayState<A>, asked: number, end: number | undefined):
   }
 }
 
-function onAnnotationsChanged<A>(
-  state: PlayState<A>,
-  renamed: ((id: A) => A) | undefined,
-  now: PlayFacts<A>
-): Next<A> {
+function onAnnotationsRenamed<A>(state: PlayState<A>, renamed: (id: A) => A): Next<A> {
   if (state.kind === 'stopped' || state.play.annotation === null) return [state, []];
-  const id = renamed ? renamed(state.play.annotation) : state.play.annotation;
-  const named =
-    id === state.play.annotation ? state : { ...state, play: { ...state.play, annotation: id } };
-  const { play } = named;
+  const annotation = renamed(state.play.annotation);
+  if (annotation === state.play.annotation) return [state, []];
+  return [{ ...state, play: { ...state.play, annotation } }, []];
+}
+
+function onAnnotationsChanged<A>(state: PlayState<A>, now: PlayFacts<A>): Next<A> {
   // A play that waits, or is paused, reads the end when it starts.
-  if (named.kind !== 'playing' || play.end === undefined) return [named, []];
+  if (state.kind !== 'playing') return [state, []];
+  const { play } = state;
+  if (play.annotation === null || play.end === undefined) return [state, []];
   const next = annotationPlayEnd({
-    annotation: now.annotation(id),
+    annotation: now.annotation(play.annotation),
     heldEnd: play.end,
     position: now.position,
   });
-  if (next.end === play.end) return [named, []];
-  if (next.isOver) return halt(named, play.origin, now);
-  return [{ ...named, play: { ...play, end: next.end } }, [{ do: 'setEnd', end: next.end }]];
+  if (next.end === play.end) return [state, []];
+  if (next.isOver) return halt(state, play.origin, now);
+  return [{ ...state, play: { ...play, end: next.end } }, [{ do: 'setEnd', end: next.end }]];
 }
 
 function onContinuousPlayChanged<A>(state: PlayState<A>, now: PlayFacts<A>): Next<A> {
@@ -388,17 +394,21 @@ export function playTransition<A>(
       ];
     }
     case 'annotationsChanged':
-      return onAnnotationsChanged(state, event.renamed, now);
+      return onAnnotationsChanged(state, now);
+    case 'annotationsRenamed':
+      return onAnnotationsRenamed(state, event.renamed);
     case 'continuousPlayChanged':
       return onContinuousPlayChanged(state, now);
     case 'playerReplaced':
       return onPlayerReplaced(state, now);
     case 'playerGone':
-      return state.kind === 'stopped' ? [state, []] : halt(state, state.play.origin, now);
+      if (state.kind === 'stopped') return [state, []];
+      // A take that runs while this player is paused does not run with it.
+      return halt(state, state.play.origin, state.kind === 'paused' ? withoutTake(now) : now);
     case 'playerSwapped':
       return state.kind === 'playing' ? halt(state, now.position, now) : [state, []];
     case 'audioChanged':
-      return halt(state, 0, now);
+      return halt(state, 0, state.kind === 'stopped' ? withoutTake(now) : now);
     case 'playerFailed':
       return state.kind === 'playing' || state.kind === 'starting'
         ? halt(state, failurePosition(state, now), now)

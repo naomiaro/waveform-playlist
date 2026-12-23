@@ -42,6 +42,11 @@ export interface Playback<A> extends ValueSource<PlayState<A>> {
    * stops. For each frame. Returns whether it stopped.
    */
   reached(position: number): boolean;
+  /**
+   * Resolves when no play waits, or when the one that waits now has started,
+   * was replaced, or will not start. Never rejects: `tell` says why it did not.
+   */
+  settled(): Promise<void>;
 }
 
 /** What the engine says inside a call of ours is the echo of that call. */
@@ -205,6 +210,18 @@ export function createPlayback<A>(port: PlaybackPort<A>, cursor = 0): Playback<A
       };
     },
     send,
+    settled() {
+      const { kind, request } = state;
+      if (kind !== 'starting') return Promise.resolve();
+      return new Promise((resolve) => {
+        const token = Symbol('settled');
+        listeners.set(token, (value) => {
+          if (value.kind === 'starting' && value.request === request) return;
+          listeners.delete(token);
+          resolve();
+        });
+      });
+    },
     reached(position) {
       if (state.kind !== 'playing' || state.play.end === undefined) return false;
       if (position < state.play.end) return false;

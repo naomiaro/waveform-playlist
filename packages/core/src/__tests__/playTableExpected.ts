@@ -160,6 +160,14 @@ export const AT_REST: Expected = {
     playing: '–',
     paused: '–',
   },
+  annotationsRenamed: {
+    stopped: '–',
+    'starting (from stopped)': '–',
+    'starting (from playing)': '–',
+    'starting (from paused)': '–',
+    playing: '–',
+    paused: '–',
+  },
   continuousPlayChanged: {
     stopped: '–',
     'starting (from stopped)': '–',
@@ -193,7 +201,7 @@ export const AT_REST: Expected = {
     paused: '–',
   },
   audioChanged: {
-    stopped: 'stopped 0: silence 0',
+    stopped: 'stopped 0: place 0',
     'starting (from stopped)': 'stopped 0: silence 0, tell stopped',
     'starting (from playing)': 'stopped 0: silence 0, tell stopped',
     'starting (from paused)': 'stopped 0: silence 0, tell stopped',
@@ -229,7 +237,7 @@ export const AT_REST: Expected = {
 /** The audio has to be waited for. */
 export const NOT_READY: Expected = {
   play: {
-    stopped: 'starting 6 (stop 6): silence 6, prepare, tell starting',
+    stopped: 'starting 6 (stop 6): place 6, prepare, tell starting',
     'starting (from stopped)': 'starting 6 (stop 6): silence 6, prepare',
     'starting (from playing)': 'starting 6 (stop 6): silence 6, prepare',
     'starting (from paused)': 'starting 6 (stop 6): silence 6, prepare',
@@ -237,7 +245,7 @@ export const NOT_READY: Expected = {
     paused: 'starting 6 (stop 6): silence 6, prepare, tell starting',
   },
   'play from the cursor': {
-    stopped: 'starting 3 (stop 3): silence 3, prepare, tell starting',
+    stopped: 'starting 3 (stop 3): place 3, prepare, tell starting',
     'starting (from stopped)': 'starting 3 (stop 3): silence 3, prepare',
     'starting (from playing)': 'starting 3 (stop 3): silence 3, prepare',
     'starting (from paused)': 'starting 3 (stop 3): silence 3, prepare',
@@ -245,7 +253,7 @@ export const NOT_READY: Expected = {
     paused: 'starting 3 (stop 3): silence 3, prepare, tell starting',
   },
   playAnnotation: {
-    stopped: 'starting 7 (stop 7): silence 7, prepare, tell starting',
+    stopped: 'starting 7 (stop 7): place 7, prepare, tell starting',
     'starting (from stopped)': 'starting 7 (stop 7): silence 7, prepare',
     'starting (from playing)': 'starting 7 (stop 7): silence 7, prepare',
     'starting (from paused)': 'starting 7 (stop 7): silence 7, prepare',
@@ -253,7 +261,7 @@ export const NOT_READY: Expected = {
     paused: 'starting 7 (stop 7): silence 7, prepare, tell starting',
   },
   toggle: {
-    stopped: 'starting 3 (stop 3): silence 3, prepare, tell starting',
+    stopped: 'starting 3 (stop 3): place 3, prepare, tell starting',
     'starting (from stopped)': 'stopped 3: silence 3, tell stopped',
     'starting (from playing)': 'paused 3 (stop 2): silence 3, tell paused',
     'starting (from paused)': 'paused 3 (stop 2): silence 3, tell paused',
@@ -416,6 +424,14 @@ export const DURING_A_TAKE: Expected = {
     playing: '–',
     paused: '–',
   },
+  annotationsRenamed: {
+    stopped: '–',
+    'starting (from stopped)': '–',
+    'starting (from playing)': '–',
+    'starting (from paused)': '–',
+    playing: '–',
+    paused: '–',
+  },
   continuousPlayChanged: {
     stopped: '–',
     'starting (from stopped)': '–',
@@ -438,7 +454,7 @@ export const DURING_A_TAKE: Expected = {
     'starting (from playing)': 'stopped 2: silence 2, endTakes, tell stopped',
     'starting (from paused)': 'stopped 2: silence 2, endTakes, tell stopped',
     playing: 'stopped 2: silence 2, endTakes, tell stopped',
-    paused: 'stopped 2: silence 2, endTakes, tell stopped',
+    paused: 'stopped 2: silence 2, tell stopped',
   },
   playerSwapped: {
     stopped: '–',
@@ -449,7 +465,7 @@ export const DURING_A_TAKE: Expected = {
     paused: '–',
   },
   audioChanged: {
-    stopped: 'stopped 0: silence 0, endTakes',
+    stopped: 'stopped 0: place 0',
     'starting (from stopped)': 'stopped 0: silence 0, endTakes, tell stopped',
     'starting (from playing)': 'stopped 0: silence 0, endTakes, tell stopped',
     'starting (from paused)': 'stopped 0: silence 0, endTakes, tell stopped',

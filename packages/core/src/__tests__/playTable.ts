@@ -35,6 +35,7 @@ export const EVENTS: Readonly<Record<string, PlayEvent<string> | PlayFailedEvent
   enginePaused: { type: 'enginePaused' },
   engineStopped: { type: 'engineStopped' },
   annotationsChanged: { type: 'annotationsChanged' },
+  annotationsRenamed: { type: 'annotationsRenamed', renamed: () => 'z' },
   continuousPlayChanged: { type: 'continuousPlayChanged' },
   playerReplaced: { type: 'playerReplaced' },
   playerGone: { type: 'playerGone' },

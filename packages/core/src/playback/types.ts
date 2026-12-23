@@ -89,8 +89,10 @@ export type PlayEvent<A> =
   | { readonly type: 'enginePlayed'; readonly from: number }
   | { readonly type: 'enginePaused' }
   | { readonly type: 'engineStopped' }
-  /** `renamed` gives an annotation the name it has after the change. */
-  | { readonly type: 'annotationsChanged'; readonly renamed?: (id: A) => A }
+  /** The annotations are other ones now: the end of the one that plays may have moved. */
+  | { readonly type: 'annotationsChanged' }
+  /** `renamed` gives an annotation the name it has now. Sent before the change it came with. */
+  | { readonly type: 'annotationsRenamed'; readonly renamed: (id: A) => A }
   | { readonly type: 'continuousPlayChanged' }
   /** Another player takes over: a running play goes on there. Sent before the old one goes. */
   | { readonly type: 'playerReplaced' }

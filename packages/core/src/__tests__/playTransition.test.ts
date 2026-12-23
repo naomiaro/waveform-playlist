@@ -133,7 +133,7 @@ describe('the end of a play', () => {
     });
     for (const kind of ['playing', 'starting', 'paused']) {
       const from = state({ kind, shows: 'stopped', play: ofAnnotation });
-      const [next, effects] = run(from, { type: 'annotationsChanged', renamed: () => 'z' }, now);
+      const [next, effects] = run(from, { type: 'annotationsRenamed', renamed: () => 'z' }, now);
       expect(next).toMatchObject({ kind, play: { annotation: 'z', end: 4 } });
       expect(effects).toEqual([]);
     }
@@ -150,7 +150,7 @@ describe('the end of a play', () => {
 
   it('at or before the start plays nothing, and is told only when something was active', () => {
     const event = { type: 'play', from: 6, end: 6 } as const;
-    expect(cell(state({}), event, facts())).toBe('stopped 6: silence 6');
+    expect(cell(state({}), event, facts())).toBe('stopped 6: place 6');
     expect(cell(STATES.playing, event, facts())).toBe('stopped 6: silence 6, tell stopped');
   });
 });

@@ -60,7 +60,7 @@ shownPhase(state): 'stopped' | 'playing' | 'paused'; isPlayingOrStarting(state):
 
 ### Task 2: what the players do today, recorded
 
-**Files:** create `packages/core/src/testing/playSequences.ts` (a file with type imports only; the tests of browser and dawcore import it by its path, since the entry must not export it), `packages/dawcore/src/__tests__/playSequences.test.ts`, `packages/browser/src/__tests__/playSequences.test.tsx`.
+**Files:** create `scripts/testing/play-sequences.mjs` with a `.d.mts` (the tests of browser and dawcore import it by its path), `packages/dawcore/src/__tests__/playSequences.test.ts`, `packages/browser/src/__tests__/playSequences.test.tsx`.
 
 - [ ] One seeded generator of public calls (play, play a range, play an annotation, pause, stop, seek, select, the audio context answers or refuses, the engine is played, paused or stopped by the app, a take and its overdub, annotations edited, continuous play, the loop, the engine replaced, an adapter that throws).
 - [ ] Each player runs them on a fake adapter and is compared, after each step, with the function: kind, cursor, `isPlaying`, `isPaused`, the end given to the audio, the events and callbacks sent, whether a take ended.

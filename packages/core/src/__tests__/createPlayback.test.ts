@@ -159,7 +159,7 @@ describe('a play that waits', () => {
     expect(p.kind()).toBe('starting');
     p.waits[0].resolve();
     await settle();
-    expect(p.calls).toEqual(['silence 2', 'prepare', 'tell starting', 'start 2', 'tell playing']);
+    expect(p.calls).toEqual(['place 2', 'prepare', 'tell starting', 'start 2', 'tell playing']);
   });
 
   it('is replaced by the next: one starts, and starting is told once', async () => {
@@ -342,4 +342,33 @@ describe('reached', () => {
     expect(p.playback.reached(4)).toBe(true);
     expect([p.kind(), p.cursor()]).toEqual(['stopped', 2]);
   });
+});
+
+describe('settled', () => {
+  it('resolves at once when no play waits', async () => {
+    await expect(player().playback.settled()).resolves.toBeUndefined();
+  });
+
+  it.each(['starts', 'is refused', 'is stopped', 'is replaced'])(
+    'resolves when the play that waits %s, and not before',
+    async (how) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const p = player({ isReady: false });
+      p.playback.send({ type: 'play', from: 2 });
+      let isSettled = false;
+      const settled = p.playback.settled().then(() => {
+        isSettled = true;
+      });
+      p.playback.send({ type: 'continuousPlayChanged' });
+      await Promise.resolve();
+      expect(isSettled).toBe(false);
+      if (how === 'starts') p.waits[0].resolve();
+      else if (how === 'is refused') p.waits[0].reject(new Error('no'));
+      else p.playback.send(how === 'is stopped' ? { type: 'stop' } : { type: 'play', from: 5 });
+      await settled;
+      expect(p.kind()).toBe(
+        { starts: 'playing', 'is replaced': 'starting' }[how as 'starts'] ?? 'stopped'
+      );
+    }
+  );
 });
