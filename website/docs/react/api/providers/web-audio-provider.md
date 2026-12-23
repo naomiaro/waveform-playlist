@@ -288,6 +288,8 @@ The hooks marked "either provider" below are the same hooks `MediaElementProvide
 ```typescript
 interface IsPlayingContextValue {
   isPlaying: boolean;
+  /** A play was asked for and waits, for the audio context or a new engine. pause() and stop() cancel it. */
+  isStarting: boolean;
   /** A press of Play would play: false under WebAudioProvider until the first ready (#1203); always true under MediaElementProvider. */
   canPlay: boolean;
 }
@@ -474,8 +476,6 @@ interface PlaybackControlsContextValue {
 
 ```typescript
 interface EditorControlsContextValue {
-  /** Moves the cursor without touching playback. Use seekTo from a control. */
-  setCurrentTime: (time: number) => void;
   // Track mixer, by track id: the arrangement's mix, also while no engine is
   // attached. A first argument that is not a string, or an id no track has,
   // is ignored. Each call is an undo step; options (MixerChangeOptions from

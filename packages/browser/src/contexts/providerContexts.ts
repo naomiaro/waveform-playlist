@@ -214,6 +214,8 @@ export interface PlaybackControlsContextValue {
    * While a take runs (`useIntegratedRecording`) this is how an overdub's
    * playback starts: from the cursor or not at all, and a second one does
    * nothing.
+   * The promise resolves when the play has started, was replaced by another
+   * one, or will not start. It never rejects: see `onPlayRefused`.
    */
   play: (startTime?: number, playDuration?: number) => Promise<void>;
   /**

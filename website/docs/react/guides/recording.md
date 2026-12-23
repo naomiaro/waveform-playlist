@@ -667,8 +667,8 @@ The other order is refused. **A take does not start while the playlist plays**, 
 import { useIsPlaying } from '@waveform-playlist/browser';
 import { stopUnavailableClicks } from '@waveform-playlist/ui-components';
 
-const { isPlaying, canPlay } = useIsPlaying();
-const isUnavailable = !isRecording && (isPlaying || !canPlay);
+const { isPlaying, isStarting, canPlay } = useIsPlaying();
+const isUnavailable = !isRecording && (isPlaying || isStarting || !canPlay);
 
 <button
   ref={stopUnavailableClicks} // stops a press while aria-disabled
@@ -818,7 +818,7 @@ function RecordingControls({
   selectedTrackId: string | null;
   onAddTrack: () => void;
 }) {
-  const { isPlaying, canPlay } = useIsPlaying();
+  const { isPlaying, isStarting, canPlay } = useIsPlaying();
 
   const {
     isRecording,
@@ -832,7 +832,7 @@ function RecordingControls({
   } = useIntegratedRecording(arrangement, selectedTrackId);
 
   // A take starts at rest, once the playlist is ready
-  const isUnavailable = !isRecording && (!selectedTrackId || isPlaying || !canPlay);
+  const isUnavailable = !isRecording && (!selectedTrackId || isPlaying || isStarting || !canPlay);
 
   const handleRecord = async () => {
     if (!stream) {

@@ -6,7 +6,7 @@
 
 A play of the highlighted selection (one that starts in the selection and ends at its end, a play of an annotation included) ignores `continuous-play`, and a Stop, or its end, returns the cursor to the selection's start, as in the React editor.
 
-A `stop()`, a `pause()`, a newer `play()`, and during another play a `seekTo()`, a click on the timeline or a new selection cancel a play that is still starting. Before, `playActive(); editor.stop()` started playing after the Stop. While nothing is playing, the cursor is at a play's start as soon as the play is asked for, so a cancelled play leaves it there and a newer `play()` goes on from there. A refused play leaves it there too, and ends a play that was running. An editor taken out of the page starts nothing either.
+A `stop()`, a `pause()` or a newer `play()` cancels a play that is still starting. Before, `playActive(); editor.stop()` started playing after the Stop. While nothing is playing, the cursor is at a play's start as soon as the play is asked for, so a cancelled play leaves it there and a newer `play()` goes on from there. A refused play leaves it there too, and ends a play that was running. An editor taken out of the page starts nothing either.
 
 `play()` with a start that is not a finite number, or an end that is `NaN`, warns and does nothing, as in the React editor. Before, it reached the adapter.
 

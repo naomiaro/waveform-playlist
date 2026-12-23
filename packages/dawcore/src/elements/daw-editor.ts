@@ -6248,6 +6248,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * cursor, and a second play, or one from anywhere else, does nothing (#1294).
    * Before the first ready (`canPlay` false) it does nothing and queues
    * nothing (#1203); wait for `daw-ready`.
+   * The promise resolves when the play has started, was replaced by another
+   * one, or will not start. It never rejects: `daw-error` says why.
    */
   async play(startTime?: number, endTime?: number): Promise<void> {
     if (!this._mayAskToPlay()) return;

@@ -115,6 +115,7 @@ waveform-playlist/
   - `rootFontSize.ts` — `rootFontSizePx()` and `observeRootFontSize(callback)`: the root font size the rulers of both editors space their labels by, and one page-wide observation of its changes (a hidden 1rem element under a `ResizeObserver`); dawcore's `RootFontSizeController` and ui-components' `useRootFontSize` call it
   - `peakBars.ts` — the waveform bar drawing of both editors (ui-components' `Channel`, dawcore's `<daw-waveform>`; both piano rolls draw their notes through `addBarToPath`): `barStep` (the step from bar to bar: `barWidth + barGap` rounded up, at least 1), `aggregatePeaks`, `scalePeakByGain`, `calculateBarRects` (a bar over its peaks' real range), `addBarToPath` (a rounded rectangle, square without `ctx.roundRect`), `calculateFirstBarPosition`, `WaveformDrawMode`
   - `selectionPlay.ts` — `isSelectionPlay`, whether a play is the highlighted selection being played, and `storedSelection` / `newSelectionPlayEnd`, what a new selection stores and where a running play then ends, `selectionOrCursorPlay`, what the Play button and Space play, and `isClickRange`, whether a drag is too short to be a selection (both React providers and `<daw-editor>`)
+  - `playback/` — the play state of a player (stopped, starting, playing, paused): `playTransition` (pure: what each event does) and `createPlayback` (its owner, over a `PlaybackPort`); both React providers and `<daw-editor>` run on it
   - `contextMenuClick.ts` — `isContextMenuClick`, a Mac's Ctrl+click, which plays no annotation in either editor
   - `peaksScale.ts` — `peaksScaleAtZoom` (the scale to cut peaks at when the audio is at another rate than the view), `fitPeaksToWidth` and `fitTakePeaks` (the cut fitted to a clip's or a running take's pixels) and `finestZoomOfPeaks` (the finest zoom peaks of a scale can be drawn at)
   - `drawnChannels.ts` — `drawnChannelCount`, how many channels a clip is drawn with (React's waveform and spectrogram)
@@ -384,9 +385,10 @@ interface AudioClip {
   │   ├── useScrollFollow.ts            # the views' scrolling elements (registry, view numbers, their documents), automatic scroll, centrePlayhead()
   │   ├── zoomAnchor.ts                 # useZoomAnchor: a zoom keeps each view anchored on the hovering pointer, else the selection, else the cursor, else the centre; the committed zoom for the loop
   │   ├── useFrameCallbacks.ts          # frame-callback registry + FrameData
-  │   ├── followAnnotations.ts          # annotation step of the animation loop (pure): moves the playing annotation, ends a play of an annotation at its end; never writes the selection
+  │   ├── createProviderPlayback.ts     # a provider's playback over core's play state (#1341): the frame loop, the two time refs, the playing annotation's mark, the cursor a selection drag draws
   │   ├── usePausedAnnotationMark.ts    # while paused, the playing annotation is the one the cursor is in
-  │   ├── usePlaybackPhase.ts           # the playback phase (stopped / playing / paused), one value per provider: isPlaying derives from it; PlaybackPhaseContext (internal) lets StopButton be available while paused
+  │   ├── usePlayback.ts                # usePlayback: reads the play state into React; usePlayer: gives it the provider's engine or media player
+  │   ├── useNextPlayer.ts              # what a waiting play waits for: the engine or the media player in place, or the next one
   │   ├── useMergedTheme.ts             # the theme prop merged over defaultTheme
   │   ├── useRunningTake.ts             # WebAudioProvider: joins the arrangement's running takes to its playback
   │   ├── useTrimPreview.ts             # the clip trim preview source and the stable function that draws the previewed clip (internal contexts)
@@ -763,6 +765,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - `<daw-player>` — Lightweight single-track player, independent of `<daw-editor>`. Wraps `MediaElementPlayout` from `@waveform-playlist/media-element-playout` directly — no `EditorEngine`, no `PlayoutAdapter`, no AudioContext. Attributes: `src`, `peaks-src` (pre-computed BBC `.dat`/`.json` peaks), `wave-height`, `timescale`, `mono`, `bar-width`, `bar-gap`, `rounded-bars`, `playback-rate`. Composes `<daw-ruler>`/`<daw-waveform>`/`<daw-playhead>` internally; scrubber fallback when `peaks-src` is omitted.
 - **Clip Interactions:**
   - `press-listeners.ts`, `touch-hold.ts` (`interactions/`) — the listeners of one press (its end anywhere, a second mouse button) and the hold of a finger with `touch-optimized`, shared by the four pointer drags
+  - `controllers/editor-playback.ts` — the editor's play state: core's `createPlayback` over its engine, and the `daw-starting` / `daw-play` / `daw-pause` / `daw-stop` / `daw-seek` / `daw-error` events it sends
   - `ClipPointerHandler` (`interactions/clip-pointer-handler.ts`) — Move (header drag) and trim (boundary drag) with engine delegation
   - `snap-position.ts` — the snap of every site (clip move and trim, selection, seek click, annotation edges) in both scale modes: `snapSecondsAt` / `snapTickAt` over core's `snapTickLine`, `snapTick` and `snapSample`, from the editor's `snapTo`
   - `splitAtPlayhead` (`interactions/split-handler.ts`) — Split clip at current playhead position (S key)
@@ -1138,7 +1141,6 @@ export interface PlaybackControlsContextValue {
 
 // 3b. The actions only the multitrack editor has (WebAudioProvider only)
 export interface EditorControlsContextValue {
-  setCurrentTime: (time: number) => void;
   // Track mixer, by track id; each call an undo step (MixerChangeOptions from engine)
   setTrackMute: (trackId: string, muted: boolean, options?: MixerChangeOptions) => void;
   setTrackSolo: (trackId: string, soloed: boolean, options?: MixerChangeOptions) => void;
@@ -1293,11 +1295,9 @@ See `packages/browser/src/hooks/` for hook implementations.
 State lives in `WebAudioProvider` and is distributed across the split contexts:
 
 ```typescript
-// IsPlayingContext
-const [isPlaying, setIsPlaying] = useState(false);
-
-// CurrentTimeContext
-const [currentTime, setCurrentTime] = useState(0);
+// IsPlayingContext, CurrentTimeContext: core's play state, one per provider (not React state),
+// each field read with useSyncExternalStore (providerInternals/usePlayback.ts)
+const { isPlaying, isStarting, currentTime, playback } = usePlayback(/* … */);
 
 // ActiveAnnotationContext (providerInternals/useAnnotationState.ts)
 const [activeAnnotationId, setActiveAnnotationId] = useState<string | null>(null); // the selection
@@ -1379,21 +1379,20 @@ Docusaurus webpack aliases resolve workspace packages from source for live devel
 ```
 User clicks Play button
     ↓
-handlePlayClick()
+Check for selection? (core's selectionOrCursorPlay)
+    ├─ Yes → play(start, end - start)
+    └─ No  → play(cursor)
     ↓
-Check for selection?
-    ├─ Yes → engine.play(start, end)
-    └─ No  → engine.play(currentTime)
+playback.send({ type: 'play', … })          (core's createPlayback, one per provider)
     ↓
-EditorEngine → ToneAdapter → TonePlayout (Tone.js)
+Can it start at once?
+    ├─ No  → "starting" (isStarting) until the engine is built and the audio context runs
+    └─ Yes ↓
+"playing" → EditorEngine.play(from, end) → adapter → TonePlayout (Tone.js)
     ↓
-Web Audio API
+Animation loop (requestAnimationFrame): time refs, frame callbacks (playhead, progress)
     ↓
-Animation loop (requestAnimationFrame)
-    ↓
-Update currentTime state
-    ↓
-Re-render Playhead position
+The end of the play, Stop or Pause → playback.send(…) → the cursor rests, currentTime changes
 ```
 
 ### Optional Engine Resolution (`@waveform-playlist/browser`)

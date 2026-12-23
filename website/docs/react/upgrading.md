@@ -77,7 +77,7 @@ const overdub = async () => {
 <button onClick={overdub}>Record</button>;
 
 // After
-const { isPlaying, canPlay } = useIsPlaying();
+const { isPlaying, isStarting, canPlay } = useIsPlaying();
 const { isRecording, startRecording } = useIntegratedRecording(arrangement, selectedTrackId);
 
 const overdub = async () => {
@@ -85,7 +85,7 @@ const overdub = async () => {
 };
 <button
   ref={stopUnavailableClicks} // from @waveform-playlist/ui-components
-  aria-disabled={isRecording || isPlaying || !canPlay || undefined}
+  aria-disabled={isRecording || isPlaying || isStarting || !canPlay || undefined}
   onClick={overdub}
 >
   Record
@@ -111,7 +111,7 @@ What the playlist does during a take, in both editors:
 - **Space, the Play/Pause button, `pause()`, Stop, Escape, `stop()` and `stopRecording()` do one thing:** the take ends and is saved, and the playback that runs with it stops. A play that reaches its own end, and an app that pauses or stops the engine itself, end the take too. In v18 the take recorded on, and `stopRecording()` left playback running.
 - **A playback that fails ends the take too,** and it is saved: the audio engine refuses the `play()` of an overdub or breaks, or an engine built during the take fails. The error goes to `onPlayRefused`, or to `onError` for a failed build. In v18 the take recorded on alone, with the playhead standing still. A take recorded without playback goes on.
 - **`<PlayPauseButton>` is labelled "Stop" during a take** (the new `stopLabel` prop).
-- **The playhead cannot be moved.** A click or a drag on the timeline, `seekTo()`, `setSelection()`, `setCurrentTime()`, `playAnnotation()`, the `0` key and `play(time)` with a time other than the cursor's do nothing. `<RewindButton>`, `<FastForwardButton>` and the skip buttons are unavailable (`aria-disabled="true"`). A loop does not wrap; it stays switched on and applies again after the take. In v18 the playback moved and the rest of the take landed at the wrong time.
+- **The playhead cannot be moved.** A click or a drag on the timeline, `seekTo()`, `setSelection()`, `playAnnotation()`, the `0` key and `play(time)` with a time other than the cursor's do nothing. `<RewindButton>`, `<FastForwardButton>` and the skip buttons are unavailable (`aria-disabled="true"`). A loop does not wrap; it stays switched on and applies again after the take. In v18 the playback moved and the rest of the take landed at the wrong time.
 - **After a take the cursor is where the take began.** To leave it at the end of the take, call `seekTo()` once `stopRecording()` has resolved.
 - **Another arrangement given to the provider and the hook ends the take,** and saves it into the arrangement it was started on.
 - **A stop while the take is starting cancels it at once:** `startRecording()` resolves `false` with no `error`.
@@ -689,6 +689,90 @@ grep -rnE "setSelection\(|seekTo\(" src
 ```
 
 **Replace with:** the end of the audio for an infinite end: `setSelection(3, duration)`. `Number(value)` for a time read from an input. A `seekTo` that followed a `play()` and was meant for the cursor alone goes before the `play()`.
+
+## A play that waits is shown: `useIsPlaying()` has `isStarting`
+
+**Packages:** `@waveform-playlist/browser`.
+
+`IsPlayingContextValue` has a new required field, `isStarting` (#1341): a play was asked for and waits, for the audio context (the first play of a page), for a new engine or for the media player. `isPlaying` is false meanwhile, unless the waiting play took the place of one that ran. While a play waits:
+
+- **`<PlayPauseButton>` says Pause and cancels it, `<StopButton>` is available,** and Space and Escape cancel it too, as `pause()` and `stop()` do. Before, the button went on saying Play and Stop was unavailable.
+- **The cursor is at the play's start at once:** `play(3)` shows 3. Before, it showed the old place until the audio began.
+
+**Find:** a value you build for the context, and controls of your own that read `isPlaying`:
+
+```bash
+grep -rnE "IsPlayingContextValue|useIsPlaying" src
+```
+
+**Replace with:** the field in a value you build, and `isPlaying || isStarting` where a control must treat a waiting play as playback:
+
+```tsx
+// Before
+const value: IsPlayingContextValue = { isPlaying: false, canPlay: true };
+
+const { isPlaying } = useIsPlaying();
+<button onClick={() => (isPlaying ? pause() : play())}>{isPlaying ? 'Pause' : 'Play'}</button>;
+
+// After
+const value: IsPlayingContextValue = { isPlaying: false, isStarting: false, canPlay: true };
+
+const { isPlaying, isStarting } = useIsPlaying();
+const pauses = isPlaying || isStarting;
+<button onClick={() => (pauses ? pause() : play())}>{pauses ? 'Pause' : 'Play'}</button>;
+```
+
+## `setCurrentTime` is removed: call `seekTo`
+
+**Packages:** `@waveform-playlist/browser`.
+
+`setCurrentTime(time)` of `useEditorControls()` is gone (#1341). It wrote the cursor and left the playback where it was, so the two disagreed. `seekTo(time)` of `usePlaybackControls()` moves both, also before there is an engine.
+
+**Find:**
+
+```bash
+grep -rnE "setCurrentTime" src
+```
+
+A `setCurrentTime` that is the setter of your own `useState` is not this one.
+
+**Replace with:**
+
+```tsx
+// Before
+const { setCurrentTime } = useEditorControls();
+setCurrentTime(12);
+
+// After
+const { seekTo } = usePlaybackControls();
+seekTo(12);
+```
+
+While stopped or paused the two do the same. During playback `seekTo` moves the playback too: it goes on from there.
+
+## Play, pause, stop and seek do the same under both providers and in `<daw-editor>`
+
+**Packages:** `@waveform-playlist/browser`.
+
+The two providers and `<daw-editor>` now run on one play state (#1341). What an app can notice:
+
+- **`useCurrentTime().currentTime` is where the running play started:** 8 after `play(8)`. Before, a play did not change it.
+- **A Stop, a Pause, a `seekTo` or a `setSelection` the engine throws on** ends the playback, and the error goes to `onPlayRefused`. Before, with no take running, it was thrown to the caller, and after a Stop or a Pause `isPlaying` stayed true.
+- **A Play after a later engine or media player could not be built** calls `onPlayRefused` and moves the cursor to the time asked for. Before, it did nothing.
+- **The promise of `play()`** resolves when the play has started, was replaced by another, or will not start, also while there is no engine or player yet. Before, it resolved at once then. It still never rejects.
+- **A pause of a paused annotation play that was being resumed** keeps the annotation's end: the next Play still stops there.
+- **`play(3, 0)` while stopped** moves the cursor to 3 and plays nothing.
+- **A time that is not finite** given to `play` or `seekTo` is ignored with a warning in the console. Before, it was ignored without one. Under `MediaElementProvider` an infinite `seekTo` still goes to the end of the audio.
+- **A Play from rest no longer calls the adapter's `stop()` first.** Only an adapter of your own, or a fake one in a test, can see this.
+- **Under `MediaElementProvider`** a selection drag while stopped seeks the audio element once, at the release, and a `timeupdate` of the element while nothing plays no longer moves `currentTimeRef`.
+
+**Find:**
+
+```bash
+grep -rnE "(play|pause|stop|seekTo|setSelection)\(|onPlayRefused|currentTime" src
+```
+
+**Replace with:** nothing for most apps. Move a `catch` around `stop()`, `pause()`, `seekTo()` or `setSelection()` to `onPlayRefused`. A component that took `currentTime` for the place of the last pause, stop or seek keeps that place itself.
 
 ## The clip methods take a clip id, and no track id
 
