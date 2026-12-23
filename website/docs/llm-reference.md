@@ -49,11 +49,11 @@ interface UseToneAdapterOptions {
   /** Output latency in seconds, when you know it better than the browser: the playhead waits
    *  for it, and a take skips it when roundTripLatency is not given. A change reaches the
    *  running adapter: no new engine, playback goes on. undefined: what the browser reports. */
-  outputLatency?: number;
+  outputLatency?: number | undefined;
   /** Round trip in seconds, output and input together, as you measured it, without Tone's
    *  look-ahead (it is added): takes and their preview skip it in the place of the output
    *  latency. A take keeps the value its playback began with. */
-  roundTripLatency?: number;
+  roundTripLatency?: number | undefined;
 }
 /** WebAudioProvider's createAdapter for Tone.js. Imports @waveform-playlist/playout
  *  (and tone) only when called, i.e. when the provider builds an engine; a missing
@@ -2109,12 +2109,12 @@ interface ToneEffectsTransport {
 //   readonly transport: ToneEffectsTransport;
 //   setSoundFontCache(cache: SoundFontCache | undefined): void;
 //   readonly soundFontCache?: SoundFontCache; // the one given last; the WAV export reads it
-//   outputLatency?: number; roundTripLatency?: number; // seconds, as the options; settable, undefined = not given
+//   outputLatency?: number | undefined; roundTripLatency?: number | undefined; // seconds, as the options; settable, undefined = not given
 //   readonly contextOutputLatency?: number; // the browser's figure (audioContext.outputLatency is undefined on Tone's default context)
 
 interface ToneAdapterOptions {
-  outputLatency?: number; // with roundTripLatency: LatencyOptions (core, below)
-  roundTripLatency?: number;
+  outputLatency?: number | undefined; // with roundTripLatency: LatencyOptions (core, below)
+  roundTripLatency?: number | undefined;
   effects?: EffectsFunction; // master chain
   trackEffects?: (trackId: string) => TrackEffectsFunction | undefined; // asked per track build
   soundFontCache?: SoundFontCache; // MIDI through SoundFont samples

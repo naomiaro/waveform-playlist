@@ -21,11 +21,12 @@ export function playbackLatencySeconds({ lookAhead, given, reported }: PlaybackL
 /**
  * One value for a take. The app's is the one the adapter had as the playback
  * began, none included: what the app gives or takes away after that is for the
- * next take. With none, the browser's counts, which can come later: a context
- * that has just started or resumed reports an `outputLatency` of 0 at first, so
- * the latest reading counts until one is above 0. That one stands, also after
- * playback has stopped. What plays while the take is being saved is not its
- * playback.
+ * next take. With none, the browser's counts, read from the take's first audio
+ * on and not as the playback begins: a context that starts can report a figure
+ * that is not its own (0.032, then 0, then 0.024: Chromium), and one that has
+ * just started or resumed reports 0, so the latest reading counts until one is
+ * above 0. That one stands, also after playback has stopped. What plays while
+ * the take is being saved is not its playback.
  */
 export class TakeLatency {
   private _seconds = 0;
@@ -38,6 +39,17 @@ export class TakeLatency {
   /** `read`: the latency of what plays now, `null` while nothing does. */
   constructor(private readonly _read: () => PlaybackLatency | null) {}
 
+  /** Playback has begun: the app's value of now is the take's, none included. */
+  begin(): void {
+    if (this._isOver || this._app !== null) return;
+    this._attempt(() => {
+      const now = this._read();
+      if (now === null) return;
+      this._app = { given: now.given };
+      if (now.given !== undefined) this._take(now);
+    });
+  }
+
   /** The take captures nothing more: read a last time. */
   end(): void {
     this.get();
@@ -47,14 +59,24 @@ export class TakeLatency {
   /** In seconds. */
   get(): number {
     if (this._isOver || this._isFinal) return this._seconds;
-    try {
+    this._attempt(() => {
       const now = this._read();
-      if (now === null) return this._seconds;
-      this._app ??= { given: now.given };
-      const { given } = this._app;
-      const device = given ?? now.reported();
-      this._seconds = now.lookAhead + device;
-      this._isFinal = given !== undefined || device > 0;
+      if (now !== null) this._take(now);
+    });
+    return this._seconds;
+  }
+
+  private _take(now: PlaybackLatency): void {
+    this._app ??= { given: now.given };
+    const { given } = this._app;
+    const device = given ?? now.reported();
+    this._seconds = now.lookAhead + device;
+    this._isFinal = given !== undefined || device > 0;
+  }
+
+  private _attempt(read: () => void): void {
+    try {
+      read();
     } catch (error) {
       // An adapter that cannot say it: neither a stop of its playback nor the
       // end of the take may fail for that. Once per take, not with each message.
@@ -63,6 +85,5 @@ export class TakeLatency {
       }
       this._hasWarned = true;
     }
-    return this._seconds;
   }
 }

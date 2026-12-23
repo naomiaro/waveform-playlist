@@ -162,6 +162,44 @@ describe('takeLatency', () => {
     });
   });
 
+  // Chromium, as a context starts: a first figure, then 0, then its own (#1338).
+  it.each<[string, Latencies, number]>([
+    ['nothing given', {}, 0.124],
+    ['a value that is no latency', { roundTripLatency: NaN }, 0.124],
+    ['a round trip given', { roundTripLatency: 0.05 }, 0.15],
+    ['a 0 given', { roundTripLatency: 0 }, 0.1],
+  ])('%s: a figure the browser has only at play() does not count', async (_name, given, last) => {
+    const context = { outputLatency: 0.032 };
+    const { adapter, engine, skipped } = await playing(given, context);
+    // What the app does from here is for the next take, whatever the browser says.
+    Object.assign(adapter, { roundTripLatency: 0.3 });
+    context.outputLatency = 0;
+    skipped();
+    context.outputLatency = 0.024;
+    expect(skipped()).toBeCloseTo(last, 9);
+    context.outputLatency = 0.032;
+    engine.stop();
+    expect(skipped()).toBeCloseTo(last, 9);
+  });
+
+  it('a play that begins while a take without playback is saved is not its playback', async () => {
+    const { arrangement, engine } = await playing({ roundTripLatency: 0.05 });
+    engine.stop();
+    const { take, publish } = fakeTake('A');
+    arrangement.addTake(take);
+    publish('stopping');
+    engine.play(0);
+    expect(takeLatency(arrangement, take)).toBe(0);
+  });
+
+  it('a second play during a take does not give it another value', async () => {
+    const { adapter, engine, skipped } = await playing();
+    engine.stop();
+    adapter.outputLatency = 0.3;
+    engine.play(0);
+    expect(skipped()).toBeCloseTo(0.1, 9);
+  });
+
   it('a given round trip is 0 for a take without playback', async () => {
     const { arrangement, engine } = await playing({ roundTripLatency: 0.05 });
     engine.stop();

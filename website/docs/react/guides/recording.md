@@ -578,16 +578,9 @@ The [recording example](/examples/recording) has a **Round trip (s)** input in i
 
 ### Measuring the Latency
 
-The library has no calibration of its own. To measure the **round trip** in your app:
+The library measures nothing itself: your app finds the values with its own method. `outputLatency` is the output alone, and moves the playhead. `roundTripLatency` is output and input together, and moves takes. Do not give a round trip as `outputLatency`: the playhead would be late by the input's part.
 
-1. Play a short burst of noise at a time you know, through the audio context your adapter plays on, and record the input the user records with, at the same time. Take the `stream` that `useIntegratedRecording` returns, or open the input with `echoCancellation`, `noiseSuppression` and `autoGainControl` set to `false`: echo cancellation removes the burst from the recording. The sound has to get back in: through the air from a loudspeaker to the microphone, or over a cable from an output to an input.
-2. Capture in an `AudioWorklet` on that same context, and keep the worklet's `currentTime` of the first block it captured: that puts the recording on the clock the burst was scheduled on. A `MediaRecorder` does not say when its recording began on that clock.
-3. Find the burst in the recording: compare the two at every offset (a cross-correlation) and take the offset where they agree best. Noise has one clear best place; a tone fits again at each of its cycles.
-4. The burst came back at that `currentTime` plus the offset in samples divided by the sample rate. Take off the `when` you gave to `source.start(when)`, and you have the `roundTripLatency`. Measure a few times and take the middle value.
-
-A round trip does not say how much of it is output. For the playhead you need the output alone, `outputLatency`: ask the user to move a slider until a click is heard when a flash is seen, for example, or subtract an input latency you know. Do not give the round trip as `outputLatency`: the playhead would be late by the input's part.
-
-Schedule the burst on the audio context itself, not through the playlist, so that no look-ahead is in the result. Measure again when the user changes the output or the input device, or the sample rate; until then, set both back to `undefined`.
+Leave the adapter's look-ahead out of both. Measure with `echoCancellation`, `noiseSuppression` and `autoGainControl` off, as takes are recorded, and measure again when the output device, the input device or the sample rate changes. Until then, set both back to `undefined`.
 
 ### Keeping Preview and Clip in Sync
 

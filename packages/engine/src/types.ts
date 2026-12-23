@@ -4,7 +4,7 @@ import type { Arrangement } from './arrangement';
 /**
  * Interface for pluggable audio playback adapters.
  * Implement this to connect EditorEngine to any audio backend
- * (Tone.js, openDAW, HTMLAudioElement, etc.)
+ * (Tone.js, native Web Audio, HTMLAudioElement, etc.)
  */
 export interface PlayoutAdapter {
   readonly audioContext: AudioContext;

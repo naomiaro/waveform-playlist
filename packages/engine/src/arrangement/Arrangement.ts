@@ -941,9 +941,14 @@ export class ArrangementImpl implements Arrangement {
   }
 
   /**
-   * For the engine, as its playback begins (the app's values of then are the
-   * takes') and before it stops: what the takes hear of it.
+   * For the engine, as its playback begins: the latency the app has given by
+   * then is the takes'. The browser's figure is not read yet.
    */
+  beginTakeLatency(): void {
+    this._takes.beginLatency();
+  }
+
+  /** For the engine, before its playback stops: how late the takes heard it. */
   readTakeLatency(): void {
     this._takes.readLatency();
   }

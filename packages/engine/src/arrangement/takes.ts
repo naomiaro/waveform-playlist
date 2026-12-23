@@ -67,7 +67,12 @@ export class Takes {
     return own.length > 0 ? own[own.length - 1].latency.get() : null;
   }
 
-  /** Playback has begun, or is about to stop: a take reads its latency, asked for or not. */
+  /** Playback has begun: what the app has given is the takes', asked for or not. */
+  beginLatency(): void {
+    for (const { latency } of this._held) latency.begin();
+  }
+
+  /** Playback is about to stop: a take reads its latency, asked for or not. */
   readLatency(): void {
     for (const { latency } of this._held) latency.get();
   }
