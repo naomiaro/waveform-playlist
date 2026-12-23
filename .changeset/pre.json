@@ -101,6 +101,7 @@
     "new-audio-clears-selection",
     "new-selection-and-annotation-click-dawcore",
     "new-selection-while-starting-browser",
+    "one-play-state",
     "pause-during-count-in",
     "paused-annotation-mark",
     "peak-worker-url-browser",
