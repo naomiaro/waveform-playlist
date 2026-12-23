@@ -383,6 +383,7 @@ export class ArrangementImpl implements Arrangement {
     },
     isPlaying: () => this._players().some((playback) => playback.isPlaying()),
     position: () => this._players()[0]?.position() ?? 0,
+    sampleRate: () => this._players()[0]?.sampleRate?.() ?? null,
   };
 
   /** An editor before its engine: its cursor also stands while it has no engine. */

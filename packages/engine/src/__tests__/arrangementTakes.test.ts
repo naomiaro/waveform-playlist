@@ -6,7 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTrack } from '@waveform-playlist/core';
 import { ArrangementImpl as Arrangement } from '../arrangement/Arrangement';
 import type { ArrangementChange } from '../arrangement/Arrangement';
-import { attachPlayback, endTakes, takePosition, takeRefusal } from '../arrangement';
+import {
+  createArrangement,
+  playbackSampleRate,
+  attachPlayback,
+  endTakes,
+  takePosition,
+  takeRefusal,
+} from '../arrangement';
 import { EditorEngine } from '../EditorEngine';
 import { fakeTake } from './helpers/fakeTake';
 import { recordingAdapter } from './helpers/recordingAdapter';
@@ -226,6 +233,19 @@ describe('a take starts at rest (maintainer)', () => {
     detach();
     engine.dispose();
     expect(takePosition(arrangement)).toBe(0);
+  });
+
+  it('an editor also says the rate of its view, which an engine alone does not know', async () => {
+    const { arrangement } = await played();
+    expect(playbackSampleRate(arrangement)).toBeNull();
+    const player = { isPlaying: () => false, position: () => 3 };
+    const detach = attachPlayback(arrangement, { ...player, sampleRate: () => 44100 });
+    expect(playbackSampleRate(arrangement)).toBe(44100);
+    detach();
+    expect(playbackSampleRate(arrangement)).toBeNull();
+    attachPlayback(arrangement, player);
+    expect(playbackSampleRate(arrangement)).toBeNull();
+    expect(playbackSampleRate(createArrangement())).toBeNull();
   });
 });
 

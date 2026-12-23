@@ -63,10 +63,13 @@ export interface ArrangementPlayback {
   isPlaying(): boolean;
   /** The playback position, or where the cursor rests, in seconds. */
   position(): number;
+  /** The rate its view counts samples at. Left out by a player without a view. */
+  sampleRate?(): number;
 }
 
 /** The arrangement's side of it. */
-export interface ArrangementPlaybackPoint extends ArrangementPlayback {
+export interface ArrangementPlaybackPoint extends Omit<ArrangementPlayback, 'sampleRate'> {
+  sampleRate(): number | null;
   attach(playback: ArrangementPlayback): () => void;
 }
 
@@ -156,4 +159,13 @@ export function isPlaybackRunning(arrangement: Arrangement): boolean {
  */
 export function takePosition(arrangement: Arrangement): number {
   return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.position() ?? 0;
+}
+
+/**
+ * For a capture whose preview an editor draws: the rate that editor counts
+ * samples at, which can differ from the rate of the context that records.
+ * `null` while no player says one.
+ */
+export function playbackSampleRate(arrangement: Arrangement): number | null {
+  return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.sampleRate() ?? null;
 }

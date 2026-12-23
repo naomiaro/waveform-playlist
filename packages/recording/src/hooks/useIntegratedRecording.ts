@@ -20,6 +20,7 @@ import {
 } from '@waveform-playlist/core';
 import {
   callPastAdapter,
+  playbackSampleRate,
   takePosition,
   takeRefusal,
   type Arrangement,
@@ -253,11 +254,14 @@ export function useIntegratedRecording(
       if (!current) return;
       // Now, not when the take was asked for: an overdub's playback may have
       // begun while the capture was starting.
-      // One count for the preview and the clip, at the rate of the context the
-      // take is recorded with, which the provider plays with too.
-      const { sampleRate } = getGlobalContext().rawContext;
-      current.startSample = Math.floor(takePosition(current.arrangement) * sampleRate);
-      setRecordingStartSample(current.startSample);
+      // One whole sample for the preview and the clip, at the rate the provider
+      // draws with: its adapter can be on another context than the one that
+      // records (playout's global one, whose rate counts with no provider).
+      const rate =
+        playbackSampleRate(current.arrangement) ?? getGlobalContext().rawContext.sampleRate;
+      const startSample = Math.floor(takePosition(current.arrangement) * rate);
+      current.start = startSample / rate;
+      setRecordingStartSample(startSample);
       current.publishPhase('recording');
     },
     // The take ended without our stopRecording(): keep it (#822).
@@ -381,7 +385,7 @@ export function useIntegratedRecording(
 
   // Add a finished take to the track it was started on.
   const saveTake = useCallback(
-    ({ arrangement, trackId, clipName, startSample }: CurrentTake, buffer: AudioBuffer) => {
+    ({ arrangement, trackId, clipName, start }: CurrentTake, buffer: AudioBuffer) => {
       // Read from the arrangement now, after the stop handshake (which can
       // take more than a second): an edit made meanwhile is in its tracks.
       const target = arrangement.getTracks().find((t) => t.id === trackId);
@@ -393,10 +397,6 @@ export function useIntegratedRecording(
         setHookError(err);
         return;
       }
-
-      // Punch-in replace (#579): the take lands exactly where it began;
-      // overlapped content is carved out below when the clip list is assembled.
-      const start = startSample / buffer.sampleRate;
 
       // Latency compensation: an explicit latencyOffset (seconds) replaces the
       // auto-computed outputLatency + lookAhead window. Shared resolver with the
@@ -427,8 +427,10 @@ export function useIntegratedRecording(
       const newClip: AudioClip = {
         id: `clip-${Date.now()}`,
         audioBuffer: buffer,
-        // Seconds: the counts below are samples of the take's own buffer.
+        // Punch-in replace (#579): the take lands exactly where it began;
+        // overlapped content is carved out below when the clip list is assembled.
         start,
+        // Seconds: the counts are samples of the take's own buffer.
         duration: effectiveDuration / buffer.sampleRate,
         offset: latencyOffsetSamples / buffer.sampleRate,
         sourceDuration: buffer.length / buffer.sampleRate,

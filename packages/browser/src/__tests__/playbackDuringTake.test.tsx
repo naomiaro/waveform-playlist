@@ -11,12 +11,18 @@ import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react
 import React from 'react';
 import { createAnnotationStore, takenBeforeAnnotationKeys } from '@waveform-playlist/core';
 import type { AnnotationStore, ArrangementTrack } from '@waveform-playlist/core';
-import { createArrangement, takePosition, takeRefusal } from '@waveform-playlist/engine';
+import {
+  createArrangement,
+  playbackSampleRate,
+  takePosition,
+  takeRefusal,
+} from '@waveform-playlist/engine';
 import type { EditorEngine } from '@waveform-playlist/engine';
-import { renderWithArrangement } from './helpers/arrangementProvider';
+import { adapterFactory, renderWithArrangement } from './helpers/arrangementProvider';
 import type { RecordingAdapter, RenderWithArrangementOptions } from './helpers/arrangementProvider';
 import { addFakeTake } from './helpers/fakeTake';
 import {
+  useAudioSettings,
   useCurrentTime,
   useEditorControls,
   useEngineRefs,
@@ -59,6 +65,7 @@ type Seen = ReturnType<typeof usePlaybackControls> &
   > & {
     phase: ReturnType<typeof usePlaybackPhaseContext>['phase'];
     isReady: boolean;
+    sampleRate: number;
     currentTime: number;
     activeAnnotationId: string | null;
     engine: () => EditorEngine;
@@ -73,6 +80,7 @@ const Probe: React.FC = () => {
   const selection = useSelection();
   const { phase } = usePlaybackPhaseContext();
   const { isReady } = useTimeline();
+  const { sampleRate } = useAudioSettings();
   const { currentTime } = useCurrentTime();
   const { activeAnnotationId } = useActiveAnnotation();
   const { playoutRef } = useEngineRefs();
@@ -85,6 +93,7 @@ const Probe: React.FC = () => {
     setLoopEnabled,
     phase,
     isReady,
+    sampleRate,
     currentTime,
     activeAnnotationId,
     engine: () => playoutRef.current!,
@@ -527,6 +536,21 @@ describe('the start of a take', () => {
     adapter.setTime(6);
     // Read before a frame has moved the cursor there.
     expect(takePosition(arrangement)).toBe(6);
+  });
+
+  it("the provider says its rate: the prop's until an adapter is built, then the adapter's", async () => {
+    const factory = adapterFactory(44100);
+    const gate = factory.holdNext();
+    const { arrangement } = renderWithArrangement([TRACK], {
+      sampleRate: 48000,
+      createAdapter: factory.createAdapter,
+      children: <Probe />,
+    });
+    expect(playbackSampleRate(arrangement)).toBe(48000);
+    await act(async () => gate.open());
+    await waitFor(() => expect(seen.isReady).toBe(true));
+    expect(seen.sampleRate).toBe(44100);
+    expect(playbackSampleRate(arrangement)).toBe(44100);
   });
 
   it('after a seek in the same handler it is placed at the new cursor', async () => {

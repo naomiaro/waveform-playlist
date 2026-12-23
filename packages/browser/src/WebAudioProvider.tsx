@@ -10,6 +10,7 @@ import React, {
 import { ThemeProvider } from 'styled-components';
 import { endTakes, type Arrangement, type EditorEngine } from '@waveform-playlist/engine';
 import {
+  DEFAULT_SAMPLE_RATE,
   DEFAULT_ZOOM_LEVELS,
   isSelectionPlay,
   newSelectionPlayEnd,
@@ -318,6 +319,7 @@ interface ProviderOnArrangementProps extends WebAudioProviderProps {
 const NO_PLAYBACK: PlaybackOfProvider = {
   isPlayingOrWaiting: () => false,
   position: () => 0,
+  sampleRate: () => DEFAULT_SAMPLE_RATE,
   stop: () => {},
   restAtCursor: () => {},
 };
@@ -1566,6 +1568,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
         pendingResumeRef.current !== null ||
         startingPlayRef.current?.requestId === playRequestIdRef.current,
       position: () => (isPlayingRef.current ? getPlaybackTime() : currentTimeRef.current),
+      sampleRate: () => sampleRateRef.current,
       stop: stopPlaybackOfTake,
       restAtCursor: () => {
         settleDragCursor();

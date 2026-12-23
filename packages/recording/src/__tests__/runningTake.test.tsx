@@ -387,4 +387,26 @@ describe('where and when a take starts', () => {
     const clip = clips(arrangement)[0] as AudioClip;
     expect(clipTimelineSamples(clip, sampleRate).startSample).toBe(start);
   });
+
+  it("the preview's start is counted at the provider's rate, whatever rate the take is recorded at", async () => {
+    resetRecordingEnv(48000);
+    const arrangement = arrangementWithTrack();
+    attachPlayback(arrangement, {
+      isPlaying: () => false,
+      position: () => 2.50001,
+      sampleRate: () => 44100,
+    });
+    const { result } = renderHook(() => useIntegratedRecording(arrangement, 't1'));
+    await startTake(result);
+    act(() => pushSamples(4800));
+    const start = Math.floor(2.50001 * 44100);
+    expect(result.current.recordingStartSample).toBe(start);
+    await act(async () => result.current.stopRecording());
+    const clip = clips(arrangement)[0] as AudioClip;
+    expect(clip.start).toBe(start / 44100);
+    expect(clipTimelineSamples(clip, 44100).startSample).toBe(start);
+    // Its length is of its own audio, at the rate it was recorded at.
+    expect(clip.audioBuffer?.sampleRate).toBe(48000);
+    expect(clip.duration).toBeCloseTo(clip.audioBuffer!.length / 48000, 9);
+  });
 });

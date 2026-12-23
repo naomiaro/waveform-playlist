@@ -41,7 +41,7 @@ export type {
 export { EditorEngine } from './EditorEngine';
 
 // A running take and the playback around it: for the two editors
-export { attachPlayback, endTakes, takePosition } from './arrangement';
+export { attachPlayback, endTakes, playbackSampleRate, takePosition } from './arrangement';
 
 // Engine types
 export * from './types';

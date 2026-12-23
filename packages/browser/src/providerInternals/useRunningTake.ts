@@ -18,6 +18,8 @@ export interface PlaybackOfProvider {
   isPlayingOrWaiting(): boolean;
   /** The playback position, or the resting cursor. */
   position(): number;
+  /** The rate the provider counts samples at (`useAudioSettings().sampleRate`). */
+  sampleRate(): number;
   stop(): void;
   /** A take begins: a Stop returns to the cursor. */
   restAtCursor(): void;
@@ -34,6 +36,7 @@ export function useRunningTake(
       attachPlayback(arrangement, {
         isPlaying: () => playbackRef.current.isPlayingOrWaiting(),
         position: () => playbackRef.current.position(),
+        sampleRate: () => playbackRef.current.sampleRate(),
       }),
     [arrangement, playbackRef]
   );
