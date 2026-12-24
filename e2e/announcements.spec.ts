@@ -12,7 +12,6 @@ import { test, expect, type Page } from '@playwright/test';
 import { addTimedMicrophone } from './timed-microphone';
 
 const DAWCORE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
-const DOCS = `http://localhost:${process.env.PORT || '3000'}/waveform-playlist`;
 
 // The synthetic microphone's context is made before any click (skill e2e-playwright, "Recording").
 test.use({
@@ -95,7 +94,7 @@ const SURFACES = [
   {
     name: 'React',
     tag: ['@react', '@accessibility', '@spectrogram'],
-    url: () => `${DOCS}/examples/mir-spectrogram`,
+    url: (docs?: string) => `${docs}/examples/mir-spectrogram`,
     loaded: '4 tracks loaded',
     region: '[data-announcements]',
     timeline: '[data-scroll-container]',
@@ -112,9 +111,9 @@ const SURFACES = [
 
 for (const { name, tag, url, loaded, region, timeline } of SURFACES) {
   test.describe(`${name}: announcements`, { tag }, () => {
-    test.beforeEach(async ({ page }) => {
+    test.beforeEach(async ({ page, baseURL }) => {
       await page.addInitScript(logAnnouncements);
-      await page.goto(url());
+      await page.goto(url(baseURL));
       await expect.poll(() => announced(page), { timeout: 30_000 }).toEqual([loaded]);
     });
 
@@ -212,7 +211,7 @@ const TAKES = [
   {
     name: 'React',
     tag: ['@react', '@accessibility', '@recording'],
-    url: () => `${DOCS}/examples/recording`,
+    url: (docs?: string) => `${docs}/examples/recording`,
     prepare: async (page: Page) => {
       await page.getByRole('combobox', { name: /Microphone/ }).selectOption('timed');
       await page.getByRole('button', { name: '+ New Track' }).click();
@@ -237,10 +236,13 @@ const TAKES = [
 
 for (const { name, tag, url, prepare, record } of TAKES) {
   test.describe(`${name}: announcements around a take`, { tag }, () => {
-    test('nothing is said while it records, and what was recorded after it', async ({ page }) => {
+    test('nothing is said while it records, and what was recorded after it', async ({
+      page,
+      baseURL,
+    }) => {
       await page.addInitScript(logAnnouncements);
       await addTimedMicrophone(page);
-      await page.goto(url());
+      await page.goto(url(baseURL));
       await prepare(page);
       await page.waitForTimeout(500);
       await forget(page);
@@ -259,9 +261,9 @@ test.describe(
   'React: announcements of the effects page',
   { tag: ['@react', '@export', '@effects'] },
   () => {
-    test('files exported one after another end with one message', async ({ page }) => {
+    test('files exported one after another end with one message', async ({ page, baseURL }) => {
       await page.addInitScript(logAnnouncements);
-      await page.goto(`${DOCS}/examples/effects`);
+      await page.goto(`${baseURL}/examples/effects`);
       await expect.poll(async () => (await announced(page)).length, { timeout: 30_000 }).toBe(1);
       await forget(page);
       await page.locator('select:has-text("Full Mix")').selectOption('All Tracks (ZIP)');
@@ -271,9 +273,9 @@ test.describe(
       await expect.poll(() => announced(page)).toEqual(['Export finished']);
     });
 
-    test('a removal that is no undo step is said by the page', async ({ page }) => {
+    test('a removal that is no undo step is said by the page', async ({ page, baseURL }) => {
       await page.addInitScript(logAnnouncements);
-      await page.goto(`${DOCS}/examples/effects`);
+      await page.goto(`${baseURL}/examples/effects`);
       await expect.poll(async () => (await announced(page)).length, { timeout: 30_000 }).toBe(1);
       await forget(page);
       await page.getByRole('button', { name: 'Remove track Kick', exact: true }).click();
@@ -287,8 +289,8 @@ test(
   {
     tag: ['@react', '@accessibility', '@spectrogram'],
   },
-  async ({ page }) => {
-    await page.goto(`${DOCS}/examples/multiple-views`);
+  async ({ page, baseURL }) => {
+    await page.goto(`${baseURL}/examples/multiple-views`);
     await expect(page.locator('[data-track-row]').first()).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('[data-announcements]')).toHaveCount(1);
   }
