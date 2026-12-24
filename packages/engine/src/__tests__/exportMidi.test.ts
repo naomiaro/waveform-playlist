@@ -274,6 +274,19 @@ describe('mix (#759)', () => {
     expect(log).toEqual(['render B']);
   });
 
+  it('adds a long file in pieces, between which the page can run', async () => {
+    const { mix } = prepared({ A: { endTime: 5000 } });
+    const frames = 4_500_000;
+    const messages = vi.spyOn(MessagePort.prototype, 'postMessage');
+    const mixed = await mix([track('A')], { ...window, duration: 5000 }, frames);
+    // Three pieces for each side.
+    expect(messages).toHaveBeenCalledTimes(6);
+    const samples = mixed!.getChannelData(1);
+    for (const frame of [0, 1_999_999, 2_000_000, 3_999_999, 4_000_000, frames - 1]) {
+      expect(samples[frame]).toBeCloseTo(Math.SQRT1_2, 6);
+    }
+  });
+
   it('keeps to its length when an adapter renders more', async () => {
     const { mix } = prepared({ A: {} });
     expect((await mix([track('A')], window, 100))!.length).toBe(100);

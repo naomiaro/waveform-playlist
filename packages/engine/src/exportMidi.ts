@@ -110,11 +110,8 @@ async function withTrack(
   // Playback pans a MIDI track with the mono law, also behind a stereo effect:
   // each side keeps to its side.
   const { ll, rr } = panMatrix(track.pan, 'mono');
-  addScaled(target, sound, 0, track.volume * ll);
-  // A task of its own for each side: a long file takes some tens of ms for one.
-  await nextTask();
-  addScaled(target, sound, 1, track.volume * rr);
-  await nextTask();
+  await addScaled(target, sound, 0, track.volume * ll);
+  await addScaled(target, sound, 1, track.volume * rr);
   return target;
 }
 
@@ -133,12 +130,24 @@ async function renderNotes(
   return render.render({ ...window, duration: Math.min(duration, seconds) });
 }
 
+/** How many frames are added before the page's other tasks get a turn: a few ms. */
+const FRAMES_PER_TASK = 2_000_000;
+
 /** Adds one side of `sound`, whose only channel is both when it is mono. */
-function addScaled(mix: AudioBuffer, sound: AudioBuffer, side: 0 | 1, gain: number): void {
+async function addScaled(
+  mix: AudioBuffer,
+  sound: AudioBuffer,
+  side: 0 | 1,
+  gain: number
+): Promise<void> {
   const target = mix.getChannelData(side);
   const samples = sound.getChannelData(Math.min(side, sound.numberOfChannels - 1));
   const length = Math.min(target.length, samples.length);
-  for (let i = 0; i < length; i++) target[i] += samples[i] * gain;
+  for (let start = 0; start < length; start += FRAMES_PER_TASK) {
+    const end = Math.min(length, start + FRAMES_PER_TASK);
+    for (let i = start; i < end; i++) target[i] += samples[i] * gain;
+    await nextTask();
+  }
 }
 
 /** Lets the page's other tasks run. By a message: a hidden tab slows its timers down. */
