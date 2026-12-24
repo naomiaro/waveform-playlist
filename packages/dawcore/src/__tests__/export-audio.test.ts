@@ -145,6 +145,7 @@ function makeClip(overrides: Record<string, unknown> = {}) {
     start: 1,
     duration: 2,
     offset: 0.5, // into the file
+    sourceDuration: 4,
     gain: 0.5,
     audioBuffer: makeBuffer(),
     ...overrides,
@@ -322,7 +323,6 @@ describe('exportAudioImpl', () => {
   it('skips muted tracks and honors solo', async () => {
     const host = makeHost({
       tracks: [
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         {
           id: 'a',
           name: 'a',
@@ -331,9 +331,8 @@ describe('exportAudioImpl', () => {
           pan: 0,
           muted: true,
           soloed: false,
-          clips: [makeClip() as any],
+          clips: [makeClip()],
         },
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         {
           id: 'b',
           name: 'b',
@@ -342,9 +341,8 @@ describe('exportAudioImpl', () => {
           pan: 0,
           muted: false,
           soloed: true,
-          clips: [makeClip() as any],
+          clips: [makeClip()],
         },
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         {
           id: 'c',
           name: 'c',
@@ -353,7 +351,7 @@ describe('exportAudioImpl', () => {
           pan: 0,
           muted: false,
           soloed: false,
-          clips: [makeClip() as any],
+          clips: [makeClip()],
         },
       ],
     });
@@ -420,7 +418,6 @@ describe('exportAudioImpl', () => {
           [{ kind: 'wam', url: 'https://x/p.js', bypassed: false }] as SerializedEffectEntry[]
       ),
     });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     vi.stubGlobal(
       'OfflineAudioContext',
       class extends MockOfflineContext {

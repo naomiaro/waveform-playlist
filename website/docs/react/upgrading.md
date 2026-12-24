@@ -1030,6 +1030,35 @@ const seconds = duration + 0.1;
 const { duration: seconds } = await exportWav(tracks, trackStates, options);
 ```
 
+## WAV export renders MIDI tracks
+
+**Packages:** `@waveform-playlist/browser` (`@waveform-playlist/browser/tone`), `@waveform-playlist/engine`, `@waveform-playlist/playout`.
+
+`exportWav()` and `<ExportWavButton>` left MIDI tracks out of the file. They now render them, with the voices that play them: the SoundFont given to `useToneAdapter({ soundFontCache })`, else the built-in synths. The file ends when the last note has faded out, which can be after the last clip. The playout adapter makes the audio, through the new optional `prepareMidiRender(track)` of the engine's `PlayoutAdapter`. The Tone.js adapter has it; `NativePlayoutAdapter` plays no MIDI and has none. With an adapter that has none, MIDI tracks are still left out, now with a warning in the console for each.
+
+**Find:** exports, and adapters of your own that play MIDI:
+
+```bash
+grep -rnE "\bexportWav\b|useExportWav|ExportWavButton|PlayoutAdapter\b" src
+```
+
+**Replace with:** nothing, on the Tone.js adapter. To export without the MIDI tracks, leave them out:
+
+```tsx
+// Before
+await exportWav(tracks, trackStates);
+
+// After: the file has no MIDI
+const kept = tracks.map((track, i) => ({ track, state: trackStates[i] }));
+const audio = kept.filter(({ track }) => track.kind !== 'midi');
+await exportWav(
+  audio.map(({ track }) => track),
+  audio.map(({ state }) => state)
+);
+```
+
+An adapter of your own renders MIDI once it has [`prepareMidiRender()`](/docs/framework-agnostic/engine#playoutadapter).
+
 ## Fades are drawn with a line along the curve, and at the lengths they play
 
 **Packages:** `@waveform-playlist/ui-components` (through `<WaveformFades />` in `@waveform-playlist/browser`).

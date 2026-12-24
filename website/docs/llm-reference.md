@@ -2333,7 +2333,7 @@ interface ToneEffectsTransport {
 // On ToneAdapter (createToneAdapter() return type):
 //   readonly transport: ToneEffectsTransport;
 //   setSoundFontCache(cache: SoundFontCache | undefined): void;
-//   readonly soundFontCache?: SoundFontCache; // the one given last; the WAV export reads it
+//   prepareMidiRender(track): MidiRender | null; // the MIDI of an export (engine's PlayoutAdapter)
 //   outputLatency?: number | undefined; roundTripLatency?: number | undefined; // seconds, as the options; settable, undefined = not given
 //   readonly contextOutputLatency?: number; // the browser's figure (audioContext.outputLatency is undefined on Tone's default context)
 
@@ -2368,26 +2368,13 @@ class GivenLatencies implements LatencyOptions {
 function isLatency(value: unknown): value is number;
 function latencySamples(seconds: number, sampleRate: number): number; // whole samples, rounded down; 0 for a latency or rate that is not above 0
 
-/** How a MIDI track is voiced, for playback and for an offline render; null with no notes. */
-interface MidiTrackParts {
-  clips: MidiClipInfo[]; // clips with notes, placed relative to startTime
-  startTime: number; // seconds
-  endTime: number;
-  soundFont: {
-    soundFontCache: SoundFontCache;
-    programNumber: number;
-    isPercussion: boolean;
-  } | null; // null: the built-in synths
-}
-function midiTrackParts(
-  track: Pick<ClipTrack, 'id' | 'clips'>,
-  soundFontCache: SoundFontCache | undefined
-): MidiTrackParts | null;
-/** When the last note has faded out, in seconds on the timeline; 0 with no notes. */
-function midiRingEnd(
-  track: Pick<ClipTrack, 'id' | 'clips'>,
-  soundFontCache: SoundFontCache | undefined
-): number;
+/** The offline context of a WAV export (Tone's OfflineContext with a clock that a hidden tab does not
+ *  slow down), for @waveform-playlist/browser's renderer. renderAudio(seconds) runs it. */
+function createExportOfflineContext(
+  channels: number,
+  frames: number,
+  sampleRate: number
+): ExportOfflineContext;
 ```
 
 ```typescript
@@ -3116,6 +3103,19 @@ interface Arrangement {
 // arrangement held the running takes, v7 until a take's latency became one number: copies of different key versions
 // refuse each other).
 
+/** The MIDI of an export: PlayoutAdapter.prepareMidiRender?(track: PlayoutTrack): MidiRender | null, called once
+ *  per MIDI track when the export starts, for the voices that play it then. null: the track has no notes. Optional:
+ *  without it both editors' exports leave MIDI tracks out, with a warning. createToneAdapter()'s adapter has it. */
+interface MidiRender {
+  readonly endTime: number; // when the last note has faded out, seconds on the timeline
+  render(window: MidiRenderWindow): Promise<AudioBuffer>; // before effects, volume, pan and mute; 1 or 2 channels
+}
+interface MidiRenderWindow {
+  readonly startTime: number; // seconds on the timeline
+  readonly duration: number; // seconds
+  readonly sampleRate: number;
+}
+
 interface EngineState {
   tracks: readonly ClipTrack[]; // Each track with its current mixer values (muted while a take records onto it) and without clips that are still loading. Shared, not a copy: never write to it. Frozen outside production builds
   tracksVersion: number; // Monotonic counter; increments on structural track changes only
@@ -3712,7 +3712,9 @@ interface UseExportWavReturn {
    *  it was created with). An export refused at once (no tracks or clips and no duration, unknown trackId) rejects and sets `error`
    *  without changing isExporting or progress. The mix leaves out every muted track, soloed or not.
    *  The file ends with the last clip or MIDI note, and with effects runs on until their tail is quiet,
-   *  at most 60 s; one track's file is as long as the mix's. options.duration is the length instead. */
+   *  at most 60 s; one track's file is as long as the mix's. options.duration is the length instead.
+   *  MIDI is rendered by the provider's adapter (PlayoutAdapter.prepareMidiRender), an engine being built waited
+   *  for; with none (outside WebAudioProvider too) it is left out, with a warning per track. */
   exportWav: (
     tracks: readonly ClipTrack[],
     trackStates: readonly (TrackState | undefined)[],

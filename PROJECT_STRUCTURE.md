@@ -207,6 +207,7 @@ interface AudioClip {
   - `arrangement/ticks.ts` — Clip mapping across states (`clipMapper`, `forLoadedClips`), what an attaching engine does to every state (`tickPreparer`) and tick rescaling between ppqn values (`rescaleTick`)
   - `arrangement/validate.ts` — A track's clips are of its kind (a loading clip is an audio clip), unique track ids, unique clip ids within a track, clips that do not overlap, numbers that can be played (#985)
   - `arrangement/devFreeze.ts` — Freezes handed-out tracks outside production builds
+  - `exportMidi.ts` — `prepareExportMidi`, `warnMidiLeftOut`: the MIDI tracks of an export, from the adapter's `prepareMidiRender` (both editors)
   - `adapterSync.ts` — `AdapterSync`: the adapter call for each arrangement change, and the projection that `getState().tracks` and the adapter are given (each track without its loading clips, with the current mix)
   - `heardPosition.ts` — `HeardPosition`: the position that is heard, for `getAudibleTime()` (latency, look-ahead, loop wraps)
   - `loopRegion.ts` — `LoopRegion`: the loop in ticks, and its seconds after a tempo change
@@ -389,6 +390,7 @@ interface AudioClip {
   │   ├── createProviderPlayback.ts     # a provider's playback over core's play state (#1341): the frame loop, the two time refs, the playing annotation's mark, the cursor a selection drag draws
   │   ├── usePausedAnnotationMark.ts    # while paused, the playing annotation is the one the cursor is in
   │   ├── usePlayback.ts                # usePlayback: reads the play state into React; usePlayer: gives it the provider's engine or media player
+  │   ├── useAdapterSource.ts           # the adapter for the WAV export: the one in place, or of the engine being built
   │   ├── useNextPlayer.ts              # what a waiting play waits for: the engine or the media player in place, or the next one
   │   ├── useMergedTheme.ts             # the theme prop merged over defaultTheme
   │   ├── useRunningTake.ts             # WebAudioProvider: joins the arrangement's running takes to its playback
@@ -1478,6 +1480,7 @@ WAM transport bridge broadcasts wam-transport events (play/seek/tempo/meter)
 ```
 OfflineAudioContext (the content; with an effect and no `duration`, 60 s more)
     ├─ Clips scheduled statically: source.start(when, offset, duration) — no Transport
+    ├─ MIDI tracks: one buffer each from the adapter's prepareMidiRender() (engine's prepareExportMidi)
     ├─ Chains rebuilt from persisted state (getEffectsState):
     │   ├─ native entries via the effect registry
     │   └─ WAM entries via ensureWamHost(offlineCtx) + re-instantiation with saved state
