@@ -1603,6 +1603,42 @@ grep -rnE "daw-annotation|playActive" src
 
 **Replace with:** nothing to change. To play a range whatever happens to the annotation: `editor.play(annotation.start, annotation.end)`.
 
+### An editor keeps its tempos and time signatures, and `bpm` is the tempo its clips play at
+
+An editor that is taken out of the page and inserted again with a new adapter has every tempo and time signature it had, also those set on `adapter.transport`; tick-based annotations are on their beats too. Before, the new adapter had only the editor's `bpm`, and 4/4.
+
+- **Without `bpm`** the editor takes the tempo of what it plays: the adapter's own (`new NativePlayoutAdapter(audioContext, { tempo: 100 })`), else the arrangement's, also after a swap (`editor.arrangement = …`). `editor.bpm` says which. Before, it set 120 on the adapter.
+- **With `bpm`** the clips move to their beats at it. An arrangement made at 140 bpm in an editor with `bpm="100"` is drawn and played at 100. Before, it was drawn at 140 and the native adapter played it at 100. When the timeline has several tempos the `bpm` is refused, with a warning, and nothing is lost.
+- A swap also gives the adapter the time signatures of the arrangement swapped in, if an engine has played that one before. Before, those of the one before it stayed.
+
+The React provider keeps them in the same way. It needs `@waveform-playlist/engine` ENGINE and, for the native adapter, `@dawcore/transport` TRANSPORT, or later.
+
+**Find:**
+
+```bash
+grep -rnE "daw-editor|\.arrangement *=|setTempo|setMeter|NativePlayoutAdapter\(" src
+```
+
+**Replace with:** a page that counts on 120 bpm says so: `<daw-editor bpm="120">`. To give an editor the tempos of another song, clear the ones there are first; `setTempo(bpm)` is refused while there is more than one:
+
+```javascript
+adapter.transport.clearTempos();
+adapter.transport.clearMeters();
+editor.bpm = 100;
+```
+
+### `TempoInterpolation` is imported from `@waveform-playlist/core`
+
+`@dawcore/transport` does not export the type any more.
+
+**Find:**
+
+```bash
+grep -rnw TempoInterpolation src
+```
+
+**Replace with:** `import type { TempoInterpolation } from '@waveform-playlist/core';`
+
 ### An undo after a `bpm` change brings clips back to their beats
 
 An undo, a redo or an aborted transaction puts each clip on the beat it had, at the `bpm` there is: a clip moved away from 2 s at 120 bpm and undone at 140 bpm is at about 1.71 s. Before, it was drawn at 2 s, and the native adapter played it at 1.71 s. The React editor does the same. It needs `@waveform-playlist/engine` 16.0.0-next.8 or later.

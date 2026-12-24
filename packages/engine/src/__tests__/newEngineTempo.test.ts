@@ -194,6 +194,49 @@ describe('a new engine on an arrangement', () => {
     expect(adapter.setTempo).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['that converts', undefined],
+    ['that converts nothing', null],
+  ])('an adapter %s that is kept plays the next arrangement at its own tempo', (_, tempos) => {
+    const made = makeAdapter({ tempos });
+    const play = (arrangement: Arrangement) => next({ arrangement }, made);
+    const release = (arrangement: Arrangement, bpm?: number) => {
+      const { engine } = play(arrangement);
+      if (bpm) engine.setTempo(bpm);
+      engine.dispose({ keepAdapter: true });
+    };
+    const [a, b, atDefault] = [createArrangement(), leftAt(100), createArrangement()];
+    next({ arrangement: atDefault }).engine.dispose();
+    release(a, 140);
+    release(b);
+    expect(made.log.filter((entry) => entry !== 'tracks')).toEqual(['tempo 140', 'tempo 100']);
+    expect(b.getTracks()[0].clips[0].start).toBeCloseTo(2.4, 8);
+    release(a);
+    expect(made.log.slice(-2)).toEqual(['tempo 140', 'tracks']);
+    // One that no engine has played is at the tempo the adapter has.
+    const fresh = play(createArrangement());
+    expect(fresh.bpm()).toBe(140);
+    fresh.engine.dispose({ keepAdapter: true });
+    if (tempos === undefined) {
+      expect(play(atDefault).bpm()).toBe(120);
+      expect(made.log.at(-1)).toBe('tempo 120'); // it has no tracks to send
+    }
+  });
+
+  it('an adapter that is kept keeps the tempo the app has set on it since', () => {
+    const made = makeAdapter();
+    const first = next({ arrangement: leftAt(140) }, made).engine;
+    first.dispose({ keepAdapter: true });
+    made.adapter.setTempo(75);
+    expect(next({ arrangement: leftAt(100) }, made).bpm()).toBe(75);
+  });
+
+  it('hands on the tempo an adapter came with', () => {
+    const arrangement = leftAt(140);
+    next({ arrangement }, makeAdapter({ tempos: [[0, 90]] })).engine.dispose();
+    expect(next({ arrangement }).bpm()).toBe(90);
+  });
+
   it('starts at 120 after a tempo at a tick, until one tempo is set again', () => {
     expect(next({ arrangement: leftAt(60, 3840) }).bpm()).toBe(120);
     expect(next({ arrangement: leftAt(60, 3840, makeAdapter({ tempos: null })) }).bpm()).toBe(120);

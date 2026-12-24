@@ -29,8 +29,11 @@ type TimedAdapter = PlayoutAdapter & { musicalTime: MusicalTime };
 
 const keptTimes = new WeakMap<object, KeptTime>();
 
-/** What an adapter that was kept (`keepAdapter`) had when its engine let it go. */
+/** What an adapter that was kept (`keepAdapter`) had when its engine let it go:
+ *  untouched since, it has the time of that arrangement, not one of its own. */
 const releasedTimes = new WeakMap<object, string>();
+/** The same for an adapter without `musicalTime`: its tempo. */
+const releasedTempos = new WeakMap<object, number>();
 
 function isTimed(adapter: PlayoutAdapter | null): adapter is TimedAdapter {
   return adapter?.musicalTime != null;
@@ -51,17 +54,25 @@ export function rescaleMusicalTime(time: MusicalTime, from: number, to: number):
   };
 }
 
-/** The engine lets go of its adapter: what it has is kept for the arrangement. */
+/** An engine at `bpm` lets go of its adapter: what it has is kept for the arrangement. */
 export function keepMusicalTime(
   arrangement: object,
   adapter: PlayoutAdapter | null,
   ppqn: number,
+  bpm: number,
   isAdapterKept: boolean
 ): void {
-  if (!isTimed(adapter)) return;
-  const time = adapter.musicalTime;
-  keptTimes.set(arrangement, { ppqn, time });
-  if (isAdapterKept) releasedTimes.set(adapter, JSON.stringify(time));
+  if (!adapter) return;
+  if (isTimed(adapter)) {
+    const time = adapter.musicalTime;
+    keptTimes.set(arrangement, { ppqn, time });
+    if (isAdapterKept) releasedTimes.set(adapter, JSON.stringify(time));
+    return;
+  }
+  // Several tempos that this one could not play stay kept for the next adapter.
+  const tempos = keptTimes.get(arrangement)?.time.tempos ?? [];
+  if (tempos.length < 2 && playsAt(adapter, ppqn, bpm)) keepTempo(arrangement, adapter, ppqn, bpm);
+  if (isAdapterKept) releasedTempos.set(adapter, bpm);
 }
 
 /** The one tempo `adapter` plays, or `undefined`: it has several, or does not say. */
@@ -113,7 +124,7 @@ export function handOverMusicalTime(
   ppqn: number
 ): number {
   const kept = keptTimes.get(arrangement);
-  if (!isTimed(adapter)) return takeTempo(adapter, ppqn, kept?.time.tempos ?? []);
+  if (!isTimed(adapter)) return takeTempo(adapter, ppqn, kept?.time.tempos);
   if (kept) giveMusicalTime(adapter, ppqn, kept);
   return firstTempoOf(adapter);
 }
@@ -157,26 +168,33 @@ function countedIn(ppqn: number, kept: KeptTime): MusicalTime {
   return { ...time, meters: [] };
 }
 
-/** The one tempo there was, for an adapter without `musicalTime`. One it has of its own stays. */
+/**
+ * The one tempo there was, for an adapter without `musicalTime`: 120 bpm after
+ * several, and `undefined` for an arrangement no engine has played. A tempo the
+ * adapter has of its own stays.
+ */
 function takeTempo(
   adapter: PlayoutAdapter | null,
   ppqn: number,
-  tempos: MusicalTime['tempos']
+  tempos: MusicalTime['tempos'] | undefined
 ): number {
-  const own = onlyTempoOf(adapter, ppqn);
-  const isAtDefault = adapter?.ticksToSeconds ? own === DEFAULT_BPM : true;
-  if (tempos.length !== 1 || !isAtDefault) return own ?? DEFAULT_BPM;
-  const { bpm } = tempos[0];
+  const released = adapter ? releasedTempos.get(adapter) : undefined;
+  const own = adapter?.ticksToSeconds ? onlyTempoOf(adapter, ppqn) : (released ?? DEFAULT_BPM);
+  // Several of its own: they stay, and what the timeline starts with is not known.
+  if (own === undefined) return DEFAULT_BPM;
+  const hasOwnTempo = own !== DEFAULT_BPM && own !== released;
+  if (tempos === undefined || hasOwnTempo) return own;
+  const bpm = tempos.length === 1 ? tempos[0].bpm : DEFAULT_BPM;
   if (bpm === own) return bpm;
   try {
-    if (adapter?.setTempo?.(bpm) === false) return DEFAULT_BPM;
-    // One that converts and has not taken it plays on at 120.
-    return playsAt(adapter, ppqn, bpm) === false ? DEFAULT_BPM : bpm;
+    if (adapter?.setTempo?.(bpm) === false) return own;
+    // One that converts and has not taken it plays on at its own.
+    return playsAt(adapter, ppqn, bpm) === false ? own : bpm;
   } catch (error) {
     console.warn(
-      `[waveform-playlist/engine] EditorEngine: the adapter did not take the tempo of the engine before it (${bpm} bpm); starting at ${DEFAULT_BPM}:`,
+      `[waveform-playlist/engine] EditorEngine: the adapter did not take the tempo of the engine before it (${bpm} bpm); starting at ${own}:`,
       error
     );
-    return DEFAULT_BPM;
+    return own;
   }
 }

@@ -873,7 +873,13 @@ export class EditorEngine {
         if (options.keepAdapter && this._isPlaying) this.stop();
       },
       () =>
-        keepMusicalTime(this._arrangement, this._adapter, this._ppqn, options.keepAdapter === true),
+        keepMusicalTime(
+          this._arrangement,
+          this._adapter,
+          this._ppqn,
+          this._bpm,
+          options.keepAdapter === true
+        ),
       () => {
         this._disposed = true;
         this._stopFollowingArrangement();
