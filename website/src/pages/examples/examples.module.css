@@ -341,10 +341,6 @@
   letter-spacing: 0.2em;
 }
 
-[data-theme='dark'] .scrollIndicator {
-  color: rgba(200, 150, 120, 0.6); /* Warm muted amber */
-}
-
 .scrollArrow {
   animation: bounce 2s infinite;
   font-size: 1.5rem;
@@ -422,10 +418,6 @@
   color: var(--ifm-font-color-secondary);
   font-style: italic;
   letter-spacing: 0.1em;
-}
-
-[data-theme='dark'] .categorySubtitle {
-  color: rgba(200, 160, 130, 0.6); /* Warm muted amber */
 }
 
 /* Examples Grid */

@@ -1,6 +1,6 @@
 /**
- * The axe violations the example pages have today, each against the open
- * issue that fixes it. `e2e/axe.spec.ts` fails on a violation no entry
+ * The axe violations of the example pages that wait for a fix, each against the
+ * open issue for it; empty when there are none. `e2e/axe.spec.ts` fails on a violation no entry
  * matches, and on an entry, or one of its selectors or colour pairs, that
  * matches nothing on a page it names: the PR that fixes an issue removes its
  * entries, or the pages, selectors or pairs it fixed.
@@ -17,9 +17,9 @@
  * selector and every pair must match on every page the entry names, so an
  * alternative found on only some pages is an entry of its own.
  *
- * An entry names a kind of failure on a page, not each element: another
- * nameless dnd-kit draggable, or another element with a listed colour pair, on
- * a page the entry names passes. That is the same defect, and the issue's
+ * An entry names a kind of failure on a page, not each element: another element
+ * that matches its selectors or a listed colour pair, on a page the entry names,
+ * passes. That is the same defect, and the issue's
  * fix removes all of them; counting elements would fail whenever a page gains
  * a track. Keep selectors as narrow as the defect, so a different cause on
  * the same page cannot hide behind an entry.

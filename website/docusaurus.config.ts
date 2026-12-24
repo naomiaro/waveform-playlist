@@ -35,7 +35,7 @@ const nightVisionTheme: PrismTheme = {
   styles: [
     {
       types: ['comment', 'prolog', 'doctype', 'cdata'],
-      style: { color: '#9a8774', fontStyle: 'italic' },
+      style: { color: '#a28f7b', fontStyle: 'italic' },
     },
     {
       types: ['punctuation'],
@@ -59,7 +59,7 @@ const nightVisionTheme: PrismTheme = {
     },
     {
       types: ['atrule', 'attr-value', 'keyword'],
-      style: { color: '#c87060' }, // Red like headings
+      style: { color: '#cf7b6b' }, // Near the headings' red, 4.5:1 on a highlighted line
     },
     {
       types: ['function', 'class-name'],
@@ -79,7 +79,7 @@ const nightVisionTheme: PrismTheme = {
     },
     {
       types: ['deleted'],
-      style: { color: '#c87060' },
+      style: { color: '#cf7b6b' },
     },
   ],
 };
@@ -285,6 +285,9 @@ const config: Config = {
         hashed: true,
         highlightSearchTermsOnTargetPage: true,
         explicitSearchResultPath: true,
+        // The plugin leaves a page with a robots noindex out of its index, and
+        // `noIndex` above puts one on every page of the next site.
+        forceIgnoreNoIndex: true,
       },
     ],
   ],

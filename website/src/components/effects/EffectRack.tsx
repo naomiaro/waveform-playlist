@@ -3,6 +3,7 @@ import styled from 'styled-components';
 import { useActiveEffects, type UseDynamicEffectsReturn } from '@waveform-playlist/browser/tone';
 import { EffectSelector } from './EffectSelector';
 import { EffectPanel } from './EffectPanel';
+import { useRemovalFocus } from './useRemovalFocus';
 
 const RackContainer = styled.div`
   background: var(--ifm-background-surface-color, #f8f9fa);
@@ -90,6 +91,9 @@ export const EffectRack: React.FC<EffectRackProps> = ({
   // The only component that follows the master chain: a slider step
   // re-renders this rack, not the page.
   const activeEffects = useActiveEffects(effects);
+  const { selectRef, removeRef, beforeRemove, beforeClear } = useRemovalFocus(
+    activeEffects.map((effect) => effect.instanceId)
+  );
 
   return (
     <RackContainer>
@@ -107,7 +111,11 @@ export const EffectRack: React.FC<EffectRackProps> = ({
               console.error('Could not add effect: ' + String(err))
             );
           }}
-          onClearAll={clearAllEffects}
+          onClearAll={() => {
+            beforeClear();
+            clearAllEffects();
+          }}
+          selectRef={selectRef}
           hasActiveEffects={activeEffects.length > 0}
         />
       </RackHeader>
@@ -125,7 +133,11 @@ export const EffectRack: React.FC<EffectRackProps> = ({
                 effect={effect}
                 onParameterChange={updateParameter}
                 onToggleBypass={toggleBypass}
-                onRemove={removeEffect}
+                onRemove={(instanceId) => {
+                  beforeRemove(instanceId);
+                  removeEffect(instanceId);
+                }}
+                removeRef={removeRef(effect.instanceId)}
               />
             ))}
           </EffectsList>

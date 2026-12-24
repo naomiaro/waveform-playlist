@@ -229,6 +229,35 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
     });
   });
 
+  test(
+    'the master chain keeps the focus after Add, Remove and Clear All',
+    { tag: '@accessibility' },
+    async ({ page }) => {
+      const select = page.getByRole('combobox', { name: 'Effect to add' });
+      const add = page.getByRole('button', { name: 'Add Effect' });
+      const removes = page.getByRole('button', { name: 'Remove', exact: true });
+      await expect(removes).toHaveCount(1);
+
+      await select.selectOption('Chorus');
+      await add.focus();
+      await page.keyboard.press('Enter');
+      await expect(removes).toHaveCount(2);
+      await expect(add).toHaveAttribute('aria-disabled', 'true');
+      await expect(add).toBeFocused();
+
+      // The last one: to the Remove before it.
+      await removes.last().focus();
+      await page.keyboard.press('Enter');
+      await expect(removes).toHaveCount(1);
+      await expect(removes).toBeFocused();
+
+      await page.getByRole('button', { name: 'Clear All' }).focus();
+      await page.keyboard.press('Enter');
+      await expect(removes).toHaveCount(0);
+      await expect(select).toBeFocused();
+    }
+  );
+
   test.describe('Signal Chain', () => {
     test('displays signal chain path', async ({ page }) => {
       await expect(page.getByText('Signal chain:')).toBeVisible();
@@ -280,11 +309,82 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
         const { violations } = await new AxeBuilder({ page }).analyze();
         expect(violations.map(({ id, nodes }) => [id, nodes[0].html])).toEqual([]);
 
-        // Escape is also the page's Stop shortcut: the dialog keeps it.
+        // Escape is also the page's Stop shortcut: a shortcut leaves it to an open dialog.
         await page.keyboard.press('Escape');
         await expect(dialog).toHaveCount(0);
         await expect(fxButton).toBeFocused();
         await expect(pause).toBeVisible();
+      }
+    );
+
+    test('only a press and a release on the backdrop close the dialog', async ({ page }) => {
+      await page.getByRole('button', { name: 'FX 1' }).first().click();
+      const dialog = page.getByRole('dialog', { name: 'Kick Effects' });
+      const box = (await dialog.boundingBox())!;
+      const inside = { x: box.x + box.width / 2, y: box.y + 8 };
+      const backdrop = { x: box.x - 40, y: box.y + 40 };
+      const drag = async (from: typeof inside, to: typeof inside) => {
+        await page.mouse.move(from.x, from.y);
+        await page.mouse.down();
+        await page.mouse.move(to.x, to.y, { steps: 3 });
+        await page.mouse.up();
+      };
+
+      await drag(backdrop, inside);
+      await expect(dialog).toBeVisible();
+      await drag(inside, backdrop);
+      await expect(dialog).toBeVisible();
+      await drag(backdrop, backdrop);
+      await expect(dialog).toHaveCount(0);
+    });
+
+    test('the page behind the dialog does not scroll or move', async ({ page }) => {
+      const place = () =>
+        page.evaluate(() => [window.scrollY, document.body.getBoundingClientRect().width]);
+      const before = await place();
+      await page.getByRole('button', { name: 'FX 1' }).first().click();
+      const dialog = page.getByRole('dialog', { name: 'Kick Effects' });
+      const box = (await dialog.boundingBox())!;
+      const opened = await place();
+      expect(opened[1]).toBe(before[1]);
+      await expect(page.locator('html')).toHaveCSS('overflow-y', 'hidden');
+      for (const x of [box.x - 40, box.x + 40]) {
+        await page.mouse.move(x, box.y + 20);
+        await page.mouse.wheel(0, 300);
+      }
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      expect(await place()).toEqual(opened);
+    });
+
+    // Focus on <body> would hand the next Space to Play/Pause behind the dialog.
+    test(
+      'the dialog keeps the focus after Add and Remove',
+      { tag: '@accessibility' },
+      async ({ page }) => {
+        await page.getByRole('button', { name: 'FX 1' }).first().click();
+        const dialog = page.getByRole('dialog', { name: 'Kick Effects' });
+        const select = dialog.getByRole('combobox', { name: 'Effect to add' });
+        const add = dialog.getByRole('button', { name: 'Add', exact: true });
+        const removes = dialog.getByRole('button', { name: 'Remove', exact: true });
+
+        await select.selectOption('Chorus');
+        await add.focus();
+        await page.keyboard.press('Enter');
+        await expect(removes).toHaveCount(2);
+        await expect(add).toHaveAttribute('aria-disabled', 'true');
+        await expect(add).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(removes).toHaveCount(2);
+
+        // To the Remove that takes its place, and with none left to the select.
+        await removes.first().focus();
+        await page.keyboard.press('Enter');
+        await expect(removes).toHaveCount(1);
+        await expect(removes).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(removes).toHaveCount(0);
+        await expect(select).toBeFocused();
       }
     );
 

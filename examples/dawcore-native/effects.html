@@ -188,7 +188,21 @@
     // --- Rack rendering ---
     // `target` is anything with the effects API: <daw-track> (per-track chain)
     // or <daw-editor> (master chain). Rebuilt from `target.effects` state.
+    // A redraw replaces the buttons, so the focus goes to the same button again,
+    // after Remove to the one that takes its place, else to an Add button.
     function renderRack(target, rack) {
+      const buttonsNamed = (text) =>
+        [...rack.querySelectorAll('button')].filter((button) => button.textContent === text);
+      const pressed = rack.contains(document.activeElement) ? document.activeElement : null;
+      const index = pressed ? buttonsNamed(pressed.textContent).indexOf(pressed) : -1;
+      drawRack(target, rack);
+      if (index < 0) return;
+      const buttons = buttonsNamed(pressed.textContent);
+      const add = document.getElementById(rack === masterRack ? 'add-compressor' : 'add-filter');
+      (buttons[Math.min(index, buttons.length - 1)] ?? add).focus();
+    }
+
+    function drawRack(target, rack) {
       rack.textContent = '';
       for (const effect of target.effects) {
         const definition = definitions.get(effect.type);

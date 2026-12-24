@@ -1,9 +1,12 @@
 import React, { useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import styled from 'styled-components';
-import { MIN_TARGET_SIZE, SLIDER_TOUCH_ACTION, followSliderTouch } from '@waveform-playlist/core';
+import { FORCED_COLORS_QUERY, MIN_TARGET_SIZE } from '@waveform-playlist/core';
 import type { UseTrackDynamicEffectsReturn } from '@waveform-playlist/browser/tone';
 import { effectCategories, useActiveEffects } from '@waveform-playlist/browser/tone';
+import { AddEffectButton } from './AddEffectButton';
+import { EffectSlider } from './EffectSlider';
+import { useRemovalFocus } from './useRemovalFocus';
 
 // Compact button for track controls
 const EffectsButton = styled.button<{ $hasEffects: boolean }>`
@@ -54,7 +57,8 @@ const EffectsBadge = styled.span`
 `;
 
 // A native modal dialog: the browser gives the role, holds the focus inside,
-// closes on Escape and returns the focus to the FX button.
+// closes on Escape and returns the focus to the FX button. The page behind does
+// not scroll while it is open (custom.css, `dialog:modal`).
 const Modal = styled.dialog`
   padding: 0;
   border: none;
@@ -66,7 +70,6 @@ const Modal = styled.dialog`
   width: 90%;
   max-height: 80vh;
   overflow: hidden;
-  overscroll-behavior: contain;
 
   &[open] {
     display: flex;
@@ -75,8 +78,11 @@ const Modal = styled.dialog`
 
   &::backdrop {
     background: rgba(0, 0, 0, 0.5);
-    overflow: hidden;
-    overscroll-behavior: contain;
+  }
+
+  /* The shadow and the backdrop's colour are gone there */
+  @media ${FORCED_COLORS_QUERY} {
+    outline: 2px solid CanvasText;
   }
 
   [data-theme='dark'] & {
@@ -85,7 +91,11 @@ const Modal = styled.dialog`
 `;
 
 const showAsModal = (dialog: HTMLDialogElement | null) => {
-  if (dialog && !dialog.open) dialog.showModal();
+  if (!dialog || dialog.open) return;
+  // Measured while the scrollbar is still there: custom.css keeps its room
+  const page = document.documentElement;
+  page.style.setProperty('--wfpl-scrollbar-width', `${window.innerWidth - page.clientWidth}px`);
+  dialog.showModal();
 };
 
 const ModalHeader = styled.div`
@@ -157,26 +167,6 @@ const EffectSelect = styled.select`
     background: #252530;
     color: #e0e0e0;
     border-color: #404050;
-  }
-`;
-
-const AddButton = styled.button`
-  padding: 8px 16px;
-  font-size: 14px;
-  font-weight: 500;
-  background: var(--ifm-color-primary, #3578e5);
-  color: var(--wfpl-on-primary, #0a0a0f);
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
-
-  &:hover:not(:disabled) {
-    background: var(--ifm-color-primary-dark, #2d66c3);
-  }
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
   }
 `;
 
@@ -276,28 +266,8 @@ const ParamLabel = styled.span`
   flex-shrink: 0;
 `;
 
-const ParamSlider = styled.input.attrs({
-  onPointerDownCapture: (e: React.PointerEvent<HTMLInputElement>) =>
-    followSliderTouch(e.currentTarget, e.nativeEvent),
-})`
-  touch-action: ${SLIDER_TOUCH_ACTION};
+const ParamSlider = styled(EffectSlider)`
   flex: 1;
-  height: 6px;
-  -webkit-appearance: none;
-  appearance: none;
-  background: var(--ifm-color-emphasis-200, #e0e0e0);
-  border-radius: 3px;
-  cursor: pointer;
-
-  &::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    appearance: none;
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: var(--ifm-color-primary, #3578e5);
-    cursor: pointer;
-  }
 `;
 
 const ParamValue = styled.span`
@@ -341,6 +311,9 @@ export const TrackEffectControls: React.FC<TrackEffectControlsProps> = ({
   const [selectedEffect, setSelectedEffect] = useState<string>('');
 
   const activeEffects = useActiveEffects(getTrackEffects(trackId));
+  const { selectRef, removeRef, beforeRemove } = useRemovalFocus(
+    activeEffects.map((effect) => effect.instanceId)
+  );
 
   const handleAdd = () => {
     if (selectedEffect) {
@@ -374,13 +347,13 @@ export const TrackEffectControls: React.FC<TrackEffectControlsProps> = ({
           ref={showAsModal}
           aria-labelledby={titleId}
           onClose={() => setIsOpen(false)}
-          // Escape closes the dialog and is not the page's Stop shortcut too
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') e.stopPropagation();
-          }}
-          // A press and release on the backdrop closes; a slider drag that ends there does not
+          // A press and a release on the backdrop close it; a drag that starts or
+          // ends inside does not, though its click is the dialog's too
           onPointerDown={(e) => {
             pressedBackdrop.current = e.target === e.currentTarget;
+          }}
+          onPointerUp={(e) => {
+            if (e.target !== e.currentTarget) pressedBackdrop.current = false;
           }}
           onClick={(e) => {
             if (pressedBackdrop.current && e.target === e.currentTarget) e.currentTarget.close();
@@ -396,6 +369,7 @@ export const TrackEffectControls: React.FC<TrackEffectControlsProps> = ({
           <ModalBody>
             <AddEffectRow>
               <EffectSelect
+                ref={selectRef}
                 aria-label="Effect to add"
                 value={selectedEffect}
                 onChange={(e) => setSelectedEffect(e.target.value)}
@@ -413,9 +387,9 @@ export const TrackEffectControls: React.FC<TrackEffectControlsProps> = ({
                   </optgroup>
                 ))}
               </EffectSelect>
-              <AddButton onClick={handleAdd} disabled={!selectedEffect}>
+              <AddEffectButton unavailable={!selectedEffect} onAdd={handleAdd}>
                 Add
-              </AddButton>
+              </AddEffectButton>
             </AddEffectRow>
 
             {activeEffects.length === 0 ? (
@@ -441,7 +415,11 @@ export const TrackEffectControls: React.FC<TrackEffectControlsProps> = ({
                           {'\u23FB'}
                         </BypassButton>
                         <RemoveButton
-                          onClick={() => removeEffectFromTrack(trackId, effect.instanceId)}
+                          ref={removeRef(effect.instanceId)}
+                          onClick={() => {
+                            beforeRemove(effect.instanceId);
+                            removeEffectFromTrack(trackId, effect.instanceId);
+                          }}
                         >
                           Remove
                         </RemoveButton>
@@ -454,7 +432,6 @@ export const TrackEffectControls: React.FC<TrackEffectControlsProps> = ({
                           <ParameterRow key={param.name}>
                             <ParamLabel>{param.label}</ParamLabel>
                             <ParamSlider
-                              type="range"
                               aria-label={effect.definition.name + ' ' + param.label}
                               min={param.min ?? 0}
                               max={param.max ?? 1}

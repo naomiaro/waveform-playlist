@@ -411,6 +411,7 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
         guiHost.className = 'gui-host';
 
         const guiBtn = document.createElement('button');
+        guiBtn.control = { targetKey, effectId: effect.id, name: 'gui' };
         guiBtn.textContent = 'GUI';
         guiBtn.disabled = Boolean(effect.error); // placeholders refuse to open
         guiBtn.classList.toggle('active', openGuis.has(effect.id));
@@ -432,6 +433,7 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
         header.appendChild(guiBtn);
 
         const bypassBtn = document.createElement('button');
+        bypassBtn.control = { targetKey, effectId: effect.id, name: 'bypass' };
         bypassBtn.textContent = 'Bypass';
         bypassBtn.classList.toggle('active', effect.bypassed);
         bypassBtn.setAttribute('aria-pressed', String(effect.bypassed));
@@ -441,18 +443,21 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
         header.appendChild(bypassBtn);
 
         const upBtn = document.createElement('button');
+        upBtn.control = { targetKey, effectId: effect.id, name: 'up' };
         upBtn.textContent = '↑';
         upBtn.disabled = i === 0;
         upBtn.addEventListener('click', () => fx.move(targetKey, effect.id, i - 1));
         header.appendChild(upBtn);
 
         const downBtn = document.createElement('button');
+        downBtn.control = { targetKey, effectId: effect.id, name: 'down' };
         downBtn.textContent = '↓';
         downBtn.disabled = i === effects.length - 1;
         downBtn.addEventListener('click', () => fx.move(targetKey, effect.id, i + 1));
         header.appendChild(downBtn);
 
         const removeBtn = document.createElement('button');
+        removeBtn.control = { targetKey, effectId: effect.id, name: 'remove' };
         removeBtn.textContent = 'Remove';
         removeBtn.addEventListener('click', () => {
           openGuis.delete(effect.id);
@@ -482,8 +487,41 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
       });
     }
 
-    // One labelled rack per target (master + every track), all visible.
+    // A redraw replaces the buttons, so the focus goes to the same button of the
+    // same effect again (at the end of the chain, to the arrow that still
+    // moves it), after Remove to the one that takes its place, else to
+    // the target select.
     function renderAll() {
+      const removesOf = (targetKey) =>
+        [...racksEl.querySelectorAll('button')].filter(
+          (button) => button.control?.name === 'remove' && button.control.targetKey === targetKey
+        );
+      const pressed = racksEl.contains(document.activeElement) ? document.activeElement : null;
+      const control = pressed?.control;
+      const index = control ? removesOf(control.targetKey).findIndex(
+        (button) => button.control.effectId === control.effectId
+      ) : -1;
+
+      drawRacks();
+      if (!control) return;
+
+      const ofEffect = [...racksEl.querySelectorAll('button')].filter(
+        (button) =>
+          button.control?.targetKey === control.targetKey &&
+          button.control.effectId === control.effectId &&
+          !button.disabled
+      );
+      const removes = removesOf(control.targetKey);
+      const next =
+        ofEffect.find((button) => button.control.name === control.name) ??
+        ofEffect.find((button) => ['up', 'down'].includes(button.control.name)) ??
+        removes[Math.min(index, removes.length - 1)] ??
+        targetSelect;
+      next.focus();
+    }
+
+    // One labelled rack per target (master + every track), all visible.
+    function drawRacks() {
       racksEl.textContent = '';
       for (const { key, label } of targets()) {
         const group = document.createElement('div');

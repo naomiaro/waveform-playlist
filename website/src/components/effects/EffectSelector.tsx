@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import styled from 'styled-components';
 import type { EffectDefinition } from '@waveform-playlist/browser/tone';
 import { effectCategories } from '@waveform-playlist/browser/tone';
+import { AddEffectButton } from './AddEffectButton';
 
 const SelectorContainer = styled.div`
   display: flex;
@@ -36,27 +37,6 @@ const Select = styled.select`
   }
 `;
 
-const AddButton = styled.button`
-  padding: 8px 16px;
-  background: var(--ifm-color-primary, #3578e5);
-  color: var(--wfpl-on-primary, #0a0a0f);
-  border: none;
-  border-radius: 6px;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.2s;
-
-  &:hover:not(:disabled) {
-    background: var(--ifm-color-primary-dark, #2d66c3);
-  }
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-`;
-
 const ClearButton = styled.button`
   padding: 8px 12px;
   background: transparent;
@@ -78,6 +58,8 @@ interface EffectSelectorProps {
   onAddEffect: (effectId: string) => void;
   onClearAll: () => void;
   hasActiveEffects: boolean;
+  /** The "Effect to add" select, where the focus goes when no effect is left. */
+  selectRef: React.Ref<HTMLSelectElement>;
 }
 
 export const EffectSelector: React.FC<EffectSelectorProps> = ({
@@ -85,6 +67,7 @@ export const EffectSelector: React.FC<EffectSelectorProps> = ({
   onAddEffect,
   onClearAll,
   hasActiveEffects,
+  selectRef,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedEffect, setSelectedEffect] = useState<string>('');
@@ -124,6 +107,7 @@ export const EffectSelector: React.FC<EffectSelectorProps> = ({
 
       <SelectWrapper>
         <Select
+          ref={selectRef}
           aria-label="Effect to add"
           value={selectedEffect}
           onChange={(e) => setSelectedEffect(e.target.value)}
@@ -137,9 +121,9 @@ export const EffectSelector: React.FC<EffectSelectorProps> = ({
         </Select>
       </SelectWrapper>
 
-      <AddButton onClick={handleAdd} disabled={!selectedEffect}>
+      <AddEffectButton unavailable={!selectedEffect} onAdd={handleAdd}>
         Add Effect
-      </AddButton>
+      </AddEffectButton>
 
       {hasActiveEffects && (
         <ClearButton onClick={onClearAll}>Clear All</ClearButton>

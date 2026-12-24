@@ -280,7 +280,7 @@ code {
 [data-theme='dark'] .token.prolog,
 [data-theme='dark'] .token.doctype,
 [data-theme='dark'] .token.cdata {
-  color: #9a8774;
+  color: #a28f7b;
 }
 
 [data-theme='dark'] .token.punctuation {
@@ -316,7 +316,7 @@ code {
 [data-theme='dark'] .token.atrule,
 [data-theme='dark'] .token.attr-value,
 [data-theme='dark'] .token.keyword {
-  color: #c87060; /* Red like headings */
+  color: #cf7b6b; /* Near the headings' red, 4.5:1 on a highlighted line */
 }
 
 [data-theme='dark'] .token.function,
@@ -657,6 +657,26 @@ div[class*='announcementBar'] code {
   border-radius: 0 !important;
 }
 
+/* Forced colours take the panel's shadow and the rows' backgrounds, and a
+   <mark> keeps a black text on the black page: an edge, a ring for the
+   selected row, and the found word in bold. */
+@media (forced-colors: active) {
+  [class*='dropdownMenu_'] {
+    border: 1px solid CanvasText;
+  }
+
+  [class*='suggestion_'][class*='cursor_'] {
+    outline: 2px solid Highlight;
+  }
+
+  [class*='suggestion_'] mark {
+    --search-local-highlight-color: CanvasText;
+    --search-local-hit-active-color: CanvasText;
+    forced-color-adjust: none;
+    font-weight: 700;
+  }
+}
+
 /* Responsive adjustments */
 @media (max-width: 768px) {
   .hero__title {
@@ -666,6 +686,14 @@ div[class*='announcementBar'] code {
   .hero__subtitle {
     font-size: 1.1rem;
   }
+}
+
+/* The page behind an open modal dialog does not scroll. The padding keeps the
+   scrollbar's room, so nothing moves sideways: `scrollbar-gutter` does not, for
+   the scrollbar styled above. The page that opens the dialog sets the width. */
+html:has(dialog:modal) {
+  overflow: hidden;
+  padding-right: var(--wfpl-scrollbar-width, 0);
 }
 
 /* Version dropdown (docusaurus.config.ts, `versionDropdown`): its links go to

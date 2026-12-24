@@ -34,7 +34,7 @@ import {
 } from '@waveform-playlist/browser/web-audio';
 import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import type { WaveformTheme } from '@waveform-playlist/ui-components';
-import { audioTrack } from '@waveform-playlist/core';
+import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS, audioTrack } from '@waveform-playlist/core';
 import { loadMidiTracks } from '@dawcore/midi';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { FileDropZone } from '../FileDropZone';
@@ -133,23 +133,43 @@ const ToggleSwitch = styled.button.attrs({ type: 'button', role: 'switch' })<{ $
   width: 42px;
   height: 24px;
   padding: 0;
-  border: none;
+  border: 1px solid transparent;
   border-radius: 12px;
   cursor: pointer;
+  /* The track against the page and the thumb against the track, 3:1 or more in
+     both themes: text colours for the track, the page's for the thumb */
   background: ${(props) =>
-    props.$active ? 'var(--ifm-color-primary, #3d8b8b)' : 'var(--ifm-color-emphasis-400, #adb5bd)'};
+    props.$active
+      ? 'var(--wfpl-primary-text, #c92a2a)'
+      : 'var(--ifm-font-color-secondary, #525860)'};
   transition: background 0.2s;
 
   &::after {
     content: '';
     position: absolute;
-    top: 2px;
-    left: ${(props) => (props.$active ? '20px' : '2px')};
+    top: 1px;
+    left: ${(props) => (props.$active ? '19px' : '1px')};
     width: 20px;
     height: 20px;
     border-radius: 50%;
-    background: white;
+    background: var(--ifm-color-emphasis-0, white);
     transition: left 0.2s;
+  }
+
+  /* Forced colours take both backgrounds away: on is filled, off an outline */
+  @media ${FORCED_COLORS_QUERY} {
+    forced-color-adjust: none;
+    border-color: ${(props) => (props.$active ? FORCED_SYSTEM_COLORS.pressedFill : 'CanvasText')};
+    background: ${(props) => (props.$active ? FORCED_SYSTEM_COLORS.pressedFill : 'Canvas')};
+
+    &::after {
+      background: ${(props) => (props.$active ? FORCED_SYSTEM_COLORS.pressedText : 'CanvasText')};
+    }
+
+    &:focus-visible {
+      outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing};
+      outline-offset: 2px;
+    }
   }
 `;
 
