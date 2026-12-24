@@ -388,6 +388,8 @@ interface PlayheadProps {
   position: number;
   /** Playhead color from theme (default: #ff0000) */
   color?: string;
+  /** The theme's playheadEdgeColor: the edge on each side of the line. Unset: black or white, by color */
+  edgeColor?: string;
   /** Whether audio is currently playing */
   isPlaying: boolean;
   /**
@@ -418,7 +420,7 @@ import { Playhead, PlayheadWithMarker } from '@waveform-playlist/ui-components';
 
 #### Playhead
 
-A 2 px vertical line at `position`, in the theme's `playheadColor`, placed again on each render. It is not the line `<WaveformPlayhead />` draws without `renderPlayhead`: that one is `progressBarWidth` wide (by default 1 px), moved by the provider's animation loop on every frame during playback and placed after each render at rest. To draw `Playhead` instead:
+A 2 px vertical line at `position`, in the theme's `playheadColor` with a 1 px edge on each side (`playheadEdgeColor`), placed again on each render on the nearest whole screen pixel. It is not the line `<WaveformPlayhead />` draws without `renderPlayhead`: that one is `progressBarWidth` wide (by default 1 px), moved by the provider's animation loop on every frame during playback and placed after each render at rest. To draw `Playhead` instead:
 
 ```tsx
 <WaveformPlayhead renderPlayhead={(props) => <Playhead {...props} />} />
@@ -426,7 +428,7 @@ A 2 px vertical line at `position`, in the theme's `playheadColor`, placed again
 
 #### PlayheadWithMarker
 
-A playhead with a triangle marker at the top, positioned to sit in the timescale area:
+A playhead with a triangle marker at the top, positioned to sit in the timescale area. Its line has the same edge as `Playhead`'s; the triangle has none:
 
 ```tsx
 <WaveformRoot>

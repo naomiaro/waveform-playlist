@@ -4,7 +4,7 @@
 // wrapper and one selection overlay serve both providers; the MediaElement
 // copies are gone. What that changes for a consumer:
 //
-// - a `renderPlayhead` function receives the same six props under either
+// - a `renderPlayhead` function receives the same seven props under either
 //   provider (a plain object: the removed props are simply absent;
 //   `currentTimeRef` went in #1032, the hook's ref of that name stays);
 // - under MediaElementProvider the resting playhead is hidden while a
@@ -37,6 +37,7 @@ import {
 
 const SHARED_PROPS = [
   'color',
+  'edgeColor',
   'isPlaying',
   'position',
   'sampleRate',
@@ -293,7 +294,7 @@ function expectRemovedPropsToBeAbsent(props: PlayheadProps) {
 }
 
 describe('a custom playhead gets the same props under both providers', () => {
-  it('MediaElementProvider: the six shared props, visualTimeRef included', async () => {
+  it('MediaElementProvider: the seven shared props, visualTimeRef included', async () => {
     const { calls, renderPlayhead, last } = capturePlayhead();
     await mountMediaElement(<ComposedMediaElementWaveform renderPlayhead={renderPlayhead} />);
     expect(calls.length).toBeGreaterThan(0);
@@ -311,7 +312,7 @@ describe('a custom playhead gets the same props under both providers', () => {
     expect(last().samplesPerPixel).toBe(ME_SPP);
   });
 
-  it('WebAudioProvider: the same six', async () => {
+  it('WebAudioProvider: the same seven', async () => {
     const { calls, renderPlayhead, last } = capturePlayhead();
     await mountWebAudio(<ComposedWaveform renderPlayhead={renderPlayhead} />);
     expect(calls.length).toBeGreaterThan(0);
@@ -381,7 +382,7 @@ describe('the default playhead in forced colours', () => {
       )
       .find(Boolean);
     expect(forcedRule?.[1]).toBe(
-      `forced-color-adjust:none;background:${FORCED_SYSTEM_COLORS.playhead};`
+      `forced-color-adjust:none;background:${FORCED_SYSTEM_COLORS.playhead};outline:none;`
     );
   });
 
@@ -395,6 +396,73 @@ describe('the default playhead in forced colours', () => {
     expect(line.style.background).toBe('');
     expect(line.style.backgroundColor).toBe('');
     expect(getComputedStyle(line).backgroundColor).toBe('rgb(18, 52, 86)');
+  });
+});
+
+// #1342: a black or white edge on each side of the line, on whole device pixels.
+describe('the playhead edge', () => {
+  const lineRule = (container: HTMLElement) => {
+    const line = container.querySelector<HTMLElement>('[data-playhead]')!;
+    const css = [...document.querySelectorAll('style')].map((s) => s.textContent).join('\n');
+    return [...line.classList]
+      .map((c) => css.match(new RegExp(`\\.${c}\\{([^}]*)\\}`))?.[1] ?? '')
+      .join('');
+  };
+
+  it('is black or white by the theme colour of the line, when the theme names none', async () => {
+    const { view } = await mountMediaElement(undefined, { playheadColor: '#123456' });
+    expect(lineRule(view.container)).toContain('outline:1px solid color(from #123456 srgb-linear');
+  });
+
+  it("is the theme's playheadEdgeColor, which a custom playhead gets too", async () => {
+    const theme = { playheadEdgeColor: '#abcdef' };
+    const { view } = await mountMediaElement(undefined, theme);
+    expect(lineRule(view.container)).toContain('outline:1px solid #abcdef');
+    await act(async () => {
+      cleanup();
+    });
+
+    const custom = capturePlayhead();
+    await mountMediaElement(
+      <ComposedMediaElementWaveform renderPlayhead={custom.renderPlayhead} />,
+      theme
+    );
+    expect(custom.last().edgeColor).toBe('#abcdef');
+  });
+
+  it('is on a whole device pixel of the ratio the page changes to, at rest and in playback', async () => {
+    const changes: (() => void)[] = [];
+    vi.stubGlobal('devicePixelRatio', 1);
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener: (_: string, listener: () => void) => changes.push(listener),
+      removeEventListener: () => {},
+    }));
+    const setRatio = (ratio: number) =>
+      act(async () => {
+        vi.stubGlobal('devicePixelRatio', ratio);
+        for (const change of changes.splice(0)) change();
+      });
+    try {
+      const { fake, view } = await mountMediaElement();
+      const line = view.container.querySelector<HTMLElement>('[data-playhead]')!;
+      act(() => controls.seekTo(2.347)); // 117.35 px
+      expect(line.style.transform).toBe('translate3d(117px, 0, 0)');
+      await setRatio(2);
+      expect(line.style.transform).toBe('translate3d(117.5px, 0, 0)');
+
+      await act(async () => {
+        await controls.play(1);
+      });
+      fake.time = 3.347; // 167.35 px
+      await runFrame();
+      expect(line.style.transform).toBe('translate3d(167.5px, 0, 0)');
+      await setRatio(1);
+      await runFrame();
+      expect(line.style.transform).toBe('translate3d(167px, 0, 0)');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
@@ -416,7 +484,8 @@ describe.each([
     };
     return { container: mounted.container, setTime };
   }
-  const at = (seconds: number) => `translate3d(${px(seconds)}px, 0, 0)`;
+  // On a whole device pixel (#1342); the ratio is 1 here.
+  const at = (seconds: number) => `translate3d(${Math.round(px(seconds))}px, 0, 0)`;
 
   it('is drawn at rest, in playback, paused and stopped, one line all along', async () => {
     const { container, setTime } = await mount();
@@ -472,12 +541,12 @@ describe('two visualizations under one WebAudioProvider', () => {
     });
     adapter.setNow(1);
     await runFrame();
-    const at = `translate3d(${waPx(1)}px, 0, 0)`;
+    const at = `translate3d(${Math.round(waPx(1))}px, 0, 0)`;
     expect(playheads().map((el) => el.style.transform)).toEqual([at, at]);
 
     adapter.setNow(2);
     await runFrame();
-    const later = `translate3d(${waPx(2)}px, 0, 0)`;
+    const later = `translate3d(${Math.round(waPx(2))}px, 0, 0)`;
     expect(playheads().map((el) => el.style.transform)).toEqual([later, later]);
   });
 });

@@ -4583,11 +4583,12 @@ and TrackReorderGrip draw them with the track's name):
 ### Custom playhead
 
 ```typescript
-// from @waveform-playlist/ui-components. The same six props under
+// from @waveform-playlist/ui-components. The same seven props under
 // WebAudioProvider and MediaElementProvider.
 interface PlayheadProps {
   position: number; // px from the left edge; valid while not playing
   color?: string; // theme.playheadColor
+  edgeColor?: string; // theme.playheadEdgeColor; unset or '': black or white, by color
   isPlaying: boolean;
   // Time to draw at, seconds; kept current per frame of playback and on a
   // seek, a pause, a stop and the end of playback. MediaElement: the same ref
@@ -5231,7 +5232,7 @@ const FORCED_SYSTEM_COLORS: {
   readonly rulerTick: 'CanvasText'; // every tier of the ruler's ticks, time or beats
   readonly gridLine: 'GrayText'; // the grid, both modes (<daw-grid>, SmartGrid): major lines solid, the others dashed, no stripes
   readonly fade: 'GrayText'; // a clip's fades (React's FadeOverlay, <daw-editor fades>): a see-through fill and a solid 1 px line along the curve
-  readonly playhead: 'Highlight'; // the line (and PlayheadWithMarker's marker)
+  readonly playhead: 'Highlight'; // the line, with no edge (and PlayheadWithMarker's marker)
   readonly selection: 'Highlight'; // a see-through fill with solid 2 px edges
   readonly loopRegion: 'Highlight'; // React's loop region: the same fill, dashed edges, solid triangles
   readonly sliderTrack: 'GrayText'; // a range input's track (the track controls' volume and pan, React's master volume)
@@ -5242,6 +5243,17 @@ const FORCED_SYSTEM_COLORS: {
   readonly clipBoundary: 'Highlight'; // a clip's trim handle under the pointer or dragged: its line (the handle opts out of forcing)
   readonly selectedTrack: 'Highlight'; // the mark of the selected track: its bar (FORCED_SELECTED_TRACK_BAR_WIDTH) and its lines
 };
+// The playhead line (playheadLook.ts), the same in both editors: 1 px of edge on each side, and
+// drawn on whole device pixels. Theme key playheadEdgeColor (optional), CSS property
+// --daw-playhead-edge-color: unset, black or white, whichever contrasts more with the line.
+const PLAYHEAD_EDGE_WIDTH = 1;
+/** Black or white by `color` (any CSS colour, var() included), as a CSS colour; keeps its alpha. */
+function playheadEdgeColor(color: string): string;
+/** The declarations that draw the edge on a line of `color` (an outline without its top and bottom). */
+function playheadEdgeCss(color: string, edgeColor?: string): string;
+/** The nearest whole device pixel to `px`, in CSS px: for a drawing, not for a time. */
+function snapToDevicePixel(px: number, devicePixelRatio: number): number;
+
 /** The fill-opacity of a fade's FORCED_SYSTEM_COLORS.fade fill in forced colours, in both editors. */
 const FORCED_FADE_FILL_OPACITY = 0.3;
 

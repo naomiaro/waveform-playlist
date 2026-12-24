@@ -28,7 +28,7 @@ describe('forced colours: playhead and selection', () => {
   it('the playhead line opts out and takes the playhead colour', () => {
     const { container } = render(<Playhead {...playheadProps} />);
     expect(forcedColorsRules(container.firstElementChild!)).toEqual([
-      `forced-color-adjust: none; background: ${FORCED_SYSTEM_COLORS.playhead};`,
+      `forced-color-adjust: none; background: ${FORCED_SYSTEM_COLORS.playhead}; outline: none;`,
     ]);
   });
 
@@ -39,7 +39,7 @@ describe('forced colours: playhead and selection', () => {
       `forced-color-adjust: none; border-top-color: ${FORCED_SYSTEM_COLORS.playhead};`,
     ]);
     expect(forcedColorsRules(line)).toEqual([
-      `forced-color-adjust: none; background: ${FORCED_SYSTEM_COLORS.playhead};`,
+      `forced-color-adjust: none; background: ${FORCED_SYSTEM_COLORS.playhead}; outline: none;`,
     ]);
   });
 

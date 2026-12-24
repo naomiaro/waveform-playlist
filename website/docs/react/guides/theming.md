@@ -431,6 +431,12 @@ interface WaveformTheme {
 
   // Playback UI colors
   playheadColor: string;
+  /**
+   * The 1 px edge on each side of the playhead line, which keeps it visible on
+   * a waveform of its own brightness. Unset or empty: black or white,
+   * whichever contrasts more with `playheadColor`. `transparent` turns it off.
+   */
+  playheadEdgeColor?: string;
   selectionColor: string;
 
   // Loop region colors (Audacity-style loop markers)
@@ -624,6 +630,8 @@ const progressOnly = {
 };
 ```
 
+The playhead line has a 1 px edge on each side, so that it shows on a waveform of its own brightness: black or white, whichever contrasts more with `playheadColor`. Set `playheadEdgeColor` for another colour, or to `transparent` for the line alone. A transparent `playheadColor` has no edge. The line and its edge together are 3:1 against every background, a spectrogram included, when they are at least 9:1 apart: `#960000` and darker with the white edge it gets, `#63c75f` and brighter with its black one. The default colours are less far apart, so on some shades of a spectrogram and on a few thin parts of the view (the edge of a header, the mark of the selected track) both can be under 3:1.
+
 A transparent `playheadColor` hides the line only outside forced colours. In forced colours the progress fill cannot be seen (the browser forces its background to the page colour), so the playhead stays a `Highlight` line whatever its theme colour: it is then the only mark of the position (see [Forced Colors](#forced-colors-high-contrast)). To draw no playhead at all, leave `<WaveformPlayhead>` out of the view ([Composing the View](/docs/react/guides/composing-the-view)).
 
 See the [Styling Example](/examples/styling) for live demonstrations.
@@ -687,7 +695,7 @@ When the user's system shows pages in forced colours (a high-contrast theme; the
 | Waveform bars   | `CanvasText`, solid, on a selected track too. The rest of the canvas is transparent, so the page colour shows around the bars. The played part is not shaded.                                                                                                                               | `waveformDrawMode`, `waveOutlineColor`, `waveFillColor` (gradients too), `waveProgressColor`, `selectedWaveOutlineColor`, `selectedWaveFillColor` |
 | MIDI notes      | `CanvasText`, solid (the velocity is not shown)                                                                                                                                                                                                                                             | `pianoRollNoteColor`                                                                                                                              |
 | Timescale ticks | `CanvasText`, every tier; the labels are not faded                                                                                                                                                                                                                                          | `timeColor`, `timeMinorTickColor`, `timeMinorLabelColor`                                                                                          |
-| Playhead        | A solid `Highlight` line (and `Highlight` marker for `PlayheadWithMarker`), also when `playheadColor` is `transparent`: leave `<WaveformPlayhead>` out to draw none                                                                                                                         | `playheadColor`                                                                                                                                   |
+| Playhead        | A solid `Highlight` line with no edge (and `Highlight` marker for `PlayheadWithMarker`), also when `playheadColor` is `transparent`: leave `<WaveformPlayhead>` out to draw none                                                                                                            | `playheadColor`                                                                                                                                   |
 | Selection       | A see-through `Highlight` fill with 2 px solid `Highlight` edges at its start and end                                                                                                                                                                                                       | `selectionColor`                                                                                                                                  |
 | Loop region     | The same see-through fill, with dashed 2 px `Highlight` edges and `Highlight` triangles: the shape tells it from the selection                                                                                                                                                              | `loopRegionColor`, `loopMarkerColor`                                                                                                              |
 | Grid lines      | `GrayText`, the major lines solid and the others dashed; no stripes                                                                                                                                                                                                                         | `gridMajorLineColor`, `gridMinorLineColor`, `gridHighlightColor`                                                                                  |

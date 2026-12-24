@@ -1,4 +1,4 @@
-// #688, part 3: `PlayheadProps` is the props both providers can give (six since #1032).
+// #688, part 3: `PlayheadProps` is the props both providers can give.
 // `PlayheadWithMarker` places itself from `visualTimeRef` and nothing else.
 import React from 'react';
 import { render, cleanup, act } from '@testing-library/react';
@@ -78,7 +78,7 @@ describe('PlayheadWithMarker', () => {
     expect(frames.filter(Boolean)).toHaveLength(0);
   });
 
-  it('works as a render function given exactly the six props', () => {
+  it('works as a render function given only the required props and a colour', () => {
     const props = makeProps({ color: 'rgb(1, 2, 3)' });
     const Wrapper: React.FC = () => PlayheadWithMarker(props) as React.ReactElement;
     const { container } = render(<Wrapper />);

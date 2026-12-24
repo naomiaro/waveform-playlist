@@ -202,6 +202,18 @@ The table has one row per line below. A line that does not apply says why.
   `clip-boundary-colours.test.ts`). Data-driven shades cannot be covered: a
   spectrogram's colour map, and piano-roll notes faded by velocity (an
   opacity from 0.3), run through every value between their ends.
+- **The playhead is the mark that has an edge:** it crosses everything a view
+  draws, so no single colour serves, and it has a solid 1 px black or white
+  edge on each side (core's `playheadLook.ts`; `playheadEdgeColor`,
+  `--daw-playhead-edge-color`). Judge such a pair by the better of its two
+  tones against each background. The pair is 3:1 against every colour only
+  when line and edge are 9:1 apart; the default line colours are kept
+  (maintainer, 2026-12-24, #1342) and are 4.8:1 to 7:1 from black, so a
+  selection in `<daw-editor>` (2.65:1 and up) and some spectrogram shades stay
+  under 3:1. Measure a thin line on a whole device pixel: between two it has
+  about half its contrast. For a zoom of 1.25 or 1.5 start Chromium with
+  `--force-device-scale-factor` and `viewport: null`: Playwright's
+  `deviceScaleFactor` blurs edges that a real zoom draws sharp.
 - **A quieter text is a solid colour, never an `opacity`.** An opacity mixes
   with whatever colour the text inherits, so a control placed on a page takes
   the page's text colour and its ratio with it. A muted colour computed from
