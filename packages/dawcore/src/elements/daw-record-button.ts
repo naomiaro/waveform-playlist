@@ -138,7 +138,7 @@ export class DawRecordButtonElement extends DawTransportButton {
 
   /** A press would start nothing now: before the target's first ready (#1203),
    *  while it plays or a play waits, and during a take (#1294) until it is
-   *  saved, which `data-recording` shows. */
+   *  saved, which `aria-pressed` shows. */
   private get _refused(): boolean {
     const { canPlay, phase, starting, recording } = this._transport.state;
     return this._isSaving || recording || !canPlay || phase === 'playing' || starting;
@@ -154,7 +154,6 @@ export class DawRecordButtonElement extends DawTransportButton {
         part="button"
         aria-pressed=${this._isRecording ? 'true' : 'false'}
         aria-disabled=${this._unavailable ? 'true' : nothing}
-        ?data-recording=${this._isRecording}
         @click=${this._onClick}
       >
         <slot>Record</slot>

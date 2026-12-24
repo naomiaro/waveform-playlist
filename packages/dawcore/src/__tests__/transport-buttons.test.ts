@@ -140,7 +140,7 @@ describe('Record button', () => {
     cleanup(editor, transport);
   });
 
-  it('shows data-recording attribute when recording starts', async () => {
+  it('is pressed when recording starts', async () => {
     const { editor, transport, recordBtn } = createTransport();
     await new Promise((r) => setTimeout(r, 20));
 
@@ -148,7 +148,7 @@ describe('Record button', () => {
     await new Promise((r) => setTimeout(r, 20));
 
     const button = recordBtn.shadowRoot?.querySelector('button');
-    expect(button?.hasAttribute('data-recording')).toBe(true);
+    expect(button?.getAttribute('aria-pressed')).toBe('true');
 
     cleanup(editor, transport);
   });
@@ -167,7 +167,7 @@ describe('Record button', () => {
     cleanup(editor, transport);
   });
 
-  it('resets data-recording on recording complete', async () => {
+  it('is no longer pressed on recording complete', async () => {
     const { editor, transport, recordBtn } = createTransport();
     await new Promise((r) => setTimeout(r, 20));
 
@@ -177,12 +177,12 @@ describe('Record button', () => {
     await new Promise((r) => setTimeout(r, 20));
 
     const button = recordBtn.shadowRoot?.querySelector('button');
-    expect(button?.hasAttribute('data-recording')).toBe(false);
+    expect(button?.getAttribute('aria-pressed')).toBe('false');
 
     cleanup(editor, transport);
   });
 
-  it('resets data-recording on recording error', async () => {
+  it('is no longer pressed on recording error', async () => {
     const { editor, transport, recordBtn } = createTransport();
     await new Promise((r) => setTimeout(r, 20));
 
@@ -192,7 +192,7 @@ describe('Record button', () => {
     await new Promise((r) => setTimeout(r, 20));
 
     const button = recordBtn.shadowRoot?.querySelector('button');
-    expect(button?.hasAttribute('data-recording')).toBe(false);
+    expect(button?.getAttribute('aria-pressed')).toBe('false');
 
     cleanup(editor, transport);
   });
@@ -428,7 +428,7 @@ describe("the takes of the target's arrangement (#1294)", () => {
     fireRecordingStart(editor);
     await settle();
     expect(unavailable(inner(recordBtn))).toBe(true);
-    expect(inner(recordBtn).hasAttribute('data-recording')).toBe(true);
+    expect(inner(recordBtn).getAttribute('aria-pressed')).toBe('true');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     inner(recordBtn).click();
     expect(editor.startRecording).not.toHaveBeenCalled();

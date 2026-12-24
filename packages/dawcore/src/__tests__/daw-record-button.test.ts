@@ -170,11 +170,11 @@ describe('daw-record-button capability detection (#474 foundation)', () => {
 
     late.dispatchEvent(new CustomEvent('daw-recording-start', { detail: {} }));
     await button.updateComplete;
-    expect(inner.hasAttribute('data-recording')).toBe(true);
+    expect(inner.getAttribute('aria-pressed')).toBe('true');
 
     late.dispatchEvent(new CustomEvent('daw-recording-error', { detail: {} }));
     await button.updateComplete;
-    expect(inner.hasAttribute('data-recording')).toBe(false);
+    expect(inner.getAttribute('aria-pressed')).toBe('false');
   });
 
   it('warns once on pointer interaction when the transport target is missing', async () => {

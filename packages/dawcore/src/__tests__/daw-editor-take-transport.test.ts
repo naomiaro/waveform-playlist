@@ -569,7 +569,7 @@ describe('the start of a take', () => {
     await started;
     await frames(2);
     expect(isUnavailable()).toBe(true);
-    expect(s.recordButton().hasAttribute('data-recording')).toBe(true);
+    expect(s.recordButton().getAttribute('aria-pressed')).toBe('true');
   });
 
   it('a play that is not awaited: the preview and the clip are where the capture began', async () => {
@@ -855,7 +855,7 @@ describe('<daw-record-button> while a take is saved', () => {
     await frames(3);
     const inner = s.recordButton();
     expect(inner.hasAttribute('aria-disabled')).toBe(false);
-    expect(inner.hasAttribute('data-recording')).toBe(false);
+    expect(inner.getAttribute('aria-pressed')).toBe('false');
   });
 });
 
