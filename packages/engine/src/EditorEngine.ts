@@ -520,11 +520,19 @@ export class EditorEngine {
   }
 
   pause(): void {
-    this._endPlaying();
-    this._adapter?.pause();
-    if (this._adapter) {
-      this._currentTime = this._adapter.getCurrentTime();
+    const played = this._isPlaying ? this._adapter : null;
+    // Before nothing plays any more: a listener of the adapter's own pause
+    // reads this position, and an adapter that throws on the pause leaves it.
+    try {
+      if (played) this._currentTime = played.getCurrentTime();
+    } finally {
+      // Also when it cannot say where it is: it would play on.
+      this._endPlaying();
+      this._adapter?.pause();
     }
+    // Its clock may have moved on until it had stopped. Not when a listener of
+    // its pause disposed this engine: the next one may use the adapter by now.
+    if (played && this._adapter === played) this._currentTime = played.getCurrentTime();
     this._emit('pause');
     this._emitStateChange();
   }
@@ -540,7 +548,9 @@ export class EditorEngine {
     this._currentTime = this._playStartPosition;
     if (this._adapter) this._sendLoop(this._adapter, false);
     this._adapter?.stop();
-    // Seek adapter to play-start position so getCurrentTime() returns it
+    // The adapter rests where the engine does (stop() alone puts its clock at
+    // 0). The engine does not read it there; a page's own readout of the
+    // adapter's transport does.
     this._adapter?.seek(this._currentTime);
     this._emit('stop');
     this._emitStateChange();
@@ -639,8 +649,15 @@ export class EditorEngine {
     this._arrangement.recomputeStarts();
   }
 
+  /**
+   * The position, in seconds: while playing the adapter's, which can be ahead
+   * of what is heard (`getAudibleTime()`); while nothing plays the engine's
+   * own, where the next `play()` begins. The adapter's says nothing then: its
+   * transport can be shared (Tone.js has one for the page, which another
+   * editor may play), or be where the engine before this one left it.
+   */
   getCurrentTime(): number {
-    if (this._adapter) {
+    if (this._adapter && this._isPlaying) {
       return this._adapter.getCurrentTime();
     }
     return this._currentTime;

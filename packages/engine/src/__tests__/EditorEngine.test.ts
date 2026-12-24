@@ -1735,14 +1735,7 @@ describe('EditorEngine', () => {
     });
   });
 
-  describe('getCurrentTime (adapter always)', () => {
-    it('reads from adapter even when not playing', () => {
-      const adapter = createMockAdapter();
-      (adapter.getCurrentTime as ReturnType<typeof vi.fn>).mockReturnValue(2.5);
-      const engine = new EditorEngine({ adapter });
-      expect(engine.getCurrentTime()).toBe(2.5);
-    });
-
+  describe('getCurrentTime (restingPosition.test.ts has the rest)', () => {
     it('returns cached time when no adapter', () => {
       const engine = new EditorEngine();
       expect(engine.getCurrentTime()).toBe(0);
