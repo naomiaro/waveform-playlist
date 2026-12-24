@@ -1,5 +1,6 @@
 import { isValidPpqn, isValidTempo, shownValue } from '@waveform-playlist/core';
-import type { Tick, TempoEntry, TempoInterpolation } from '../types';
+import type { TempoChange, TempoInterpolation } from '@waveform-playlist/core';
+import type { Tick, TempoEntry } from '../types';
 
 const CURVE_EPSILON = 1e-15;
 /** |slope − 0.5| below this is treated as a linear ramp. The curve's exponent
@@ -117,6 +118,24 @@ function sealEntries(entries: readonly TempoEntry[]): readonly TempoEntry[] {
   );
 }
 
+/** Throws for a slope a curve cannot have, and for no interpolation at all (plain JavaScript). */
+function validateInterpolation(interpolation: TempoInterpolation): void {
+  if (interpolation === 'step' || interpolation === 'linear') return;
+  if (interpolation?.type !== 'curve') {
+    throw new Error(
+      "[waveform-playlist] TempoMap: interpolation must be 'step', 'linear' or a curve, got " +
+        shownValue(interpolation)
+    );
+  }
+  const s = interpolation.slope;
+  if (!Number.isFinite(s) || s <= 0 || s >= 1) {
+    throw new Error(
+      '[waveform-playlist] TempoMap: curve slope must be between 0 and 1 (exclusive), got ' +
+        shownValue(s)
+    );
+  }
+}
+
 function validateTick(what: string, tick: number): void {
   if (!Number.isFinite(tick) || tick < 0 || !Number.isInteger(tick)) {
     throw new Error(
@@ -185,6 +204,33 @@ export class TempoMap {
     }
   }
 
+  /** A map of `tempos`: the first at tick 0, their ticks increasing. Throws for anything else. */
+  static fromTempos(ppqn: number, tempos: readonly TempoChange[]): TempoMap {
+    const base = new TempoMap(ppqn, tempos[0]?.bpm);
+    if (tempos[0]?.tick !== 0) {
+      throw new Error('[waveform-playlist] TempoMap: the first tempo must be at tick 0');
+    }
+    const entries = tempos.map(({ tick, bpm, interpolation = 'step' }, i): TempoEntry => {
+      TempoMap._validateBpm(bpm);
+      validateTick('tempo', tick);
+      if (i > 0 && !(tick > tempos[i - 1].tick)) {
+        throw new Error(
+          `[waveform-playlist] TempoMap: the tempo at tick ${tick} must come after the one ` +
+            `at tick ${tempos[i - 1].tick}`
+        );
+      }
+      validateInterpolation(interpolation);
+      return {
+        tick: tick as Tick,
+        bpm,
+        // First entry is always 'step' — there's no previous entry to ramp from
+        interpolation: i === 0 ? 'step' : freezeInterpolation(interpolation),
+        secondsAtTick: 0,
+      };
+    });
+    return base._derive(entries, 0);
+  }
+
   getTempo(atTick: Tick = 0 as Tick): number {
     return this._getTempoAt(atTick);
   }
@@ -208,16 +254,7 @@ export class TempoMap {
     TempoMap._validateBpm(bpm);
     validateTick('atTick', atTick);
     const requested = options?.interpolation ?? 'step';
-
-    if (typeof requested === 'object' && requested.type === 'curve') {
-      const s = requested.slope;
-      if (!Number.isFinite(s) || s <= 0 || s >= 1) {
-        throw new Error(
-          '[waveform-playlist] TempoMap: curve slope must be between 0 and 1 (exclusive), got ' +
-            shownValue(s)
-        );
-      }
-    }
+    validateInterpolation(requested);
     // Own copy: the caller's object must not be able to change this map later.
     const interpolation = freezeInterpolation(requested);
 

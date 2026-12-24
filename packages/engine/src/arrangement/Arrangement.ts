@@ -259,6 +259,20 @@ function startFromTick(
   };
 }
 
+/** The clip with the times of its tick; the same clip when it has none, or is there. */
+function placedOnTick(clip: AudioClip, ticksToSeconds: (tick: number) => number): AudioClip {
+  if (clip.startTick === undefined) return clip;
+  // The same grid time is the same start: a start an edit stored is a
+  // grid value, which is seldom the double the tick gives.
+  const times = startFromTick(clip, clip.startTick, ticksToSeconds);
+  if (clipTimeUnits(times.start) === clipTimeUnits(clip.start)) return clip;
+  // No clip is stored past the limit of clip times. `setTempo` refuses the
+  // tempo for a current clip (`startOverLimitWith`); one it does not check,
+  // in the history or with an adapter without a preview, keeps its start.
+  if (clipTimeOverLimit({ ...times, offset: clip.offset }) !== null) return clip;
+  return { ...clip, ...times };
+}
+
 export class ArrangementImpl implements Arrangement {
   private _tracks: readonly ArrangementTrack[] = [];
   private _tracksVersion = 0;
@@ -453,8 +467,8 @@ export class ArrangementImpl implements Arrangement {
    * afterwards clips are given no ticks until the next engine attaches.
    *
    * Ticks a clip came with before any engine attached are read in the first
-   * engine's ppqn. A different TEMPO is not converted: a tick is the musical
-   * position, and `start` follows it at the next tempo change.
+   * engine's ppqn. A tick is the musical position: at another tempo than the
+   * one a clip was placed at, its `start` follows its tick here.
    */
   attachEngine(timeBase: ArrangementTimeBase): () => void {
     if (this._timeBase) {
@@ -466,7 +480,9 @@ export class ArrangementImpl implements Arrangement {
     }
     // Work everything out first: the engine's tempo map may throw, and then
     // nothing here has changed and the arrangement is not attached.
-    const prepare = tickPreparer(timeBase, this._tickPpqn);
+    const prepare = tickPreparer(timeBase, this._tickPpqn, (clip) =>
+      placedOnTick(clip, timeBase.ticksToSeconds)
+    );
     const tracks = prepare(this._tracks);
     const history = mapHistoryTracks(this._history, prepare);
     const gesture = this._gesture && {
@@ -999,20 +1015,7 @@ export class ArrangementImpl implements Arrangement {
   recomputeStarts(): void {
     if (!this._timeBase) return;
     const { ticksToSeconds } = this._timeBase;
-    const derive = clipMapper(
-      forLoadedClips((clip) => {
-        if (clip.startTick === undefined) return clip;
-        // The same grid time is the same start: a start an edit stored is a
-        // grid value, which is seldom the double the tick gives.
-        const times = startFromTick(clip, clip.startTick, ticksToSeconds);
-        if (clipTimeUnits(times.start) === clipTimeUnits(clip.start)) return clip;
-        // No clip is stored past the limit of clip times. `setTempo` refuses the
-        // tempo for a current clip (`startOverLimitWith`); one it does not check,
-        // in the history or with an adapter without a preview, keeps its start.
-        if (clipTimeOverLimit({ ...times, offset: clip.offset }) !== null) return clip;
-        return { ...clip, ...times };
-      })
-    );
+    const derive = clipMapper(forLoadedClips((clip) => placedOnTick(clip, ticksToSeconds)));
     this._tracks = derive(this._tracks);
     this._mapStoredTracks(derive);
     this._tracksVersion++;

@@ -1,0 +1,236 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+// The tempos and time signatures of a <daw-editor> outlive its engine (#1340),
+// and `bpm` is the tempo its clips are played at (#1344). With the native
+// adapter: it plays a clip at its tick, the editor draws it at `start`.
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NativePlayoutAdapter, type NativePlayoutAdapterOptions } from '@dawcore/transport';
+import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
+import { createArrangement, EditorEngine, type Arrangement } from '@waveform-playlist/engine';
+import { makeAudioBuffer, mountEditor, stubPeakPipeline, tick } from './helpers/editor-harness';
+
+beforeAll(async () => {
+  await import('../elements/daw-editor');
+  await import('../elements/daw-annotation');
+  await import('../elements/daw-annotation-track');
+});
+
+beforeEach(() => {
+  vi.stubGlobal('devicePixelRatio', 1);
+});
+
+const editors: HTMLElement[] = [];
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.remove();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const param = () => ({
+  value: 1,
+  setValueAtTime: vi.fn(),
+  linearRampToValueAtTime: vi.fn(),
+  cancelScheduledValues: vi.fn(),
+});
+const node = () => ({ gain: param(), pan: param(), connect: vi.fn(), disconnect: vi.fn() });
+
+const native = (options?: NativePlayoutAdapterOptions) =>
+  new NativePlayoutAdapter(
+    {
+      sampleRate: 48000,
+      currentTime: 1,
+      outputLatency: 0,
+      state: 'running',
+      destination: node(),
+      createGain: vi.fn(node),
+      createStereoPanner: vi.fn(node),
+      createChannelSplitter: vi.fn(node),
+      createChannelMerger: vi.fn(node),
+      createBuffer: vi.fn(() => makeAudioBuffer(0.1)),
+      resume: vi.fn().mockResolvedValue(undefined),
+      decodeAudioData: vi.fn(),
+    } as unknown as AudioContext,
+    options
+  );
+
+/** A track with one clip, on beat 4 at the tempo of the engine there is. */
+const trackAt = (start: number) => {
+  const clip = createClipFromSeconds({ audioBuffer: makeAudioBuffer(9), start, duration: 1 });
+  return createTrack({ name: 't', clips: [clip] });
+};
+
+/** An arrangement with a clip on beat 4, left by an engine at `bpm`. */
+function madeAt(bpm: number, set: (adapter: NativePlayoutAdapter) => void = () => {}): Arrangement {
+  const adapter = native({ tempo: bpm });
+  set(adapter);
+  const arrangement = createArrangement();
+  const engine = new EditorEngine({ adapter, arrangement });
+  arrangement.setTracks([trackAt(adapter.ticksToSeconds(3840))]);
+  engine.dispose();
+  return arrangement;
+}
+
+async function mount(
+  options: { bpm?: string; adapter?: NativePlayoutAdapter; arrangement?: Arrangement } = {}
+) {
+  const adapter = options.adapter ?? native();
+  const editor: any = await mountEditor({
+    adapter: adapter as any,
+    before: (e: any) => {
+      stubPeakPipeline(e);
+      if (options.bpm) e.setAttribute('bpm', options.bpm);
+      if (options.arrangement) e.arrangement = options.arrangement;
+    },
+  });
+  editors.push(editor);
+  return { editor, adapter };
+}
+
+/** Where the clip is drawn and where it is played, in seconds. */
+function clipTimes(editor: any, adapter: NativePlayoutAdapter): [number, number] {
+  const clip = editor.arrangement.getTracks()[0].clips[0];
+  return [clip.start, adapter.ticksToSeconds(clip.startTick)];
+}
+function expectClipAt(editor: any, adapter: NativePlayoutAdapter, seconds: number) {
+  const [drawn, heard] = clipTimes(editor, adapter);
+  expect(drawn).toBeCloseTo(seconds, 8);
+  expect(heard).toBeCloseTo(seconds, 8);
+}
+
+async function reinsert(editor: any, adapter = native()): Promise<NativePlayoutAdapter> {
+  const parent = editor.parentNode;
+  editor.remove();
+  await tick(2);
+  editor.adapter = adapter;
+  parent.appendChild(editor);
+  await tick(2);
+  return adapter;
+}
+
+describe('<daw-editor> inserted again with a new adapter', () => {
+  it('has every tempo and time signature it had', async () => {
+    const { editor, adapter } = await mount();
+    editor.arrangement.setTracks([trackAt(3)]);
+    editor.engine.setTempo(90);
+    editor.engine.setTempo(60, 960);
+    adapter.setMeter(3, 4);
+    const [drawn, heard] = clipTimes(editor, adapter);
+    expect(drawn).toBeCloseTo(heard, 8);
+    const next = await reinsert(editor);
+    expect(next.musicalTime).toEqual(adapter.musicalTime);
+    expect(next.musicalTime.tempos).toHaveLength(2);
+    expect(editor.bpm).toBe(90);
+    expectClipAt(editor, next, drawn);
+  });
+
+  it.each([null, '100'])('stays at the bpm that was set last (bpm="%s")', async (bpm) => {
+    const { editor } = await mount(bpm ? { bpm } : {});
+    editor.arrangement.setTracks([trackAt(2)]);
+    editor.bpm = 140;
+    const [drawn] = clipTimes(editor, editor.adapter);
+    const next = await reinsert(editor);
+    expect(editor.bpm).toBe(140);
+    expectClipAt(editor, next, drawn);
+  });
+
+  it('tick-based annotations are where the clips are', async () => {
+    const { editor } = await mount();
+    // The page draws by the tempo map of the adapter there is.
+    editor.secondsToTicks = (s: number) => editor.adapter?.secondsToTicks(s) ?? s * 1920;
+    editor.ticksToSeconds = (t: number) => editor.adapter?.ticksToSeconds(t) ?? t / 1920;
+    const lane = document.createElement('daw-annotation-track');
+    lane.innerHTML = '<daw-annotation id="a" start-tick="3840" end-tick="5760"></daw-annotation>';
+    editor.appendChild(lane);
+    await tick(2);
+    const times = () => {
+      const { start, end } = editor.querySelector('#a');
+      return [start, end];
+    };
+    expect(times()).toEqual([2, 3]);
+    // The tempo at the start stays 120.
+    editor.engine.setTempo(60, 960);
+    expect(times()).toEqual([3.5, 5.5]);
+    await reinsert(editor);
+    expect(times()).toEqual([3.5, 5.5]);
+    await reinsert(editor, native({ tempo: 60 }));
+    expect(times()).toEqual([4, 6]);
+  });
+
+  it('without callbacks they follow the tempo the new adapter came with', async () => {
+    const { editor } = await mount();
+    const lane = document.createElement('daw-annotation-track');
+    lane.innerHTML = '<daw-annotation id="a" start-tick="3840" end-tick="5760"></daw-annotation>';
+    editor.appendChild(lane);
+    await tick(2);
+    await reinsert(editor, native({ tempo: 60 }));
+    expect(editor.bpm).toBe(60);
+    expect(editor.querySelector('#a').start).toBe(4);
+  });
+});
+
+describe('<daw-editor bpm> and the tempo of what it plays', () => {
+  it('without bpm: the tempo of the adapter the page made', async () => {
+    const { editor, adapter } = await mount({ adapter: native({ tempo: 100 }) });
+    expect(adapter.transport.getTempo()).toBe(100);
+    expect(editor.engine.getState().bpm).toBe(100);
+    expect(editor.bpm).toBe(100);
+  });
+
+  it('without bpm: the tempo of the arrangement', async () => {
+    const { editor, adapter } = await mount({ arrangement: madeAt(140) });
+    expect(editor.bpm).toBe(140);
+    expectClipAt(editor, adapter, (2 * 120) / 140);
+  });
+
+  it('with bpm: the clips move to their beats at it (#1344)', async () => {
+    const { editor, adapter } = await mount({ arrangement: madeAt(140), bpm: '100' });
+    expect(editor.bpm).toBe(100);
+    expect(editor.engine.getState().bpm).toBe(100);
+    expectClipAt(editor, adapter, 2.4);
+  });
+
+  it('with bpm and an arrangement with several tempos: they stay, with a warning', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const arrangement = madeAt(90, (adapter) => adapter.setTempo(60, 960));
+    const [{ start }] = arrangement.getTracks()[0].clips;
+    const { editor, adapter } = await mount({ arrangement, bpm: '100' });
+    expect(adapter.musicalTime.tempos.map((t) => t.bpm)).toEqual([90, 60]);
+    expectClipAt(editor, adapter, start!);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('a swap: each arrangement at its own tempo, or all at the bpm the page set', async () => {
+    const { editor, adapter } = await mount({ arrangement: madeAt(90) });
+    const second = madeAt(140, (a) => a.setMeter(3, 4));
+    editor.arrangement = second;
+    expect(editor.bpm).toBe(140);
+    expectClipAt(editor, adapter, (2 * 120) / 140);
+    expect(adapter.transport.getMeter().numerator).toBe(3);
+    editor.arrangement = madeAt(75);
+    expect(editor.bpm).toBe(75);
+    expect(adapter.transport.getMeter().numerator).toBe(4);
+    editor.bpm = 100;
+    editor.arrangement = second;
+    expect(editor.bpm).toBe(100);
+    expectClipAt(editor, adapter, 2.4);
+    // Removed, the page has no bpm of its own: the next arrangement's applies.
+    editor.setAttribute('bpm', '100');
+    editor.removeAttribute('bpm');
+    expect(editor.bpm).toBe(120);
+    editor.arrangement = madeAt(140);
+    expect(editor.bpm).toBe(140);
+  });
+
+  it('with both tick callbacks bpm is for display: the adapter is not told', async () => {
+    const editor: any = await mountEditor({
+      adapter: native({ tempo: 90 }) as any,
+      before: (e: any) => {
+        e.secondsToTicks = (s: number) => s * 1440;
+        e.ticksToSeconds = (t: number) => t / 1440;
+        e.bpm = 100;
+      },
+    });
+    editors.push(editor);
+    expect(editor.adapter.transport.getTempo()).toBe(90);
+    expect(editor.bpm).toBe(100);
+  });
+});

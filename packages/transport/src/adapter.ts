@@ -1,5 +1,5 @@
 import { GivenLatencies } from '@waveform-playlist/core';
-import type { LatencyOptions, PanLaw, PlayoutTrack } from '@waveform-playlist/core';
+import type { LatencyOptions, MusicalTime, PanLaw, PlayoutTrack } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import { Transport } from './transport';
 import type { Tick, TransportOptions, CountInMode } from './types';
@@ -247,6 +247,16 @@ export class NativePlayoutAdapter implements PlayoutAdapter {
       denominator,
       atTick !== undefined ? (atTick as Tick) : undefined
     );
+  }
+
+  /** Every tempo and time signature that was set, for the adapter of the next
+   *  engine (engine `PlayoutAdapter.musicalTime`). */
+  get musicalTime(): MusicalTime {
+    return this._transport.musicalTime;
+  }
+
+  set musicalTime(time: MusicalTime) {
+    this._transport.musicalTime = time;
   }
 
   ticksToSeconds(tick: number): number {

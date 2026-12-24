@@ -5,7 +5,8 @@
  * engine's ppqn (ticks per quarter note). The arrangement outlives an engine,
  * so when an engine with another ppqn takes over, every stored tick is
  * converted to the new unit, in the current tracks and in every state the
- * arrangement can return to. Times in seconds are not touched.
+ * arrangement can return to. The tick is the musical position: a clip whose
+ * seconds are not on it at the new engine's tempo gets them from it.
  */
 
 import { isLoadingClip } from '@waveform-playlist/core';
@@ -73,21 +74,22 @@ export function clipMapper(change: ClipChange): (tracks: Tracks) => Tracks {
  * What an engine that attaches does to every state: a clip without a
  * `startTick` gets one from its `start`, and a tick counted in another
  * engine's ppqn (`fromPpqn`; null when no engine has attached yet) is
- * converted to this one's. Times in seconds are not touched.
+ * converted to this one's. `place` gives a clip that is more than a tick off
+ * its beat the times of it; nearer, only the rounding differs, and the clip
+ * keeps the seconds it has.
  */
 export function tickPreparer(
   timeBase: { ppqn: number; secondsToTicks(seconds: number): number },
-  fromPpqn: number | null
+  fromPpqn: number | null,
+  place: (clip: AudioClip) => AudioClip
 ): (tracks: Tracks) => Tracks {
   return clipMapper(
     forLoadedClips((clip) => {
-      if (clip.startTick === undefined) {
-        const startTick = timeBase.secondsToTicks(clip.start);
-        return { ...clip, startTick };
-      }
-      if (fromPpqn === null || fromPpqn === timeBase.ppqn) return clip;
-      const startTick = rescaleTick(clip.startTick, fromPpqn, timeBase.ppqn);
-      return startTick === clip.startTick ? clip : { ...clip, startTick };
+      const nearest = timeBase.secondsToTicks(clip.start);
+      if (clip.startTick === undefined) return { ...clip, startTick: nearest };
+      const startTick = rescaleTick(clip.startTick, fromPpqn ?? timeBase.ppqn, timeBase.ppqn);
+      const counted = startTick === clip.startTick ? clip : { ...clip, startTick };
+      return Math.abs(nearest - startTick) > 1 ? place(counted) : counted;
     })
   );
 }

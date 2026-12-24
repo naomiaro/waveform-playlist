@@ -772,7 +772,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    *  "96bpm" or "12o"), as `<input type=range>` does; anything else is ignored
    *  with a warning, and the tempo stays as it was (#980: a tempo change moves
    *  the clips). So is a tempo at which a clip would start or end at 2^22 s
-   *  or later (the engine refuses it). Removing the attribute sets 120. */
+   *  or later (the engine refuses it). Removing the attribute sets 120.
+   *  A bpm the page set is given to each engine the editor builds, whose clips
+   *  move to their beats at it. Without one, the build takes the tempo the
+   *  engine starts with: the adapter's own, else the arrangement's, else 120. */
   @property({ noAccessor: true, converter: ATTRIBUTE_TEXT })
   get bpm(): number {
     return this._bpm;
@@ -799,19 +802,21 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         return;
       }
     }
+    this._bpmSetByPage = given !== null;
     this.requestUpdate('bpm', old);
     // Without tick callbacks the bpm converts ticks to seconds at once: a drag
     // in progress is cancelled and the tick-based annotations follow
-    // (#983). Here, not only in the engine's statechange, which
-    // an editor without an engine never sends; with one, that later branch
-    // finds no drag and nothing to change.
+    // (#983). Here, not only when the arrangement says that its clips moved,
+    // which an editor without an engine never hears.
     if (value !== old && !this._hasTickCallbacks) {
-      this._annotationDrag.cancel();
-      this._annotations.deriveSecondsCaches();
+      this._sweepAnnotationTimes();
     }
     this._adapterErrors.flush();
   }
   private _bpm = 120;
+  /** Whether the bpm is a value the page set (by the attribute or the
+   *  property), as `_ppqnSetByPage`. */
+  private _bpmSetByPage = false;
   /** Ticks per quarter note: a whole number from 1 to 2^53 - 1, written as digits;
    *  anything else is ignored with a warning, as for `bpm` (it places
    *  tick-based annotations in time), and so is a ppqn the meter cannot use
@@ -871,10 +876,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this.requestUpdate('ppqn', old);
     // The seconds of tick-based annotations follow (#983, the sweep's
     // triggers); a drag in progress is cancelled first.
-    if (value !== old) {
-      this._annotationDrag.cancel();
-      this._annotations.deriveSecondsCaches();
-    }
+    if (value !== old) this._sweepAnnotationTimes();
     return true;
   }
   /** The meter when `meterEntries` is not set: a whole numerator from 1 to 32
@@ -988,6 +990,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _onTempoCallbackSet(): void {
     this._annotationDrag.cancel();
     if (!this._secondsToTicksFn !== !this._ticksToSecondsFn) return;
+    this._annotations.deriveSecondsCaches();
+  }
+  /** The tempo may have changed: the seconds of tick-based annotations are
+   *  derived again, after a drag in progress is cancelled. */
+  private _sweepAnnotationTimes(): void {
+    this._annotationDrag.cancel();
     this._annotations.deriveSecondsCaches();
   }
   /** True when the consumer provided BOTH tick conversion callbacks — the
@@ -1127,6 +1135,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       // setTracks keeps the selection (the engine's rule); a track it brings
       // back is the engine's selection again (an entry meanwhile gave it null).
       if (info.type === 'set') this._handSelectionToEngine();
+      // A tempo was set, at the start or at a tick. (An engine that is being
+      // built moves the clips too: `_buildEngine` sweeps when it has the tempo.)
+      if (info.type === 'recompute' && this._engine) this._sweepAnnotationTimes();
       this._watchDrags();
       if (arrangement.tracksVersion === tracksVersion) return;
       tracksVersion = arrangement.tracksVersion;
@@ -1783,9 +1794,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     return this._arrangement.addTake(take);
   }
   private _annotations = new AnnotationController(this);
-  /** Last engine BPM seen by the statechange handler — re-derives tick
-   * annotation seconds caches only when it actually changes. */
-  private _lastAnnotationBpm: number | null = null;
   // Closures (not direct references) — _timeToPixels/_getPlayhead are
   // declared later in the class body; class-field init order would read
   // `undefined` for a direct reference here.
@@ -5250,19 +5258,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
     const adapter = this._externalAdapter;
 
-    // Forward initial tempo if adapter supports it — skipped when tick
-    // callbacks are present (external tempo map is authoritative, #407)
-    if (!this._hasTickCallbacks) {
-      if (adapter.setTempo) {
-        adapter.setTempo(this._bpm);
-      } else if (this._bpm !== 120) {
-        console.warn(
-          '[dawcore] Adapter does not implement setTempo. ' +
-            'Initial BPM ' +
-            this._bpm +
-            ' will not be applied — clips may use wrong tempo.'
-        );
-      }
+    // The engine is given a bpm the page set, and gives it to the adapter: not
+    // with tick callbacks, whose tempo map is the one that counts (#407).
+    const bpm = this._bpmSetByPage && !this._hasTickCallbacks ? this._bpm : undefined;
+    if (bpm !== undefined && bpm !== 120 && !adapter.setTempo) {
+      console.warn(
+        '[dawcore] Adapter does not implement setTempo. ' +
+          'Initial BPM ' +
+          bpm +
+          ' will not be applied — clips may use wrong tempo.'
+      );
     }
 
     // Try to set the editor's desired PPQN on the adapter, then sync back.
@@ -5303,7 +5308,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       arrangement: this._arrangement,
       sampleRate: adapter.audioContext.sampleRate,
       samplesPerPixel: this.samplesPerPixel,
-      bpm: this._bpm,
+      bpm,
       ppqn: this._ppqn,
       zoomLevels: [...DEFAULT_ZOOM_LEVELS, this.samplesPerPixel]
         .filter((v, i, a) => a.indexOf(v) === i)
@@ -5323,6 +5328,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     engine.on('adaptererror', (error) => this._adapterErrors.heard(error));
     this._engine = engine;
     this._engineContext = adapter.audioContext;
+    if (!this._bpmSetByPage) {
+      const old = this._bpm;
+      this._bpm = engine.getState().bpm;
+      this.requestUpdate('bpm', old);
+    }
+    this._sweepAnnotationTimes();
     // A new engine (a swap, a fresh adapter) plays the selection of the editor:
     // under a drag at rest the one it drew over, until the release sets another.
     const selection = this._selectionBeforeDrag ?? {
@@ -5422,14 +5433,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (engineState.tracksVersion !== this._lastTracksVersion) {
       this._lastTracksVersion = engineState.tracksVersion;
       this._effectsManager?.rewireTrackChains();
-    }
-    // Tick-based annotations: BPM changes move their time-domain positions —
-    // re-derive the seconds caches (write-only-on-change; loop-safe).
-    if (engineState.bpm !== this._lastAnnotationBpm) {
-      this._lastAnnotationBpm = engineState.bpm;
-      // A drag in progress is cancelled before the sweep.
-      this._annotationDrag.cancel();
-      this._annotations.deriveSecondsCaches();
     }
   }
   private _disposeEngine() {

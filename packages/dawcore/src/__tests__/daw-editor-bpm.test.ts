@@ -41,10 +41,13 @@ function makeMockAdapter() {
   };
 }
 
-async function makeEditor(opts: { callbacks?: boolean } = {}) {
+async function makeEditor(
+  opts: { callbacks?: boolean; bpm?: number; adapter?: ReturnType<typeof makeMockAdapter> } = {}
+) {
   const editor = document.createElement('daw-editor') as any;
-  const adapter = makeMockAdapter();
+  const adapter = opts.adapter ?? makeMockAdapter();
   editor.adapter = adapter;
+  if (opts.bpm) editor.bpm = opts.bpm;
   if (opts.callbacks) {
     // Both callbacks present = external tempo map is authoritative
     editor.secondsToTicks = (s: number) => Math.round((s * 120 * 960) / 60);
@@ -136,9 +139,22 @@ describe('<daw-editor> bpm tempo forwarding (#407)', () => {
     expect(adapter.setTempo).not.toHaveBeenCalled();
   });
 
-  it('forwards the initial bpm at engine build without callbacks', async () => {
-    const { adapter } = await makeEditor();
+  it('gives the adapter a bpm the page set when the engine is built, and none otherwise', async () => {
+    expect((await makeEditor()).adapter.setTempo).not.toHaveBeenCalled();
+    for (const bpm of [100, 120]) {
+      const { adapter } = await makeEditor({ bpm });
+      expect(adapter.setTempo.mock.calls.map(([given]) => given)).toEqual([bpm]);
+    }
+  });
 
-    expect(adapter.setTempo).toHaveBeenCalledWith(120);
+  it('a bpm the adapter throws on when the engine is built is warned about, and the build goes on', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const adapter = makeMockAdapter();
+    adapter.setTempo.mockImplementation(() => {
+      throw new Error('no');
+    });
+    const { editor } = await makeEditor({ bpm: 100, adapter });
+    expect(editor.engine.getState().bpm).toBe(120);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('bpm 100'), expect.any(Error));
   });
 });

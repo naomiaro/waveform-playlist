@@ -19,7 +19,7 @@ import {
 } from '@waveform-playlist/core';
 import { HeardPosition } from './heardPosition';
 import { LoopRegion } from './loopRegion';
-import { keepTempo, startTempo } from './arrangementTempo';
+import { handOverMusicalTime, hasTempo, keepMusicalTime, keepTempo } from './musicalTime';
 import { outputLatencyOf, takeLatencyOf } from './latency';
 import { AdapterSync } from './adapterSync';
 import { ArrangementImpl } from './arrangement/Arrangement';
@@ -174,11 +174,13 @@ export class EditorEngine {
     this.undoLimit = this._arrangement.undoLimit;
 
     // The tempo is there before the clips are: they are on its beats.
-    this._bpm = startTempo(this._arrangement, this._adapter, this._ppqn, options.bpm);
+    this._bpm = handOverMusicalTime(this._arrangement, this._adapter, this._ppqn);
 
-    // Attach first (clips without a tick get one), then follow, then bring
-    // the adapter in step with the tracks that are already there.
+    // Attach first (clips without a tick get one, the others go to their
+    // beats), then follow, then bring the adapter in step with the tracks that
+    // are already there.
     this._detachFromArrangement = attachTimeBase(this._arrangement, timeBase);
+    if (options.bpm != null) this._startAtTempo(options.bpm);
     this._adapterSync = new AdapterSync(this._arrangement, this._adapter);
     this._stopFollowingArrangement = this._arrangement.onChange((change, at) =>
       this._onArrangementChange(change, at)
@@ -604,6 +606,10 @@ export class EditorEngine {
     if (tick !== undefined) assertNonNegative(tick, 'setTempo: atTick');
     if (bpm === this._bpm && tick === undefined) return;
     if (this._disposed) return;
+    this._applyTempo(bpm, tick);
+  }
+
+  private _applyTempo(bpm: number, tick?: number): void {
     // A change that would move a clip to the limit of clip times or past it is
     // refused before anything changes (#1066), as an edit would be stopped.
     // Without the adapter's conversion the engine has one tempo and ignores
@@ -628,7 +634,8 @@ export class EditorEngine {
     if (adapter?.setTempo?.(bpm, tick) === false) return;
     if (adapter && this._isPlaying)
       this._heard.tempoChanged(adapter.getCurrentTime(), this._contextTime(adapter));
-    this._bpm = bpm;
+    // Without the adapter's conversion there is one tempo, wherever it was set.
+    if (!tick || !adapter?.ticksToSeconds) this._bpm = bpm;
     keepTempo(this._arrangement, adapter, this._ppqn, bpm, tick);
     // The loop stays on its beats, as the clips do. The adapter is told where
     // that is now (the native transport moved its own), and goes on looping, or
@@ -865,6 +872,8 @@ export class EditorEngine {
         // A listener of that stop has played again.
         if (options.keepAdapter && this._isPlaying) this.stop();
       },
+      () =>
+        keepMusicalTime(this._arrangement, this._adapter, this._ppqn, options.keepAdapter === true),
       () => {
         this._disposed = true;
         this._stopFollowingArrangement();
@@ -909,6 +918,24 @@ export class EditorEngine {
   // ---------------------------------------------------------------------------
   // Private helpers
   // ---------------------------------------------------------------------------
+
+  /** A `bpm` given to the constructor: as `setTempo(bpm)`, but a refusal does not stop the build. */
+  private _startAtTempo(bpm: number): void {
+    try {
+      if (bpm !== this._bpm) {
+        this._applyTempo(bpm);
+        return;
+      }
+      // The clips are at it. An adapter that does not say its tempo is told.
+      if (!hasTempo(this._adapter, this._ppqn, bpm)) this._adapter?.setTempo?.(bpm);
+      keepTempo(this._arrangement, this._adapter, this._ppqn, bpm);
+    } catch (error) {
+      console.warn(
+        `[waveform-playlist/engine] EditorEngine: bpm ${bpm} is not set, the tempo stays at ${this._bpm}:`,
+        error
+      );
+    }
+  }
 
   /** Runs a mixer setter on the arrangement. True when a value changed. */
   private _mixerChanged(change: () => void): boolean {

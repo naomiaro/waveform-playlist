@@ -100,7 +100,7 @@ describe('<daw-editor> methods call the arrangement (#848)', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const waiting = editor.addTrack({ name: 'Late', midi: { notes: [] } });
     const broken = makeFakeAdapter().adapter;
-    broken.setTempo = () => {
+    broken.setPpqn = () => {
       throw new Error('adapter broken');
     };
     editor.adapter = broken;
