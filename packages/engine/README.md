@@ -291,7 +291,7 @@ class EditorEngine {
   pause(): void;
   stop(): void;
   seek(time: number): void; // while playing: goes on from there, with no end
-  getCurrentTime(): number;
+  getCurrentTime(): number; // while playing the adapter's position; else the engine's own, where play() begins
   getAudibleTime(): number; // latency-compensated position for playheads/UI
   readonly outputLatency: number; // seconds: the app's (adapter.outputLatency), else the browser's, else 0
 
