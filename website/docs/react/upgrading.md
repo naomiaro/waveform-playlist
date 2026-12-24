@@ -888,7 +888,7 @@ grep -rnE "<(Waveform|WaveformEditor|WaveformFrame|WaveformRoot)([ />]|$)|ByRole
 
 A `BaseControlButton` of yours with `aria-pressed` gets the same look: outlined while `aria-pressed` is `false`. The outlined state swaps two theme colours: `buttonBackground` is the colour of its word and frame, and `buttonText` its background. A theme whose `buttonBackground` is a gradient cannot colour a word with it.
 
-A class of yours that sets a background and a word colour wins in both states, which then differ by the frame alone: give the state that is on, or off, colours of its own (`.my-loop[aria-pressed='true']`).
+A class of yours that sets a background and a word colour wins at rest in both states, which then differ by the frame alone (2 px in the word's colour, while the button is off): give the state that is on, or off, colours of its own (`.my-loop[aria-pressed='true']`). Under the pointer the library's hover colours show, the background in both states and the word too while the button is off, and while the button is unavailable its dimmed colours: a class that colours those as well needs rules of more weight (`.my-loop.my-loop:hover:not([aria-disabled='true'])`). In forced colours the button that is on keeps the system's highlight.
 
 **Find:** text queries for the old labels, loop buttons of your own that copied them, and `BaseControlButton` with `aria-pressed`:
 
@@ -896,7 +896,7 @@ A class of yours that sets a background and a word colour wins in both states, w
 grep -rnE "Loop (On|Off)|(Enable|Disable) loop|LoopButton|BaseControlButton" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules .
 ```
 
-**Replace with:** a query by name and state in a test, and the constant label with `aria-pressed` on a button of your own. With a gradient in `buttonBackground`, give the button a class that sets its `color`, `background` and `box-shadow` while `aria-pressed` is `false`, or use a plain colour in the theme.
+**Replace with:** a query by name and state in a test, and the constant label with `aria-pressed` on a button of your own. With a gradient in `buttonBackground`, give the button a class that sets its `color` and `background` while `aria-pressed` is `false`, or use a plain colour in the theme.
 
 ```tsx
 // Before

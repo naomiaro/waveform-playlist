@@ -23,7 +23,7 @@ const word = ({ theme }: Themed) => theme.buttonText || defaultTheme.buttonText;
 const hoverFill = ({ theme }: Themed) =>
   theme.buttonHoverBackground || defaultTheme.buttonHoverBackground;
 
-/** The frame of a toggle that is off. */
+/** The frame of a toggle that is off, in the colour of its word, an app's own too. */
 const FRAME_WIDTH = 2;
 
 /**
@@ -58,13 +58,12 @@ export const BaseControlButton = styled.button`
   &:where([aria-pressed='false']) {
     background: ${word};
     color: ${fill};
-    box-shadow: inset 0 0 0 ${FRAME_WIDTH}px ${fill};
+    box-shadow: inset 0 0 0 ${FRAME_WIDTH}px currentColor;
   }
 
   &:where([aria-pressed='false']):hover:not(:disabled):not([aria-disabled='true']) {
     background: ${word};
     color: ${hoverFill};
-    box-shadow: inset 0 0 0 ${FRAME_WIDTH}px ${hoverFill};
   }
 
   /* A toggle's ring outside its fill, as Mute's and Solo's. */
@@ -83,7 +82,6 @@ export const BaseControlButton = styled.button`
   &:where([aria-pressed='false'])[aria-disabled='true'] {
     background: ${(props) => dimmed(word(props))};
     color: ${(props) => dimmed(fill(props))};
-    box-shadow: inset 0 0 0 ${FRAME_WIDTH}px ${(props) => dimmed(fill(props))};
   }
 
   /* An app's content in an unavailable button (an icon, an image) is dimmed
@@ -102,14 +100,16 @@ export const BaseControlButton = styled.button`
   /* Forced colours replace the dimmed colours: GrayText, as a disabled
      native control is drawn. */
   @media ${FORCED_COLORS_QUERY} {
-    /* A toggle that is on opts out, or it looks like one that is off (#493). */
-    &[aria-pressed='true'],
-    &[aria-pressed='true']:hover:not(:disabled):not([aria-disabled='true']) {
+    /* A toggle that is on opts out, or it looks like one that is off (#493).
+       '&&' outweighs an app's own rule for that state (one class and the
+       attribute), whose colours the opt-out would let through. */
+    &&[aria-pressed='true'],
+    &&[aria-pressed='true']:hover:not(:disabled):not([aria-disabled='true']) {
       forced-color-adjust: none;
       color: ${FORCED_SYSTEM_COLORS.pressedText};
       background: ${FORCED_SYSTEM_COLORS.pressedFill};
     }
-    &[aria-pressed='true']:focus-visible {
+    &&[aria-pressed='true']:focus-visible {
       outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing};
       outline-offset: 1px;
     }
@@ -127,8 +127,8 @@ export const BaseControlButton = styled.button`
     }
 
     /* The one that opts out is a GrayText fill under the Canvas colour. */
-    &[aria-pressed='true']:disabled,
-    &[aria-pressed='true'][aria-disabled='true'] {
+    &&[aria-pressed='true']:disabled,
+    &&[aria-pressed='true'][aria-disabled='true'] {
       color: Canvas;
       background: GrayText;
     }

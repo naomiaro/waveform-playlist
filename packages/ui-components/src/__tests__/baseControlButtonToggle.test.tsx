@@ -40,7 +40,7 @@ function rules(theme = defaultTheme): Map<string, string> {
   return out;
 }
 
-const ON = "&[aria-pressed='true']";
+const ON = "&&[aria-pressed='true']";
 const OFF = "&:where([aria-pressed='false'])";
 
 /** The classes, attributes and pseudo-classes a selector counts (`:where` counts nothing). */
@@ -55,13 +55,13 @@ describe('BaseControlButton as a toggle', () => {
     const { buttonBackground: fill, buttonText: word, buttonHoverBackground: hover } = theme;
     const all = rules(theme);
     expect(all.get(OFF)).toBe(
-      `background:${word};color:${fill};box-shadow:inset 0 0 0 2px ${fill};`
+      `background:${word};color:${fill};box-shadow:inset 0 0 0 2px currentColor;`
     );
     expect(all.get(`${OFF}:hover:not(:disabled):not([aria-disabled='true'])`)).toBe(
-      `background:${word};color:${hover};box-shadow:inset 0 0 0 2px ${hover};`
+      `background:${word};color:${hover};`
     );
     // On keeps the button's own fill, and the ring is outside it.
-    expect(all.has(ON)).toBe(false);
+    expect([...all.keys()].filter((s) => /^&.*aria-pressed='true'/.test(s))).toEqual([]);
     expect(all.get('&:where([aria-pressed]):focus-visible')).toBe(
       `outline-offset:${TOGGLE_FOCUS_RING_OFFSET}px;`
     );
@@ -83,7 +83,7 @@ describe('BaseControlButton as a toggle', () => {
     const dim = (colour: string) => `color-mix(in srgb, ${colour} 40%, transparent)`;
     const { buttonBackground: fill, buttonText: word } = defaultTheme;
     expect(all.get(`${OFF}[aria-disabled='true']`)).toBe(
-      `background:${dim(word)};color:${dim(fill)};box-shadow:inset 0 0 0 2px ${dim(fill)};`
+      `background:${dim(word)};color:${dim(fill)};`
     );
     expect(all.get(`forced ${ON}[aria-disabled='true']`)).toBe('color:Canvas;background:GrayText;');
     const order = [...all.keys()];

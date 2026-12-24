@@ -296,6 +296,39 @@ test.describe('Recording example', { tag: ['@react', '@recording'] }, () => {
     }).toPass({ timeout: 10000 });
   });
 
+  test('Record is unavailable while a take starts, before it is shown as recording', async ({
+    page,
+    baseURL,
+  }) => {
+    // The capture's worklet loads when the test says so.
+    await page.addInitScript(() => {
+      const hold = { on: false, release: () => {} };
+      Object.assign(window, { __hold: hold });
+      const { addModule } = AudioWorklet.prototype;
+      AudioWorklet.prototype.addModule = async function (...args) {
+        if (hold.on) await new Promise<void>((resolve) => (hold.release = resolve));
+        return addModule.apply(this, args);
+      };
+    });
+    await openRecordingPage(page, baseURL);
+    await page.getByRole('button', { name: '+ New Track' }).click();
+    await expect(page.locator('[data-track-row]')).toHaveCount(1);
+    type Held = { __hold: { on: boolean; release: () => void } };
+    await page.evaluate(() => ((window as unknown as Held).__hold.on = true));
+    const record = page.getByRole('button', { name: 'Record', exact: true });
+    await expect(record).not.toHaveAttribute('aria-disabled');
+    await record.click();
+    await expect(record).toHaveAttribute('aria-disabled', 'true');
+    await expect(record).toHaveAttribute('aria-pressed', 'false');
+    await page.evaluate(() => {
+      const { __hold: hold } = window as unknown as Held;
+      hold.on = false;
+      hold.release();
+    });
+    await expect(record).toHaveAttribute('aria-pressed', 'true');
+    await expect(record).toHaveAttribute('aria-disabled', 'true');
+  });
+
   test('a take lands on the track it was started on, even when another track is selected mid-take (#756)', async ({
     page,
     baseURL,

@@ -390,23 +390,25 @@ test.describe('React: the Loop toggle', REACT_TAGS, () => {
   }) => {
     const loop = await openLoop(page, baseURL);
     await page.addStyleTag({
-      content: `.app-look { background: rgb(1, 2, 3); color: rgb(4, 5, 6); box-shadow: none; }
+      content: `.app-look { background: rgb(1, 2, 3); color: rgb(4, 5, 6); }
         .app-look:focus-visible { outline-offset: 7px; }
-        .app-look.on-look[aria-pressed='true'] { background: rgb(7, 8, 9); }`,
+        .app-look[aria-pressed='true'] { background: rgb(7, 8, 9); }`,
     });
     const look = () =>
       loop.evaluate((el) => {
         const { backgroundColor, color, boxShadow, outlineOffset } = getComputedStyle(el);
         return [backgroundColor, color, boxShadow, outlineOffset];
       });
+    // The frame that tells off from on is drawn in the word's colour, the app's too.
+    const FRAME = 'rgb(4, 5, 6) 0px 0px 0px 2px inset';
     // At rest: a pointer over it takes the library's hover colours.
     await page.mouse.move(0, 0);
     const own = await look();
     await loop.evaluate((el) => {
       (el as HTMLElement).style.transition = 'none';
-      el.classList.add('app-look', 'on-look');
+      el.classList.add('app-look');
     });
-    expect(await look()).toEqual(['rgb(1, 2, 3)', 'rgb(4, 5, 6)', 'none', '0px']);
+    expect(await look()).toEqual(['rgb(1, 2, 3)', 'rgb(4, 5, 6)', FRAME, '0px']);
     expect(own).not.toEqual(await look());
     await loop.focus();
     await page.keyboard.press('Shift+Tab');
@@ -415,7 +417,20 @@ test.describe('React: the Loop toggle', REACT_TAGS, () => {
     expect((await look())[3]).toBe('7px');
     await page.keyboard.press('Enter');
     await expect(loop).toHaveAttribute('aria-pressed', 'true');
-    expect((await look())[0]).toBe('rgb(7, 8, 9)');
+    expect(await look()).toEqual(['rgb(7, 8, 9)', 'rgb(4, 5, 6)', 'none', '7px']);
+    // Forced colours: the app's rule for the state does not hide it.
+    await page.emulateMedia({ forcedColors: 'active' });
+    const forced = await loop.evaluate((el) => {
+      const probe = document.createElement('span');
+      probe.style.cssText =
+        'forced-color-adjust: none; background: Highlight; color: HighlightText;';
+      document.body.append(probe);
+      return [el, probe].map((one) => {
+        const { backgroundColor, color } = getComputedStyle(one);
+        return { backgroundColor, color };
+      });
+    });
+    expect(forced[0]).toEqual(forced[1]);
   });
 
   test('forced colours: off and unavailable is GrayText', async ({ page, baseURL }) => {

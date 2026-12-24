@@ -443,9 +443,12 @@ describe("the takes of the target's arrangement (#1294)", () => {
     expect(editor.startRecording).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
     // It is being saved: the arrangement lists the take no longer.
+    editor.isRecording = true;
     arrangement.set(0, true);
     await settle();
     expect(pressed()).toBe('true');
+    expect(unavailable(inner(recordBtn))).toBe(true);
+    editor.isRecording = false;
     arrangement.set(0);
     await settle();
     expect(unavailable(inner(recordBtn))).toBe(false);
@@ -463,6 +466,20 @@ describe("the takes of the target's arrangement (#1294)", () => {
     fireRecordingComplete(editor);
     await settle();
     expect(inner(added).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('a button that renders while it is out of the page keeps what it saw of such a target', async () => {
+    const { editor, transport, recordBtn } = createTransport();
+    delete (editor as Partial<FakeTarget>).isRecording;
+    await settle();
+    fireRecordingStart(editor);
+    await settle();
+    recordBtn.remove();
+    recordBtn.requestUpdate();
+    await settle();
+    transport.append(recordBtn);
+    await settle();
+    expect(inner(recordBtn).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('while a play waits: Play/Pause is Pause, Stop is available, Record is not', async () => {

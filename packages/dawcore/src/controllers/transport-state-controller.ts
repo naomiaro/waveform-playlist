@@ -13,8 +13,8 @@ export interface TransportState {
    */
   recording: boolean;
   /**
-   * A take has begun to capture and is not saved yet: the target's
-   * `arrangement.recordingTrackIds`. Without an arrangement, as `recording`.
+   * A take has begun to capture and is not saved yet (`readCaptured()`).
+   * Without an arrangement, as `recording`.
    */
   captured: boolean;
   /**
@@ -39,6 +39,23 @@ interface TransportTarget extends HTMLElement {
 /** The target's `canPlay`; a target without one counts as able to play. */
 function readCanPlay(target: TransportTarget): boolean {
   return typeof target.canPlay === 'boolean' ? target.canPlay : true;
+}
+
+/**
+ * Whether the target holds a take that has captured and is not saved: one on
+ * `arrangement`, the one it plays, or one it still saves into another. A take
+ * a swap of `target.arrangement` ended stays with the arrangement it was
+ * started on, so the one played now does not know of it. Its owner is then the
+ * target, whose `isRecording` is true until it is saved. Nothing of it is
+ * stored here: it is read again, never remembered.
+ */
+function readCaptured(
+  target: TransportTarget,
+  arrangement: NonNullable<TransportTarget['arrangement']>
+): boolean {
+  // `isRecording` is true for a take that is starting too: `takes` lists that one.
+  const isSavingAnother = target.isRecording === true && arrangement.takes.length === 0;
+  return arrangement.recordingTrackIds.size > 0 || isSavingAnother;
 }
 
 /**
@@ -97,6 +114,7 @@ export class TransportStateController implements ReactiveController {
     // its first ready). A target's `canPlay` can change with no event (a
     // duck-typed target): a render, a pointerenter or a focus reads it again.
     this.sync();
+    this._readTakes();
     this.refreshCanPlay();
   }
 
@@ -109,17 +127,18 @@ export class TransportStateController implements ReactiveController {
   /** Attach to the current target if it changed. Safe to call at any time. */
   sync(): void {
     const target = this._resolveTarget() as TransportTarget | null;
+    if (!target) {
+      this._detach();
+      // Out of the page a control finds none, and keeps the state for its return.
+      if (this._host.isConnected) this._letGo();
+      return;
+    }
     if (target === this._target) {
       // An editor that was upgraded since, or that plays another arrangement.
       this._followTakes();
       return;
     }
     this._detach();
-    if (!target) {
-      // No target to wait for: a press reaches the control's "no target" warning.
-      if (!this._state.canPlay) this._set({ ...this._state, canPlay: true });
-      return;
-    }
     const swapped = this._lastTarget !== null && target !== this._lastTarget;
     this._target = target;
     this._lastTarget = target;
@@ -154,6 +173,11 @@ export class TransportStateController implements ReactiveController {
     on('daw-recording-start', setRecording(true));
     on('daw-recording-complete', setRecording(false));
     on('daw-recording-error', setRecording(false));
+    // A take is saved after its event, and one that a swap left with another
+    // arrangement tells nobody else: the render reads the target again.
+    for (const name of ['daw-recording-complete', 'daw-recording-error']) {
+      target.addEventListener(name, () => this._host.requestUpdate(), { signal });
+    }
     on('daw-ready', (s) => ({ ...s, canPlay: readCanPlay(target) }));
     on('daw-arrangement-change', (s) => ({ ...s, canPlay: readCanPlay(target) }));
     target.addEventListener('daw-arrangement-change', () => this._followTakes(), { signal });
@@ -167,14 +191,34 @@ export class TransportStateController implements ReactiveController {
     this._unfollowTakes();
     this._arrangement = arrangement;
     if (!arrangement) return;
-    const read = () =>
-      this._set({
-        ...this._state,
-        recording: arrangement.takes.length > 0,
-        captured: arrangement.recordingTrackIds.size > 0,
-      });
-    this._unfollowTakes = arrangement.subscribe(read);
-    read();
+    this._unfollowTakes = arrangement.subscribe(() => this._readTakes());
+    this._readTakes();
+  }
+
+  private _readTakes(): void {
+    const { _target: target, _arrangement: arrangement } = this;
+    if (!target || !arrangement) return;
+    this._set({
+      ...this._state,
+      recording: arrangement.takes.length > 0,
+      captured: readCaptured(target, arrangement),
+    });
+  }
+
+  /**
+   * The page has no target: nothing plays, records or is waited for, so a
+   * press reaches the control's "no target" warning. "Paused" is kept, for a
+   * target without `isPaused` that comes back.
+   */
+  private _letGo(): void {
+    const { phase } = this._state;
+    this._set({
+      phase: phase === 'playing' ? 'stopped' : phase,
+      recording: false,
+      captured: false,
+      canPlay: true,
+      starting: false,
+    });
   }
 
   /** Read the target's `canPlay` again: a control calls it before it decides a press. */
