@@ -8,7 +8,7 @@
  * every zoom. To see that, the zoom tests start a Chromium of their own with
  * `--force-device-scale-factor`: with Playwright's `deviceScaleFactor` the
  * page is painted at 1 and scaled, which blurs edges that a real zoom draws
- * sharp. A `box-shadow` in place of the outline fails them.
+ * sharp. A `box-shadow` in place of the outline is blurred at 1.25.
  */
 import { test, expect, type Browser, type Page, type PlaywrightWorkerArgs } from '@playwright/test';
 
@@ -29,7 +29,13 @@ const MARGIN = 4;
 /** Rows below the top of the line at which a row of pixels is read: in the first track. */
 const ROW = 70;
 
+/** beats-grid.html: 126 beats a minute of 960 ticks, 24 ticks a pixel. */
+const DAWCORE_PX_PER_SECOND = ((126 / 60) * 960) / 24;
+/** A place between two device pixels at every zoom tested. */
+const BETWEEN_PIXELS = 151.4;
+
 interface EditorProbe extends HTMLElement {
+  seekTo(time: number): void;
   engine?: unknown;
   arrangement?: {
     getTracks(): readonly unknown[];
@@ -107,12 +113,21 @@ async function expectLine(page: Page, line: string, edge: string) {
   }).toPass({ timeout: 10_000 });
 }
 
-/** A click on the timeline: the editor snaps it, so the line's exact place is rarely a whole pixel. */
+/** A click on the React timeline: its snap leaves the line's exact place between two pixels. */
 async function clickTimeline(page: Page, px: number) {
   const { x, y, px: from } = await lineAt(page);
   await page.mouse.click(x - from + px, y + ROW);
   await page.mouse.move(0, 0);
   await expect.poll(async () => Math.abs((await lineAt(page)).px - px)).toBeLessThan(30);
+}
+
+/** A seek in dawcore to `px`: a click there is on a whole pixel already, or snapped to a beat. */
+async function seekDawcore(page: Page, px: number) {
+  await page.evaluate(
+    (time) => document.querySelector<EditorProbe>('daw-editor')!.seekTo(time),
+    px / DAWCORE_PX_PER_SECOND
+  );
+  await expect.poll(async () => Math.abs((await lineAt(page)).px - px)).toBeLessThan(0.5);
 }
 
 test.describe('The playhead edge: React editor', REACT_TAGS, () => {
@@ -135,7 +150,7 @@ test.describe('The playhead edge: React editor', REACT_TAGS, () => {
 test.describe('The playhead edge: dawcore editor', WEBCOMPONENTS_TAGS, () => {
   test('the default line has a black edge, on a whole pixel after a seek', async ({ page }) => {
     await openDawcore(page);
-    await clickTimeline(page, 151);
+    await seekDawcore(page, BETWEEN_PIXELS);
     expect(Number.isInteger((await lineAt(page)).px)).toBe(true);
     await expectLine(page, DAWCORE_LINE, BLACK);
   });
@@ -144,7 +159,7 @@ test.describe('The playhead edge: dawcore editor', WEBCOMPONENTS_TAGS, () => {
     page,
   }) => {
     await openDawcore(page);
-    await clickTimeline(page, 151);
+    await seekDawcore(page, BETWEEN_PIXELS);
     const setProperty = (name: string, value: string) =>
       page.evaluate(
         ([n, v]) => document.querySelector<HTMLElement>('daw-editor')!.style.setProperty(n, v),
@@ -206,7 +221,7 @@ for (const zoom of FRACTIONAL_ZOOMS) {
     async ({ playwright }) => {
       await atZoom(playwright, zoom, async (page) => {
         await openDawcore(page);
-        await clickTimeline(page, 151);
+        await seekDawcore(page, BETWEEN_PIXELS);
         await expectLine(page, DAWCORE_LINE, BLACK);
       });
     }

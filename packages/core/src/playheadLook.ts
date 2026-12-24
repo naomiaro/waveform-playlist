@@ -37,8 +37,8 @@ export function playheadEdgeColor(color: string): string {
  * The CSS declarations that give a playhead line of `color` its edge:
  * `edgeColor`, or black or white by {@link playheadEdgeColor} when it is
  * missing or empty. An outline, because browsers put it on whole device
- * pixels at every zoom, as they do the line; a `box-shadow` is blurred at 1.25
- * and 1.5. The clip takes away the outline's top and bottom.
+ * pixels at every zoom, as they do the line; a `box-shadow` is blurred at a
+ * zoom of 1.25. The clip takes away the outline's top and bottom.
  */
 export function playheadEdgeCss(color: string, edgeColor?: string): string {
   const edge = edgeColor || playheadEdgeColor(color);

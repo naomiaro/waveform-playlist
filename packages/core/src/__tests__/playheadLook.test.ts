@@ -22,7 +22,7 @@ function edgeOf(hex: string): number[] {
 const luminance = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
 describe('playheadEdgeColor', () => {
-  it.each(['#ff0000', '#3a8838', '#d08070', '#ffffff', '#767676', '#777777', '#333333', '#0000ff'])(
+  it.each(['#ff0000', '#3a8838', '#d08070', '#ffffff', '#757575', '#767676', '#333333', '#0000ff'])(
     '%s gets black or white, whichever contrasts more',
     (hex) => {
       const [channel, l] = edgeOf(hex);

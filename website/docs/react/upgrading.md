@@ -1367,6 +1367,8 @@ The playhead was hard to see on parts of both built-in themes (2.46:1 on `darkTh
 
 The line is also drawn on the nearest whole screen pixel, at most half of one from its exact place: between two pixels it was spread over both, at about half its contrast. The times and `PlayheadProps.position` are exact as before.
 
+With the built-in colours some shades of a spectrogram, and small parts of a waveform under a selection, are still under 3:1. [Theming](/docs/react/guides/theming) says which line colours are 3:1 or more on every background.
+
 **Find:** a theme with a playhead colour, a custom playhead, and a test that reads the line's `transform` or compares screenshots:
 
 ```bash

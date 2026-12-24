@@ -57,13 +57,19 @@ describe.each([
   });
 });
 
-it('PlayheadWithMarker is on a whole device pixel while playing', () => {
+it('PlayheadWithMarker is on a whole device pixel while playing, also of a new ratio', () => {
   const frames: FrameRequestCallback[] = [];
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb));
   vi.stubGlobal('cancelAnimationFrame', () => {});
-  const { container } = render(<PlayheadWithMarker {...props({ isPlaying: true })} />);
-  frames[0](0);
-  expect((container.firstElementChild as HTMLElement).style.transform).toBe(
-    'translate3d(20px, 0, 0)'
-  );
+  vi.stubGlobal('devicePixelRatio', 1);
+  const playing = props({ isPlaying: true });
+  const { container, rerender } = render(<PlayheadWithMarker {...playing} />);
+  const transform = () => (container.firstElementChild as HTMLElement).style.transform;
+  frames.at(-1)!(0);
+  expect(transform()).toBe('translate3d(20px, 0, 0)');
+
+  vi.stubGlobal('devicePixelRatio', 2);
+  rerender(<PlayheadWithMarker {...playing} />);
+  frames.at(-1)!(0);
+  expect(transform()).toBe('translate3d(20.5px, 0, 0)');
 });
