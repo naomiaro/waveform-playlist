@@ -535,6 +535,53 @@ describe('<daw-editor>: given peaks on a clip that has audio (#1262)', () => {
     expect(jobs).toHaveLength(1);
   });
 
+  it('a move cuts scaled peaks to the new box, also when the audio is at the context rate', async () => {
+    const clip = both({ rate: 44100, scale: 64 });
+    const { editor } = await mountClips([clip]);
+    const cut = () => editor._peaksData.get(clip.id).length;
+    const lengths = new Set<number>([cut()]);
+    for (const delta of [0.012, 0.005, 0.007]) {
+      editor.arrangement.moveClip(clip.id, delta);
+      await settled(editor);
+      expect(cut()).toBe(drawn(editor, clip.id).width);
+      lengths.add(cut());
+    }
+    expect(lengths.size).toBe(2);
+  });
+
+  it('with a variable tempo its segments are cut from the same peaks', async () => {
+    quiet();
+    const clip = both({ rate: 44100, scale: 64 });
+    const other = createClipFromSeconds({ audioBuffer: clip.audioBuffer!, start: 3 });
+    const { editor, jobs } = await mountClips([clip, other]);
+    editor.scaleMode = 'beats';
+    editor.secondsToTicks = (seconds: number) => seconds * 1920;
+    editor.ticksToSeconds = (ticks: number) => ticks / 1920;
+    jobs[0].finish();
+    await settled(editor);
+    expect(firstPeak(editor, clip.id)).toBe(0);
+    editor.regeneratePeaks = true;
+    await settled(editor);
+    expect(firstPeak(editor, clip.id)).toBe(GENERATED);
+  });
+
+  it('own peaks that cannot be cut are warned about once, and the old ones go', async () => {
+    const warn = quiet();
+    const clip = createClipFromSeconds({ waveformData: peaks(), start: 0 });
+    const { editor } = await mountClips([clip]);
+    const broken = Object.assign(Object.create(peaks()), {
+      slice: () => {
+        throw new Error('cannot be cut');
+      },
+    });
+    updateClips(editor, { waveformData: broken });
+    await settled(editor);
+    editor.arrangement.moveClip(clip.id, 1);
+    await settled(editor);
+    expect(editor._peaksData.has(clip.id)).toBe(false);
+    expect(warn.mock.calls.filter(([m]) => String(m).includes('cannot be cut'))).toHaveLength(1);
+  });
+
   it('audio given to a clip that had only peaks keeps them drawn', async () => {
     const audio = makeAudioBuffer(2);
     const clip = createClipFromSeconds({ waveformData: peaks({ channels: 2 }), start: 0 });
@@ -682,6 +729,47 @@ describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
     await settled(editor);
     expect(editor.samplesPerPixel).toBe(128);
     expect(firstPeak(editor, id)).toBe(GENERATED);
+  });
+
+  it('a file coarser than the zoom that arrives late holds the zoom until the worker is done', async () => {
+    quiet();
+    const { editor, id, jobs, audioArrives, peaksArrive } = await mountLoading({
+      file: peaks({ scale: 512 }),
+    });
+    await audioArrives();
+    await peaksArrive();
+    expect(firstPeak(editor, id)).toBe(1);
+    editor.samplesPerPixel = 128;
+    expect(editor.samplesPerPixel).toBe(512);
+    jobs[0].finish();
+    await settled(editor);
+    editor.samplesPerPixel = 128;
+    await settled(editor);
+    expect(editor.samplesPerPixel).toBe(128);
+    expect(firstPeak(editor, id)).toBe(GENERATED);
+  });
+
+  it('own peaks fine enough for every zoom take the place of the preview', async () => {
+    const { editor, id, jobs, audioArrives } = await mountLoading({
+      waveformData: peaks({ scale: 128 }),
+    });
+    expect(editor._peaksFiles.hasPreview(id)).toBe(true);
+    await audioArrives();
+    expect(jobs).toHaveLength(0);
+    expect(editor._peaksFiles.hasPreview(id)).toBe(false);
+    expect(editor._peaksData.has(id)).toBe(true);
+  });
+
+  it("a clip's own peaks go before its file's", async () => {
+    quiet();
+    const { editor, id, audioArrives, peaksArrive } = await mountLoading({
+      file: peaks({ scale: 128 }),
+    });
+    updateClips(editor, { waveformData: peaks({ scale: 128, peak: () => 5 }) });
+    await peaksArrive();
+    expect(firstPeak(editor, id)).toBe(5);
+    await audioArrives();
+    expect(firstPeak(editor, id)).toBe(5);
   });
 
   it('a file that holds no peaks is a failed one', async () => {

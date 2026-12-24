@@ -213,7 +213,7 @@ export function syncPeaksForChangedClips(
       // other peaks are still being generated. The new part needs their result.
       const hasPreview = host._peaksFiles.hasPreview(clip.id);
       const needsWorker = host._peakPipeline.needsWorker(source);
-      const onlyGiven = needsWorker && host._peakPipeline.hasOnlyGivenPeaks(source);
+      const onlyGiven = host._peakPipeline.hasOnlyGivenPeaks(source);
       if (!cutChanged && host._peaksData.has(clip.id) && !hasPreview && !onlyGiven) continue;
 
       // The caches name the clip's source and part now, also when its peaks
@@ -226,7 +226,6 @@ export function syncPeaksForChangedClips(
         // Nothing to wait for. A cut that failed was warned; the same source
         // and part would fail again, so only a change tries once more.
         if (!cutChanged) continue;
-        jobs.delete(clip.id);
         host._clipPeaksReady?.(clip.id, source);
         const peaks = new Map(host._peaksData);
         const cut = cachedCut(host, clip.id, source, inSource);

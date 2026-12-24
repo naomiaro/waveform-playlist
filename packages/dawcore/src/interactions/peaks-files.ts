@@ -8,9 +8,10 @@
  * audio, `PeakPipeline` holds it by audio buffer: it then counts for every clip
  * of that buffer (a split's halves), as long as the buffer lives. The arrival
  * of the audio moves it (`adopt`), and a file that arrives after the audio goes
- * there at once (`request`), so both orders draw the same. A clip the editor no longer holds takes both its file
- * and its preview with it (`forget`). The file a clip from `addClip()` names
- * is kept here too, until its audio arrives (`remember`).
+ * there at once (`request`), so both orders draw the same. A clip the editor no
+ * longer holds takes both its file and its preview with it (`forget`). The file
+ * a clip from `addClip()` names is kept here too, until its audio arrives
+ * (`remember`).
  */
 import {
   clipSourceSamples,
@@ -54,13 +55,12 @@ export interface PeaksFilesHost {
 
 /**
  * After decode the preview belongs to this source, even if the clip keeps its
- * id; while loading, to the clip it was cut for and the data it was cut from.
+ * id; while loading, to the clip it was cut for.
  */
 interface Preview {
   readonly peaks: PeakData;
   readonly source?: PeaksSource;
   readonly cutFor?: LoadingClip;
-  readonly cutFrom?: WaveformData;
 }
 
 /**
@@ -246,8 +246,7 @@ export class PeaksFiles {
     }
     for (const [clip, data] of this._activeFiles()) {
       const kept = this._previews.get(clip.id);
-      const current = kept?.cutFor === clip && kept.cutFrom === data;
-      next.set(clip.id, current ? kept : this._previewOf(clip, data));
+      next.set(clip.id, kept?.cutFor === clip ? kept : this._previewOf(clip, data));
     }
     this._previews = next;
   }
@@ -287,7 +286,7 @@ export class PeaksFiles {
       offsetSamples,
       durationSamples
     );
-    return { peaks, cutFor: clip, cutFrom: data };
+    return { peaks, cutFor: clip };
   }
 
   /**

@@ -106,7 +106,7 @@ export function fitPeaksToWidth(peaks: PeakData, width: number, fullLength = 0):
     const fitted = bits === 8 ? new Int8Array(drawnWidth * 2) : new Int16Array(drawnWidth * 2);
     for (let x = 0; x < drawnWidth; x++) {
       const start = Math.floor((x * bins) / width);
-      const end = Math.min(length, Math.ceil(((x + 1) * bins) / width));
+      const end = Math.ceil(((x + 1) * bins) / width);
       const peak = aggregatePeaks(channel, bits, start, end);
       if (peak) {
         fitted[2 * x] = peak.min * fullScale;
