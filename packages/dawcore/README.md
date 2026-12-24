@@ -927,6 +927,18 @@ npm install @dawcore/transport@^0.0.18
 npm install @waveform-playlist/playout@^15.0.0
 ```
 
+### Focus moves to the next track when the track that has it is removed
+
+Removing a track while one of its controls had the keyboard focus left the focus on `<body>`. It now goes to the same control of the next track, else of the previous one, else to the timeline ([Focus after a removal](./COMPONENTS.md#focus-after-a-removal)); an Undo that takes the track out does the same.
+
+**Find:** a page that moves the focus itself after a removal:
+
+```bash
+grep -rnE --exclude-dir=node_modules "removeTrack\(|daw-track-remove|\.focus\(" .
+```
+
+**Replace with:** nothing, or drop the page's own `focus()`. A page that calls `focus()` before the removal keeps its choice; one that calls it later, after the editor has drawn, still has the last word.
+
 ### Install `@waveform-playlist/engine` 16
 
 `@dawcore/components` calls the engine's clip methods by clip id (`removeClip(clipId, options)`, `moveClip(clipId, delta)`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`), which engine 15 does not have: its peer range is `>=16.0.0-next.7 <17.0.0-0`, and engine 15 is outside it. The range starts at the first engine whose `takeLatency()` gives what a take skips as one number of seconds, which the recording reads; an earlier 16.0.0 prerelease gives two values or does not have it. A page that calls these methods on `editor.arrangement` or `editor.engine` drops the track id too (the engine's upgrade entry is in the [React upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#the-clip-methods-take-a-clip-id-and-no-track-id)).

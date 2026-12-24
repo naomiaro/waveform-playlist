@@ -96,6 +96,9 @@ export * from './clipBoundaryLook';
 export * from './selectedTrackLook';
 export * from './toggleInput';
 export * from './sliderTouch';
-export * from './holdFocus';
+export { holdFocus } from './holdFocus';
+// Named: the comparison of two rows is read in this file alone.
+export { createRowFocus, focusAfterRemoval, ignoreHeldEnter } from './focusAfterRemoval';
+export type { RowFocus } from './focusAfterRemoval';
 export * from './timelineArea';
 export * from './workers';

@@ -1,0 +1,344 @@
+// @vitest-environment jsdom
+//
+// #1115: a track that leaves with the focus in its panel passes it to the same
+// control of the next track, else of the previous one, else to the timeline.
+import './jsdom-polyfills'; // must be first — sets globals the import graph needs
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { render, act, waitFor, cleanup, screen, fireEvent } from '@testing-library/react';
+import React from 'react';
+import { createPortal } from 'react-dom';
+import type { ArrangementTrack } from '@waveform-playlist/core';
+import type { Arrangement } from '@waveform-playlist/engine';
+import { TestProvider, testArrangement } from './helpers/arrangementProvider';
+import {
+  SpectrogramIntegrationContext,
+  type SpectrogramIntegration,
+} from '../SpectrogramIntegrationContext';
+import { WaveformTracks } from '../index';
+import {
+  DefaultTrackControls,
+  TrackRemoveButton,
+  WaveformRoot,
+  WaveformTrackControls,
+  useSelectedTrackId,
+  useTimeline,
+  useTrack,
+} from '../web-audio';
+
+const track = (id: string, over: Partial<ArrangementTrack> = {}): ArrangementTrack =>
+  ({
+    id,
+    name: id.toUpperCase(),
+    clips: [{ id: `${id}-clip`, start: 0, duration: 1, offset: 0 }],
+    muted: false,
+    soloed: false,
+    volume: 1,
+    pan: 0,
+    ...over,
+  }) as ArrangementTrack;
+const midi = (id: string) =>
+  track(id, {
+    kind: 'midi',
+    clips: [
+      {
+        id: `${id}-clip`,
+        start: 0,
+        duration: 1,
+        offset: 0,
+        midiNotes: [{ midi: 60, time: 0, duration: 0.5, velocity: 0.8 }],
+      },
+    ],
+  } as unknown as Partial<ArrangementTrack>);
+
+const MENU = {
+  renderMenuItems: () => [{ id: 'x', content: <button>In the menu</button> }],
+  setTrackRenderMode: () => {},
+  trackSpectrogramOverrides: new Map(),
+  getColorMap: () => new Uint8Array(0),
+  getFrequencyScale: () => (f: number) => f,
+} as unknown as SpectrogramIntegration;
+
+let selected: string | null;
+let isReady: boolean;
+const Probe = () => {
+  selected = useSelectedTrackId().selectedTrackId;
+  isReady = useTimeline().isReady;
+  return null;
+};
+
+interface MountOptions {
+  controls?: React.ReactNode;
+  views?: number;
+  strict?: boolean;
+  spectrogram?: SpectrogramIntegration;
+}
+
+async function mount(
+  tracks: ArrangementTrack[],
+  { controls, views = 1, strict = false, spectrogram }: MountOptions = {}
+): Promise<Arrangement> {
+  const arrangement = testArrangement(tracks);
+  const panel = controls ?? (
+    <>
+      <DefaultTrackControls />
+      <TrackRemoveButton onRemove={(id) => arrangement.removeTrack(id)} />
+    </>
+  );
+  render(
+    <SpectrogramIntegrationContext value={spectrogram ?? null}>
+      <TestProvider arrangement={arrangement}>
+        <Probe />
+        <button>Elsewhere</button>
+        {Array.from({ length: views }, (_, i) => (
+          <div key={i} data-testid={`view-${i}`}>
+            <WaveformRoot>
+              <WaveformTrackControls>{panel}</WaveformTrackControls>
+              <WaveformTracks />
+            </WaveformRoot>
+          </div>
+        ))}
+      </TestProvider>
+    </SpectrogramIntegrationContext>,
+    { reactStrictMode: strict }
+  );
+  await waitFor(() => expect(isReady).toBe(true));
+  return arrangement;
+}
+
+const button = (name: string) => screen.getByRole('button', { name });
+const focused = () =>
+  document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent;
+const focus = (element: HTMLElement) => act(() => element.focus());
+
+afterEach(async () => {
+  await act(async () => cleanup());
+  vi.restoreAllMocks();
+});
+
+describe('the focus after a track is removed', () => {
+  it.each([false, true])(
+    'goes to the same button of the next track (StrictMode %s)',
+    async (strict) => {
+      await mount([track('a'), track('b'), track('c')], { strict });
+      focus(button('Remove track A'));
+      fireEvent.click(button('Remove track A'));
+      expect(focused()).toBe('Remove track B');
+    }
+  );
+
+  it('goes to the previous track from the last one, and to the timeline from the only one', async () => {
+    await mount([track('a'), track('b')]);
+    focus(button('Remove track B'));
+    fireEvent.click(button('Remove track B'));
+    expect(focused()).toBe('Remove track A');
+    fireEvent.click(button('Remove track A'));
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Timeline' }));
+  });
+
+  it('selects no track where it arrives; a later focus there does', async () => {
+    await mount([track('a'), track('b')]);
+    focus(button('Remove track A'));
+    expect(selected).toBe('a');
+    fireEvent.click(button('Remove track A'));
+    expect(focused()).toBe('Remove track B');
+    expect(selected).toBeNull();
+    focus(button('Mute, B'));
+    expect(selected).toBe('b');
+  });
+
+  it('keeps the kind of control, for an Undo, a Redo and a removal by the app', async () => {
+    const arrangement = await mount([track('a'), track('c')]);
+    act(() => arrangement.addTrack(track('d'), { undoable: true }));
+    focus(screen.getByRole('slider', { name: 'Pan, D' }));
+    act(() => arrangement.undo());
+    expect(focused()).toBe('Pan, C');
+    act(() => arrangement.removeTrack('a'));
+    expect(focused()).toBe('Pan, C');
+    act(() => arrangement.undo());
+    focus(button('Solo, A'));
+    act(() => arrangement.redo());
+    expect(focused()).toBe('Solo, C');
+  });
+
+  it('passes over tracks removed in the same change', async () => {
+    const arrangement = await mount([track('a'), track('b'), track('c'), track('d')]);
+    focus(button('Mute, B'));
+    act(() => {
+      arrangement.removeTrack('c');
+      arrangement.removeTrack('b');
+    });
+    expect(focused()).toBe('Mute, D');
+  });
+
+  it('goes to the timeline when every track is replaced', async () => {
+    const arrangement = await mount([track('a'), track('b')]);
+    focus(button('Mute, A'));
+    act(() => arrangement.setTracks([track('x'), track('y')]));
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Timeline' }));
+  });
+
+  it('stays on a track that is moved, renamed or replaced under its own id', async () => {
+    const arrangement = await mount([track('a'), track('b'), track('c')]);
+    const mute = button('Mute, A');
+    focus(mute);
+    act(() => arrangement.reorderTrack('a', 2));
+    expect(document.activeElement).toBe(mute);
+    act(() => arrangement.setTracks([track('c'), track('a', { name: 'New' })]));
+    expect(document.activeElement).toBe(mute);
+    act(() => arrangement.removeTrack('a'));
+    expect(focused()).toBe('Mute, C');
+  });
+
+  it('is left alone when it is elsewhere, or nowhere', async () => {
+    const arrangement = await mount([track('a'), track('b'), track('c')]);
+    focus(button('Mute, A'));
+    focus(button('Elsewhere'));
+    act(() => arrangement.removeTrack('a'));
+    expect(focused()).toBe('Elsewhere');
+    focus(button('Mute, B'));
+    act(() => (document.activeElement as HTMLElement).blur());
+    act(() => arrangement.removeTrack('b'));
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('stays in its own view when two views draw the tracks', async () => {
+    const arrangement = await mount([track('a'), track('b')], { views: 2 });
+    const inView = (i: number, name: string) =>
+      screen
+        .getAllByRole('button', { name })
+        .find((el) => screen.getByTestId(`view-${i}`).contains(el))!;
+    focus(inView(1, 'Mute, A'));
+    act(() => arrangement.removeTrack('a'));
+    expect(document.activeElement).toBe(inView(1, 'Mute, B'));
+  });
+
+  it('goes to the nearest control when the next track has not that one', async () => {
+    const arrangement = await mount([track('a'), midi('b')], { spectrogram: MENU });
+    focus(button('Track menu'));
+    act(() => arrangement.removeTrack('a'));
+    expect(focused()).toBe('Mute, B');
+  });
+
+  it('comes back from an open menu of the track, which goes with it', async () => {
+    const arrangement = await mount([track('a'), track('b')], { spectrogram: MENU });
+    const [menuOfA, menuOfB] = screen.getAllByRole('button', { name: 'Track menu' });
+    focus(menuOfA);
+    fireEvent.click(menuOfA);
+    focus(button('In the menu'));
+    act(() => arrangement.removeTrack('a'));
+    expect(document.activeElement).toBe(menuOfB);
+  });
+
+  it('is not taken back for a menu that was closed before the removal', async () => {
+    const arrangement = await mount([track('a'), track('b')], { spectrogram: MENU });
+    const [menuOfA] = screen.getAllByRole('button', { name: 'Track menu' });
+    fireEvent.click(menuOfA);
+    focus(button('In the menu'));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(document.activeElement).toBe(document.body);
+    act(() => arrangement.removeTrack('a'));
+    expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe('the focus after a track with an app panel is removed', () => {
+  /** An app's panel: an unavailable, a disabled or no button, by the track's name. */
+  const Panel: React.FC = () => {
+    const { name } = useTrack();
+    if (name === 'TEXT') return <span>{name}</span>;
+    return (
+      <>
+        <button>FX</button>
+        <button disabled={name === 'DISABLED'} aria-disabled={name === 'UNAVAILABLE'}>
+          Freeze
+        </button>
+      </>
+    );
+  };
+  const removeFrom = async (next: string) => {
+    const arrangement = await mount([track('a'), track(next), track('last')], {
+      controls: <Panel />,
+    });
+    focus(screen.getAllByRole('button', { name: 'Freeze' })[0]);
+    act(() => arrangement.removeTrack('a'));
+    const group = document.activeElement?.closest('[role="group"]');
+    return [group?.getAttribute('aria-label'), focused()];
+  };
+
+  it('stops at an unavailable button, and passes over one that cannot have it', async () => {
+    expect(await removeFrom('unavailable')).toEqual(['UNAVAILABLE', 'Freeze']);
+    await act(async () => cleanup());
+    expect(await removeFrom('disabled')).toEqual(['DISABLED', 'FX']);
+  });
+
+  it('passes over a track with nothing to focus', async () => {
+    expect(await removeFrom('text')).toEqual(['LAST', 'Freeze']);
+  });
+
+  it('finds a control in a shadow root', async () => {
+    class ShadowKnob extends HTMLElement {
+      connectedCallback() {
+        if (this.shadowRoot) return;
+        this.attachShadow({ mode: 'open' }).innerHTML = '<button>One</button><button>Two</button>';
+      }
+    }
+    customElements.define('shadow-knob', ShadowKnob);
+    const Knob = () => React.createElement('shadow-knob', { 'data-of': useTrack().id });
+    const arrangement = await mount([track('a'), track('b')], { controls: <Knob /> });
+    const knob = (id: string) => document.querySelector(`[data-of="${id}"]`)!.shadowRoot!;
+    // From one control of the shadow tree to another: no `focusin` leaves it.
+    focus(knob('a').querySelectorAll('button')[0]);
+    await act(async () => knob('a').querySelectorAll('button')[1].focus());
+    act(() => arrangement.removeTrack('a'));
+    expect(knob('b').activeElement?.textContent).toBe('Two');
+  });
+
+  it('follows a focus in a portal of the app opened from no known control', async () => {
+    const Portal = () => {
+      const { name } = useTrack();
+      return (
+        <>
+          <button>{`Mute ${name}`}</button>
+          {createPortal(<button>{`Popup ${name}`}</button>, document.body)}
+        </>
+      );
+    };
+    const arrangement = await mount([track('a'), track('b')], { controls: <Portal /> });
+    focus(button('Popup A'));
+    act(() => arrangement.removeTrack('a'));
+    expect(focused()).toBe('Mute B');
+  });
+});
+
+describe('a key held through the removal', () => {
+  it('removes one track with one held Enter', async () => {
+    await mount([track('a'), track('b'), track('c')]);
+    focus(button('Remove track A'));
+    // The button's own repeats, before the track is gone.
+    expect(fireEvent.keyDown(button('Remove track A'), { key: 'Enter' })).toBe(true);
+    expect(fireEvent.keyDown(button('Remove track A'), { key: 'Enter', repeat: true })).toBe(false);
+    fireEvent.click(button('Remove track A'));
+    expect(focused()).toBe('Remove track B');
+    expect(fireEvent.keyDown(button('Remove track B'), { key: 'Enter', repeat: true })).toBe(false);
+    fireEvent.keyUp(button('Remove track B'), { key: 'Enter' });
+    expect(fireEvent.keyDown(button('Remove track B'), { key: 'Enter' })).toBe(true);
+  });
+
+  it('does nothing on the control of an app either, until it is pressed again', async () => {
+    const onKeyDown = vi.fn();
+    const Panel = () => <button onKeyDown={onKeyDown}>{`Delete ${useTrack().name}`}</button>;
+    const arrangement = await mount([track('a'), track('b')], { controls: <Panel /> });
+    focus(button('Delete A'));
+    act(() => arrangement.removeTrack('a'));
+    const next = button('Delete B');
+    expect(document.activeElement).toBe(next);
+    expect(fireEvent.keyDown(next, { key: 'Enter', repeat: true })).toBe(false);
+    expect(fireEvent.keyPress(next, { key: 'Enter', charCode: 13 })).toBe(false);
+    expect(onKeyDown).not.toHaveBeenCalled();
+    // A held shortcut goes on.
+    expect(fireEvent.keyDown(next, { key: 'z', metaKey: true, repeat: true })).toBe(true);
+    expect(fireEvent.keyDown(next, { key: 'Enter' })).toBe(true);
+    expect(fireEvent.keyDown(next, { key: 'Enter', repeat: true })).toBe(true);
+    expect(onKeyDown).toHaveBeenCalledTimes(3);
+  });
+});

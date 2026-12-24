@@ -66,6 +66,8 @@ import {
 
 `onRemove` is called with the track's id; removing the track is yours to do, with `arrangement.removeTrack(id)` (see [Adding and Removing Tracks](#adding-and-removing-tracks)). The grip's move-up and move-down buttons work with no other setup; dragging by the grip needs a `ClipInteractionProvider` above the view.
 
+When a track is removed while something in its panel has the keyboard focus, by this button, by a button of your own or by an Undo, the focus moves to the same control of the next track, or of the previous one when it was the last. When no track is left, it moves to the timeline. The same control is the one with the same spoken name but for the track's: name the controls of your own panel alike (`Delete Vocals`, `Delete Bass`). You need no code for it, and a focus that is elsewhere on the page is left alone. If you stop rendering the view when the last track goes, move the focus yourself: the timeline it would go to is gone.
+
 ### Composing a panel from the pieces
 
 The default panel is made of exported pieces. Leave one out, change the order, or put your own element between them:

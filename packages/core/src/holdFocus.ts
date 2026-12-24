@@ -1,15 +1,21 @@
 /** The element that has the focus, inside every open shadow root on the way. */
-function deepActiveElement(doc: Document): Element | null {
+export function deepActiveElement(doc: Document): Element | null {
   let active = doc.activeElement;
   while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
   return active;
 }
 
 /** The parent of `el`, or the host of the shadow root it is at the top of. */
-function parentOrHost(el: Element): Element | null {
+export function composedParent(el: Element): Element | null {
   if (el.parentElement) return el.parentElement;
   const scope = el.getRootNode();
   return 'host' in scope ? (scope as ShadowRoot).host : null;
+}
+
+/** No element has the focus: it is on `<body>`, or nowhere. */
+export function focusIsNowhere(doc: Document): boolean {
+  const now = deepActiveElement(doc);
+  return now === null || now === doc.body || now === doc.documentElement;
 }
 
 /**
@@ -30,11 +36,9 @@ export function holdFocus(
 ): (() => void) | null {
   const held = deepActiveElement(doc) as HTMLElement | null;
   let at: Element | null = held;
-  while (at && !isMoved(at)) at = parentOrHost(at);
+  while (at && !isMoved(at)) at = composedParent(at);
   if (!held || !at) return null;
   return () => {
-    const now = deepActiveElement(doc);
-    const nowhere = now === null || now === doc.body || now === doc.documentElement;
-    if (nowhere && held.isConnected) held.focus({ preventScroll: true });
+    if (focusIsNowhere(doc) && held.isConnected) held.focus({ preventScroll: true });
   };
 }

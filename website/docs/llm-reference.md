@@ -4230,6 +4230,9 @@ function useTrackReorderHandle(): TrackReorderHandle;
 // - A click anywhere in a slot selects the track, and so does focus on a control in it, or a change
 //   of its value: every control, unavailable ones, TrackRemoveButton and your own included.
 //   stopPropagation() in a control's click handler does not prevent it. A choice in the open track menu selects too.
+// - When a track goes with the focus in its slot (or in its open track menu), the focus moves to the
+//   same control of the next track, else of the previous one, else to the timeline; no track is
+//   selected by it. A focus elsewhere is left alone.
 // - Children that are false, 0 or '' draw empty panels; only null and undefined mean
 //   "the default panel". One reorder handle per panel.
 // - TrackRemoveButton places itself at the slot's top left, TrackReorderGrip at its right
@@ -5499,6 +5502,31 @@ function followSliderTouch(input: HTMLInputElement, press: PointerEvent): void;
 /** Call it before elements are moved in the DOM (holdFocus.ts): the function it returns gives the
  * focus back to what had it in an element `isMoved` names, unless it is somewhere else by then. */
 function holdFocus(doc: Document, isMoved: (element: Element) => boolean): (() => void) | null;
+/** The ids that can take the focus when `focusedId` leaves a list (focusAfterRemoval.ts), the best first: the ones
+ * after it that are still there, then the ones before it, nearest first. Empty while it is still there. */
+function focusAfterRemoval(
+  focusedId: string,
+  before: readonly string[],
+  after: readonly string[]
+): readonly string[];
+/** The focus of a list of rows of controls, one row per item. Both editors use it for the track controls. */
+interface RowFocus {
+  /** At each `focusin` of a row (a `group` with an `aria-label`); `content`: what leaves the page with the item, when not the row. */
+  enter(id: string, row: Element, content?: Element): void;
+  /** Whether the focus is still where `enter` saw it, or was lost with the row's content. */
+  isHeld(): boolean;
+  /** After the rows were drawn: the focus of a removed item goes to the same control of the next row (the nearest one
+   * that row has), else to `fallback`; a key still down does nothing there. Nothing when the focus is elsewhere. */
+  move(
+    before: readonly string[],
+    after: readonly string[],
+    rowOf: (id: string) => Element | null | undefined,
+    fallback: HTMLElement | null | undefined
+  ): void;
+}
+function createRowFocus(): RowFocus;
+/** For the `keydown` of a button that removes something: one held Enter is one click. */
+function ignoreHeldEnter(event: Pick<KeyboardEvent, 'key' | 'repeat' | 'preventDefault'>): void;
 /** The largest whole number of pixels, as <canvas height> takes it. */
 const MAX_PIXELS = 2147483647;
 
