@@ -175,6 +175,19 @@
     const synthTrack = document.getElementById('synth-track');
     const trackRack = document.getElementById('track-rack');
     const masterRack = document.getElementById('master-rack');
+
+    // A held Enter presses the button that has the focus again and again, and a
+    // redraw hands the focus on: only the first keydown presses.
+    function ignoreHeldEnterOnButtons(event) {
+      if (event.repeat && event.key === 'Enter' && event.target instanceof HTMLButtonElement) {
+        event.preventDefault();
+      }
+    }
+    // The Add buttons too: they get the focus when the last effect is removed.
+    for (const id of ['track-rack', 'master-rack', 'add-filter', 'add-delay', 'add-compressor']) {
+      document.getElementById(id).addEventListener('keydown', ignoreHeldEnterOnButtons);
+    }
+
     const definitions = getEffectDefinitions();
 
     const log = document.getElementById('log');

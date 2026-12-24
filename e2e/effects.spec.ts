@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'fs';
+import { holdEnter } from './hold-enter';
 
 /**
  * Effects example tests
@@ -258,6 +259,25 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
     }
   );
 
+  test('a held Enter removes one effect of the master chain, and toggles Bypass once', async ({
+    page,
+  }) => {
+    const removes = page.getByRole('button', { name: 'Remove', exact: true });
+    const select = page.getByRole('combobox', { name: 'Effect to add' });
+    for (const [i, effect] of ['Chorus', 'Phaser'].entries()) {
+      await select.selectOption(effect);
+      await page.getByRole('button', { name: 'Add Effect' }).click();
+      await expect(removes).toHaveCount(i + 2);
+    }
+    await page.getByRole('button', { name: 'Bypass Reverb' }).focus();
+    await holdEnter(page);
+    await expect(page.getByRole('button', { name: 'Enable Reverb' })).toBeFocused();
+
+    await removes.first().focus();
+    await holdEnter(page);
+    await expect(removes).toHaveCount(2);
+  });
+
   test.describe('Signal Chain', () => {
     test('displays signal chain path', async ({ page }) => {
       await expect(page.getByText('Signal chain:')).toBeVisible();
@@ -338,23 +358,61 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
       await expect(dialog).toHaveCount(0);
     });
 
-    test('the page behind the dialog does not scroll or move', async ({ page }) => {
-      const place = () =>
-        page.evaluate(() => [window.scrollY, document.body.getBoundingClientRect().width]);
-      const before = await place();
-      await page.getByRole('button', { name: 'FX 1' }).first().click();
-      const dialog = page.getByRole('dialog', { name: 'Kick Effects' });
-      const box = (await dialog.boundingBox())!;
-      const opened = await place();
-      expect(opened[1]).toBe(before[1]);
-      await expect(page.locator('html')).toHaveCSS('overflow-y', 'hidden');
-      for (const x of [box.x - 40, box.x + 40]) {
-        await page.mouse.move(x, box.y + 20);
-        await page.mouse.wheel(0, 300);
+    // A browser of its own: Playwright's headless Chromium hides scrollbars,
+    // and without one nothing can move sideways.
+    test('the page behind the dialog does not scroll or move', async ({ playwright, baseURL }) => {
+      const browser = await playwright.chromium.launch({
+        ignoreDefaultArgs: ['--hide-scrollbars'],
+      });
+      try {
+        const page = await browser.newPage();
+        await page.goto(`${baseURL}/examples/effects`);
+        await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
+        const scrollbarWidth = await page.evaluate(
+          () => window.innerWidth - document.documentElement.clientWidth
+        );
+        expect(scrollbarWidth).toBeGreaterThan(0);
+        const place = () =>
+          page.evaluate(() => [window.scrollY, document.body.getBoundingClientRect().width]);
+        const before = await place();
+        await page.getByRole('button', { name: 'FX 1' }).first().click();
+        const dialog = page.getByRole('dialog', { name: 'Kick Effects' });
+        const box = (await dialog.boundingBox())!;
+        const opened = await place();
+        expect(opened[1]).toBe(before[1]);
+        await expect(page.locator('html')).toHaveCSS('overflow-y', 'hidden');
+        for (const x of [box.x - 40, box.x + 40]) {
+          await page.mouse.move(x, box.y + 20);
+          await page.mouse.wheel(0, 300);
+        }
+        await page.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
+        expect(await place()).toEqual(opened);
+      } finally {
+        await browser.close();
       }
-      await page.keyboard.press('Escape');
+    });
+
+    // The focus moves to the next Remove, and a held key repeats there.
+    test('a held Enter removes one effect and closes the dialog once', async ({ page }) => {
+      const fxButton = page.getByRole('button', { name: 'FX 1' }).first();
+      await fxButton.click();
+      const dialog = page.getByRole('dialog', { name: 'Kick Effects' });
+      const select = dialog.getByRole('combobox', { name: 'Effect to add' });
+      const removes = dialog.getByRole('button', { name: 'Remove', exact: true });
+      for (const [i, effect] of ['Chorus', 'Phaser'].entries()) {
+        await select.selectOption(effect);
+        await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+        await expect(removes).toHaveCount(i + 2);
+      }
+
+      await removes.first().focus();
+      await holdEnter(page);
+      await expect(removes).toHaveCount(2);
+
+      await dialog.getByRole('button', { name: 'Close' }).focus();
+      await holdEnter(page);
       await expect(dialog).toHaveCount(0);
-      expect(await place()).toEqual(opened);
     });
 
     // Focus on <body> would hand the next Space to Play/Pause behind the dialog.

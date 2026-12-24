@@ -370,6 +370,16 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
 
     const targetSelect = document.getElementById('target');
     const racksEl = document.getElementById('racks');
+
+    // A held Enter presses the button that has the focus again and again, and a
+    // redraw hands the focus on: only the first keydown presses.
+    function ignoreHeldEnterOnButtons(event) {
+      if (event.repeat && event.key === 'Enter' && event.target instanceof HTMLButtonElement) {
+        event.preventDefault();
+      }
+    }
+    racksEl.addEventListener('keydown', ignoreHeldEnterOnButtons);
+
     const addUrlBtn = document.getElementById('add-url');
 
     // --- Target dropdown (rebuilt as tracks load / unload) ---
