@@ -1,11 +1,22 @@
 import { PureComponent, type RefObject } from 'react';
-import type { RowFocus } from '@waveform-playlist/core';
+import { createRowFocus, type RowFocus } from '@waveform-playlist/core';
 
 /** Where the focus is in one controls column, shared by its slots. */
 export interface ColumnFocus {
   readonly rows: RowFocus;
   /** True while the focus of a removed track is put on another one's control. */
   isMoving: boolean;
+  /** The track whose slot a reorder drag moves in the page, outside React. */
+  draggedTrackId: string | null;
+}
+
+export function createColumnFocus(): ColumnFocus {
+  const columnFocus: ColumnFocus = {
+    rows: createRowFocus((id) => id === columnFocus.draggedTrackId),
+    isMoving: false,
+    draggedTrackId: null,
+  };
+  return columnFocus;
 }
 
 export interface FocusAfterTrackRemovalProps {

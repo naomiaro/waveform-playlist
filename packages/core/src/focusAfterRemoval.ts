@@ -176,8 +176,9 @@ export interface RowFocus {
    */
   enter(id: string, row: Element, content?: Element): void;
   /**
-   * The focus is still where {@link RowFocus.enter} saw it, or the page took
-   * that element out together with its row's content and the focus is nowhere.
+   * The focus is still where {@link RowFocus.enter} saw it, or it is nowhere
+   * because the page took that element out together with its row's content, or
+   * because a drag moved the row.
    */
   isHeld(): boolean;
   /**
@@ -208,8 +209,10 @@ interface HeldFocus {
 /**
  * Follows the focus in a list of rows of controls, one per item, and moves it
  * on when its item is removed (#1115; WCAG 2.4.3). One per drawn list.
+ * `isDragged` names the row a drag is moving in the page now: a browser takes
+ * the focus out of an element that is moved, and nobody has left that row.
  */
-export function createRowFocus(): RowFocus {
+export function createRowFocus(isDragged: (id: string) => boolean = () => false): RowFocus {
   let held: HeldFocus | null = null;
 
   const takeFocus = (doc: Document, control: HTMLElement): boolean => {
@@ -235,7 +238,8 @@ export function createRowFocus(): RowFocus {
         element.removeEventListener('blur', onBlur);
         if (held !== entered) return;
         if (now && isInside(now, row)) enter(id, row, content ?? row);
-        else if (element.isConnected) held = null;
+        else if (!focusIsNowhere(element.ownerDocument)) held = null;
+        else if (element.isConnected && !isDragged(id)) held = null;
       });
     element.addEventListener('blur', onBlur);
   };
@@ -267,12 +271,12 @@ export function createRowFocus(): RowFocus {
 
     isHeld() {
       if (!held) return false;
-      const { element, content } = held;
+      const { id, element, content } = held;
       const doc = element.ownerDocument;
       if (deepActiveElement(doc) === element) return true;
       return (
         content !== null &&
-        !element.isConnected &&
+        (!element.isConnected || isDragged(id)) &&
         focusIsNowhere(doc) &&
         isInside(element, content)
       );

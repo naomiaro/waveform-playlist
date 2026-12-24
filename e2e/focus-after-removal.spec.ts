@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { addTimedMicrophone } from './timed-microphone';
 
 const DAWCORE_BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 
@@ -60,6 +61,80 @@ test.describe(
       await page.keyboard.press('Enter');
       await expect.poll(() => focused(page)).toBe(`Remove track ${names.at(-2)}`);
     });
+
+    test(
+      'a take on the track does not hold it',
+      { tag: '@recording' },
+      async ({ page, baseURL }) => {
+        await page.context().grantPermissions(['microphone'], { origin: new URL(baseURL!).origin });
+        await addTimedMicrophone(page);
+        await page.goto(`${baseURL}/examples/recording`);
+        await expect(page.locator('[data-waveform-state="ready"]')).toHaveCount(1, {
+          timeout: 30000,
+        });
+        await page.getByRole('combobox', { name: /Microphone/ }).selectOption('timed');
+        const names = page.locator('[data-track-name]');
+        for (const count of [1, 2]) {
+          await page.getByRole('button', { name: '+ New Track' }).click();
+          await expect(names).toHaveCount(count);
+        }
+        const [first, second] = await names.allTextContents();
+        expect(first).not.toBe(second);
+        await page.getByRole('button', { name: `Mute, ${first}` }).focus();
+        await page.keyboard.press('r');
+        const time = page.locator('[aria-label="Audio position"]');
+        await expect
+          .poll(async () => Number((await time.textContent())!.split(':').at(-1)), {
+            timeout: 15000,
+          })
+          .toBeGreaterThan(0.5);
+        expect(await focused(page)).toBe(`Mute, ${first}`);
+        await page.getByRole('button', { name: `Remove track ${first}` }).focus();
+        await page.keyboard.press('Enter');
+        await expect(names).toHaveCount(1);
+        await expect.poll(() => focused(page)).toBe(`Remove track ${second}`);
+      }
+    );
+
+    test(
+      'a track menu that closes gives the focus to its button, also through the settings dialog',
+      { tag: '@spectrogram' },
+      async ({ page, baseURL }) => {
+        await page.goto(`${baseURL}/examples/mir-spectrogram`);
+        await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
+        const menu = page.getByRole('button', { name: 'Track menu' }).nth(1);
+        const settings = page.getByRole('button', { name: 'Spectrogram Settings...' });
+        const openMenu = async () => {
+          await menu.focus();
+          await page.keyboard.press('Enter');
+          await settings.focus();
+        };
+        await openMenu();
+        await page.keyboard.press('Escape');
+        await expect(settings).toHaveCount(0);
+        await expect(menu).toBeFocused();
+
+        await openMenu();
+        await page.getByRole('radio', { name: 'Both' }).focus();
+        await page.keyboard.press('Space');
+        await expect(settings).toHaveCount(0);
+        await expect(menu).toBeFocused();
+
+        await openMenu();
+        await page.keyboard.press('Enter');
+        await expect(page.locator('dialog[open]')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(page.locator('dialog[open]')).toHaveCount(0);
+        await expect(menu).toBeFocused();
+
+        // A press outside keeps what it pressed.
+        await openMenu();
+        const mute = page.getByRole('button', { name: /^Mute, / }).first();
+        await mute.click();
+        await expect(settings).toHaveCount(0);
+        await expect(mute).toBeFocused();
+      }
+    );
   }
 );
 
@@ -170,6 +245,66 @@ test.describe(
         )
         .toBeLessThan(1);
       await expect(page.getByRole('button', { name: `Remove track ${second}` })).toBeInViewport();
+    });
+
+    test('while its row is dragged', async ({ page }) => {
+      await open(page, 'multiclip.html');
+      const [first, second] = await names(page);
+      const grip = page.locator('daw-editor .controls-row daw-track-grip').first();
+      await grip.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      const box = (await grip.boundingBox())!;
+      await page.getByRole('button', { name: `Solo, ${first}` }).focus();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 120, { steps: 10 });
+      const held = await focused(page);
+      expect(held).not.toBe('BODY');
+      await page.evaluate(() => {
+        const editor = document.querySelector('daw-editor') as unknown as Editor;
+        editor.removeTrack(editor.tracks[0].trackId);
+      });
+      await expect.poll(() => focused(page)).toBe(held.replace(first, second));
+      await page.mouse.up();
+      expect(await focused(page)).toBe(held.replace(first, second));
+    });
+
+    test('a take on the track does not hold it', { tag: '@recording' }, async ({ page }) => {
+      await addTimedMicrophone(page);
+      await page.goto(`${DAWCORE_BASE}/record.html`);
+      await page.waitForFunction(
+        () => (document.querySelector('daw-editor') as unknown as Editor | null)?.canPlay === true
+      );
+      await page.evaluate(async () => {
+        const editor = document.querySelector('daw-editor') as unknown as {
+          addTrack(config: { name: string }): Promise<string>;
+        };
+        await editor.addTrack({ name: 'First' });
+        await editor.addTrack({ name: 'Second' });
+      });
+      expect(await names(page)).toEqual(['First', 'Second']);
+      await page.getByRole('button', { name: 'Enable Mic' }).click();
+      await page.waitForFunction(
+        () =>
+          !!(document.querySelector('daw-editor') as unknown as { recordingStream: unknown })
+            .recordingStream
+      );
+      const mute = page.getByRole('button', { name: 'Mute, First' });
+      // Its track is selected by the focus: the take goes on it.
+      await mute.focus();
+      await page.locator('daw-record-button button').click();
+      await page.waitForFunction(() => {
+        const editor = document.querySelector('daw-editor') as unknown as {
+          isRecording: boolean;
+          currentTime: number;
+        };
+        return editor.isRecording && editor.currentTime > 0.5;
+      });
+      await mute.focus();
+      await page.evaluate(() => {
+        const editor = document.querySelector('daw-editor') as unknown as Editor;
+        editor.removeTrack(editor.tracks[0].trackId);
+      });
+      await expect.poll(() => focused(page)).toBe('Mute, Second');
     });
 
     /** controls-slot.html: Synth 1, Kick and Synth 2 have rows of the page's own, Bass the strip. */

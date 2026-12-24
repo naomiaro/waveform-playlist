@@ -79,11 +79,18 @@ const Divider = styled.hr`
 
 export const TrackMenu: React.FC<TrackMenuProps> = ({ items: itemsProp }) => {
   const [open, setOpen] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
-  const items = typeof itemsProp === 'function' ? itemsProp(close) : itemsProp;
-  const [dropdownPos, setDropdownPos] = useState({ top: 0, left: 0 });
   const buttonRef = useRef<HTMLButtonElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  // The focus in the menu goes back to its button before the menu leaves the
+  // page, or it would fall to <body>. Now, not in an effect: a dialog a choice
+  // opens gives the focus back to what has it at that moment.
+  const close = useCallback(() => {
+    const dropdown = dropdownRef.current;
+    if (dropdown?.contains(dropdown.ownerDocument.activeElement)) buttonRef.current?.focus();
+    setOpen(false);
+  }, []);
+  const items = typeof itemsProp === 'function' ? itemsProp(close) : itemsProp;
+  const [dropdownPos, setDropdownPos] = useState({ top: 0, left: 0 });
 
   const updatePosition = useCallback(() => {
     if (!buttonRef.current) return;
@@ -151,15 +158,14 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ items: itemsProp }) => {
         dropdownRef.current &&
         !dropdownRef.current.contains(target)
       ) {
+        // Not `close()`: the focus goes to what was pressed.
         setOpen(false);
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       // An Escape that cancels an input method's text, in a field of the menu (#1292).
       if (isComposingKey(e)) return;
-      if (e.key === 'Escape') {
-        setOpen(false);
-      }
+      if (e.key === 'Escape') close();
     };
     document.addEventListener('mousedown', handleClick);
     document.addEventListener('keydown', handleKeyDown);
@@ -167,7 +173,7 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ items: itemsProp }) => {
       document.removeEventListener('mousedown', handleClick);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [open]);
+  }, [open, close]);
 
   return (
     <MenuContainer>
@@ -175,7 +181,8 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ items: itemsProp }) => {
         ref={buttonRef}
         onClick={(e) => {
           e.stopPropagation();
-          setOpen((prev) => !prev);
+          if (open) close();
+          else setOpen(true);
         }}
         onMouseDown={(e) => e.stopPropagation()}
         title="Track menu"

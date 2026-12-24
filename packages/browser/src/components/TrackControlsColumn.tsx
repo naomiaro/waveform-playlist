@@ -1,5 +1,5 @@
 import React, { use, useMemo, useRef, useState, type ReactNode } from 'react';
-import { createRowFocus, isToggleInput, shownTrackName } from '@waveform-playlist/core';
+import { isToggleInput, shownTrackName } from '@waveform-playlist/core';
 import type {
   DecidedPanLaw,
   PanLaw,
@@ -23,7 +23,11 @@ import {
   WaveformPartPlaceContext,
   WaveformViewIdentityContext,
 } from './waveformLayoutContext';
-import { FocusAfterTrackRemoval, type ColumnFocus } from './FocusAfterTrackRemoval';
+import {
+  createColumnFocus,
+  FocusAfterTrackRemoval,
+  type ColumnFocus,
+} from './FocusAfterTrackRemoval';
 import { DefaultTrackControls } from './DefaultTrackControls';
 import { ControlSlot, SelectedTrackMark, TracksLayout } from './visualizationLayout';
 import { useStableTemplate } from '../utils/stableTemplate';
@@ -221,8 +225,16 @@ function TrackControlsSlotImpl({
   const elementRef = useRef<HTMLDivElement | null>(null);
   const [isDragSource, setDragSource] = useState(false);
   const wiring = useMemo<TrackSlotWiring>(
-    () => ({ elementRef, setDragSource, handleCount: { current: 0 } }),
-    []
+    () => ({
+      elementRef,
+      setDragSource: (isSource) => {
+        if (isSource) columnFocus.draggedTrackId = trackId;
+        else if (columnFocus.draggedTrackId === trackId) columnFocus.draggedTrackId = null;
+        setDragSource(isSource);
+      },
+      handleCount: { current: 0 },
+    }),
+    [columnFocus, trackId]
   );
 
   // A press focuses the button it lands on and then clicks: the click finds
@@ -332,7 +344,7 @@ function WaveformTrackControlsImpl({ children }: WaveformTrackControlsProps) {
   const spectrogram = use(SpectrogramIntegrationContext);
   const { trackStates } = useMixer();
 
-  const [columnFocus] = useState<ColumnFocus>(() => ({ rows: createRowFocus(), isMoving: false }));
+  const [columnFocus] = useState(createColumnFocus);
   const columnRef = useRef<HTMLDivElement>(null);
   const viewIdentity = use(WaveformViewIdentityContext);
 

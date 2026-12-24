@@ -5,7 +5,7 @@
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, act, waitFor, cleanup, screen, fireEvent } from '@testing-library/react';
-import React from 'react';
+import React, { use } from 'react';
 import { createPortal } from 'react-dom';
 import type { ArrangementTrack } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
@@ -14,6 +14,7 @@ import {
   SpectrogramIntegrationContext,
   type SpectrogramIntegration,
 } from '../SpectrogramIntegrationContext';
+import { TrackSlotWiringContext, type TrackSlotWiring } from '../components/trackContext';
 import { WaveformTracks } from '../index';
 import {
   DefaultTrackControls,
@@ -189,6 +190,51 @@ describe('the focus after a track is removed', () => {
     expect(focused()).toBe('Mute, C');
   });
 
+  describe('while its slot is dragged to another place', () => {
+    /** Three tracks, the focus in A, A's slot dragged: `pass()` puts it past B, as dnd-kit does. */
+    const dragA = async () => {
+      const wirings = new Map<string, TrackSlotWiring>();
+      const Grip = () => {
+        const wiring = use(TrackSlotWiringContext);
+        const { id, name } = useTrack();
+        if (wiring) wirings.set(id, wiring);
+        return <button>{`Grip ${name}`}</button>;
+      };
+      const arrangement = await mount([track('a'), track('b'), track('c')], { controls: <Grip /> });
+      focus(button('Grip A'));
+      const wiring = wirings.get('a')!;
+      act(() => wiring.setDragSource(true));
+      const pass = () => {
+        const slot = wiring.elementRef.current!;
+        act(() => slot.nextElementSibling!.after(slot));
+        expect(document.activeElement).toBe(document.body);
+      };
+      return { arrangement, wiring, pass };
+    };
+
+    it('is passed on, though the move has put it on <body>', async () => {
+      const { arrangement, pass } = await dragA();
+      pass();
+      act(() => arrangement.removeTrack('a'));
+      expect(focused()).toBe('Grip B');
+    });
+
+    it('is left alone once it was elsewhere, or when the drag is over', async () => {
+      const { arrangement } = await dragA();
+      await act(async () => button('Elsewhere').focus());
+      await act(async () => (document.activeElement as HTMLElement).blur());
+      act(() => arrangement.removeTrack('a'));
+      expect(document.activeElement).toBe(document.body);
+      await act(async () => cleanup());
+
+      const again = await dragA();
+      again.pass();
+      act(() => again.wiring.setDragSource(false));
+      act(() => again.arrangement.removeTrack('a'));
+      expect(document.activeElement).toBe(document.body);
+    });
+  });
+
   it('is left alone when it is elsewhere, or nowhere', async () => {
     const arrangement = await mount([track('a'), track('b'), track('c')]);
     focus(button('Mute, A'));
@@ -229,16 +275,57 @@ describe('the focus after a track is removed', () => {
     expect(document.activeElement).toBe(menuOfB);
   });
 
-  it('is not taken back for a menu that was closed before the removal', async () => {
+  it('is not taken back for a menu that a press outside closed before the removal', async () => {
     const arrangement = await mount([track('a'), track('b')], { spectrogram: MENU });
     const [menuOfA] = screen.getAllByRole('button', { name: 'Track menu' });
     fireEvent.click(menuOfA);
     focus(button('In the menu'));
-    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.mouseDown(document.body);
     expect(document.activeElement).toBe(document.body);
     act(() => arrangement.removeTrack('a'));
     expect(document.activeElement).toBe(document.body);
   });
+
+  it.each(['removes', 'replaces'])(
+    'goes to the menu button of the next track of its view after a choice that %s the track',
+    async (what) => {
+      let choose = () => {};
+      const arrangement = await mount([track('a'), track('b')], {
+        views: 2,
+        spectrogram: {
+          ...MENU,
+          renderMenuItems: ({ onClose }: { onClose: () => void }) => [
+            {
+              id: 'x',
+              content: (
+                <button
+                  onClick={() => {
+                    choose();
+                    onClose();
+                  }}
+                >
+                  Choice
+                </button>
+              ),
+            },
+          ],
+        } as unknown as SpectrogramIntegration,
+      });
+      choose = () =>
+        what === 'removes'
+          ? arrangement.removeTrack('a')
+          : arrangement.setTracks([track('new'), track('b')]);
+      const menuOf = (id: string) =>
+        screen
+          .getByTestId('view-1')
+          .querySelector<HTMLElement>(`[data-track-controls="${id}"] [aria-label="Track menu"]`)!;
+      focus(menuOf('a'));
+      fireEvent.click(menuOf('a'));
+      focus(button('Choice'));
+      fireEvent.click(button('Choice'));
+      expect(document.activeElement).toBe(menuOf('b'));
+    }
+  );
 });
 
 describe('the focus after a track with an app panel is removed', () => {
