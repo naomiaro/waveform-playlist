@@ -512,13 +512,50 @@ describe('addRecordedClip clip addressability (#659)', () => {
     });
   });
 
-  it('does not dispatch when the track was removed during peak generation', async () => {
+  it('a track an Undo took during peak generation: the loss, with the audio of the take', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const host = makeHost();
+    const release = vi.fn(() => expect(host.dispatchEvent).not.toHaveBeenCalled());
+    const buf = makeBuffer(1000);
 
-    addRecordedClip(host, 'gone-track', makeBuffer(1000), 0, 1000 / RATE, 0);
+    addRecordedClip(host, 'gone-track', buf, 2, 1000 / RATE, 0, undefined, {
+      arrangement: host._arrangement,
+      trackName: 'Vocals',
+      release,
+    });
     await settle(host);
 
-    expect(host.dispatchEvent).not.toHaveBeenCalled();
+    expect(host.dispatchEvent).toHaveBeenCalledTimes(1);
+    const event = vi.mocked(host.dispatchEvent).mock.calls[0][0] as CustomEvent;
+    expect(event.type).toBe('daw-recording-error');
+    const message = 'The recording on "Vocals" could not be saved: the track is gone.';
+    expect(event.detail).toEqual({
+      trackId: 'gone-track',
+      error: new Error(message),
+      audioBuffer: buf,
+      start: 2,
+      duration: 1000 / RATE,
+      offset: 0,
+    });
+    expect(warn).toHaveBeenCalledWith('[dawcore] ' + message);
+    expect(release).toHaveBeenCalled();
+  });
+
+  it('the take is let go once its clip is in, before the events that say so', async () => {
+    const host = makeLoadedHost();
+    const release = vi.fn(() => {
+      expect(trackOf(host).clips).toHaveLength(1);
+      expect(host.dispatchEvent).not.toHaveBeenCalled();
+    });
+    addRecordedClip(host, 't1', makeBuffer(1024), 0, 1024 / RATE, 0, undefined, {
+      arrangement: host._arrangement,
+      trackName: 't1',
+      release,
+    });
+    expect(release).not.toHaveBeenCalled();
+    await settle(host);
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(host.dispatchEvent).toHaveBeenCalled();
   });
 
   it('does not dispatch on a disconnected editor', async () => {
@@ -538,7 +575,11 @@ describe('a take whose arrangement was swapped out while its peaks were made (#1
     const own = arrangementWith();
     const edit = vi.fn((_during: string, call: () => void) => call());
     const host = makeHost({ _arrangement: own, _editPastAdapter: edit });
-    const added = addRecordedClip(host, 't1', makeBuffer(RATE), 0, 1, 0, undefined, own);
+    const added = addRecordedClip(host, 't1', makeBuffer(RATE), 0, 1, 0, undefined, {
+      arrangement: own,
+      trackName: 't1',
+      release: vi.fn(),
+    });
     const played = arrangementWith();
     Object.assign(host, { _arrangement: played });
     await added;
@@ -562,14 +603,22 @@ describe('a take the arrangement refuses (#859 review)', () => {
       }),
     });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    addRecordedClip(host, 't1', makeBuffer(1024), 0, 1024 / RATE, 0);
+    const buf = makeBuffer(1024);
+    addRecordedClip(host, 't1', buf, 0, 1024 / RATE, 0, undefined, {
+      arrangement: host._arrangement,
+      trackName: 't1',
+      release: vi.fn(),
+    });
     await vi.waitFor(() => expect(host.dispatchEvent).toHaveBeenCalled());
     const event = vi.mocked(host.dispatchEvent).mock.calls[0][0] as CustomEvent;
     expect(event.type).toBe('daw-recording-error');
     expect(event.detail.trackId).toBe('t1');
-    expect(String(event.detail.error.message)).toMatch(
-      /^Recording completed but the take could not be saved on track "t1": /
+    expect(event.detail.error.message).toBe(
+      'The recording on "t1" could not be saved: the track does not take it.'
     );
+    expect(event.detail.error.cause).toBeInstanceOf(Error);
+    // The audio is the page's to keep.
+    expect(event.detail).toMatchObject({ audioBuffer: buf, start: 0, duration: 1024 / RATE });
     expect(host._clipBuffers.size).toBe(0);
     expect(host._peaksData.size).toBe(0);
     expect(trackOf(host).clips).toEqual([]);

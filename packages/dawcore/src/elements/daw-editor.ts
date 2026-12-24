@@ -127,6 +127,7 @@ import {
   createArrangement,
   EditorEngine,
   takeRefusal,
+  trackRemovalRefusal,
 } from '@waveform-playlist/engine';
 import type {
   Arrangement,
@@ -144,7 +145,7 @@ import { clipStyles, themeVar } from '../styles/theme';
 import { ViewportController } from '../controllers/viewport-controller';
 import { AudioResumeController } from '../controllers/audio-resume-controller';
 import { RecordingController } from '../controllers/recording-controller';
-import type { RecordingOptions } from '../controllers/recording-controller';
+import type { RecordingOptions, SavedTake } from '../controllers/recording-controller';
 import { AnnotationController } from '../controllers/annotation-controller';
 import type { DawAnnotationTrackElement } from './daw-annotation-track';
 import { clipAudioChanges } from '@dawcore/spectrogram';
@@ -2515,6 +2516,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       mix: this._mixOf(trackId),
       name: entered ? (entered.name ?? '') : this._waitingTrackName(trackId),
       recording: this._arrangement.recordingTrackIds.has(trackId),
+      hasTake: this._arrangement.takeTrackIds.has(trackId),
     };
   }
   /** The name a waiting track will enter with. */
@@ -3531,6 +3533,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     clips: readonly DawClipElement[],
     removedClips: Set<DawClipElement>
   ): void {
+    if (this._keepTrackOfTake(trackId)) {
+      this._editRemovals.delete(trackEl);
+      // Its children left with it, not on their own: their clips stay too.
+      for (const clip of clips) if (!clip.isConnected) removedClips.delete(clip);
+      return;
+    }
     // The track and what its children declared go together: a child
     // may be the element of another track's clip (after an Undo of a
     // move), which goes with it (the maintainer's choice, #848).
@@ -3564,6 +3572,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     asEdit: boolean,
     present: ReadonlySet<string>
   ): void {
+    if (this._keepTrackOfTake(trackId)) return;
     const declared = [...(this._extras.get(trackId)?.peaksSrc.keys() ?? [])].filter(
       (id) => this._elementClipIds.has(id) && !present.has(id)
     );
@@ -3582,6 +3591,43 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         this._releaseElementClipId(clipId);
       }
     });
+  }
+  /**
+   * The page took the `<daw-track>` of a take out, which nothing can refuse:
+   * the track stays, with its clips and without the element, and the take is
+   * saved on it (maintainer, 2026-12-24). True when it does. The same element
+   * put back is the track's again (`_registerTrackElement`).
+   */
+  private _keepTrackOfTake(trackId: TrackId): boolean {
+    const refusal = trackRemovalRefusal(this._holderOf(trackId), trackId);
+    if (!refusal) return false;
+    this._trackElements.delete(trackId);
+    this._notifyTrackControls();
+    this.requestUpdate();
+    console.warn(
+      '[dawcore] A <daw-track> was taken out of <daw-editor> during a take on its track: ' +
+        'the track stays, without the element. ' +
+        refusal.message
+    );
+    if (this._inPage) {
+      this.dispatchEvent(
+        new CustomEvent<DawErrorDetail>('daw-error', {
+          bubbles: true,
+          composed: true,
+          detail: { operation: 'remove-track', error: refusal },
+        })
+      );
+    }
+    return true;
+  }
+  /**
+   * The arrangement a track is taken out of. A page track is the own one's,
+   * also while a handed-in arrangement is played (P7).
+   */
+  private _holderOf(trackId: TrackId): Arrangement {
+    return this._trackElements.has(trackId) && this._handedIn
+      ? this._ownArrangement
+      : this._arrangementOf(trackId);
   }
   /** The ids of the `<daw-clip>` elements in the editor. */
   private _presentClipIds(): Set<ClipId> {
@@ -3611,9 +3657,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const detachedClipIds = detached ? [...(this._extras.get(trackId)?.peaksSrc.keys() ?? [])] : [];
     // An addClip() waiting for a clip of this track would never settle (the
     // clip may not even have connected yet): reject it (#917).
-    // A page track removed while a handed-in arrangement is played is the own one's (P7).
-    const holder =
-      isPageTrack && this._handedIn ? this._ownArrangement : this._arrangementOf(trackId);
+    const holder = this._holderOf(trackId);
     const arrangementTrack = holder.getTracks().find((t) => t.id === trackId);
     const holds = (a: Arrangement) => a.getTracks().some((t) => t.id === trackId);
     this._rejectAwaitedClips(
@@ -5017,8 +5061,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /**
    * Take a track out for good: no undo step, and no undo or redo brings it
    * back (a dropped file that could not be loaded was never a declaration).
+   * One with a take on it stays, with a warning: its file loaded, and the
+   * user records on it.
    */
   _discardTrack(trackId: TrackId, from: Arrangement = this._arrangement): void {
+    const refusal = trackRemovalRefusal(from, trackId);
+    if (refusal) {
+      console.warn('[dawcore] A track that was to be taken out stays. ' + refusal.message);
+      return;
+    }
     this._entryAdapterErrors.delete(trackId);
     // From the arrangement it entered: after a swap that is no longer the one
     // played (review of #919). The editor shows nothing of that one, so only
@@ -5688,7 +5739,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * own arrangement; for an id it holds its track is removed. Such an
    * undone track of another arrangement (one handed in before) is refused
    * the same way while the own one is played. Warns when no track has the
-   * id.
+   * id. Throws, changing nothing, while a take is on the track, as
+   * `arrangement.removeTrack()` does.
    */
   removeTrack(trackId: TrackId): void {
     const trackEl = this._trackElements.get(trackId);
@@ -5707,10 +5759,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         );
         return;
       }
-      if (this._isEntered(trackId)) {
-        this._onTrackRemoved(trackId);
-        return;
-      }
+    }
+    // A take is on it: refused before its element is touched, as the arrangement refuses it.
+    const refusal = trackRemovalRefusal(this._holderOf(trackId), trackId);
+    if (refusal) throw refusal;
+    if (this._handedIn && this._isEntered(trackId)) {
+      this._onTrackRemoved(trackId);
+      return;
     }
     if (trackEl) {
       // The user's edit: one undo step, also through the observer (#994).
@@ -6536,9 +6591,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     duration: number,
     offset = 0,
     clipName?: string,
-    arrangement?: Arrangement
+    take?: SavedTake
   ): Promise<void> {
-    return addRecordedClip(this, trackId, buf, start, duration, offset, clipName, arrangement);
+    return addRecordedClip(this, trackId, buf, start, duration, offset, clipName, take);
   }
   // --- RecordingHost bridge methods for cross-context worklet support ---
   // These delegate to the adapter's context type (native or standardized-audio-context).

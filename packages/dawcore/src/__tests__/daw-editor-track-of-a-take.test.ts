@@ -1,0 +1,226 @@
+// The track of a take stays (maintainer, 2026-12-24): every way <daw-editor>
+// has to remove a track. What an Undo does to a take is in
+// daw-editor-take-transport.test.ts; the rule itself in engine's
+// trackOfATake.test.ts, React's in browser's.
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { addFakeTake } from './helpers/fake-take';
+import {
+  makeAudioFile,
+  makeFakeAdapter,
+  mountEditor,
+  restoreFetch,
+  settle,
+  stubFetch,
+  stubPeakPipeline,
+  tick,
+} from './helpers/editor-harness';
+import type { DawErrorDetail } from '../events';
+
+beforeAll(async () => {
+  await import('../index');
+});
+beforeEach(() => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
+});
+afterEach(() => {
+  document.body.innerHTML = '';
+  restoreFetch();
+  vi.restoreAllMocks();
+});
+
+const REFUSED = 'Cannot remove track "A": a take is being recorded onto it, or saved.';
+
+async function setup() {
+  const editor = await mountEditor({
+    adapter: makeFakeAdapter().adapter,
+    before: (e) => void stubPeakPipeline(e),
+    html: `<daw-track name="A"><daw-clip src="/a.wav"></daw-clip></daw-track>
+      <daw-track name="B" src="/b.wav"></daw-track>`,
+  });
+  await settle(editor);
+  const element = editor.querySelector('daw-track')!;
+  const trackId = element.trackId;
+  const errors: DawErrorDetail[] = [];
+  editor.addEventListener('daw-error', (e) =>
+    errors.push((e as CustomEvent<DawErrorDetail>).detail)
+  );
+  const removed: string[] = [];
+  editor.addEventListener('daw-track-removed', (e) =>
+    removed.push((e as CustomEvent<{ trackId: string }>).detail.trackId)
+  );
+  const names = () => editor.arrangement.getTracks().map((t) => t.name);
+  return { editor, element, trackId, errors, removed, names };
+}
+
+describe('removeTrack()', () => {
+  it('throws, and the element, the clips and what is cached stay', async () => {
+    const s = await setup();
+    const [clip] = s.editor.arrangement.getTracks()[0].clips;
+    const take = addFakeTake(s.editor.arrangement, s.trackId);
+    expect(() => s.editor.removeTrack(s.trackId)).toThrow(REFUSED);
+    await tick(2);
+    expect(s.element.isConnected).toBe(true);
+    expect(s.names()).toEqual(['A', 'B']);
+    expect(s.editor.arrangement.getTracks()[0].clips).toEqual([clip]);
+    expect(s.editor._clipBuffers.has(clip.id)).toBe(true);
+    expect([s.removed, s.errors]).toEqual([[], []]);
+
+    take.end();
+    s.editor.removeTrack(s.trackId);
+    await tick(2);
+    expect(s.names()).toEqual(['B']);
+    expect(s.removed).toEqual([s.trackId]);
+    // It was the user's edit, once.
+    s.editor.arrangement.undo();
+    expect(s.names()).toEqual(['A', 'B']);
+  });
+
+  it('another track, and one with no element', async () => {
+    const s = await setup();
+    const id = await s.editor.addTrack({ name: 'C' });
+    addFakeTake(s.editor.arrangement, id);
+    expect(() => s.editor.removeTrack(id)).toThrow('Cannot remove track "C"');
+    s.editor.removeTrack(s.trackId);
+    await tick(2);
+    expect(s.names()).toEqual(['B', 'C']);
+  });
+});
+
+describe('the Remove button', () => {
+  it('is unavailable during the take, keeps the focus, and a press does nothing', async () => {
+    const s = await setup();
+    const button = document.createElement('daw-remove-track-button');
+    Object.assign(button, { trackId: s.trackId, editor: s.editor });
+    document.body.append(button);
+    const inner = async () => {
+      await tick(2);
+      return button.shadowRoot!.querySelector('button')!;
+    };
+    expect((await inner()).getAttribute('aria-disabled')).not.toBe('true');
+    (await inner()).focus();
+    const take = addFakeTake(s.editor.arrangement, s.trackId);
+    expect((await inner()).getAttribute('aria-disabled')).toBe('true');
+    expect((await inner()).disabled).toBe(false);
+    expect(button.shadowRoot!.activeElement).toBe(await inner());
+    (await inner()).click();
+    await tick(2);
+    expect(s.names()).toEqual(['A', 'B']);
+    take.end();
+    expect((await inner()).getAttribute('aria-disabled')).not.toBe('true');
+    (await inner()).click();
+    await tick(2);
+    expect(s.names()).toEqual(['B']);
+  });
+});
+
+describe('a <daw-track> the page takes out during the take', () => {
+  it('its track and clips stay without it; a warning and one error event', async () => {
+    const s = await setup();
+    addFakeTake(s.editor.arrangement, s.trackId);
+    s.element.remove();
+    await tick(2);
+    expect(s.names()).toEqual(['A', 'B']);
+    expect(s.editor.arrangement.getTracks()[0].clips).toHaveLength(1);
+    expect(s.errors).toHaveLength(1);
+    expect(s.errors[0].operation).toBe('remove-track');
+    expect((s.errors[0].error as Error).message).toContain(REFUSED);
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(s.removed).toEqual([]);
+    expect(s.editor.arrangement.canUndo).toBe(false);
+  });
+
+  it('is removed by removeTrack() once the take is over', async () => {
+    const s = await setup();
+    const take = addFakeTake(s.editor.arrangement, s.trackId);
+    s.element.remove();
+    await tick(2);
+    take.end();
+    s.editor.removeTrack(s.trackId);
+    expect(s.names()).toEqual(['B']);
+    expect(s.removed).toEqual([s.trackId]);
+  });
+
+  it('put back, it is the element of its track again', async () => {
+    const s = await setup();
+    const take = addFakeTake(s.editor.arrangement, s.trackId);
+    s.element.remove();
+    await tick(2);
+    s.editor.append(s.element);
+    await settle(s.editor);
+    expect(s.names().sort()).toEqual(['A', 'B']);
+    expect(s.editor.arrangement.getTracks().find((t) => t.name === 'A')!.clips).toHaveLength(1);
+    s.element.name = 'A2';
+    await tick(2);
+    expect(s.names()).toContain('A2');
+    take.end();
+    s.element.remove();
+    await tick(2);
+    expect(s.names()).toEqual(['B']);
+  });
+
+  it('a copy of it is another track', async () => {
+    const s = await setup();
+    addFakeTake(s.editor.arrangement, s.trackId);
+    const copy = s.element.cloneNode(true) as typeof s.element;
+    s.element.remove();
+    await tick(2);
+    s.editor.append(copy);
+    await settle(s.editor);
+    expect(copy.trackId).not.toBe(s.trackId);
+    expect(s.names()).toEqual(['A', 'B', 'A']);
+  });
+
+  it('moved, it does nothing', async () => {
+    const s = await setup();
+    addFakeTake(s.editor.arrangement, s.trackId);
+    s.editor.append(s.element);
+    await tick(2);
+    expect(s.names().sort()).toEqual(['A', 'B']);
+    expect(s.errors).toEqual([]);
+    expect(console.warn).not.toHaveBeenCalled();
+  });
+
+  it('while the editor is out of the page: it stays, too', async () => {
+    const s = await setup();
+    addFakeTake(s.editor.arrangement, s.trackId);
+    s.editor.remove();
+    s.element.remove();
+    document.body.append(s.editor);
+    await settle(s.editor);
+    expect(s.names()).toEqual(['A', 'B']);
+    expect(s.errors.map((e) => e.operation)).toEqual(['remove-track']);
+  });
+
+  it('together with another: the other goes', async () => {
+    const s = await setup();
+    addFakeTake(s.editor.arrangement, s.trackId);
+    s.editor.querySelectorAll('daw-track').forEach((el) => el.remove());
+    await tick(2);
+    expect(s.names()).toEqual(['A']);
+  });
+});
+
+it('loadFiles() that is aborted leaves the file whose track has a take on it', async () => {
+  const s = await setup();
+  const abort = new AbortController();
+  let release = () => {};
+  const decode = s.editor.audioContext.decodeAudioData.bind(s.editor.audioContext);
+  let calls = 0;
+  s.editor.audioContext.decodeAudioData = vi.fn(async (data: ArrayBuffer) => {
+    if (++calls === 2) await new Promise<void>((resolve) => (release = resolve));
+    return decode(data);
+  }) as never;
+  const loading = s.editor
+    .loadFiles([makeAudioFile('one.wav'), makeAudioFile('two.wav')], { signal: abort.signal })
+    .catch((err: unknown) => err);
+  await vi.waitFor(() => expect(calls).toBe(2));
+  await tick(5);
+  const one = s.editor.arrangement.getTracks().find((t) => t.name.startsWith('one'))!;
+  addFakeTake(s.editor.arrangement, one.id);
+  abort.abort();
+  release();
+  expect(await loading).toMatchObject({ name: 'AbortError' });
+  await tick(5);
+  expect(s.names().map((n) => n.split('.')[0])).toEqual(['A', 'B', 'one']);
+});

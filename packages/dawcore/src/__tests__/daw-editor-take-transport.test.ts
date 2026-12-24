@@ -1017,11 +1017,16 @@ describe('the playhead cannot be moved during a take', () => {
     }
   });
 
-  it('the last track removed during the take leaves the cursor', async () => {
+  it('the last track undone during the take leaves the cursor', async () => {
     const s = await setup();
     s.editor.seekTo(2);
-    await s.record(false);
-    for (const { id } of s.editor.arrangement.getTracks()) s.editor.removeTrack(id);
+    const { arrangement } = s.editor;
+    arrangement.setTracks([]);
+    arrangement.clearHistory();
+    const track = createTrack({ name: 'Only' });
+    arrangement.addTrack(track, { undoable: true });
+    await s.recordOn(track.id, false);
+    arrangement.undo();
     await tick(2);
     expect(s.editor.arrangement.getTracks()).toEqual([]);
     expect(s.editor.currentTime).toBe(2);
@@ -1071,4 +1076,121 @@ it('clips, annotation edges and the loop region are edited; the take and playbac
   expect(s.editor.engine!.getCurrentTime()).toBe(5);
   expect(s.seen.filter((name) => name !== 'daw-recording-start')).toEqual([]);
   await s.editor.stopRecording();
+});
+
+// The maintainer's rulings of 2026-12-24; what is refused is in
+// daw-editor-track-of-a-take.test.ts. React: trackOfATake.test.tsx in browser.
+describe('a take whose track an Undo takes away', () => {
+  const lost = (s: Setup) => {
+    const details: DawRecordingErrorDetail[] = [];
+    s.editor.addEventListener('daw-recording-error', (e) =>
+      details.push((e as CustomEvent<DawRecordingErrorDetail>).detail)
+    );
+    return details;
+  };
+  /** A take on a track whose adding is the newest undo step. */
+  const recorded = async (position = 0) => {
+    const s = await setup();
+    const track = createTrack({ name: 'Take' });
+    s.editor.arrangement.addTrack(track, { undoable: true });
+    s.editor.seekTo(position);
+    await s.recordOn(track.id, false);
+    const isThere = () => s.editor.arrangement.getTracks().some((t) => t.id === track.id);
+    const undo = () => {
+      s.editor.arrangement.undo();
+      expect(isThere()).toBe(false);
+    };
+    return { ...s, trackId: track.id, undo };
+  };
+  const clipsOf = (s: Setup) =>
+    s.editor.arrangement.getTracks().find((t) => t.id === s.trackId)?.clips ?? [];
+
+  it('goes on, and its loss is told at Stop, with the audio and no complete event', async () => {
+    const s = await recorded(2);
+    const details = lost(s);
+    s.capture(new Float32Array(4800));
+    s.undo();
+    s.capture(new Float32Array(4800));
+    expect(s.editor.isRecording).toBe(true);
+    s.seen.length = 0;
+    vi.mocked(console.warn).mockClear();
+    await s.editor.stopRecording();
+
+    expect(s.seen).toEqual(['daw-recording-error']);
+    const message = 'The recording on "Take" could not be saved: the track is gone.';
+    expect(details).toEqual([
+      {
+        trackId: s.trackId,
+        error: new Error(message),
+        audioBuffer: expect.objectContaining({ length: 9600 }),
+        start: 2,
+        duration: 0.2,
+        offset: 0,
+      },
+    ]);
+    expect(console.warn).toHaveBeenCalledWith('[dawcore] ' + message);
+    expect([...s.editor.arrangement.takeTrackIds]).toEqual([]);
+  });
+
+  it('is saved when a Redo has brought the track back before Stop', async () => {
+    const s = await recorded();
+    s.capture(new Float32Array(4800));
+    s.undo();
+    s.editor.arrangement.redo();
+    s.seen.length = 0;
+    await s.editor.stopRecording();
+    expect(s.seen).toEqual(['daw-recording-complete']);
+    expect(clipsOf(s)).toHaveLength(1);
+  });
+
+  it('a take that captured nothing says that, and has no audio to give', async () => {
+    const s = await recorded();
+    const details = lost(s);
+    s.undo();
+    await s.editor.stopRecording();
+    expect(details).toHaveLength(1);
+    expect(details[0].audioBuffer).toBeUndefined();
+    expect((details[0].error as Error).message).not.toContain('could not be saved');
+  });
+
+  it('while its peaks are made: the loss is told after the complete event', async () => {
+    const s = await recorded();
+    const details = lost(s);
+    s.capture(new Float32Array(4800));
+    s.editor.addEventListener('daw-recording-complete', () => queueMicrotask(() => s.undo()));
+    await s.editor.stopRecording();
+    expect(details).toHaveLength(1);
+    expect(details[0].audioBuffer).toBeDefined();
+  });
+});
+
+describe('the track of a take that is being saved', () => {
+  it('is held until the clip is in: a listener of the complete event cannot remove it', async () => {
+    const s = await setup();
+    await s.record(false);
+    s.capture(new Float32Array(4800));
+    let refusal: unknown;
+    s.editor.addEventListener('daw-recording-complete', () => {
+      try {
+        s.editor.removeTrack(s.trackId);
+      } catch (err) {
+        refusal = err;
+      }
+    });
+    await s.editor.stopRecording();
+    expect(String(refusal)).toContain('Cannot remove track "Take"');
+    expect(s.editor.arrangement.getTracks().find((t) => t.id === s.trackId)?.clips).toHaveLength(1);
+    s.editor.removeTrack(s.trackId);
+    expect(s.editor.arrangement.getTracks().some((t) => t.id === s.trackId)).toBe(false);
+  });
+
+  it('is free once the page has taken the take itself', async () => {
+    const s = await setup();
+    await s.record(false);
+    s.capture(new Float32Array(4800));
+    s.editor.addEventListener('daw-recording-complete', (e) => e.preventDefault());
+    await s.editor.stopRecording();
+    s.editor.removeTrack(s.trackId);
+    expect(s.editor.arrangement.getTracks().some((t) => t.id === s.trackId)).toBe(false);
+  });
 });

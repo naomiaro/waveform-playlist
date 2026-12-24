@@ -12,7 +12,7 @@ import {
   peaksScaleAtZoom,
   latencySamples,
 } from '@waveform-playlist/core';
-import { takeLatency, takePosition } from '@waveform-playlist/engine';
+import { takeLatency, takeNotSaved, takePosition } from '@waveform-playlist/engine';
 import type { Arrangement, RecordingTake, TakePhase } from '@waveform-playlist/engine';
 import type {
   DawRecordingStartDetail,
@@ -81,6 +81,20 @@ export type ReadonlyRecordingSession = Readonly<
   readonly peaks: ReadonlyArray<Int8Array | Int16Array>;
 };
 
+/** The audio of a take, and where it goes on the timeline. */
+type RecordedAudio = Omit<DawRecordingCompleteDetail, 'trackId'>;
+
+/** What the host needs of a take that has ended to put its clip in. */
+export interface SavedTake {
+  /** Where the take was started: it is saved there, also when the editor plays
+   *  another one since (#1294). */
+  readonly arrangement: Arrangement;
+  readonly trackName: string;
+  /** Lets the take go, once its clip is in or is known to be lost: before the
+   *  events that say so, whose listener may remove the track. */
+  release(): void;
+}
+
 /** Narrow interface for the host editor. */
 export interface RecordingHost extends ReactiveControllerHost {
   readonly audioContext: AudioContext;
@@ -101,7 +115,7 @@ export interface RecordingHost extends ReactiveControllerHost {
     duration: number,
     offset?: number,
     clipName?: string,
-    arrangement?: Arrangement
+    take?: SavedTake
   ): Promise<void>;
   /** Put the take on the arrangement (#1294), where the playback controls
    *  reach it and its track plays muted (#843): a punch-in replaces what it
@@ -135,6 +149,8 @@ interface ControlledTake {
   readonly trackId: TrackId;
   /** The take is saved here, whatever the editor plays since. */
   readonly arrangement: Arrangement;
+  /** The track's name as the take started: for a report once the track is gone. */
+  readonly trackName: string;
   /** null until the capture is set up. From then on the session itself says
    * whether the take is running. */
   session: RecordingSession | null;
@@ -404,9 +420,11 @@ export class RecordingController implements ReactiveController {
 
   private _createTake(trackId: TrackId): ControlledTake {
     const { source: phase, publish } = createValueSource<TakePhase>('starting');
+    const arrangement = this._host._arrangement;
     const take: ControlledTake = {
       trackId,
-      arrangement: this._host._arrangement,
+      arrangement,
+      trackName: arrangement.getTracks().find((t) => t.id === trackId)?.name ?? '',
       session: null,
       cancelled: false,
       ended: null,
@@ -564,37 +582,44 @@ export class RecordingController implements ReactiveController {
       return;
     }
 
+    const recorded: RecordedAudio = {
+      audioBuffer,
+      start: session.start,
+      duration: effectiveDuration / audioBuffer.sampleRate,
+      offset: skippedSamples / audioBuffer.sampleRate,
+    };
+    const { take } = session;
+    // An Undo may take the track of a take away (maintainer, 2026-12-24): lost
+    // when it is not back by now, and no complete event reads as a saved take.
+    if (!take.arrangement.getTracks().some((t) => t.id === id)) {
+      const error = takeNotSaved(take.trackName);
+      console.warn('[dawcore] ' + error.message);
+      this._sessions.delete(id);
+      this._letGo(take);
+      this._host.requestUpdate();
+      this._dispatchRecordingError(id, error, recorded);
+      return;
+    }
+
     // Dispatch cancelable event
     const event = new CustomEvent<DawRecordingCompleteDetail>('daw-recording-complete', {
       bubbles: true,
       composed: true,
       cancelable: true,
-      detail: {
-        trackId: id,
-        audioBuffer,
-        start: session.start,
-        duration: effectiveDuration / audioBuffer.sampleRate,
-        offset: skippedSamples / audioBuffer.sampleRate,
-      },
+      detail: { trackId: id, ...recorded },
     });
     const notPrevented = this._host.dispatchEvent(event);
 
     // Clean up session
     this._sessions.delete(id);
-    this._letGo(session.take);
     this._host.requestUpdate();
 
-    if (notPrevented) {
-      // The take has ended once its clip is on the track.
-      await this._createClipFromRecording(
-        id,
-        audioBuffer,
-        session.start,
-        effectiveDuration / audioBuffer.sampleRate,
-        skippedSamples / audioBuffer.sampleRate,
-        session.clipName,
-        session.take.arrangement
-      );
+    try {
+      // The take has ended once its clip is on the track, which stays until
+      // then (`arrangement.takeTrackIds`) and plays muted.
+      if (notPrevented) await this._createClipFromRecording(id, recorded, session);
+    } finally {
+      this._letGo(take);
     }
   }
 
@@ -761,23 +786,15 @@ export class RecordingController implements ReactiveController {
 
   private async _createClipFromRecording(
     trackId: TrackId,
-    audioBuffer: AudioBuffer,
-    start: number,
-    duration: number,
-    offset = 0,
-    clipName?: string,
-    arrangement?: Arrangement
+    { audioBuffer, start, duration, offset }: RecordedAudio,
+    { clipName, take }: RecordingSession
   ): Promise<void> {
     if (typeof this._host._addRecordedClip === 'function') {
-      await this._host._addRecordedClip(
-        trackId,
-        audioBuffer,
-        start,
-        duration,
-        offset,
-        clipName,
-        arrangement
-      );
+      await this._host._addRecordedClip(trackId, audioBuffer, start, duration, offset, clipName, {
+        arrangement: take.arrangement,
+        trackName: take.trackName,
+        release: () => this._letGo(take),
+      });
     } else {
       console.warn(
         '[dawcore] RecordingController: host does not implement _addRecordedClip — clip not created for track "' +
@@ -792,12 +809,12 @@ export class RecordingController implements ReactiveController {
     this._trackEndedListeners.delete(session);
   }
 
-  private _dispatchRecordingError(trackId: TrackId, error: unknown) {
+  private _dispatchRecordingError(trackId: TrackId, error: unknown, recorded?: RecordedAudio) {
     this._host.dispatchEvent(
       new CustomEvent<DawRecordingErrorDetail>('daw-recording-error', {
         bubbles: true,
         composed: true,
-        detail: { trackId, error },
+        detail: { trackId, error, ...recorded },
       })
     );
   }

@@ -32,7 +32,9 @@ import { makeFakeAdapter } from './helpers/editor-harness';
 function createMockHost() {
   const el = document.createElement('div');
   document.body.appendChild(el);
-  const arrangement = createArrangement({});
+  const arrangement = createArrangement({
+    tracks: ['track-1', 'track-2'].map((id) => ({ ...createTrack({ name: id }), id })),
+  });
   const host = Object.assign(el, {
     _arrangement: arrangement,
     addController: vi.fn(),
@@ -502,7 +504,7 @@ describe('RecordingController', () => {
       expect.any(Number), // duration (seconds)
       expect.any(Number), // offset (latency compensation, seconds)
       undefined, // clipName
-      host._arrangement
+      expect.objectContaining({ arrangement: host._arrangement, trackName: 'track-1' })
     );
   });
 
@@ -524,7 +526,7 @@ describe('RecordingController', () => {
       expect.any(Number),
       expect.any(Number),
       'Take 1',
-      host._arrangement
+      expect.objectContaining({ arrangement: host._arrangement, trackName: 'track-1' })
     );
   });
 
@@ -927,7 +929,7 @@ describe('RecordingController', () => {
       47520 / 48000, // the take, in seconds
       480 / 48000, // the latency skipped, in seconds
       undefined, // clipName
-      host._arrangement
+      expect.objectContaining({ arrangement: host._arrangement, trackName: 'track-1' })
     );
   });
 
@@ -1010,7 +1012,7 @@ describe('RecordingController', () => {
       1, // full duration — no offset
       0,
       undefined, // clipName
-      host._arrangement
+      expect.objectContaining({ arrangement: host._arrangement, trackName: 'track-1' })
     );
   });
 
@@ -1415,7 +1417,6 @@ describe('RecordingController', () => {
 
   it('the drawn waveform leaves out what was heard late, as the preview does', async () => {
     holdTakes(host);
-    host._arrangement.addTrack({ ...createTrack({ name: 'v', clips: [] }), id: 'track-1' });
     const { appendPeaks } = await import('@waveform-playlist/core');
     const samples = (count: number) => Int16Array.from({ length: count * 2 }, (_, i) => i);
     const controller = new RecordingController(host);

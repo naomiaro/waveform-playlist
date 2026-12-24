@@ -22,6 +22,8 @@ export interface TrackControlState {
   name: string;
   /** A take records onto the track (Mute is disabled). */
   recording: boolean;
+  /** A take is on the track, from its start until it is saved: the track cannot be removed. */
+  hasTake: boolean;
 }
 
 export interface TrackControlHost {
