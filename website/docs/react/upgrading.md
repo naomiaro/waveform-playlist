@@ -1381,7 +1381,7 @@ grep -rnE "playheadColor|renderPlayhead|data-playhead|PlayheadWithMarker|<Playhe
 <WebAudioProvider theme={{ playheadEdgeColor: 'transparent' }} arrangement={arrangement}>
 ```
 
-A custom playhead of your own draws an edge when it wants one, with `edgeColor` from its props.
+A custom playhead of your own draws an edge when it wants one, with `edgeColor` from its props: [Custom Playhead Example](/docs/react/api/components#custom-playhead-example) says how, in a CSS rule and inline.
 
 ## Track and clip ids have types, and generated ids a new shape
 

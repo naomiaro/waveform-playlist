@@ -471,6 +471,8 @@ const GlowingPlayhead = ({ position, color = '#ff0000' }) => (
 <WaveformPlayhead renderPlayhead={(props) => <GlowingPlayhead {...props} />} />;
 ```
 
+Your own line has no edge unless you draw one. In a CSS rule, nest `playheadEdgeCss(color, edgeColor)` from `@waveform-playlist/core` in the line's own rule: it draws both sides with the line's `::before` and `::after`, and none in print and in forced colours. It is not a list of declarations, so a line styled inline takes only the colour, `edgeColor || playheadEdgeColor(color)`, and draws the sides itself.
+
 ### Performance Tips
 
 - Use `transform: translate3d()` for GPU-accelerated positioning
