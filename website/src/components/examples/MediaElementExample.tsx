@@ -27,13 +27,13 @@ import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 // Audio files with pre-computed peaks
 const AUDIO_CONFIGS = [
   {
-    source: sitePath('/storybook/media/audio/AlbertKader_Ubiquitous/08_Bass.opus'),
-    peaksSrc: sitePath('/storybook/media/audio/AlbertKader_Ubiquitous/08_Bass.dat'),
+    source: sitePath('/media/audio/AlbertKader_Ubiquitous/08_Bass.opus'),
+    peaksSrc: sitePath('/media/audio/AlbertKader_Ubiquitous/08_Bass.dat'),
     name: 'Bass',
   },
   {
-    source: sitePath('/storybook/media/audio/AlbertKader_Ubiquitous/01_Kick.opus'),
-    peaksSrc: sitePath('/storybook/media/audio/AlbertKader_Ubiquitous/01_Kick.dat'),
+    source: sitePath('/media/audio/AlbertKader_Ubiquitous/01_Kick.opus'),
+    peaksSrc: sitePath('/media/audio/AlbertKader_Ubiquitous/01_Kick.dat'),
     name: 'Kick',
   },
 ];
