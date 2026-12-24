@@ -4,16 +4,24 @@
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import WaveformData from 'waveform-data';
 import type { ViewportState } from '@dawcore/spectrogram';
-import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
+import { audioTrack, createClipFromSeconds, createTrack } from '@waveform-playlist/core';
 import { createArrangement } from '@waveform-playlist/engine';
 import { SpectrogramController } from '../controllers/spectrogram-controller';
-import { makeAudioBuffer, makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
+import {
+  makeAudioBuffer,
+  makeFakeAdapter,
+  mountEditor,
+  restoreFetch,
+  stubFetch,
+  tick,
+} from './helpers/editor-harness';
 
 beforeAll(async () => {
   await import('../index');
 });
 
 afterEach(() => {
+  restoreFetch();
   vi.restoreAllMocks();
   document.body.innerHTML = '';
 });
@@ -23,14 +31,14 @@ const SECONDS = 20;
 // 20 s at 48 kHz and 1024 samples per pixel.
 const BOX_PX = 937;
 
-/** Real peaks data of scale 128, as the worker makes it, for the buffer. */
-function peaksOf(buffer: AudioBuffer): WaveformData {
-  const length = Math.ceil(buffer.length / 128);
+/** Real peaks data for the buffer, by default of scale 128, as the worker generates it. */
+function peaksOf(buffer: AudioBuffer, scale = 128): WaveformData {
+  const length = Math.ceil(buffer.length / scale);
   return WaveformData.create({
     version: 2,
     channels: 1,
     sample_rate: buffer.sampleRate,
-    samples_per_pixel: 128,
+    samples_per_pixel: scale,
     bits: 16,
     length,
     data: new Array(length * 2).fill(100),
@@ -178,15 +186,26 @@ describe('<daw-editor>: a clip at another sample rate than the context (#1263)',
     expect(wave.peaks.length / 2).toBe(1600);
   });
 
-  it('the zoom floor of a preview stays when only the rate changes', async () => {
+  it('the zoom floor of a preview is counted at the rate of a new adapter', async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const editor: any = await mountEditor({ adapter: null });
-    editor._raiseZoomFloor(256);
+    stubFetch({ '/a.wav': 'ok' });
+    const fake = makeFakeAdapter();
+    fake.holdDecode('/a.wav');
+    editor.adapter = fake.adapter;
+    const waveformData = peaksOf(makeAudioBuffer(2, 48000), 256);
+    editor.arrangement = createArrangement({
+      tracks: [audioTrack({ src: '/a.wav', name: 't', waveformData })],
+    });
+    await tick();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    editor.samplesPerPixel = 1;
+    expect(editor.samplesPerPixel).toBe(256);
 
     editor.adapter = makeFakeAdapter({ sampleRate: 96000 }).adapter;
     await editor.updateComplete;
     editor.samplesPerPixel = 1;
 
-    expect(editor.samplesPerPixel).toBe(256);
+    expect(editor.samplesPerPixel).toBe(512);
   });
 });

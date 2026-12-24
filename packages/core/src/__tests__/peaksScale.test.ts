@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { finestZoomOfPeaks, fitPeaksToWidth, fitTakePeaks, peaksScaleAtZoom } from '../peaksScale';
+import {
+  finestZoomOfPeaks,
+  fitPeaksToWidth,
+  fitTakePeaks,
+  peaksReachZoom,
+  peaksScaleAtZoom,
+  peaksToDraw,
+  wantsGeneratedPeaks,
+} from '../peaksScale';
 import { appendPeaks } from '../utils/peaksGenerator';
 
 describe('peaksScaleAtZoom', () => {
@@ -19,6 +27,103 @@ describe('peaksScaleAtZoom', () => {
     for (const bad of [0, -1, NaN, Infinity, undefined as unknown as number]) {
       expect(peaksScaleAtZoom(1024, bad, 44100)).toBe(1024);
       expect(peaksScaleAtZoom(1024, 48000, bad)).toBe(1024);
+    }
+  });
+});
+
+describe('peaksReachZoom (#1262)', () => {
+  it('at equal rates: their own scale and every coarser zoom', () => {
+    const peaks = { scale: 256, sample_rate: 48000 };
+    expect([255, 256, 257, 1024].map((zoom) => peaksReachZoom(peaks, zoom, 48000))).toEqual([
+      false,
+      true,
+      true,
+      true,
+    ]);
+  });
+
+  it('at another rate: from the zoom that needs no finer scale than theirs', () => {
+    for (const [rate, viewRate] of [
+      [44100, 48000],
+      [48000, 44100],
+    ]) {
+      const peaks = { scale: 256, sample_rate: rate };
+      const finest = finestZoomOfPeaks(256, viewRate, rate);
+      expect(peaksReachZoom(peaks, finest, viewRate)).toBe(true);
+      expect(peaksReachZoom(peaks, finest - 1, viewRate)).toBe(false);
+    }
+  });
+});
+
+describe('wantsGeneratedPeaks and peaksToDraw (#1262)', () => {
+  const at = (samplesPerPixel: number, regeneratePeaks?: boolean) => ({
+    samplesPerPixel,
+    viewRate: 48000,
+    regeneratePeaks,
+  });
+  const same = { scale: 256, sample_rate: 48000 };
+  const other = { scale: 256, sample_rate: 44100 }; // reaches 279
+  const generated = { scale: 128, sample_rate: 48000 };
+
+  it('without given peaks the generated ones are wanted, and drawn once there', () => {
+    expect(wantsGeneratedPeaks(undefined, at(1024))).toBe(true);
+    expect(peaksToDraw(undefined, undefined, at(1024))).toBeUndefined();
+    expect(peaksToDraw(undefined, generated, at(1024))).toBe(generated);
+  });
+
+  it.each([undefined, false, true])(
+    "given ones at the view's rate stay where they reach (regeneratePeaks %s)",
+    (regenerate) => {
+      expect(wantsGeneratedPeaks(same, at(256, regenerate))).toBe(false);
+      expect(peaksToDraw(same, generated, at(256, regenerate))).toBe(same);
+      expect(wantsGeneratedPeaks(same, at(255, regenerate))).toBe(true);
+      expect(peaksToDraw(same, generated, at(255, regenerate))).toBe(generated);
+    }
+  );
+
+  it('given ones at another rate stay, or give way with regeneratePeaks once the others are there', () => {
+    expect(wantsGeneratedPeaks(other, at(1024))).toBe(false);
+    expect(peaksToDraw(other, generated, at(1024))).toBe(other);
+    expect(wantsGeneratedPeaks(other, at(1024, true))).toBe(true);
+    expect(peaksToDraw(other, undefined, at(1024, true))).toBe(other);
+    expect(peaksToDraw(other, generated, at(1024, true))).toBe(generated);
+    // Too coarse here with either.
+    expect(peaksToDraw(other, generated, at(278))).toBe(generated);
+  });
+
+  it('given ones are drawn at a zoom only they reach', () => {
+    const coarse = { scale: 512, sample_rate: 48000 };
+    expect(peaksToDraw(other, coarse, at(300, true))).toBe(other);
+    expect(peaksToDraw(other, coarse, at(200, true))).toBe(coarse);
+  });
+});
+
+describe('fitPeaksToWidth of peaks that end before the clip does (#1262)', () => {
+  const peaks = (length: number) => ({
+    length,
+    bits: 16 as const,
+    data: [Int16Array.from({ length: length * 2 }, (_, i) => (i % 2 ? i : -i))],
+  });
+
+  it('fills only their own part, each bin at its place', () => {
+    const fitted = fitPeaksToWidth(peaks(4), 6, 8);
+    expect(fitted.length).toBe(3);
+    // Pixels 0 to 2 cover bins 0-1, 1-2 and 2-3.
+    expect([...fitted.data[0]]).toEqual([-2, 3, -4, 5, -6, 7]);
+  });
+
+  it('counts a part of a bin, and a last pixel that is partly covered', () => {
+    expect(fitPeaksToWidth(peaks(46), 94, 93.8).length).toBe(47);
+  });
+
+  it('returns them as they are when the whole clip already fits the width', () => {
+    const short = peaks(4);
+    expect(fitPeaksToWidth(short, 8, 8)).toBe(short);
+  });
+
+  it('ignores a full length that is shorter than the peaks, or not a number', () => {
+    for (const fullLength of [0, 3, NaN, undefined]) {
+      expect(fitPeaksToWidth(peaks(4), 6, fullLength)).toEqual(fitPeaksToWidth(peaks(4), 6));
     }
   });
 });

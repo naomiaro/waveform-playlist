@@ -159,6 +159,31 @@ describe('useWaveformDataCache', () => {
     expect(lengths).toEqual([1000, 3000]);
   });
 
+  it('with regeneratePeaks also for own peaks at another rate, once per buffer (#1262)', () => {
+    const { worker } = mockWorker();
+    const shared = makeBuffer(1000);
+    const own = (rate: number) => ({ scale: 64, sample_rate: rate });
+    const tracks = [
+      makeTrack('t1', [
+        { id: 'a', audioBuffer: shared, waveformData: own(44100) },
+        { id: 'b', audioBuffer: shared, waveformData: own(44100) },
+        { id: 'c', audioBuffer: makeBuffer(2000), waveformData: own(48000) },
+        { id: 'd', waveformData: own(44100) },
+      ] as any),
+    ];
+    const { rerender } = renderHook(
+      ({ regenerate }) => useWaveformDataCache(tracks, 256, 48000, regenerate),
+      { initialProps: { regenerate: false } }
+    );
+    expect(worker.generate).not.toHaveBeenCalled();
+
+    rerender({ regenerate: true });
+    rerender({ regenerate: false });
+    rerender({ regenerate: true });
+    expect(worker.generate).toHaveBeenCalledTimes(1);
+    expect(worker.generate).toHaveBeenCalledWith(expect.objectContaining({ length: 1000 }));
+  });
+
   it('does not set state or regenerate when tracks change over generated buffers', async () => {
     const { worker, jobs } = mockWorker();
     const buffer = makeBuffer();

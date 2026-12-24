@@ -267,6 +267,79 @@ describe('derivePeaks', () => {
     expect(above.result[0][0].peaks.data).toEqual(ownOnly.result[0][0].peaks.data);
   });
 
+  describe('own peaks at another rate and regeneratePeaks (#1262)', () => {
+    const own = makeWaveformData(400, 44100);
+    const generated = makeWaveformData(800, SAMPLE_RATE, 128);
+    const tracks = [
+      makeTrack('t1', [makeClip('a', { audioBuffer: makeBuffer(), waveformData: own })]),
+    ];
+    const at = (regeneratePeaks: boolean, worker?: WaveformData) => ({
+      ...OPTIONS,
+      regeneratePeaks,
+      getGeneratedWaveformData: () => worker,
+    });
+    const first = (cache: ReturnType<typeof derivePeaks>) => cache.result[0][0].peaks;
+
+    it('off: they stay when the generated ones are there, by identity', () => {
+      const before = derivePeaks(tracks, at(false), EMPTY_PEAKS_CACHE);
+      expect(derivePeaks(tracks, at(false, generated), before).result).toBe(before.result);
+    });
+
+    it('on: drawn until the generated ones are there, then replaced in the same box', () => {
+      const before = derivePeaks(tracks, at(true), EMPTY_PEAKS_CACHE);
+      expect(first(before).length).toBe(10);
+      expect(derivePeaks(tracks, at(true), before).result).toBe(before.result);
+
+      const after = derivePeaks(tracks, at(true, generated), before);
+      const without = [makeTrack('t1', [makeClip('a', { audioBuffer: makeBuffer() })])];
+      const exact = derivePeaks(without, at(true, generated), EMPTY_PEAKS_CACHE);
+      expect(first(after).data).toEqual(first(exact).data);
+      expect(first(after).length).toBe(first(before).length);
+
+      // Switched off again: the given ones are back.
+      const off = derivePeaks(tracks, at(false, generated), after);
+      expect(first(off).data).toEqual(first(before).data);
+    });
+
+    it('on: they stay when the generated ones cannot be cut', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const broken = { scale: 128, sample_rate: SAMPLE_RATE } as unknown as WaveformData;
+      const drawn = derivePeaks(tracks, at(true, broken), EMPTY_PEAKS_CACHE);
+      expect(first(drawn).length).toBe(10);
+    });
+
+    it("on: own peaks at the view's rate stay, and keep their arrays", () => {
+      const same = [
+        makeTrack('t1', [
+          makeClip('a', { audioBuffer: makeBuffer(), waveformData: makeWaveformData(400) }),
+        ]),
+      ];
+      const before = derivePeaks(same, at(false), EMPTY_PEAKS_CACHE);
+      expect(derivePeaks(same, at(true, generated), before).result).toBe(before.result);
+    });
+  });
+
+  it('own peaks at another rate that end before the clip fill only their part (#1262)', () => {
+    // 1 s of peaks on a 2 s clip.
+    const cut = (rate: number) =>
+      derivePeaks(
+        [
+          makeTrack('t1', [
+            makeClip('a', {
+              waveformData: makeWaveformData(Math.ceil(rate / SCALE), rate),
+              duration: 2,
+              sourceDuration: 2,
+            }),
+          ]),
+        ],
+        { ...OPTIONS, getGeneratedWaveformData: () => undefined },
+        EMPTY_PEAKS_CACHE
+      ).result[0][0].peaks.length;
+    expect(cut(SAMPLE_RATE)).toBe(47);
+    // The last bin ends at 1.004 s, just past pixel 47.
+    expect(cut(44100)).toBe(48);
+  });
+
   it('a mono file of stereo audio has one channel at every zoom, also while the worker runs', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const own = makeWaveformData(400, 44100);

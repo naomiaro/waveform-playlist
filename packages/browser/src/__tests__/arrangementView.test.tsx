@@ -41,6 +41,7 @@ const OPTIONS: ArrangementViewOptions = {
   samplesPerPixel: 1024,
   sampleRate: RATE,
   mono: false,
+  regeneratePeaks: false,
   baseScale: 256,
   placeholderSampleRate: RATE,
 };

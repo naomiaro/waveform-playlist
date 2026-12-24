@@ -59,6 +59,7 @@ const Probe: React.FC<ReadyProps> = (props) => {
     samplesPerPixel: 1024,
     sampleRate: lifetime.sampleRate,
     mono: false,
+    regeneratePeaks: false,
     baseScale: 256,
     placeholderSampleRate: lifetime.isSampleRateKnown ? lifetime.sampleRate : null,
   });

@@ -31,7 +31,7 @@ function makeHost(overrides: Partial<RecordingClipHost> = {}): RecordingClipHost
     effectiveSampleRate: 48000,
     _arrangement: createArrangement(),
     _peaksData: new Map(),
-    _clipBuffers: new Map(),
+    _clipSources: new Map(),
     _clipOffsets: new Map(),
     _peakPipeline: makePipelineStub({
       generatePeaks: vi.fn(async () => ({ data: [], length: 0, bits: 16 }) as unknown as PeakData),
@@ -178,7 +178,7 @@ describe('addRecordedClip', () => {
     await new Promise((r) => setTimeout(r, 0));
 
     const take = trackOf(host).clips.find((c) => c.id !== 'L')!;
-    expect(host._clipBuffers.has(take.id)).toBe(true);
+    expect(host._clipSources.has(take.id)).toBe(true);
     expect(host._clipOffsets.has(take.id)).toBe(true);
     expect(host._peaksData.has(take.id)).toBe(true);
     expect(report.mock.calls).toEqual([[down]]);
@@ -314,9 +314,9 @@ describe('addRecordedClip', () => {
     // Let the .then() continuation settle
     await new Promise((r) => setTimeout(r, 0));
 
-    // Cleanup must cover every per-clip cache, not just _clipBuffers — the
+    // Cleanup must cover every per-clip cache, not just _clipSources — the
     // clip never enters the engine, so nothing else ever deletes this entry.
-    expect(host._clipBuffers.size).toBe(0);
+    expect(host._clipSources.size).toBe(0);
     expect(host._peaksData.size).toBe(0);
   });
 });
@@ -337,7 +337,7 @@ describe('addRecordedClip peak scale (audit wave 5)', () => {
     });
 
     expect(host._peakPipeline.generatePeaks).toHaveBeenCalledWith(buf, 237, false);
-    const [clipId] = [...host._clipBuffers.keys()];
+    const [clipId] = [...host._clipSources.keys()];
     expect(host._clipOffsets.get(clipId)).toEqual({ offsetSamples: 0, durationSamples: 96000 });
     await new Promise((r) => setTimeout(r, 0));
   });
@@ -547,7 +547,7 @@ describe('a take whose arrangement was swapped out while its peaks were made (#1
     // An adapter's error is heard on the arrangement that changed.
     expect(edit).toHaveBeenCalledWith(expect.any(String), expect.any(Function), own);
     expect(host._raiseZoomFloor).not.toHaveBeenCalled();
-    expect([host._clipBuffers.size, host._clipOffsets.size, host._peaksData.size]).toEqual([
+    expect([host._clipSources.size, host._clipOffsets.size, host._peaksData.size]).toEqual([
       0, 0, 0,
     ]);
   });
@@ -570,7 +570,7 @@ describe('a take the arrangement refuses (#859 review)', () => {
     expect(String(event.detail.error.message)).toMatch(
       /^Recording completed but the take could not be saved on track "t1": /
     );
-    expect(host._clipBuffers.size).toBe(0);
+    expect(host._clipSources.size).toBe(0);
     expect(host._peaksData.size).toBe(0);
     expect(trackOf(host).clips).toEqual([]);
     // The zoom floor of a take that never entered is not raised.
@@ -601,7 +601,7 @@ describe("a take whose peaks the editor's own disconnect cut off (#683)", () => 
     const take = trackOf(host).clips[0];
     expect(take).toMatchObject({ name: 'Take 1' });
     // The next sync makes its peaks: the buffer and part are kept, the peaks are not there.
-    expect(host._clipBuffers.get(take.id)).toBeDefined();
+    expect(host._clipSources.get(take.id)).toBeDefined();
     expect(host._clipOffsets.get(take.id)).toEqual({ offsetSamples: 0, durationSamples: 1024 });
     expect(host._peaksData.has(take.id)).toBe(false);
     const types = vi.mocked(host.dispatchEvent).mock.calls.map((c) => (c[0] as Event).type);
@@ -626,7 +626,7 @@ describe("a take whose peaks the editor's own disconnect cut off (#683)", () => 
 
     const take = trackOf(host).clips[0];
     expect(take).toMatchObject({ name: 'Take 1' });
-    expect(host._clipBuffers.get(take.id)).toBeDefined();
+    expect(host._clipSources.get(take.id)).toBeDefined();
     expect(host._peaksData.has(take.id)).toBe(false);
     const types = vi.mocked(host.dispatchEvent).mock.calls.map((c) => (c[0] as Event).type);
     expect(types).toEqual(['daw-recording-clip-add']);

@@ -35,7 +35,7 @@ async function loadedClip() {
   const editor: Any = await mountEditor({ before: (e) => stubPeakPipeline(e) });
   const trackEl = await appendTrackElement(editor, { name: 'Vox', clips: [{ src: '/a.wav' }] });
   const clipId: string = trackEl.querySelector('daw-clip').clipId;
-  await vi.waitFor(() => expect(editor._clipBuffers.has(clipId)).toBe(true), { timeout: 3000 });
+  await vi.waitFor(() => expect(editor._clipSources.has(clipId)).toBe(true), { timeout: 3000 });
   await vi.waitFor(() => expect(editor._peaksData.has(clipId)).toBe(true), { timeout: 3000 });
   return { editor, trackEl, clipId };
 }
@@ -87,7 +87,7 @@ describe('what a removal leaves behind', () => {
 
     editor.removeClip(clipId);
 
-    expect(editor._clipBuffers.has(clipId)).toBe(false);
+    expect(editor._clipSources.has(clipId)).toBe(false);
     expect(editor._peaksData.has(clipId)).toBe(false);
   });
 
@@ -98,15 +98,15 @@ describe('what a removal leaves behind', () => {
     editor.arrangement.removeTrack(trackEl.trackId);
     await tick(2);
     // Fixture guard: an editor out of the page follows nothing.
-    expect(editor._clipBuffers.has(clipId)).toBe(true);
+    expect(editor._clipSources.has(clipId)).toBe(true);
 
     trackEl.remove();
     await tick(2);
-    expect(editor._clipBuffers.has(clipId)).toBe(true);
+    expect(editor._clipSources.has(clipId)).toBe(true);
     document.body.appendChild(editor);
     await tick(4);
 
-    expect(editor._clipBuffers.has(clipId)).toBe(false);
+    expect(editor._clipSources.has(clipId)).toBe(false);
     expect(editor._peaksData.has(clipId)).toBe(false);
   });
 });
@@ -128,11 +128,11 @@ describe('a page track the arrangement let go of, removed while the editor is ou
   it('removeTrack() lets go of its audio and peaks at once', async () => {
     const { editor, trackEl, clipId } = await letGoOutOfPage();
     // Fixture guard: out of the page the editor follows nothing.
-    expect(editor._clipBuffers.has(clipId)).toBe(true);
+    expect(editor._clipSources.has(clipId)).toBe(true);
 
     editor.removeTrack(trackEl.trackId);
 
-    expect(editor._clipBuffers.has(clipId)).toBe(false);
+    expect(editor._clipSources.has(clipId)).toBe(false);
     expect(editor._peaksData.has(clipId)).toBe(false);
   });
 
@@ -201,7 +201,7 @@ describe.each([
       editor.removeTrack(t2);
       await tick(2);
 
-      expect(editor._clipBuffers.has(clip.id)).toBe(true);
+      expect(editor._clipSources.has(clip.id)).toBe(true);
       expect(editor._peaksData.has(clip.id)).toBe(true);
     });
   }

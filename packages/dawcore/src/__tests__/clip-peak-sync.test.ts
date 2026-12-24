@@ -64,7 +64,7 @@ function createMockHost(overrides: Partial<ClipPeakSyncHost> = {}): ClipPeakSync
     renderSamplesPerPixel: 1024,
     effectiveSampleRate: 48000,
     mono: false,
-    _clipBuffers: new Map(),
+    _clipSources: new Map(),
     _clipOffsets: new Map(),
     _peaksData: new Map(),
     _peaksFiles: { hasPreview: () => false, setPreview: vi.fn() },
@@ -89,6 +89,7 @@ describe('syncPeaksForChangedClips', () => {
 
       expect(host._peakPipeline.generatePeaks).toHaveBeenCalledWith(buf, 1024, false, 0, 48000, {
         start: 0,
+        offset: 0,
         duration: 1,
       });
     });
@@ -101,11 +102,11 @@ describe('syncPeaksForChangedClips', () => {
 
       syncPeaksForChangedClips(host, [track]);
 
-      expect(host._clipBuffers.get('new-clip')).toBe(buf);
+      expect(host._clipSources.get('new-clip')).toBe(buf);
       expect(host._clipOffsets.get('new-clip')).toEqual({
         offsetSamples: 1000,
         durationSamples: 40000,
-        timeline: { start: 0, duration: 40000 / 48000 },
+        timeline: { start: 0, offset: 1000 / 48000, duration: 40000 / 48000 },
       });
     });
   });
@@ -124,6 +125,7 @@ describe('syncPeaksForChangedClips', () => {
 
       expect(host._peakPipeline.generatePeaks).toHaveBeenCalledWith(buf, 1024, false, 5000, 40000, {
         start: 0,
+        offset: 5000 / 48000,
         duration: 40000 / 48000,
       });
     });
@@ -134,12 +136,16 @@ describe('syncPeaksForChangedClips', () => {
       const clip = makeClip('clip-1', 0, 48000, buf);
       const track = makeTrack('track-1', [clip]);
       const host = createMockHost({
-        _clipBuffers: new Map([['clip-1', buf]]),
+        _clipSources: new Map([['clip-1', buf]]),
         _peaksData: new Map([['clip-1', makePeakData()]]),
         _clipOffsets: new Map([
           [
             'clip-1',
-            { offsetSamples: 0, durationSamples: 44100, timeline: { start: 0, duration: 1 } },
+            {
+              offsetSamples: 0,
+              durationSamples: 44100,
+              timeline: { start: 0, offset: 0, duration: 1 },
+            },
           ],
         ]),
       });
@@ -187,7 +193,7 @@ describe('syncPeaksForChangedClips', () => {
       const bareClip = makeClip('bare', 48000, 48000); // no audioBuffer
       const track = makeTrack('t1', [siblingClip, bareClip]);
       const host = createMockHost({
-        _clipBuffers: new Map([['sibling', buf]]),
+        _clipSources: new Map([['sibling', buf]]),
         _peaksData: new Map([['sibling', makePeakData()]]),
         _clipOffsets: new Map([['sibling', { offsetSamples: 0, durationSamples: 48000 }]]),
       });
@@ -195,13 +201,13 @@ describe('syncPeaksForChangedClips', () => {
       syncPeaksForChangedClips(host, [track]);
 
       expect(host._peakPipeline.generatePeaks).not.toHaveBeenCalled();
-      expect(host._clipBuffers.has('bare')).toBe(false);
+      expect(host._clipSources.has('bare')).toBe(false);
       warnSpy.mockRestore();
     });
   });
 
-  describe('missing AudioBuffer', () => {
-    it('warns and skips when no AudioBuffer available', () => {
+  describe('nothing to draw from', () => {
+    it('warns and skips a clip with neither audio nor waveformData', () => {
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const clip = makeClip('no-buffer', 0, 48000); // no audioBuffer
       const track = makeTrack('t1', [clip]);
@@ -211,7 +217,7 @@ describe('syncPeaksForChangedClips', () => {
 
       expect(host._peakPipeline.generatePeaks).not.toHaveBeenCalled();
       expect(warnSpy).toHaveBeenCalledWith(
-        expect.stringContaining('no AudioBuffer for clip no-buffer')
+        expect.stringContaining('no audio data or waveform data for clip no-buffer')
       );
       warnSpy.mockRestore();
     });
@@ -223,7 +229,7 @@ describe('syncPeaksForChangedClips', () => {
       const clip = makeClip('kept', 0, 48000, buf);
       const track = makeTrack('t1', [clip]);
       const host = createMockHost({
-        _clipBuffers: new Map([
+        _clipSources: new Map([
           ['kept', buf],
           ['orphaned', buf],
         ]),
@@ -239,11 +245,11 @@ describe('syncPeaksForChangedClips', () => {
 
       syncPeaksForChangedClips(host, [track]);
 
-      expect(host._clipBuffers.has('orphaned')).toBe(false);
+      expect(host._clipSources.has('orphaned')).toBe(false);
       expect(host._clipOffsets.has('orphaned')).toBe(false);
       expect(host._peaksData.has('orphaned')).toBe(false);
       // Kept entries remain
-      expect(host._clipBuffers.has('kept')).toBe(true);
+      expect(host._clipSources.has('kept')).toBe(true);
       expect(host._clipOffsets.has('kept')).toBe(true);
       expect(host._peaksData.has('kept')).toBe(true);
     });
@@ -251,18 +257,18 @@ describe('syncPeaksForChangedClips', () => {
     it('creates new Map references after cleanup for Lit reactivity', () => {
       const buf = makeAudioBuffer();
       const host = createMockHost({
-        _clipBuffers: new Map([['orphaned', buf]]),
+        _clipSources: new Map([['orphaned', buf]]),
         _clipOffsets: new Map([['orphaned', { offsetSamples: 0, durationSamples: 48000 }]]),
         _peaksData: new Map([['orphaned', makePeakData()]]),
       });
-      const originalBuffers = host._clipBuffers;
+      const originalBuffers = host._clipSources;
       const originalOffsets = host._clipOffsets;
       const originalPeaks = host._peaksData;
 
       syncPeaksForChangedClips(host, []);
 
       // All Maps should be new references (not same object)
-      expect(host._clipBuffers).not.toBe(originalBuffers);
+      expect(host._clipSources).not.toBe(originalBuffers);
       expect(host._clipOffsets).not.toBe(originalOffsets);
       expect(host._peaksData).not.toBe(originalPeaks);
     });
@@ -272,17 +278,17 @@ describe('syncPeaksForChangedClips', () => {
       const clip = makeClip('clip-1', 0, 48000, buf);
       const track = makeTrack('t1', [clip]);
       const host = createMockHost({
-        _clipBuffers: new Map([['clip-1', buf]]),
+        _clipSources: new Map([['clip-1', buf]]),
         _clipOffsets: new Map([['clip-1', { offsetSamples: 0, durationSamples: 48000 }]]),
         _peaksData: new Map([['clip-1', makePeakData()]]),
       });
-      const originalBuffers = host._clipBuffers;
+      const originalBuffers = host._clipSources;
       const originalPeaks = host._peaksData;
 
       syncPeaksForChangedClips(host, [track]);
 
       // No orphans — Maps should keep same reference
-      expect(host._clipBuffers).toBe(originalBuffers);
+      expect(host._clipSources).toBe(originalBuffers);
       expect(host._peaksData).toBe(originalPeaks);
     });
   });
@@ -557,7 +563,7 @@ describe('syncPeaksForChangedClips: a buffer replaced under the same id draws on
   /** A host that drew clip `c` from buffer `a`. */
   function drawnFrom(a: AudioBuffer, pipeline: Partial<Pipeline>) {
     const host = createMockHost({ _peakPipeline: pipelineOf(pipeline) });
-    host._clipBuffers = new Map([['c', a]]);
+    host._clipSources = new Map([['c', a]]);
     host._clipOffsets = new Map([['c', { offsetSamples: 0, durationSamples: 48000 }]]);
     host._peaksData = new Map([['c', makePeakData()]]);
     return host;
@@ -593,7 +599,7 @@ describe('syncPeaksForChangedClips: a buffer replaced under the same id draws on
 
     expect(generatePeaks).not.toHaveBeenCalled();
     expect(host._peaksData.has('c')).toBe(false);
-    expect(host._clipBuffers.get('c')).toBe(b);
+    expect(host._clipSources.get('c')).toBe(b);
   });
 
   it("the old buffer's result, landing after a replacement whose buffer failed too often, is dropped", async () => {

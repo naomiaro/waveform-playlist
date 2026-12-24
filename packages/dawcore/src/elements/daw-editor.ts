@@ -98,6 +98,7 @@ import {
   createTrackId,
 } from '@waveform-playlist/core';
 import { PeakPipeline, type PeakSlice } from '../workers/peakPipeline';
+import { audioOf, peaksSourceOf, sourceRateOf, type PeaksSource } from '../workers/peaksSource';
 import { drawnRows, PeaksFiles } from '../interactions/peaks-files';
 import {
   DEFAULT_TIME_SIGNATURE,
@@ -462,7 +463,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _recomputeZoomFloor(): void {
     this._minSamplesPerPixel = Math.max(
       this._peaksFiles.loadingScale(),
-      this._peakPipeline.getMaxCachedScale(this._clipBuffers)
+      this._peakPipeline.getMaxCachedScale(this._clipSources)
     );
     if (this._minSamplesPerPixel > 0 && this._samplesPerPixel < this._minSamplesPerPixel) {
       this.samplesPerPixel = this._minSamplesPerPixel;
@@ -536,6 +537,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** Draws the timeline grid behind the tracks: the ruler's lines in time mode, bars and beats in beats mode. */
   @property({ type: Boolean }) grid = false;
   @property({ type: Boolean }) mono = false;
+  /**
+   * Given peaks (a clip's `waveformData`, a `peaks-src` file) at another sample
+   * rate than the AudioContext are drawn scaled to the clip. On, exact peaks
+   * generated from the clip's audio replace them as soon as they are ready; a
+   * clip without audio keeps the scaled ones. Off (the default), they stay and
+   * nothing is generated for them. Peaks at the context's rate are never
+   * replaced. The React editor's `regeneratePeaks`.
+   */
+  @property({ type: Boolean, attribute: 'regenerate-peaks' }) regeneratePeaks = false;
   @property({ attribute: 'bar-width', noAccessor: true, converter: ATTRIBUTE_TEXT })
   get barWidth(): number {
     return this._barWidth;
@@ -1701,7 +1711,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _warnedMissingTicksToSeconds = false;
   private _warnedMissingSecondsToTicks = false;
   private _peaksCache = new Map<string, Promise<import('waveform-data').default>>();
-  _clipBuffers = new Map<string, AudioBuffer>();
+  /** What each loaded clip's waveform is drawn from: its audio or its own peaks (#1262). */
+  _clipSources = new Map<string, PeaksSource>();
   /**
    * What each clip of an audio track gives the spectrogram, as of the last
    * `_syncSpectrogramAudio` (`null` for a clip on a track that does not draw
@@ -1715,13 +1726,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     undefined,
     undefined,
     () => this.sampleRate,
-    (buffer) => this._peaksFiles.channelsOf(buffer),
-    (clip, spp) => this._clipBox(clip, this.effectiveSampleRate, spp).width
+    () => this.regeneratePeaks,
+    (clip, spp) => this._clipWidth(clip, spp)
   );
   /** The rate the drawn peaks were cut for: a new adapter's can differ (#1263). */
   private _peaksRate: number | null = null;
-  /** Buffers whose adopted file can still give way to finer worker peaks. */
-  private readonly _pendingPeakRefinements = new WeakSet<AudioBuffer>();
+  /** Sources whose given peaks can still give way to the worker's. */
+  private readonly _pendingPeakRefinements = new WeakSet<PeaksSource>();
   /** The finest zoom every clip's peaks can be drawn at, in samples at the
    *  editor's rate: `samplesPerPixel` cannot go below it. 0 = no limit. */
   @state() private _minSamplesPerPixel = 0;
@@ -1888,12 +1899,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     clipId: ClipId,
     times: { start: number; offset: number; duration: number }
   ): PeakData | null {
-    const buf = this._clipBuffers.get(clipId);
-    if (!buf) return null;
-    const singleClipBuffers = new Map([[clipId, buf]]);
-    const singleClipOffsets = new Map([[clipId, peakSlice(times, buf.sampleRate)]]);
+    const source = this._clipSources.get(clipId);
+    if (!source) return null;
+    const singleClipSources = new Map([[clipId, source]]);
+    const singleClipOffsets = new Map([[clipId, peakSlice(times, sourceRateOf(source))]]);
     const result = this._peakPipeline.reextractPeaks(
-      singleClipBuffers,
+      singleClipSources,
       this._renderSpp,
       this.mono,
       singleClipOffsets
@@ -3282,10 +3293,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // the next zoom change, then snaps mid-session.
     const rate = this.sampleRate;
     const rateChanged = this._peaksRate !== rate;
+    const regenerateChanged = changedProperties.has('regeneratePeaks');
+    // The rate the peaks on the page were cut for is null before the first cut.
+    const wantedChanged = regenerateChanged || (rateChanged && this._peaksRate !== null);
     this._peaksRate = rate;
-    // The floor is in samples at the editor's rate too. With no loaded clip it
-    // is a preview's (peaks at the context's rate), and stays.
-    if (rateChanged && this._clipBuffers.size > 0) this._recomputeZoomFloor();
+    // The floor is in samples at the editor's rate too.
+    if (rateChanged) this._recomputeZoomFloor();
     const peaksInputChanged =
       rateChanged ||
       (this.scaleMode === 'beats' &&
@@ -3295,11 +3308,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       changedProperties.has('bpm') ||
       changedProperties.has('scaleMode') ||
       changedProperties.has('secondsToTicks') ||
-      changedProperties.has('mono');
+      changedProperties.has('mono') ||
+      regenerateChanged;
     if (peaksInputChanged) this._peaksFiles.recut();
-    if (peaksInputChanged && this._clipBuffers.size > 0) {
+    if (peaksInputChanged && this._clipSources.size > 0) {
       const re = this._peakPipeline.reextractPeaks(
-        this._clipBuffers,
+        this._clipSources,
         this._renderSpp,
         this.mono,
         this._clipOffsets
@@ -3309,6 +3323,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         for (const [id, pd] of re) next.set(id, pd);
         this._peaksData = next;
       }
+      // Both decide with the given peaks whether the worker is needed.
+      if (wantedChanged) syncPeaksForChangedClips(this, this._loadedAudioTracks());
     }
   }
 
@@ -3632,7 +3648,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (clipIds.length > 0) {
       const nextPeaks = new Map(this._peaksData);
       for (const id of clipIds) {
-        this._clipBuffers.delete(id);
+        this._clipSources.delete(id);
         this._clipOffsets.delete(id);
         nextPeaks.delete(id);
         this._spectrogramController?.unregisterClipAudio(id);
@@ -4036,7 +4052,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // completed), but it can also indicate a DOM/engine id mismatch — purge any
     // orphan cache entries and warn so the leak is visible.
     if (
-      this._clipBuffers.has(clipId) ||
+      this._clipSources.has(clipId) ||
       this._clipOffsets.has(clipId) ||
       this._peaksData.has(clipId)
     ) {
@@ -4119,9 +4135,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * `<daw-track>`, a clip no history holds) or a `<daw-clip>` turned into MIDI.
    */
   private _purgeClipCaches(clipId: ClipId) {
-    const nextBuffers = new Map(this._clipBuffers);
-    nextBuffers.delete(clipId);
-    this._clipBuffers = nextBuffers;
+    const nextSources = new Map(this._clipSources);
+    nextSources.delete(clipId);
+    this._clipSources = nextSources;
     const nextPeaks = new Map(this._peaksData);
     nextPeaks.delete(clipId);
     this._peaksData = nextPeaks;
@@ -4326,9 +4342,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const keptOffsets = this._clipOffsets.get(clipId);
     const keptPeaks = this._peaksData;
     if (boundsChanged) {
-      const buffer = this._clipBuffers.get(clipId);
-      if (buffer) {
-        this._clipOffsets.set(clipId, peakSlice(updatedClip, buffer.sampleRate));
+      const source = this._clipSources.get(clipId);
+      if (source) {
+        this._clipOffsets.set(clipId, peakSlice(updatedClip, sourceRateOf(source)));
       }
       const peaks = this._reextractClipPeaks(clipId, updatedClip);
       if (peaks) {
@@ -4830,11 +4846,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   /**
    * A `.dat` that arrived after its clip's audio counts for the buffer
-   * (`PeaksFiles.request`): the peaks of every clip drawn from that buffer are
-   * cut again with the rows they now have. Its data is not drawn: the worker's is.
+   * (`PeaksFiles.request`), as it does when it arrives first: the peaks of every
+   * clip of that buffer are cut again, drawn already or not. What the worker is
+   * generating goes on, for the zooms the file does not reach.
    */
-  _peaksFileCountedLate(buffer: AudioBuffer): void {
-    const clips = new Map([...this._clipBuffers].filter(([, b]) => b === buffer));
+  _peaksFileCountedLate(buffer: AudioBuffer, waveformData: import('waveform-data').default): void {
+    this._peakPipeline.cacheWaveformData(buffer, waveformData);
+    const clips = new Map([...this._clipSources].filter(([, s]) => audioOf(s) === buffer));
     const re = this._peakPipeline.reextractPeaks(
       clips,
       this._renderSpp,
@@ -4846,15 +4864,19 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       for (const [id, pd] of re) next.set(id, pd);
       this._peaksData = next;
     }
+    for (const source of new Set(clips.values())) {
+      if (this._peakPipeline.hasOnlyGivenPeaks(source)) this._pendingPeakRefinements.add(source);
+      this._raiseZoomFloor(this._peakPipeline.getCachedScale(source));
+    }
     this.requestUpdate();
   }
   /** Each clip loses its preview. Only the first completion for a refined
-   *  buffer needs to check whether its file held the floor, even when that
+   *  source needs to check whether its coarse peaks held the floor, even when that
    *  clip is the surviving half of a split with no preview (#1280). */
-  _clipPeaksReady(clipId: ClipId, audioBuffer: AudioBuffer): void {
+  _clipPeaksReady(clipId: ClipId, source: PeaksSource): void {
     this._peaksFiles.dropPreviews([clipId]);
-    const scale = this._peakPipeline.getCachedScale(audioBuffer);
-    if (this._pendingPeakRefinements.delete(audioBuffer) && scale < this._minSamplesPerPixel) {
+    const scale = this._peakPipeline.getCachedScale(source);
+    if (this._pendingPeakRefinements.delete(source) && scale < this._minSamplesPerPixel) {
       this._recomputeZoomFloor();
     } else {
       this._raiseZoomFloor(scale);
@@ -5164,20 +5186,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     for (const track of this._arrangement.getTracks()) {
       for (const clip of track.clips) {
         if (!isLoadingClip(clip)) continue;
-        const seconds = this._placeholderSeconds(clip);
+        const seconds = this._peaksFiles.loadingSeconds(clip);
         if (seconds === null) continue;
         end = Math.max(end, clipTimeUnits((clip.start ?? 0) + seconds));
       }
     }
     this._duration = clipTimeSeconds(end);
-  }
-  /** How long a loading clip is drawn: its duration, else what its `.dat` peaks cover; null when unknown. */
-  private _placeholderSeconds(clip: LoadingClip): number | null {
-    if (clip.duration != null && clip.duration > 0) return clip.duration;
-    const waveformData = this._peaksFiles.loadingData(clip.id);
-    if (!waveformData) return null;
-    const seconds = waveformData.duration - (clip.offset ?? 0);
-    return seconds > 0 ? seconds : null;
   }
   // --- Engine ---
   /**
@@ -5372,23 +5386,19 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   /**
    * Clips whose audio has just arrived give their `.dat`'s data to the peak
-   * pipeline (`PeaksFiles.adopt`), then the spectrogram is
-   * brought in line (`_syncSpectrogramAudio`). The peak sync then makes the
-   * peaks.
+   * pipeline (`PeaksFiles.adopt`), then the spectrogram is brought in line
+   * (`_syncSpectrogramAudio`). The peak sync then cuts or generates the peaks.
    */
   private _adoptLoadedClips(tracks: readonly ClipTrack[]): void {
     for (const track of tracks) {
       for (const clip of track.clips) {
         const buffer = clip.audioBuffer;
         if (!buffer) continue;
-        // The file's channels count for the buffer at any rate, as in the
-        // React editor; its data is cut from only at the buffer's rate.
-        const waveformData = this._peaksFiles.adopt(clip.id, buffer);
-        if (waveformData) {
-          this._peakPipeline.cacheWaveformData(buffer, waveformData);
-          if (this._peakPipeline.hasOnlyCoarseFile(buffer)) {
-            this._pendingPeakRefinements.add(buffer);
-          }
+        const source = peaksSourceOf(clip) ?? buffer;
+        const waveformData = this._peaksFiles.adopt(clip.id, source);
+        if (waveformData) this._peakPipeline.cacheWaveformData(buffer, waveformData);
+        if (this._peakPipeline.hasOnlyGivenPeaks(source)) {
+          this._pendingPeakRefinements.add(source);
         }
       }
     }
@@ -5411,7 +5421,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // Only now do the cached buffers and the loading files describe the
     // same arrangement, also after a removal, an undo or a swap.
     this._recomputeZoomFloor();
-    this._peaksFiles.syncPreviews(this._clipBuffers);
+    this._peaksFiles.syncPreviews(this._clipSources);
     this._announceLoading();
     this.requestUpdate();
   }
@@ -6825,12 +6835,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * How many channels a clip is drawn with (core's `drawnChannelCount`, as in
    * the React editor): its waveform's and its spectrogram's rows and the
    * spectrogram's mono mix. A loaded clip's from its audio and the peaks file
-   * (`PeaksFiles`), known before its peaks are made; a loading clip's from
-   * its `.dat`.
+   * (`PeaksFiles`) or its own peaks, known before its peaks are there; a
+   * loading clip's from its own peaks or its `.dat`.
    */
-  private _drawnChannels(clip: { readonly id: ClipId; readonly audioBuffer?: AudioBuffer }) {
-    if (clip.audioBuffer) return this._peakPipeline.drawnChannels(clip.audioBuffer, this.mono);
-    return this._peaksFiles.loadingDrawnChannels(clip.id, this.mono);
+  private _drawnChannels(clip: AudioClip | LoadingClip) {
+    const source = isLoadingClip(clip) ? undefined : peaksSourceOf(clip);
+    if (source) return this._peakPipeline.drawnChannels(source, this.mono);
+    return this._peaksFiles.loadingDrawnChannels(clip, this.mono);
   }
   /**
    * A clip still loading: a placeholder box where its length is known, with
@@ -6843,21 +6854,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     clip: LoadingClip,
     row: { trackId: TrackId; trackHeight: number; descriptor?: RowInfo }
   ) {
-    const seconds = this._placeholderSeconds(clip);
+    const seconds = this._peaksFiles.loadingSeconds(clip);
     if (seconds === null) return '';
     const sr = this.effectiveSampleRate;
     const spp = this._renderSpp;
     const startSec = clip.start ?? 0;
-    let left: number;
-    let width: number;
-    if (this.scaleMode === 'beats') {
-      left = Math.round(this._secondsToTicks(startSec) / this.ticksPerPixel);
-      width = Math.round(this._secondsToTicks(startSec + seconds) / this.ticksPerPixel) - left;
-    } else {
-      const startSample = Math.round(startSec * sr);
-      left = Math.floor(startSample / spp);
-      width = clipPixelWidth(startSample, Math.round(seconds * sr), spp);
-    }
+    const { clipLeft: left, width } = this._clipBox(
+      { start: startSec, duration: seconds },
+      sr,
+      spp
+    );
     const failed =
       this._arrangement.sources.getSnapshot().sources.get(clip.src)?.status === 'failed';
     const peakData = this._peaksFiles.preview(clip.id);
@@ -7066,6 +7072,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     };
   }
 
+  /** @internal The width of a clip's box at a zoom, which mixed-rate peaks are fitted to. */
+  _clipWidth(clip: Pick<AudioClip, 'start' | 'duration' | 'startTick'>, spp: number): number {
+    return this._clipBox(clip, this.effectiveSampleRate, spp).width;
+  }
+
   // --- Render ---
   render() {
     const sr = this.effectiveSampleRate;
@@ -7236,19 +7247,18 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                       let clipSegments: WaveformSegment[] | undefined;
                       let segmentChannels: Peaks[] | undefined;
                       if (this.scaleMode === 'beats' && this.secondsToTicks) {
-                        const audioBuffer = this._clipBuffers.get(clip.id);
-                        // The part of the buffer the clip plays, in the buffer's samples.
-                        const bufferRate = audioBuffer?.sampleRate ?? sr;
-                        const inSource = clipSourceSamples(clip, bufferRate);
-                        const basePeaks = audioBuffer
+                        const source = this._clipSources.get(clip.id);
+                        const basePeaks = source
                           ? this._peakPipeline.getBaseScalePeaks(
-                              audioBuffer,
+                              source,
                               this.mono,
-                              inSource.offsetSamples,
-                              inSource.durationSamples
+                              peakSlice(clip, sourceRateOf(source))
                             )
                           : null;
                         if (basePeaks) {
+                          // The part the clip plays, in the samples of its peaks.
+                          const peaksRate = basePeaks.rate;
+                          const inSource = clipSourceSamples(clip, peaksRate);
                           const baseScale = basePeaks.scale;
                           segmentChannels = basePeaks.peaks.data;
                           const MIN_RENDER_STEP = 80;
@@ -7274,8 +7284,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                             const segEndAudioSec =
                               this._ticksToSeconds(segEndTick) - startSec + clipOffsetSec;
                             // Peak indices at base scale (128) — clamped to valid range.
-                            const segStartSample = Math.round(segStartAudioSec * bufferRate);
-                            const segEndSample = Math.round(segEndAudioSec * bufferRate);
+                            const segStartSample = Math.round(segStartAudioSec * peaksRate);
+                            const segEndSample = Math.round(segEndAudioSec * peaksRate);
                             const totalPeaks = inSource.durationSamples / baseScale;
                             clipSegments.push({
                               peakStart: Math.max(

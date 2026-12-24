@@ -1,0 +1,695 @@
+// Given peaks: a clip's own `waveformData` and a `peaks-src` file. <daw-editor>
+// draws them at any sample rate, also with no audio, as the React editor does
+// (#1262). The widths and peaks at equal rates are the ones browser's
+// `derivePeaks` gives for the same clips.
+import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
+import WaveformData from 'waveform-data';
+import {
+  audioTrack,
+  createClipFromSeconds,
+  createTrack,
+  isLoadingClip,
+} from '@waveform-playlist/core';
+import type { AudioClip, PeakData, WaveformDataObject } from '@waveform-playlist/core';
+import { createArrangement } from '@waveform-playlist/engine';
+import {
+  makeAudioBuffer,
+  makeFakeAdapter,
+  mountEditor,
+  restoreFetch,
+  stubFetch,
+  tick,
+} from './helpers/editor-harness';
+
+beforeAll(async () => {
+  await import('../index');
+});
+
+afterEach(() => {
+  document.body.innerHTML = '';
+  vi.restoreAllMocks();
+  restoreFetch();
+});
+
+const VIEW_RATE = 48000;
+/** Every peak the worker generates in these tests. */
+const GENERATED = 9000;
+/** Above every bin the first pixels of a cut of given peaks take in. */
+const START = 60;
+
+interface PeaksOptions {
+  rate?: number;
+  scale?: number;
+  seconds?: number;
+  channels?: number;
+  bits?: 8 | 16;
+  /** The peak of a bin of a channel; its number by default, so a cut shows where it is from. */
+  peak?: (bin: number, channel: number) => number;
+}
+
+function peaks({
+  rate = VIEW_RATE,
+  scale = 256,
+  seconds = 2,
+  channels = 1,
+  bits = 16,
+  peak = (bin) => bin,
+}: PeaksOptions = {}): WaveformDataObject {
+  const length = Math.ceil((seconds * rate) / scale);
+  const data: number[] = [];
+  for (let i = 0; i < length; i++) {
+    for (let c = 0; c < channels; c++) data.push(-peak(i, c), peak(i, c));
+  }
+  return WaveformData.create({
+    version: 2,
+    channels,
+    sample_rate: rate,
+    samples_per_pixel: scale,
+    bits,
+    length,
+    data,
+  }) as unknown as WaveformDataObject;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Editor = any;
+
+async function settled(editor: Editor): Promise<void> {
+  await tick(3);
+  await editor.updateComplete;
+}
+
+const quiet = () => vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+/** A worker that answers when the test says so. */
+function heldWorker(editor: Editor) {
+  const jobs: Array<{ finish: (channels?: number) => void; fail: () => void }> = [];
+  editor._peakPipeline._worker = {
+    isTerminated: () => false,
+    terminate: () => {},
+    generate: ({ sampleRate, length }: { sampleRate: number; length: number }) =>
+      new Promise((resolve, reject) =>
+        jobs.push({
+          finish: (channels = 1) =>
+            resolve(
+              peaks({
+                rate: sampleRate,
+                scale: 128,
+                seconds: length / sampleRate,
+                channels,
+                peak: () => GENERATED,
+              })
+            ),
+          fail: () => reject(new Error('worker failed')),
+        })
+      ),
+  };
+  return jobs;
+}
+
+/** An editor that plays one track of these clips, its worker held. */
+async function mountClips(
+  clips: AudioClip[],
+  { sampleRate = VIEW_RATE, regeneratePeaks = false } = {}
+) {
+  const editor: Editor = await mountEditor({ adapter: makeFakeAdapter({ sampleRate }).adapter });
+  const jobs = heldWorker(editor);
+  editor.regeneratePeaks = regeneratePeaks;
+  editor.arrangement = createArrangement({ tracks: [createTrack({ name: 't', clips })] });
+  await settled(editor);
+  return { editor, jobs };
+}
+
+type Row = {
+  peaks: PeakData['data'][number];
+  segments?: Array<{ peakStart: number; peakEnd: number }>;
+};
+
+/** What is on the page for a clip: its box and its waveforms, one per row. */
+function drawn(editor: Editor, clipId: string): { width: number; rows: Row[] } {
+  const box = editor.shadowRoot.querySelector(`.clip-container[data-clip-id="${clipId}"]`);
+  return { width: parseInt(box.style.width, 10), rows: [...box.querySelectorAll('daw-waveform')] };
+}
+
+/** The peak drawn at a pixel of a row. */
+const peakAt = (row: Row, pixel: number) => row.peaks[2 * pixel + 1];
+const firstPeak = (editor: Editor, clipId: string) => peakAt(drawn(editor, clipId).rows[0], 0);
+
+/** Every row fills the box; a cut at the view's rate can hold its last partial pixel too. */
+function expectFull(editor: Editor, clipId: string): void {
+  const { width, rows } = drawn(editor, clipId);
+  expect(rows.length).toBeGreaterThan(0);
+  for (const row of rows) expect([width, width + 1]).toContain(row.peaks.length / 2);
+}
+
+function updateClips(editor: Editor, change: Partial<AudioClip>): void {
+  const [track] = editor.arrangement.getTracks();
+  editor.arrangement.updateTrack(track.id, (t: typeof track) => ({
+    ...t,
+    clips: t.clips.map((c: AudioClip) => ({ ...c, ...change })),
+  }));
+}
+
+describe('<daw-editor>: a clip with only its own waveformData (#1262)', () => {
+  it('is drawn, with no warning and no job', async () => {
+    const warn = quiet();
+    const clip = createClipFromSeconds({ waveformData: peaks(), start: 0 });
+    const { editor, jobs } = await mountClips([clip]);
+
+    const { width, rows } = drawn(editor, clip.id);
+    expect(width).toBe(93);
+    expect(rows).toHaveLength(1);
+    expectFull(editor, clip.id);
+    // Four bins of 256 per pixel of 1024: the largest is the last of the four.
+    expect(peakAt(rows[0], 0)).toBe(3);
+    expect(peakAt(rows[0], 50)).toBe(203);
+    expect(warn).not.toHaveBeenCalled();
+    expect(jobs).toHaveLength(0);
+  });
+
+  it('a clip with neither audio nor waveformData warns and is blank', async () => {
+    const warn = quiet();
+    const clip = createClipFromSeconds({ sourceDuration: 2, start: 0 });
+    const { editor } = await mountClips([clip]);
+    expect(warn.mock.calls.map(([m]) => m)).toContain(
+      `[dawcore] syncPeaksForChangedClips: no audio data or waveform data for clip ${clip.id} — waveform will be blank`
+    );
+    expect(editor._peaksData.has(clip.id)).toBe(false);
+  });
+
+  it.each([
+    [44100, 48000],
+    [48000, 44100],
+    [44100, 96000],
+  ])('peaks at %i Hz fill the box of a %i Hz view, in place', async (rate, sampleRate) => {
+    for (const regeneratePeaks of [false, true]) {
+      const clip = createClipFromSeconds({ waveformData: peaks({ rate }), start: 0 });
+      const { editor, jobs } = await mountClips([clip], { sampleRate, regeneratePeaks });
+      const { width, rows } = drawn(editor, clip.id);
+      expectFull(editor, clip.id);
+      const middle = rate / 256; // the bin at 1 s
+      const at = peakAt(rows[0], Math.floor(width / 2));
+      expect(Math.abs(at - middle)).toBeLessThan(8);
+      expect(jobs).toHaveLength(0);
+      editor.remove();
+    }
+  });
+
+  it.each([
+    [48000, 256],
+    [44100, 279],
+  ])('at %i Hz it is cut again on a zoom, which stops at %i', async (rate, floor) => {
+    quiet();
+    const clip = createClipFromSeconds({ waveformData: peaks({ rate }), start: 0 });
+    const { editor } = await mountClips([clip]);
+    for (const zoom of [512, 2048, 1]) {
+      editor.samplesPerPixel = zoom;
+      await editor.updateComplete;
+      expectFull(editor, clip.id);
+      expect(drawn(editor, clip.id).rows[0].peaks.some((v) => v !== 0)).toBe(true);
+    }
+    expect(editor.samplesPerPixel).toBe(floor);
+  });
+
+  it('a trim cuts its part, and undo and redo bring each back', async () => {
+    const clip = createClipFromSeconds({ waveformData: peaks(), start: 0 });
+    const { editor } = await mountClips([clip]);
+    // 0.512 s is pixel 24, so bin 96 of the file.
+    editor.arrangement.trimClip(clip.id, 'left', 0.512);
+    await settled(editor);
+    expect(firstPeak(editor, clip.id)).toBe(99);
+    editor.arrangement.undo();
+    await settled(editor);
+    expect(firstPeak(editor, clip.id)).toBe(3);
+    editor.arrangement.redo();
+    await settled(editor);
+    expect(firstPeak(editor, clip.id)).toBe(99);
+  });
+
+  it('the trim drag cuts the part it shows, at the rate of the peaks', async () => {
+    const clip = createClipFromSeconds({ waveformData: peaks({ rate: 44100 }), start: 0 });
+    const { editor } = await mountClips([clip]);
+    const times = { start: 0.512, offset: 0.512, duration: 1 };
+    const cut: PeakData = editor._reextractClipPeaks(clip.id, times);
+    expect(cut.length).toBe(46);
+    expect(Math.abs(cut.data[0][1] - 90)).toBeLessThan(6); // bin 88 is at 0.512 s
+  });
+
+  it('both halves of a split are drawn, each from its place', async () => {
+    const clip = createClipFromSeconds({ waveformData: peaks(), start: 0 });
+    const { editor } = await mountClips([clip]);
+    editor.arrangement.splitClip(clip.id, 1.024);
+    await settled(editor);
+    const clips = editor.arrangement.getTracks()[0].clips as AudioClip[];
+    expect(clips.map((c) => firstPeak(editor, c.id))).toEqual([3, 195]); // 1.024 s: bin 192
+  });
+
+  it('a move at another rate cuts it to the new box', async () => {
+    const clip = createClipFromSeconds({ waveformData: peaks({ rate: 44100 }), start: 0 });
+    const { editor } = await mountClips([clip]);
+    const widths = new Set<number>();
+    for (const delta of [0, 0.012, 0.005, 0.007]) {
+      if (delta > 0) editor.arrangement.moveClip(clip.id, delta);
+      await settled(editor);
+      expectFull(editor, clip.id);
+      widths.add(drawn(editor, clip.id).width);
+    }
+    expect(widths.size).toBe(2);
+  });
+
+  it('is drawn after a swap to another arrangement and back at another zoom', async () => {
+    const clip = createClipFromSeconds({ waveformData: peaks(), start: 0 });
+    const { editor } = await mountClips([clip]);
+    const own = editor.arrangement;
+    editor.arrangement = createArrangement({ tracks: [] });
+    await settled(editor);
+    editor.samplesPerPixel = 512;
+    editor.arrangement = own;
+    await settled(editor);
+    expect(drawn(editor, clip.id).width).toBe(187);
+    expectFull(editor, clip.id);
+    expect(firstPeak(editor, clip.id)).toBe(1);
+  });
+
+  it('an update with other waveformData draws the new one, and its zoom floor counts', async () => {
+    const clip = createClipFromSeconds({ waveformData: peaks(), start: 0 });
+    const { editor } = await mountClips([clip]);
+    updateClips(editor, { waveformData: peaks({ channels: 2, peak: (_, c) => 1000 * (c + 1) }) });
+    await settled(editor);
+    expect(drawn(editor, clip.id).rows.map((row) => peakAt(row, 0))).toEqual([1000, 2000]);
+
+    updateClips(editor, { waveformData: peaks({ scale: 64, peak: () => 7 }) });
+    await settled(editor);
+    expect(drawn(editor, clip.id).rows.map((row) => peakAt(row, 0))).toEqual([7]);
+    editor.samplesPerPixel = 64;
+    expect(editor.samplesPerPixel).toBe(64);
+
+    quiet();
+    updateClips(editor, { waveformData: undefined });
+    await settled(editor);
+    expect(editor._peaksData.has(clip.id)).toBe(false);
+  });
+
+  it('keeps two channels of 8 bit, and mixes them for `mono`', async () => {
+    const file = peaks({ channels: 2, bits: 8, peak: (_, c) => 40 * (c + 1) });
+    const clip = createClipFromSeconds({ waveformData: file, start: 0 });
+    const { editor } = await mountClips([clip]);
+    const { rows } = drawn(editor, clip.id);
+    expect(rows.map((row) => peakAt(row, 5))).toEqual([40, 80]);
+    expect(rows[0].peaks).toBeInstanceOf(Int8Array);
+    editor.mono = true;
+    await settled(editor);
+    expect(drawn(editor, clip.id).rows.map((row) => peakAt(row, 5))).toEqual([60]);
+  });
+
+  it.each([48000, 44100])('peaks at %i Hz that end early leave the rest empty', async (rate) => {
+    const file = peaks({ rate, seconds: 1 });
+    const clip = createClipFromSeconds({ waveformData: file, sourceDuration: 2, start: 0 });
+    const { editor } = await mountClips([clip]);
+    const { width, rows } = drawn(editor, clip.id);
+    expect(width).toBe(93);
+    // Where the last bin of the file ends, in pixels of the view.
+    const bins = Math.ceil(rate / 256);
+    const end = (bins * 256 * VIEW_RATE) / rate / 1024;
+    expect(rows[0].peaks).toHaveLength(Math.ceil(end) * 2);
+    expect(Math.abs(peakAt(rows[0], 23) - bins / 2)).toBeLessThan(6);
+
+    editor.arrangement.trimClip(clip.id, 'left', 1.5);
+    await settled(editor);
+    expect(drawn(editor, clip.id).rows.map((row) => row.peaks.length)).toEqual([0]);
+  });
+
+  it('with a variable tempo its segments count its peaks at their own rate', async () => {
+    const clip = createClipFromSeconds({ waveformData: peaks({ rate: 44100 }), start: 0 });
+    const { editor } = await mountClips([clip]);
+    editor.scaleMode = 'beats';
+    editor.secondsToTicks = (seconds: number) => seconds * 1920;
+    editor.ticksToSeconds = (ticks: number) => ticks / 1920;
+    await settled(editor);
+    const [row] = drawn(editor, clip.id).rows;
+    expect(row.peaks).toHaveLength(345 * 2);
+    expect(row.segments![0].peakStart).toBe(0);
+    expect(row.segments![row.segments!.length - 1].peakEnd).toBeCloseTo((2 * 44100) / 256, 0);
+  });
+
+  it('data with no usable rate is no waveformData', async () => {
+    const warn = quiet();
+    const broken = { sample_rate: NaN, duration: 2, scale: 256, channels: 1 };
+    const clip = createClipFromSeconds({
+      waveformData: broken as never,
+      sourceDuration: 2,
+      start: 0,
+    });
+    const { editor } = await mountClips([clip]);
+    expect(warn.mock.calls.some(([m]) => String(m).includes('no audio data or waveform'))).toBe(
+      true
+    );
+    editor.samplesPerPixel = 100;
+    expect(editor.samplesPerPixel).toBe(100);
+  });
+});
+
+describe('<daw-editor>: given peaks on a clip that has audio (#1262)', () => {
+  const both = (options: PeaksOptions, audio = makeAudioBuffer(2)) =>
+    createClipFromSeconds({ audioBuffer: audio, waveformData: peaks(options), start: 0 });
+
+  it('draws them where they reach, the generated ones at finer zooms', async () => {
+    quiet();
+    const clip = both({});
+    const { editor, jobs } = await mountClips([clip]);
+    expect(firstPeak(editor, clip.id)).toBe(3);
+    expect(jobs).toHaveLength(1);
+    // Until the worker is done the zoom stops at the given peaks.
+    editor.samplesPerPixel = 128;
+    expect(editor.samplesPerPixel).toBe(256);
+
+    jobs[0].finish();
+    await settled(editor);
+    expect(peakAt(drawn(editor, clip.id).rows[0], 9)).toBe(9);
+    editor.samplesPerPixel = 128;
+    await settled(editor);
+    expect(editor.samplesPerPixel).toBe(128);
+    expect(firstPeak(editor, clip.id)).toBe(GENERATED);
+    expectFull(editor, clip.id);
+  });
+
+  it.each([false, true])(
+    'peaks at the context rate that are fine enough need no job (regenerate-peaks %s)',
+    async (regeneratePeaks) => {
+      const clip = both({ scale: 128 });
+      const { editor, jobs } = await mountClips([clip], { regeneratePeaks });
+      expect(firstPeak(editor, clip.id)).toBe(7);
+      expect(jobs).toHaveLength(0);
+    }
+  );
+
+  it('at another rate: off, the scaled ones stay and nothing is generated', async () => {
+    quiet();
+    const clip = both({ rate: 44100, scale: 64 });
+    const { editor, jobs } = await mountClips([clip]);
+    expectFull(editor, clip.id);
+    expect(firstPeak(editor, clip.id)).toBeLessThan(START);
+    expect(jobs).toHaveLength(0);
+  });
+
+  it('on, the scaled ones are drawn until the exact ones replace them, same box and rows', async () => {
+    quiet();
+    const audio = makeAudioBuffer(2, VIEW_RATE, 2);
+    const clip = both({ rate: 44100, scale: 64 }, audio);
+    const { editor, jobs } = await mountClips([clip], { regeneratePeaks: true });
+    const before = drawn(editor, clip.id);
+    expectFull(editor, clip.id);
+    expect(peakAt(before.rows[0], 0)).toBeLessThan(START);
+    expect(jobs).toHaveLength(1);
+
+    // Drawn through an edit, a zoom and a split while the worker runs.
+    editor.samplesPerPixel = 512;
+    editor.arrangement.splitClip(clip.id, 1.024);
+    await settled(editor);
+    const ids = (editor.arrangement.getTracks()[0].clips as AudioClip[]).map((c) => c.id);
+    for (const id of ids) {
+      expectFull(editor, id);
+      expect(firstPeak(editor, id)).not.toBe(GENERATED);
+    }
+    expect(jobs).toHaveLength(1);
+
+    const widths = ids.map((id) => drawn(editor, id).width);
+    jobs[0].finish(2);
+    await settled(editor);
+    for (const id of ids) {
+      expectFull(editor, id);
+      expect(drawn(editor, id).rows.map((row) => peakAt(row, 3))).toEqual([GENERATED]);
+    }
+    expect(ids.map((id) => drawn(editor, id).width)).toEqual(widths);
+    // Finer than the generated ones reach, the given ones still do.
+    editor.samplesPerPixel = 70;
+    await settled(editor);
+    expect(editor.samplesPerPixel).toBe(70);
+    expect(firstPeak(editor, ids[0])).toBeLessThan(START);
+  });
+
+  it('the option can be switched while mounted', async () => {
+    quiet();
+    const clip = both({ rate: 44100, scale: 64 });
+    const { editor, jobs } = await mountClips([clip]);
+    editor.setAttribute('regenerate-peaks', '');
+    await settled(editor);
+    expect(editor.regeneratePeaks).toBe(true);
+    expect(jobs).toHaveLength(1);
+    expect(firstPeak(editor, clip.id)).toBeLessThan(START);
+    jobs[0].finish();
+    await settled(editor);
+    expect(firstPeak(editor, clip.id)).toBe(GENERATED);
+
+    editor.removeAttribute('regenerate-peaks');
+    await settled(editor);
+    expect(firstPeak(editor, clip.id)).toBeLessThan(START);
+    editor.regeneratePeaks = true;
+    await settled(editor);
+    expect(firstPeak(editor, clip.id)).toBe(GENERATED);
+    expect(jobs).toHaveLength(1);
+  });
+
+  it('switched off before the worker is done, the scaled ones stay', async () => {
+    quiet();
+    const clip = both({ rate: 44100, scale: 64 });
+    const { editor, jobs } = await mountClips([clip], { regeneratePeaks: true });
+    editor.regeneratePeaks = false;
+    await settled(editor);
+    jobs[0].finish();
+    await settled(editor);
+    expect(firstPeak(editor, clip.id)).toBeLessThan(START);
+  });
+
+  it('a worker that fails leaves the scaled ones, cut right after a trim and a zoom', async () => {
+    quiet();
+    const clip = both({ rate: 44100, scale: 64 });
+    const { editor, jobs } = await mountClips([clip]);
+    editor.arrangement.trimClip(clip.id, 'left', 0.512);
+    await settled(editor);
+    // Switched on: the clip has peaks on the page and no preview.
+    editor.regeneratePeaks = true;
+    await settled(editor);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      jobs[attempt]?.fail();
+      await settled(editor);
+      editor.samplesPerPixel = attempt % 2 ? 1024 : 512;
+      await settled(editor);
+      expectFull(editor, clip.id);
+      expect(Math.abs(firstPeak(editor, clip.id) - 360)).toBeLessThan(START); // bin 353 at 0.512 s
+      editor.arrangement.moveClip(clip.id, 0.1);
+      await settled(editor);
+    }
+    expect(jobs).toHaveLength(3); // worklets' limit of attempts
+  });
+
+  it('a clip removed, or an arrangement swapped, before the worker is done stays gone', async () => {
+    quiet();
+    const clip = both({ rate: 44100, scale: 64 });
+    const { editor, jobs } = await mountClips([clip], { regeneratePeaks: true });
+    const own = editor.arrangement;
+    editor.arrangement = createArrangement({ tracks: [] });
+    await settled(editor);
+    jobs[0].finish();
+    await settled(editor);
+    expect(editor._peaksData.size).toBe(0);
+    editor.arrangement = own;
+    await settled(editor);
+    expect(firstPeak(editor, clip.id)).toBe(GENERATED);
+    expect(jobs).toHaveLength(1);
+  });
+
+  it('a context of another rate decides again', async () => {
+    quiet();
+    const clip = both({ scale: 64 });
+    const { editor, jobs } = await mountClips([clip], { regeneratePeaks: true });
+    expect(jobs).toHaveLength(0);
+    editor.adapter = makeFakeAdapter({ sampleRate: 44100 }).adapter;
+    await settled(editor);
+    expect(jobs).toHaveLength(1);
+    expect(firstPeak(editor, clip.id)).toBeLessThan(START);
+    jobs[0].finish();
+    await settled(editor);
+    expect(firstPeak(editor, clip.id)).toBe(GENERATED);
+  });
+
+  it('two clips of one buffer: each is drawn from its own, the job runs once', async () => {
+    quiet();
+    const audio = makeAudioBuffer(2);
+    const given = both({ rate: 44100, scale: 64 }, audio);
+    const alike = createClipFromSeconds({
+      audioBuffer: audio,
+      waveformData: given.waveformData,
+      start: 3,
+    });
+    const without = createClipFromSeconds({ audioBuffer: audio, start: 6 });
+    const { editor, jobs } = await mountClips([given, alike, without]);
+    expect(jobs).toHaveLength(1); // for the clip without any
+    jobs[0].finish();
+    await settled(editor);
+    expect(firstPeak(editor, given.id)).toBeLessThan(START);
+    expect(firstPeak(editor, without.id)).toBe(GENERATED);
+    editor.regeneratePeaks = true;
+    await settled(editor);
+    expect([given, alike].map((c) => firstPeak(editor, c.id))).toEqual([GENERATED, GENERATED]);
+    expect(jobs).toHaveLength(1);
+  });
+
+  it('audio given to a clip that had only peaks keeps them drawn', async () => {
+    const audio = makeAudioBuffer(2);
+    const clip = createClipFromSeconds({ waveformData: peaks({ channels: 2 }), start: 0 });
+    const { editor, jobs } = await mountClips([clip]);
+    updateClips(editor, { audioBuffer: audio, sourceDuration: 2 });
+    await settled(editor);
+    expect(drawn(editor, clip.id).rows.map((row) => peakAt(row, 0))).toEqual([3]);
+    jobs[0].finish();
+    await settled(editor);
+    editor.samplesPerPixel = 128;
+    expect(editor.samplesPerPixel).toBe(128);
+  });
+});
+
+describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
+  /** A track whose audio and `peaks-src` file arrive when the test says so. */
+  async function mountLoading(
+    track: { waveformData?: WaveformDataObject; file?: WaveformDataObject; duration?: number },
+    { regeneratePeaks = false, audioChannels = 1 } = {}
+  ) {
+    stubFetch({ '/a.wav': 'ok' });
+    const fake = makeFakeAdapter();
+    const audio = makeAudioBuffer(2, VIEW_RATE, audioChannels);
+    fake.setDecoded('/a.wav', audio);
+    const decode = fake.holdDecode('/a.wav');
+    let fileArrives!: () => void;
+    let jobs!: ReturnType<typeof heldWorker>;
+    const editor: Editor = await mountEditor({
+      adapter: fake.adapter,
+      html: track.file
+        ? '<daw-track><daw-clip src="/a.wav" peaks-src="/a.dat" duration="2"></daw-clip></daw-track>'
+        : '',
+      before: (e) => {
+        const host = e as Editor;
+        host.regeneratePeaks = regeneratePeaks;
+        jobs = heldWorker(host);
+        host._fetchPeaks = () =>
+          new Promise((resolve) => (fileArrives = () => resolve(track.file)));
+      },
+    });
+    if (!track.file) {
+      const { waveformData, duration } = track;
+      editor.arrangement = createArrangement({
+        tracks: [audioTrack({ src: '/a.wav', name: 't', waveformData, duration })],
+      });
+    }
+    await settled(editor);
+    const clip = () => editor.arrangement.getTracks()[0].clips[0];
+    const audioArrives = async () => {
+      decode.resolve();
+      await tick(5);
+      await settled(editor);
+      expect(isLoadingClip(clip())).toBe(false);
+    };
+    const peaksArrive = async () => {
+      fileArrives();
+      await settled(editor);
+    };
+    return { editor, clip, jobs, audioArrives, peaksArrive, id: clip().id as string };
+  }
+
+  it.each([48000, 44100])('own peaks at %i Hz are drawn before and after', async (rate) => {
+    quiet();
+    const { editor, id, audioArrives } = await mountLoading({ waveformData: peaks({ rate }) });
+    // No duration was given: the peaks say how long the clip is.
+    expect(drawn(editor, id).width).toBeGreaterThanOrEqual(93);
+    expectFull(editor, id);
+    expect(firstPeak(editor, id)).toBeLessThan(10);
+    editor.samplesPerPixel = 512;
+    await settled(editor);
+    expectFull(editor, id);
+    const { width } = drawn(editor, id);
+    await audioArrives();
+    expectFull(editor, id);
+    expect(drawn(editor, id).width).toBe(width);
+    expect(firstPeak(editor, id)).toBeLessThan(10);
+  });
+
+  it('a change of a loading clip cuts its preview again', async () => {
+    const { editor, id } = await mountLoading({ waveformData: peaks() });
+    updateClips(editor, { offset: 1.024 });
+    await settled(editor);
+    expect(firstPeak(editor, id)).toBe(195);
+  });
+
+  it('its channels and its zoom floor count while it loads', async () => {
+    quiet();
+    const { editor, id } = await mountLoading({
+      waveformData: peaks({ channels: 2, rate: 44100 }),
+    });
+    expect(drawn(editor, id).rows).toHaveLength(2);
+    editor.samplesPerPixel = 1;
+    expect(editor.samplesPerPixel).toBe(279);
+  });
+
+  for (const order of ['peaks first', 'audio first'] as const) {
+    for (const regeneratePeaks of [false, true]) {
+      it(`a mono peaks-src at another rate of stereo audio, ${order}, regenerate-peaks ${regeneratePeaks}`, async () => {
+        const warn = quiet();
+        const { editor, id, jobs, audioArrives, peaksArrive } = await mountLoading(
+          { file: peaks({ rate: 44100, scale: 64 }) },
+          { regeneratePeaks, audioChannels: 2 }
+        );
+        if (order === 'peaks first') {
+          await peaksArrive();
+          expectFull(editor, id);
+          expect(firstPeak(editor, id)).toBeLessThan(START);
+          await audioArrives();
+        } else {
+          await audioArrives();
+          await peaksArrive();
+        }
+        // Drawn at once, scaled, one row.
+        expect(drawn(editor, id).rows).toHaveLength(1);
+        expectFull(editor, id);
+        expect(firstPeak(editor, id)).toBeLessThan(START);
+        expect(warn.mock.calls.some(([m]) => String(m).includes('drawing /a.dat scaled'))).toBe(
+          true
+        );
+
+        // Without the option only the audio that came first asked for a job.
+        expect(jobs).toHaveLength(regeneratePeaks || order === 'audio first' ? 1 : 0);
+        jobs[0]?.finish(2);
+        await settled(editor);
+        expect(drawn(editor, id).rows).toHaveLength(1);
+        expectFull(editor, id);
+        if (regeneratePeaks) expect(firstPeak(editor, id)).toBe(GENERATED);
+        else expect(firstPeak(editor, id)).toBeLessThan(START);
+      });
+    }
+  }
+
+  it('a file that arrives after the generated peaks is drawn as if it came first', async () => {
+    quiet();
+    const { editor, id, jobs, audioArrives, peaksArrive } = await mountLoading({
+      file: peaks({ scale: 256 }),
+    });
+    await audioArrives();
+    jobs[0].finish();
+    await settled(editor);
+    expect(firstPeak(editor, id)).toBe(GENERATED);
+    await peaksArrive();
+    expect(firstPeak(editor, id)).toBe(3);
+    editor.samplesPerPixel = 128;
+    await settled(editor);
+    expect(editor.samplesPerPixel).toBe(128);
+    expect(firstPeak(editor, id)).toBe(GENERATED);
+  });
+
+  it('a file that holds no peaks is a failed one', async () => {
+    const warn = quiet();
+    const broken = { sample_rate: 0, scale: 256, duration: 0, channels: 1 };
+    const { editor, id, peaksArrive } = await mountLoading({ file: broken as never });
+    await peaksArrive();
+    expect(warn.mock.calls.some(([m]) => String(m).includes('Failed to load peaks'))).toBe(true);
+    expect(editor._peaksFiles.hasPreview(id)).toBe(false);
+  });
+});

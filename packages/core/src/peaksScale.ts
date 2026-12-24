@@ -24,22 +24,89 @@ export function peaksScaleAtZoom(
 }
 
 /**
+ * Whether pre-computed peaks are fine enough for a view's zoom. Peaks can only
+ * be resampled to a coarser scale, so a zoom that needs a finer one than they
+ * have (`peaksScaleAtZoom`) is out of their reach.
+ */
+export function peaksReachZoom(
+  peaks: { readonly scale: number; readonly sample_rate: number },
+  samplesPerPixel: number,
+  viewRate: number
+): boolean {
+  return !(peaks.scale > peaksScaleAtZoom(samplesPerPixel, viewRate, peaks.sample_rate));
+}
+
+/** The view that peaks are chosen for (`wantsGeneratedPeaks`, `peaksToDraw`). */
+export interface PeaksView {
+  /** The zoom, in samples at `viewRate`. */
+  readonly samplesPerPixel: number;
+  /** The AudioContext's sample rate. */
+  readonly viewRate: number;
+  /**
+   * Replace given peaks of another sample rate, which are drawn scaled, with
+   * exact ones generated from the audio. Off by default.
+   */
+  readonly regeneratePeaks?: boolean;
+}
+
+/**
+ * Whether a clip that has audio wants peaks generated from it at this zoom:
+ * it was given none (a clip's `waveformData`, a peaks file), they are too coarse
+ * for the zoom, or they are at another sample rate and `regeneratePeaks` asks
+ * for exact ones. Asked at the finest zoom, it says whether to generate any.
+ */
+export function wantsGeneratedPeaks(
+  given: { readonly scale: number; readonly sample_rate: number } | undefined,
+  { samplesPerPixel, viewRate, regeneratePeaks = false }: PeaksView
+): boolean {
+  if (!given || !peaksReachZoom(given, samplesPerPixel, viewRate)) return true;
+  return regeneratePeaks && given.sample_rate !== viewRate;
+}
+
+/**
+ * Which of a clip's peaks to draw now: the given ones until generated ones are
+ * both wanted (`wantsGeneratedPeaks`) and there, so nothing is blank in between.
+ * Given ones that reach a zoom the generated ones do not are kept there.
+ * Undefined when the clip has neither.
+ */
+export function peaksToDraw<T extends { readonly scale: number; readonly sample_rate: number }>(
+  given: T | undefined,
+  generated: T | undefined,
+  view: PeaksView
+): T | undefined {
+  if (!given || !generated) return given ?? generated;
+  if (!wantsGeneratedPeaks(given, view)) return given;
+  const { samplesPerPixel, viewRate } = view;
+  return peaksReachZoom(given, samplesPerPixel, viewRate) &&
+    !peaksReachZoom(generated, samplesPerPixel, viewRate)
+    ? given
+    : generated;
+}
+
+/**
  * Fit peaks cut at a whole scale to a width in whole pixels (#1279).
  * Each pixel takes the extremes of the bins it overlaps, as a variable-tempo
  * segment does. Count from the start each time so rounding cannot accumulate.
  * Empty slices stay empty. A slice that fits needs no new arrays.
+ *
+ * `fullLength` is how many bins (a fraction counts) the whole clip has at the
+ * scale of the cut. Where the peaks end before the clip does, they fill only
+ * their own part of the width, and the result is as long as that part (#1262).
  */
-export function fitPeaksToWidth(peaks: PeakData, width: number): PeakData {
+export function fitPeaksToWidth(peaks: PeakData, width: number, fullLength = 0): PeakData {
   const { length, bits } = peaks;
-  if (length === 0 || length === width || !Number.isSafeInteger(width) || width < 0) {
+  // Also for NaN: a clip is at least as long as the peaks cut for it.
+  const bins = fullLength > length ? fullLength : length;
+  if (length === 0 || bins === width || !Number.isSafeInteger(width) || width < 0) {
     return peaks;
   }
+  const drawnWidth = bins === length ? width : Math.ceil((length * width) / bins);
   const fullScale = 2 ** (bits - 1);
   const data = peaks.data.map((channel) => {
-    const fitted = bits === 8 ? new Int8Array(width * 2) : new Int16Array(width * 2);
-    for (let x = 0; x < width; x++) {
-      const start = Math.floor((x * length) / width);
-      const end = Math.ceil(((x + 1) * length) / width);
+    const fitted = bits === 8 ? new Int8Array(drawnWidth * 2) : new Int16Array(drawnWidth * 2);
+    for (let x = 0; x < drawnWidth; x++) {
+      const start = Math.floor((x * bins) / width);
+      const end = Math.min(length, Math.ceil(((x + 1) * bins) / width));
       const peak = aggregatePeaks(channel, bits, start, end);
       if (peak) {
         fitted[2 * x] = peak.min * fullScale;
@@ -48,7 +115,7 @@ export function fitPeaksToWidth(peaks: PeakData, width: number): PeakData {
     }
     return fitted;
   });
-  return { length: width, bits, data };
+  return { length: drawnWidth, bits, data };
 }
 
 /** The audio of a running take, and the view that draws it. */

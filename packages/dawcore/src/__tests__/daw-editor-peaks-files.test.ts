@@ -213,7 +213,7 @@ describe('<daw-editor>: a peaks file coarser than the finest zoom (#1280)', () =
     );
     decodes[0].resolve();
     const id = ids[0];
-    await vi.waitFor(() => expect(editor._clipBuffers.has(id)).toBe(true));
+    await vi.waitFor(() => expect(editor._clipSources.has(id)).toBe(true));
     expect(generate).toHaveBeenCalledTimes(1);
     await editor.updateComplete;
     return { editor, id, ids, generate, jobs };
@@ -236,11 +236,11 @@ describe('<daw-editor>: a peaks file coarser than the finest zoom (#1280)', () =
 
   it('releases the floor when only the right half of a split survives', async () => {
     const { editor, id, generate, jobs } = await heldWorker();
-    const buffer = editor._clipBuffers.get(id)!;
+    const buffer = editor._clipSources.get(id)!;
     const arrangement = editor.arrangement;
     arrangement.splitClip(id, 1);
     const right = arrangement.getTracks()[0].clips[1];
-    expect(editor._clipBuffers.get(right.id)).toBe(buffer);
+    expect(editor._clipSources.get(right.id)).toBe(buffer);
     editor.removeClip(id);
     await vi.waitFor(() =>
       expect(arrangement.getTracks()[0].clips.map((c) => c.id)).toEqual([right.id])
@@ -260,7 +260,7 @@ describe('<daw-editor>: a peaks file coarser than the finest zoom (#1280)', () =
 
   it('scans the floor at most once per shared worker result or cached trim edit', async () => {
     const { editor, id, ids, generate, jobs } = await heldWorker([512, 1024]);
-    const audioBuffer = editor._clipBuffers.get(id)!;
+    const audioBuffer = editor._clipSources.get(id)! as AudioBuffer;
     const clips = Array.from({ length: 15 }, (_, i) =>
       createClipFromSeconds({ audioBuffer, start: i * 2 })
     );
@@ -414,7 +414,7 @@ describe('<daw-editor>: a peaks file coarser than the finest zoom (#1280)', () =
       expect(signal()).toBeUndefined();
       jobs[0](); // The obsolete result must not restore the old signal.
       await tick();
-      expect(editor._clipBuffers.get(id)).toBe(audioBuffer);
+      expect(editor._clipSources.get(id)).toBe(audioBuffer);
       expect(editor._peaksData.has(id)).toBe(false);
       expect([editor._peaksFiles.hasPreview(id), signal()]).toEqual([false, undefined]);
       expect(editor._peaksFiles.hasPreview(ids[1])).toBe(true);
@@ -630,7 +630,7 @@ describe('<daw-editor>: a clip that leaves takes its peaks file and preview with
 });
 
 describe('<daw-editor>: what the peaks files give the drawing', () => {
-  it('a loaded clip is drawn from its preview until its own peaks are made', async () => {
+  it('a loaded clip is drawn from its file when the audio arrives, with no job', async () => {
     const fake = makeFakeAdapter({ sampleRate: RATE });
     stubFetch({ '/a.wav': 'ok' });
     const held = fake.holdDecode('/a.wav');
@@ -649,11 +649,10 @@ describe('<daw-editor>: what the peaks files give the drawing', () => {
     await tick(2);
     const clipId = editor.querySelector('daw-clip').clipId;
     held.resolve();
-    for (let i = 0; i < 50 && !editor._clipBuffers.has(clipId); i++) await tick();
+    for (let i = 0; i < 50 && !editor._clipSources.has(clipId); i++) await tick();
     await editor.updateComplete;
 
-    // Fixture guard: loaded, its own peaks not made.
-    expect(editor._peaksData.has(clipId)).toBe(false);
+    expect(editor._peakPipeline.generatePeaks).not.toHaveBeenCalled();
     expect(editor.shadowRoot.querySelector('.placeholder')).toBeNull();
     const rows = [...editor.shadowRoot.querySelectorAll('.clip-container daw-waveform')] as Array<
       HTMLElement & { peaks: Int16Array }
@@ -688,8 +687,7 @@ describe('<daw-editor>: what the peaks files give the drawing', () => {
     // Fixture guard: both drawn with two rows.
     expect(editor._peaksData.get(a.id).data).toHaveLength(2);
 
-    editor._peaksFiles._channelsByBuffer.set(own, 1);
-    editor._peaksFileCountedLate(own);
+    editor._peaksFileCountedLate(own, peaksFile(1));
 
     expect(editor._peaksData.get(a.id).data).toHaveLength(1);
     expect(editor._peaksData.get(b.id)).toBe(otherPeaks);
