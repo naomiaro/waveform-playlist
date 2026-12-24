@@ -512,6 +512,13 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
     []
   );
 
+  // The editor announces the removals that can be undone; this page's cannot
+  const removeTrack = useCallback((trackId: string) => {
+    const name = arrangement.getTracks().find((track) => track.id === trackId)?.name;
+    onDeleteTrack(trackId);
+    announce(`Track ${name ?? ''} removed`);
+  }, [arrangement, onDeleteTrack, announce]);
+
   // Handle dropped/selected audio files: one track per file, named after the
   // file without its extension; the arrangement loads each one
   const handleFiles = useCallback((files: File[]) => {
@@ -546,7 +553,7 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
                 track they are drawn for. The props are stable, so the panels do
                 not render with this component. */}
             <WaveformTrackControls width={150}>
-              <TrackRemoveButton onRemove={onDeleteTrack} />
+              <TrackRemoveButton onRemove={removeTrack} />
               <Controls>
                 <Header style={{ justifyContent: 'center' }}>
                   <TrackName />
