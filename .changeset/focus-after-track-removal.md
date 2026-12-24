@@ -11,6 +11,8 @@ When a track goes while a control in its row has the focus (the Remove button, a
 
 One press of Enter on `<TrackRemoveButton>`, ui-components' `CloseButton` and `<daw-remove-track-button>` removes one track, however long the key is held.
 
+React's track menu (`TrackMenu`, `<TrackMenuButton />`) gives the focus back to its button when it closes on Escape or after a choice in it. It went to `<body>`. A press outside the menu leaves the focus with what was pressed.
+
 New in core: `focusAfterRemoval()`, `createRowFocus()` with its type `RowFocus`, and `ignoreHeldEnter()`.
 
 The peer range of `@dawcore/components` on `@waveform-playlist/core` is now `>=15.0.0-next.27 <16.0.0-0`, the first core with them.

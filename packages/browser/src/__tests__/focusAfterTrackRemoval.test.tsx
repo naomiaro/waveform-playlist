@@ -5,7 +5,7 @@
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, act, waitFor, cleanup, screen, fireEvent } from '@testing-library/react';
-import React, { use } from 'react';
+import React, { use, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { ArrangementTrack } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
@@ -21,6 +21,7 @@ import {
   TrackRemoveButton,
   WaveformRoot,
   WaveformTrackControls,
+  useArrangementTracks,
   useSelectedTrackId,
   useTimeline,
   useTrack,
@@ -72,11 +73,13 @@ interface MountOptions {
   views?: number;
   strict?: boolean;
   spectrogram?: SpectrogramIntegration;
+  /** Rendered before the views. */
+  app?: (arrangement: Arrangement) => React.ReactNode;
 }
 
 async function mount(
   tracks: ArrangementTrack[],
-  { controls, views = 1, strict = false, spectrogram }: MountOptions = {}
+  { controls, views = 1, strict = false, spectrogram, app }: MountOptions = {}
 ): Promise<Arrangement> {
   const arrangement = testArrangement(tracks);
   const panel = controls ?? (
@@ -90,6 +93,7 @@ async function mount(
       <TestProvider arrangement={arrangement}>
         <Probe />
         <button>Elsewhere</button>
+        {app?.(arrangement)}
         {Array.from({ length: views }, (_, i) => (
           <div key={i} data-testid={`view-${i}`}>
             <WaveformRoot>
@@ -204,9 +208,14 @@ describe('the focus after a track is removed', () => {
       focus(button('Grip A'));
       const wiring = wirings.get('a')!;
       act(() => wiring.setDragSource(true));
-      const pass = () => {
+      const pass = async () => {
         const slot = wiring.elementRef.current!;
-        act(() => slot.nextElementSibling!.after(slot));
+        const held = document.activeElement!;
+        await act(async () => {
+          slot.nextElementSibling!.after(slot);
+          // Chromium sends one for an element it takes out, jsdom does not.
+          held.dispatchEvent(new FocusEvent('blur'));
+        });
         expect(document.activeElement).toBe(document.body);
       };
       return { arrangement, wiring, pass };
@@ -214,7 +223,7 @@ describe('the focus after a track is removed', () => {
 
     it('is passed on, though the move has put it on <body>', async () => {
       const { arrangement, pass } = await dragA();
-      pass();
+      await pass();
       act(() => arrangement.removeTrack('a'));
       expect(focused()).toBe('Grip B');
     });
@@ -228,7 +237,7 @@ describe('the focus after a track is removed', () => {
       await act(async () => cleanup());
 
       const again = await dragA();
-      again.pass();
+      await again.pass();
       act(() => again.wiring.setDragSource(false));
       act(() => again.arrangement.removeTrack('a'));
       expect(document.activeElement).toBe(document.body);
@@ -245,6 +254,22 @@ describe('the focus after a track is removed', () => {
     act(() => (document.activeElement as HTMLElement).blur());
     act(() => arrangement.removeTrack('b'));
     expect(document.activeElement).toBe(document.body);
+  });
+
+  it('is left where the app puts it in the render that removes the track', async () => {
+    const App: React.FC<{ of: Arrangement }> = ({ of }) => {
+      const tracks = useArrangementTracks(of);
+      const isGone = !tracks.some(({ id }) => id === 'a');
+      const ref = useRef<HTMLButtonElement>(null);
+      useLayoutEffect(() => {
+        if (isGone) ref.current?.focus();
+      }, [isGone]);
+      return <button ref={ref}>Mine</button>;
+    };
+    const arrangement = await mount([track('a'), track('b')], { app: (of) => <App of={of} /> });
+    focus(button('Mute, A'));
+    act(() => arrangement.removeTrack('a'));
+    expect(focused()).toBe('Mine');
   });
 
   it('stays in its own view when two views draw the tracks', async () => {
@@ -266,7 +291,16 @@ describe('the focus after a track is removed', () => {
   });
 
   it('comes back from an open menu of the track, which goes with it', async () => {
-    const arrangement = await mount([track('a'), track('b')], { spectrogram: MENU });
+    const arrangement = await mount([track('a'), track('b')], {
+      spectrogram: MENU,
+      // The menu button is not the first control of the row.
+      controls: (
+        <>
+          <TrackRemoveButton onRemove={() => {}} />
+          <DefaultTrackControls />
+        </>
+      ),
+    });
     const [menuOfA, menuOfB] = screen.getAllByRole('button', { name: 'Track menu' });
     focus(menuOfA);
     fireEvent.click(menuOfA);

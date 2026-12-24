@@ -41,8 +41,8 @@ const idsOf = (tracks: FocusAfterTrackRemovalProps['tracks']) => tracks.map(({ i
  * StrictMode and a hidden `<Activity>`, which remove no track.
  */
 export class FocusAfterTrackRemoval extends PureComponent<FocusAfterTrackRemovalProps> {
-  getSnapshotBeforeUpdate(previous: FocusAfterTrackRemovalProps): boolean {
-    return previous.tracks !== this.props.tracks && this.props.columnFocus.rows.isHeld();
+  getSnapshotBeforeUpdate(): boolean {
+    return this.props.columnFocus.rows.isHeld();
   }
 
   componentDidUpdate(
