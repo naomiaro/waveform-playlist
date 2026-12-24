@@ -351,7 +351,9 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
       const failure = 'Export failed: downloads are unavailable';
       await expect(statusLine).toHaveText(failure);
       await expect(statusLine).toBeVisible();
-      await expect(statusLine).toHaveAttribute('role', 'alert');
+      // Announced by the provider, once: not by the line as well.
+      await expect(statusLine).not.toHaveAttribute('role');
+      await expect(page.locator('[data-announcements] [aria-live="assertive"]')).toHaveText(failure);
       // The whole message is in the tooltip when the line cuts it off.
       await expect(statusLine).toHaveAttribute('title', failure);
       expect(await height(statusLine)).toBe(lineHeight);

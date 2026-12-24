@@ -263,6 +263,40 @@ describe('createAnnouncer', () => {
     });
   });
 
+  describe('exports', () => {
+    it('says that an export finished, and gives its result', async () => {
+      const announcer = setup();
+      await expect(announcer.followExport(Promise.resolve(7))).resolves.toBe(7);
+      wait();
+      expect(texts(announcer)).toEqual(['Export finished']);
+    });
+
+    it('says it once for files exported one after another', async () => {
+      const announcer = setup();
+      for (let i = 0; i < 3; i++) {
+        let finish = () => {};
+        const file = announcer.followExport(new Promise<void>((resolve) => (finish = resolve)));
+        wait(500);
+        finish();
+        await file;
+      }
+      expect(texts(announcer)).toEqual([]);
+      wait();
+      expect(texts(announcer)).toEqual(['Export finished']);
+    });
+
+    it('says a failure, rejects with it, and still says that the next one finished', async () => {
+      const announcer = setup();
+      const cause = 'no space';
+      await expect(announcer.followExport(Promise.reject(cause))).rejects.toBe(cause);
+      wait();
+      await announcer.followExport(Promise.resolve());
+      wait();
+      expect(texts(announcer, 'assertive')).toEqual(['Export failed: no space']);
+      expect(texts(announcer)).toEqual(['Export finished']);
+    });
+  });
+
   describe('playback', () => {
     it('says where a pause and a stop left the cursor', () => {
       const announcer = setup();

@@ -20,6 +20,7 @@ import type { DawFilesLoadErrorDetail, LoadFilesResult } from '../events';
 import { reasonOf, untilAborted } from './abort';
 import { refuseSignalAsOptions } from '@waveform-playlist/core';
 import type { EditorCallOptions } from '../types';
+import { announceFailure } from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
 
 /** A file queued as a track: its id, and the wait for its entry (rejects when it does not enter). */
@@ -115,7 +116,10 @@ export async function loadFiles(
       await entry.entered;
       hasEntered = true;
       const adapterFailure = host._takeEntryAdapterError(trackId);
-      if (adapterFailure) throw adapterFailure.error;
+      if (adapterFailure) {
+        announceFailure(target, { what: 'file', name: file.name });
+        throw adapterFailure.error;
+      }
       const outcome = await host._whenTrackLoaded(trackId, target);
       if (signal?.aborted) return;
       if (outcome === 'loaded') results[at] = { trackId };
@@ -152,6 +156,8 @@ export async function loadFiles(
     if (file.type && !file.type.startsWith('audio/')) {
       const error = new Error('Non-audio MIME type: ' + file.type);
       console.warn('[dawcore] Skipping non-audio file: ' + file.name + ' (' + file.type + ')');
+      // No track of it ever loads or fails: the arrangement cannot say it.
+      announceFailure(target, { what: 'file', name: file.name });
       reportFailed(at, file, error);
       continue;
     }

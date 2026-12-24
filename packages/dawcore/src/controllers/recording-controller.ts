@@ -12,7 +12,7 @@ import {
   peaksScaleAtZoom,
   latencySamples,
 } from '@waveform-playlist/core';
-import { takeLatency, takePosition } from '@waveform-playlist/engine';
+import { announceFailure, takeLatency, takePosition } from '@waveform-playlist/engine';
 import type { Arrangement, RecordingTake, TakePhase } from '@waveform-playlist/engine';
 import type {
   DawRecordingStartDetail,
@@ -383,7 +383,7 @@ export class RecordingController implements ReactiveController {
         else this._letGo(take);
       }
       console.warn('[dawcore] RecordingController: Failed to start recording: ' + String(err));
-      if (!takeAlreadyEnded) this._dispatchRecordingError(trackId, err);
+      if (!takeAlreadyEnded) this._recordingFailed(trackId, err);
     } finally {
       // A cancelled start is out already, and a newer one may have its place.
       if (this._starting.get(trackId) === take) this._starting.delete(trackId);
@@ -441,6 +441,7 @@ export class RecordingController implements ReactiveController {
     this._starting.delete(take.trackId);
     this._letGo(take);
     // No daw-recording-start will fire: the page hears how the start ended.
+    // No failure to a screen reader: a Stop or a removal asked for it.
     this._dispatchRecordingError(take.trackId, new Error('Recording start cancelled: ' + reason));
   }
 
@@ -502,7 +503,7 @@ export class RecordingController implements ReactiveController {
       // insertion. A daw-recording-error for the same take would contradict
       // the complete event, so only the warn above reports it.
       if (sessionWasActive) {
-        this._dispatchRecordingError(id, err);
+        this._recordingFailed(id, err);
       }
     }
   }
@@ -792,6 +793,15 @@ export class RecordingController implements ReactiveController {
     this._trackEndedListeners.delete(session);
   }
 
+  /** A take that failed: the page is told, and a screen reader. */
+  private _recordingFailed(trackId: TrackId, error: unknown) {
+    this._dispatchRecordingError(trackId, error);
+    announceFailure(this._host._arrangement, {
+      what: 'recording',
+      error: error instanceof Error ? error : new Error(String(error)),
+    });
+  }
+
   private _dispatchRecordingError(trackId: TrackId, error: unknown) {
     this._host.dispatchEvent(
       new CustomEvent<DawRecordingErrorDetail>('daw-recording-error', {
@@ -816,7 +826,7 @@ export class RecordingController implements ReactiveController {
     this._sessions.delete(id);
     this._letGo(session.take);
     this._host.requestUpdate();
-    this._dispatchRecordingError(id, new Error(errorMessage));
+    this._recordingFailed(id, new Error(errorMessage));
   }
 
   /** Drop a session with nothing saved; the caller reports why. */

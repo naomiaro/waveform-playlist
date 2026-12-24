@@ -171,9 +171,9 @@ describe('a take is an edit of the arrangement (#812)', () => {
     const arrangement = arrangementOf([track('track-1')]);
     const rendered = await mount(arrangement);
     const changes: unknown[] = [];
-    arrangement.subscribe((change) => {
+    arrangement.subscribe(({ edit, ...change }) => {
       // The take's own announcements ('recording') are not edits.
-      if (change.type !== 'recording') changes.push(change);
+      if (change.type !== 'recording') changes.push({ ...change, kind: edit?.kind });
     });
     let started = false;
     await act(async () => {
@@ -199,7 +199,11 @@ describe('a take is an edit of the arrangement (#812)', () => {
     });
     expect(clipsOf(arrangement, 'track-1').map((c) => c.id)).not.toContain('L');
     expect(changes).toEqual([
-      { type: 'update', removedClips: [{ trackId: 'track-1', clipId: 'L', cause: 'requested' }] },
+      {
+        type: 'update',
+        kind: 'clipAdd',
+        removedClips: [{ trackId: 'track-1', clipId: 'L', cause: 'requested' }],
+      },
     ]);
   });
 

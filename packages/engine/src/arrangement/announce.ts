@@ -24,7 +24,7 @@ import type {
 } from '@waveform-playlist/core';
 import { attachFailures } from './attach';
 import type { RecordingTake } from './takes';
-import type { Arrangement, ArrangementEdit } from './types';
+import type { Arrangement, ArrangementChangeInfo, ArrangementEdit } from './types';
 
 const clipEnd = (clip: AudioClip | LoadingClip): number => {
   const start = clip.start ?? 0;
@@ -95,7 +95,9 @@ function followEdits(
     }
   };
 
-  return arrangement.subscribe(({ edit }) => {
+  // An arrangement of an older copy of this package tells its subscribers less, or nothing.
+  return arrangement.subscribe((change?: ArrangementChangeInfo) => {
+    const edit = change?.edit;
     if (!edit) return;
     if (edit.step === 'made') {
       if (!isOfTake(edit)) sayMade(edit);
@@ -269,8 +271,8 @@ function followTakes(arrangement: Arrangement, announcer: Announcer) {
   };
 
   arrangement.takes.forEach(follow);
-  const unsubscribe = arrangement.subscribe(({ type }) => {
-    if (type !== 'recording') return;
+  const unsubscribe = arrangement.subscribe((change?: ArrangementChangeInfo) => {
+    if (change?.type !== 'recording') return;
     followed.forEach(lookAt);
     arrangement.takes.forEach((take) => {
       const isNew = !followed.some((held) => held.take === take);

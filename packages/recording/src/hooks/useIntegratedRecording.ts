@@ -21,6 +21,7 @@ import {
   createClipId,
 } from '@waveform-playlist/core';
 import {
+  announceFailure,
   callPastAdapter,
   playbackSampleRate,
   playbackSamplesPerPixel,
@@ -540,6 +541,16 @@ export function useIntegratedRecording(
     [requestAccess, resetPeak, isCapturing]
   );
 
+  const error = hookError || micError || meterError || recError;
+  // Said by the provider that plays the arrangement: this hook can run above it.
+  const announcedErrorRef = useRef<Error | null>(null);
+  useEffect(() => {
+    if (error && error !== announcedErrorRef.current) {
+      announceFailure(arrangement, { what: 'recording', error });
+    }
+    announcedErrorRef.current = error;
+  }, [error, arrangement]);
+
   return {
     // Recording state
     isRecording,
@@ -550,7 +561,7 @@ export function useIntegratedRecording(
     recordingStartSample: isRecording ? recordingStartSample : null,
     meter,
     progress,
-    error: hookError || micError || meterError || recError,
+    error,
 
     // Microphone state
     stream,

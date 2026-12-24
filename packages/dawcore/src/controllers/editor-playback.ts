@@ -1,5 +1,5 @@
 import { createPlayback } from '@waveform-playlist/core';
-import type { AnnotationData, Playback, PlayNews } from '@waveform-playlist/core';
+import type { AnnotationData, Announcer, Playback, PlayNews } from '@waveform-playlist/core';
 import { endTakes } from '@waveform-playlist/engine';
 import type { Arrangement, EditorEngine } from '@waveform-playlist/engine';
 import { isAnnotationTrackIn } from '../annotations/annotation-play';
@@ -9,6 +9,8 @@ import type { DawErrorDetail, DawSeekDetail } from '../events';
 /** What the play state needs from `<daw-editor>`. */
 export interface EditorPlaybackHost extends HTMLElement {
   readonly _engine: EditorEngine | null;
+  /** What the editor says to a screen reader. */
+  readonly _announcements: Announcer;
   /** The audio context `_engine` plays on. */
   readonly _engineContext: AudioContext | null;
   readonly _arrangement: Arrangement;
@@ -57,7 +59,7 @@ export function createEditorPlayback(host: EditorPlaybackHost): Playback<PlayedA
     if (engine && !engine.getState().isPlaying) engine.seek(at);
   };
 
-  return createPlayback<PlayedAnnotation>({
+  const playback = createPlayback<PlayedAnnotation>({
     now() {
       const engine = host._engine;
       return {
@@ -101,7 +103,9 @@ export function createEditorPlayback(host: EditorPlaybackHost): Playback<PlayedA
     tell(news) {
       // First, so that the last `daw-timeupdate` comes before the event.
       host._followPlayState();
+      host._announcements.playback(news, playback.getSnapshot);
       tellPage(host, news);
     },
   });
+  return playback;
 }

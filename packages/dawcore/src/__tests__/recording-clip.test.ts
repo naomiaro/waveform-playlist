@@ -131,7 +131,7 @@ describe('addRecordedClip', () => {
     const loading = droppedTailClip();
     const host = makeHost({ _arrangement: arrangementWith([loading]) });
     const changes: unknown[] = [];
-    host._arrangement.subscribe((change) => changes.push(change));
+    host._arrangement.subscribe(({ edit: _, ...change }) => changes.push(change));
     addRecordedClip(host, 't1', makeBuffer(RATE), 1, 1, 0);
     await vi.waitFor(() => expect(changes).toHaveLength(1));
 
@@ -233,7 +233,7 @@ describe('addRecordedClip', () => {
     };
     const host = makeHost({ _arrangement: arrangementWith([droppedTailClip(), other]) });
     const changes: unknown[] = [];
-    host._arrangement.subscribe((change) => changes.push(change));
+    host._arrangement.subscribe(({ edit: _, ...change }) => changes.push(change));
     addRecordedClip(host, 't1', makeBuffer(RATE), 1, 1, 0);
     await vi.waitFor(() => expect(changes).toHaveLength(1));
 
@@ -270,7 +270,7 @@ describe('addRecordedClip', () => {
       }),
     });
     const changes: unknown[] = [];
-    host._arrangement.subscribe((change) => changes.push(change));
+    host._arrangement.subscribe(({ edit: _, ...change }) => changes.push(change));
     addRecordedClip(host, 't1', makeBuffer(RATE), 1, 1, 0);
     await vi.waitFor(() => expect(changes).toHaveLength(1));
 
@@ -288,7 +288,7 @@ describe('addRecordedClip', () => {
       isConnected: false,
     });
     const changes: unknown[] = [];
-    host._arrangement.subscribe((change) => changes.push(change));
+    host._arrangement.subscribe(({ edit: _, ...change }) => changes.push(change));
     addRecordedClip(host, 't1', makeBuffer(RATE), 1, 1, 0);
     await vi.waitFor(() => expect(changes).toHaveLength(1));
     await new Promise((r) => setTimeout(r, 0));

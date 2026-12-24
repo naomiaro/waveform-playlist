@@ -31,7 +31,7 @@ import {
 } from '@waveform-playlist/playout';
 import type { SoundFontCache } from '@waveform-playlist/playout';
 import type { Volume, Gain, ToneAudioNode } from 'tone';
-import { usePlayoutAdapterRef } from '../contexts/providerContexts';
+import { useOptionalAnnouncer, usePlayoutAdapterRef } from '../contexts/providerContexts';
 import { captureOfflineEffects } from '../effects/offlineCapture';
 import { renderToneOffline } from '../utils/renderToneOffline';
 import { encodeWav, downloadBlob, type WavEncoderOptions } from '../utils/wavEncoder';
@@ -217,8 +217,9 @@ export function useExportWav(): UseExportWavReturn {
   const runningRef = useRef(0);
   const startedRef = useRef(0);
   const adapterRef = usePlayoutAdapterRef();
+  const announcer = useOptionalAnnouncer();
 
-  const exportWav = useCallback(
+  const renderWav = useCallback(
     async (
       tracks: readonly ClipTrack[],
       trackStates: readonly (TrackState | undefined)[],
@@ -364,6 +365,13 @@ export function useExportWav(): UseExportWavReturn {
       }
     },
     [adapterRef]
+  );
+  const exportWav = useCallback<UseExportWavReturn['exportWav']>(
+    (...request) => {
+      const exporting = renderWav(...request);
+      return announcer ? announcer.followExport(exporting) : exporting;
+    },
+    [renderWav, announcer]
   );
 
   return {

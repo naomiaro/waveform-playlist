@@ -5,6 +5,7 @@ import {
   shownPhase,
 } from '@waveform-playlist/core';
 import type {
+  Announcer,
   AnnotationStoreChange,
   AnnotationData,
   AnnotationLookup,
@@ -30,6 +31,7 @@ export interface PlayerOfProvider extends Omit<PlaybackPort<string>, 'now' | 'te
 
 /** All of it keeps its identity for the life of the provider. */
 export interface ProviderPlaybackParts {
+  announcer: Announcer;
   getAnnotations: () => readonly AnnotationData[];
   annotationLookup: AnnotationLookup<AnnotationData>;
   continuousPlayRef: React.RefObject<boolean>;
@@ -127,6 +129,7 @@ export function createProviderPlayback(parts: ProviderPlaybackParts): ProviderPl
     endTakes: () => playerRef.current?.endTakes(),
     tell(news) {
       follow();
+      parts.announcer.playback(news, playback.getSnapshot);
       if (news.what === 'refused') playerRef.current?.refused(news.error);
     },
   });

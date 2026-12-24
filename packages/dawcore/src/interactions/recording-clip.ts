@@ -11,6 +11,7 @@ import {
   withTake,
 } from '@waveform-playlist/core';
 import { peakGenerationFailureText } from '@waveform-playlist/worklets';
+import { announceFailure } from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
 import type { PeakPipeline } from '../workers/peakPipeline';
 import type {
@@ -159,6 +160,7 @@ export function addRecordedClip(
         { cause }
       );
       console.warn('[dawcore] ' + error.message);
+      announceFailure(arrangement, { what: 'recording', error });
       if (host.isConnected) {
         host.dispatchEvent(
           new CustomEvent<DawRecordingErrorDetail>('daw-recording-error', {

@@ -52,6 +52,12 @@ export interface Announcer {
   /** What the play state told its player (`PlaybackPort.tell`). */
   playback(news: PlayNews, state: () => PlayState<unknown>): void;
   /**
+   * Say how an export ended, and return what it returns. Of several, one after
+   * another or side by side (a file for each track), the last says that it has
+   * finished; each that fails is said.
+   */
+  followExport<T>(exporting: Promise<T>): Promise<T>;
+  /**
    * Keep the table's messages back until the returned function is called: a
    * take records, and the microphone would hear them. One that says that the
    * recording failed is not kept back.
@@ -102,6 +108,7 @@ export function createAnnouncer(options: AnnouncerOptions = {}): Announcer {
   /** Since when a message has been ready to be said. */
   let readySince: number | null = null;
   let holds = 0;
+  let exportsRunning = 0;
   let count = 0;
 
   const textOf = <K extends AnnouncementName>(name: K, facts: Facts<K>): string => {
@@ -205,6 +212,20 @@ export function createAnnouncer(options: AnnouncerOptions = {}): Announcer {
           return now.kind === what ? { position: now.cursor } : null;
         };
         say(name, position, TRANSPORT);
+      }
+    },
+    async followExport(exporting) {
+      exportsRunning++;
+      try {
+        const result = await exporting;
+        say('exportFinished', () => (exportsRunning === 0 ? undefined : null));
+        return result;
+      } catch (err) {
+        const error = err instanceof Error ? err : new Error(String(err));
+        say('exportFailed', () => ({ error }));
+        throw err;
+      } finally {
+        exportsRunning--;
       }
     },
     hold() {
