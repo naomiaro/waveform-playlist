@@ -760,6 +760,17 @@ describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
     expect(editor._peaksData.has(id)).toBe(true);
   });
 
+  it('a file fine enough for every zoom is cut at once and its preview goes', async () => {
+    const { editor, id, jobs, audioArrives, peaksArrive } = await mountLoading({
+      file: peaks({ scale: 128 }),
+    });
+    await peaksArrive();
+    await audioArrives();
+    expect(jobs).toHaveLength(0);
+    expect(editor._peaksFiles.hasPreview(id)).toBe(false);
+    expect(firstPeak(editor, id)).toBe(7);
+  });
+
   it("a clip's own peaks go before its file's", async () => {
     quiet();
     const { editor, id, audioArrives, peaksArrive } = await mountLoading({

@@ -134,13 +134,9 @@ export class PeakPipeline {
     return wantsGeneratedPeaks(given, this._viewOf(given, finest));
   }
 
-  /** Given peaks to draw while the generated ones the source needs too are not there. */
+  /** Whether the source has given peaks to draw and no generated ones (yet). */
   hasOnlyGivenPeaks(source: PeaksSource): boolean {
-    return (
-      this._given(source) !== undefined &&
-      this._generated(source) === undefined &&
-      this.needsWorker(source)
-    );
+    return this._given(source) !== undefined && this._generated(source) === undefined;
   }
 
   /** The data to cut for a zoom (core's `peaksToDraw`). */
