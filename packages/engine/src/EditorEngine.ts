@@ -113,7 +113,7 @@ export class EditorEngine {
       const endedPlay = this._playCount;
       queueMicrotask(() => {
         if (this._isPlaying && !this._disposed && this._playCount === endedPlay) {
-          this.stop();
+          this._stop({ atEnd: true });
         }
       });
     });
@@ -432,7 +432,7 @@ export class EditorEngine {
       if (!adapter.setPlayEnd) {
         const position = this.getAudibleTime();
         if (end !== undefined && end <= position) {
-          this.stop();
+          this._stop({ atEnd: true });
           return;
         }
         // An end the adapter has just reported was the old one's.
@@ -536,13 +536,17 @@ export class EditorEngine {
   }
 
   stop(): void {
+    this._stop();
+  }
+
+  private _stop(...how: Parameters<EngineEvents['stop']>): void {
     this._endPlaying();
     this._currentTime = this._playStartPosition;
     if (this._adapter) this._sendLoop(this._adapter, false);
     this._adapter?.stop();
     // Seek adapter to play-start position so getCurrentTime() returns it
     this._adapter?.seek(this._currentTime);
-    this._emit('stop');
+    this._emit('stop', ...how);
     this._emitStateChange();
   }
 

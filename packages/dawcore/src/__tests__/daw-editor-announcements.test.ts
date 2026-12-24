@@ -124,6 +124,26 @@ describe('<daw-editor> announcements', () => {
     expect(said(editor)[0][1]).toMatch(/^Stopped at /);
   });
 
+  it('tells a play that the engine ended from one that was stopped', async () => {
+    const onPlaybackEnded = vi.fn();
+    const { adapter } = makeFakeAdapter();
+    const editor = await mountEditor({ adapter: Object.assign(adapter, { onPlaybackEnded }) });
+    editor.addTrack({ name: 'T', midi: { notes: [] } });
+    await editor.ready();
+    await pause();
+    const before = said(editor)[0].length;
+    await editor.play(1, 2);
+    onPlaybackEnded.mock.calls[0][0]();
+    await pause();
+    await editor.play(1, 2);
+    editor.stop();
+    await pause();
+    expect(said(editor)[0].slice(before)).toEqual([
+      'Playback ended, cursor at 1 second',
+      'Stopped at 1 second',
+    ]);
+  });
+
   it('interrupts for an export that failed, and still rejects', async () => {
     const editor = await mount('A');
     await expect(editor.exportAudio({ duration: '5' as never })).rejects.toThrow();

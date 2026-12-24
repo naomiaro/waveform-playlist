@@ -2025,6 +2025,30 @@ describe('EditorEngine', () => {
       await Promise.resolve();
       expect(engineB.getState().isPlaying).toBe(false);
     });
+
+    it("says that a 'stop' is the play's own end, and says nothing of one that was asked for", async () => {
+      const adapter = { ...createMockAdapter(), onPlaybackEnded: vi.fn() };
+      const engine = new EditorEngine({ adapter, sampleRate: 48000 });
+      const listener = vi.fn();
+      engine.on('stop', listener);
+      engine.play(0, 1);
+      vi.mocked(adapter.onPlaybackEnded).mock.calls[0][0]();
+      await Promise.resolve();
+      engine.play(0, 1);
+      engine.stop();
+      expect(listener.mock.calls).toEqual([[{ atEnd: true }], []]);
+    });
+
+    it("says so also when setPlayEnd puts the end where the play already is, without the adapter's help", () => {
+      const adapter = createMockAdapter();
+      const engine = new EditorEngine({ adapter, sampleRate: 48000 });
+      const listener = vi.fn();
+      engine.on('stop', listener);
+      engine.play(0, 5);
+      vi.mocked(adapter.getCurrentTime).mockReturnValue(3);
+      engine.setPlayEnd(2);
+      expect(listener.mock.calls).toEqual([[{ atEnd: true }]]);
+    });
   });
 
   describe('split ids (#848)', () => {

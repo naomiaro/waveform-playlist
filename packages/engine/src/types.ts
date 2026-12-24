@@ -244,7 +244,8 @@ export interface EngineEvents {
   statechange: (state: EngineState) => void;
   play: () => void;
   pause: () => void;
-  stop: () => void;
+  /** `how.atEnd`: the play came to its end, and nobody called `stop()`. */
+  stop: (how?: { readonly atEnd: true }) => void;
   /**
    * The adapter threw while a change of the arrangement was applied to it. The
    * change stands; the adapter may be out of step with it. Sent once for each

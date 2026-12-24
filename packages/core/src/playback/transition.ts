@@ -396,11 +396,12 @@ export function playTransition<A>(
       return onFailed(state, event, now);
     case 'ended':
       return state.kind === 'playing' ? atItsEnd(halt(state, state.play.origin, now)) : [state, []];
-    case 'engineStopped':
+    case 'engineStopped': {
+      if (state.kind !== 'playing' && state.kind !== 'paused') return [state, []];
       // It is silent already: stopped again, it would tell the app twice.
-      return state.kind === 'playing' || state.kind === 'paused'
-        ? halt(state, state.play.origin, now, 'place')
-        : [state, []];
+      const next = halt(state, state.play.origin, now, 'place');
+      return event.atEnd ? atItsEnd(next) : next;
+    }
     case 'enginePlayed': {
       const request = { from: event.from, end: undefined, annotation: null, mayResume: true };
       const play = planPlay(state, request, now);

@@ -5374,7 +5374,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     engine.on('pause', () => hear({ type: 'enginePaused' }));
     // Exactly where it starts: the adapter's clock may have moved on.
     engine.on('play', () => hear({ type: 'enginePlayed', from: engine.getState().currentTime }));
-    engine.on('stop', () => hear({ type: 'engineStopped' }));
+    engine.on('stop', (how) => hear({ type: 'engineStopped', ...how }));
     engine.on('adaptererror', (error) => this._adapterErrors.heard(error));
     this._engine = engine;
     this._engineContext = adapter.audioContext;

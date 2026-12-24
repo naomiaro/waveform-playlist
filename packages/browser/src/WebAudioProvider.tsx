@@ -742,7 +742,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       follow: (engine) => {
         // What the app does with the engine itself (#1297), and the engine's own
         // end of a play. A disposed engine says nothing.
-        engine.on('stop', () => playback.send({ type: 'engineStopped' }));
+        engine.on('stop', (how) => playback.send({ type: 'engineStopped', ...how }));
         engine.on('pause', () => playback.send({ type: 'enginePaused' }));
         engine.on('play', () => {
           // Exactly where it starts: the adapter's clock may have moved on.

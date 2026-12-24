@@ -88,7 +88,8 @@ export type PlayEvent<A> =
   /** The app plays, pauses or stops the engine itself (#1297), or the engine ended the play. */
   | { readonly type: 'enginePlayed'; readonly from: number }
   | { readonly type: 'enginePaused' }
-  | { readonly type: 'engineStopped' }
+  /** `atEnd`: the play came to its end, and nobody stopped the engine. */
+  | { readonly type: 'engineStopped'; readonly atEnd?: true }
   /** The annotations are other ones now: the end of the one that plays may have moved. */
   | { readonly type: 'annotationsChanged' }
   /** `renamed` gives an annotation the name it has now. Sent before the change it came with. */

@@ -230,6 +230,12 @@ describe('engine-initiated stop mirror (final-review CRITICAL 1, #608 follow-up)
     // The adapter clock never advanced past the bound — proves this stop was
     // NOT caught by the rAF loop's own end-time detection.
     expect(adapter.getCurrentTime()).toBeLessThan(1.5);
+    // A screen reader hears that it ended, not that it was stopped (#1114).
+    await waitFor(() =>
+      expect(document.querySelector('[data-announcements]')?.textContent).toBe(
+        'Playback ended, cursor at 0 seconds'
+      )
+    );
   });
 
   it('returns a resumed annotation play to the annotation start when the engine ends it (#851)', async () => {
