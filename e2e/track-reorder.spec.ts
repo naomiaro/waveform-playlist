@@ -13,6 +13,8 @@ function trackNameFromButton(btn: Element): string | null {
 
 /** What the lift test keeps on the page between its steps. */
 interface LiftWindow {
+  /** Timers of the layout's window that were held open. */
+  __heldTimers: number;
   __liftSamples: { top: number; dragging: boolean; layoutAnimates: boolean }[];
   __sampleLift: boolean;
 }
@@ -264,13 +266,14 @@ test.describe('Track Reordering', { tag: '@react' }, () => {
     // window open: its timer runs out after the test.
     await page.evaluate(() => {
       const LAYOUT_WINDOW_MS = 200;
+      const w = window as unknown as LiftWindow;
+      w.__heldTimers = 0;
       const setTimer = window.setTimeout.bind(window) as (...args: unknown[]) => number;
-      window.setTimeout = ((handler: TimerHandler, delay?: number, ...args: unknown[]) =>
-        setTimer(
-          handler,
-          delay === LAYOUT_WINDOW_MS ? 120_000 : delay,
-          ...args
-        )) as typeof window.setTimeout;
+      window.setTimeout = ((handler: TimerHandler, delay?: number, ...args: unknown[]) => {
+        if (delay !== LAYOUT_WINDOW_MS) return setTimer(handler, delay, ...args);
+        w.__heldTimers += 1;
+        return setTimer(handler, 120_000, ...args);
+      }) as typeof window.setTimeout;
     });
 
     // Drag the first track onto the second and drop it.
@@ -284,6 +287,12 @@ test.describe('Track Reordering', { tag: '@react' }, () => {
 
     // dnd-kit ignores a press while it still finishes the drop.
     await expect(page.locator('[data-dnd-dragging]')).toHaveCount(0);
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as LiftWindow).__heldTimers), {
+        message:
+          'no timer was held open: LAYOUT_WINDOW_MS must equal the delay WaveformRoot passes to useTrailingActive',
+      })
+      .toBeGreaterThan(0);
 
     // Lift the third track, sampling its slot on every frame from before the
     // press until the test has moved it.
