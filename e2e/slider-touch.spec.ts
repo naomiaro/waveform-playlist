@@ -10,6 +10,29 @@ const DAWCORE_BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
  * that value from the page.
  */
 
+/**
+ * Scrolls `slider` to the middle and waits until it stays there. The scroll of
+ * a swipe can reach the page after the swipe has ended: a place measured
+ * before that can be another track's slider by the time the finger lands.
+ */
+async function scrollToRest(slider: Locator): Promise<void> {
+  await slider.evaluate(
+    (el) =>
+      new Promise<void>((resolve) => {
+        let rest = NaN;
+        let still = 0;
+        const frame = () => {
+          still = window.scrollY === rest ? still + 1 : 0;
+          el.scrollIntoView({ block: 'center' });
+          rest = window.scrollY;
+          if (still < 10) requestAnimationFrame(frame);
+          else resolve();
+        };
+        frame();
+      })
+  );
+}
+
 /** A finger lands at `from` of the width of `slider`, moves by `dx`, `dy` in 12 steps and lifts. */
 async function finger(
   page: Page,
@@ -18,7 +41,7 @@ async function finger(
   dy: number,
   from = 0.2
 ): Promise<void> {
-  await slider.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await scrollToRest(slider);
   const box = (await slider.boundingBox())!;
   const [x, y] = [box.x + box.width * from, box.y + box.height / 2];
   const client = await page.context().newCDPSession(page);
