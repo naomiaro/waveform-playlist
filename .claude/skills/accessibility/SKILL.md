@@ -305,6 +305,11 @@ The table has one row per line below. A line that does not apply says why.
   existing English default breaks e2e `getByRole` names.
 - A fix in one editor only: skill `shared-code`. dawcore's track controls are
   the more complete side (names with the track, `aria-pressed`, `aria-valuetext`).
+- A focus rule tested only with `element.focus()`. After a real Tab or click
+  the browser runs the microtasks between `blur` and the new focus, with the
+  focus on `<body>`; `element.focus()` never shows that state. Code that reads
+  the focus after a `blur` looks at `relatedTarget` too, and its e2e test moves
+  the focus with `page.keyboard.press('Tab')` and with a click (#1115).
 
 ## References
 
