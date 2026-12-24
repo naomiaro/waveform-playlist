@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** What the mocked `TonePlayout`s of the page share: Tone.js has one transport. */
-const transport = vi.hoisted(() => ({ seconds: 0 }));
+const transport = vi.hoisted(() => ({ seconds: 0, running: false }));
 
 vi.mock('../audioContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../audioContext')>()),
@@ -21,9 +21,13 @@ vi.mock('../TonePlayout', () => ({
       setMasterGain: () => {},
       play: (_when: number | undefined, from?: number) => {
         transport.seconds = from ?? 0;
+        transport.running = true;
       },
-      pause: () => {},
+      pause: () => {
+        transport.running = false;
+      },
       stop: () => {
+        transport.running = false;
         transport.seconds = 0;
       },
       seekTo: (seconds: number) => {
@@ -45,6 +49,7 @@ import { createToneAdapter } from '../TonePlayoutAdapter';
 describe('EditorEngine with createToneAdapter: the position at rest', () => {
   beforeEach(() => {
     transport.seconds = 0;
+    transport.running = false;
   });
 
   it('an editor at rest does not read where another editor plays', () => {
@@ -54,9 +59,11 @@ describe('EditorEngine with createToneAdapter: the position at rest', () => {
     transport.seconds = 4;
     expect(playing.getCurrentTime()).toBe(4);
     expect(resting.getCurrentTime()).toBe(0);
+    // Its pause is one of the page's transport, so it holds the other editor
+    // too (#805), but it takes no position from there.
     resting.pause();
+    expect(transport.running).toBe(false);
     expect(resting.getState().currentTime).toBe(0);
-    expect(playing.getCurrentTime()).toBe(4);
   });
 
   it('a new engine on the adapter of the last one is at 0, and another editor plays on', () => {
@@ -68,6 +75,6 @@ describe('EditorEngine with createToneAdapter: the position at rest', () => {
     first.dispose({ keepAdapter: true });
     const next = new EditorEngine({ adapter, arrangement: createArrangement() });
     expect(next.getCurrentTime()).toBe(0);
-    expect(playing.getCurrentTime()).toBe(4);
+    expect(transport).toEqual({ seconds: 4, running: true });
   });
 });

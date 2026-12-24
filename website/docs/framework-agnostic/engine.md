@@ -109,10 +109,10 @@ The returned `EngineState` contains:
 
 **Playback**
 
-| Field         | Type      | Description                          |
-| ------------- | --------- | ------------------------------------ |
-| `currentTime` | `number`  | Current playhead position in seconds |
-| `isPlaying`   | `boolean` | Whether playback is active           |
+| Field         | Type      | Description                                                                                                                             |
+| ------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `currentTime` | `number`  | Where the last play, seek, pause or stop put the position, in seconds. It does not move during playback: read `engine.getCurrentTime()` |
+| `isPlaying`   | `boolean` | Whether playback is active                                                                                                              |
 
 **Zoom**
 
@@ -273,7 +273,15 @@ engine.seek(time: number): void;
 
 // Move the end of the play that runs, or take it away (no argument: it plays on)
 engine.setPlayEnd(endTime?: number): void;
+
+// The position in seconds: the one to give to play() and seek()
+engine.getCurrentTime(): number;
+
+// The position that is heard: the one to draw a playhead or a readout from
+engine.getAudibleTime(): number;
 ```
+
+During playback `getCurrentTime()` is the adapter's position, and `getAudibleTime()` is that less the look-ahead and the output latency. While nothing plays both are the engine's own position, where the next `play()` begins, wherever the adapter's transport is: Tone.js has one transport for the page, which another editor may play, and an app can play or move `adapter.transport` itself. Such an app reads `adapter.transport.getCurrentTime()`.
 
 `seek()` and `setPlayEnd()` change a play that runs without starting it again: neither sends `stop` or `play`, `stop()` still returns to where the play began, and a count-in is not played again. After a `seek()` the play has no end; give it one with `setPlayEnd()`. An end at or before the position ends the play, as reaching it does (`stop` is sent). While nothing plays, `setPlayEnd()` does nothing: the next `play()` has an end of its own. An end that is not a finite number throws. A seek during a count-in starts the count-in again for the new position.
 

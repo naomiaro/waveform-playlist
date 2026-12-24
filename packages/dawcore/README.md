@@ -2041,11 +2041,19 @@ While an input method (Japanese, Chinese, Korean and others) is composing text i
 
 ### While nothing plays, `editor.engine.getCurrentTime()` is the editor's position (#1296)
 
-After `editor.arrangement = other`, `editor.currentTime` was 0 and `editor.engine.getCurrentTime()` still gave the position in the last arrangement. With the Tone.js adapter, which has one transport for the page, an editor at rest gave the position of another editor that played. Both now give the cursor, and `editor.engine.pause()` while nothing plays leaves it where it is.
+After `editor.arrangement = other`, `editor.currentTime` was 0 and `editor.engine.getCurrentTime()` still gave the position in the last arrangement. With the Tone.js adapter, which has one transport for the page, an editor at rest gave the position of another editor that played. Both now give the cursor, and `editor.engine.pause()` while nothing plays leaves it where it is. During playback nothing changes.
 
-**Find:** a page that moves the adapter's transport itself: `grep -rnE "transport\.seek\(|getTransport\(\)\.seconds" src`
+While a page plays the adapter's own transport (`adapter.transport.play()`), nothing plays for the editor: `editor.engine.getCurrentTime()` gives the cursor, not where that transport is.
 
-**Replace with:** `editor.seekTo(time)`, which moves the cursor, the engine and the adapter.
+It needs `@waveform-playlist/engine` 16.0.0-next.12 or later.
+
+**Find:** reads of the engine's position, and a page that moves, plays or pauses the adapter's transport itself:
+
+```bash
+grep -rnE "engine[?!]?\.getCurrentTime|[tT]ransport(\(\))?\.(seek|play|pause|start|seconds|position)" src
+```
+
+**Replace with:** `editor.seekTo(time)`, which moves the cursor, the engine and the adapter, and `editor.play()` and `editor.pause()`. A page that goes on playing the transport itself reads `adapter.transport.getCurrentTime()`.
 
 ### From 0.0.39 to 0.0.40
 

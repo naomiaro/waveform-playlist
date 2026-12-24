@@ -50,4 +50,23 @@ describe('EditorEngine with NativePlayoutAdapter: the position at rest', () => {
     next.pause();
     expect(next.getCurrentTime()).toBeCloseTo(0.5, 9);
   });
+
+  it('a listener of the transport’s own events reads where the engine will rest', () => {
+    const { adapter, context } = createAdapter();
+    const engine = new EditorEngine({ adapter, arrangement: createArrangement() });
+    const read: Array<[string, number]> = [];
+    adapter.transport.on('pause', () => read.push(['pause', engine.getCurrentTime()]));
+    adapter.transport.on('stop', () => read.push(['stop', engine.getCurrentTime()]));
+    engine.play(2);
+    context.currentTime += 1.5;
+    engine.pause();
+    engine.play();
+    context.currentTime += 1;
+    engine.stop();
+    expect(read).toEqual([
+      ['pause', 3.5],
+      ['stop', 3.5],
+    ]);
+    expect(adapter.transport.getCurrentTime()).toBe(3.5);
+  });
 });

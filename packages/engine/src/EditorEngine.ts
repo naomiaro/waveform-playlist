@@ -520,12 +520,14 @@ export class EditorEngine {
   }
 
   pause(): void {
-    const wasPlaying = this._isPlaying;
+    const played = this._isPlaying ? this._adapter : null;
+    // Before nothing plays any more: a listener of the adapter's own pause
+    // reads this position, and an adapter that throws on the pause leaves it.
+    if (played) this._currentTime = played.getCurrentTime();
     this._endPlaying();
     this._adapter?.pause();
-    if (this._adapter && wasPlaying) {
-      this._currentTime = this._adapter.getCurrentTime();
-    }
+    // Its clock may have moved on until it had stopped.
+    if (played) this._currentTime = played.getCurrentTime();
     this._emit('pause');
     this._emitStateChange();
   }
@@ -541,7 +543,9 @@ export class EditorEngine {
     this._currentTime = this._playStartPosition;
     if (this._adapter) this._sendLoop(this._adapter, false);
     this._adapter?.stop();
-    // The adapter rests where the engine does.
+    // The adapter rests where the engine does (stop() alone puts its clock at
+    // 0). The engine does not read it there; a page's own readout of the
+    // adapter's transport does.
     this._adapter?.seek(this._currentTime);
     this._emit('stop');
     this._emitStateChange();
