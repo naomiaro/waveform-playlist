@@ -126,14 +126,14 @@ The returned `EngineState` contains:
 
 **Selection & Loop**
 
-| Field             | Type             | Description                                             |
-| ----------------- | ---------------- | ------------------------------------------------------- |
-| `selectedTrackId` | `string \| null` | Currently selected track                                |
-| `selectionStart`  | `number`         | Start of selection range (guaranteed `<= selectionEnd`) |
-| `selectionEnd`    | `number`         | End of selection range                                  |
-| `loopStart`       | `number`         | Start of loop region (guaranteed `<= loopEnd`), seconds |
-| `loopEnd`         | `number`         | End of loop region, seconds                             |
-| `isLoopEnabled`   | `boolean`        | Whether loop playback is active                         |
+| Field             | Type              | Description                                             |
+| ----------------- | ----------------- | ------------------------------------------------------- |
+| `selectedTrackId` | `TrackId \| null` | Currently selected track                                |
+| `selectionStart`  | `number`          | Start of selection range (guaranteed `<= selectionEnd`) |
+| `selectionEnd`    | `number`          | End of selection range                                  |
+| `loopStart`       | `number`          | Start of loop region (guaranteed `<= loopEnd`), seconds |
+| `loopEnd`         | `number`          | End of loop region, seconds                             |
+| `isLoopEnabled`   | `boolean`         | Whether loop playback is active                         |
 
 **Volume**
 
@@ -169,19 +169,19 @@ engine.setTracks(tracks: readonly ClipTrack[]): void;
 engine.addTrack(track: ClipTrack, options?: AddTrackOptions): void;
 
 // Remove by ID (no-op if not found)
-engine.removeTrack(trackId: string): void;
+engine.removeTrack(trackId: TrackId): void;
 
 // With a track: replace the track that has this ID (no-op if no track has it).
 // Without one: send the current track to the adapter again.
-engine.updateTrack(trackId: string, track?: ClipTrack): void;
+engine.updateTrack(trackId: TrackId, track?: ClipTrack): void;
 
 // Move a track to another place in the order (not audible; the adapter is not called).
 // toIndex is an integer: one outside the order is the first or the last place;
 // anything else (NaN, an infinity, a fraction, a string) throws a TypeError.
-engine.reorderTrack(trackId: string, toIndex: number): void;
+engine.reorderTrack(trackId: TrackId, toIndex: number): void;
 
 // Select a track (no-op if already selected)
-engine.selectTrack(trackId: string | null): void;
+engine.selectTrack(trackId: TrackId | null): void;
 ```
 
 `setTracks()`, `addTrack()` and `updateTrack(id, track)` check the tracks before they change anything, and throw an `Error` for:
@@ -227,18 +227,18 @@ All clip operations take **seconds**, the unit a clip's times are in:
 
 // Move a clip by delta seconds (constrained to prevent overlaps).
 // Returns the delta actually applied (0 when the clip cannot move).
-engine.moveClip(clipId: string, delta: number, skipAdapter?: boolean): number;
+engine.moveClip(clipId: ClipId, delta: number, skipAdapter?: boolean): number;
 
 // Trim a clip boundary by delta seconds
 engine.trimClip(
-  clipId: string,
+  clipId: ClipId,
   boundary: 'left' | 'right',
   delta: number,
   skipAdapter?: boolean
 ): void;
 
 // Split a clip at a time on the timeline, in seconds
-engine.splitClip(clipId: string, at: number): void;
+engine.splitClip(clipId: ClipId, at: number): void;
 ```
 
 A split keeps the clip's `id` on the left half and gives the right half a new one, so whatever names the clip (a selection, an element, a cache keyed by id) follows its left half. An undo brings the whole clip back under the same id.
@@ -346,12 +346,12 @@ engine.setMasterVolume(volume: number): void;
 // Per-track mix: each call is an undo step (see Undo & Redo).
 // volume: finite, 0 or more. pan: finite, -1 to 1. A non-number or a non-finite value
 // throws a TypeError, one out of range a RangeError, before anything changes.
-engine.setTrackVolume(trackId: string, volume: number, options?: MixerChangeOptions): void;
-engine.setTrackMute(trackId: string, muted: boolean, options?: MixerChangeOptions): void;
-engine.setTrackSolo(trackId: string, soloed: boolean, options?: MixerChangeOptions): void;
-engine.setTrackPan(trackId: string, pan: number, options?: MixerChangeOptions): void;
+engine.setTrackVolume(trackId: TrackId, volume: number, options?: MixerChangeOptions): void;
+engine.setTrackMute(trackId: TrackId, muted: boolean, options?: MixerChangeOptions): void;
+engine.setTrackSolo(trackId: TrackId, soloed: boolean, options?: MixerChangeOptions): void;
+engine.setTrackPan(trackId: TrackId, pan: number, options?: MixerChangeOptions): void;
 // The pan law: 'mono' or 'stereo'. Any other value, 'auto' included, throws a TypeError
-engine.setTrackPanLaw(trackId: string, panLaw: 'mono' | 'stereo', options?: MixerChangeOptions): void;
+engine.setTrackPanLaw(trackId: TrackId, panLaw: 'mono' | 'stereo', options?: MixerChangeOptions): void;
 
 interface MixerChangeOptions {
   /** Changes with the same id, one after another, are one undo step. */
@@ -361,7 +361,7 @@ interface MixerChangeOptions {
 }
 
 // The tracks a take is recording onto: they play muted
-engine.recordingTrackIds: ReadonlySet<string>; // read-only: the arrangement's set
+engine.recordingTrackIds: ReadonlySet<TrackId>; // read-only: the arrangement's set
 ```
 
 Each per-track method stores the value in the arrangement's mix, calls the adapter, increments `mixerVersion` and emits `statechange`; the next `state.tracks` carries the value in that track's field. Each call is an undo step, unless its options say otherwise ([Mixer moves](#mixer-moves)). They act on a track that is in the current tracks, and on a value that changes. For any other track ID (one the engine has never seen, or a removed track) and for the value the track already has, no state changes, no undo step is made and no `statechange` is emitted, but the adapter method is still called.
@@ -503,7 +503,7 @@ const engine = new EditorEngine({ adapter, arrangement });
 arrangement.getTracks(); // readonly ArrangementTrack[]: clips are AudioClip | LoadingClip
 
 // The current mix by track ID. The same Map until a value changes, an entry is added or entries are dropped.
-arrangement.getMixer(); // ReadonlyMap<string, TrackMixerValues>
+arrangement.getMixer(); // ReadonlyMap<TrackId, TrackMixerValues>
 arrangement.getMixer().get(trackId); // { volume, muted, soloed, pan } | undefined
 
 // Told once per change (tracks, mix or history), in the order the changes were made.
@@ -1216,7 +1216,7 @@ interface EngineState {
   isPlaying: boolean;
   samplesPerPixel: number;
   sampleRate: number;
-  selectedTrackId: string | null;
+  selectedTrackId: TrackId | null;
   zoomIndex: number;
   canZoomIn: boolean;
   canZoomOut: boolean;
@@ -1306,7 +1306,7 @@ interface ArrangementUpdateTrackOptions {
   // Before anything changes, a list that is not of strings throws a `TypeError` and an id listed twice
   // an `Error`, in every form of the call; an id that a track still holds (the new track or any other)
   // throws an `Error` in every form, also in a call that changes nothing.
-  removedClips?: readonly string[];
+  removedClips?: readonly ClipId[];
 }
 
 interface RemoveTrackOptions {
@@ -1358,8 +1358,8 @@ interface ArrangementChangeInfo {
 }
 
 interface ArrangementRemovedClip {
-  readonly trackId: string;
-  readonly clipId: string;
+  readonly trackId: TrackId;
+  readonly clipId: ClipId;
   readonly cause: ArrangementRemovedClipCause;
 }
 
@@ -1387,7 +1387,7 @@ interface ClipBounds {
 interface Arrangement {
   // read
   getTracks(): readonly ArrangementTrack[];
-  getMixer(): ReadonlyMap<string, TrackMixerValues>;
+  getMixer(): ReadonlyMap<TrackId, TrackMixerValues>;
   subscribe(listener: (change: ArrangementChangeInfo) => void): () => void;
   readonly tracksVersion: number;
   readonly mixerVersion: number;
@@ -1397,35 +1397,35 @@ interface Arrangement {
 
   // tracks
   addTrack(track: ArrangementTrack, options?: AddTrackOptions): void;
-  addClip(trackId: string, clip: AudioClip | LoadingClip, options?: AddClipOptions): void;
-  removeTrack(trackId: string, options?: RemoveTrackOptions): void;
-  removeClip(clipId: string, options?: RemoveClipOptions): void;
+  addClip(trackId: TrackId, clip: AudioClip | LoadingClip, options?: AddClipOptions): void;
+  removeTrack(trackId: TrackId, options?: RemoveTrackOptions): void;
+  removeClip(clipId: ClipId, options?: RemoveClipOptions): void;
   updateTrack(
-    trackId: string,
+    trackId: TrackId,
     next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack),
     options?: ArrangementUpdateTrackOptions
   ): void;
-  reorderTrack(trackId: string, toIndex: number): void;
+  reorderTrack(trackId: TrackId, toIndex: number): void;
 
   // clips (a clip that is still loading cannot be edited)
   // (deltas and positions are seconds)
-  moveClip(clipId: string, delta: number): number;
-  trimClip(clipId: string, boundary: 'left' | 'right', delta: number): void;
-  splitClip(clipId: string, at: number): void;
-  getClipBounds(clipId: string): ClipBounds | null;
-  constrainTrimDelta(clipId: string, boundary: 'left' | 'right', delta: number): number;
+  moveClip(clipId: ClipId, delta: number): number;
+  trimClip(clipId: ClipId, boundary: 'left' | 'right', delta: number): void;
+  splitClip(clipId: ClipId, at: number): void;
+  getClipBounds(clipId: ClipId): ClipBounds | null;
+  constrainTrimDelta(clipId: ClipId, boundary: 'left' | 'right', delta: number): number;
 
   // mixer (each call is an undo step; see MixerChangeOptions)
-  setTrackVolume(trackId: string, volume: number, options?: MixerChangeOptions): void;
-  setTrackMute(trackId: string, muted: boolean, options?: MixerChangeOptions): void;
-  setTrackSolo(trackId: string, soloed: boolean, options?: MixerChangeOptions): void;
-  setTrackPan(trackId: string, pan: number, options?: MixerChangeOptions): void;
-  setTrackPanLaw(trackId: string, panLaw: 'mono' | 'stereo', options?: MixerChangeOptions): void;
+  setTrackVolume(trackId: TrackId, volume: number, options?: MixerChangeOptions): void;
+  setTrackMute(trackId: TrackId, muted: boolean, options?: MixerChangeOptions): void;
+  setTrackSolo(trackId: TrackId, soloed: boolean, options?: MixerChangeOptions): void;
+  setTrackPan(trackId: TrackId, pan: number, options?: MixerChangeOptions): void;
+  setTrackPanLaw(trackId: TrackId, panLaw: 'mono' | 'stereo', options?: MixerChangeOptions): void;
 
   // the running takes (outside the history)
   readonly takes: readonly RecordingTake[]; // starting or recording
   addTake(take: RecordingTake): () => void; // the returned function removes it
-  readonly recordingTrackIds: ReadonlySet<string>; // the tracks they record onto: play muted
+  readonly recordingTrackIds: ReadonlySet<TrackId>; // the tracks they record onto: play muted
 
   // history
   readonly undoLimit: number; // the undoLimit it was made with (default 100)
@@ -1456,8 +1456,8 @@ interface PlayoutAdapter {
   init(): Promise<void>;
   setTracks(tracks: readonly PlayoutTrack[]): void; // PlayoutTrack: a ClipTrack without core's TRACK_VIEW_FIELDS
   addTrack?(track: PlayoutTrack): void;
-  removeTrack?(trackId: string): void;
-  updateTrack?(trackId: string, track: PlayoutTrack): void;
+  removeTrack?(trackId: TrackId): void;
+  updateTrack?(trackId: TrackId, track: PlayoutTrack): void;
   play(startTime: number, endTime?: number): void;
   /** Optional. Move the end of the play that runs, or take it away, with no restart and no count-in. */
   setPlayEnd?(endTime?: number): void;
@@ -1469,13 +1469,13 @@ interface PlayoutAdapter {
   getCurrentTime(): number;
   isPlaying(): boolean;
   setMasterVolume(volume: number): void;
-  setTrackVolume(trackId: string, volume: number): void;
-  setTrackMute(trackId: string, muted: boolean): void;
-  setTrackSolo(trackId: string, soloed: boolean): void;
-  setTrackPan(trackId: string, pan: number): void;
+  setTrackVolume(trackId: TrackId, volume: number): void;
+  setTrackMute(trackId: TrackId, muted: boolean): void;
+  setTrackSolo(trackId: TrackId, soloed: boolean): void;
+  setTrackPan(trackId: TrackId, pan: number): void;
   /** Optional. A track's pan law changed; 'auto' means "from the track's clips" (`trackPanLaw` from core).
    *  Without it the engine sends the track again (`updateTrack`, else `setTracks`). */
-  setTrackPanLaw?(trackId: string, panLaw: 'auto' | 'mono' | 'stereo'): void;
+  setTrackPanLaw?(trackId: TrackId, panLaw: 'auto' | 'mono' | 'stereo'): void;
   setLoop(enabled: boolean, start: number, end: number): void;
   dispose(): void;
 

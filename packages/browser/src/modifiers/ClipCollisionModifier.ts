@@ -6,7 +6,7 @@ import {
 } from '@dnd-kit/abstract';
 import { constrainClipDrag, trackClipSpans } from '@waveform-playlist/engine';
 import { isLoadingClip } from '@waveform-playlist/core';
-import type { ArrangementTrack, AudioClip } from '@waveform-playlist/core';
+import type { ArrangementTrack, AudioClip, ClipId, TrackId } from '@waveform-playlist/core';
 import { trackOfDragData } from '../utils/clipDragData';
 
 interface ClipCollisionOptions {
@@ -52,9 +52,9 @@ export class ClipCollisionModifier extends Modifier<
     // is found by its id, on the track the data names (`trackOfDragData`).
     const data = source.data as {
       boundary?: 'left' | 'right';
-      trackId?: string;
+      trackId?: TrackId;
       trackIndex?: number;
-      clipId: string;
+      clipId: ClipId;
     };
     const { boundary, clipId } = data;
 

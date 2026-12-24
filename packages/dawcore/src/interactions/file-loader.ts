@@ -15,6 +15,7 @@
  * when its own result is known; the call resolves when all are.
  */
 
+import type { TrackId } from '@waveform-playlist/core';
 import type { DawFilesLoadErrorDetail, LoadFilesResult } from '../events';
 import { reasonOf, untilAborted } from './abort';
 import { refuseSignalAsOptions } from '@waveform-playlist/core';
@@ -23,8 +24,8 @@ import type { Arrangement } from '@waveform-playlist/engine';
 
 /** A file queued as a track: its id, and the wait for its entry (rejects when it does not enter). */
 export interface DroppedFileEntry {
-  readonly trackId: string;
-  readonly entered: Promise<string>;
+  readonly trackId: TrackId;
+  readonly entered: Promise<TrackId>;
 }
 
 export interface FileLoaderHost {
@@ -43,15 +44,15 @@ export interface FileLoaderHost {
    * track is in, and the file is reported failed and taken out like a file
    * whose audio failed. Once per track.
    */
-  _takeEntryAdapterError(trackId: string): { error: unknown } | undefined;
+  _takeEntryAdapterError(trackId: TrackId): { error: unknown } | undefined;
   /**
    * `'loaded'` when the track has loaded, or the editor was disconnected or
    * `from` swapped out; `'removed'` when the track left `from` first; rejects
    * when its audio failed.
    */
-  _whenTrackLoaded(trackId: string, from: Arrangement): Promise<'loaded' | 'removed'>;
+  _whenTrackLoaded(trackId: TrackId, from: Arrangement): Promise<'loaded' | 'removed'>;
   /** Take a track out for good: no undo step, and no undo brings it back. */
-  _discardTrack(trackId: string, from?: Arrangement): void;
+  _discardTrack(trackId: TrackId, from?: Arrangement): void;
   /** The arrangement played (the tracks enter it). */
   readonly arrangement: Arrangement;
   dispatchEvent(event: Event): boolean;
@@ -83,7 +84,7 @@ export async function loadFiles(
   const target = host.arrangement;
   const swapped = host._operationSignal();
   // One place per file, in drop order, filled as each result is known.
-  const results: Array<{ trackId: string } | { file: File; error: unknown }> = [];
+  const results: Array<{ trackId: TrackId } | { file: File; error: unknown }> = [];
 
   const reportFailed = (at: number, file: File, error: unknown) => {
     results[at] = { file, error };

@@ -180,13 +180,15 @@ The list is the same array until the annotations change. Never write to it: it i
 `set(list)` replaces the annotations; `update(fn)` calls `fn` with the current list and stores what it returns; `rename(from, to)` gives one annotation a new id (see above). All three apply before they return: the next `getAnnotations()`, and the `current` of the next `update`, already hold the change. An `update` whose `fn` returns `current` itself changes nothing and tells nobody.
 
 ```tsx
+import { createAnnotationId } from '@waveform-playlist/core';
+
 // Load a file
 annotationStore.set(fragments.map(parseAeneas));
 
 // Add one at the end
 annotationStore.update((current) => [
   ...current,
-  { id: crypto.randomUUID(), start: 12, end: 14, lines: ['New annotation'] },
+  { id: createAnnotationId(), start: 12, end: 14, lines: ['New annotation'] },
 ]);
 
 // Remove one
@@ -197,6 +199,7 @@ Below the provider, `usePlaybackControls().annotationStore` is the store passed 
 
 ```tsx
 import { usePlaybackControls, usePlaybackRefs } from '@waveform-playlist/browser';
+import { createAnnotationId } from '@waveform-playlist/core';
 
 function AddAtCursorButton() {
   const { annotationStore } = usePlaybackControls();
@@ -210,7 +213,7 @@ function AddAtCursorButton() {
         const start = visualTimeRef.current;
         annotationStore?.update((current) => [
           ...current,
-          { id: crypto.randomUUID(), start, end: start + 2, lines: [''] },
+          { id: createAnnotationId(), start, end: start + 2, lines: [''] },
         ]);
       }}
     >

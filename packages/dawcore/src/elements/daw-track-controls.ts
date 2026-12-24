@@ -1,3 +1,4 @@
+import type { TrackId } from '@waveform-playlist/core';
 import { LitElement, html, css, unsafeCSS } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { trackControlHostOf } from '../interactions/track-control-host';
@@ -56,7 +57,7 @@ type SliderName = 'volume' | 'pan';
 
 /** The editor's selection, as the strip asks for it (a narrow view of `<daw-editor>`). */
 interface SelectingEditor {
-  selectedTrackId: string | null;
+  selectedTrackId: TrackId | null;
   /** It is putting the focus back on a control (not a use of it). */
   readonly _returningFocus?: boolean;
 }
@@ -76,7 +77,7 @@ interface SelectingEditor {
 @customElement('daw-track-controls')
 export class DawTrackControlsElement extends LitElement {
   /** Track ID — set by the editor to link controls to a track row. */
-  @property({ attribute: false }) trackId: string | null = null;
+  @property({ attribute: false }) trackId: TrackId | null = null;
   /** The `<daw-editor>` whose track this is (set by the editor). */
   @property({ attribute: false }) editor: Element | null = null;
   /** Show the reorder grip + move up/down buttons (set by the editor from

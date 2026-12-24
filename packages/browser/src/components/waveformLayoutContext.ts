@@ -10,7 +10,7 @@
  */
 import { createContext, use } from 'react';
 import { DEFAULT_EMPTY_TRACKS_HEIGHT, DEFAULT_TRACK_CONTROL_TEXT } from '@waveform-playlist/core';
-import type { RenderMode, TrackKind } from '@waveform-playlist/core';
+import type { RenderMode, TrackKind, TrackId } from '@waveform-playlist/core';
 import type { TrackClipPeaks } from '../WebAudioProvider';
 import type { TrackLayout } from '../utils/trackOrderPreview';
 import type { SpectrogramTrackHelpers } from './TrackRows';
@@ -30,7 +30,7 @@ export interface WaveformExtentValue {
 
 /** What the view needs to know of a track to draw its row. */
 export interface WaveformRow {
-  id: string;
+  id: TrackId;
   kind: TrackKind;
 }
 
@@ -46,18 +46,18 @@ export interface WaveformRowsValue {
   rows: ReadonlyArray<WaveformRow>;
   peaksDataArray: TrackClipPeaks[];
   showClipHeaders: boolean;
-  trackHeightById: ReadonlyMap<string, number>;
+  trackHeightById: ReadonlyMap<TrackId, number>;
   trackLayout: TrackLayout;
   animateTrackLayout: boolean;
   /** Render mode per track id (spectrogram override, else the track's own). */
-  renderModeById: ReadonlyMap<string, RenderMode>;
-  spectrogramHelpersById: ReadonlyMap<string, SpectrogramTrackHelpers>;
+  renderModeById: ReadonlyMap<TrackId, RenderMode>;
+  spectrogramHelpersById: ReadonlyMap<TrackId, SpectrogramTrackHelpers>;
   /** Opens the spectrogram settings of a track (the modal is the root's). */
-  setSettingsModalTrackId: (id: string | null) => void;
+  setSettingsModalTrackId: (id: TrackId | null) => void;
   /** Channels of the take being recorded (already 1 when `mono`), else 0. */
   recordingChannelCount: number;
   /** The row being dragged to a new position, else null. */
-  dragSourceTrackId: string | null;
+  dragSourceTrackId: TrackId | null;
 }
 
 /**

@@ -16,7 +16,7 @@
  */
 import { useMemo, useRef, useSyncExternalStore } from 'react';
 import { isLoadingClip } from '@waveform-playlist/core';
-import type { ArrangementTrack, ClipTrack } from '@waveform-playlist/core';
+import type { ArrangementTrack, ClipTrack, TrackId } from '@waveform-playlist/core';
 import type { Arrangement, TrackMixerValues } from '@waveform-playlist/engine';
 import type { ClipPeaks, TrackClipPeaks, TrackState } from '../WebAudioProvider';
 import { useArrangementTracks } from '../hooks/useArrangementTracks';
@@ -69,12 +69,12 @@ export interface ArrangementView {
 }
 
 interface RowsCache {
-  readonly byTrackId: ReadonlyMap<string, TrackClipPeaks>;
+  readonly byTrackId: ReadonlyMap<TrackId, TrackClipPeaks>;
   readonly result: TrackClipPeaks[];
 }
 
 interface StatesCache {
-  readonly byTrackId: ReadonlyMap<string, TrackState>;
+  readonly byTrackId: ReadonlyMap<TrackId, TrackState>;
   readonly result: TrackState[];
 }
 
@@ -148,7 +148,7 @@ function sameState(a: TrackState, name: string, mix: TrackMixerValues, muted: bo
 function deriveTrackStates(
   tracks: readonly ArrangementTrack[],
   mixer: ReadonlyMap<string, TrackMixerValues>,
-  recordingTrackIds: ReadonlySet<string>,
+  recordingTrackIds: ReadonlySet<TrackId>,
   previous: StatesCache
 ): StatesCache {
   const byTrackId = new Map<string, TrackState>();

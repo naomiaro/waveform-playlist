@@ -98,7 +98,7 @@ function MicMonitor() {
 
 ```tsx
 import { useIntegratedRecording, useRecordingProgress } from '@waveform-playlist/recording';
-import type { RecordingProgressSource } from '@waveform-playlist/core';
+import type { RecordingProgressSource, TrackId } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 
 // Only this label re-renders as the take grows.
@@ -112,7 +112,7 @@ function Recorder({
   selectedTrackId,
 }: {
   arrangement: Arrangement;
-  selectedTrackId: string | null;
+  selectedTrackId: TrackId | null;
 }) {
   const {
     isRecording,
@@ -222,7 +222,7 @@ Batteries-included hook: wires `useMicrophoneAccess` + `useMicrophoneLevel` + `u
 
 **Parameters:**
 
-- `arrangement: Arrangement` (from `@waveform-playlist/engine`; `useCreateArrangement` of `@waveform-playlist/browser`), `selectedTrackId: string | null` (the track the next take is recorded onto)
+- `arrangement: Arrangement` (from `@waveform-playlist/engine`; `useCreateArrangement` of `@waveform-playlist/browser`), `selectedTrackId: TrackId | null` (the track the next take is recorded onto)
 - `options?: IntegratedRecordingOptions`
   - `audioConstraints?: MediaTrackConstraints`
   - `channelCount?: number` (default: `1`)

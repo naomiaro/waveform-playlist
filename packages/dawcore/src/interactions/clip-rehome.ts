@@ -7,7 +7,7 @@
  */
 import { assertClipsOfTrackKind, callPastAdapter } from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
-import type { TrackKind } from '@waveform-playlist/core';
+import type { TrackKind, ClipId, TrackId } from '@waveform-playlist/core';
 import { clipKindError, clipOverlapError } from './track-entry';
 
 /**
@@ -20,7 +20,7 @@ import { clipKindError, clipOverlapError } from './track-entry';
  */
 export function updateTrackPastAdapter(
   arrangement: Arrangement,
-  trackId: string,
+  trackId: TrackId,
   next: Parameters<Arrangement['updateTrack']>[1]
 ): void {
   callPastAdapter(arrangement, () => arrangement.updateTrack(trackId, next));
@@ -29,8 +29,8 @@ export function updateTrackPastAdapter(
 /** The track of an arrangement that holds a clip, other than `exceptTrackId`. */
 export function trackHoldingClip(
   arrangement: Arrangement,
-  clipId: string,
-  exceptTrackId: string
+  clipId: ClipId,
+  exceptTrackId: TrackId
 ): string | null {
   const track = arrangement
     .getTracks()
@@ -47,9 +47,9 @@ export function trackHoldingClip(
  */
 export function moveClipToTrack(
   arrangement: Arrangement,
-  fromTrackId: string,
-  toTrackId: string,
-  clipId: string,
+  fromTrackId: TrackId,
+  toTrackId: TrackId,
+  clipId: ClipId,
   toKind: TrackKind
 ): Error | null {
   const tracks = arrangement.getTracks();
@@ -76,7 +76,7 @@ export function moveClipToTrack(
   if (own) arrangement.beginTransaction();
   // The move goes on past an adapter's throw, so the clip always ends up on
   // one of the two tracks (review of #995).
-  const update = (trackId: string, next: Parameters<Arrangement['updateTrack']>[1]) =>
+  const update = (trackId: TrackId, next: Parameters<Arrangement['updateTrack']>[1]) =>
     updateTrackPastAdapter(arrangement, trackId, next);
   try {
     // The remove first: the arrangement refuses a clip id that another track

@@ -1,3 +1,5 @@
+import type { TrackId } from '@waveform-playlist/core';
+
 /**
  * The buffer sources that are started and have not ended. They do not follow
  * the Transport, so whoever starts one keeps it here until it ends.
@@ -24,7 +26,7 @@ export class ActiveSources {
   }
 
   /** Stops every source at `when` (context time), or now, and forgets it, without one. */
-  stop(when: number | undefined, trackId: string): void {
+  stop(when: number | undefined, trackId: TrackId): void {
     for (const [source, stopTime] of [...this.stopTimes]) {
       if (when !== undefined && stopTime <= when) continue;
       try {

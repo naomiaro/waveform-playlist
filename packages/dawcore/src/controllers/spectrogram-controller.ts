@@ -5,7 +5,7 @@ import {
   type CanvasRegistration,
   type ViewportState,
 } from '@dawcore/spectrogram';
-import type { SpectrogramConfig, ColorMapValue } from '@waveform-playlist/core';
+import type { SpectrogramConfig, ColorMapValue, ClipId, TrackId } from '@waveform-playlist/core';
 import {
   SPECTROGRAM_DEFAULTS as LIBRARY_DEFAULTS,
   DEFAULT_SPECTROGRAM_COLOR_MAP as LIBRARY_DEFAULT_COLOR_MAP,
@@ -80,7 +80,7 @@ export class SpectrogramController implements ReactiveController {
     this.reapply();
   }
 
-  setTrackConfig(trackId: string, config: SpectrogramConfig | null): void {
+  setTrackConfig(trackId: TrackId, config: SpectrogramConfig | null): void {
     if (config === null) {
       this.trackConfigs.delete(trackId);
     } else {
@@ -89,7 +89,7 @@ export class SpectrogramController implements ReactiveController {
     this.reapply();
   }
 
-  setTrackColorMap(trackId: string, colorMap: ColorMapValue | null): void {
+  setTrackColorMap(trackId: TrackId, colorMap: ColorMapValue | null): void {
     if (colorMap === null) {
       this.trackColorMaps.delete(trackId);
     } else {
@@ -104,7 +104,7 @@ export class SpectrogramController implements ReactiveController {
   }
 
   /** Release a clip's audio; a clip this controller did not register is left alone. */
-  unregisterClipAudio(clipId: string): void {
+  unregisterClipAudio(clipId: ClipId): void {
     if (!this.clipsWithAudio.delete(clipId)) return;
     this.orchestrator?.unregisterClip(clipId);
   }
@@ -139,7 +139,7 @@ export class SpectrogramController implements ReactiveController {
         devicePixelRatio: getDevicePixelRatio(),
       });
       this.orchestrator.addEventListener('viewport-ready', (e: Event) => {
-        const detail = (e as CustomEvent<{ trackId: string; generation: number }>).detail;
+        const detail = (e as CustomEvent<{ trackId: TrackId; generation: number }>).detail;
         this.host.dispatchEvent(
           new CustomEvent('daw-spectrogram-ready', {
             detail: { trackId: detail.trackId, generation: detail.generation },
@@ -149,7 +149,7 @@ export class SpectrogramController implements ReactiveController {
         );
       });
       this.orchestrator.addEventListener('viewport-error', (e: Event) => {
-        const detail = (e as CustomEvent<{ trackId: string; generation: number; error: Error }>)
+        const detail = (e as CustomEvent<{ trackId: TrackId; generation: number; error: Error }>)
           .detail;
         this.host.dispatchEvent(
           new CustomEvent('daw-spectrogram-error', {

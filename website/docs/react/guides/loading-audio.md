@@ -44,8 +44,8 @@ The initializer and the options of `useCreateArrangement` are read once. A later
 
 ```tsx
 interface AudioTrackOptions {
-  id?: string; // Track id (default: generated). Must be unique in the arrangement
-  clipId?: string; // Id of the clip (default: generated)
+  id?: TrackId; // Track id (any string; default: generated). Must be unique in the arrangement
+  clipId?: ClipId; // Id of the clip (any string; default: generated)
   name?: string; // Track name (default: the file name of src without its extension, else 'Untitled')
   src?: ClipSource; // The audio to load: a URL string, a Blob or a File
   audioBuffer?: AudioBuffer; // Audio already in memory: nothing is fetched

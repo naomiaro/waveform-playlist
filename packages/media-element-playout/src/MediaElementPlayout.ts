@@ -1,3 +1,4 @@
+import type { TrackId } from '@waveform-playlist/core';
 import { DEFAULT_SAMPLE_RATE, isPositiveFinite, shownValue } from '@waveform-playlist/core';
 import {
   MediaElementTrack,
@@ -173,7 +174,7 @@ export class MediaElementPlayout {
   /**
    * Remove a track by ID.
    */
-  removeTrack(trackId: string): void {
+  removeTrack(trackId: TrackId): void {
     if (this.track && this.track.id === trackId) {
       this._releaseTrack();
     }
@@ -196,7 +197,7 @@ export class MediaElementPlayout {
   /**
    * Get a track by ID.
    */
-  getTrack(trackId: string): MediaElementTrack | undefined {
+  getTrack(trackId: TrackId): MediaElementTrack | undefined {
     if (this.track && this.track.id === trackId) {
       return this.track;
     }
@@ -363,7 +364,7 @@ export class MediaElementPlayout {
   /**
    * Set mute state for a track.
    */
-  setMute(trackId: string, muted: boolean): void {
+  setMute(trackId: TrackId, muted: boolean): void {
     const track = this.getTrack(trackId);
     if (track) {
       track.setMuted(muted);
@@ -374,7 +375,7 @@ export class MediaElementPlayout {
    * Set solo state for a track.
    * Note: With single track, solo is effectively the same as unmute.
    */
-  setSolo(_trackId: string, _soloed: boolean): void {
+  setSolo(_trackId: TrackId, _soloed: boolean): void {
     // No-op for single track - solo doesn't make sense
     console.warn('MediaElementPlayout: Solo is not applicable for single-track playback');
   }

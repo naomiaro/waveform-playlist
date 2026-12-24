@@ -27,6 +27,7 @@ import { LitElement } from 'lit';
 import { property } from 'lit/decorators.js';
 import type { PropertyValues } from 'lit';
 import { shownTrackName } from '@waveform-playlist/core';
+import type { TrackId } from '@waveform-playlist/core';
 import {
   trackControlHostOf,
   type TrackControlHost,
@@ -41,7 +42,7 @@ import { warnOnce } from '../utils/transport-capability';
 
 /** The parts of a `<daw-track>` a control reads (a type only: no import of the element). */
 interface TrackElementLike extends HTMLElement {
-  trackId: string;
+  trackId: TrackId;
   name: string;
   volume: number;
   pan: number;
@@ -55,7 +56,7 @@ interface TrackElementLike extends HTMLElement {
  * or the `<daw-track>` it is nested in.
  */
 interface Link {
-  trackId: string;
+  trackId: TrackId;
   /** The editor's channel; null for a `<daw-track>` in no editor. */
   host: TrackControlHost | null;
   /** The `<daw-track>`, when there is one. */
@@ -114,7 +115,7 @@ export abstract class TrackLinkedElement extends LitElement {
   /** The DOM id of the `<daw-track>` this element is linked to (wins over `trackId`). */
   @property() for = '';
   /** The id of a track with no element (`editor.addTrack` resolves with it); with `editor`. */
-  @property({ attribute: false }) trackId: string | null = null;
+  @property({ attribute: false }) trackId: TrackId | null = null;
   /** The `<daw-editor>` that holds `trackId` (upgraded or not). */
   @property({ attribute: false }) editor: Element | null = null;
 
@@ -132,7 +133,7 @@ export abstract class TrackLinkedElement extends LitElement {
    * element; a reparented editor takes its children out of the tree), the
    * control follows that track through its editor. A new `for` forgets it.
    */
-  private _remembered: { trackId: string; editor: Element } | null = null;
+  private _remembered: { trackId: TrackId; editor: Element } | null = null;
   /** A warning the last `_relink` found; given in `updated()`, after Lit's property batch. */
   private _nestWarning: string | null = null;
 
@@ -462,7 +463,7 @@ export abstract class TrackLinkedElement extends LitElement {
   }
 
   /** The id of the linked track; null when unlinked. */
-  protected get _linkedTrackId(): string | null {
+  protected get _linkedTrackId(): TrackId | null {
     return this._link?.trackId ?? null;
   }
 

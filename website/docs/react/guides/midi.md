@@ -308,7 +308,7 @@ interface MidiLoadOptions {
 }
 
 interface MidiLoadResult {
-  readonly trackIds: readonly string[]; // The ids of the tracks added (no <daw-track> element is created), in MIDI track order
+  readonly trackIds: readonly TrackId[]; // The ids of the tracks added (no <daw-track> element is created), in MIDI track order
   readonly bpm: number;
   readonly timeSignature: readonly [number, number];
   readonly duration: number;

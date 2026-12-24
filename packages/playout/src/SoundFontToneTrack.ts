@@ -1,5 +1,11 @@
 import { Volume, Gain, ToneAudioNode, connect, getDestination, getContext } from 'tone';
-import { Track, gainToDb, createPanStage, type PanStage } from '@waveform-playlist/core';
+import {
+  Track,
+  gainToDb,
+  createPanStage,
+  type PanStage,
+  type TrackId,
+} from '@waveform-playlist/core';
 import type { TrackEffectsFunction } from './ToneTrack';
 import type { PlayableTrack, MidiClipInfo } from './MidiToneTrack';
 import type { SoundFontCache, SoundFontSample } from './SoundFontCache';
@@ -437,7 +443,7 @@ export class SoundFontToneTrack implements PlayableTrack {
     }
   }
 
-  get id(): string {
+  get id(): TrackId {
     return this.track.id;
   }
 

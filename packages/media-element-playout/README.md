@@ -82,8 +82,8 @@ class MediaElementPlayout {
   // Track management
   addTrack(options: MediaElementTrackOptions): MediaElementTrack;
   setSource(options: MediaElementTrackOptions): MediaElementTrack; // silent in-place replace
-  removeTrack(trackId: string): void;
-  getTrack(trackId: string): MediaElementTrack | undefined;
+  removeTrack(trackId: TrackId): void;
+  getTrack(trackId: TrackId): MediaElementTrack | undefined;
 
   // Playback
   play(when?: number, offset?: number, duration?: number): void;
@@ -117,7 +117,7 @@ class MediaElementPlayout {
 interface MediaElementTrackOptions {
   source: string | HTMLAudioElement; // URL or audio element
   peaks?: WaveformDataObject; // Pre-computed peaks (optional — omit for scrubber-only / headless players)
-  id?: string;
+  id?: TrackId; // any string; without one, core's createTrackId()
   name?: string;
   volume?: number;
   playbackRate?: number;

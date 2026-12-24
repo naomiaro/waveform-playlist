@@ -15,6 +15,7 @@ import {
   type DecidedPanLaw,
   type Fade,
   type PanStage,
+  type TrackId,
 } from '@waveform-playlist/core';
 import { ActiveSources } from './activeSources';
 import {
@@ -670,7 +671,7 @@ export class ToneTrack {
     }
   }
 
-  get id(): string {
+  get id(): TrackId {
     return this.track.id;
   }
 

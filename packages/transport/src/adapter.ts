@@ -1,5 +1,11 @@
 import { GivenLatencies } from '@waveform-playlist/core';
-import type { LatencyOptions, MusicalTime, PanLaw, PlayoutTrack } from '@waveform-playlist/core';
+import type {
+  LatencyOptions,
+  MusicalTime,
+  PanLaw,
+  PlayoutTrack,
+  TrackId,
+} from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import { Transport } from './transport';
 import type { Tick, TransportOptions, CountInMode } from './types';
@@ -118,11 +124,11 @@ export class NativePlayoutAdapter implements PlayoutAdapter {
     this._transport.addTrack(track);
   }
 
-  removeTrack(trackId: string): void {
+  removeTrack(trackId: TrackId): void {
     this._transport.removeTrack(trackId);
   }
 
-  updateTrack(trackId: string, track: PlayoutTrack): void {
+  updateTrack(trackId: TrackId, track: PlayoutTrack): void {
     this._transport.updateTrack(trackId, track);
   }
 
@@ -168,23 +174,23 @@ export class NativePlayoutAdapter implements PlayoutAdapter {
     this._transport.setMasterVolume(volume);
   }
 
-  setTrackVolume(trackId: string, volume: number): void {
+  setTrackVolume(trackId: TrackId, volume: number): void {
     this._transport.setTrackVolume(trackId, volume);
   }
 
-  setTrackMute(trackId: string, muted: boolean): void {
+  setTrackMute(trackId: TrackId, muted: boolean): void {
     this._transport.setTrackMute(trackId, muted);
   }
 
-  setTrackSolo(trackId: string, soloed: boolean): void {
+  setTrackSolo(trackId: TrackId, soloed: boolean): void {
     this._transport.setTrackSolo(trackId, soloed);
   }
 
-  setTrackPan(trackId: string, pan: number): void {
+  setTrackPan(trackId: TrackId, pan: number): void {
     this._transport.setTrackPan(trackId, pan);
   }
 
-  setTrackPanLaw(trackId: string, panLaw: PanLaw): void {
+  setTrackPanLaw(trackId: TrackId, panLaw: PanLaw): void {
     this._transport.setTrackPanLaw(trackId, panLaw);
   }
 

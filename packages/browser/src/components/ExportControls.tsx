@@ -1,5 +1,5 @@
 import React from 'react';
-import type { ExportChannels } from '@waveform-playlist/core';
+import type { ExportChannels, TrackId } from '@waveform-playlist/core';
 import { BaseControlButton, stopUnavailableClicks } from '@waveform-playlist/ui-components';
 import { useTimeline, useMixer } from '../contexts/providerContexts';
 import {
@@ -25,7 +25,7 @@ export interface ExportWavButtonProps {
    * and the other tracks' solo are ignored, and the master chain
    * (`effectsFunction`) applies too.
    */
-  trackId?: string;
+  trackId?: TrackId;
   /**
    * Channels of the file: 2, or 1 for the mix of both sides,
    * (left + right) / 2. Any other value fails the export (`onExportError`).
@@ -52,7 +52,7 @@ export interface ExportWavButtonProps {
    * Optional function to create offline track effects.
    * Takes a trackId and returns an offline effects function for that track.
    */
-  createOfflineTrackEffects?: (trackId: string) => OfflineTrackEffectsFunction | undefined;
+  createOfflineTrackEffects?: (trackId: TrackId) => OfflineTrackEffectsFunction | undefined;
   /** CSS class name */
   className?: string;
   /**

@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { DragDropProvider } from '@dnd-kit/react';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
 import type { Modifiers } from '@dnd-kit/abstract';
-import type { SnapTo } from '@waveform-playlist/core';
+import type { SnapTo, TrackId } from '@waveform-playlist/core';
 
 import {
   useArrangement,
@@ -112,7 +112,7 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
   const onDragStart = React.useCallback(
     (event: Parameters<typeof handleDragStart>[0]) => {
       const data = event.operation?.source?.data as
-        | { kind?: string; trackId?: string; trackIndex?: number }
+        | { kind?: string; trackId?: TrackId; trackIndex?: number }
         | undefined;
       if (data?.kind === 'track-reorder') {
         endReorderGuard();
@@ -135,7 +135,7 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
   // repeated dragovers at the same index don't re-render the playlist.
   const handleDragOver = React.useCallback(
     (event: { operation: { source?: { data?: unknown } | null } }) => {
-      const data = event.operation.source?.data as { kind?: string; trackId?: string } | undefined;
+      const data = event.operation.source?.data as { kind?: string; trackId?: TrackId } | undefined;
       if (data?.kind !== 'track-reorder' || !data.trackId) return;
       const sortable = (
         event.operation.source as unknown as {
@@ -156,7 +156,7 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
   // flow through to the existing move/trim handler unchanged.
   const handleDragEnd = React.useCallback(
     (event: Parameters<typeof onDragEnd>[0]) => {
-      const data = event.operation.source?.data as { kind?: string; trackId?: string } | undefined;
+      const data = event.operation.source?.data as { kind?: string; trackId?: TrackId } | undefined;
       if (data?.kind === 'track-reorder') {
         endReorderGuard();
         const sortable = (
