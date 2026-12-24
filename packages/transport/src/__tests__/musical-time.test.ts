@@ -205,10 +205,10 @@ describe('a new engine on a new native adapter', () => {
     engine.setTempo(60, 960);
     expect(adapter.musicalTime).toEqual(time);
     expect(startsOf(arrangement)).toEqual(starts);
-    expect(warn).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1); // 90 for the whole timeline is refused
 
-    engine.setTempo(100); // refused, as without a new engine
-    expect(warn).toHaveBeenCalledTimes(1);
+    engine.setTempo(100); // so is this, as without a new engine
+    expect(warn).toHaveBeenCalledTimes(2);
     expect(adapter.musicalTime).toEqual(time);
     expect(engine.getState().bpm).toBe(90);
 

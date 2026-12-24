@@ -16,7 +16,7 @@ New: the optional member `musicalTime` of `PlayoutAdapter`, which `NativePlayout
 
 Clips whose audio is still loading move too, at a given `bpm` and at `setTempo()`, also in the undo steps, and are there when their audio arrives. They stayed at the seconds they were given while the loaded clips moved.
 
-`setTempo()` with the bpm the engine has does nothing only while the clips are where the adapter plays them. After a change on the native transport itself (`transport.clearTempos()`, then `setTempo()` with the first tempo) the clips and the loop stayed at the old tempos.
+`setTempo()` with the bpm the engine has does nothing only while the clips are where the adapter plays them. After a change on the native transport itself (`transport.clearTempos()`, then `setTempo()` with the first tempo) the clips and the loop stayed at the old tempos. While there are several tempos, `setTempo()` with the first of them is refused with the warning any other bpm gets; it did nothing without a word.
 
 `<daw-editor>` without a `bpm` takes the tempo of its adapter, else of the arrangement, and `editor.bpm` says which. It set 120 before.
 

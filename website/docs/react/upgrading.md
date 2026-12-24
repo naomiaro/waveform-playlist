@@ -492,7 +492,7 @@ A `bpm` you give the engine now moves the clips to their beats at it, those whos
 grep -rnE "setTempo|new EditorEngine|setMeter|getState\(\)\.bpm" src
 ```
 
-**Replace with:** code of yours that sets the same tempos and time signatures again on each new engine can stay or go. These need a change:
+**Replace with:** code of yours that sets the same tempos and time signatures again on each new engine can go. It can also stay, but with several tempos its `setTempo(bpm)` without a tick is refused with a warning each time (`setTempo(bpm, 0)` is not). These need a change:
 
 - Code that counts on 120 bpm sets it: `engine.setTempo(120)`. A timeline with several tempos refuses that: clear them first, as in the last point.
 - Code that waits for the `statechange` of setting the tempo again reads `engine.getState().bpm` instead: a tempo the engine has already changes nothing and emits none (unless your app changed the tempos on the adapter itself since).
