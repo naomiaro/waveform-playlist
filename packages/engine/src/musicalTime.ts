@@ -21,7 +21,8 @@ import type { PlayoutAdapter } from './types';
 const DEFAULT_BPM = 120;
 
 /** A beat past every clip: a tempo that is not there from the first beat to
- *  this one puts it at another time. */
+ *  this one puts it at another time, unless two others cancel out. Only for an
+ *  adapter whose tempos cannot be read. */
 const FAR_BEAT = 2 ** 23;
 
 const NOTHING_SET: MusicalTime = { tempos: [], meters: [] };
@@ -50,6 +51,11 @@ const releasedTimes = new WeakMap<object, string>();
 /** The same for an adapter without `musicalTime`: its tempo. */
 const releasedTempos = new WeakMap<object, number>();
 
+/** What an adapter was given of a kept time, for as long as that is all it has:
+ *  a tick counted in another ppqn is rounded, and the next engine gets the one
+ *  that is not. */
+const givenTimes = new WeakMap<object, { readonly had: string; readonly kept: KeptTime }>();
+
 const isTick = (value: unknown): boolean => Number.isInteger(value) && (value as number) >= 0;
 
 /** Whether `value` is the plain data of the type: an adapter's getter can return anything. */
@@ -65,8 +71,9 @@ function isMusicalTime(value: unknown): value is MusicalTime {
         (i === 0 ? tempo.tick === 0 : tempo.tick > tempos[i - 1].tick)
     ) &&
     meters.every(
-      (meter) =>
+      (meter, i) =>
         isTick(meter?.tick) &&
+        (i === 0 || meter.tick > meters[i - 1].tick) &&
         isPositiveFinite(meter.numerator) &&
         isPositiveFinite(meter.denominator)
     )
@@ -118,8 +125,10 @@ export function rescaleMusicalTime(time: MusicalTime, from: number, to: number):
 function keepMusicalTime(arrangement: object, player: TempoPlayer): void {
   const { adapter, ppqn } = player;
   const time = timeOf(adapter);
-  if (time) {
-    keptTimes.set(arrangement, { ppqn, time });
+  if (adapter && time) {
+    const given = givenTimes.get(adapter);
+    const isAsGiven = given !== undefined && given.had === JSON.stringify(time);
+    keptTimes.set(arrangement, isAsGiven ? given.kept : { ppqn, time });
     return;
   }
   // Several tempos that this one could not play stay kept for the next adapter.
@@ -163,6 +172,8 @@ export function playsAt(
   bpm: number
 ): boolean | undefined {
   if (!adapter?.ticksToSeconds) return undefined;
+  const tempos = timeOf(adapter)?.tempos ?? [];
+  if (tempos.length > 1) return tempos.every((tempo) => tempo.bpm === bpm);
   const expected = (FAR_BEAT * 60) / bpm;
   return Math.abs(adapter.ticksToSeconds(FAR_BEAT * ppqn) / expected - 1) < 1e-9;
 }
@@ -233,9 +244,12 @@ function giveMusicalTime(
     tempos: isUntouched || own.tempos.length === 0 ? tempos : own.tempos,
     meters: isUntouched || own.meters.length === 0 ? meters : own.meters,
   };
-  if (JSON.stringify(next) === had) return;
   try {
-    adapter.musicalTime = next;
+    if (JSON.stringify(next) !== had) adapter.musicalTime = next;
+    const isAllOfIt = next.tempos === tempos && next.meters.length === kept.time.meters.length;
+    if (isAllOfIt && next.meters === meters) {
+      givenTimes.set(adapter, { had: JSON.stringify(timeOf(adapter)), kept });
+    }
   } catch (error) {
     console.warn(
       '[waveform-playlist/engine] EditorEngine: the adapter did not take the tempos and time ' +

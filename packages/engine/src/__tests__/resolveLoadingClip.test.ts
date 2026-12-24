@@ -10,7 +10,6 @@ import {
   CLIP_TIME_UNITS_PER_SECOND,
   clipDurationUnits,
   clipEndUnits,
-  clipTimeSeconds,
   clipTimeUnits,
   isLoadingClip,
 } from '@waveform-playlist/core';
@@ -264,19 +263,17 @@ describe('an arrived clip cut at its neighbour ends exactly there (#913)', () =>
   it('a start between two grid units: the cut clip does not reach one unit into the neighbour', () => {
     const warn = warnSpy();
     const { loading, clip } = arrived(98.5 / U);
-    const next = { id: 'n', start: clipTimeSeconds(clipTimeUnits(clip.start) + U), duration: 1 };
-    const cut = clipOf(fitArrivedClip(loading, clip, [next]));
-    expect(clipEndUnits(cut)).toBe(clipTimeUnits(next.start));
+    const cut = fitArrivedClip(loading, clip, { id: 'n', gap: U });
+    expect(clipEndUnits(cut)).toBe(clipTimeUnits(clip.start) + U);
     warn.mockRestore();
   });
 
   it('a neighbour one unit after a start on a half unit: the cut clip is one unit long', () => {
     const warn = warnSpy();
     const { loading, clip } = arrived(0.5 / U);
-    const next = { id: 'n', start: clipTimeSeconds(clipTimeUnits(clip.start) + 1), duration: 1 };
-    const cut = clipOf(fitArrivedClip(loading, clip, [next]));
+    const cut = fitArrivedClip(loading, clip, { id: 'n', gap: 1 });
     expect(clipDurationUnits(cut)).toBe(1);
-    expect(clipEndUnits(cut)).toBe(clipTimeUnits(next.start));
+    expect(clipEndUnits(cut)).toBe(clipTimeUnits(clip.start) + 1);
     warn.mockRestore();
   });
 

@@ -104,3 +104,37 @@ it('the tempo at the start is read again after one is set at a tick', () => {
   engine.setTempo(60, 960);
   expect(engine.getState().bpm).toBe(90);
 });
+
+describe('several tempos that end where one would', () => {
+  // 100 bpm, but for beats 4 to 16: from there on every beat is where 100 bpm puts it.
+  const CANCELLING = [100, 50, 200, 100].map((bpm, i) => ({ tick: [0, 4, 8, 16][i] * 960, bpm }));
+
+  it('are not taken for that one: they refuse it, and it moves the clips when they are gone', () => {
+    const { adapter, engine, setTime, drawn } = engineAt(100, 12);
+    CANCELLING.slice(1).forEach(({ tick, bpm }) => engine.setTempo(bpm, tick));
+    expect(drawn().drawn).toBeCloseTo(8.4, 8);
+    adapter.log.length = 0;
+    engine.setTempo(100);
+    expect(adapter.log).toEqual(['tempo 100']);
+    expect(adapter.musicalTime.tempos).toEqual(CANCELLING);
+    setTime(single(100));
+    engine.setTempo(100);
+    expect(drawn().drawn).toBeCloseTo(7.2, 8);
+  });
+
+  it('are one tempo when each entry has it', () => {
+    const { adapter, engine, setTime } = engineAt(100);
+    setTime({ tempos: [0, 960].map((tick) => ({ tick, bpm: 100 })), meters: [] });
+    adapter.log.length = 0;
+    engine.setTempo(100);
+    expect(adapter.log).toEqual([]);
+  });
+
+  it('are found far into the timeline by an adapter that only converts', () => {
+    const { adapter, engine } = engineAt(100, 8, false);
+    engine.setTempo(99, 2 ** 22 * 960);
+    adapter.log.length = 0;
+    engine.setTempo(100);
+    expect(adapter.log).toEqual(['tempo 100']);
+  });
+});

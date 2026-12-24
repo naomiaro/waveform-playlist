@@ -104,7 +104,8 @@ import {
   withoutEntry,
 } from './mixer';
 import type { Mixer, TrackMixerValues } from './mixer';
-import { clipMapper, LoadingTicks, tickPreparer, type PlaceClip } from './ticks';
+import { ClipPlaces } from './places';
+import { clipMapper, tickPreparer, type NewPlaces, type PlaceClip } from './ticks';
 import {
   assertClipsOfTrackKind,
   assertFiniteNumber,
@@ -291,8 +292,8 @@ export class ArrangementImpl implements Arrangement {
     },
     () => this._latencyNow()
   );
-  /** The ticks of the clips that are still loading: they are on a beat as the loaded ones are. */
-  private readonly _loadingTicks = new LoadingTicks();
+  /** Where the clips were placed, for what a clip does not say itself. */
+  private readonly _places = new ClipPlaces();
   private _history: History = EMPTY_HISTORY;
   private _transaction: TransactionBase | null = null;
   /**
@@ -486,12 +487,12 @@ export class ArrangementImpl implements Arrangement {
     }
     // Work everything out first: the engine's tempo map may throw, and then
     // nothing here has changed and the arrangement is not attached.
-    const newTicks = new Map<LoadingClip, number>();
+    const found: NewPlaces = { ticks: new Map(), tracks: new Map() };
     const prepare = tickPreparer(
       timeBase,
       this._tickPpqn,
-      this._loadingTicks,
-      newTicks,
+      this._places,
+      found,
       this._placer(timeBase.ticksToSeconds)
     );
     const tracks = prepare(this._tracks);
@@ -507,7 +508,8 @@ export class ArrangementImpl implements Arrangement {
 
     this._timeBase = timeBase;
     this._tickPpqn = timeBase.ppqn;
-    for (const [clip, tick] of newTicks) this._loadingTicks.set(clip, tick, timeBase.ppqn);
+    for (const [clip, { tick, placedOn }] of found.ticks) this._places.set(clip, tick, placedOn);
+    this._places.tempoChanged(found.tracks);
     this._history = history;
     this._gesture = gesture;
     this._transaction = transaction;
@@ -1003,7 +1005,7 @@ export class ArrangementImpl implements Arrangement {
   startOverLimitWith(ticksToSeconds: (tick: number) => number): string | null {
     for (const track of this._tracks) {
       for (const clip of track.clips) {
-        const tick = this._tickOf(clip);
+        const tick = this._places.tickOf(clip);
         if (tick === undefined) continue;
         const times = timesOnTick(clip, tick, ticksToSeconds);
         const which = clipTimeOverLimit(times);
@@ -1026,20 +1028,16 @@ export class ArrangementImpl implements Arrangement {
   recomputeStarts(): void {
     if (!this._timeBase) return;
     const place = this._placer(this._timeBase.ticksToSeconds);
+    const moves = new Map<ArrangementTrack, ArrangementTrack>();
     const derive = clipMapper((clip) => {
-      const tick = this._tickOf(clip);
+      const tick = this._places.tickOf(clip);
       return tick === undefined ? clip : place(clip, tick);
-    });
+    }, moves);
     this._tracks = derive(this._tracks);
     this._mapStoredTracks(derive);
+    this._places.tempoChanged(moves);
     this._tracksVersion++;
     this._emit({ type: 'recompute' });
-  }
-
-  /** The tick of a clip, counted in the ppqn of the last engine; `undefined` when it has none. */
-  private _tickOf(clip: AudioClip | LoadingClip): number | undefined {
-    if (!isLoadingClip(clip)) return clip.startTick;
-    return this._tickPpqn === null ? undefined : this._loadingTicks.get(clip, this._tickPpqn);
   }
 
   /** A clip with the times of its tick; the same clip when it is there. */
@@ -1053,8 +1051,11 @@ export class ArrangementImpl implements Arrangement {
       // tempo for a current clip (`startOverLimitWith`); one it does not check,
       // in the history or with an adapter without a preview, keeps its start.
       if (clipTimeOverLimit(times) !== null) return clip;
-      if (isLoadingClip(clip)) return this._loadingTicks.moved(clip, times.start) as typeof clip;
-      return { ...clip, start: times.start, duration: times.duration };
+      const next = isLoadingClip(clip)
+        ? { ...clip, start: times.start }
+        : { ...clip, start: times.start, duration: times.duration };
+      this._places.set(next, tick);
+      return next;
     };
   }
 
@@ -1113,37 +1114,41 @@ export class ArrangementImpl implements Arrangement {
     track: ArrangementTrack,
     held?: ReadonlySet<AudioClip | LoadingClip>
   ): ArrangementTrack {
+    const heldById = new Map([...(held ?? [])].map((clip) => [clip.id, clip]));
+    const ingested = track.clips.map((clip) => {
+      if (held?.has(clip)) return clip;
+      const next = isLoadingClip(clip) ? this._ingestLoading(clip) : this._ingestLoaded(clip);
+      const before = heldById.get(clip.id);
+      if (before) this._places.copy(before, next);
+      return next;
+    });
+    return { ...track, clips: ingested };
+  }
+
+  /** A copy of a loaded clip with the fields a clip may lack. */
+  private _ingestLoaded(clip: AudioClip): AudioClip {
+    // gain is required by AudioClip, but a clip built without the clip
+    // factory may lack it (undefined or null): it gets 1 (#985). The
+    // source length is always the one its owner gives (the buffer, else
+    // the declared length, else the peaks, else the part it plays), so
+    // the stored sourceDuration never disagrees with the audio (#1096).
     return {
-      ...track,
-      clips: track.clips.map((clip) => {
-        if (held?.has(clip)) return clip;
-        if (isLoadingClip(clip)) return this._ingestLoading(clip);
-        // gain is required by AudioClip, but a clip built without the clip
-        // factory may lack it (undefined or null): it gets 1 (#985). The
-        // source length is always the one its owner gives (the buffer, else
-        // the declared length, else the peaks, else the part it plays), so
-        // the stored sourceDuration never disagrees with the audio (#1096).
-        return {
-          ...clip,
-          gain: clip.gain ?? 1,
-          sourceDuration: sourceLengthOf(clip),
-          startTick: clip.startTick ?? this._tickAt(clip.start),
-          // A fade that is null (plain JavaScript, JSON) is no fade.
-          ...(clip.fadeIn === null ? { fadeIn: undefined } : {}),
-          ...(clip.fadeOut === null ? { fadeOut: undefined } : {}),
-        };
-      }),
+      ...clip,
+      gain: clip.gain ?? 1,
+      sourceDuration: sourceLengthOf(clip),
+      startTick: clip.startTick ?? this._tickAt(clip.start),
+      // A fade that is null (plain JavaScript, JSON) is no fade.
+      ...(clip.fadeIn === null ? { fadeIn: undefined } : {}),
+      ...(clip.fadeOut === null ? { fadeOut: undefined } : {}),
     };
   }
 
-  /** A copy of a loading clip, on a beat when an engine is attached (`_loadingTicks`). */
+  /** A copy of a loading clip, on a beat when an engine is attached (`_places`). */
   private _ingestLoading(given: LoadingClip): LoadingClip {
     const clip = { ...given };
     const start = loadingClipSpan(clip)?.start;
     const tick = start === undefined ? undefined : this._tickAt(start);
-    if (tick !== undefined && this._timeBase) {
-      this._loadingTicks.set(clip, tick, this._timeBase.ppqn);
-    }
+    if (tick !== undefined) this._places.set(clip, tick);
     return clip;
   }
 
@@ -1483,7 +1488,7 @@ export class ArrangementImpl implements Arrangement {
    * the current tracks from before, or null when they did not change.
    */
   private _switchLoaded(): readonly ArrangementTrack[] | null {
-    const pass = this._sources.beginPass((loading) => this._tickOf(loading));
+    const pass = this._sources.beginPass(this._places);
     const previous = this._tracks;
     this._tracks = pass.current(previous);
     this._mapStoredTracks(pass.stored);

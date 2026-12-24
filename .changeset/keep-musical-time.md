@@ -14,7 +14,9 @@ New: the optional member `musicalTime` of `PlayoutAdapter`, which `NativePlayout
 
 **A `bpm` given to an engine or an editor is the tempo its clips play at (#1344).** The clips of an arrangement made at another tempo move to their beats at it, and the engine gives it to the adapter. An arrangement made at 140 bpm in `<daw-editor bpm="100">` was drawn at 140 and played at 100 by the native transport. A timeline with several tempos refuses it, with a warning.
 
-Clips whose audio is still loading move too, at a given `bpm` and at `setTempo()`, also in the undo steps, and are there when their audio arrives. They stayed at the seconds they were given while the loaded clips moved.
+Clips whose audio is still loading move too, at a given `bpm` and at `setTempo()`, also in the undo steps. They stayed at the seconds they were given while the loaded clips moved. What the tracks hold does not depend on when the audio arrives: a clip whose audio comes after the change is as long as it would have been before it, and is not cut or refused for an overlap that only the tempo made.
+
+Counting in another `ppqn` moves no clip. An engine that counted in fewer ticks than the one before rounded the ticks for good: after 960, 192 and 960 again, a tempo change could put a clip up to 1.3 ms from its beat (at 120 bpm).
 
 `setTempo()` with the bpm the engine has does nothing only while the clips are where the adapter plays them. After a change on the native transport itself (`transport.clearTempos()`, then `setTempo()` with the first tempo) the clips and the loop stayed at the old tempos. While there are several tempos, `setTempo()` with the first of them is refused with the warning any other bpm gets; it did nothing without a word.
 

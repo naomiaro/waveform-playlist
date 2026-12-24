@@ -130,6 +130,18 @@ describe('a clip that is still loading', () => {
     // Its end counts too: at this tempo beat 4 is half a second before the limit.
     arrangement.setTracks([trackOf('b', [{ id: 'b1', src: 'x.mp3', start: 2, duration: 1 }])]);
     expect(() => engine.setTempo(240 / (2 ** 22 - 0.5))).toThrow(RangeError);
+    // So does its end in the source, which no tempo moves.
+    const far = { id: 'b1', src: 'x.mp3', start: 2, duration: 1, offset: 2 ** 22 - 1 };
+    arrangement.setTracks([trackOf('b', [far])]);
+    engine.setTempo(100);
+    expect(starts(arrangement)[0]).toBeCloseTo(2.4, 8);
+  });
+
+  it('whose length is not known counts with its start alone', () => {
+    const { arrangement, engine } = setUp(120);
+    arrangement.setTracks([trackOf('b', [{ id: 'b1', src: 'x.mp3', start: 2 }])]);
+    engine.setTempo(240 / (2 ** 22 - 0.5));
+    expect(starts(arrangement)[0]).toBeCloseTo(2 ** 22 - 0.5, 3);
   });
 
   it('is put on its beat however near it is, and not for the rounding of another ppqn', () => {
@@ -139,8 +151,8 @@ describe('a clip that is still loading', () => {
     first.dispose();
     new EditorEngine({ adapter: mapAdapter(single(125), 24), arrangement }).dispose();
     expect(starts(arrangement)).toEqual([0.48]);
-    // Counted in 12 to the beat, one tick off is the rounding; two are a tempo.
-    new EditorEngine({ adapter: mapAdapter(single(135), 12), arrangement }).dispose();
+    // Counted in 12 to the beat, half a tick off is the rounding; more is a tempo.
+    new EditorEngine({ adapter: mapAdapter(single(130), 12), arrangement }).dispose();
     expect(starts(arrangement)).toEqual([0.48]);
     new EditorEngine({ adapter: mapAdapter(single(150), 12), arrangement });
     expect(starts(arrangement)).toEqual([0.4]);

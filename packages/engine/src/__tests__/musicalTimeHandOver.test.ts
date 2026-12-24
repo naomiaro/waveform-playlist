@@ -452,6 +452,8 @@ describe('a `musicalTime` that is not one', () => {
     ['a signature that is none', { tempos: [], meters: [{ ...entry, numerator: 0 }] }],
     ['a signature without a denominator', { tempos: [], meters: [{ tick: 0, numerator: 4 }] }],
     ['a signature nowhere', { tempos: [], meters: [{ ...entry, tick: -1 }] }],
+    ['signatures out of order', { tempos: [], meters: [{ ...entry, tick: 9 }, entry] }],
+    ['two signatures at one tick', { tempos: [], meters: [entry, entry] }],
   ];
 
   it.each(junk)('%s does not stop the build, and is named', (_name, value) => {
@@ -500,9 +502,13 @@ it('at one ppqn a clip is put on its beat however near it is, and not for the ro
   const adapter = mapAdapter(single(125), 24);
   new EditorEngine({ adapter, arrangement }).dispose();
   expect(drawnAndHeard(arrangement, adapter)).toEqual([0.48, 0.48]);
-  new EditorEngine({ adapter: mapAdapter(single(135), 12), arrangement }).dispose();
+  // At 130 bpm it is 12.48 of 12 ticks after the start: no more than the rounding.
+  new EditorEngine({ adapter: mapAdapter(single(130), 12), arrangement }).dispose();
   expect(startOf(arrangement)).toBe(0.48);
-  // Counted in twice the ticks it is two off, which is not the rounding.
-  new EditorEngine({ adapter: mapAdapter(single(135), 24), arrangement });
-  expect(startOf(arrangement)).toBeCloseTo(60 / 135, 8);
+  // Counted in 24 as it was placed, one tick is a tempo.
+  new EditorEngine({ adapter: mapAdapter(single(130), 24), arrangement }).dispose();
+  expect(startOf(arrangement)).toBeCloseTo(60 / 130, 8);
+  // And so is one of 12 at 145 bpm.
+  new EditorEngine({ adapter: mapAdapter(single(145), 12), arrangement });
+  expect(startOf(arrangement)).toBeCloseTo(60 / 145, 8);
 });
