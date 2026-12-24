@@ -97,10 +97,10 @@ export const Select = styled.select`
 `;
 
 export const PrimaryButton = styled.button`
-  padding: 7px 14px;
+  padding: 6px 13px;
   background: var(--ifm-color-primary, #3578e5);
   color: var(--wfpl-on-primary, #0a0a0f);
-  border: none;
+  border: 1px solid transparent;
   border-radius: 6px;
   font-size: 13px;
   font-weight: 500;
@@ -138,6 +138,7 @@ export const GhostButton = styled.button`
 
   &[aria-disabled='true'] {
     color: var(--ifm-color-emphasis-600, #868e96);
+    border-style: dashed;
     cursor: not-allowed;
   }
 

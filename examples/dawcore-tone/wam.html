@@ -58,7 +58,7 @@
       font-size: 0.85rem;
     }
     button:hover { opacity: 0.8; }
-    button:disabled { opacity: 0.4; cursor: default; }
+    button:disabled, button[aria-disabled='true'] { opacity: 0.4; cursor: default; }
     select, input[type="url"] {
       background: #1a1a2e;
       color: #e0d4c8;
@@ -629,7 +629,9 @@
     // --- Offline export: render through all chains, download as WAV -----------
     const exportBtn = document.getElementById('export');
     exportBtn.addEventListener('click', async () => {
-      exportBtn.disabled = true;
+      // aria-disabled, not disabled: the button keeps the focus
+      if (exportBtn.ariaDisabled === 'true') return;
+      exportBtn.ariaDisabled = 'true';
       exportBtn.textContent = 'Rendering…';
       try {
         // exportAudio re-instantiates WAM plugins on an OfflineAudioContext
@@ -646,7 +648,7 @@
       } catch (err) {
         addLog('export failed: ' + errText(err));
       } finally {
-        exportBtn.disabled = false;
+        exportBtn.ariaDisabled = null;
         exportBtn.textContent = 'Export WAV';
       }
     });

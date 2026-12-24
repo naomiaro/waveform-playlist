@@ -463,7 +463,7 @@ const LibraryBrowser: React.FC<LibraryBrowserProps> = ({
       </Row>
 
       {status === 'error' && (
-        <EmptyState style={{ marginTop: 12 }}>
+        <EmptyState role="alert" style={{ marginTop: 12 }}>
           Could not reach the community library. webaudiomodules.com must be reachable.
           <div style={{ marginTop: 10 }}>
             <PrimaryButton onClick={retry}>Retry</PrimaryButton>

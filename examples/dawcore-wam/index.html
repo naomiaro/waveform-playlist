@@ -58,7 +58,7 @@
       font-size: 0.85rem;
     }
     button:hover { opacity: 0.8; }
-    button:disabled { opacity: 0.4; cursor: default; }
+    button:disabled, button[aria-disabled='true'] { opacity: 0.4; cursor: default; }
     select, input[type="url"] {
       background: #1a1a2e;
       color: #e0d4c8;
@@ -590,12 +590,13 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
     const faustCompileBtn = document.getElementById('faust-compile');
     const faustErrorEl = document.getElementById('faust-error');
     faustCompileBtn.addEventListener('click', async () => {
+      if (faustCompileBtn.ariaDisabled === 'true') return;
       const dsp = document.getElementById('faust-dsp').value;
       const name = document.getElementById('faust-name').value.trim() || undefined;
       const target = targetSelect.value;
       faustErrorEl.classList.remove('visible');
       faustErrorEl.textContent = '';
-      faustCompileBtn.disabled = true;
+      faustCompileBtn.ariaDisabled = 'true'; // keeps the focus, unlike disabled
       faustCompileBtn.textContent = 'Compiling…';
       try {
         // WAM host init needs a running context — this click is the gesture.
@@ -607,7 +608,7 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
         faustErrorEl.classList.add('visible');
         addLog('faust compile failed');
       } finally {
-        faustCompileBtn.disabled = false;
+        faustCompileBtn.ariaDisabled = null;
         faustCompileBtn.textContent = 'Compile & Add';
       }
     });
@@ -833,7 +834,9 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
     // --- Offline export: render through all chains, download as WAV ---
     const exportBtn = document.getElementById('export');
     exportBtn.addEventListener('click', async () => {
-      exportBtn.disabled = true;
+      // aria-disabled, not disabled: the button keeps the focus
+      if (exportBtn.ariaDisabled === 'true') return;
+      exportBtn.ariaDisabled = 'true';
       exportBtn.textContent = 'Rendering…';
       try {
         // exportAudio re-instantiates WAM plugins on an OfflineAudioContext
@@ -850,7 +853,7 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
       } catch (err) {
         addLog('export failed: ' + (err && err.message ? err.message : err));
       } finally {
-        exportBtn.disabled = false;
+        exportBtn.ariaDisabled = null;
         exportBtn.textContent = 'Export WAV';
       }
     });
