@@ -387,7 +387,7 @@ export class ArrangementImpl implements Arrangement {
   /** The editors that play the arrangement; the engine's own playback is in the time base. */
   private _playbacks: readonly ArrangementPlayback[] = [];
 
-  /** The attach point an editor uses (./attach.ts): `attachPlayback`, `takePosition`. */
+  /** The editors that announce what fails (./attach.ts): `announceFailure`. */
   private _failureListeners: ReadonlySet<(failure: ArrangementFailure) => void> = new Set();
 
   readonly [ARRANGEMENT_FAILURES]: ArrangementFailurePoint = {
@@ -402,6 +402,7 @@ export class ArrangementImpl implements Arrangement {
     },
   };
 
+  /** The attach point an editor uses (./attach.ts): `attachPlayback`, `takePosition`. */
   readonly [ARRANGEMENT_PLAYBACK]: ArrangementPlaybackPoint = {
     attach: (playback) => {
       this._playbacks = [...this._playbacks, playback];

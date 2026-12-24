@@ -222,6 +222,8 @@ export function createAnnouncer(options: AnnouncerOptions = {}): Announcer {
         return result;
       } catch (err) {
         const error = err instanceof Error ? err : new Error(String(err));
+        // Of files one after another, the one before this did not end it.
+        cancel('exportFinished');
         say('exportFailed', () => ({ error }));
         throw err;
       } finally {

@@ -140,6 +140,18 @@ describe('announceArrangement: edits', () => {
     expect(said).toEqual(['Undone: move clip kick']);
   });
 
+  it('still says the edits before the one that was undone', async () => {
+    const { arrangement, said } = setup([track('A', [clip('kick', 0)]), track('B'), track('C')]);
+    arrangement.removeTrack('B');
+    arrangement.setTrackMute('C', true);
+    arrangement.undo();
+    arrangement.moveClip('kick', 1);
+    arrangement.removeTrack('C');
+    arrangement.undo();
+    await settle();
+    expect(said).toEqual(['Track B removed', 'kick moved to 1 second', 'Undone: remove track C']);
+  });
+
   it('says every track of several removed at once', async () => {
     const { arrangement, said } = setup([track('A'), track('B')]);
     arrangement.removeTrack('A');

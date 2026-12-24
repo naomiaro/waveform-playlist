@@ -285,6 +285,15 @@ describe('createAnnouncer', () => {
       expect(texts(announcer)).toEqual(['Export finished']);
     });
 
+    it('does not say that files are finished when the next one fails at once', async () => {
+      const announcer = setup();
+      await announcer.followExport(Promise.resolve());
+      await expect(announcer.followExport(Promise.reject(new Error('x')))).rejects.toThrow('x');
+      wait(10 * ANNOUNCEMENT_DELAY);
+      expect(texts(announcer, 'assertive')).toEqual(['Export failed: x']);
+      expect(texts(announcer)).toEqual([]);
+    });
+
     it('says a failure, rejects with it, and still says that the next one finished', async () => {
       const announcer = setup();
       const cause = 'no space';

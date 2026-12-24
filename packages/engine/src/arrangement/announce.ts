@@ -38,8 +38,11 @@ function followEdits(
   announcer: Announcer,
   isOfTake: (edit: ArrangementEdit) => boolean
 ): () => void {
-  /** Counts the undos and redos: an edit one of them came after is not said any more. */
-  let travels = 0;
+  /** The edits not said yet, by topic: one that is undone before that is not said any more. */
+  let unsaid: ReadonlyMap<string, ArrangementEdit> = new Map();
+  const without = (topic: string) => new Map([...unsaid].filter(([held]) => held !== topic));
+  const topicOf = ({ track, clip }: ArrangementEdit) =>
+    clip ? `clip ${clip.id}` : `track ${track?.id}`;
   const trackName = (track: ArrangementTrack | undefined) =>
     track ? shownTrackName(track.name, announcer.untitledTrack()) : '';
   const clipName = ({ clip, track }: ArrangementEdit) =>
@@ -54,38 +57,42 @@ function followEdits(
   });
 
   const sayMade = (edit: ArrangementEdit) => {
-    const { kind, track, clip, count } = edit;
-    const at = travels;
+    const { kind, track, count } = edit;
+    const topic = topicOf(edit);
     const unlessUndone =
       <T>(facts: () => T) =>
-      () =>
-        at === travels ? facts() : null;
+      () => {
+        if (unsaid.get(topic) !== edit) return null;
+        unsaid = without(topic);
+        return facts();
+      };
+    const say: Announcer['say'] = (name, facts) => {
+      unsaid = new Map([...unsaid, [topic, edit]]);
+      announcer.say(name, facts, topic);
+    };
     const clipFacts = unlessUndone(() => ofClip(edit));
     const trackFacts = unlessUndone(() => ({ track: trackName(track), count }));
-    const clipTopic = `clip ${clip?.id}`;
-    const trackTopic = `track ${track?.id}`;
     switch (kind) {
       case 'clipAdd':
-        return announcer.say('clipAdded', clipFacts, clipTopic);
+        return say('clipAdded', clipFacts);
       case 'clipRemove':
-        return announcer.say('clipRemoved', clipFacts, clipTopic);
+        return say('clipRemoved', clipFacts);
       case 'clipMove':
-        return announcer.say('clipMoved', clipFacts, clipTopic);
+        return say('clipMoved', clipFacts);
       case 'clipTrim':
-        return announcer.say('clipTrimmed', clipFacts, clipTopic);
+        return say('clipTrimmed', clipFacts);
       case 'clipSplit':
-        return announcer.say('clipSplit', clipFacts, clipTopic);
+        return say('clipSplit', clipFacts);
       case 'trackAdd':
-        return announcer.say('trackAdded', trackFacts, trackTopic);
+        return say('trackAdded', trackFacts);
       case 'trackRemove':
-        return announcer.say('trackRemoved', trackFacts, trackTopic);
+        return say('trackRemoved', trackFacts);
       case 'trackMove': {
         const place = arrangement.getTracks().findIndex((held) => held.id === track?.id);
         const trackCount = arrangement.getTracks().length;
-        return announcer.say(
+        return say(
           'trackMoved',
-          unlessUndone(() => ({ track: trackName(track), position: place + 1, trackCount })),
-          trackTopic
+          unlessUndone(() => ({ track: trackName(track), position: place + 1, trackCount }))
         );
       }
       // The control that made it says it: a slider, a toggle, a text field.
@@ -102,7 +109,8 @@ function followEdits(
       if (!isOfTake(edit)) sayMade(edit);
       return;
     }
-    travels++;
+    const topic = topicOf(edit);
+    if (unsaid.get(topic)?.kind === edit.kind) unsaid = without(topic);
     announcer.say(
       edit.step,
       () => ({
