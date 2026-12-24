@@ -602,22 +602,30 @@ test.describe('Forced colours: Record during a take', WEBCOMPONENTS_TAGS, () => 
           return { backgroundColor, color };
         });
       const rest = await look();
-      const announce = (type: string) =>
-        page
-          .locator('daw-transport')
-          .first()
-          .evaluate((transport, event) => {
-            document
-              .getElementById(transport.getAttribute('for')!)!
-              .dispatchEvent(new CustomEvent(event));
-          }, type);
-      await announce('daw-recording-start');
+      // A take the page adds itself: the button reads the arrangement's.
+      await page
+        .locator('daw-transport')
+        .first()
+        .evaluate((transport) => {
+          const editor = document.getElementById(
+            transport.getAttribute('for')!
+          ) as unknown as HTMLElement & {
+            arrangement: { addTake(take: object): () => void };
+          };
+          const phase = { getSnapshot: () => 'recording', subscribe: () => () => {} };
+          const release = editor.arrangement.addTake({
+            trackId: 'take',
+            phase,
+            stop: async () => {},
+          });
+          window.addEventListener('end-take', release, { once: true });
+        });
       await expect(button).toHaveAttribute('aria-pressed', 'true');
       const take = await look();
       expect(rgbOf(take.backgroundColor)).toBe(rgbOf(await systemColor(page, 'Highlight')));
       expect(rgbOf(take.color)).toBe(rgbOf(await systemColor(page, 'HighlightText')));
       expect(take.backgroundColor).not.toBe(rest.backgroundColor);
-      await announce('daw-recording-complete');
+      await page.evaluate(() => window.dispatchEvent(new Event('end-take')));
       await expect(button).toHaveAttribute('aria-pressed', 'false');
       expect(await look()).toEqual(rest);
     });
