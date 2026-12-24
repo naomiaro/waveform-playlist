@@ -13,7 +13,7 @@ const DAWCORE_BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 /**
  * Scrolls `slider` to the middle and waits until it stays there. The scroll of
  * a swipe can reach the page after the swipe has ended: a place measured
- * before that is another track's slider by the time the finger lands.
+ * before that can be another track's slider by the time the finger lands.
  */
 async function scrollToRest(slider: Locator): Promise<void> {
   await slider.evaluate(
