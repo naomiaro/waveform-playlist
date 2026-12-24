@@ -1,3 +1,4 @@
+import type { TrackId } from '@waveform-playlist/core';
 import React, {
   createContext,
   useCallback,
@@ -91,7 +92,7 @@ interface RowDisplayOptions {
 
 interface ClipViewProps extends RowDisplayOptions {
   clip: ClipPeaks;
-  trackId: string;
+  trackId: TrackId;
   trackIndex: number;
   clipIndex: number;
   isSelected: boolean;
@@ -202,7 +203,7 @@ const ClipView = React.memo(function ClipView({
 
 interface RecordingPreviewClipProps {
   recordingState: WaveformRecordingState;
-  trackId: string;
+  trackId: TrackId;
   trackIndex: number;
   clipIndex: number;
   isSelected: boolean;
@@ -299,7 +300,7 @@ const RecordingPreviewClip: React.FC<RecordingPreviewClipProps> = ({
 };
 
 interface TrackRowProps extends RowDisplayOptions {
-  trackId: string;
+  trackId: TrackId;
   trackIndex: number;
   trackClipPeaks: TrackClipPeaks;
   top: number;

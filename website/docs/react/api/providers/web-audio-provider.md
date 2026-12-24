@@ -253,14 +253,14 @@ Makes the playout adapter of each engine. The provider loads no engine of its ow
 
 For the Tone.js engine pass `useToneAdapter()` from `@waveform-playlist/browser/tone-adapter`. Nothing of `tone` or `playout` loads until the provider builds an engine. Its options are what the Tone.js adapter is made with:
 
-| Option             | Type                                                     | Notes                                                                                                                                                                                                                                   |
-| ------------------ | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `effects`          | `EffectsFunction`                                        | Master effects chain from `useDynamicEffects()`. A new function returns a new `createAdapter`, so the provider builds a new engine.                                                                                                     |
-| `trackEffects`     | `(trackId: string) => TrackEffectsFunction \| undefined` | Returns the effects function of a track by id: pass `getTrackEffectsFunction` from `useTrackDynamicEffects()`. Called when a track's audio graph is built, with the function of the latest render, so an inline arrow rebuilds nothing. |
-| `soundFontCache`   | `SoundFontCache`                                         | Sample-based MIDI playback: MIDI clips use SoundFont samples instead of PolySynth synthesis. The adapter is made with it and told when it changes, without a rebuild. See [MIDI](/docs/react/guides/midi).                              |
-| `sampleRate`       | `number`                                                 | The `AudioContext` rate to request, as described under [`sampleRate`](#samplerate).                                                                                                                                                     |
-| `outputLatency`    | `number`                                                 | Output latency in seconds, when you know it better than the browser. The playhead waits for it, and a take skips it when `roundTripLatency` is not given. A change reaches the running engine, without a rebuild.                       |
-| `roundTripLatency` | `number`                                                 | Round trip in seconds, output and input together, as you measured it. Takes skip it. See [Latency Compensation](/docs/react/guides/recording#latency-compensation).                                                                     |
+| Option             | Type                                                      | Notes                                                                                                                                                                                                                                   |
+| ------------------ | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `effects`          | `EffectsFunction`                                         | Master effects chain from `useDynamicEffects()`. A new function returns a new `createAdapter`, so the provider builds a new engine.                                                                                                     |
+| `trackEffects`     | `(trackId: TrackId) => TrackEffectsFunction \| undefined` | Returns the effects function of a track by id: pass `getTrackEffectsFunction` from `useTrackDynamicEffects()`. Called when a track's audio graph is built, with the function of the latest render, so an inline arrow rebuilds nothing. |
+| `soundFontCache`   | `SoundFontCache`                                          | Sample-based MIDI playback: MIDI clips use SoundFont samples instead of PolySynth synthesis. The adapter is made with it and told when it changes, without a rebuild. See [MIDI](/docs/react/guides/midi).                              |
+| `sampleRate`       | `number`                                                  | The `AudioContext` rate to request, as described under [`sampleRate`](#samplerate).                                                                                                                                                     |
+| `outputLatency`    | `number`                                                  | Output latency in seconds, when you know it better than the browser. The playhead waits for it, and a take skips it when `roundTripLatency` is not given. A change reaches the running engine, without a rebuild.                       |
+| `roundTripLatency` | `number`                                                  | Round trip in seconds, output and input together, as you measured it. Takes skip it. See [Latency Compensation](/docs/react/guides/recording#latency-compensation).                                                                     |
 
 ```tsx
 const trackFx = useTrackDynamicEffects();
@@ -408,7 +408,7 @@ interface LoopContextValue {
 
 ```typescript
 interface SelectedTrackIdContextValue {
-  selectedTrackId: string | null;
+  selectedTrackId: TrackId | null;
 }
 ```
 
@@ -481,22 +481,22 @@ interface EditorControlsContextValue {
   // is ignored. Each call is an undo step; options (MixerChangeOptions from
   // @waveform-playlist/engine): { gesture } makes the calls of one drag one
   // step, { undoable: false } makes no step.
-  setTrackMute: (trackId: string, muted: boolean, options?: MixerChangeOptions) => void;
-  setTrackSolo: (trackId: string, soloed: boolean, options?: MixerChangeOptions) => void;
+  setTrackMute: (trackId: TrackId, muted: boolean, options?: MixerChangeOptions) => void;
+  setTrackSolo: (trackId: TrackId, soloed: boolean, options?: MixerChangeOptions) => void;
   /** Finite and 0 or more (above 1 boosts). A non-number or a non-finite value throws a TypeError, a negative one a RangeError, before anything changes. */
-  setTrackVolume: (trackId: string, volume: number, options?: MixerChangeOptions) => void;
+  setTrackVolume: (trackId: TrackId, volume: number, options?: MixerChangeOptions) => void;
   /** Finite, from -1 to 1. A non-number or a non-finite value throws a TypeError, one outside the range a RangeError, before anything changes. */
-  setTrackPan: (trackId: string, pan: number, options?: MixerChangeOptions) => void;
+  setTrackPan: (trackId: TrackId, pan: number, options?: MixerChangeOptions) => void;
   setTrackPanLaw: (
-    trackId: string,
+    trackId: TrackId,
     panLaw: 'mono' | 'stereo',
     options?: MixerChangeOptions
   ) => void;
   /** An undo step of the arrangement. `toIndex` is an integer; anything else throws a `TypeError`. */
-  reorderTrack: (trackId: string, toIndex: number) => void;
+  reorderTrack: (trackId: TrackId, toIndex: number) => void;
   /** Internal wiring for ClipInteractionProvider. */
   setTrackDragPreview: Dispatch<SetStateAction<TrackDragPreview | null>>;
-  setSelectedTrackId: (trackId: string | null) => void;
+  setSelectedTrackId: (trackId: TrackId | null) => void;
   zoomIn: () => void;
   zoomOut: () => void;
   /** Finite and 0 or more (above 1 boosts). A non-number or a non-finite value throws a TypeError, a negative one a RangeError, before anything changes. */

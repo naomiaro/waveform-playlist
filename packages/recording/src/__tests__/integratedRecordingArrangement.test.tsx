@@ -121,6 +121,8 @@ describe('a take is an edit of the arrangement (#812)', () => {
     expect(clips).toHaveLength(2);
     const take = clips.find((c) => c.id !== 'existing') as AudioClip;
     expect(take).toMatchObject({ start: 0, duration: 1024 / RATE, offset: 0 });
+    // Core's generated id: one from the time alone could repeat (#1313).
+    expect(take.id).toMatch(/^clip_[0-9a-f-]{36}$/);
     expect(arrangement.canUndo).toBe(true);
 
     act(() => arrangement.undo());

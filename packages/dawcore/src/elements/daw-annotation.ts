@@ -11,8 +11,7 @@ import { setCustomState } from '../interactions/element-links';
 import { ownerForHost, ownerOf, requestOnStash } from '../annotations/track-annotations';
 import type { AnnotationRequest } from '../annotations/track-annotations';
 import { copyAnnotation, textToLines } from '../annotations/track-patch';
-import { isTickBasedAnnotation as hasBothTicks } from '@waveform-playlist/core';
-import { generateAnnotationId } from '../annotations/generated-id';
+import { isTickBasedAnnotation as hasBothTicks, createAnnotationId } from '@waveform-playlist/core';
 
 const time = (attribute: string): DataNumberSpec => ({
   element: 'daw-annotation',
@@ -239,7 +238,7 @@ export class DawAnnotationElement extends LitElement {
     );
   }
 
-  private readonly _generatedId = generateAnnotationId();
+  private readonly _generatedId = createAnnotationId();
 
   /** Live: the id of its annotation (a page `id` change re-keys it at the next
    *  flush). Otherwise the `id` attribute, else a generated UUID. */

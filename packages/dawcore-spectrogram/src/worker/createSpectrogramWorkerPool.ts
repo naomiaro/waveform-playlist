@@ -1,3 +1,4 @@
+import type { ClipId } from '@waveform-playlist/core';
 import { parseSpectrogramCanvasId, shownValue } from '@waveform-playlist/core';
 import {
   createSpectrogramWorker,
@@ -296,7 +297,7 @@ export function createSpectrogramWorkerPool(
       worker.unregisterCanvas(canvasId);
     },
 
-    registerAudioData(clipId: string, channelDataArrays: Float32Array[], sampleRate: number): void {
+    registerAudioData(clipId: ClipId, channelDataArrays: Float32Array[], sampleRate: number): void {
       if (terminated) return;
       // An id registered again with fewer channels: the workers past the new
       // count still hold the old audio's channels, and nothing else would
@@ -316,7 +317,7 @@ export function createSpectrogramWorkerPool(
       }
     },
 
-    unregisterAudioData(clipId: string): void {
+    unregisterAudioData(clipId: ClipId): void {
       if (terminated) return;
       registeredAudio.delete(clipId);
       for (const w of workers) {

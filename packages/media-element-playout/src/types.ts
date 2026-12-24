@@ -1,3 +1,5 @@
+import type { TrackId } from '@waveform-playlist/core';
+
 /**
  * Common interface for playout engines.
  *
@@ -20,8 +22,8 @@ export interface PlayoutEngine {
   setMasterVolume(volume: number): void;
 
   // Track controls (optional - not all engines support all features)
-  setMute?(trackId: string, muted: boolean): void;
-  setSolo?(trackId: string, soloed: boolean): void;
+  setMute?(trackId: TrackId, muted: boolean): void;
+  setSolo?(trackId: TrackId, soloed: boolean): void;
 
   // Callbacks
   setOnPlaybackComplete(callback: () => void): void;

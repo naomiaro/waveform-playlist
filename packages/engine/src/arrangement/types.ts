@@ -9,6 +9,8 @@ import type {
   DecidedPanLaw,
   LoadingClip,
   ValueSource,
+  ClipId,
+  TrackId,
 } from '@waveform-playlist/core';
 import type { LoadSource } from './loadSource';
 import type { ArrangementSourcesValue } from './sources';
@@ -82,7 +84,7 @@ export interface ArrangementUpdateTrackOptions {
    * other (#1119), throws an `Error`, also in a call that changes nothing.
    * An update that changes nothing lists nothing.
    */
-  removedClips?: readonly string[];
+  removedClips?: readonly ClipId[];
 }
 
 /** Options of `addClip`. */
@@ -150,8 +152,8 @@ export type ArrangementRemovedClipCause = 'noAudioLeft' | 'requested';
 
 /** A clip a change took out of the current tracks and lists (#859, #1067). */
 export interface ArrangementRemovedClip {
-  readonly trackId: string;
-  readonly clipId: string;
+  readonly trackId: TrackId;
+  readonly clipId: ClipId;
   readonly cause: ArrangementRemovedClipCause;
 }
 
@@ -233,15 +235,15 @@ export interface Arrangement {
    * track has; throws, changing nothing, for a clip of the other kind, a
    * clip id any track holds, or a clip that overlaps one of the track's.
    */
-  addClip(trackId: string, clip: AudioClip | LoadingClip, options?: AddClipOptions): void;
-  removeTrack(trackId: string, options?: RemoveTrackOptions): void;
+  addClip(trackId: TrackId, clip: AudioClip | LoadingClip, options?: AddClipOptions): void;
+  removeTrack(trackId: TrackId, options?: RemoveTrackOptions): void;
   /**
    * Remove a clip, from whichever track holds it: an undo step; nothing
    * changes when no current track holds it. With `undoable: false` there is
    * no step, and the clip is also taken out of every undo and redo state, on
    * whichever track a state holds it (a clip moved to another track).
    */
-  removeClip(clipId: string, options?: RemoveClipOptions): void;
+  removeClip(clipId: ClipId, options?: RemoveClipOptions): void;
   /**
    * Replace a track, with a track or with a function of the current one.
    * Changes nothing for an id no track has (a track object is still checked
@@ -252,7 +254,7 @@ export interface Arrangement {
    * that the change lists in `removedClips` (see `ArrangementUpdateTrackOptions`).
    */
   updateTrack(
-    trackId: string,
+    trackId: TrackId,
     next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack),
     options?: ArrangementUpdateTrackOptions
   ): void;
@@ -262,7 +264,7 @@ export interface Arrangement {
    * (`NaN`, an infinity, a fraction, a non-number) throws a `TypeError`
    * before anything changes.
    */
-  reorderTrack(trackId: string, toIndex: number): void;
+  reorderTrack(trackId: TrackId, toIndex: number): void;
 
   // clips, found by id on whichever track holds them (a clip id is unique
   // across the tracks; an id no track holds is warned about and changes
@@ -270,19 +272,19 @@ export interface Arrangement {
   // as a clip that is not there; a move or a trim of a loaded clip collides
   // with it, at its span or at its start: trackClipSpans, #859
   /** Move a clip by `delta` seconds. Returns the delta actually applied (0 when it cannot move). */
-  moveClip(clipId: string, delta: number): number;
+  moveClip(clipId: ClipId, delta: number): number;
   /** Move one edge of a clip by `delta` seconds. */
-  trimClip(clipId: string, boundary: 'left' | 'right', delta: number): void;
+  trimClip(clipId: ClipId, boundary: 'left' | 'right', delta: number): void;
   /**
    * Split a clip at `at`, a time on the timeline in seconds. The left half
    * keeps the clip's id, the right half gets a generated one; throws,
    * changing nothing, should a clip already have that id (#1034).
    */
-  splitClip(clipId: string, at: number): void;
+  splitClip(clipId: ClipId, at: number): void;
   /** A loaded clip's bounds; null for an id no track holds, or a clip still loading. */
-  getClipBounds(clipId: string): ClipBounds | null;
+  getClipBounds(clipId: ClipId): ClipBounds | null;
   /** How far a trim of that edge can go (0 for an id no track holds, or a clip still loading). */
-  constrainTrimDelta(clipId: string, boundary: 'left' | 'right', delta: number): number;
+  constrainTrimDelta(clipId: ClipId, boundary: 'left' | 'right', delta: number): number;
 
   // mixer (each call is an undo step, or a part of an open transaction; see
   // `MixerChangeOptions` for one step made of many calls, and for a value
@@ -290,18 +292,18 @@ export interface Arrangement {
   // state it returns to. A value that does not change, or a track that is
   // not in the current tracks, changes nothing)
   /** Finite and 0 or more (above 1 boosts). A non-number or a non-finite value throws a TypeError, a negative one a RangeError, before anything changes. */
-  setTrackVolume(trackId: string, volume: number, options?: MixerChangeOptions): void;
-  setTrackMute(trackId: string, muted: boolean, options?: MixerChangeOptions): void;
-  setTrackSolo(trackId: string, soloed: boolean, options?: MixerChangeOptions): void;
+  setTrackVolume(trackId: TrackId, volume: number, options?: MixerChangeOptions): void;
+  setTrackMute(trackId: TrackId, muted: boolean, options?: MixerChangeOptions): void;
+  setTrackSolo(trackId: TrackId, soloed: boolean, options?: MixerChangeOptions): void;
   /** Finite, from -1 to 1. A non-number or a non-finite value throws a TypeError, one outside the range a RangeError, before anything changes. */
-  setTrackPan(trackId: string, pan: number, options?: MixerChangeOptions): void;
+  setTrackPan(trackId: TrackId, pan: number, options?: MixerChangeOptions): void;
   /**
    * Set a track's pan law (#684): `'mono'` or `'stereo'`. Any other value,
    * `'auto'` included, throws a `TypeError`. A mixer value like the four
    * above: `'auto'` until the track's first decoded audio decides it, after
    * which the track's clips do not change it. A MIDI track has none to set.
    */
-  setTrackPanLaw(trackId: string, panLaw: DecidedPanLaw, options?: MixerChangeOptions): void;
+  setTrackPanLaw(trackId: TrackId, panLaw: DecidedPanLaw, options?: MixerChangeOptions): void;
 
   // the running takes
   /**
@@ -334,7 +336,7 @@ export interface Arrangement {
    * track of that id enters. The same Set until one is added or removed;
    * never write to it.
    */
-  readonly recordingTrackIds: ReadonlySet<string>;
+  readonly recordingTrackIds: ReadonlySet<TrackId>;
 
   // history
   /**

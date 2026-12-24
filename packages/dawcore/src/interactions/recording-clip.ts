@@ -3,7 +3,7 @@
  * Operates on the editor instance via a narrow interface.
  */
 
-import type { PeakData } from '@waveform-playlist/core';
+import type { PeakData, ClipId, TrackId } from '@waveform-playlist/core';
 import {
   clipSourceSamples,
   createClipFromSeconds,
@@ -45,7 +45,7 @@ export interface RecordingClipHost {
 /** Resolves once the take is on its track, or was not kept (reported). */
 export function addRecordedClip(
   host: RecordingClipHost,
-  trackId: string,
+  trackId: TrackId,
   buf: AudioBuffer,
   /** Where the take starts on the timeline, in seconds. */
   start: number,
@@ -214,7 +214,7 @@ export function addRecordedClip(
  * The error of a loading clip's tail a take dropped (#1067): after the
  * punch-in, less than a grid unit of its peaks was left after its offset.
  */
-function droppedByTake(clipId: string): Error {
+function droppedByTake(clipId: ClipId): Error {
   return new Error(
     'clip "' +
       clipId +
@@ -224,7 +224,7 @@ function droppedByTake(clipId: string): Error {
 }
 
 /** Drop the caches a recorded clip that never entered the arrangement left. */
-function forgetClip(host: RecordingClipHost, clipId: string): void {
+function forgetClip(host: RecordingClipHost, clipId: ClipId): void {
   const next = new Map(host._clipBuffers);
   next.delete(clipId);
   host._clipBuffers = next;

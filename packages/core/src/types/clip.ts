@@ -13,6 +13,8 @@
 import { Fade } from './index';
 import type { RenderMode, SpectrogramConfig, ColorMapValue } from './spectrogram';
 import type { PanLaw } from '../panLaw';
+import { createClipId, createTrackId } from '../ids';
+import type { ClipId, TrackId } from '../ids';
 import {
   clipPastSourceMessage,
   clipRunsPastSource,
@@ -72,7 +74,7 @@ export interface WaveformDataObject {
  */
 export interface AudioClip {
   /** Unique identifier for this clip */
-  readonly id: string;
+  readonly id: ClipId;
 
   /**
    * The audio buffer containing the audio data, and the clip's source: when
@@ -163,7 +165,7 @@ export type ClipSource = string | Blob;
  */
 export interface LoadingClip {
   /** Unique identifier for this clip */
-  readonly id: string;
+  readonly id: ClipId;
 
   /** The audio to load */
   readonly src: ClipSource;
@@ -233,7 +235,7 @@ export type TrackKind = 'audio' | 'midi';
  */
 export interface ClipTrack {
   /** Unique identifier for this track */
-  readonly id: string;
+  readonly id: TrackId;
 
   /**
    * What the track holds. Every clip on an audio track is an audio clip and
@@ -491,7 +493,7 @@ function buildClip(options: CreateClipOptionsSeconds, caller: string): AudioClip
   }
 
   return {
-    id: generateId(),
+    id: createClipId(),
     audioBuffer,
     start,
     startTick,
@@ -530,7 +532,7 @@ export function createTrack(options: CreateTrackOptions): ClipTrack {
   } = options;
 
   return {
-    id: generateId(),
+    id: createTrackId(),
     kind,
     name,
     clips,
@@ -543,13 +545,6 @@ export function createTrack(options: CreateTrackOptions): ClipTrack {
     spectrogramConfig,
     spectrogramColorMap,
   };
-}
-
-/**
- * Generates a unique ID for clips and tracks
- */
-function generateId(): string {
-  return `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
 }
 
 /**

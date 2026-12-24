@@ -1,4 +1,4 @@
-import type { SpectrogramCanvasRegistration } from '@waveform-playlist/core';
+import type { SpectrogramCanvasRegistration, ClipId } from '@waveform-playlist/core';
 import { viewKey, type ChannelChunkInfo } from './spectrogram-helpers';
 
 /**
@@ -11,7 +11,7 @@ export interface ViewCanvases {
 }
 
 interface Place {
-  clipId: string;
+  clipId: ClipId;
   viewKey: number;
   channelIndex: number;
   canvas: OffscreenCanvas;
@@ -27,11 +27,11 @@ export class CanvasRegistry {
   private readonly clips = new Map<string, Map<number, ViewCanvases>>();
   private readonly places = new Map<string, Place>();
 
-  hasClip(clipId: string): boolean {
+  hasClip(clipId: ClipId): boolean {
     return this.clips.has(clipId);
   }
 
-  viewsOf(clipId: string): ReadonlyMap<number, ViewCanvases> | undefined {
+  viewsOf(clipId: ClipId): ReadonlyMap<number, ViewCanvases> | undefined {
     return this.clips.get(clipId);
   }
 

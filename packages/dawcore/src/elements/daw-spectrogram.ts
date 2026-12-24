@@ -1,3 +1,4 @@
+import type { ClipId, TrackId } from '@waveform-playlist/core';
 import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { PropertyValues } from 'lit';
@@ -21,8 +22,8 @@ interface SpectrogramHost extends HTMLElement {
   _spectrogramRegisterCanvas?: (reg: {
     canvasId: string;
     canvas: OffscreenCanvas;
-    clipId: string;
-    trackId: string;
+    clipId: ClipId;
+    trackId: TrackId;
     channelIndex: number;
     chunkIndex: number;
     globalPixelOffset: number;

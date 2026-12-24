@@ -21,6 +21,7 @@ import type {
   PanLaw,
   PlayoutTrack,
   TrackViewField,
+  TrackId,
 } from '@waveform-playlist/core';
 import type {
   ArrangementChange,
@@ -120,7 +121,7 @@ export class AdapterSync {
   }
 
   /** Send the arrangement's current track to the adapter. False when there is no such track. */
-  sendTrack(trackId: string): boolean {
+  sendTrack(trackId: TrackId): boolean {
     const track = this._arrangement.getTracks().find((t) => t.id === trackId);
     if (!track) return false;
     if (this._adapter?.updateTrack) {
@@ -136,7 +137,7 @@ export class AdapterSync {
    * one the track plays with: muted while a take records onto the track,
    * whatever the value given.
    */
-  sendMixerValues(trackId: string, values: Partial<TrackMixerValues>): void {
+  sendMixerValues(trackId: TrackId, values: Partial<TrackMixerValues>): void {
     if (values.volume !== undefined) this._adapter?.setTrackVolume(trackId, values.volume);
     if (values.muted !== undefined) {
       this._adapter?.setTrackMute(trackId, values.muted || this._recordingNow(trackId));
@@ -147,7 +148,7 @@ export class AdapterSync {
   }
 
   /** The adapter's setter for a pan law, or, for an adapter without one, the track again (#684). */
-  private _sendPanLaw(trackId: string, panLaw: PanLaw): void {
+  private _sendPanLaw(trackId: TrackId, panLaw: PanLaw): void {
     if (!this._adapter) return;
     if (this._adapter.setTrackPanLaw) this._adapter.setTrackPanLaw(trackId, panLaw);
     else this.sendTrack(trackId);
@@ -243,7 +244,7 @@ export class AdapterSync {
     }
   }
 
-  private _addTrack(trackId: string): void {
+  private _addTrack(trackId: TrackId): void {
     const track = this._arrangement.getTracks().find((t) => t.id === trackId);
     if (track && this._adapter?.addTrack) {
       this._adapter.addTrack(this._playout(this._project(track)));
@@ -279,7 +280,7 @@ export class AdapterSync {
    * the same fields. Only its loading clips differ, and an adapter is not
    * given those, so there is nothing to send.
    */
-  private _playsTheSame(previous: ArrangementTrack, trackId: string): boolean {
+  private _playsTheSame(previous: ArrangementTrack, trackId: TrackId): boolean {
     const current = this._arrangement.getTracks().find((t) => t.id === trackId);
     if (!current) return false;
     if (current === previous) return true;
@@ -319,7 +320,7 @@ export class AdapterSync {
    * (it has an entry in the current mix): it plays muted. A recording id that
    * is not in the tracks mutes nothing until it enters.
    */
-  private _recordingNow(trackId: string): boolean {
+  private _recordingNow(trackId: TrackId): boolean {
     return (
       this._arrangement.recordingTrackIds.has(trackId) && this._arrangement.getMixer().has(trackId)
     );

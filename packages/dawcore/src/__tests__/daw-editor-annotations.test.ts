@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
+import { createAnnotationId } from '@waveform-playlist/core';
 import '../index'; // registers all elements
 
 beforeAll(async () => {
@@ -416,6 +417,7 @@ describe('<daw-editor> annotation lanes', () => {
 
   it('box-label id hides generated ids', async () => {
     const editor = await makeEditor();
+    // The form generated until v18, which a page may have saved.
     const uuidForm = 'annotation-0f8fad5b-d9cb-469f-a165-70867728950e';
     editor.innerHTML +=
       '<daw-annotation-track id="s" box-label="id">' +
@@ -423,13 +425,14 @@ describe('<daw-editor> annotation lanes', () => {
       '<daw-annotation start="1" end="2">b</daw-annotation>' +
       `<daw-annotation id="${uuidForm}" start="2" end="3">c</daw-annotation>` +
       '<daw-annotation id="x" start="3" end="4">d</daw-annotation>' +
+      `<daw-annotation id="${createAnnotationId()}" start="4" end="5">e</daw-annotation>` +
       '</daw-annotation-track>';
     await flush();
     await editor.updateComplete;
     const labels = [...editor.shadowRoot!.querySelectorAll('.annotation-box-text')].map((s) =>
       s.textContent?.trim()
     );
-    expect(labels).toEqual(['annotation-1', '2', '3', 'x']);
+    expect(labels).toEqual(['annotation-1', '2', '3', 'x', '5']);
     editor.remove();
   });
 

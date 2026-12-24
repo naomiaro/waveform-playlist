@@ -2,7 +2,7 @@ import { sitePath } from '../../utils/sitePath';
 import React, { useCallback, useRef, useEffect } from 'react';
 import styled from 'styled-components';
 import { FileDropZone } from '../FileDropZone';
-import { audioTrack, keyBelongsToFocusedControl } from '@waveform-playlist/core';
+import { audioTrack, createAnnotationId, keyBelongsToFocusedControl } from '@waveform-playlist/core';
 import {
   PlayPauseButton,
   StopButton,
@@ -103,7 +103,7 @@ const annotationActions = [
       const halfDuration = (annotation.end - annotation.start) / 2;
 
       annotations.splice(i + 1, 0, {
-        id: 'annotation_' + Date.now(),
+        id: createAnnotationId(),
         start: annotation.end - halfDuration,
         end: annotation.end,
         lines: ['----'],
@@ -299,7 +299,7 @@ const AnnotationsAppContent: React.FC<AnnotationsAppContentProps> = ({
       const endTime = gap.start + annotationDuration;
 
       const newAnnotation = {
-        id: 'annotation_' + Date.now(),
+        id: createAnnotationId(),
         start: gap.start,
         end: endTime,
         lines: ['New annotation'],

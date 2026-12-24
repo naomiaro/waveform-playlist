@@ -18,7 +18,14 @@ import {
   isValidTempo,
   shownValue,
 } from '@waveform-playlist/core';
-import type { ArrangementTrack, AudioClip, ClipTrack, LoadingClip } from '@waveform-playlist/core';
+import type {
+  ArrangementTrack,
+  AudioClip,
+  ClipTrack,
+  LoadingClip,
+  TrackId,
+  ClipId,
+} from '@waveform-playlist/core';
 import { trackClipSpans } from '../operations/clipOperations';
 
 /**
@@ -76,7 +83,7 @@ export function assertClipIdsNotHeldElsewhere(
  * before anything else, in every form of the call: an array of strings, no
  * id twice (each would be listed, and reported, once per mention).
  */
-export function assertRemovedClipIdList(removedClips: readonly string[]): void {
+export function assertRemovedClipIdList(removedClips: readonly ClipId[]): void {
   if (!Array.isArray(removedClips) || removedClips.some((id) => typeof id !== 'string')) {
     throw new TypeError(
       '[waveform-playlist] updateTrack: removedClips must be an array of clip ids (strings)'
@@ -95,7 +102,7 @@ export function assertRemovedClipIdList(removedClips: readonly string[]): void {
  */
 export function assertRequestedRemovalsGone(
   tracks: readonly ArrangementTrack[],
-  removedClips: readonly string[]
+  removedClips: readonly ClipId[]
 ): void {
   if (removedClips.length === 0) return;
   const removed = new Set(removedClips);
@@ -112,8 +119,8 @@ export function assertRequestedRemovalsGone(
 
 /** Two clips of a track that overlap, by id, in time order. */
 export interface ClipOverlap {
-  first: string;
-  second: string;
+  first: ClipId;
+  second: ClipId;
 }
 
 /**
@@ -140,7 +147,7 @@ export function findClipOverlap(clips: readonly (AudioClip | LoadingClip)[]): Cl
 
 /** A span's place on the clip-time grid. */
 interface UnitSpan {
-  id: string;
+  id: ClipId;
   start: number;
   end: number;
 }
@@ -239,7 +246,7 @@ export function assertUniqueTrackIds(tracks: readonly ArrangementTrack[]): void 
   }
 }
 
-export function duplicateTrackId(trackId: string): Error {
+export function duplicateTrackId(trackId: TrackId): Error {
   return new Error(
     `[waveform-playlist] Duplicate track id "${trackId}". Track ids must be unique in an arrangement.`
   );
@@ -331,7 +338,7 @@ export function assertValidPan(pan: number, context: string): void {
  * enters, and a fade that is not given is no fade. A clip in the shape from before clip times were
  * seconds (sample counts, no `start`) is refused here, by its missing `start`.
  */
-export function assertValidLoadedClipNumbers(trackId: string, clip: AudioClip): void {
+export function assertValidLoadedClipNumbers(trackId: TrackId, clip: AudioClip): void {
   const prefix = `Track "${trackId}", clip "${clip.id}"`;
   assertNonNegative(clip.start, `${prefix}: start`);
   assertNonNegative(clip.offset, `${prefix}: offset`);
@@ -388,7 +395,7 @@ const OLD_CLIP_FIELDS = [
  * the sample counts beside them said. A field that is undefined or null is
  * not given.
  */
-export function assertNoOldClipFields(trackId: string, clip: AudioClip | LoadingClip): void {
+export function assertNoOldClipFields(trackId: TrackId, clip: AudioClip | LoadingClip): void {
   const given: Record<string, unknown> = { ...clip };
   const old = OLD_CLIP_FIELDS.find((name) => given[name] != null);
   if (old === undefined) return;

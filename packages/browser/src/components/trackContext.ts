@@ -9,14 +9,20 @@
  * This file imports no provider and no engine.
  */
 import { createContext, use, type RefObject } from 'react';
-import type { DecidedPanLaw, PanLaw, RenderMode, TrackKind } from '@waveform-playlist/core';
+import type {
+  DecidedPanLaw,
+  PanLaw,
+  RenderMode,
+  TrackKind,
+  TrackId,
+} from '@waveform-playlist/core';
 import type { MixerChangeOptions } from '@waveform-playlist/engine';
 import type { TrackMenuItem } from '@waveform-playlist/ui-components';
 
 /** What `useTrack()` returns: one track's identity, mixer state and bound actions. */
 export interface TrackContextValue {
   /** The track's id. */
-  id: string;
+  id: TrackId;
   /** `'audio'` or `'midi'`. */
   kind: TrackKind;
   /** The track's position in the list of tracks, from 0. Changes on a reorder. */
@@ -131,8 +137,8 @@ export interface TrackControlsShared {
   /** Whether the spectrogram integration offers menu items. */
   menuAvailable: boolean;
   menuItems: (args: TrackMenuItemsArgs) => TrackMenuItem[];
-  setTrackRenderMode: (trackId: string, mode: RenderMode) => void;
-  openSpectrogramSettings: (trackId: string) => void;
+  setTrackRenderMode: (trackId: TrackId, mode: RenderMode) => void;
+  openSpectrogramSettings: (trackId: TrackId) => void;
 }
 
 export const TrackControlsSharedContext = createContext<TrackControlsShared | null>(null);

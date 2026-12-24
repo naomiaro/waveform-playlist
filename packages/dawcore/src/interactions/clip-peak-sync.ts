@@ -3,7 +3,7 @@ import {
   MAX_PEAK_GENERATION_ATTEMPTS,
   peakGenerationFailureText,
 } from '@waveform-playlist/worklets';
-import type { AudioClip, ClipTrack, PeakData } from '@waveform-playlist/core';
+import type { AudioClip, ClipTrack, PeakData, ClipId } from '@waveform-playlist/core';
 import type { PeakPipeline, PeakSlice } from '../workers/peakPipeline';
 import type { PeaksFiles } from './peaks-files';
 
@@ -19,7 +19,7 @@ export interface ClipPeakSyncHost {
   readonly _peaksFiles: Pick<PeaksFiles, 'hasPreview' | 'setPreview'>;
   _peakPipeline: PeakPipeline;
   /** Told when a clip's peaks are made (the zoom floor, a preview to drop). */
-  _clipPeaksReady?(clipId: string, audioBuffer: AudioBuffer): void;
+  _clipPeaksReady?(clipId: ClipId, audioBuffer: AudioBuffer): void;
 }
 
 /** A generation of a clip's peaks that has not settled: its buffer and the part of it. */
@@ -51,7 +51,7 @@ const running = new WeakMap<ClipPeakSyncHost, Map<string, PeaksJob>>();
 /** Cut one clip from the cached file or worker data at the current zoom. */
 function cachedCut(
   host: ClipPeakSyncHost,
-  clipId: string,
+  clipId: ClipId,
   buffer: AudioBuffer,
   slice: PeakSlice
 ): PeakData | undefined {
@@ -78,7 +78,7 @@ function cachedCut(
  */
 function atCurrentScale(
   host: ClipPeakSyncHost,
-  clipId: string,
+  clipId: ClipId,
   job: PeaksJob,
   generated: { peaks: PeakData; samplesPerPixel: number; mono: boolean }
 ): PeakData | undefined {
@@ -94,7 +94,7 @@ function atCurrentScale(
 
 /** Forget the part so the next sync tries again. A preview already asks for
  *  another try and still needs the part to cut from its file on a zoom. */
-function forgetPart(host: ClipPeakSyncHost, clipId: string): void {
+function forgetPart(host: ClipPeakSyncHost, clipId: ClipId): void {
   if (host._peaksFiles.hasPreview(clipId)) return;
   const offsets = new Map(host._clipOffsets);
   offsets.delete(clipId);
@@ -308,7 +308,7 @@ export function syncPeaksForChangedClips(
  * peaks. A generation still running for it no longer lands (its buffer is
  * not the cached one).
  */
-function forgetClip(host: ClipPeakSyncHost, clipId: string): void {
+function forgetClip(host: ClipPeakSyncHost, clipId: ClipId): void {
   const buffers = new Map(host._clipBuffers);
   buffers.delete(clipId);
   host._clipBuffers = buffers;
@@ -324,7 +324,7 @@ function forgetClip(host: ClipPeakSyncHost, clipId: string): void {
  * Remove entries from per-clip Maps for clip IDs that no longer exist in any track.
  * Prevents memory leaks from orphaned AudioBuffer references after split operations.
  */
-function cleanupOrphanedClipData(host: ClipPeakSyncHost, currentClipIds: Set<string>): void {
+function cleanupOrphanedClipData(host: ClipPeakSyncHost, currentClipIds: Set<ClipId>): void {
   let buffersChanged = false;
   let peaksChanged = false;
 

@@ -1,4 +1,4 @@
-import type { SpectrogramConfig, ColorMapValue } from '@waveform-playlist/core';
+import type { SpectrogramConfig, ColorMapValue, ClipId, TrackId } from '@waveform-playlist/core';
 import {
   SPECTROGRAM_DEFAULTS,
   DEFAULT_SPECTROGRAM_COLOR_MAP,
@@ -23,8 +23,8 @@ export interface SpectrogramOrchestratorOptions {
 }
 
 export interface ClipRegistration {
-  readonly clipId: string;
-  readonly trackId: string;
+  readonly clipId: ClipId;
+  readonly trackId: TrackId;
   readonly channelData: ReadonlyArray<Float32Array>;
   readonly sampleRate: number;
   readonly durationSamples: number;
@@ -34,8 +34,8 @@ export interface ClipRegistration {
 export interface CanvasRegistration {
   readonly canvasId: string;
   readonly canvas: OffscreenCanvas;
-  readonly clipId: string;
-  readonly trackId: string;
+  readonly clipId: ClipId;
+  readonly trackId: TrackId;
   readonly channelIndex: number;
   readonly chunkIndex: number;
   /**
@@ -68,7 +68,7 @@ export interface ViewportState extends ViewportBounds {
 }
 
 interface ClipEntry {
-  trackId: string;
+  trackId: TrackId;
   channelData: Float32Array[];
   sampleRate: number;
   durationSamples: number;
@@ -76,8 +76,8 @@ interface ClipEntry {
 }
 
 interface CanvasEntry extends CanvasMeta {
-  clipId: string;
-  trackId: string;
+  clipId: ClipId;
+  trackId: TrackId;
   channelIndex: number;
   chunkIndex: number;
   heightPx: number;
@@ -149,7 +149,7 @@ export class SpectrogramOrchestrator extends EventTarget {
     }
   }
 
-  unregisterClip(clipId: string): void {
+  unregisterClip(clipId: ClipId): void {
     if (this.disposed) return;
     if (!this.clips.has(clipId)) {
       console.warn('[dawcore-spectrogram] unregisterClip: unknown clip ' + clipId);

@@ -1,3 +1,4 @@
+import type { TrackId } from '@waveform-playlist/core';
 import {
   isPositiveFinite,
   isValidTempo,
@@ -110,8 +111,8 @@ export class Transport {
   private _masterNode!: MasterNode;
   private _trackNodes: Map<string, TrackNode> = new Map();
   private _tracks: readonly PlayoutTrack[] = [];
-  private _soloedTrackIds: Set<string> = new Set();
-  private _mutedTrackIds: Set<string> = new Set();
+  private _soloedTrackIds: Set<TrackId> = new Set();
+  private _mutedTrackIds: Set<TrackId> = new Set();
   private _playing = false;
   /** Counts the play() calls that began, so that code which emits an event can
    *  tell whether a listener restarted the transport. */
@@ -600,7 +601,7 @@ export class Transport {
   }
 
   /** Tracks changed: while playing, they go on from the position. */
-  private _restartTracks(trackIds: readonly string[]): void {
+  private _restartTracks(trackIds: readonly TrackId[]): void {
     if (!this._isRolling()) return;
     // A timer held up for longer than the lookahead leaves the cursor behind
     // the position: the next tick would start again what is started here.
@@ -704,7 +705,7 @@ export class Transport {
     this._restartTracks([track.id]);
   }
 
-  removeTrack(trackId: string): void {
+  removeTrack(trackId: TrackId): void {
     const node = this._trackNodes.get(trackId);
     if (node) {
       node.dispose();
@@ -717,7 +718,7 @@ export class Transport {
     this._clipPlayer.setTracks(this._tracks, this._trackNodes);
   }
 
-  updateTrack(trackId: string, track: PlayoutTrack): void {
+  updateTrack(trackId: TrackId, track: PlayoutTrack): void {
     this._tracks = this._tracks.map((t) => (t.id === trackId ? track : t));
 
     const node = this._trackNodes.get(trackId);
@@ -748,7 +749,7 @@ export class Transport {
 
   // --- Track Controls ---
 
-  setTrackVolume(trackId: string, volume: number): void {
+  setTrackVolume(trackId: TrackId, volume: number): void {
     const node = this._trackNodes.get(trackId);
     if (!node) {
       console.warn('[waveform-playlist] setTrackVolume: unknown trackId "' + trackId + '"');
@@ -757,7 +758,7 @@ export class Transport {
     node.setVolume(volume);
   }
 
-  setTrackPan(trackId: string, pan: number): void {
+  setTrackPan(trackId: TrackId, pan: number): void {
     const node = this._trackNodes.get(trackId);
     if (!node) {
       console.warn('[waveform-playlist] setTrackPan: unknown trackId "' + trackId + '"');
@@ -773,7 +774,7 @@ export class Transport {
    * new law. A later `updateTrack` or `setTracks` takes the law from the
    * track it is given (its `panLaw`, else its clips).
    */
-  setTrackPanLaw(trackId: string, panLaw: PanLaw): void {
+  setTrackPanLaw(trackId: TrackId, panLaw: PanLaw): void {
     const node = this._trackNodes.get(trackId);
     const track = this._tracks.find((t) => t.id === trackId);
     if (!node || !track) {
@@ -783,7 +784,7 @@ export class Transport {
     node.setPanLaw(trackPanLaw({ ...track, panLaw }));
   }
 
-  setTrackMute(trackId: string, muted: boolean): void {
+  setTrackMute(trackId: TrackId, muted: boolean): void {
     if (muted) {
       this._mutedTrackIds.add(trackId);
     } else {
@@ -792,7 +793,7 @@ export class Transport {
     this._applyMuteState();
   }
 
-  setTrackSolo(trackId: string, soloed: boolean): void {
+  setTrackSolo(trackId: TrackId, soloed: boolean): void {
     if (soloed) {
       this._soloedTrackIds.add(trackId);
     } else {
@@ -1057,7 +1058,7 @@ export class Transport {
    * `setTracks()` rebuilds every track node, dropping these hookups —
    * reconnect afterwards.
    */
-  connectTrackEffects(trackId: string, input: AudioNode, output: AudioNode): void {
+  connectTrackEffects(trackId: TrackId, input: AudioNode, output: AudioNode): void {
     const trackNode = this._trackNodes.get(trackId);
     if (!trackNode) {
       console.warn('[waveform-playlist] connectTrackEffects: unknown trackId "' + trackId + '"');
@@ -1067,7 +1068,7 @@ export class Transport {
   }
 
   /** Remove a track's effects chain and restore its direct routing. */
-  disconnectTrackEffects(trackId: string): void {
+  disconnectTrackEffects(trackId: TrackId): void {
     const trackNode = this._trackNodes.get(trackId);
     if (!trackNode) {
       console.warn('[waveform-playlist] disconnectTrackEffects: unknown trackId "' + trackId + '"');

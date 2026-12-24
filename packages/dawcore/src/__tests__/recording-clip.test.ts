@@ -191,11 +191,11 @@ describe('addRecordedClip', () => {
 
   it('a take the arrangement refuses reports no dropped tail, only the recording error (#1067)', async () => {
     // The carve drops the tail, and another track already holds the id the
-    // take gets (core's ids are Date.now() and Math.random(), pinned here):
+    // take gets (core's ids are the time and random bytes, pinned here):
     // the arrangement refuses the update, so the take is lost and no tail is
     // reported.
     const now = vi.spyOn(Date, 'now').mockReturnValue(1);
-    const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const random = vi.spyOn(crypto, 'getRandomValues').mockImplementation((bytes) => bytes);
     const takeId = createClipFromSeconds({ start: 0, duration: 1, sourceDuration: 1 }).id;
     const holder = {
       ...createClipFromSeconds({ start: 0, duration: 1, offset: 0, sourceDuration: 1, gain: 1 }),

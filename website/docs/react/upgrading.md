@@ -1359,6 +1359,32 @@ To snap clips and not selections, put the value on the provider and switch it of
 </ClipInteractionProvider>
 ```
 
+## Track and clip ids have types, and generated ids a new shape
+
+**Packages:** `@waveform-playlist/core`, `engine`, `browser`, `media-element-playout`, `playout`, `recording`, `spectrogram`, `ui-components`.
+
+`ClipTrack.id` is core's `TrackId` and `AudioClip.id` its `ClipId`, and every public function, hook and prop that takes or gives such an id says which. Any string can be either, so your own ids and handlers typed `(id: string) => …` compile as before. A clip's id used as a track's, or a track's as a clip's, no longer compiles: passed to a function, assigned to the same variable, or looked up in an array or a `Set` of the other kind. An id in a plain `string` is not checked, and `trackId === clipId` still compiles.
+
+Generated ids are a prefix and a UUIDv7: `track_01a2a920-…`, `clip_01a2a920-…`. In v18 they were the time and a random part (core), `track-<time>` (`MediaElementTrack`) and `clip-<time>` (a recorded take); of the last two, a second id made in the same millisecond was the same as the first. Ids you saved keep working. `createTrackId()`, `createClipId()` and `createAnnotationId()` of `@waveform-playlist/core` give you new ones; unlike `crypto.randomUUID()` they also work on a page served over plain HTTP.
+
+**Find:** the type error `Type '"clip"' is not assignable to type '"track"'` (or the reverse) from `tsc`; and code that reads the shape of a generated id:
+
+```bash
+grep -rnE "[iI]d\.(slice|substring|startsWith|match|split)\(|['\"\`](track|clip)-" src
+```
+
+**Replace with:** pass the id of the right thing. Where one variable or list holds both kinds on purpose, type it `string`. Treat a generated id as opaque; for a short form to show, take its end (`id.slice(-8)`), since the start holds the kind and the time.
+
+```ts
+// Before
+const selected = [track.id]; // TrackId[]
+if (selected.includes(clip.id)) highlight(clip);
+
+// After: the list holds ids of both kinds
+const selected: string[] = [track.id];
+if (selected.includes(clip.id)) highlight(clip);
+```
+
 ## From v17 to v18
 
 The changes in v18.0.0. They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `ui-components` and `webaudio-peaks`; upgrade all `@waveform-playlist/*` packages together, to the versions of v18: `annotations` 15, `browser` 18, `core` 14, `engine` 15, `media-element-playout` 14, `playout` 14, `recording` 15, `spectrogram` 16, `ui-components` 16 and `webaudio-peaks` 13 (`worklets` stays 13). `spectrogram` 16 has no breaking change of its own: its major is its peer on `browser` 18.

@@ -4,6 +4,7 @@
  * and is drawn by being rendered among the children of
  * `<WaveformTrackControls>`.
  */
+import type { TrackId } from '@waveform-playlist/core';
 import React, {
   Fragment,
   isValidElement,
@@ -341,7 +342,7 @@ export const TrackMenuButton: React.FC = () => {
 
 export interface TrackRemoveButtonProps {
   /** Called with the track's id. Removing the track from your `tracks` is yours to do. */
-  onRemove: (trackId: string) => void;
+  onRemove: (trackId: TrackId) => void;
   /**
    * The button's name and tooltip, from the track's name. Default
    * `Remove track Vocals`. A function that throws or returns no string, or

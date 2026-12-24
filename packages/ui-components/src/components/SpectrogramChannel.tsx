@@ -10,7 +10,7 @@ import {
   buildSpectrogramCanvasId,
   parseSpectrogramCanvasId,
 } from '@waveform-playlist/core';
-import type { SpectrogramCanvasRegistration } from '@waveform-playlist/core';
+import type { SpectrogramCanvasRegistration, ClipId } from '@waveform-playlist/core';
 
 interface WrapperProps {
   readonly $index: number;
@@ -64,7 +64,7 @@ export interface SpectrogramChannelProps {
   /** Device pixel ratio for sharp rendering */
   devicePixelRatio?: number;
   /** Clip ID used to construct unique canvas IDs */
-  clipId: string;
+  clipId: ClipId;
   /** Single-call canvas registration. Receives the transferred OffscreenCanvas + metadata. */
   onCanvasRegister: (reg: SpectrogramCanvasRegistration) => void;
   /**

@@ -1,4 +1,4 @@
-import type { LatencyOptions, PanLaw, PlayoutTrack, Track } from '@waveform-playlist/core';
+import type { LatencyOptions, PanLaw, PlayoutTrack, Track, TrackId } from '@waveform-playlist/core';
 import { GivenLatencies, ppqnProblem, trackPanLaw, trackKind } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import { TonePlayout } from './TonePlayout';
@@ -25,7 +25,7 @@ export interface ToneAdapterOptions extends LatencyOptions {
    * had no clips before). An `updateTrack` that only changes the clips of an
    * existing audio track keeps its graph and does not ask.
    */
-  trackEffects?: (trackId: string) => TrackEffectsFunction | undefined;
+  trackEffects?: (trackId: TrackId) => TrackEffectsFunction | undefined;
   /** When provided, MIDI clips use SoundFont sample playback instead of PolySynth */
   soundFontCache?: SoundFontCache;
   /** Ticks (pulses) per quarter note: a whole number from 1 to 2^53 - 1.
@@ -42,8 +42,8 @@ export interface ToneAdapterOptions extends LatencyOptions {
  */
 export interface ToneEffectsTransport {
   /** Pre-fader track insert: clips → input … output → volume → pan → mute. */
-  connectTrackEffects(trackId: string, input: AudioNode, output: AudioNode): void;
-  disconnectTrackEffects(trackId: string): void;
+  connectTrackEffects(trackId: TrackId, input: AudioNode, output: AudioNode): void;
+  disconnectTrackEffects(trackId: TrackId): void;
   connectMasterOutput(node: AudioNode): void;
   disconnectMasterOutput(): void;
   readonly masterOutputNode: AudioNode;
@@ -336,7 +336,7 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
       }
     },
 
-    updateTrack(trackId: string, track: PlayoutTrack): void {
+    updateTrack(trackId: TrackId, track: PlayoutTrack): void {
       _currentTracks.set(trackId, track);
 
       if (!playout) return;
@@ -395,7 +395,7 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
       playout.applyInitialSoloState();
     },
 
-    removeTrack(trackId: string): void {
+    removeTrack(trackId: TrackId): void {
       _currentTracks.delete(trackId);
       _midiTrackBuild.delete(trackId);
 
@@ -461,25 +461,25 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
       playout?.setMasterGain(volume);
     },
 
-    setTrackVolume(trackId: string, volume: number): void {
+    setTrackVolume(trackId: TrackId, volume: number): void {
       const existing = _currentTracks.get(trackId);
       if (existing) _currentTracks.set(trackId, { ...existing, volume });
       playout?.getTrack(trackId)?.setVolume(volume);
     },
 
-    setTrackMute(trackId: string, muted: boolean): void {
+    setTrackMute(trackId: TrackId, muted: boolean): void {
       const existing = _currentTracks.get(trackId);
       if (existing) _currentTracks.set(trackId, { ...existing, muted });
       playout?.setMute(trackId, muted);
     },
 
-    setTrackSolo(trackId: string, soloed: boolean): void {
+    setTrackSolo(trackId: TrackId, soloed: boolean): void {
       const existing = _currentTracks.get(trackId);
       if (existing) _currentTracks.set(trackId, { ...existing, soloed });
       playout?.setSolo(trackId, soloed);
     },
 
-    setTrackPan(trackId: string, pan: number): void {
+    setTrackPan(trackId: TrackId, pan: number): void {
       const existing = _currentTracks.get(trackId);
       if (existing) _currentTracks.set(trackId, { ...existing, pan });
       playout?.getTrack(trackId)?.setPan(pan);
@@ -488,7 +488,7 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
     // A track's pan law changed (#684). 'auto': from the clips of the track
     // last sent. The clips are not replaced; the pan stage ramps. A MIDI or
     // SoundFont track has no law to set.
-    setTrackPanLaw(trackId: string, panLaw: PanLaw): void {
+    setTrackPanLaw(trackId: TrackId, panLaw: PanLaw): void {
       const existing = _currentTracks.get(trackId);
       const track = playout?.getTrack(trackId);
       if (!existing || !track || !('setPanLaw' in track)) return;

@@ -1,3 +1,4 @@
+import type { TrackId } from '@waveform-playlist/core';
 import React, { FunctionComponent, ReactNode } from 'react';
 import styled from 'styled-components';
 import { useWaveformViewInfo } from '../contexts/WaveformViewInfo';
@@ -50,7 +51,7 @@ export interface TrackProps {
   width?: number; // Total width of the track (for consistent backgrounds across tracks)
   hasClipHeaders?: boolean; // Whether clips have headers (for multi-clip editing)
   onClick?: () => void; // Called when track is clicked (for track selection)
-  trackId?: string; // Track ID for identifying which track was clicked
+  trackId?: TrackId; // Track ID for identifying which track was clicked
   isSelected?: boolean; // Whether this track is currently selected (for visual feedback)
   selectedBackgroundColor?: string; // Background of a selected track, instead of theme.selectedTrackBackground
 }

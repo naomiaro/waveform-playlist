@@ -1,3 +1,4 @@
+import type { TrackId } from '@waveform-playlist/core';
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type {
   EffectsFunction,
@@ -21,7 +22,7 @@ export interface UseToneAdapterOptions {
    * different result for a track that is already built applies the next time
    * that track is built.
    */
-  trackEffects?: (trackId: string) => TrackEffectsFunction | undefined;
+  trackEffects?: (trackId: TrackId) => TrackEffectsFunction | undefined;
   /** SoundFont cache for sample-based MIDI playback. When given, MIDI clips use
    *  SoundFont samples instead of PolySynth synthesis. The adapter is made
    *  with it, and told when it changes. */
@@ -80,7 +81,7 @@ export function useToneAdapter(options: UseToneAdapterOptions = {}): CreateAdapt
   // The adapter keeps ONE lookup for its whole life and calls it whenever it
   // builds a track; it reads the option through a ref.
   const resolveTrackEffects = useCallback(
-    (trackId: string) => trackEffectsRef.current?.(trackId),
+    (trackId: TrackId) => trackEffectsRef.current?.(trackId),
     []
   );
 

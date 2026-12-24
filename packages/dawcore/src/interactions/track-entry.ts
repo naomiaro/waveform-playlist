@@ -14,6 +14,7 @@ import {
   DEFAULT_FADE_TYPE,
   isDecidedPanLaw,
   isPositiveFinite,
+  createClipId,
 } from '@waveform-playlist/core';
 import type {
   ArrangementTrack,
@@ -24,6 +25,8 @@ import type {
   LoadingClip,
   MidiNoteData,
   TrackKind,
+  ClipId,
+  TrackId,
 } from '@waveform-playlist/core';
 import { findAddedClipOverlap } from '@waveform-playlist/engine';
 import type { TrackMixerValues } from '@waveform-playlist/engine';
@@ -129,7 +132,7 @@ export function midiSourceSeconds(
  * length: a `<daw-clip>`'s type attribute waits for one (a warning says so;
  * the element keeps it), a config's is refused with a warning.
  */
-export function declaredFades(clipDesc: DeclaredClipDescriptor & { clipId?: string }): {
+export function declaredFades(clipDesc: DeclaredClipDescriptor & { clipId?: ClipId }): {
   fadeIn: Fade | undefined;
   fadeOut: Fade | undefined;
 } {
@@ -179,7 +182,7 @@ export function buildMidiClip(clipDesc: DeclaredClipDescriptor): AudioClip {
  * A duration of 0 means the rest of the source after the offset.
  */
 export function buildLoadingClip(
-  clipDesc: DeclaredClipDescriptor & { clipId: string }
+  clipDesc: DeclaredClipDescriptor & { clipId: ClipId }
 ): LoadingClip {
   const { fadeIn, fadeOut } = declaredFades(clipDesc);
   return {
@@ -198,9 +201,9 @@ export function buildLoadingClip(
 /** A clip descriptor with an id: a drop descriptor without one gets a new id. */
 export function withClipId(
   clipDesc: DeclaredClipDescriptor
-): DeclaredClipDescriptor & { clipId: string } {
-  if (clipDesc.clipId) return clipDesc as DeclaredClipDescriptor & { clipId: string };
-  return { ...clipDesc, clipId: crypto.randomUUID() };
+): DeclaredClipDescriptor & { clipId: ClipId } {
+  if (clipDesc.clipId) return clipDesc as DeclaredClipDescriptor & { clipId: ClipId };
+  return { ...clipDesc, clipId: createClipId() };
 }
 
 /**
@@ -238,7 +241,7 @@ function isMidiClip(clip: AudioClip | LoadingClip): boolean {
 
 /** A clip of the descriptor that was refused: for its kind, for an overlap, or for its times. */
 export interface RefusedClip {
-  clipId: string;
+  clipId: ClipId;
   error: Error;
 }
 
@@ -257,7 +260,7 @@ export interface BuiltTrack {
  * arrangement throws for a track that holds both kinds or overlapping clips).
  */
 export function buildArrangementTrack(
-  trackId: string,
+  trackId: TrackId,
   descriptor: StoredTrackDescriptor,
   mix: TrackMixerValues,
   /**
@@ -265,7 +268,7 @@ export function buildArrangementTrack(
    * `<daw-clip>` here: the editor takes that clip over as it is, so the
    * overlap check compares where it IS, not where its element declares it.
    */
-  heldOf: (clipId: string) => AudioClip | LoadingClip | undefined = () => undefined
+  heldOf: (clipId: ClipId) => AudioClip | LoadingClip | undefined = () => undefined
 ): BuiltTrack {
   const clips: (AudioClip | LoadingClip)[] = [];
   // Where each accepted clip will be: the held clip for one taken over.
@@ -326,9 +329,9 @@ export function buildArrangementTrack(
  * order) that has entered; first when there is none.
  */
 export function entryIndex(
-  trackEls: readonly { trackId: string }[],
-  trackId: string,
-  arrangementIds: readonly string[]
+  trackEls: readonly { trackId: TrackId }[],
+  trackId: TrackId,
+  arrangementIds: readonly TrackId[]
 ): number {
   const at = trackEls.findIndex((el) => el.trackId === trackId);
   for (let i = at - 1; i >= 0; i--) {
