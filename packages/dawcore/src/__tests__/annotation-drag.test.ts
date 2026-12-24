@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import '../elements/daw-annotation';
 import '../elements/daw-annotation-track';
 import { AnnotationDragHandler } from '../interactions/annotation-drag';
@@ -272,25 +272,61 @@ describe('AnnotationDragHandler', () => {
     expect(play).not.toHaveBeenCalled();
   });
 
-  it('a press and a release on an edge is a click on its box; a drag of it is none (#1111)', () => {
-    const play = vi.spyOn(track, '_selectAndPlay');
-    const boundary = lane.querySelector('.annotation-boundary') as HTMLElement;
-    const press = (toX: number, end: (e: PointerEvent) => void) => {
+  describe('a press and a release on an edge (#1111)', () => {
+    let play: MockInstance;
+    let boundary: HTMLElement;
+    let box: HTMLElement;
+    beforeEach(() => {
+      play = vi.spyOn(track, '_selectAndPlay');
+      boundary = lane.querySelector('.annotation-boundary') as HTMLElement;
+      box = boundary.closest('.annotation-box') as HTMLElement;
+    });
+    /** Press the edge, move to `toX`, end the press. */
+    const press = (toX: number, end: (e: PointerEvent) => void = handler._onPointerUp) => {
       handler.onPointerDown(fakePointer(boundary, 300), track);
       handler._onPointerMove(fakePointer(boundary, toX));
       end(fakePointer(boundary, toX));
-      click(boundary);
     };
-    press(300, handler._onPointerUp);
-    expect(play).toHaveBeenCalledTimes(1);
-    press(300 + DRAG_THRESHOLD + 5, handler._onPointerUp);
-    expect(play).toHaveBeenCalledTimes(1);
-    // Cancelled (Escape) with the button still down: its release is no click.
-    press(300 + DRAG_THRESHOLD + 5, () => handler.cancel());
-    expect(play).toHaveBeenCalledTimes(1);
-    // The next press starts anew.
-    press(300, handler._onPointerUp);
-    expect(play).toHaveBeenCalledTimes(2);
+    const dragged = 300 + DRAG_THRESHOLD + 5;
+
+    it('is a click on its box; a drag of the edge is none', () => {
+      press(300);
+      click(boundary);
+      expect(play).toHaveBeenCalledTimes(1);
+      press(dragged);
+      click(boundary);
+      expect(play).toHaveBeenCalledTimes(1);
+      // The next press starts anew.
+      press(300);
+      click(boundary);
+      expect(play).toHaveBeenCalledTimes(2);
+    });
+
+    // The cancel gives the capture back, so the release is wherever the
+    // pointer is: over the box, whose edge went back, the click is the box's.
+    it('a drag cancelled with the button still down gives no click, on the box either', () => {
+      press(dragged, () => handler.cancel());
+      click(box);
+      click(boundary);
+      expect(play).not.toHaveBeenCalled();
+    });
+
+    it('a press on the body after a drag of an edge is a click again', () => {
+      press(dragged);
+      handler.onPointerDown(fakePointer(box, 150), track);
+      click(box);
+      expect(play).toHaveBeenCalledTimes(1);
+    });
+
+    // What assistive technology and `click()` send, with no press before it.
+    it('a click without a pointer after a drag is one', () => {
+      press(dragged);
+      const synthetic = new MouseEvent('click', { bubbles: true });
+      Object.defineProperty(synthetic, 'pointerType', { value: '' });
+      Object.defineProperty(synthetic, 'target', { value: box });
+      handler.onClick(synthetic, track);
+      expect(play).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('a click on the lane, or on a box the track does not hold, plays nothing', () => {

@@ -41,7 +41,11 @@ function rules(theme = defaultTheme): Map<string, string> {
 }
 
 const ON = "&[aria-pressed='true']";
-const OFF = "&[aria-pressed='false']";
+const OFF = "&:where([aria-pressed='false'])";
+
+/** The classes, attributes and pseudo-classes a selector counts (`:where` counts nothing). */
+const weight = (selector: string) =>
+  (selector.replace(/:where\([^()]*\)/g, '').match(/&|\[|:(?!not)/g) ?? []).length;
 
 describe('BaseControlButton as a toggle', () => {
   it.each([
@@ -58,7 +62,7 @@ describe('BaseControlButton as a toggle', () => {
     );
     // On keeps the button's own fill, and the ring is outside it.
     expect(all.has(ON)).toBe(false);
-    expect(all.get('&[aria-pressed]:focus-visible')).toBe(
+    expect(all.get('&:where([aria-pressed]):focus-visible')).toBe(
       `outline-offset:${TOGGLE_FOCUS_RING_OFFSET}px;`
     );
   });
@@ -87,5 +91,41 @@ describe('BaseControlButton as a toggle', () => {
     expect(order.indexOf(`forced ${ON}[aria-disabled='true']`)).toBeGreaterThan(
       order.indexOf(`forced ${ON}`)
     );
+  });
+
+  // An app's class (`className`, `styled(BaseControlButton)`) comes after the
+  // button's own rules: it wins over a rule for off that weighs what the rule
+  // it replaces does, and that rule has to follow the one it replaces.
+  it.each([
+    ['at rest', OFF, '&'],
+    [
+      'under the pointer',
+      `${OFF}:hover:not(:disabled):not([aria-disabled='true'])`,
+      "&:hover:not(:disabled):not([aria-disabled='true'])",
+    ],
+    ['disabled', `${OFF}:disabled`, '&:disabled'],
+    ['aria-disabled', `${OFF}[aria-disabled='true']`, "&[aria-disabled='true']"],
+  ])('off, %s, weighs what the rule it replaces does, and follows it', (_name, off, own) => {
+    const order = [...rules().keys()];
+    expect(order).toContain(own);
+    expect(order.indexOf(off)).toBeGreaterThan(order.indexOf(own));
+    expect(weight(off)).toBe(weight(own));
+  });
+
+  // The word's colour at full strength, dimmed once by the opacity.
+  it("an app's content in an unavailable toggle takes that state's word colour", () => {
+    const all = rules();
+    const { buttonBackground: fill } = defaultTheme;
+    const bodies = [...all].filter(([selector]) =>
+      /^(forced )?:where\(.*\)\s*>\s*\*$/.test(selector)
+    );
+    const of = (state: string, forced: boolean) =>
+      bodies
+        .filter(
+          ([s]) => s.startsWith('forced ') === forced && s.includes(`[aria-pressed='${state}']`)
+        )
+        .map(([, body]) => body);
+    expect(of('false', false)).toEqual([`color:${fill};`]);
+    expect(of('true', true)).toEqual(['color:Canvas;opacity:1;']);
   });
 });

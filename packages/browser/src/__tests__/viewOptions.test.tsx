@@ -794,8 +794,8 @@ describe('WaveformViewOptions (#689)', () => {
       ['group', 'Takes', null],
       ['group', 'Mix', null],
       ['group', 'Comping', null],
-      // The page's heading names it: no default beside it.
-      ['group', null, 'heading'],
+      // The heading names it; the default is what is left when the page has none.
+      ['group', 'Audio editor', 'heading'],
       ['group', 'Mix', 'heading'],
       ['group', 'Audio editor', ''],
     ]);

@@ -1102,20 +1102,20 @@ grep -rnE "<daw-editor|getByRole\(['\"]region|keyboard\.press\(['\"](Shift\+)?Ta
 ### The editor is a group named `Audio editor`, and Record is a pressed toggle during a take
 
 - `<daw-editor>` has `role="group"` and the name `Audio editor`, around its track controls and the timeline's region. They are default semantics (`ElementInternals`): no attribute appears on the element, and a `role`, `aria-label` or `aria-labelledby` of the page wins.
-- `<daw-record-button>`'s inner button has `aria-pressed`, `true` during a take, and its name stays the slotted text. A take is drawn as a solid fill in the new `--daw-controls-record-color` (default: `--daw-controls-mute-color`) with the word in `--daw-controls-pressed-text`, in forced colours as a pressed Mute; it was a 15 % tint with the word and the border recoloured, and in forced colours nothing but the grey of an unavailable button.
+- `<daw-record-button>`'s inner button has `aria-pressed`, `true` during a take, and its name stays the slotted text. A take is drawn as a solid fill in the new `--daw-controls-record-color` (default: `--daw-controls-mute-color`) with the word in `--daw-controls-pressed-text`, in forced colours as a pressed Mute; it was a 15 % tint with the word and the border recoloured, and in forced colours nothing but the grey of an unavailable button. The inner button's `data-recording`, which held the same state, is gone.
 - The canvases of `<daw-waveform>`, `<daw-piano-roll>` and `<daw-spectrogram>` are hidden from assistive technology, which announced each as an unnamed canvas.
 
-**Find:** a page with more than one editor, CSS for Record during a take, and tests that look for it by role:
+**Find:** a page with more than one editor, CSS for Record during a take, tests that look for it by role, and code that reads `data-recording`:
 
 ```bash
-grep -rnE "<daw-editor|daw-record-button|--daw-controls-mute-color|ByRole\(['\"]group" --exclude-dir=node_modules .
+grep -rnE "<daw-editor|daw-record-button|data-recording|--daw-controls-mute-color|ByRole\(['\"]group" --exclude-dir=node_modules .
 ```
 
-**Replace with:** `<daw-editor aria-label="Podcast">`, a name of its own for each editor of such a page. A page that sets `--daw-controls-mute-color` and wants Record in another colour sets `--daw-controls-record-color`.
+**Replace with:** `<daw-editor aria-label="Podcast">`, a name of its own for each editor of such a page. A page that sets `--daw-controls-mute-color` and wants Record in another colour sets `--daw-controls-record-color`. Read `aria-pressed` where you read `data-recording`.
 
 ### An annotation's edge handles are 24 px wide, and a click on one selects the annotation
 
-The pointer target at each end of an annotation's box is 24 px wide (WCAG 2.5.8) and as high as the box; it was 6 px and 2 px lower. A box under 72 px wide keeps 24 px between its handles and they shrink with it, to 8 px in a box of 40 px or less, and to half the box under 16 px. They draw nothing, as before. Since they lie over more of the box, a click on one that drags nothing selects and plays the annotation, as a click on the rest of the box does; it did nothing. The box is as wide as its annotation: its border made it 2 px wider, over the start of the next one.
+The pointer target at each end of an annotation's box is 24 px wide (WCAG 2.5.8) and as high as the box; it was 6 px and 2 px lower. In a box under 72 px wide the handles shrink so that 24 px stay between them, to 8 px at 40 px; under 40 px the part between them shrinks too, and under 16 px each handle is half the box. They draw nothing, as before. Since they lie over more of the box, a click on one that drags nothing selects and plays the annotation, as a click on the rest of the box does; it did nothing. The box is as wide as its annotation: its border made it 2 px wider, over the start of the next one.
 
 **Find:** a page that measures the boxes or the handles, or that relies on a click on an edge doing nothing:
 

@@ -857,6 +857,35 @@ describe('<daw-record-button> while a take is saved', () => {
     expect(inner.hasAttribute('aria-disabled')).toBe(false);
     expect(inner.getAttribute('aria-pressed')).toBe('false');
   });
+
+  it('a button put back, or added, during a take shows it; one that is only starting is not shown', async () => {
+    const s = await setup();
+    const release = s.holdSetup();
+    const started = s.record(false);
+    const button = document.querySelector('daw-record-button')!;
+    const transport = button.parentElement!;
+    const pressed = () =>
+      [...transport.querySelectorAll('daw-record-button')].map((one) =>
+        one.shadowRoot!.querySelector('button')!.getAttribute('aria-pressed')
+      );
+    /** Put the first button back, and add another. */
+    const attach = async () => {
+      button.remove();
+      transport.append(button, document.createElement('daw-record-button'));
+      await frames(3);
+    };
+    await attach();
+    expect(pressed()).toEqual(['false', 'false']);
+    release();
+    await started;
+    await frames(2);
+    expect(pressed()).toEqual(['true', 'true']);
+    await attach();
+    expect(pressed()).toEqual(['true', 'true', 'true']);
+    await s.editor.stopRecording();
+    await frames(2);
+    expect(pressed()).toEqual(['false', 'false', 'false']);
+  });
 });
 
 describe('the editor leaves the page during a take', () => {

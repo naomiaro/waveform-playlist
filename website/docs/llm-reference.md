@@ -3998,7 +3998,7 @@ The view is composed. A part is drawn because it is rendered inside a root; ther
 ```
 
 ```typescript
-// The ready-made compositions take className only.
+// The ready-made compositions. What a view draws is no prop: compose the parts for that.
 interface WaveformProps {
   className?: string;
   /** The spoken name of the view, a role="group". Default: 'Audio editor'. */
@@ -4019,7 +4019,7 @@ interface WaveformRootProps {
    *  Default: 'Audio editor' (core's DEFAULT_EDITOR_LABEL). ui-components' WaveformFrame takes
    *  the same two props, and is no group without them. */
   'aria-label'?: string;
-  /** The id of the element that names the view; it wins over aria-label, and no default is written. */
+  /** The id of the element that names the view; it wins over aria-label, which is used when the page has no such element. */
   'aria-labelledby'?: string;
   /** The parts, and anything else to draw over the tracks. */
   children?: ReactNode;
@@ -5310,10 +5310,10 @@ function recordingPreviewName(clipName: unknown): string;
 const DEFAULT_EDITOR_LABEL = 'Audio editor';
 
 // The edge handles of an annotation box in both editors (annotationHandles.ts, #1111).
-/** px: what a handle draws at the box's edge, and its width in a box of 40 px or less. */
+/** px: what a handle draws at the box's edge, and its width in a box of 16 to 40 px. */
 const ANNOTATION_HANDLE_STRIP_WIDTH = 8;
 /** The CSS width of the handle's pointer target: MIN_TARGET_SIZE in a box of 72 px or more, less
- *  in a shorter one, never past its middle. `box` is the box's width as a CSS length ('100%'). */
+ *  in a shorter one (24 px stay between the two down to 40 px), never past its middle. `box` is the box's width as a CSS length ('100%'). */
 function annotationHandleWidth(box?: string): string;
 
 // The timeline's scroll area in both editors (timelineArea.ts, #1122): ui-components'

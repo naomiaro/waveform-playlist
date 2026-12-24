@@ -253,15 +253,16 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
     plugins: EDGE_HANDLE_PLUGINS,
   });
 
-  // Whether the last press on a handle became a drag: the click its release may
-  // give is then none on the box.
+  // Whether the last press became a drag of a handle: the click its release may
+  // give is then none on the box, wherever the pointer is by then.
   const pressDraggedRef = useRef(false);
   const isDragging = isLeftDragging || isRightDragging;
   useEffect(() => {
     if (isDragging) pressDraggedRef.current = true;
   }, [isDragging]);
   const startPress = () => {
-    pressDraggedRef.current = false;
+    // A second finger during a drag does not begin the press anew.
+    pressDraggedRef.current = isDragging;
   };
 
   if (width <= 0) {
@@ -269,10 +270,13 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
   }
 
   // The handles lie over the box: a press and a release on one is a click on
-  // the box (#1111), as in <daw-editor>. It does not bubble, as none did.
-  const handleHandleClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!pressDraggedRef.current && !isContextMenuClick(e)) onClick?.();
+  // the box (#1111), as in <daw-editor>. Pressed on one and released on the
+  // other, the click goes to the wrapper. A click on a handle does not bubble.
+  const handleClick = (e: React.MouseEvent) => {
+    if ((e.target as Element).closest('[data-edge]')) e.stopPropagation();
+    // A click with no pointer (assistive technology, `click()`) ends no drag.
+    if (pressDraggedRef.current && (e.nativeEvent as PointerEvent).pointerType !== '') return;
+    if (!isContextMenuClick(e)) onClick?.();
   };
 
   // A press on a handle focuses the box, as in <daw-editor>: the handle is
@@ -287,7 +291,7 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
   };
 
   return (
-    <Wrapper $left={startPosition} $width={width}>
+    <Wrapper $left={startPosition} $width={width} onPointerDown={startPress} onClick={handleClick}>
       <Box
         $color={color}
         $isActive={isActive}
@@ -298,9 +302,6 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
         aria-current={isPlaying ? 'true' : undefined}
         data-annotation-id={annotationId}
         tabIndex={tabIndex}
-        onClick={(e) => {
-          if (!isContextMenuClick(e)) onClick?.();
-        }}
       >
         {label && <Label>{label}</Label>}
       </Box>
@@ -309,12 +310,10 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
           ref={leftRef}
           {...HANDLE_OUT_OF_THE_WIDGET}
           data-edge="start"
-          onPointerDown={startPress}
           onMouseDown={focusBoxOnPress}
           $position="left"
           $isDragging={isLeftDragging}
           $touchOptimized={touchOptimized}
-          onClick={handleHandleClick}
         />
       )}
       {editable && (
@@ -322,12 +321,10 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
           ref={rightRef}
           {...HANDLE_OUT_OF_THE_WIDGET}
           data-edge="end"
-          onPointerDown={startPress}
           onMouseDown={focusBoxOnPress}
           $position="right"
           $isDragging={isRightDragging}
           $touchOptimized={touchOptimized}
-          onClick={handleHandleClick}
         />
       )}
     </Wrapper>

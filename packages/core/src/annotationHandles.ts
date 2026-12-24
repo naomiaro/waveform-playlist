@@ -15,10 +15,11 @@ export const ANNOTATION_HANDLE_STRIP_WIDTH = 8;
 /**
  * The CSS width of an edge handle's pointer target: {@link MIN_TARGET_SIZE}
  * (WCAG 2.5.8) in a box wide enough for two of them and as much between them,
- * the part a press cannot drag by accident. A narrower box keeps that part and
- * its handles shrink, down to {@link ANNOTATION_HANDLE_STRIP_WIDTH} (a box of
- * 40 px) and never past the box's middle. A handle lies inside its own box, so
- * those of two annotations that touch do not overlap.
+ * the part a press cannot drag by accident (72 px). In a narrower box the
+ * handles shrink first, down to {@link ANNOTATION_HANDLE_STRIP_WIDTH} at 40 px,
+ * then the part between them, and under 16 px each handle is half the box. A
+ * handle lies inside its own box, so those of two annotations that touch do not
+ * overlap.
  *
  * @param box The width of the box as a CSS length, for a handle whose
  *   containing block is not the whole box. Default `100%`.

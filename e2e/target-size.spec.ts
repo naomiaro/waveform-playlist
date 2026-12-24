@@ -927,5 +927,83 @@ test.describe("Pointer targets of the annotation boxes' edge handles", () => {
         await expect.poll(selected).toEqual([1]);
       }
     );
+
+    test(
+      `a press that crosses the line between handle and body is a click, a cancelled drag is none, ${name}`,
+      tags,
+      async ({ page, baseURL }) => {
+        await page.goto(url(baseURL!));
+        const handles = page.locator(handle);
+        await expect(handles.nth(2)).toBeVisible({ timeout: 30000 });
+        await handles.first().scrollIntoViewIfNeeded();
+        const options = page.locator('[role="option"]');
+        const isSelected = async (index: number) =>
+          (await options.nth(index).getAttribute('aria-selected')) === 'true';
+        const line = async (index: number) => {
+          const box = (await handles.nth(index).boundingBox())!;
+          return { x: box.x, y: box.y + box.height / 2 };
+        };
+        const press = async (index: number, from: number, to: number, cancel = false) => {
+          const { x, y } = await line(index);
+          await page.mouse.move(x + from, y);
+          await page.mouse.down();
+          await page.mouse.move(x + to, y, { steps: 5 });
+          if (cancel) {
+            await expect.poll(async () => (await line(index)).x).toBeLessThan(x - 10);
+            await page.keyboard.press('Escape');
+            await expect.poll(async () => (await line(index)).x).toBeCloseTo(x, 0);
+          }
+          await page.mouse.up();
+        };
+        // Again until it does: before the engine is ready a click selects nothing.
+        await expect(async () => {
+          await press(0, 1, -1);
+          expect(await isSelected(0)).toBe(true);
+        }).toPass({ timeout: 30000 });
+        await press(1, -1, 1);
+        await expect.poll(() => isSelected(1)).toBe(true);
+        await press(2, 6, -34, true);
+        // Longer than a click needs to select.
+        await page.waitForTimeout(300);
+        expect(await isSelected(2)).toBe(false);
+        expect(await isSelected(1)).toBe(true);
+      }
+    );
   }
+
+  // The box clips nothing (its handles are as high as its border), so its
+  // label may not be wider than it, at its narrowest either.
+  test('a label stays inside its box, annotations.html', WEBCOMPONENTS_TAGS, async ({ page }) => {
+    await page.goto(`${DAWCORE_BASE}/annotations.html`);
+    const editor = page.locator('#editor');
+    await expect(editor.locator('.annotation-box')).toHaveCount(4, { timeout: 30000 });
+    for (const width of [4, 8, 12, 60]) {
+      await editor.evaluate((el, px) => {
+        const { effectiveSampleRate, samplesPerPixel } = el as HTMLElement & {
+          effectiveSampleRate: number;
+          samplesPerPixel: number;
+        };
+        const seconds = (px * samplesPerPixel) / effectiveSampleRate;
+        document.querySelectorAll('daw-annotation').forEach((annotation, i) => {
+          annotation.textContent = 'Introduction';
+          Object.assign(annotation, { start: 2 * i * seconds, end: (2 * i + 1) * seconds });
+        });
+      }, width);
+      const measure = () =>
+        editor.locator('.annotation-box').evaluateAll(
+          (boxes, px) =>
+            boxes.map((box) => {
+              const outer = box.getBoundingClientRect();
+              const label = box.querySelector('.annotation-box-text')!.getBoundingClientRect();
+              return {
+                // A time on the grid can put an edge a pixel off.
+                asWide: Math.abs(outer.width - px) <= 1,
+                outside: Math.max(0, outer.left - label.left, label.right - outer.right) > 0.01,
+              };
+            }),
+          width
+        );
+      await expect.poll(measure).toEqual(Array(4).fill({ asWide: true, outside: false }));
+    }
+  });
 });

@@ -383,6 +383,54 @@ test.describe('React: the Loop toggle', REACT_TAGS, () => {
       await expectForcedFocusRing(page, loop, `Loop forced focus ${scheme}`);
     });
   }
+
+  test("an app's class colours it in both states, as any control button", async ({
+    page,
+    baseURL,
+  }) => {
+    const loop = await openLoop(page, baseURL);
+    await page.addStyleTag({
+      content: `.app-look { background: rgb(1, 2, 3); color: rgb(4, 5, 6); box-shadow: none; }
+        .app-look:focus-visible { outline-offset: 7px; }
+        .app-look.on-look[aria-pressed='true'] { background: rgb(7, 8, 9); }`,
+    });
+    const look = () =>
+      loop.evaluate((el) => {
+        const { backgroundColor, color, boxShadow, outlineOffset } = getComputedStyle(el);
+        return [backgroundColor, color, boxShadow, outlineOffset];
+      });
+    // At rest: a pointer over it takes the library's hover colours.
+    await page.mouse.move(0, 0);
+    const own = await look();
+    await loop.evaluate((el) => {
+      (el as HTMLElement).style.transition = 'none';
+      el.classList.add('app-look', 'on-look');
+    });
+    expect(await look()).toEqual(['rgb(1, 2, 3)', 'rgb(4, 5, 6)', 'none', '0px']);
+    expect(own).not.toEqual(await look());
+    await loop.focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expect(loop).toBeFocused();
+    expect((await look())[3]).toBe('7px');
+    await page.keyboard.press('Enter');
+    await expect(loop).toHaveAttribute('aria-pressed', 'true');
+    expect((await look())[0]).toBe('rgb(7, 8, 9)');
+  });
+
+  test('forced colours: off and unavailable is GrayText', async ({ page, baseURL }) => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    const loop = await openLoop(page, baseURL);
+    const colours = await loop.evaluate((el) => {
+      const gray = document.createElement('span');
+      gray.style.color = 'GrayText';
+      document.body.append(gray);
+      (el as HTMLElement).style.transition = 'none';
+      el.setAttribute('aria-disabled', 'true');
+      return [getComputedStyle(el).color, getComputedStyle(gray).color];
+    });
+    expect(colours[0]).toBe(colours[1]);
+  });
 });
 
 test.describe('React: a pressed Mute and Solo', REACT_TAGS, () => {

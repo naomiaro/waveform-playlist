@@ -357,7 +357,11 @@ describe("the takes of the target's arrangement (#1294)", () => {
   function fakeArrangement() {
     const listeners = new Set<() => void>();
     let takes: unknown[] = [];
+    let recordingTrackIds: ReadonlySet<string> = new Set();
     return {
+      get recordingTrackIds() {
+        return recordingTrackIds;
+      },
       get takes() {
         return takes;
       },
@@ -365,8 +369,10 @@ describe("the takes of the target's arrangement (#1294)", () => {
         listeners.add(listener);
         return () => void listeners.delete(listener);
       },
-      set: (count: number) => {
+      /** That many takes, which have begun to capture or not yet. */
+      set: (count: number, captured = count > 0) => {
         takes = Array.from({ length: count }, () => ({}));
+        recordingTrackIds = new Set(captured ? ['t'] : []);
         listeners.forEach((listener) => listener());
       },
       listeners,
@@ -381,11 +387,12 @@ describe("the takes of the target's arrangement (#1294)", () => {
   };
 
   it('a recording error of another start leaves a running take on the buttons', async () => {
-    const { editor, toggleBtn, arrangement } = await mount();
+    const { editor, toggleBtn, recordBtn, arrangement } = await mount();
     arrangement.set(1);
     fireRecordingError(editor);
     await settle();
     expect(label(toggleBtn)).toBe('Stop');
+    expect(inner(recordBtn).getAttribute('aria-pressed')).toBe('true');
     arrangement.set(0);
     await settle();
     expect(label(toggleBtn)).toBe('Play');
@@ -422,21 +429,40 @@ describe("the takes of the target's arrangement (#1294)", () => {
 
   it('Record is unavailable during a take, starting or recording, and shows it', async () => {
     const { editor, recordBtn, arrangement } = await mount();
+    const pressed = () => inner(recordBtn).getAttribute('aria-pressed');
+    arrangement.set(1, false);
+    await settle();
+    expect(unavailable(inner(recordBtn))).toBe(true);
+    expect(pressed()).toBe('false');
     arrangement.set(1);
     await settle();
     expect(unavailable(inner(recordBtn))).toBe(true);
-    fireRecordingStart(editor);
-    await settle();
-    expect(unavailable(inner(recordBtn))).toBe(true);
-    expect(inner(recordBtn).getAttribute('aria-pressed')).toBe('true');
+    expect(pressed()).toBe('true');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     inner(recordBtn).click();
     expect(editor.startRecording).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
-    fireRecordingComplete(editor);
+    // It is being saved: the arrangement lists the take no longer.
+    arrangement.set(0, true);
+    await settle();
+    expect(pressed()).toBe('true');
     arrangement.set(0);
     await settle();
     expect(unavailable(inner(recordBtn))).toBe(false);
+    expect(pressed()).toBe('false');
+  });
+
+  it('Record put on a target without an arrangement that records shows the take', async () => {
+    const { editor, transport } = createTransport();
+    editor.isRecording = true;
+    const added = document.createElement('daw-record-button');
+    transport.append(added);
+    await settle();
+    expect(inner(added).getAttribute('aria-pressed')).toBe('true');
+    editor.isRecording = false;
+    fireRecordingComplete(editor);
+    await settle();
+    expect(inner(added).getAttribute('aria-pressed')).toBe('false');
   });
 
   it('while a play waits: Play/Pause is Pause, Stop is available, Record is not', async () => {

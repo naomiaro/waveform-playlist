@@ -1,7 +1,6 @@
 import { html, css, nothing, unsafeCSS } from 'lit';
 import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
-import type { PropertyValues } from 'lit';
-import { customElement, state } from 'lit/decorators.js';
+import { customElement } from 'lit/decorators.js';
 import { DawTransportButton } from './daw-transport-button';
 import { themeVar } from '../styles/theme';
 import { TOGGLE_RING_OFFSET } from '../styles/track-button-look';
@@ -20,22 +19,9 @@ export class DawRecordButtonElement extends DawTransportButton {
     'stopRecording',
   ];
 
-  @state() private _isRecording = false;
-  /** The target's `canPlay` (#1203) and playback: a take does not start before
-   *  its first ready, nor while it plays (maintainer, #1294). */
+  /** The target's takes, `canPlay` (#1203) and playback: a take does not start
+   *  before its first ready, nor while it plays (maintainer, #1294). */
   private readonly _transport = new TransportStateController(this, () => this.target);
-  private _targetRef: HTMLElement | null = null;
-  /** The listeners on `_targetRef`, aborted when the target changes or the button disconnects. */
-  private _targetListeners: AbortController | null = null;
-  private _onStart = () => {
-    this._isRecording = true;
-  };
-  private _onComplete = () => {
-    this._isRecording = false;
-  };
-  private _onError = () => {
-    this._isRecording = false;
-  };
 
   static override styles = [
     DawTransportButton.styles,
@@ -82,57 +68,12 @@ export class DawRecordButtonElement extends DawTransportButton {
     this.addEventListener('click', this._stopUnavailablePress, { capture: true });
   }
 
-  connectedCallback() {
-    super.connectedCallback();
-    // Defer so <daw-transport for="..."> and the target editor are resolved
-    requestAnimationFrame(() => {
-      if (!this.isConnected) return;
-      this._ensureTargetListeners();
-    });
-  }
-
-  disconnectedCallback() {
-    super.disconnectedCallback();
-    this._cleanupListeners();
-  }
-
-  protected override updated(changed: PropertyValues) {
-    // The base sets :state(unavailable) (#726).
-    super.updated(changed);
-    // Re-resolve on every render (pointerenter triggers one via the base
-    // class) — a target that upgrades/appears after the one-shot
-    // connectedCallback rAF would otherwise never get the recording-state
-    // listeners: the button starts recordings it can't reflect (#573).
-    this._ensureTargetListeners();
-  }
-
-  private _ensureTargetListeners() {
-    const target = this.target;
-    if (target === this._targetRef) return;
-    this._cleanupListeners();
-    if (!target) return;
-    this._targetRef = target;
-    // A take that ended while this button heard nothing of the target.
-    if ((target as { isRecording?: boolean }).isRecording === false) this._isRecording = false;
-    this._targetListeners = new AbortController();
-    const { signal } = this._targetListeners;
-    target.addEventListener('daw-recording-start', this._onStart, { signal });
-    target.addEventListener('daw-recording-complete', this._onComplete, { signal });
-    target.addEventListener('daw-recording-error', this._onError, { signal });
-  }
-
-  private _cleanupListeners() {
-    if (this._targetRef) {
-      this._targetListeners?.abort();
-      this._targetListeners = null;
-      this._targetRef = null;
-    }
-  }
-
   /** The target still saves a take, which its arrangement lists no longer. A
    *  target that does not say so is read from its events. */
   private get _isSaving(): boolean {
-    const { isRecording = this._isRecording } = (this.target ?? {}) as { isRecording?: boolean };
+    const { isRecording = this._transport.state.captured } = (this.target ?? {}) as {
+      isRecording?: boolean;
+    };
     return isRecording;
   }
 
@@ -152,7 +93,7 @@ export class DawRecordButtonElement extends DawTransportButton {
     return html`
       <button
         part="button"
-        aria-pressed=${this._isRecording ? 'true' : 'false'}
+        aria-pressed=${this._transport.state.captured ? 'true' : 'false'}
         aria-disabled=${this._unavailable ? 'true' : nothing}
         @click=${this._onClick}
       >
@@ -180,9 +121,6 @@ export class DawRecordButtonElement extends DawTransportButton {
       warnNoTargetOnce(this);
       return;
     }
-    // Guarantee state listeners exist for any recording this button starts
-    // (covers programmatic clicks that never trigger a re-render).
-    this._ensureTargetListeners();
     target.startRecording(target.recordingStream);
   }
 }

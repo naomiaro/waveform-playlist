@@ -13,6 +13,11 @@ export interface TransportState {
    */
   recording: boolean;
   /**
+   * A take has begun to capture and is not saved yet: the target's
+   * `arrangement.recordingTrackIds`. Without an arrangement, as `recording`.
+   */
+  captured: boolean;
+  /**
    * A play would start: the target's `canPlay` (#1203), read again at its
    * `daw-ready` and `daw-arrangement-change`; a target without `canPlay`
    * (`<daw-player>`, a duck-typed one) counts as able to play.
@@ -27,7 +32,7 @@ interface TransportTarget extends HTMLElement {
   isPaused?: boolean;
   isRecording?: boolean;
   canPlay?: boolean;
-  arrangement?: Pick<Arrangement, 'takes' | 'subscribe'>;
+  arrangement?: Pick<Arrangement, 'takes' | 'recordingTrackIds' | 'subscribe'>;
   isStarting?: boolean;
 }
 
@@ -59,6 +64,7 @@ export class TransportStateController implements ReactiveController {
   private _state: TransportState = {
     phase: 'stopped',
     recording: false,
+    captured: false,
     canPlay: true,
     starting: false,
   };
@@ -129,6 +135,7 @@ export class TransportStateController implements ReactiveController {
     this._set({
       phase: playing ? 'playing' : paused ? 'paused' : 'stopped',
       recording,
+      captured: recording,
       canPlay: readCanPlay(target),
       starting: target.isStarting === true,
     });
@@ -143,7 +150,7 @@ export class TransportStateController implements ReactiveController {
     on('daw-ended', (s) => ({ ...s, phase: 'stopped', starting: false }));
     // With an arrangement its takes say it.
     const setRecording = (is: boolean) => (s: TransportState) =>
-      this._arrangement ? s : { ...s, recording: is };
+      this._arrangement ? s : { ...s, recording: is, captured: is };
     on('daw-recording-start', setRecording(true));
     on('daw-recording-complete', setRecording(false));
     on('daw-recording-error', setRecording(false));
@@ -160,7 +167,12 @@ export class TransportStateController implements ReactiveController {
     this._unfollowTakes();
     this._arrangement = arrangement;
     if (!arrangement) return;
-    const read = () => this._set({ ...this._state, recording: arrangement.takes.length > 0 });
+    const read = () =>
+      this._set({
+        ...this._state,
+        recording: arrangement.takes.length > 0,
+        captured: arrangement.recordingTrackIds.size > 0,
+      });
     this._unfollowTakes = arrangement.subscribe(read);
     read();
   }
@@ -175,6 +187,7 @@ export class TransportStateController implements ReactiveController {
     if (
       next.phase === prev.phase &&
       next.recording === prev.recording &&
+      next.captured === prev.captured &&
       next.canPlay === prev.canPlay &&
       next.starting === prev.starting
     ) {

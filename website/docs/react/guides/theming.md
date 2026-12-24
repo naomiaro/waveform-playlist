@@ -488,7 +488,9 @@ interface WaveformTheme {
   inputFocusBorder: string;
 
   // Button colors
+  /** The fill of a button. In a toggle that is off (`LoopButton`), the colour of its word and frame: a plain colour, not a gradient. */
   buttonBackground: string;
+  /** The word of a button. In a toggle that is off, its background. */
   buttonText: string;
   buttonBorder: string;
   buttonHoverBackground: string;

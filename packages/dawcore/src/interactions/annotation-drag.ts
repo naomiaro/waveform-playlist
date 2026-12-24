@@ -167,7 +167,10 @@ function rekeyed(drag: DragState, renamed: ReadonlyMap<string, string>): DragSta
 export class AnnotationDragHandler {
   private _host: AnnotationDragHost;
   private _drag: DragState | null = null;
-  /** The last press on an edge was a drag: the click its release may give is none on the box. */
+  /**
+   * The last press was a drag of an edge: the click its release may give is
+   * none, on the edge or, once a cancel gave the capture back, on the box.
+   */
   private _pressDragged = false;
   private _committed: {
     of: readonly AnnotationData[];
@@ -199,6 +202,7 @@ export class AnnotationDragHandler {
     // press no focus: a press on a box focuses it, as a click on an option
     // does (#723; the box is an option of the lane's listbox).
     box.focus({ preventScroll: true });
+    this._pressDragged = false;
     // A press on the box itself is the browser's to judge (`onClick`).
     if (boundary === null) return;
 
@@ -267,7 +271,8 @@ export class AnnotationDragHandler {
     const target = e.target as HTMLElement;
     const id = target.closest<HTMLElement>('.annotation-box')?.dataset.annotationId;
     if (id === undefined) return;
-    if (this._pressDragged && target.closest('.annotation-boundary') !== null) return;
+    // A click with no pointer (assistive technology, `click()`) ends no drag.
+    if (this._pressDragged && (e as PointerEvent).pointerType !== '') return;
     if (isContextMenuClick(e)) return;
     if (track.annotations.some((a) => a.id === id)) track._selectAndPlay(id);
   };

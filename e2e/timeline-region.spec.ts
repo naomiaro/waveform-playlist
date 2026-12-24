@@ -193,7 +193,6 @@ const named = async (page: Page, name: RegExp) =>
     .map((node) => `${node.role} ${node.name}`);
 
 /** The drawings with no name inside the editor (a page may have icons of its own beside it). */
-
 async function unnamedDrawings(page: Page) {
   const nodes = await accessibilityNodes(page);
   const byId = new Map(nodes.map((node) => [node.id, node]));

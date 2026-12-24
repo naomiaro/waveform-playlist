@@ -52,20 +52,23 @@ export const BaseControlButton = styled.button`
     background: ${hoverFill};
   }
 
-  &[aria-pressed='false'] {
+  /* Off. :where() keeps each rule at the weight of the button's own (base,
+     hover, unavailable), which it follows, so an app's class wins over it as
+     over those. */
+  &:where([aria-pressed='false']) {
     background: ${word};
     color: ${fill};
     box-shadow: inset 0 0 0 ${FRAME_WIDTH}px ${fill};
   }
 
-  &[aria-pressed='false']:hover:not(:disabled):not([aria-disabled='true']) {
+  &:where([aria-pressed='false']):hover:not(:disabled):not([aria-disabled='true']) {
     background: ${word};
     color: ${hoverFill};
     box-shadow: inset 0 0 0 ${FRAME_WIDTH}px ${hoverFill};
   }
 
   /* A toggle's ring outside its fill, as Mute's and Solo's. */
-  &[aria-pressed]:focus-visible {
+  &:where([aria-pressed]):focus-visible {
     outline-offset: ${TOGGLE_FOCUS_RING_OFFSET}px;
   }
 
@@ -76,8 +79,8 @@ export const BaseControlButton = styled.button`
     cursor: not-allowed;
   }
 
-  &[aria-pressed='false']:disabled,
-  &[aria-pressed='false'][aria-disabled='true'] {
+  &:where([aria-pressed='false']):disabled,
+  &:where([aria-pressed='false'])[aria-disabled='true'] {
     background: ${(props) => dimmed(word(props))};
     color: ${(props) => dimmed(fill(props))};
     box-shadow: inset 0 0 0 ${FRAME_WIDTH}px ${(props) => dimmed(fill(props))};

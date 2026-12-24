@@ -2163,7 +2163,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         outline-offset: -3px;
       }
       .annotation-box-text {
-        padding: 0 6px;
+        /* No wider than the box, which does not clip: in one under 14 px the
+           padding alone would stick out. */
+        padding: 0 min(6px, 50%);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;

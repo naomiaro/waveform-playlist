@@ -886,7 +886,9 @@ grep -rnE "<(Waveform|WaveformEditor|WaveformFrame|WaveformRoot)([ />]|$)|ByRole
 
 `<LoopButton />` said its state in its text, `Loop On` or `Loop Off`, which also reads as what a press does. The text is now always `Loop`, `aria-pressed` holds the state, and the button is filled while looping is on and outlined while it is off (in forced colours, the system's highlight while on). `children` replace the text. The tooltips `Enable loop` and `Disable loop` are gone.
 
-A `BaseControlButton` of yours with `aria-pressed` gets the same look: outlined while `aria-pressed` is `false`.
+A `BaseControlButton` of yours with `aria-pressed` gets the same look: outlined while `aria-pressed` is `false`. The outlined state swaps two theme colours: `buttonBackground` is the colour of its word and frame, and `buttonText` its background. A theme whose `buttonBackground` is a gradient cannot colour a word with it.
+
+A class of yours that sets a background and a word colour wins in both states, which then differ by the frame alone: give the state that is on, or off, colours of its own (`.my-loop[aria-pressed='true']`).
 
 **Find:** text queries for the old labels, loop buttons of your own that copied them, and `BaseControlButton` with `aria-pressed`:
 
@@ -894,7 +896,7 @@ A `BaseControlButton` of yours with `aria-pressed` gets the same look: outlined 
 grep -rnE "Loop (On|Off)|(Enable|Disable) loop|LoopButton|BaseControlButton" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules .
 ```
 
-**Replace with:** a query by name and state in a test, and the constant label with `aria-pressed` on a button of your own.
+**Replace with:** a query by name and state in a test, and the constant label with `aria-pressed` on a button of your own. With a gradient in `buttonBackground`, give the button a class that sets its `color`, `background` and `box-shadow` while `aria-pressed` is `false`, or use a plain colour in the theme.
 
 ```tsx
 // Before
@@ -912,7 +914,7 @@ await page.getByRole('button', { name: 'Loop', exact: true, pressed: false }).cl
 
 **Packages:** `@waveform-playlist/annotations`, `browser`.
 
-The pointer target at each end of an editable annotation box is 24 px wide (WCAG 2.5.8; it was 8 px). A box under 72 px wide keeps 24 px between its handles and they shrink with it, to 8 px in a box of 40 px or less, and to half the box under 16 px. The look is unchanged: the bar and the background under the pointer are drawn in the 8 px at the box's edge. Since the handles lie over more of the box, a click on one that drags nothing is a click on the box: it selects and plays the annotation, and `AnnotationBox` calls `onClick`. It did nothing before. `<daw-editor>` does the same.
+The pointer target at each end of an editable annotation box is 24 px wide (WCAG 2.5.8; it was 8 px). In a box under 72 px wide the handles shrink so that 24 px stay between them, to 8 px at 40 px; under 40 px the part between them shrinks too, and under 16 px each handle is half the box. The look is unchanged: the bar and the background under the pointer are drawn in the 8 px at the box's edge. Since the handles lie over more of the box, a click on one that drags nothing is a click on the box: it selects and plays the annotation, and `AnnotationBox` calls `onClick`. It did nothing before. `<daw-editor>` does the same.
 
 **Find:** boxes of your own around `AnnotationBox`, and tests that press a handle:
 
