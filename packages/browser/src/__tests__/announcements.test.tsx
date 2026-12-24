@@ -79,6 +79,17 @@ describe('the live regions of a provider', () => {
     expect(said()).toEqual([['Track A removed'], []]);
   });
 
+  it('stop following an arrangement whose provider is gone', async () => {
+    const view = renderWithArrangement([track('A')]);
+    await pause();
+    const { arrangement } = view;
+    const read = vi.spyOn(arrangement, 'getTracks');
+    view.unmount();
+    read.mockClear();
+    arrangement.removeTrack('A');
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it('are the own ones of each provider on a page', async () => {
     const first = renderWithArrangement([track('A')]);
     renderWithArrangement([track('B')]);

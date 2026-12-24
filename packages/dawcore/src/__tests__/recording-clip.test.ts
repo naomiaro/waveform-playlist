@@ -2,12 +2,13 @@ import { describe, it, expect, vi } from 'vitest';
 import { addRecordedClip, type RecordingClipHost } from '../interactions/recording-clip';
 import {
   clipTimeUnits,
+  createAnnouncer,
   createClipFromSeconds,
   createTrack,
   isLoadingClip,
 } from '@waveform-playlist/core';
 import type { AudioClip, LoadingClip, PeakData } from '@waveform-playlist/core';
-import { createArrangement } from '@waveform-playlist/engine';
+import { announceArrangement, createArrangement } from '@waveform-playlist/engine';
 import { editPastAdapter } from './helpers/edit-past-adapter';
 import { makePipelineStub } from './helpers/editor-harness';
 
@@ -562,10 +563,15 @@ describe('a take the arrangement refuses (#859 review)', () => {
       }),
     });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const say = vi.fn();
+    announceArrangement(host._arrangement, { ...createAnnouncer(), say });
     addRecordedClip(host, 't1', makeBuffer(1024), 0, 1024 / RATE, 0);
     await vi.waitFor(() => expect(host.dispatchEvent).toHaveBeenCalled());
     const event = vi.mocked(host.dispatchEvent).mock.calls[0][0] as CustomEvent;
     expect(event.type).toBe('daw-recording-error');
+    expect(say.mock.calls.map(([name, facts]) => [name, facts()])).toEqual([
+      ['recordingFailed', { error: event.detail.error }],
+    ]);
     expect(event.detail.trackId).toBe('t1');
     expect(String(event.detail.error.message)).toMatch(
       /^Recording completed but the take could not be saved on track "t1": /

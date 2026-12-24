@@ -152,6 +152,18 @@ describe('announceArrangement: edits', () => {
     expect(said).toEqual(['Track B removed', 'kick moved to 1 second', 'Undone: remove track C']);
   });
 
+  it('still says an edit when another kind of edit of the same clip was undone', async () => {
+    const { arrangement, said } = setup([track('A', [clip('kick', 0)])]);
+    arrangement.moveClip('kick', 1);
+    arrangement.updateTrack(
+      'A',
+      (t) => ({ ...t, clips: t.clips.map((c) => ({ ...c, gain: 0.5 })) }) as ArrangementTrack
+    );
+    arrangement.undo();
+    await settle();
+    expect(said).toEqual(['kick moved to 1 second', 'Undone: change clip kick']);
+  });
+
   it('says every track of several removed at once', async () => {
     const { arrangement, said } = setup([track('A'), track('B')]);
     arrangement.removeTrack('A');
@@ -192,6 +204,46 @@ describe('announceArrangement: loads', () => {
     loads.get('C.opus')!.resolve(audio);
     await settle();
     expect(said).toEqual(['3 tracks loaded']);
+  });
+
+  it('waits for a track that starts to load before it was said', async () => {
+    const { arrangement, loads, said, attachEngine } = setup([loading('A')]);
+    attachEngine();
+    await settle();
+    loads.get('A.opus')!.resolve(audio);
+    await vi.advanceTimersByTimeAsync(50);
+    arrangement.addTrack(loading('B'));
+    await settle();
+    expect(said).toEqual([]);
+    loads.get('B.opus')!.resolve(audio);
+    await settle();
+    expect(said).toEqual(['2 tracks loaded']);
+  });
+
+  it('waits for the tracks a page is still adding', async () => {
+    const { arrangement, loads, said, attachEngine } = setup([loading('A')]);
+    const release = arrangement.holdFirstReady();
+    attachEngine();
+    await settle();
+    loads.get('A.opus')!.resolve(audio);
+    await settle();
+    expect(said).toEqual([]);
+    release();
+    await settle();
+    expect(said).toEqual(['A loaded']);
+  });
+
+  it('says nothing of a failure that was retried before it was said', async () => {
+    const { arrangement, loads, said, attachEngine } = setup([loading('A')]);
+    attachEngine();
+    await settle();
+    loads.get('A.opus')!.reject(new Error('404'));
+    await vi.advanceTimersByTimeAsync(50);
+    arrangement.retry('A.opus');
+    await settle();
+    loads.get('A.opus')!.resolve(audio);
+    await settle();
+    expect(said).toEqual(['A loaded']);
   });
 
   it('says nothing again when the engine is built again', async () => {
@@ -298,8 +350,9 @@ describe('announceArrangement: takes', () => {
     expect(said).toEqual([]);
     saveTake(arrangement);
     await settle();
-    await vi.advanceTimersByTimeAsync(TAKE_SAVE_WAIT);
     expect(said).toEqual(['Recorded 3 seconds on A']);
+    await vi.advanceTimersByTimeAsync(TAKE_SAVE_WAIT);
+    expect(said).toHaveLength(1);
   });
 
   it('says that the recording stopped when no clip comes of it', async () => {
@@ -349,6 +402,17 @@ describe('announceArrangement: takes', () => {
       await settle();
       expect(said).toEqual(['Recording on A']);
     }
+  });
+
+  it('lets the announcer speak again when it ends during a take', async () => {
+    const { arrangement, announcer, said, stop } = setup([track('A')]);
+    arrangement.addTake(fakeTake('A').take);
+    announcer.say('exportFinished', () => undefined);
+    await settle();
+    expect(said).toEqual([]);
+    stop();
+    await settle();
+    expect(said).toEqual(['Export finished']);
   });
 
   it('keeps quiet for a take that already ran when it began', async () => {

@@ -162,6 +162,24 @@ describe('<daw-editor> announcements', () => {
     expect(said(editor)).toEqual([[], ['notes.txt could not be loaded']]);
   });
 
+  it('interrupts for a file whose track the adapter refuses', async () => {
+    const { adapter } = makeFakeAdapter();
+    const editor = await mountEditor({
+      adapter,
+      before: (el) => {
+        el.arrangement = createArrangement({ tracks: [track('A')] });
+      },
+    });
+    const refuse = () => {
+      throw new Error('no voice left');
+    };
+    Object.assign(adapter, { addTrack: refuse, setTracks: refuse });
+    const { failed } = await editor.loadFiles([new File(['x'], 'kick.wav', { type: 'audio/wav' })]);
+    expect(failed).toHaveLength(1);
+    await pause();
+    expect(said(editor)[1]).toEqual(['kick.wav could not be loaded']);
+  });
+
   it('interrupts for a recording that is refused', async () => {
     const editor = await mount('A');
     editor.selectedTrackId = 'A';

@@ -63,6 +63,15 @@ describe('the edit a subscriber is told of', () => {
       (a) => a.trimClip('a2', 'right', -0.5),
       ['clipTrim', 'A', 'a2', 1],
     ],
+    [
+      'other audio put into the same span',
+      (a) =>
+        a.updateTrack('B', (t) => ({
+          ...t,
+          clips: t.clips.map((c) => ({ ...c, offset: 2 })),
+        })),
+      ['clipTrim', 'B', 'b1', 1],
+    ],
     ['a clip split', (a) => a.splitClip('a2', 5), ['clipSplit', 'A', 'a2', 1]],
     ['a clip removed', (a) => a.removeClip('a1'), ['clipRemove', 'A', 'a1', 1]],
     [

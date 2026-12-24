@@ -32,7 +32,7 @@ function setup(options: AnnouncerOptions = {}) {
   return announcer;
 }
 
-const at = (position: number, kind: 'stopped' | 'paused' = 'stopped') =>
+const at = (position: number, kind: 'stopped' | 'paused' | 'playing' = 'stopped') =>
   (() => ({ request: 0, cursor: position, kind })) as unknown as () => PlayState<unknown>;
 
 describe('createAnnouncer', () => {
@@ -326,6 +326,13 @@ describe('createAnnouncer', () => {
         expect(texts(announcer)).toEqual([]);
       }
     );
+
+    it('says nothing of a pause that is over by the time it is said', () => {
+      const announcer = setup();
+      announcer.playback({ what: 'paused' }, at(1, 'playing'));
+      wait();
+      expect(texts(announcer)).toEqual([]);
+    });
 
     it('says nothing of a play that starts, or of a seek', () => {
       const announcer = setup();

@@ -5,10 +5,14 @@
 // audio is not loaded (a punch-in can only carve loaded clips).
 import { renderHook, act, cleanup, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { attachDecodeContext, attachPlayback } from '@waveform-playlist/engine';
+import {
+  announceArrangement,
+  attachDecodeContext,
+  attachPlayback,
+} from '@waveform-playlist/engine';
 import { attachedArrangement } from './helpers/attachedArrangement';
 import type { Arrangement, LoadSource } from '@waveform-playlist/engine';
-import { clipTimeUnits, isLoadingClip } from '@waveform-playlist/core';
+import { clipTimeUnits, createAnnouncer, isLoadingClip } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, LoadingClip } from '@waveform-playlist/core';
 import {
   fakeBuffer,
@@ -253,6 +257,9 @@ describe('a take is an edit of the arrangement (#812)', () => {
     act(() => pushSamples(1024));
     act(() => arrangement.removeTrack('track-1'));
     const after = arrangement.getTracks();
+    // The editor that plays the arrangement announces the error, once.
+    const say = vi.fn();
+    announceArrangement(arrangement, { ...createAnnouncer(), say });
     await act(async () => {
       await rendered.result.current.stopRecording();
     });
@@ -261,6 +268,11 @@ describe('a take is an edit of the arrangement (#812)', () => {
     expect(rendered.result.current.error?.message).toBe(
       'Recording completed but track "track-1" no longer exists. The recorded audio could not be saved.'
     );
+    rendered.rerender({ id: 'track-2' });
+    const failures = say.mock.calls.filter(([name]) => name === 'recordingFailed');
+    expect(failures.map(([, facts]) => facts())).toEqual([
+      { error: rendered.result.current.error },
+    ]);
   });
 
   it('a track that became a MIDI track during the take: the arrangement refuses the take, the hook reports it, nothing changes', async () => {
