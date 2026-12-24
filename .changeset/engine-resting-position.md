@@ -9,4 +9,4 @@ While nothing plays, `engine.getCurrentTime()` is the engine's own position, whe
 
 `engine.pause()` while nothing plays no longer takes that position over: the next `play()` begins where the cursor is. While it plays nothing changes.
 
-A page that moves or plays the adapter's own transport while the engine plays nothing no longer moves what `engine.getCurrentTime()` returns, nor `useEngineRefs().getPlaybackTime()` in the React package: call `engine.seek(time)`, `play()` and `pause()`, which move both, or read `adapter.transport.getCurrentTime()`.
+A page that moves or plays the adapter's own transport while the engine plays nothing no longer moves what `engine.getCurrentTime()` returns, nor `useEngineRefs().getPlaybackTime()` in the React package: call `engine.seek(time)`, `play()` and `pause()`, which move both, or read the transport: `adapter.transport.getCurrentTime()` of the native adapter, `getTransport().seconds` of Tone.js.

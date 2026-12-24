@@ -523,11 +523,16 @@ export class EditorEngine {
     const played = this._isPlaying ? this._adapter : null;
     // Before nothing plays any more: a listener of the adapter's own pause
     // reads this position, and an adapter that throws on the pause leaves it.
-    if (played) this._currentTime = played.getCurrentTime();
-    this._endPlaying();
-    this._adapter?.pause();
-    // Its clock may have moved on until it had stopped.
-    if (played) this._currentTime = played.getCurrentTime();
+    try {
+      if (played) this._currentTime = played.getCurrentTime();
+    } finally {
+      // Also when it cannot say where it is: it would play on.
+      this._endPlaying();
+      this._adapter?.pause();
+    }
+    // Its clock may have moved on until it had stopped. Not when a listener of
+    // its pause disposed this engine: the next one may use the adapter by now.
+    if (played && this._adapter === played) this._currentTime = played.getCurrentTime();
     this._emit('pause');
     this._emitStateChange();
   }

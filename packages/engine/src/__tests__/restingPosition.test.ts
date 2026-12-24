@@ -112,6 +112,41 @@ describe('the position while nothing plays is the engine’s own (#1296)', () =>
     expect(played).toHaveBeenLastCalledWith(3.5, undefined);
   });
 
+  it.each([
+    ['is reset', 0],
+    ['plays for the next engine', 9],
+  ])(
+    'an engine disposed in the adapter’s own pause keeps its place when the adapter %s',
+    (_name, seconds) => {
+      const clock = createClock();
+      const adapter = adapterOn(clock);
+      const engine = new EditorEngine({ adapter });
+      adapter.pause = () => {
+        engine.dispose();
+        clock.seconds = seconds;
+      };
+      engine.play(2);
+      clock.seconds = 3.5;
+      engine.pause();
+      expect(engine.getCurrentTime()).toBe(3.5);
+      expect(engine.getState().currentTime).toBe(3.5);
+    }
+  );
+
+  it('a pause is sent to an adapter that cannot say where it is, and its error comes out', () => {
+    const clock = createClock();
+    const adapter = adapterOn(clock);
+    const engine = new EditorEngine({ adapter });
+    engine.play(2);
+    adapter.getCurrentTime = () => {
+      throw new Error('no position');
+    };
+    expect(() => engine.pause()).toThrow('no position');
+    expect(adapter.pause).toHaveBeenCalledTimes(1);
+    expect(clock.running).toBe(false);
+    expect(engine.getState().isPlaying).toBe(false);
+  });
+
   it('a pause keeps the position the adapter has once it is paused', () => {
     const clock = createClock();
     const adapter = adapterOn(clock);
