@@ -137,8 +137,13 @@ export type AnnouncementName = Exclude<keyof AnnouncementText, 'untitledTrack'>;
 /** The most names one failure lists. */
 const NAMES_LISTED = 3;
 
-const withMessage = (what: string, error: Error): string =>
-  error.message ? `${what}: ${error.message}` : what;
+/** The package name in front of an error's message: for the console, not for the ear. */
+const PACKAGE_TAG = /^\[[\w-]+\]\s*/;
+
+const withMessage = (what: string, error: Error): string => {
+  const message = error.message.replace(PACKAGE_TAG, '');
+  return message ? `${what}: ${message}` : what;
+};
 
 const clipsOr = ({ clip, count }: { clip: string; count: number }): string =>
   count > 1 ? `${count} clips` : clip;

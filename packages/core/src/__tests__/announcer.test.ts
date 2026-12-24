@@ -463,6 +463,11 @@ describe('DEFAULT_ANNOUNCEMENT_TEXT', () => {
       '5 files could not be loaded: a, b, c and 2 more',
     ],
     [say.exportFailed({ error: new Error('') }), 'Export failed'],
+    [
+      say.exportFailed({ error: new Error('[waveform-playlist] export: no tracks [1]') }),
+      'Export failed: export: no tracks [1]',
+    ],
+    [say.recordingFailed({ error: new Error('[dawcore] ') }), 'Recording failed'],
     [say.recordingStarted({ track: 'Vox' }), ''],
     [say.recordingStopped({ track: 'Vox', duration: 61 }), 'Recorded 1 minute 1 second on Vox'],
     [say.recordingStopped({ track: 'Vox', duration: null }), 'Recording stopped'],
