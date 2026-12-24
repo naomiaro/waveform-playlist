@@ -83,6 +83,10 @@ interface WebAudioProviderProps {
   /** Draw and analyse every track as one channel. A provider option, not a
    *  view option: the provider computes the peaks with it. */
   mono?: boolean; // Default: false
+  /** Replace a clip's own peaks at another sample rate than the view's, which are drawn scaled,
+   *  with peaks generated from its audio once these are ready. A clip without audio, and peaks at
+   *  the view's rate, keep their own. */
+  regeneratePeaks?: boolean; // Default: false
   samplesPerPixel?: number; // Default: 1024. Initial value: zoomIn()/zoomOut() change it; a later prop change is not followed. Text is read by HTML's float rules ('512px' is 512). Not a number above 0: 1024 with one warning
   zoomLevels?: number[];
   automaticScroll?: boolean; // Default: false. Initial value: setAutomaticScroll() changes it; a later prop change is not followed. While on, a drag during playback is one seek to the press, no range
@@ -5317,8 +5321,35 @@ function timelineTabIndex(area: ScrollAreaBox): 0 | -1;
  *  itself when the rates are equal or one is not a positive finite number. */
 function peaksScaleAtZoom(samplesPerPixel: number, viewRate: number, peaksRate: number): number;
 /** Fit a mixed-rate cut to the clip's width in whole pixels. Each pixel holds the
- *  extremes of the bins it overlaps, per channel. An empty slice stays empty. */
-function fitPeaksToWidth(peaks: PeakData, width: number): PeakData;
+ *  extremes of the bins it overlaps, per channel. An empty slice stays empty. `fullLength` is
+ *  how many bins the whole width stands for (a clip's length over the scale the peaks were cut
+ *  at): peaks shorter than that fill only their part of the width. */
+function fitPeaksToWidth(peaks: PeakData, width: number, fullLength?: number): PeakData;
+/** Are these peaks fine enough to be drawn at this zoom of the view? */
+function peaksReachZoom(
+  peaks: { readonly scale: number; readonly sample_rate: number },
+  samplesPerPixel: number,
+  viewRate: number
+): boolean;
+/** What a choice between a clip's given peaks and those generated from its audio depends on. */
+interface PeaksView {
+  readonly samplesPerPixel: number;
+  readonly viewRate: number;
+  readonly regeneratePeaks?: boolean;
+}
+/** Are peaks generated from the audio wanted at this zoom: there are no given ones, they are too
+ *  coarse for it, or they are at another rate and `regeneratePeaks` is on? */
+function wantsGeneratedPeaks(
+  given: { readonly scale: number; readonly sample_rate: number } | undefined,
+  view: PeaksView
+): boolean;
+/** The peaks to draw now: the generated ones where they are wanted, there and fine enough, else
+ *  the given ones; undefined when there are neither. */
+function peaksToDraw<T extends { readonly scale: number; readonly sample_rate: number }>(
+  given: T | undefined,
+  generated: T | undefined,
+  view: PeaksView
+): T | undefined;
 /** The peaks of a running take, one array per channel, cut at peaksScaleAtZoom and fitted to the
  *  pixels the take fills in the view; as given at equal rates. */
 function fitTakePeaks<T extends Int8Array | Int16Array>(

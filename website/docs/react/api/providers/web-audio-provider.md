@@ -217,6 +217,13 @@ The provider already logs the error. A throw from `onAdapterError` is written to
 
 Draw and analyse every track as one channel. It is a provider option and not a view option because the provider computes the peaks with it.
 
+#### `regeneratePeaks`
+
+**Type:** `boolean`
+**Default:** `false`
+
+What happens to a clip's pre-computed peaks (`waveformData`) whose sample rate is not the view's. They are drawn scaled to the clip, at the time they belong to, and with this option off they stay. With it on, a worker generates peaks from the clip's audio once that has loaded, and these replace the scaled ones when they are ready: exact, at the cost of reading the whole audio. A clip without audio keeps its scaled peaks either way, peaks at the view's rate are never replaced, and a zoom level finer than the peaks reach is drawn from the audio with the option on or off. It can be changed while the provider is mounted. `<daw-editor>` has the same option as `regenerate-peaks`. See [Replacing Peaks Made at Another Sample Rate](/docs/react/guides/loading-audio#replacing-peaks-made-at-another-sample-rate).
+
 #### `zoomLevels`
 
 **Type:** `number[]`
@@ -238,7 +245,7 @@ Playback runs until an explicit `stop()` or `pause()`: past the end of the audio
 
 **Type:** `number`
 
-The sample rate the provider draws with until the first adapter exists; from then on it uses the rate of the adapter's `AudioContext`. Pre-computed peaks (`.dat` files) are drawn from the file when their rate matches; peaks at another rate are drawn scaled to fill the clip. Read when the provider mounts; a later change is not followed until a new `arrangement` object remounts it. Without it, no placeholder is drawn until the first adapter exists.
+The sample rate the provider draws with until the first adapter exists; from then on it uses the rate of the adapter's `AudioContext`. Pre-computed peaks (`.dat` files) are drawn from the file when their rate matches; peaks at another rate are drawn scaled to the clip (see [`regeneratePeaks`](#regeneratepeaks)). Read when the provider mounts; a later change is not followed until a new `arrangement` object remounts it. Without it, no placeholder is drawn until the first adapter exists.
 
 Placeholders for clips that are still loading are drawn only once the provider has a rate: from mount at this prop's rate, otherwise from the first adapter on. When the first adapter's context runs at another rate, they are drawn again at that one. Without the prop, and with an adapter that can never be built, no placeholder is drawn.
 
@@ -643,6 +650,8 @@ interface WebAudioProviderProps {
   samplesPerPixel?: number;
   /** Draw and analyse every track as one channel. The provider computes the peaks with it. */
   mono?: boolean;
+  /** Replace peaks at another sample rate, drawn scaled, with peaks generated from the audio. */
+  regeneratePeaks?: boolean;
   zoomLevels?: number[];
   automaticScroll?: boolean;
 
@@ -667,7 +676,7 @@ interface WebAudioProviderProps {
 
   // Advanced
   /** The sample rate to draw with until the first adapter exists. Pre-computed peaks (.dat) render
-   *  instantly when they match; peaks at another rate are drawn scaled to fill the clip. Read on mount (a new `arrangement` object remounts the provider). */
+   *  instantly when they match; peaks at another rate are drawn scaled to the clip. Read on mount (a new `arrangement` object remounts the provider). */
   sampleRate?: number;
 }
 

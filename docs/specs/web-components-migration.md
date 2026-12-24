@@ -338,6 +338,7 @@ wave-height          Number    100      Height of each channel in px (a track's 
 timescale            Boolean   false    Show time ruler
 grid                 Boolean   false    Draw the timeline grid behind the tracks, in both scale modes (rows transparent, a selected row tinted)
 mono                 Boolean   false    Mono waveform rendering
+regenerate-peaks     Boolean   false    Replace peaks at another sample rate than the context (drawn scaled) with peaks generated from the audio
 automatic-scroll     Boolean   false    Follow playhead — not implemented (#468)
 bar-width            Number    1        Waveform bar width
 bar-gap              Number    0        Waveform bar gap

@@ -256,7 +256,7 @@ The `-z` option sets samples per pixel (zoom level). Lower values = more detail 
 :::caution Sample Rate Matching
 Pre-computed peaks embed the source audio's sample rate (e.g., 48000 Hz). The browser's `AudioContext` decodes audio at its **hardware** sample rate — typically 48000 Hz on most systems, but 44100 Hz on some devices.
 
-**If the rates don't match**, the two editors differ. `WebAudioProvider` keeps the pre-computed peaks: it reads each clip's part of them at the peaks' own rate and scales the zoom by the ratio of the rates, so they fill the clip's box. A 44.1 kHz file at 256 samples per pixel does not reach zoom 256 in a 48 kHz context; what is drawn there is under [Using Pre-computed Waveforms](#using-pre-computed-waveforms). (A clip whose peaks' rate differs from its audio's gets a console warning from `createClipFromSeconds` once its audio is there, given or loaded.) `<daw-editor>` does not use peaks whose rate differs from its `AudioContext`'s: it warns, ignores the file and draws the waveform from the decoded audio, which waits for the audio to load.
+**If the rates don't match**, both editors draw the pre-computed peaks scaled: each clip's part of them is read at the peaks' own rate and the zoom is scaled by the ratio of the rates, so every sound is drawn at the time it plays. They are drawn at once, before the audio has loaded, and they stay once it has. To replace them with peaks generated from the audio, turn on [`regeneratePeaks`](#replacing-peaks-made-at-another-sample-rate). A 44.1 kHz file at 256 samples per pixel does not reach zoom 256 in a 48 kHz context; what is drawn there is under [Using Pre-computed Waveforms](#using-pre-computed-waveforms). (A clip whose peaks' rate differs from its audio's gets a console warning from `createClipFromSeconds` once its audio is there, given or loaded.) `<daw-editor>` logs a warning that names the file.
 
 **Recommendations:**
 
@@ -264,7 +264,7 @@ Pre-computed peaks embed the source audio's sample rate (e.g., 48000 Hz). The br
   - **Opus** — best compressed option. Always encodes at 48000 Hz (per spec), excellent quality at low bitrates, broad browser support. `ffmpeg -i audio.wav -c:a libopus audio.opus`
   - **WAV at 48000 Hz** — uncompressed, lossless. `ffmpeg -i audio.wav -ar 48000 audio-48k.wav`
   - **FLAC at 48000 Hz** — lossless compression (~50-60% of WAV). `ffmpeg -i audio.wav -ar 48000 audio-48k.flac`
-- Generate `.dat` files from your 48000 Hz audio so peaks match the hardware rate
+- Generate `.dat` files from your 48000 Hz audio, so that the peaks match the hardware rate and are not scaled
 - **Set the `sampleRate`** to get an early warning when the hardware rate doesn't match: `useToneAdapter({ sampleRate })` asks Tone.js for it (with a console warning when the context runs at another rate), and the provider's `sampleRate` prop draws pre-computed peaks from mount:
 
 ```tsx
@@ -278,8 +278,33 @@ import { NativePlayoutAdapter } from '@dawcore/transport';
 editor.adapter = new NativePlayoutAdapter(new AudioContext({ sampleRate: 48000 }));
 ```
 
-When the rates match, pre-computed peaks render at once in both editors.
+When the rates match, pre-computed peaks are drawn as they are in the file.
 :::
+
+### Replacing Peaks Made at Another Sample Rate
+
+Scaled peaks are as fine as the file and can be off by a fraction of a pixel. When that matters more than the time it takes to read the audio, turn on `regeneratePeaks`, one setting for the whole editor:
+
+```tsx
+// React
+<WebAudioProvider regeneratePeaks arrangement={arrangement} createAdapter={createAdapter} />
+```
+
+```html
+<!-- Web Components -->
+<daw-editor regenerate-peaks></daw-editor>
+```
+
+|                                           | `regeneratePeaks` off (default)          | on                                                                          |
+| ----------------------------------------- | ---------------------------------------- | --------------------------------------------------------------------------- |
+| Peaks at another rate, the clip has audio | Drawn scaled                             | Drawn scaled until the peaks generated from the audio are ready, then those |
+| Peaks at another rate, no audio (yet)     | Drawn scaled                             | Drawn scaled                                                                |
+| Peaks at the context's rate               | Drawn from the file                      | Drawn from the file; nothing is generated for them                          |
+| A zoom finer than the peaks reach         | Drawn from the audio, once it has loaded | The same                                                                    |
+
+If the generation fails, the scaled peaks stay. It can be switched while the editor is on the page. `MediaElementProvider` has no such option: it plays an `<audio>` element and never holds decoded audio to generate peaks from, and it draws its peaks at their own rate, so there is nothing to scale.
+
+Peaks that cover less than their clip fill only their own part of it, in both editors, and the rest of the clip is empty.
 
 ### Using Pre-computed Waveforms
 
@@ -342,10 +367,10 @@ At most two peaks files are fetched at once on the page; a call beyond that wait
 
 When `waveformData` is provided:
 
-1. The library uses BBC peaks instead of computing from audio, at every zoom level the file reaches. At a finer one `WebAudioProvider` draws peaks made from the decoded audio, once that has loaded; until then the waveform is empty there
+1. The library uses BBC peaks instead of computing from audio, at every zoom level the file reaches. At a finer one `WebAudioProvider` draws peaks generated from the decoded audio, once that has loaded; until then the waveform is empty there
 2. Zoom is supported via `resample()` at different samples-per-pixel
 3. Clip trimming (offset/duration) is handled via `slice()`
-4. The slice is cut at the peaks' own sample rate, and scaled to the view when that rate differs from the provider's
+4. The slice is cut at the peaks' own sample rate, and scaled to the view when that rate differs from the provider's ([`regeneratePeaks`](#replacing-peaks-made-at-another-sample-rate) replaces scaled peaks)
 
 ### Waveform Data Format
 
@@ -612,7 +637,7 @@ The provider decodes with the `AudioContext` of its current adapter. A load stil
 ## Performance Tips
 
 1. **Use pre-computed waveforms** for files over 5 minutes
-2. **Generate peaks at 48000 Hz** to match most hardware: `<daw-editor>` ignores peaks at another rate and waits for the decoded audio (`WebAudioProvider` scales them)
+2. **Generate peaks at 48000 Hz** to match most hardware: peaks at another rate are drawn scaled
 3. **Give clips a `duration`** (or peaks) so they are drawn before their audio has loaded
 4. **Compress audio** - MP3 loads faster than WAV
 5. **Play long files with `MediaElementProvider`**, which streams them: a decoded hour of stereo audio takes about 1.38 GB, and two to three times that while it decodes, more for an uncompressed file in Chrome and Safari ([Memory Use of Decoded Audio](#memory-use-of-decoded-audio))

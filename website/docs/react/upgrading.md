@@ -13,6 +13,30 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `spectrogram`, `ui-components` and `worklets` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic; `core` also loses `trackChannelCount`, `resolveRecordingOffsetSamples` and `audibleLatencySamples`, and `ui-components` the theme key `pianoRollSelectedNoteColor`). Upgrade all `@waveform-playlist/*` packages together.
 
+## Pre-computed peaks shorter than their clip fill only their own part
+
+**Package:** `@waveform-playlist/browser`.
+
+A clip's `waveformData` that covers less time than the clip, and is at another sample rate than the `AudioContext`, was stretched over the whole clip, so its sounds were drawn too late. It is now drawn at its own place and the rest of the clip is empty, as peaks at the context's rate already were.
+
+Peaks at another rate are still drawn scaled, and stay. The new `regeneratePeaks` prop of `WebAudioProvider`, off by default, replaces them with peaks generated from the clip's audio once these are ready.
+
+**Find:** clips given peaks from a file:
+
+```bash
+grep -rnE "waveformData|loadWaveformData" src
+```
+
+**Replace with:** nothing, when the peaks cover their clips. Generate a peaks file that ends early again, from the whole audio; for exact peaks at every rate:
+
+```tsx
+// Before
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
+
+// After
+<WebAudioProvider regeneratePeaks arrangement={arrangement} createAdapter={createAdapter}>
+```
+
 ## A take cannot be paused: `pauseRecording`, `resumeRecording` and `isPaused` are removed
 
 **Packages:** `@waveform-playlist/recording`, `worklets`.

@@ -16,7 +16,7 @@ Read before touching `effects/`, `useDynamicEffects`, `useTrackDynamicEffects`, 
 Read before touching peak generation, the peak worker, `waveformDataLoader.ts`, pre-computed peaks or anything that reads the sample rate.
 
 - Web Worker Peak Generation
-- Pre-Computed Peaks Rate Mismatch
+- Given Peaks, Generated Peaks and `regeneratePeaks`
 - AudioContext Is the Single Source of Truth for Sample Rate
 - sampleRate From Context (Not Props)
 - Aligned Peak Resampling (waveformDataLoader.ts)
