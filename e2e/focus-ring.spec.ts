@@ -281,6 +281,14 @@ test.describe('Focus ring of the React controls', TAGS, () => {
           pressedRingPixels(page, page.getByRole('button', { name: 'Mute, Kick', exact: true })));
       });
 
+      test(`the Loop toggle, off and on, ${where}`, async ({ page, baseURL }) => {
+        await openPage(page, baseURL, 'multi-clip', scheme, forced);
+        const loop = page.getByRole('button', { name: 'Loop', exact: true });
+        await test.step('off', () => ringPixels(page, loop));
+        await test.step('off, under the pointer', () => hoveredToggleRingPixels(page, loop));
+        await test.step('on (and under the pointer)', () => pressedRingPixels(page, loop));
+      });
+
       test(`the effects page's FX button and the recording page's toolbar, ${where}`, async ({
         page,
         baseURL,

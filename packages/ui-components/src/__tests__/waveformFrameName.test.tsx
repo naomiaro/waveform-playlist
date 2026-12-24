@@ -28,7 +28,15 @@ describe('WaveformFrame aria-label (#481)', () => {
     expect(frame({ 'aria-label': 'Audio editor' })).toEqual(['group', 'Audio editor']);
   });
 
+  it('makes it a group named by the element aria-labelledby points at', () => {
+    expect(frame({ 'aria-labelledby': 'heading' })).toEqual(['group', null]);
+    expect(document.querySelector('[role="group"]')!.getAttribute('aria-labelledby')).toBe(
+      'heading'
+    );
+  });
+
   it('is no group without one', () => {
     expect(frame({})).toEqual([null, null]);
+    expect(frame({ 'aria-labelledby': '' })).toEqual([null, null]);
   });
 });

@@ -4003,6 +4003,8 @@ interface WaveformProps {
   className?: string;
   /** The spoken name of the view, a role="group". Default: 'Audio editor'. */
   'aria-label'?: string;
+  /** The id of the element that names the view; it wins over aria-label. */
+  'aria-labelledby'?: string;
 }
 type WaveformEditorProps = WaveformProps;
 
@@ -4015,8 +4017,10 @@ interface WaveformRootProps {
   className?: string;
   /** The spoken name of the view, a role="group" around the track controls and the timeline.
    *  Default: 'Audio editor' (core's DEFAULT_EDITOR_LABEL). ui-components' WaveformFrame takes
-   *  the same prop, and is no group without it. */
+   *  the same two props, and is no group without them. */
   'aria-label'?: string;
+  /** The id of the element that names the view; it wins over aria-label, and no default is written. */
+  'aria-labelledby'?: string;
   /** The parts, and anything else to draw over the tracks. */
   children?: ReactNode;
 }
@@ -4557,7 +4561,9 @@ a playlist provider is; NOT exported by @waveform-playlist/browser since #770):
 MediaElementProvider only (from @waveform-playlist/browser/media-element):
          PlaybackRateSelect
 WebAudioProvider only (from @waveform-playlist/browser/web-audio):
-         LoopButton, SetLoopRegionButton, ZoomInButton, ZoomOutButton, MasterVolumeControl
+         LoopButton props { className?, children? } (a toggle: aria-pressed while looping is on; label
+           children, default 'Loop', the same in both states),
+         SetLoopRegionButton, ZoomInButton, ZoomOutButton, MasterVolumeControl
 WebAudioProvider only (from @waveform-playlist/browser/tone):
          ExportWavButton
            props { label?, exportingLabel?, filename?, trackId?, channels?, bitDepth?, effectsFunction?,

@@ -774,6 +774,7 @@ describe('WaveformViewOptions (#689)', () => {
       [...document.querySelectorAll('[data-waveform-state]')].map((view) => [
         view.getAttribute('role'),
         view.getAttribute('aria-label'),
+        view.getAttribute('aria-labelledby'),
       ]);
     await mountMultitrack(() => (
       <>
@@ -783,18 +784,25 @@ describe('WaveformViewOptions (#689)', () => {
         <WaveformRoot aria-label="Comping">
           <WaveformTracks />
         </WaveformRoot>
+        <Waveform aria-labelledby="heading" />
+        <WaveformEditor aria-label="Mix" aria-labelledby="heading" />
+        <Waveform aria-labelledby="" />
       </>
     ));
     expect(names()).toEqual([
-      ['group', 'Audio editor'],
-      ['group', 'Takes'],
-      ['group', 'Mix'],
-      ['group', 'Comping'],
+      ['group', 'Audio editor', null],
+      ['group', 'Takes', null],
+      ['group', 'Mix', null],
+      ['group', 'Comping', null],
+      // The page's heading names it: no default beside it.
+      ['group', null, 'heading'],
+      ['group', 'Mix', 'heading'],
+      ['group', 'Audio editor', ''],
     ]);
     cleanup();
     // One region with nothing beside it, as <daw-player>: no group around it.
     await mountMediaElement(() => <MediaElementWaveform />);
-    expect(names()).toEqual([[null, null]]);
+    expect(names()).toEqual([[null, null, null]]);
   });
 
   it("names each view's scroll area, a region, from timelineLabel, else Timeline (#1122)", async () => {

@@ -332,6 +332,59 @@ async function openReact(page: Page, baseURL: string | undefined) {
 const reactButton = (page: Page, word: 'Mute' | 'Solo') =>
   page.getByRole('button', { name: `${word}, Kick`, exact: true });
 
+/** `LoopButton`, filled while on and outlined while off (`BaseControlButton`). */
+test.describe('React: the Loop toggle', REACT_TAGS, () => {
+  const openLoop = async (page: Page, baseURL: string | undefined) => {
+    await page.goto(`${baseURL}/examples/multi-clip`);
+    await expect(page.locator('[data-waveform-state="ready"]').first()).toBeVisible({
+      timeout: 60_000,
+    });
+    return page.getByRole('button', { name: 'Loop', exact: true });
+  };
+
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`on and off meet their contrast and differ, ${scheme} theme`, async ({
+      page,
+      baseURL,
+    }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      const loop = await openLoop(page, baseURL);
+      const inside = async (what: string) => {
+        const s = await sample(page, loop);
+        const box = (await loop.boundingBox())!;
+        // Past the frame, which `sample` may read.
+        const fill = await pixel(page, box.x + 6, box.y + box.height / 2);
+        const edge = await pixel(page, box.x + 1, box.y + box.height / 2);
+        expect(ratio(s.text, fill), `${what}: word`).toBeGreaterThanOrEqual(TEXT_MIN_RATIO);
+        expect(
+          ratio(edge, s.ground),
+          `${what}: edge ${edge} on ${s.ground}`
+        ).toBeGreaterThanOrEqual(FILL_MIN_RATIO);
+        return { ...s, fill };
+      };
+      const off = await inside(`Loop off ${scheme}`);
+      await loop.click();
+      const on = await inside(`Loop on ${scheme}`);
+      expect([off.pressed, on.pressed]).toEqual(['false', 'true']);
+      expect(ratio(on.fill, off.fill)).toBeGreaterThanOrEqual(FILL_MIN_RATIO);
+    });
+
+    test(`forced colours: on differs from off, and shows its focus, ${scheme} scheme`, async ({
+      page,
+      baseURL,
+    }) => {
+      await page.emulateMedia({ colorScheme: scheme, forcedColors: 'active' });
+      const loop = await openLoop(page, baseURL);
+      const off = await sample(page, loop);
+      await loop.click();
+      const on = await sample(page, loop);
+      expectForcedPressed(on, off, `Loop forced ${scheme}`);
+      await expectForcedWord(page, loop, on.fill, `Loop forced ${scheme}`);
+      await expectForcedFocusRing(page, loop, `Loop forced focus ${scheme}`);
+    });
+  }
+});
+
 test.describe('React: a pressed Mute and Solo', REACT_TAGS, () => {
   for (const scheme of ['light', 'dark'] as const) {
     test(`meet their contrast, ${scheme} theme`, async ({ page, baseURL }) => {

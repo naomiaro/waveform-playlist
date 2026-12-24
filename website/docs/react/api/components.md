@@ -93,10 +93,11 @@ It renders this composition:
 
 The two annotation components draw nothing while the playlist has no annotations.
 
-| Prop         | Type     | Default          | Description                                                                                                    |
-| ------------ | -------- | ---------------- | -------------------------------------------------------------------------------------------------------------- |
-| `className`  | `string` | -                | Class of the view's outermost element                                                                          |
-| `aria-label` | `string` | `'Audio editor'` | The spoken name of the view, a `role="group"` (see [WaveformRoot](#waveformroot-and-mediaelementwaveformroot)) |
+| Prop              | Type     | Default          | Description                                                                                                    |
+| ----------------- | -------- | ---------------- | -------------------------------------------------------------------------------------------------------------- |
+| `className`       | `string` | -                | Class of the view's outermost element                                                                          |
+| `aria-label`      | `string` | `'Audio editor'` | The spoken name of the view, a `role="group"` (see [WaveformRoot](#waveformroot-and-mediaelementwaveformroot)) |
+| `aria-labelledby` | `string` | -                | The id of an element that names the view, a heading for example; it wins over `aria-label`                     |
 
 What the view is made of is not an option of `Waveform`. To leave a part out, give a part an option (a label for the annotation boxes, a height or action buttons for the annotation list), set the width of the controls column or add your own element, write the composition yourself with `WaveformRoot`.
 
@@ -155,11 +156,12 @@ The frame of the view: the scrolling area, the timescale strip above it and the 
 
 `WaveformRoot` needs `WebAudioProvider`; `MediaElementWaveformRoot` needs `MediaElementProvider`. Each throws under the other provider.
 
-| Prop         | Type        | Description                                                                                              |
-| ------------ | ----------- | -------------------------------------------------------------------------------------------------------- |
-| `className`  | `string`    | Class of the view's outermost element                                                                    |
-| `aria-label` | `string`    | `WaveformRoot` only: the spoken name of the view (default `Audio editor`, core's `DEFAULT_EDITOR_LABEL`) |
-| `children`   | `ReactNode` | The parts, and anything else to draw over the tracks                                                     |
+| Prop              | Type        | Description                                                                                              |
+| ----------------- | ----------- | -------------------------------------------------------------------------------------------------------- |
+| `className`       | `string`    | Class of the view's outermost element                                                                    |
+| `aria-label`      | `string`    | `WaveformRoot` only: the spoken name of the view (default `Audio editor`, core's `DEFAULT_EDITOR_LABEL`) |
+| `aria-labelledby` | `string`    | `WaveformRoot` only: the id of an element that names the view; it wins over `aria-label`                 |
+| `children`        | `ReactNode` | The parts, and anything else to draw over the tracks                                                     |
 
 The outermost element of `WaveformRoot` is a `role="group"` with that name, around the track controls and the timeline's region, as `<daw-editor>` is. Give each view on a page its own name. `MediaElementWaveformRoot` is no group: its view is the timeline's region with nothing beside it. What only draws (the canvases of waveforms, piano rolls and spectrograms, the ruler, the icons beside the volume slider) is hidden from assistive technology.
 
@@ -576,7 +578,8 @@ Toggles loop mode for the loop region.
 
 **Behavior:**
 
-- Shows "Loop Off" when disabled, "Loop On" when enabled
+- A toggle: `aria-pressed` is `true` while looping is on, and the button is filled then and outlined while it is off. Its label, "Loop", does not change
+- `children` replace the label: `<LoopButton>Schleife</LoopButton>`
 - If no loop region exists when enabling, creates a default loop region (first 10s or 25% of duration)
 - When enabled, playback loops when the cursor enters and reaches the end of the loop region
 - Loop region is displayed in the timescale area and can be dragged to adjust

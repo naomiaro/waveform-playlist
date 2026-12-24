@@ -866,7 +866,7 @@ grep -rnE "<(Waveform|WaveformEditor|MediaElementWaveform|WaveformFrame|Waveform
 
 **Packages:** `@waveform-playlist/browser`, `ui-components`.
 
-The outermost element of `<Waveform />`, `<WaveformEditor />` and `<WaveformRoot>` is now a `role="group"` named by their new `aria-label` prop (default `Audio editor`, core's `DEFAULT_EDITOR_LABEL`), around the track controls and the timeline's region. `<MediaElementWaveform />` is no group. A hand-built `WaveformFrame` takes the same prop and is a group only with it. The canvases of waveforms, piano rolls and spectrograms, and the icons beside the volume slider and in the track menu's button, are hidden from assistive technology, which announced each as an unnamed canvas or image. `<daw-editor>` does the same.
+The outermost element of `<Waveform />`, `<WaveformEditor />` and `<WaveformRoot>` is now a `role="group"` named by their new `aria-label` prop (default `Audio editor`, core's `DEFAULT_EDITOR_LABEL`) or by the element their `aria-labelledby` points at, around the track controls and the timeline's region. `<MediaElementWaveform />` is no group. A hand-built `WaveformFrame` takes the same two props and is a group only with one of them. The canvases of waveforms, piano rolls and spectrograms, and the icons beside the volume slider and in the track menu's button, are hidden from assistive technology, which announced each as an unnamed canvas or image. `<daw-editor>` does the same.
 
 **Find:** pages with more than one multitrack view, tests that look for a group or an image by its role, and CSS or selectors on `[role="group"]`:
 
@@ -878,6 +878,34 @@ grep -rnE "<(Waveform|WaveformEditor|WaveformFrame|WaveformRoot)([ />]|$)|ByRole
 
 ```tsx
 <Waveform aria-label="Podcast" />
+```
+
+## `LoopButton` is a toggle labelled `Loop`
+
+**Packages:** `@waveform-playlist/browser`, `ui-components`.
+
+`<LoopButton />` said its state in its text, `Loop On` or `Loop Off`, which also reads as what a press does. The text is now always `Loop`, `aria-pressed` holds the state, and the button is filled while looping is on and outlined while it is off (in forced colours, the system's highlight while on). `children` replace the text. The tooltips `Enable loop` and `Disable loop` are gone.
+
+A `BaseControlButton` of yours with `aria-pressed` gets the same look: outlined while `aria-pressed` is `false`.
+
+**Find:** text queries for the old labels, loop buttons of your own that copied them, and `BaseControlButton` with `aria-pressed`:
+
+```bash
+grep -rnE "Loop (On|Off)|(Enable|Disable) loop|LoopButton|BaseControlButton" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules .
+```
+
+**Replace with:** a query by name and state in a test, and the constant label with `aria-pressed` on a button of your own.
+
+```tsx
+// Before
+await page.getByRole('button', { name: 'Loop Off' }).click();
+<button onClick={toggleLoop}>{isLoopEnabled ? 'Loop On' : 'Loop Off'}</button>;
+
+// After
+await page.getByRole('button', { name: 'Loop', exact: true, pressed: false }).click();
+<button onClick={toggleLoop} aria-pressed={isLoopEnabled}>
+  Loop
+</button>;
 ```
 
 ## An annotation's edge handles are 24 px wide, and a click on one selects the annotation

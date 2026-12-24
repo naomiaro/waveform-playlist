@@ -484,7 +484,7 @@ test.describe('a press on the ruler of the React editor (#1257)', { tag: '@react
     await page.mouse.click(strip.x + 100, y);
     await expect.poll(async () => (await REACT.view(page)).cursor).toBeCloseTo(100, 0);
 
-    await page.getByRole('button', { name: 'Loop Off' }).click();
+    await page.getByRole('button', { name: 'Loop', exact: true }).click();
     await expect(page.locator('[data-timescale-loop-creator]')).toBeVisible();
     await page.mouse.move(strip.x + 300, y);
     await page.mouse.down();

@@ -223,6 +223,19 @@ test.describe('The editor as a whole in the accessibility tree (#481)', () => {
       el.setAttribute('role', 'region');
     });
     await expect.poll(() => named(page, /^(Audio editor|Podcast)$/)).toEqual(['region Podcast']);
+    await page.locator('daw-editor').evaluate((el) => {
+      const heading = document.createElement('h2');
+      heading.id = 'session';
+      heading.textContent = 'Session';
+      el.before(heading);
+      el.removeAttribute('role');
+      el.setAttribute('aria-labelledby', 'session');
+    });
+    // It wins over aria-label, as in React.
+    await expect
+      .poll(() => named(page, /^(Audio editor|Podcast|Session)$/))
+      .toEqual(expect.arrayContaining(['heading Session', 'group Session']));
+    expect(await named(page, /^(Audio editor|Podcast)$/)).toEqual([]);
   });
 
   for (const route of ['multi-clip', 'mir-spectrogram']) {

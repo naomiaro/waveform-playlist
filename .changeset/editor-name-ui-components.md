@@ -2,4 +2,4 @@
 '@waveform-playlist/ui-components': minor
 ---
 
-`WaveformFrame` takes `aria-label`: with it the outermost element is a `role="group"` of that name (#481); without it nothing changes. The canvases of `Channel`, `PianoRollChannel`, `SpectrogramChannel` and `SpectrogramLabels` and the icon of `TrackMenu`'s button are hidden from assistive technology, which announced each as an unnamed canvas or image.
+`WaveformFrame` takes `aria-label` and `aria-labelledby`: with either the outermost element is a `role="group"` of that name (#481); without them nothing changes. `BaseControlButton` with `aria-pressed` is drawn as a toggle: filled while on, outlined while off, in forced colours too. The canvases of `Channel`, `PianoRollChannel`, `SpectrogramChannel` and `SpectrogramLabels` and the icon of `TrackMenu`'s button are hidden from assistive technology, which announced each as an unnamed canvas or image.

@@ -48,6 +48,11 @@ export interface WaveformRootProps {
    * `DEFAULT_EDITOR_LABEL`).
    */
   'aria-label'?: string;
+  /**
+   * The id of the element that names the view (several, separated by spaces).
+   * It wins over `aria-label`, and the default name is not written.
+   */
+  'aria-labelledby'?: string;
   /** The parts (see waveformParts.tsx), and anything else to draw over the tracks. */
   children?: ReactNode;
 }
@@ -80,7 +85,8 @@ export interface WaveformRootProps {
  */
 export const WaveformRoot: React.FC<WaveformRootProps> = ({
   className,
-  'aria-label': ariaLabel = DEFAULT_EDITOR_LABEL,
+  'aria-label': ariaLabel,
+  'aria-labelledby': ariaLabelledby,
   children,
 }) => {
   const { setSelectedTrackId } = useEditorControls();
@@ -269,7 +275,8 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({
   const annotationEdgeEnd = useAnnotationEdgeEnd();
   const frame = useWaveformFrame({
     className,
-    ariaLabel,
+    ariaLabel: ariaLabel ?? (ariaLabelledby ? undefined : DEFAULT_EDITOR_LABEL),
+    ariaLabelledby,
     viewOptions,
     parts,
     displayDuration,
