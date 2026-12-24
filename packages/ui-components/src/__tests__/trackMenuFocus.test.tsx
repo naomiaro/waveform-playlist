@@ -55,6 +55,23 @@ describe('the focus when a track menu closes', () => {
     expect(document.activeElement).toBe(button);
   });
 
+  it('goes to the button on Escape when a press on plain text left it nowhere', () => {
+    const { button, choice } = open();
+    choice.blur();
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(isOpen()).toBe(false);
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('a held Enter does not press the button it arrives at', () => {
+    const { button, choice } = open();
+    fireEvent.click(choice);
+    expect(document.activeElement).toBe(button);
+    expect(fireEvent.keyDown(button, { key: 'Enter', repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(true);
+  });
+
   it('is not pulled back by a press outside, nor from where it is by an Escape', () => {
     const { choice } = open();
     const elsewhere = screen.getByRole('button', { name: 'Elsewhere' });

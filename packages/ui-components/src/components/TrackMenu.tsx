@@ -1,7 +1,12 @@
 import React, { useState, useEffect, useRef, useCallback, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import styled from 'styled-components';
-import { INSET_FOCUS_RING_OFFSET, MIN_TARGET_SIZE, isComposingKey } from '@waveform-playlist/core';
+import {
+  ignoreHeldEnter,
+  INSET_FOCUS_RING_OFFSET,
+  MIN_TARGET_SIZE,
+  isComposingKey,
+} from '@waveform-playlist/core';
 import { defaultTheme } from '../wfpl-theme';
 import { forcedInsetFocusRing } from '../styled/forcedInsetFocusRing';
 import { DotsIcon } from './TrackControls/DotsIcon';
@@ -83,10 +88,16 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ items: itemsProp }) => {
   const dropdownRef = useRef<HTMLDivElement>(null);
   // The focus in the menu goes back to its button before the menu leaves the
   // page, or it would fall to <body>. Now, not in an effect: a dialog a choice
-  // opens gives the focus back to what has it at that moment.
+  // opens gives the focus back to what has it at that moment. Also from <body>:
+  // a press on plain text in the menu puts it there, and WebKit gives a pressed
+  // button none.
   const close = useCallback(() => {
     const dropdown = dropdownRef.current;
-    if (dropdown?.contains(dropdown.ownerDocument.activeElement)) buttonRef.current?.focus();
+    if (dropdown) {
+      const { activeElement, body } = dropdown.ownerDocument;
+      const isNowhere = activeElement === null || activeElement === body;
+      if (isNowhere || dropdown.contains(activeElement)) buttonRef.current?.focus();
+    }
     setOpen(false);
   }, []);
   const items = typeof itemsProp === 'function' ? itemsProp(close) : itemsProp;
@@ -185,6 +196,8 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ items: itemsProp }) => {
           else setOpen(true);
         }}
         onMouseDown={(e) => e.stopPropagation()}
+        // Held on a choice that closes the menu, it would open it again here.
+        onKeyDown={ignoreHeldEnter}
         title="Track menu"
         aria-label="Track menu"
       >

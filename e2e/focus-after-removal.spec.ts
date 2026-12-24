@@ -180,6 +180,19 @@ test.describe(
         await expect(page.locator('dialog[open]')).toHaveCount(0);
         await expect(menu).toBeFocused();
 
+        // A press on plain text in the menu leaves the focus nowhere.
+        await openMenu();
+        await page.getByText('Render Mode', { exact: false }).first().click();
+        expect(await focused(page)).toBe('BODY');
+        await page.keyboard.press('Escape');
+        await expect(settings).toHaveCount(0);
+        await expect(menu).toBeFocused();
+
+        // A held Enter is one press: the menu opens and stays open.
+        await holdEnter(page);
+        await expect(settings).toHaveCount(1);
+        await page.keyboard.press('Escape');
+
         // A press outside keeps what it pressed.
         await openMenu();
         const mute = page.getByRole('button', { name: /^Mute, / }).first();
@@ -319,6 +332,65 @@ test.describe(
       await expect.poll(() => focused(page)).toBe(`Pan, ${third}`);
     });
 
+    test('after a click on one button of the row and then on Remove', async ({ page }) => {
+      await open(page, 'multiclip.html');
+      const [first, second] = await names(page);
+      await page.getByRole('button', { name: `Mute, ${first}` }).click();
+      await page.getByRole('button', { name: `Remove track ${first}` }).click();
+      await expect.poll(() => focused(page)).toBe(`Remove track ${second}`);
+    });
+
+    test('left in a field of the closed shadow root the editor is in', async ({ page }) => {
+      await open(page, 'multiclip.html');
+      // Playwright does not see into a closed root: the presses go by position.
+      await page.evaluate(() => {
+        const editor = document.querySelector('daw-editor')!;
+        const host = document.createElement('div');
+        editor.before(host);
+        const root = host.attachShadow({ mode: 'closed' });
+        root.append(document.createElement('input'), editor);
+        Object.assign(window, { closedRoot: root });
+      });
+      type ClosedWindow = Window & { closedRoot: ShadowRoot };
+      const muteAt = () =>
+        page.evaluate(() => {
+          const root = (window as unknown as ClosedWindow).closedRoot;
+          const editor = root.querySelector('daw-editor') as unknown as Editor;
+          const strip = editor.shadowRoot!.querySelector('daw-track-controls');
+          const mute = strip?.shadowRoot!.querySelector('daw-mute-button');
+          if (!editor.canPlay || !mute) return null;
+          mute.scrollIntoView({ block: 'center' });
+          const { x, y, width, height } = mute.getBoundingClientRect();
+          return { x: x + width / 2, y: y + height / 2 };
+        });
+      await expect.poll(muteAt, { timeout: 30000 }).not.toBeNull();
+      const mute = (await muteAt())!;
+      await page.mouse.click(mute.x, mute.y);
+      const inRoot = () =>
+        page.evaluate(
+          () => (window as unknown as ClosedWindow).closedRoot.activeElement?.localName
+        );
+      expect(await inRoot()).toBe('daw-editor');
+      const field = await page.evaluate(() => {
+        const input = (window as unknown as ClosedWindow).closedRoot.querySelector('input')!;
+        input.scrollIntoView({ block: 'center' });
+        const { x, y } = input.getBoundingClientRect();
+        return { x: x + 5, y: y + 5 };
+      });
+      await page.mouse.click(field.x, field.y);
+      expect(await inRoot()).toBe('input');
+      await page.evaluate(async () => {
+        const root = (window as unknown as ClosedWindow).closedRoot;
+        const editor = root.querySelector('daw-editor') as unknown as Editor & {
+          updateComplete: Promise<unknown>;
+        };
+        editor.removeTrack(editor.tracks[0].trackId);
+        await editor.updateComplete;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      });
+      expect(await inRoot()).toBe('input');
+    });
+
     test('while its row is dragged', async ({ page }) => {
       await open(page, 'multiclip.html');
       const [first, second] = await names(page);
@@ -397,6 +469,36 @@ test.describe(
         await holdEnter(page);
         expect(await names(page)).toEqual(['Synth 2', 'Bass']);
         expect(await focused(page)).toBe('Remove track Synth 2');
+      });
+
+      test('after a click on one button and then on another in a shadow root of the page', async ({
+        page,
+      }) => {
+        await page.getByRole('button', { name: 'Mute, Kick' }).click();
+        await page.getByRole('button', { name: 'Remove track Kick' }).click();
+        await expect.poll(() => focused(page)).toBe('Remove track Synth 2');
+      });
+
+      test('left on a control the page moves away with its track', async ({ page }) => {
+        const mute = page.getByRole('button', { name: 'Mute, Synth 1' });
+        await mute.click();
+        await page.evaluate(() => {
+          const aside = document.body.appendChild(document.createElement('div'));
+          const lead = document.querySelector('#lead')!;
+          (aside as unknown as { moveBefore(node: Node, child: null): void }).moveBefore(
+            lead,
+            null
+          );
+          Object.assign(window, { muteOfLead: document.activeElement });
+        });
+        await expect.poll(() => names(page)).toHaveLength(3);
+        await page.waitForTimeout(200);
+        expect(
+          await page.evaluate(() => {
+            const { muteOfLead } = window as unknown as { muteOfLead: Element };
+            return muteOfLead !== document.body && document.activeElement === muteOfLead;
+          })
+        ).toBe(true);
       });
 
       test('a removal on the arrangement, which leaves the element in the page', async ({

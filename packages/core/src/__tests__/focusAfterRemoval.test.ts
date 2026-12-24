@@ -74,7 +74,8 @@ describe('ignoreHeldEnter', () => {
   it('prevents the repeats of Enter only', () => {
     const prevented = (key: string, repeat: boolean) => {
       const preventDefault = vi.fn();
-      ignoreHeldEnter({ key, repeat, preventDefault });
+      const target = { tagName: 'BUTTON' } as unknown as EventTarget;
+      ignoreHeldEnter({ key, repeat, target, preventDefault });
       return preventDefault.mock.calls.length;
     };
     expect(prevented('Enter', true)).toBe(1);

@@ -158,6 +158,18 @@ describe('<daw-editor>: the focus after a track is removed', () => {
     expect(document.activeElement).toBe(document.body);
   });
 
+  it('is let go when the editor leaves the page', async () => {
+    const editor = await mounted('a', 'b');
+    control(editor, 'a', 'daw-mute-button').focus();
+    editor.remove();
+    document.body.append(editor);
+    await drawn(editor);
+    expect(document.activeElement).toBe(document.body);
+    editor.removeTrack(idOf(editor, 'a'));
+    await drawn(editor);
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('removes one track with one held Enter', async () => {
     const editor = await mounted('a', 'b');
     const enter = (el: Element, repeat: boolean) =>

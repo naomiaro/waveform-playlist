@@ -1,6 +1,14 @@
-/** The element that has the focus, inside every open shadow root on the way. */
-export function deepActiveElement(doc: Document): Element | null {
-  let active = doc.activeElement;
+/**
+ * The element that has the focus, inside every open shadow root on the way,
+ * as seen from `from`: a document, or a node in a shadow tree. A closed root
+ * around that node hides the focus in it from the document, not from the node.
+ */
+export function deepActiveElement(from: Node): Element | null {
+  let root = from.getRootNode() as Document | ShadowRoot;
+  while (!root.activeElement && 'host' in root) {
+    root = root.host.getRootNode() as Document | ShadowRoot;
+  }
+  let active = root.activeElement ?? from.ownerDocument?.activeElement ?? null;
   while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
   return active;
 }
@@ -13,9 +21,10 @@ export function composedParent(el: Element): Element | null {
 }
 
 /** No element has the focus: it is on `<body>`, or nowhere. */
-export function focusIsNowhere(doc: Document): boolean {
-  const now = deepActiveElement(doc);
-  return now === null || now === doc.body || now === doc.documentElement;
+export function focusIsNowhere(from: Node): boolean {
+  const now = deepActiveElement(from);
+  if (now === null) return true;
+  return now === now.ownerDocument.body || now === now.ownerDocument.documentElement;
 }
 
 /**

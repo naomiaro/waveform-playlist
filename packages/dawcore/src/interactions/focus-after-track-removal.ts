@@ -11,13 +11,22 @@ import { createRowFocus } from '@waveform-playlist/core';
  * `<body>` by then.
  */
 export class FocusAfterTrackRemoval {
-  private readonly _focus = createRowFocus();
+  private _focus = createRowFocus();
+  private _trackEl: Element | undefined;
   private _drawn: readonly string[] = [];
 
   /** A `focusin` in `row`; `trackEl` is the `<daw-track>` drawn in it, for a custom row. */
   enter(row: HTMLElement, trackEl: Element | undefined): void {
     const { trackId } = row.dataset;
-    if (trackId) this._focus.enter(trackId, row, trackEl);
+    if (!trackId) return;
+    this._trackEl = trackEl;
+    this._focus.enter(trackId, row, trackEl);
+  }
+
+  /** The editor left the page: the focus went with it, and is no row's any more. */
+  forget(): void {
+    this._focus = createRowFocus();
+    this._trackEl = undefined;
   }
 
   /**
@@ -33,6 +42,8 @@ export class FocusAfterTrackRemoval {
     );
     const before = this._drawn;
     this._drawn = [...rows.keys()];
+    // The page moved the `<daw-track>` elsewhere, and maybe the focus with it (`moveBefore`).
+    if (this._trackEl?.isConnected && this._trackEl.parentElement !== root.host) this.forget();
     if (before.every((id) => rows.has(id)) || !this._focus.isHeld()) return;
     moveFocus(() =>
       this._focus.move(

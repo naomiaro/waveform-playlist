@@ -126,12 +126,14 @@ const markRow = (row: Element, controls: readonly HTMLElement[]): MarkedRow => (
   controls: controls.map((control) => ({ tag: control.localName, label: labelOf(control) })),
 });
 
-/** `element` is `ancestor` or drawn inside it, through slots and shadow roots. */
-function isInside(element: Element, ancestor: Element): boolean {
+/** `element` is `ancestor` or drawn inside it, through slots and shadow roots; inside `null` is nothing. */
+function isInside(element: Element, ancestor: Element | null): boolean {
   let at: Element | null = element;
   while (at && at !== ancestor) at = at.assignedSlot ?? composedParent(at);
   return at !== null;
 }
+
+const MODIFIER_KEYS: readonly string[] = ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'];
 
 /**
  * A key still down from the removal does nothing on the control the focus
@@ -148,22 +150,33 @@ function ignoreHeldKey(control: HTMLElement): void {
     event.preventDefault();
     event.stopImmediatePropagation();
   };
-  control.addEventListener('keydown', (e) => (e.repeat ? ignore(e) : stop()), options);
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.repeat) ignore(event);
+    // Shift pressed meanwhile does not release the key that is held.
+    else if (!MODIFIER_KEYS.includes(event.key)) stop();
+  };
+  control.addEventListener('keydown', onKeyDown, options);
   // After a removal made on `keydown`, that key's own `keypress` comes here.
   control.addEventListener('keypress', ignore, options);
-  control.addEventListener('keyup', stop, options);
+  // A Tab held later on goes through.
   control.addEventListener('blur', stop, options);
 }
 
 /**
  * An Enter held on a button that removes something repeats its click: the
- * button prevents the repeats, so one press removes one thing. For the
- * `keydown` handler of such a button.
+ * repeats are prevented, so one press removes one thing. For the `keydown`
+ * handler of such a button, or of a container of them: a repeat on anything
+ * but a button (a text field, a link) is left alone.
  */
 export function ignoreHeldEnter(
-  event: Pick<KeyboardEvent, 'key' | 'repeat' | 'preventDefault'>
+  event: Pick<KeyboardEvent, 'key' | 'repeat' | 'target' | 'preventDefault'> &
+    Partial<Pick<KeyboardEvent, 'composedPath'>>
 ): void {
-  if (event.repeat && event.key === 'Enter') event.preventDefault();
+  if (!event.repeat || event.key !== 'Enter') return;
+  const pressed = (event.composedPath?.()[0] ?? event.target) as Element;
+  if (pressed.tagName === 'BUTTON' || pressed.getAttribute('role') === 'button') {
+    event.preventDefault();
+  }
 }
 
 /** The focus of a list of rows of controls: see {@link createRowFocus}. */
@@ -204,6 +217,8 @@ interface HeldFocus {
   readonly row: MarkedRow;
   /** The control's place in the row; -1 when it is not known. */
   readonly index: number;
+  /** The tree the row is in: what sees the focus, also when the row is out. */
+  readonly scope: Node;
 }
 
 /**
@@ -215,9 +230,9 @@ interface HeldFocus {
 export function createRowFocus(isDragged: (id: string) => boolean = () => false): RowFocus {
   let held: HeldFocus | null = null;
 
-  const takeFocus = (doc: Document, control: HTMLElement): boolean => {
+  const takeFocus = (control: HTMLElement): boolean => {
     control.focus();
-    const now = deepActiveElement(doc);
+    const now = deepActiveElement(control);
     if (!now || !isInside(now, control)) return false;
     ignoreHeldKey(now as HTMLElement);
     return true;
@@ -233,20 +248,21 @@ export function createRowFocus(isDragged: (id: string) => boolean = () => false)
    * focus, with the focus on `<body>`. `relatedTarget` says that one is coming.
    */
   const followOnBlur = (entered: HeldFocus, row: Element) => {
-    const { id, element, content } = entered;
+    const { id, element, content, scope } = entered;
     const settle = () => {
-      const now = deepActiveElement(element.ownerDocument);
+      const now = deepActiveElement(scope);
+      // The window was left, not the element.
       if (now === element) return;
       element.removeEventListener('blur', onBlur);
       if (held !== entered) return;
       if (now && isInside(now, row)) enter(id, row, content ?? row);
-      else if (!focusIsNowhere(element.ownerDocument)) held = null;
+      else if (!focusIsNowhere(scope)) held = null;
       else if (element.isConnected && !isDragged(id)) held = null;
     };
     const onBlur = ({ relatedTarget }: FocusEvent) =>
       // A browser may also send `blur` for an element being removed, before it is out.
       queueMicrotask(() => {
-        if (!relatedTarget || !focusIsNowhere(element.ownerDocument)) return settle();
+        if (!relatedTarget || !focusIsNowhere(scope)) return settle();
         // In the row: known as soon as it arrives, so that a removal made there finds it.
         if (isInside(relatedTarget as Element, row)) {
           relatedTarget.addEventListener('focusin', settle, { once: true });
@@ -258,13 +274,14 @@ export function createRowFocus(isDragged: (id: string) => boolean = () => false)
   };
 
   const enter: RowFocus['enter'] = (id, row, content = row) => {
-    const element = deepActiveElement(row.ownerDocument) as HTMLElement | null;
+    const scope = row.getRootNode();
+    const element = deepActiveElement(scope) as HTMLElement | null;
     if (!element) return;
     const last = held;
     if (isInside(element, row)) {
       const controls = controlsOf(row);
       const index = controls.findIndex((control) => control === element);
-      held = { id, element, content, row: markRow(row, controls), index };
+      held = { id, element, content, row: markRow(row, controls), index, scope };
     } else {
       // In a menu of the row, drawn elsewhere: the place is the control it was opened from.
       const known = last?.id === id ? last : null;
@@ -274,6 +291,7 @@ export function createRowFocus(isDragged: (id: string) => boolean = () => false)
         content: null,
         row: known?.row ?? markRow(row, controlsOf(row)),
         index: known?.index ?? -1,
+        scope,
       };
     }
     followOnBlur(held, row);
@@ -284,32 +302,31 @@ export function createRowFocus(isDragged: (id: string) => boolean = () => false)
 
     isHeld() {
       if (!held) return false;
-      const { id, element, content } = held;
-      const doc = element.ownerDocument;
-      if (deepActiveElement(doc) === element) return true;
+      const { id, element, content, scope } = held;
+      if (deepActiveElement(scope) === element) return true;
       return (
-        content !== null &&
         (!element.isConnected || isDragged(id)) &&
-        focusIsNowhere(doc) &&
+        focusIsNowhere(scope) &&
         isInside(element, content)
       );
     },
 
     move(before, after, rowOf, fallback) {
       if (!held || after.includes(held.id)) return;
-      const { id, element, row, index } = held;
-      const doc = element.ownerDocument;
+      const { id, element, row, index, scope } = held;
       held = null;
+      // Of an earlier drawing: its removal was not one the focus follows.
+      if (!before.includes(id)) return;
       // `element` itself: taken out of the drawing, it keeps the focus until the next frame.
-      if (!focusIsNowhere(doc) && deepActiveElement(doc) !== element) return;
+      if (!focusIsNowhere(scope) && deepActiveElement(scope) !== element) return;
       for (const nextId of focusAfterRemoval(id, before, after)) {
         const next = rowOf(nextId);
         if (!next) continue;
         const controls = controlsOf(next);
         const order = controlsToTry(row, index, markRow(next, controls));
-        if (order.some((i) => takeFocus(doc, controls[i]))) return;
+        if (order.some((i) => takeFocus(controls[i]))) return;
       }
-      if (fallback) takeFocus(doc, fallback);
+      if (fallback) takeFocus(fallback);
     },
   };
 }
