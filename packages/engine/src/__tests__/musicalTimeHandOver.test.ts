@@ -311,3 +311,198 @@ describe('getState().bpm', () => {
     expect(engine.getState().bpm).toBe(130);
   });
 });
+
+/** An adapter that plays one tempo and has no `musicalTime`; it converts, or not (`isMute`). */
+function plainAdapter(own: Partial<MusicalTime> = {}, isMute = false) {
+  const adapter = mapAdapter(own);
+  const hidden = isMute
+    ? ['musicalTime', 'ticksToSeconds', 'secondsToTicks', 'secondsToTicksExact']
+    : ['musicalTime'];
+  return new Proxy(adapter, {
+    get: (target, key) => (hidden.includes(String(key)) ? undefined : Reflect.get(target, key)),
+  });
+}
+
+const nextTempos = (arrangement: Arrangement) => {
+  const adapter = mapAdapter();
+  new EditorEngine({ adapter, arrangement }).dispose();
+  return adapter.musicalTime.tempos;
+};
+
+describe.each([false, true])('several tempos behind an adapter with one (mute: %s)', (isMute) => {
+  const between = (bpm?: number) => {
+    const arrangement = leftAt(TIME);
+    const adapter = plainAdapter({}, isMute);
+    return { arrangement, engine: new EditorEngine({ adapter, arrangement, bpm }) };
+  };
+
+  it.each([undefined, 100, 120])('are not lost to a given bpm (%s)', (bpm) => {
+    const { arrangement, engine } = between(bpm);
+    expect(engine.getState().bpm).toBe(bpm ?? 120);
+    engine.dispose();
+    expect(nextTempos(arrangement)).toEqual(TIME.tempos);
+  });
+
+  it('one tempo is replaced by a given bpm', () => {
+    const arrangement = leftAt(single(140));
+    new EditorEngine({ adapter: plainAdapter({}, isMute), arrangement, bpm: 100 }).dispose();
+    expect(nextTempos(arrangement)).toEqual(single(100).tempos);
+  });
+
+  it.each([80, 100])(
+    'are replaced by a setTempo(%s) of the app, also to the bpm there is',
+    (bpm) => {
+      const { arrangement, engine } = between(100);
+      engine.setTempo(bpm);
+      engine.dispose();
+      expect(nextTempos(arrangement)).toEqual(single(bpm).tempos);
+    }
+  );
+});
+
+it('the time signatures stay in the ppqn they were counted in, behind a tempo set elsewhere', () => {
+  const meters = [TIME.meters[0], { tick: 2880, numerator: 7, denominator: 8 }];
+  const arrangement = leftAt({ ...single(140), meters }, 't', 480);
+  const engine = new EditorEngine({ adapter: plainAdapter(), arrangement });
+  engine.setTempo(100);
+  engine.dispose();
+  const adapter = mapAdapter();
+  new EditorEngine({ adapter, arrangement });
+  expect(adapter.musicalTime.meters).toEqual([meters[0], { ...meters[1], tick: 5760 }]);
+});
+
+it('an arrangement played at 120 on a kept adapter that says nothing is at 120 again', () => {
+  const adapter = plainAdapter({}, true);
+  const [a, b] = [createArrangement(), leftAt(single(90), 'b')];
+  new EditorEngine({ adapter, arrangement: a }).dispose({ keepAdapter: true });
+  new EditorEngine({ adapter, arrangement: b }).dispose({ keepAdapter: true });
+  expect(new EditorEngine({ adapter, arrangement: a }).getState().bpm).toBe(120);
+});
+
+it('an adapter without `musicalTime` that has several tempos of its own keeps them', () => {
+  const adapter = mapAdapter(TIME);
+  const setTempo = vi.spyOn(adapter, 'setTempo');
+  Object.defineProperty(adapter, 'musicalTime', { value: undefined });
+  const arrangement = leftAt(single(140));
+  const engine = new EditorEngine({ adapter, arrangement });
+  expect(setTempo).not.toHaveBeenCalled();
+  expect(engine.getState().bpm).toBe(120); // it does not say what it starts with
+  const [drawn, heard] = drawnAndHeard(arrangement, adapter);
+  expect(drawn).toBeCloseTo(heard, 8);
+});
+
+it('the tempo an adapter converts at is read without the last bits of the division', () => {
+  for (const bpm of [91.7, 107, 143]) {
+    const engine = new EditorEngine({ adapter: plainAdapter(single(bpm)) });
+    expect(engine.getState().bpm).toBe(bpm);
+  }
+});
+
+describe('an engine that was not disposed', () => {
+  const warned = () => vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+  it('its adapter hands over, and the clips are on their beats at the second one', () => {
+    warned();
+    const arrangement = createArrangement();
+    const first = new EditorEngine({ adapter: mapAdapter(single(90)), arrangement });
+    arrangement.setTracks([track('t', (4 * 60) / 90)]);
+    first.setTempo(60, 960);
+    const start = startOf(arrangement);
+    const adapter = mapAdapter();
+    const second = new EditorEngine({ adapter, arrangement });
+    expect(adapter.musicalTime.tempos).toHaveLength(2);
+    expect(startOf(arrangement)).toBe(start);
+    second.setTempo(150, 0);
+    second.dispose();
+    // The first one lets go last: what the second one had stays.
+    first.dispose();
+    expect(nextTempos(arrangement)[0].bpm).toBe(150);
+  });
+
+  it('the same for one tempo and an adapter without `musicalTime`', () => {
+    warned();
+    const arrangement = createArrangement();
+    new EditorEngine({ adapter: plainAdapter({}, true), arrangement }).setTempo(75);
+    expect(nextTempos(arrangement)).toEqual(single(75).tempos);
+  });
+
+  it('after a build that failed at the tracks, the next one starts at what it had', () => {
+    const arrangement = leftAt(TIME);
+    const broken = mapAdapter();
+    broken.setTracks = () => {
+      throw new Error('tracks');
+    };
+    expect(() => new EditorEngine({ adapter: broken, arrangement })).toThrow('tracks');
+    expect(nextTempos(arrangement)).toEqual(TIME.tempos);
+  });
+});
+
+describe('a `musicalTime` that is not one', () => {
+  const entry = { tick: 0, numerator: 4, denominator: 4 };
+  const junk: [string, unknown][] = [
+    ['an empty object', {}],
+    ['one list', { tempos: [] }],
+    ['a number', 5],
+    ['no lists', { tempos: null, meters: null }],
+    ['a tempo that is none', { tempos: [{ tick: 0, bpm: NaN }], meters: [] }],
+    ['an empty entry', { tempos: [null], meters: [] }],
+    ['a first tempo that is not at the start', { tempos: [{ tick: 9, bpm: 90 }], meters: [] }],
+    ['two at one tick', { tempos: [TIME.tempos[0], TIME.tempos[0]], meters: [] }],
+    ['half a tick', { tempos: [TIME.tempos[0], { tick: 9.5, bpm: 90 }], meters: [] }],
+    ['a signature that is none', { tempos: [], meters: [{ ...entry, numerator: 0 }] }],
+    ['a signature without a denominator', { tempos: [], meters: [{ tick: 0, numerator: 4 }] }],
+    ['a signature nowhere', { tempos: [], meters: [{ ...entry, tick: -1 }] }],
+  ];
+
+  it.each(junk)('%s does not stop the build, and is named', (_name, value) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const adapter = mapAdapter();
+    const set = vi.fn();
+    Object.defineProperty(adapter, 'musicalTime', { get: () => value, set });
+    const arrangement = leftAt(single(140));
+    const engine = new EditorEngine({ adapter, arrangement });
+    // Used as an adapter without one: it is told the one tempo.
+    expect(engine.getState().bpm).toBe(140);
+    expect(adapter.log).toEqual(['tempo 140', 'tracks 1']);
+    expect(set).not.toHaveBeenCalled();
+    engine.dispose();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('musicalTime'), expect.anything());
+    expect(nextTempos(arrangement)).toEqual(single(140).tempos);
+  });
+
+  it.each([...junk, ['a getter that throws', undefined] as [string, unknown]])(
+    '%s at the end is not kept',
+    (_name, value) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const adapter = mapAdapter();
+      const arrangement = leftAt(TIME);
+      const engine = new EditorEngine({ adapter, arrangement });
+      Object.defineProperty(adapter, 'musicalTime', {
+        get: () => {
+          if (value === undefined) throw new Error('no');
+          return value;
+        },
+      });
+      engine.dispose();
+      expect(nextTempos(arrangement)).toEqual(TIME.tempos);
+    }
+  );
+});
+
+it('at one ppqn a clip is put on its beat however near it is, and not for the rounding of another', () => {
+  // Beat 1 at 24 ticks: 125 bpm puts the tick nearest to 0.5 s one further on.
+  const arrangement = createArrangement();
+  new EditorEngine({ adapter: mapAdapter(single(120), 24), arrangement }).dispose();
+  const first = new EditorEngine({ adapter: mapAdapter({}, 24), arrangement });
+  arrangement.setTracks([track('t', 0.5)]);
+  first.dispose();
+  const adapter = mapAdapter(single(125), 24);
+  new EditorEngine({ adapter, arrangement }).dispose();
+  expect(drawnAndHeard(arrangement, adapter)).toEqual([0.48, 0.48]);
+  new EditorEngine({ adapter: mapAdapter(single(135), 12), arrangement }).dispose();
+  expect(startOf(arrangement)).toBe(0.48);
+  // Counted in twice the ticks it is two off, which is not the rounding.
+  new EditorEngine({ adapter: mapAdapter(single(135), 24), arrangement });
+  expect(startOf(arrangement)).toBeCloseTo(60 / 135, 8);
+});

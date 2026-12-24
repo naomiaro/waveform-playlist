@@ -48,6 +48,7 @@ import {
   assertTimeLimit,
   isDecidedPanLaw,
   isLoadingClip,
+  loadingClipSpan,
   trackKind,
   shownValue,
 } from '@waveform-playlist/core';
@@ -103,7 +104,7 @@ import {
   withoutEntry,
 } from './mixer';
 import type { Mixer, TrackMixerValues } from './mixer';
-import { clipMapper, forLoadedClips, tickPreparer } from './ticks';
+import { clipMapper, LoadingTicks, tickPreparer, type PlaceClip } from './ticks';
 import {
   assertClipsOfTrackKind,
   assertFiniteNumber,
@@ -261,18 +262,19 @@ function startFromTick(
   };
 }
 
-/** The clip with the times of its tick; the same clip when it has none, or is there. */
-function placedOnTick(clip: AudioClip, ticksToSeconds: (tick: number) => number): AudioClip {
-  if (clip.startTick === undefined) return clip;
-  // The same grid time is the same start: a start an edit stored is a
-  // grid value, which is seldom the double the tick gives.
-  const times = startFromTick(clip, clip.startTick, ticksToSeconds);
-  if (clipTimeUnits(times.start) === clipTimeUnits(clip.start)) return clip;
-  // No clip is stored past the limit of clip times. `setTempo` refuses the
-  // tempo for a current clip (`startOverLimitWith`); one it does not check,
-  // in the history or with an adapter without a preview, keeps its start.
-  if (clipTimeOverLimit({ ...times, offset: clip.offset }) !== null) return clip;
-  return { ...clip, ...times };
+/** The times of a clip with its start on `tick`. The length of a loading clip counts as 0 while it is not known. */
+function timesOnTick(
+  clip: AudioClip | LoadingClip,
+  tick: number,
+  ticksToSeconds: (tick: number) => number
+): { start: number; duration: number; offset: number } {
+  if (!isLoadingClip(clip)) {
+    return { ...startFromTick(clip, tick, ticksToSeconds), offset: clip.offset };
+  }
+  const start = clipTimeSeconds(clipTimeUnits(ticksToSeconds(tick)));
+  const span = loadingClipSpan(clip);
+  if (!span || span.end === null) return { start, duration: 0, offset: 0 };
+  return { start, duration: span.end - span.start, offset: clip.offset ?? 0 };
 }
 
 export class ArrangementImpl implements Arrangement {
@@ -289,6 +291,8 @@ export class ArrangementImpl implements Arrangement {
     },
     () => this._latencyNow()
   );
+  /** The ticks of the clips that are still loading: they are on a beat as the loaded ones are. */
+  private readonly _loadingTicks = new LoadingTicks();
   private _history: History = EMPTY_HISTORY;
   private _transaction: TransactionBase | null = null;
   /**
@@ -482,8 +486,13 @@ export class ArrangementImpl implements Arrangement {
     }
     // Work everything out first: the engine's tempo map may throw, and then
     // nothing here has changed and the arrangement is not attached.
-    const prepare = tickPreparer(timeBase, this._tickPpqn, (clip) =>
-      placedOnTick(clip, timeBase.ticksToSeconds)
+    const newTicks = new Map<LoadingClip, number>();
+    const prepare = tickPreparer(
+      timeBase,
+      this._tickPpqn,
+      this._loadingTicks,
+      newTicks,
+      this._placer(timeBase.ticksToSeconds)
     );
     const tracks = prepare(this._tracks);
     const history = mapHistoryTracks(this._history, prepare);
@@ -498,6 +507,7 @@ export class ArrangementImpl implements Arrangement {
 
     this._timeBase = timeBase;
     this._tickPpqn = timeBase.ppqn;
+    for (const [clip, tick] of newTicks) this._loadingTicks.set(clip, tick, timeBase.ppqn);
     this._history = history;
     this._gesture = gesture;
     this._transaction = transaction;
@@ -993,11 +1003,9 @@ export class ArrangementImpl implements Arrangement {
   startOverLimitWith(ticksToSeconds: (tick: number) => number): string | null {
     for (const track of this._tracks) {
       for (const clip of track.clips) {
-        if (isLoadingClip(clip) || clip.startTick === undefined) continue;
-        const times = {
-          ...startFromTick(clip, clip.startTick, ticksToSeconds),
-          offset: clip.offset,
-        };
+        const tick = this._tickOf(clip);
+        if (tick === undefined) continue;
+        const times = timesOnTick(clip, tick, ticksToSeconds);
         const which = clipTimeOverLimit(times);
         if (which !== null) {
           return `Track "${track.id}", clip "${clip.id}": ${clipTimeLimitMessage(which, times)}`;
@@ -1008,20 +1016,46 @@ export class ArrangementImpl implements Arrangement {
   }
 
   /**
-   * Re-derive `start` from `startTick` for every clip that has one (after a tempo
-   * change), with the clip's length on the grid (`startFromTick`): `duration` can
-   * change by less than a grid unit. In every state the arrangement holds, as
-   * `attachEngine` does: a tempo change is no undo step, so what an undo, a redo
-   * or an abort goes back to is at the tempo of now.
+   * Re-derive `start` from the tick of every clip that has one (after a tempo
+   * change), one that is still loading included. A loaded clip gets its length on
+   * the grid (`startFromTick`): `duration` can change by less than a grid unit.
+   * In every state the arrangement holds, as `attachEngine` does: a tempo change
+   * is no undo step, so what an undo, a redo or an abort goes back to is at the
+   * tempo of now.
    */
   recomputeStarts(): void {
     if (!this._timeBase) return;
-    const { ticksToSeconds } = this._timeBase;
-    const derive = clipMapper(forLoadedClips((clip) => placedOnTick(clip, ticksToSeconds)));
+    const place = this._placer(this._timeBase.ticksToSeconds);
+    const derive = clipMapper((clip) => {
+      const tick = this._tickOf(clip);
+      return tick === undefined ? clip : place(clip, tick);
+    });
     this._tracks = derive(this._tracks);
     this._mapStoredTracks(derive);
     this._tracksVersion++;
     this._emit({ type: 'recompute' });
+  }
+
+  /** The tick of a clip, counted in the ppqn of the last engine; `undefined` when it has none. */
+  private _tickOf(clip: AudioClip | LoadingClip): number | undefined {
+    if (!isLoadingClip(clip)) return clip.startTick;
+    return this._tickPpqn === null ? undefined : this._loadingTicks.get(clip, this._tickPpqn);
+  }
+
+  /** A clip with the times of its tick; the same clip when it is there. */
+  private _placer(ticksToSeconds: (tick: number) => number): PlaceClip {
+    return (clip, tick) => {
+      const times = timesOnTick(clip, tick, ticksToSeconds);
+      // The same grid time is the same start: a start an edit stored is a
+      // grid value, which is seldom the double the tick gives.
+      if (clipTimeUnits(times.start) === clipTimeUnits(clip.start ?? 0)) return clip;
+      // No clip is stored past the limit of clip times. `setTempo` refuses the
+      // tempo for a current clip (`startOverLimitWith`); one it does not check,
+      // in the history or with an adapter without a preview, keeps its start.
+      if (clipTimeOverLimit(times) !== null) return clip;
+      if (isLoadingClip(clip)) return this._loadingTicks.moved(clip, times.start) as typeof clip;
+      return { ...clip, start: times.start, duration: times.duration };
+    };
   }
 
   /** Change the tracks of every state the arrangement can return to. */
@@ -1083,8 +1117,7 @@ export class ArrangementImpl implements Arrangement {
       ...track,
       clips: track.clips.map((clip) => {
         if (held?.has(clip)) return clip;
-        // A clip that is still loading gets its tick when its audio arrives.
-        if (isLoadingClip(clip)) return { ...clip };
+        if (isLoadingClip(clip)) return this._ingestLoading(clip);
         // gain is required by AudioClip, but a clip built without the clip
         // factory may lack it (undefined or null): it gets 1 (#985). The
         // source length is always the one its owner gives (the buffer, else
@@ -1101,6 +1134,17 @@ export class ArrangementImpl implements Arrangement {
         };
       }),
     };
+  }
+
+  /** A copy of a loading clip, on a beat when an engine is attached (`_loadingTicks`). */
+  private _ingestLoading(given: LoadingClip): LoadingClip {
+    const clip = { ...given };
+    const start = loadingClipSpan(clip)?.start;
+    const tick = start === undefined ? undefined : this._tickAt(start);
+    if (tick !== undefined && this._timeBase) {
+      this._loadingTicks.set(clip, tick, this._timeBase.ppqn);
+    }
+    return clip;
   }
 
   private _setMixerValues(
@@ -1439,7 +1483,7 @@ export class ArrangementImpl implements Arrangement {
    * the current tracks from before, or null when they did not change.
    */
   private _switchLoaded(): readonly ArrangementTrack[] | null {
-    const pass = this._sources.beginPass((start) => this._tickAt(start));
+    const pass = this._sources.beginPass((loading) => this._tickOf(loading));
     const previous = this._tracks;
     this._tracks = pass.current(previous);
     this._mapStoredTracks(pass.stored);

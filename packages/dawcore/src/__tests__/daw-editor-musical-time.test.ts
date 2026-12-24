@@ -233,4 +233,68 @@ describe('<daw-editor bpm> and the tempo of what it plays', () => {
     expect(editor.adapter.transport.getTempo()).toBe(90);
     expect(editor.bpm).toBe(100);
   });
+
+  it('an adapter that converts nothing is counted at the bpm, also with tick callbacks', async () => {
+    const adapter = native();
+    const members = ['musicalTime', 'ticksToSeconds', 'secondsToTicks', 'secondsToTicksExact'];
+    for (const key of members) Object.defineProperty(adapter, key, { value: undefined });
+    const editor: any = await mountEditor({
+      adapter: adapter as any,
+      before: (e: any) => {
+        stubPeakPipeline(e);
+        e.secondsToTicks = (s: number) => s * 1600;
+        e.ticksToSeconds = (t: number) => t / 1600;
+        e.bpm = 100;
+      },
+    });
+    editors.push(editor);
+    editor.arrangement.setTracks([trackAt(2.4)]);
+    expect(editor.engine.getState().bpm).toBe(100);
+    expect(editor.arrangement.getTracks()[0].clips[0].startTick).toBe(3840);
+  });
+
+  it('the bpm there is, set again after clearTempos(): clips and annotations come back', async () => {
+    const { editor, adapter } = await mount({ bpm: '100' });
+    const lane = document.createElement('daw-annotation-track');
+    lane.innerHTML = '<daw-annotation id="a" start-tick="3840" end-tick="5760"></daw-annotation>';
+    editor.appendChild(lane);
+    editor.arrangement.setTracks([trackAt(2.4)]);
+    await tick(2);
+    editor.secondsToTicks = (s: number) => adapter.secondsToTicks(s);
+    editor.ticksToSeconds = (t: number) => adapter.ticksToSeconds(t);
+    editor.engine.setTempo(60, 960);
+    expectClipAt(editor, adapter, 3.6);
+    expect(editor.querySelector('#a').start).toBeCloseTo(3.6, 8);
+    adapter.transport.clearTempos();
+    editor.engine.setTempo(100);
+    expectClipAt(editor, adapter, 2.4);
+    expect(editor.querySelector('#a').start).toBeCloseTo(2.4, 8);
+  });
+
+  it('the same through the property, without callbacks', async () => {
+    const { editor, adapter } = await mount({ bpm: '100' });
+    editor.arrangement.setTracks([trackAt(2.4)]);
+    editor.engine.setTempo(60, 960);
+    adapter.transport.clearTempos();
+    editor.bpm = 100;
+    expectClipAt(editor, adapter, 2.4);
+  });
+
+  it('a bpm of the page is given to each new engine, over one set on the engine', async () => {
+    const { editor } = await mount({ bpm: '100' });
+    editor.arrangement.setTracks([trackAt(2.4)]);
+    editor.engine.setTempo(80);
+    const next = await reinsert(editor);
+    expect(editor.bpm).toBe(100);
+    expectClipAt(editor, next, 2.4);
+  });
+
+  it('a tempo taken from the adapter is drawn: the editor updates for its bpm', async () => {
+    const { editor } = await mount();
+    const changed = vi.spyOn(editor, 'updated');
+    await reinsert(editor, native({ tempo: 90 }));
+    await editor.updateComplete;
+    expect(changed.mock.calls.some(([map]: any) => map.get('bpm') === 120)).toBe(true);
+    expect(editor.bpm).toBe(90);
+  });
 });

@@ -79,6 +79,9 @@ export interface SourceLoadLimits {
   stallTimeout: number;
 }
 
+/** The tick a loading clip starts on; `undefined` when no engine has placed it. */
+type TickOf = (loading: LoadingClip) => number | undefined;
+
 /** What one track object names. Worked out once per object: tracks are never written to. */
 interface TrackSources {
   /** The loading clips the track holds. */
@@ -243,9 +246,9 @@ export class ArrangementSources {
    * current tracks: one that only an undo or redo state holds is not
    * something the app can see or mend.
    *
-   * @param tickAt the tick of a time in seconds (undefined without an engine)
+   * @param tickOf the tick the loaded clip gets
    */
-  beginPass(tickAt: (start: number) => number | undefined): {
+  beginPass(tickOf: TickOf): {
     current(tracks: Tracks): Tracks;
     stored(tracks: Tracks): Tracks;
     /**
@@ -270,7 +273,7 @@ export class ArrangementSources {
     const switched = (clip: LoadingClip): AudioClip | LoadingClip => {
       const state = loaded.get(clip.src);
       if (state?.status !== 'loaded') return clip;
-      const result = this._resolve(clip, state.value, tickAt);
+      const result = this._resolve(clip, state.value, tickOf);
       if ('clip' in result) return result.clip;
       if ('removed' in result) {
         // Nothing of its audio is left: removed by the arrangement after the pass.
@@ -358,16 +361,12 @@ export class ArrangementSources {
     });
   }
 
-  private _resolve(
-    clip: LoadingClip,
-    buffer: AudioBuffer,
-    tickAt: (start: number) => number | undefined
-  ): ResolvedLoadingClip {
+  private _resolve(clip: LoadingClip, buffer: AudioBuffer, tickOf: TickOf): ResolvedLoadingClip {
     const memo = this._resolved.get(clip);
     if (memo && memo.buffer === buffer) return memo.result;
     let result = resolveLoadingClip(clip, buffer);
     if ('clip' in result) {
-      result = { clip: { ...result.clip, startTick: tickAt(result.clip.start) } };
+      result = { clip: { ...result.clip, startTick: tickOf(clip) } };
     }
     this._resolved.set(clip, { buffer, result });
     return result;

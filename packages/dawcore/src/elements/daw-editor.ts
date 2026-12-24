@@ -1141,7 +1141,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       if (info.type === 'set') this._handSelectionToEngine();
       // A tempo was set, at the start or at a tick. (An engine that is being
       // built moves the clips too: `_buildEngine` sweeps when it has the tempo.)
-      if (info.type === 'recompute' && this._engine) this._sweepAnnotationTimes();
+      if (info.type === 'recompute') this._sweepAnnotationTimes();
       this._watchDrags();
       if (arrangement.tracksVersion === tracksVersion) return;
       tracksVersion = arrangement.tracksVersion;
@@ -5268,7 +5268,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
 
     // The engine is given a bpm the page set, and gives it to the adapter: not
     // with tick callbacks, whose tempo map is the one that counts (#407).
-    const bpm = this._bpmSetByPage && !this._hasTickCallbacks ? this._bpm : undefined;
+    // An adapter that converts nothing has no such map: its clips are counted at the bpm.
+    const hasTempoMap = this._hasTickCallbacks && !!adapter.ticksToSeconds;
+    const bpm = this._bpmSetByPage && !hasTempoMap ? this._bpm : undefined;
     if (bpm !== undefined && bpm !== 120 && !adapter.setTempo) {
       console.warn(
         '[dawcore] Adapter does not implement setTempo. ' +

@@ -160,6 +160,18 @@ describe('useLoop() after a tempo change', () => {
     expectRegion(region(), [2, 2.6]);
   });
 
+  it('comes back when the first tempo is set again after the others were cleared', async () => {
+    const { adapters, clipStart } = await mount(tickTempoAdapter, 3);
+    act(() => controls.setLoopRegion(1, 3));
+    act(() => engine().setTempo(60, 3840));
+    expectRegion(region(), [1, 4]);
+    adapters[0].setTempo!(120); // transport.clearTempos(): 120 bpm all along
+    act(() => engine().setTempo(120));
+    expectRegion(region(), [1, 3]);
+    expect(engineRegion()).toEqual(region());
+    expect(clipStart()).toBeCloseTo(3, 8);
+  });
+
   it('stays there in an undo, which brings a clip back to its beat', async () => {
     const { adapters, clipStart } = await mount();
     act(() => controls.setLoopRegion(2, 2.6));

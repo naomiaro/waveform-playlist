@@ -1608,7 +1608,7 @@ grep -rnE "daw-annotation|playActive" src
 An editor that is taken out of the page and inserted again with a new adapter has every tempo and time signature it had, also those set on `adapter.transport`; tick-based annotations are on their beats too. Before, the new adapter had only the editor's `bpm`, and 4/4.
 
 - **Without `bpm`** the editor takes the tempo of what it plays: the adapter's own (`new NativePlayoutAdapter(audioContext, { tempo: 100 })`), else the arrangement's, also after a swap (`editor.arrangement = …`). `editor.bpm` says which. Before, it set 120 on the adapter.
-- **With `bpm`** the clips move to their beats at it. An arrangement made at 140 bpm in an editor with `bpm="100"` is drawn and played at 100. Before, it was drawn at 140 and the native adapter played it at 100. When the timeline has several tempos the `bpm` is refused, with a warning, and nothing is lost.
+- **With `bpm`** the clips move to their beats at it, those whose audio is still loading too. An arrangement made at 140 bpm in an editor with `bpm="100"` is drawn and played at 100. Before, it was drawn at 140 and the native adapter played it at 100. When the timeline has several tempos the `bpm` is refused, with a warning, and nothing is lost. The `bpm` is given to each new engine: a tempo set with `editor.engine.setTempo(80)` gives way to it at the next insert, so set `editor.bpm = 80` to keep it.
 - A swap also gives the adapter the time signatures of the arrangement swapped in, if an engine has played that one before. Before, those of the one before it stayed.
 
 The React provider keeps them in the same way. It needs `@waveform-playlist/engine` 16.0.0-next.12 and, for the native adapter, `@dawcore/transport` 0.0.18-next.30, or later, which the peer ranges ask for.
@@ -1619,7 +1619,7 @@ The React provider keeps them in the same way. It needs `@waveform-playlist/engi
 grep -rnE "daw-editor|\.arrangement *=|setTempo|setMeter|NativePlayoutAdapter\(" src
 ```
 
-**Replace with:** a page that counts on 120 bpm says so: `<daw-editor bpm="120">`. To give an editor the tempos of another song, clear the ones there are first; `setTempo(bpm)` is refused while there is more than one:
+**Replace with:** a page that counts on 120 bpm says so: `<daw-editor bpm="120">` (refused, as above, while there are several tempos). To give an editor the tempos of another song, clear the ones there are first; `setTempo(bpm)` is refused while there is more than one:
 
 ```javascript
 adapter.transport.clearTempos();

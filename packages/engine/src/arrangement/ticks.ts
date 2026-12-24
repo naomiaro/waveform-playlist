@@ -7,18 +7,44 @@
  * converted to the new unit, in the current tracks and in every state the
  * arrangement can return to. The tick is the musical position: a clip whose
  * seconds are not on it at the new engine's tempo gets them from it.
+ *
+ * A clip that is still loading has a tick too. It is not a field of it (a
+ * `LoadingClip` is what the app gave), but kept here, by clip object.
  */
 
-import { isLoadingClip } from '@waveform-playlist/core';
+import { isLoadingClip, loadingClipSpan } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, LoadingClip } from '@waveform-playlist/core';
 
 type Tracks = readonly ArrangementTrack[];
 type AnyClip = AudioClip | LoadingClip;
 type ClipChange = (clip: AnyClip) => AnyClip;
 
-/** `change` for the loaded clips; a clip that is still loading (it has no tick) is left as it is. */
-export function forLoadedClips(change: (clip: AudioClip) => AudioClip): ClipChange {
-  return (clip) => (isLoadingClip(clip) ? clip : change(clip));
+/** The ticks of the loading clips of one arrangement, each with the ppqn it is counted in. */
+export class LoadingTicks {
+  private readonly _ticks = new WeakMap<LoadingClip, { tick: number; ppqn: number }>();
+
+  /** The tick of `clip`, counted in `ppqn`; `undefined` when no engine has placed it. */
+  get(clip: LoadingClip, ppqn: number): number | undefined {
+    const known = this._ticks.get(clip);
+    return known && rescaleTick(known.tick, known.ppqn, ppqn);
+  }
+
+  set(clip: LoadingClip, tick: number, ppqn: number): void {
+    this._ticks.set(clip, { tick, ppqn });
+  }
+
+  /** Whether the tick of `clip` was counted in `ppqn`. */
+  isCountedIn(clip: LoadingClip, ppqn: number): boolean {
+    return this._ticks.get(clip)?.ppqn === ppqn;
+  }
+
+  /** `clip` at `start`, on the same tick. */
+  moved(clip: LoadingClip, start: number): LoadingClip {
+    const next = { ...clip, start };
+    const known = this._ticks.get(clip);
+    if (known) this._ticks.set(next, known);
+    return next;
+  }
 }
 
 /** The track with `change` applied to each clip; the same track when no clip changed. */
@@ -70,28 +96,49 @@ export function clipMapper(change: ClipChange): (tracks: Tracks) => Tracks {
   };
 }
 
+type Seconds = number;
+
+/** Gives a clip on `tick` the times of it, or keeps the clip when it is there. */
+export type PlaceClip = <T extends AnyClip>(clip: T, tick: number) => T;
+
 /**
- * What an engine that attaches does to every state: a clip without a
- * `startTick` gets one from its `start`, and a tick counted in another
- * engine's ppqn (`fromPpqn`; null when no engine has attached yet) is
- * converted to this one's. `place` gives a clip that is more than a tick off
- * its beat the times of it; nearer, only the rounding differs, and the clip
- * keeps the seconds it has.
+ * What an engine that attaches does to every state: a clip without a tick
+ * gets one from its `start`, and a tick counted in another engine's ppqn
+ * (`fromPpqn`; null when no engine has attached yet) is converted to this
+ * one's. `place` then gives a clip that is off its beat the times of it. A
+ * clip whose tick was converted is not moved for one tick: only the rounding
+ * differs, and the clip keeps the seconds it has. `newTicks` collects the
+ * ticks loading clips get here, for the caller to keep once nothing has thrown.
  */
 export function tickPreparer(
-  timeBase: { ppqn: number; secondsToTicks(seconds: number): number },
+  timeBase: { ppqn: number; secondsToTicks(seconds: Seconds): number },
   fromPpqn: number | null,
-  place: (clip: AudioClip) => AudioClip
+  loadingTicks: LoadingTicks,
+  newTicks: Map<LoadingClip, number>,
+  place: PlaceClip
 ): (tracks: Tracks) => Tracks {
-  return clipMapper(
-    forLoadedClips((clip) => {
-      const nearest = timeBase.secondsToTicks(clip.start);
-      if (clip.startTick === undefined) return { ...clip, startTick: nearest };
-      const startTick = rescaleTick(clip.startTick, fromPpqn ?? timeBase.ppqn, timeBase.ppqn);
-      const counted = startTick === clip.startTick ? clip : { ...clip, startTick };
-      return Math.abs(nearest - startTick) > 1 ? place(counted) : counted;
-    })
-  );
+  const { ppqn } = timeBase;
+  const placeOffBeat = <T extends AnyClip>(clip: T, tick: number, nearest: number, to: number) =>
+    Math.abs(nearest - tick) > to ? place(clip, tick) : clip;
+  return clipMapper((clip) => {
+    if (isLoadingClip(clip)) {
+      const start = loadingClipSpan(clip)?.start;
+      if (start === undefined) return clip;
+      const nearest = timeBase.secondsToTicks(start);
+      const tick = loadingTicks.get(clip, ppqn);
+      if (tick === undefined) {
+        newTicks.set(clip, nearest);
+        return clip;
+      }
+      return placeOffBeat(clip, tick, nearest, loadingTicks.isCountedIn(clip, ppqn) ? 0 : 1);
+    }
+    const nearest = timeBase.secondsToTicks(clip.start);
+    if (clip.startTick === undefined) return { ...clip, startTick: nearest };
+    const from = fromPpqn ?? ppqn;
+    const startTick = rescaleTick(clip.startTick, from, ppqn);
+    const counted = startTick === clip.startTick ? clip : { ...clip, startTick };
+    return placeOffBeat(counted, startTick, nearest, from === ppqn ? 0 : 1);
+  });
 }
 
 /** A tick counted in `fromPpqn`, as the nearest tick in `toPpqn`. */

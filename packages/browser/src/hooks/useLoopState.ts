@@ -94,7 +94,6 @@ export function useLoopState({
   /** Put the region where `beats` are at the tempo of `engine`. */
   const moveToBeats = useCallback(
     (engine: EditorEngine, beats: { start: Beat; end: Beat }) => {
-      if (beats.end === 0) return;
       const { toSeconds } = tempoOf(engine, adapterRef.current);
       writeRegion(
         secondsAt(beats.start, loopStartRef.current, toSeconds),
