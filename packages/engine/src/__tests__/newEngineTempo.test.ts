@@ -219,7 +219,7 @@ describe('a new engine on an arrangement', () => {
     fresh.engine.dispose({ keepAdapter: true });
     if (tempos === undefined) {
       expect(play(atDefault).bpm()).toBe(120);
-      expect(made.log.at(-1)).toBe('tempo 120'); // it has no tracks to send
+      expect(made.log.slice(-1)).toEqual(['tempo 120']); // it has no tracks to send
     }
   });
 

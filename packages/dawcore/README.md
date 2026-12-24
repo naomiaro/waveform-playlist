@@ -911,7 +911,7 @@ label.textContent = trackId.slice(-8);
 
 ### Install `@dawcore/transport` 0.0.18, or `@waveform-playlist/playout` 15 for the Tone.js adapter
 
-`@dawcore/components` now needs `@dawcore/transport` 0.0.18 (its peer range is `>=0.0.18-next.27 <0.0.19-0`; it admitted 0.0.16 and 0.0.17). A transport pins the core it was built with, and the native adapter plays a clip's fades with that core: 0.0.17 and earlier pin core 14 or earlier and play a fade with no type linear, while the editor's `exportAudio()` (core 15) renders it logarithmic (the entry above). A page on the Tone.js adapter (`createToneAdapter()` from `@waveform-playlist/playout`) needs playout 15 for the same reason: playout 14 pins core 14. The range starts at the first transport with the `outputLatency` and `roundTripLatency` options ([Recording latency](#recording-latency)), which an earlier one ignores; in playout they are there from 15.0.0-next.26.
+`@dawcore/components` now needs `@dawcore/transport` 0.0.18 (its peer range is `>=0.0.18-next.30 <0.0.19-0`; it admitted 0.0.16 and 0.0.17). A transport pins the core it was built with, and the native adapter plays a clip's fades with that core: 0.0.17 and earlier pin core 14 or earlier and play a fade with no type linear, while the editor's `exportAudio()` (core 15) renders it logarithmic (the entry above). A page on the Tone.js adapter (`createToneAdapter()` from `@waveform-playlist/playout`) needs playout 15 for the same reason: playout 14 pins core 14. The range starts at the first transport that hands its tempos and time signatures to the next engine (`musicalTime`). The `outputLatency` and `roundTripLatency` options ([Recording latency](#recording-latency)) are in the transport from 0.0.18-next.27 and in playout from 15.0.0-next.26; an earlier one ignores them.
 
 **Find:**
 
@@ -929,7 +929,7 @@ npm install @waveform-playlist/playout@^15.0.0
 
 ### Install `@waveform-playlist/engine` 16
 
-`@dawcore/components` calls the engine's clip methods by clip id (`removeClip(clipId, options)`, `moveClip(clipId, delta)`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`), which engine 15 does not have: its peer range is `>=16.0.0-next.7 <17.0.0-0`, and engine 15 is outside it. The range starts at the first engine whose `takeLatency()` gives what a take skips as one number of seconds, which the recording reads; an earlier 16.0.0 prerelease gives two values or does not have it. A page that calls these methods on `editor.arrangement` or `editor.engine` drops the track id too (the engine's upgrade entry is in the [React upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#the-clip-methods-take-a-clip-id-and-no-track-id)).
+`@dawcore/components` calls the engine's clip methods by clip id (`removeClip(clipId, options)`, `moveClip(clipId, delta)`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`), which engine 15 does not have: its peer range is `>=16.0.0-next.12 <17.0.0-0`, and engine 15 is outside it. The range starts at the first engine that gives the editor's `bpm` to the adapter and keeps the tempos between two engines: with an earlier 16.0.0 prerelease the adapter would not get the `bpm`. A page that calls these methods on `editor.arrangement` or `editor.engine` drops the track id too (the engine's upgrade entry is in the [React upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#the-clip-methods-take-a-clip-id-and-no-track-id)).
 
 **Find:**
 
@@ -1611,7 +1611,7 @@ An editor that is taken out of the page and inserted again with a new adapter ha
 - **With `bpm`** the clips move to their beats at it. An arrangement made at 140 bpm in an editor with `bpm="100"` is drawn and played at 100. Before, it was drawn at 140 and the native adapter played it at 100. When the timeline has several tempos the `bpm` is refused, with a warning, and nothing is lost.
 - A swap also gives the adapter the time signatures of the arrangement swapped in, if an engine has played that one before. Before, those of the one before it stayed.
 
-The React provider keeps them in the same way. It needs `@waveform-playlist/engine` ENGINE and, for the native adapter, `@dawcore/transport` TRANSPORT, or later.
+The React provider keeps them in the same way. It needs `@waveform-playlist/engine` 16.0.0-next.12 and, for the native adapter, `@dawcore/transport` 0.0.18-next.30, or later, which the peer ranges ask for.
 
 **Find:**
 
