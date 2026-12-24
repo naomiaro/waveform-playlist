@@ -872,14 +872,7 @@ export class EditorEngine {
         // A listener of that stop has played again.
         if (options.keepAdapter && this._isPlaying) this.stop();
       },
-      () =>
-        keepMusicalTime(
-          this._arrangement,
-          this._adapter,
-          this._ppqn,
-          this._bpm,
-          options.keepAdapter === true
-        ),
+      () => keepMusicalTime(this._arrangement, this._adapter, this._ppqn, this._bpm),
       () => {
         this._disposed = true;
         this._stopFollowingArrangement();

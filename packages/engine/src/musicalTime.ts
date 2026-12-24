@@ -29,8 +29,9 @@ type TimedAdapter = PlayoutAdapter & { musicalTime: MusicalTime };
 
 const keptTimes = new WeakMap<object, KeptTime>();
 
-/** What an adapter that was kept (`keepAdapter`) had when its engine let it go:
- *  untouched since, it has the time of that arrangement, not one of its own. */
+/** What an adapter had when its engine let it go, for one that is kept
+ *  (`keepAdapter`): untouched since, it has the time of that arrangement, not
+ *  one of its own. */
 const releasedTimes = new WeakMap<object, string>();
 /** The same for an adapter without `musicalTime`: its tempo. */
 const releasedTempos = new WeakMap<object, number>();
@@ -59,20 +60,19 @@ export function keepMusicalTime(
   arrangement: object,
   adapter: PlayoutAdapter | null,
   ppqn: number,
-  bpm: number,
-  isAdapterKept: boolean
+  bpm: number
 ): void {
   if (!adapter) return;
   if (isTimed(adapter)) {
     const time = adapter.musicalTime;
     keptTimes.set(arrangement, { ppqn, time });
-    if (isAdapterKept) releasedTimes.set(adapter, JSON.stringify(time));
+    releasedTimes.set(adapter, JSON.stringify(time));
     return;
   }
   // Several tempos that this one could not play stay kept for the next adapter.
   const tempos = keptTimes.get(arrangement)?.time.tempos ?? [];
   if (tempos.length < 2 && playsAt(adapter, ppqn, bpm)) keepTempo(arrangement, adapter, ppqn, bpm);
-  if (isAdapterKept) releasedTempos.set(adapter, bpm);
+  releasedTempos.set(adapter, bpm);
 }
 
 /** The one tempo `adapter` plays, or `undefined`: it has several, or does not say. */

@@ -160,6 +160,19 @@ describe('the adapter of a new engine', () => {
   });
 });
 
+it('one without `musicalTime` in between that sets no tempo loses none of several', () => {
+  const arrangement = leftAt(TIME);
+  const plain = mapAdapter();
+  Object.defineProperty(plain, 'musicalTime', { value: undefined });
+  const between = new EditorEngine({ adapter: plain, arrangement });
+  expect(between.getState().bpm).toBe(120);
+  expect(drawnAndHeard(arrangement, plain)).toEqual([2, 2]);
+  between.dispose();
+  const adapter = mapAdapter();
+  new EditorEngine({ adapter, arrangement });
+  expect(adapter.musicalTime).toEqual(TIME);
+});
+
 describe('an adapter that is kept for the next arrangement (keepAdapter)', () => {
   const swap = (adapter: ReturnType<typeof mapAdapter>, from: Arrangement, to: Arrangement) => {
     new EditorEngine({ adapter, arrangement: from }).dispose({ keepAdapter: true });
@@ -283,6 +296,12 @@ describe('getState().bpm', () => {
     adapter.musicalTime = single(90);
     engine.setTempo(60);
     expect(adapter.musicalTime.tempos).toEqual(single(60).tempos);
+  });
+
+  it('is the one set at a tick when nothing converts: there is only one tempo', () => {
+    const engine = new EditorEngine({});
+    engine.setTempo(60, 960);
+    expect(engine.getState().bpm).toBe(60);
   });
 
   it('is the one tempo of an adapter that converts and has no `musicalTime`', () => {
