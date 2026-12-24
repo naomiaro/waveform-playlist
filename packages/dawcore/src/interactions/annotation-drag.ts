@@ -199,7 +199,6 @@ export class AnnotationDragHandler {
     // press no focus: a press on a box focuses it, as a click on an option
     // does (#723; the box is an option of the lane's listbox).
     box.focus({ preventScroll: true });
-    this._pressDragged = false;
     // A press on the box itself is the browser's to judge (`onClick`).
     if (boundary === null) return;
 

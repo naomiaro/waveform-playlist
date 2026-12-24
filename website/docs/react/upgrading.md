@@ -862,6 +862,38 @@ grep -rnE "<(Waveform|WaveformEditor|MediaElementWaveform|WaveformFrame|Waveform
 </WebAudioProvider>
 ```
 
+## The multitrack view is a group named `Audio editor`
+
+**Packages:** `@waveform-playlist/browser`, `ui-components`.
+
+The outermost element of `<Waveform />`, `<WaveformEditor />` and `<WaveformRoot>` is now a `role="group"` named by their new `aria-label` prop (default `Audio editor`, core's `DEFAULT_EDITOR_LABEL`), around the track controls and the timeline's region. `<MediaElementWaveform />` is no group. A hand-built `WaveformFrame` takes the same prop and is a group only with it. The canvases of waveforms, piano rolls and spectrograms, and the icons beside the volume slider and in the track menu's button, are hidden from assistive technology, which announced each as an unnamed canvas or image. `<daw-editor>` does the same.
+
+**Find:** pages with more than one multitrack view, and tests that look for a group or an image by its role:
+
+```bash
+grep -rnE "<(Waveform|WaveformEditor|WaveformFrame|WaveformRoot)([ />]|$)|ByRole\(['\"](group|img|image)" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules .
+```
+
+**Replace with:** a name of its own for each view of such a page; in a test, the group's name (`getByRole('group', { name: 'Vocals' })`).
+
+```tsx
+<Waveform aria-label="Podcast" />
+```
+
+## An annotation's edge handles are 24 px wide, and a click on one selects the annotation
+
+**Packages:** `@waveform-playlist/annotations`, `browser`.
+
+The pointer target at each end of an editable annotation box is 24 px wide (WCAG 2.5.8; it was 8 px). A box under 72 px wide keeps 24 px between its handles and they shrink with it, to 8 px in a box of 40 px or less, and to half the box under 16 px. The look is unchanged: the bar and the background under the pointer are drawn in the 8 px at the box's edge. Since the handles lie over more of the box, a click on one that drags nothing is a click on the box: it selects and plays the annotation, and `AnnotationBox` calls `onClick`. It did nothing before. `<daw-editor>` does the same.
+
+**Find:** boxes of your own around `AnnotationBox`, and tests that press a handle:
+
+```bash
+grep -rnE "\bAnnotationBox\b|data-edge|annotation-boundary-(start|end)" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules .
+```
+
+**Replace with:** nothing, unless your `onClick` does more than select: it now also runs for a click on an edge.
+
 ## Clip parts carry no dnd-kit attributes: the header is a button, the trim handles are for the pointer only
 
 **Packages:** `@waveform-playlist/browser`, `ui-components`.

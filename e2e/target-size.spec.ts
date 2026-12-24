@@ -836,7 +836,7 @@ function expectHandles(boxes: Handle[]) {
 test.describe("Pointer targets of the annotation boxes' edge handles", () => {
   test(
     '/examples/annotations',
-    { tag: ['@annotations', '@accessibility'] },
+    { tag: ['@react', '@annotations', '@accessibility'] },
     async ({ page, baseURL }) => {
       await page.goto(`${baseURL}/examples/annotations`);
       const handles = page.locator('[data-scroll-container] [data-edge]');
@@ -876,7 +876,7 @@ test.describe("Pointer targets of the annotation boxes' edge handles", () => {
   const EDITORS = [
     {
       name: 'React',
-      tags: { tag: ['@annotations', '@accessibility'] },
+      tags: { tag: ['@react', '@annotations', '@accessibility'] },
       url: (baseURL: string) => `${baseURL}/examples/annotations`,
       handle: '[data-scroll-container] [data-edge="end"]',
     },
