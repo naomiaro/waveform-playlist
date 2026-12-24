@@ -1365,12 +1365,12 @@ To snap clips and not selections, put the value on the provider and switch it of
 
 `ClipTrack.id` is core's `TrackId` and `AudioClip.id` its `ClipId`, and every public function, hook and prop that takes or gives such an id says which. Any string can be either, so your own ids and handlers typed `(id: string) => …` compile as before. A clip's id used as a track's, or a track's as a clip's, no longer compiles: passed to a function, assigned to the same variable, or looked up in an array or a `Set` of the other kind. An id in a plain `string` is not checked, and `trackId === clipId` still compiles.
 
-Generated ids are a prefix and a UUIDv7: `track_01a2a920-…`, `clip_01a2a920-…`. (The tail that a take cuts off a clip is still named after that clip, `<id>-carve-…`, and the MIDI half of a track split by kind after its track, `<id>-midi`.) In v18 they were the time and a random part (core), `track-<time>` (`MediaElementTrack`) and `clip-<time>` (a recorded take); of the last two, a second id made in the same millisecond was the same as the first. Ids you saved keep working. `createTrackId()`, `createClipId()` and `createAnnotationId()` of `@waveform-playlist/core` give you new ones; unlike `crypto.randomUUID()` they also work on a page served over plain HTTP. An id needs the global `crypto`, which every browser and Node 20 have, also when tracks are made on a server.
+Generated ids are a prefix and a UUIDv7: `track_01a2a920-…`, `clip_01a2a920-…`. (The tail that a take cuts off a clip is still named after that clip, `<id>-carve-…`, and the MIDI half of a track split by kind after its track, `<id>-midi`.) In v18 they were the time and a random part (core), `track-<time>` (`MediaElementTrack`) and `clip-<time>` (a recorded take); of the last two, a second id made in the same millisecond was the same as the first. Ids you saved keep working. `createTrackId()`, `createClipId()` and `createAnnotationId()` of `@waveform-playlist/core` give you new ones; unlike `crypto.randomUUID()` they also work on a page served over plain HTTP. An id needs the global `crypto`: every browser has it, and so does Node 20, for tracks made on a server.
 
 **Find:** the type error `Type '"clip"' is not assignable to type '"track"'` (or the reverse) from `tsc`; and code that reads the shape of a generated id:
 
 ```bash
-grep -rnE "[iI]d\)?\??\.(slice|substring|substr|startsWith|match|split|replace|at|length)\b|['\"\`^](track|clip)-" src
+grep -rnE "(\b[iI]|I)[dD]\)?\??\.(slice|substring|substr|startsWith|match|split|replace|at|length)\b|['\"\`^](track|clip)-" src
 ```
 
 **Replace with:** pass the id of the right thing. Where one variable or list holds both kinds on purpose, type it `string`. Treat a generated id as opaque; for a short form to show, take its end (`id.slice(-8)`), since the start holds the kind and the time.

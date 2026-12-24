@@ -15,7 +15,7 @@
 
 One id generator, in core, and types that tell a track's id from a clip's (#1313).
 
-New in core: `createTrackId()`, `createClipId()` and `createAnnotationId()` (`track_`, `clip_`, `annotation_` and a UUIDv7), and the types `TrackId` and `ClipId`. Every package generates its track, clip and annotation ids with them.
+New in core: `createTrackId()`, `createClipId()` and `createAnnotationId()` (`track_`, `clip_`, `annotation_` and a UUIDv7), and the types `TrackId` and `ClipId`. Every package generates its new track, clip and annotation ids with them; the tail a take cuts off a clip still keeps that clip's id, with `-carve-…`.
 
 **Breaking (types):** `ClipTrack.id` is a `TrackId`, `AudioClip.id` and `LoadingClip.id` a `ClipId`, and so is every public parameter, field and result that holds one. A `ClipId` where a `TrackId` belongs, or the reverse, no longer compiles. Any plain string is still accepted for both. The spectrogram worker's `registerAudioData()` keeps `string`: it takes any key for the audio, not only a clip's id.
 

@@ -109,7 +109,7 @@ export class Transport {
   private _clipPlayer!: ClipPlayer;
   private _metronomePlayer!: MetronomePlayer;
   private _masterNode!: MasterNode;
-  private _trackNodes: Map<string, TrackNode> = new Map();
+  private _trackNodes: Map<TrackId, TrackNode> = new Map();
   private _tracks: readonly PlayoutTrack[] = [];
   private _soloedTrackIds: Set<TrackId> = new Set();
   private _mutedTrackIds: Set<TrackId> = new Set();

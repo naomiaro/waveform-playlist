@@ -89,7 +89,7 @@ export class SpectrogramOrchestrator extends EventTarget {
   protected config: SpectrogramConfig;
   protected colorMap: ColorMapValue;
   protected devicePixelRatio: number;
-  protected clips = new Map<string, ClipEntry>();
+  protected clips = new Map<ClipId, ClipEntry>();
   protected canvases = new Map<string, CanvasEntry>();
   protected viewport: ViewportState | null = null;
   protected generation = 0;
@@ -101,7 +101,7 @@ export class SpectrogramOrchestrator extends EventTarget {
   // with a live canvas count — used to detect layout-contract violations.
   // The origin resets once all of a clip's canvases unregister, so a moved
   // clip re-registering at a new position doesn't false-positive.
-  protected clipOrigins = new Map<string, { originPx: number; canvasCount: number }>();
+  protected clipOrigins = new Map<ClipId, { originPx: number; canvasCount: number }>();
   // Tracks which trackIds have already emitted `viewport-ready` for the
   // current generation. Cleared on every generation bump (setViewport with a
   // real change, setConfig, setColorMap, setDevicePixelRatio) AND in dispose().
@@ -342,7 +342,7 @@ export class SpectrogramOrchestrator extends EventTarget {
     const viewport = this.viewport;
     if (!viewport) return;
 
-    const canvasesByTrack = new Map<string, CanvasEntry[]>();
+    const canvasesByTrack = new Map<TrackId, CanvasEntry[]>();
     for (const c of this.canvases.values()) {
       const list = canvasesByTrack.get(c.trackId) ?? [];
       list.push(c);

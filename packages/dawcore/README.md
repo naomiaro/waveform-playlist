@@ -896,7 +896,7 @@ In TypeScript the ids are core's `TrackId` and `ClipId`: a clip's id passed wher
 **Find:** code that reads the shape of a generated id: a test for a UUID, a cut such as `id.slice(0, 8)` (now `track_01` for every track), and `annotation-` as a prefix.
 
 ```bash
-grep -rnE "[iI]d\)?\??\.(slice|substring|substr|startsWith|match|split|replace|at|length)\b|\^(track|clip)-|annotation-|[uU][uU][iI][dD]|0-9a-f" src
+grep -rnE "(\b[iI]|I)[dD]\)?\??\.(slice|substring|substr|startsWith|match|split|replace|at|length)\b|\^(track|clip)-|annotation-|[uU][uU][iI][dD]|0-9a-f" src
 ```
 
 **Replace with:** treat an id as opaque. For a short form to show, take its end: the start holds the kind and the time.

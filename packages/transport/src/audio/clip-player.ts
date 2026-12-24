@@ -61,8 +61,8 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
   private _audioContext: AudioContext;
   private _tempoMap: TempoMap;
   private _toAudioTime: (transportTime: number) => number;
-  private _tracks: Map<string, TrackClipState> = new Map();
-  private _trackNodes: Map<string, TrackNode> = new Map();
+  private _tracks: Map<TrackId, TrackClipState> = new Map();
+  private _trackNodes: Map<TrackId, TrackNode> = new Map();
   private _activeSources: Map<AudioBufferSourceNode, ActiveSource> = new Map();
 
   private _playEnd: number | null = null;
@@ -116,7 +116,7 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     }
   }
 
-  setTracks(tracks: readonly PlayoutTrack[], trackNodes: Map<string, TrackNode>): void {
+  setTracks(tracks: readonly PlayoutTrack[], trackNodes: Map<TrackId, TrackNode>): void {
     this._tracks.clear();
     this._trackNodes = trackNodes;
     for (const track of tracks) {
@@ -296,7 +296,7 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
   }
 
   /** Starts, mid-clip, each clip that began before `newTick` and is not over. */
-  private _startSpanning(newTick: Tick, only?: ReadonlySet<string>): void {
+  private _startSpanning(newTick: Tick, only?: ReadonlySet<TrackId>): void {
     const now = this._tempoMap.ticksToSeconds(newTick);
     const nowUnits = clipTimeUnits(now);
 

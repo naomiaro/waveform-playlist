@@ -3181,7 +3181,7 @@ interface RecordingTake {
 //   nameless track "Untitled".
 // takePosition(arrangement: Arrangement): number — where a take that begins to capture now lies, in
 //   seconds: the playback position, or the cursor; 0 with no player. For code that captures audio itself.
-// takeLatency(arrangement: Arrangement, of: RecordingTake | string): number — how late, in seconds, the musician
+// takeLatency(arrangement: Arrangement, of: RecordingTake | TrackId): number — how late, in seconds, the musician
 //   lands in the take: what to skip at its start (core's latencySamples(seconds, sampleRate) gives the samples). The
 //   adapter's lookAhead plus its roundTripLatency, else the output latency (EditorEngine.outputLatency). `of`: the take given to addTake(), or a track id (the newest take on it; what plays now
 //   when there is none). 0 for a take without playback. Read it while the take runs, with each block of audio (a
@@ -5052,6 +5052,7 @@ interface SpectrogramWorkerApi {
   abortGeneration(generation: number): void;
   registerCanvas(canvasId: string, canvas: OffscreenCanvas): void;
   unregisterCanvas(canvasId: string): void;
+  // clipId here: any key for the audio (a clip id, or a key per AudioBuffer)
   registerAudioData(clipId: string, channelDataArrays: Float32Array[], sampleRate: number): void;
   unregisterAudioData(clipId: string): void;
   registeredAudioClipIds(): string[]; // the ids audio is registered under now; terminate() empties it; a new array per call
@@ -5066,15 +5067,15 @@ type ClipErrorAction = 'end-pass' | 'next-clip' | 'report';
 // pass (the clip's audio was replaced or removed while it ran), skip that clip only; 'report': any other error
 function clipErrorAction(error: unknown, passIsCurrent: boolean): ClipErrorAction;
 interface ClipAudioChanges {
-  readonly added: readonly string[]; // clip ids with audio that were not in the last look (an undo brings one back)
-  readonly replaced: readonly string[]; // clip ids seen before whose audio is now different (or arrived)
-  readonly dropped: readonly string[]; // clip ids seen before with audio that now have none
-  readonly removed: readonly string[]; // clip ids seen before with audio that are gone
+  readonly added: readonly ClipId[]; // clip ids with audio that were not in the last look (an undo brings one back)
+  readonly replaced: readonly ClipId[]; // clip ids seen before whose audio is now different (or arrived)
+  readonly dropped: readonly ClipId[]; // clip ids seen before with audio that now have none
+  readonly removed: readonly ClipId[]; // clip ids seen before with audio that are gone
 }
 // Each map: every clip id, with its audio or a record standing for it (compared by identity), or null for none
 function clipAudioChanges<A>(
-  previous: ReadonlyMap<string, A | null>,
-  current: ReadonlyMap<string, A | null>
+  previous: ReadonlyMap<ClipId, A | null>,
+  current: ReadonlyMap<ClipId, A | null>
 ): ClipAudioChanges;
 
 // Key exports — note the split:
