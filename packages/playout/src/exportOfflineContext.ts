@@ -15,6 +15,14 @@ import { isNativeGlobalContext } from './audioContext';
 /** Samples between two ticks, as in `OfflineContext`. */
 export const TICK_FRAMES = 128;
 
+/**
+ * How much before a whole sample a sound is started, in samples. A browser
+ * starts it at the next one, so a rounding error in the last digit of a time
+ * that means a whole sample can move the sound by one, and two renders of one
+ * session then differ.
+ */
+export const EARLY_SAMPLES = 1 / 1024;
+
 /** Lets the page's other tasks run, also in a hidden tab. */
 function nextTask(): Promise<void> {
   return new Promise((resolve) => {
@@ -50,7 +58,9 @@ export class ExportOfflineContext extends OfflineContext {
     const ticksPerYield = Math.floor(this.sampleRate / TICK_FRAMES);
     for (let tick = 1; this.now() <= seconds; tick++) {
       this.tick();
-      this.clockSeconds = this.now() + TICK_FRAMES / this.sampleRate;
+      // Not a sum of steps, which would add up their rounding errors: Tone
+      // starts an oscillator at the clock's time.
+      this.clockSeconds = (tick * TICK_FRAMES - EARLY_SAMPLES) / this.sampleRate;
       if (tick % ticksPerYield === 0) await nextTask();
     }
   }

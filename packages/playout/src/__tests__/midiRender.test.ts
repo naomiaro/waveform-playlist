@@ -80,6 +80,7 @@ class FakeAudioBuffer {
 
 vi.mock('../exportOfflineContext', () => ({
   TICK_FRAMES: 128,
+  EARLY_SAMPLES: 1 / 1024,
   createExportOfflineContext: (channels: number, frames: number, sampleRate: number) => {
     const record = { args: [channels, frames, sampleRate], started: [], rendered: [] } as {
       args: number[];
@@ -89,6 +90,7 @@ vi.mock('../exportOfflineContext', () => ({
     state.contexts.push(record);
     return {
       destination: 'offline destination',
+      sampleRate,
       transport: {
         toTicks: (seconds: number) => seconds * TICKS_PER_SECOND,
         start: (time: number, offset: number) => record.started.push([time, offset]),
@@ -221,6 +223,7 @@ describe('prepareMidiRender (#759)', () => {
   describe('renders from the first note that sounds in the window', () => {
     /** 128 frames at 1000 Hz. */
     const BLOCK = 0.128;
+    const EARLY = 1 / 1024 / RATE;
     const note = (time: number, fields = {}) => ({ ...NOTE, time, ...fields });
     const notesAt = (...midiNotes: (typeof NOTE)[]) =>
       midiTrack({ start: 0, duration: 100, midiNotes });
@@ -242,7 +245,8 @@ describe('prepareMidiRender (#759)', () => {
       const [[time, offset]] = context.started;
       const tick = offset * TICKS_PER_SECOND;
       expect(tick).toBeCloseTo(Math.round(tick), 9);
-      expect(offset - time).toBeCloseTo(from, 12);
+      // A thousandth of a sample early, so that no rounding moves a note by a sample.
+      expect(offset - time).toBeCloseTo(from + EARLY, 12);
       expect(time).toBeGreaterThanOrEqual(0);
       expect(time).toBeLessThan(1 / TICKS_PER_SECOND);
       // Placed where it sounds; silent before.
@@ -257,17 +261,15 @@ describe('prepareMidiRender (#759)', () => {
       expect(context.args[1]).toBe(3000 - 1920);
     });
 
-    it('a note at the start of the timeline starts the render there', async () => {
-      const copied = vi.spyOn(FakeAudioBuffer.prototype, 'copyToChannel');
-      for (const time of [0, 0.05]) {
-        state.contexts.length = 0;
-        const { buffer, context } = await renderOf(notesAt(note(time)), 0, 2);
-        expect(context.args).toEqual([1, 2000, RATE]);
-        expect(context.started).toEqual([[0, 0]]);
-        expect(buffer.getChannelData(0)[0]).toBe(1);
-      }
-      // The rendered buffer itself: a second one would be as large.
-      expect(copied).not.toHaveBeenCalled();
+    it('a note at the start of the timeline has a block before it', async () => {
+      const { buffer, context } = await renderOf(notesAt(note(0)), 0, 2);
+      expect(context.args).toEqual([1, 2128, RATE]);
+      const [[start, offset]] = context.started;
+      expect(offset).toBe(0);
+      expect(start).toBeCloseTo(BLOCK - EARLY, 12);
+      // The block is cut off.
+      const samples = buffer.getChannelData(0);
+      expect([buffer.length, samples[0], samples[1999]]).toEqual([2000, 129, 2128]);
     });
 
     it('goes back to a note that began before the window, and cuts off what lies before it', async () => {
@@ -299,12 +301,12 @@ describe('prepareMidiRender (#759)', () => {
       expect(state.contexts).toHaveLength(0);
     });
 
-    it('starts at 0 when more notes sound at once than the synths have voices for', async () => {
+    it('starts with the timeline when more notes sound at once than the synths have voices for', async () => {
       // Three at once somewhere, of which the third has no voice.
       const chord = [note(4), note(4.1), note(4.2)];
       const { context } = await renderOf(notesAt(...chord, note(31)), 32, 0.25);
-      expect(context.args[1]).toBe(32250);
-      expect(context.started).toEqual([[0, 0]]);
+      expect(context.args[1]).toBe(32250 + 128);
+      expect(context.started[0][1]).toBe(0);
 
       // A voice is free when its note has faded out.
       state.contexts.length = 0;

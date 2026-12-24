@@ -3,6 +3,7 @@ import type { PlayoutTrack, TrackId } from '@waveform-playlist/core';
 import type { MidiRender, MidiRenderWindow } from '@waveform-playlist/engine';
 import {
   createExportOfflineContext,
+  EARLY_SAMPLES,
   TICK_FRAMES,
   type ExportOfflineContext,
 } from './exportOfflineContext';
@@ -77,7 +78,8 @@ function runsOutOfVoices(notes: readonly SoundingNote[]): boolean {
 }
 
 /**
- * The frame a render of `inWindow` starts at. It skips what cannot be heard in
+ * The frame of the timeline a render of `inWindow` starts at, at the earliest a
+ * block before it, where nothing sounds. It skips what cannot be heard in
  * the window, and its samples are those of a render from 0: it starts with a
  * block of the clock (in which the audio nodes compute too), and
  * `startTransport` puts the notes on the same ticks.
@@ -89,22 +91,25 @@ function firstFrame(
   sampleRate: number
 ): number {
   // Which notes get no voice depends on every note before them.
-  if (!soundFont && runsOutOfVoices(all)) return 0;
+  if (!soundFont && runsOutOfVoices(all)) return -TICK_FRAMES;
   const start = inWindow.reduce((first, note) => Math.min(first, note.start), Infinity);
   const blocks = Math.floor(((start - LEAD_SECONDS) * sampleRate) / TICK_FRAMES);
-  return Math.max(0, blocks) * TICK_FRAMES;
+  return Math.max(-1, blocks) * TICK_FRAMES;
 }
 
-/** Starts the Transport on its first whole tick at or after `seconds`, the context's 0. */
-function startTransport({ transport }: ExportOfflineContext, seconds: number): void {
+/**
+ * Starts the Transport on its first whole tick after `seconds`, the context's 0,
+ * and early: at 48 kHz every tick is a whole sample.
+ */
+function startTransport({ transport, sampleRate }: ExportOfflineContext, seconds: number): void {
+  const early = EARLY_SAMPLES / sampleRate;
   const ticksPerSecond = transport.toTicks(1);
-  const position = Math.ceil(seconds * ticksPerSecond) / ticksPerSecond;
-  transport.start(position - seconds, position);
+  const position = Math.max(0, Math.ceil((seconds + early) * ticksPerSecond) / ticksPerSecond);
+  transport.start(position - seconds - early, position);
 }
 
 /** `rendered` from its frame `skipped` on, `frames` long; a negative one leaves silence before it. */
 function placed(rendered: AudioBuffer, skipped: number, frames: number): AudioBuffer {
-  if (skipped === 0) return rendered;
   const { numberOfChannels, sampleRate } = rendered;
   const window = new AudioBuffer({ numberOfChannels, length: frames, sampleRate });
   for (let channel = 0; channel < numberOfChannels; channel++) {

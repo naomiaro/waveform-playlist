@@ -100,20 +100,22 @@ const PROBE = `
     async lateWindows(voice) {
       const adapter = createToneAdapter(voice === 'SoundFont' ? { soundFontCache: soundFont(0.5) } : {});
       const notes = [note(60, 0, 0.1)];
-      // Off the grid of ticks and of blocks. Kick, tom and hi-hat on channel 9.
+      // Off the grid of ticks and of blocks. Kick, tom and hi-hat on channel 9;
+      // in Firefox the oscillators of a hi-hat have other phases in each render.
+      const drums = navigator.userAgent.includes('Firefox') ? [36, 45] : [36, 45, 42];
       for (let i = 0; i < 60; i++) notes.push(note(48 + (i * 7) % 24, 0.3 + i * 0.3137, 0.21));
       for (let i = 0; i < 40; i++) {
-        notes.push({ ...note([36, 45, 42][i % 3], 0.4 + i * 0.4711, 0.1), channel: 9 });
+        notes.push({ ...note(drums[i % drums.length], 0.4 + i * 0.4711, 0.1), channel: 9 });
       }
       const editor = await openEditor(adapter, notes);
       const file = await editor.exportAudio();
       const largest = [];
-      for (const from of [4.1, 11.77, 18.9]) {
+      for (const from of [4.1, 11.77, 17.9]) {
         const startTime = Math.round(from * file.sampleRate) / file.sampleRate;
         const part = await editor.exportAudio({ startTime, duration: 0.8 });
         largest.push(largestDifference(part, file, Math.round(startTime * file.sampleRate)));
       }
-      return { level: rms(file, 18.9, 19.7), largest };
+      return { level: rms(file, 17.9, 18.7), largest };
     },
     async whilePlaying() {
       const adapter = createToneAdapter({ soundFontCache: soundFont(0.5) });

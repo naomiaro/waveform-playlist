@@ -109,7 +109,11 @@ describe('createExportOfflineContext', () => {
     await offline.renderAudio(3);
     expect(timer).not.toHaveBeenCalled();
     expect(times[0]).toBe(0);
-    expect(times[1]).toBe(128 / 48000);
+    // Each a little before its frame, also after many: a time that is a hair
+    // past it would start an oscillator a sample later.
+    const early = times.slice(1).map((time, i) => (i + 1) * 128 - time * 48000);
+    expect(Math.min(...early)).toBeGreaterThan(0.0005);
+    expect(Math.max(...early)).toBeLessThan(0.0015);
     expect(times[times.length - 1]).toBeGreaterThan(3 - 129 / 48000);
     expect(state.current).toBe(live);
     timer.mockRestore();
