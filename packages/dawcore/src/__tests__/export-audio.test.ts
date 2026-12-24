@@ -1053,6 +1053,24 @@ describe('exportAudioImpl with MIDI tracks (#759)', () => {
     }
   });
 
+  const delay = (bypassed = false) => ({
+    getTrackEffectsState: async () => [
+      { kind: 'native', type: 'native-delay', params: {}, bypassed } as never,
+    ],
+  });
+
+  it('runs the effects of a MIDI track that has no notes, as playback does', async () => {
+    const adapter = { prepareMidiRender: () => null } as unknown as PlayoutAdapter;
+    await exportOf([midiTrack({ panLaw: 'stereo' })], adapter, { duration: 1 }, delay());
+    expect(offlineInstances).toHaveLength(1);
+    expect(panStages.map(({ panLaw }) => panLaw)).toEqual(['mono']);
+  });
+
+  it('renders no effects for a chain that is bypassed', async () => {
+    await exportOf([midiTrack()], midiAdapter().adapter, { duration: 1 }, delay(true));
+    expect(offlineInstances).toHaveLength(1);
+  });
+
   it('lasts until the last note of any track has faded out, from the start asked for', async () => {
     const muted = midiTrack({ id: 'long', muted: true });
     const { adapter, windows } = midiAdapter({ long: 6 });

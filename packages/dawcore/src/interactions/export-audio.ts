@@ -158,14 +158,13 @@ export async function exportAudioImpl(
 
   // One MIDI track after the other, so one track's sound is in memory at a time.
   const midiMix = await midi.mix(
-    audible.map(({ track: { id, volume, pan }, effects }) => ({
+    audible.map(({ track: { id, volume, pan }, effects, hasEffect }) => ({
       id,
       volume,
       pan,
-      applyEffects:
-        effects.length > 0
-          ? (notes) => renderTrackEffects(notes, effects, length, sampleRate)
-          : undefined,
+      applyEffects: hasEffect
+        ? (notes) => renderTrackEffects(notes, effects, length, sampleRate)
+        : undefined,
     })),
     midiWindow,
     length
@@ -189,8 +188,8 @@ export async function exportAudioImpl(
     if (midiMix) playFromStart(ctx, midiMix, masterVolume);
 
     for (const { track, effects } of audible) {
-      // Its notes are in the mix, or left out with a warning.
-      if (trackKind(track) === 'midi') continue;
+      // It is in the mix. A MIDI track without notes still has its effects.
+      if (midi.endTimes.has(track.id)) continue;
       const chain = await buildOfflineChain(ctx, effects);
       cleanups.push(chain.dispose);
 
@@ -202,7 +201,9 @@ export async function exportAudioImpl(
       volume.gain.value = track.volume;
       // Same pan stage as live (#669): the law is the track's own (#684),
       // not whatever layout the effects chain outputs.
-      const panStage = createPanStage(ctx, track.pan, trackPanLaw(track));
+      // A MIDI track is played with the mono law, whatever its own is.
+      const panLaw = trackKind(track) === 'midi' ? 'mono' : trackPanLaw(track);
+      const panStage = createPanStage(ctx, track.pan, panLaw);
       cleanups.push(panStage.dispose);
       chain.output.connect(volume);
       volume.connect(panStage.input);
