@@ -90,8 +90,8 @@ const SAID_DURING_A_TAKE: ReadonlySet<AnnouncementName> = new Set<AnnouncementNa
 ]);
 
 const TRANSPORT = 'transport';
-/** The topic of the end of a take: it says what the stop it came with would. */
-export const TAKE_TOPIC = 'take';
+/** The end of a take, a topic of its own: it says what the stop it came with would. */
+const TAKE_ENDED: AnnouncementName = 'recordingStopped';
 
 interface Pending {
   readonly region: keyof AnnouncementRegions;
@@ -157,7 +157,7 @@ export function createAnnouncer(options: AnnouncerOptions = {}): Announcer {
     const said = now
       .map(([topic, entry]) => ({ topic, text: entry.text().trim() }))
       .filter(({ text }) => text !== '');
-    const takeEnded = said.some(({ topic }) => topic === TAKE_TOPIC);
+    const takeEnded = said.some(({ topic }) => topic === TAKE_ENDED);
     write(
       failures.length > 0 ? 'assertive' : 'polite',
       said.filter(({ topic }) => !(takeEnded && topic === TRANSPORT)).map(({ text }) => text)

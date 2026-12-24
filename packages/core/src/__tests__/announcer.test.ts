@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createAnnouncer, createPlayback, DEFAULT_ANNOUNCEMENT_TEXT, TAKE_TOPIC } from '../index';
+import { createAnnouncer, createPlayback, DEFAULT_ANNOUNCEMENT_TEXT } from '../index';
 import type {
   AnnouncementRegions,
   AnnouncementText,
@@ -245,7 +245,7 @@ describe('createAnnouncer', () => {
       for (const isTakeFirst of [true, false]) {
         const announcer = setup();
         const take = () =>
-          announcer.say('recordingStopped', () => ({ track: 'Vox', duration: 2.5 }), TAKE_TOPIC);
+          announcer.say('recordingStopped', () => ({ track: 'Vox', duration: 2.5 }));
         if (isTakeFirst) take();
         announcer.playback({ what: 'stopped' }, at(0));
         if (!isTakeFirst) take();
@@ -256,7 +256,7 @@ describe('createAnnouncer', () => {
 
     it('says the stop when the app has silenced the end of the take', () => {
       const announcer = setup({ text: () => ({ recordingStopped: () => '' }) });
-      announcer.say('recordingStopped', () => ({ track: 'Vox', duration: 1 }), TAKE_TOPIC);
+      announcer.say('recordingStopped', () => ({ track: 'Vox', duration: 1 }));
       announcer.playback({ what: 'stopped' }, at(4));
       wait();
       expect(texts(announcer)).toEqual(['Stopped at 4 seconds']);

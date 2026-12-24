@@ -11,7 +11,6 @@ import {
   isLoadingClip,
   shownClipName,
   shownTrackName,
-  TAKE_TOPIC,
 } from '@waveform-playlist/core';
 import type {
   Announcer,
@@ -227,7 +226,7 @@ function followTakes(arrangement: Arrangement, announcer: Announcer) {
   const sayStopped = ({ take, saved }: FollowedTake) => {
     const track = nameOf(take.trackId);
     const duration = saved ? clipTimeSeconds(clipDurationUnits(saved)) : null;
-    announcer.say('recordingStopped', () => ({ track, duration }), TAKE_TOPIC);
+    announcer.say('recordingStopped', () => ({ track, duration }));
   };
 
   const finish = (held: FollowedTake) => {

@@ -1,4 +1,4 @@
-export { createAnnouncer, TAKE_TOPIC } from './announcer';
+export { createAnnouncer } from './announcer';
 export type {
   Announcement,
   AnnouncementRegions,
