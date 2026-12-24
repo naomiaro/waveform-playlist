@@ -2,7 +2,9 @@
  * The dawcore-native effects page redraws a rack on every change, which
  * replaces the button that was pressed. The focus goes on in the new rack.
  */
-import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { test, expect, type Page } from '@playwright/test';
 import { holdEnter } from './hold-enter';
 
 const DAWCORE_BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
@@ -56,5 +58,67 @@ test.describe(
       await holdEnter(page);
       await expect(removes).toHaveCount(3);
     });
+  }
+);
+
+const REPO_ROOT = path.resolve(__dirname, '..');
+
+/**
+ * Opens a page of an example that has no server in this suite: its own HTML,
+ * with an import map onto the dawcore-native server. The native adapter stands
+ * in for the Tone.js one, and the plugin library is empty: enough for the
+ * page's own buttons, with no package this server would have to bundle first.
+ */
+async function openWamPage(page: Page, file: string) {
+  const adapterStub = `import { NativePlayoutAdapter } from '@dawcore/transport';
+    export const configureGlobalContext = () => {};
+    export const createToneAdapter = () =>
+      new NativePlayoutAdapter(new AudioContext({ sampleRate: 48000 }));`;
+  const wamStub = `export const fetchWamLibrary = async () => [];
+    export const fetchWamDescriptor = async () => ({});`;
+  const moduleUrl = (source: string) => `data:text/javascript,${encodeURIComponent(source)}`;
+  const imports = {
+    '@dawcore/components': '/@id/@dawcore/components',
+    '@dawcore/transport': '/@id/@dawcore/transport',
+    '@dawcore/wam': moduleUrl(wamStub),
+    '@waveform-playlist/playout': moduleUrl(adapterStub),
+  };
+  const importMap = `<head><script type="importmap">${JSON.stringify({ imports })}</script>`;
+  const html = readFileSync(path.join(REPO_ROOT, 'examples', file), 'utf8');
+  const url = `${DAWCORE_BASE}/wam-page-under-test.html`;
+  await page.route(url, (route) =>
+    route.fulfill({ contentType: 'text/html', body: html.replace('<head>', () => importMap) })
+  );
+  await page.goto(url);
+}
+
+test.describe(
+  'dawcore WAM pages',
+  { tag: ['@webcomponents', '@effects', '@export', '@accessibility'] },
+  () => {
+    for (const file of ['dawcore-wam/index.html', 'dawcore-tone/wam.html']) {
+      test(`${file}: a held Enter on Export WAV exports once`, async ({ page }) => {
+        await openWamPage(page, file);
+        // The page's script has run to its end, the export button included.
+        await expect(page.locator('#racks').getByText('Master').first()).toBeVisible();
+        // An export that is over before the next repeat.
+        await page.locator('#editor').evaluate((editor: HTMLElement) => {
+          Object.assign(editor, {
+            exportAudio: async () => new AudioBuffer({ length: 480, sampleRate: 48000 }),
+          });
+        });
+        const exported = page.locator('#log').getByText(/^exported /);
+
+        const button = page.getByRole('button', { name: 'Export WAV' });
+        await button.focus();
+        await holdEnter(page);
+        await expect(exported).toHaveCount(1);
+        await expect(button).toBeFocused();
+
+        // A press of its own exports again.
+        await page.keyboard.press('Enter');
+        await expect(exported).toHaveCount(2);
+      });
+    }
   }
 );

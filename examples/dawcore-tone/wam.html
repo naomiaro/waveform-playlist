@@ -628,6 +628,8 @@
 
     // --- Offline export: render through all chains, download as WAV -----------
     const exportBtn = document.getElementById('export');
+    // A quick export is over before the next repeat of a held Enter
+    exportBtn.addEventListener('keydown', ignoreHeldEnterOnButtons);
     exportBtn.addEventListener('click', async () => {
       // aria-disabled, not disabled: the button keeps the focus
       if (exportBtn.ariaDisabled === 'true') return;
