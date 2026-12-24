@@ -929,7 +929,7 @@ npm install @waveform-playlist/playout@^15.0.0
 
 ### Focus moves to the next track when the track that has it is removed
 
-Removing a track while one of its controls had the keyboard focus left the focus on `<body>`. It now goes to the same control of the next track, else of the previous one, else to the timeline ([Focus after a removal](./COMPONENTS.md#focus-after-a-removal)); an Undo that takes the track out does the same.
+Removing a track while one of its controls had the keyboard focus left the focus on `<body>`. It now goes to the same control of the next track, else of the previous one, else to the timeline ([Focus after a removal](./COMPONENTS.md#focus-after-a-removal)); an Undo that takes the track out does the same. One press of Enter on `<daw-remove-track-button>` is one click, however long the key is held.
 
 **Find:** a page that moves the focus itself after a removal:
 

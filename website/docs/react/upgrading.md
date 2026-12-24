@@ -1260,7 +1260,7 @@ In v18 the keyboard focus fell to `<body>` in both cases. Now:
 
 - When a track is removed while something in its panel has the focus (the remove button, a button of your own, an Undo or a Redo), the focus goes to the same control of the next track, else of the previous one, else to the timeline. No track is selected by it, and a focus elsewhere on the page is left alone. See [Track Management](/docs/react/guides/track-management#a-remove-button-and-a-reorder-grip).
 - One press of Enter on `<TrackRemoveButton />` or `CloseButton` is one click, however long the key is held.
-- A track menu that closes on Escape or after a choice in it gives the focus back to its button. The settings dialog gives it back there too. A press outside the menu leaves it with what was pressed.
+- A track menu that closes on Escape or after a choice in it gives the focus back to its button. The settings dialog gives it back there too. A press outside the menu leaves it with what was pressed. An Enter held on the menu's button opens the menu once.
 
 `<daw-editor>` does the first two as well.
 

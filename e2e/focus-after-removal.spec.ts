@@ -150,6 +150,18 @@ test.describe(
     );
 
     test(
+      'an Enter held on a track menu opens it once',
+      { tag: '@spectrogram' },
+      async ({ page, baseURL }) => {
+        await page.goto(`${baseURL}/examples/mir-spectrogram`);
+        await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
+        await page.getByRole('button', { name: 'Track menu' }).nth(1).focus();
+        await holdEnter(page);
+        await expect(page.getByRole('button', { name: 'Spectrogram Settings...' })).toHaveCount(1);
+      }
+    );
+
+    test(
       'a track menu that closes gives the focus to its button, also through the settings dialog',
       { tag: '@spectrogram' },
       async ({ page, baseURL }) => {
@@ -182,16 +194,12 @@ test.describe(
 
         // A press on plain text in the menu leaves the focus nowhere.
         await openMenu();
-        await page.getByText('Render Mode', { exact: false }).first().click();
+        await page.getByText('Display', { exact: true }).click();
+        await expect(settings).toHaveCount(1);
         expect(await focused(page)).toBe('BODY');
         await page.keyboard.press('Escape');
         await expect(settings).toHaveCount(0);
         await expect(menu).toBeFocused();
-
-        // A held Enter is one press: the menu opens and stays open.
-        await holdEnter(page);
-        await expect(settings).toHaveCount(1);
-        await page.keyboard.press('Escape');
 
         // A press outside keeps what it pressed.
         await openMenu();

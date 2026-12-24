@@ -39,8 +39,8 @@ const active = () => document.activeElement as HTMLElement;
 const nextTask = () => new Promise((done) => setTimeout(done));
 
 describe('the same control of the next row', () => {
-  // The control wanted is the second one: a row's shape alone would find it, so
-  // row b has one more in front.
+  // Row b has two controls more in front, with no name: neither the place nor a
+  // name that was not read finds the control wanted.
   it.each([
     [
       'aria-labelledby',
@@ -53,7 +53,7 @@ describe('the same control of the next row', () => {
     ],
     ['its title', (n: string) => `<button title="Freeze ${n}" class="wanted"></button>`],
   ])('is found by %s', (_by, control) => {
-    const other = '<button>FX</button><input aria-label="Send" />';
+    const other = '<button></button><input type="text" />';
     const { rows, remove } = list(['a', 'b'], (n) => (n === 'b' ? other + control(n) : control(n)));
     rows.get('a')!.querySelector<HTMLElement>('.wanted')!.focus();
     expect(remove('a')).toBe(true);
@@ -148,6 +148,9 @@ describe('a hold that is let go', () => {
     rows.get('a')!.querySelector('button')!.focus();
     rows.get('a')!.remove();
     expect(focus.isHeld()).toBe(true);
+    elsewhere.focus();
+    expect(focus.isHeld()).toBe(false);
+    elsewhere.blur();
     focus.move(['b'], ['b'], (id) => rows.get(id), elsewhere);
     expect(active()).toBe(document.body);
   });
@@ -214,5 +217,17 @@ describe('ignoreHeldEnter on a container', () => {
     expect(prevented(box.querySelector('span')!)).toBe(true);
     expect(prevented(inShadow.querySelector('button')!)).toBe(true);
     expect(prevented(box.querySelector('textarea')!)).toBe(false);
+    // A browser names the host as the target there; happy-dom names the button.
+    const preventDefault = vi.fn();
+    const button = inShadow.querySelector('button')!;
+    const target = box.querySelector('b')!;
+    ignoreHeldEnter({
+      key: 'Enter',
+      repeat: true,
+      target,
+      composedPath: () => [button, inShadow, target, box],
+      preventDefault,
+    });
+    expect(preventDefault).toHaveBeenCalledOnce();
   });
 });

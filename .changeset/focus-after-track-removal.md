@@ -11,7 +11,7 @@ When a track goes while a control in its row has the focus (the Remove button, a
 
 One press of Enter on `<TrackRemoveButton>`, ui-components' `CloseButton` and `<daw-remove-track-button>` removes one track, however long the key is held.
 
-React's track menu (`TrackMenu`, `<TrackMenuButton />`) gives the focus back to its button when it closes on Escape or after a choice in it. It went to `<body>`. A press outside the menu leaves the focus with what was pressed.
+React's track menu (`TrackMenu`, `<TrackMenuButton />`) gives the focus back to its button when it closes on Escape or after a choice in it. It went to `<body>`. A press outside the menu leaves the focus with what was pressed. An Enter held on the menu button opens the menu once.
 
 New in core: `focusAfterRemoval()`, `createRowFocus()` with its type `RowFocus`, and `ignoreHeldEnter()`.
 

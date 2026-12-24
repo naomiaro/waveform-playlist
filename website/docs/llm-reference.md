@@ -5527,8 +5527,11 @@ interface RowFocus {
 }
 /** `isDragged`: the row a drag is moving in the page now. The browser takes the focus out of it, and nobody has left it. */
 function createRowFocus(isDragged?: (id: string) => boolean): RowFocus;
-/** For the `keydown` of a button that removes something: one held Enter is one click. */
-function ignoreHeldEnter(event: Pick<KeyboardEvent, 'key' | 'repeat' | 'preventDefault'>): void;
+/** For the `keydown` of a button that removes something, or of a container of such buttons: one held Enter is one click. */
+function ignoreHeldEnter(
+  event: Pick<KeyboardEvent, 'key' | 'repeat' | 'target' | 'preventDefault'> &
+    Partial<Pick<KeyboardEvent, 'composedPath'>>
+): void;
 /** The largest whole number of pixels, as <canvas height> takes it. */
 const MAX_PIXELS = 2147483647;
 
