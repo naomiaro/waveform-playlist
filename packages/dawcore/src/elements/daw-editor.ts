@@ -811,7 +811,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     } else {
       this._bpm = value;
     }
-    const isRefused = !!engine && !this._hasTickCallbacks && this.bpm !== value;
+    // With tick callbacks it is the number to show, which nothing refuses.
+    const isRefused = !!engine && this.bpm !== value;
     if (given === null) this._pageBpm = null;
     else if (!isRefused) this._pageBpm = value;
     this.requestUpdate('bpm', old);

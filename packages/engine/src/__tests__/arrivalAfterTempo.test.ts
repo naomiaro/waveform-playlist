@@ -1,7 +1,12 @@
 // What the tracks hold does not depend on when the audio arrives: a clip whose
 // audio comes after a tempo change is the clip it would have been before it.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTrack, type AudioClip, type LoadingClip } from '@waveform-playlist/core';
+import {
+  createClipFromSeconds,
+  createTrack,
+  type AudioClip,
+  type LoadingClip,
+} from '@waveform-playlist/core';
 import { createArrangement, attachDecodeContext, type Arrangement } from '../arrangement';
 import { EditorEngine } from '../EditorEngine';
 import { mapAdapter } from './helpers/mapAdapter';
@@ -372,5 +377,31 @@ describe('a clip whose audio arrives after a tempo change', () => {
       { duration: 2, isLoaded: true },
       { duration: 2, isLoaded: true },
     ]);
+  });
+});
+
+describe('where two clips were when the later one was put there', () => {
+  beforeEach(() => vi.spyOn(console, 'warn').mockImplementation(() => {}));
+  const lengthOfU = (arrangement: Arrangement) => arrangement.getTracks()[0].clips[0].duration;
+
+  it('holds when a third clip is put between two tempo changes', async () => {
+    const { arrangement, engine, land } = setUp([loading('u', 0), loading('v', 2)]);
+    engine.setTempo(90);
+    arrangement.addClip('t', loading('w', 50));
+    engine.setTempo(60);
+    await land('u');
+    expect(lengthOfU(arrangement)).toBeCloseTo(2, 6);
+  });
+
+  it('holds when the next clip is trimmed at its end after the tempo change', async () => {
+    const { arrangement, engine, land } = setUp([
+      loading('u', 0),
+      { ...createClipFromSeconds({ start: 2, duration: 4, sourceDuration: 9 }), id: 'v' },
+    ]);
+    engine.setTempo(90);
+    engine.trimClip('v', 'right', -1);
+    expect(arrangement.getTracks()[0].clips[1].duration).toBeCloseTo(3, 6);
+    await land('u');
+    expect(lengthOfU(arrangement)).toBeCloseTo(2, 6);
   });
 });

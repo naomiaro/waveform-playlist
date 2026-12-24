@@ -221,6 +221,18 @@ describe('<daw-editor> bpm tempo forwarding (#407)', () => {
     await editor.ready();
     expect(setPpqn).toHaveBeenCalledWith(480);
     expect([editor.ppqn, editor.timeSignature, editor.meterEntries]).toEqual(asSet);
+    // It is still the page's: an adapter that counts otherwise is named again.
+    const warn = vi.mocked(console.warn);
+    warn.mockClear();
+    const insertAgain = async (next: unknown) => {
+      editor.remove();
+      await Promise.resolve();
+      editor.adapter = next;
+      document.body.appendChild(editor);
+      await editor.ready();
+    };
+    await insertAgain(makeMockAdapter());
+    expect(warn.mock.calls.flat().join()).toContain("ppqn 480 replaced by the adapter's ppqn 960");
   });
 
   it('the same adapter can be tried again with ready()', async () => {
@@ -290,6 +302,35 @@ describe('<daw-editor> bpm after a tempo that was refused', () => {
     expect(next.setTempo.mock.calls.every(([bpm]) => bpm === 90)).toBe(true);
     expect(editor.bpm).toBe(90);
   });
+
+  it('neither a refused bpm nor the one there is stops a drag of an annotation', async () => {
+    const { editor, adapter } = await makeEditor({ bpm: 90 });
+    const cancel = vi.spyOn(editor._annotationDrag, 'cancel');
+    editor.bpm = 90;
+    adapter.setTempo.mockReturnValue(false);
+    editor.bpm = 100;
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it.each(['taken out', 'given another arrangement'])(
+    'without its tick callbacks again, and %s: the tempo that was in use',
+    async (way) => {
+      const { editor } = await makeEditor({ callbacks: true });
+      editor.bpm = 90;
+      expect([editor.bpm, editor.engine.getState().bpm]).toEqual([90, 120]);
+      editor.secondsToTicks = undefined;
+      editor.ticksToSeconds = undefined;
+      expect(editor.bpm).toBe(120);
+      if (way === 'taken out') {
+        editor.remove();
+        await Promise.resolve();
+      } else {
+        editor._releaseEngine();
+      }
+      expect(editor.engine).toBeNull();
+      expect(editor.bpm).toBe(120);
+    }
+  );
 
   it('a removed attribute asks for 120, which can be refused too', async () => {
     const { editor, adapter } = await makeEditor();

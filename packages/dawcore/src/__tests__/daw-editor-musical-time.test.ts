@@ -415,4 +415,40 @@ describe('<daw-editor bpm> and the tempo of what it plays', () => {
     expect(changed.mock.calls.some(([map]: any) => map.get('bpm') === 120)).toBe(true);
     expect(editor.bpm).toBe(90);
   });
+
+  it('with tick callbacks and no bpm: the number shown is the tempo of the adapter', async () => {
+    const adapter = native({ tempo: 90 });
+    const editor: any = await mountEditor({
+      adapter: adapter as any,
+      before: (e: any) => {
+        stubPeakPipeline(e);
+        e.secondsToTicks = (s: number) => adapter.secondsToTicks(s);
+        e.ticksToSeconds = (t: number) => adapter.ticksToSeconds(t);
+      },
+    });
+    editors.push(editor);
+    expect(editor.bpm).toBe(90);
+  });
+
+  it('a build that fails at another ppqn leaves the annotations where they were', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { editor } = await mount({ bpm: '100' });
+    const lane = document.createElement('daw-annotation-track');
+    lane.innerHTML = '<daw-annotation id="a" start-tick="3840" end-tick="5760"></daw-annotation>';
+    editor.appendChild(lane);
+    await tick(2);
+    const { start } = editor.querySelector('#a');
+    const broken = native({ ppqn: 480 });
+    Object.defineProperty(broken, 'setPpqn', { value: undefined });
+    Object.defineProperty(broken, 'musicalTime', { get: () => undefined });
+    Object.assign(broken, {
+      setTempo: () => {
+        throw new Error('no tempo');
+      },
+    });
+    await reinsert(editor, broken);
+    expect(editor.engine).toBeNull();
+    expect(editor.ppqn).toBe(960);
+    expect(editor.querySelector('#a').start).toBe(start);
+  });
 });

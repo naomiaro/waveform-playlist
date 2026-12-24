@@ -297,3 +297,20 @@ describe('with several tempos', () => {
     ]);
   });
 });
+
+describe('a tempo change on a coarser count', () => {
+  it.each(['loaded', 'loading'])('leaves a %s clip the tick it was placed on', (kind) => {
+    const arrangement = createArrangement({ loadSource: () => new Promise(() => {}) });
+    const start = 7 / 1920;
+    const clip = kind === 'loaded' ? loaded('c', start, 1) : { id: 'c', src: 'c', start };
+    const first = new EditorEngine({ adapter: mapAdapter(single(120)), arrangement });
+    arrangement.setTracks([trackOf('t', [clip])]);
+    first.dispose();
+    const coarse = new EditorEngine({ adapter: mapAdapter(single(120), 192), arrangement });
+    coarse.setTempo(60);
+    expect(arrangement.getTracks()[0].clips[0].start).toBeCloseTo(1 / 192, 8);
+    coarse.dispose();
+    new EditorEngine({ adapter: mapAdapter(single(60)), arrangement });
+    expect(arrangement.getTracks()[0].clips[0].start).toBeCloseTo(7 / 960, 8);
+  });
+});

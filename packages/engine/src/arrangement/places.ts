@@ -124,10 +124,7 @@ export class ClipPlaces {
         isAnyNew && start !== undefined
           ? { period: this._period, start, since: older?.since ?? this._period, older }
           : older;
-      if (!past) continue;
-      // `before` too: a build that fails puts it back.
-      this._past.set(before, past);
-      this._past.set(after, past);
+      if (past) this._past.set(after, past);
     }
     if (isAnyNew) this._period++;
   }

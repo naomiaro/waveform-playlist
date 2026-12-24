@@ -95,6 +95,44 @@ describe('an engine whose adapter throws on the bpm it is given', () => {
     expect(starts[1]).toBe(start);
   });
 
+  it('announces nothing when no clip had moved', () => {
+    const arrangement = createArrangement();
+    const announced = vi.fn();
+    arrangement.subscribe(announced);
+    fail(arrangement);
+    expect(announced).not.toHaveBeenCalled();
+  });
+
+  it('a transaction that is open goes back to where it began', () => {
+    const arrangement = made();
+    const [{ start }] = arrangement.getTracks()[0].clips;
+    arrangement.beginTransaction();
+    arrangement.updateTrack('t', (t) => ({ ...t, name: 'y' }));
+    fail(arrangement);
+    arrangement.abortTransaction();
+    expect(arrangement.getTracks()[0].clips[0].start).toBe(start);
+    expect(arrangement.getTracks()[0].name).toBe('t');
+  });
+
+  it('a mixer gesture that ends where it began brings its redo step back, unmoved', () => {
+    const arrangement = made();
+    const direct = made();
+    for (const each of [arrangement, direct]) each.setTrackVolume('t', 0.5, { gesture: 'g' });
+    fail(arrangement);
+    for (const each of [arrangement, direct]) each.setTrackVolume('t', 1, { gesture: 'g' });
+    expect(arrangement.canRedo).toBe(true);
+    expect(everyState(arrangement)).toEqual(everyState(direct));
+  });
+
+  it('a loading clip no engine had counted is counted by the next one', () => {
+    const arrangement = createArrangement({ loadSource: () => new Promise(() => {}) });
+    arrangement.setTracks([trackOf('t', [{ id: 'l', src: 'l.mp3', start: 8 }])]);
+    fail(arrangement);
+    const engine = new EditorEngine({ adapter: mapAdapter(single(120), 960), arrangement });
+    engine.setTempo(60);
+    expect(arrangement.getTracks()[0].clips[0].start).toBe(16);
+  });
+
   it('an edit that a listener made meanwhile stays', () => {
     const arrangement = made();
     let isDone = false;
