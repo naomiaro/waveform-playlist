@@ -1,83 +1,70 @@
+// @vitest-environment happy-dom
 /**
- * `holdFocus()` (#1116, #1256). Core's tests run in node, with no DOM: plain
- * objects stand in for the elements. Its use through a real DOM is tested in
- * dawcore (`focus-across-reorder.test.ts`), ui-components
+ * `holdFocus()` (#1116, #1256). Its use is tested in dawcore
+ * (`focus-across-reorder.test.ts`), ui-components
  * (`useFocusKeptThroughDrag.test.tsx`) and in e2e.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { holdFocus } from '../index';
 
-interface FakeElement {
-  name: string;
-  parentElement: FakeElement | null;
-  shadowRoot: { host: FakeElement; activeElement: FakeElement | null } | null;
-  isConnected: boolean;
-  getRootNode(): object;
-  focus: ReturnType<typeof vi.fn>;
-}
+afterEach(() => document.body.replaceChildren());
 
-function element(name: string, parentElement: FakeElement | null, root: object = {}): FakeElement {
-  return {
-    name,
-    parentElement,
-    shadowRoot: null,
-    isConnected: true,
-    getRootNode: () => root,
-    focus: vi.fn(),
-  };
-}
+const isClip = (el: Element) => el.id === 'clip';
 
-const named = (name: string) => (el: Element) => (el as unknown as FakeElement).name === name;
-
+/** A clip with a header, and a button outside it. */
 function page() {
-  const body = element('body', null);
-  const doc = { body, documentElement: element('html', null), activeElement: body };
-  return { body, doc, asDocument: doc as unknown as Document };
+  document.body.innerHTML =
+    '<div id="clip" tabindex="0"><button id="header"></button></div><button id="play"></button>';
+  const get = (id: string) => document.getElementById(id)!;
+  return { clip: get('clip'), header: get('header'), play: get('play') };
+}
+
+/** Takes the element out and puts it back, which loses the focus in it. */
+function move(element: HTMLElement): void {
+  (document.activeElement as HTMLElement).blur();
+  document.body.append(element);
+  expect(document.activeElement).toBe(document.body);
 }
 
 describe('holdFocus', () => {
   it('gives the focus back to an element inside the moved one, with no scrolling', () => {
-    const { body, doc, asDocument } = page();
-    const clip = element('clip', body);
-    const header = element('header', clip);
-    doc.activeElement = header;
-    const giveBack = holdFocus(asDocument, named('clip'))!;
-    doc.activeElement = body;
+    const { clip, header } = page();
+    header.focus();
+    const giveBack = holdFocus(document, isClip)!;
+    move(clip);
+    const focus = vi.spyOn(header, 'focus');
     giveBack();
-    expect(header.focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+    expect(document.activeElement).toBe(header);
+    expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
   });
 
   it('holds nothing when the focus is outside the moved element', () => {
-    const { body, doc, asDocument } = page();
-    doc.activeElement = element('play', body);
-    expect(holdFocus(asDocument, named('clip'))).toBeNull();
+    page().play.focus();
+    expect(holdFocus(document, isClip)).toBeNull();
   });
 
   it('leaves a focus that is somewhere else by then, and an element that is gone', () => {
-    const { body, doc, asDocument } = page();
-    const clip = element('clip', body);
-    doc.activeElement = clip;
-    const giveBack = holdFocus(asDocument, named('clip'))!;
-    doc.activeElement = element('play', body);
+    const { clip, play } = page();
+    clip.focus();
+    const giveBack = holdFocus(document, isClip)!;
+    const focus = vi.spyOn(clip, 'focus');
+    play.focus();
     giveBack();
-    doc.activeElement = body;
-    clip.isConnected = false;
+    play.blur();
+    clip.remove();
     giveBack();
-    expect(clip.focus).not.toHaveBeenCalled();
+    expect(focus).not.toHaveBeenCalled();
   });
 
   it('reads through shadow roots, down to the focus and up to the moved element', () => {
-    const { body, doc, asDocument } = page();
-    const slot = element('slot', body);
-    const host = element('host', slot);
-    const root = { host, activeElement: null as FakeElement | null };
-    host.shadowRoot = root;
-    const button = element('button', null, root);
-    root.activeElement = button;
-    doc.activeElement = host;
-    const giveBack = holdFocus(asDocument, named('slot'))!;
-    doc.activeElement = body;
+    const { clip } = page();
+    const host = clip.appendChild(document.createElement('div'));
+    const root = host.attachShadow({ mode: 'open' });
+    const button = root.appendChild(document.createElement('button'));
+    button.focus();
+    const giveBack = holdFocus(document, isClip)!;
+    button.blur();
     giveBack();
-    expect(button.focus).toHaveBeenCalledOnce();
+    expect(root.activeElement).toBe(button);
   });
 });
