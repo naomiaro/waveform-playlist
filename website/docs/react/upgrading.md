@@ -484,6 +484,8 @@ The same goes for `new EditorEngine({ adapter, arrangement })` on an arrangement
 
 A `bpm` you give the engine now moves the clips to their beats at it, those whose audio is still loading too, and the adapter gets it. In v18 the clips stayed where they were drawn, and the adapter was not told. A timeline with several tempos refuses a `bpm`, as it refuses `setTempo(bpm)`.
 
+An adapter that throws on the tempos while an engine is built now stops the build: `new EditorEngine()` throws, and `WebAudioProvider` calls `onError` and stays in its loading state until a new `createAdapter` builds an engine. The arrangement keeps its tempos for that one.
+
 `engine.getState().bpm` is the tempo at the start of the timeline. In v18 it was the last one set, also after `setTempo(60, 3840)`.
 
 **Find:**

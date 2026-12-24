@@ -255,20 +255,31 @@ describe('a new engine on an arrangement', () => {
     expect(next({ arrangement }).bpm()).toBe(140);
   });
 
-  it('starts at 120 when its adapter refuses the tempo or throws on it', () => {
+  it('starts at 120 when its adapter refuses the tempo', () => {
     for (const refuses of [makeAdapter(), makeAdapter({ tempos: null })]) {
       refuses.adapter.setTempo.mockReturnValue(false);
       expect(next({ arrangement: leftAt(140) }, refuses).bpm()).toBe(120);
     }
-
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const throws = makeAdapter();
-    throws.adapter.setTempo.mockImplementation(() => {
-      throw new Error('no');
-    });
-    expect(next({ arrangement: leftAt(140) }, throws).bpm()).toBe(120);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('140'), expect.any(Error));
   });
+
+  it.each([undefined, 140, 100])(
+    'is not built when its adapter throws on the tempo (bpm: %s); the next one is at it',
+    (bpm) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const arrangement = leftAt(140);
+      const [before] = arrangement.getTracks();
+      const throws = makeAdapter();
+      throws.adapter.setTempo.mockImplementation(() => {
+        throw new Error('no tempo');
+      });
+      expect(() => next({ arrangement, bpm }, throws)).toThrow('no tempo');
+      expect(arrangement.getTracks()[0]).toBe(before);
+      expect(throws.log).toEqual([]);
+      expect(next({ arrangement }).bpm()).toBe(140);
+      // Not "a second engine was built on an arrangement".
+      expect(warn).not.toHaveBeenCalled();
+    }
+  );
 
   it('starts at 120 when its adapter plays on at 120 after the call, or cannot be asked', () => {
     const ignores = makeAdapter();

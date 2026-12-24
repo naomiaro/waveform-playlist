@@ -776,51 +776,66 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    *  "96bpm" or "12o"), as `<input type=range>` does; anything else is ignored
    *  with a warning, and the tempo stays as it was (#980: a tempo change moves
    *  the clips). So is a tempo at which a clip would start or end at 2^22 s
-   *  or later (the engine refuses it). Removing the attribute sets 120.
+   *  or later, or one the adapter refuses because the timeline has several.
+   *  Removing the attribute sets 120.
+   *  Read, it is the tempo in use: the engine's, also after a refusal. Without
+   *  an engine it is the one asked for, else the last one there was; with both
+   *  tick callbacks it is the number the page gave (#407).
    *  A bpm the page set is given to each engine the editor builds, whose clips
    *  move to their beats at it. Without one, the build takes the tempo the
    *  engine starts with: the adapter's own, else the arrangement's, else 120. */
   @property({ noAccessor: true, converter: ATTRIBUTE_TEXT })
   get bpm(): number {
-    return this._bpm;
+    const engine = this._hasTickCallbacks ? null : this._engine;
+    return engine ? engine.getState().bpm : this._bpm;
   }
   set bpm(given: number | string | null) {
-    const old = this._bpm;
+    const old = this.bpm;
     const engine = this._engine;
     const value = requestedNumber(given, BPM);
     if (value == null) return;
-    this._bpm = value;
     // Forward to engine (which forwards to adapter's Transport) — unless the
     // consumer provided tick callbacks, in which case the external tempo map
     // is authoritative and bpm is display/grid-only (#407). A tempo the engine
-    // refuses changed nothing there, and the editor's tempo goes back; one the
-    // playout adapter threw on while it was sent the tracks again stands.
+    // refuses changed nothing there; one the playout adapter threw on while it
+    // was sent the tracks again stands.
     if (engine && !this._hasTickCallbacks) {
       try {
         this._hearAdapter(this._arrangement, 'the tempo changed', () => engine.setTempo(value));
       } catch (error) {
-        this._bpm = old;
         console.warn(
           '[dawcore] daw-editor: bpm ' + shownValue(value) + ' ignored: ' + String(error)
         );
         return;
       }
+    } else {
+      this._bpm = value;
     }
-    this._bpmSetByPage = given !== null;
+    this._pageBpm = given === null ? null : value;
     this.requestUpdate('bpm', old);
     // Without tick callbacks the bpm converts ticks to seconds at once: a drag
     // in progress is cancelled and the tick-based annotations follow
     // (#983). Here, not only when the arrangement says that its clips moved,
     // which an editor without an engine never hears.
-    if (value !== old && !this._hasTickCallbacks) {
+    if (this.bpm !== old && !this._hasTickCallbacks) {
       this._sweepAnnotationTimes();
     }
     this._adapterErrors.flush();
   }
+  /** The bpm while no engine has one to say: see the getter. While an engine
+   *  does, the one last heard from it, which is the old value of an update. */
   private _bpm = 120;
-  /** Whether the bpm is a value the page set (by the attribute or the
-   *  property), as `_ppqnSetByPage`. */
-  private _bpmSetByPage = false;
+  /** What the page asked for last (by the attribute or the property), for the
+   *  engines still to be built; `null` when it asked for none. Not a tempo in
+   *  use: an engine can refuse it. */
+  private _pageBpm: number | null = null;
+  /** The tempo of the engine is the editor's: without tick callbacks. */
+  private _hearTempo(bpm: number): void {
+    if (this._hasTickCallbacks) return;
+    const old = this._bpm;
+    this._bpm = bpm;
+    this.requestUpdate('bpm', old);
+  }
   /** Ticks per quarter note: a whole number from 1 to 2^53 - 1, written as digits;
    *  anything else is ignored with a warning, as for `bpm` (it places
    *  tick-based annotations in time), and so is a ppqn the meter cannot use
@@ -1209,6 +1224,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** @internal */
   _releaseEngine(): void {
     const engine = this._engine;
+    this._bpm = this.bpm;
     // Let go of it first, as `_disposeEngine` does: it is not asked for anything more.
     this._engine = null;
     try {
@@ -5270,7 +5286,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // with tick callbacks, whose tempo map is the one that counts (#407).
     // An adapter that converts nothing has no such map: its clips are counted at the bpm.
     const hasTempoMap = this._hasTickCallbacks && !!adapter.ticksToSeconds;
-    const bpm = this._bpmSetByPage && !hasTempoMap ? this._bpm : undefined;
+    const bpm = hasTempoMap ? undefined : (this._pageBpm ?? undefined);
     if (bpm !== undefined && bpm !== 120 && !adapter.setTempo) {
       console.warn(
         '[dawcore] Adapter does not implement setTempo. ' +
@@ -5338,7 +5354,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     engine.on('adaptererror', (error) => this._adapterErrors.heard(error));
     this._engine = engine;
     this._engineContext = adapter.audioContext;
-    if (!this._bpmSetByPage) {
+    // Shown under tick callbacks too, when the page gave no number to show.
+    if (this._pageBpm === null) {
       const old = this._bpm;
       this._bpm = engine.getState().bpm;
       this.requestUpdate('bpm', old);
@@ -5435,6 +5452,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * adapter that throws does not send (#1010).
    */
   private _onEngineState(engineState: EngineState): void {
+    this._hearTempo(engineState.bpm);
     // The tracks changed since the last statechange: a transport's setTracks
     // rebuilds its TrackNodes, severing the effects hookups. A change the
     // adapter threw on sends no statechange, so the rewire comes with the
@@ -5447,6 +5465,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   private _disposeEngine() {
     const engine = this._engine;
+    this._bpm = this.bpm;
     // Let go of it first, whatever its teardown does: nothing it says is
     // followed any more, a listener of the `daw-stop` below cannot play on it,
     // and one that threw does not stop a later build (#934).

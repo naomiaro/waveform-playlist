@@ -94,6 +94,7 @@ export class EditorEngine {
   /** The one tempo the clips and the loop were last placed at; `null` when
    *  the adapter had several, or another one since. */
   private _placedAt: number | null = null;
+  private _measured: { tracks: readonly ClipTrack[]; duration: number } | null = null;
   private readonly _tempoPlayer: TempoPlayer;
   private _ppqn: number;
   private _adapter: PlayoutAdapter | null;
@@ -195,9 +196,16 @@ export class EditorEngine {
     // beats), then follow, then bring the adapter in step with the tracks that
     // are already there.
     this._detachFromArrangement = attachTimeBase(this._arrangement, timeBase);
-    setTempoPlayer(this._arrangement, this._tempoPlayer);
     this._notePlace();
-    if (options.bpm != null) this._startAtTempo(options.bpm);
+    try {
+      if (options.bpm != null) this._startAtTempo(options.bpm);
+    } catch (error) {
+      // As below. The arrangement keeps the tempos it was left at: what this
+      // adapter has by now is not asked for.
+      this._detachFromArrangement();
+      throw error;
+    }
+    setTempoPlayer(this._arrangement, this._tempoPlayer);
     this._adapterSync = new AdapterSync(this._arrangement, this._adapter);
     this._stopFollowingArrangement = this._arrangement.onChange((change, at) =>
       this._onArrangementChange(change, at)
@@ -261,11 +269,12 @@ export class EditorEngine {
   // ---------------------------------------------------------------------------
 
   getState(): EngineState {
+    const tracks = this._adapterSync.tracks();
     return {
-      tracks: this._adapterSync.tracks(),
+      tracks,
       tracksVersion: this._arrangement.tracksVersion,
       mixerVersion: this._arrangement.mixerVersion,
-      duration: calculateDuration(this._adapterSync.tracks()),
+      duration: this._durationOf(tracks),
       currentTime: this._currentTime,
       isPlaying: this._isPlaying,
       samplesPerPixel: this._zoomLevels[this._zoomIndex],
@@ -630,6 +639,8 @@ export class EditorEngine {
       keepTempo(this._arrangement, this._tempoPlayer, bpm);
       return;
     }
+    const refusal = this._tempoRefusal(bpm, tick);
+    if (refusal) throw refusal;
     this._applyTempo(bpm, tick);
   }
 
@@ -648,10 +659,11 @@ export class EditorEngine {
     if (this._placedAt !== null && !this._isOnlyTempo(this._placedAt)) this._placedAt = null;
   }
 
-  /** `isGiven`: by the constructor's `bpm`, which does not replace several kept tempos. */
-  private _applyTempo(bpm: number, tick?: number, isGiven = false): void {
-    // A change that would move a clip to the limit of clip times or past it is
-    // refused before anything changes (#1066), as an edit would be stopped.
+  /**
+   * Why a tempo is refused before anything changes, or `null`: it would move a
+   * clip to the limit of clip times or past it (#1066), as an edit would be stopped.
+   */
+  private _tempoRefusal(bpm: number, tick?: number): RangeError | null {
     // Without the adapter's conversion the engine has one tempo and ignores
     // the tick (`_ticksToSeconds`), so that preview is exact. With it, the
     // adapter's preview; one that has none is previewed as a single tempo,
@@ -663,9 +675,13 @@ export class EditorEngine {
         ? (this._adapter.previewTempo?.(bpm) ?? singleTempo)
         : this._adapter.previewTempo?.(bpm, tick);
     const overLimit = preview ? this._arrangement.startOverLimitWith(preview) : null;
-    if (overLimit !== null) {
-      throw new RangeError(`[waveform-playlist] setTempo(${bpm}): ${overLimit}`);
-    }
+    return overLimit === null
+      ? null
+      : new RangeError(`[waveform-playlist] setTempo(${bpm}): ${overLimit}`);
+  }
+
+  /** `isGiven`: by the constructor's `bpm`, which does not replace several kept tempos. */
+  private _applyTempo(bpm: number, tick?: number, isGiven = false): void {
     // Commit only when the adapter accepts (an explicit `false` means refused,
     // e.g. the transport's multi-entry tempo-map guard — #407). Void-returning
     // and absent adapters count as accepted.
@@ -964,21 +980,33 @@ export class EditorEngine {
   // Private helpers
   // ---------------------------------------------------------------------------
 
-  /** A `bpm` given to the constructor: as `setTempo(bpm)`, but a refusal does not stop the build. */
+  /**
+   * A `bpm` given to the constructor: as `setTempo(bpm)`, but one that is
+   * refused does not stop the build. An adapter that throws on it does.
+   */
   private _startAtTempo(bpm: number): void {
-    try {
-      if (bpm !== this._bpm) {
-        this._applyTempo(bpm, undefined, true);
-        return;
-      }
+    if (bpm === this._bpm) {
       // The clips are at it. An adapter that does not say its tempo is told.
       if (!hasTempo(this._adapter, this._ppqn, bpm)) this._adapter?.setTempo?.(bpm);
-    } catch (error) {
-      console.warn(
-        `[waveform-playlist/engine] EditorEngine: bpm ${bpm} is not set, the tempo stays at ${this._bpm}:`,
-        error
-      );
+      return;
     }
+    const refusal = this._tempoRefusal(bpm);
+    if (refusal === null) {
+      this._applyTempo(bpm, undefined, true);
+      return;
+    }
+    console.warn(
+      `[waveform-playlist/engine] EditorEngine: bpm ${bpm} is not set, the tempo stays at ${this._bpm}:`,
+      refusal
+    );
+  }
+
+  /** The end of the last clip, in seconds; worked out once for each `tracks()` array. */
+  private _durationOf(tracks: readonly ClipTrack[]): number {
+    if (this._measured?.tracks !== tracks) {
+      this._measured = { tracks, duration: calculateDuration(tracks) };
+    }
+    return this._measured.duration;
   }
 
   /** Runs a mixer setter on the arrangement. True when a value changed. */

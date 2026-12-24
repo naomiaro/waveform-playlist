@@ -129,21 +129,35 @@ describe('the adapter of a new engine', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/time signatures.*ppqn 5/));
   });
 
-  it('that refuses them plays at its own tempo, and the clips are drawn there', () => {
+  it('that throws on them stops the build, and the next adapter gets them all', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const adapter = mapAdapter();
-    const own = { tempos: [], meters: [] };
     Object.defineProperty(adapter, 'musicalTime', {
-      get: () => own,
+      get: () => ({ tempos: [], meters: [] }),
       set: () => {
-        throw new Error('no');
+        throw new Error('no tempos');
       },
     });
     const arrangement = leftAt(TIME);
-    const engine = new EditorEngine({ adapter, arrangement });
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('tempos'), expect.any(Error));
-    expect(engine.getState().bpm).toBe(120);
-    expect(drawnAndHeard(arrangement, adapter)).toEqual([2, 2]);
+    const before = arrangement.getTracks();
+    expect(() => new EditorEngine({ adapter, arrangement })).toThrow('no tempos');
+    expect(arrangement.getTracks()).toBe(before);
+    const after = mapAdapter();
+    new EditorEngine({ adapter: after, arrangement });
+    expect(after.musicalTime).toEqual(TIME);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('that throws on a given bpm half-way does not hand on what it has by then', () => {
+    const adapter = mapAdapter();
+    const setTempo = adapter.setTempo!.bind(adapter);
+    adapter.setTempo = (bpm, tick) => {
+      setTempo(bpm, tick);
+      throw new Error('half-way');
+    };
+    const arrangement = leftAt(single(140));
+    expect(() => new EditorEngine({ adapter, arrangement, bpm: 100 })).toThrow('half-way');
+    expect(nextTempos(arrangement)).toEqual(single(140).tempos);
   });
 
   it('without `musicalTime` in between: one tempo is handed on, the signatures come back', () => {

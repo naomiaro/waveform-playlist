@@ -212,7 +212,8 @@ export function hasTempo(adapter: PlayoutAdapter | null, ppqn: number, bpm: numb
 
 /**
  * Give the adapter of a new engine what the arrangement was left at, and
- * return the tempo the timeline then starts with.
+ * return the tempo the timeline then starts with. An adapter that throws on it
+ * stops the build; what is kept stays kept for the next one.
  */
 export function handOverMusicalTime(
   arrangement: object,
@@ -244,17 +245,9 @@ function giveMusicalTime(
     tempos: isUntouched || own.tempos.length === 0 ? tempos : own.tempos,
     meters: isUntouched || own.meters.length === 0 ? meters : own.meters,
   };
-  try {
-    if (JSON.stringify(next) !== had) adapter.musicalTime = next;
-    if (next.tempos === tempos && next.meters === meters) {
-      givenTimes.set(adapter, { had: JSON.stringify(timeOf(adapter)), kept });
-    }
-  } catch (error) {
-    console.warn(
-      '[waveform-playlist/engine] EditorEngine: the adapter did not take the tempos and time ' +
-        'signatures of the engine before it; it plays at its own:',
-      error
-    );
+  if (JSON.stringify(next) !== had) adapter.musicalTime = next;
+  if (next.tempos === tempos && next.meters === meters) {
+    givenTimes.set(adapter, { had: JSON.stringify(timeOf(adapter)), kept });
   }
 }
 
@@ -287,15 +280,7 @@ function takeTempo(
   if (tempos === undefined || hasOwnTempo) return own;
   const bpm = tempos.length === 1 ? tempos[0].bpm : DEFAULT_BPM;
   if (bpm === own) return bpm;
-  try {
-    if (adapter?.setTempo?.(bpm) === false) return own;
-    // One that converts and has not taken it plays on at its own.
-    return playsAt(adapter, ppqn, bpm) === false ? own : bpm;
-  } catch (error) {
-    console.warn(
-      `[waveform-playlist/engine] EditorEngine: the adapter did not take the tempo of the engine before it (${bpm} bpm); starting at ${own}:`,
-      error
-    );
-    return own;
-  }
+  if (adapter?.setTempo?.(bpm) === false) return own;
+  // One that converts and has not taken it plays on at its own.
+  return playsAt(adapter, ppqn, bpm) === false ? own : bpm;
 }

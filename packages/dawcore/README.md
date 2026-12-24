@@ -224,7 +224,7 @@ Transport-specific APIs are on the `NativePlayoutAdapter` reference:
 
 ```javascript
 // Transport-specific APIs are on the NativePlayoutAdapter
-adapter.transport.setTempo(140); // the editor does not see it: `editor.bpm = 140` moves the clips and the loop too
+adapter.transport.setTempo(140); // the editor does not see it, nor does `editor.bpm`: `editor.bpm = 140` moves the clips and the loop too
 adapter.transport.setMeter(3, 4);
 adapter.transport.setMetronomeEnabled(true);
 adapter.transport.setCountIn(true);
@@ -1608,7 +1608,8 @@ grep -rnE "daw-annotation|playActive" src
 An editor that is taken out of the page and inserted again with a new adapter has every tempo and time signature it had, also those set on `adapter.transport`; tick-based annotations are on their beats too. Before, the new adapter had only the editor's `bpm`, and 4/4.
 
 - **Without `bpm`** the editor takes the tempo of what it plays: the adapter's own (`new NativePlayoutAdapter(audioContext, { tempo: 100 })`), else the arrangement's, also after a swap (`editor.arrangement = …`). `editor.bpm` says which. Before, it set 120 on the adapter.
-- **With `bpm`** the clips move to their beats at it, those whose audio is still loading too. An arrangement made at 140 bpm in an editor with `bpm="100"` is drawn and played at 100. Before, it was drawn at 140 and the native adapter played it at 100. When the timeline has several tempos the `bpm` is refused, with a warning, and nothing is lost. The `bpm` is given to each new engine: a tempo set with `editor.engine.setTempo(80)` gives way to it at the next insert, so set `editor.bpm = 80` to keep it.
+- **With `bpm`** the clips move to their beats at it, those whose audio is still loading too. An arrangement made at 140 bpm in an editor with `bpm="100"` is drawn and played at 100. Before, it was drawn at 140 and the native adapter played it at 100. When the timeline has several tempos the `bpm` is refused, with a warning, and nothing is lost: `editor.bpm` is then the tempo in use (the first of them), and the attribute keeps the page's text. Before, `editor.bpm` was the number asked for. The `bpm` is given to each new engine: a tempo set with `editor.engine.setTempo(80)` gives way to it at the next insert, so set `editor.bpm = 80` to keep it. Until then `editor.bpm` is 80 too; before, it did not follow the engine.
+- **An adapter that throws on a tempo while the editor starts** (on the `bpm`, or on the tempos it is handed) is an error: one `daw-error` with `operation: 'engine'`, and no engine. `ready()` rejects and nothing plays. The tracks and their tempos stay. Set another `adapter`, or call `editor.ready()` to try the same one again; a `bpm` of the page is given to it then.
 - A swap also gives the adapter the time signatures of the arrangement swapped in, if an engine has played that one before. Before, those of the one before it stayed.
 
 The React provider keeps them in the same way. It needs `@waveform-playlist/engine` 16.0.0-next.12 and, for the native adapter, `@dawcore/transport` 0.0.18-next.30, or later, which the peer ranges ask for.

@@ -147,14 +147,98 @@ describe('<daw-editor> bpm tempo forwarding (#407)', () => {
     }
   });
 
-  it('a bpm the adapter throws on when the engine is built is warned about, and the build goes on', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  it('an adapter that throws on the bpm when the engine is built: no engine, one daw-error', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     const adapter = makeMockAdapter();
     adapter.setTempo.mockImplementation(() => {
-      throw new Error('no');
+      throw new Error('no tempo');
+    });
+    const editor = document.createElement('daw-editor') as any;
+    const errors: any[] = [];
+    editor.addEventListener('daw-error', (e: CustomEvent) => errors.push(e.detail));
+    editor.setAttribute('bpm', '100');
+    editor.adapter = adapter;
+    document.body.appendChild(editor);
+    await editor.updateComplete;
+
+    expect(errors).toEqual([{ operation: 'engine', error: expect.any(Error) }]);
+    expect(errors[0].error.message).toBe('no tempo');
+    expect(editor.engine).toBeNull();
+    expect(adapter.setTracks).not.toHaveBeenCalled();
+    await expect(editor.ready()).rejects.toThrow('no tempo');
+    await editor.play();
+    expect(adapter.play).not.toHaveBeenCalled();
+    expect(editor.isPlaying).toBe(false);
+    // The bpm of the page waits for the next adapter.
+    expect(editor.bpm).toBe(100);
+
+    const next = makeMockAdapter();
+    editor.adapter = next;
+    await editor.ready();
+    expect(next.setTempo).toHaveBeenCalledWith(100, undefined);
+    expect(editor.engine.getState().bpm).toBe(100);
+  });
+
+  it('the same adapter can be tried again with ready()', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const adapter = makeMockAdapter();
+    adapter.setTempo.mockImplementationOnce(() => {
+      throw new Error('no tempo');
     });
     const { editor } = await makeEditor({ bpm: 100, adapter });
-    expect(editor.engine.getState().bpm).toBe(120);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('bpm 100'), expect.any(Error));
+    expect(adapter.setTempo).toHaveBeenCalledTimes(2);
+    expect(editor.engine.getState().bpm).toBe(100);
+  });
+});
+
+describe('<daw-editor> bpm after a tempo that was refused', () => {
+  const refusing = () => {
+    const adapter = makeMockAdapter();
+    adapter.setTempo.mockReturnValue(false);
+    return adapter;
+  };
+
+  it.each(['property', 'attribute'])('set by the %s: the tempo in use', async (way) => {
+    const { editor, adapter } = await makeEditor();
+    editor.bpm = 90;
+    await editor.updateComplete;
+    adapter.setTempo.mockReturnValue(false);
+    const updated = vi.spyOn(editor, 'updated');
+    if (way === 'property') editor.bpm = 100;
+    else editor.setAttribute('bpm', '100');
+    expect(editor.bpm).toBe(90);
+    // The page's own text stays.
+    expect(editor.getAttribute('bpm')).toBe(way === 'property' ? null : '100');
+    await editor.updateComplete;
+    expect(updated.mock.calls.some(([map]: any) => map.has('bpm'))).toBe(false);
+  });
+
+  it('set before there is an engine: kept, asked for, and then the tempo in use', async () => {
+    const editor = document.createElement('daw-editor') as any;
+    editor.setAttribute('bpm', '100');
+    document.body.appendChild(editor);
+    expect(editor.bpm).toBe(100);
+    const adapter = refusing();
+    editor.adapter = adapter;
+    expect(adapter.setTempo).toHaveBeenCalledWith(100, undefined);
+    expect(editor.bpm).toBe(120);
+    expect(editor.getAttribute('bpm')).toBe('100');
+    // Taken out of the page, it still says what was in use; the next adapter is asked again.
+    editor.remove();
+    await Promise.resolve();
+    expect(editor.bpm).toBe(120);
+    const next = makeMockAdapter();
+    editor.adapter = next;
+    document.body.appendChild(editor);
+    expect(next.setTempo).toHaveBeenCalledWith(100, undefined);
+    expect(editor.bpm).toBe(100);
+  });
+
+  it('a removed attribute asks for 120, which can be refused too', async () => {
+    const { editor, adapter } = await makeEditor();
+    editor.setAttribute('bpm', '90');
+    adapter.setTempo.mockReturnValue(false);
+    editor.removeAttribute('bpm');
+    expect(editor.bpm).toBe(90);
   });
 });
