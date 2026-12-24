@@ -27,9 +27,16 @@ const FAR_BEAT = 2 ** 23;
 
 const NOTHING_SET: MusicalTime = { tempos: [], meters: [] };
 
-interface KeptTime {
+/** A list, and the ppqn its ticks are counted in. */
+interface Counted<T> {
   readonly ppqn: number;
-  readonly time: MusicalTime;
+  readonly list: T;
+}
+
+/** Each list on its own: one can be set on an engine that rounded the other. */
+interface KeptTime {
+  readonly tempos: Counted<MusicalTime['tempos']>;
+  readonly meters: Counted<MusicalTime['meters']>;
 }
 
 /** An engine as this file sees it: what it plays through, and at which tempo now. */
@@ -51,10 +58,15 @@ const releasedTimes = new WeakMap<object, string>();
 /** The same for an adapter without `musicalTime`: its tempo. */
 const releasedTempos = new WeakMap<object, number>();
 
-/** What an adapter was given of a kept time, for as long as that is all it has:
- *  a tick counted in another ppqn is rounded, and the next engine gets the one
- *  that is not. */
-const givenTimes = new WeakMap<object, { readonly had: string; readonly kept: KeptTime }>();
+/** The kept lists an adapter was given, and what it read back then. While it
+ *  reads the same, the next engine gets the kept one: a tick counted in another
+ *  ppqn is rounded, and an adapter can round a bpm. */
+const givenTimes = new WeakMap<
+  object,
+  { readonly had: MusicalTime; readonly kept: Partial<KeptTime> }
+>();
+
+const isSame = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 const isTick = (value: unknown): boolean => Number.isInteger(value) && (value as number) >= 0;
 
@@ -106,19 +118,19 @@ function timeOf(adapter: PlayoutAdapter | null): MusicalTime | undefined {
   return undefined;
 }
 
-/** The same musical time counted in `to` ticks per quarter note. */
-export function rescaleMusicalTime(time: MusicalTime, from: number, to: number): MusicalTime {
-  if (from === to) return time;
+/** The same tempos counted in `to` ticks per quarter note. */
+function rescaleTempos(
+  tempos: MusicalTime['tempos'],
+  from: number,
+  to: number
+): MusicalTime['tempos'] {
   let last = -1;
-  return {
-    tempos: time.tempos.map((tempo) => {
-      // Never two on one tick: a ramp's end and the jump after it would become
-      // one long ramp to the tempo of the jump.
-      last = Math.max(last + 1, rescaleTick(tempo.tick, from, to));
-      return { ...tempo, tick: last };
-    }),
-    meters: time.meters.map((meter) => ({ ...meter, tick: rescaleTick(meter.tick, from, to) })),
-  };
+  return tempos.map((tempo) => {
+    // Never two on one tick: a ramp's end and the jump after it would become
+    // one long ramp to the tempo of the jump.
+    last = Math.max(last + 1, rescaleTick(tempo.tick, from, to));
+    return { ...tempo, tick: last };
+  });
 }
 
 /** What the adapter of `player` has now is kept for the arrangement. */
@@ -126,15 +138,18 @@ function keepMusicalTime(arrangement: object, player: TempoPlayer): void {
   const { adapter, ppqn } = player;
   const time = timeOf(adapter);
   if (adapter && time) {
-    const given = givenTimes.get(adapter);
-    const isAsGiven = given !== undefined && given.had === JSON.stringify(time);
-    keptTimes.set(arrangement, isAsGiven ? given.kept : { ppqn, time });
+    const { had, kept } = givenTimes.get(adapter) ?? { had: NOTHING_SET, kept: {} };
+    const { tempos, meters } = time;
+    keptTimes.set(arrangement, {
+      tempos: (isSame(had.tempos, tempos) && kept.tempos) || { ppqn, list: tempos },
+      meters: (isSame(had.meters, meters) && kept.meters) || { ppqn, list: meters },
+    });
     return;
   }
   // Several tempos that this one could not play stay kept for the next adapter.
   const kept = keptTimes.get(arrangement);
   const isAtBpm = playsAt(adapter, ppqn, player.bpm());
-  if (kept ? kept.time.tempos.length < 2 && isAtBpm : isAtBpm !== false) {
+  if (kept ? kept.tempos.list.length < 2 && isAtBpm : isAtBpm !== false) {
     keepTempo(arrangement, player, player.bpm());
   }
 }
@@ -188,15 +203,15 @@ export function keepTempo(
   bpm: number,
   tick?: number
 ): void {
-  const kept = keptTimes.get(arrangement) ?? { ppqn, time: NOTHING_SET };
+  const meters = keptTimes.get(arrangement)?.meters ?? { ppqn, list: NOTHING_SET.meters };
   const isOnlyTempo = playsAt(adapter, ppqn, bpm) ?? !tick;
   const tempos = isOnlyTempo ? [{ tick: 0, bpm }] : [];
-  keptTimes.set(arrangement, { ...kept, time: { ...kept.time, tempos } });
+  keptTimes.set(arrangement, { tempos: { ppqn, list: tempos }, meters });
 }
 
 /** Whether several tempos are kept that the adapter now playing could not be given. */
 export function keepsSeveralTempos(arrangement: object): boolean {
-  return (keptTimes.get(arrangement)?.time.tempos.length ?? 0) > 1;
+  return (keptTimes.get(arrangement)?.tempos.list.length ?? 0) > 1;
 }
 
 /** The first tempo in `musicalTime`; `undefined` when none was set, or it has no `musicalTime`. */
@@ -225,7 +240,7 @@ export function handOverMusicalTime(
   if (before) keepMusicalTime(arrangement, before);
   const kept = keptTimes.get(arrangement);
   const own = timeOf(adapter);
-  if (!adapter || !own) return takeTempo(adapter, ppqn, kept?.time.tempos);
+  if (!adapter || !own) return takeTempo(adapter, ppqn, kept?.tempos.list);
   if (kept) giveMusicalTime(adapter, own, ppqn, kept);
   return firstTempoOf(adapter) ?? DEFAULT_BPM;
 }
@@ -240,26 +255,34 @@ function giveMusicalTime(
   const had = JSON.stringify(own);
   // Not touched since the engine before let it go: what it has was that arrangement's.
   const isUntouched = releasedTimes.get(adapter) === had;
-  const { tempos, meters } = countedIn(ppqn, kept);
+  const tempos = rescaleTempos(kept.tempos.list, kept.tempos.ppqn, ppqn);
+  const meters = metersIn(ppqn, kept.meters);
   const next: MusicalTime = {
     tempos: isUntouched || own.tempos.length === 0 ? tempos : own.tempos,
     meters: isUntouched || own.meters.length === 0 ? meters : own.meters,
   };
   if (JSON.stringify(next) !== had) adapter.musicalTime = next;
-  if (next.tempos === tempos && next.meters === meters) {
-    givenTimes.set(adapter, { had: JSON.stringify(timeOf(adapter)), kept });
-  }
+  givenTimes.set(adapter, {
+    had: timeOf(adapter) ?? NOTHING_SET,
+    kept: {
+      ...(next.tempos === tempos && { tempos: kept.tempos }),
+      ...(next.meters === meters && { meters: kept.meters }),
+    },
+  });
 }
 
-function countedIn(ppqn: number, kept: KeptTime): MusicalTime {
-  const time = rescaleMusicalTime(kept.time, kept.ppqn, ppqn);
-  const problem = time.meters.length > 0 ? meterEntriesProblem(time.meters, ppqn) : null;
-  if (problem === null) return time;
+function metersIn(ppqn: number, kept: KeptTime['meters']): MusicalTime['meters'] {
+  const meters = kept.list.map((meter) => ({
+    ...meter,
+    tick: rescaleTick(meter.tick, kept.ppqn, ppqn),
+  }));
+  const problem = meters.length > 0 ? meterEntriesProblem(meters, ppqn) : null;
+  if (problem === null) return meters;
   console.warn(
     '[waveform-playlist/engine] EditorEngine: the time signatures of the engine before it ' +
       `cannot be counted at the adapter's ppqn ${ppqn} and are left out: ${problem}`
   );
-  return { ...time, meters: [] };
+  return [];
 }
 
 /**

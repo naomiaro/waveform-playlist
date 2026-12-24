@@ -294,6 +294,8 @@ export class ArrangementImpl implements Arrangement {
   );
   /** Where the clips were placed, for what a clip does not say itself. */
   private readonly _places = new ClipPlaces();
+  /** How many changes were announced: whether there was one since. */
+  private _announced = 0;
   private _history: History = EMPTY_HISTORY;
   private _transaction: TransactionBase | null = null;
   /**
@@ -476,9 +478,13 @@ export class ArrangementImpl implements Arrangement {
    * Ticks a clip came with before any engine attached are read in the first
    * engine's ppqn. A tick is the musical position: at another tempo than the
    * one a clip was placed at, its `start` follows its tick here.
+   *
+   * `detach(true)` is for an engine that could not be built: everything is as
+   * before the attach, unless a listener has changed the arrangement since.
    */
-  attachEngine(timeBase: ArrangementTimeBase): () => void {
-    if (this._timeBase) {
+  attachEngine(timeBase: ArrangementTimeBase): (isUndone?: boolean) => void {
+    const previous = this._timeBase;
+    if (previous) {
       console.warn(
         '[waveform-playlist] An arrangement plays through one engine at a time: a second ' +
           'engine was built on an arrangement whose first engine has not been disposed. ' +
@@ -487,7 +493,7 @@ export class ArrangementImpl implements Arrangement {
     }
     // Work everything out first: the engine's tempo map may throw, and then
     // nothing here has changed and the arrangement is not attached.
-    const found: NewPlaces = { ticks: new Map(), tracks: new Map() };
+    const found: NewPlaces = { ticks: new Map(), clips: new Map() };
     const prepare = tickPreparer(
       timeBase,
       this._tickPpqn,
@@ -506,23 +512,44 @@ export class ArrangementImpl implements Arrangement {
       state: withStateTracks(this._transaction.state, prepare(this._transaction.state.tracks)),
     };
 
+    const before = {
+      tracks: this._tracks,
+      history: this._history,
+      gesture: this._gesture,
+      transaction: this._transaction,
+      ppqn: this._tickPpqn,
+      ticks: [...found.ticks.keys()].map(
+        (clip) => [clip, this._places.tickOf(clip), this._places.placedOn(clip)] as const
+      ),
+    };
     this._timeBase = timeBase;
     this._tickPpqn = timeBase.ppqn;
     for (const [clip, { tick, placedOn }] of found.ticks) this._places.set(clip, tick, placedOn);
-    this._places.tempoChanged(found.tracks);
+    this._places.tempoChanged(found.clips);
     this._history = history;
     this._gesture = gesture;
     this._transaction = transaction;
+    const announced = this._announced + (tracks === this._tracks ? 0 : 1);
     if (tracks !== this._tracks) {
       this._tracks = tracks;
       this._tracksVersion++;
       this._emit({ type: 'recompute' });
     }
     this._sources.setEngineAttached(true);
-    return () => {
+    return (isUndone = false) => {
       if (this._timeBase !== timeBase) return;
-      this._timeBase = null;
-      this._sources.setEngineAttached(false);
+      this._timeBase = isUndone ? previous : null;
+      this._sources.setEngineAttached(this._timeBase !== null);
+      if (!isUndone || this._announced !== announced) return;
+      for (const [clip, tick, placedOn] of before.ticks) this._places.set(clip, tick, placedOn);
+      this._tickPpqn = before.ppqn;
+      this._history = before.history;
+      this._gesture = before.gesture;
+      this._transaction = before.transaction;
+      if (tracks === before.tracks) return;
+      this._tracks = before.tracks;
+      this._tracksVersion++;
+      this._emit({ type: 'recompute' });
     };
   }
 
@@ -640,7 +667,12 @@ export class ArrangementImpl implements Arrangement {
     // An id that is in the tracks being replaced keeps its mix (the current
     // Map holds the current tracks only); a new id is seeded, and the entry of
     // an id that is not in the new tracks is dropped.
-    this._tracks = tracks.map((track) => this._ingest(track));
+    const given = tracks.map((track) => this._ingest(track));
+    for (const track of given) {
+      const before = this._tracks.find((t) => t.id === track.id);
+      if (before) this._places.copyTrack(before, track);
+    }
+    this._tracks = given;
     this._mixer = mixerOf(this._mixer, this._tracks);
     this._tracksVersion++;
     this._emit({ type: 'set' });
@@ -845,6 +877,7 @@ export class ArrangementImpl implements Arrangement {
     this._pushUndoSnapshot();
     // A clip object this track already holds is kept, in either form.
     const enriched = this._ingest(track, new Set(current.clips));
+    this._places.copyTrack(current, enriched);
     this._tracks = this._tracks.map((t) => (t.id === trackId ? enriched : t));
     // A track that is given a new id takes its mix with it, and the old id's
     // entry goes (the saved state from before keeps it).
@@ -1028,7 +1061,7 @@ export class ArrangementImpl implements Arrangement {
   recomputeStarts(): void {
     if (!this._timeBase) return;
     const place = this._placer(this._timeBase.ticksToSeconds);
-    const moves = new Map<ArrangementTrack, ArrangementTrack>();
+    const moves = new Map<AudioClip | LoadingClip, AudioClip | LoadingClip>();
     const derive = clipMapper((clip) => {
       const tick = this._places.tickOf(clip);
       return tick === undefined ? clip : place(clip, tick);
@@ -1054,7 +1087,7 @@ export class ArrangementImpl implements Arrangement {
       const next = isLoadingClip(clip)
         ? { ...clip, start: times.start }
         : { ...clip, start: times.start, duration: times.duration };
-      this._places.set(next, tick);
+      this._places.set(next, tick, this._places.placedOn(clip));
       return next;
     };
   }
@@ -1084,6 +1117,8 @@ export class ArrangementImpl implements Arrangement {
     const previous = this._tracks.find((t) => t.id === trackId) as ArrangementTrack;
     this._pushUndoSnapshot();
     this._tracks = tracks;
+    const edited = tracks.find((t) => t.id === trackId);
+    if (edited) this._places.copyTrack(previous, edited);
     this._tracksVersion++;
     this._emit({ type: 'update', trackId, previous });
   }
@@ -1114,15 +1149,9 @@ export class ArrangementImpl implements Arrangement {
     track: ArrangementTrack,
     held?: ReadonlySet<AudioClip | LoadingClip>
   ): ArrangementTrack {
-    const heldById = new Map([...(held ?? [])].map((clip) => [clip.id, clip]));
-    const ingested = track.clips.map((clip) => {
-      if (held?.has(clip)) return clip;
-      const next = isLoadingClip(clip) ? this._ingestLoading(clip) : this._ingestLoaded(clip);
-      const before = heldById.get(clip.id);
-      if (before) this._places.copy(before, next);
-      return next;
-    });
-    return { ...track, clips: ingested };
+    const ingest = (clip: AudioClip | LoadingClip) =>
+      isLoadingClip(clip) ? this._ingestLoading(clip) : this._ingestLoaded(clip);
+    return { ...track, clips: track.clips.map((clip) => (held?.has(clip) ? clip : ingest(clip))) };
   }
 
   /** A copy of a loaded clip with the fields a clip may lack. */
@@ -1640,6 +1669,7 @@ export class ArrangementImpl implements Arrangement {
    * always received that error).
    */
   private _emit(change: ArrangementChange): void {
+    this._announced++;
     // The states may name other sources now, and a clip that came in may name
     // one that is loaded already: it is a loaded clip before anyone is told.
     // A mix-only change brings no clip; the states it let go are declared after delivery.

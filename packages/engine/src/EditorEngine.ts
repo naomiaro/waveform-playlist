@@ -64,7 +64,7 @@ type EventName = keyof EngineEvents;
 export class EditorEngine {
   private _arrangement: ArrangementImpl;
   private _stopFollowingArrangement: () => void;
-  private _detachFromArrangement: () => void;
+  private _detachFromArrangement: (isUndone?: boolean) => void;
   private _detachDecodeContext: (() => void) | null = null;
   private _adapterSync: AdapterSync;
   private _currentTime = 0;
@@ -115,23 +115,6 @@ export class EditorEngine {
     this._sampleRate = options.sampleRate ?? DEFAULT_SAMPLE_RATE;
     this._zoomLevels = [...(options.zoomLevels ?? DEFAULT_ZOOM_LEVELS)];
     this._adapter = options.adapter ?? null;
-
-    // Bounded playback (#608): adapters that self-terminate at an endTime
-    // report completion here. Deferred via queueMicrotask — the Tone adapter
-    // fires this from inside the Transport tick chain, which catches nothing;
-    // stopping the Transport re-entrantly from a tick callback is the hazard
-    // the microtask sidesteps. Re-check _isPlaying inside: a consumer stop()
-    // can land between the callback and the microtask.
-    // The play that ended is named by its number: a play() that starts in
-    // between (a restart) is not ended by the earlier play's end.
-    this._adapter?.onPlaybackEnded?.(() => {
-      const endedPlay = this._playCount;
-      queueMicrotask(() => {
-        if (this._isPlaying && !this._disposed && this._playCount === endedPlay) {
-          this.stop();
-        }
-      });
-    });
 
     if (this._zoomLevels.length === 0) {
       throw new Error('EditorEngine: zoomLevels must not be empty');
@@ -200,9 +183,10 @@ export class EditorEngine {
     try {
       if (options.bpm != null) this._startAtTempo(options.bpm);
     } catch (error) {
-      // As below. The arrangement keeps the tempos it was left at: what this
-      // adapter has by now is not asked for.
-      this._detachFromArrangement();
+      // Nobody will hold this engine to dispose it. The arrangement is as it
+      // was, with the tempos it was left at: what this adapter has by now is
+      // not asked for.
+      this._detachFromArrangement(true);
       throw error;
     }
     setTempoPlayer(this._arrangement, this._tempoPlayer);
@@ -218,6 +202,22 @@ export class EditorEngine {
       this._detachFromArrangement();
       throw error;
     }
+    // Bounded playback (#608): adapters that self-terminate at an endTime
+    // report completion here. Deferred via queueMicrotask — the Tone adapter
+    // fires this from inside the Transport tick chain, which catches nothing;
+    // stopping the Transport re-entrantly from a tick callback is the hazard
+    // the microtask sidesteps. Re-check _isPlaying inside: a consumer stop()
+    // can land between the callback and the microtask.
+    // The play that ended is named by its number: a play() that starts in
+    // between (a restart) is not ended by the earlier play's end.
+    this._adapter?.onPlaybackEnded?.(() => {
+      const endedPlay = this._playCount;
+      queueMicrotask(() => {
+        if (this._isPlaying && !this._disposed && this._playCount === endedPlay) {
+          this.stop();
+        }
+      });
+    });
     // The arrangement's sources are decoded with the adapter's context, unless the host attaches one.
     const adapter = this._adapter;
     if (adapter && options.attachDecodeContext !== false) {

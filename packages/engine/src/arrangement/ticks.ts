@@ -38,14 +38,14 @@ export function withClips(track: ArrangementTrack, change: ClipChange): Arrangem
  * stays one object: the adapter's `_playsTheSame` and the purge's walk
  * (`sameTrackFields`) compare loaded clips by object (#996). It
  * returns the same array when nothing in it changed, and one new array for
- * states that shared one: an undo of the mix alone is told by it. `mapped`
- * is every track it has mapped, and what to.
+ * states that shared one: an undo of the mix alone is told by it.
+ * `mappedClips` is every clip it has mapped, and what to.
  */
 export function clipMapper(
   change: ClipChange,
-  mapped = new Map<ArrangementTrack, ArrangementTrack>()
+  mappedClips = new Map<AnyClip, AnyClip>()
 ): (tracks: Tracks) => Tracks {
-  const mappedClips = new Map<AnyClip, AnyClip>();
+  const mapped = new Map<ArrangementTrack, ArrangementTrack>();
   const mapClip: ClipChange = (clip) => {
     const known = mappedClips.get(clip);
     if (known) return known;
@@ -79,7 +79,7 @@ export type PlaceClip = <T extends AnyClip>(clip: T, tick: number) => T;
 /** What an attaching engine worked out, kept once nothing has thrown. */
 export interface NewPlaces {
   readonly ticks: Map<AnyClip, { tick: number; placedOn?: CountedTick }>;
-  readonly tracks: Map<ArrangementTrack, ArrangementTrack>;
+  readonly clips: Map<AnyClip, AnyClip>;
 }
 
 /**
@@ -116,6 +116,12 @@ export function tickPreparer(
     found.ticks.set(next, { tick, placedOn });
     return next;
   };
+  /** On a rounded tick, at the times of it; the one that is not rounded is kept. */
+  const placeOn = (clip: AnyClip, tick: number, placedOn: CountedTick): AnyClip => {
+    const next = place(onTick(clip, tick, placedOn), tick);
+    found.ticks.set(next, { tick, placedOn });
+    return next;
+  };
   return clipMapper((clip) => {
     const start = isLoadingClip(clip) ? loadingClipSpan(clip)?.start : clip.start;
     if (start === undefined) return clip;
@@ -128,8 +134,8 @@ export function tickPreparer(
     }
     if (isWherePlaced(nearest, placedOn, ppqn)) return onTick(clip, nearest, placedOn);
     const beat = rescaleTick(placedOn.tick, placedOn.ppqn, ppqn);
-    return place(onTick(clip, beat), beat);
-  }, found.tracks);
+    return placeOn(clip, beat, placedOn);
+  }, found.clips);
 }
 
 /** A tick counted in `fromPpqn`, as the nearest tick in `toPpqn`. */

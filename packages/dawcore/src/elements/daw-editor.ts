@@ -781,8 +781,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    *  Read, it is the tempo in use: the engine's, also after a refusal. Without
    *  an engine it is the one asked for, else the last one there was; with both
    *  tick callbacks it is the number the page gave (#407).
-   *  A bpm the page set is given to each engine the editor builds, whose clips
-   *  move to their beats at it. Without one, the build takes the tempo the
+   *  A bpm the page set is given to each engine the editor builds, until one
+   *  refuses it; the clips move to their beats at it. Without one, the build takes the tempo the
    *  engine starts with: the adapter's own, else the arrangement's, else 120. */
   @property({ noAccessor: true, converter: ATTRIBUTE_TEXT })
   get bpm(): number {
@@ -811,7 +811,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     } else {
       this._bpm = value;
     }
-    this._pageBpm = given === null ? null : value;
+    const isRefused = !!engine && !this._hasTickCallbacks && this.bpm !== value;
+    if (given === null) this._pageBpm = null;
+    else if (!isRefused) this._pageBpm = value;
     this.requestUpdate('bpm', old);
     // Without tick callbacks the bpm converts ticks to seconds at once: a drag
     // in progress is cancelled and the tick-based annotations follow
@@ -825,9 +827,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** The bpm while no engine has one to say: see the getter. While an engine
    *  does, the one last heard from it, which is the old value of an update. */
   private _bpm = 120;
-  /** What the page asked for last (by the attribute or the property), for the
-   *  engines still to be built; `null` when it asked for none. Not a tempo in
-   *  use: an engine can refuse it. */
+  /** The bpm the page set last (by the attribute or the property), for the
+   *  engines still to be built; `null` when it set none, or an engine has
+   *  refused it. Not a tempo in use: see the getter. */
   private _pageBpm: number | null = null;
   /** The tempo of the engine is the editor's: without tick callbacks. */
   private _hearTempo(bpm: number): void {
@@ -5275,12 +5277,39 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
     this._acceptPpqn(ppqn);
   }
+  /** The ppqn and the meter as they were before `_takeAdapterPpqn`. */
+  private _restoreMeter(asSet: {
+    readonly ppqn: number;
+    readonly isPpqnSetByPage: boolean;
+    readonly timeSignature: TimeSignature;
+    readonly meterEntries: DawEditorElement['_meterEntryList'];
+  }): void {
+    const old = {
+      ppqn: this._ppqn,
+      timeSignature: this._timeSignature,
+      meterEntries: this._meterEntryList,
+    };
+    this._ppqn = asSet.ppqn;
+    this._ppqnSetByPage = asSet.isPpqnSetByPage;
+    this._timeSignature = asSet.timeSignature;
+    this._meterEntryList = asSet.meterEntries;
+    this.requestUpdate('ppqn', old.ppqn);
+    this.requestUpdate('timeSignature', old.timeSignature);
+    this.requestUpdate('meterEntries', old.meterEntries);
+    if (old.ppqn !== asSet.ppqn) this._sweepAnnotationTimes();
+  }
 
   private _buildEngine(): EditorEngine {
     if (!this._externalAdapter) {
       throw new Error(noAdapterError());
     }
     const adapter = this._externalAdapter;
+    const asSet = {
+      ppqn: this._ppqn,
+      isPpqnSetByPage: this._ppqnSetByPage,
+      timeSignature: this._timeSignature,
+      meterEntries: this._meterEntryList,
+    };
 
     // The engine is given a bpm the page set, and gives it to the adapter: not
     // with tick callbacks, whose tempo map is the one that counts (#407).
@@ -5329,17 +5358,26 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       );
     }
 
-    const engine = new EditorEngine({
-      adapter,
-      arrangement: this._arrangement,
-      sampleRate: adapter.audioContext.sampleRate,
-      samplesPerPixel: this.samplesPerPixel,
-      bpm,
-      ppqn: this._ppqn,
-      zoomLevels: [...DEFAULT_ZOOM_LEVELS, this.samplesPerPixel]
-        .filter((v, i, a) => a.indexOf(v) === i)
-        .sort((a, b) => a - b),
-    });
+    let engine: EditorEngine;
+    try {
+      engine = new EditorEngine({
+        adapter,
+        arrangement: this._arrangement,
+        sampleRate: adapter.audioContext.sampleRate,
+        samplesPerPixel: this.samplesPerPixel,
+        bpm,
+        ppqn: this._ppqn,
+        zoomLevels: [...DEFAULT_ZOOM_LEVELS, this.samplesPerPixel]
+          .filter((v, i, a) => a.indexOf(v) === i)
+          .sort((a, b) => a - b),
+      });
+    } catch (error) {
+      // The next adapter is asked for what the page set, not for what this one
+      // has made of it.
+      this._restoreMeter(asSet);
+      throw error;
+    }
+    if (bpm !== undefined && engine.getState().bpm !== bpm) this._pageBpm = null;
     this._lastTracksVersion = -1;
     engine.on('statechange', (engineState) => this._onEngineState(engineState));
     // What the page does with the engine itself (#1297), and the engine's own

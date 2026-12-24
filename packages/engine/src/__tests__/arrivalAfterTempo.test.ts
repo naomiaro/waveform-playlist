@@ -251,6 +251,71 @@ describe('a clip whose audio arrives after a tempo change', () => {
     expect(units(arrangement).map((clip) => clip.duration)).toEqual([2, 9]);
   });
 
+  it.each([
+    ['the tracks it has', (a: Arrangement) => a.setTracks(a.getTracks())],
+    [
+      'copies of them',
+      (a: Arrangement) =>
+        a.setTracks(a.getTracks().map((t) => ({ ...t, clips: t.clips.map((c) => ({ ...c })) }))),
+    ],
+  ])('is the same after setTracks() with %s', async (_, set) => {
+    const { arrangement, engine, land } = setUp(twoUnknown());
+    engine.setTempo(90);
+    set(arrangement);
+    await land();
+    expect(units(arrangement).map((clip) => clip.duration)).toEqual([2, 9]);
+  });
+
+  it('is cut where the next clip is now, when that was put there again', async () => {
+    type Put = (engine: EditorEngine, arrangement: Arrangement) => void;
+    const again: Put[] = [
+      (engine) => {
+        engine.moveClip('v', 1);
+        engine.moveClip('v', -1);
+      },
+      (_, arrangement) => {
+        const v = arrangement.getTracks()[0].clips[1];
+        arrangement.removeClip('v');
+        arrangement.addClip('t', { ...v });
+      },
+    ];
+    for (const put of again) {
+      const { arrangement, engine, land } = setUp(twoUnknown());
+      await land('v');
+      engine.setTempo(90); // v at 2.667
+      put(engine, arrangement);
+      await land('u');
+      expect(units(arrangement)[0].duration).toBeCloseTo(8 / 3, 6);
+    }
+  });
+
+  it('is cut as at its place when its length was known at the change, and is not any more', async () => {
+    const { arrangement, engine, land } = setUp(twoKnown());
+    engine.setTempo(140);
+    arrangement.updateTrack('t', (t) => ({
+      ...t,
+      clips: t.clips.map((c) => (c.id === 'a' ? loading('a', c.start as number) : c)),
+    }));
+    await land();
+    expect(units(arrangement)[0].duration).toBe(2);
+  });
+
+  it('is the same after edits and tempo changes in turn', async () => {
+    const { arrangement, engine, land } = setUp([...twoUnknown(), loading('w', 20)]);
+    for (const bpm of [90, 60, 150]) {
+      engine.setTempo(bpm);
+      engine.moveClip('w', 1);
+      arrangement.updateTrack('t', (t) => ({ ...t, name: `at ${bpm}` }));
+    }
+    engine.setTempo(75);
+    await land();
+    expect(units(arrangement)[0].duration).toBe(2);
+    while (arrangement.canUndo) {
+      arrangement.undo();
+      expect(units(arrangement)[0].duration).toBe(2);
+    }
+  });
+
   it('is cut once, with one warning and one clip in every state', async () => {
     const { arrangement, engine, land } = setUp(twoUnknown());
     arrangement.updateTrack('t', (t) => ({ ...t, name: 'renamed' }));

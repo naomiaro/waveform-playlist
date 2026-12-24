@@ -199,9 +199,9 @@ describe('<daw-editor bpm> and the tempo of what it plays', () => {
     // The tempo in use, not the one asked for; the page's text is its own.
     expect(editor.bpm).toBe(90);
     expect(editor.getAttribute('bpm')).toBe('100');
-    // It is given to each new engine: one tempo takes it.
+    // It is not asked for again.
     editor.arrangement = madeAt(140);
-    expect(editor.bpm).toBe(100);
+    expect(editor.bpm).toBe(140);
     editor.arrangement = arrangement;
     expect(editor.bpm).toBe(90);
   });
@@ -230,6 +230,41 @@ describe('<daw-editor bpm> and the tempo of what it plays', () => {
     expect(next.musicalTime.tempos.map((t) => t.bpm)).toEqual([90, 60]);
     expect(editor.bpm).toBe(90);
     expectClipAt(editor, next, start!);
+  });
+
+  it('an editor that was ready: each Play tries the adapter once, until it works', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { editor } = await mount({ bpm: '100' });
+    editor.arrangement.setTracks([trackAt(2.4)]);
+    await tick(4);
+    expect(editor.canPlay).toBe(true);
+    const errors: string[] = [];
+    editor.addEventListener('daw-error', (e: CustomEvent) => errors.push(e.detail.operation));
+    const adapter = native();
+    const setTempo = vi.fn(() => {
+      throw new Error('no tempo');
+    });
+    Object.defineProperty(adapter, 'musicalTime', { get: () => undefined });
+    Object.assign(adapter, { setTempo });
+    await reinsert(editor, adapter);
+    expect(errors).toEqual(['engine']);
+    for (const count of [1, 2]) {
+      await editor.play();
+      await tick(4);
+      expect(errors).toEqual(['engine', ...Array(count).fill('play')]);
+      expect(setTempo).toHaveBeenCalledTimes(1 + count);
+      expect(editor.isPlaying).toBe(false);
+      expect(editor.engine).toBeNull();
+    }
+    const next = native();
+    editor.adapter = next;
+    await tick(4);
+    expect(errors).toHaveLength(3);
+    expect(editor.bpm).toBe(100);
+    expectClipAt(editor, next, 2.4);
+    await editor.play();
+    expect(editor.isPlaying).toBe(true);
+    editor.stop();
   });
 
   it('several tempos refuse a bpm: annotations stay with the clips, also after undo and redo', async () => {

@@ -179,6 +179,50 @@ describe('<daw-editor> bpm tempo forwarding (#407)', () => {
     expect(editor.engine.getState().bpm).toBe(100);
   });
 
+  it('a failed build sends one daw-error, and nothing tries again by itself', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const adapter = makeMockAdapter();
+    adapter.setTempo.mockImplementation(() => {
+      throw new Error('no tempo');
+    });
+    const editor = document.createElement('daw-editor') as any;
+    const errors: string[] = [];
+    editor.addEventListener('daw-error', (e: CustomEvent) => errors.push(e.detail.operation));
+    editor.bpm = 100;
+    editor.adapter = adapter;
+    document.body.appendChild(editor);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(errors).toEqual(['engine']);
+    expect(adapter.setTempo).toHaveBeenCalledTimes(1);
+  });
+
+  it('a build that fails leaves the ppqn and the meter as the page set them', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const adapter = { ...makeMockAdapter(), ppqn: 5 };
+    adapter.setTempo.mockImplementation(() => {
+      throw new Error('no tempo');
+    });
+    const editor = document.createElement('daw-editor') as any;
+    editor.ppqn = 480;
+    editor.timeSignature = [7, 8];
+    editor.meterEntries = [
+      { tick: 0, numerator: 7, denominator: 8 },
+      { tick: 1680, numerator: 4, denominator: 4 },
+    ];
+    const asSet = [editor.ppqn, editor.timeSignature, editor.meterEntries];
+    editor.bpm = 100;
+    editor.adapter = adapter;
+    document.body.appendChild(editor);
+    await editor.updateComplete;
+    expect(editor.engine).toBeNull();
+    expect([editor.ppqn, editor.timeSignature, editor.meterEntries]).toEqual(asSet);
+    const setPpqn = vi.fn();
+    editor.adapter = { ...makeMockAdapter(), ppqn: 480, setPpqn };
+    await editor.ready();
+    expect(setPpqn).toHaveBeenCalledWith(480);
+    expect([editor.ppqn, editor.timeSignature, editor.meterEntries]).toEqual(asSet);
+  });
+
   it('the same adapter can be tried again with ready()', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const adapter = makeMockAdapter();
@@ -223,15 +267,28 @@ describe('<daw-editor> bpm after a tempo that was refused', () => {
     expect(adapter.setTempo).toHaveBeenCalledWith(100, undefined);
     expect(editor.bpm).toBe(120);
     expect(editor.getAttribute('bpm')).toBe('100');
-    // Taken out of the page, it still says what was in use; the next adapter is asked again.
+    // Taken out of the page, it still says what was in use. It is not asked for again.
     editor.remove();
     await Promise.resolve();
     expect(editor.bpm).toBe(120);
     const next = makeMockAdapter();
     editor.adapter = next;
     document.body.appendChild(editor);
-    expect(next.setTempo).toHaveBeenCalledWith(100, undefined);
-    expect(editor.bpm).toBe(100);
+    expect(next.setTempo).not.toHaveBeenCalled();
+    expect(editor.bpm).toBe(120);
+  });
+
+  it('the last one that was taken is given to the next engine, not the refused one', async () => {
+    const { editor, adapter } = await makeEditor({ bpm: 90 });
+    adapter.setTempo.mockReturnValue(false);
+    editor.bpm = 100;
+    editor.remove();
+    await Promise.resolve();
+    const next = makeMockAdapter();
+    editor.adapter = next;
+    document.body.appendChild(editor);
+    expect(next.setTempo.mock.calls.every(([bpm]) => bpm === 90)).toBe(true);
+    expect(editor.bpm).toBe(90);
   });
 
   it('a removed attribute asks for 120, which can be refused too', async () => {

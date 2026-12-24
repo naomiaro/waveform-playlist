@@ -10,7 +10,7 @@ import {
   type AudioClip,
   type LoadingClip,
 } from '@waveform-playlist/core';
-import { createArrangement } from '../arrangement';
+import { createArrangement, type Arrangement } from '../arrangement';
 import { EditorEngine } from '../EditorEngine';
 import { mapAdapter, type MapAdapter } from './helpers/mapAdapter';
 
@@ -217,6 +217,76 @@ describe('with several tempos', () => {
     const next = mapAdapter({});
     new EditorEngine({ adapter: next, arrangement });
     expect(next.musicalTime.meters).toEqual(meters);
+  });
+
+  it('a clip a coarse count put on another beat goes back to its own', () => {
+    for (let i = 0; i < 100; i++) {
+      const arrangement = createArrangement();
+      const start = 2 + 0.0137 * i;
+      const first = new EditorEngine({ adapter: mapAdapter(single(120)), arrangement });
+      first.setTempo(60, 1165);
+      arrangement.setTracks([trackOf('a', [loaded('a1', start, 1)])]);
+      first.dispose();
+      new EditorEngine({ adapter: mapAdapter({}, 100), arrangement }).dispose();
+      new EditorEngine({ adapter: mapAdapter({}, 960), arrangement });
+      // Half a tick of 960 at 60 bpm.
+      const moved = Math.abs((arrangement.getTracks()[0].clips[0].start as number) - start);
+      expect(moved).toBeLessThan(0.000521);
+    }
+  });
+
+  it('a list that is set on the coarse one leaves the other as it was', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const meters = [
+      { tick: 0, numerator: 7, denominator: 8 },
+      { tick: 3360, numerator: 4, denominator: 4 },
+    ];
+    const tempos = [
+      { tick: 0, bpm: 120 },
+      { tick: 1165, bpm: 60 },
+    ];
+    const play = (arrangement: Arrangement, ppqn: number, set?: (a: MapAdapter) => void) => {
+      const adapter = mapAdapter({}, ppqn);
+      const engine = new EditorEngine({ adapter, arrangement });
+      set?.(adapter);
+      engine.dispose();
+      return adapter.musicalTime;
+    };
+    const made = () => {
+      const arrangement = createArrangement();
+      const adapter = mapAdapter({ tempos, meters });
+      new EditorEngine({ adapter, arrangement }).dispose();
+      return arrangement;
+    };
+    const a = made();
+    play(
+      a,
+      1,
+      (adapter) => (adapter.musicalTime = { ...adapter.musicalTime, tempos: single(100).tempos })
+    );
+    expect(play(a, 960)).toEqual({ ...single(100), meters });
+    const b = made();
+    const own = [{ tick: 0, numerator: 3, denominator: 4 }];
+    play(b, 100, (adapter) => (adapter.musicalTime = { ...adapter.musicalTime, meters: own }));
+    expect(play(b, 960)).toEqual({ tempos, meters: own });
+  });
+
+  it('an adapter that rounds what it is given hands on what it was given', () => {
+    const arrangement = createArrangement();
+    new EditorEngine({ adapter: mapAdapter(single(140.4)), arrangement }).dispose();
+    const rounds = mapAdapter();
+    let time = rounds.musicalTime;
+    Object.defineProperty(rounds, 'musicalTime', {
+      get: () => time,
+      set: (next: typeof time) => {
+        time = { ...next, tempos: next.tempos.map((t) => ({ ...t, bpm: Math.round(t.bpm) })) };
+      },
+    });
+    new EditorEngine({ adapter: rounds, arrangement }).dispose();
+    expect(rounds.musicalTime.tempos[0].bpm).toBe(140);
+    const next = mapAdapter();
+    new EditorEngine({ adapter: next, arrangement });
+    expect(next.musicalTime.tempos[0].bpm).toBe(140.4);
   });
 
   it('what was set on the coarser one counts', () => {
