@@ -37,6 +37,13 @@ interface Editor extends HTMLElement {
   engine: { getState(): { isPlaying: boolean } } | null;
 }
 
+/** An editor whose position is read. */
+interface PlacedEditor {
+  currentTime: number;
+  seekTo(time: number): void;
+  engine: { getCurrentTime(): number } | null;
+}
+
 /** The named track's first clip, as the arrangement holds it. */
 const arrangementClip = (page: Page, name = TRACK) =>
   page.evaluate((trackName) => {
@@ -261,6 +268,26 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', WEBCOMPON
     expect(
       await page.evaluate(() => document.querySelector('daw-track')!.matches(':state(detached)'))
     ).toBe(false);
+  });
+
+  test('the engine is where the cursor is after another arrangement is handed in (#1296)', async ({
+    page,
+  }) => {
+    const enginePath = `${process.cwd()}/packages/engine/src/index.ts`;
+    const read = () =>
+      page.evaluate(() => {
+        const editor = document.querySelector('daw-editor') as unknown as PlacedEditor;
+        return { shown: editor.currentTime, engine: editor.engine?.getCurrentTime() };
+      });
+    await page.evaluate(() =>
+      (document.querySelector('daw-editor') as unknown as PlacedEditor).seekTo(3)
+    );
+    expect(await read()).toEqual({ shown: 3, engine: 3 });
+    await page.evaluate(async (path) => {
+      const { createArrangement } = await import(/* @vite-ignore */ `/@fs${path}`);
+      (document.querySelector('daw-editor') as unknown as Editor).arrangement = createArrangement();
+    }, enginePath);
+    await expect.poll(read).toEqual({ shown: 0, engine: 0 });
   });
 
   test('arrangement.undo() during a clip drag cancels it; the clip stays where the undo put it', async ({
