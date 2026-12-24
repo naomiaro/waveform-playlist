@@ -1580,6 +1580,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         duration: this._duration,
         tracks: this._loadedTracks(),
         masterVolume: this._engine?.getState().masterVolume ?? 1,
+        adapter: this._externalAdapter,
         getMasterEffectsState: () => this.getEffectsState(),
         getTrackEffectsState: (trackId) => this.getTrackEffectsState(trackId),
       },

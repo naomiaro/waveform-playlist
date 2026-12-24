@@ -6,9 +6,11 @@
  * Browsers run the timers of a hidden tab once a second, later once a minute,
  * so an export with a 60 s tail took over a minute there. This clock yields as
  * often, by a message, which is not throttled.
+ *
+ * browser's WAV export and the render of a MIDI track (`midiRender.ts`) use it.
  */
 import { OfflineContext, getContext, setContext } from 'tone';
-import { readyToRender } from './beforeRender';
+import { isNativeGlobalContext } from './audioContext';
 
 /** Samples between two ticks, as in `OfflineContext`. */
 const TICK_FRAMES = 128;
@@ -39,7 +41,6 @@ export class ExportOfflineContext extends OfflineContext {
 
   /** Runs the clock over `seconds`, then renders the audio. */
   async renderAudio(seconds: number): Promise<AudioBuffer> {
-    await readyToRender(this.rawContext);
     await this.workletsAreReady();
     await this.runClock(seconds);
     return this._context.startRendering();
@@ -64,4 +65,31 @@ export class ExportOfflineContext extends OfflineContext {
       setContext(live);
     }
   }
+}
+
+/**
+ * The seconds to ask Tone for. It multiplies them by the rate and the context
+ * drops the fraction: seconds a rounding step short of a whole frame would
+ * lose it.
+ */
+function secondsForTone(frames: number, sampleRate: number): number {
+  const seconds = frames / sampleRate;
+  return Math.floor(seconds * sampleRate) < frames ? (frames + 0.5) / sampleRate : seconds;
+}
+
+/**
+ * An offline context of `frames` frames in the mode of the global context: a
+ * native `OfflineAudioContext` in native-context mode, else Tone's default
+ * (standardized-audio-context).
+ */
+export function createExportOfflineContext(
+  channels: number,
+  frames: number,
+  sampleRate: number
+): ExportOfflineContext {
+  return isNativeGlobalContext()
+    ? new ExportOfflineContext(
+        new OfflineAudioContext({ numberOfChannels: channels, length: frames, sampleRate })
+      )
+    : new ExportOfflineContext(channels, secondsForTone(frames, sampleRate), sampleRate);
 }

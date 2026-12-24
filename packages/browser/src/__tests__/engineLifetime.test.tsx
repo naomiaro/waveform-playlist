@@ -376,6 +376,68 @@ describe('useEngineLifetime', () => {
     expect(contextWarnings()).toEqual([]);
   });
 
+  describe('the adapter for the WAV export (#759)', () => {
+    /** Asks for the adapter; `given` is what came, once it has. */
+    const ask = () => {
+      const given: unknown[] = [];
+      void harness.lifetime.adapterSource.next().then((adapter) => given.push(adapter));
+      return given;
+    };
+
+    it('is the one in place, and the one of the engine that is being built', async () => {
+      const arrangement = createArrangement();
+      const factory = adapterFactory();
+      const adapterB = () => factory.createAdapter();
+      const first = factory.holdNext();
+      const view = render(
+        <Probe arrangement={arrangement} createAdapter={factory.createAdapter} />
+      );
+      const { adapterSource } = harness.lifetime;
+      const waits = [ask(), ask()];
+      await act(flush);
+      expect(waits).toEqual([[], []]);
+      first.open();
+      await act(flush);
+      for (const given of waits) expect(given).toEqual([factory.adapters[0]]);
+
+      const second = factory.holdNext();
+      view.rerender(<Probe arrangement={arrangement} createAdapter={adapterB} />);
+      const rebuilt = ask();
+      await act(flush);
+      expect(rebuilt).toEqual([]);
+      second.open();
+      await act(flush);
+      expect(rebuilt).toEqual([factory.adapters[1]]);
+      expect(harness.lifetime.adapterSource).toBe(adapterSource);
+    });
+
+    it('is null when the build fails, at once after that, and when the editor leaves', async () => {
+      const arrangement = createArrangement();
+      const factory = adapterFactory();
+      const adapterB = () => factory.createAdapter();
+      const gate = factory.holdNext();
+      const view = render(
+        <Probe arrangement={arrangement} createAdapter={factory.createAdapter} />
+      );
+      const waiting = ask();
+      gate.fail(new Error('no engine'));
+      await act(flush);
+      expect(waiting).toEqual([null]);
+      const after = ask();
+      await act(flush);
+      expect(after).toEqual([null]);
+
+      factory.holdNext();
+      view.rerender(<Probe arrangement={arrangement} createAdapter={adapterB} />);
+      const left = ask();
+      await act(flush);
+      expect(left).toEqual([]);
+      view.unmount();
+      await act(flush);
+      expect(left).toEqual([null]);
+    });
+  });
+
   it('`nextEngine()` waits for the engine after the one that leaves', async () => {
     const arrangement = createArrangement();
     const factory = adapterFactory();

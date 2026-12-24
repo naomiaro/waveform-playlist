@@ -1,6 +1,7 @@
 import {
   createPanStage,
   scheduleClipFades,
+  trackKind,
   trackPanLaw,
   isPositiveFinite,
   exportChannelCount,
@@ -10,13 +11,15 @@ import {
   exportEndFrame,
   cutExport,
 } from '@waveform-playlist/core';
-import type { ExportChannels, Fade, PanLaw, TrackId } from '@waveform-playlist/core';
+import type { AudioClip, ClipTrack, ExportChannels, TrackId } from '@waveform-playlist/core';
 import {
   createEffectInstance,
   ensureEffectPrepared,
   getEffectDefinitions,
   shownValue,
 } from '@waveform-playlist/core';
+import { prepareExportMidi, warnMidiLeftOut } from '@waveform-playlist/engine';
+import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import '../effects/effect-registry'; // registers the native-* built-ins
 import { loadWamModule, loadFaustModule } from '../effects/optional-modules';
 import type { SerializedEffectEntry } from '../effects/types';
@@ -44,46 +47,24 @@ export interface ExportOptions {
   channels?: ExportChannels;
 }
 
-/** A clip's times are seconds: one place, whatever rate its buffer or the export is at. */
-interface ExportClip {
-  start: number;
-  duration: number;
-  offset: number;
-  gain?: number;
-  fadeIn?: Fade | null;
-  fadeOut?: Fade | null;
-  audioBuffer?: AudioBuffer;
-  /** Present on a MIDI clip (a ClipTrack at runtime); exportAudio does not render it. */
-  midiNotes?: readonly unknown[];
-}
-
-interface ExportTrack {
-  id: TrackId;
-  volume: number;
-  pan: number;
-  /** The track's pan law (the arrangement's mixer value). `'auto'` or none: from its clips. */
-  panLaw?: PanLaw;
-  muted: boolean;
-  soloed: boolean;
-  clips: readonly ExportClip[];
-}
-
 /** What the editor provides to the export pipeline. */
 export interface ExportAudioHost {
   effectiveSampleRate: number;
   /** Natural session duration in seconds. */
   duration: number;
-  tracks: readonly ExportTrack[];
+  tracks: readonly ClipTrack[];
   /** Master output gain (engine setMasterVolume). Default 1. Without it the
    *  export renders louder/quieter than what the user mixed against. */
   masterVolume?: number;
+  /** Renders the MIDI tracks (`prepareMidiRender`); without one they are left out. */
+  adapter?: PlayoutAdapter | null;
   getMasterEffectsState(): Promise<SerializedEffectEntry[]>;
   getTrackEffectsState(trackId: TrackId): Promise<SerializedEffectEntry[]>;
 }
 
 /** A track that is heard, with what decides whether it can ring on. */
 interface AudibleTrack {
-  track: ExportTrack;
+  track: ClipTrack;
   effects: SerializedEffectEntry[];
   hasEffect: boolean;
   /** Whether a clip of it is heard in the window. */
@@ -111,6 +92,9 @@ interface OfflineChain {
  * Clip fades are rendered by the function both adapters play them with
  * (core's `scheduleClipFades`), so the export and playback place them by the
  * same code.
+ *
+ * MIDI tracks are rendered by the adapter, with the voices that play them now,
+ * each into a buffer that goes through the track's chain as a clip does.
  */
 export async function exportAudioImpl(
   host: ExportAudioHost,
@@ -120,10 +104,14 @@ export async function exportAudioImpl(
   const startTime = options.startTime ?? 0;
   const channels = exportChannelCount(options.channels);
   const givenDuration = exportDuration(options.duration);
-  const duration = givenDuration ?? Math.max(0, host.duration - startTime);
   if (!isPositiveFinite(sampleRate)) {
     throw new Error(PREFIX + 'exportAudio: invalid sampleRate ' + shownValue(sampleRate));
   }
+  // The end of the last clip, or of the last MIDI note still fading out after
+  // it. Every track counts, also one that is not heard.
+  const midi = prepareExportMidi(host.tracks, host.adapter);
+  const contentEnd = Math.max(host.duration, midi.endTime);
+  const duration = givenDuration ?? Math.max(0, contentEnd - startTime);
   // A length of less than half a sample is none: an offline context needs one.
   const contentFrames = Math.round(duration * sampleRate);
   if (!isPositiveFinite(contentFrames)) {
@@ -144,11 +132,20 @@ export async function exportAudioImpl(
       track,
       effects,
       hasEffect: hasActiveEffect(effects),
-      plays: track.clips.some(
-        (clip) => clip.audioBuffer && clip.duration > 0 && clip.start + clip.duration > startTime
-      ),
+      plays:
+        (midi.renders.get(track.id)?.endTime ?? 0) > startTime ||
+        track.clips.some(
+          (clip) => clip.audioBuffer && clip.duration > 0 && clip.start + clip.duration > startTime
+        ),
     });
   }
+
+  const midiWindow = { startTime, duration: contentFrames / sampleRate, sampleRate };
+  warnMidiLeftOut(
+    midi,
+    audible.map(({ track }) => track),
+    midiWindow
+  );
 
   // An effect may ring on after the content: render the longest tail and cut
   // it where it is quiet. A given duration is the caller's choice, and a
@@ -177,23 +174,6 @@ export async function exportAudioImpl(
     masterChain.output.connect(ctx.destination);
 
     for (const { track, effects } of audible) {
-      // exportAudio has no MIDI voices (#759): say so once per track, rather
-      // than leaving the export silently short.
-      const missing = track.clips.some(
-        (clip) =>
-          clip.midiNotes != null &&
-          clip.midiNotes.length > 0 &&
-          clip.start < startTime + duration &&
-          clip.start + clip.duration > startTime
-      );
-      if (missing) {
-        console.warn(
-          PREFIX +
-            'exportAudio: track "' +
-            track.id +
-            '" has MIDI clips, which exportAudio does not render — the exported audio will not include them'
-        );
-      }
       const chain = await buildOfflineChain(ctx, effects);
       cleanups.push(chain.dispose);
 
@@ -205,7 +185,9 @@ export async function exportAudioImpl(
       volume.gain.value = track.volume;
       // Same pan stage as live (#669): the law is the track's own (#684),
       // not whatever layout the effects chain outputs.
-      const panStage = createPanStage(ctx, track.pan, trackPanLaw(track));
+      // A MIDI track is played with the mono law, whatever its own is.
+      const panLaw = trackKind(track) === 'midi' ? 'mono' : trackPanLaw(track);
+      const panStage = createPanStage(ctx, track.pan, panLaw);
       cleanups.push(panStage.dispose);
       chain.output.connect(volume);
       volume.connect(panStage.input);
@@ -213,6 +195,13 @@ export async function exportAudioImpl(
 
       for (const clip of track.clips) {
         scheduleClip(ctx, clip, startTime, duration, chain.input);
+      }
+      const notes = await midi.renders.get(track.id)?.render(midiWindow);
+      if (notes) {
+        const source = ctx.createBufferSource();
+        source.buffer = notes;
+        source.connect(chain.input);
+        source.start(0);
       }
     }
 
@@ -240,7 +229,7 @@ function hasActiveEffect(entries: readonly SerializedEffectEntry[]): boolean {
 /** Schedule one clip's source into the render window, clamping at both edges. */
 function scheduleClip(
   ctx: OfflineAudioContext,
-  clip: ExportClip,
+  clip: AudioClip,
   windowStart: number,
   windowDuration: number,
   destination: AudioNode

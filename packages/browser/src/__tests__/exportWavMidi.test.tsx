@@ -1,30 +1,9 @@
 // @vitest-environment jsdom
 //
-// Repro for #759: a MIDI clip has no audioBuffer, so useExportWav's per-clip
-// loop skipped it ("no audioBuffer for export") and a MIDI track exported as
-// silence. The export must build the same MIDI tracks live playback uses
-// (MidiToneTrack, or SoundFontToneTrack when the provider's adapter has a
-// loaded SoundFont) inside the offline render, routed into the track's input
-// stage.
+// The WAV export of MIDI tracks (#759): the playout adapter of the provider
+// renders their notes (`prepareMidiRender`), and the export plays that buffer
+// into the track's input stage, before its effects, volume and pan.
 import { describe, it, expect, vi, afterEach } from 'vitest';
-
-const built = vi.hoisted(() => ({
-  midiTracks: [] as Array<{
-    clips: unknown;
-    track: unknown;
-    destination: unknown;
-    preFaderDestination?: boolean;
-  }>,
-  soundFontTracks: [] as Array<{
-    clips: unknown;
-    track: unknown;
-    destination: unknown;
-    preFaderDestination?: boolean;
-    programNumber?: number;
-    isPercussion?: boolean;
-  }>,
-  disposed: 0,
-}));
 
 const tone = vi.hoisted(() => {
   class MockNode {
@@ -49,12 +28,25 @@ const tone = vi.hoisted(() => {
       gains.push(this);
     }
   }
+  const players: Player[] = [];
   class Player extends MockNode {
-    start() {}
+    starts: unknown[][] = [];
+    constructor(readonly buffer: ToneAudioBuffer) {
+      super();
+      players.push(this);
+    }
+    start(...args: unknown[]) {
+      this.starts.push(args);
+    }
   }
-  class ToneAudioBuffer {}
-  return { MockNode, Volume, Gain, Player, ToneAudioBuffer, volumes, gains };
+  class ToneAudioBuffer {
+    constructor(readonly buffer: unknown) {}
+  }
+  return { MockNode, Volume, Gain, Player, ToneAudioBuffer, volumes, gains, players };
 });
+
+/** The renders of MIDI, by track, and the builds of the offline graph. */
+const order = vi.hoisted(() => [] as string[]);
 
 const renderMock = vi.hoisted(() => ({
   destinations: [] as object[],
@@ -92,8 +84,6 @@ const native = vi.hoisted(() => {
 });
 
 vi.mock('tone', () => ({
-  // playout's length of a synth's release.
-  Synth: { getDefaults: () => ({ envelope: { release: 1 } }) },
   Volume: tone.Volume,
   Gain: tone.Gain,
   Player: tone.Player,
@@ -104,59 +94,14 @@ vi.mock('tone', () => ({
   ) => source.connect(destination),
 }));
 
-vi.mock('@waveform-playlist/playout', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@waveform-playlist/playout')>();
-  class FakeMidiToneTrack {
-    constructor(options: {
-      clips: unknown;
-      track: unknown;
-      destination?: unknown;
-      preFaderDestination?: boolean;
-    }) {
-      built.midiTracks.push({
-        clips: options.clips,
-        track: options.track,
-        destination: options.destination,
-        preFaderDestination: options.preFaderDestination,
-      });
-    }
-    dispose() {
-      built.disposed += 1;
-    }
-  }
-  class FakeSoundFontToneTrack {
-    constructor(options: {
-      clips: unknown;
-      track: unknown;
-      destination?: unknown;
-      preFaderDestination?: boolean;
-      programNumber?: number;
-      isPercussion?: boolean;
-    }) {
-      built.soundFontTracks.push({
-        clips: options.clips,
-        track: options.track,
-        destination: options.destination,
-        preFaderDestination: options.preFaderDestination,
-        programNumber: options.programNumber,
-        isPercussion: options.isPercussion,
-      });
-    }
-    dispose() {
-      built.disposed += 1;
-    }
-  }
-  return {
-    ...actual,
-    getGlobalAudioContext: () => ({ sampleRate: 48000 }),
-    MidiToneTrack: FakeMidiToneTrack,
-    SoundFontToneTrack: FakeSoundFontToneTrack,
-  };
-});
+vi.mock('@waveform-playlist/playout', () => ({
+  getGlobalAudioContext: () => ({ sampleRate: 48000 }),
+}));
 
 vi.mock('../utils/renderToneOffline', () => ({
   renderToneOffline: async (build: (context: unknown) => Promise<void>, duration: number) => {
     renderMock.durations.push(duration);
+    order.push('build');
     const destination = {};
     renderMock.destinations.push(destination);
     await build({ destination, rawContext: native.context, transport: { start: () => {} } });
@@ -169,36 +114,69 @@ vi.mock('../utils/wavEncoder', () => ({
 }));
 import { renderHook, act } from '@testing-library/react';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
-import type { SoundFontCache } from '@waveform-playlist/playout';
-import type { PlayoutAdapter } from '@waveform-playlist/engine';
+import type { MidiRenderWindow, PlayoutAdapter } from '@waveform-playlist/engine';
 import type { ReactNode } from 'react';
-import { BLOCKED, PlayoutAdapterContext } from '../contexts/providerContexts';
-import { useExportWav } from '../hooks/useExportWav';
+import {
+  BLOCKED,
+  PlayoutAdapterContext,
+  type PlayoutAdapterSource,
+} from '../contexts/providerContexts';
+import { useExportWav, type ExportOptions } from '../hooks/useExportWav';
 
-/** `useExportWav()` under a provider whose adapter is `adapter`. */
-function exportUnder(adapter: Partial<PlayoutAdapter> | null) {
-  const ref = { current: adapter as PlayoutAdapter | null };
+const RATE = 48000;
+
+/** `useExportWav()` under a provider with this adapter. */
+function exportUnder(value: PlayoutAdapterSource | typeof BLOCKED) {
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <PlayoutAdapterContext value={ref}>{children}</PlayoutAdapterContext>
+    <PlayoutAdapterContext value={value}>{children}</PlayoutAdapterContext>
   );
   return renderHook(() => useExportWav(), { wrapper });
 }
 
-/** A Tone adapter as far as `isToneAdapter` and the export read it. */
-const toneAdapter = (soundFontCache: SoundFontCache | undefined) =>
-  ({ setSoundFontCache() {}, soundFontCache }) as Partial<PlayoutAdapter>;
+const sourceOf = (adapter: Partial<PlayoutAdapter> | null): PlayoutAdapterSource => ({
+  next: async () => adapter as PlayoutAdapter | null,
+});
+
+/** An adapter that renders MIDI: the notes of each track end where `ends` says, else at 1 s. */
+function midiAdapter(ends: Record<string, number> = {}) {
+  const windows: Array<{ id: string } & MidiRenderWindow> = [];
+  const buffers = new Map<string, object>();
+  const prepareMidiRender: NonNullable<PlayoutAdapter['prepareMidiRender']> = vi.fn(({ id }) => ({
+    endTime: ends[id] ?? 1,
+    render: async (window: MidiRenderWindow) => {
+      order.push(id);
+      windows.push({ id, ...window });
+      const buffer = { notesOf: id };
+      buffers.set(id, buffer);
+      return buffer as unknown as AudioBuffer;
+    },
+  }));
+  return { prepareMidiRender, windows, buffers };
+}
+
+async function run(
+  { result }: ReturnType<typeof exportUnder>,
+  tracks: ClipTrack[],
+  options: ExportOptions = {}
+) {
+  await act(async () => {
+    await result.current.exportWav(tracks, [], { autoDownload: false, ...options });
+  });
+}
 
 const NOTE = { midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.9, channel: 0 };
 
-function midiTrack(id: string, clipFields: Partial<AudioClip> = {}): ClipTrack {
+function midiTrack(id: string, clipFields: Partial<AudioClip> = {}) {
   const clip = {
     id: id + '-clip',
     start: 0,
     duration: 1,
     offset: 0,
+    sourceDuration: 1,
+    gain: 1,
     midiNotes: [NOTE],
     ...clipFields,
-  } as AudioClip;
+  } satisfies AudioClip;
   return {
     id,
     name: id,
@@ -208,15 +186,20 @@ function midiTrack(id: string, clipFields: Partial<AudioClip> = {}): ClipTrack {
     soloed: false,
     volume: 1,
     pan: 0,
-  } as ClipTrack;
+  } satisfies ClipTrack;
 }
 
+const audioTrack = (id: string, clipFields: Partial<AudioClip> = {}) =>
+  ({
+    ...midiTrack(id, { midiNotes: undefined, ...clipFields }),
+    kind: 'audio',
+  }) satisfies ClipTrack;
+
 afterEach(() => {
-  built.midiTracks.length = 0;
-  built.soundFontTracks.length = 0;
-  built.disposed = 0;
+  order.length = 0;
   tone.volumes.length = 0;
   tone.gains.length = 0;
+  tone.players.length = 0;
   renderMock.destinations.length = 0;
   renderMock.durations.length = 0;
   native.splitters.length = 0;
@@ -224,220 +207,137 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('exportWav renders MIDI clips (#759)', () => {
-  it('builds a MidiToneTrack for a MIDI clip instead of skipping it', async () => {
+describe('exportWav renders MIDI tracks (#759)', () => {
+  it('plays what the adapter renders, rendered before the graph is built', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { result } = renderHook(() => useExportWav());
+    const adapter = midiAdapter({ M: 2.5 });
+    await run(exportUnder(sourceOf(adapter)), [midiTrack('M')]);
 
-    await act(async () => {
-      await result.current.exportWav([midiTrack('M')], [], { autoDownload: false });
-    });
-
-    expect(built.midiTracks).toHaveLength(1);
-    expect(built.midiTracks[0].clips).toEqual([
-      { notes: [NOTE], startTime: 0, duration: 1, offset: 0 },
-    ]);
-    expect(built.midiTracks[0].preFaderDestination).toBe(true);
-    // The MIDI clip is rendered, not reported as skipped.
-    expect(warn.mock.calls.flat().join(' ')).not.toContain('no audioBuffer');
-    // The offline track is disposed after the render.
-    expect(built.disposed).toBe(1);
+    expect(adapter.prepareMidiRender).toHaveBeenCalledTimes(1);
+    expect(adapter.windows).toEqual([{ id: 'M', startTime: 0, duration: 2.5, sampleRate: RATE }]);
+    expect(order).toEqual(['M', 'build']);
+    expect(tone.players).toHaveLength(1);
+    expect(tone.players[0].buffer.buffer).toBe(adapter.buffers.get('M'));
+    expect(tone.players[0].starts).toEqual([[0]]);
+    expect(warn).not.toHaveBeenCalled();
   });
 
-  it('uses the SoundFont the playback adapter has', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const cache = { isLoaded: true, getAudioBuffer: () => null } as unknown as SoundFontCache;
-    const { result } = exportUnder(toneAdapter(cache));
+  it('goes through the track’s own chain once, with the mono pan law', async () => {
+    await run(exportUnder(sourceOf(midiAdapter())), [{ ...midiTrack('M'), panLaw: 'stereo' }]);
 
-    await act(async () => {
-      await result.current.exportWav([midiTrack('M', { midiProgram: 42 })], [], {
-        autoDownload: false,
-      });
-    });
-
-    expect(built.soundFontTracks).toHaveLength(1);
-    expect(built.soundFontTracks[0].programNumber).toBe(42);
-    expect(built.soundFontTracks[0].isPercussion).toBe(false);
-    expect(built.soundFontTracks[0].preFaderDestination).toBe(true);
-    expect(built.midiTracks).toHaveLength(0);
+    expect(native.splitters).toHaveLength(1);
+    expect(native.mergers).toHaveLength(1);
+    const [split] = native.splitters;
+    const [merge] = native.mergers;
+    const [ll, lr, rl, rr] = split.connections;
+    expect(ll.gain.value + rl.gain.value).toBeCloseTo(Math.SQRT1_2);
+    expect(lr.gain.value + rr.gain.value).toBeCloseTo(Math.SQRT1_2);
+    // Master is the first Volume, the track's Volume the second.
+    expect(tone.volumes).toHaveLength(2);
+    const [masterVolume, trackVolume] = tone.volumes;
+    expect((trackVolume.connections[0] as typeof split).connections[0]).toBe(split);
+    const mute = tone.gains.find((gain) => gain.connections.includes(masterVolume));
+    expect(mute).toBeDefined();
+    expect(merge.connections[0]).toBe(mute);
+    // The track input is the Gain renderOffline connected into trackVolume.
+    const trackInputs = tone.gains.filter((gain) => gain.connections.includes(trackVolume));
+    expect(trackInputs).toHaveLength(1);
+    expect(tone.players[0].connections).toEqual([trackInputs[0]]);
   });
 
-  it.each([false, true])(
-    'routes voices through one pre-fader input (SoundFont loaded: %s)',
-    async (isLoaded) => {
-      vi.spyOn(console, 'warn').mockImplementation(() => {});
-      const cache = { isLoaded, getAudioBuffer: () => null } as unknown as SoundFontCache;
-      const { result } = exportUnder(toneAdapter(cache));
+  it('goes through the effects of the track', async () => {
+    const effects = vi.fn();
+    await run(exportUnder(sourceOf(midiAdapter())), [midiTrack('M')], {
+      duration: 1,
+      createOfflineTrackEffects: () => effects,
+    });
+    expect(effects).toHaveBeenCalledTimes(1);
+    const [input] = effects.mock.calls[0];
+    expect(tone.players[0].connections).toEqual([input]);
+  });
 
-      await act(async () => {
-        await result.current.exportWav([{ ...midiTrack('M'), panLaw: 'stereo' }], [], {
-          autoDownload: false,
-        });
-      });
-
-      const voices = isLoaded ? built.soundFontTracks : built.midiTracks;
-      expect(voices).toHaveLength(1);
-      expect(voices[0].preFaderDestination).toBe(true);
-      expect(native.splitters).toHaveLength(1);
-      expect(native.mergers).toHaveLength(1);
-      const [split] = native.splitters;
-      const [merge] = native.mergers;
-      const [ll, lr, rl, rr] = split.connections;
-      expect(ll.gain.value + rl.gain.value).toBeCloseTo(Math.SQRT1_2);
-      expect(lr.gain.value + rr.gain.value).toBeCloseTo(Math.SQRT1_2);
-      for (const edge of split.connections) expect(edge.connections[0]).toBe(merge);
-      // Master is the first Volume, the track's Volume the second.
-      expect(tone.volumes).toHaveLength(2);
-      const [masterVolume, trackVolume] = tone.volumes;
-      expect(trackVolume.connections).toHaveLength(1);
-      expect((trackVolume.connections[0] as typeof split).connections[0]).toBe(split);
-      const mute = tone.gains.find((gain) => gain.connections.includes(masterVolume));
-      expect(mute).toBeDefined();
-      expect(merge.connections[0]).toBe(mute);
-      expect(masterVolume.connections).toContain(renderMock.destinations[0]);
-      // The track input is the Gain renderOffline connected into trackVolume.
-      const trackInputs = tone.gains.filter((gain) => gain.connections.includes(trackVolume));
-      expect(trackInputs).toHaveLength(1);
-      expect(voices[0].destination).toBe(trackInputs[0]);
-      expect(voices[0].destination).not.toBe(renderMock.destinations[0]);
-      expect(voices[0].destination).not.toBe(masterVolume);
+  it('renders only the tracks that are heard, and counts every one for the length', async () => {
+    const adapter = midiAdapter({ long: 7 });
+    const muted = { ...midiTrack('long'), muted: true };
+    const hook = exportUnder(sourceOf(adapter));
+    for (const trackId of [undefined, 'M']) {
+      await run(hook, [midiTrack('M'), muted], { trackId });
     }
-  );
+    expect(renderMock.durations).toEqual([7, 7]);
+    expect(adapter.windows.map(({ id }) => id)).toEqual(['M', 'M']);
+  });
 
-  it('skips an empty MIDI clip without reporting a missing audio buffer', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { result } = renderHook(() => useExportWav());
+  it('keeps the length of the timeline when no note rings past it, and a given one', async () => {
+    const hook = exportUnder(sourceOf(midiAdapter({ M: 2 })));
+    await run(hook, [midiTrack('M', { duration: 5 })]);
+    await run(hook, [midiTrack('M')], { duration: 0.5 });
+    expect(renderMock.durations).toEqual([5, 0.5]);
+  });
 
+  it('waits for the engine that is being built', async () => {
+    const adapter = midiAdapter();
+    let arrive!: (adapter: PlayoutAdapter) => void;
+    const next = () => new Promise<PlayoutAdapter>((resolve) => (arrive = resolve));
+    const { result } = exportUnder({ next });
+    let done = false;
     await act(async () => {
-      await result.current.exportWav([midiTrack('empty', { midiNotes: [] })], [], {
-        autoDownload: false,
-      });
+      const file = result.current.exportWav([midiTrack('M')], [], { autoDownload: false });
+      void file.then(() => (done = true));
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      expect(done).toBe(false);
+      arrive(adapter as unknown as PlayoutAdapter);
+      await file;
     });
+    expect(tone.players).toHaveLength(1);
+  });
 
-    expect(built.midiTracks).toHaveLength(0);
-    expect(built.soundFontTracks).toHaveLength(0);
-    expect(warn.mock.calls.flat().join(' ')).not.toContain('no audioBuffer');
+  it('does not wait for an engine without a MIDI track', async () => {
+    const next = vi.fn(() => new Promise<never>(() => {}));
+    await run(exportUnder({ next }), [audioTrack('A', { audioBuffer: {} as AudioBuffer })]);
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, PlayoutAdapterSource | typeof BLOCKED, string]>([
+    ['an adapter that renders none', sourceOf({}), 'has no prepareMidiRender()'],
+    ['no engine, its build failed', sourceOf(null), 'there is no playout adapter'],
+    ['a MediaElement provider', BLOCKED, 'there is no playout adapter'],
+  ])('leaves MIDI out with a warning: %s', async (_name, source, reason) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await run(exportUnder(source), [
+      midiTrack('M'),
+      midiTrack('empty', { midiNotes: [] }),
+      { ...midiTrack('muted'), muted: true },
+      { ...audioTrack('A', { audioBuffer: {} as AudioBuffer }) },
+    ]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain('"M"');
+    expect(warn.mock.calls[0][0]).toContain(reason);
+    // The audio track's.
+    expect(tone.players).toHaveLength(1);
+  });
+
+  it('leaves MIDI out with a warning outside a provider', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await run(
+      renderHook(() => useExportWav()),
+      [midiTrack('M')]
+    );
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(tone.players).toHaveLength(0);
+    expect(renderMock.durations).toEqual([1]);
   });
 
   it('still warns and skips a clip with neither audioBuffer nor notes', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { result } = renderHook(() => useExportWav());
-    const peaksOnly = {
-      id: 'P',
-      name: 'P',
-      kind: 'audio',
-      clips: [{ id: 'p-clip', start: 0, duration: 1, offset: 0 } as AudioClip],
-      muted: false,
-      soloed: false,
-      volume: 1,
-      pan: 0,
-    } as ClipTrack;
-
-    await act(async () => {
-      await result.current.exportWav([peaksOnly], [], { autoDownload: false });
-    });
-
-    expect(built.midiTracks).toHaveLength(0);
+    await run(exportUnder(sourceOf(midiAdapter())), [audioTrack('P')]);
     expect(warn.mock.calls.flat().join(' ')).toContain('no audioBuffer');
-  });
-
-  it('reads the SoundFont when the export starts, not when the hook renders', async () => {
-    const ref = { current: toneAdapter(undefined) as PlayoutAdapter };
-    const { result } = renderHook(() => useExportWav(), {
-      wrapper: ({ children }) => (
-        <PlayoutAdapterContext value={ref}>{children}</PlayoutAdapterContext>
-      ),
-    });
-    const cache = { isLoaded: true, getAudioBuffer: () => null } as unknown as SoundFontCache;
-    ref.current = toneAdapter(cache) as PlayoutAdapter;
-    await act(async () => {
-      await result.current.exportWav([midiTrack('M')], [], { autoDownload: false });
-    });
-    expect(built.soundFontTracks).toHaveLength(1);
-  });
-
-  it('uses the synths for an adapter with no SoundFont, and inside a MediaElement provider', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const native = exportUnder({});
-    const blocked = renderHook(() => useExportWav(), {
-      wrapper: ({ children }) => (
-        <PlayoutAdapterContext value={BLOCKED}>{children}</PlayoutAdapterContext>
-      ),
-    });
-    for (const { result } of [native, blocked]) {
-      await act(async () => {
-        await result.current.exportWav([midiTrack('M')], [], { autoDownload: false });
-      });
-    }
-    expect(built.midiTracks).toHaveLength(2);
-    expect(built.soundFontTracks).toHaveLength(0);
-    expect(warn).not.toHaveBeenCalled();
-  });
-
-  it('warns when the engine is not ready, for MIDI tracks alone', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { result } = exportUnder(null);
-    const audio = { ...midiTrack('A'), kind: 'audio', muted: true } as ClipTrack;
-    await act(async () => {
-      await result.current.exportWav([audio], [], { autoDownload: false });
-    });
-    expect(warn).not.toHaveBeenCalled();
-    await act(async () => {
-      await result.current.exportWav([midiTrack('M')], [], { autoDownload: false });
-    });
-    expect(warn.mock.calls.flat().join(' ')).toContain('before the playback engine was ready');
-    expect(built.midiTracks).toHaveLength(1);
-  });
-
-  it('places the voices at the start of the track’s first clip', async () => {
-    const { result } = renderHook(() => useExportWav());
-    const track = midiTrack('M', { start: 3, offset: 0.25 });
-    const second = { ...track.clips[0], id: 'second', start: 5 };
-    await act(async () => {
-      await result.current.exportWav([{ ...track, clips: [second, ...track.clips] }], [], {
-        autoDownload: false,
-      });
-    });
-    expect(built.midiTracks[0].track).toMatchObject({ startTime: 3, endTime: 6, gain: 1 });
-    expect(built.midiTracks[0].clips).toMatchObject([
-      { startTime: 2, offset: 0.25 },
-      { startTime: 0, offset: 0.25 },
-    ]);
-  });
-
-  it('lasts until the last note has faded out, with one length for the mix and each track', async () => {
-    const { result } = renderHook(() => useExportWav());
-    // The note ends with its clip at 1 s; the synth rings for 1 s more.
-    const ringing = midiTrack('M', { midiNotes: [{ ...NOTE, duration: 1 }] });
-    const short = midiTrack('S', { duration: 0.25 });
-    for (const trackId of [undefined, 'M', 'S']) {
-      await act(async () => {
-        await result.current.exportWav([ringing, short], [], { autoDownload: false, trackId });
-      });
-    }
-    expect(renderMock.durations).toHaveLength(3);
-    for (const duration of renderMock.durations) expect(duration).toBeCloseTo(2, 9);
-  });
-
-  it('keeps the length of the timeline when no note rings past it', async () => {
-    const { result } = renderHook(() => useExportWav());
-    await act(async () => {
-      await result.current.exportWav([midiTrack('M', { duration: 5 })], [], {
-        autoDownload: false,
-      });
-    });
-    expect(renderMock.durations[0]).toBeCloseTo(5, 9);
   });
 
   it('skips a MIDI clip on an audio track, as playback does, with a warning', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { result } = renderHook(() => useExportWav());
-    await act(async () => {
-      await result.current.exportWav([{ ...midiTrack('M'), kind: 'audio' }], [], {
-        autoDownload: false,
-      });
-    });
-    expect(built.midiTracks).toHaveLength(0);
+    const adapter = midiAdapter();
+    await run(exportUnder(sourceOf(adapter)), [{ ...midiTrack('M'), kind: 'audio' }]);
+    expect(adapter.prepareMidiRender).not.toHaveBeenCalled();
     expect(warn.mock.calls.flat().join(' ')).toContain('Skipping MIDI clip "M-clip"');
   });
 });

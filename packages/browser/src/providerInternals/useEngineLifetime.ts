@@ -20,8 +20,10 @@ import {
 } from '@waveform-playlist/engine';
 import { DEFAULT_SAMPLE_RATE } from '@waveform-playlist/core';
 import type { CreateAdapter } from '../playout/createAdapter';
+import type { PlayoutAdapterSource } from '../contexts/providerContexts';
 import { docsUrl } from '../utils/docsUrl';
 import { deferred, type Deferred } from '../utils/deferred';
+import { useAdapterSource } from './useAdapterSource';
 import { useNextPlayer } from './useNextPlayer';
 
 export interface UseEngineLifetimeOptions {
@@ -66,6 +68,8 @@ export interface EngineLifetime {
    * one leaves. Rejects when the last build failed: none is coming then.
    */
   nextEngine: () => Promise<EditorEngine>;
+  /** The adapter for a reader that can wait for the engine being built. Never changes. */
+  adapterSource: PlayoutAdapterSource;
   /** True while an assigned engine is current: false from the start of each
    *  build until its engine is assigned, and after a cleanup disposed it. */
   isEngineAttached: boolean;
@@ -282,6 +286,7 @@ export function useEngineLifetime(options: UseEngineLifetimeOptions): EngineLife
   const { sampleRate, isSampleRateKnown, setSampleRate } = useKnownSampleRate(sampleRateProp);
   const onDecodeContext = useDecodeContext(arrangement, adapterRef);
   const waiting = useNextPlayer(engineRef);
+  const adapters = useAdapterSource(adapterRef);
 
   // Leaves nothing reachable through `engineRef` or `adapterRef`.
   const disposeEngine = useCallback(() => {
@@ -313,6 +318,7 @@ export function useEngineLifetime(options: UseEngineLifetimeOptions): EngineLife
   useEffect(() => {
     const run: BuildRun = { cancelled: false };
     waiting.isExpected();
+    adapters.isExpected();
     setIsEngineAttached(false);
     const ctx: BuildContext = {
       arrangement,
@@ -324,8 +330,12 @@ export function useEngineLifetime(options: UseEngineLifetimeOptions): EngineLife
       onAssigned: (engine, adapter) => {
         onDecodeContext(adapter);
         waiting.arrived(engine);
+        adapters.settled();
       },
-      onFailed: waiting.failed,
+      onFailed: () => {
+        waiting.failed();
+        adapters.settled();
+      },
       setSampleRate,
       setIsEngineAttached,
     };
@@ -343,14 +353,19 @@ export function useEngineLifetime(options: UseEngineLifetimeOptions): EngineLife
     stableZoomLevels,
     onDecodeContext,
     waiting,
+    adapters,
     setSampleRate,
     disposeEngine,
   ]);
+
+  // Unmounted or hidden (after the cleanup above): a wait for the adapter ends.
+  useEffect(() => () => adapters.settled(), [adapters]);
 
   return {
     engineRef,
     adapterRef,
     nextEngine: waiting.next,
+    adapterSource: adapters.source,
     // The state goes false only when a build starts, so it is still true
     // after a cleanup disposed the engine without a new build yet (an
     // <Activity> hide): a render then must not see an engine. The ref is

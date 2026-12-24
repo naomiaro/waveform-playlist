@@ -5,6 +5,7 @@ import { TonePlayout } from './TonePlayout';
 import type { EffectsFunction } from './TonePlayout';
 import type { ClipInfo, ToneTrack, TrackEffectsFunction } from './ToneTrack';
 import { midiTrackParts } from './midiTrackParts';
+import { prepareMidiRender } from './midiRender';
 import type { SoundFontCache } from './SoundFontCache';
 import { now } from 'tone';
 import {
@@ -56,12 +57,6 @@ export interface ToneAdapter extends PlayoutAdapter {
    * Pass undefined to revert MIDI tracks to PolySynth synthesis.
    */
   setSoundFontCache(cache: SoundFontCache | undefined): void;
-  /**
-   * The SoundFont given last, loaded or not; `undefined` for none. The WAV
-   * export reads it, so it renders MIDI with the voices that play. Optional:
-   * an adapter that only has `setSoundFontCache` passes `isToneAdapter` too.
-   */
-  readonly soundFontCache?: SoundFontCache;
   /** The output latency the app gave, in seconds; set it at any time, also
    *  while playing. `undefined`: the engine uses what the browser reports. */
   outputLatency?: number | undefined;
@@ -601,9 +596,13 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
       return effectsTransport;
     },
 
-    get soundFontCache(): SoundFontCache | undefined {
-      return _soundFontCache;
+    prepareMidiRender(track) {
+      // The voices the track was built with: a SoundFont that has loaded since
+      // it was given plays only once it is given again.
+      const built = _midiTrackBuild.get(track.id);
+      return prepareMidiRender(track, built === undefined ? _soundFontCache : (built ?? undefined));
     },
+
     setSoundFontCache(cache: SoundFontCache | undefined): void {
       _soundFontCache = cache;
       if (cache && !cache.isLoaded) {
