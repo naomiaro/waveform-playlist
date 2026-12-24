@@ -2039,6 +2039,14 @@ Escape in the text field of a `<daw-annotation-list>` row cancels the edit, and 
 
 While an input method (Japanese, Chinese, Korean and others) is composing text in a row of `<daw-annotation-list>`, Enter confirms the composed text and Escape cancels it, and the edit goes on. Before, Enter also committed the edit and Escape also cancelled it. Nothing to change in a page.
 
+### While nothing plays, `editor.engine.getCurrentTime()` is the editor's position (#1296)
+
+After `editor.arrangement = other`, `editor.currentTime` was 0 and `editor.engine.getCurrentTime()` still gave the position in the last arrangement. With the Tone.js adapter, which has one transport for the page, an editor at rest gave the position of another editor that played. Both now give the cursor, and `editor.engine.pause()` while nothing plays leaves it where it is.
+
+**Find:** a page that moves the adapter's transport itself: `grep -rnE "transport\.seek\(|getTransport\(\)\.seconds" src`
+
+**Replace with:** `editor.seekTo(time)`, which moves the cursor, the engine and the adapter.
+
 ### From 0.0.39 to 0.0.40
 
 The changes since 0.0.39.

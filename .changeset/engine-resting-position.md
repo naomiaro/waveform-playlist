@@ -1,0 +1,10 @@
+---
+'@waveform-playlist/engine': patch
+---
+
+While nothing plays, `engine.getCurrentTime()` is the engine's own position, where the next `play()` begins (#1296). It read the adapter's transport, which can be somewhere else:
+
+- After `editor.arrangement = other`, `editor.engine.getCurrentTime()` gave the position in the last arrangement while `editor.currentTime` was 0. Both are 0 now.
+- With the Tone.js adapter, which has one transport for the page, an editor at rest gave the position of another editor that played.
+
+`engine.pause()` while nothing plays no longer takes that position over: the next `play()` begins where the cursor is. While it plays nothing changes. A page that moves the adapter's own transport while nothing plays no longer moves what `engine.getCurrentTime()` returns: call `engine.seek(time)`, which moves both.

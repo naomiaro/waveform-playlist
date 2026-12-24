@@ -520,9 +520,10 @@ export class EditorEngine {
   }
 
   pause(): void {
+    const wasPlaying = this._isPlaying;
     this._endPlaying();
     this._adapter?.pause();
-    if (this._adapter) {
+    if (this._adapter && wasPlaying) {
       this._currentTime = this._adapter.getCurrentTime();
     }
     this._emit('pause');
@@ -540,7 +541,7 @@ export class EditorEngine {
     this._currentTime = this._playStartPosition;
     if (this._adapter) this._sendLoop(this._adapter, false);
     this._adapter?.stop();
-    // Seek adapter to play-start position so getCurrentTime() returns it
+    // The adapter rests where the engine does.
     this._adapter?.seek(this._currentTime);
     this._emit('stop');
     this._emitStateChange();
@@ -639,8 +640,15 @@ export class EditorEngine {
     this._arrangement.recomputeStarts();
   }
 
+  /**
+   * The position, in seconds: while playing the adapter's, which can be ahead
+   * of what is heard (`getAudibleTime()`); while nothing plays the engine's
+   * own, where the next `play()` begins. The adapter's says nothing then: its
+   * transport can be shared (Tone.js has one for the page, which another
+   * editor may play), or be where the engine before this one left it.
+   */
   getCurrentTime(): number {
-    if (this._adapter) {
+    if (this._adapter && this._isPlaying) {
       return this._adapter.getCurrentTime();
     }
     return this._currentTime;

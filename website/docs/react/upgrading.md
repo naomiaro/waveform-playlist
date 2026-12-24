@@ -521,6 +521,30 @@ grep -rnE "splitClipAtPlayhead|splitClipAt|lookAhead" src
 
 **Replace with:** `splitClipAtPlayhead()` alone. To split at a time of your own, call `splitClipAt(clipId, time)`.
 
+## While nothing plays, `engine.getCurrentTime()` is the engine's own position
+
+**Packages:** `@waveform-playlist/engine`.
+
+At rest `engine.getCurrentTime()` returns where the next `play()` begins. In v18 it read the adapter's transport also at rest, which can be somewhere else: with Tone.js, which has one transport for the page, where another editor plays. `engine.pause()` while nothing plays no longer moves the engine there. During playback nothing changes, and neither does `usePlaybackRefs().currentTimeRef`.
+
+**Find:** code that moves the adapter's own transport and then reads or plays the engine:
+
+```bash
+grep -rnE "getCurrentTime\(|getTransport\(\)\.seconds|transport\.seek\(" src
+```
+
+**Replace with:** `engine.seek(time)`, which moves the engine and its adapter:
+
+```ts
+// Before
+adapter.transport.seek(5);
+engine.getCurrentTime(); // 5, but engine.play() began where the engine was
+
+// After
+engine.seek(5);
+engine.getCurrentTime(); // 5, and engine.play() begins there
+```
+
 ## The time readout and the playing annotation follow what is heard
 
 **Packages:** `@waveform-playlist/browser`.
