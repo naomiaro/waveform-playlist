@@ -126,14 +126,14 @@ The returned `EngineState` contains:
 
 **Selection & Loop**
 
-| Field             | Type             | Description                                             |
-| ----------------- | ---------------- | ------------------------------------------------------- |
-| `selectedTrackId` | `string \| null` | Currently selected track                                |
-| `selectionStart`  | `number`         | Start of selection range (guaranteed `<= selectionEnd`) |
-| `selectionEnd`    | `number`         | End of selection range                                  |
-| `loopStart`       | `number`         | Start of loop region (guaranteed `<= loopEnd`), seconds |
-| `loopEnd`         | `number`         | End of loop region, seconds                             |
-| `isLoopEnabled`   | `boolean`        | Whether loop playback is active                         |
+| Field             | Type              | Description                                             |
+| ----------------- | ----------------- | ------------------------------------------------------- |
+| `selectedTrackId` | `TrackId \| null` | Currently selected track                                |
+| `selectionStart`  | `number`          | Start of selection range (guaranteed `<= selectionEnd`) |
+| `selectionEnd`    | `number`          | End of selection range                                  |
+| `loopStart`       | `number`          | Start of loop region (guaranteed `<= loopEnd`), seconds |
+| `loopEnd`         | `number`          | End of loop region, seconds                             |
+| `isLoopEnabled`   | `boolean`         | Whether loop playback is active                         |
 
 **Volume**
 
@@ -361,7 +361,7 @@ interface MixerChangeOptions {
 }
 
 // The tracks a take is recording onto: they play muted
-engine.recordingTrackIds: ReadonlySet<string>; // read-only: the arrangement's set
+engine.recordingTrackIds: ReadonlySet<TrackId>; // read-only: the arrangement's set
 ```
 
 Each per-track method stores the value in the arrangement's mix, calls the adapter, increments `mixerVersion` and emits `statechange`; the next `state.tracks` carries the value in that track's field. Each call is an undo step, unless its options say otherwise ([Mixer moves](#mixer-moves)). They act on a track that is in the current tracks, and on a value that changes. For any other track ID (one the engine has never seen, or a removed track) and for the value the track already has, no state changes, no undo step is made and no `statechange` is emitted, but the adapter method is still called.
@@ -503,7 +503,7 @@ const engine = new EditorEngine({ adapter, arrangement });
 arrangement.getTracks(); // readonly ArrangementTrack[]: clips are AudioClip | LoadingClip
 
 // The current mix by track ID. The same Map until a value changes, an entry is added or entries are dropped.
-arrangement.getMixer(); // ReadonlyMap<string, TrackMixerValues>
+arrangement.getMixer(); // ReadonlyMap<TrackId, TrackMixerValues>
 arrangement.getMixer().get(trackId); // { volume, muted, soloed, pan } | undefined
 
 // Told once per change (tracks, mix or history), in the order the changes were made.
@@ -1387,7 +1387,7 @@ interface ClipBounds {
 interface Arrangement {
   // read
   getTracks(): readonly ArrangementTrack[];
-  getMixer(): ReadonlyMap<string, TrackMixerValues>;
+  getMixer(): ReadonlyMap<TrackId, TrackMixerValues>;
   subscribe(listener: (change: ArrangementChangeInfo) => void): () => void;
   readonly tracksVersion: number;
   readonly mixerVersion: number;
@@ -1425,7 +1425,7 @@ interface Arrangement {
   // the running takes (outside the history)
   readonly takes: readonly RecordingTake[]; // starting or recording
   addTake(take: RecordingTake): () => void; // the returned function removes it
-  readonly recordingTrackIds: ReadonlySet<string>; // the tracks they record onto: play muted
+  readonly recordingTrackIds: ReadonlySet<TrackId>; // the tracks they record onto: play muted
 
   // history
   readonly undoLimit: number; // the undoLimit it was made with (default 100)

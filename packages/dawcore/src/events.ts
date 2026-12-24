@@ -293,6 +293,6 @@ export type DawEvent<K extends keyof DawEventMap> = DawEventMap[K];
 // ---------------------------------------------------------------------------
 
 export interface LoadFilesResult {
-  loaded: string[];
+  loaded: TrackId[];
   failed: Array<{ file: File; error: unknown }>;
 }

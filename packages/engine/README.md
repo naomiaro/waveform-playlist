@@ -305,7 +305,7 @@ class EditorEngine {
   setTrackSolo(trackId: TrackId, soloed: boolean, options?: MixerChangeOptions): void;
   setTrackPan(trackId: TrackId, pan: number, options?: MixerChangeOptions): void;
   setTrackPanLaw(trackId: TrackId, panLaw: 'mono' | 'stereo', options?: MixerChangeOptions): void;
-  readonly recordingTrackIds: ReadonlySet<string>; // the arrangement's set (the same object), read-only
+  readonly recordingTrackIds: ReadonlySet<TrackId>; // the arrangement's set (the same object), read-only
   zoomIn(): void;
   zoomOut(): void;
   setZoomLevel(samplesPerPixel: number): void;
@@ -346,7 +346,7 @@ interface CreateArrangementOptions {
 interface Arrangement {
   // read
   getTracks(): readonly ArrangementTrack[];
-  getMixer(): ReadonlyMap<string, TrackMixerValues>;
+  getMixer(): ReadonlyMap<TrackId, TrackMixerValues>;
   // Called with the kind of change: 'set' | 'add' | 'remove' | 'update' | 'reorder' | 'restore' |
   // 'restoreMix' | 'load' | 'mixer' | 'recording' | 'recompute' | 'history'; and removedClips:
   // cause 'noAudioLeft', clips the change took out because nothing of their audio was left (#859);
@@ -397,7 +397,7 @@ interface Arrangement {
   // the running takes (outside the history)
   readonly takes: readonly RecordingTake[]; // starting or recording
   addTake(take: RecordingTake): () => void; // the returned function removes it
-  readonly recordingTrackIds: ReadonlySet<string>; // the tracks they record onto: play muted
+  readonly recordingTrackIds: ReadonlySet<TrackId>; // the tracks they record onto: play muted
 
   // history
   readonly undoLimit: number; // the undoLimit it was made with (default 100)

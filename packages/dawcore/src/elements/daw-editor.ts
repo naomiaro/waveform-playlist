@@ -2338,7 +2338,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     return this._isEntered(trackId) || this._waitingTrackIds().includes(trackId);
   }
   /** The tracks `editor.tracks` lists after the arrangement's, in queue order. */
-  private _waitingTrackIds(): string[] {
+  private _waitingTrackIds(): TrackId[] {
     // While a handed-in arrangement is played, the page's tracks waiting for
     // the own one are not listed (P15).
     const queue = this._handedIn
@@ -2786,7 +2786,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     return isPageTrack ? this._ownArrangement : holder;
   }
   /** The track of the arrangement played that holds a clip: `trackId` when it does, or else the one that does. */
-  private _clipHolderId(trackId: TrackId, clipId: ClipId): string {
+  private _clipHolderId(trackId: TrackId, clipId: ClipId): TrackId {
     const tracks = this._arrangement.getTracks();
     if (tracks.some((t) => t.id === trackId && t.clips.some((c) => c.id === clipId)))
       return trackId;
@@ -2871,7 +2871,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * has by then is refused like any other.
    */
   @property({ attribute: false, noAccessor: true })
-  get selectedTrackId(): string | null {
+  get selectedTrackId(): TrackId | null {
     return this._selectedTrackId;
   }
   set selectedTrackId(trackId: TrackId | null) {
@@ -3584,7 +3584,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     });
   }
   /** The ids of the `<daw-clip>` elements in the editor. */
-  private _presentClipIds(): Set<string> {
+  private _presentClipIds(): Set<ClipId> {
     return new Set(
       this._ownChildren('daw-clip').map((c) => (c as DawClipElement).clipId as string)
     );
@@ -6185,7 +6185,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * handed-in arrangement is played, only that arrangement is looked at: the
    * page's elements and the waiting tracks are the own arrangement's.
    */
-  private _trackIdOfClip(clipId: ClipId): string | undefined {
+  private _trackIdOfClip(clipId: ClipId): TrackId | undefined {
     if (!this._handedIn) {
       for (const [trackId, el] of this._trackElements) {
         const owns = [...el.querySelectorAll('daw-clip')].some(

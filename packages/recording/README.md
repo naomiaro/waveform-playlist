@@ -98,7 +98,7 @@ function MicMonitor() {
 
 ```tsx
 import { useIntegratedRecording, useRecordingProgress } from '@waveform-playlist/recording';
-import type { RecordingProgressSource } from '@waveform-playlist/core';
+import type { RecordingProgressSource, TrackId } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 
 // Only this label re-renders as the take grows.

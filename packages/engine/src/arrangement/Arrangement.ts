@@ -961,7 +961,7 @@ export class ArrangementImpl implements Arrangement {
   }
 
   /** The ids of the tracks a take is recording onto. The same Set until it changes; never written to. */
-  get recordingTrackIds(): ReadonlySet<string> {
+  get recordingTrackIds(): ReadonlySet<TrackId> {
     return this._takes.trackIds;
   }
 

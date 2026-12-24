@@ -201,7 +201,7 @@ export interface Arrangement {
    * dropped with its track is not counted. A track's own mixer fields in
    * `getTracks()` are the values it entered with; the current ones are here.
    */
-  getMixer(): ReadonlyMap<string, TrackMixerValues>;
+  getMixer(): ReadonlyMap<TrackId, TrackMixerValues>;
   /**
    * Be told after every change (tracks, mix or history), once per change, in
    * the order the changes were made, with the kind of change it was and the

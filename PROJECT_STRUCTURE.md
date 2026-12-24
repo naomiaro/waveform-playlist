@@ -1091,7 +1091,7 @@ export interface LoopContextValue {
 }
 
 export interface SelectedTrackIdContextValue {
-  selectedTrackId: string | null;
+  selectedTrackId: TrackId | null;
 }
 
 export interface UndoRedoContextValue {
@@ -1143,13 +1143,13 @@ export interface PlaybackControlsContextValue {
 // 3b. The actions only the multitrack editor has (WebAudioProvider only)
 export interface EditorControlsContextValue {
   // Track mixer, by track id; each call an undo step (MixerChangeOptions from engine)
-  setTrackMute: (trackId: string, muted: boolean, options?: MixerChangeOptions) => void;
-  setTrackSolo: (trackId: string, soloed: boolean, options?: MixerChangeOptions) => void;
-  setTrackVolume: (trackId: string, volume: number, options?: MixerChangeOptions) => void;
-  setTrackPan: (trackId: string, pan: number, options?: MixerChangeOptions) => void;
-  reorderTrack: (trackId: string, toIndex: number) => void;
+  setTrackMute: (trackId: TrackId, muted: boolean, options?: MixerChangeOptions) => void;
+  setTrackSolo: (trackId: TrackId, soloed: boolean, options?: MixerChangeOptions) => void;
+  setTrackVolume: (trackId: TrackId, volume: number, options?: MixerChangeOptions) => void;
+  setTrackPan: (trackId: TrackId, pan: number, options?: MixerChangeOptions) => void;
+  reorderTrack: (trackId: TrackId, toIndex: number) => void;
   setTrackDragPreview: React.Dispatch<React.SetStateAction<TrackDragPreview | null>>;
-  setSelectedTrackId: (trackId: string | null) => void;
+  setSelectedTrackId: (trackId: TrackId | null) => void;
   // Zoom
   zoomIn: () => void;
   zoomOut: () => void;

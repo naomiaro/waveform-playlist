@@ -13,7 +13,6 @@ import type {
   SpectrogramConfig,
   SpectrogramComputeConfig,
   SpectrogramData,
-  ClipId,
 } from '@waveform-playlist/core';
 import { fftMagnitudeDb } from '../computation/fft';
 import { getWindowFunction } from '../computation/windowFunctions';
@@ -79,7 +78,7 @@ interface RunningComputation {
 }
 const runningComputations = new Map<string, Set<RunningComputation>>();
 
-function startComputation(clipId: ClipId): RunningComputation {
+function startComputation(clipId: string): RunningComputation {
   const computation: RunningComputation = { superseded: false };
   const running = runningComputations.get(clipId) ?? new Set<RunningComputation>();
   running.add(computation);
@@ -87,7 +86,7 @@ function startComputation(clipId: ClipId): RunningComputation {
   return computation;
 }
 
-function finishComputation(clipId: ClipId, computation: RunningComputation): void {
+function finishComputation(clipId: string, computation: RunningComputation): void {
   const running = runningComputations.get(clipId);
   if (!running) return;
   running.delete(computation);
@@ -95,7 +94,7 @@ function finishComputation(clipId: ClipId, computation: RunningComputation): voi
 }
 
 /** The id's audio is replaced or removed: drop what was computed from the old audio. */
-function forgetClipAudio(clipId: ClipId): void {
+function forgetClipAudio(clipId: string): void {
   const prefix = `${clipId}:`;
   for (const key of fftCache.keys()) {
     if (key.startsWith(prefix)) {
@@ -108,7 +107,7 @@ function forgetClipAudio(clipId: ClipId): void {
 }
 
 function generateCacheKey(params: {
-  clipId: ClipId;
+  clipId: string;
   channelIndex: number;
   offsetSamples: number;
   durationSamples: number;
@@ -136,14 +135,14 @@ interface UnregisterCanvasMessage {
 
 interface RegisterAudioDataMessage {
   type: 'register-audio-data';
-  clipId: ClipId;
+  clipId: string;
   channelDataArrays: Float32Array[];
   sampleRate: number;
 }
 
 interface UnregisterAudioDataMessage {
   type: 'unregister-audio-data';
-  clipId: ClipId;
+  clipId: string;
 }
 
 interface AbortGenerationMessage {
@@ -155,7 +154,7 @@ interface ComputeFFTRequest {
   type: 'compute-fft';
   id: string;
   generation: number;
-  clipId: ClipId;
+  clipId: string;
   channelDataArrays: Float32Array[];
   config: SpectrogramConfig;
   sampleRate: number;

@@ -471,7 +471,7 @@ export class MidiToneTrack implements PlayableTrack {
     }
   }
 
-  get id(): string {
+  get id(): TrackId {
     return this.track.id;
   }
 

@@ -1900,6 +1900,7 @@ import {
   Waveform,
   useArrangementTracks,
 } from '@waveform-playlist/browser/web-audio';
+import type { TrackId } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 import {
   useDynamicEffects,

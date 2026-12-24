@@ -365,7 +365,7 @@ Chains rebuild from their persisted form: `native-*` effects via the registry, W
 ```javascript
 const editor = document.getElementById('editor');
 const result = await editor.loadFiles(fileList);
-// result: { loaded: string[], failed: Array<{ file, error }> }
+// result: { loaded: TrackId[], failed: Array<{ file, error }> }
 ```
 
 ## Recording
@@ -887,7 +887,7 @@ npm install @dawcore/components @waveform-playlist/core@^15.0.0
 
 ### Generated ids are `track_…`, `clip_…` and `annotation_…`, and work on a page served over plain HTTP
 
-The id of a `<daw-track>` or a `<daw-clip>`, of a track or clip added with `addTrack()`, `addClip()`, `loadFiles()` or a dropped file, and of a `<daw-annotation>` without an `id` now comes from core: a prefix and a UUIDv7, `track_01a2a920-…`. Before, track and clip ids were a bare `crypto.randomUUID()` and annotation ids `annotation-` and one. That function exists only on HTTPS and `localhost`: on a page opened over plain HTTP from another machine, `<daw-track>` threw `crypto.randomUUID is not a function` and no track loaded.
+The id of a `<daw-track>` or a `<daw-clip>`, of a track or clip added with `addTrack()`, `addClip()`, `loadFiles()`, `loadMidi()` or a dropped file, of a recorded take, of the right half of a split, and of a `<daw-annotation>` without an `id` now comes from core: a prefix and a UUIDv7, `track_01a2a920-…`. Before, the ids of a take and of a split's right half were the time and a random part, the other track and clip ids a bare `crypto.randomUUID()`, and annotation ids `annotation-` and one. That function exists only on HTTPS and `localhost`: on a page opened over plain HTTP from another machine, `<daw-track>` threw `crypto.randomUUID is not a function` and none of the page's tracks loaded.
 
 Ids you saved keep working, and so do ids of your own, which can be any string. `box-label="id"` still treats a saved `annotation-<uuid>` as generated and shows the position in its place.
 
@@ -896,7 +896,7 @@ In TypeScript the ids are core's `TrackId` and `ClipId`: a clip's id passed wher
 **Find:** code that reads the shape of a generated id: a test for a UUID, a cut such as `id.slice(0, 8)` (now `track_01` for every track), and `annotation-` as a prefix.
 
 ```bash
-grep -rnE "[iI]d\.(slice|substring|startsWith|match|split)\(|annotation-|randomUUID" src
+grep -rnE "[iI]d\)?\??\.(slice|substring|substr|startsWith|match|split|replace|at|length)\b|\^(track|clip)-|annotation-|[uU][uU][iI][dD]|0-9a-f" src
 ```
 
 **Replace with:** treat an id as opaque. For a short form to show, take its end: the start holds the kind and the time.
@@ -1519,6 +1519,7 @@ editor.arrangement = createArrangement({ tracks: editor.arrangement.getTracks() 
 
 // After
 import { createClipId, createTrackId } from '@waveform-playlist/core';
+import { createArrangement } from '@waveform-playlist/engine';
 
 const own = editor.arrangement;
 const mix = own.getMixer();

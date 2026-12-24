@@ -797,7 +797,7 @@ export class EditorEngine {
    * it: the arrangement's `addTake` is how a take enters. Such a track plays muted, so a UI can
    * disable its mute control while the id is in the set.
    */
-  get recordingTrackIds(): ReadonlySet<string> {
+  get recordingTrackIds(): ReadonlySet<TrackId> {
     return this._arrangement.recordingTrackIds;
   }
 

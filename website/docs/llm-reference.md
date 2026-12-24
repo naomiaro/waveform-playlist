@@ -2994,7 +2994,7 @@ interface ClipBounds {
 interface Arrangement {
   // read
   getTracks(): readonly ArrangementTrack[]; // Loaded clips (AudioClip) and clips still loading (LoadingClip; isLoadingClip). The same array until the tracks change. A track's mixer fields are the values it entered with
-  getMixer(): ReadonlyMap<string, TrackMixerValues>; // Current volume, mute, solo, pan by track id (the stored mute: the take's track's is not forced). The same Map until a value changes, an entry is added or dropped, or an undo, a redo or an abort brings back another state's
+  getMixer(): ReadonlyMap<TrackId, TrackMixerValues>; // Current volume, mute, solo, pan by track id (the stored mute: the take's track's is not forced). The same Map until a value changes, an entry is added or dropped, or an undo, a redo or an abort brings back another state's
   subscribe(listener: (change: ArrangementChangeInfo) => void): () => void; // Once per change (tracks, mix or history), in order, with the kind of change; returns the function that stops it
   // ArrangementChangeInfo = { readonly type: ArrangementChangeType; readonly removedClips?: readonly ArrangementRemovedClip[] }
   // ArrangementRemovedClip = { readonly trackId: TrackId; readonly clipId: ClipId; readonly cause: ArrangementRemovedClipCause }
@@ -3079,7 +3079,7 @@ interface Arrangement {
    * while its mute in `getMixer()` stays as it is and comes back when the take
    * is over. The same Set until one is added or removed; never write to it.
    */
-  readonly recordingTrackIds: ReadonlySet<string>;
+  readonly recordingTrackIds: ReadonlySet<TrackId>;
 
   // history
   readonly undoLimit: number; // The undoLimit it was made with (default 100); does not change
@@ -5052,9 +5052,9 @@ interface SpectrogramWorkerApi {
   abortGeneration(generation: number): void;
   registerCanvas(canvasId: string, canvas: OffscreenCanvas): void;
   unregisterCanvas(canvasId: string): void;
-  registerAudioData(clipId: ClipId, channelDataArrays: Float32Array[], sampleRate: number): void;
-  unregisterAudioData(clipId: ClipId): void;
-  registeredAudioClipIds(): ClipId[]; // the ids audio is registered under now; terminate() empties it; a new array per call
+  registerAudioData(clipId: string, channelDataArrays: Float32Array[], sampleRate: number): void;
+  unregisterAudioData(clipId: string): void;
+  registeredAudioClipIds(): string[]; // the ids audio is registered under now; terminate() empties it; a new array per call
   terminate(): void;
 }
 

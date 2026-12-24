@@ -6,6 +6,7 @@ import type { TrackId } from '@waveform-playlist/core';
  * The preview is view-level only: it produces a DISPLAY order/geometry while
  * the engine's committed `tracks` order stays untouched until drop.
  */
+
 export interface TrackDragPreview {
   trackId: TrackId;
   toIndex: number;

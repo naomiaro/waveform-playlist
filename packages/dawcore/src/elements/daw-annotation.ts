@@ -241,7 +241,7 @@ export class DawAnnotationElement extends LitElement {
   private readonly _generatedId = createAnnotationId();
 
   /** Live: the id of its annotation (a page `id` change re-keys it at the next
-   *  flush). Otherwise the `id` attribute, else a generated UUID. */
+   *  flush). Otherwise the `id` attribute, else a generated one (`annotation_` and a UUID). */
   get annotationId(): string {
     return this._live()?.id ?? this._declaredId();
   }

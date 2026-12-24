@@ -183,7 +183,7 @@ export class TonePlayout {
     return this.tracks.get(trackId);
   }
 
-  getTrackIds(): string[] {
+  getTrackIds(): TrackId[] {
     return [...this.tracks.keys()];
   }
 

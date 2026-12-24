@@ -39,7 +39,7 @@ export interface TrackMixerValues {
   panLaw: PanLaw;
 }
 
-export type Mixer = ReadonlyMap<string, TrackMixerValues>;
+export type Mixer = ReadonlyMap<TrackId, TrackMixerValues>;
 
 export const EMPTY_MIXER: Mixer = new Map();
 
@@ -82,7 +82,7 @@ function enteringPanLaw(track: ArrangementTrack): PanLaw {
  * keeps it, whatever the clips are. The same Map when nothing changes.
  */
 export function decidePanLaws(mixer: Mixer, tracks: readonly ArrangementTrack[]): Mixer {
-  let next: Map<string, TrackMixerValues> | null = null;
+  let next: Map<TrackId, TrackMixerValues> | null = null;
   for (const track of tracks) {
     const entry = mixer.get(track.id);
     if (!entry || entry.panLaw !== DEFAULT_PAN_LAW) continue;
@@ -99,7 +99,7 @@ export function decidePanLaws(mixer: Mixer, tracks: readonly ArrangementTrack[])
  * that already has an entry keeps it. The same Map when nothing was added.
  */
 export function seedMixer(mixer: Mixer, tracks: readonly ArrangementTrack[]): Mixer {
-  let next: Map<string, TrackMixerValues> | null = null;
+  let next: Map<TrackId, TrackMixerValues> | null = null;
   for (const track of tracks) {
     if ((next ?? mixer).has(track.id)) continue;
     if (!next) next = new Map(mixer);

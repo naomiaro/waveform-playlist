@@ -1372,7 +1372,7 @@ interface MidiLoadOptions {
 }
 
 interface MidiLoadResult {
-  trackIds: string[];                   // IDs of the tracks added (no <daw-track> element is created, #848)
+  trackIds: TrackId[];                  // IDs of the tracks added (no <daw-track> element is created, #848)
   bpm: number;                          // Tempo from MIDI header (or 120)
   timeSignature: [number, number];      // e.g., [4, 4]
   duration: number;                     // Total duration in seconds
@@ -1915,7 +1915,7 @@ For custom drop zones, file pickers, or other UIs:
 editor.loadFiles(files: File[] | FileList, options?: EditorCallOptions): Promise<LoadFilesResult>
 
 interface LoadFilesResult {
-  loaded: string[];                                 // Successfully-loaded track IDs (audio only today)
+  loaded: TrackId[];                                // Successfully-loaded track IDs (audio only today)
   failed: Array<{ file: File; error: unknown }>;    // Per-file failures
 }
 ```

@@ -45,6 +45,12 @@ describe('generated ids', () => {
     expect(createClipId()).toBe('clip_017f22e2-79b0-7cc3-98c4-dc0c0c07398f');
   });
 
+  it('keeps every other bit of the random bytes', () => {
+    vi.useFakeTimers({ now: 0xffffffffffff });
+    vi.stubGlobal('crypto', { getRandomValues: (bytes: Uint8Array) => bytes.fill(0xff) });
+    expect(createClipId()).toBe('clip_ffffffff-ffff-7fff-bfff-ffffffffffff');
+  });
+
   it('are made on a page that is not a secure context (no randomUUID)', () => {
     const { crypto } = globalThis;
     vi.stubGlobal('crypto', {

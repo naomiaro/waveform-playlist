@@ -38,8 +38,8 @@ interface SpectrogramHost extends HTMLElement {
 export class DawSpectrogramElement extends LitElement {
   /** The device pixel ratio, followed: a change re-renders the canvases (#998). */
   private _dpr = new DevicePixelRatioController(this);
-  @property({ attribute: false }) clipId = '';
-  @property({ attribute: false }) trackId = '';
+  @property({ attribute: false }) clipId: ClipId = '';
+  @property({ attribute: false }) trackId: TrackId = '';
   @property({ type: Number, attribute: false }) channelIndex = 0;
   /**
    * The clip is drawn with one channel (core's `drawnChannelCount`): the FFT

@@ -463,7 +463,7 @@ export abstract class TrackLinkedElement extends LitElement {
   }
 
   /** The id of the linked track; null when unlinked. */
-  protected get _linkedTrackId(): string | null {
+  protected get _linkedTrackId(): TrackId | null {
     return this._link?.trackId ?? null;
   }
 

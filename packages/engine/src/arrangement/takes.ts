@@ -37,7 +37,7 @@ interface HeldTake {
 }
 
 const EMPTY_TAKES: readonly RecordingTake[] = Object.freeze([]);
-const EMPTY_IDS: ReadonlySet<string> = new Set();
+const EMPTY_IDS: ReadonlySet<TrackId> = new Set();
 
 /** The takes of one arrangement, and the two lists derived from them. */
 export class Takes {
@@ -60,7 +60,7 @@ export class Takes {
   }
 
   /** Of a take, or of the newest one on a track, one that is being saved included. */
-  latencyOf(of: RecordingTake | string): number | null {
+  latencyOf(of: RecordingTake | TrackId): number | null {
     const own = this._held.filter(
       ({ take }) => (typeof of === 'string' ? take.trackId : take) === of
     );
@@ -78,7 +78,7 @@ export class Takes {
   }
 
   /** The tracks of the takes that have captured. The same Set until it changes. */
-  get trackIds(): ReadonlySet<string> {
+  get trackIds(): ReadonlySet<TrackId> {
     return this._trackIds;
   }
 

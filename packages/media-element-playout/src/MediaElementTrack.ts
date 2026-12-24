@@ -674,7 +674,7 @@ export class MediaElementTrack {
   }
 
   // Getters
-  get id(): string {
+  get id(): TrackId {
     return this._id;
   }
 

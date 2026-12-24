@@ -183,7 +183,7 @@ export class DawClipElement extends LitElement {
     }
   }
 
-  private get _trackId(): string {
+  private get _trackId(): TrackId {
     return (this.closest('daw-track') as { trackId?: TrackId } | null)?.trackId ?? '';
   }
 

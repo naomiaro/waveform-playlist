@@ -1,4 +1,4 @@
-import type { SpectrogramConfig, ClipId } from '@waveform-playlist/core';
+import type { SpectrogramConfig } from '@waveform-playlist/core';
 
 /**
  * Error thrown when a spectrogram computation is aborted: its generation was
@@ -13,7 +13,7 @@ export class SpectrogramAbortError extends Error {
 }
 
 export interface SpectrogramWorkerFFTParams {
-  clipId: ClipId;
+  clipId: string;
   channelDataArrays: Float32Array[];
   config: SpectrogramConfig;
   sampleRate: number;
@@ -89,8 +89,8 @@ export interface SpectrogramWorkerApi {
   abortGeneration(generation: number): void;
   registerCanvas(canvasId: string, canvas: OffscreenCanvas): void;
   unregisterCanvas(canvasId: string): void;
-  registerAudioData(clipId: ClipId, channelDataArrays: Float32Array[], sampleRate: number): void;
-  unregisterAudioData(clipId: ClipId): void;
+  registerAudioData(clipId: string, channelDataArrays: Float32Array[], sampleRate: number): void;
+  unregisterAudioData(clipId: string): void;
   /**
    * The ids whose audio is registered now: registered and not unregistered
    * since. An id is whatever the caller registered the audio under (a clip id,
@@ -251,7 +251,7 @@ export function createSpectrogramWorker(worker: Worker): SpectrogramWorkerApi {
       worker.postMessage({ type: 'unregister-canvas', canvasId });
     },
 
-    registerAudioData(clipId: ClipId, channelDataArrays: Float32Array[], sampleRate: number): void {
+    registerAudioData(clipId: string, channelDataArrays: Float32Array[], sampleRate: number): void {
       if (terminated) return;
       const transferableArrays = channelDataArrays.map((arr) => arr.slice());
       const transferables = transferableArrays.map((arr) => arr.buffer);
@@ -262,7 +262,7 @@ export function createSpectrogramWorker(worker: Worker): SpectrogramWorkerApi {
       registeredClipIds.add(clipId);
     },
 
-    unregisterAudioData(clipId: ClipId): void {
+    unregisterAudioData(clipId: string): void {
       if (terminated) return;
       worker.postMessage({ type: 'unregister-audio-data', clipId });
       registeredClipIds.delete(clipId);
