@@ -7,8 +7,10 @@ import {
   playheadEdgeColor,
   playheadEdgeCss,
   snapToDevicePixel,
+  snapWidthToDevicePixel,
 } from '@waveform-playlist/core';
 import { customElement } from 'lit/decorators.js';
+import { styleMap } from 'lit/directives/style-map.js';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
 import { themeVar } from '../styles/theme';
 
@@ -36,11 +38,9 @@ export class DawPlayheadElement extends LitElement {
       position: absolute;
       top: 0;
       bottom: 0;
-      /* Core's default, which React's playhead draws too (#1164). */
-      width: ${unsafeCSS(DEFAULT_PLAYHEAD_WIDTH)}px;
       background: ${themeVar('--daw-playhead-color')};
-      ${unsafeCSS(playheadEdgeCss(LINE_COLOR, EDGE_COLOR))}
       will-change: transform;
+      ${unsafeCSS(playheadEdgeCss(LINE_COLOR, EDGE_COLOR))}
     }
     /* Forced colours force a background to the page colour, which hid the
        line: there it takes a system colour (#1140). */
@@ -48,13 +48,14 @@ export class DawPlayheadElement extends LitElement {
       div {
         forced-color-adjust: none;
         background: ${unsafeCSS(FORCED_SYSTEM_COLORS.playhead)};
-        outline: none;
       }
     }
   `;
 
   render() {
-    return html`<div></div>`;
+    // Core's default width, which React's playhead draws too (#1164).
+    const width = snapWidthToDevicePixel(DEFAULT_PLAYHEAD_WIDTH, this._ratio.value);
+    return html`<div style=${styleMap({ width: `${width}px` })}></div>`;
   }
 
   firstUpdated() {

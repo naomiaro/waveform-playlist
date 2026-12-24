@@ -21,10 +21,12 @@ const props = (overrides: Partial<PlayheadProps> = {}): PlayheadProps => ({
   ...overrides,
 });
 
-/** The first rule of each class of `el`, from the injected style text. */
-const rulesOf = (el: Element) => {
+/** The rule of both sides of the edge of `el`, from the injected style text. */
+const edgeOf = (el: Element) => {
   const css = [...document.querySelectorAll('style')].map((s) => s.textContent).join('\n');
-  return [...el.classList].map((c) => css.match(new RegExp(`\\.${c}\\{([^}]*)\\}`))?.[1]).join('');
+  return [...el.classList]
+    .map((c) => css.match(new RegExp(`\\.${c}::before,\\.${c}::after\\{([^}]*)\\}`))?.[1] ?? '')
+    .join('');
 };
 
 describe.each([
@@ -37,14 +39,14 @@ describe.each([
   };
 
   it('has the automatic edge of its colour', () => {
-    const rules = rulesOf(lineOf(mount()));
-    expect(rules).toContain('outline:1px solid color(from #3a8838 srgb-linear');
-    expect(rules).toContain('clip-path:inset(0 -2px)');
+    expect(edgeOf(lineOf(mount()))).toContain(
+      'border-left:1px solid color(from #3a8838 srgb-linear'
+    );
   });
 
   it('takes an edge colour', () => {
-    expect(rulesOf(lineOf(mount({ edgeColor: 'transparent' })))).toContain(
-      'outline:1px solid transparent'
+    expect(edgeOf(lineOf(mount({ edgeColor: 'transparent' })))).toContain(
+      'border-left:1px solid transparent'
     );
   });
 
@@ -54,6 +56,14 @@ describe.each([
   ])('is drawn on a whole device pixel at a ratio of %d', (ratio, px) => {
     vi.stubGlobal('devicePixelRatio', ratio);
     expect(mount().style.transform).toBe(`translate3d(${px}px, 0, 0)`);
+  });
+
+  it.each([
+    [1, 2],
+    [1.25, 2.4],
+  ])('is whole device pixels wide at a ratio of %d', (ratio, px) => {
+    vi.stubGlobal('devicePixelRatio', ratio);
+    expect((lineOf(mount()) as HTMLElement).style.width).toBe(`${px}px`);
   });
 });
 
@@ -65,11 +75,11 @@ it('PlayheadWithMarker is on a whole device pixel while playing, also of a new r
   const playing = props({ isPlaying: true });
   const { container, rerender } = render(<PlayheadWithMarker {...playing} />);
   const transform = () => (container.firstElementChild as HTMLElement).style.transform;
-  frames.at(-1)!(0);
+  frames[frames.length - 1](0);
   expect(transform()).toBe('translate3d(20px, 0, 0)');
 
   vi.stubGlobal('devicePixelRatio', 2);
   rerender(<PlayheadWithMarker {...playing} />);
-  frames.at(-1)!(0);
+  frames[frames.length - 1](0);
   expect(transform()).toBe('translate3d(20.5px, 0, 0)');
 });

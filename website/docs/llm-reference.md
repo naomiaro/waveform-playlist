@@ -5249,10 +5249,12 @@ const FORCED_SYSTEM_COLORS: {
 const PLAYHEAD_EDGE_WIDTH = 1;
 /** Black or white by `color` (any CSS colour, var() included), as a CSS colour; keeps its alpha. */
 function playheadEdgeColor(color: string): string;
-/** The declarations that draw the edge on a line of `color` (an outline without its top and bottom). */
+/** The rules that draw the edge, to nest in the rule of a line of `color` (its ::before and ::after). */
 function playheadEdgeCss(color: string, edgeColor?: string): string;
 /** The nearest whole device pixel to `px`, in CSS px: for a drawing, not for a time. */
 function snapToDevicePixel(px: number, devicePixelRatio: number): number;
+/** `width` as a whole number of device pixels, 1 at least, in CSS px. */
+function snapWidthToDevicePixel(width: number, devicePixelRatio: number): number;
 
 /** The fill-opacity of a fade's FORCED_SYSTEM_COLORS.fade fill in forced colours, in both editors. */
 const FORCED_FADE_FILL_OPACITY = 0.3;

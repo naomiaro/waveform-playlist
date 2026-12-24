@@ -12,6 +12,8 @@
  * colours of middle brightness neither tone reaches 3:1.
  */
 
+import { FORCED_COLORS_QUERY } from './forcedColors';
+
 /** Width in pixels of the edge on each side of the playhead line. */
 export const PLAYHEAD_EDGE_WIDTH = 1;
 
@@ -34,15 +36,34 @@ export function playheadEdgeColor(color: string): string {
 }
 
 /**
- * The CSS declarations that give a playhead line of `color` its edge:
- * `edgeColor`, or black or white by {@link playheadEdgeColor} when it is
- * missing or empty. An outline, because browsers put it on whole device
- * pixels at every zoom, as they do the line; a `box-shadow` is blurred at a
- * zoom of 1.25. The clip takes away the outline's top and bottom.
+ * The CSS rules that give a playhead line of `color` its edge, to be nested in
+ * the line's own rule (the line is positioned): `edgeColor`, or black or white
+ * by {@link playheadEdgeColor} when it is missing or empty. None in forced
+ * colours, where the line is a system colour, nor on paper: a printer leaves
+ * out a background and not a border, so the edge would print without the line.
+ *
+ * Each side is the border of a box of its own, because browsers cut a border
+ * to whole device pixels. Firefox blurs one side of an `outline` or a
+ * `box-shadow` at many places at a zoom of 1.1 to 1.75. The left one is moved
+ * into place with a transform: WebKit blurs it at a ratio of 1.1, 1.25 and 2.5
+ * when it is placed with `right: 100%`.
  */
 export function playheadEdgeCss(color: string, edgeColor?: string): string {
   const edge = edgeColor || playheadEdgeColor(color);
-  return `outline: ${PLAYHEAD_EDGE_WIDTH}px solid ${edge}; clip-path: inset(0 -${2 * PLAYHEAD_EDGE_WIDTH}px);`;
+  return `
+    &::before, &::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      border-left: ${PLAYHEAD_EDGE_WIDTH}px solid ${edge};
+    }
+    &::before { left: 0; transform: translateX(-100%); }
+    &::after { left: 100%; }
+    @media print, ${FORCED_COLORS_QUERY} {
+      &::before, &::after { display: none; }
+    }
+  `;
 }
 
 /**
@@ -53,4 +74,15 @@ export function playheadEdgeCss(color: string, edgeColor?: string): string {
  */
 export function snapToDevicePixel(px: number, devicePixelRatio: number): number {
   return devicePixelRatio > 0 ? Math.round(px * devicePixelRatio) / devicePixelRatio : px;
+}
+
+/**
+ * How wide a line of `width` CSS pixels is drawn: a whole number of device
+ * pixels, 1 at least. A 1 px line at a zoom of 1.25 is otherwise 1.25 device
+ * pixels, and what is beside it does not start on a pixel.
+ */
+export function snapWidthToDevicePixel(width: number, devicePixelRatio: number): number {
+  return devicePixelRatio > 0
+    ? Math.max(1, Math.round(width * devicePixelRatio)) / devicePixelRatio
+    : width;
 }

@@ -4,11 +4,13 @@
  *
  * The colours are read from the rendered pixels: a screenshot of a few pixels
  * around the line is drawn into a canvas in the page and one row of it read.
- * The edge is an outline because a browser puts it on whole device pixels at
- * every zoom. To see that, the zoom tests start a Chromium of their own with
+ * The zoom tests start a Chromium of their own with
  * `--force-device-scale-factor`: with Playwright's `deviceScaleFactor` the
  * page is painted at 1 and scaled, which blurs edges that a real zoom draws
- * sharp. A `box-shadow` in place of the outline is blurred at 1.25.
+ * sharp. The suite runs in Chromium only: Firefox blurs one side of an
+ * `outline` or a `box-shadow` where Chromium draws both sharp, so a change of
+ * how the edge is drawn needs a look at Firefox at 1.1 to 1.75
+ * (`layout.css.devPixelsPerPx`), at many positions.
  */
 import { test, expect, type Browser, type Page, type PlaywrightWorkerArgs } from '@playwright/test';
 

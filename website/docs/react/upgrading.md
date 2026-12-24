@@ -1365,14 +1365,14 @@ To snap clips and not selections, put the value on the provider and switch it of
 
 The playhead was hard to see on parts of both built-in themes (2.46:1 on `darkTheme`'s background, 1.17:1 on `defaultTheme`'s waveform), and WCAG 1.4.11 asks for 3:1. The line keeps its colour and width, and has a 1 px edge on each side, black or white, whichever contrasts more with `playheadColor`; both built-in themes get black. The optional theme key `playheadEdgeColor` sets another edge. The exported `Playhead` and `PlayheadWithMarker` have the edge too, and `PlayheadProps` has an optional `edgeColor`, the theme's key. A transparent `playheadColor` has no edge, and in forced colours the line is as before. A browser without CSS relative colours (`color(from …)`) draws the line without an edge.
 
-The line is also drawn on the nearest whole screen pixel, at most half of one from its exact place: between two pixels it was spread over both, at about half its contrast. The times and `PlayheadProps.position` are exact as before.
+The line is also drawn on the nearest whole screen pixel, at most half of one from its exact place: between two pixels it was spread over both, at about half its contrast. Its width is a whole number of screen pixels too. The times and `PlayheadProps.position` are exact as before.
 
 With the built-in colours some shades of a spectrogram, and small parts of a waveform under a selection, are still under 3:1. [Theming](/docs/react/guides/theming) says which line colours are 3:1 or more on every background.
 
 **Find:** a theme with a playhead colour, a custom playhead, and a test that reads the line's `transform` or compares screenshots:
 
 ```bash
-grep -rnE "playheadColor|renderPlayhead|data-playhead|PlayheadWithMarker" src
+grep -rnE "playheadColor|renderPlayhead|data-playhead|PlayheadWithMarker|<Playhead" src
 ```
 
 **Replace with:** nothing, to take the edge. To draw the line alone, as before:

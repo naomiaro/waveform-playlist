@@ -26,7 +26,7 @@ function forcedDivRule(tag: string): string | undefined {
 describe('forced colours: playhead and selection', () => {
   it('the playhead line opts out and takes the playhead colour', () => {
     expect(forcedDivRule('daw-playhead')).toBe(
-      `forced-color-adjust: none; background: ${FORCED_SYSTEM_COLORS.playhead}; outline: none;`
+      `forced-color-adjust: none; background: ${FORCED_SYSTEM_COLORS.playhead};`
     );
   });
 

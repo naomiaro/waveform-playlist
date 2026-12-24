@@ -5,6 +5,7 @@ import {
   FORCED_SYSTEM_COLORS,
   playheadEdgeCss,
   snapToDevicePixel,
+  snapWidthToDevicePixel,
 } from '@waveform-playlist/core';
 import { useDevicePixelRatio } from '../contexts/DevicePixelRatio';
 
@@ -16,11 +17,14 @@ const forcedPlayheadFill = css`
   @media ${FORCED_COLORS_QUERY} {
     forced-color-adjust: none;
     background: ${FORCED_SYSTEM_COLORS.playhead};
-    outline: none;
   }
 `;
 
+/** Width in pixels of the line of both exported playheads, before it is cut to device pixels. */
+const LINE_WIDTH = 2;
+
 interface PlayheadLineProps {
+  readonly $width: number;
   readonly $position: number;
   readonly $color: string;
   readonly $edgeColor?: string;
@@ -29,18 +33,18 @@ interface PlayheadLineProps {
 const PlayheadLine = styled.div.attrs<PlayheadLineProps>((props) => ({
   style: {
     transform: `translate3d(${props.$position}px, 0, 0)`,
+    width: `${props.$width}px`,
   },
 }))<PlayheadLineProps>`
   position: absolute;
   top: 0;
   left: 0;
-  width: 2px;
   background: ${(props) => props.$color};
-  ${(props) => playheadEdgeCss(props.$color, props.$edgeColor)}
   height: 100%;
   z-index: 100; /* Above clips (10), fades (50) and the selection (60) beside it; the track controls are outside the scroll area */
   pointer-events: none;
   will-change: transform;
+  ${(props) => playheadEdgeCss(props.$color, props.$edgeColor)}
   ${forcedPlayheadFill}
 `;
 
@@ -98,8 +102,15 @@ export type RenderPlayheadFunction = (props: PlayheadProps) => React.ReactNode;
  * Uses a transform for the position, on the nearest whole device pixel.
  */
 export const Playhead: React.FC<PlayheadProps> = ({ position, color = '#ff0000', edgeColor }) => {
-  const drawn = snapToDevicePixel(position, useDevicePixelRatio());
-  return <PlayheadLine $position={drawn} $color={color} $edgeColor={edgeColor} />;
+  const devicePixelRatio = useDevicePixelRatio();
+  return (
+    <PlayheadLine
+      $position={snapToDevicePixel(position, devicePixelRatio)}
+      $width={snapWidthToDevicePixel(LINE_WIDTH, devicePixelRatio)}
+      $color={color}
+      $edgeColor={edgeColor}
+    />
+  );
 };
 
 // === Custom Playhead Variants ===
@@ -130,11 +141,12 @@ const MarkerTriangle = styled.div<{ $color: string }>`
   }
 `;
 
-const MarkerLine = styled.div<{ $color: string; $edgeColor?: string }>`
+const MarkerLine = styled.div.attrs<Omit<PlayheadLineProps, '$position'>>((props) => ({
+  style: { width: `${props.$width}px` },
+}))<Omit<PlayheadLineProps, '$position'>>`
   position: absolute;
   top: 0;
   left: 0;
-  width: 2px;
   height: 100%;
   background: ${(props) => props.$color};
   ${(props) => playheadEdgeCss(props.$color, props.$edgeColor)}
@@ -203,7 +215,11 @@ export const PlayheadWithMarker: React.FC<PlayheadProps> = ({
   return (
     <PlayheadWithMarkerContainer ref={containerRef} $color={color}>
       <MarkerTriangle $color={color} />
-      <MarkerLine $color={color} $edgeColor={edgeColor} />
+      <MarkerLine
+        $width={snapWidthToDevicePixel(LINE_WIDTH, devicePixelRatio)}
+        $color={color}
+        $edgeColor={edgeColor}
+      />
     </PlayheadWithMarkerContainer>
   );
 };

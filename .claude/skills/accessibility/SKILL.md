@@ -213,7 +213,9 @@ The table has one row per line below. A line that does not apply says why.
   under 3:1. Measure a thin line on a whole device pixel: between two it has
   about half its contrast. For a zoom of 1.25 or 1.5 start Chromium with
   `--force-device-scale-factor` and `viewport: null`: Playwright's
-  `deviceScaleFactor` blurs edges that a real zoom draws sharp.
+  `deviceScaleFactor` blurs edges that a real zoom draws sharp. Check Firefox
+  too (the `layout.css.devPixelsPerPx` preference, in the real editor and at
+  many positions): it blurs one side of an outline that Chromium draws sharp.
 - **A quieter text is a solid colour, never an `opacity`.** An opacity mixes
   with whatever colour the text inherits, so a control placed on a page takes
   the page's text colour and its ratio with it. A muted colour computed from

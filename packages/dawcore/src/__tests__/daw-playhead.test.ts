@@ -24,14 +24,6 @@ describe('DawPlayheadElement', () => {
     document.body.removeChild(el);
   });
 
-  it('draws the line as wide as the default both editors share (#1164)', () => {
-    const styles = customElements.get('daw-playhead') as unknown as {
-      styles: { cssText: string };
-    };
-    expect(DEFAULT_PLAYHEAD_WIDTH).toBe(1);
-    expect(styles.styles.cssText).toMatch(new RegExp(`width: ${DEFAULT_PLAYHEAD_WIDTH}px;`));
-  });
-
   // #1342: a black or white edge on each side, so the line is seen on a
   // waveform of its own brightness.
   it('has an edge on each side: --daw-playhead-edge-color, else black or white by its colour', () => {
@@ -49,12 +41,17 @@ describe('DawPlayheadElement', () => {
       document.body.appendChild(el);
       await el.updateComplete;
       const line = el.shadowRoot!.querySelector('div')!;
-      return { el, at: () => line.style.transform };
+      return { el, at: () => line.style.transform, width: () => line.style.width };
     }
 
     afterEach(() => {
       document.body.replaceChildren();
       vi.unstubAllGlobals();
+    });
+
+    it('the line is as wide as the default both editors share (#1164)', async () => {
+      expect(DEFAULT_PLAYHEAD_WIDTH).toBe(1);
+      expect((await mount()).width()).toBe('1px');
     });
 
     it.each([
@@ -78,12 +75,13 @@ describe('DawPlayheadElement', () => {
         addEventListener: (_: string, cb: () => void) => changes.push(cb),
         removeEventListener: () => {},
       }));
-      const { el, at } = await mount();
+      const { el, at, width } = await mount();
       el.setPosition(42.4);
-      vi.stubGlobal('devicePixelRatio', 2);
+      vi.stubGlobal('devicePixelRatio', 1.5);
       changes[0]();
       await el.updateComplete;
-      expect(at()).toBe('translate3d(42.5px, 0, 0)');
+      expect(at()).toBe(`translate3d(${64 / 1.5}px, 0, 0)`);
+      expect(parseFloat(width())).toBeCloseTo(2 / 1.5, 5);
     });
   });
 });

@@ -5,6 +5,7 @@ import {
   FORCED_SYSTEM_COLORS,
   playheadEdgeCss,
   snapToDevicePixel,
+  snapWidthToDevicePixel,
 } from '@waveform-playlist/core';
 import { useDevicePixelRatio, useWaveformViewInfo } from '@waveform-playlist/ui-components';
 import {
@@ -33,17 +34,16 @@ const PlayheadLine = styled.div.attrs<PlayheadLineProps>((props) => ({
   left: 0;
   height: 100%;
   background: ${(props) => props.$color};
-  ${(props) => playheadEdgeCss(props.$color, props.$edgeColor)}
   z-index: 100; /* Above clips (10), fades (50) and the selection (60); the track controls are outside the scroll area */
   pointer-events: none;
   will-change: transform;
+  ${(props) => playheadEdgeCss(props.$color, props.$edgeColor)}
 
   /* Forced colours force a background to the page colour, which hid the
      line: there it takes a system colour (#1140). */
   @media ${FORCED_COLORS_QUERY} {
     forced-color-adjust: none;
     background: ${FORCED_SYSTEM_COLORS.playhead};
-    outline: none;
   }
 `;
 
@@ -117,7 +117,7 @@ export const AnimatedPlayhead: React.FC<AnimatedPlayheadProps> = ({
       ref={playheadRef}
       $color={color}
       $edgeColor={edgeColor}
-      $width={progressBarWidth}
+      $width={snapWidthToDevicePixel(progressBarWidth, devicePixelRatio)}
       data-playhead
     />
   );

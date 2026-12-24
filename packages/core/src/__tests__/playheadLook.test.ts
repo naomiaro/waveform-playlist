@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
+import { FORCED_COLORS_QUERY } from '../forcedColors';
 import {
   PLAYHEAD_EDGE_WIDTH,
   playheadEdgeColor,
   playheadEdgeCss,
   snapToDevicePixel,
+  snapWidthToDevicePixel,
 } from '../playheadLook';
 
 const linear = (channel: number) =>
@@ -38,11 +40,22 @@ describe('playheadEdgeColor', () => {
 });
 
 describe('playheadEdgeCss', () => {
-  it('draws the edge outside the line, on its two sides only', () => {
+  const css = playheadEdgeCss('#f00', '#123456').replace(/\s+/g, ' ');
+
+  it('draws the edge outside the line, a border on each of its two sides', () => {
     expect(PLAYHEAD_EDGE_WIDTH).toBe(1);
-    // An outline, not a shadow: browsers put it on whole device pixels.
-    expect(playheadEdgeCss('#f00', '#123456')).toBe(
-      'outline: 1px solid #123456; clip-path: inset(0 -2px);'
+    // A border, not an outline or a shadow: see the function's comment.
+    expect(css).toContain(
+      "&::before, &::after { content: ''; position: absolute; top: 0; bottom: 0; border-left: 1px solid #123456; }"
+    );
+    expect(css).toContain(
+      '&::before { left: 0; transform: translateX(-100%); } &::after { left: 100%; }'
+    );
+  });
+
+  it('draws none in print and in forced colours', () => {
+    expect(css).toContain(
+      `@media print, ${FORCED_COLORS_QUERY} { &::before, &::after { display: none; } }`
     );
   });
 
@@ -74,5 +87,26 @@ describe('snapToDevicePixel', () => {
 
   it.each([0, NaN, undefined as unknown as number])('leaves px alone at a ratio of %s', (ratio) => {
     expect(snapToDevicePixel(10.3, ratio)).toBe(10.3);
+  });
+});
+
+describe('snapWidthToDevicePixel', () => {
+  it.each([
+    [1, 1, 1],
+    [1, 1.1, 1],
+    [1, 1.25, 1],
+    [1, 1.5, 2],
+    [1, 1.75, 2],
+    [1, 2, 2],
+    [2, 1.25, 3],
+    [5, 1.5, 8],
+    [0.3, 1, 1],
+    [1, 0.5, 1],
+  ])('a width of %d px at a ratio of %d is %d device pixels', (width, ratio, devicePixels) => {
+    expect(snapWidthToDevicePixel(width, ratio) * ratio).toBeCloseTo(devicePixels, 10);
+  });
+
+  it.each([0, NaN, undefined as unknown as number])('leaves it alone at a ratio of %s', (ratio) => {
+    expect(snapWidthToDevicePixel(1.3, ratio)).toBe(1.3);
   });
 });

@@ -382,7 +382,7 @@ describe('the default playhead in forced colours', () => {
       )
       .find(Boolean);
     expect(forcedRule?.[1]).toBe(
-      `forced-color-adjust:none;background:${FORCED_SYSTEM_COLORS.playhead};outline:none;`
+      `forced-color-adjust:none;background:${FORCED_SYSTEM_COLORS.playhead};`
     );
   });
 
@@ -401,23 +401,25 @@ describe('the default playhead in forced colours', () => {
 
 // #1342: a black or white edge on each side of the line, on whole device pixels.
 describe('the playhead edge', () => {
-  const lineRule = (container: HTMLElement) => {
+  const edgeRule = (container: HTMLElement) => {
     const line = container.querySelector<HTMLElement>('[data-playhead]')!;
     const css = [...document.querySelectorAll('style')].map((s) => s.textContent).join('\n');
     return [...line.classList]
-      .map((c) => css.match(new RegExp(`\\.${c}\\{([^}]*)\\}`))?.[1] ?? '')
+      .map((c) => css.match(new RegExp(`\\.${c}::before,\\.${c}::after\\{([^}]*)\\}`))?.[1] ?? '')
       .join('');
   };
 
   it('is black or white by the theme colour of the line, when the theme names none', async () => {
     const { view } = await mountMediaElement(undefined, { playheadColor: '#123456' });
-    expect(lineRule(view.container)).toContain('outline:1px solid color(from #123456 srgb-linear');
+    expect(edgeRule(view.container)).toContain(
+      'border-left:1px solid color(from #123456 srgb-linear'
+    );
   });
 
   it("is the theme's playheadEdgeColor, which a custom playhead gets too", async () => {
     const theme = { playheadEdgeColor: '#abcdef' };
     const { view } = await mountMediaElement(undefined, theme);
-    expect(lineRule(view.container)).toContain('outline:1px solid #abcdef');
+    expect(edgeRule(view.container)).toContain('border-left:1px solid #abcdef');
     await act(async () => {
       cleanup();
     });
@@ -448,6 +450,9 @@ describe('the playhead edge', () => {
       const line = view.container.querySelector<HTMLElement>('[data-playhead]')!;
       act(() => controls.seekTo(2.347)); // 117.35 px
       expect(line.style.transform).toBe('translate3d(117px, 0, 0)');
+      expect(line.style.width).toBe('1px');
+      await setRatio(1.25);
+      expect(line.style.width).toBe('0.8px');
       await setRatio(2);
       expect(line.style.transform).toBe('translate3d(117.5px, 0, 0)');
 
