@@ -56,7 +56,10 @@ export class ExportOfflineContext extends OfflineContext {
 
   private async runClock(seconds: number): Promise<void> {
     const ticksPerYield = Math.floor(this.sampleRate / TICK_FRAMES);
-    for (let tick = 1; this.now() <= seconds; tick++) {
+    // One tick past the end: a tick schedules what came up since the one before,
+    // so a note or a release after the last whole block needs it.
+    const end = seconds + TICK_FRAMES / this.sampleRate;
+    for (let tick = 1; this.now() < end; tick++) {
       this.tick();
       // Not a sum of steps, which would add up their rounding errors: Tone
       // starts an oscillator at the clock's time.

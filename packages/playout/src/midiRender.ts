@@ -80,7 +80,7 @@ function runsOutOfVoices(notes: readonly SoundingNote[]): boolean {
 /**
  * The frame of the timeline a render of `inWindow` starts at, at the earliest a
  * block before it, where nothing sounds. It skips what cannot be heard in
- * the window, and its samples are those of a render from 0: it starts with a
+ * the window, and what is heard sounds as in a render from 0: it starts with a
  * block of the clock (in which the audio nodes compute too), and
  * `startTransport` puts the notes on the same ticks.
  */

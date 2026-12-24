@@ -120,6 +120,16 @@ describe('createExportOfflineContext', () => {
     state.emit.mockReset();
   });
 
+  it('ticks once more at the end: what falls after the last whole block is scheduled too', async () => {
+    const offline = createExportOfflineContext(2, 1000, 48000);
+    const times: number[] = [];
+    state.emit.mockImplementation(() => void times.push(offline.now() * 48000));
+    await offline.renderAudio(1000 / 48000);
+    state.emit.mockReset();
+    // The blocks at 896 and at 1024, for an event at 999.
+    expect(times.slice(-2).map(Math.round)).toEqual([896, 1024]);
+  });
+
   it('the clock lets other tasks run once a second of audio', async () => {
     let others = 0;
     const { port1, port2 } = new MessageChannel();
