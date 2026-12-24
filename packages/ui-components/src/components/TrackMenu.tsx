@@ -181,7 +181,7 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ items: itemsProp }) => {
         title="Track menu"
         aria-label="Track menu"
       >
-        <DotsIcon size={16} />
+        <DotsIcon size={16} aria-hidden="true" />
       </MenuButton>
       {open &&
         typeof document !== 'undefined' &&

@@ -322,6 +322,7 @@ export const Channel: FunctionComponent<ChannelProps> = (props) => {
 
   return (
     <Wrapper
+      aria-hidden="true"
       $index={index}
       $cssWidth={length}
       className={className}

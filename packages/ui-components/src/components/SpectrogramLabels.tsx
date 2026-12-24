@@ -131,6 +131,7 @@ export const SpectrogramLabels: React.FC<SpectrogramLabelsProps> = ({
   return (
     <LabelsStickyWrapper $height={totalHeight + clipHeaderOffset}>
       <canvas
+        aria-hidden="true"
         ref={canvasRef}
         width={canvasPixels(LABELS_WIDTH, devicePixelRatio)}
         height={canvasPixels(totalHeight + clipHeaderOffset, devicePixelRatio)}

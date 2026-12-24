@@ -31,6 +31,7 @@ import {
 } from '../index';
 import {
   Waveform,
+  WaveformEditor,
   WaveformRoot,
   WaveformLoopRegion,
   WaveformTrackControls,
@@ -766,6 +767,34 @@ describe('WaveformViewOptions (#689)', () => {
         messages.filter((m) => m.includes('<WaveformViewOptions> inside a waveform root')).length
       ).toBe(1);
     });
+  });
+
+  it('a multitrack view is a group named by its aria-label, else Audio editor (#481)', async () => {
+    const names = () =>
+      [...document.querySelectorAll('[data-waveform-state]')].map((view) => [
+        view.getAttribute('role'),
+        view.getAttribute('aria-label'),
+      ]);
+    await mountMultitrack(() => (
+      <>
+        <Waveform />
+        <Waveform aria-label="Takes" />
+        <WaveformEditor aria-label="Mix" />
+        <WaveformRoot aria-label="Comping">
+          <WaveformTracks />
+        </WaveformRoot>
+      </>
+    ));
+    expect(names()).toEqual([
+      ['group', 'Audio editor'],
+      ['group', 'Takes'],
+      ['group', 'Mix'],
+      ['group', 'Comping'],
+    ]);
+    cleanup();
+    // One region with nothing beside it, as <daw-player>: no group around it.
+    await mountMediaElement(() => <MediaElementWaveform />);
+    expect(names()).toEqual([[null, null]]);
   });
 
   it("names each view's scroll area, a region, from timelineLabel, else Timeline (#1122)", async () => {

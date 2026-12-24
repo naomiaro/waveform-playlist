@@ -98,4 +98,6 @@ export * from './toggleInput';
 export * from './sliderTouch';
 export * from './holdFocus';
 export * from './timelineArea';
+export * from './editorLabel';
+export * from './annotationHandles';
 export * from './workers';

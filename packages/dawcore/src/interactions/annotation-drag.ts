@@ -167,6 +167,8 @@ function rekeyed(drag: DragState, renamed: ReadonlyMap<string, string>): DragSta
 export class AnnotationDragHandler {
   private _host: AnnotationDragHost;
   private _drag: DragState | null = null;
+  /** The last press on an edge was a drag: the click its release may give is none on the box. */
+  private _pressDragged = false;
   private _committed: {
     of: readonly AnnotationData[];
     list: readonly AnnotationData[];
@@ -197,6 +199,7 @@ export class AnnotationDragHandler {
     // press no focus: a press on a box focuses it, as a click on an option
     // does (#723; the box is an option of the lane's listbox).
     box.focus({ preventScroll: true });
+    this._pressDragged = false;
     // A press on the box itself is the browser's to judge (`onClick`).
     if (boundary === null) return;
 
@@ -257,13 +260,15 @@ export class AnnotationDragHandler {
   /**
    * A click on a box selects and plays its annotation. The browser decides
    * what a click is, as it does for React's box: a press and a release of the
-   * main button on the same box, wherever the pointer went between them.
+   * main button on the same box, wherever the pointer went between them. The
+   * edges lie over the box, so a press and a release on one is a click on it
+   * too (#1111), as in React; a drag of an edge is none.
    */
   onClick = (e: MouseEvent, track: DawAnnotationTrackElement): void => {
     const target = e.target as HTMLElement;
     const id = target.closest<HTMLElement>('.annotation-box')?.dataset.annotationId;
-    // A click on an edge, which a drag of it ends with, is not one on the box.
-    if (id === undefined || target.closest('.annotation-boundary') !== null) return;
+    if (id === undefined) return;
+    if (this._pressDragged && target.closest('.annotation-boundary') !== null) return;
     if (isContextMenuClick(e)) return;
     if (track.annotations.some((a) => a.id === id)) track._selectAndPlay(id);
   };
@@ -519,6 +524,7 @@ export class AnnotationDragHandler {
     if (!drag) return;
     // Listeners first: releasing the capture fires lostpointercapture.
     this._dropListeners(drag);
+    this._pressDragged = drag.moved;
     this._drag = null;
     try {
       drag.captureEl.releasePointerCapture(drag.pointerId);

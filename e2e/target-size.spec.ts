@@ -13,8 +13,9 @@
  * targets that both own their square do not overlap there.
  *
  * The clip header, which moves the clip, is as high, and a row with headers is
- * that much higher, its controls too. Not covered: the clip trim handles and
- * the annotation boxes' edge handles, which are still smaller.
+ * that much higher, its controls too. So are an annotation box's edge
+ * handles, in a box with room for them (core's `annotationHandleWidth`). Not
+ * covered: the clip trim handles, which are still smaller.
  */
 import { test, expect, type Locator, type Page } from '@playwright/test';
 
@@ -758,4 +759,173 @@ test.describe('The clip header is a 24 px target, and its row is that much highe
       await expectTargetSizes(page, ['Mute, ', 'Solo, ', 'Remove track']);
     }
   });
+});
+
+interface Handle {
+  /** The box's place and size, its border included. */
+  box: { left: number; right: number; width: number; height: number };
+  start: { left: number; width: number; height: number; missed: number };
+  end: { right: number; width: number; height: number; missed: number };
+  /** Whether a press at the box's middle lands on neither handle. */
+  body: boolean;
+}
+
+/** Each annotation box in view, with what a press on its handles hits (each px across but the outermost, three heights). */
+async function measureAnnotationBoxes(page: Page): Promise<Handle[]> {
+  return page.evaluate(() => {
+    const root: Document | ShadowRoot =
+      document.querySelector('daw-editor')?.shadowRoot ?? document;
+    const handles = [
+      ...root.querySelectorAll<HTMLElement>(
+        '.annotation-boundary, [data-scroll-container] [data-edge]'
+      ),
+    ];
+    const boxOf = (handle: HTMLElement) =>
+      handle.closest('.annotation-box') ?? (handle.parentElement as HTMLElement);
+    const inView = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      const area = root
+        .querySelector('[role="region"][aria-label="Timeline"]')!
+        .getBoundingClientRect();
+      return r.left > area.left + 1 && r.right < area.right - 1;
+    };
+    const measure = (handle: HTMLElement) => {
+      const r = handle.getBoundingClientRect();
+      let missed = 0;
+      // A pixel in from the sides: one shared by two boxes that touch is either's.
+      for (let x = r.left + 1; x <= r.right - 1; x++) {
+        for (const y of [r.top + 1, r.top + r.height / 2, r.bottom - 1]) {
+          if (root.elementFromPoint(x, y) !== handle) missed++;
+        }
+      }
+      return { left: r.left, right: r.right, width: r.width, height: r.height, missed };
+    };
+    return [...new Set(handles.map(boxOf))].filter(inView).map((el) => {
+      const r = el.getBoundingClientRect();
+      const [start, end] = ['start', 'end'].map(
+        (edge) => handles.find((h) => boxOf(h) === el && h.dataset.edge === edge)!
+      );
+      const middle = root.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return {
+        box: { left: r.left, right: r.right, width: r.width, height: r.height },
+        start: measure(start),
+        end: measure(end),
+        body: middle !== start && middle !== end && el.contains(middle),
+      };
+    });
+  });
+}
+
+function expectHandles(boxes: Handle[]) {
+  for (const { box, start, end, body } of boxes) {
+    const about = JSON.stringify(box);
+    // Written out: a change of core's rule must fail here.
+    const width = Math.min(box.width / 2, Math.max(8, Math.min((box.width - 24) / 2, MIN_SIZE)));
+    expect(start.width, about).toBeCloseTo(width, 1);
+    expect(end.width, about).toBeCloseTo(width, 1);
+    expect(start.height, about).toBeCloseTo(box.height, 1);
+    expect(box.height, about).toBeGreaterThanOrEqual(MIN_SIZE);
+    // Inside its own box, so two boxes that touch do not share a pixel.
+    expect(start.left, about).toBeCloseTo(box.left, 1);
+    expect(end.right, about).toBeCloseTo(box.right, 1);
+    expect(start.missed + end.missed, about).toBe(0);
+    if (box.width >= 40) expect(body, about).toBe(true);
+  }
+}
+
+test.describe("Pointer targets of the annotation boxes' edge handles", () => {
+  test(
+    '/examples/annotations',
+    { tag: ['@annotations', '@accessibility'] },
+    async ({ page, baseURL }) => {
+      await page.goto(`${baseURL}/examples/annotations`);
+      const handles = page.locator('[data-scroll-container] [data-edge]');
+      await expect(handles).toHaveCount(30, { timeout: 30000 });
+      await handles.first().scrollIntoViewIfNeeded();
+      const wide = await measureAnnotationBoxes(page);
+      expect(wide.length).toBeGreaterThan(3);
+      expect(wide.every(({ box }) => box.width >= 72)).toBe(true);
+      expectHandles(wide);
+
+      const zoomOut = page.getByRole('button', { name: 'Zoom Out' });
+      await zoomOut.click();
+      await zoomOut.click();
+      await expect
+        .poll(async () => (await measureAnnotationBoxes(page)).some(({ box }) => box.width < 72))
+        .toBe(true);
+      expectHandles(await measureAnnotationBoxes(page));
+    }
+  );
+
+  test('annotations.html', WEBCOMPONENTS_TAGS, async ({ page }) => {
+    await page.goto(`${DAWCORE_BASE}/annotations.html`);
+    const editor = page.locator('#editor');
+    await expect(editor.locator('.annotation-boundary')).toHaveCount(8, { timeout: 30000 });
+    await editor.locator('.annotation-box').first().scrollIntoViewIfNeeded();
+    for (const samplesPerPixel of [1024, 4096, 8192]) {
+      await editor.evaluate((el, value) => {
+        (el as HTMLElement & { samplesPerPixel: number }).samplesPerPixel = value;
+      }, samplesPerPixel);
+      const four = () => measureAnnotationBoxes(page);
+      await expect.poll(async () => (await four()).length).toBeGreaterThan(1);
+      expectHandles(await four());
+    }
+  });
+
+  // The handles take a part of the box a click used to land on.
+  const EDITORS = [
+    {
+      name: 'React',
+      tags: { tag: ['@annotations', '@accessibility'] },
+      url: (baseURL: string) => `${baseURL}/examples/annotations`,
+      handle: '[data-scroll-container] [data-edge="end"]',
+    },
+    {
+      name: 'dawcore',
+      tags: WEBCOMPONENTS_TAGS,
+      url: () => `${DAWCORE_BASE}/annotations.html`,
+      handle: '.annotation-boundary[data-edge="end"]',
+    },
+  ];
+  for (const { name, tags, url, handle } of EDITORS) {
+    test(
+      `a click on a handle selects its annotation, a drag of it does not, ${name}`,
+      tags,
+      async ({ page, baseURL }) => {
+        await page.goto(url(baseURL!));
+        const handles = page.locator(handle);
+        await expect(handles.nth(1)).toBeVisible({ timeout: 30000 });
+        await handles.first().scrollIntoViewIfNeeded();
+        const selected = () =>
+          page
+            .locator('[role="option"]')
+            .evaluateAll((options) =>
+              options.flatMap((el, i) => (el.getAttribute('aria-selected') === 'true' ? [i] : []))
+            );
+        expect(await selected()).toEqual([]);
+        // The inner part of the handle, which draws nothing.
+        const inner = async (index: number) => {
+          const box = (await handles.nth(index).boundingBox())!;
+          return { x: box.x + 4, y: box.y + box.height / 2 };
+        };
+        // Again until it does: before the engine is ready a click selects nothing.
+        await expect(async () => {
+          const { x, y } = await inner(0);
+          await page.mouse.click(x, y);
+          expect(await selected()).toEqual([0]);
+        }).toPass({ timeout: 30000 });
+
+        const { x, y } = await inner(1);
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x - 40, y, { steps: 8 });
+        await page.mouse.up();
+        await expect.poll(async () => (await inner(1)).x).toBeLessThan(x - 30);
+        expect(await selected()).toEqual([0]);
+        const moved = await inner(1);
+        await page.mouse.click(moved.x, moved.y);
+        await expect.poll(selected).toEqual([1]);
+      }
+    );
+  }
 });

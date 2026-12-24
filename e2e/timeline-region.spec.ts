@@ -166,3 +166,73 @@ test.describe('dawcore: the timeline scroll area is a region and a Tab stop', DA
     await expect(area).toHaveAttribute('tabindex', '0');
   });
 });
+
+/**
+ * #481: each multitrack editor is one group, named, with the timeline's region
+ * inside it; what only draws (canvases, the icons beside a slider) is not in
+ * the accessibility tree. Read from Chromium's own tree: `ariaSnapshot` and
+ * the role locators do not list an unnamed canvas.
+ */
+async function accessibilityNodes(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+  await cdp.detach();
+  // An ignored node is kept: it can be the parent of one that is not.
+  return nodes.map((node) => ({
+    ignored: node.ignored,
+    id: node.nodeId,
+    parent: node.parentId,
+    role: String(node.role?.value),
+    name: String(node.name?.value ?? ''),
+  }));
+}
+
+const named = async (page: Page, name: RegExp) =>
+  (await accessibilityNodes(page))
+    .filter((node) => !node.ignored && name.test(node.name))
+    .map((node) => `${node.role} ${node.name}`);
+
+/** The drawings with no name inside the editor (a page may have icons of its own beside it). */
+
+async function unnamedDrawings(page: Page) {
+  const nodes = await accessibilityNodes(page);
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const inEditor = (node: (typeof nodes)[number] | undefined): boolean =>
+    node !== undefined &&
+    (node.name === 'Audio editor' || inEditor(node.parent ? byId.get(node.parent) : undefined));
+  return nodes
+    .filter((node) => !node.ignored && /^(canvas|image|img)$/i.test(node.role) && node.name === '')
+    .filter(inEditor);
+}
+
+test.describe('The editor as a whole in the accessibility tree (#481)', () => {
+  for (const file of ['basic.html', 'spectrogram.html', 'annotations.html']) {
+    test(`<daw-editor>, ${file}`, DAWCORE_TAGS, async ({ page }) => {
+      await page.goto(`${DAWCORE}/${file}`);
+      // Default semantics, which a role locator does not see.
+      await expect.poll(() => named(page, /^Audio editor$/)).toEqual(['group Audio editor']);
+      await expect(page.locator('daw-waveform canvas').first()).toBeAttached({ timeout: 30000 });
+      await expect.poll(() => unnamedDrawings(page)).toEqual([]);
+    });
+  }
+
+  test("<daw-editor> takes the page's own name and role", DAWCORE_TAGS, async ({ page }) => {
+    await page.goto(`${DAWCORE}/basic.html`);
+    await page.locator('daw-editor').evaluate((el) => {
+      el.setAttribute('aria-label', 'Podcast');
+      el.setAttribute('role', 'region');
+    });
+    await expect.poll(() => named(page, /^(Audio editor|Podcast)$/)).toEqual(['region Podcast']);
+  });
+
+  for (const route of ['multi-clip', 'mir-spectrogram']) {
+    test(`React, /examples/${route}`, REACT_TAGS, async ({ page, baseURL }) => {
+      await page.goto(`${baseURL}/examples/${route}`);
+      const editor = page.getByRole('group', { name: 'Audio editor', exact: true });
+      await expect(editor).toHaveCount(1, { timeout: 30000 });
+      await expect(editor.getByRole('region', { name: 'Timeline' })).toHaveCount(1);
+      await expect(editor.locator('canvas').first()).toBeAttached({ timeout: 30000 });
+      await expect.poll(() => unnamedDrawings(page)).toEqual([]);
+    });
+  }
+});

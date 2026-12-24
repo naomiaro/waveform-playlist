@@ -272,9 +272,29 @@ describe('AnnotationDragHandler', () => {
     expect(play).not.toHaveBeenCalled();
   });
 
-  it('a click on an edge, on the lane, or on a box the track does not hold plays nothing', () => {
+  it('a press and a release on an edge is a click on its box; a drag of it is none (#1111)', () => {
     const play = vi.spyOn(track, '_selectAndPlay');
-    click(lane.querySelector('.annotation-boundary')!);
+    const boundary = lane.querySelector('.annotation-boundary') as HTMLElement;
+    const press = (toX: number, end: (e: PointerEvent) => void) => {
+      handler.onPointerDown(fakePointer(boundary, 300), track);
+      handler._onPointerMove(fakePointer(boundary, toX));
+      end(fakePointer(boundary, toX));
+      click(boundary);
+    };
+    press(300, handler._onPointerUp);
+    expect(play).toHaveBeenCalledTimes(1);
+    press(300 + DRAG_THRESHOLD + 5, handler._onPointerUp);
+    expect(play).toHaveBeenCalledTimes(1);
+    // Cancelled (Escape) with the button still down: its release is no click.
+    press(300 + DRAG_THRESHOLD + 5, () => handler.cancel());
+    expect(play).toHaveBeenCalledTimes(1);
+    // The next press starts anew.
+    press(300, handler._onPointerUp);
+    expect(play).toHaveBeenCalledTimes(2);
+  });
+
+  it('a click on the lane, or on a box the track does not hold, plays nothing', () => {
+    const play = vi.spyOn(track, '_selectAndPlay');
     click(lane);
     const box = lane.querySelector('.annotation-box') as HTMLElement;
     box.dataset.annotationId = 'gone';

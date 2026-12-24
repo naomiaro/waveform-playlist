@@ -1,11 +1,18 @@
 import { html, css, nothing, unsafeCSS } from 'lit';
-import { FORCED_COLORS_QUERY } from '@waveform-playlist/core';
+import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 import type { PropertyValues } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { DawTransportButton } from './daw-transport-button';
+import { themeVar } from '../styles/theme';
+import { TOGGLE_RING_OFFSET } from '../styles/track-button-look';
 import { TransportStateController } from '../controllers/transport-state-controller';
 import { warnNoTargetOnce, warnUnsupportedOnce } from '../utils/transport-capability';
 
+/**
+ * Records a take on the target. A toggle (`aria-pressed`): its name stays
+ * "Record", and it is pressed and filled while a take runs, as Mute and Solo
+ * are when on (#481). It is unavailable then: Stop ends the take.
+ */
 @customElement('daw-record-button')
 export class DawRecordButtonElement extends DawTransportButton {
   protected static override requiredTargetMethods: readonly string[] = [
@@ -33,19 +40,35 @@ export class DawRecordButtonElement extends DawTransportButton {
   static override styles = [
     DawTransportButton.styles,
     css`
-      button[data-recording] {
-        color: #d08070;
-        border-color: #d08070;
-        background: rgba(208, 128, 112, 0.15);
+      /* A take shows as a solid fill, not by a colour of the word alone. */
+      button[aria-pressed='true'] {
+        background: ${themeVar('--daw-controls-record-color')};
+        border-color: ${themeVar('--daw-controls-record-color')};
+        color: ${themeVar('--daw-controls-pressed-text')};
       }
       /* Unavailable during a take, and drawn as recording rather than dimmed. */
-      button[data-recording] ::slotted(*) {
+      button[aria-pressed='true'] ::slotted(*) {
         color: inherit;
         opacity: 1;
       }
+      /* A toggle's ring outside its fill, as Mute's and Solo's. */
+      button[aria-pressed]:focus-visible {
+        outline-offset: ${TOGGLE_RING_OFFSET};
+      }
       @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
-        button[data-recording] {
-          color: GrayText;
+        button[aria-pressed='true'] {
+          forced-color-adjust: none;
+          background: ${unsafeCSS(FORCED_SYSTEM_COLORS.pressedFill)};
+          border-color: ${unsafeCSS(FORCED_SYSTEM_COLORS.pressedFill)};
+          color: ${unsafeCSS(FORCED_SYSTEM_COLORS.pressedText)};
+        }
+        button[aria-pressed='true'] ::slotted(*) {
+          color: ${unsafeCSS(FORCED_SYSTEM_COLORS.pressedText)};
+        }
+        /* The opt-out keeps the browser's ring in its normal colour. */
+        button[aria-pressed='true']:focus-visible {
+          outline: 2px solid ${unsafeCSS(FORCED_SYSTEM_COLORS.focusRing)};
+          outline-offset: 1px;
         }
       }
     `,
@@ -129,6 +152,7 @@ export class DawRecordButtonElement extends DawTransportButton {
     return html`
       <button
         part="button"
+        aria-pressed=${this._isRecording ? 'true' : 'false'}
         aria-disabled=${this._unavailable ? 'true' : nothing}
         ?data-recording=${this._isRecording}
         @click=${this._onClick}

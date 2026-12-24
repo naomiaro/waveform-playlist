@@ -1,4 +1,9 @@
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
+import {
+  FORCED_COLORS_QUERY,
+  FORCED_SYSTEM_COLORS,
+  TOGGLE_FOCUS_RING_OFFSET,
+} from '@waveform-playlist/core';
 import { installCustomStates, unavailable } from './helpers/unavailable';
 
 let customStates: ReturnType<typeof installCustomStates>;
@@ -187,5 +192,79 @@ describe('daw-record-button capability detection (#474 foundation)', () => {
     button.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0][0]).toContain('no target');
+  });
+});
+
+/**
+ * #481: a take was shown by colour alone and told to no assistive technology.
+ * The button is a toggle (`aria-pressed`, its name stays) and is filled while
+ * a take runs, as Mute and Solo are, in forced colours too.
+ */
+describe('daw-record-button shows a take (#481)', () => {
+  const sheet = () =>
+    (
+      customElements.get('daw-record-button') as unknown as { elementStyles: { cssText: string }[] }
+    ).elementStyles
+      .map((s) => s.cssText)
+      .join('\n')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\s+/g, ' ');
+
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('is pressed during a take, and its name does not change', async () => {
+    const target = document.createElement('div');
+    target.id = 'take-target';
+    Object.assign(target, { startRecording: () => {}, stopRecording: () => {} });
+    document.body.appendChild(target);
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<daw-transport for="take-target"><daw-record-button></daw-record-button></daw-transport>'
+    );
+    const el = document.querySelector('daw-record-button') as HTMLElement & {
+      updateComplete: Promise<boolean>;
+    };
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    await el.updateComplete;
+    const button = el.shadowRoot!.querySelector('button')!;
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    for (const [event, pressed] of [
+      ['daw-recording-start', 'true'],
+      ['daw-recording-complete', 'false'],
+      ['daw-recording-start', 'true'],
+      ['daw-recording-error', 'false'],
+    ]) {
+      target.dispatchEvent(new CustomEvent(event));
+      await el.updateComplete;
+      expect(button.getAttribute('aria-pressed'), event).toBe(pressed);
+      expect(button.textContent!.trim()).toBe('Record');
+      expect(button.hasAttribute('aria-label')).toBe(false);
+    }
+  });
+
+  it('is filled during a take, its word in the pressed text colour', () => {
+    expect(sheet()).toContain(
+      "button[aria-pressed='true'] { background: var(--daw-controls-record-color, var(--daw-controls-mute-color, #d08070)); " +
+        'border-color: var(--daw-controls-record-color, var(--daw-controls-mute-color, #d08070)); ' +
+        'color: var(--daw-controls-pressed-text, #1a1a2e); }'
+    );
+    expect(sheet()).toContain(
+      `button[aria-pressed]:focus-visible { outline-offset: ${TOGGLE_FOCUS_RING_OFFSET}px; }`
+    );
+  });
+
+  it("is filled in forced colours, in core's pressed colours, slotted content included", () => {
+    const { pressedFill, pressedText, focusRing } = FORCED_SYSTEM_COLORS;
+    const forced = sheet().slice(sheet().lastIndexOf(`@media ${FORCED_COLORS_QUERY}`));
+    expect(forced).toContain(
+      `button[aria-pressed='true'] { forced-color-adjust: none; background: ${pressedFill}; ` +
+        `border-color: ${pressedFill}; color: ${pressedText}; }`
+    );
+    expect(forced).toContain(`button[aria-pressed='true'] ::slotted(*) { color: ${pressedText}; }`);
+    expect(forced).toContain(
+      `button[aria-pressed='true']:focus-visible { outline: 2px solid ${focusRing}; outline-offset: 1px; }`
+    );
   });
 });

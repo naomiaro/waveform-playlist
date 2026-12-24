@@ -90,7 +90,9 @@ export const RecordButton: React.FC<RecordButtonProps> = ({
     ref={stopUnavailableClicks}
     $active={isRecording}
     $danger
-    aria-label={isRecording ? 'Recording' : 'Start recording'}
+    // A toggle, as <daw-record-button>: the name stays, the state is its own.
+    aria-label="Record"
+    aria-pressed={isRecording}
     title={isRecording ? 'Recording...' : 'Record (R) / New track (Shift+R)'}
   >
     <RecordCircle $active={isRecording}>

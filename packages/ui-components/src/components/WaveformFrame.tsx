@@ -149,6 +149,12 @@ export interface WaveformFrameProps {
   /** Class name for the outermost element. */
   readonly className?: string;
   /**
+   * The spoken name of the whole view, which makes its outermost element a
+   * `role="group"` around the track controls and the timeline (#481). Without
+   * one it is no group.
+   */
+  readonly 'aria-label'?: string;
+  /**
    * The spoken name of the scroll area, a `role="region"` (#1122). Default:
    * `Timeline` (core's `DEFAULT_TIMELINE_LABEL`); an empty or blank text
    * keeps it. Give each view on a page its own name.
@@ -218,6 +224,7 @@ export const WaveformFrame: FunctionComponent<WaveformFrameProps> = ({
   trackControlsSlots,
   timescaleGapHeight = 0,
   className,
+  'aria-label': ariaLabel,
   timelineLabel,
 }) => {
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
@@ -242,7 +249,12 @@ export const WaveformFrame: FunctionComponent<WaveformFrameProps> = ({
   const showControls = controlsWidth !== undefined && controlsWidth > 0;
 
   return (
-    <Wrapper className={className} data-waveform-state={waveformState}>
+    <Wrapper
+      className={className}
+      role={ariaLabel === undefined ? undefined : 'group'}
+      aria-label={ariaLabel}
+      data-waveform-state={waveformState}
+    >
       {showControls && (
         <ControlsColumn $width={controlsWidth}>
           {timescaleGapHeight > 0 && <TimescaleGap $height={timescaleGapHeight} />}

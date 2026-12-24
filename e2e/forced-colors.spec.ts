@@ -584,3 +584,42 @@ test.describe('Forced colours: focused slider thumbs', () => {
     );
   }
 });
+
+/**
+ * #481: a take was shown by the button's colour alone, and forced colours
+ * replaced that colour. Record is pressed and filled during a take.
+ */
+test.describe('Forced colours: Record during a take', WEBCOMPONENTS_TAGS, () => {
+  for (const scheme of SCHEMES) {
+    test(`<daw-record-button> is filled, ${scheme} palette`, async ({ page }) => {
+      await page.emulateMedia({ forcedColors: 'active', colorScheme: scheme });
+      await page.goto(`${DAWCORE_BASE}/record.html`);
+      const button = page.locator('daw-record-button').first().locator('button');
+      await expect(button).toHaveAttribute('aria-pressed', 'false', { timeout: 30000 });
+      const look = () =>
+        button.evaluate((el) => {
+          const { backgroundColor, color } = getComputedStyle(el);
+          return { backgroundColor, color };
+        });
+      const rest = await look();
+      const announce = (type: string) =>
+        page
+          .locator('daw-transport')
+          .first()
+          .evaluate((transport, event) => {
+            document
+              .getElementById(transport.getAttribute('for')!)!
+              .dispatchEvent(new CustomEvent(event));
+          }, type);
+      await announce('daw-recording-start');
+      await expect(button).toHaveAttribute('aria-pressed', 'true');
+      const take = await look();
+      expect(rgbOf(take.backgroundColor)).toBe(rgbOf(await systemColor(page, 'Highlight')));
+      expect(rgbOf(take.color)).toBe(rgbOf(await systemColor(page, 'HighlightText')));
+      expect(take.backgroundColor).not.toBe(rest.backgroundColor);
+      await announce('daw-recording-complete');
+      await expect(button).toHaveAttribute('aria-pressed', 'false');
+      expect(await look()).toEqual(rest);
+    });
+  }
+});

@@ -14,7 +14,8 @@ import { WaveformAnnotationBoxes } from './WaveformAnnotationBoxes';
 import { AnnotationList } from './AnnotationList';
 
 /**
- * The props of the two ready-made multitrack views: `className`. What the
+ * The props of the two ready-made multitrack views: `className` and
+ * `aria-label`, which go to `WaveformRoot`. What the
  * view is made of is not an option here, and neither are the options of its
  * parts (#686 moved the annotation ones onto `WaveformAnnotationBoxes` and
  * `AnnotationList`). For anything else, compose the parts inside
@@ -22,6 +23,8 @@ import { AnnotationList } from './AnnotationList';
  */
 export interface WaveformProps {
   className?: string;
+  /** The spoken name of the view, a `role="group"`. Default: `Audio editor`. */
+  'aria-label'?: string;
 }
 
 export type WaveformEditorProps = WaveformProps;
@@ -51,10 +54,10 @@ interface CompositionProps extends WaveformProps {
 }
 
 /** Not a component: called by the two below, so neither gains a layer. */
-function composeWaveform({ tracks, className }: CompositionProps) {
+function composeWaveform({ tracks, className, 'aria-label': ariaLabel }: CompositionProps) {
   return (
     <>
-      <WaveformRoot className={className}>
+      <WaveformRoot className={className} aria-label={ariaLabel}>
         {TIMESCALE}
         {LOOP_REGION}
         {TRACK_CONTROLS}

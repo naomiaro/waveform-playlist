@@ -250,7 +250,11 @@ export class DawPianoRollElement extends LitElement {
     // matching daw-waveform's container pattern. Background is on .container (not :host)
     // so it has the correct measurable size.
     return html`
-      <div class="container" style="width: ${this.length}px; height: ${this.waveHeight}px;">
+      <div
+        class="container"
+        aria-hidden="true"
+        style="width: ${this.length}px; height: ${this.waveHeight}px;"
+      >
         ${visibleIndices.map((i) => {
           const chunkLeft = i * MAX_CANVAS_WIDTH;
           const chunkWidth = Math.min(this.length - chunkLeft, MAX_CANVAS_WIDTH);

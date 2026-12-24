@@ -17,7 +17,12 @@ import {
 import { useTrailingActive } from '../hooks/useTrailingActive';
 import { useRecordingLayout } from '../hooks/useRecordingLayout';
 import { useTrimPreviewExtent } from '../hooks/useTrimPreviewView';
-import { trackKind, type RenderMode, type SpectrogramConfig } from '@waveform-playlist/core';
+import {
+  DEFAULT_EDITOR_LABEL,
+  trackKind,
+  type RenderMode,
+  type SpectrogramConfig,
+} from '@waveform-playlist/core';
 import { SpectrogramIntegrationContext } from '../SpectrogramIntegrationContext';
 import { trackRenderMode } from '../utils/trackRenderMode';
 import { placeholdersEnd } from '../utils/placeholderPeaks';
@@ -37,6 +42,12 @@ const EMPTY_SPECTROGRAM_CONFIG: SpectrogramConfig = {};
 
 export interface WaveformRootProps {
   className?: string;
+  /**
+   * The spoken name of the view, a `role="group"` around the track controls and
+   * the timeline (#481). Default: `Audio editor` (core's
+   * `DEFAULT_EDITOR_LABEL`).
+   */
+  'aria-label'?: string;
   /** The parts (see waveformParts.tsx), and anything else to draw over the tracks. */
   children?: ReactNode;
 }
@@ -67,7 +78,11 @@ export interface WaveformRootProps {
  * both values are memoized, and everything in them must keep its identity
  * across a render that did not change it.
  */
-export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children }) => {
+export const WaveformRoot: React.FC<WaveformRootProps> = ({
+  className,
+  'aria-label': ariaLabel = DEFAULT_EDITOR_LABEL,
+  children,
+}) => {
   const { setSelectedTrackId } = useEditorControls();
   const { sampleRate, mono } = useAudioSettings();
   const viewOptions = useResolvedViewOptions();
@@ -254,6 +269,7 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children 
   const annotationEdgeEnd = useAnnotationEdgeEnd();
   const frame = useWaveformFrame({
     className,
+    ariaLabel,
     viewOptions,
     parts,
     displayDuration,
