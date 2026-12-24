@@ -82,9 +82,6 @@ export interface NewPlaces {
   readonly tracks: Map<ArrangementTrack, ArrangementTrack>;
 }
 
-/** For the last bits of the numbers, in ticks: a clip's time is on the grid, its tick's is not. */
-const TICK_SLACK = 1e-3;
-
 /**
  * Whether a clip that starts nearest to the tick `nearest`, counted in `ppqn`,
  * is where it was placed, on `placedOn`. It started at most half a tick from
@@ -94,7 +91,7 @@ const TICK_SLACK = 1e-3;
 function isWherePlaced(nearest: number, placedOn: CountedTick, ppqn: number): boolean {
   const exact = (placedOn.tick * ppqn) / placedOn.ppqn;
   if (placedOn.ppqn === ppqn) return nearest === exact;
-  return Math.abs(nearest - exact) <= (1 + ppqn / placedOn.ppqn) / 2 + TICK_SLACK;
+  return Math.abs(nearest - exact) <= (1 + ppqn / placedOn.ppqn) / 2;
 }
 
 /**
@@ -129,10 +126,9 @@ export function tickPreparer(
     if (from === ppqn) {
       return nearest === tick ? clip : place(clip, tick);
     }
-    const kept = placedOn.ppqn === ppqn ? undefined : placedOn;
-    if (isWherePlaced(nearest, placedOn, ppqn)) return onTick(clip, nearest, kept);
+    if (isWherePlaced(nearest, placedOn, ppqn)) return onTick(clip, nearest, placedOn);
     const beat = rescaleTick(placedOn.tick, placedOn.ppqn, ppqn);
-    return place(onTick(clip, beat, kept), beat);
+    return place(onTick(clip, beat), beat);
   }, found.tracks);
 }
 

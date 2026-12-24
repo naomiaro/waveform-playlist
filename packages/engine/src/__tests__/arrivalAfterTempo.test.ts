@@ -103,6 +103,13 @@ const CHANGES: Change[] = [
     },
   ],
   [
+    'a new engine whose adapter has another tempo',
+    (engine, arrangement) => {
+      engine.dispose();
+      new EditorEngine({ adapter: mapAdapter(single(140)), arrangement });
+    },
+  ],
+  [
     'an engine that counts otherwise, and another tempo',
     (engine, arrangement) => {
       engine.dispose();
@@ -182,6 +189,37 @@ describe('a clip whose audio arrives after a tempo change', () => {
     engine.moveClip('v', 1.6); // from 2.4 to 4, where it was at 60 bpm
     await land('u');
     expect(units(arrangement)).toMatchObject([{ duration: 4 }, { start: 4 }]);
+  });
+
+  it('is cut where another clip was put, at the very place one had left', async () => {
+    const clips = [loading('u', 0), loading('v', 2), loading('w', 9)];
+    const { arrangement, engine, land } = setUp(clips);
+    await land('v', 'w');
+    engine.setTempo(60); // v at 4, w at 18
+    arrangement.removeClip('v');
+    engine.moveClip('w', -14);
+    await land('u');
+    expect(units(arrangement)).toMatchObject([{ duration: 4 }, { id: 'w', start: 4 }]);
+  });
+
+  it('is cut where the nearest clip starts, whatever their order in the track', async () => {
+    const clips = [loading('u', 0), loading('v', 2), loading('w', 4)];
+    const { arrangement, engine, land } = setUp([clips[2], clips[0], clips[1]]);
+    engine.setTempo(140);
+    await land();
+    expect(units(arrangement).map((clip) => clip.duration)).toEqual([9, 2, 2]);
+  });
+
+  it('is on the beat it was put on, also when it arrives in a coarser count', async () => {
+    const start = 187 / 1920; // tick 187 of 960, 37.4 of 192
+    const { arrangement, engine, land } = setUp([loading('u', start), loading('v', 2)]);
+    engine.dispose();
+    const coarse = new EditorEngine({ adapter: mapAdapter(single(120), 192), arrangement });
+    await land();
+    expect(units(arrangement)[0].duration).toBeCloseTo(2 - start, 6); // cut: a clip of its own
+    coarse.dispose();
+    new EditorEngine({ adapter: mapAdapter(single(100)), arrangement });
+    expect(units(arrangement)[0].start).toBeCloseTo((187 * 60) / 96000, 6);
   });
 
   it('keeps its length after an edit left part of the overlap', async () => {

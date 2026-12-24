@@ -201,10 +201,11 @@ export function fitArrivedClip(
 ): AudioClip {
   const span = loadingClipSpan(loading);
   const known = span && span.end !== null ? clipTimeUnits(span.end) - clipTimeUnits(span.start) : 0;
-  if (!next || clipDurationUnits(clip) <= Math.max(known, next.gap)) return clip;
+  if (!next) return clip;
+  const length = Math.max(known, next.gap);
+  if (clipDurationUnits(clip) <= length) return clip;
 
   warnOnce(loading, `its audio ran into clip "${next.id}" and was cut where it starts`);
-  const length = Math.max(known, next.gap);
   const byLength = cuts.get(clip) ?? new Map<number, AudioClip>();
   cuts.set(clip, byLength);
   const same = byLength.get(length);

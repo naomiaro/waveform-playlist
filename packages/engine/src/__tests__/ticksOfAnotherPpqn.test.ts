@@ -1,6 +1,6 @@
 // Counting in another ppqn is no tempo change: whatever engines come and go, a
 // clip keeps its seconds, and a loading clip and a loaded one stay together.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   clipEndUnits,
   clipTimeSeconds,
@@ -118,6 +118,46 @@ describe('at other tempos', () => {
   });
 });
 
+describe('a clip the app gives again while an engine counts in fewer ticks', () => {
+  /** Tick 187 of 960 at 120 bpm (37 of 192), given again as `change` says, then at 960 and 100 bpm. */
+  function givenAgain(change: Partial<AudioClip & LoadingClip>) {
+    const arrangement = createArrangement({ loadSource: () => new Promise(() => {}) });
+    const start = 187 / 1920;
+    const build = (bpm: number, ppqn: number) =>
+      new EditorEngine({ adapter: mapAdapter(single(bpm), ppqn), arrangement });
+    const first = build(120, 960);
+    arrangement.setTracks([
+      trackOf('a', [loaded('a1', start, 1)]),
+      trackOf('b', [{ id: 'b1', src: 'x', start }]),
+    ]);
+    first.dispose();
+    const coarse = build(120, 192);
+    for (const id of ['a', 'b']) {
+      arrangement.updateTrack(id, (track) => ({
+        ...track,
+        clips: track.clips.map((clip) => ({ ...clip, ...change }) as typeof clip),
+      }));
+    }
+    coarse.dispose();
+    build(100, 960);
+    return arrangement.getTracks().map((track) => ((track.clips[0].start ?? 0) * 100 * 960) / 60);
+  }
+
+  it('is on the beat it had when it is a copy', () => {
+    for (const tick of givenAgain({ name: 'x' })) expect(tick).toBeCloseTo(187, 4);
+  });
+
+  it('is on the beat of the time it is given', () => {
+    const [a, b] = givenAgain({ start: 2, startTick: undefined });
+    expect(a).toBeCloseTo(3840, 4);
+    expect(b).toBeCloseTo(3840, 4);
+  });
+
+  it('is on the tick it is given', () => {
+    expect(givenAgain({ startTick: 40 })[0]).toBeCloseTo(200, 4);
+  });
+});
+
 describe('with several tempos', () => {
   /** A clip after a tempo change on tick 1165 of 960, which has no tick of its own in 480 or 100. */
   function through(ppqns: number[], change?: (adapter: MapAdapter) => void) {
@@ -147,6 +187,37 @@ describe('with several tempos', () => {
       expect(clip.start).toBe(1.7001);
     }
   );
+
+  it('those the app gave the next adapter stay, whatever its ppqn', () => {
+    const arrangement = createArrangement();
+    const signature = { tick: 0, numerator: 3, denominator: 4 };
+    const adapter = mapAdapter({ ...single(120), meters: [signature] });
+    new EditorEngine({ adapter, arrangement }).dispose();
+    for (const own of [single(75), { tempos: [], meters: [{ ...signature, numerator: 5 }] }]) {
+      new EditorEngine({ adapter: mapAdapter(own, 480), arrangement }).dispose();
+      const next = mapAdapter({}, 960);
+      new EditorEngine({ adapter: next, arrangement }).dispose();
+      const { tempos, meters } = next.musicalTime;
+      if (own.tempos.length > 0) expect(tempos).toEqual(own.tempos);
+      else expect(meters).toEqual(own.meters);
+    }
+  });
+
+  it('time signatures a ppqn cannot count are there again after it', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const arrangement = createArrangement();
+    const meters = [
+      { tick: 0, numerator: 7, denominator: 8 },
+      { tick: 3360, numerator: 4, denominator: 4 },
+    ];
+    new EditorEngine({ adapter: mapAdapter({ meters }), arrangement }).dispose();
+    const coarse = mapAdapter({}, 1);
+    new EditorEngine({ adapter: coarse, arrangement }).dispose();
+    expect(coarse.musicalTime.meters).toEqual([]);
+    const next = mapAdapter({});
+    new EditorEngine({ adapter: next, arrangement });
+    expect(next.musicalTime.meters).toEqual(meters);
+  });
 
   it('what was set on the coarser one counts', () => {
     const { tempos } = through([480, 960], (adapter) => adapter.setTempo(90, 583));

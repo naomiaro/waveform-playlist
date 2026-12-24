@@ -246,8 +246,7 @@ function giveMusicalTime(
   };
   try {
     if (JSON.stringify(next) !== had) adapter.musicalTime = next;
-    const isAllOfIt = next.tempos === tempos && next.meters.length === kept.time.meters.length;
-    if (isAllOfIt && next.meters === meters) {
+    if (next.tempos === tempos && next.meters === meters) {
       givenTimes.set(adapter, { had: JSON.stringify(timeOf(adapter)), kept });
     }
   } catch (error) {

@@ -59,7 +59,6 @@ export class ClipPlaces {
   set(clip: AnyClip, tick: number, placedOn?: CountedTick): void {
     if (isLoadingClip(clip)) this._ticks.set(clip, tick);
     if (placedOn) this._placedOn.set(clip, placedOn);
-    else this._placedOn.delete(clip);
   }
 
   /**
@@ -99,6 +98,7 @@ export class ClipPlaces {
         const moved = after.clips[i];
         const start = starts[i];
         if (!isLoadingClip(loading) || !isLoadingClip(moved) || start === undefined) return;
+        // Only to save the work: the gaps of any other are not asked for.
         if (!canGrow(loading)) return;
         const gaps = next.get(moved) ?? new Map<string, number>();
         next.set(moved, gaps);
@@ -106,10 +106,7 @@ export class ClipPlaces {
           const at = starts[j];
           const atAfter = startsAfter[j];
           if (at === undefined || atAfter === undefined) return;
-          const gap = this._gapBetween(loading, start, other, at);
-          if (!(gap > 0)) return;
-          const key = placeKey(other, atAfter);
-          gaps.set(key, Math.min(gap, gaps.get(key) ?? gap));
+          gaps.set(placeKey(other, atAfter), this._gapBetween(loading, start, other, at));
         });
       });
     }

@@ -263,7 +263,7 @@ function startFromTick(
   };
 }
 
-/** The times of a clip with its start on `tick`. The length of a loading clip counts as 0 while it is not known. */
+/** The times of a clip with its start on `tick`. The length of a loading clip counts as 0 while it is not known; one that is known fits its source (`loadingClipSpan`). */
 function timesOnTick(
   clip: AudioClip | LoadingClip,
   tick: number,
@@ -275,7 +275,7 @@ function timesOnTick(
   const start = clipTimeSeconds(clipTimeUnits(ticksToSeconds(tick)));
   const span = loadingClipSpan(clip);
   if (!span || span.end === null) return { start, duration: 0, offset: 0 };
-  return { start, duration: span.end - span.start, offset: clip.offset ?? 0 };
+  return { start, duration: span.end - span.start, offset: 0 };
 }
 
 export class ArrangementImpl implements Arrangement {
