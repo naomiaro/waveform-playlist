@@ -4,7 +4,14 @@ import {
   isLoadingClip,
   isPastDragThreshold,
 } from '@waveform-playlist/core';
-import type { ArrangementTrack, AudioClip, SnapTo, MeterEntry } from '@waveform-playlist/core';
+import type {
+  ArrangementTrack,
+  AudioClip,
+  SnapTo,
+  MeterEntry,
+  ClipId,
+  TrackId,
+} from '@waveform-playlist/core';
 import { constrainClipDrag, trackClipSpans } from '@waveform-playlist/engine';
 import type { Arrangement, ClipSpan } from '@waveform-playlist/engine';
 import type { DraggedClip } from './drag-watch';
@@ -22,12 +29,12 @@ export interface ClipBounds {
 /** Narrow engine contract for clip move/trim interactions. */
 export interface ClipEngineContract {
   /** Move a clip by seconds; returns the delta actually applied. One undo step. */
-  moveClip(clipId: string, delta: number): number;
-  trimClip(clipId: string, boundary: 'left' | 'right', delta: number): void;
+  moveClip(clipId: ClipId, delta: number): number;
+  trimClip(clipId: ClipId, boundary: 'left' | 'right', delta: number): void;
   /** Get a clip's full bounds for trim constraint computation. */
-  getClipBounds(clipId: string): ClipBounds | null;
+  getClipBounds(clipId: ClipId): ClipBounds | null;
   /** Constrain a trim delta using the engine's collision/bounds logic. */
-  constrainTrimDelta(clipId: string, boundary: 'left' | 'right', delta: number): number;
+  constrainTrimDelta(clipId: ClipId, boundary: 'left' | 'right', delta: number): number;
 }
 
 /** Peak data returned by _reextractClipPeaks for imperative waveform updates. */
@@ -60,7 +67,7 @@ export interface ClipPointerHost {
   readonly _ticksToSeconds: (ticks: number) => number;
   dispatchEvent(event: Event): boolean;
   /** The editor's setter: selects the track and sends `daw-track-select` once. */
-  selectedTrackId: string | null;
+  selectedTrackId: TrackId | null;
   /**
    * One engine edit of a drop. A refused edit is rethrown; one the playout
    * adapter threw on stands: the editor reports the error (`daw-error`,
@@ -73,14 +80,14 @@ export interface ClipPointerHost {
    * WaveformData: its end in the source is counted from all three (#1064).
    */
   _reextractClipPeaks(
-    clipId: string,
+    clipId: ClipId,
     times: { start: number; offset: number; duration: number }
   ): ClipPeakSlice | null;
   /**
    * Returns true if the clip is a MIDI clip (has midiNotes).
    * Trim handles are inert for MIDI clips — note slicing is not yet implemented.
    */
-  _isMidiClip(clipId: string): boolean;
+  _isMidiClip(clipId: ClipId): boolean;
 }
 
 type DragMode = 'move' | 'trim-left' | 'trim-right';
@@ -244,7 +251,7 @@ export class ClipPointerHandler {
     return false;
   }
 
-  private _beginDrag(mode: DragMode, clipId: string, trackId: string, e: PointerEvent): void {
+  private _beginDrag(mode: DragMode, clipId: ClipId, trackId: TrackId, e: PointerEvent): void {
     this._mode = mode;
     this._clipId = clipId;
     this._trackId = trackId;

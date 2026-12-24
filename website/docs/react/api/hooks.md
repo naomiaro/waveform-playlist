@@ -338,7 +338,7 @@ interface LoopContextValue {
 function useSelectedTrackId(): SelectedTrackIdContextValue;
 
 interface SelectedTrackIdContextValue {
-  selectedTrackId: string | null;
+  selectedTrackId: TrackId | null;
 }
 ```
 
@@ -1044,15 +1044,15 @@ interface EditorControlsContextValue {
   // `@waveform-playlist/engine`) makes calls with one `gesture` id one step,
   // or a value with `undoable: false` no step. Inside a track's control
   // panel, `useTrack()` has the same actions already bound to that track.
-  setTrackMute: (trackId: string, muted: boolean, options?: MixerChangeOptions) => void;
-  setTrackSolo: (trackId: string, soloed: boolean, options?: MixerChangeOptions) => void;
+  setTrackMute: (trackId: TrackId, muted: boolean, options?: MixerChangeOptions) => void;
+  setTrackSolo: (trackId: TrackId, soloed: boolean, options?: MixerChangeOptions) => void;
   /** Finite and 0 or more (above 1 boosts). A non-number or a non-finite value throws a TypeError, a negative one a RangeError, before anything changes. */
-  setTrackVolume: (trackId: string, volume: number, options?: MixerChangeOptions) => void;
+  setTrackVolume: (trackId: TrackId, volume: number, options?: MixerChangeOptions) => void;
   /** Finite, from -1 to 1. A non-number or a non-finite value throws a TypeError, one outside the range a RangeError, before anything changes. */
-  setTrackPan: (trackId: string, pan: number, options?: MixerChangeOptions) => void;
+  setTrackPan: (trackId: TrackId, pan: number, options?: MixerChangeOptions) => void;
   /** `'mono'` or `'stereo'`; any other value, `'auto'` included, throws a `TypeError`. */
   setTrackPanLaw: (
-    trackId: string,
+    trackId: TrackId,
     panLaw: 'mono' | 'stereo',
     options?: MixerChangeOptions
   ) => void;
@@ -1060,12 +1060,12 @@ interface EditorControlsContextValue {
    *  organizational — playback is not interrupted. An undo step of the
    *  arrangement. `toIndex` is an integer: one outside the order is the
    *  first or the last place, anything else throws a `TypeError`. */
-  reorderTrack: (trackId: string, toIndex: number) => void;
+  reorderTrack: (trackId: TrackId, toIndex: number) => void;
   /** Internal wiring for ClipInteractionProvider: publishes/clears the live
    *  track-reorder drag preview. */
   setTrackDragPreview: Dispatch<SetStateAction<TrackDragPreview | null>>;
 
-  setSelectedTrackId: (trackId: string | null) => void;
+  setSelectedTrackId: (trackId: TrackId | null) => void;
 
   // Zoom
   zoomIn: () => void;
@@ -1121,7 +1121,7 @@ function useTrack(): TrackContextValue;
 ```typescript
 interface TrackContextValue {
   /** The track's id. */
-  id: string;
+  id: TrackId;
   /** `'audio'` or `'midi'`. */
   kind: TrackKind;
   /** The track's position in the list of tracks, from 0. Changes on a reorder. */
@@ -1384,7 +1384,7 @@ Full-featured recording hook that integrates with the playlist: microphone acces
 ```typescript
 function useIntegratedRecording(
   arrangement: Arrangement, // the owner of the tracks (useCreateArrangement)
-  selectedTrackId: string | null, // the track the next take is recorded onto
+  selectedTrackId: TrackId | null, // the track the next take is recorded onto
   options?: IntegratedRecordingOptions
 ): UseIntegratedRecordingReturn;
 ```
@@ -1413,7 +1413,7 @@ interface UseIntegratedRecordingReturn {
   isRecording: boolean;
   // The track the running take will be added to (the one selected when
   // startRecording() was called); null whenever isRecording is false.
-  recordingTrackId: string | null;
+  recordingTrackId: TrackId | null;
   // The clipName the running take was started with, as given; null without one
   // and whenever isRecording is false. Pass it on as recordingState.clipName.
   recordingClipName: string | null;
@@ -1684,7 +1684,7 @@ The split point is snapped at the provider's zoom level (`useZoom().samplesPerPi
 ```typescript
 interface UseClipSplittingResult {
   splitClipAtPlayhead: () => boolean;
-  splitClipAt: (clipId: string, splitTime: number) => boolean;
+  splitClipAt: (clipId: ClipId, splitTime: number) => boolean;
 }
 ```
 
@@ -1821,7 +1821,7 @@ interface UseTrackDynamicEffectsReturn {
    * the component that draws that track's effects: this hook does not
    * re-render when a chain changes.
    */
-  getTrackEffects: (trackId: string) => ValueSource<TrackActiveEffect[]>;
+  getTrackEffects: (trackId: TrackId) => ValueSource<TrackActiveEffect[]>;
   /**
    * Adds a built-in effect or a registered custom effect to a track by id. A
    * built-in is in the chain before this returns. A registered type is added
@@ -1829,7 +1829,7 @@ interface UseTrackDynamicEffectsReturn {
    * native-context mode. Resolves with the new entry's instanceId; rejects
    * for an unknown id.
    */
-  addEffectToTrack: (trackId: string, effectId: string) => Promise<string>;
+  addEffectToTrack: (trackId: TrackId, effectId: string) => Promise<string>;
   /**
    * Hosts a WAM plugin from a module URL and appends it to a track's chain.
    * Requires native-context mode — call configureGlobalContext({ nativeAudioContext: true })
@@ -1837,27 +1837,27 @@ interface UseTrackDynamicEffectsReturn {
    * WAM entries render in offline WAV export (re-instantiated on the offline context).
    * Resolves with the new entry's instanceId.
    */
-  addWamEffectToTrack: (trackId: string, url: string, initialState?: unknown) => Promise<string>;
+  addWamEffectToTrack: (trackId: TrackId, url: string, initialState?: unknown) => Promise<string>;
   /** Live plugin handle for a hosted WAM entry (for GUI mounting via WamEffectGui). */
-  getTrackWamPlugin: (trackId: string, instanceId: string) => WamPluginInstance | undefined;
-  removeEffectFromTrack: (trackId: string, instanceId: string) => void;
+  getTrackWamPlugin: (trackId: TrackId, instanceId: string) => WamPluginInstance | undefined;
+  removeEffectFromTrack: (trackId: TrackId, instanceId: string) => void;
   updateTrackEffectParameter: (
-    trackId: string,
+    trackId: TrackId,
     instanceId: string,
     paramName: string,
     value: EffectParameterValue
   ) => void;
-  toggleBypass: (trackId: string, instanceId: string) => void;
-  reorderTrackEffects: (trackId: string, fromIndex: number, toIndex: number) => void;
+  toggleBypass: (trackId: TrackId, instanceId: string) => void;
+  reorderTrackEffects: (trackId: TrackId, fromIndex: number, toIndex: number) => void;
   /** Remove and dispose every effect of one track. An add to that track that
    *  is still waiting is dropped too: its promise rejects. */
-  clearTrackEffects: (trackId: string) => void;
+  clearTrackEffects: (trackId: TrackId) => void;
   /**
    * The effects function of a track. The same function is returned for the
    * same track id. Pass this function itself to `useToneAdapter`:
    * `useToneAdapter({ trackEffects: getTrackEffectsFunction })`.
    */
-  getTrackEffectsFunction: (trackId: string) => TrackEffectsFunction;
+  getTrackEffectsFunction: (trackId: TrackId) => TrackEffectsFunction;
   /**
    * Returns a track's effects function for offline rendering (the same
    * function for the same track id). It rebuilds the chain as it is when the
@@ -1865,7 +1865,7 @@ interface UseTrackDynamicEffectsReturn {
    * It is async and may reject — a WAV export never silently renders without
    * an effect the live chain has.
    */
-  createOfflineTrackEffectsFunction: (trackId: string) => OfflineTrackEffectsFunction;
+  createOfflineTrackEffectsFunction: (trackId: TrackId) => OfflineTrackEffectsFunction;
   /**
    * The effects that can be added: the built-ins, then (in native-context
    * mode) every type registered with `registerEffect()`. Read when the calling
@@ -1900,6 +1900,7 @@ import {
   Waveform,
   useArrangementTracks,
 } from '@waveform-playlist/browser/web-audio';
+import type { TrackId } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 import {
   useDynamicEffects,
@@ -1947,7 +1948,7 @@ function TrackRack({
   trackId,
   trackFx,
 }: {
-  trackId: string;
+  trackId: TrackId;
   trackFx: UseTrackDynamicEffectsReturn;
 }) {
   const trackEffects = useActiveEffects(trackFx.getTrackEffects(trackId));
@@ -2304,12 +2305,12 @@ function useExportWav(): {
 ```typescript
 interface ExportOptions {
   filename?: string; // Filename for download (default: 'export'); one track: '<filename>_<track name>', control characters and / \ : * ? " < > | in the name replaced by _
-  trackId?: string; // The one track to export; left out or undefined, the mix
+  trackId?: TrackId; // The one track to export; left out or undefined, the mix
   channels?: 1 | 2; // Channels of the file (default: 2)
   duration?: number; // Length of the file in seconds, exactly (default: the content and the tail of its effects)
   bitDepth?: 16 | 32; // WAV bit depth (default: 16)
   effectsFunction?: OfflineEffectsFunction; // Master effects chain for export (native + WAM)
-  createOfflineTrackEffects?: (trackId: string) => OfflineTrackEffectsFunction | undefined; // Each track's chain
+  createOfflineTrackEffects?: (trackId: TrackId) => OfflineTrackEffectsFunction | undefined; // Each track's chain
   autoDownload?: boolean; // Trigger automatic download (default: true)
   onProgress?: (progress: number) => void;
 }

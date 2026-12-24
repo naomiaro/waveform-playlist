@@ -17,6 +17,7 @@ import type {
   AnnotationShortcutMap,
   AnnotationStore,
   DecidedPanLaw,
+  TrackId,
 } from '@waveform-playlist/core';
 import type {
   Arrangement,
@@ -378,12 +379,12 @@ export interface EditorControlsContextValue {
   // `gesture` id one step, or a value with `undoable: false` no step. Inside
   // a track's control panel, `useTrack()` has the same actions already bound
   // to that track.
-  setTrackMute: (trackId: string, muted: boolean, options?: MixerChangeOptions) => void;
-  setTrackSolo: (trackId: string, soloed: boolean, options?: MixerChangeOptions) => void;
+  setTrackMute: (trackId: TrackId, muted: boolean, options?: MixerChangeOptions) => void;
+  setTrackSolo: (trackId: TrackId, soloed: boolean, options?: MixerChangeOptions) => void;
   /** Finite and 0 or more (above 1 boosts). A non-number or a non-finite value throws a TypeError, a negative one a RangeError, before anything changes. */
-  setTrackVolume: (trackId: string, volume: number, options?: MixerChangeOptions) => void;
+  setTrackVolume: (trackId: TrackId, volume: number, options?: MixerChangeOptions) => void;
   /** Finite, from -1 to 1. A non-number or a non-finite value throws a TypeError, one outside the range a RangeError, before anything changes. */
-  setTrackPan: (trackId: string, pan: number, options?: MixerChangeOptions) => void;
+  setTrackPan: (trackId: TrackId, pan: number, options?: MixerChangeOptions) => void;
   /**
    * Set a track's pan law (#684): `'mono'` (equal power, −3 dB per side at
    * centre) or `'stereo'` (unity at centre, panning folds one channel into
@@ -391,20 +392,20 @@ export interface EditorControlsContextValue {
    * and keeps it, whatever clips follow; this changes it. Any other value,
    * `'auto'` included, throws a `TypeError`. A MIDI track has no law to set.
    */
-  setTrackPanLaw: (trackId: string, panLaw: DecidedPanLaw, options?: MixerChangeOptions) => void;
+  setTrackPanLaw: (trackId: TrackId, panLaw: DecidedPanLaw, options?: MixerChangeOptions) => void;
 
   /** Move a track to a new index in the vertical track order. Purely
    *  organizational — playback is not interrupted. An undo step of the
    *  arrangement (#812). `toIndex` is an integer: one outside the order is
    *  the first or the last place, anything else throws a `TypeError`. */
-  reorderTrack: (trackId: string, toIndex: number) => void;
+  reorderTrack: (trackId: TrackId, toIndex: number) => void;
 
   /** INTERNAL wiring for ClipInteractionProvider: publishes/clears the live
    *  track-reorder drag preview. Custom drag integrations may call it, but
    *  most consumers only ever READ trackDragPreview from useTrackReorderPreview(). */
   setTrackDragPreview: React.Dispatch<React.SetStateAction<TrackDragPreview | null>>;
 
-  setSelectedTrackId: (trackId: string | null) => void;
+  setSelectedTrackId: (trackId: TrackId | null) => void;
 
   // Zoom
   zoomIn: () => void;
@@ -471,7 +472,7 @@ export interface LoopContextValue {
 
 /** The track selected for editing operations (#768). */
 export interface SelectedTrackIdContextValue {
-  selectedTrackId: string | null;
+  selectedTrackId: TrackId | null;
 }
 
 /** Whether undo and redo are available (#768). Changes after an edit. */
@@ -533,7 +534,7 @@ export interface TrackReorderPreviewContextValue {
  * controls read it and give each track's panel `isRecording`.
  */
 export interface RecordingTrackContextValue {
-  recordingTrackId: string | null;
+  recordingTrackId: TrackId | null;
 }
 
 // ---------------------------------------------------------------------------

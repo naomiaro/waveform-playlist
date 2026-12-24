@@ -15,7 +15,7 @@ import { AnimationController } from '../controllers/animation-controller';
 import type { DawPlayheadElement } from './daw-playhead';
 import { loadWaveformDataFromUrl } from '../interactions/peaks-loader';
 import { extractPeaks } from '../workers/waveformDataUtils';
-import type { Peaks } from '@waveform-playlist/core';
+import type { Peaks, TrackId } from '@waveform-playlist/core';
 import { ATTRIBUTE_TEXT, drawnNumber, waveformNumbers } from '../utils/html-numbers';
 import type { DrawnNumberSpec } from '../utils/html-numbers';
 
@@ -133,7 +133,7 @@ export class DawPlayerElement extends LitElement {
   /** Set by disconnectedCallback — a reconnect (DOM reparent, framework
    * re-render) must rebuild the engine + track or the player is dead. */
   private _engineDisposed = false;
-  private _trackId: string | null = null;
+  private _trackId: TrackId | null = null;
   /** The source handed to the engine last failed to load (`error`); a src set (in or out of the page) clears it, a removal and a move keep it. */
   private _sourceFailed = false;
   /**

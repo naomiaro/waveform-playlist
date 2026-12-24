@@ -1,3 +1,4 @@
+import type { TrackId } from '@waveform-playlist/core';
 import {
   Volume,
   Gain,
@@ -28,7 +29,7 @@ import { scheduleClipNotes, type ScheduledNotes } from './midiPart';
  * allowing TonePlayout to manage them uniformly.
  */
 export interface PlayableTrack {
-  id: string;
+  id: TrackId;
   startTime: number;
   muted: boolean;
   duration: number;
@@ -470,7 +471,7 @@ export class MidiToneTrack implements PlayableTrack {
     }
   }
 
-  get id(): string {
+  get id(): TrackId {
     return this.track.id;
   }
 

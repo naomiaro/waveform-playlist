@@ -38,7 +38,7 @@ interface UseToneAdapterOptions {
   /** A track's effects function by track id (getTrackEffectsFunction from
    *  useTrackDynamicEffects()). Tracks carry no `effects` field. Called when a
    *  track's audio graph is built, the latest function; a new function builds nothing. */
-  trackEffects?: (trackId: string) => TrackEffectsFunction | undefined;
+  trackEffects?: (trackId: TrackId) => TrackEffectsFunction | undefined;
   /** SoundFont cache for MIDI. The adapter is made with it, and a new cache is
    *  given to the adapter made last (setSoundFontCache), without a new engine. */
   soundFontCache?: SoundFontCache;
@@ -690,27 +690,27 @@ interface EditorControlsContextValue {
   // `gesture` id one step, or a value with `undoable: false` no step. Inside
   // a track's control panel, `useTrack()` has the same actions already bound
   // to that track.
-  setTrackMute: (trackId: string, muted: boolean, options?: MixerChangeOptions) => void;
-  setTrackSolo: (trackId: string, soloed: boolean, options?: MixerChangeOptions) => void;
+  setTrackMute: (trackId: TrackId, muted: boolean, options?: MixerChangeOptions) => void;
+  setTrackSolo: (trackId: TrackId, soloed: boolean, options?: MixerChangeOptions) => void;
   /** Finite and 0 or more (above 1 boosts). A non-number or a non-finite value throws a TypeError, a negative one a RangeError, before anything changes. */
-  setTrackVolume: (trackId: string, volume: number, options?: MixerChangeOptions) => void;
+  setTrackVolume: (trackId: TrackId, volume: number, options?: MixerChangeOptions) => void;
   /** Finite, from -1 to 1. A non-number or a non-finite value throws a TypeError, one outside the range a RangeError, before anything changes. */
-  setTrackPan: (trackId: string, pan: number, options?: MixerChangeOptions) => void;
+  setTrackPan: (trackId: TrackId, pan: number, options?: MixerChangeOptions) => void;
   /** 'mono' or 'stereo'; any other value, 'auto' included, throws a TypeError. */
-  setTrackPanLaw: (trackId: string, panLaw: DecidedPanLaw, options?: MixerChangeOptions) => void;
+  setTrackPanLaw: (trackId: TrackId, panLaw: DecidedPanLaw, options?: MixerChangeOptions) => void;
 
   /** Move a track to a new index in the vertical track order. Purely
    *  organizational — playback is not interrupted. An undo step of the
    *  arrangement (#812). `toIndex` is an integer: one outside the order is
    *  the first or the last place, anything else throws a `TypeError`. */
-  reorderTrack: (trackId: string, toIndex: number) => void;
+  reorderTrack: (trackId: TrackId, toIndex: number) => void;
 
   /** INTERNAL wiring for ClipInteractionProvider: publishes/clears the live
    *  track-reorder drag preview. Custom drag integrations may call it, but
    *  most consumers only ever READ trackDragPreview from useTrackReorderPreview(). */
   setTrackDragPreview: React.Dispatch<React.SetStateAction<TrackDragPreview | null>>;
 
-  setSelectedTrackId: (trackId: string | null) => void;
+  setSelectedTrackId: (trackId: TrackId | null) => void;
 
   // Zoom
   zoomIn: () => void;
@@ -854,7 +854,7 @@ interface LoopContextValue {
 ```typescript
 /** The track selected for editing operations (#768). */
 interface SelectedTrackIdContextValue {
-  selectedTrackId: string | null;
+  selectedTrackId: TrackId | null;
 }
 ```
 
@@ -924,10 +924,21 @@ interface MediaElementTrackContextValue {
 // midiNotes) and what they point to (Fade, MidiNoteData, SpectrogramConfig, a custom ColorMapValue):
 // the arrangement shares them with its undo history. A change is a new object through the arrangement
 // or the engine: arrangement.updateTrack(id, (t) => ({ ...t, name })), addClip, moveClip, trimClip, splitClip.
+// Ids (#1313). Any string is a TrackId and a ClipId: your own ids need no cast. A ClipId where a
+// TrackId belongs (or the other way) does not compile; an id held in a plain `string` is not checked,
+// and neither is `trackId === clipId`.
+type TrackId = string & { readonly __idOf?: 'track' };   // __idOf exists in the types only
+type ClipId = string & { readonly __idOf?: 'clip' };
+// createTrackId(): TrackId            'track_<UUIDv7>'
+// createClipId(): ClipId              'clip_<UUIDv7>'
+// createAnnotationId(): string        'annotation_<UUIDv7>'
+// The generated ids of every package. They need crypto.getRandomValues() only, so they also work on a
+// page served over plain HTTP, where crypto.randomUUID() does not exist.
+
 type TrackKind = 'audio' | 'midi';
 
 interface ClipTrack {
-  readonly id: string;
+  readonly id: TrackId;
   readonly kind: TrackKind;        // Required. A track holds audio clips or MIDI clips (clips with midiNotes), never both
   readonly name: string;
   readonly clips: readonly AudioClip[];
@@ -946,7 +957,7 @@ interface ClipTrack {
 // A clip's times are SECONDS. It holds no sample count and no sample rate, so it means the same on a
 // 44.1 kHz and on a 48 kHz machine.
 interface AudioClip {
-  readonly id: string;
+  readonly id: ClipId;
   readonly audioBuffer?: AudioBuffer;
   readonly start: number;            // Where it starts on the timeline (a cached projection of startTick when that is present)
   readonly startTick?: number;       // Timeline position in ticks; authoritative when present
@@ -1037,7 +1048,7 @@ createSourceLoader<K, V>(options: {
 type ClipSource = string | Blob;        // A string is a URL; a Blob or File is keyed by identity
 
 interface LoadingClip {                 // Times in seconds
-  readonly id: string;
+  readonly id: ClipId;
   readonly src: ClipSource;
   readonly start?: number;                       // Default 0
   readonly duration?: number;                    // Default: the rest of the source after offset
@@ -1071,7 +1082,7 @@ waveformDataSeconds(data: WaveformDataObject | undefined): number | undefined;
 // A tail id is `<id>-carve-<range end in grid units>`, then `-2`, `-3`, … while a clip given or
 // options.takenIds holds it. Clip ids are unique in the arrangement: pass every clip id it holds,
 // and the id of the clip about to be added (#1119).
-interface CarveOptions { takenIds?: Iterable<string> }   // null: none; a string alone or anything else
+interface CarveOptions { takenIds?: Iterable<ClipId> }   // null: none; a string alone or anything else
                                                          // that is not an iterable of strings: TypeError
 interface CarvedTrackClips { clips: (AudioClip | LoadingClip)[]; dropped: LoadingClip[] }
 carveTrackClipRange(clips, rangeStart, rangeEnd, options?: CarveOptions): CarvedTrackClips;
@@ -1082,7 +1093,7 @@ carveClipRange(clips: readonly AudioClip[], rangeStart, rangeEnd, options?: Carv
 // take.start + take.duration) with every clip id of `tracks` and the take's own as takenIds, the take
 // appended last. Pass the arrangement's getTracks(); hand the result to
 // arrangement.updateTrack(track.id, result.track, { removedClips: result.removedClips }).
-interface TrackWithTake { track: ArrangementTrack; removedClips: string[] }
+interface TrackWithTake { track: ArrangementTrack; removedClips: ClipId[] }
 withTake(track: ArrangementTrack, take: AudioClip, tracks: readonly ArrangementTrack[]): TrackWithTake;
 // Clips on a track cannot overlap: the arrangement refuses a track whose clips do (findClipOverlap, engine).
 
@@ -1090,7 +1101,7 @@ withTake(track: ArrangementTrack, take: AudioClip, tracks: readonly ArrangementT
 //                                       // and createClipFromTicks take `src` and carry it onto the clip.
 
 interface AudioTrackOptions {
-  id?: string; clipId?: string; name?: string;   // id and clipId: '' counts as none; name defaults to the file name of src, else 'Untitled'; the clip gets the same name
+  id?: TrackId; clipId?: ClipId; name?: string;   // id and clipId: '' counts as none; name defaults to the file name of src, else 'Untitled'; the clip gets the same name
   src?: ClipSource; audioBuffer?: AudioBuffer; waveformData?: WaveformDataObject;
   start?: number; duration?: number; offset?: number;   // Seconds
   fadeIn?: Fade; fadeOut?: Fade; gain?: number;
@@ -1125,7 +1136,7 @@ interface TrackState {
 }
 
 interface ClipPeaks {
-  clipId: string;
+  clipId: ClipId;
   /** The clip's own name (AudioClip.name), as given. */
   clipName?: string;
   /** The name of the clip's track, as given. A clip header shows the clip's name, else
@@ -1162,7 +1173,7 @@ interface ClipPeaks {
 type TrackClipPeaks = ClipPeaks[];
 
 interface TrackDragPreview {
-  trackId: string;
+  trackId: TrackId;
   toIndex: number;
 }
 ```
@@ -2031,7 +2042,7 @@ interface UseTrackDynamicEffectsReturn {
    * the component that draws that track's effects: this hook does not
    * re-render when a chain changes.
    */
-  getTrackEffects: (trackId: string) => ValueSource<TrackActiveEffect[]>;
+  getTrackEffects: (trackId: TrackId) => ValueSource<TrackActiveEffect[]>;
   /**
    * Adds a built-in effect or a registered custom effect to a track by id. A
    * built-in is in the chain before this returns. A registered type is added
@@ -2039,7 +2050,7 @@ interface UseTrackDynamicEffectsReturn {
    * native-context mode. Resolves with the new entry's instanceId; rejects
    * for an unknown id.
    */
-  addEffectToTrack: (trackId: string, effectId: string) => Promise<string>;
+  addEffectToTrack: (trackId: TrackId, effectId: string) => Promise<string>;
   /**
    * Hosts a WAM plugin from a module URL and appends it to a track's chain.
    * Requires native-context mode — call configureGlobalContext({ nativeAudioContext: true })
@@ -2047,27 +2058,27 @@ interface UseTrackDynamicEffectsReturn {
    * WAM entries render in offline WAV export (re-instantiated on the offline context).
    * Resolves with the new entry's instanceId.
    */
-  addWamEffectToTrack: (trackId: string, url: string, initialState?: unknown) => Promise<string>;
+  addWamEffectToTrack: (trackId: TrackId, url: string, initialState?: unknown) => Promise<string>;
   /** Live plugin handle for a hosted WAM entry (for GUI mounting via WamEffectGui). */
-  getTrackWamPlugin: (trackId: string, instanceId: string) => WamPluginInstance | undefined;
-  removeEffectFromTrack: (trackId: string, instanceId: string) => void;
+  getTrackWamPlugin: (trackId: TrackId, instanceId: string) => WamPluginInstance | undefined;
+  removeEffectFromTrack: (trackId: TrackId, instanceId: string) => void;
   updateTrackEffectParameter: (
-    trackId: string,
+    trackId: TrackId,
     instanceId: string,
     paramName: string,
     value: EffectParameterValue
   ) => void;
-  toggleBypass: (trackId: string, instanceId: string) => void;
-  reorderTrackEffects: (trackId: string, fromIndex: number, toIndex: number) => void;
+  toggleBypass: (trackId: TrackId, instanceId: string) => void;
+  reorderTrackEffects: (trackId: TrackId, fromIndex: number, toIndex: number) => void;
   /** Remove and dispose every effect of one track. An add to that track that
    *  is still waiting is dropped too: its promise rejects. */
-  clearTrackEffects: (trackId: string) => void;
+  clearTrackEffects: (trackId: TrackId) => void;
   /**
    * The effects function of a track. The same function is returned for the
    * same track id. Pass this function itself to `useToneAdapter`:
    * `useToneAdapter({ trackEffects: getTrackEffectsFunction })`.
    */
-  getTrackEffectsFunction: (trackId: string) => TrackEffectsFunction;
+  getTrackEffectsFunction: (trackId: TrackId) => TrackEffectsFunction;
   /**
    * Returns a track's effects function for offline rendering (the same
    * function for the same track id). It rebuilds the chain as it is when the
@@ -2075,7 +2086,7 @@ interface UseTrackDynamicEffectsReturn {
    * It is async and may reject — a WAV export never silently renders without
    * an effect the live chain has.
    */
-  createOfflineTrackEffectsFunction: (trackId: string) => OfflineTrackEffectsFunction;
+  createOfflineTrackEffectsFunction: (trackId: TrackId) => OfflineTrackEffectsFunction;
   /**
    * The effects that can be added: the built-ins, then (in native-context
    * mode) every type registered with `registerEffect()`. Read when the calling
@@ -2312,8 +2323,8 @@ function isNativeGlobalContext(): boolean;
  *  native-context mode. */
 interface ToneEffectsTransport {
   /** Pre-fader track insert: clips → input … output → volume → pan → mute. */
-  connectTrackEffects(trackId: string, input: AudioNode, output: AudioNode): void;
-  disconnectTrackEffects(trackId: string): void;
+  connectTrackEffects(trackId: TrackId, input: AudioNode, output: AudioNode): void;
+  disconnectTrackEffects(trackId: TrackId): void;
   connectMasterOutput(node: AudioNode): void;
   disconnectMasterOutput(): void;
   readonly masterOutputNode: AudioNode;
@@ -2330,7 +2341,7 @@ interface ToneAdapterOptions {
   outputLatency?: number | undefined; // with roundTripLatency: LatencyOptions (core, below)
   roundTripLatency?: number | undefined;
   effects?: EffectsFunction; // master chain
-  trackEffects?: (trackId: string) => TrackEffectsFunction | undefined; // asked per track build
+  trackEffects?: (trackId: TrackId) => TrackEffectsFunction | undefined; // asked per track build
   soundFontCache?: SoundFontCache; // MIDI through SoundFont samples
   /** Ticks per quarter note: a whole number from 1 to 2^53 - 1 (default 192,
    *  Tone.js native; null is read as not given). Any other value throws, with
@@ -2665,7 +2676,7 @@ function useClipSplitting(): UseClipSplittingResult; // no options: tracks and e
 
 interface UseClipSplittingResult {
   splitClipAtPlayhead: () => boolean;
-  splitClipAt: (clipId: string, splitTime: number) => boolean; // the clip on whichever track holds it
+  splitClipAt: (clipId: ClipId, splitTime: number) => boolean; // the clip on whichever track holds it
 }
 ```
 
@@ -2751,7 +2762,7 @@ interface MidiLoadOptions {
 }
 
 interface MidiLoadResult {
-  readonly trackIds: readonly string[];        // IDs of the tracks added (no <daw-track> element, #848), in MIDI track order
+  readonly trackIds: readonly TrackId[];        // IDs of the tracks added (no <daw-track> element, #848), in MIDI track order
   readonly bpm: number;                        // Tempo from MIDI header (defaults 120)
   readonly timeSignature: readonly [number, number]; // Defaults [4, 4]
   readonly duration: number;                   // Max across tracks; 0 for empty files
@@ -2932,7 +2943,7 @@ interface AddClipOptions {
 }
 
 interface ArrangementUpdateTrackOptions {
-  removedClips?: readonly string[]; // Ids of clips the update removed that the change lists in removedClips, with the track's id and
+  removedClips?: readonly ClipId[]; // Ids of clips the update removed that the change lists in removedClips, with the track's id and
   // cause 'requested' (#1067): the `dropped` of carveTrackClipRange. Before anything changes, a list that is
   // not of strings throws a `TypeError` and an id listed twice an `Error`, in every form of the call;
   // an id that a track still holds (the new track or any other) throws an `Error` in every form, also
@@ -2983,10 +2994,10 @@ interface ClipBounds {
 interface Arrangement {
   // read
   getTracks(): readonly ArrangementTrack[]; // Loaded clips (AudioClip) and clips still loading (LoadingClip; isLoadingClip). The same array until the tracks change. A track's mixer fields are the values it entered with
-  getMixer(): ReadonlyMap<string, TrackMixerValues>; // Current volume, mute, solo, pan by track id (the stored mute: the take's track's is not forced). The same Map until a value changes, an entry is added or dropped, or an undo, a redo or an abort brings back another state's
+  getMixer(): ReadonlyMap<TrackId, TrackMixerValues>; // Current volume, mute, solo, pan by track id (the stored mute: the take's track's is not forced). The same Map until a value changes, an entry is added or dropped, or an undo, a redo or an abort brings back another state's
   subscribe(listener: (change: ArrangementChangeInfo) => void): () => void; // Once per change (tracks, mix or history), in order, with the kind of change; returns the function that stops it
   // ArrangementChangeInfo = { readonly type: ArrangementChangeType; readonly removedClips?: readonly ArrangementRemovedClip[] }
-  // ArrangementRemovedClip = { readonly trackId: string; readonly clipId: string; readonly cause: ArrangementRemovedClipCause }
+  // ArrangementRemovedClip = { readonly trackId: TrackId; readonly clipId: ClipId; readonly cause: ArrangementRemovedClipCause }
   // ArrangementRemovedClipCause = 'noAudioLeft' | 'requested'
   //   removedClips: cause 'noAudioLeft' (#859), the clips the change took out of the current tracks by itself because
   //   nothing of their audio was left after their offset (on a 'load', or on the add/update/set of a clip whose audio
@@ -3003,27 +3014,27 @@ interface Arrangement {
 
   // tracks
   addTrack(track: ArrangementTrack, options?: AddTrackOptions): void; // Not an undo step unless { undoable: true } (see AddTrackOptions)
-  addClip(trackId: string, clip: AudioClip | LoadingClip, options?: AddClipOptions): void; // At the end of the track's clips. Not an undo step unless { undoable: true }.
+  addClip(trackId: TrackId, clip: AudioClip | LoadingClip, options?: AddClipOptions): void; // At the end of the track's clips. Not an undo step unless { undoable: true }.
   // Nothing for an id no track has; throws, changing nothing, for a clip of the other kind, a clip id any track holds or an overlap. Arrangement only
-  removeTrack(trackId: string, options?: RemoveTrackOptions): void;
-  removeClip(clipId: string, options?: RemoveClipOptions): void; // An undo step; nothing when the current tracks do not hold the clip
+  removeTrack(trackId: TrackId, options?: RemoveTrackOptions): void;
+  removeClip(clipId: ClipId, options?: RemoveClipOptions): void; // An undo step; nothing when the current tracks do not hold the clip
   updateTrack( // Changes nothing for an id no track has (the track object is still checked and may throw; a function is not called; removedClips is still checked and may throw). The mix stays; a track given a new id takes its mix with it.
     // In both forms a clip object the track already holds is kept as it is; every other clip is copied
-    trackId: string,
+    trackId: TrackId,
     next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack),
     options?: ArrangementUpdateTrackOptions // removedClips: clips the update removed, listed in the change (see above)
   ): void;
-  reorderTrack(trackId: string, toIndex: number): void;
+  reorderTrack(trackId: TrackId, toIndex: number): void;
 
   // clips. A clip that is still loading cannot be edited: moveClip/trimClip/splitClip warn and change nothing,
   // getClipBounds is null, constrainTrimDelta is 0; a move or trim of a loaded clip stops at it
   // (its span, or its start when its length is unknown; #859)
   // delta and at are seconds
-  moveClip(clipId: string, delta: number): number; // Returns the delta actually applied
-  trimClip(clipId: string, boundary: 'left' | 'right', delta: number): void;
-  splitClip(clipId: string, at: number): void; // the left half keeps clipId, the right half gets a new id; throws, changing nothing, should a clip already have it
-  getClipBounds(clipId: string): ClipBounds | null;
-  constrainTrimDelta(clipId: string, boundary: 'left' | 'right', delta: number): number;
+  moveClip(clipId: ClipId, delta: number): number; // Returns the delta actually applied
+  trimClip(clipId: ClipId, boundary: 'left' | 'right', delta: number): void;
+  splitClip(clipId: ClipId, at: number): void; // the left half keeps clipId, the right half gets a new id; throws, changing nothing, should a clip already have it
+  getClipBounds(clipId: ClipId): ClipBounds | null;
+  constrainTrimDelta(clipId: ClipId, boundary: 'left' | 'right', delta: number): number;
 
   // mixer (each call is an undo step, or a part of an open transaction; see
   // `MixerChangeOptions` for one step made of many calls, and for a value
@@ -3031,13 +3042,13 @@ interface Arrangement {
   // state it returns to. A value that does not change, or a track that is
   // not in the current tracks, changes nothing)
   /** Finite and 0 or more (above 1 boosts). A non-number or a non-finite value throws a TypeError, a negative one a RangeError, before anything changes. */
-  setTrackVolume(trackId: string, volume: number, options?: MixerChangeOptions): void;
-  setTrackMute(trackId: string, muted: boolean, options?: MixerChangeOptions): void;
-  setTrackSolo(trackId: string, soloed: boolean, options?: MixerChangeOptions): void;
+  setTrackVolume(trackId: TrackId, volume: number, options?: MixerChangeOptions): void;
+  setTrackMute(trackId: TrackId, muted: boolean, options?: MixerChangeOptions): void;
+  setTrackSolo(trackId: TrackId, soloed: boolean, options?: MixerChangeOptions): void;
   /** Finite, from -1 to 1. A non-number or a non-finite value throws a TypeError, one outside the range a RangeError, before anything changes. */
-  setTrackPan(trackId: string, pan: number, options?: MixerChangeOptions): void;
+  setTrackPan(trackId: TrackId, pan: number, options?: MixerChangeOptions): void;
   /** 'mono' or 'stereo'; any other value, 'auto' included, throws a TypeError. Nothing for a MIDI track. */
-  setTrackPanLaw(trackId: string, panLaw: DecidedPanLaw, options?: MixerChangeOptions): void;
+  setTrackPanLaw(trackId: TrackId, panLaw: DecidedPanLaw, options?: MixerChangeOptions): void;
 
   // the running takes
   /**
@@ -3068,7 +3079,7 @@ interface Arrangement {
    * while its mute in `getMixer()` stays as it is and comes back when the take
    * is over. The same Set until one is added or removed; never write to it.
    */
-  readonly recordingTrackIds: ReadonlySet<string>;
+  readonly recordingTrackIds: ReadonlySet<TrackId>;
 
   // history
   readonly undoLimit: number; // The undoLimit it was made with (default 100); does not change
@@ -3114,7 +3125,7 @@ interface EngineState {
   isPlaying: boolean;
   samplesPerPixel: number;
   sampleRate: number;
-  selectedTrackId: string | null;
+  selectedTrackId: TrackId | null;
   zoomIndex: number;
   canZoomIn: boolean;
   canZoomOut: boolean;
@@ -3134,7 +3145,7 @@ interface EngineState {
 // <daw-editor> make their own; code that captures audio itself makes one.
 type TakePhase = 'starting' | 'recording' | 'stopping';
 interface RecordingTake {
-  readonly trackId: string;
+  readonly trackId: TrackId;
   readonly phase: ValueSource<TakePhase>; // core's; written by the capture only
   stop(): Promise<void>; // end and save it; while 'starting', cancel the start; a second call returns the same promise
 }
@@ -3162,7 +3173,7 @@ interface RecordingTake {
 // Zoom: zoomIn(), zoomOut(), setZoomLevel()
 // Events: on(event, listener), off(event, listener)
 // isArrangement(value): boolean — exported; true for an arrangement made by createArrangement()
-// takeRefusal(arrangement: Arrangement, trackId: string | null): Error | null — why a recorded take cannot
+// takeRefusal(arrangement: Arrangement, trackId: TrackId | null): Error | null — why a recorded take cannot
 //   start on the track, or null (#812, #1203, #1294): no track (null: none selected), while the arrangement plays, before the first
 //   ready (arrangement.canPlay), a track
 //   the arrangement does not hold, a MIDI track, a track holding a clip whose audio is not loaded.
@@ -3170,7 +3181,7 @@ interface RecordingTake {
 //   nameless track "Untitled".
 // takePosition(arrangement: Arrangement): number — where a take that begins to capture now lies, in
 //   seconds: the playback position, or the cursor; 0 with no player. For code that captures audio itself.
-// takeLatency(arrangement: Arrangement, of: RecordingTake | string): number — how late, in seconds, the musician
+// takeLatency(arrangement: Arrangement, of: RecordingTake | TrackId): number — how late, in seconds, the musician
 //   lands in the take: what to skip at its start (core's latencySamples(seconds, sampleRate) gives the samples). The
 //   adapter's lookAhead plus its roundTripLatency, else the output latency (EditorEngine.outputLatency). `of`: the take given to addTake(), or a track id (the newest take on it; what plays now
 //   when there is none). 0 for a take without playback. Read it while the take runs, with each block of audio (a
@@ -3211,7 +3222,7 @@ import {
 // trackClipSpans(clips: readonly (AudioClip | LoadingClip)[]): ClipSpan[] — what a move or a
 //   trim collides with, sorted: loaded clips as themselves, loading clips as their loadingClipSpan
 //   (one unit of the clip-time grid at the start when the length is unknown); interface ClipSpan { id; start; duration }
-// findClipOverlap(clips): { first: string; second: string } | null — the first two clips that overlap;
+// findClipOverlap(clips): { first: ClipId; second: ClipId } | null — the first two clips that overlap;
 //   createArrangement / setTracks / addTrack throw for a track that has one
 // findAddedClipOverlap(clips, before): { first; second } | null — the first overlap that `before`, the track's
 //   clips until now, did not have; updateTrack / addClip throw for one (a tempo change can leave overlaps)
@@ -3269,7 +3280,7 @@ import type {
 
 // 'daw-track-update', fired by <daw-track> after a property changes.
 interface DawTrackUpdateDetail {
-  trackId: string;
+  trackId: TrackId;
   /**
    * The `<daw-track>` properties this update changed, by property name
    * (`'volume'`, `'pan'`, `'panLaw'`, `'muted'`, `'soloed'`, `'src'`,
@@ -3295,7 +3306,7 @@ interface UpdateTrackOptions {
   gesture?: string;
 }
 
-// editor.selectedTrackId: string | null — writable. An id editor.tracks lists
+// editor.selectedTrackId: TrackId | null — writable. An id editor.tracks lists
 // selects it and fires 'daw-track-select'; the same id changes nothing; null
 // clears it (no event); another id is refused with a warning.
 
@@ -3336,7 +3347,7 @@ interface DawTrackControlStrings {
 // `trackId` links only when it is that track's editor (else unlinked, one warning).
 interface TrackControlElementProps {
   for: string; // attribute too: a <daw-track>'s DOM id (wins over trackId)
-  trackId: string | null; // a track with no element, with `editor`
+  trackId: TrackId | null; // a track with no element, with `editor`
   editor: Element | null; // the <daw-editor> of trackId (upgraded or not)
   label: string; // attribute too: replaces the spoken name (not on <daw-track-name>)
 }
@@ -3438,7 +3449,7 @@ useEffect(() => meter.subscribe(({ levels }) => draw(levels)), [meter]);
 ```typescript
 function useIntegratedRecording(
   arrangement: Arrangement, // the owner of the tracks (#812; was tracks, setTracks)
-  selectedTrackId: string | null, // the track the next take is recorded onto
+  selectedTrackId: TrackId | null, // the track the next take is recorded onto
   options?: IntegratedRecordingOptions
 ): UseIntegratedRecordingReturn;
 // Reads the arrangement when a take starts and ends; keeps no copy. The take lands at the
@@ -3466,7 +3477,7 @@ interface UseIntegratedRecordingReturn {
    *  startRecording() was called. The target cannot be switched mid-take.
    *  null whenever isRecording is false, and once the hook is given another arrangement (the
    *  take is then being saved into its own). Use it for recordingState.trackId. */
-  recordingTrackId: string | null;
+  recordingTrackId: TrackId | null;
   /** The clipName the running take was started with (startRecording({ clipName })), as given;
    *  null when it was started without one and whenever isRecording is false. Use it for
    *  recordingState.clipName, so the preview's header shows the take's name, which the clip is
@@ -3573,7 +3584,7 @@ Options for `editor.startRecording(stream?, options?)` on `<daw-editor>`:
 
 ```typescript
 interface RecordingOptions {
-  trackId?: string;
+  trackId?: TrackId;
   bits?: 8 | 16;
   /** Fallback channel count when stream doesn't report one via getSettings(). Must be 1 or 2. */
   channelCount?: 1 | 2;
@@ -3742,7 +3753,7 @@ interface ExportOptions {
   /** The one track to export, as it sounds alone (its mute and the others' solo
    *  ignored; the master chain applies when effectsFunction is given). Left out
    *  (undefined), the mix. Any other value that is not a track's id rejects. */
-  trackId?: string;
+  trackId?: TrackId;
   /** Channels of the file, default 2; 1 is the mix of both sides, (left + right) / 2.
    *  null is not given; any other value rejects the export with a TypeError. */
   channels?: ExportChannels; // 1 | 2, from @waveform-playlist/core
@@ -3753,7 +3764,7 @@ interface ExportOptions {
   autoDownload?: boolean;
   /** Fades are always rendered; each chain is rendered when its function is given. */
   effectsFunction?: OfflineEffectsFunction;
-  createOfflineTrackEffects?: (trackId: string) => OfflineTrackEffectsFunction | undefined;
+  createOfflineTrackEffects?: (trackId: TrackId) => OfflineTrackEffectsFunction | undefined;
   /** Called with 0.1 before the offline render, 0.9 after it and 1 after WAV encoding; not during the render. */
   onProgress?: (progress: number) => void;
   bitDepth?: 16 | 32;
@@ -4059,7 +4070,7 @@ interface WaveformTrackControlsProps {
 /** What `useTrack()` returns: one track's identity, mixer state and bound actions. */
 interface TrackContextValue {
   /** The track's id. */
-  id: string;
+  id: TrackId;
   /** `'audio'` or `'midi'`. */
   kind: TrackKind;
   /** The track's position in the list of tracks, from 0. Changes on a reorder. */
@@ -4186,7 +4197,7 @@ interface TrackSliderProps {
 
 interface TrackRemoveButtonProps {
   /** Called with the track's id. Removing the track from your `tracks` is yours to do. */
-  onRemove: (trackId: string) => void;
+  onRemove: (trackId: TrackId) => void;
   /** The button's name and tooltip. Default 'Remove track <track>'. */
   label?: (trackName: string) => string;
 }
@@ -4267,7 +4278,7 @@ interface WaveformRecordingPreviewProps {
 interface WaveformRecordingState {
   isRecording: boolean;
   /** Which track is being recorded into. */
-  trackId: string;
+  trackId: TrackId;
   /** Where on the timeline the take started, in samples at the provider's rate. */
   startSample: number;
   /** The take's elapsed time and per-channel preview peaks, from
@@ -5041,6 +5052,7 @@ interface SpectrogramWorkerApi {
   abortGeneration(generation: number): void;
   registerCanvas(canvasId: string, canvas: OffscreenCanvas): void;
   unregisterCanvas(canvasId: string): void;
+  // clipId here: any key for the audio (a clip id, or a key per AudioBuffer)
   registerAudioData(clipId: string, channelDataArrays: Float32Array[], sampleRate: number): void;
   unregisterAudioData(clipId: string): void;
   registeredAudioClipIds(): string[]; // the ids audio is registered under now; terminate() empties it; a new array per call
@@ -5055,15 +5067,15 @@ type ClipErrorAction = 'end-pass' | 'next-clip' | 'report';
 // pass (the clip's audio was replaced or removed while it ran), skip that clip only; 'report': any other error
 function clipErrorAction(error: unknown, passIsCurrent: boolean): ClipErrorAction;
 interface ClipAudioChanges {
-  readonly added: readonly string[]; // clip ids with audio that were not in the last look (an undo brings one back)
-  readonly replaced: readonly string[]; // clip ids seen before whose audio is now different (or arrived)
-  readonly dropped: readonly string[]; // clip ids seen before with audio that now have none
-  readonly removed: readonly string[]; // clip ids seen before with audio that are gone
+  readonly added: readonly ClipId[]; // clip ids with audio that were not in the last look (an undo brings one back)
+  readonly replaced: readonly ClipId[]; // clip ids seen before whose audio is now different (or arrived)
+  readonly dropped: readonly ClipId[]; // clip ids seen before with audio that now have none
+  readonly removed: readonly ClipId[]; // clip ids seen before with audio that are gone
 }
 // Each map: every clip id, with its audio or a record standing for it (compared by identity), or null for none
 function clipAudioChanges<A>(
-  previous: ReadonlyMap<string, A | null>,
-  current: ReadonlyMap<string, A | null>
+  previous: ReadonlyMap<ClipId, A | null>,
+  current: ReadonlyMap<ClipId, A | null>
 ): ClipAudioChanges;
 
 // Key exports — note the split:

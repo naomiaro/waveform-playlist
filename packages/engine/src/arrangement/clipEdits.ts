@@ -5,7 +5,13 @@
  * announcements.
  */
 
-import type { ArrangementTrack, AudioClip, LoadingClip } from '@waveform-playlist/core';
+import type {
+  ArrangementTrack,
+  AudioClip,
+  LoadingClip,
+  ClipId,
+  TrackId,
+} from '@waveform-playlist/core';
 import {
   clipDurationUnits,
   clipTimeSeconds,
@@ -52,14 +58,14 @@ function neighboursOf(track: ArrangementTrack, clip: AudioClip) {
  * The track that holds a clip of that id: a clip id is unique across the
  * tracks (#1034), so the id alone finds the clip.
  */
-export function trackOfClip(tracks: Tracks, clipId: string): ArrangementTrack | undefined {
+export function trackOfClip(tracks: Tracks, clipId: ClipId): ArrangementTrack | undefined {
   return tracks.find((t) => t.clips.some((c) => c.id === clipId));
 }
 
 /** The loaded clip of that id and its track, or undefined (also for a clip that is still loading). */
 function loadedClip(
   tracks: Tracks,
-  clipId: string
+  clipId: ClipId
 ): { track: ArrangementTrack; clip: AudioClip } | undefined {
   const track = trackOfClip(tracks, clipId);
   const clip = track?.clips.find((c) => c.id === clipId);
@@ -67,7 +73,7 @@ function loadedClip(
 }
 
 /** The clip, or null with a warning naming the operation that asked. */
-function findClip(tracks: Tracks, clipId: string, operation: string): Found | null {
+function findClip(tracks: Tracks, clipId: ClipId, operation: string): Found | null {
   const track = trackOfClip(tracks, clipId);
   if (!track) {
     console.warn(`[waveform-playlist/engine] ${operation}: clip "${clipId}" not found`);
@@ -86,12 +92,12 @@ function findClip(tracks: Tracks, clipId: string, operation: string): Found | nu
 }
 
 /** `tracks` with the clips of one track replaced. */
-function withTrackClips(tracks: Tracks, trackId: string, clips: AnyClip[]): Tracks {
+function withTrackClips(tracks: Tracks, trackId: TrackId, clips: AnyClip[]): Tracks {
   return tracks.map((t) => (t.id === trackId ? { ...t, clips } : t));
 }
 
 /** A clip's full bounds for trim constraint computation. Null if not found. */
-export function clipBounds(tracks: Tracks, clipId: string): ClipBounds | null {
+export function clipBounds(tracks: Tracks, clipId: ClipId): ClipBounds | null {
   const clip = loadedClip(tracks, clipId)?.clip;
   if (!clip) return null;
   return {
@@ -105,7 +111,7 @@ export function clipBounds(tracks: Tracks, clipId: string): ClipBounds | null {
 /** How far a trim may go, from the clip's current state and its neighbours. 0 if not found. */
 export function constrainTrim(
   tracks: Tracks,
-  clipId: string,
+  clipId: ClipId,
   boundary: 'left' | 'right',
   delta: number,
   time: ClipEditTime
@@ -120,7 +126,7 @@ export function constrainTrim(
 /** Move a clip. Null when it cannot move; otherwise the tracks and the delta applied. */
 export function moveClip(
   tracks: Tracks,
-  clipId: string,
+  clipId: ClipId,
   delta: number,
   time: ClipEditTime
 ): { tracks: Tracks; delta: number } | null {
@@ -146,7 +152,7 @@ export function moveClip(
 /** Trim one edge of a clip. Null when nothing changes. */
 export function trimClip(
   tracks: Tracks,
-  clipId: string,
+  clipId: ClipId,
   boundary: 'left' | 'right',
   delta: number,
   time: ClipEditTime
@@ -182,7 +188,7 @@ export function trimClip(
 /** Split a clip in two at a time in seconds. Null (with a warning) when it cannot be split there. */
 export function splitClip(
   tracks: Tracks,
-  clipId: string,
+  clipId: ClipId,
   at: number,
   time: ClipEditTime
 ): Tracks | null {

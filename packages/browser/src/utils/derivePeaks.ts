@@ -35,7 +35,7 @@ import {
   fitPeaksToWidth,
   peaksScaleAtZoom,
 } from '@waveform-playlist/core';
-import type { AudioClip, ClipTrack, PeakData } from '@waveform-playlist/core';
+import type { AudioClip, ClipTrack, PeakData, ClipId, TrackId } from '@waveform-playlist/core';
 import type WaveformData from 'waveform-data';
 import { extractPeaksFromWaveformDataFull } from '../waveformDataLoader';
 import type { ClipPeaks, TrackClipPeaks } from '../WebAudioProvider';
@@ -88,8 +88,8 @@ export interface ClipPeaksEntry {
 }
 
 export interface PeaksCache {
-  readonly clips: ReadonlyMap<string, ClipPeaksEntry>;
-  readonly tracks: ReadonlyMap<string, TrackClipPeaks>;
+  readonly clips: ReadonlyMap<ClipId, ClipPeaksEntry>;
+  readonly tracks: ReadonlyMap<TrackId, TrackClipPeaks>;
   readonly result: TrackClipPeaks[];
 }
 

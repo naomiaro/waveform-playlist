@@ -1,3 +1,4 @@
+import type { TrackId } from '@waveform-playlist/core';
 import { useState, useCallback, useRef } from 'react';
 import {
   gainToDb,
@@ -76,7 +77,7 @@ export interface ExportOptions extends WavEncoderOptions {
    * tracks' solo are ignored. Any other value that is not the id of one of the
    * tracks (`null` included) rejects the export.
    */
-  trackId?: string;
+  trackId?: TrackId;
   /**
    * Channels of the file: 2, or 1 for the mix of both sides,
    * (left + right) / 2. `undefined` and `null` are the default; any other
@@ -108,7 +109,7 @@ export interface ExportOptions extends WavEncoderOptions {
    * Takes a trackId and returns an offline effects function for that track.
    * The live chain cannot be used: its nodes belong to the live AudioContext.
    */
-  createOfflineTrackEffects?: (trackId: string) => OfflineTrackEffectsFunction | undefined;
+  createOfflineTrackEffects?: (trackId: TrackId) => OfflineTrackEffectsFunction | undefined;
   /**
    * Reports milestones before the offline render (0.1), after it (0.9),
    * and after WAV encoding (1). No updates within the offline render.

@@ -1,3 +1,4 @@
+import type { TrackId } from './ids';
 import type { AudioClip, ClipTrack, TrackKind } from './types';
 
 /**
@@ -68,7 +69,7 @@ export function assertTrackKind(track: ClipTrack): void {
 export function splitTrackByKind(
   // `kind` optional: data saved before tracks had a kind does not have one.
   track: Omit<ClipTrack, 'kind'> & { kind?: TrackKind },
-  midiTrackId: string = track.id + '-midi'
+  midiTrackId: TrackId = track.id + '-midi'
 ): ClipTrack[] {
   const audioClips = track.clips.filter((clip) => clipKind(clip) === 'audio');
   const midiClips = track.clips.filter((clip) => clipKind(clip) === 'midi');

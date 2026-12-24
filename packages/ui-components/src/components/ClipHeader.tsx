@@ -1,3 +1,4 @@
+import type { ClipId } from '@waveform-playlist/core';
 import React, { FunctionComponent } from 'react';
 import styled from 'styled-components';
 import { DEFAULT_CLIP_HEADER_HEIGHT, TOUCH_HOLD_ACTION } from '@waveform-playlist/core';
@@ -91,7 +92,7 @@ export interface DragHandleProps {
 }
 
 export interface ClipHeaderProps {
-  clipId: string;
+  clipId: ClipId;
   /** The name shown, also as its tooltip. */
   name: string;
   isSelected?: boolean; // Whether the track is selected

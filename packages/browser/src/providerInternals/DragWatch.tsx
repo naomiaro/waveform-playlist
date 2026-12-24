@@ -14,6 +14,7 @@
  * operation and dispatches `dragend` with `canceled`, which every handler
  * already treats as a cancel.
  */
+import type { ClipId, TrackId } from '@waveform-playlist/core';
 import React from 'react';
 import { useDragDropManager, useDragDropMonitor } from '@dnd-kit/react';
 import type { DragStartEvent } from '@dnd-kit/abstract';
@@ -26,19 +27,19 @@ import { trackOfDragData } from '../utils/clipDragData';
 export type DragSnapshot =
   | {
       kind: 'clip';
-      trackId: string;
-      clipId: string;
+      trackId: TrackId;
+      clipId: ClipId;
       start: number;
       duration: number;
       offset: number;
     }
-  | { kind: 'track'; trackId: string; order: readonly string[] };
+  | { kind: 'track'; trackId: TrackId; order: readonly string[] };
 
 interface DragData {
   kind?: string;
-  trackId?: string;
+  trackId?: TrackId;
   trackIndex?: number;
-  clipId?: string;
+  clipId?: ClipId;
 }
 
 /** The snapshot of a drag that starts with this source data; null when it drags nothing of the arrangement. */

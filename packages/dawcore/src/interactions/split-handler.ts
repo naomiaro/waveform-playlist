@@ -1,5 +1,5 @@
 import { clipEndUnits, clipTimeUnits } from '@waveform-playlist/core';
-import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
+import type { AudioClip, ClipTrack, ClipId, TrackId } from '@waveform-playlist/core';
 import type { DawClipSplitDetail } from '../events';
 
 // ---------------------------------------------------------------------------
@@ -9,7 +9,7 @@ import type { DawClipSplitDetail } from '../events';
 /** Narrow engine contract for split operations. */
 export interface SplitEngineContract {
   getState(): { tracks: readonly ClipTrack[] };
-  splitClip(clipId: string, at: number): void;
+  splitClip(clipId: ClipId, at: number): void;
 }
 
 /** Host interface for splitAtPlayhead. */
@@ -18,7 +18,7 @@ export interface SplitHost {
    * The track to split on: `<daw-editor>` passes its `selectedTrackId`, the
    * one owner of the selection (#971). The engine's own selection is not read.
    */
-  readonly selectedTrackId: string | null;
+  readonly selectedTrackId: TrackId | null;
   /** Where the playhead is drawn and heard, in seconds. */
   readonly playheadTime: number;
   readonly engine: SplitEngineContract | null;

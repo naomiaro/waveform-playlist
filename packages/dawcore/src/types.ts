@@ -5,6 +5,8 @@ import type {
   RenderMode,
   SpectrogramConfig,
   TrackKind,
+  ClipId,
+  TrackId,
 } from '@waveform-playlist/core';
 
 // dawcore's name for core's `RenderMode` (the same type).
@@ -136,7 +138,7 @@ export interface TrackExtras {
 /** A `TrackDescriptor` plus its `trackId` — the shape returned by `editor.tracks`
  *  so consumers can map a track's name to the `trackId` the per-track APIs
  *  (`addTrackEffect`, `removeTrack`, `updateTrack`, …) are keyed by. */
-export type TrackWithId = TrackDescriptor & { trackId: string };
+export type TrackWithId = TrackDescriptor & { trackId: TrackId };
 
 /**
  * Common fields shared by all clip descriptors regardless of source.
@@ -162,13 +164,13 @@ interface BaseClipDescriptor {
 
 /**
  * A clip descriptor sourced from a `<daw-clip>` DOM element. `clipId` is
- * always set — `<daw-clip>.clipId` is a `crypto.randomUUID()` generated at
+ * always set — `<daw-clip>.clipId` is an id generated (core's `createClipId`) at
  * construction. The arrangement clip's id is this id (`buildArrangementTrack`,
  * `_loadAndAppendClip`), so the DOM and the arrangement name the same clip.
  */
 export interface DomClipDescriptor extends BaseClipDescriptor {
   kind: 'dom';
-  clipId: string;
+  clipId: ClipId;
 }
 
 /**
@@ -183,7 +185,7 @@ export interface DomClipDescriptor extends BaseClipDescriptor {
  */
 export interface DropClipDescriptor extends BaseClipDescriptor {
   kind: 'drop';
-  clipId?: string;
+  clipId?: ClipId;
   /** A dropped file the clip loads (`src` is then ''): a File cannot be an attribute (#848). */
   file?: File;
 }

@@ -157,6 +157,7 @@
     "touch-hold-ui-components",
     "track-control-colours-dawcore",
     "transaction-cancel-out",
+    "typed-ids",
     "undo-without-engine-dawcore",
     "wam-bridge-position-comment",
     "wam-panel-wave-fallback"

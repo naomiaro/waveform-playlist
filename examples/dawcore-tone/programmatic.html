@@ -178,13 +178,13 @@
 
     // --- Editor events -----------------------------------------------------
     editor.addEventListener('daw-track-ready', (e) =>
-      addLog('track-ready: ' + e.detail.trackId.slice(0, 8), 'ok')
+      addLog('track-ready: ' + e.detail.trackId.slice(-8), 'ok')
     );
     editor.addEventListener('daw-track-error', (e) =>
       addLog('track-error: ' + String(e.detail.error), 'err')
     );
     editor.addEventListener('daw-clip-ready', (e) =>
-      addLog('clip-ready: trackId=' + e.detail.trackId.slice(0, 8) + ' clipId=' + e.detail.clipId.slice(0, 8), 'ok')
+      addLog('clip-ready: trackId=' + e.detail.trackId.slice(-8) + ' clipId=' + e.detail.clipId.slice(-8), 'ok')
     );
     editor.addEventListener('daw-clip-error', (e) =>
       addLog('clip-error: ' + String(e.detail.error), 'err')
@@ -212,7 +212,7 @@
           volume: 0.8,
           clips: [{ src: '/media/audio/AlbertKader_Whiptails/03_Kick.opus' }],
         }, { undoable: true });
-        addLog('addTrack({src}) → ' + trackId.slice(0, 8), 'ok');
+        addLog('addTrack({src}) → ' + trackId.slice(-8), 'ok');
       } catch (err) {
         addLog('addTrack rejected: ' + String(err), 'err');
       }
@@ -227,7 +227,7 @@
             { src: '/media/audio/AlbertKader_Whiptails/04_Snare.opus', start: 6, duration: 4, offset: 4 },
           ],
         }, { undoable: true });
-        addLog('addTrack(multi-clip) → ' + trackId.slice(0, 8), 'ok');
+        addLog('addTrack(multi-clip) → ' + trackId.slice(-8), 'ok');
       } catch (err) {
         addLog('addTrack rejected: ' + String(err), 'err');
       }
@@ -236,7 +236,7 @@
     document.getElementById('add-track-empty').addEventListener('click', async () => {
       try {
         const trackId = await editor.addTrack({ name: 'Empty track' }, { undoable: true });
-        addLog('addTrack({}) → ' + trackId.slice(0, 8), 'ok');
+        addLog('addTrack({}) → ' + trackId.slice(-8), 'ok');
       } catch (err) {
         addLog('addTrack rejected: ' + String(err), 'err');
       }
@@ -249,7 +249,7 @@
         return;
       }
       editor.updateTrack(id, { volume: 0.4 });
-      addLog('updateTrack(' + id.slice(0, 8) + ', {volume: 0.4})', 'ok');
+      addLog('updateTrack(' + id.slice(-8) + ', {volume: 0.4})', 'ok');
     });
 
     document.getElementById('remove-track-last').addEventListener('click', () => {
@@ -259,7 +259,7 @@
         return;
       }
       editor.removeTrack(id);
-      addLog('removeTrack(' + id.slice(0, 8) + ')', 'ok');
+      addLog('removeTrack(' + id.slice(-8) + ')', 'ok');
     });
 
     // --- Clips (imperative) -----------------------------------------------
@@ -277,7 +277,7 @@
           offset: 0,
           name: 'HiHat (addClip)',
         }, { undoable: true });
-        addLog('addClip → trackId=' + id.slice(0, 8) + ' clipId=' + clipId.slice(0, 8), 'ok');
+        addLog('addClip → trackId=' + id.slice(-8) + ' clipId=' + clipId.slice(-8), 'ok');
       } catch (err) {
         addLog('addClip rejected: ' + String(err), 'err');
       }
@@ -292,7 +292,7 @@
       const newStart = clip.start + 1;
       editor.updateClip(clip.id, { start: newStart });
       addLog(
-        'updateClip(' + clip.id.slice(0, 8) + ', {start: ' + newStart.toFixed(2) + '})',
+        'updateClip(' + clip.id.slice(-8) + ', {start: ' + newStart.toFixed(2) + '})',
         'ok'
       );
     });
@@ -304,7 +304,7 @@
       const clip = t?.clips[0];
       if (!clip) return addLog('no clip', 'err');
       editor.removeClip(clip.id);
-      addLog('removeClip(' + clip.id.slice(0, 8) + ')', 'ok');
+      addLog('removeClip(' + clip.id.slice(-8) + ')', 'ok');
     });
 
     // --- Tracks (declarative DOM) -----------------------------------------
@@ -313,7 +313,7 @@
       t.setAttribute('src', '/media/audio/AlbertKader_Whiptails/05_Claps.opus');
       t.setAttribute('name', 'Claps (DOM)');
       editor.appendChild(t);
-      addLog('appended <daw-track src=...> id=' + t.trackId.slice(0, 8));
+      addLog('appended <daw-track src=...> id=' + t.trackId.slice(-8));
     });
 
     document.getElementById('dom-mutate-track-vol').addEventListener('click', () => {
@@ -336,7 +336,7 @@
       c.setAttribute('duration', '4');
       c.setAttribute('offset', '0');
       trackEl.appendChild(c);
-      addLog('appended <daw-clip> to first track — clipId=' + c.clipId.slice(0, 8));
+      addLog('appended <daw-clip> to first track — clipId=' + c.clipId.slice(-8));
     });
 
     document.getElementById('dom-mutate-clip-start').addEventListener('click', () => {

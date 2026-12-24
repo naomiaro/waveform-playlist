@@ -3,6 +3,7 @@
  * the take added to the arrangement that owns the tracks (#812).
  */
 
+import type { TrackId } from '@waveform-playlist/core';
 import { useState, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useRecordingWithTakeEnded } from './useRecording';
 import { useMicrophoneAccess } from './useMicrophoneAccess';
@@ -17,6 +18,7 @@ import {
   recordedClipName,
   latencySamples,
   withTake,
+  createClipId,
 } from '@waveform-playlist/core';
 import {
   callPastAdapter,
@@ -74,7 +76,7 @@ export interface UseIntegratedRecordingReturn {
    * arrangement (the take is then being saved into its own). Use it, not the
    * selected track, for the live preview (`recordingState.trackId`).
    */
-  recordingTrackId: string | null;
+  recordingTrackId: TrackId | null;
   /**
    * The `clipName` the running take was started with (`startRecording({
    * clipName })`), as given; `null` when it was started without one and
@@ -177,7 +179,7 @@ export interface UseIntegratedRecordingReturn {
  */
 export function useIntegratedRecording(
   arrangement: Arrangement,
-  selectedTrackId: string | null,
+  selectedTrackId: TrackId | null,
   options: IntegratedRecordingOptions = {}
 ): UseIntegratedRecordingReturn {
   const { audioConstraints, ...recordingOptions } = options;
@@ -418,7 +420,7 @@ export function useIntegratedRecording(
 
       // Create new clip from recording
       const newClip: AudioClip = {
-        id: `clip-${Date.now()}`,
+        id: createClipId(),
         audioBuffer: buffer,
         // Punch-in replace (#579): the take lands exactly where it began;
         // overlapped content is carved out below when the clip list is assembled.

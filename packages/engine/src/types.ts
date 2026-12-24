@@ -1,4 +1,4 @@
-import type { ClipTrack, PanLaw, PlayoutTrack } from '@waveform-playlist/core';
+import type { ClipTrack, PanLaw, PlayoutTrack, TrackId } from '@waveform-playlist/core';
 import type { Arrangement } from './arrangement';
 
 /**
@@ -21,9 +21,9 @@ export interface PlayoutAdapter {
   /** Incrementally add a single track without rebuilding the entire playout. */
   addTrack?(track: PlayoutTrack): void;
   /** Incrementally remove a single track without rebuilding the entire playout. */
-  removeTrack?(trackId: string): void;
+  removeTrack?(trackId: TrackId): void;
   /** Update a single track's clips (removes old, adds new). */
-  updateTrack?(trackId: string, track: PlayoutTrack): void;
+  updateTrack?(trackId: TrackId, track: PlayoutTrack): void;
   play(startTime: number, endTime?: number): void;
   /**
    * Move the end of the play that runs, or take it away (`undefined`: it plays
@@ -61,17 +61,17 @@ export interface PlayoutAdapter {
    *  self-terminating playback (or whose consumers poll) omit it. */
   onPlaybackEnded?(callback: (() => void) | null): void;
   setMasterVolume(volume: number): void;
-  setTrackVolume(trackId: string, volume: number): void;
-  setTrackMute(trackId: string, muted: boolean): void;
-  setTrackSolo(trackId: string, soloed: boolean): void;
-  setTrackPan(trackId: string, pan: number): void;
+  setTrackVolume(trackId: TrackId, volume: number): void;
+  setTrackMute(trackId: TrackId, muted: boolean): void;
+  setTrackSolo(trackId: TrackId, soloed: boolean): void;
+  setTrackPan(trackId: TrackId, pan: number): void;
   /**
    * A track's pan law changed (#684). `'auto'` means "from the track's
    * clips" (core's `trackPanLaw`); it is sent when an undo returns a track
    * without audio to it. Optional: an adapter without it is sent the track
    * again (`updateTrack`, else `setTracks`), with the law in `track.panLaw`.
    */
-  setTrackPanLaw?(trackId: string, panLaw: PanLaw): void;
+  setTrackPanLaw?(trackId: TrackId, panLaw: PanLaw): void;
   setLoop(enabled: boolean, start: number, end: number): void;
   /** Set tempo at a tick position. A defaulted (no atTick) call sets the base
    *  tempo on a single-entry map; adapters MAY refuse it when their tempo map
@@ -156,7 +156,7 @@ export interface EngineState {
   isPlaying: boolean;
   samplesPerPixel: number;
   sampleRate: number;
-  selectedTrackId: string | null;
+  selectedTrackId: TrackId | null;
   zoomIndex: number;
   canZoomIn: boolean;
   canZoomOut: boolean;

@@ -1,3 +1,4 @@
+import type { TrackId } from '@waveform-playlist/core';
 import { createPanStage, type DecidedPanLaw, type PanStage } from '@waveform-playlist/core';
 
 const PREFIX = '[waveform-playlist] ';
@@ -20,14 +21,14 @@ const PREFIX = '[waveform-playlist] ';
  * core's `trackPanLaw`), whatever the chain outputs.
  */
 export class TrackNode {
-  readonly id: string;
+  readonly id: TrackId;
   private _inputNode: GainNode;
   private _volumeNode: GainNode;
   private _panStage: PanStage;
   private _muteNode: GainNode;
   private _effects: { input: AudioNode; output: AudioNode } | null = null;
 
-  constructor(id: string, audioContext: AudioContext, panLaw: DecidedPanLaw = 'mono') {
+  constructor(id: TrackId, audioContext: AudioContext, panLaw: DecidedPanLaw = 'mono') {
     this.id = id;
     // First: a law that is not 'mono' or 'stereo' throws here, before a node
     // exists that nothing would disconnect. `null` is a law that was not

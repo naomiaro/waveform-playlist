@@ -1,5 +1,5 @@
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
-import type { Bits } from '@waveform-playlist/core';
+import type { Bits, TrackId } from '@waveform-playlist/core';
 import type { DawWaveformElement } from '../elements/daw-waveform';
 import { addRecordingWorkletModule } from '@waveform-playlist/worklets';
 import {
@@ -21,7 +21,7 @@ import type {
 } from '../events';
 
 export interface RecordingOptions {
-  trackId?: string;
+  trackId?: TrackId;
   bits?: 8 | 16;
   /** Fallback channel count when stream doesn't report one via getSettings(). Must be 1 or 2. */
   channelCount?: 1 | 2;
@@ -39,7 +39,7 @@ export interface RecordingOptions {
 }
 
 export interface RecordingSession {
-  readonly trackId: string;
+  readonly trackId: TrackId;
   readonly stream: MediaStream;
   readonly source: { disconnect(): void; connect(dest: unknown): void };
   readonly workletNode: { port: MessagePort; disconnect(): void };
@@ -95,7 +95,7 @@ export interface RecordingHost extends ReactiveControllerHost {
   /** The arrangement played now; a take keeps the one it was started on. */
   readonly _arrangement: Arrangement;
   _addRecordedClip?(
-    trackId: string,
+    trackId: TrackId,
     buf: AudioBuffer,
     start: number,
     duration: number,
@@ -132,7 +132,7 @@ export interface RecordingHost extends ReactiveControllerHost {
 /** One take, from the call to startRecording until it is saved or dropped:
  * the controller's side of the `RecordingTake` on the arrangement. */
 interface ControlledTake {
-  readonly trackId: string;
+  readonly trackId: TrackId;
   /** The take is saved here, whatever the editor plays since. */
   readonly arrangement: Arrangement;
   /** null until the capture is set up. From then on the session itself says
@@ -202,7 +202,7 @@ export class RecordingController implements ReactiveController {
 
   /** The session to draw on a track. One whose arrangement was swapped out is
    *  only being saved: a track of the same id is another track. */
-  getSession(trackId: string): ReadonlyRecordingSession | undefined {
+  getSession(trackId: TrackId): ReadonlyRecordingSession | undefined {
     const session = this._sessions.get(trackId);
     return session?.take.arrangement === this._host._arrangement ? session : undefined;
   }
@@ -215,7 +215,7 @@ export class RecordingController implements ReactiveController {
    * waiting for overdub playback does not block another track: its take is
    * in `_sessions` while it runs, and gone once it was stopped.
    */
-  refusesStart(trackId: string | null): boolean {
+  refusesStart(trackId: TrackId | null): boolean {
     if (trackId !== null && (this._sessions.has(trackId) || this._starting.has(trackId))) {
       console.warn('[dawcore] RecordingController: Already recording on track "' + trackId + '"');
       return true;
@@ -238,7 +238,7 @@ export class RecordingController implements ReactiveController {
   /** The editor chose the track and checked that a take may start. */
   async startRecording(
     stream: MediaStream,
-    options: RecordingOptions & { trackId: string }
+    options: RecordingOptions & { trackId: TrackId }
   ): Promise<void> {
     const { trackId } = options;
     if (this.refusesStart(trackId)) return;
@@ -402,7 +402,7 @@ export class RecordingController implements ReactiveController {
     }
   }
 
-  private _createTake(trackId: string): ControlledTake {
+  private _createTake(trackId: TrackId): ControlledTake {
     const { source: phase, publish } = createValueSource<TakePhase>('starting');
     const take: ControlledTake = {
       trackId,
@@ -445,7 +445,7 @@ export class RecordingController implements ReactiveController {
   }
 
   /** End and save the take; one that is still starting is cancelled. */
-  async stopRecording(trackId?: string): Promise<void> {
+  async stopRecording(trackId?: TrackId): Promise<void> {
     // Fall back to an in-flight start too: the stop button fires with no id,
     // and during the async start window there's no session yet.
     // (One take at a time: startRecording refuses a second track while a
@@ -480,7 +480,7 @@ export class RecordingController implements ReactiveController {
     return ended;
   }
 
-  private async _finishStopRecording(id: string, session: RecordingSession): Promise<void> {
+  private async _finishStopRecording(id: TrackId, session: RecordingSession): Promise<void> {
     try {
       await this._awaitLastSamples(session);
       await this._saveRecording(id, session);
@@ -530,7 +530,7 @@ export class RecordingController implements ReactiveController {
   }
 
   /** The captured audio becomes a clip. */
-  private async _saveRecording(id: string, session: RecordingSession): Promise<void> {
+  private async _saveRecording(id: TrackId, session: RecordingSession): Promise<void> {
     session.source.disconnect();
     session.workletNode.disconnect();
 
@@ -657,7 +657,7 @@ export class RecordingController implements ReactiveController {
   }
 
   private _processWorkletSamples(
-    trackId: string,
+    trackId: TrackId,
     session: RecordingSession,
     channels: Float32Array[]
   ) {
@@ -760,7 +760,7 @@ export class RecordingController implements ReactiveController {
   }
 
   private async _createClipFromRecording(
-    trackId: string,
+    trackId: TrackId,
     audioBuffer: AudioBuffer,
     start: number,
     duration: number,
@@ -792,7 +792,7 @@ export class RecordingController implements ReactiveController {
     this._trackEndedListeners.delete(session);
   }
 
-  private _dispatchRecordingError(trackId: string, error: unknown) {
+  private _dispatchRecordingError(trackId: TrackId, error: unknown) {
     this._host.dispatchEvent(
       new CustomEvent<DawRecordingErrorDetail>('daw-recording-error', {
         bubbles: true,
@@ -807,7 +807,7 @@ export class RecordingController implements ReactiveController {
    * take, and notify via daw-recording-error so record buttons reset
    * their state. */
   private _abandonFinalize(
-    id: string,
+    id: TrackId,
     session: RecordingSession,
     warnMessage: string,
     errorMessage: string = warnMessage

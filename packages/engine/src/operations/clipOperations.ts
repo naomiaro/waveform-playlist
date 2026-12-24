@@ -8,7 +8,7 @@
  * any number of edits.
  */
 
-import type { AudioClip, LoadingClip } from '@waveform-playlist/core';
+import type { AudioClip, LoadingClip, ClipId } from '@waveform-playlist/core';
 import {
   CLIP_TIME_LIMIT_UNITS,
   clipDurationUnits,
@@ -23,7 +23,7 @@ import {
 
 /** What a move or a trim collides with: a clip's place on the timeline, in seconds. */
 export interface ClipSpan {
-  readonly id: string;
+  readonly id: ClipId;
   readonly start: number;
   readonly duration: number;
 }

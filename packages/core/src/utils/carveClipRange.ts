@@ -6,6 +6,7 @@
  * overlaps are trimmed, fully-covered clips are removed, and a clip that
  * spans the whole range is split into two.
  */
+import type { ClipId } from '../ids';
 import type { AudioClip, LoadingClip } from '../types/clip';
 import { isLoadingClip } from '../types/clip';
 import { loadingClipSpan } from '../loadingClipSpan';
@@ -45,7 +46,7 @@ export interface CarveOptions {
    * ids of every clip the arrangement holds, the clip about to be added
    * included.
    */
-  takenIds?: Iterable<string>;
+  takenIds?: Iterable<ClipId>;
 }
 
 /** Gives the tail of a clip the range split in two an id that is free. */

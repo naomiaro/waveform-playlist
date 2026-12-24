@@ -1,3 +1,5 @@
+import type { TrackId } from '@waveform-playlist/core';
+
 /**
  * Options accepted by `editor.loadMidi(source, options)` on `<daw-editor>`.
  */
@@ -37,7 +39,7 @@ export interface MidiLoadOptions {
  */
 export interface MidiLoadResult {
   /** IDs of the tracks added (no `<daw-track>` element is created), in MIDI track order. */
-  readonly trackIds: readonly string[];
+  readonly trackIds: readonly TrackId[];
   /** Tempo from the MIDI header (defaults to 120 if absent). */
   readonly bpm: number;
   /** Time signature [numerator, denominator] (defaults to [4, 4] if absent). */

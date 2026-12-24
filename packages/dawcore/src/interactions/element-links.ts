@@ -15,7 +15,14 @@
  *
  * Attributes are never written by the editor.
  */
-import type { FadeType, MidiNoteData, PanLaw, TrackKind } from '@waveform-playlist/core';
+import type {
+  FadeType,
+  MidiNoteData,
+  PanLaw,
+  TrackKind,
+  ClipId,
+  TrackId,
+} from '@waveform-playlist/core';
 
 export type LinkState = 'pending' | 'live' | 'detached';
 
@@ -50,27 +57,27 @@ export interface ClipLinkValues {
 
 /** What the elements ask the editor that holds them. */
 export interface ElementLinkHost {
-  _trackLinkState(trackId: string): LinkState;
-  _clipLinkState(trackId: string, clipId: string): LinkState;
+  _trackLinkState(trackId: TrackId): LinkState;
+  _clipLinkState(trackId: TrackId, clipId: ClipId): LinkState;
   /** The live values; null when the track is not live. */
-  _trackValues(trackId: string): TrackLinkValues | null;
-  _clipValues(trackId: string, clipId: string): ClipLinkValues | null;
-  _requestTrackChange(trackId: string, partial: Partial<TrackLinkValues>): void;
+  _trackValues(trackId: TrackId): TrackLinkValues | null;
+  _clipValues(trackId: TrackId, clipId: ClipId): ClipLinkValues | null;
+  _requestTrackChange(trackId: TrackId, partial: Partial<TrackLinkValues>): void;
   /**
    * `typesAsWritten`: a fade type is stored as asked also when the fade
    * already reads it (an attribute set, #489); otherwise asking for the
    * type a fade reads changes nothing.
    */
   _requestClipChange(
-    trackId: string,
-    clipId: string,
+    trackId: TrackId,
+    clipId: ClipId,
     partial: Partial<ClipLinkValues>,
     typesAsWritten?: boolean
   ): void;
   /** The track's position in the arrangement, -1 when it is not there. */
-  _trackIndex(trackId: string): number;
+  _trackIndex(trackId: TrackId): number;
   /** The kind of a track the arrangement holds, null when it holds none. */
-  _trackKind(trackId: string): TrackKind | null;
+  _trackKind(trackId: TrackId): TrackKind | null;
   /** Why an element of this editor is detached, for the warning. */
   _detachedReason(): string;
   /** A track's `slot="controls"` content changed. */
@@ -112,7 +119,7 @@ export function refreshLinkStates(
     trackEl._setDetached(host._trackLinkState(trackId) === 'detached');
     for (const clipEl of trackEl.querySelectorAll('daw-clip')) {
       if (!isUpgradedClip(clipEl)) continue;
-      const clip = clipEl as unknown as Element & DetachableElement & { clipId: string };
+      const clip = clipEl as unknown as Element & DetachableElement & { clipId: ClipId };
       clip._setDetached(host._clipLinkState(trackId, clip.clipId) === 'detached');
     }
   }

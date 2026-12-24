@@ -1,7 +1,7 @@
 import type { DawTrackElement } from './elements/daw-track';
 import type { DawClipElement } from './elements/daw-clip';
 import type { TimeDisplayFormat } from './utils/time-display-format';
-import type { AnnotationData } from '@waveform-playlist/core';
+import type { AnnotationData, ClipId, TrackId } from '@waveform-playlist/core';
 
 // ---------------------------------------------------------------------------
 // Event detail types
@@ -26,20 +26,20 @@ export interface DawTimeFormatChangeDetail {
 }
 
 export interface DawTrackSelectDetail {
-  trackId: string;
+  trackId: TrackId;
 }
 
 export interface DawTrackConnectedDetail {
-  trackId: string;
+  trackId: TrackId;
   element: DawTrackElement;
 }
 
 export interface DawTrackIdDetail {
-  trackId: string;
+  trackId: TrackId;
 }
 
 export interface DawTrackUpdateDetail {
-  trackId: string;
+  trackId: TrackId;
   /**
    * The `<daw-track>` properties this update changed, by property name
    * (`'volume'`, `'pan'`, `'panLaw'`, `'muted'`, `'soloed'`, `'src'`,
@@ -58,7 +58,7 @@ export interface DawTrackUpdateDetail {
  * for its kind. The track stays in the editor; `retryTrack` loads it again.
  */
 export interface DawTrackErrorDetail {
-  trackId: string;
+  trackId: TrackId;
   error: unknown;
 }
 
@@ -73,12 +73,12 @@ export interface DawErrorDetail {
 }
 
 export interface DawRecordingStartDetail {
-  trackId: string;
+  trackId: TrackId;
   stream: MediaStream;
 }
 
 export interface DawRecordingCompleteDetail {
-  trackId: string;
+  trackId: TrackId;
   audioBuffer: AudioBuffer;
   /** Where the take starts on the timeline, in seconds. */
   start: number;
@@ -97,49 +97,49 @@ export interface DawRecordingCompleteDetail {
  *  announced here when the editor is in the page.
  *  Don't await it without a fallback. */
 export interface DawRecordingClipAddDetail {
-  trackId: string;
+  trackId: TrackId;
   /** Engine clip id — pass to `editor.updateClip()` / `removeClip()`. */
-  clipId: string;
+  clipId: ClipId;
 }
 
 export interface DawRecordingErrorDetail {
   /** The track of the take. `null`: the start was refused because no track is
    *  selected (and `startRecording()` named none). */
-  trackId: string | null;
+  trackId: TrackId | null;
   error: unknown;
 }
 
 export interface DawClipConnectedDetail {
-  clipId: string;
+  clipId: ClipId;
   element: DawClipElement;
 }
 
 export interface DawClipIdDetail {
-  trackId: string;
-  clipId: string;
+  trackId: TrackId;
+  clipId: ClipId;
 }
 
 export interface DawClipUpdateDetail {
-  trackId: string;
-  clipId: string;
+  trackId: TrackId;
+  clipId: ClipId;
 }
 
 export interface DawClipErrorDetail {
-  trackId: string;
-  clipId: string;
+  trackId: TrackId;
+  clipId: ClipId;
   error: unknown;
 }
 
 export interface DawClipMoveDetail {
-  readonly trackId: string;
-  readonly clipId: string;
+  readonly trackId: TrackId;
+  readonly clipId: ClipId;
   /** The move that was applied, in seconds. */
   readonly delta: number;
 }
 
 export interface DawClipTrimDetail {
-  readonly trackId: string;
-  readonly clipId: string;
+  readonly trackId: TrackId;
+  readonly clipId: ClipId;
   readonly boundary: 'left' | 'right';
   /** Constrained cumulative delta applied by the engine, in seconds. Already
    *  clamped by collision and boundary constraints during drag. */
@@ -147,19 +147,19 @@ export interface DawClipTrimDetail {
 }
 
 export interface DawClipSplitDetail {
-  readonly trackId: string;
-  readonly originalClipId: string;
-  readonly leftClipId: string;
-  readonly rightClipId: string;
+  readonly trackId: TrackId;
+  readonly originalClipId: ClipId;
+  readonly leftClipId: ClipId;
+  readonly rightClipId: ClipId;
 }
 
 export interface DawSpectrogramReadyDetail {
-  trackId: string;
+  trackId: TrackId;
   generation: number;
 }
 
 export interface DawSpectrogramErrorDetail {
-  trackId: string;
+  trackId: TrackId;
   generation: number;
   error: Error;
 }
@@ -293,6 +293,6 @@ export type DawEvent<K extends keyof DawEventMap> = DawEventMap[K];
 // ---------------------------------------------------------------------------
 
 export interface LoadFilesResult {
-  loaded: string[];
+  loaded: TrackId[];
   failed: Array<{ file: File; error: unknown }>;
 }

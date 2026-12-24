@@ -1,12 +1,12 @@
 import { clipEndUnits, clipTimeUnits, scheduleLiveClipFades } from '@waveform-playlist/core';
-import type { PlayoutTrack, AudioClip, FadeType } from '@waveform-playlist/core';
+import type { PlayoutTrack, AudioClip, FadeType, ClipId, TrackId } from '@waveform-playlist/core';
 import type { Tick, SchedulerEvent, SchedulerListener } from '../types';
 import type { TempoMap } from '../timeline/tempo-map';
 import type { TrackNode } from './track-node';
 
 export interface ClipEvent extends SchedulerEvent {
-  trackId: string;
-  clipId: string;
+  trackId: TrackId;
+  clipId: ClipId;
   audioBuffer: AudioBuffer;
   /** Where this source starts on the timeline, in seconds. */
   start: number;
@@ -38,7 +38,7 @@ export interface ClipEvent extends SchedulerEvent {
 }
 
 interface ActiveSource {
-  readonly trackId: string;
+  readonly trackId: TrackId;
   readonly gainNode: GainNode;
   /** The tick of the clip's start for one the scheduler's window found; null
    *  for one started mid-clip, which no window finds again. */
@@ -61,8 +61,8 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
   private _audioContext: AudioContext;
   private _tempoMap: TempoMap;
   private _toAudioTime: (transportTime: number) => number;
-  private _tracks: Map<string, TrackClipState> = new Map();
-  private _trackNodes: Map<string, TrackNode> = new Map();
+  private _tracks: Map<TrackId, TrackClipState> = new Map();
+  private _trackNodes: Map<TrackId, TrackNode> = new Map();
   private _activeSources: Map<AudioBufferSourceNode, ActiveSource> = new Map();
 
   private _playEnd: number | null = null;
@@ -116,7 +116,7 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     }
   }
 
-  setTracks(tracks: readonly PlayoutTrack[], trackNodes: Map<string, TrackNode>): void {
+  setTracks(tracks: readonly PlayoutTrack[], trackNodes: Map<TrackId, TrackNode>): void {
     this._tracks.clear();
     this._trackNodes = trackNodes;
     for (const track of tracks) {
@@ -128,7 +128,7 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     }
   }
 
-  updateTrack(trackId: string, track: PlayoutTrack): void {
+  updateTrack(trackId: TrackId, track: PlayoutTrack): void {
     this._tracks.set(trackId, { track, clips: track.clips });
     this._silenceTrack(trackId);
   }
@@ -287,7 +287,7 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
    * scheduled stops, and the clips that span `fromTick` (the position) or start
    * before `toTick` (how far the scheduler has got) are started.
    */
-  restartTracks(trackIds: ReadonlySet<string>, fromTick: Tick, toTick: Tick): void {
+  restartTracks(trackIds: ReadonlySet<TrackId>, fromTick: Tick, toTick: Tick): void {
     for (const trackId of trackIds) this._silenceTrack(trackId);
     this._startSpanning(fromTick, trackIds);
     for (const event of this.generate(fromTick, toTick)) {
@@ -296,7 +296,7 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
   }
 
   /** Starts, mid-clip, each clip that began before `newTick` and is not over. */
-  private _startSpanning(newTick: Tick, only?: ReadonlySet<string>): void {
+  private _startSpanning(newTick: Tick, only?: ReadonlySet<TrackId>): void {
     const now = this._tempoMap.ticksToSeconds(newTick);
     const nowUnits = clipTimeUnits(now);
 
@@ -367,7 +367,7 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     for (const [source, info] of this._activeSources) this._silenceSource(source, info);
   }
 
-  private _silenceTrack(trackId: string): void {
+  private _silenceTrack(trackId: TrackId): void {
     for (const [source, info] of this._activeSources) {
       if (info.trackId === trackId) this._silenceSource(source, info);
     }

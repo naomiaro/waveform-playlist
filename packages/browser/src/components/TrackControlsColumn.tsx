@@ -1,6 +1,12 @@
 import React, { use, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isToggleInput, shownTrackName } from '@waveform-playlist/core';
-import type { DecidedPanLaw, PanLaw, RenderMode, TrackKind } from '@waveform-playlist/core';
+import type {
+  DecidedPanLaw,
+  PanLaw,
+  RenderMode,
+  TrackKind,
+  TrackId,
+} from '@waveform-playlist/core';
 import type { MixerChangeOptions } from '@waveform-playlist/engine';
 import { warnMisplacedPart } from './partWarnings';
 import {
@@ -58,7 +64,7 @@ const isCustomElement = (target: EventTarget): boolean =>
   target instanceof Element && target.localName.includes('-');
 
 interface TrackControlsSlotProps {
-  trackId: string;
+  trackId: TrackId;
   index: number;
   kind: TrackKind;
   name: string;

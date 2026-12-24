@@ -440,7 +440,9 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
 
       await expect(boxes).toHaveCount(annotationsBefore + 1);
       // The page labels a box with its id; the new one fills the gap.
-      await expect(boxes.nth(1)).toHaveAccessibleName(/^annotation_\d+ 0:02\.080–0:02\.680$/);
+      await expect(boxes.nth(1)).toHaveAccessibleName(
+        /^annotation_[0-9a-f-]{36} 0:02\.080–0:02\.680$/
+      );
     });
   });
 

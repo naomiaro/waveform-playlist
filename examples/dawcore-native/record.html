@@ -252,7 +252,7 @@
       const d = e.detail;
       const offsetMs = (d.offset * 1000).toFixed(1);
       addLog(
-        'recording-complete: track=' + d.trackId.slice(0, 8) + '…' +
+        'recording-complete: track=…' + d.trackId.slice(-8) +
           ' duration=' + d.duration.toFixed(2) + 's' +
           ' latency-skip=' + offsetMs + 'ms' +
           ' channels=' + d.audioBuffer.numberOfChannels
@@ -260,8 +260,8 @@
     });
     editor.addEventListener('daw-recording-clip-add', (e) => {
       addLog(
-        'recording-clip-add: track=' + e.detail.trackId.slice(0, 8) + '…' +
-          ' clip=' + e.detail.clipId.slice(0, 8) + '…'
+        'recording-clip-add: track=…' + e.detail.trackId.slice(-8) +
+          ' clip=…' + e.detail.clipId.slice(-8)
       );
     });
     editor.addEventListener('daw-recording-error', (e) => {

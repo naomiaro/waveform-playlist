@@ -1,6 +1,6 @@
 {
   "name": "@waveform-playlist/browser",
-  "version": "19.0.0-next.39",
+  "version": "19.0.0-next.40",
   "description": "Browser bundle for waveform-playlist with React",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
@@ -86,7 +86,6 @@
     "@waveform-playlist/engine": "workspace:*",
     "@waveform-playlist/ui-components": "workspace:*",
     "@waveform-playlist/worklets": "workspace:*",
-    "uuid": "^13.0.2",
     "waveform-data": "^4.5.2"
   },
   "peerDependencies": {

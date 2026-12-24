@@ -93,6 +93,7 @@ waveform-playlist/
 - **Utilities:**
   - `clipTime.ts` — the clip-time grid: `CLIP_TIME_UNITS_PER_SECOND`, `MIN_CLIP_DURATION_SECONDS`, `clipTimeUnits`, `clipTimeSeconds`, `clipEndUnits`, `clipDurationUnits`, and the two derivations of sample counts, `clipTimelineSamples` (a view's or an engine's rate) and `clipSourceSamples` (a buffer's or the peaks' rate)
   - `endlessTimeline.ts` — `endlessTimelineEnd(reach, visible)`: where a multitrack timeline is drawn to past what it holds, one to two visible widths past the reach (the further of the visible right edge and the playhead), in steps of one visible width. Unit-free (seconds or pixels); both editors draw to the larger of it and what the timeline holds
+  - `ids.ts` — `TrackId`, `ClipId` and the one id generator (`createTrackId`, `createClipId`, `createAnnotationId`)
   - `clipTimeHelpers.ts` — `clipPixelWidth` (the pixel width of a clip from its samples of the view)
   - `dBUtils.ts` — `dBToNormalized`, `normalizedToDb`, `gainToNormalized` (dB ↔ 0-1 conversions for VU meters)
   - `valueSource.ts` — `ValueSource<T>` (`subscribe` + `getSnapshot`), `createValueSource()`, `MeterLevels`/`MeterSource`, `RecordingProgress`/`RecordingProgressSource`, `silentMeterLevels()` (values that change ~60 times a second and are kept out of UI state)
@@ -1090,7 +1091,7 @@ export interface LoopContextValue {
 }
 
 export interface SelectedTrackIdContextValue {
-  selectedTrackId: string | null;
+  selectedTrackId: TrackId | null;
 }
 
 export interface UndoRedoContextValue {
@@ -1142,13 +1143,13 @@ export interface PlaybackControlsContextValue {
 // 3b. The actions only the multitrack editor has (WebAudioProvider only)
 export interface EditorControlsContextValue {
   // Track mixer, by track id; each call an undo step (MixerChangeOptions from engine)
-  setTrackMute: (trackId: string, muted: boolean, options?: MixerChangeOptions) => void;
-  setTrackSolo: (trackId: string, soloed: boolean, options?: MixerChangeOptions) => void;
-  setTrackVolume: (trackId: string, volume: number, options?: MixerChangeOptions) => void;
-  setTrackPan: (trackId: string, pan: number, options?: MixerChangeOptions) => void;
-  reorderTrack: (trackId: string, toIndex: number) => void;
+  setTrackMute: (trackId: TrackId, muted: boolean, options?: MixerChangeOptions) => void;
+  setTrackSolo: (trackId: TrackId, soloed: boolean, options?: MixerChangeOptions) => void;
+  setTrackVolume: (trackId: TrackId, volume: number, options?: MixerChangeOptions) => void;
+  setTrackPan: (trackId: TrackId, pan: number, options?: MixerChangeOptions) => void;
+  reorderTrack: (trackId: TrackId, toIndex: number) => void;
   setTrackDragPreview: React.Dispatch<React.SetStateAction<TrackDragPreview | null>>;
-  setSelectedTrackId: (trackId: string | null) => void;
+  setSelectedTrackId: (trackId: TrackId | null) => void;
   // Zoom
   zoomIn: () => void;
   zoomOut: () => void;

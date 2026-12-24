@@ -152,7 +152,7 @@
         const tag = document.createElement('span');
         tag.textContent = kind.padEnd(18);
         tag.style.color = EVENT_COLOR[kind];
-        line.append(tag, trackId.slice(0, 8));
+        line.append(tag, trackId.slice(-8));
         status.prepend(line);
         while (status.children.length > 16) status.lastChild.remove();
       }

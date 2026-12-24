@@ -17,7 +17,7 @@
  * onto, read from the arrangement's `recordingTrackIds`.
  */
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
-import type { DecidedPanLaw } from '@waveform-playlist/core';
+import type { DecidedPanLaw, TrackId } from '@waveform-playlist/core';
 import { callPastAdapter } from '@waveform-playlist/engine';
 import type { Arrangement, MixerChangeOptions } from '@waveform-playlist/engine';
 import type { DragGuard } from './dragGuard';
@@ -48,12 +48,12 @@ function isTrackId(setter: MixerSetter, trackId: unknown): trackId is string {
 }
 
 export interface ArrangementEditing {
-  setTrackMute: (trackId: string, muted: boolean, options?: MixerChangeOptions) => void;
-  setTrackSolo: (trackId: string, soloed: boolean, options?: MixerChangeOptions) => void;
-  setTrackVolume: (trackId: string, volume: number, options?: MixerChangeOptions) => void;
-  setTrackPan: (trackId: string, pan: number, options?: MixerChangeOptions) => void;
-  setTrackPanLaw: (trackId: string, panLaw: DecidedPanLaw, options?: MixerChangeOptions) => void;
-  reorderTrack: (trackId: string, toIndex: number) => void;
+  setTrackMute: (trackId: TrackId, muted: boolean, options?: MixerChangeOptions) => void;
+  setTrackSolo: (trackId: TrackId, soloed: boolean, options?: MixerChangeOptions) => void;
+  setTrackVolume: (trackId: TrackId, volume: number, options?: MixerChangeOptions) => void;
+  setTrackPan: (trackId: TrackId, pan: number, options?: MixerChangeOptions) => void;
+  setTrackPanLaw: (trackId: TrackId, panLaw: DecidedPanLaw, options?: MixerChangeOptions) => void;
+  reorderTrack: (trackId: TrackId, toIndex: number) => void;
   undo: () => void;
   redo: () => void;
   /** The value of `RecordingTrackContext`; a new object only when the take's track changes. */
@@ -86,35 +86,35 @@ export function useArrangementEditing(
   dragGuard: DragGuard
 ): ArrangementEditing {
   const setTrackMute = useCallback(
-    (trackId: string, muted: boolean, options?: MixerChangeOptions) => {
+    (trackId: TrackId, muted: boolean, options?: MixerChangeOptions) => {
       if (isTrackId('setTrackMute', trackId))
         callPastAdapter(arrangement, () => arrangement.setTrackMute(trackId, muted, options));
     },
     [arrangement]
   );
   const setTrackSolo = useCallback(
-    (trackId: string, soloed: boolean, options?: MixerChangeOptions) => {
+    (trackId: TrackId, soloed: boolean, options?: MixerChangeOptions) => {
       if (isTrackId('setTrackSolo', trackId))
         callPastAdapter(arrangement, () => arrangement.setTrackSolo(trackId, soloed, options));
     },
     [arrangement]
   );
   const setTrackVolume = useCallback(
-    (trackId: string, volume: number, options?: MixerChangeOptions) => {
+    (trackId: TrackId, volume: number, options?: MixerChangeOptions) => {
       if (isTrackId('setTrackVolume', trackId))
         callPastAdapter(arrangement, () => arrangement.setTrackVolume(trackId, volume, options));
     },
     [arrangement]
   );
   const setTrackPan = useCallback(
-    (trackId: string, pan: number, options?: MixerChangeOptions) => {
+    (trackId: TrackId, pan: number, options?: MixerChangeOptions) => {
       if (isTrackId('setTrackPan', trackId))
         callPastAdapter(arrangement, () => arrangement.setTrackPan(trackId, pan, options));
     },
     [arrangement]
   );
   const setTrackPanLaw = useCallback(
-    (trackId: string, panLaw: DecidedPanLaw, options?: MixerChangeOptions) => {
+    (trackId: TrackId, panLaw: DecidedPanLaw, options?: MixerChangeOptions) => {
       if (isTrackId('setTrackPanLaw', trackId)) {
         callPastAdapter(arrangement, () => arrangement.setTrackPanLaw(trackId, panLaw, options));
       }
@@ -122,7 +122,7 @@ export function useArrangementEditing(
     [arrangement]
   );
   const reorderTrack = useCallback(
-    (trackId: string, toIndex: number) => arrangement.reorderTrack(trackId, toIndex),
+    (trackId: TrackId, toIndex: number) => arrangement.reorderTrack(trackId, toIndex),
     [arrangement]
   );
   // Undo and redo do nothing while a clip or track drag is in progress (#848).

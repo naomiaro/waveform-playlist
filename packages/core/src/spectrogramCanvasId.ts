@@ -1,3 +1,4 @@
+import type { ClipId } from './ids';
 import { shownValue } from './shownValue';
 /**
  * Canonical spectrogram canvas-ID contract.
@@ -49,7 +50,7 @@ import { shownValue } from './shownValue';
 export interface SpectrogramCanvasRegistration {
   canvasId: string;
   canvas: OffscreenCanvas;
-  clipId: string;
+  clipId: ClipId;
   channelIndex: number;
   chunkIndex: number;
   widthPx: number;
@@ -65,7 +66,7 @@ export interface SpectrogramCanvasRegistration {
 }
 
 export interface SpectrogramCanvasIdParts {
-  clipId: string;
+  clipId: ClipId;
   channelIndex: number;
   chunkIndex: number;
   /** A safe integer of 1 or more; omitted, the id has no view part. */
