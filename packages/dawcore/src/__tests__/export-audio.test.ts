@@ -1032,6 +1032,8 @@ describe('exportAudioImpl with MIDI tracks (#759)', () => {
     expect(ctx.sources[0].start).toHaveBeenCalledWith(0);
     // masterChain input, output, masterVolume.
     expect(ctx.sources[0].connect).toHaveBeenCalledWith(ctx.gains[2]);
+    // Not in the graph a second time, as tracks.
+    expect(panStages).toHaveLength(0);
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -1064,6 +1066,35 @@ describe('exportAudioImpl with MIDI tracks (#759)', () => {
     await exportOf([midiTrack({ panLaw: 'stereo' })], adapter, { duration: 1 }, delay());
     expect(offlineInstances).toHaveLength(1);
     expect(panStages.map(({ panLaw }) => panLaw)).toEqual(['mono']);
+  });
+
+  it('the effects reach the output of their render, and are let go after it', async () => {
+    const dispose = vi.fn();
+    registerEffect('midi-fx', {
+      label: 'MIDI FX',
+      category: 'dynamics',
+      defaults: {},
+      params: {},
+      create: (ctx) => {
+        const node = ctx.createGain();
+        return { input: node, output: node, applyParams: () => {}, dispose };
+      },
+    });
+    await exportOf(
+      [midiTrack()],
+      midiAdapter().adapter,
+      { duration: 1 },
+      {
+        getTrackEffectsState: async () => [
+          { kind: 'native', type: 'midi-fx', params: {}, bypassed: false } as never,
+        ],
+      }
+    );
+    const [own] = offlineInstances;
+    expect(own.gains.some(({ connect }) => connect.mock.calls[0]?.[0] === own.destination)).toBe(
+      true
+    );
+    expect(dispose).toHaveBeenCalledTimes(1);
   });
 
   it('renders no effects for a chain that is bypassed', async () => {
@@ -1108,6 +1139,10 @@ describe('exportAudioImpl with MIDI tracks (#759)', () => {
     const { adapter } = midiAdapter({ 'midi-1': 5 });
     await exportOf([midiTrack()], adapter, { startTime: 4.5 }, effects);
     expect(offlineInstances[0].options.length).toBe(exportRenderFrames(500, RATE));
+    // The mix has the tail too.
+    expect(offlineInstances[1].sources[0]).toMatchObject({
+      buffer: { length: exportRenderFrames(500, RATE) },
+    });
     offlineInstances.length = 0;
     // Another track rings to 6 s; this one is silent from 5 s on.
     const other = midiTrack({ id: 'other', muted: true });

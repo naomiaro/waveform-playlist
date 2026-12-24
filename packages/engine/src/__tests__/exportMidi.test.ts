@@ -287,6 +287,12 @@ describe('mix (#759)', () => {
     }
   });
 
+  it('goes on after a track that is over before the window', async () => {
+    const { mix } = prepared({ A: {}, B: { endTime: 1 } });
+    const mixed = await mix([track('A'), track('B')], { ...window, startTime: 2 }, 1000);
+    expect(at(mixed, 0)).toEqual(near(Math.SQRT1_2, Math.SQRT1_2));
+  });
+
   it('keeps to its length when an adapter renders more', async () => {
     const { mix } = prepared({ A: {} });
     expect((await mix([track('A')], window, 100))!.length).toBe(100);

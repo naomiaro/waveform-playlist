@@ -366,6 +366,9 @@ describe('exportWav renders MIDI tracks (#759)', () => {
     // The track through its effects, then the file.
     expect(renderMock.durations).toHaveLength(2);
     for (const duration of renderMock.durations) expect(duration).toBeGreaterThan(62);
+    // The mix has the tail too.
+    const { length } = tone.players[1].buffer.buffer as InstanceType<typeof FakeAudioBuffer>;
+    expect(length / 48000).toBeCloseTo(renderMock.durations[1], 4);
   });
 
   it('renders with the adapter of the provider it is under', async () => {
