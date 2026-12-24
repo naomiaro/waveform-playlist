@@ -1,5 +1,6 @@
 import {
   clipKind,
+  panMatrix,
   shownValue,
   trackKind,
   type PlayoutTrack,
@@ -7,25 +8,40 @@ import {
 } from '@waveform-playlist/core';
 import type { MidiRender, MidiRenderWindow, PlayoutAdapter } from './types';
 
-/** The MIDI of one track of an export. */
-interface TrackMidi extends Pick<MidiRender, 'endTime'> {
-  /**
-   * The track's notes in the window (`MidiRender.render`): a buffer that starts
-   * with the window and ends with the last note, so it can be shorter. `null`
-   * for a window that starts when they have all faded out.
-   */
-  render(window: MidiRenderWindow): Promise<AudioBuffer | null>;
-}
-
 /** The MIDI tracks of an export, ready to be rendered. */
 export interface ExportMidi {
-  /** By track id. A track without notes has none, nor has any when the adapter renders no MIDI. */
-  readonly renders: ReadonlyMap<TrackId, TrackMidi>;
-  /** When the last note of them all has faded out, in seconds on the timeline; 0 with none. */
+  /**
+   * When the last note of each track has faded out, in seconds on the timeline.
+   * A track without notes is not in it, nor is any when the adapter renders no MIDI.
+   */
+  readonly endTimes: ReadonlyMap<TrackId, number>;
+  /** The latest of them; 0 with none. */
   readonly endTime: number;
   /** Why no MIDI can be rendered, or `null` when it can. */
   readonly refusal: string | null;
+  /**
+   * The given tracks in the window, mixed to stereo over `frames` frames from its
+   * start. `null` when none of them sounds. One track is rendered at a time and
+   * let go once it is added, so the memory does not grow with their number.
+   *
+   * `applyEffects` puts a track's notes through its effects, before volume and
+   * pan, and returns as many frames as the mix has, since an effect can ring on.
+   * It gets `null` for a track with no notes in the window. A track without
+   * effects has none.
+   */
+  readonly mix: (
+    tracks: ReadonlyArray<{
+      readonly id: TrackId;
+      readonly volume: number;
+      readonly pan: number;
+      readonly applyEffects?: (notes: AudioBuffer | null) => Promise<AudioBuffer>;
+    }>,
+    window: MidiRenderWindow,
+    frames: number
+  ) => Promise<AudioBuffer | null>;
 }
+
+type MixedMidiTrack = Parameters<ExportMidi['mix']>[0][number];
 
 type MidiAdapter = Pick<PlayoutAdapter, 'prepareMidiRender'>;
 
@@ -39,7 +55,8 @@ export function prepareExportMidi(
   tracks: readonly PlayoutTrack[],
   adapter: MidiAdapter | null | undefined
 ): ExportMidi {
-  const renders = new Map<TrackId, TrackMidi>();
+  const renders = new Map<TrackId, MidiRender>();
+  const endTimes = new Map<TrackId, number>();
   let endTime = 0;
   for (const track of tracks) {
     if (trackKind(track) !== 'midi') continue;
@@ -51,25 +68,89 @@ export function prepareExportMidi(
           `"${track.id}" the endTime ${shownValue(render.endTime)}; it must be a number of seconds, 0 or more`
       );
     }
-    renders.set(track.id, untilItsEnd(render));
+    renders.set(track.id, render);
+    endTimes.set(track.id, render.endTime);
     endTime = Math.max(endTime, render.endTime);
   }
-  return { renders, endTime, refusal: refusalOf(adapter) };
+  return {
+    endTimes,
+    endTime,
+    refusal: refusalOf(adapter),
+    mix: (heard, window, frames) => mixTracks(renders, heard, window, frames),
+  };
 }
 
-/** Asks `render` for no more than its notes: a long export with a few notes stays cheap. */
-function untilItsEnd(render: MidiRender): TrackMidi {
-  const { endTime } = render;
-  return {
-    endTime,
-    async render(window) {
-      const { startTime, sampleRate } = window;
-      // Up to the sample the last note ends in.
-      const seconds = Math.ceil((endTime - startTime) * sampleRate) / sampleRate;
-      if (!(seconds > 0)) return null;
-      return render.render({ ...window, duration: Math.min(window.duration, seconds) });
-    },
-  };
+async function mixTracks(
+  renders: ReadonlyMap<TrackId, MidiRender>,
+  tracks: readonly MixedMidiTrack[],
+  window: MidiRenderWindow,
+  frames: number
+): Promise<AudioBuffer | null> {
+  let mix: AudioBuffer | null = null;
+  for (const track of tracks) {
+    const render = renders.get(track.id);
+    if (render) mix = await withTrack(mix, track, render, window, frames);
+  }
+  return mix;
+}
+
+/** Adds one track to the mix. A call of its own: its buffers are let go when it returns. */
+async function withTrack(
+  mix: AudioBuffer | null,
+  track: MixedMidiTrack,
+  render: MidiRender,
+  window: MidiRenderWindow,
+  frames: number
+): Promise<AudioBuffer | null> {
+  const notes = await renderNotes(render, window);
+  const sound = track.applyEffects ? await track.applyEffects(notes) : notes;
+  if (!sound) return mix;
+  const target =
+    mix ?? new AudioBuffer({ numberOfChannels: 2, length: frames, sampleRate: window.sampleRate });
+  // Playback pans a MIDI track with the mono law, also behind a stereo effect:
+  // each side keeps to its side.
+  const { ll, rr } = panMatrix(track.pan, 'mono');
+  addScaled(target, sound, 0, track.volume * ll);
+  // A task of its own for each side: a long file takes some tens of ms for one.
+  await nextTask();
+  addScaled(target, sound, 1, track.volume * rr);
+  await nextTask();
+  return target;
+}
+
+/**
+ * Asks for no more of the window than the notes last: a long export with a few
+ * notes stays cheap. `null` for a window that starts when they have faded out.
+ */
+async function renderNotes(
+  render: MidiRender,
+  window: MidiRenderWindow
+): Promise<AudioBuffer | null> {
+  const { startTime, duration, sampleRate } = window;
+  // Up to the sample the last note ends in.
+  const seconds = Math.ceil((render.endTime - startTime) * sampleRate) / sampleRate;
+  if (!(seconds > 0)) return null;
+  return render.render({ ...window, duration: Math.min(duration, seconds) });
+}
+
+/** Adds one side of `sound`, whose only channel is both when it is mono. */
+function addScaled(mix: AudioBuffer, sound: AudioBuffer, side: 0 | 1, gain: number): void {
+  const target = mix.getChannelData(side);
+  const samples = sound.getChannelData(Math.min(side, sound.numberOfChannels - 1));
+  const length = Math.min(target.length, samples.length);
+  for (let i = 0; i < length; i++) target[i] += samples[i] * gain;
+}
+
+/** Lets the page's other tasks run. By a message: a hidden tab slows its timers down. */
+function nextTask(): Promise<void> {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      resolve();
+    };
+    port2.postMessage(null);
+  });
 }
 
 function refusalOf(adapter: MidiAdapter | null | undefined): string | null {

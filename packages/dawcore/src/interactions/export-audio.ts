@@ -133,7 +133,7 @@ export async function exportAudioImpl(
       effects,
       hasEffect: hasActiveEffect(effects),
       plays:
-        (midi.renders.get(track.id)?.endTime ?? 0) > startTime ||
+        (midi.endTimes.get(track.id) ?? 0) > startTime ||
         track.clips.some(
           (clip) => clip.audioBuffer && clip.duration > 0 && clip.start + clip.duration > startTime
         ),
@@ -154,11 +154,24 @@ export async function exportAudioImpl(
     givenDuration === undefined &&
     exportTracksWithTail(audible, hasActiveEffect(masterEffects)).length > 0;
 
-  const ctx = new OfflineAudioContext({
-    numberOfChannels: channels,
-    length: rings ? exportRenderFrames(contentFrames, sampleRate) : contentFrames,
-    sampleRate,
-  });
+  const length = rings ? exportRenderFrames(contentFrames, sampleRate) : contentFrames;
+
+  // One MIDI track after the other, so one track's sound is in memory at a time.
+  const midiMix = await midi.mix(
+    audible.map(({ track: { id, volume, pan }, effects }) => ({
+      id,
+      volume,
+      pan,
+      applyEffects:
+        effects.length > 0
+          ? (notes) => renderTrackEffects(notes, effects, length, sampleRate)
+          : undefined,
+    })),
+    midiWindow,
+    length
+  );
+
+  const ctx = new OfflineAudioContext({ numberOfChannels: channels, length, sampleRate });
 
   const cleanups: Array<() => void> = [];
   try {
@@ -173,7 +186,11 @@ export async function exportAudioImpl(
     masterVolume.connect(masterChain.input);
     masterChain.output.connect(ctx.destination);
 
+    if (midiMix) playFromStart(ctx, midiMix, masterVolume);
+
     for (const { track, effects } of audible) {
+      // Its notes are in the mix, or left out with a warning.
+      if (trackKind(track) === 'midi') continue;
       const chain = await buildOfflineChain(ctx, effects);
       cleanups.push(chain.dispose);
 
@@ -185,9 +202,7 @@ export async function exportAudioImpl(
       volume.gain.value = track.volume;
       // Same pan stage as live (#669): the law is the track's own (#684),
       // not whatever layout the effects chain outputs.
-      // A MIDI track is played with the mono law, whatever its own is.
-      const panLaw = trackKind(track) === 'midi' ? 'mono' : trackPanLaw(track);
-      const panStage = createPanStage(ctx, track.pan, panLaw);
+      const panStage = createPanStage(ctx, track.pan, trackPanLaw(track));
       cleanups.push(panStage.dispose);
       chain.output.connect(volume);
       volume.connect(panStage.input);
@@ -195,13 +210,6 @@ export async function exportAudioImpl(
 
       for (const clip of track.clips) {
         scheduleClip(ctx, clip, startTime, duration, chain.input);
-      }
-      const notes = await midi.renders.get(track.id)?.render(midiWindow);
-      if (notes) {
-        const source = ctx.createBufferSource();
-        source.buffer = notes;
-        source.connect(chain.input);
-        source.start(0);
       }
     }
 
@@ -216,6 +224,35 @@ export async function exportAudioImpl(
       }
     }
   }
+}
+
+/** The notes of a MIDI track through its effects, on a context of their own. */
+async function renderTrackEffects(
+  notes: AudioBuffer | null,
+  effects: SerializedEffectEntry[],
+  length: number,
+  sampleRate: number
+): Promise<AudioBuffer> {
+  const ctx = new OfflineAudioContext({ numberOfChannels: 2, length, sampleRate });
+  const chain = await buildOfflineChain(ctx, effects);
+  try {
+    if (notes) playFromStart(ctx, notes, chain.input);
+    chain.output.connect(ctx.destination);
+    return await ctx.startRendering();
+  } finally {
+    chain.dispose();
+  }
+}
+
+function playFromStart(
+  ctx: OfflineAudioContext,
+  buffer: AudioBuffer,
+  destination: AudioNode
+): void {
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  source.connect(destination);
+  source.start(0);
 }
 
 /**

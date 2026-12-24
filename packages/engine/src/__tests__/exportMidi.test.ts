@@ -1,7 +1,7 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { prepareExportMidi, warnMidiLeftOut } from '../exportMidi';
-import type { MidiRender } from '../types';
+import type { MidiRender, MidiRenderWindow } from '../types';
 
 const NOTE = { midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.9 };
 
@@ -42,7 +42,7 @@ describe('prepareExportMidi (#759)', () => {
     const tracks = [midi('A'), track('audio', 'audio', [clip()]), midi('B'), midi('C')];
     const prepared = prepareExportMidi(tracks, { prepareMidiRender });
     expect(prepareMidiRender.mock.calls.map(([t]) => t.id)).toEqual(['A', 'B', 'C']);
-    expect([...prepared.renders].map(([id, { endTime }]) => [id, endTime])).toEqual([
+    expect([...prepared.endTimes]).toEqual([
       ['A', 4],
       ['B', 7],
     ]);
@@ -54,45 +54,6 @@ describe('prepareExportMidi (#759)', () => {
     const ends: Record<string, number> = { A: 9, B: 7 };
     const adapter = { prepareMidiRender: ({ id }: { id: string }) => render(ends[id]) };
     expect(prepareExportMidi([midi('A'), midi('B')], adapter).endTime).toBe(9);
-  });
-
-  it.each([
-    ['all of it, when notes sound to its end', 0, 3, 3],
-    ['no further than the last note', 0, 600, 4],
-    ['no further than the last note, from a start later on', 3, 600, 1],
-    ['the sample the last note ends in', 0.0005, 600, 4],
-  ])(
-    'asks for the part of the window with notes: %s',
-    async (_name, startTime, duration, asked) => {
-      const buffer = {} as AudioBuffer;
-      const last = { endTime: 4, render: vi.fn(async () => buffer) };
-      const { renders } = prepareExportMidi([midi('A')], { prepareMidiRender: () => last });
-      const window = { startTime, duration, sampleRate: 1000 };
-      expect(await renders.get('A')!.render(window)).toBe(buffer);
-      expect(last.render.mock.calls).toEqual([[{ ...window, duration: asked }]]);
-    }
-  );
-
-  it('does not ask for a window that starts when the notes have faded out', async () => {
-    const over = render(4);
-    const { renders } = prepareExportMidi([midi('A')], { prepareMidiRender: () => over });
-    const later = { startTime: 4, duration: 2, sampleRate: 1000 };
-    expect(await renders.get('A')!.render(later)).toBeNull();
-    expect(over.render).not.toHaveBeenCalled();
-  });
-
-  it('renders on the object the adapter gave', async () => {
-    const buffer = {} as AudioBuffer;
-    const own = {
-      endTime: 1,
-      buffer,
-      async render() {
-        return this.buffer;
-      },
-    };
-    const { renders } = prepareExportMidi([midi('A')], { prepareMidiRender: () => own });
-    const window = { startTime: 0, duration: 1, sampleRate: 1000 };
-    expect(await renders.get('A')!.render(window)).toBe(buffer);
   });
 
   it.each([
@@ -124,7 +85,7 @@ describe('prepareExportMidi (#759)', () => {
     ['an adapter without the method', {}, 'has no prepareMidiRender()'],
   ])('%s: renders nothing and says why', (_name, adapter, reason) => {
     const prepared = prepareExportMidi([midi('A')], adapter);
-    expect(prepared.renders.size).toBe(0);
+    expect(prepared.endTimes.size).toBe(0);
     expect(prepared.endTime).toBe(0);
     expect(prepared.refusal).toContain(reason);
   });
@@ -153,5 +114,178 @@ describe('warnMidiLeftOut (#759)', () => {
     expect(warningsFor([midi('A')], {}, 3, 1)).toEqual([]);
     expect(warningsFor([midi('A')], {}, 0, 1)).toEqual([]);
     expect(warningsFor([midi('A')], {}, 2.9, 1)).toHaveLength(1);
+  });
+});
+
+describe('mix (#759)', () => {
+  const RATE = 1000;
+
+  class FakeAudioBuffer {
+    readonly length: number;
+    readonly numberOfChannels: number;
+    private readonly channels: Float32Array[];
+    constructor(
+      readonly options: { length: number; numberOfChannels: number; sampleRate: number }
+    ) {
+      this.length = options.length;
+      this.numberOfChannels = options.numberOfChannels;
+      this.channels = Array.from(
+        { length: options.numberOfChannels },
+        () => new Float32Array(options.length)
+      );
+    }
+    getChannelData(channel: number) {
+      return this.channels[channel];
+    }
+  }
+  /** Each channel at a level of its own. */
+  const sound = (length: number, ...levels: number[]) => {
+    const buffer = new FakeAudioBuffer({
+      length,
+      numberOfChannels: levels.length,
+      sampleRate: RATE,
+    });
+    levels.forEach((level, channel) => buffer.getChannelData(channel).fill(level));
+    return buffer as unknown as AudioBuffer;
+  };
+  /** What an adapter renders for each track, in this order; `log` has what happened. */
+  const prepared = (tracks: Record<string, { endTime?: number; levels?: number[] }>) => {
+    const log: string[] = [];
+    const windows: MidiRenderWindow[] = [];
+    const adapter = {
+      prepareMidiRender: ({ id }: { id: string }): MidiRender => ({
+        endTime: tracks[id].endTime ?? 4,
+        render: async (window) => {
+          log.push('render ' + id);
+          windows.push(window);
+          return sound(Math.round(window.duration * RATE), ...(tracks[id].levels ?? [1]));
+        },
+      }),
+    };
+    return {
+      ...prepareExportMidi(
+        Object.keys(tracks).map((id) => midi(id)),
+        adapter
+      ),
+      log,
+      windows,
+    };
+  };
+  const track = (id: string, fields: { volume?: number; pan?: number } = {}) => ({
+    id,
+    volume: 1,
+    pan: 0,
+    ...fields,
+  });
+  const window = { startTime: 0, duration: 4, sampleRate: RATE };
+  /** Both sides of the mix at a frame. */
+  const at = (mix: AudioBuffer | null, frame: number) =>
+    [0, 1].map((channel) => mix!.getChannelData(channel)[frame]);
+  const near = (...values: number[]) => values.map((value) => expect.closeTo(value, 6));
+
+  beforeEach(() => vi.stubGlobal('AudioBuffer', FakeAudioBuffer));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ['all of it, when notes sound to its end', 0, 3, 3],
+    ['no further than the last note', 0, 600, 4],
+    ['no further than the last note, from a start later on', 3, 600, 1],
+    ['the sample the last note ends in', 0.0005, 600, 4],
+  ])(
+    'asks for the part of the window with notes: %s',
+    async (_name, startTime, duration, asked) => {
+      const { mix, windows } = prepared({ A: {} });
+      await mix([track('A')], { ...window, startTime, duration }, 5000);
+      expect(windows).toEqual([{ ...window, startTime, duration: asked }]);
+    }
+  );
+
+  it('renders on the object the adapter gave', async () => {
+    const own = {
+      endTime: 1,
+      level: 0.5,
+      async render() {
+        return sound(10, this.level);
+      },
+    };
+    const { mix } = prepareExportMidi([midi('A')], { prepareMidiRender: () => own });
+    expect(at(await mix([track('A', { pan: -1 })], window, 10), 0)).toEqual(near(0.5, 0));
+  });
+
+  it('adds the tracks with their volume and the mono pan law, without a limit at 1', async () => {
+    const { mix } = prepared({ mono: { levels: [1] }, stereo: { levels: [1, -0.5], endTime: 2 } });
+    const mixed = await mix(
+      [track('mono', { volume: 2, pan: -0.5 }), track('stereo', { volume: 3 })],
+      window,
+      6000
+    );
+    const [left, right] = [Math.cos(Math.PI / 8), Math.sin(Math.PI / 8)];
+    expect(at(mixed, 0)).toEqual(near(2 * left + 3 * Math.SQRT1_2, 2 * right - 1.5 * Math.SQRT1_2));
+    // The second ends at 2 s, the first at 4 s.
+    expect(at(mixed, 2000)).toEqual(near(2 * left, 2 * right));
+    expect(at(mixed, 4000)).toEqual([0, 0]);
+    expect(mixed).toMatchObject({ length: 6000, numberOfChannels: 2 });
+    expect((mixed as unknown as FakeAudioBuffer).options.sampleRate).toBe(RATE);
+  });
+
+  it('is done with a track before it renders the next', async () => {
+    const { mix, log } = prepared({ A: {}, B: {}, C: {} });
+    const effects = (id: string) => async (notes: AudioBuffer | null) => {
+      log.push('effects ' + id);
+      await Promise.resolve();
+      log.push('done ' + id);
+      return notes!;
+    };
+    const tracks = ['A', 'B', 'C'].map((id) => ({ ...track(id), applyEffects: effects(id) }));
+    await mix(tracks, window, 4000);
+    expect(log).toEqual(
+      ['A', 'B', 'C'].flatMap((id) => ['render ' + id, 'effects ' + id, 'done ' + id])
+    );
+  });
+
+  it('puts the notes through the effects first, and adds their tail', async () => {
+    const { mix } = prepared({ A: { endTime: 1, levels: [0.25] } });
+    const applyEffects = vi.fn(async (notes: AudioBuffer | null) => {
+      expect(notes!.length).toBe(1000);
+      return sound(6000, 0.5, 1);
+    });
+    const mixed = await mix([{ ...track('A', { volume: 0.5 }), applyEffects }], window, 6000);
+    expect(applyEffects).toHaveBeenCalledTimes(1);
+    expect(at(mixed, 5999)).toEqual(near(0.25 * Math.SQRT1_2, 0.5 * Math.SQRT1_2));
+  });
+
+  it('does not render a window after the notes; the effects still run, on nothing', async () => {
+    const { mix, log } = prepared({ A: { endTime: 4 } });
+    const later = { ...window, startTime: 4 };
+    expect(await mix([track('A')], later, 4000)).toBeNull();
+    const applyEffects = vi.fn(async () => sound(4000, 1));
+    expect(at(await mix([{ ...track('A'), applyEffects }], later, 4000), 0)).toEqual(
+      near(Math.SQRT1_2, Math.SQRT1_2)
+    );
+    expect(applyEffects.mock.calls).toEqual([[null]]);
+    expect(log).toEqual([]);
+  });
+
+  it('is null without a track that has notes, and leaves out one that is not asked for', async () => {
+    const { mix, log } = prepared({ A: {}, B: {} });
+    expect(await mix([], window, 4000)).toBeNull();
+    expect(await mix([track('unknown')], window, 4000)).toBeNull();
+    await mix([track('B')], window, 4000);
+    expect(log).toEqual(['render B']);
+  });
+
+  it('keeps to its length when an adapter renders more', async () => {
+    const { mix } = prepared({ A: {} });
+    expect((await mix([track('A')], window, 100))!.length).toBe(100);
+  });
+
+  it('a render or an effect that fails ends it, before the next track', async () => {
+    const { mix, log } = prepared({ A: {}, B: {} });
+    const applyEffects = async () => {
+      throw new Error('no effect');
+    };
+    const mixing = mix([{ ...track('A'), applyEffects }, track('B')], window, 4000);
+    await expect(mixing).rejects.toThrow('no effect');
+    expect(log).toEqual(['render A']);
   });
 });

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 //
 // The WAV export of MIDI tracks (#759): the playout adapter of the provider
-// renders their notes (`prepareMidiRender`), and the export plays that buffer
-// into the track's input stage, before its effects, volume and pan.
+// renders their notes (`prepareMidiRender`), one track after the other. Each
+// goes through its effects, volume and pan into one mix (engine's
+// `ExportMidi.mix`), which the export plays into the master volume.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const tone = vi.hoisted(() => {
@@ -51,7 +52,34 @@ const order = vi.hoisted(() => [] as string[]);
 const renderMock = vi.hoisted(() => ({
   destinations: [] as object[],
   durations: [] as number[],
+  /** How many tracks of notes, and mixes of them, each build plays. */
+  played: [] as number[],
 }));
+
+const FakeAudioBuffer = vi.hoisted(
+  () =>
+    class {
+      readonly length: number;
+      readonly numberOfChannels: number;
+      readonly sampleRate: number;
+      private readonly channels: Float32Array[];
+      constructor(options: { length: number; numberOfChannels: number; sampleRate: number }) {
+        this.length = options.length;
+        this.numberOfChannels = options.numberOfChannels;
+        this.sampleRate = options.sampleRate;
+        this.channels = Array.from(
+          { length: options.numberOfChannels },
+          () => new Float32Array(options.length)
+        );
+      }
+      getChannelData(channel: number) {
+        return this.channels[channel];
+      }
+      copyToChannel(source: Float32Array, channel: number) {
+        this.channels[channel].set(source);
+      }
+    }
+);
 
 // Run core's real pan matrix against a minimal native node graph.
 const native = vi.hoisted(() => {
@@ -105,14 +133,13 @@ vi.mock('../utils/renderToneOffline', () => ({
     const destination = {};
     renderMock.destinations.push(destination);
     await build({ destination, rawContext: native.context, transport: { start: () => {} } });
+    renderMock.played.push(tone.players.length - renderMock.played.reduce((a, b) => a + b, 0));
     // Silent, so an effect's tail ends with the content.
-    const samples = new Float32Array(Math.round(duration * 48000));
-    return {
-      length: samples.length,
+    return new FakeAudioBuffer({
+      length: Math.round(duration * 48000),
       numberOfChannels: 1,
       sampleRate: 48000,
-      getChannelData: () => samples,
-    } as unknown as AudioBuffer;
+    });
   },
 }));
 vi.mock('../utils/wavEncoder', () => ({
@@ -145,7 +172,10 @@ const sourceOf = (adapter: Partial<PlayoutAdapter> | null): PlayoutAdapterSource
   next: async () => adapter as PlayoutAdapter | null,
 });
 
-/** An adapter that renders MIDI: the notes of each track end where `ends` says, else at 1 s. */
+/**
+ * An adapter that renders MIDI: the notes of each track end where `ends` says,
+ * else at 1 s, and are the constant 1 on the left and 0.5 on the right.
+ */
 function midiAdapter(ends: Record<string, number> = {}) {
   const windows: Array<{ id: string } & MidiRenderWindow> = [];
   const buffers = new Map<string, object>();
@@ -154,7 +184,13 @@ function midiAdapter(ends: Record<string, number> = {}) {
     render: async (window: MidiRenderWindow) => {
       order.push(id);
       windows.push({ id, ...window });
-      const buffer = { notesOf: id };
+      const buffer = new FakeAudioBuffer({
+        length: Math.round(window.duration * window.sampleRate),
+        numberOfChannels: 2,
+        sampleRate: window.sampleRate,
+      });
+      buffer.getChannelData(0).fill(1);
+      buffer.getChannelData(1).fill(0.5);
       buffers.set(id, buffer);
       return buffer as unknown as AudioBuffer;
     },
@@ -203,7 +239,18 @@ const audioTrack = (id: string, clipFields: Partial<AudioClip> = {}) =>
     kind: 'audio',
   }) satisfies ClipTrack;
 
+/** Both sides of the start of a buffer that is played. */
+const levels = (player: (typeof tone.players)[number]) => {
+  const buffer = player.buffer.buffer as InstanceType<typeof FakeAudioBuffer>;
+  return [0, 1].map((channel) => buffer.getChannelData(channel)[0]);
+};
+const near = (...values: number[]) => values.map((value) => expect.closeTo(value, 6));
+
+beforeEach(() => vi.stubGlobal('AudioBuffer', FakeAudioBuffer));
+
 afterEach(() => {
+  vi.unstubAllGlobals();
+  renderMock.played.length = 0;
   order.length = 0;
   tone.volumes.length = 0;
   tone.gains.length = 0;
@@ -225,43 +272,67 @@ describe('exportWav renders MIDI tracks (#759)', () => {
     expect(adapter.windows).toEqual([{ id: 'M', startTime: 0, duration: 2.5, sampleRate: RATE }]);
     expect(order).toEqual(['M', 'build']);
     expect(tone.players).toHaveLength(1);
-    expect(tone.players[0].buffer.buffer).toBe(adapter.buffers.get('M'));
     expect(tone.players[0].starts).toEqual([[0]]);
+    // Into the master volume, the first Volume.
+    expect(tone.players[0].connections).toEqual([tone.volumes[0]]);
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('goes through the track’s own chain once, with the mono pan law', async () => {
-    await run(exportUnder(sourceOf(midiAdapter())), [{ ...midiTrack('M'), panLaw: 'stereo' }]);
-
-    expect(native.splitters).toHaveLength(1);
-    expect(native.mergers).toHaveLength(1);
-    const [split] = native.splitters;
-    const [merge] = native.mergers;
-    const [ll, lr, rl, rr] = split.connections;
-    expect(ll.gain.value + rl.gain.value).toBeCloseTo(Math.SQRT1_2);
-    expect(lr.gain.value + rr.gain.value).toBeCloseTo(Math.SQRT1_2);
-    // Master is the first Volume, the track's Volume the second.
-    expect(tone.volumes).toHaveLength(2);
-    const [masterVolume, trackVolume] = tone.volumes;
-    expect((trackVolume.connections[0] as typeof split).connections[0]).toBe(split);
-    const mute = tone.gains.find((gain) => gain.connections.includes(masterVolume));
-    expect(mute).toBeDefined();
-    expect(merge.connections[0]).toBe(mute);
-    // The track input is the Gain renderOffline connected into trackVolume.
-    const trackInputs = tone.gains.filter((gain) => gain.connections.includes(trackVolume));
-    expect(trackInputs).toHaveLength(1);
-    expect(tone.players[0].connections).toEqual([trackInputs[0]]);
+  it('plays one mix of all MIDI tracks, each with its volume and the mono pan law', async () => {
+    const quiet = { ...midiTrack('M'), volume: 0.5, pan: -1, panLaw: 'stereo' as const };
+    const loud = { ...midiTrack('N'), volume: 3 };
+    await run(exportUnder(sourceOf(midiAdapter())), [quiet, loud, midiTrack('O')]);
+    expect(order).toEqual(['M', 'N', 'O', 'build']);
+    expect(tone.players).toHaveLength(1);
+    expect(levels(tone.players[0])).toEqual(near(0.5 + 4 * Math.SQRT1_2, 0.5 * 4 * Math.SQRT1_2));
   });
 
-  it('goes through the effects of the track', async () => {
+  it('has the sound of one MIDI track in memory at a time', async () => {
+    const adapter = midiAdapter();
     const effects = vi.fn();
-    await run(exportUnder(sourceOf(midiAdapter())), [midiTrack('M')], {
+    const tracks = [midiTrack('M'), midiTrack('N'), midiTrack('O')];
+    await run(exportUnder(sourceOf(adapter)), tracks, {
+      duration: 1,
+      createOfflineTrackEffects: (id) => (id === 'O' ? undefined : effects),
+    });
+    // A build for the effects of M, one for those of N, and the mix.
+    expect(order).toEqual(['M', 'build', 'N', 'build', 'O', 'build']);
+    expect(renderMock.played).toEqual([1, 1, 1]);
+    expect(tone.players[0].buffer.buffer).toBe(adapter.buffers.get('M'));
+    expect(tone.players[1].buffer.buffer).toBe(adapter.buffers.get('N'));
+  });
+
+  it('goes through the effects of the track, and disposes them, before the next', async () => {
+    const dispose = vi.fn(() => void order.push('dispose'));
+    const effects = vi.fn((..._args: unknown[]) => dispose);
+    await run(exportUnder(sourceOf(midiAdapter())), [midiTrack('M'), midiTrack('N')], {
       duration: 1,
       createOfflineTrackEffects: () => effects,
     });
-    expect(effects).toHaveBeenCalledTimes(1);
-    const [input] = effects.mock.calls[0];
+    expect(effects).toHaveBeenCalledTimes(2);
+    const [input, fader, isOffline] = effects.mock.calls[0];
+    expect(isOffline).toBe(true);
     expect(tone.players[0].connections).toEqual([input]);
+    expect((fader as (typeof tone.volumes)[number]).connections).toEqual([
+      renderMock.destinations[0],
+    ]);
+    expect(order).toEqual(['M', 'build', 'dispose', 'N', 'build', 'dispose', 'build']);
+  });
+
+  it('an effect that fails ends the export before the next track', async () => {
+    const adapter = midiAdapter();
+    const { result } = exportUnder(sourceOf(adapter));
+    await act(async () => {
+      const file = result.current.exportWav([midiTrack('M'), midiTrack('N')], [], {
+        autoDownload: false,
+        createOfflineTrackEffects: () => () => {
+          throw new Error('no effect');
+        },
+      });
+      await expect(file).rejects.toThrow('no effect');
+    });
+    expect(order).toEqual(['M', 'build']);
+    expect(result.current.isExporting).toBe(false);
   });
 
   it('renders only the tracks that are heard, and counts every one for the length', async () => {
@@ -289,33 +360,12 @@ describe('exportWav renders MIDI tracks (#759)', () => {
     expect(adapter.windows.map(({ duration }) => duration)).toEqual([1.5, 600]);
   });
 
-  describe('with effects', () => {
-    class Cut {
-      getChannelData = () => new Float32Array(0);
-      copyToChannel() {}
-      constructor(readonly options: AudioBufferOptions) {}
-    }
-    beforeEach(() => vi.stubGlobal('AudioBuffer', Cut));
-    afterEach(() => vi.unstubAllGlobals());
-    const createOfflineTrackEffects = () => () => {};
-
-    it('renders the tail of an effect that only notes play into', async () => {
-      const hook = exportUnder(sourceOf(midiAdapter({ M: 2 })));
-      await run(hook, [midiTrack('M')], { createOfflineTrackEffects });
-      expect(renderMock.durations).toHaveLength(1);
-      expect(renderMock.durations[0]).toBeGreaterThan(62);
-    });
-
-    it('renders the notes of a track once, also when the mix is rendered for its length', async () => {
-      const adapter = midiAdapter();
-      await run(exportUnder(sourceOf(adapter)), [midiTrack('M'), midiTrack('N')], {
-        trackId: 'M',
-        createOfflineTrackEffects,
-      });
-      expect(order).toEqual(['M', 'N', 'build', 'build']);
-      expect(tone.players).toHaveLength(3);
-      expect(tone.players[2].buffer.buffer).toBe(adapter.buffers.get('M'));
-    });
+  it('renders the tail of an effect that only notes play into', async () => {
+    const hook = exportUnder(sourceOf(midiAdapter({ M: 2 })));
+    await run(hook, [midiTrack('M')], { createOfflineTrackEffects: () => () => {} });
+    // The track through its effects, then the file.
+    expect(renderMock.durations).toHaveLength(2);
+    for (const duration of renderMock.durations) expect(duration).toBeGreaterThan(62);
   });
 
   it('renders with the adapter of the provider it is under', async () => {

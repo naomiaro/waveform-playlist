@@ -980,15 +980,24 @@ describe('exportAudioImpl with MIDI tracks (#759)', () => {
   /** An adapter that renders MIDI; its notes end where `ends` says, else at 2 s. */
   const midiAdapter = (ends: Record<string, number> = {}) => {
     const windows: Array<{ id: string } & MidiRenderWindow> = [];
-    const notes = { notes: true } as unknown as AudioBuffer;
+    /** The constant 1 on the left and 0.5 on the right. */
+    const rendered: AudioBuffer[] = [];
     const prepareMidiRender = vi.fn((track: { id: string }) => ({
       endTime: ends[track.id] ?? 2,
       render: async (window: MidiRenderWindow) => {
         windows.push({ id: track.id, ...window });
+        const notes = new AudioBuffer({
+          numberOfChannels: 2,
+          length: Math.round(window.duration * window.sampleRate),
+          sampleRate: window.sampleRate,
+        });
+        notes.getChannelData(0).fill(1);
+        notes.getChannelData(1).fill(0.5);
+        rendered.push(notes);
         return notes;
       },
     }));
-    return { adapter: { prepareMidiRender } as unknown as PlayoutAdapter, windows, notes };
+    return { adapter: { prepareMidiRender } as unknown as PlayoutAdapter, windows, rendered };
   };
   const exportOf = (
     tracks: ClipTrack[],
@@ -1001,20 +1010,47 @@ describe('exportAudioImpl with MIDI tracks (#759)', () => {
       options
     );
 
-  it('plays what the adapter renders into the chain of the track, panned as playback does', async () => {
+  /** Both sides of a source's buffer at its start. */
+  const levels = ({ buffer }: { buffer?: unknown }) =>
+    [0, 1].map((channel) => (buffer as AudioBuffer).getChannelData(channel)[0]);
+  const near = (...values: number[]) => values.map((value) => expect.closeTo(value, 6));
+
+  it('plays one mix of all MIDI tracks into the master volume, panned as playback does', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { adapter, windows, notes } = midiAdapter();
-    await exportOf([midiTrack({ panLaw: 'stereo', pan: -0.5 })], adapter);
+    const { adapter, windows } = midiAdapter();
+    const quiet = midiTrack({ panLaw: 'stereo', pan: -1, volume: 0.5 });
+    await exportOf([quiet, midiTrack({ id: 'midi-2', volume: 3 })], adapter);
     // The notes end at 2 s, the session at 4 s.
-    expect(windows).toEqual([{ id: 'midi-1', startTime: 0, duration: 2, sampleRate: RATE }]);
+    const window = { startTime: 0, duration: 2, sampleRate: RATE };
+    expect(windows).toEqual(['midi-1', 'midi-2'].map((id) => ({ id, ...window })));
+    expect(offlineInstances).toHaveLength(1);
     const [ctx] = offlineInstances;
     expect(ctx.sources).toHaveLength(1);
-    expect(ctx.sources[0]).toMatchObject({ buffer: notes });
+    expect(levels(ctx.sources[0] as never)).toEqual(
+      near(0.5 + 3 * Math.SQRT1_2, 1.5 * Math.SQRT1_2)
+    );
     expect(ctx.sources[0].start).toHaveBeenCalledWith(0);
-    // masterChain input, output, masterVolume, then the track's chain.
-    expect(ctx.sources[0].connect).toHaveBeenCalledWith(ctx.gains[3]);
-    expect(panStages).toMatchObject([{ pan: -0.5, panLaw: 'mono' }]);
+    // masterChain input, output, masterVolume.
+    expect(ctx.sources[0].connect).toHaveBeenCalledWith(ctx.gains[2]);
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('has the sound of one MIDI track in memory at a time', async () => {
+    const effects = {
+      getTrackEffectsState: async () => [
+        { kind: 'native', type: 'native-delay', params: {}, bypassed: false } as never,
+      ],
+    };
+    const { adapter, rendered } = midiAdapter();
+    const tracks = ['a', 'b', 'c'].map((id) => midiTrack({ id }));
+    await exportOf(tracks, adapter, { duration: 1, channels: 1 }, effects);
+    // One context for the effects of each track, each with its notes, then the file.
+    expect(offlineInstances.map(({ sources }) => sources.length)).toEqual([1, 1, 1, 1]);
+    expect(offlineInstances.map(({ options }) => options.numberOfChannels)).toEqual([2, 2, 2, 1]);
+    for (let i = 0; i < 3; i++) {
+      expect(offlineInstances[i].sources[0]).toMatchObject({ buffer: rendered[i] });
+      expect(offlineInstances[i].options.length).toBe(1000);
+    }
   });
 
   it('lasts until the last note of any track has faded out, from the start asked for', async () => {
@@ -1059,7 +1095,7 @@ describe('exportAudioImpl with MIDI tracks (#759)', () => {
     const other = midiTrack({ id: 'other', muted: true });
     const { adapter: both } = midiAdapter({ 'midi-1': 5, other: 6 });
     await exportOf([midiTrack(), other], both, { startTime: 5 }, effects);
-    expect(offlineInstances[0].options.length).toBe(1000);
+    expect(offlineInstances.map(({ options }) => options.length)).toEqual([1000, 1000]);
   });
 
   it('a render that fails fails the export', async () => {

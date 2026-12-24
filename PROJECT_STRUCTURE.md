@@ -1480,7 +1480,8 @@ WAM transport bridge broadcasts wam-transport events (play/seek/tempo/meter)
 ```
 OfflineAudioContext (the content; with an effect and no `duration`, 60 s more)
     ├─ Clips scheduled statically: source.start(when, offset, duration) — no Transport
-    ├─ MIDI tracks: one buffer each from the adapter's prepareMidiRender() (engine's prepareExportMidi)
+    ├─ MIDI tracks: one buffer for all, into the master volume (engine's prepareExportMidi, mix():
+    │   one track at a time, the adapter's prepareMidiRender() → its chain → volume and pan)
     ├─ Chains rebuilt from persisted state (getEffectsState):
     │   ├─ native entries via the effect registry
     │   └─ WAM entries via ensureWamHost(offlineCtx) + re-instantiation with saved state

@@ -289,7 +289,7 @@ export function useExportWav(): UseExportWavReturn {
             state: stateOf(index),
             effects,
             hasEffect: effects !== undefined,
-            plays: midi.renders.has(track.id) || playsAudio(track),
+            plays: midi.endTimes.has(track.id) || playsAudio(track),
           };
         });
         // The audible tracks: a muted track is silent, soloed or not (as in
@@ -315,24 +315,28 @@ export function useExportWav(): UseExportWavReturn {
 
         reportProgress(0.1);
 
-        // Once for each track, whichever renders of this export it is in. Its
-        // notes have faded out where the content ends.
-        const midiBuffers = new Map<TrackId, AudioBuffer | null>();
         const render = async (tracksToRender: readonly RenderedTrack[], frames: number) => {
-          // Before the graph is built: a build holds Tone's global context.
-          for (const { track } of tracksToRender) {
-            const notes = midi.renders.get(track.id);
-            if (notes && !midiBuffers.has(track.id)) {
-              midiBuffers.set(track.id, await notes.render(midiWindow));
-            }
-          }
+          const duration = frames / sampleRate;
+          // Before the graph is built: a build holds Tone's global context. One
+          // track after the other, so one track's sound is in memory at a time.
+          const midiMix = await midi.mix(
+            tracksToRender.map(({ track: { id }, state: { volume, pan }, effects }) => ({
+              id,
+              volume,
+              pan,
+              applyEffects:
+                effects && ((notes) => renderTrackEffects(notes, effects, duration, sampleRate)),
+            })),
+            midiWindow,
+            frames
+          );
           return renderOffline(
-            tracksToRender,
-            frames / sampleRate,
+            tracksToRender.filter(({ track }) => !midi.endTimes.has(track.id)),
+            midiMix,
+            duration,
             sampleRate,
             outputChannels,
-            masterEffects,
-            midiBuffers
+            masterEffects
           );
         };
         // A given length is the caller's choice: no tail is looked for.
@@ -348,8 +352,6 @@ export function useExportWav(): UseExportWavReturn {
                 render,
               });
 
-        // Large: let go of before the file is encoded.
-        midiBuffers.clear();
         reportProgress(0.9);
 
         // Encode to WAV
@@ -478,8 +480,8 @@ async function renderWithTail({
 }
 
 /**
- * Render the tracks offline. Uses renderToneOffline — a hand-rolled
- * Tone.Offline variant that renders on a NATIVE OfflineAudioContext in
+ * Render the tracks offline, with the mix of the MIDI tracks beside them on the
+ * master volume. Uses renderToneOffline, a hand-rolled Tone.Offline variant that renders on a NATIVE OfflineAudioContext in
  * native-context mode so mixed Tone + WAM chains can be hosted (#536).
  * Mirrors the live playback graph: Player → fadeGain → trackInput →
  * [track effects] → trackVolume → trackPan → trackMute → masterVolume →
@@ -490,17 +492,16 @@ async function renderWithTail({
  */
 async function renderOffline(
   tracksToRender: readonly RenderedTrack[],
+  midiMix: AudioBuffer | null,
   duration: number,
   sampleRate: number,
   outputChannels: ExportChannels,
-  effectsFunction: OfflineEffectsFunction | undefined,
-  midiBuffers: ReadonlyMap<TrackId, AudioBuffer | null>
+  effectsFunction: OfflineEffectsFunction | undefined
 ): Promise<AudioBuffer> {
   const { Volume, Gain, Player, ToneAudioBuffer, connect } = await import('tone');
 
-  const cleanups: Array<() => void> = [];
-  try {
-    const audioBuffer = await renderToneOffline(
+  return withCleanups((cleanups) =>
+    renderToneOffline(
       async (context) => {
         // Master volume at unity gain
         const masterVolume = new Volume(0);
@@ -512,6 +513,8 @@ async function renderOffline(
         } else {
           masterVolume.connect(context.destination);
         }
+
+        if (midiMix) new Player(new ToneAudioBuffer(midiMix)).connect(masterVolume).start(0);
 
         for (const { track, state, effects: trackEffects } of tracksToRender) {
           // Track-level nodes mirror ToneTrack: input → [effects] → volume → pan → mute
@@ -543,13 +546,8 @@ async function renderOffline(
           connect(trackPan.output, trackMute); // native → Tone edge
           trackVolume.connect(trackPan.input);
 
-          // A MIDI track: its notes as the adapter rendered them, into the same
-          // pre-fader chain as audio.
-          if (trackKind(track) === 'midi') {
-            const notes = midiBuffers.get(track.id);
-            if (notes) new Player(new ToneAudioBuffer(notes)).connect(trackInput).start(0);
-            continue;
-          }
+          // The notes of a MIDI track are in the mix, or left out with a warning.
+          if (trackKind(track) === 'midi') continue;
 
           // Schedule each audio clip
           for (const clip of track.clips) {
@@ -615,17 +613,57 @@ async function renderOffline(
       duration,
       outputChannels,
       sampleRate
-    );
+    )
+  );
+}
 
-    return audioBuffer;
+/**
+ * The notes of a MIDI track through its effects, on an offline context of
+ * their own: `duration` seconds, before the track's volume and pan.
+ */
+async function renderTrackEffects(
+  notes: AudioBuffer | null,
+  trackEffects: OfflineTrackEffectsFunction,
+  duration: number,
+  sampleRate: number
+): Promise<AudioBuffer> {
+  const { Volume, Gain, Player, ToneAudioBuffer } = await import('tone');
+  return withCleanups((cleanups) =>
+    renderToneOffline(
+      async (context) => {
+        const trackInput = new Gain({ gain: 1 });
+        // What the effects take for the track's volume stage, at unity.
+        const faderInput = new Volume(0);
+        faderInput.connect(context.destination);
+        const cleanup = await trackEffects(trackInput, faderInput, true);
+        if (cleanup) cleanups.push(cleanup);
+        if (notes) new Player(new ToneAudioBuffer(notes)).connect(trackInput).start(0);
+        context.transport.start(0);
+      },
+      duration,
+      2,
+      sampleRate
+    )
+  );
+}
+
+/**
+ * Runs a render, and after it, success or failure, the cleanups it collected:
+ * they dispose offline effect instances and destroy WAM clones.
+ */
+async function withCleanups(
+  render: (cleanups: Array<() => void>) => Promise<AudioBuffer>
+): Promise<AudioBuffer> {
+  const cleanups: Array<() => void> = [];
+  try {
+    return await render(cleanups);
   } catch (err) {
     if (err instanceof Error) {
       throw err;
     }
     throw new Error('Offline rendering failed: ' + String(err));
   } finally {
-    // Always dispose offline effect instances / destroy WAM clones —
-    // success or failure. Warn-and-continue per cleanup.
+    // Warn-and-continue per cleanup.
     for (const cleanup of cleanups) {
       try {
         cleanup();
