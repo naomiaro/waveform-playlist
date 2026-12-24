@@ -74,6 +74,16 @@ function halt<A>(
 
 const withoutTake = <A>(now: PlayFacts<A>): PlayFacts<A> => ({ ...now, isTakeRunning: false });
 
+/** The play came to its own end, and was not stopped by anyone. */
+const atItsEnd = <A>([state, effects]: Next<A>): Next<A> => [
+  state,
+  effects.map((effect) =>
+    effect.do === 'tell' && effect.news.what === 'stopped'
+      ? { do: 'tell', news: { what: 'stopped', atEnd: true } }
+      : effect
+  ),
+];
+
 const withNews = <A>([state, effects]: Next<A>, ...news: readonly PlayEffect[]): Next<A> => [
   state,
   [...effects, ...news],
@@ -274,7 +284,7 @@ function onAnnotationsChanged<A>(state: PlayState<A>, now: PlayFacts<A>): Next<A
     position: now.position,
   });
   if (next.end === play.end) return [state, []];
-  if (next.isOver) return halt(state, play.origin, now);
+  if (next.isOver) return atItsEnd(halt(state, play.origin, now));
   return [{ ...state, play: { ...play, end: next.end } }, [{ do: 'setEnd', end: next.end }]];
 }
 
@@ -385,7 +395,7 @@ export function playTransition<A>(
     case 'failed':
       return onFailed(state, event, now);
     case 'ended':
-      return state.kind === 'playing' ? halt(state, state.play.origin, now) : [state, []];
+      return state.kind === 'playing' ? atItsEnd(halt(state, state.play.origin, now)) : [state, []];
     case 'engineStopped':
       // It is silent already: stopped again, it would tell the app twice.
       return state.kind === 'playing' || state.kind === 'paused'

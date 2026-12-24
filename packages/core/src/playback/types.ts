@@ -122,7 +122,9 @@ export interface PlayFailedEvent {
 
 /** What a player is told once its audio has been dealt with. */
 export type PlayNews =
-  | { readonly what: 'starting' | 'playing' | 'paused' | 'stopped' }
+  | { readonly what: 'starting' | 'playing' | 'paused' }
+  /** `atEnd`: the play came to its own end, and was not stopped. */
+  | { readonly what: 'stopped'; readonly atEnd?: true }
   /** The cursor, or what plays or waits, went to `at`, in seconds. */
   | { readonly what: 'seeked'; readonly at: number }
   | { readonly what: 'refused'; readonly error: unknown; readonly during: PlayEventType };

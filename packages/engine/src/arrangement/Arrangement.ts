@@ -54,7 +54,10 @@ import {
 import {
   ARRANGEMENT_ATTACH_DECODE,
   ARRANGEMENT_ATTACH_TIME_BASE,
+  ARRANGEMENT_FAILURES,
   ARRANGEMENT_PLAYBACK,
+  type ArrangementFailure,
+  type ArrangementFailurePoint,
   type ArrangementPlayback,
   type ArrangementPlaybackPoint,
 } from './attach';
@@ -64,6 +67,7 @@ import { Takes, type RecordingTake } from './takes';
 import type { ArrangementTimeBase, GetDecodeContext } from './attach';
 import { clipBounds, constrainTrim, moveClip, splitClip, trackOfClip, trimClip } from './clipEdits';
 import type { ClipEditTime } from './clipEdits';
+import { describeEdit } from './describeEdit';
 import { freezeTracksInDevelopment } from './devFreeze';
 import { defaultLoadSource } from './loadSource';
 import type { LoadSource } from './loadSource';
@@ -128,6 +132,7 @@ import type {
   AddTrackOptions,
   Arrangement,
   ArrangementChangeInfo,
+  ArrangementEdit,
   ArrangementRemovedClip,
   ArrangementUpdateTrackOptions,
   ClipBounds,
@@ -299,6 +304,7 @@ export class ArrangementImpl implements Arrangement {
     change: ArrangementChange;
     at: ArrangementVersions;
     removed: readonly ArrangementRemovedClip[];
+    edit: ArrangementEdit | undefined;
   }> = [];
   /** The clips passes removed from the current tracks since the last announcement (#859). */
   private _removedNow: ArrangementRemovedClip[] = [];
@@ -382,6 +388,20 @@ export class ArrangementImpl implements Arrangement {
   private _playbacks: readonly ArrangementPlayback[] = [];
 
   /** The attach point an editor uses (./attach.ts): `attachPlayback`, `takePosition`. */
+  private _failureListeners: ReadonlySet<(failure: ArrangementFailure) => void> = new Set();
+
+  readonly [ARRANGEMENT_FAILURES]: ArrangementFailurePoint = {
+    report: (failure) => this._failureListeners.forEach((listener) => listener(failure)),
+    attach: (listener) => {
+      this._failureListeners = new Set([...this._failureListeners, listener]);
+      return () => {
+        this._failureListeners = new Set(
+          [...this._failureListeners].filter((held) => held !== listener)
+        );
+      };
+    },
+  };
+
   readonly [ARRANGEMENT_PLAYBACK]: ArrangementPlaybackPoint = {
     attach: (playback) => {
       this._playbacks = [...this._playbacks, playback];
@@ -517,25 +537,29 @@ export class ArrangementImpl implements Arrangement {
   undo(): void {
     this._abortOpenTransaction();
     this._dropGesture();
-    const step = undoStep(this._history, this._currentState());
+    const undone = this._currentState();
+    const step = undoStep(this._history, undone);
     // A gesture always has its undo step, so there is a step whenever one was dropped.
     if (!step) return;
     this._history = step.history;
+    const edit = this._editFrom(step.state, 'undone', undone, step.state.moved);
     // A step that equals the current state still moved the history.
-    if (!this._restoreState(step.state)) this._emit({ type: 'history' });
+    if (!this._restoreState(step.state, edit)) this._emit({ type: 'history' });
   }
 
   redo(): void {
     this._abortOpenTransaction();
     this._dropGesture();
-    const step = redoStep(this._history, this._currentState());
+    const before = this._currentState();
+    const step = redoStep(this._history, before);
     if (!step) {
       // A gesture's first change cleared the redo steps; the ones it kept are let go now.
       if (this._sourceHoldsChanged) this._resyncSourcesQuietly();
       return;
     }
     this._history = step.history;
-    if (!this._restoreState(step.state)) this._emit({ type: 'history' });
+    const edit = this._editFrom(before, 'redone', step.state, step.state.moved);
+    if (!this._restoreState(step.state, edit)) this._emit({ type: 'history' });
   }
 
   clearHistory(): void {
@@ -574,8 +598,9 @@ export class ArrangementImpl implements Arrangement {
       transaction.changed &&
       !sameStateByContent(transaction.state, this._currentState(), transaction.lawFree ?? new Set())
     ) {
-      this._pushStep(transaction.state);
-      this._emit({ type: 'history' });
+      const { state, moved } = transaction;
+      this._pushStep(moved === undefined ? state : { ...state, moved });
+      this._emit({ type: 'history' }, this._editFrom(state, 'made', this._currentState(), moved));
     }
   }
 
@@ -632,7 +657,8 @@ export class ArrangementImpl implements Arrangement {
     if (this._tracks.some((t) => t.id === track.id)) throw duplicateTrackId(track.id);
     assertClipIdsNotHeldElsewhere(track, this._tracks);
     const undoable = options?.undoable === true;
-    if (undoable) this._pushUndoSnapshot();
+    let from: SavedState | null = null;
+    if (undoable) from = this._pushUndoSnapshot();
     // D4: an older track of this id goes from every saved state first.
     else if (this._heldStates().some((tracks) => tracks.some((t) => t.id === track.id))) {
       this._purgeSavedTrack(track.id);
@@ -652,7 +678,7 @@ export class ArrangementImpl implements Arrangement {
       this._writeIntoSavedStates(stateWithTrack(enriched, before, current));
     }
     this._tracksVersion++;
-    this._emit({ type: 'add', trackId: track.id });
+    this._emit({ type: 'add', trackId: track.id }, this._editFrom(from));
   }
 
   /**
@@ -708,13 +734,13 @@ export class ArrangementImpl implements Arrangement {
       return;
     }
     if (!this._tracks.some((t) => t.id === trackId)) return;
-    this._pushUndoSnapshot();
+    const from = this._pushUndoSnapshot();
     this._tracks = this._tracks.filter((t) => t.id !== trackId);
     // The saved state from before keeps the entry; the current Map holds
     // the current tracks only. Dropping is not a mixer change.
     this._mixer = withoutEntry(this._mixer, trackId);
     this._tracksVersion++;
-    this._emit({ type: 'remove', trackId });
+    this._emit({ type: 'remove', trackId }, this._editFrom(from));
   }
 
   /**
@@ -748,12 +774,12 @@ export class ArrangementImpl implements Arrangement {
     if (fromIndex === -1) return;
     const clamped = Math.max(0, Math.min(toIndex, this._tracks.length - 1));
     if (clamped === fromIndex) return;
-    this._pushUndoSnapshot();
+    const from = this._pushUndoSnapshot(trackId);
     const track = this._tracks[fromIndex];
     const without = this._tracks.filter((t) => t.id !== trackId);
     this._tracks = [...without.slice(0, clamped), track, ...without.slice(clamped)];
     this._tracksVersion++;
-    this._emit({ type: 'reorder' });
+    this._emit({ type: 'reorder' }, this._editFrom(from, 'made', this._currentState(), trackId));
   }
 
   /**
@@ -814,7 +840,7 @@ export class ArrangementImpl implements Arrangement {
       this._tracks.filter((t) => t.id !== trackId)
     );
     if (!current) return;
-    this._pushUndoSnapshot();
+    const from = this._pushUndoSnapshot();
     // A clip object this track already holds is kept, in either form.
     const enriched = this._ingest(track, new Set(current.clips));
     this._tracks = this._tracks.map((t) => (t.id === trackId ? enriched : t));
@@ -825,7 +851,7 @@ export class ArrangementImpl implements Arrangement {
       this._removedNow.push(Object.freeze({ trackId: enriched.id, clipId, cause: 'requested' }));
     }
     this._tracksVersion++;
-    this._emit({ type: 'update', trackId, previous: current });
+    this._emit({ type: 'update', trackId, previous: current }, this._editFrom(from));
   }
 
   // ---------------------------------------------------------------------------
@@ -1044,10 +1070,10 @@ export class ArrangementImpl implements Arrangement {
   private _replaceTrack(trackId: TrackId, tracks: readonly ArrangementTrack[]): void {
     // The edit found the track, so it is there.
     const previous = this._tracks.find((t) => t.id === trackId) as ArrangementTrack;
-    this._pushUndoSnapshot();
+    const from = this._pushUndoSnapshot();
     this._tracks = tracks;
     this._tracksVersion++;
-    this._emit({ type: 'update', trackId, previous });
+    this._emit({ type: 'update', trackId, previous }, this._editFrom(from));
   }
 
   /** How the clip edits convert time: through the attached engine, or not at all. */
@@ -1108,6 +1134,8 @@ export class ArrangementImpl implements Arrangement {
     if (!this._tracks.some((t) => t.id === trackId)) return;
     const next = setMixerValues(this._mixer, trackId, values);
     if (next === this._mixer) return;
+    const isStep = options.undoable !== false && !this._transaction;
+    const from = isStep ? this._currentState() : null;
     if (options.undoable === false) {
       this._writeMixerThrough(trackId, values, next);
     } else {
@@ -1116,7 +1144,7 @@ export class ArrangementImpl implements Arrangement {
       this._dropReturnedGestureStep();
     }
     this._mixerVersion++;
-    this._emit({ type: 'mixer', trackId, values });
+    this._emit({ type: 'mixer', trackId, values }, this._editFrom(from));
   }
 
   /**
@@ -1332,13 +1360,30 @@ export class ArrangementImpl implements Arrangement {
     }
   }
 
-  /** The state before a change: an undo step, or the mark that an open transaction changed. */
-  private _pushUndoSnapshot(): void {
+  /**
+   * The state before a change: an undo step, which it returns, or the mark that
+   * an open transaction changed (null). `moved`: the track a reorder moves.
+   */
+  private _pushUndoSnapshot(moved?: TrackId): SavedState | null {
     if (this._transaction) {
       this._markTransactionChanged();
-      return;
+      if (moved !== undefined) this._transaction = { ...this._transaction, moved };
+      return null;
     }
-    this._pushStep(this._currentState());
+    const state = this._currentState();
+    this._pushStep(moved === undefined ? state : { ...state, moved });
+    return state;
+  }
+
+  /** What a step from `before` to `after` is told as; nothing without a step or a difference. */
+  private _editFrom(
+    before: SavedState | null,
+    step: ArrangementEdit['step'] = 'made',
+    after: SavedState = this._currentState(),
+    moved?: TrackId
+  ): ArrangementEdit | undefined {
+    const edit = before && describeEdit(before, after, moved);
+    return edit ? Object.freeze({ ...edit, step }) : undefined;
   }
 
   /** An open transaction has changed something. */
@@ -1382,7 +1427,7 @@ export class ArrangementImpl implements Arrangement {
    * not a mixer change. Returns false when nothing differed and nothing was
    * announced.
    */
-  private _restoreState(state: SavedState): boolean {
+  private _restoreState(state: SavedState, edit?: ArrangementEdit): boolean {
     const previous = this._tracks;
     const previousMixer = this._mixer;
     const tracksChanged = state.tracks !== previous;
@@ -1392,9 +1437,9 @@ export class ArrangementImpl implements Arrangement {
     if (mixChanged) this._mixerVersion++;
     if (tracksChanged) {
       this._tracksVersion++;
-      this._emit({ type: 'restore', previous, previousMixer });
+      this._emit({ type: 'restore', previous, previousMixer }, edit);
     } else if (mixChanged) {
-      this._emit({ type: 'restoreMix', previousMixer });
+      this._emit({ type: 'restoreMix', previousMixer }, edit);
     }
     return tracksChanged || mixChanged;
   }
@@ -1587,7 +1632,7 @@ export class ArrangementImpl implements Arrangement {
    * throws when its adapter does, and the caller of the engine method has
    * always received that error).
    */
-  private _emit(change: ArrangementChange): void {
+  private _emit(change: ArrangementChange, edit?: ArrangementEdit): void {
     // The states may name other sources now, and a clip that came in may name
     // one that is loaded already: it is a loaded clip before anyone is told.
     // A mix-only change brings no clip; the states it let go are declared after delivery.
@@ -1606,7 +1651,7 @@ export class ArrangementImpl implements Arrangement {
     // The removals of the passes since the last announcement are this change's.
     const removed = this._removedNow;
     this._removedNow = [];
-    this._pending.push({ change, at, removed: Object.freeze(removed) });
+    this._pending.push({ change, at, removed: Object.freeze(removed), edit });
     if (this._delivering) return;
 
     this._delivering = true;
@@ -1628,11 +1673,11 @@ export class ArrangementImpl implements Arrangement {
         // told the kind of change and nothing of the engine's payload (one
         // object for all of them, frozen with its list and each entry of it, so
         // that none can change it for the next).
-        const info: ArrangementChangeInfo = Object.freeze(
-          next.removed.length > 0
-            ? { type: next.change.type, removedClips: next.removed }
-            : { type: next.change.type }
-        );
+        const info: ArrangementChangeInfo = Object.freeze({
+          type: next.change.type,
+          ...(next.removed.length > 0 ? { removedClips: next.removed } : {}),
+          ...(next.edit ? { edit: next.edit } : {}),
+        });
         for (const subscriber of [...this._subscribers]) {
           try {
             subscriber(info);

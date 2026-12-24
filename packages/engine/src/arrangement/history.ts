@@ -16,6 +16,12 @@ export type Tracks = readonly ArrangementTrack[];
 export interface SavedState {
   readonly tracks: Tracks;
   readonly mixer: Mixer;
+  /**
+   * On an undo or redo step: the track that the edit between it and the state
+   * next to it moved. When two neighbours changed places, only this says which
+   * of them was moved.
+   */
+  readonly moved?: TrackId;
 }
 
 export interface History {
@@ -31,6 +37,8 @@ export const EMPTY_HISTORY: History = { undo: [], redo: [] };
 export interface TransactionBase {
   readonly state: SavedState;
   readonly changed: boolean;
+  /** The track the newest reorder inside it moved. */
+  readonly moved?: TrackId;
   /**
    * The tracks the purges made while it was open took a clip from: the
    * commit does not count a law on one of them that holds no clips
@@ -52,6 +60,10 @@ export function pushStep(history: History, state: SavedState, limit: number): Hi
   return { undo: undo.length > limit ? undo.slice(undo.length - limit) : undo, redo: [] };
 }
 
+/** `state` as the step on the other side of an edit that moved `moved`. */
+const asStep = (state: SavedState, moved: TrackId | undefined): SavedState =>
+  moved === undefined ? state : { ...state, moved };
+
 /** Step back. `current` becomes the state to redo. Null when there is nothing to undo. */
 export function undoStep(
   history: History,
@@ -60,7 +72,10 @@ export function undoStep(
   if (history.undo.length === 0) return null;
   const state = history.undo[history.undo.length - 1];
   return {
-    history: { undo: history.undo.slice(0, -1), redo: [...history.redo, current] },
+    history: {
+      undo: history.undo.slice(0, -1),
+      redo: [...history.redo, asStep(current, state.moved)],
+    },
     state,
   };
 }
@@ -73,7 +88,10 @@ export function redoStep(
   if (history.redo.length === 0) return null;
   const state = history.redo[history.redo.length - 1];
   return {
-    history: { undo: [...history.undo, current], redo: history.redo.slice(0, -1) },
+    history: {
+      undo: [...history.undo, asStep(current, state.moved)],
+      redo: history.redo.slice(0, -1),
+    },
     state,
   };
 }
@@ -118,7 +136,7 @@ export function stateWithoutTrack(trackId: TrackId): (state: SavedState) => Save
   return (state) => {
     const tracks = withoutTrack(state.tracks, trackId);
     const mixer = mixerWithout(state.mixer);
-    return tracks === state.tracks && mixer === state.mixer ? state : { tracks, mixer };
+    return tracks === state.tracks && mixer === state.mixer ? state : { ...state, tracks, mixer };
   };
 }
 
@@ -339,7 +357,7 @@ export function stateWithoutClip(
       state,
       next === track
         ? state
-        : { tracks: state.tracks.map((t) => (t === track ? next! : t)), mixer: state.mixer }
+        : { ...state, tracks: state.tracks.map((t) => (t === track ? next! : t)) }
     );
     before = next;
   }
@@ -368,7 +386,7 @@ export function withCurrentTracks(history: History, current: SavedState): Histor
       }
       return t;
     });
-    return changed ? { tracks, mixer: state.mixer } : state;
+    return changed ? { ...state, tracks } : state;
   };
   return mapHistoryStates(history, canon);
 }
@@ -541,7 +559,7 @@ export function stateWithTrack(
   return (state) => {
     const known = states.get(state);
     if (known) return known;
-    const next = { tracks: withTrack(state.tracks), mixer: withEntry(state.mixer) };
+    const next = { ...state, tracks: withTrack(state.tracks), mixer: withEntry(state.mixer) };
     states.set(state, next);
     return next;
   };
@@ -592,7 +610,7 @@ export function stateWithClip(
         array = state.tracks.map((t) => (t === track ? replaced! : t));
         arrays.set(state.tracks, array);
       }
-      next = { tracks: array, mixer: state.mixer };
+      next = { ...state, tracks: array };
     }
     states.set(state, next);
     return next;

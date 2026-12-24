@@ -53,6 +53,7 @@ export * from './timelinePointer';
 export * from './touchHold';
 export * from './selectionPlay';
 export * from './playback';
+export * from './announcements';
 export * from './needsResume';
 export * from './contextMenuClick';
 export * from './panStage';
