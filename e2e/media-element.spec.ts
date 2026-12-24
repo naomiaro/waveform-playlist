@@ -8,16 +8,28 @@ import { test, expect } from '@playwright/test';
 async function playbackSpeed(page: import('@playwright/test').Page): Promise<number> {
   return page.evaluate(async () => {
     const element = document.querySelector('[aria-label="Audio position"]');
-    const read = () => {
-      const [hours, minutes, rest] = (element?.textContent ?? '').split(':');
-      return {
-        position: Number(hours) * 3600 + Number(minutes) * 60 + Number(rest),
-        clock: performance.now() / 1000,
-      };
-    };
-    const before = read();
+    // Read as the text changes: on a loaded machine the page can go a second
+    // without a frame, and the text is then older than the clock.
+    const nextReading = () =>
+      new Promise<{ position: number; clock: number }>((resolve, reject) => {
+        const observer = new MutationObserver(() => {
+          clearTimeout(limit);
+          observer.disconnect();
+          const [hours, minutes, rest] = (element?.textContent ?? '').split(':');
+          resolve({
+            position: Number(hours) * 3600 + Number(minutes) * 60 + Number(rest),
+            clock: performance.now() / 1000,
+          });
+        });
+        const limit = setTimeout(() => {
+          observer.disconnect();
+          reject(new Error('The time readout has not changed for 10 s: is it playing?'));
+        }, 10000);
+        observer.observe(element!, { childList: true, characterData: true, subtree: true });
+      });
+    const before = await nextReading();
     await new Promise((resolve) => setTimeout(resolve, 1000));
-    const after = read();
+    const after = await nextReading();
     return (after.position - before.position) / (after.clock - before.clock);
   });
 }
