@@ -35,6 +35,7 @@
   </style>
 </head>
 <body>
+<main>
   <h1>dawcore + Tone.js — MIDI through SoundFont samples</h1>
 
   <script type="module">import '@dawcore/components';</script>
@@ -48,7 +49,7 @@
     <daw-stop-button></daw-stop-button>
   </daw-transport>
 
-  <div id="log"></div>
+  <div id="log" role="region" aria-label="Event log" tabindex="0"></div>
 
   <script type="module">
     import { createToneAdapter, SoundFontCache } from '@waveform-playlist/playout';
@@ -107,5 +108,6 @@
       addLog('startup failed: ' + String(err));
     });
   </script>
+</main>
 </body>
 </html>

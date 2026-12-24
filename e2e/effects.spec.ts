@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'fs';
 
@@ -263,6 +264,31 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
       // FX buttons should show count (e.g., "FX 1")
       await expect(page.getByRole('button', { name: 'FX 1' }).first()).toBeVisible();
     });
+
+    test(
+      'the FX button opens a dialog: axe finds nothing, Escape closes only it, focus returns',
+      { tag: '@accessibility' },
+      async ({ page }) => {
+        await page.getByRole('button', { name: 'Play', exact: true }).click();
+        const pause = page.getByRole('button', { name: 'Pause', exact: true });
+        await expect(pause).toBeVisible();
+
+        const fxButton = page.getByRole('button', { name: 'FX 1' }).first();
+        await fxButton.focus();
+        await page.keyboard.press('Enter');
+        const dialog = page.getByRole('dialog', { name: 'Kick Effects' });
+        await expect(dialog).toBeVisible();
+        await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
+        const { violations } = await new AxeBuilder({ page }).analyze();
+        expect(violations.map(({ id, nodes }) => [id, nodes[0].html])).toEqual([]);
+
+        // Escape is also the page's Stop shortcut: the dialog keeps it.
+        await page.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
+        await expect(fxButton).toBeFocused();
+        await expect(pause).toBeVisible();
+      }
+    );
 
     // `webaudio-provider:ready` fires once per provider mount (#812), so it
     // cannot count engine builds any more; that an added track builds no

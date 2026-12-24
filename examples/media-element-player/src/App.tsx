@@ -12,7 +12,7 @@ import { Controls } from './Controls';
 const AUDIO_SRC = '/media/audio/AlbertKader_Ubiquitous/08_Bass.opus';
 const PEAKS_SRC = '/media/audio/AlbertKader_Ubiquitous/08_Bass.dat';
 
-const Page = styled.div`
+const Page = styled.main`
   max-width: 980px;
   margin: 0 auto;
   padding: 2.5rem 1.5rem 4rem;

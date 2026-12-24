@@ -39,7 +39,7 @@ const Select = styled.select`
 const AddButton = styled.button`
   padding: 8px 16px;
   background: var(--ifm-color-primary, #3578e5);
-  color: var(--ifm-color-primary-contrast-foreground, white);
+  color: var(--wfpl-on-primary, #0a0a0f);
   border: none;
   border-radius: 6px;
   font-size: 13px;
@@ -55,24 +55,20 @@ const AddButton = styled.button`
     opacity: 0.5;
     cursor: not-allowed;
   }
-
-  [data-theme='dark'] & {
-    color: #0a0a0f;
-  }
 `;
 
 const ClearButton = styled.button`
   padding: 8px 12px;
   background: transparent;
-  color: var(--ifm-color-danger, #dc3545);
-  border: 1px solid var(--ifm-color-danger, #dc3545);
+  color: var(--wfpl-danger-text, #af272b);
+  border: 1px solid var(--wfpl-danger-text, #af272b);
   border-radius: 6px;
   font-size: 13px;
   cursor: pointer;
   transition: all 0.2s;
 
   &:hover {
-    background: var(--ifm-color-danger, #dc3545);
+    background: var(--wfpl-danger-fill, #af272b);
     color: white;
   }
 `;
@@ -110,6 +106,7 @@ export const EffectSelector: React.FC<EffectSelectorProps> = ({
     <SelectorContainer>
       <SelectWrapper>
         <Select
+          aria-label="Effect category"
           value={selectedCategory}
           onChange={(e) => {
             setSelectedCategory(e.target.value);
@@ -127,6 +124,7 @@ export const EffectSelector: React.FC<EffectSelectorProps> = ({
 
       <SelectWrapper>
         <Select
+          aria-label="Effect to add"
           value={selectedEffect}
           onChange={(e) => setSelectedEffect(e.target.value)}
         >

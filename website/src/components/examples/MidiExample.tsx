@@ -128,11 +128,14 @@ const ToggleLabel = styled.label`
   user-select: none;
 `;
 
-const ToggleSwitch = styled.div<{ $active: boolean }>`
+const ToggleSwitch = styled.button.attrs({ type: 'button', role: 'switch' })<{ $active: boolean }>`
   position: relative;
-  width: 40px;
-  height: 22px;
-  border-radius: 11px;
+  width: 42px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
   background: ${(props) =>
     props.$active ? 'var(--ifm-color-primary, #3d8b8b)' : 'var(--ifm-color-emphasis-400, #adb5bd)'};
   transition: background 0.2s;
@@ -142,8 +145,8 @@ const ToggleSwitch = styled.div<{ $active: boolean }>`
     position: absolute;
     top: 2px;
     left: ${(props) => (props.$active ? '20px' : '2px')};
-    width: 18px;
-    height: 18px;
+    width: 20px;
+    height: 20px;
     border-radius: 50%;
     background: white;
     transition: left 0.2s;
@@ -167,7 +170,7 @@ const LoadingOverlay = styled.div`
   justify-content: center;
   padding: 3rem;
   text-align: center;
-  color: var(--ifm-color-emphasis-600, #868e96);
+  color: var(--ifm-color-emphasis-700, #606770);
   font-size: 0.9rem;
   gap: 0.5rem;
 `;
@@ -186,6 +189,7 @@ function AutoScrollToggle() {
       Auto-scroll
       <ToggleSwitch
         $active={isAutomaticScroll}
+        aria-checked={isAutomaticScroll}
         onClick={() => setAutomaticScroll(!isAutomaticScroll)}
       />
     </ToggleLabel>
@@ -290,7 +294,7 @@ export function MidiExample() {
   if (baseMidi.status === 'failed') {
     return (
       <Container>
-        <div style={{ padding: '2rem', color: 'red' }}>Error loading MIDI: {baseMidi.message}</div>
+        <div style={{ padding: '2rem', color: 'var(--wfpl-danger-text, #af272b)' }}>Error loading MIDI: {baseMidi.message}</div>
       </Container>
     );
   }
@@ -339,7 +343,11 @@ export function MidiExample() {
               <AutoScrollToggle />
               <ToggleLabel>
                 SoundFont
-                <ToggleSwitch $active={useSoundFont} onClick={() => setUseSoundFont((s) => !s)} />
+                <ToggleSwitch
+                  $active={useSoundFont}
+                  aria-checked={useSoundFont}
+                  onClick={() => setUseSoundFont((s) => !s)}
+                />
               </ToggleLabel>
               <ClearAllButton onClearAll={handleClearAll} />
             </ToggleGroup>

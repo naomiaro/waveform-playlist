@@ -16,6 +16,33 @@
   --ifm-color-primary-lighter: #ff9999;
   --ifm-color-primary-lightest: #ffb3b3;
 
+  /* The coral is a fill, a border and a decoration. As text on a light page it
+     is 2.77:1, so text takes this darker red (5.46:1 on white, 4.65:1 on
+     --ifm-color-emphasis-200). Text ON a primary fill is near-black in both
+     themes, as on .button--primary: white on the coral is 2.77:1 too. */
+  --wfpl-primary-text: #c92a2a;
+  --wfpl-on-primary: #0a0a0f;
+  --ifm-link-color: var(--wfpl-primary-text);
+  --ifm-navbar-link-hover-color: var(--wfpl-primary-text);
+  --ifm-menu-color-active: var(--wfpl-primary-text);
+  --ifm-breadcrumb-color-active: var(--wfpl-primary-text);
+  --ifm-pagination-color-active: var(--wfpl-primary-text);
+  --ifm-pills-color-active: var(--wfpl-primary-text);
+  --ifm-tabs-color-active: var(--wfpl-primary-text);
+
+  /* Red and amber text, and the red under white text: Infima's base colours
+     are 3.68:1 (danger) and 2:1 (warning, on its own contrast background). */
+  --wfpl-danger-text: var(--ifm-color-danger-darkest);
+  --wfpl-danger-fill: var(--ifm-color-danger-darkest);
+  --wfpl-warning-text: #8a6400;
+
+  /* Search box (@easyops-cn/docusaurus-search-local): the placeholder and the
+     key hint, the ring, and the result list's highlight and paths */
+  --ifm-navbar-search-input-placeholder-color: var(--ifm-color-emphasis-700);
+  --search-local-input-active-border-color: var(--wfpl-primary-text);
+  --search-local-highlight-color: var(--wfpl-primary-text);
+  --search-local-muted-color: var(--ifm-color-emphasis-700);
+
   --ifm-code-font-size: 95%;
   --docusaurus-highlighted-code-line-bg: rgba(255, 107, 107, 0.15);
 
@@ -34,7 +61,7 @@
   --ifm-footer-color: #444;
   --ifm-footer-title-color: #333;
   --ifm-footer-link-color: #555;
-  --ifm-footer-link-hover-color: var(--ifm-color-primary);
+  --ifm-footer-link-hover-color: var(--wfpl-primary-text);
 }
 
 /* Dark mode - the default Berlin vibe */
@@ -47,6 +74,11 @@
   --ifm-color-primary-light: #78d074;
   --ifm-color-primary-lighter: #8dd889;
   --ifm-color-primary-lightest: #a8e3a5;
+
+  /* The green and Infima's red and amber read well as text on the dark page */
+  --wfpl-primary-text: var(--ifm-color-primary);
+  --wfpl-danger-text: var(--ifm-color-danger);
+  --wfpl-warning-text: var(--ifm-color-warning-dark);
 
   --docusaurus-highlighted-code-line-bg: rgba(99, 199, 95, 0.15);
 
@@ -145,14 +177,14 @@
 
 .button--primary:hover {
   background: transparent;
-  color: var(--ifm-color-primary);
+  color: var(--wfpl-primary-text);
   transform: translateY(-2px);
 }
 
 .button--secondary {
   background: transparent;
   border: 2px solid var(--ifm-color-primary);
-  color: var(--ifm-color-primary);
+  color: var(--wfpl-primary-text);
 }
 
 .button--secondary:hover {
@@ -248,7 +280,7 @@ code {
 [data-theme='dark'] .token.prolog,
 [data-theme='dark'] .token.doctype,
 [data-theme='dark'] .token.cdata {
-  color: #7a6858;
+  color: #9a8774;
 }
 
 [data-theme='dark'] .token.punctuation {
@@ -375,6 +407,15 @@ a:not(.button):not(.navbar__link):not(.menu__link):hover {
   background-size: 100% 2px;
 }
 
+/* A link inside text (Markdown and example prose: no class) keeps a thin line
+   at rest. Its colour alone is too close to the text around it to tell it
+   apart, in both themes. */
+main a:is(:not([class]), [class='']),
+div[class*='announcementBar'] a {
+  text-decoration: underline 1px !important;
+  text-underline-offset: 0.2em;
+}
+
 /* Docs content spacing - give headings room to breathe */
 .markdown h2 {
   margin-top: 2.5rem;
@@ -415,6 +456,13 @@ a:not(.button):not(.navbar__link):not(.menu__link):hover {
   font-size: 0.85rem;
 }
 
+.table-of-contents__link:hover,
+.table-of-contents__link:hover code,
+.table-of-contents__link--active,
+.table-of-contents__link--active code {
+  color: var(--wfpl-primary-text);
+}
+
 /* Scrollbar - dark and minimal */
 ::-webkit-scrollbar {
   width: 8px;
@@ -450,8 +498,14 @@ a:not(.button):not(.navbar__link):not(.menu__link):hover {
   100% { transform: translate(0); }
 }
 
-h1:hover, h2:hover {
+h1:hover, h2:not(.heading-as-h3):hover {
   animation: glitch 0.3s ease;
+}
+
+/* The level follows the page's outline (no level is skipped), the look the
+   place: an h2 drawn as an h3, and an h3 with no heading colours of its own. */
+h2.heading-as-h3 {
+  --ifm-h2-font-size: var(--ifm-h3-font-size);
 }
 
 /* ============================================
@@ -469,13 +523,13 @@ h1:hover, h2:hover {
     0 0 30px var(--wfpl-heading-glow-medium);
 }
 
-[data-theme='dark'] main.container h2,
+[data-theme='dark'] main.container h2:not(.heading-as-h3),
 [data-theme='dark'] .markdown h2 {
   color: var(--wfpl-heading-h2);
   text-shadow: 0 0 25px var(--wfpl-heading-glow-medium);
 }
 
-[data-theme='dark'] main.container h3,
+[data-theme='dark'] main.container :is(h3:not(.heading-plain), h2.heading-as-h3),
 [data-theme='dark'] .markdown h3 {
   color: var(--wfpl-heading-h3);
   text-shadow: 0 0 20px var(--wfpl-heading-glow-subtle);
@@ -522,7 +576,7 @@ div[class*='announcementBar'] {
 }
 
 div[class*='announcementBar'] a {
-  color: #d35400 !important;
+  color: #b34700 !important;
 }
 
 div[class*='announcementBar'] code {

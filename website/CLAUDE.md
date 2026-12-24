@@ -16,6 +16,15 @@ Industrial / electronic-music-culture aesthetic. When adding examples or UI:
 - 🟡 Amber — the clip background around the waveform, an incandescent `#ffb15e` around black bars (`darkTheme` is inverted; a selected track `#ffdca8`; the trim handle a burnt-orange `#b44709` line); `#c49a6c` for body text
 - 🔴 Red `#d08070` — headings, accents
 
+**Colours of text and links are variables (`src/css/custom.css`), checked at 4.5:1 in both themes:**
+
+- The brand colour `--ifm-color-primary` is a fill, a border or an icon. Text in it is `--wfpl-primary-text` (a darker red of the same hue in the light theme, the primary itself in the dark one), and text on it is `--wfpl-on-primary`: white on the coral is under 3:1.
+- Error and warning text, and the fill of a remove button, are `--wfpl-danger-text`, `--wfpl-warning-text` and `--wfpl-danger-fill`, never `red` or the Infima colour.
+- Quieter text is a solid colour (`--ifm-font-color-secondary`), never an `opacity`.
+- A link in text (one with no class) keeps a thin underline at rest: its colour is about 3:1 or less against the text around it. A link that is a card or a button has a class.
+- A heading takes the level the page's outline needs. `heading-as-h3` draws an `h2` at the size of an `h3`, `heading-plain` leaves the dark theme's heading colours off.
+- axe checks every example page in both themes (`e2e/axe.spec.ts`), and nothing else of the site: check the home page, the examples index and a docs page by hand after a colour change.
+
 Reference: the Flexible API example showcases full customization (custom playheads, grungy timestamps, monospace clip headers).
 
 ## CSS Pitfalls

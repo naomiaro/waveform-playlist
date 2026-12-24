@@ -36,7 +36,7 @@ export const StatusLine = styled.div<{ $tone: 'ok' | 'error' }>`
   font-family: 'Courier New', monospace;
   color: white;
   background: ${({ $tone }) =>
-    $tone === 'ok' ? 'var(--ifm-color-success, #2e7d32)' : 'var(--ifm-color-danger, #c62828)'};
+    $tone === 'ok' ? 'var(--ifm-color-success-darkest, #007300)' : 'var(--wfpl-danger-fill, #af272b)'};
 `;
 
 export const Panel = styled.div`
@@ -46,7 +46,7 @@ export const Panel = styled.div`
   padding: 16px;
 `;
 
-export const PanelTitle = styled.h3`
+export const PanelTitle = styled.h2.attrs({ className: 'heading-as-h3' })`
   margin: 0 0 12px;
   font-size: 15px;
   font-weight: 600;
@@ -61,12 +61,8 @@ export const CountBadge = styled.span`
   padding: 2px 8px;
   border-radius: 12px;
   background: var(--ifm-color-primary, #3578e5);
-  color: white;
+  color: var(--wfpl-on-primary, #0a0a0f);
   font-weight: 500;
-
-  [data-theme='dark'] & {
-    color: #0a0a0f;
-  }
 `;
 
 export const RacksRow = styled.div`
@@ -103,7 +99,7 @@ export const Select = styled.select`
 export const PrimaryButton = styled.button`
   padding: 7px 14px;
   background: var(--ifm-color-primary, #3578e5);
-  color: white;
+  color: var(--wfpl-on-primary, #0a0a0f);
   border: none;
   border-radius: 6px;
   font-size: 13px;
@@ -117,10 +113,6 @@ export const PrimaryButton = styled.button`
   &:disabled {
     opacity: 0.5;
     cursor: not-allowed;
-  }
-
-  [data-theme='dark'] & {
-    color: #0a0a0f;
   }
 `;
 
@@ -204,10 +196,10 @@ export const SmallButton = styled.button<{ $variant?: 'danger' | 'muted' | 'acti
   color: white;
   background: ${({ $variant }) =>
     $variant === 'danger'
-      ? 'var(--ifm-color-danger, #dc3545)'
+      ? 'var(--wfpl-danger-fill, #af272b)'
       : $variant === 'muted'
-        ? 'var(--ifm-color-emphasis-400, #b0b0b0)'
-        : 'var(--ifm-color-success, #28a745)'};
+        ? 'var(--ifm-color-gray-700, #606770)'
+        : 'var(--ifm-color-success-darkest, #007300)'};
 
   &:hover {
     filter: brightness(1.08);

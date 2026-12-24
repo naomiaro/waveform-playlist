@@ -67,7 +67,7 @@
       content: 'no effects — dry signal';
       font-family: 'Courier New', monospace;
       font-size: 0.75rem;
-      color: #555;
+      color: #888;
     }
     .effect {
       background: #1a1a2e;
@@ -75,8 +75,9 @@
       padding: 8px 12px;
     }
     .effect.bypassed {
-      border-left-color: #555;
-      opacity: 0.6;
+      border-left-color: #888;
+      border-left-style: dashed;
+      color: #a89c92;
     }
     .effect-header {
       display: flex;
@@ -127,6 +128,7 @@
   </style>
 </head>
 <body>
+<main>
   <h1>dawcore — effects chain demo</h1>
 
   <script type="module">import '@dawcore/components';</script>
@@ -159,7 +161,7 @@
     <div class="rack" id="master-rack"></div>
   </div>
 
-  <div id="log"></div>
+  <div id="log" role="region" aria-label="Event log" tabindex="0"></div>
 
   <script type="module">
     import { SLIDER_TOUCH_ACTION, followSliderTouch, getEffectDefinitions } from '@waveform-playlist/core';
@@ -204,6 +206,7 @@
         const bypassBtn = document.createElement('button');
         bypassBtn.textContent = 'Bypass';
         bypassBtn.classList.toggle('active', effect.bypassed);
+        bypassBtn.setAttribute('aria-pressed', String(effect.bypassed));
         bypassBtn.addEventListener('click', () => {
           target.setEffectBypassed(effect.id, !effect.bypassed);
           renderRack(target, rack);
@@ -230,6 +233,7 @@
 
           const slider = document.createElement('input');
           slider.type = 'range';
+          slider.setAttribute('aria-label', name.textContent + ' ' + paramName);
           slider.min = def.min;
           slider.max = def.max;
           slider.step = def.step;
@@ -293,5 +297,6 @@
     editor.addEventListener('daw-effect-reorder', (e) =>
       addLog('effect-reorder: ' + e.detail.effectId + ' ' + e.detail.fromIndex + ' -> ' + e.detail.toIndex));
   </script>
+</main>
 </body>
 </html>

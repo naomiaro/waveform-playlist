@@ -71,7 +71,7 @@
       color: #0f0f1a;
       border-color: #c49a6c;
     }
-    label {
+    label, .label {
       font-size: 0.85rem;
       color: #888;
       display: block;
@@ -137,7 +137,7 @@
     .sequence-desc {
       font-family: 'Courier New', monospace;
       font-size: 0.75rem;
-      color: #666;
+      color: #888;
       min-height: 1.4em;
       margin-top: 4px;
     }
@@ -165,18 +165,19 @@
   </style>
 </head>
 <body>
+<main>
   <h1>metronome demo</h1>
 
   <div class="tempo-display" id="tempo-display">120 <span>BPM</span></div>
 
   <div class="section">
-    <label>Tempo</label>
+    <label for="tempo-slider">Tempo</label>
     <input type="range" id="tempo-slider" min="40" max="240" value="120" />
   </div>
 
   <div class="section">
-    <label>Presets</label>
-    <div class="presets" id="presets">
+    <div class="label" id="presets-label">Presets</div>
+    <div class="presets" id="presets" role="group" aria-labelledby="presets-label">
       <button data-bpm="60">60 — Largo</button>
       <button data-bpm="80">80 — Adagio</button>
       <button data-bpm="100">100 — Andante</button>
@@ -188,8 +189,8 @@
   </div>
 
   <div class="section">
-    <label>Time Signature</label>
-    <div class="presets" id="time-sigs">
+    <div class="label" id="time-sigs-label">Time Signature</div>
+    <div class="presets" id="time-sigs" role="group" aria-labelledby="time-sigs-label">
       <button data-beats="2">2/4</button>
       <button data-beats="3">3/4</button>
       <button data-beats="4" class="selected">4/4</button>
@@ -200,10 +201,10 @@
   </div>
 
   <div class="section">
-    <label>Count-In</label>
-    <div class="count-in-controls">
+    <div class="label" id="count-in-label">Count-In</div>
+    <div class="count-in-controls" role="group" aria-labelledby="count-in-label">
       <button id="count-in-btn">Off</button>
-      <select id="count-in-bars">
+      <select id="count-in-bars" aria-label="Count-in length">
         <option value="1" selected>1 bar</option>
         <option value="2">2 bars</option>
         <option value="3">3 bars</option>
@@ -540,5 +541,6 @@
       sequenceGrid.appendChild(btn);
     });
   </script>
+</main>
 </body>
 </html>

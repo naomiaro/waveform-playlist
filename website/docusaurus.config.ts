@@ -9,6 +9,23 @@ import { docsBaseForChannel } from '../scripts/build/docs-base.mjs';
 
 // This runs in Node.js - Don't use client-side code here (browser APIs, JSX...)
 
+// The GitHub Prism theme for light mode, with the colours that are under 4.5:1
+// on its background (or on a highlighted line) darkened, each in its own hue.
+const DARKER_ON_LIGHT: Readonly<Record<string, string>> = {
+  '#999988': '#5f5f52', // comments
+  '#e3116c': '#c00d5a', // strings
+  '#36acaa': '#177170', // numbers, constants
+  '#00a4db': '#006a91', // attribute names, keywords
+  '#d73a49': '#b92b3b', // functions, tags
+};
+const lightTheme: PrismTheme = {
+  ...prismThemes.github,
+  styles: prismThemes.github.styles.map(({ types, style }) => ({
+    types,
+    style: { ...style, ...(style.color && { color: DARKER_ON_LIGHT[style.color] ?? style.color }) },
+  })),
+};
+
 // Custom night vision Prism theme - warm amber/red for dark mode
 const nightVisionTheme: PrismTheme = {
   plain: {
@@ -18,7 +35,7 @@ const nightVisionTheme: PrismTheme = {
   styles: [
     {
       types: ['comment', 'prolog', 'doctype', 'cdata'],
-      style: { color: '#7a6858', fontStyle: 'italic' },
+      style: { color: '#9a8774', fontStyle: 'italic' },
     },
     {
       types: ['punctuation'],
@@ -474,7 +491,7 @@ const config: Config = {
       copyright: `Copyright © ${new Date().getFullYear()} Waveform Playlist. Built with Docusaurus.`,
     },
     prism: {
-      theme: prismThemes.github,
+      theme: lightTheme,
       darkTheme: nightVisionTheme,
     },
   } satisfies Preset.ThemeConfig,

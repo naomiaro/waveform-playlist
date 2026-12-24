@@ -47,7 +47,7 @@ const Section = styled.div`
   margin-bottom: 2rem;
 `;
 
-const SectionLabel = styled.h3`
+const SectionLabel = styled.h2.attrs({ className: 'heading-as-h3' })`
   margin-bottom: 0.5rem;
   font-size: 1rem;
   color: var(--ifm-font-color-secondary, #666);
@@ -79,7 +79,7 @@ const Button = styled.button<{ $active?: boolean }>`
     ? 'var(--ifm-color-primary, #3578e5)'
     : 'var(--ifm-background-color, white)'};
   color: ${props => props.$active
-    ? 'white'
+    ? 'var(--wfpl-on-primary, #0a0a0f)'
     : 'var(--ifm-font-color-base, #333)'};
   cursor: pointer;
   font-size: 1rem;
@@ -298,7 +298,7 @@ export function MediaElementExample() {
   if (error) {
     return (
       <Container>
-        <div style={{ padding: '2rem', color: 'red' }}>
+        <div style={{ padding: '2rem', color: 'var(--wfpl-danger-text, #af272b)' }}>
           Error: {error}
         </div>
       </Container>

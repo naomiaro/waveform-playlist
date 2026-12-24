@@ -163,17 +163,6 @@ const TimeControlsBar = styled.div`
   flex-wrap: wrap;
 `;
 
-const HiddenFileInput = styled.input`
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  border: 0;
-`;
-
 const ActionButton = styled.button`
   padding: 0.5rem 1rem;
   background: var(--ifm-background-surface-color, #f5f5f5);
@@ -418,9 +407,10 @@ const AnnotationsAppContent: React.FC<AnnotationsAppContentProps> = ({
             </ActionButton>
             <ClearAllButton onClearAll={onClearAll} />
             <SourceLoadError arrangement={arrangement} />
-            <HiddenFileInput
+            <input
               ref={jsonInputRef}
               type="file"
+              hidden
               accept=".json,application/json"
               onChange={handleJsonUpload}
             />

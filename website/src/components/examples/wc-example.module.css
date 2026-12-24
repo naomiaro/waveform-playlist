@@ -82,7 +82,7 @@
 
 .zoomGroup code {
   font-size: 0.85rem;
-  color: var(--ifm-color-emphasis-600);
+  color: var(--ifm-color-emphasis-700);
   padding: 0 0.5rem;
 }
 
@@ -136,5 +136,5 @@
 }
 
 .playerEvent {
-  color: var(--ifm-color-emphasis-600);
+  color: var(--ifm-color-emphasis-700);
 }

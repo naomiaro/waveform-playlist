@@ -92,7 +92,10 @@
       background: #1a1a2e;
       padding: 6px 10px;
       cursor: pointer;
+      border: none;
       border-left: 3px solid #333;
+      font: inherit;
+      text-align: left;
     }
     .library-entry:hover { border-left-color: #63C75F; }
     .library-entry .name {
@@ -106,7 +109,7 @@
     }
     .library-entry.inert {
       cursor: default;
-      opacity: 0.45;
+      color: #888;
     }
     .library-entry.inert:hover { border-left-color: #333; }
     .library-section {
@@ -126,7 +129,7 @@
       content: 'no plugins — dry signal';
       font-family: 'Courier New', monospace;
       font-size: 0.75rem;
-      color: #555;
+      color: #888;
     }
     .rack-group { max-width: 720px; margin-bottom: 16px; }
     .rack-title {
@@ -142,8 +145,9 @@
       padding: 8px 12px;
     }
     .effect.bypassed {
-      border-left-color: #555;
-      opacity: 0.6;
+      border-left-color: #888;
+      border-left-style: dashed;
+      color: #a89c92;
     }
     .effect.errored {
       border-left-color: #d08070;
@@ -233,6 +237,7 @@
   </style>
 </head>
 <body>
+<main>
   <h1>dawcore — WAM 2.0 plugins demo</h1>
 
   <script type="module">import '@dawcore/components';</script>
@@ -261,7 +266,7 @@
       <select id="target">
         <option value="master">Master</option>
       </select>
-      <input id="plugin-url" type="url"
+      <input id="plugin-url" type="url" aria-label="Plugin URL"
              placeholder="https://www.webaudiomodules.com/community/plugins/burns-audio/delay/index.js" />
       <button id="add-url" disabled>Add from URL</button>
       <button id="load-library">Browse community library</button>
@@ -300,7 +305,7 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
     <div id="racks"></div>
   </div>
 
-  <div id="log"></div>
+  <div id="log" role="region" aria-label="Event log" tabindex="0"></div>
 
   <script type="module">
     import { fetchWamLibrary, fetchWamDescriptor } from '@dawcore/wam';
@@ -429,6 +434,7 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
         const bypassBtn = document.createElement('button');
         bypassBtn.textContent = 'Bypass';
         bypassBtn.classList.toggle('active', effect.bypassed);
+        bypassBtn.setAttribute('aria-pressed', String(effect.bypassed));
         bypassBtn.addEventListener('click', () => {
           fx.bypass(targetKey, effect.id, !effect.bypassed);
         });
@@ -596,7 +602,7 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
         };
 
         const renderEntry = (entry, insertable) => {
-          const row = document.createElement('div');
+          const row = document.createElement(insertable ? 'button' : 'div');
           row.className = insertable ? 'library-entry' : 'library-entry inert';
           row.title = entry.description || entry.url;
 
@@ -832,5 +838,6 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
       return arrayBuffer;
     }
   </script>
+</main>
 </body>
 </html>
