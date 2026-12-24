@@ -1,4 +1,4 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useLayoutEffect } from 'react';
 import styled, { css } from 'styled-components';
 import {
   FORCED_COLORS_QUERY,
@@ -20,11 +20,16 @@ const forcedPlayheadFill = css`
   }
 `;
 
-/** Width in pixels of the line of both exported playheads, before it is cut to device pixels. */
+/**
+ * Width in pixels of the line of both exported playheads. What React renders
+ * is the exact width and position, the same on a server as in the browser; a
+ * layout effect then writes them on whole device pixels. A value that depends
+ * on the ratio must not be rendered: a server does not know the ratio, and
+ * hydration keeps the server's style.
+ */
 const LINE_WIDTH = 2;
 
 interface PlayheadLineProps {
-  readonly $width: number;
   readonly $position: number;
   readonly $color: string;
   readonly $edgeColor?: string;
@@ -33,12 +38,12 @@ interface PlayheadLineProps {
 const PlayheadLine = styled.div.attrs<PlayheadLineProps>((props) => ({
   style: {
     transform: `translate3d(${props.$position}px, 0, 0)`,
-    width: `${props.$width}px`,
   },
 }))<PlayheadLineProps>`
   position: absolute;
   top: 0;
   left: 0;
+  width: ${LINE_WIDTH}px;
   background: ${(props) => props.$color};
   height: 100%;
   z-index: 100; /* Above clips (10), fades (50) and the selection (60) beside it; the track controls are outside the scroll area */
@@ -102,15 +107,17 @@ export type RenderPlayheadFunction = (props: PlayheadProps) => React.ReactNode;
  * Uses a transform for the position, on the nearest whole device pixel.
  */
 export const Playhead: React.FC<PlayheadProps> = ({ position, color = '#ff0000', edgeColor }) => {
+  const lineRef = useRef<HTMLDivElement>(null);
   const devicePixelRatio = useDevicePixelRatio();
-  return (
-    <PlayheadLine
-      $position={snapToDevicePixel(position, devicePixelRatio)}
-      $width={snapWidthToDevicePixel(LINE_WIDTH, devicePixelRatio)}
-      $color={color}
-      $edgeColor={edgeColor}
-    />
-  );
+
+  useLayoutEffect(() => {
+    if (!lineRef.current) return;
+    const px = snapToDevicePixel(position, devicePixelRatio);
+    lineRef.current.style.transform = `translate3d(${px}px, 0, 0)`;
+    lineRef.current.style.width = `${snapWidthToDevicePixel(LINE_WIDTH, devicePixelRatio)}px`;
+  }, [position, devicePixelRatio]);
+
+  return <PlayheadLine ref={lineRef} $position={position} $color={color} $edgeColor={edgeColor} />;
 };
 
 // === Custom Playhead Variants ===
@@ -141,12 +148,11 @@ const MarkerTriangle = styled.div<{ $color: string }>`
   }
 `;
 
-const MarkerLine = styled.div.attrs<Omit<PlayheadLineProps, '$position'>>((props) => ({
-  style: { width: `${props.$width}px` },
-}))<Omit<PlayheadLineProps, '$position'>>`
+const MarkerLine = styled.div<Omit<PlayheadLineProps, '$position'>>`
   position: absolute;
   top: 0;
   left: 0;
+  width: ${LINE_WIDTH}px;
   height: 100%;
   background: ${(props) => props.$color};
   ${(props) => playheadEdgeCss(props.$color, props.$edgeColor)}
@@ -168,8 +174,14 @@ export const PlayheadWithMarker: React.FC<PlayheadProps> = ({
   sampleRate,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const lineRef = useRef<HTMLDivElement>(null);
   const animationFrameRef = useRef<number | null>(null);
   const devicePixelRatio = useDevicePixelRatio();
+
+  useLayoutEffect(() => {
+    if (!lineRef.current) return;
+    lineRef.current.style.width = `${snapWidthToDevicePixel(LINE_WIDTH, devicePixelRatio)}px`;
+  }, [devicePixelRatio]);
 
   useEffect(() => {
     const updatePosition = () => {
@@ -215,11 +227,7 @@ export const PlayheadWithMarker: React.FC<PlayheadProps> = ({
   return (
     <PlayheadWithMarkerContainer ref={containerRef} $color={color}>
       <MarkerTriangle $color={color} />
-      <MarkerLine
-        $width={snapWidthToDevicePixel(LINE_WIDTH, devicePixelRatio)}
-        $color={color}
-        $edgeColor={edgeColor}
-      />
+      <MarkerLine ref={lineRef} $color={color} $edgeColor={edgeColor} />
     </PlayheadWithMarkerContainer>
   );
 };

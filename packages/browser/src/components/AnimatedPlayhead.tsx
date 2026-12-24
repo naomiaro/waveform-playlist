@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useId } from 'react';
+import React, { useRef, useEffect, useLayoutEffect, useId } from 'react';
 import styled from 'styled-components';
 import {
   FORCED_COLORS_QUERY,
@@ -21,17 +21,15 @@ import {
 interface PlayheadLineProps {
   $color: string;
   $edgeColor?: string;
+  /** The exact width; the component writes it on whole device pixels. */
   $width: number;
 }
 
-const PlayheadLine = styled.div.attrs<PlayheadLineProps>((props) => ({
-  style: {
-    width: `${props.$width}px`,
-  },
-}))<PlayheadLineProps>`
+const PlayheadLine = styled.div<PlayheadLineProps>`
   position: absolute;
   top: 0;
   left: 0;
+  width: ${(props) => props.$width}px;
   height: 100%;
   background: ${(props) => props.$color};
   z-index: 100; /* Above clips (10), fades (50) and the selection (60); the track controls are outside the scroll area */
@@ -79,6 +77,13 @@ export const AnimatedPlayhead: React.FC<AnimatedPlayheadProps> = ({
   // A change of the ratio (zoom, another screen) places a resting line again.
   const devicePixelRatio = useDevicePixelRatio();
 
+  // The width on whole device pixels is written here, not rendered: a server
+  // does not know the ratio, and hydration keeps the server's style.
+  useLayoutEffect(() => {
+    if (!playheadRef.current) return;
+    playheadRef.current.style.width = `${snapWidthToDevicePixel(progressBarWidth, devicePixelRatio)}px`;
+  }, [progressBarWidth, devicePixelRatio]);
+
   // Register per-frame callback during playback
   useEffect(() => {
     if (isPlaying) {
@@ -117,7 +122,7 @@ export const AnimatedPlayhead: React.FC<AnimatedPlayheadProps> = ({
       ref={playheadRef}
       $color={color}
       $edgeColor={edgeColor}
-      $width={snapWidthToDevicePixel(progressBarWidth, devicePixelRatio)}
+      $width={progressBarWidth}
       data-playhead
     />
   );

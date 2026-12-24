@@ -2,7 +2,9 @@
 // waveform and its background, so the line has a black or white edge on each
 // side, and it is drawn on whole device pixels.
 import React from 'react';
-import { render, cleanup } from '@testing-library/react';
+import { act, render, cleanup } from '@testing-library/react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Playhead, PlayheadWithMarker, type PlayheadProps } from '../components/Playhead';
 
@@ -64,6 +66,60 @@ describe.each([
   ])('is whole device pixels wide at a ratio of %d', (ratio, px) => {
     vi.stubGlobal('devicePixelRatio', ratio);
     expect((lineOf(mount()) as HTMLElement).style.width).toBe(`${px}px`);
+  });
+
+  it('follows a new position and a new ratio', () => {
+    vi.stubGlobal('devicePixelRatio', 1);
+    const at = (position: number) => (
+      <Component {...props({ position, visualTimeRef: { current: position / 10 } })} />
+    );
+    const { container, rerender } = render(at(20.3));
+    const root = container.firstElementChild as HTMLElement;
+    const line = lineOf(root) as HTMLElement;
+    rerender(at(31.7));
+    expect(root.style.transform).toBe('translate3d(32px, 0, 0)');
+
+    vi.stubGlobal('devicePixelRatio', 1.25);
+    rerender(at(31.7)); // 39.6 device pixels
+    expect(root.style.transform).toBe('translate3d(32px, 0, 0)');
+    expect(line.style.width).toBe('2.4px');
+    vi.stubGlobal('devicePixelRatio', 2);
+    rerender(at(31.7)); // 63.4 device pixels
+    expect(root.style.transform).toBe('translate3d(31.5px, 0, 0)');
+    expect(line.style.width).toBe('2px');
+  });
+
+  it('has its width in the style sheet too, for a page drawn before its script runs', () => {
+    const line = lineOf(mount()) as HTMLElement;
+    line.style.width = '';
+    expect(getComputedStyle(line).width).toBe('2px');
+  });
+
+  // A server does not know the ratio, and hydration keeps a mismatched style.
+  it.each([
+    [1.25, 2.4, 20.8],
+    [1.5, 2, 20.667],
+  ])('is on whole device pixels after hydration at a ratio of %d', async (ratio, width, x) => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const recovered = vi.fn();
+    const visualTimeRef = { current: 2.07 };
+    const element = <Component {...props({ position: 20.7, visualTimeRef })} />;
+    const container = document.createElement('div');
+    vi.stubGlobal('devicePixelRatio', 1);
+    container.innerHTML = renderToString(element);
+    const served = container.firstElementChild as HTMLElement;
+
+    vi.stubGlobal('devicePixelRatio', ratio);
+    const root = await act(async () =>
+      hydrateRoot(container, element, { onRecoverableError: recovered })
+    );
+    expect(container.firstElementChild).toBe(served);
+    expect(parseFloat((lineOf(served) as HTMLElement).style.width)).toBeCloseTo(width, 3);
+    expect(parseFloat(served.style.transform.slice('translate3d('.length))).toBeCloseTo(x, 3);
+    expect(errors).not.toHaveBeenCalled();
+    expect(recovered).not.toHaveBeenCalled();
+    await act(async () => root.unmount());
+    errors.mockRestore();
   });
 });
 

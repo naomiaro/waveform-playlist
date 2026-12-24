@@ -14,6 +14,8 @@
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, act, waitFor, cleanup } from '@testing-library/react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import React from 'react';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -26,6 +28,9 @@ import type { PlayoutAdapter } from '@waveform-playlist/engine';
 
 import { MediaElementProvider } from '../MediaElementProvider';
 import { TestProvider } from './helpers/arrangementProvider';
+import { MediaElementWaveformRoot } from '../components/MediaElementWaveformRoot';
+import { WaveformPlayhead } from '../components/VisualizationOverlays';
+import { WaveformViewOptions } from '../components/WaveformViewOptions';
 import { ComposedMediaElementWaveform } from './testCompositions';
 import { ComposedWaveform } from './testCompositions';
 import {
@@ -465,6 +470,65 @@ describe('the playhead edge', () => {
       await setRatio(1);
       await runFrame();
       expect(line.style.transform).toBe('translate3d(167px, 0, 0)');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('follows a new progressBarWidth, which is in the style sheet too', async () => {
+    const createPlayout = () => createFakePlayout() as unknown as MediaElementPlayout;
+    const at = (progressBarWidth: number) => (
+      <WaveformViewOptions progressBarWidth={progressBarWidth}>
+        <MediaElementProvider
+          track={ME_TRACK}
+          samplesPerPixel={ME_SPP}
+          createPlayout={createPlayout}
+        >
+          <MediaElementWaveformRoot>
+            <WaveformPlayhead />
+          </MediaElementWaveformRoot>
+        </MediaElementProvider>
+      </WaveformViewOptions>
+    );
+    const { container, rerender } = render(at(1));
+    const line = container.querySelector<HTMLElement>('[data-playhead]')!;
+    expect(line.style.width).toBe('1px');
+    await act(async () => rerender(at(3)));
+    expect(container.querySelector('[data-playhead]')).toBe(line);
+    expect(line.style.width).toBe('3px');
+    line.style.width = '';
+    expect(getComputedStyle(line).width).toBe('3px');
+  });
+
+  // A server does not know the ratio, and hydration keeps a mismatched style.
+  it.each([
+    [1.25, 0.8],
+    [1.5, 1.333],
+  ])('is whole device pixels wide after hydration at a ratio of %d', async (ratio, width) => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fake = createFakePlayout();
+    const element = (
+      <MediaElementProvider
+        track={ME_TRACK}
+        samplesPerPixel={ME_SPP}
+        createPlayout={() => fake as unknown as MediaElementPlayout}
+      >
+        <MediaElementWaveformRoot>
+          <WaveformPlayhead />
+        </MediaElementWaveformRoot>
+      </MediaElementProvider>
+    );
+    const container = document.createElement('div');
+    try {
+      vi.stubGlobal('devicePixelRatio', 1);
+      container.innerHTML = renderToString(element);
+      const served = container.querySelector<HTMLElement>('[data-playhead]')!;
+      vi.stubGlobal('devicePixelRatio', ratio);
+      const root = await act(async () => hydrateRoot(container, element));
+      expect(container.querySelector('[data-playhead]')).toBe(served);
+      expect(parseFloat(served.style.width)).toBeCloseTo(width, 3);
+      expect(errors).not.toHaveBeenCalled();
+      await act(async () => root.unmount());
     } finally {
       vi.unstubAllGlobals();
     }
