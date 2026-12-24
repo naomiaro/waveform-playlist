@@ -459,7 +459,8 @@ test.describe('Recording example — the arrangement and a take', REACT_RECORDIN
     await expect(rows.first().locator('[data-clip-placeholder="true"]')).toHaveCount(0);
     await page.getByRole('button', { name: 'Start recording' }).click();
     await expect(recordingButton(page)).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText(/Cannot start recording/)).toHaveCount(0);
+    // The page's own line: the announcement of the refusal stays for some seconds.
+    await expect(page.getByText(/^Error: Cannot start recording/)).toHaveCount(0);
     await stopTake(page);
   });
 
