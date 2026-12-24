@@ -58,7 +58,7 @@ import {
   type ArrangementPlayback,
   type ArrangementPlaybackPoint,
 } from './attach';
-import { playingRefusal } from './takeRefusal';
+import { playingRefusal, trackRemovalRefusal } from './takeRefusal';
 import { playbackLatencySeconds, type PlaybackLatency } from './takeLatency';
 import { Takes, type RecordingTake } from './takes';
 import type { ArrangementTimeBase, GetDecodeContext } from './attach';
@@ -605,6 +605,8 @@ export class ArrangementImpl implements Arrangement {
     tracks.forEach((track, i) => assertClipIdsNotHeldElsewhere(track, tracks.slice(0, i)));
     tracks.forEach(assertValidTrackNumbers);
     tracks.forEach(assertNoOverlappingClips);
+    const kept = new Set(tracks.map((track) => track.id));
+    for (const { id } of this._tracks) if (!kept.has(id)) this._assertNoTakeOn(id);
     // Everything before is replaced, an open transaction included.
     this._transaction = null;
     this._history = EMPTY_HISTORY;
@@ -701,8 +703,10 @@ export class ArrangementImpl implements Arrangement {
    * Remove a track: an undo step. With `undoable: false` there is no step,
    * and the track is also taken out of every undo and redo state, so that no
    * undo or redo brings it back (a dropped file that could not be decoded).
+   * Throws, changing nothing, while a take is on the track.
    */
   removeTrack(trackId: TrackId, options?: RemoveTrackOptions): void {
+    this._assertNoTakeOn(trackId);
     if (options?.undoable === false) {
       this._removeTrackEverywhere(trackId);
       return;
@@ -814,6 +818,7 @@ export class ArrangementImpl implements Arrangement {
       this._tracks.filter((t) => t.id !== trackId)
     );
     if (!current) return;
+    if (track.id !== trackId) this._assertNoTakeOn(trackId, 'renamed');
     this._pushUndoSnapshot();
     // A clip object this track already holds is kept, in either form.
     const enriched = this._ingest(track, new Set(current.clips));
@@ -958,6 +963,21 @@ export class ArrangementImpl implements Arrangement {
   /** For the engine, before its playback stops: how late the takes heard it. */
   readTakeLatency(): void {
     this._takes.readLatency();
+  }
+
+  /** The ids of the tracks a take is on, from its start until it is removed. The same Set until it changes; never written to. */
+  get takeTrackIds(): ReadonlySet<TrackId> {
+    return this._takes.heldTrackIds;
+  }
+
+  /**
+   * The track of a take stays (maintainer, 2026-12-24). For every call that
+   * takes a track out, before it changes anything; undo, redo and an abort
+   * may take it, and the capture reports the loss.
+   */
+  private _assertNoTakeOn(trackId: TrackId, to?: 'removed' | 'renamed'): void {
+    const refusal = trackRemovalRefusal(this, trackId, to);
+    if (refusal) throw refusal;
   }
 
   /** The ids of the tracks a take is recording onto. The same Set until it changes; never written to. */
