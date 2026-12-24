@@ -227,19 +227,32 @@ export function createRowFocus(isDragged: (id: string) => boolean = () => false)
    * A focus that leaves its element for another one of the row is entered
    * again here: between two controls of one shadow tree no `focusin` leaves
    * that tree. One that leaves an element still in the page has left the row.
+   *
+   * `element.focus()` has moved the focus by the next microtask. A key or a
+   * click has not: the browser runs the microtasks between `blur` and the new
+   * focus, with the focus on `<body>`. `relatedTarget` says that one is coming.
    */
   const followOnBlur = (entered: HeldFocus, row: Element) => {
     const { id, element, content } = entered;
-    const onBlur = () =>
+    const settle = () => {
+      const now = deepActiveElement(element.ownerDocument);
+      if (now === element) return;
+      element.removeEventListener('blur', onBlur);
+      if (held !== entered) return;
+      if (now && isInside(now, row)) enter(id, row, content ?? row);
+      else if (!focusIsNowhere(element.ownerDocument)) held = null;
+      else if (element.isConnected && !isDragged(id)) held = null;
+    };
+    const onBlur = ({ relatedTarget }: FocusEvent) =>
       // A browser may also send `blur` for an element being removed, before it is out.
       queueMicrotask(() => {
-        const now = deepActiveElement(element.ownerDocument);
-        if (now === element) return;
-        element.removeEventListener('blur', onBlur);
-        if (held !== entered) return;
-        if (now && isInside(now, row)) enter(id, row, content ?? row);
-        else if (!focusIsNowhere(element.ownerDocument)) held = null;
-        else if (element.isConnected && !isDragged(id)) held = null;
+        if (!relatedTarget || !focusIsNowhere(element.ownerDocument)) return settle();
+        // In the row: known as soon as it arrives, so that a removal made there finds it.
+        if (isInside(relatedTarget as Element, row)) {
+          relatedTarget.addEventListener('focusin', settle, { once: true });
+        }
+        // Elsewhere, a menu of the row included, which enters by itself: after the focus events.
+        setTimeout(settle);
       });
     element.addEventListener('blur', onBlur);
   };

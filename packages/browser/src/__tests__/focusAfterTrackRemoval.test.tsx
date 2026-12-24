@@ -405,13 +405,53 @@ describe('the focus after a track with an app panel is removed', () => {
     }
     customElements.define('shadow-knob', ShadowKnob);
     const Knob = () => React.createElement('shadow-knob', { 'data-of': useTrack().id });
-    const arrangement = await mount([track('a'), track('b')], { controls: <Knob /> });
+    const arrangement = await mount([track('a'), track('b'), track('c')], { controls: <Knob /> });
     const knob = (id: string) => document.querySelector(`[data-of="${id}"]`)!.shadowRoot!;
     // From one control of the shadow tree to another: no `focusin` leaves it.
     focus(knob('a').querySelectorAll('button')[0]);
     await act(async () => knob('a').querySelectorAll('button')[1].focus());
     act(() => arrangement.removeTrack('a'));
     expect(knob('b').activeElement?.textContent).toBe('Two');
+
+    // A key or a click: the microtasks run between `blur` and the new focus.
+    const [one, two] = knob('b').querySelectorAll('button');
+    // Its `focusin` names `two`, so it stays in the shadow tree; jsdom's names nothing.
+    knob('b').addEventListener('focusin', (event) => event.stopPropagation());
+    const ownBlur = (event: Event) => event.stopImmediatePropagation();
+    window.addEventListener('blur', ownBlur, { capture: true, once: true });
+    await act(async () => {
+      two.blur();
+      two.dispatchEvent(new FocusEvent('blur', { relatedTarget: one }));
+    });
+    act(() => {
+      one.focus();
+      arrangement.removeTrack('b');
+    });
+    expect(knob('c').activeElement?.textContent).toBe('One');
+  });
+
+  it('is left alone after a key or a click took it out of the row', async () => {
+    const arrangement = await mount([track('a'), track('b')]);
+    const remove = button('Remove track A');
+    focus(remove);
+    window.addEventListener('blur', (event) => event.stopImmediatePropagation(), {
+      capture: true,
+      once: true,
+    });
+    await act(async () => {
+      remove.blur();
+      remove.dispatchEvent(new FocusEvent('blur', { relatedTarget: button('Elsewhere') }));
+    });
+    await act(async () => {
+      button('Elsewhere').focus();
+      await new Promise((done) => setTimeout(done));
+      button('Elsewhere').blur();
+    });
+    act(() => arrangement.removeTrack('a'));
+    expect(document.activeElement).toBe(document.body);
+    // The button is out of the page now: a hold not let go would show here.
+    act(() => arrangement.removeTrack('b'));
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('follows a focus in a portal of the app opened from no known control', async () => {

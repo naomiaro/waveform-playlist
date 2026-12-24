@@ -20,6 +20,19 @@ const focused = (page: Page) =>
     return at.getAttribute('aria-label') ?? at.textContent!.trim();
   });
 
+/** Removes the first track as an app does, on the arrangement: read from the React tree, the page publishes none. */
+const removeFirstTrack = (page: Page) =>
+  page.evaluate(() => {
+    const row = document.querySelector('[data-waveform-state]')!;
+    const key = Object.keys(row).find((name) => name.startsWith('__reactFiber$'))!;
+    type Arrangement = { getTracks(): { id: string }[]; removeTrack(id: string): void };
+    type Fiber = { memoizedProps?: { arrangement?: Arrangement }; return: Fiber | null };
+    let fiber = (row as unknown as Record<string, Fiber | null>)[key];
+    while (fiber && !fiber.memoizedProps?.arrangement) fiber = fiber.return;
+    const arrangement = fiber!.memoizedProps!.arrangement!;
+    arrangement.removeTrack(arrangement.getTracks()[0].id);
+  });
+
 /** Enter held down: the first press and what the keyboard repeats after it. */
 async function holdEnter(page: Page): Promise<void> {
   for (let i = 0; i < 6; i++) {
@@ -61,6 +74,46 @@ test.describe(
       await page.keyboard.press('Enter');
       await expect.poll(() => focused(page)).toBe(`Remove track ${names.at(-2)}`);
     });
+
+    // A key or a click is not `element.focus()`: between `blur` and the new
+    // focus the browser runs the microtasks, with the focus on <body>.
+    test('after a real Tab, and a real click, to another control of the row', async ({
+      page,
+      baseURL,
+    }) => {
+      await page.goto(`${baseURL}/examples/effects`);
+      await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
+      const [first, second, third] = await page.locator('[data-track-name]').allTextContents();
+      await page.getByRole('button', { name: `Mute, ${first}` }).focus();
+      await page.keyboard.press('Tab');
+      expect(await focused(page)).toBe(`Solo, ${first}`);
+      await removeFirstTrack(page);
+      await expect.poll(() => focused(page)).toBe(`Solo, ${second}`);
+      await page.getByRole('slider', { name: `Volume, ${second}` }).click();
+      expect(await focused(page)).toBe(`Volume, ${second}`);
+      await removeFirstTrack(page);
+      await expect.poll(() => focused(page)).toBe(`Volume, ${third}`);
+    });
+
+    test(
+      'after a real click in the open menu of the track',
+      { tag: '@spectrogram' },
+      async ({ page, baseURL }) => {
+        await page.goto(`${baseURL}/examples/mir-spectrogram`);
+        await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
+        const menus = page.getByRole('button', { name: 'Track menu' });
+        await menus.first().click();
+        // The chosen one: nothing changes, and the menu stays open.
+        const chosen = page.getByRole('radio', { checked: true });
+        await chosen.click();
+        await expect(chosen).toBeFocused();
+        const next = await menus.nth(1).elementHandle();
+        await removeFirstTrack(page);
+        await expect
+          .poll(() => page.evaluate((button) => document.activeElement === button, next))
+          .toBe(true);
+      }
+    );
 
     test(
       'a take on the track does not hold it',
@@ -245,6 +298,25 @@ test.describe(
         )
         .toBeLessThan(1);
       await expect(page.getByRole('button', { name: `Remove track ${second}` })).toBeInViewport();
+    });
+
+    test('after a real Tab, and a real click, to another control of the row', async ({ page }) => {
+      await open(page, 'multiclip.html');
+      const [first, second, third] = await names(page);
+      const removeFirst = () =>
+        page.evaluate(() => {
+          const editor = document.querySelector('daw-editor') as unknown as Editor;
+          editor.removeTrack(editor.tracks[0].trackId);
+        });
+      await page.getByRole('button', { name: `Mute, ${first}` }).focus();
+      await page.keyboard.press('Tab');
+      expect(await focused(page)).toBe(`Solo, ${first}`);
+      await removeFirst();
+      await expect.poll(() => focused(page)).toBe(`Solo, ${second}`);
+      await page.getByRole('slider', { name: `Pan, ${second}` }).click();
+      expect(await focused(page)).toBe(`Pan, ${second}`);
+      await removeFirst();
+      await expect.poll(() => focused(page)).toBe(`Pan, ${third}`);
     });
 
     test('while its row is dragged', async ({ page }) => {
