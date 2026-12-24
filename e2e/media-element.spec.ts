@@ -11,8 +11,9 @@ async function playbackSpeed(page: import('@playwright/test').Page): Promise<num
     // Read as the text changes: on a loaded machine the page can go a second
     // without a frame, and the text is then older than the clock.
     const nextReading = () =>
-      new Promise<{ position: number; clock: number }>((resolve) => {
+      new Promise<{ position: number; clock: number }>((resolve, reject) => {
         const observer = new MutationObserver(() => {
+          clearTimeout(limit);
           observer.disconnect();
           const [hours, minutes, rest] = (element?.textContent ?? '').split(':');
           resolve({
@@ -20,6 +21,10 @@ async function playbackSpeed(page: import('@playwright/test').Page): Promise<num
             clock: performance.now() / 1000,
           });
         });
+        const limit = setTimeout(() => {
+          observer.disconnect();
+          reject(new Error('The time readout has not changed for 10 s: is it playing?'));
+        }, 10000);
         observer.observe(element!, { childList: true, characterData: true, subtree: true });
       });
     const before = await nextReading();
