@@ -521,13 +521,39 @@ grep -rnE "splitClipAtPlayhead|splitClipAt|lookAhead" src
 
 **Replace with:** `splitClipAtPlayhead()` alone. To split at a time of your own, call `splitClipAt(clipId, time)`.
 
+## While nothing plays, `engine.getCurrentTime()` is the engine's own position
+
+**Packages:** `@waveform-playlist/engine`.
+
+At rest `engine.getCurrentTime()` returns where the next `play()` begins. In v18 it read the adapter's transport also at rest, which can be somewhere else: with Tone.js, which has one transport for the page, where another editor plays. `useEngineRefs().getPlaybackTime()` returns the engine's position, so it changes in the same way. `engine.pause()` while nothing plays no longer moves the engine there. During playback nothing changes, and neither does `usePlaybackRefs().currentTimeRef`.
+
+While an app plays the adapter's own transport (`adapter.transport.play()` of the native adapter, `getTransport().start()` of Tone.js), nothing plays for the engine: both give the engine's position, not where that transport is.
+
+**Find:** reads of the position, and code that moves, plays or pauses the adapter's own transport:
+
+```bash
+grep -rnE "getCurrentTime\(|getPlaybackTime|[tT]ransport(\(\))?[^ ]?\.(seek|play|pause|start|seconds|position)" src
+```
+
+**Replace with:** `engine.seek(time)`, which moves the engine and its adapter, and `engine.play()` and `engine.pause()`. Code that goes on playing the transport itself reads its position there: `adapter.transport.getCurrentTime()` of the native adapter, `getTransport().seconds` of Tone.js.
+
+```ts
+// Before
+adapter.transport.seek(5);
+engine.getCurrentTime(); // 5, but engine.play() began where the engine was
+
+// After
+engine.seek(5);
+engine.getCurrentTime(); // 5, and engine.play() begins there
+```
+
 ## The time readout and the playing annotation follow what is heard
 
 **Packages:** `@waveform-playlist/browser`.
 
 Under `WebAudioProvider`, `<AudioPosition />` shows the position that is heard, and `playingAnnotationId` changes when it gets to the annotation, as the playhead is drawn. In v18 both followed the engine's own position, which with the Tone.js adapter is about 0.1 s plus the output latency ahead of the sound during playback. Paused and stopped, the readout is as before. Nothing changes under `MediaElementProvider`.
 
-A readout, a meter or a highlight of your own that follows `usePlaybackRefs().currentTimeRef`, `useEngineRefs().getPlaybackTime()` or the `time` of a frame callback still works as in v18, so with Tone.js it now runs about 0.1 s plus the output latency ahead of the two.
+A readout, a meter or a highlight of your own that follows `usePlaybackRefs().currentTimeRef`, `useEngineRefs().getPlaybackTime()` or the `time` of a frame callback still works as in v18 during playback, so with Tone.js it now runs about 0.1 s plus the output latency ahead of the two.
 
 **Find:**
 

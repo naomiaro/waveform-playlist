@@ -3161,7 +3161,8 @@ interface RecordingTake {
 //   runs, or none (undefined); at or before the position it ends the play; nothing while nothing plays. Neither
 //   sends 'stop' or 'play' (a play that ends does), and neither plays a count-in (a seek during one starts it again).
 //   PlayoutAdapter.setPlayEnd?(endTime?) is optional: without it the engine stops the adapter and plays it again.
-// Position: getCurrentTime() (raw: the one to give to play() and seek()), getAudibleTime() (what is heard: while
+// Position: getCurrentTime() (raw: the one to give to play() and seek(); while nothing plays the engine's own,
+//   where the next play() begins, wherever the adapter's transport is), getAudibleTime() (what is heard: while
 //   playing, less the look-ahead and the output latency), outputLatency (readonly, seconds: the adapter's own
 //   outputLatency, which the app gave, else what the browser reports, else 0)
 // State: setSelection(), setLoopRegion(), setLoopEnabled(), setMasterVolume(), setTempo() (throws a TypeError for a
