@@ -32,6 +32,8 @@ import type {
   DecidedPanLaw,
   LoadingClip,
   ValueSource,
+  ClipId,
+  TrackId,
 } from '@waveform-playlist/core';
 import {
   MIN_CLIP_DURATION_SECONDS,
@@ -155,10 +157,10 @@ function clipFits(track: ArrangementTrack, before: ArrangementTrack): boolean {
 /** What changed, for a subscriber that has to act on it (the engine's adapter sync). */
 export type ArrangementChange =
   | { type: 'set' }
-  | { type: 'add'; trackId: string }
-  | { type: 'remove'; trackId: string }
+  | { type: 'add'; trackId: TrackId }
+  | { type: 'remove'; trackId: TrackId }
   /** `previous`: the track object that was replaced (for a listener that sends only what differs). */
-  | { type: 'update'; trackId: string; previous: ArrangementTrack }
+  | { type: 'update'; trackId: TrackId; previous: ArrangementTrack }
   | { type: 'reorder' }
   /**
    * An undo, a redo or an abort that changed the tracks (and maybe the mix):
@@ -169,12 +171,12 @@ export type ArrangementChange =
   | { type: 'restoreMix'; previousMixer: Mixer }
   /** Audio arrived: loading clips of the current tracks became loaded clips. */
   | { type: 'load'; previous: readonly ArrangementTrack[] }
-  | { type: 'mixer'; trackId: string; values: Partial<TrackMixerValues> }
+  | { type: 'mixer'; trackId: TrackId; values: Partial<TrackMixerValues> }
   /**
    * A take was added, removed or changed its phase. `muteChanged`: its track
    * began or ceased to be recorded onto (`recordingTrackIds` is another Set).
    */
-  | { type: 'recording'; trackId: string; muteChanged: boolean }
+  | { type: 'recording'; trackId: TrackId; muteChanged: boolean }
   | { type: 'recompute' }
   | { type: 'history' };
 
@@ -658,7 +660,7 @@ export class ArrangementImpl implements Arrangement {
    * `{ undoable: true }` (#994): it is written into every saved state that
    * holds the track and where it fits (D5).
    */
-  addClip(trackId: string, clip: AudioClip | LoadingClip, options?: AddClipOptions): void {
+  addClip(trackId: TrackId, clip: AudioClip | LoadingClip, options?: AddClipOptions): void {
     // Numbers are refused for an id no track has too, as the mixer setters do.
     if (isLoadingClip(clip)) assertNoOldClipFields(trackId, clip);
     else assertValidLoadedClipNumbers(trackId, clip);
@@ -700,7 +702,7 @@ export class ArrangementImpl implements Arrangement {
    * and the track is also taken out of every undo and redo state, so that no
    * undo or redo brings it back (a dropped file that could not be decoded).
    */
-  removeTrack(trackId: string, options?: RemoveTrackOptions): void {
+  removeTrack(trackId: TrackId, options?: RemoveTrackOptions): void {
     if (options?.undoable === false) {
       this._removeTrackEverywhere(trackId);
       return;
@@ -721,7 +723,7 @@ export class ArrangementImpl implements Arrangement {
    * that no undo or redo brings it back (#848: a `<daw-clip>` the page removed
    * while its track was detached).
    */
-  removeClip(clipId: string, options?: RemoveClipOptions): void {
+  removeClip(clipId: ClipId, options?: RemoveClipOptions): void {
     if (options?.undoable === false) {
       this._removeClipEverywhere(clipId);
       return;
@@ -740,7 +742,7 @@ export class ArrangementImpl implements Arrangement {
    * a `TypeError` before anything changes, also for an id no track has. An
    * integer outside the order is the first or the last place.
    */
-  reorderTrack(trackId: string, toIndex: number): void {
+  reorderTrack(trackId: TrackId, toIndex: number): void {
     assertInteger(toIndex, 'reorderTrack: toIndex');
     const fromIndex = this._tracks.findIndex((t) => t.id === trackId);
     if (fromIndex === -1) return;
@@ -771,7 +773,7 @@ export class ArrangementImpl implements Arrangement {
    * track given one).
    */
   updateTrack(
-    trackId: string,
+    trackId: TrackId,
     next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack),
     options?: ArrangementUpdateTrackOptions
   ): void {
@@ -831,18 +833,18 @@ export class ArrangementImpl implements Arrangement {
   // ---------------------------------------------------------------------------
 
   /** Get a clip's full bounds for trim constraint computation. Returns null if not found. */
-  getClipBounds(clipId: string): ClipBounds | null {
+  getClipBounds(clipId: ClipId): ClipBounds | null {
     return clipBounds(this._tracks, clipId);
   }
 
   /** Constrain a trim delta using the collision/bounds logic.
    *  Uses the clip's current state and neighboring clips for constraints. */
-  constrainTrimDelta(clipId: string, boundary: 'left' | 'right', delta: number): number {
+  constrainTrimDelta(clipId: ClipId, boundary: 'left' | 'right', delta: number): number {
     return constrainTrim(this._tracks, clipId, boundary, delta, this._clipTime);
   }
 
   /** Move a clip by `delta` seconds. Returns the constrained delta actually applied (0 if no-op). */
-  moveClip(clipId: string, delta: number): number {
+  moveClip(clipId: ClipId, delta: number): number {
     assertFiniteNumber(delta, 'moveClip: delta', 'a finite number');
     const trackId = trackOfClip(this._tracks, clipId)?.id;
     const moved = moveClip(this._tracks, clipId, delta, this._clipTime);
@@ -851,7 +853,7 @@ export class ArrangementImpl implements Arrangement {
     return moved.delta;
   }
 
-  splitClip(clipId: string, at: number): void {
+  splitClip(clipId: ClipId, at: number): void {
     assertFiniteNumber(at, 'splitClip: at', 'a finite number');
     const trackId = trackOfClip(this._tracks, clipId)?.id;
     const next = splitClip(this._tracks, clipId, at, this._clipTime);
@@ -869,7 +871,7 @@ export class ArrangementImpl implements Arrangement {
     this._replaceTrack(trackId, next);
   }
 
-  trimClip(clipId: string, boundary: 'left' | 'right', delta: number): void {
+  trimClip(clipId: ClipId, boundary: 'left' | 'right', delta: number): void {
     assertFiniteNumber(delta, 'trimClip: delta', 'a finite number');
     const trackId = trackOfClip(this._tracks, clipId)?.id;
     const next = trimClip(this._tracks, clipId, boundary, delta, this._clipTime);
@@ -888,20 +890,20 @@ export class ArrangementImpl implements Arrangement {
   // step and is written into every saved state (#843). A value that does
   // not change, or an id that is not in the current tracks, does nothing.
 
-  setTrackVolume(trackId: string, volume: number, options?: MixerChangeOptions): void {
+  setTrackVolume(trackId: TrackId, volume: number, options?: MixerChangeOptions): void {
     assertValidVolume(volume, 'setTrackVolume');
     this._setMixerValues(trackId, { volume }, options);
   }
 
-  setTrackMute(trackId: string, muted: boolean, options?: MixerChangeOptions): void {
+  setTrackMute(trackId: TrackId, muted: boolean, options?: MixerChangeOptions): void {
     this._setMixerValues(trackId, { muted }, options);
   }
 
-  setTrackSolo(trackId: string, soloed: boolean, options?: MixerChangeOptions): void {
+  setTrackSolo(trackId: TrackId, soloed: boolean, options?: MixerChangeOptions): void {
     this._setMixerValues(trackId, { soloed }, options);
   }
 
-  setTrackPan(trackId: string, pan: number, options?: MixerChangeOptions): void {
+  setTrackPan(trackId: TrackId, pan: number, options?: MixerChangeOptions): void {
     assertValidPan(pan, 'setTrackPan');
     this._setMixerValues(trackId, { pan }, options);
   }
@@ -913,7 +915,7 @@ export class ArrangementImpl implements Arrangement {
    * called before the track holds audio: the law is then decided, and the
    * first audio does not change it. A MIDI track has no law to set.
    */
-  setTrackPanLaw(trackId: string, panLaw: DecidedPanLaw, options?: MixerChangeOptions): void {
+  setTrackPanLaw(trackId: TrackId, panLaw: DecidedPanLaw, options?: MixerChangeOptions): void {
     if (!isDecidedPanLaw(panLaw)) {
       throw new TypeError(
         `setTrackPanLaw: panLaw must be 'mono' or 'stereo', got ${shownValue(panLaw)}`
@@ -959,7 +961,7 @@ export class ArrangementImpl implements Arrangement {
   }
 
   /** The ids of the tracks a take is recording onto. The same Set until it changes; never written to. */
-  get recordingTrackIds(): ReadonlySet<string> {
+  get recordingTrackIds(): ReadonlySet<TrackId> {
     return this._takes.trackIds;
   }
 
@@ -1039,7 +1041,7 @@ export class ArrangementImpl implements Arrangement {
   // ---------------------------------------------------------------------------
 
   /** The tracks after an edit of one track: an undo step, the new array, the announcement. */
-  private _replaceTrack(trackId: string, tracks: readonly ArrangementTrack[]): void {
+  private _replaceTrack(trackId: TrackId, tracks: readonly ArrangementTrack[]): void {
     // The edit found the track, so it is there.
     const previous = this._tracks.find((t) => t.id === trackId) as ArrangementTrack;
     this._pushUndoSnapshot();
@@ -1099,7 +1101,7 @@ export class ArrangementImpl implements Arrangement {
   }
 
   private _setMixerValues(
-    trackId: string,
+    trackId: TrackId,
     values: Partial<TrackMixerValues>,
     options: MixerChangeOptions = {}
   ): void {
@@ -1160,7 +1162,7 @@ export class ArrangementImpl implements Arrangement {
    * left on top, the gesture's next change pushes a new one.
    */
   private _writeMixerThrough(
-    trackId: string,
+    trackId: TrackId,
     values: Partial<TrackMixerValues>,
     next: Mixer
   ): void {
@@ -1217,7 +1219,7 @@ export class ArrangementImpl implements Arrangement {
   }
 
   /** `removeTrack` with `undoable: false`: out of the current tracks and out of every stored state. */
-  private _removeTrackEverywhere(trackId: string): void {
+  private _removeTrackEverywhere(trackId: TrackId): void {
     const wasThere = this._tracks.some((t) => t.id === trackId);
     // An abort goes back to the base: the track must not be in it either.
     const base = this._transaction?.state ?? null;
@@ -1255,7 +1257,7 @@ export class ArrangementImpl implements Arrangement {
    * (the add checked); a step that no longer changes anything goes. Nothing
    * is announced: the add that follows is.
    */
-  private _purgeSavedTrack(trackId: string): void {
+  private _purgeSavedTrack(trackId: TrackId): void {
     const base = this._transaction?.state ?? null;
     const purged = purgeTrack(this._history, this._currentState(), trackId, base);
     this._history = purged.history;
@@ -1271,7 +1273,7 @@ export class ArrangementImpl implements Arrangement {
    * that no undo or redo brings an older clip of that id back or puts one
    * clip id on two tracks. Nothing is announced: the add that follows is.
    */
-  private _purgeSavedClipIds(clips: readonly { id: string }[]): void {
+  private _purgeSavedClipIds(clips: readonly { id: ClipId }[]): void {
     const held = this._heldStates();
     for (const { id } of clips) {
       if (!held.some((tracks) => tracks.some((t) => t.clips.some((c) => c.id === id)))) continue;
@@ -1295,7 +1297,7 @@ export class ArrangementImpl implements Arrangement {
    * moved to another track is the same clip). An id no state holds changes
    * nothing.
    */
-  private _removeClipEverywhere(clipId: string): void {
+  private _removeClipEverywhere(clipId: ClipId): void {
     const holdsClip = (t: ArrangementTrack) => t.clips.some((c) => c.id === clipId);
     // The track that holds it now, if any.
     const previous = this._tracks.find(holdsClip);
@@ -1449,7 +1451,7 @@ export class ArrangementImpl implements Arrangement {
   }
 
   /** These clip objects of a track out of every state, with no undo step and nothing announced. */
-  private _purgeClipObjects(trackId: string, clips: ReadonlySet<object>): void {
+  private _purgeClipObjects(trackId: TrackId, clips: ReadonlySet<object>): void {
     const base = this._transaction?.state ?? null;
     const top = this._history.undo[this._history.undo.length - 1];
     const purged = purgeClipObjects(this._history, this._currentState(), trackId, clips, base);

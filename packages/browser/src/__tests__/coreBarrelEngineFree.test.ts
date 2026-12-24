@@ -29,7 +29,6 @@ async function staticEngineImportsInEntry(entry: string): Promise<string[]> {
       'styled-components',
       '@dnd-kit/*',
       'waveform-data',
-      'uuid',
       '@dawcore/wam',
     ],
   });

@@ -1,7 +1,7 @@
 import React from 'react';
 import type { DragStartEvent, DragMoveEvent, DragEndEvent } from '@dnd-kit/abstract';
 import { clipEndUnits, clipTimeSeconds, clipTimeUnits } from '@waveform-playlist/core';
-import type { ArrangementTrack, AudioClip } from '@waveform-playlist/core';
+import type { ArrangementTrack, AudioClip, ClipId, TrackId } from '@waveform-playlist/core';
 import { callPastAdapter, trackClipSpans } from '@waveform-playlist/engine';
 import { calculateBoundaryTrim, trimmedTimes } from '../utils/boundaryTrim';
 import { loadedClipsOf } from '../utils/loadedTracks';
@@ -28,9 +28,9 @@ type Boundary = 'left' | 'right';
 /** The fields of a clip's dnd-kit source data that these handlers read (see `Clip` in ui-components). */
 interface ClipDragData {
   kind?: string;
-  clipId: string;
+  clipId: ClipId;
   /** The clip's track. Absent for a `Clip` drawn without a `trackId`. */
-  trackId?: string;
+  trackId?: TrackId;
   boundary?: Boundary;
   trackIndex: number;
 }
@@ -40,16 +40,16 @@ type Geometry = Pick<AudioClip, 'start' | 'duration' | 'offset'>;
 
 /** A boundary trim in progress: which clip, and its bounds when the drag started. */
 interface TrimDrag {
-  trackId: string;
-  clipId: string;
+  trackId: TrackId;
+  clipId: ClipId;
   boundary: Boundary;
   original: Geometry;
 }
 
 /** A clip move in progress: the track it was picked up on, by id. */
 interface MoveDrag {
-  trackId: string;
-  clipId: string;
+  trackId: TrackId;
+  clipId: ClipId;
 }
 
 /**

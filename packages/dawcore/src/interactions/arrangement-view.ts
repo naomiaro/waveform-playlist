@@ -5,7 +5,13 @@
  * never written back.
  */
 import { isLoadingClip } from '@waveform-playlist/core';
-import type { ArrangementTrack, AudioClip, ClipTrack, LoadingClip } from '@waveform-playlist/core';
+import type {
+  ArrangementTrack,
+  AudioClip,
+  ClipTrack,
+  LoadingClip,
+  TrackId,
+} from '@waveform-playlist/core';
 import type { Arrangement, TrackMixerValues } from '@waveform-playlist/engine';
 
 interface Cached {
@@ -57,7 +63,7 @@ export function loadedTrack(
  * muted while a take records onto it (as the engine plays it). Null for an
  * id the arrangement does not hold.
  */
-export function mixOf(arrangement: Arrangement, trackId: string): TrackMixerValues | null {
+export function mixOf(arrangement: Arrangement, trackId: TrackId): TrackMixerValues | null {
   const mix = arrangement.getMixer().get(trackId);
   if (!mix) return null;
   return arrangement.recordingTrackIds.has(trackId) ? { ...mix, muted: true } : mix;

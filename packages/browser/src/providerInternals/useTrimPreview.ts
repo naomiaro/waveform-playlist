@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { createValueSource } from '@waveform-playlist/core';
-import type { ClipTrack, ValueSourceHandle } from '@waveform-playlist/core';
+import type { ClipTrack, ValueSourceHandle, ClipId, TrackId } from '@waveform-playlist/core';
 import { clipPeaksFor, type DerivePeaksOptions, type PeaksCache } from '../utils/derivePeaks';
 import type { ClipPeaks } from '../WebAudioProvider';
 
@@ -10,8 +10,8 @@ import type { ClipPeaks } from '../WebAudioProvider';
  * release, which commits the same geometry through one `arrangement.trimClip` call.
  */
 export interface TrimPreview {
-  trackId: string;
-  clipId: string;
+  trackId: TrackId;
+  clipId: ClipId;
   /** The previewed clip times, in seconds. */
   start: number;
   duration: number;

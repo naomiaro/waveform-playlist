@@ -11,6 +11,8 @@ import {
 import { SOURCE_END_TOLERANCE_UNITS } from './sourceEndTolerance';
 import { shownValue } from './shownValue';
 import { isPositiveFinite } from './positiveFinite';
+import { createClipId } from './ids';
+import type { ClipId, TrackId } from './ids';
 import type {
   AudioClip,
   ClipSource,
@@ -21,9 +23,9 @@ import type {
 
 export interface AudioTrackOptions {
   /** Track id. Default: generated. An empty string counts as none. */
-  id?: string;
+  id?: TrackId;
   /** Id of the clip. Default: generated. An empty string counts as none. */
-  clipId?: string;
+  clipId?: ClipId;
   /** Track name. Default: the file name of `src` without its extension, else 'Untitled'. */
   name?: string;
   /** The audio to load. A string is a URL; a Blob or File is keyed by identity. */
@@ -52,11 +54,6 @@ export interface AudioTrackOptions {
   renderMode?: RenderMode;
   spectrogramConfig?: SpectrogramConfig;
   spectrogramColorMap?: ColorMapValue;
-}
-
-// A copy of the private generateId in types/clip.ts (same id format).
-function generateId(): string {
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
 }
 
 function checkNonNegative(name: string, value: number | undefined): void {
@@ -120,7 +117,7 @@ function fitToAudio(
 }
 
 function buildLoadingClip(
-  id: string,
+  id: ClipId,
   src: ClipSource,
   name: string,
   options: AudioTrackOptions
@@ -142,7 +139,7 @@ function buildLoadingClip(
 function buildClip(options: AudioTrackOptions, name: string): AudioClip | LoadingClip {
   const { audioBuffer, waveformData, start = 0, offset = 0, duration } = options;
   const src = options.src || undefined; // '' counts as none
-  const id = options.clipId || generateId();
+  const id = options.clipId || createClipId();
   if (src !== undefined && !audioBuffer) return buildLoadingClip(id, src, name, options);
   if (!audioBuffer && !waveformData) {
     throw new Error('audioTrack: give src, audioBuffer or waveformData');

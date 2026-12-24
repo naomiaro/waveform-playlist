@@ -3,6 +3,7 @@
  * editors refuse a start with. The track with the take added is core's
  * `withTake`.
  */
+import type { TrackId } from '@waveform-playlist/core';
 import {
   type ArrangementTrack,
   type LoadingClip,
@@ -81,7 +82,7 @@ function loadingClipRefusal(
  * there, a MIDI track, a track holding a clip whose audio is not loaded. Read
  * from the arrangement as it is now. Both editors refuse a start with it.
  */
-export function takeRefusal(arrangement: Arrangement, trackId: string | null): Error | null {
+export function takeRefusal(arrangement: Arrangement, trackId: TrackId | null): Error | null {
   if (!trackId) {
     return new Error(`${PREFIX}no track selected. Select or create a track first.`);
   }

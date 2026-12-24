@@ -1,5 +1,5 @@
 import { clipSourceSamples } from '@waveform-playlist/core';
-import type { AudioClip } from '@waveform-playlist/core';
+import type { AudioClip, TrackId } from '@waveform-playlist/core';
 
 /**
  * What a clip gives the spectrogram: its audio, the track that draws it, and
@@ -10,7 +10,7 @@ import type { AudioClip } from '@waveform-playlist/core';
  */
 export interface SpectrogramPart {
   readonly buffer: AudioBuffer;
-  readonly trackId: string;
+  readonly trackId: TrackId;
   readonly offsetSamples: number;
   readonly durationSamples: number;
 }
@@ -23,7 +23,7 @@ export interface SpectrogramPart {
 export function spectrogramPart(
   previous: SpectrogramPart | null | undefined,
   buffer: AudioBuffer,
-  trackId: string,
+  trackId: TrackId,
   clip: Pick<AudioClip, 'start' | 'duration' | 'offset'>
 ): SpectrogramPart {
   const { offsetSamples, durationSamples } = clipSourceSamples(clip, buffer.sampleRate);

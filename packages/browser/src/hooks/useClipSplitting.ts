@@ -1,3 +1,4 @@
+import type { ClipId } from '@waveform-playlist/core';
 import { useCallback } from 'react';
 import { MIN_CLIP_DURATION_SECONDS, clipEndUnits, clipTimeUnits } from '@waveform-playlist/core';
 import { calculateSplitPoint, callPastAdapter, canSplitAt } from '@waveform-playlist/engine';
@@ -12,7 +13,7 @@ import { loadedClipsOf } from '../utils/loadedTracks';
 
 export interface UseClipSplittingResult {
   splitClipAtPlayhead: () => boolean;
-  splitClipAt: (clipId: string, splitTime: number) => boolean;
+  splitClipAt: (clipId: ClipId, splitTime: number) => boolean;
 }
 
 /**
@@ -51,7 +52,7 @@ export const useClipSplitting = (): UseClipSplittingResult => {
    * holds, or a clip still loading: nothing changes).
    */
   const splitClipAt = useCallback(
-    (clipId: string, splitTime: number): boolean => {
+    (clipId: ClipId, splitTime: number): boolean => {
       // A clip still loading cannot be split.
       const clip = arrangement
         .getTracks()

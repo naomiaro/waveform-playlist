@@ -1,3 +1,4 @@
+import type { ClipId } from '@waveform-playlist/core';
 import React, { FunctionComponent } from 'react';
 import styled from 'styled-components';
 import {
@@ -118,7 +119,7 @@ interface BoundaryDragHandleProps {
 }
 
 export interface ClipBoundaryProps {
-  clipId: string;
+  clipId: ClipId;
   edge: BoundaryEdge;
   dragHandleProps?: BoundaryDragHandleProps;
   /**

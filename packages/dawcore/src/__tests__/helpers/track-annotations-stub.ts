@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import { createAnnotationId } from '@waveform-playlist/core';
 import type { AnnotationData } from '@waveform-playlist/core';
 import { TrackAnnotations } from '../../annotations/track-annotations';
 import type { AnnotationChild } from '../../annotations/track-annotations';
@@ -9,7 +10,7 @@ import type { AnnotationChild } from '../../annotations/track-annotations';
  * each file that imports this module defines it once.
  */
 export class StubAnnotation extends HTMLElement implements AnnotationChild {
-  readonly generatedId = 'annotation-' + crypto.randomUUID();
+  readonly generatedId = createAnnotationId();
   detachedFlag = false;
 
   declaredData(): AnnotationData {

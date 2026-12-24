@@ -441,7 +441,7 @@ describe('ids are unique', () => {
   it('a split whose generated id another track holds is refused, changing nothing (#1034)', () => {
     // The id the factory generates while time and randomness stand still.
     vi.spyOn(Date, 'now').mockReturnValue(1000);
-    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    vi.spyOn(crypto, 'getRandomValues').mockImplementation((bytes) => bytes);
     const generated = createClipFromSeconds({ start: 0, duration: 1, sourceDuration: 1 }).id;
     const arrangement = new Arrangement({ timeBase: timeBase() });
     arrangement.setTracks([track('A', [clip('a1', 0)]), track('B', [clip(generated, 0)])]);
@@ -456,7 +456,7 @@ describe('ids are unique', () => {
 
   it('a split whose generated id a clip of its own track has is refused, changing nothing (#1034)', () => {
     vi.spyOn(Date, 'now').mockReturnValue(1000);
-    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    vi.spyOn(crypto, 'getRandomValues').mockImplementation((bytes) => bytes);
     const generated = createClipFromSeconds({ start: 0, duration: 1, sourceDuration: 1 }).id;
     const arrangement = new Arrangement({ timeBase: timeBase() });
     arrangement.setTracks([track('A', [clip('a1', 0), clip(generated, 96000)])]);

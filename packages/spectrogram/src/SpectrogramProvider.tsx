@@ -1,3 +1,4 @@
+import type { ClipId, TrackId } from '@waveform-playlist/core';
 import React, { useState, useEffect, useRef, useCallback, useMemo, type ReactNode } from 'react';
 import {
   MAX_CANVAS_WIDTH,
@@ -242,7 +243,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
     // (or, at a new ratio, have canvases).
     // A clip whose FFT the worker already has costs a cache hit, not an FFT.
     const clipsToRender: Array<{
-      clipId: string;
+      clipId: ClipId;
       /** The view these canvases are in (`viewKey`), and its canvases. */
       viewKey: number;
       view: ViewCanvases;
@@ -681,7 +682,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
   // failure (every track is sent again): an error then is the provider's to
   // report (`onAdapterError`), and the choice stands.
   const setTrackRenderMode = useCallback(
-    (trackId: string, mode: RenderMode) => {
+    (trackId: TrackId, mode: RenderMode) => {
       callPastAdapter(arrangement, () =>
         arrangement.updateTrack(trackId, (track: ArrangementTrack) =>
           trackKind(track) === 'midi' || resolveRenderMode(track.renderMode) === mode
@@ -694,7 +695,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
   );
 
   const setTrackSpectrogramConfig = useCallback(
-    (trackId: string, config: SpectrogramConfig, colorMap?: ColorMapValue) => {
+    (trackId: TrackId, config: SpectrogramConfig, colorMap?: ColorMapValue) => {
       // The render mode is left as it is (review of #926).
       callPastAdapter(arrangement, () =>
         arrangement.updateTrack(trackId, (track: ArrangementTrack) => ({

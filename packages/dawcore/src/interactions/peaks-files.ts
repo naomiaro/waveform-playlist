@@ -15,7 +15,7 @@
  * is kept here too, until its audio arrives (`remember`).
  */
 import { drawnChannelCount, isLoadingClip, sourceLabel } from '@waveform-playlist/core';
-import type { LoadingClip, PeakData, Peaks } from '@waveform-playlist/core';
+import type { LoadingClip, PeakData, Peaks, ClipId } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 import type WaveformData from 'waveform-data';
 import { extractPeaks } from '../workers/waveformDataUtils';
@@ -82,11 +82,11 @@ export class PeaksFiles {
   }
 
   /** The preview drawn for a clip, undefined when it has none. */
-  preview(clipId: string): PeakData | undefined {
+  preview(clipId: ClipId): PeakData | undefined {
     return this._previews.get(clipId)?.peaks;
   }
 
-  hasPreview(clipId: string): boolean {
+  hasPreview(clipId: ClipId): boolean {
     return this._previews.has(clipId);
   }
 
@@ -96,23 +96,23 @@ export class PeaksFiles {
    * for the reconnect that asks again (#1316). A removal keeps it (`forget`
    * too): an Undo can bring the clip back, still loading.
    */
-  remember(clipId: string, src: unknown, peaksSrc: string): void {
+  remember(clipId: ClipId, src: unknown, peaksSrc: string): void {
     this._remembered.set(clipId, { src, peaksSrc });
   }
 
   /** The file `remember` kept for a clip, undefined for none or for another `src`. */
-  rememberedSrc(clip: { readonly id: string; readonly src?: unknown }): string | undefined {
+  rememberedSrc(clip: { readonly id: ClipId; readonly src?: unknown }): string | undefined {
     const kept = this._remembered.get(clip.id);
     return kept && kept.src === clip.src ? kept.peaksSrc : undefined;
   }
 
   /** A file cut for a loading clip, or for a slice of a decoded buffer. */
-  setPreview(clipId: string, peaks: PeakData, buffer?: AudioBuffer): void {
+  setPreview(clipId: ClipId, peaks: PeakData, buffer?: AudioBuffer): void {
     this._setPreviews(new Map(this._previews).set(clipId, { peaks, buffer }));
   }
 
   /** The drawable data of a loading clip's file (what its length is read from). */
-  loadingData(clipId: string): WaveformData | undefined {
+  loadingData(clipId: ClipId): WaveformData | undefined {
     return this._loading.get(clipId)?.data;
   }
 
@@ -140,7 +140,7 @@ export class PeaksFiles {
   }
 
   /** How many channels a clip still loading is drawn with (core's `drawnChannelCount`). */
-  loadingDrawnChannels(clipId: string, mono: boolean): number {
+  loadingDrawnChannels(clipId: ClipId, mono: boolean): number {
     return drawnChannelCount({ mono, peaksChannels: this._loading.get(clipId)?.channels });
   }
 
@@ -153,7 +153,7 @@ export class PeaksFiles {
    * buffer and the buffer's clips are cut again; its data is not drawn: the
    * worker's is.
    */
-  async request(clipId: string, peaksSrc: string): Promise<void> {
+  async request(clipId: ClipId, peaksSrc: string): Promise<void> {
     const resolved = await this._resolve(peaksSrc);
     if (!resolved) return;
     const { waveformData, drawable } = resolved;
@@ -190,7 +190,7 @@ export class PeaksFiles {
    * clip loaded leaves audio decoded at the old context's rate). The preview
    * stays until the clip's peaks are made.
    */
-  adopt(clipId: string, buffer: AudioBuffer): WaveformData | undefined {
+  adopt(clipId: ClipId, buffer: AudioBuffer): WaveformData | undefined {
     this._remembered.delete(clipId);
     const file = this._loading.get(clipId);
     if (!file) return undefined;
@@ -207,14 +207,14 @@ export class PeaksFiles {
    * here would be drawn for it at once, cut at the old zoom, and would stop
    * the fetch a reconnect asks for).
    */
-  forget(clipIds: Iterable<string>): void {
+  forget(clipIds: Iterable<ClipId>): void {
     const ids = [...clipIds];
     for (const id of ids) this._loading.delete(id);
     this.dropPreviews(ids);
   }
 
   /** The previews of these clips go when their own peaks are made. */
-  dropPreviews(clipIds: Iterable<string>): void {
+  dropPreviews(clipIds: Iterable<ClipId>): void {
     const ids = [...clipIds].filter((id) => this._previews.has(id));
     if (ids.length === 0) return;
     const next = new Map(this._previews);

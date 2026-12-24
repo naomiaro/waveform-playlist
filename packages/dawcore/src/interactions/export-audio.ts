@@ -10,7 +10,7 @@ import {
   exportEndFrame,
   cutExport,
 } from '@waveform-playlist/core';
-import type { ExportChannels, Fade, PanLaw } from '@waveform-playlist/core';
+import type { ExportChannels, Fade, PanLaw, TrackId } from '@waveform-playlist/core';
 import {
   createEffectInstance,
   ensureEffectPrepared,
@@ -58,7 +58,7 @@ interface ExportClip {
 }
 
 interface ExportTrack {
-  id: string;
+  id: TrackId;
   volume: number;
   pan: number;
   /** The track's pan law (the arrangement's mixer value). `'auto'` or none: from its clips. */
@@ -78,7 +78,7 @@ export interface ExportAudioHost {
    *  export renders louder/quieter than what the user mixed against. */
   masterVolume?: number;
   getMasterEffectsState(): Promise<SerializedEffectEntry[]>;
-  getTrackEffectsState(trackId: string): Promise<SerializedEffectEntry[]>;
+  getTrackEffectsState(trackId: TrackId): Promise<SerializedEffectEntry[]>;
 }
 
 /** A track that is heard, with what decides whether it can ring on. */

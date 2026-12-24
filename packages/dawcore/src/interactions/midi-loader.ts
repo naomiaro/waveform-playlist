@@ -7,6 +7,7 @@
  * `docs/specs/2026-05-23-dawcore-load-midi-design.md`.
  */
 
+import type { TrackId } from '@waveform-playlist/core';
 import type { MidiLoadOptions, MidiLoadResult } from '@dawcore/midi';
 import type { EditorCallOptions, TrackConfig } from '../types';
 import type { Arrangement } from '@waveform-playlist/engine';
@@ -27,15 +28,15 @@ export interface MidiLoaderHost {
    * Resolves with the track id once the track has entered (#848). The tracks
    * of one `group` enter as one undo step (#994).
    */
-  _addTrack(config: TrackConfig, options?: EditorCallOptions, group?: object): Promise<string>;
+  _addTrack(config: TrackConfig, options?: EditorCallOptions, group?: object): Promise<TrackId>;
   /**
    * The playout adapter's error, when it threw as the track entered: a
    * failure of the call, like a rejection (every track of the call is taken
    * out). Once per track.
    */
-  _takeEntryAdapterError(trackId: string): { error: unknown } | undefined;
+  _takeEntryAdapterError(trackId: TrackId): { error: unknown } | undefined;
   /** Take a track out for good: no undo step, and no undo brings it back. */
-  _discardTrack(trackId: string, from?: Arrangement): void;
+  _discardTrack(trackId: TrackId, from?: Arrangement): void;
   /** The arrangement played (the tracks enter it). */
   readonly arrangement: Arrangement;
   /** The caller's signal combined with the arrangement played (D6). */

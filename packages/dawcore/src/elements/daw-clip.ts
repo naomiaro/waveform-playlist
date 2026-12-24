@@ -1,8 +1,8 @@
 import { LitElement } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { PropertyValues } from 'lit';
-import { DEFAULT_FADE_TYPE } from '@waveform-playlist/core';
-import type { FadeType, MidiNoteData } from '@waveform-playlist/core';
+import { DEFAULT_FADE_TYPE, createClipId } from '@waveform-playlist/core';
+import type { FadeType, MidiNoteData, TrackId } from '@waveform-playlist/core';
 import {
   detachedWarning,
   linkHostOf,
@@ -183,8 +183,8 @@ export class DawClipElement extends LitElement {
     }
   }
 
-  private get _trackId(): string {
-    return (this.closest('daw-track') as { trackId?: string } | null)?.trackId ?? '';
+  private get _trackId(): TrackId {
+    return (this.closest('daw-track') as { trackId?: TrackId } | null)?.trackId ?? '';
   }
 
   private _linked<K extends keyof ClipLinkValues>(key: K): ClipLinkValues[K] {
@@ -260,7 +260,7 @@ export class DawClipElement extends LitElement {
     setCustomState(this._internals, 'detached', detached);
   }
 
-  readonly clipId = crypto.randomUUID();
+  readonly clipId = createClipId();
 
   // Light DOM — no visual rendering, just a data container
   createRenderRoot() {
@@ -341,7 +341,7 @@ export class DawClipElement extends LitElement {
       // Resolve parent <daw-track> at dispatch time so consumers don't need
       // to walk closest('daw-track') themselves. trackId may be empty if the
       // clip is mounted outside a track (developer error).
-      const trackEl = this.closest('daw-track') as { trackId?: string } | null;
+      const trackEl = this.closest('daw-track') as { trackId?: TrackId } | null;
       this.dispatchEvent(
         new CustomEvent('daw-clip-update', {
           bubbles: true,

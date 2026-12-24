@@ -1,3 +1,4 @@
+import type { TrackId } from '@waveform-playlist/core';
 import { EffectsChainController } from './effects-chain-controller';
 import { loadWamModule, loadFaustModule } from './optional-modules';
 import {
@@ -17,8 +18,8 @@ const PREFIX = '[waveform-playlist] ';
 export interface EffectsTransportLike {
   /** PRE-FADER track insert (#660): clips → input … output → volume → pan →
    *  mute. The transport wires both edges, including the chain's return. */
-  connectTrackEffects(trackId: string, input: AudioNode, output: AudioNode): void;
-  disconnectTrackEffects(trackId: string): void;
+  connectTrackEffects(trackId: TrackId, input: AudioNode, output: AudioNode): void;
+  disconnectTrackEffects(trackId: TrackId): void;
   connectMasterOutput(node: AudioNode): void;
   disconnectMasterOutput(): void;
   readonly masterOutputNode: AudioNode;
@@ -134,7 +135,7 @@ export class EffectsManager {
   // --- Track chains ---
 
   addTrackEffect(
-    trackId: string,
+    trackId: TrackId,
     target: EventTarget,
     type: string,
     params?: Record<string, number>
@@ -144,7 +145,7 @@ export class EffectsManager {
   }
 
   addTrackWamPlugin(
-    trackId: string,
+    trackId: TrackId,
     target: EventTarget,
     url: string,
     initialState?: unknown
@@ -154,7 +155,7 @@ export class EffectsManager {
   }
 
   addTrackFaustEffect(
-    trackId: string,
+    trackId: TrackId,
     target: EventTarget,
     dspCode: string,
     options?: { name?: string }
@@ -163,16 +164,16 @@ export class EffectsManager {
     return this._addFaustToChain(chain, target, dspCode, { name: options?.name });
   }
 
-  trackEffects(trackId: string): EffectState[] {
+  trackEffects(trackId: TrackId): EffectState[] {
     return this._trackChains.get(trackId)?.entries ?? [];
   }
 
-  getTrackEffectsState(trackId: string): Promise<SerializedEffectEntry[]> {
+  getTrackEffectsState(trackId: TrackId): Promise<SerializedEffectEntry[]> {
     return this._trackChains.get(trackId)?.serialize() ?? Promise.resolve([]);
   }
 
   async setTrackEffectsState(
-    trackId: string,
+    trackId: TrackId,
     target: EventTarget,
     entries: SerializedEffectEntry[]
   ): Promise<void> {
@@ -181,7 +182,7 @@ export class EffectsManager {
   }
 
   trackOp(
-    trackId: string,
+    trackId: TrackId,
     target: EventTarget,
     op: 'remove' | 'setParams' | 'setBypassed' | 'move',
     effectId: string,
@@ -200,7 +201,7 @@ export class EffectsManager {
 
   /** Open (lazily creating) the GUI for a track-chain effect. */
   openTrackEffectGui(
-    trackId: string,
+    trackId: TrackId,
     target: EventTarget,
     effectId: string,
     container: HTMLElement
@@ -232,7 +233,7 @@ export class EffectsManager {
     }
   }
 
-  disposeTrackChain(trackId: string): void {
+  disposeTrackChain(trackId: TrackId): void {
     const chain = this._trackChains.get(trackId);
     if (!chain) return;
     this._trackChains.delete(trackId);
@@ -504,7 +505,7 @@ export class EffectsManager {
     return chain;
   }
 
-  private _ensureTrackChain(trackId: string): EffectsChainController {
+  private _ensureTrackChain(trackId: TrackId): EffectsChainController {
     const existing = this._trackChains.get(trackId);
     if (existing) return existing;
     const { audioContext, transport } = this._requireWiring();

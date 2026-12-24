@@ -8,7 +8,7 @@
  * the adapter call and emits `statechange`.
  */
 
-import type { ClipTrack, DecidedPanLaw } from '@waveform-playlist/core';
+import type { ClipTrack, DecidedPanLaw, ClipId, TrackId } from '@waveform-playlist/core';
 import {
   DEFAULT_SAMPLE_RATE,
   DEFAULT_SAMPLES_PER_PIXEL,
@@ -64,7 +64,7 @@ export class EditorEngine {
   private _isPlaying = false;
   /** Counts play() calls: an adapter's end belongs to the play it was counted in. */
   private _playCount = 0;
-  private _selectedTrackId: string | null = null;
+  private _selectedTrackId: TrackId | null = null;
   private _sampleRate: number;
   private _zoomLevels: number[];
   private _zoomIndex: number;
@@ -283,7 +283,7 @@ export class EditorEngine {
     this._arrangement.addTrack(track, options);
   }
 
-  removeTrack(trackId: string): void {
+  removeTrack(trackId: TrackId): void {
     this._arrangement.removeTrack(trackId);
   }
 
@@ -294,7 +294,7 @@ export class EditorEngine {
    * playout and interrupt playback for a visual-only change. `toIndex` is
    * an integer (the arrangement throws a `TypeError` for anything else).
    */
-  reorderTrack(trackId: string, toIndex: number): void {
+  reorderTrack(trackId: TrackId, toIndex: number): void {
     this._arrangement.reorderTrack(trackId, toIndex);
   }
 
@@ -302,7 +302,7 @@ export class EditorEngine {
    * With a track: replace that track (an undo step). Without one: send the
    * current track to the adapter again (no full rebuild, no change of state).
    */
-  updateTrack(trackId: string, track?: ClipTrack): void {
+  updateTrack(trackId: TrackId, track?: ClipTrack): void {
     if (track) {
       this._arrangement.updateTrack(trackId, track);
       return;
@@ -312,7 +312,7 @@ export class EditorEngine {
     if (!this._disposed) this._adapterSync.sendTrack(trackId);
   }
 
-  selectTrack(trackId: string | null): void {
+  selectTrack(trackId: TrackId | null): void {
     if (trackId === this._selectedTrackId) return;
     this._selectedTrackId = trackId;
     this._emitStateChange();
@@ -323,13 +323,13 @@ export class EditorEngine {
   // ---------------------------------------------------------------------------
 
   /** Get a clip's full bounds for trim constraint computation. Returns null if not found. */
-  getClipBounds(clipId: string): ClipBounds | null {
+  getClipBounds(clipId: ClipId): ClipBounds | null {
     return this._arrangement.getClipBounds(clipId);
   }
 
   /** Constrain a trim delta using the engine's collision/bounds logic.
    *  Uses the clip's current state and neighboring clips for constraints. */
-  constrainTrimDelta(clipId: string, boundary: 'left' | 'right', delta: number): number {
+  constrainTrimDelta(clipId: ClipId, boundary: 'left' | 'right', delta: number): number {
     return this._arrangement.constrainTrimDelta(clipId, boundary, delta);
   }
 
@@ -341,7 +341,7 @@ export class EditorEngine {
    * Move a clip by `delta` seconds. Returns the constrained delta actually applied (0 if no-op).
    * With `skipAdapter` the change is not sent to the adapter (a drag sends the track once, on drop).
    */
-  moveClip(clipId: string, delta: number, skipAdapter = false): number {
+  moveClip(clipId: ClipId, delta: number, skipAdapter = false): number {
     const mark = this._adapterSync.markSkip(skipAdapter);
     try {
       return this._arrangement.moveClip(clipId, delta);
@@ -350,11 +350,11 @@ export class EditorEngine {
     }
   }
 
-  splitClip(clipId: string, at: number): void {
+  splitClip(clipId: ClipId, at: number): void {
     this._arrangement.splitClip(clipId, at);
   }
 
-  trimClip(clipId: string, boundary: 'left' | 'right', delta: number, skipAdapter = false): void {
+  trimClip(clipId: ClipId, boundary: 'left' | 'right', delta: number, skipAdapter = false): void {
     const mark = this._adapterSync.markSkip(skipAdapter);
     try {
       this._arrangement.trimClip(clipId, boundary, delta);
@@ -752,14 +752,14 @@ export class EditorEngine {
   // mixerVersion to refresh that cache cheaply, so an unrelated setTracks
   // rebuild no longer reverts live mixer state (#501).
 
-  setTrackVolume(trackId: string, volume: number, options?: MixerChangeOptions): void {
+  setTrackVolume(trackId: TrackId, volume: number, options?: MixerChangeOptions): void {
     const changed = this._mixerChanged(() =>
       this._arrangement.setTrackVolume(trackId, volume, options)
     );
     if (!changed && !this._disposed) this._adapter?.setTrackVolume(trackId, volume);
   }
 
-  setTrackMute(trackId: string, muted: boolean, options?: MixerChangeOptions): void {
+  setTrackMute(trackId: TrackId, muted: boolean, options?: MixerChangeOptions): void {
     const changed = this._mixerChanged(() =>
       this._arrangement.setTrackMute(trackId, muted, options)
     );
@@ -768,14 +768,14 @@ export class EditorEngine {
     if (!changed && !this._disposed) this._adapterSync.sendMixerValues(trackId, { muted });
   }
 
-  setTrackSolo(trackId: string, soloed: boolean, options?: MixerChangeOptions): void {
+  setTrackSolo(trackId: TrackId, soloed: boolean, options?: MixerChangeOptions): void {
     const changed = this._mixerChanged(() =>
       this._arrangement.setTrackSolo(trackId, soloed, options)
     );
     if (!changed && !this._disposed) this._adapter?.setTrackSolo(trackId, soloed);
   }
 
-  setTrackPan(trackId: string, pan: number, options?: MixerChangeOptions): void {
+  setTrackPan(trackId: TrackId, pan: number, options?: MixerChangeOptions): void {
     const changed = this._mixerChanged(() => this._arrangement.setTrackPan(trackId, pan, options));
     if (!changed && !this._disposed) this._adapter?.setTrackPan(trackId, pan);
   }
@@ -787,7 +787,7 @@ export class EditorEngine {
    * track already has): for an adapter without `setTrackPanLaw` the call
    * would be a whole-track `updateTrack`.
    */
-  setTrackPanLaw(trackId: string, panLaw: DecidedPanLaw, options?: MixerChangeOptions): void {
+  setTrackPanLaw(trackId: TrackId, panLaw: DecidedPanLaw, options?: MixerChangeOptions): void {
     this._arrangement.setTrackPanLaw(trackId, panLaw, options);
   }
 
@@ -797,7 +797,7 @@ export class EditorEngine {
    * it: the arrangement's `addTake` is how a take enters. Such a track plays muted, so a UI can
    * disable its mute control while the id is in the set.
    */
-  get recordingTrackIds(): ReadonlySet<string> {
+  get recordingTrackIds(): ReadonlySet<TrackId> {
     return this._arrangement.recordingTrackIds;
   }
 

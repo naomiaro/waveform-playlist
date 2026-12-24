@@ -1,3 +1,4 @@
+import type { TrackId } from '@waveform-playlist/core';
 import { useState, useCallback, useEffect, useMemo, useRef, type RefObject } from 'react';
 import type { Arrangement, EditorEngine } from '@waveform-playlist/engine';
 
@@ -8,19 +9,19 @@ export interface UseSelectedTrackProps {
 }
 
 export interface SelectedTrackControls {
-  selectedTrackId: string | null;
-  setSelectedTrackId: (trackId: string | null) => void;
+  selectedTrackId: TrackId | null;
+  setSelectedTrackId: (trackId: TrackId | null) => void;
 }
 
 /** How the use of a track's controls selects the track; see `useSelectedTrack`. */
 export interface TrackUse {
   /** Select the track now. Nothing is written when it is selected already. */
-  select: (trackId: string) => void;
+  select: (trackId: TrackId) => void;
   /**
    * Select it when the event that is being handled is over, unless a track
    * (the same one included) is chosen before that.
    */
-  selectAfterEvent: (trackId: string) => void;
+  selectAfterEvent: (trackId: TrackId) => void;
 }
 
 /**
@@ -55,7 +56,7 @@ export function useSelectedTrack({
   const waiting = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const write = useCallback(
-    (trackId: string | null) => {
+    (trackId: TrackId | null) => {
       selectedTrackIdRef.current = trackId;
       setSelectedTrackIdState(trackId);
       engineRef.current?.selectTrack(trackId);
@@ -64,7 +65,7 @@ export function useSelectedTrack({
   );
 
   const setSelectedTrackId = useCallback(
-    (trackId: string | null) => {
+    (trackId: TrackId | null) => {
       clearTimeout(waiting.current);
       write(trackId);
     },

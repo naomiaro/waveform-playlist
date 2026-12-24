@@ -3,6 +3,7 @@
  * arrangement it is given alone, like `video.srcObject`, and goes back to its
  * own on `null`. One assignment for the app; this module is the sequence.
  */
+import type { ClipId, TrackId } from '@waveform-playlist/core';
 import { isArrangement, type Arrangement } from '@waveform-playlist/engine';
 
 /** What the swap needs from `<daw-editor>`. */
@@ -20,7 +21,10 @@ export interface ArrangementSwapHost {
    * live or detached), and the clips `<daw-clip>` elements declared that it
    * still keeps.
    */
-  _pageHeldIds(): { readonly trackIds: ReadonlySet<string>; readonly clipIds: ReadonlySet<string> };
+  _pageHeldIds(): {
+    readonly trackIds: ReadonlySet<TrackId>;
+    readonly clipIds: ReadonlySet<ClipId>;
+  };
   _cancelDrags(): boolean;
   /** While true a play that is asked for does nothing. */
   _isSwapping: boolean;
@@ -28,7 +32,7 @@ export interface ArrangementSwapHost {
   /** Let the engine go without disposing the adapter (`dispose({ keepAdapter: true })`). */
   _releaseEngine(): void;
   /** Dispose the effects chain of a track id. */
-  _disposeTrackChain(trackId: string): void;
+  _disposeTrackChain(trackId: TrackId): void;
   /** Point the editor at `next` (null: its own) and follow it (subscriptions, a fresh announcer). */
   _playArrangement(next: Arrangement | null): void;
   /** Build an engine on the arrangement played now, when connected with an adapter. */
@@ -80,7 +84,7 @@ export function normalizeHandedIn(value: unknown, host: HandedInHost): Arrangeme
 function sharedIdOf(
   next: Arrangement,
   own: Arrangement,
-  page: { readonly trackIds: ReadonlySet<string>; readonly clipIds: ReadonlySet<string> }
+  page: { readonly trackIds: ReadonlySet<TrackId>; readonly clipIds: ReadonlySet<ClipId> }
 ): string | null {
   const ownTracks = own.getTracks();
   const trackIds = new Set([...page.trackIds, ...ownTracks.map((t) => t.id)]);

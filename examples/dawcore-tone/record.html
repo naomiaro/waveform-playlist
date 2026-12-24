@@ -255,7 +255,7 @@
       const d = e.detail;
       const offsetMs = (d.offset * 1000).toFixed(1);
       addLog(
-        'recording-complete: track=' + d.trackId.slice(0, 8) + '…' +
+        'recording-complete: track=…' + d.trackId.slice(-8) +
           ' duration=' + d.duration.toFixed(2) + 's' +
           ' latency-skip=' + offsetMs + 'ms' +
           ' channels=' + d.audioBuffer.numberOfChannels

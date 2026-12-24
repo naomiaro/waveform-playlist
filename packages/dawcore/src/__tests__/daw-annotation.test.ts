@@ -354,7 +354,7 @@ describe('<daw-annotation> live (entered in its track)', () => {
     expect(track.annotations.map((x) => x.id)).toEqual(['z', 's']);
     expect(track.annotations[0]).toMatchObject({ id: 'z', start: 1.5, end: 2 });
     a.removeAttribute('id');
-    expect(a.annotationId).toMatch(/^annotation-/);
+    expect(a.annotationId).toMatch(/^annotation_/);
     expect(track.annotations[0].id).toBe(a.annotationId);
   });
 

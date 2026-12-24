@@ -52,6 +52,7 @@
  * after a tempo change is as it was there.
  */
 
+import type { TrackId } from '@waveform-playlist/core';
 import type { PlaybackLatency } from './takeLatency';
 import type { RecordingTake } from './takes';
 import type { Arrangement } from './types';
@@ -85,7 +86,7 @@ export interface ArrangementPlaybackPoint
   sampleRate(): number | null;
   samplesPerPixel(): number | null;
   /** Of a take, or of the newest one on a track (no take on it: of what plays now). */
-  latency(of: RecordingTake | string): number;
+  latency(of: RecordingTake | TrackId): number;
   attach(playback: ArrangementPlayback): () => void;
 }
 
@@ -204,6 +205,6 @@ export function playbackSamplesPerPixel(arrangement: Arrangement): number | null
  *   track it is on: then the newest take there, or what plays now when there
  *   is none.
  */
-export function takeLatency(arrangement: Arrangement, of: RecordingTake | string): number {
+export function takeLatency(arrangement: Arrangement, of: RecordingTake | TrackId): number {
   return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.latency(of) ?? 0;
 }

@@ -1,9 +1,10 @@
-import type { WaveformDataObject, FadeConfig } from '@waveform-playlist/core';
+import type { WaveformDataObject, FadeConfig, TrackId } from '@waveform-playlist/core';
 import {
   fadeProblem,
   needsResume,
   scheduleLiveClipFades,
   shownValue,
+  createTrackId,
 } from '@waveform-playlist/core';
 
 /**
@@ -35,7 +36,7 @@ export interface MediaElementTrackOptions {
    *  scrubber-only / headless players that don't render a waveform. */
   peaks?: WaveformDataObject;
   /** Track ID */
-  id?: string;
+  id?: TrackId;
   /** Track name for display */
   name?: string;
   /** Initial volume (0.0 to 1.0) */
@@ -111,7 +112,7 @@ export class MediaElementTrack {
   private audioElement: HTMLAudioElement;
   private ownsElement: boolean; // Whether we created the element (need to clean up)
   private _peaks: WaveformDataObject | null;
-  private _id: string;
+  private _id: TrackId;
   private _name: string;
   private _playbackRate: number = 1;
   // Counts play/pause/stop/load/dispose calls. A start that is waiting for
@@ -139,7 +140,7 @@ export class MediaElementTrack {
 
   constructor(options: MediaElementTrackOptions) {
     this._peaks = options.peaks ?? null;
-    this._id = options.id ?? `track-${Date.now()}`;
+    this._id = options.id ?? createTrackId();
     this._name = options.name ?? 'Track';
     const initialRate = options.playbackRate ?? 1;
     this._volume = options.volume ?? 1;
@@ -673,7 +674,7 @@ export class MediaElementTrack {
   }
 
   // Getters
-  get id(): string {
+  get id(): TrackId {
     return this._id;
   }
 
