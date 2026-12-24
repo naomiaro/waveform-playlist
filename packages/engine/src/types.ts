@@ -244,7 +244,11 @@ export interface EngineEvents {
   statechange: (state: EngineState) => void;
   play: () => void;
   pause: () => void;
-  /** `how.atEnd`: the play came to its end, and nobody called `stop()`. */
+  /**
+   * `how.atEnd`: the play came to the end it was given (`play(start, endTime)`,
+   * `setPlayEnd`), and nobody called `stop()`. A play without an end goes on
+   * until `stop()` or `pause()`.
+   */
   stop: (how?: { readonly atEnd: true }) => void;
   /**
    * The adapter threw while a change of the arrangement was applied to it. The

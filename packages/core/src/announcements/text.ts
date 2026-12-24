@@ -107,7 +107,13 @@ export interface AnnouncementText {
   readonly paused: (at: PositionAnnouncement) => string;
   /** Stopped by the user or the app. */
   readonly stopped: (at: PositionAnnouncement) => string;
-  /** The play came to its own end; the cursor is back at `position`. */
+  /**
+   * A play came to the end it had; the cursor is back at `position`. Not a
+   * plain Play of a multitrack editor, which has no end and goes on until Stop
+   * or Pause: one of a selection, of an annotation without continuous play, or
+   * of an app that gave it an end. Under `MediaElementProvider` also the end of
+   * the audio.
+   */
   readonly playbackEnded: (at: PositionAnnouncement) => string;
   readonly exportFinished: () => string;
   /**

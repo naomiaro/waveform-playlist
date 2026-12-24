@@ -339,6 +339,7 @@ describe('createAnnouncer', () => {
     it('tells a play that ended from one that was stopped', () => {
       const announcer = setup();
       const nothing = () => {};
+      let playAtEnd = false;
       const port: PlaybackPort<string> = {
         now: () => ({
           isReady: true,
@@ -358,7 +359,13 @@ describe('createAnnouncer', () => {
         silence: nothing,
         place: nothing,
         endTakes: nothing,
-        tell: (news) => announcer.playback(news, playback.getSnapshot),
+        tell(news) {
+          announcer.playback(news, playback.getSnapshot);
+          if (news.what === 'stopped' && playAtEnd) {
+            playAtEnd = false;
+            playback.send({ type: 'play', from: 6 });
+          }
+        },
       };
       const playback = createPlayback<string>(port);
       playback.send({ type: 'play', from: 2, end: 5 });
@@ -371,6 +378,13 @@ describe('createAnnouncer', () => {
         'Playback ended, cursor at 2 seconds',
         'Stopped at 2 seconds',
       ]);
+      // A play that begins as one ends (a playlist of an app's own): nothing is said.
+      playAtEnd = true;
+      playback.send({ type: 'play', from: 2, end: 5 });
+      playback.reached(5);
+      expect(playback.getSnapshot().kind).toBe('playing');
+      wait(10 * ANNOUNCEMENT_DELAY);
+      expect(texts(announcer)).toHaveLength(2);
     });
   });
 });

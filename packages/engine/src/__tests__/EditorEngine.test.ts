@@ -2039,6 +2039,46 @@ describe('EditorEngine', () => {
       expect(listener.mock.calls).toEqual([[{ atEnd: true }], []]);
     });
 
+    it('says one stop, and no end, when stop() is called as the play ends', async () => {
+      const adapter = { ...createMockAdapter(), onPlaybackEnded: vi.fn() };
+      const engine = new EditorEngine({ adapter, sampleRate: 48000 });
+      const listener = vi.fn();
+      engine.on('stop', listener);
+      engine.play(0, 1);
+      vi.mocked(adapter.onPlaybackEnded).mock.calls[0][0]();
+      engine.stop();
+      await Promise.resolve();
+      expect(listener.mock.calls).toEqual([[]]);
+    });
+
+    it('says no end when the adapter throws on a change of the end', () => {
+      const adapter = {
+        ...createMockAdapter(),
+        setPlayEnd: vi.fn(() => {
+          throw new Error('adapter');
+        }),
+      };
+      const engine = new EditorEngine({ adapter, sampleRate: 48000 });
+      const listener = vi.fn();
+      engine.on('stop', listener);
+      engine.play(0, 5);
+      expect(() => engine.setPlayEnd(2)).toThrow('adapter');
+      expect(listener.mock.calls).toEqual([[]]);
+    });
+
+    it('goes on with a play that a listener starts when it hears the end', async () => {
+      const adapter = { ...createMockAdapter(), onPlaybackEnded: vi.fn() };
+      const engine = new EditorEngine({ adapter, sampleRate: 48000 });
+      const listener = vi.fn(() => engine.play(3, 4));
+      engine.on('stop', listener);
+      engine.play(0, 1);
+      vi.mocked(adapter.onPlaybackEnded).mock.calls[0][0]();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(listener.mock.calls).toEqual([[{ atEnd: true }]]);
+      expect(engine.getState()).toMatchObject({ isPlaying: true, currentTime: 3 });
+    });
+
     it("says so also when setPlayEnd puts the end where the play already is, without the adapter's help", () => {
       const adapter = createMockAdapter();
       const engine = new EditorEngine({ adapter, sampleRate: 48000 });
