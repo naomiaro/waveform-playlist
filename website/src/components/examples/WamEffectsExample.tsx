@@ -1,5 +1,5 @@
 import { sitePath } from '../../utils/sitePath';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { audioTrack, type AudioTrackOptions } from '@waveform-playlist/core';
 import {
   configureGlobalContext,
@@ -44,8 +44,12 @@ import {
   type UseDynamicEffectsReturn,
   type UseTrackDynamicEffectsReturn,
 } from '@waveform-playlist/browser/tone';
-import { fetchWamLibrary, fetchWamDescriptor, type WamLibraryEntry } from '@dawcore/wam';
+import { stopUnavailableClicks } from '@waveform-playlist/ui-components';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
+import { AddEffectButton } from '../effects/AddEffectButton';
+import { ignoreHeldEnterOnButtons } from '../effects/ignoreHeldEnterOnButtons';
+import { useRemovalFocus } from '../effects/useRemovalFocus';
+import { useWamLibrary } from './useWamLibrary';
 import { registerDemoTremolo } from './demoTremoloEffect';
 import { SourceLoadError } from './SourceLoadError';
 import { LoadingBadge, LoadingBadgeFrame } from './LoadingBadge';
@@ -104,9 +108,6 @@ if (typeof window !== 'undefined') {
   registerDemoTremolo();
 }
 
-const COMMUNITY_MANIFEST = 'https://www.webaudiomodules.com/community/plugins.json';
-const COMMUNITY_BASE = 'https://www.webaudiomodules.com/community/plugins/';
-
 // A dependable WAM 2.0 effect for one-click demoing (the community registry
 // still lists WAM 1.0 plugins, which createWamInstance rejects by apiVersion).
 const QUICK_ADD_URL =
@@ -120,63 +121,6 @@ const audioConfigs: AudioTrackOptions[] = [
   { src: sitePath('/media/audio/AlbertKader_Whiptails/09_Synth1.opus'), name: 'Synth' },
   { src: sitePath('/media/audio/AlbertKader_Whiptails/11_Vox_Dry.opus'), name: 'Vox' },
 ];
-
-// ---------------------------------------------------------------------------
-// Community library hook
-// ---------------------------------------------------------------------------
-
-interface LibraryPlugin extends WamLibraryEntry {
-  insertable: boolean;
-  // Set only when NOT insertable, so the card can render a specific reason
-  // instead of the generic "no audio I/O" note.
-  nonInsertableReason?: 'legacy-wam1' | 'no-audio-io';
-}
-
-type LibraryStatus = 'idle' | 'loading' | 'ready' | 'error';
-
-function useWamLibrary() {
-  const [plugins, setPlugins] = useState<LibraryPlugin[]>([]);
-  const [status, setStatus] = useState<LibraryStatus>('idle');
-
-  const load = useCallback(async () => {
-    setStatus('loading');
-    try {
-      const { entries } = await fetchWamLibrary(COMMUNITY_MANIFEST, { baseUrl: COMMUNITY_BASE });
-      const withDescriptors = await Promise.all(
-        entries.map(async (entry) => {
-          const descriptor = await fetchWamDescriptor(entry.url);
-          // A declared apiVersion starting with "1" positively identifies a
-          // legacy WAM 1.0 build — reject regardless of audio-I/O flags. The
-          // SDK only stamps apiVersion on the RUNTIME instance descriptor, so
-          // an absent field here is NOT a signal of 1.0 — most WAM 2.0 SDK
-          // builds simply omit it from the static descriptor.json.
-          if (descriptor?.apiVersion?.startsWith('1')) {
-            return { ...entry, insertable: false, nonInsertableReason: 'legacy-wam1' as const };
-          }
-          // Absent flags != false: the SDK runtime-defaults audio I/O to true.
-          const audioIO =
-            descriptor !== null
-              ? descriptor.hasAudioInput !== false && descriptor.hasAudioOutput !== false
-              : (entry.category ?? []).some((c) => c.toLowerCase() === 'effect');
-          return {
-            ...entry,
-            insertable: audioIO,
-            nonInsertableReason: audioIO ? undefined : ('no-audio-io' as const),
-          };
-        })
-      );
-      setPlugins(withDescriptors);
-      setStatus('ready');
-    } catch (err) {
-      console.warn(
-        '[wam-example] library fetch failed: ' + (err instanceof Error ? err.message : String(err))
-      );
-      setStatus('error');
-    }
-  }, []);
-
-  return { plugins, status, load };
-}
 
 // ---------------------------------------------------------------------------
 // A normalized rack-entry view — decouples the rack UI from the two different
@@ -223,6 +167,8 @@ interface RackEntryProps {
   onParam: (paramName: string, value: number) => void;
   onToggleBypass: () => void;
   onRemove: () => void;
+  /** The Remove button, for the focus when another effect is removed. */
+  removeRef: React.Ref<HTMLButtonElement>;
 }
 
 const RackEntry: React.FC<RackEntryProps> = ({
@@ -231,6 +177,7 @@ const RackEntry: React.FC<RackEntryProps> = ({
   onParam,
   onToggleBypass,
   onRemove,
+  removeRef,
 }) => {
   const [showGui, setShowGui] = useState(true);
   const isWam = effect.kind === 'wam';
@@ -260,7 +207,7 @@ const RackEntry: React.FC<RackEntryProps> = ({
           >
             {effect.bypassed ? 'Bypassed' : 'On'}
           </SmallButton>
-          <SmallButton $variant="danger" onClick={onRemove}>
+          <SmallButton ref={removeRef} $variant="danger" onClick={onRemove}>
             Remove
           </SmallButton>
         </HeaderButtons>
@@ -305,10 +252,19 @@ interface RackProps {
   count: number;
   availableEffects: { id: string; name: string }[];
   onAddNative: (effectId: string) => void;
+  /** The "Effect to add" select, where the focus goes when no effect is left. */
+  selectRef: React.Ref<HTMLSelectElement>;
   children: React.ReactNode;
 }
 
-const Rack: React.FC<RackProps> = ({ title, count, availableEffects, onAddNative, children }) => {
+const Rack: React.FC<RackProps> = ({
+  title,
+  count,
+  availableEffects,
+  onAddNative,
+  selectRef,
+  children,
+}) => {
   const [selected, setSelected] = useState('');
 
   const handleAdd = () => {
@@ -319,13 +275,14 @@ const Rack: React.FC<RackProps> = ({ title, count, availableEffects, onAddNative
   };
 
   return (
-    <Panel role="group" aria-label={title}>
+    <Panel role="group" aria-label={title} onKeyDown={ignoreHeldEnterOnButtons}>
       <PanelTitle>
         {title}
         {count > 0 && <CountBadge>{count}</CountBadge>}
       </PanelTitle>
       <Row style={{ marginBottom: 12 }}>
         <Select
+          ref={selectRef}
           aria-label="Effect to add"
           value={selected}
           onChange={(e) => setSelected(e.target.value)}
@@ -337,9 +294,9 @@ const Rack: React.FC<RackProps> = ({ title, count, availableEffects, onAddNative
             </option>
           ))}
         </Select>
-        <PrimaryButton onClick={handleAdd} disabled={!selected}>
+        <AddEffectButton unavailable={!selected} onAdd={handleAdd}>
           Add
-        </PrimaryButton>
+        </AddEffectButton>
       </Row>
       {children}
     </Panel>
@@ -357,10 +314,14 @@ interface MasterRackProps {
 
 const MasterRack: React.FC<MasterRackProps> = ({ masterFx, onError }) => {
   const entries = useActiveEffects(masterFx.effects);
+  const { selectRef, removeRef, beforeRemove } = useRemovalFocus(
+    entries.map((effect) => effect.instanceId)
+  );
   return (
     <Rack
       title="Master chain"
       count={entries.length}
+      selectRef={selectRef}
       availableEffects={masterFx.availableEffects}
       onAddNative={(effectId) => {
         masterFx.addEffect(effectId).catch((err) => onError(effectId, err));
@@ -376,7 +337,11 @@ const MasterRack: React.FC<MasterRackProps> = ({ masterFx, onError }) => {
             getPlugin={() => masterFx.getWamPlugin(effect.instanceId)}
             onParam={(name, value) => masterFx.updateParameter(effect.instanceId, name, value)}
             onToggleBypass={() => masterFx.toggleBypass(effect.instanceId)}
-            onRemove={() => masterFx.removeEffect(effect.instanceId)}
+            onRemove={() => {
+              beforeRemove(effect.instanceId);
+              masterFx.removeEffect(effect.instanceId);
+            }}
+            removeRef={removeRef(effect.instanceId)}
           />
         ))
       )}
@@ -393,10 +358,14 @@ interface TrackRackProps {
 
 const TrackRack: React.FC<TrackRackProps> = ({ trackFx, trackId, trackName, onError }) => {
   const entries = useActiveEffects(trackFx.getTrackEffects(trackId));
+  const { selectRef, removeRef, beforeRemove } = useRemovalFocus(
+    entries.map((effect) => effect.instanceId)
+  );
   return (
     <Rack
       title={trackName + ' chain'}
       count={entries.length}
+      selectRef={selectRef}
       availableEffects={trackFx.availableEffects}
       onAddNative={(effectId) => {
         trackFx.addEffectToTrack(trackId, effectId).catch((err) => onError(effectId, err));
@@ -414,7 +383,11 @@ const TrackRack: React.FC<TrackRackProps> = ({ trackFx, trackId, trackName, onEr
               trackFx.updateTrackEffectParameter(trackId, effect.instanceId, name, value)
             }
             onToggleBypass={() => trackFx.toggleBypass(trackId, effect.instanceId)}
-            onRemove={() => trackFx.removeEffectFromTrack(trackId, effect.instanceId)}
+            onRemove={() => {
+              beforeRemove(effect.instanceId);
+              trackFx.removeEffectFromTrack(trackId, effect.instanceId);
+            }}
+            removeRef={removeRef(effect.instanceId)}
           />
         ))
       )}
@@ -440,16 +413,34 @@ const LibraryBrowser: React.FC<LibraryBrowserProps> = ({
   onAddWam,
 }) => {
   const { plugins, status, load } = useWamLibrary();
+  const browseRef = useRef<HTMLButtonElement>(null);
+
+  // Retry goes away when the load starts: the focus moves to the Browse button
+  const retry = () => {
+    browseRef.current?.focus();
+    load();
+  };
 
   return (
-    <Panel>
+    <Panel onKeyDown={ignoreHeldEnterOnButtons}>
       <PanelTitle>
         Community plugin library
         {plugins.length > 0 && <CountBadge>{plugins.length}</CountBadge>}
       </PanelTitle>
 
       <Row>
-        <PrimaryButton onClick={load} disabled={status === 'loading'}>
+        <PrimaryButton
+          ref={(button) => {
+            browseRef.current = button;
+            const stop = stopUnavailableClicks(button);
+            return () => {
+              browseRef.current = null;
+              stop?.();
+            };
+          }}
+          aria-disabled={status === 'loading' || undefined}
+          onClick={load}
+        >
           {status === 'loading'
             ? 'Loading…'
             : status === 'ready'
@@ -459,7 +450,8 @@ const LibraryBrowser: React.FC<LibraryBrowserProps> = ({
         {wamEnabled && (
           <GhostButton
             onClick={() => onAddWam(QUICK_ADD_URL, QUICK_ADD_LABEL, 'master')}
-            disabled={addingKey !== null}
+            ref={stopUnavailableClicks}
+            aria-disabled={addingKey !== null || undefined}
           >
             + {QUICK_ADD_LABEL} → Master
           </GhostButton>
@@ -474,7 +466,7 @@ const LibraryBrowser: React.FC<LibraryBrowserProps> = ({
         <EmptyState style={{ marginTop: 12 }}>
           Could not reach the community library. webaudiomodules.com must be reachable.
           <div style={{ marginTop: 10 }}>
-            <PrimaryButton onClick={load}>Retry</PrimaryButton>
+            <PrimaryButton onClick={retry}>Retry</PrimaryButton>
           </div>
         </EmptyState>
       )}
@@ -508,13 +500,15 @@ const LibraryBrowser: React.FC<LibraryBrowserProps> = ({
                     <>
                       <GhostButton
                         onClick={() => onAddWam(plugin.url, plugin.name, 'master')}
-                        disabled={addingKey !== null}
+                        ref={stopUnavailableClicks}
+                        aria-disabled={addingKey !== null || undefined}
                       >
                         {addingKey === masterKey ? 'Adding…' : '+ Master'}
                       </GhostButton>
                       <GhostButton
                         onClick={() => onAddWam(plugin.url, plugin.name, 'track')}
-                        disabled={addingKey !== null}
+                        ref={stopUnavailableClicks}
+                        aria-disabled={addingKey !== null || undefined}
                       >
                         {addingKey === trackKey ? 'Adding…' : `+ ${selectedTrackName}`}
                       </GhostButton>

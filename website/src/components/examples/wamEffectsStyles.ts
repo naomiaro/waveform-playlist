@@ -1,6 +1,6 @@
 import type React from 'react';
 import styled from 'styled-components';
-import { SLIDER_TOUCH_ACTION, followSliderTouch } from '@waveform-playlist/core';
+import { FORCED_COLORS_QUERY, SLIDER_TOUCH_ACTION, followSliderTouch } from '@waveform-playlist/core';
 
 // ---------------------------------------------------------------------------
 // Styled components for WamEffectsExample (Berlin-underground dark palette via
@@ -106,13 +106,20 @@ export const PrimaryButton = styled.button`
   font-weight: 500;
   cursor: pointer;
 
-  &:hover:not(:disabled) {
+  &:hover:not([aria-disabled='true']) {
     background: var(--ifm-color-primary-dark, #2d66c3);
   }
 
-  &:disabled {
-    opacity: 0.5;
+  &[aria-disabled='true'] {
+    background: var(--ifm-color-emphasis-200, #e0e0e0);
+    color: var(--ifm-color-emphasis-600, #868e96);
     cursor: not-allowed;
+  }
+
+  @media ${FORCED_COLORS_QUERY} {
+    &[aria-disabled='true'] {
+      color: GrayText;
+    }
   }
 `;
 
@@ -125,13 +132,19 @@ export const GhostButton = styled.button`
   font-size: 12px;
   cursor: pointer;
 
-  &:hover:not(:disabled) {
+  &:hover:not([aria-disabled='true']) {
     background: var(--ifm-color-emphasis-200, #e8e8e8);
   }
 
-  &:disabled {
-    opacity: 0.5;
+  &[aria-disabled='true'] {
+    color: var(--ifm-color-emphasis-600, #868e96);
     cursor: not-allowed;
+  }
+
+  @media ${FORCED_COLORS_QUERY} {
+    &[aria-disabled='true'] {
+      color: GrayText;
+    }
   }
 `;
 

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { holdEnter } from './hold-enter';
 import { readFileSync } from 'fs';
 
 // Area tags (e2e/areas.ts), named here where the line would not fit.
@@ -306,3 +307,71 @@ test.describe('Custom effects (registerEffect) in the React hooks', REACT_EFFECT
     }
   );
 });
+
+test.describe(
+  'WAM effects page: keyboard focus',
+  { tag: ['@react', '@effects', '@accessibility'] },
+  () => {
+    test.beforeEach(async ({ page, baseURL }) => {
+      // Nothing here needs the plugin site: its requests wait, then fail.
+      await page.route(/webaudiomodules\.com/, async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        await route.abort();
+      });
+      await page.goto(`${baseURL}/examples/wam-effects`);
+      await expect(page.locator('[data-waveform-state="ready"]')).toBeVisible({ timeout: 60_000 });
+    });
+
+    for (const rackName of ['Master chain', 'Kick chain']) {
+      test(`${rackName}: the focus stays after Add and Remove, and a held Enter presses once`, async ({
+        page,
+      }) => {
+        const rack = page.getByRole('group', { name: rackName, exact: true });
+        const select = rack.getByRole('combobox', { name: 'Effect to add' });
+        const add = rack.getByRole('button', { name: 'Add', exact: true });
+        const removes = rack.getByRole('button', { name: 'Remove', exact: true });
+        for (const [i, effect] of ['Chorus', 'Phaser', 'Tremolo'].entries()) {
+          await select.selectOption({ label: effect });
+          await add.focus();
+          await page.keyboard.press('Enter');
+          await expect(removes).toHaveCount(i + 1);
+          await expect(add).toBeFocused();
+          await expect(add).toHaveAttribute('aria-disabled', 'true');
+        }
+
+        await removes.first().focus();
+        await holdEnter(page);
+        await expect(removes).toHaveCount(2);
+        await expect(removes.first()).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(removes).toHaveCount(1);
+        await page.keyboard.press('Enter');
+        await expect(removes).toHaveCount(0);
+        await expect(select).toBeFocused();
+      });
+    }
+
+    test('the library buttons keep the focus while they load, and Retry hands it on', async ({
+      page,
+    }) => {
+      const quickAdd = page.getByRole('button', { name: /Simple Delay/ });
+      await quickAdd.focus();
+      await page.keyboard.press('Enter');
+      await expect(quickAdd).toHaveAttribute('aria-disabled', 'true');
+      await expect(quickAdd).toBeFocused();
+      await expect(page.getByRole('alert')).toContainText('Could not load');
+      await expect(quickAdd).not.toHaveAttribute('aria-disabled', 'true');
+      await expect(quickAdd).toBeFocused();
+
+      const browse = page.getByRole('button', { name: /Browse community plugins|Loading/ });
+      await browse.focus();
+      await page.keyboard.press('Enter');
+      await expect(browse).toHaveAttribute('aria-disabled', 'true');
+      await expect(browse).toBeFocused();
+      const retry = page.getByRole('button', { name: 'Retry', exact: true });
+      await retry.focus();
+      await page.keyboard.press('Enter');
+      await expect(browse).toBeFocused();
+    });
+  }
+);

@@ -300,8 +300,10 @@
         event.preventDefault();
       }
     }
-    racksEl.addEventListener('keydown', ignoreHeldEnterOnButtons);
-
+    // The controls too: their buttons add a plugin.
+    for (const element of [racksEl, ...document.querySelectorAll('.controls')]) {
+      element.addEventListener('keydown', ignoreHeldEnterOnButtons);
+    }
 
     // --- Target dropdown (rebuilt as tracks load / unload) ---
     function rebuildTargetSelect() {
@@ -488,6 +490,7 @@
 
     // --- Community library picker ---
     const libraryEl = document.getElementById('library');
+    libraryEl.addEventListener('keydown', ignoreHeldEnterOnButtons);
     document.getElementById('load-library').addEventListener('click', async () => {
       libraryEl.textContent = 'loading…';
       try {

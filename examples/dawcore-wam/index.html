@@ -378,7 +378,10 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
         event.preventDefault();
       }
     }
-    racksEl.addEventListener('keydown', ignoreHeldEnterOnButtons);
+    // The controls too: their buttons add a plugin.
+    for (const element of [racksEl, ...document.querySelectorAll('.controls')]) {
+      element.addEventListener('keydown', ignoreHeldEnterOnButtons);
+    }
 
     const addUrlBtn = document.getElementById('add-url');
 
@@ -611,6 +614,7 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
 
     // --- Community library picker ---
     const libraryEl = document.getElementById('library');
+    libraryEl.addEventListener('keydown', ignoreHeldEnterOnButtons);
     document.getElementById('load-library').addEventListener('click', async () => {
       libraryEl.textContent = 'loading…';
       try {
