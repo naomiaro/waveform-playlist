@@ -23,8 +23,16 @@ export class FocusAfterTrackRemoval {
     this._focus.enter(trackId, row, trackEl);
   }
 
-  /** The editor left the page: the focus went with it, and is no row's any more. */
-  forget(): void {
+  /**
+   * The editor left the page, or its place in it: the focus went with it, and
+   * is no row's any more. After a `moveBefore()` the callback of a disconnect
+   * runs too, with the editor in the page and the focus where it was: kept.
+   */
+  editorLeft(editor: Element): void {
+    if (!editor.isConnected || !this._focus.isHeld()) this._forget();
+  }
+
+  private _forget(): void {
     this._focus = createRowFocus();
     this._trackEl = undefined;
   }
@@ -43,7 +51,7 @@ export class FocusAfterTrackRemoval {
     const before = this._drawn;
     this._drawn = [...rows.keys()];
     // The page moved the `<daw-track>` elsewhere, and maybe the focus with it (`moveBefore`).
-    if (this._trackEl?.isConnected && this._trackEl.parentElement !== root.host) this.forget();
+    if (this._trackEl?.isConnected && this._trackEl.parentElement !== root.host) this._forget();
     if (before.every((id) => rows.has(id)) || !this._focus.isHeld()) return;
     moveFocus(() =>
       this._focus.move(

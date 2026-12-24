@@ -178,6 +178,14 @@ describe('a key still down from the removal', () => {
     expect(key('keydown', 'Enter', { repeat: true })).toBe(true);
   });
 
+  // Firefox repeats a held Enter, and clicks, with one of these pressed meanwhile.
+  it.each(['ctrlKey', 'altKey', 'metaKey'])('does nothing with %s, an Enter', (modifier) => {
+    arrive();
+    expect(key('keydown', 'Enter', { repeat: true, [modifier]: true })).toBe(true);
+    expect(key('keypress', 'Enter', { [modifier]: true })).toBe(true);
+    expect(key('keydown', 'z', { repeat: true, [modifier]: true })).toBe(false);
+  });
+
   it('acts once it is pressed again', () => {
     arrive();
     key('keydown', 'Enter', { repeat: true });
@@ -196,6 +204,35 @@ describe('a key still down from the removal', () => {
 });
 
 describe('ignoreHeldEnter on a container', () => {
+  const heldOn = (target: Element) => {
+    const preventDefault = vi.fn();
+    return { key: 'Enter', repeat: true, target, preventDefault };
+  };
+
+  it('acts on the inputs that are buttons, and on no other', () => {
+    const acts = (type: string) => {
+      const input = document.createElement('input');
+      input.type = type;
+      const event = heldOn(input);
+      ignoreHeldEnter(event);
+      return event.preventDefault.mock.calls.length === 1;
+    };
+    const types = ['button', 'submit', 'reset', 'image', 'text', 'number', 'checkbox', 'range'];
+    expect(types.filter(acts)).toEqual(['button', 'submit', 'reset', 'image']);
+  });
+
+  it("finds a button in an open shadow root from React's event, which has no composedPath", () => {
+    const host = document.createElement('div');
+    const button = document.createElement('button');
+    const event = heldOn(host);
+    ignoreHeldEnter({ ...event, nativeEvent: { composedPath: () => [button, host] } });
+    expect(event.preventDefault).toHaveBeenCalledOnce();
+    // Read after the dispatch, the path is empty: the target is what is left.
+    const late = heldOn(button);
+    ignoreHeldEnter({ ...late, nativeEvent: { composedPath: () => [] } });
+    expect(late.preventDefault).toHaveBeenCalledOnce();
+  });
+
   it('acts on the buttons in it, through open shadow roots, and on nothing else', () => {
     const box = document.body.appendChild(document.createElement('div'));
     box.innerHTML = '<button></button><textarea></textarea><span role="button"></span><b></b>';

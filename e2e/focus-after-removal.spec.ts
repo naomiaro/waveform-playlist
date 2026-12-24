@@ -20,18 +20,12 @@ const focused = (page: Page) =>
     return at.getAttribute('aria-label') ?? at.textContent!.trim();
   });
 
-/** Removes the first track as an app does, on the arrangement: read from the React tree, the page publishes none. */
+/** Removes the first track without a press: `click()` in the page moves no focus. */
 const removeFirstTrack = (page: Page) =>
-  page.evaluate(() => {
-    const row = document.querySelector('[data-waveform-state]')!;
-    const key = Object.keys(row).find((name) => name.startsWith('__reactFiber$'))!;
-    type Arrangement = { getTracks(): { id: string }[]; removeTrack(id: string): void };
-    type Fiber = { memoizedProps?: { arrangement?: Arrangement }; return: Fiber | null };
-    let fiber = (row as unknown as Record<string, Fiber | null>)[key];
-    while (fiber && !fiber.memoizedProps?.arrangement) fiber = fiber.return;
-    const arrangement = fiber!.memoizedProps!.arrangement!;
-    arrangement.removeTrack(arrangement.getTracks()[0].id);
-  });
+  page
+    .getByRole('button', { name: /^Remove track / })
+    .first()
+    .evaluate((button: HTMLElement) => button.click());
 
 /** Enter held down: the first press and what the keyboard repeats after it. */
 async function holdEnter(page: Page): Promise<void> {
@@ -457,6 +451,27 @@ test.describe(
         editor.removeTrack(editor.tracks[0].trackId);
       });
       await expect.poll(() => focused(page)).toBe('Mute, Second');
+    });
+
+    test('of an editor the page has moved with moveBefore()', async ({ page }) => {
+      await open(page, 'multiclip.html');
+      const [first, second] = await names(page);
+      const mute = page.getByRole('button', { name: `Mute, ${first}` });
+      await mute.focus();
+      await page.evaluate(() => {
+        const aside = document.body.appendChild(document.createElement('div'));
+        const editor = document.querySelector('daw-editor')!;
+        (aside as unknown as { moveBefore(node: Node, child: null): void }).moveBefore(
+          editor,
+          null
+        );
+      });
+      expect(await focused(page)).toBe(`Mute, ${first}`);
+      await page.evaluate(() => {
+        const editor = document.querySelector('daw-editor') as unknown as Editor;
+        editor.removeTrack(editor.tracks[0].trackId);
+      });
+      await expect.poll(() => focused(page)).toBe(`Mute, ${second}`);
     });
 
     /** controls-slot.html: Synth 1, Kick and Synth 2 have rows of the page's own, Bass the strip. */

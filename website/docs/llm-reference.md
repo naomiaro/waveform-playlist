@@ -5527,10 +5527,15 @@ interface RowFocus {
 }
 /** `isDragged`: the row a drag is moving in the page now. The browser takes the focus out of it, and nobody has left it. */
 function createRowFocus(isDragged?: (id: string) => boolean): RowFocus;
-/** For the `keydown` of a button that removes something, or of a container of such buttons: one held Enter is one click. */
+/** For the `keydown` of a button that removes something, or of a container of such buttons (a DOM listener or React's
+ * `onKeyDown`): one held Enter is one click. It acts on `<button>`, `<input>` of type `button`, `submit`, `reset` or
+ * `image`, and `role="button"`, also in an open shadow root; a repeat on anything else (a text field, a link) is left
+ * alone. A container cannot see into a closed shadow root: put the handler on the button there. */
 function ignoreHeldEnter(
   event: Pick<KeyboardEvent, 'key' | 'repeat' | 'target' | 'preventDefault'> &
-    Partial<Pick<KeyboardEvent, 'composedPath'>>
+    Partial<Pick<KeyboardEvent, 'composedPath'>> & {
+      readonly nativeEvent?: Partial<Pick<KeyboardEvent, 'composedPath'>>; // React's event
+    }
 ): void;
 /** The largest whole number of pixels, as <canvas height> takes it. */
 const MAX_PIXELS = 2147483647;

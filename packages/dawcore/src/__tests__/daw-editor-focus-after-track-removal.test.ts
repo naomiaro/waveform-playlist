@@ -158,6 +158,39 @@ describe('<daw-editor>: the focus after a track is removed', () => {
     expect(document.activeElement).toBe(document.body);
   });
 
+  // The browser runs both callbacks after the move, with the editor in the page.
+  const moveInPage = (editor: Any) => {
+    editor.disconnectedCallback();
+    editor.connectedCallback();
+  };
+
+  it('stays with an editor moved with moveBefore(), which keeps the focus', async () => {
+    const editor = await mounted('a', 'b');
+    control(editor, 'a', 'daw-mute-button').focus();
+    moveInPage(editor);
+    await drawn(editor);
+    editor.removeTrack(idOf(editor, 'a'));
+    await drawn(editor);
+    expect(label()).toBe('Mute, b');
+  });
+
+  it('is let go by an editor moved with append(), which loses the focus', async () => {
+    const editor = await mounted('a', 'b');
+    const mute = control(editor, 'a', 'daw-mute-button');
+    mute.focus();
+    // No `blur` reaches the rule: it learns of it from the disconnect only.
+    window.addEventListener('blur', (e) => e.stopImmediatePropagation(), {
+      capture: true,
+      once: true,
+    });
+    mute.blur();
+    moveInPage(editor);
+    await drawn(editor);
+    editor.removeTrack(idOf(editor, 'a'));
+    await drawn(editor);
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('is let go when the editor leaves the page', async () => {
     const editor = await mounted('a', 'b');
     control(editor, 'a', 'daw-mute-button').focus();

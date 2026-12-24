@@ -145,8 +145,9 @@ function ignoreHeldKey(control: HTMLElement): void {
   const options = { signal: listening.signal, capture: true };
   const stop = () => listening.abort();
   const ignore = (event: KeyboardEvent) => {
-    // A shortcut held down (Undo) goes on.
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    // A shortcut held down (Undo) goes on. An Enter is the one held from the
+    // removal: Firefox repeats it, and clicks, with Control, Alt or Meta down.
+    if (event.key !== 'Enter' && (event.ctrlKey || event.metaKey || event.altKey)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
   };
@@ -162,21 +163,40 @@ function ignoreHeldKey(control: HTMLElement): void {
   control.addEventListener('blur', stop, options);
 }
 
+/** The `<input>`s that are buttons. */
+const BUTTON_INPUT_TYPES: readonly string[] = ['button', 'submit', 'reset', 'image'];
+
+function isButton(element: Element): boolean {
+  if (element.tagName === 'BUTTON' || element.getAttribute('role') === 'button') return true;
+  return (
+    element.tagName === 'INPUT' && BUTTON_INPUT_TYPES.includes((element as HTMLInputElement).type)
+  );
+}
+
+type ComposedPath = Partial<Pick<KeyboardEvent, 'composedPath'>>;
+
 /**
  * An Enter held on a button that removes something repeats its click: the
  * repeats are prevented, so one press removes one thing. For the `keydown`
- * handler of such a button, or of a container of them: a repeat on anything
- * but a button (a text field, a link) is left alone.
+ * handler of such a button, or of a container of them, as a DOM listener or
+ * as React's `onKeyDown`.
+ *
+ * It acts on a `<button>`, an `<input>` of type `button`, `submit`, `reset` or
+ * `image`, and an element with `role="button"`, also in an open shadow root in
+ * the container. A repeat on anything else (a text field, a link) is left
+ * alone, and so is one in a closed shadow root, which a container cannot see
+ * into: put the handler on the button there.
  */
 export function ignoreHeldEnter(
   event: Pick<KeyboardEvent, 'key' | 'repeat' | 'target' | 'preventDefault'> &
-    Partial<Pick<KeyboardEvent, 'composedPath'>>
+    ComposedPath & {
+      /** React's event has no `composedPath` of its own. */
+      readonly nativeEvent?: ComposedPath;
+    }
 ): void {
   if (!event.repeat || event.key !== 'Enter') return;
-  const pressed = (event.composedPath?.()[0] ?? event.target) as Element;
-  if (pressed.tagName === 'BUTTON' || pressed.getAttribute('role') === 'button') {
-    event.preventDefault();
-  }
+  const path = event.composedPath?.() ?? event.nativeEvent?.composedPath?.();
+  if (isButton((path?.[0] ?? event.target) as Element)) event.preventDefault();
 }
 
 /** The focus of a list of rows of controls: see {@link createRowFocus}. */

@@ -3165,7 +3165,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   disconnectedCallback() {
     super.disconnectedCallback();
-    this._focusAfterRemoval.forget();
+    this._focusAfterRemoval.editorLeft(this);
     // Out of the page it draws its tracks again, as a detached editor (#1226).
     if (this._refused) {
       this._refused = false;

@@ -6,6 +6,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { holdFocus } from '../index';
+import { deepActiveElement } from '../holdFocus';
 
 afterEach(() => document.body.replaceChildren());
 
@@ -66,5 +67,24 @@ describe('holdFocus', () => {
     button.blur();
     giveBack();
     expect(root.activeElement).toBe(button);
+  });
+});
+
+describe('deepActiveElement', () => {
+  it('sees a focus outside the shadow tree it is asked from, in a closed root around it', () => {
+    // An editor and a field in one closed shadow root, made by hand: happy-dom's
+    // `activeElement` throws in a closed root.
+    const doc = { activeElement: { id: 'host of the closed root' } };
+    const field = { id: 'field' };
+    const closed = { activeElement: field, host: { getRootNode: () => doc } };
+    const ofEditor = { activeElement: null, host: { getRootNode: () => closed } };
+    const inEditor = { getRootNode: () => ofEditor, ownerDocument: doc } as unknown as Node;
+    expect(deepActiveElement(inEditor)).toBe(field);
+  });
+
+  it('asked from an element out of the page, sees the focus of the document', () => {
+    const { play } = page();
+    play.focus();
+    expect(deepActiveElement(document.createElement('div'))).toBe(play);
   });
 });
