@@ -13,7 +13,7 @@ const state = vi.hoisted(() => ({
   current: undefined as unknown,
   built: [] as Array<{ kind: string; options: Record<string, unknown>; context: unknown }>,
   disposed: 0,
-  contexts: [] as Array<{ args: number[]; started: number[]; rendered: number[] }>,
+  contexts: [] as Array<{ args: number[]; started: number[][]; rendered: number[] }>,
   buildError: undefined as Error | undefined,
   renderError: undefined as Error | undefined,
 }));
@@ -25,6 +25,7 @@ vi.mock('tone', () => ({
   },
   // The length of a synth's release.
   Synth: { getDefaults: () => ({ envelope: { release: 1 } }) },
+  PolySynth: { getDefaults: () => ({ maxPolyphony: 2 }) },
   Gain: class {
     connected: unknown;
     connect(destination: unknown) {
@@ -72,22 +73,26 @@ class FakeAudioBuffer {
   getChannelData(channel: number) {
     return this.channels[channel];
   }
-  copyToChannel(source: Float32Array, channel: number) {
-    this.channels[channel].set(source);
+  copyToChannel(source: Float32Array, channel: number, start = 0) {
+    this.channels[channel].set(source, start);
   }
 }
 
 vi.mock('../exportOfflineContext', () => ({
+  TICK_FRAMES: 128,
   createExportOfflineContext: (channels: number, frames: number, sampleRate: number) => {
     const record = { args: [channels, frames, sampleRate], started: [], rendered: [] } as {
       args: number[];
-      started: number[];
+      started: number[][];
       rendered: number[];
     };
     state.contexts.push(record);
     return {
       destination: 'offline destination',
-      transport: { start: (time: number) => record.started.push(time) },
+      transport: {
+        toTicks: (seconds: number) => seconds * TICKS_PER_SECOND,
+        start: (time: number, offset: number) => record.started.push([time, offset]),
+      },
       renderAudio: async (seconds: number) => {
         record.rendered.push(seconds);
         if (state.renderError) throw state.renderError;
@@ -96,10 +101,10 @@ vi.mock('../exportOfflineContext', () => ({
           numberOfChannels: channels,
           sampleRate,
         });
-        // Each sample holds its frame; the right channel its negative.
+        // Each sample holds its frame + 1; the right channel its negative.
         for (let i = 0; i < frames; i++) {
-          buffer.getChannelData(0)[i] = i;
-          buffer.getChannelData(1)[i] = -i;
+          buffer.getChannelData(0)[i] = i + 1;
+          if (channels > 1) buffer.getChannelData(1)[i] = -(i + 1);
         }
         return buffer;
       },
@@ -110,6 +115,8 @@ vi.mock('../exportOfflineContext', () => ({
 import { prepareMidiRender } from '../midiRender';
 
 const RATE = 1000;
+/** 192 ticks a beat at 120 beats a minute, as in Tone's offline context. */
+const TICKS_PER_SECOND = 384;
 const NOTE = { midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.9, channel: 0 };
 const live = { id: 'live' };
 
@@ -137,7 +144,15 @@ const midiTrack = (clipFields: Partial<AudioClip> = {}) =>
   }) satisfies ClipTrack;
 
 const soundFont = (isLoaded = true) =>
-  ({ isLoaded, getAudioBuffer: () => null }) as unknown as SoundFontCache & { isLoaded: boolean };
+  ({
+    isLoaded,
+    getAudioBuffer: () => ({
+      buffer: { duration: 9, numberOfChannels: 1 },
+      playbackRate: 1,
+      loopMode: 1,
+      releaseVolEnv: 0.2,
+    }),
+  }) as unknown as SoundFontCache & { isLoaded: boolean };
 
 const window = { startTime: 0, duration: 4, sampleRate: RATE };
 
@@ -169,7 +184,7 @@ describe('prepareMidiRender (#759)', () => {
   it('builds the voices on the offline context, at unity, before any mix', async () => {
     const buffer = await prepareMidiRender(midiTrack(), undefined)!.render(window);
     expect(buffer.length).toBe(4000);
-    expect(state.contexts).toEqual([{ args: [2, 4000, RATE], started: [0], rendered: [4] }]);
+    expect(state.contexts).toHaveLength(1);
     expect(state.built).toHaveLength(1);
     const [voices] = state.built as Built[];
     expect(voices.kind).toBe('synth');
@@ -203,16 +218,117 @@ describe('prepareMidiRender (#759)', () => {
     expect(state.disposed).toBe(1);
   });
 
-  it('a window later on is cut from a render that starts with the timeline', async () => {
-    const buffer = await prepareMidiRender(midiTrack(), undefined)!.render({
-      startTime: 1.5,
-      duration: 0.25,
-      sampleRate: RATE,
+  describe('renders from the first note that sounds in the window', () => {
+    /** 128 frames at 1000 Hz. */
+    const BLOCK = 0.128;
+    const note = (time: number, fields = {}) => ({ ...NOTE, time, ...fields });
+    const notesAt = (...midiNotes: (typeof NOTE)[]) =>
+      midiTrack({ start: 0, duration: 100, midiNotes });
+    const renderOf = async (track: ClipTrack, startTime: number, duration: number) => {
+      const buffer = await prepareMidiRender(track, undefined)!.render({
+        startTime,
+        duration,
+        sampleRate: RATE,
+      });
+      return { buffer, context: state.contexts[0] };
+    };
+
+    it('whole blocks and whole ticks from 0, so the samples are those of a render from 0', async () => {
+      // Heard from 2 s: 15 blocks are 1.92 s, 16 are past it.
+      const { buffer, context } = await renderOf(midiTrack(), 0, 4);
+      const from = 15 * BLOCK;
+      expect(context.args).toEqual([1, 4000 - 1920, RATE]);
+      expect(context.rendered).toEqual([2.08]);
+      const [[time, offset]] = context.started;
+      const tick = offset * TICKS_PER_SECOND;
+      expect(tick).toBeCloseTo(Math.round(tick), 9);
+      expect(offset - time).toBeCloseTo(from, 12);
+      expect(time).toBeGreaterThanOrEqual(0);
+      expect(time).toBeLessThan(1 / TICKS_PER_SECOND);
+      // Placed where it sounds; silent before.
+      const samples = buffer.getChannelData(0);
+      expect([buffer.length, samples[1919], samples[1920], samples[3999]]).toEqual([
+        4000, 0, 1, 2080,
+      ]);
     });
-    expect(state.contexts[0].args).toEqual([2, 1750, RATE]);
-    expect(buffer.length).toBe(250);
-    expect(buffer.sampleRate).toBe(RATE);
-    expect([buffer.getChannelData(0)[0], buffer.getChannelData(1)[249]]).toEqual([1500, -1749]);
+
+    it('a note less than 10 ms after a block has the block before it too', async () => {
+      const { context } = await renderOf(notesAt(note(16 * BLOCK + 0.009)), 0, 3);
+      expect(context.args[1]).toBe(3000 - 1920);
+    });
+
+    it('a note at the start of the timeline starts the render there', async () => {
+      const copied = vi.spyOn(FakeAudioBuffer.prototype, 'copyToChannel');
+      for (const time of [0, 0.05]) {
+        state.contexts.length = 0;
+        const { buffer, context } = await renderOf(notesAt(note(time)), 0, 2);
+        expect(context.args).toEqual([1, 2000, RATE]);
+        expect(context.started).toEqual([[0, 0]]);
+        expect(buffer.getChannelData(0)[0]).toBe(1);
+      }
+      // The rendered buffer itself: a second one would be as large.
+      expect(copied).not.toHaveBeenCalled();
+    });
+
+    it('goes back to a note that began before the window, and cuts off what lies before it', async () => {
+      // The first has faded out at 21.5 s, the second at 32.5 s.
+      const { buffer, context } = await renderOf(notesAt(note(20), note(31)), 32, 0.25);
+      // 242 blocks: 30.976 s.
+      expect(context.args).toEqual([1, 32250 - 30976, RATE]);
+      const samples = buffer.getChannelData(0);
+      expect([buffer.length, samples[0], samples[249]]).toEqual([250, 1025, 1274]);
+    });
+
+    it('cuts at the nearest sample', async () => {
+      const { buffer } = await renderOf(notesAt(note(0.05)), 1.2346, 0.25);
+      expect(buffer.getChannelData(0)[0]).toBe(1236);
+    });
+
+    it('is silent, and builds nothing, where no note sounds', async () => {
+      for (const [startTime, duration] of [
+        [21.5, 5],
+        [5, 15],
+        [21.6, 0.0001],
+      ]) {
+        const { buffer } = await renderOf(notesAt(note(20), note(31)), startTime, duration);
+        expect(buffer.length).toBe(Math.max(1, duration * RATE));
+        expect(buffer.numberOfChannels).toBe(1);
+        expect(buffer.getChannelData(0).some((sample) => sample !== 0)).toBe(false);
+      }
+      expect(state.built).toHaveLength(0);
+      expect(state.contexts).toHaveLength(0);
+    });
+
+    it('starts at 0 when more notes sound at once than the synths have voices for', async () => {
+      // Three at once somewhere, of which the third has no voice.
+      const chord = [note(4), note(4.1), note(4.2)];
+      const { context } = await renderOf(notesAt(...chord, note(31)), 32, 0.25);
+      expect(context.args[1]).toBe(32250);
+      expect(context.started).toEqual([[0, 0]]);
+
+      // A voice is free when its note has faded out.
+      state.contexts.length = 0;
+      const spread = [note(4), note(4.1), note(6)];
+      expect((await renderOf(notesAt(...spread, note(31)), 32, 0.25)).context.args[1]).toBe(1274);
+
+      // A SoundFont plays any number.
+      state.contexts.length = 0;
+      const sampled = prepareMidiRender(notesAt(...chord, note(31)), soundFont())!;
+      await sampled.render({ startTime: 31.5, duration: 0.25, sampleRate: RATE });
+      expect(state.contexts[0].args[1]).toBe(31750 - 30976);
+    });
+
+    it('is stereo when a stereo voice sounds in the window', async () => {
+      const snare = note(20, { midi: 38, channel: 9 });
+      const track = notesAt(snare, note(31));
+      const first = await renderOf(track, 19, 2);
+      expect(first.context.args[0]).toBe(2);
+      expect(first.buffer.numberOfChannels).toBe(2);
+      const at = first.buffer.getChannelData(1).findIndex((sample) => sample !== 0);
+      expect(first.buffer.getChannelData(1)[at]).toBe(-1);
+      state.contexts.length = 0;
+      expect((await renderOf(track, 31, 1)).context.args[0]).toBe(1);
+    });
   });
 
   it('plays the SoundFont that was loaded when it was prepared', async () => {

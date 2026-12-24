@@ -6,10 +6,15 @@ import { deferred, type Deferred } from '../utils/deferred';
 export interface AdapterSource {
   /** What `PlayoutAdapterContext` gives to the WAV export. */
   readonly source: PlayoutAdapterSource;
-  /** An engine is being built. */
+  /** An engine is being built, or may be. */
   isExpected(): void;
   /** `adapterRef` holds the adapter of the new engine, or null: none is coming. */
   settled(): void;
+  /**
+   * The effects of the editor were cleaned up. A wait ends when no other build
+   * follows at once: StrictMode runs the effects again, an unmount does not.
+   */
+  left(): void;
 }
 
 /**
@@ -22,26 +27,35 @@ export function useAdapterSource(
 ): AdapterSource {
   // True before the first build too: its effect has not run yet.
   const isComingRef = useRef(true);
+  // Which `isExpected()` was the last.
+  const expectedRef = useRef(0);
   const waitRef = useRef<Deferred<PlayoutAdapter | null> | null>(null);
-  return useMemo(
-    () => ({
+  return useMemo(() => {
+    const settled = () => {
+      isComingRef.current = false;
+      const wait = waitRef.current;
+      waitRef.current = null;
+      wait?.resolve(adapterRef.current);
+    };
+    return {
       source: {
         async next() {
-          if (adapterRef.current || !isComingRef.current) return adapterRef.current;
+          if (!isComingRef.current) return adapterRef.current;
           waitRef.current ??= deferred<PlayoutAdapter | null>();
           return waitRef.current.promise;
         },
       },
       isExpected() {
         isComingRef.current = true;
+        expectedRef.current += 1;
       },
-      settled() {
-        isComingRef.current = adapterRef.current !== null;
-        const wait = waitRef.current;
-        waitRef.current = null;
-        wait?.resolve(adapterRef.current);
+      settled,
+      left() {
+        const expected = expectedRef.current;
+        queueMicrotask(() => {
+          if (expectedRef.current === expected) settled();
+        });
       },
-    }),
-    [adapterRef]
-  );
+    };
+  }, [adapterRef]);
 }

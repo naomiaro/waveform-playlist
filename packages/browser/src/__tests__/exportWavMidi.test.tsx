@@ -3,7 +3,7 @@
 // The WAV export of MIDI tracks (#759): the playout adapter of the provider
 // renders their notes (`prepareMidiRender`), and the export plays that buffer
 // into the track's input stage, before its effects, volume and pan.
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const tone = vi.hoisted(() => {
   class MockNode {
@@ -105,7 +105,14 @@ vi.mock('../utils/renderToneOffline', () => ({
     const destination = {};
     renderMock.destinations.push(destination);
     await build({ destination, rawContext: native.context, transport: { start: () => {} } });
-    return { length: 1, numberOfChannels: 1, sampleRate: 48000 } as unknown as AudioBuffer;
+    // Silent, so an effect's tail ends with the content.
+    const samples = new Float32Array(Math.round(duration * 48000));
+    return {
+      length: samples.length,
+      numberOfChannels: 1,
+      sampleRate: 48000,
+      getChannelData: () => samples,
+    } as unknown as AudioBuffer;
   },
 }));
 vi.mock('../utils/wavEncoder', () => ({
@@ -122,6 +129,7 @@ import {
   type PlayoutAdapterSource,
 } from '../contexts/providerContexts';
 import { useExportWav, type ExportOptions } from '../hooks/useExportWav';
+import { recordingAdapter, TestProvider } from './helpers/arrangementProvider';
 
 const RATE = 48000;
 
@@ -272,6 +280,67 @@ describe('exportWav renders MIDI tracks (#759)', () => {
     await run(hook, [midiTrack('M', { duration: 5 })]);
     await run(hook, [midiTrack('M')], { duration: 0.5 });
     expect(renderMock.durations).toEqual([5, 0.5]);
+  });
+
+  it('asks for no more than the notes of a track, however long the file is', async () => {
+    const adapter = midiAdapter({ M: 1.5, long: 600 });
+    await run(exportUnder(sourceOf(adapter)), [midiTrack('M'), midiTrack('long')]);
+    expect(renderMock.durations).toEqual([600]);
+    expect(adapter.windows.map(({ duration }) => duration)).toEqual([1.5, 600]);
+  });
+
+  describe('with effects', () => {
+    class Cut {
+      getChannelData = () => new Float32Array(0);
+      copyToChannel() {}
+      constructor(readonly options: AudioBufferOptions) {}
+    }
+    beforeEach(() => vi.stubGlobal('AudioBuffer', Cut));
+    afterEach(() => vi.unstubAllGlobals());
+    const createOfflineTrackEffects = () => () => {};
+
+    it('renders the tail of an effect that only notes play into', async () => {
+      const hook = exportUnder(sourceOf(midiAdapter({ M: 2 })));
+      await run(hook, [midiTrack('M')], { createOfflineTrackEffects });
+      expect(renderMock.durations).toHaveLength(1);
+      expect(renderMock.durations[0]).toBeGreaterThan(62);
+    });
+
+    it('renders the notes of a track once, also when the mix is rendered for its length', async () => {
+      const adapter = midiAdapter();
+      await run(exportUnder(sourceOf(adapter)), [midiTrack('M'), midiTrack('N')], {
+        trackId: 'M',
+        createOfflineTrackEffects,
+      });
+      expect(order).toEqual(['M', 'N', 'build', 'build']);
+      expect(tone.players).toHaveLength(3);
+      expect(tone.players[2].buffer.buffer).toBe(adapter.buffers.get('M'));
+    });
+  });
+
+  it('renders with the adapter of the provider it is under', async () => {
+    const adapter = midiAdapter();
+    const createAdapter = () => ({
+      ...recordingAdapter(),
+      prepareMidiRender: adapter.prepareMidiRender,
+    });
+    const hook = renderHook(() => useExportWav(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <TestProvider createAdapter={createAdapter}>{children}</TestProvider>
+      ),
+    });
+    await run(hook, [midiTrack('M')]);
+    expect(adapter.prepareMidiRender).toHaveBeenCalledTimes(1);
+    expect(tone.players).toHaveLength(1);
+  });
+
+  it('fails when the adapter gives a track an end that is not a time', async () => {
+    const { result } = exportUnder(sourceOf(midiAdapter({ M: NaN })));
+    await act(async () => {
+      const file = result.current.exportWav([midiTrack('M')], [], { autoDownload: false });
+      await expect(file).rejects.toThrow('endTime NaN');
+    });
+    expect(result.current.error).toContain('"M"');
   });
 
   it('waits for the engine that is being built', async () => {

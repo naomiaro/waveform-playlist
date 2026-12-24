@@ -42,12 +42,71 @@ describe('prepareExportMidi (#759)', () => {
     const tracks = [midi('A'), track('audio', 'audio', [clip()]), midi('B'), midi('C')];
     const prepared = prepareExportMidi(tracks, { prepareMidiRender });
     expect(prepareMidiRender.mock.calls.map(([t]) => t.id)).toEqual(['A', 'B', 'C']);
-    expect([...prepared.renders]).toEqual([
-      ['A', renders.A],
-      ['B', renders.B],
+    expect([...prepared.renders].map(([id, { endTime }]) => [id, endTime])).toEqual([
+      ['A', 4],
+      ['B', 7],
     ]);
     expect(prepared.endTime).toBe(7);
     expect(prepared.refusal).toBeNull();
+  });
+
+  it('ends with the longest of them, wherever it is', () => {
+    const ends: Record<string, number> = { A: 9, B: 7 };
+    const adapter = { prepareMidiRender: ({ id }: { id: string }) => render(ends[id]) };
+    expect(prepareExportMidi([midi('A'), midi('B')], adapter).endTime).toBe(9);
+  });
+
+  it.each([
+    ['all of it, when notes sound to its end', 0, 3, 3],
+    ['no further than the last note', 0, 600, 4],
+    ['no further than the last note, from a start later on', 3, 600, 1],
+    ['the sample the last note ends in', 0.0005, 600, 4],
+  ])(
+    'asks for the part of the window with notes: %s',
+    async (_name, startTime, duration, asked) => {
+      const buffer = {} as AudioBuffer;
+      const last = { endTime: 4, render: vi.fn(async () => buffer) };
+      const { renders } = prepareExportMidi([midi('A')], { prepareMidiRender: () => last });
+      const window = { startTime, duration, sampleRate: 1000 };
+      expect(await renders.get('A')!.render(window)).toBe(buffer);
+      expect(last.render.mock.calls).toEqual([[{ ...window, duration: asked }]]);
+    }
+  );
+
+  it('does not ask for a window that starts when the notes have faded out', async () => {
+    const over = render(4);
+    const { renders } = prepareExportMidi([midi('A')], { prepareMidiRender: () => over });
+    const later = { startTime: 4, duration: 2, sampleRate: 1000 };
+    expect(await renders.get('A')!.render(later)).toBeNull();
+    expect(over.render).not.toHaveBeenCalled();
+  });
+
+  it('renders on the object the adapter gave', async () => {
+    const buffer = {} as AudioBuffer;
+    const own = {
+      endTime: 1,
+      buffer,
+      async render() {
+        return this.buffer;
+      },
+    };
+    const { renders } = prepareExportMidi([midi('A')], { prepareMidiRender: () => own });
+    const window = { startTime: 0, duration: 1, sampleRate: 1000 };
+    expect(await renders.get('A')!.render(window)).toBe(buffer);
+  });
+
+  it.each([
+    [NaN, 'NaN'],
+    [Infinity, 'Infinity'],
+    [-1, '-1'],
+    [undefined, 'undefined'],
+    ['2', 'the string "2"'],
+  ])('refuses an end that is not a time: %s', (endTime, shown) => {
+    const adapter = { prepareMidiRender: () => render(endTime as number) };
+    const prepare = () => prepareExportMidi([midi('A')], adapter);
+    expect(prepare).toThrow('prepareMidiRender()');
+    expect(prepare).toThrow('"A"');
+    expect(prepare).toThrow(shown);
   });
 
   it('calls it on the adapter', () => {

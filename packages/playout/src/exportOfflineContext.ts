@@ -13,7 +13,7 @@ import { OfflineContext, getContext, setContext } from 'tone';
 import { isNativeGlobalContext } from './audioContext';
 
 /** Samples between two ticks, as in `OfflineContext`. */
-const TICK_FRAMES = 128;
+export const TICK_FRAMES = 128;
 
 /** Lets the page's other tasks run, also in a hidden tab. */
 function nextTask(): Promise<void> {

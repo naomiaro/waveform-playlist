@@ -344,6 +344,7 @@ export function useEngineLifetime(options: UseEngineLifetimeOptions): EngineLife
       run.cancelled = true;
       // After a failed build another may be coming, if this is no unmount.
       waiting.isExpected();
+      adapters.isExpected();
       // Never leave a disposed engine reachable (#675).
       disposeEngine();
     };
@@ -359,7 +360,7 @@ export function useEngineLifetime(options: UseEngineLifetimeOptions): EngineLife
   ]);
 
   // Unmounted or hidden (after the cleanup above): a wait for the adapter ends.
-  useEffect(() => () => adapters.settled(), [adapters]);
+  useEffect(() => () => adapters.left(), [adapters]);
 
   return {
     engineRef,

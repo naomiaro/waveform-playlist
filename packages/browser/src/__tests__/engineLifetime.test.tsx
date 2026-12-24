@@ -436,6 +436,64 @@ describe('useEngineLifetime', () => {
       await act(flush);
       expect(left).toEqual([null]);
     });
+
+    describe('asked for in an effect of a component below the provider', () => {
+      // Its effects run before those of the provider, which build the engine.
+      const given: unknown[] = [];
+      const Asks: React.FC = () => {
+        React.useEffect(() => {
+          void harness.lifetime.adapterSource.next().then((adapter) => given.push(adapter));
+        });
+        return null;
+      };
+      const Editor = (props: LifetimeProps) => (
+        <>
+          <Asks />
+          <Probe {...props} />
+        </>
+      );
+      beforeEach(() => {
+        given.length = 0;
+      });
+
+      it.each([
+        ['', React.Fragment, 1],
+        [' of StrictMode, which runs every effect twice', StrictMode, 2],
+      ])('on mount%s', async (_name, Mode, asks) => {
+        const factory = adapterFactory();
+        const arrangement = createArrangement();
+        render(
+          <Mode>
+            <Editor arrangement={arrangement} createAdapter={factory.createAdapter} />
+          </Mode>
+        );
+        await act(flush);
+        const adapter = harness.lifetime.adapterRef.current;
+        expect(adapter).not.toBeNull();
+        expect(new Set(given)).toEqual(new Set([adapter]));
+        expect(given.length).toBeGreaterThanOrEqual(asks);
+      });
+
+      it.each([
+        ['an engine', undefined],
+        ['a build that failed', new Error('no engine')],
+      ])('when `createAdapter` changes after %s', async (_name, failure) => {
+        const factory = adapterFactory();
+        const arrangement = createArrangement();
+        if (failure) factory.failNext(failure);
+        const view = render(
+          <Editor arrangement={arrangement} createAdapter={factory.createAdapter} />
+        );
+        await act(flush);
+        given.length = 0;
+        const adapterB = () => factory.createAdapter();
+        view.rerender(<Editor arrangement={arrangement} createAdapter={adapterB} />);
+        await act(flush);
+        const latest = factory.adapters[factory.adapters.length - 1];
+        expect(harness.lifetime.adapterRef.current).toBe(latest);
+        expect(new Set(given)).toEqual(new Set([latest]));
+      });
+    });
   });
 
   it('`nextEngine()` waits for the engine after the one that leaves', async () => {

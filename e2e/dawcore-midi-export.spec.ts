@@ -38,14 +38,14 @@ const PROBE = `
   const NOTES = [note(60, 0, 1.5), note(64, 1, 0.4), note(67, 2, 0.5)];
 
   /** An editor with one MIDI track: notes from 1 s on, the last one to the end of its clip. */
-  async function openEditor(adapter) {
+  async function openEditor(adapter, notes = NOTES) {
     const editor = document.createElement('daw-editor');
     editor.adapter = adapter;
     document.body.append(editor);
     await editor.updateComplete;
     await editor.addTrack({
       name: 'M', volume: 0.5, pan: -0.3,
-      midi: { notes: NOTES }
+      midi: { notes }
     });
     return editor;
   }
@@ -95,6 +95,26 @@ const PROBE = `
         partDifference: largestDifference(part, file, Math.round(startTime * sampleRate)),
       };
     },
+    // Windows late in a session, against the whole file. A note at 0 has the
+    // whole file rendered from there; the windows are rendered from their first note.
+    async lateWindows(voice) {
+      const adapter = createToneAdapter(voice === 'SoundFont' ? { soundFontCache: soundFont(0.5) } : {});
+      const notes = [note(60, 0, 0.1)];
+      // Off the grid of ticks and of blocks. Kick, tom and hi-hat on channel 9.
+      for (let i = 0; i < 60; i++) notes.push(note(48 + (i * 7) % 24, 0.3 + i * 0.3137, 0.21));
+      for (let i = 0; i < 40; i++) {
+        notes.push({ ...note([36, 45, 42][i % 3], 0.4 + i * 0.4711, 0.1), channel: 9 });
+      }
+      const editor = await openEditor(adapter, notes);
+      const file = await editor.exportAudio();
+      const largest = [];
+      for (const from of [4.1, 11.77, 18.9]) {
+        const startTime = Math.round(from * file.sampleRate) / file.sampleRate;
+        const part = await editor.exportAudio({ startTime, duration: 0.8 });
+        largest.push(largestDifference(part, file, Math.round(startTime * file.sampleRate)));
+      }
+      return { level: rms(file, 18.9, 19.7), largest };
+    },
     async whilePlaying() {
       const adapter = createToneAdapter({ soundFontCache: soundFont(0.5) });
       const editor = await openEditor(adapter);
@@ -135,6 +155,7 @@ interface Probe {
     difference: number;
     partDifference: number;
   }>;
+  lateWindows(voice: string): Promise<{ level: number; largest: number[] }>;
   whilePlaying(): Promise<{ difference: number; level: number; isPlaying: boolean }>;
   masterDelay(): Promise<{ dry: number; wet: number } | null>;
   nativeAdapter(): Promise<{ session: number; duration: number; level: number }>;
@@ -175,6 +196,16 @@ test.describe('<daw-editor>: MIDI in exportAudio() (#759)', TAGS, () => {
       // A note that began before the window goes on in it.
       expect(file.partLength).toBeCloseTo(1, 4);
       expect(file.partDifference).toBeLessThan(1e-5);
+    });
+  }
+
+  for (const voice of ['synth', 'SoundFont']) {
+    test(`a window late in the session is cut from the same sound, with the ${voice}`, async ({
+      page,
+    }) => {
+      const file = await run(page, 'lateWindows', voice);
+      expect(file.level).toBeGreaterThan(0.01);
+      expect(Math.max(...file.largest)).toBeLessThan(1e-5);
     });
   }
 

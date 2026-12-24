@@ -9,7 +9,7 @@ vi.mock('tone', () => ({
   MetalSynth: { getDefaults: () => ({ envelope: { release: 0.2 } }) },
 }));
 
-import { midiTrackParts, midiRingEnd } from '../midiTrackParts';
+import { midiTrackParts, midiRingEnd, soundingNotes } from '../midiTrackParts';
 import type { SoundFontCache, SoundFontSample } from '../SoundFontCache';
 
 const note = (time: number, duration: number, midi = 60, channel = 0) => ({
@@ -34,10 +34,12 @@ const clip = (fields: Partial<AudioClip>): AudioClip => ({
 
 const track = (...clips: AudioClip[]) => ({ id: 'T', clips });
 
+const ringEnd = (...args: Parameters<typeof soundingNotes>) => midiRingEnd(soundingNotes(...args));
+
 /** A loaded SoundFont whose samples are `seconds` long. */
 function soundFont(fields: Partial<SoundFontSample> = {}, seconds = 3) {
   const sample = {
-    buffer: { duration: seconds },
+    buffer: { duration: seconds, numberOfChannels: 1 },
     playbackRate: 1,
     loopMode: 1,
     releaseVolEnv: 0.2,
@@ -104,12 +106,12 @@ describe('midiTrackParts', () => {
 
 describe('midiRingEnd', () => {
   it('adds the release of the synth to the end of the last note', () => {
-    expect(midiRingEnd(track(clip({ start: 2, duration: 0.25 })), undefined)).toBe(3.25);
+    expect(ringEnd(track(clip({ start: 2, duration: 0.25 })), undefined)).toBe(3.25);
   });
 
   it('is the latest end, not that of the last note', () => {
     const notes = [note(0, 0.9), note(0.8, 0.1, 36, 9)];
-    expect(midiRingEnd(track(clip({ midiNotes: notes })), undefined)).toBe(1.9);
+    expect(ringEnd(track(clip({ midiNotes: notes })), undefined)).toBe(1.9);
   });
 
   it.each([
@@ -119,38 +121,38 @@ describe('midiRingEnd', () => {
     [45, 0.1],
   ])('adds the release of a drum, note %i', (midi, release) => {
     const drums = track(clip({ midiNotes: [note(0, 0.5, midi, 9)] }));
-    expect(midiRingEnd(drums, undefined)).toBe(0.5 + release);
+    expect(ringEnd(drums, undefined)).toBe(0.5 + release);
   });
 
   it('adds the release of a SoundFont sample that loops', () => {
-    expect(midiRingEnd(track(clip({ start: 1 })), soundFont())).toBe(1.7);
+    expect(ringEnd(track(clip({ start: 1 })), soundFont())).toBe(1.7);
   });
 
   it('lets a SoundFont sample that does not loop ring to its end', () => {
     // 3 s of audio at twice the speed; the release is past its end, so silent.
     const cache = soundFont({ loopMode: 0, playbackRate: 2 });
-    expect(midiRingEnd(track(clip({ start: 1 })), cache)).toBe(2.5);
+    expect(ringEnd(track(clip({ start: 1 })), cache)).toBe(2.5);
   });
 
   it('adds the whole release of a looping sample that is shorter than its note', () => {
-    expect(midiRingEnd(track(clip({ start: 1 })), soundFont({}, 0.25))).toBe(1.7);
+    expect(ringEnd(track(clip({ start: 1 })), soundFont({}, 0.25))).toBe(1.7);
   });
 
   it('is that of the synth for a SoundFont that is not loaded', () => {
     const cache = { isLoaded: false, getAudioBuffer: () => null } as unknown as SoundFontCache;
-    expect(midiRingEnd(track(clip({})), cache)).toBe(1.5);
+    expect(ringEnd(track(clip({})), cache)).toBe(1.5);
   });
 
   it('is the end of a sample shorter than its note', () => {
     const cache = soundFont({ loopMode: 0 }, 0.25);
-    expect(midiRingEnd(track(clip({ start: 1 })), cache)).toBe(1.25);
+    expect(ringEnd(track(clip({ start: 1 })), cache)).toBe(1.25);
   });
 
   it('looks up the sample that plays: the instrument, drums on channel 9', () => {
     const cache = soundFont();
     const notes = [note(0, 0.5), note(0, 0.5, 38, 9)];
-    midiRingEnd(track(clip({ midiProgram: 42, midiNotes: notes })), cache);
-    midiRingEnd(track(clip({ midiChannel: 9, midiNotes: [note(0, 0.5, 40)] })), cache);
+    ringEnd(track(clip({ midiProgram: 42, midiNotes: notes })), cache);
+    ringEnd(track(clip({ midiChannel: 9, midiNotes: [note(0, 0.5, 40)] })), cache);
     expect(cache.getAudioBuffer.mock.calls).toEqual([
       [60, 0, 42],
       [38, 128, 0],
@@ -160,8 +162,32 @@ describe('midiRingEnd', () => {
 
   it('leaves out a note outside the window, and one the SoundFont has no sample for', () => {
     const outside = clip({ midiNotes: [note(0, 0.5), note(1.5, 2)] });
-    expect(midiRingEnd(track(outside), undefined)).toBe(1.5);
+    expect(ringEnd(track(outside), undefined)).toBe(1.5);
     const none = { isLoaded: true, getAudioBuffer: () => null } as unknown as SoundFontCache;
-    expect(midiRingEnd(track(clip({})), none)).toBe(0);
+    expect(ringEnd(track(clip({})), none)).toBe(0);
+  });
+});
+
+describe('soundingNotes', () => {
+  it('has each note from its start in the clip until it has faded out', () => {
+    const notes = [note(0.5, 1), note(2, 0.25)];
+    const cut = clip({ start: 10, offset: 1, duration: 3, midiNotes: notes });
+    expect(soundingNotes(track(cut), undefined)).toEqual([
+      { start: 10, end: 11.5, channels: 1 },
+      { start: 11, end: 12.25, channels: 1 },
+    ]);
+  });
+
+  it('has the channels of the voice: a snare of the synths is stereo, no other voice is', () => {
+    const midis = [35, 36, 37, 38, 39, 40, 41, 42, 45];
+    const drums = clip({ midiNotes: midis.map((midi) => note(0, 0.5, midi, 9)) });
+    expect(soundingNotes(track(drums), undefined).map(({ channels }) => channels)).toEqual([
+      1, 1, 2, 2, 2, 2, 1, 1, 1,
+    ]);
+    const melodic = clip({ midiNotes: [note(0, 0.5, 38)] });
+    expect(soundingNotes(track(melodic), undefined)[0].channels).toBe(1);
+    expect(soundingNotes(track(drums), soundFont())[2].channels).toBe(1);
+    const stereo = { duration: 3, numberOfChannels: 2 } as AudioBuffer;
+    expect(soundingNotes(track(melodic), soundFont({ buffer: stereo }))[0].channels).toBe(2);
   });
 });

@@ -20,7 +20,7 @@ import {
   type ExportChannels,
   type PanLaw,
 } from '@waveform-playlist/core';
-import { prepareExportMidi, warnMidiLeftOut, type MidiRender } from '@waveform-playlist/engine';
+import { prepareExportMidi, warnMidiLeftOut } from '@waveform-playlist/engine';
 import { getGlobalAudioContext } from '@waveform-playlist/playout';
 import type { Volume, Gain, ToneAudioNode } from 'tone';
 import { usePlayoutAdapterSource } from '../contexts/providerContexts';
@@ -317,15 +317,14 @@ export function useExportWav(): UseExportWavReturn {
 
         // Once for each track, whichever renders of this export it is in. Its
         // notes have faded out where the content ends.
-        const midiBuffers = new Map<TrackId, AudioBuffer>();
-        const renderMidi = async ({ id }: ClipTrack, render: MidiRender) => {
-          if (!midiBuffers.has(id)) midiBuffers.set(id, await render.render(midiWindow));
-        };
+        const midiBuffers = new Map<TrackId, AudioBuffer | null>();
         const render = async (tracksToRender: readonly RenderedTrack[], frames: number) => {
           // Before the graph is built: a build holds Tone's global context.
           for (const { track } of tracksToRender) {
-            const midiOfTrack = midi.renders.get(track.id);
-            if (midiOfTrack) await renderMidi(track, midiOfTrack);
+            const notes = midi.renders.get(track.id);
+            if (notes && !midiBuffers.has(track.id)) {
+              midiBuffers.set(track.id, await notes.render(midiWindow));
+            }
           }
           return renderOffline(
             tracksToRender,
@@ -349,6 +348,8 @@ export function useExportWav(): UseExportWavReturn {
                 render,
               });
 
+        // Large: let go of before the file is encoded.
+        midiBuffers.clear();
         reportProgress(0.9);
 
         // Encode to WAV
@@ -493,7 +494,7 @@ async function renderOffline(
   sampleRate: number,
   outputChannels: ExportChannels,
   effectsFunction: OfflineEffectsFunction | undefined,
-  midiBuffers: ReadonlyMap<TrackId, AudioBuffer>
+  midiBuffers: ReadonlyMap<TrackId, AudioBuffer | null>
 ): Promise<AudioBuffer> {
   const { Volume, Gain, Player, ToneAudioBuffer, connect } = await import('tone');
 

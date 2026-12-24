@@ -1005,7 +1005,8 @@ describe('exportAudioImpl with MIDI tracks (#759)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { adapter, windows, notes } = midiAdapter();
     await exportOf([midiTrack({ panLaw: 'stereo', pan: -0.5 })], adapter);
-    expect(windows).toEqual([{ id: 'midi-1', startTime: 0, duration: 4, sampleRate: RATE }]);
+    // The notes end at 2 s, the session at 4 s.
+    expect(windows).toEqual([{ id: 'midi-1', startTime: 0, duration: 2, sampleRate: RATE }]);
     const [ctx] = offlineInstances;
     expect(ctx.sources).toHaveLength(1);
     expect(ctx.sources[0]).toMatchObject({ buffer: notes });
@@ -1025,10 +1026,15 @@ describe('exportAudioImpl with MIDI tracks (#759)', () => {
     expect((await exportOf([midiTrack(), muted], adapter, given)).length).toBe(250);
     // The muted track is not rendered.
     expect(windows.map(({ id, startTime, duration }) => [id, startTime, duration])).toEqual([
-      ['midi-1', 0, 6],
-      ['midi-1', 5.5, 0.5],
+      ['midi-1', 0, 2],
+      // From 5.5 s on its notes have faded out.
       ['midi-1', 1, 0.25],
     ]);
+  });
+
+  it('fails when the adapter gives a track an end that is not a time', async () => {
+    const { adapter } = midiAdapter({ 'midi-1': NaN });
+    await expect(exportOf([midiTrack()], adapter)).rejects.toThrow('endTime NaN');
   });
 
   it('takes the voices when it is called, not after the effects are read', async () => {
