@@ -1,3 +1,5 @@
+import type { TrackId } from '@waveform-playlist/core';
+
 /**
  * Pure helpers for the track-reorder drag preview.
  *
@@ -6,7 +8,7 @@
  */
 
 export interface TrackDragPreview {
-  trackId: string;
+  trackId: TrackId;
   toIndex: number;
 }
 
@@ -42,7 +44,7 @@ export interface TrackLayout {
  * height 0 (defensive; should not happen in practice).
  */
 export function computeTrackLayout(
-  orderedIds: readonly string[],
+  orderedIds: readonly TrackId[],
   heightById: ReadonlyMap<string, number>
 ): TrackLayout {
   const topById = new Map<string, number>();
@@ -62,11 +64,11 @@ export function computeTrackLayout(
  * row heights of its own, and counted a 'both' track twice as tall).
  */
 export function trackIdAtOffset(
-  orderedIds: readonly string[],
+  orderedIds: readonly TrackId[],
   layout: TrackLayout,
   heightById: ReadonlyMap<string, number>,
   y: number
-): string | null {
+): TrackId | null {
   for (const id of orderedIds) {
     const top = layout.topById.get(id);
     if (top === undefined) continue;

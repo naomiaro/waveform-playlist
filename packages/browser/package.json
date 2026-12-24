@@ -86,7 +86,6 @@
     "@waveform-playlist/engine": "workspace:*",
     "@waveform-playlist/ui-components": "workspace:*",
     "@waveform-playlist/worklets": "workspace:*",
-    "uuid": "^13.0.2",
     "waveform-data": "^4.5.2"
   },
   "peerDependencies": {

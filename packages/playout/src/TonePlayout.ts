@@ -1,3 +1,4 @@
+import type { TrackId } from '@waveform-playlist/core';
 import {
   Volume,
   Gain,
@@ -29,11 +30,11 @@ export interface TonePlayoutOptions {
 }
 
 export class TonePlayout {
-  private tracks: Map<string, PlayableTrack> = new Map();
+  private tracks: Map<TrackId, PlayableTrack> = new Map();
   private masterVolume: Volume;
   private _masterTap: Gain;
   private isInitialized = false;
-  private soloedTracks: Set<string> = new Set();
+  private soloedTracks: Set<TrackId> = new Set();
   private manualMuteState: Map<string, boolean> = new Map();
   private effectsCleanup?: () => void;
   private onPlaybackCompleteCallback?: () => void;
@@ -168,7 +169,7 @@ export class TonePlayout {
     this.updateSoloMuting();
   }
 
-  removeTrack(trackId: string): void {
+  removeTrack(trackId: TrackId): void {
     const track = this.tracks.get(trackId);
     if (track) {
       track.dispose();
@@ -178,11 +179,11 @@ export class TonePlayout {
     }
   }
 
-  getTrack(trackId: string): PlayableTrack | undefined {
+  getTrack(trackId: TrackId): PlayableTrack | undefined {
     return this.tracks.get(trackId);
   }
 
-  getTrackIds(): string[] {
+  getTrackIds(): TrackId[] {
     return [...this.tracks.keys()];
   }
 
@@ -194,7 +195,7 @@ export class TonePlayout {
    * throws (core's pan stage) before the clips are replaced.
    */
   replaceTrackClips(
-    trackId: string,
+    trackId: TrackId,
     newClips: ClipInfo[],
     newStartTime?: number,
     panLaw?: DecidedPanLaw
@@ -215,7 +216,7 @@ export class TonePlayout {
    * Call after adding/updating a track during active playback so clips that span
    * the current position produce audio immediately.
    */
-  resumeTrackMidPlayback(trackId: string): void {
+  resumeTrackMidPlayback(trackId: TrackId): void {
     const track = this.tracks.get(trackId);
     if (!track) return;
     const transport = getTransport();
@@ -406,7 +407,7 @@ export class TonePlayout {
    * Insert an external chain on a track, PRE-FADER (#660): clips → input …
    * output → volume → pan → mute. The track wires both edges.
    */
-  connectTrackEffects(trackId: string, input: AudioNode, output: AudioNode): void {
+  connectTrackEffects(trackId: TrackId, input: AudioNode, output: AudioNode): void {
     const track = this.tracks.get(trackId);
     if (!track) {
       throw new Error('[waveform-playlist] connectTrackEffects: unknown track "' + trackId + '"');
@@ -423,7 +424,7 @@ export class TonePlayout {
   }
 
   /** Restore a track's direct connection. No-op for unknown or MIDI tracks. */
-  disconnectTrackEffects(trackId: string): void {
+  disconnectTrackEffects(trackId: TrackId): void {
     const track = this.tracks.get(trackId);
     if (track instanceof ToneTrack) {
       track.disconnectEffects();
@@ -465,7 +466,7 @@ export class TonePlayout {
     this._masterChainNode = null;
   }
 
-  setSolo(trackId: string, soloed: boolean): void {
+  setSolo(trackId: TrackId, soloed: boolean): void {
     const track = this.tracks.get(trackId);
     if (track) {
       track.setSolo(soloed);
@@ -496,7 +497,7 @@ export class TonePlayout {
     });
   }
 
-  setMute(trackId: string, muted: boolean): void {
+  setMute(trackId: TrackId, muted: boolean): void {
     const track = this.tracks.get(trackId);
     if (track) {
       this.manualMuteState.set(trackId, muted);

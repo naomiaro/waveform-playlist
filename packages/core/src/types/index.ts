@@ -1,3 +1,5 @@
+import type { TrackId } from '../ids';
+
 /**
  * Peaks type - represents a typed array of interleaved min/max peak data
  */
@@ -38,7 +40,7 @@ export interface AudioBuffer {
 }
 
 export interface Track {
-  id: string;
+  id: TrackId;
   name: string;
   src?: string | AudioBuffer; // Support both URL strings and AudioBuffer objects
   gain: number;

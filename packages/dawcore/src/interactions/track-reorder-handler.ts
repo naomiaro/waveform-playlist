@@ -14,6 +14,7 @@
  * custom row takes part like a strip row; the transforms go on the wrapper.
  */
 
+import type { TrackId } from '@waveform-playlist/core';
 import type { DraggedTrack } from './drag-watch';
 import { isPastDragThreshold } from '@waveform-playlist/core';
 import { listenForPress } from './press-listeners';
@@ -24,14 +25,14 @@ export interface TrackReorderHost {
   shadowRoot: ShadowRoot | null;
   /** A finger holds before it drags a grip. */
   readonly touchOptimized: boolean;
-  reorderTrack(trackId: string, toIndex: number): void;
+  reorderTrack(trackId: TrackId, toIndex: number): void;
   /** The drag of a track has started, from a press with this composed path. */
-  _onTrackDragStart(trackId: string, pressPath: readonly EventTarget[]): void;
+  _onTrackDragStart(trackId: TrackId, pressPath: readonly EventTarget[]): void;
 }
 
 /** A press on a grip, from the pointerdown to its end; its drag may never start. */
 interface GripPress {
-  readonly trackId: string;
+  readonly trackId: TrackId;
   readonly pointerId: number;
   readonly startY: number;
   readonly gripEl: HTMLElement;
@@ -46,12 +47,12 @@ interface RowInfo {
   el: HTMLElement;
   top: number;
   height: number;
-  trackId: string;
+  trackId: TrackId;
 }
 
 export class TrackReorderHandler {
   private _host: TrackReorderHost;
-  private _trackId: string | null = null;
+  private _trackId: TrackId | null = null;
   /** The point of the dragged row that moves with the pointer (viewport y at the press). */
   private _anchorY = 0;
   private _rows: RowInfo[] = [];
@@ -77,7 +78,7 @@ export class TrackReorderHandler {
    * `touch-optimized` editor, once it has held; the row follows that finger past
    * the same distance.
    */
-  onGrab = (trackId: string, e: PointerEvent, gripEl: HTMLElement): void => {
+  onGrab = (trackId: TrackId, e: PointerEvent, gripEl: HTMLElement): void => {
     if (this.isActive) return; // one drag at a time
     this._endPress();
     const { pointerId } = e;

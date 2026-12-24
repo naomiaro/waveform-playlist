@@ -1,4 +1,4 @@
-import type { SpectrogramConfig, ColorMapValue } from '@waveform-playlist/core';
+import type { SpectrogramConfig, ColorMapValue, ClipId, TrackId } from '@waveform-playlist/core';
 import {
   SPECTROGRAM_DEFAULTS,
   DEFAULT_SPECTROGRAM_COLOR_MAP,
@@ -23,8 +23,8 @@ export interface SpectrogramOrchestratorOptions {
 }
 
 export interface ClipRegistration {
-  readonly clipId: string;
-  readonly trackId: string;
+  readonly clipId: ClipId;
+  readonly trackId: TrackId;
   readonly channelData: ReadonlyArray<Float32Array>;
   readonly sampleRate: number;
   readonly durationSamples: number;
@@ -34,8 +34,8 @@ export interface ClipRegistration {
 export interface CanvasRegistration {
   readonly canvasId: string;
   readonly canvas: OffscreenCanvas;
-  readonly clipId: string;
-  readonly trackId: string;
+  readonly clipId: ClipId;
+  readonly trackId: TrackId;
   readonly channelIndex: number;
   readonly chunkIndex: number;
   /**
@@ -68,7 +68,7 @@ export interface ViewportState extends ViewportBounds {
 }
 
 interface ClipEntry {
-  trackId: string;
+  trackId: TrackId;
   channelData: Float32Array[];
   sampleRate: number;
   durationSamples: number;
@@ -76,8 +76,8 @@ interface ClipEntry {
 }
 
 interface CanvasEntry extends CanvasMeta {
-  clipId: string;
-  trackId: string;
+  clipId: ClipId;
+  trackId: TrackId;
   channelIndex: number;
   chunkIndex: number;
   heightPx: number;
@@ -89,7 +89,7 @@ export class SpectrogramOrchestrator extends EventTarget {
   protected config: SpectrogramConfig;
   protected colorMap: ColorMapValue;
   protected devicePixelRatio: number;
-  protected clips = new Map<string, ClipEntry>();
+  protected clips = new Map<ClipId, ClipEntry>();
   protected canvases = new Map<string, CanvasEntry>();
   protected viewport: ViewportState | null = null;
   protected generation = 0;
@@ -101,7 +101,7 @@ export class SpectrogramOrchestrator extends EventTarget {
   // with a live canvas count — used to detect layout-contract violations.
   // The origin resets once all of a clip's canvases unregister, so a moved
   // clip re-registering at a new position doesn't false-positive.
-  protected clipOrigins = new Map<string, { originPx: number; canvasCount: number }>();
+  protected clipOrigins = new Map<ClipId, { originPx: number; canvasCount: number }>();
   // Tracks which trackIds have already emitted `viewport-ready` for the
   // current generation. Cleared on every generation bump (setViewport with a
   // real change, setConfig, setColorMap, setDevicePixelRatio) AND in dispose().
@@ -149,7 +149,7 @@ export class SpectrogramOrchestrator extends EventTarget {
     }
   }
 
-  unregisterClip(clipId: string): void {
+  unregisterClip(clipId: ClipId): void {
     if (this.disposed) return;
     if (!this.clips.has(clipId)) {
       console.warn('[dawcore-spectrogram] unregisterClip: unknown clip ' + clipId);
@@ -342,7 +342,7 @@ export class SpectrogramOrchestrator extends EventTarget {
     const viewport = this.viewport;
     if (!viewport) return;
 
-    const canvasesByTrack = new Map<string, CanvasEntry[]>();
+    const canvasesByTrack = new Map<TrackId, CanvasEntry[]>();
     for (const c of this.canvases.values()) {
       const list = canvasesByTrack.get(c.trackId) ?? [];
       list.push(c);

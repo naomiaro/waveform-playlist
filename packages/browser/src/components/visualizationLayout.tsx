@@ -6,7 +6,7 @@ import {
   SELECTED_TRACK_BAR_WIDTH,
   SELECTED_TRACK_LINE_WIDTH,
 } from '@waveform-playlist/core';
-import type { RecordingProgressSource } from '@waveform-playlist/core';
+import type { RecordingProgressSource, TrackId } from '@waveform-playlist/core';
 import { defaultTheme } from '@waveform-playlist/ui-components';
 import type { ClipPeaks } from '../WebAudioProvider';
 
@@ -14,7 +14,7 @@ import type { ClipPeaks } from '../WebAudioProvider';
 export interface WaveformRecordingState {
   isRecording: boolean;
   /** Which track is being recorded into. */
-  trackId: string;
+  trackId: TrackId;
   /** Where on the timeline the take started, in samples at the provider's rate (`useAudioSettings().sampleRate`). */
   startSample: number;
   /**

@@ -1,7 +1,14 @@
+import { createTrackId } from '@waveform-playlist/core';
 import { LitElement, html } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { PropertyValues } from 'lit';
-import type { PanLaw, RenderMode, SpectrogramConfig, TrackKind } from '@waveform-playlist/core';
+import type {
+  PanLaw,
+  RenderMode,
+  SpectrogramConfig,
+  TrackKind,
+  TrackId,
+} from '@waveform-playlist/core';
 import type { EffectState as TrackEffectState, SerializedEffectEntry } from '../effects/types';
 import { normalizeRenderMode } from '../types';
 import type { DawTrackUpdateDetail } from '../events';
@@ -36,26 +43,26 @@ const TRACK_PROPS: readonly string[] = [
  *  element-less (drag-dropped / programmatic) tracks; the element just supplies
  *  its own trackId. */
 interface TrackEffectsDelegate {
-  addTrackEffect(trackId: string, type: string, params?: Record<string, number>): string;
-  trackEffects(trackId: string): TrackEffectState[];
-  removeTrackEffect(trackId: string, effectId: string): void;
-  setTrackEffectParams(trackId: string, effectId: string, params: Record<string, number>): void;
-  setTrackEffectBypassed(trackId: string, effectId: string, bypassed: boolean): void;
-  moveTrackEffect(trackId: string, effectId: string, newIndex: number): void;
-  addTrackWamPlugin(trackId: string, url: string, initialState?: unknown): Promise<string>;
+  addTrackEffect(trackId: TrackId, type: string, params?: Record<string, number>): string;
+  trackEffects(trackId: TrackId): TrackEffectState[];
+  removeTrackEffect(trackId: TrackId, effectId: string): void;
+  setTrackEffectParams(trackId: TrackId, effectId: string, params: Record<string, number>): void;
+  setTrackEffectBypassed(trackId: TrackId, effectId: string, bypassed: boolean): void;
+  moveTrackEffect(trackId: TrackId, effectId: string, newIndex: number): void;
+  addTrackWamPlugin(trackId: TrackId, url: string, initialState?: unknown): Promise<string>;
   addTrackFaustEffect(
-    trackId: string,
+    trackId: TrackId,
     dspCode: string,
     options?: { name?: string }
   ): Promise<string>;
   openTrackEffectGui(
-    trackId: string,
+    trackId: TrackId,
     effectId: string,
     container: HTMLElement
   ): Promise<HTMLElement>;
-  closeTrackEffectGui(trackId: string, effectId: string): void;
-  getTrackEffectsState(trackId: string): Promise<SerializedEffectEntry[]>;
-  setTrackEffectsState(trackId: string, entries: SerializedEffectEntry[]): Promise<void>;
+  closeTrackEffectGui(trackId: TrackId, effectId: string): void;
+  getTrackEffectsState(trackId: TrackId): Promise<SerializedEffectEntry[]>;
+  setTrackEffectsState(trackId: TrackId, entries: SerializedEffectEntry[]): Promise<void>;
 }
 
 @customElement('daw-track')
@@ -247,7 +254,7 @@ export class DawTrackElement extends LitElement {
 
   @property({ attribute: false }) spectrogramConfig: SpectrogramConfig | null = null;
 
-  readonly trackId = crypto.randomUUID();
+  readonly trackId = createTrackId();
 
   // The children stay light-DOM children, so <daw-clip> is queryable; the
   // shadow root draws only `slot="controls"` content (#484).

@@ -1,3 +1,4 @@
+import type { ClipId, TrackId } from '@waveform-playlist/core';
 import React, { FunctionComponent, ReactNode, useCallback, useRef } from 'react';
 import styled, { css } from 'styled-components';
 import { useDraggable } from '@dnd-kit/react';
@@ -56,8 +57,8 @@ interface ClipDraggableIds {
  * are built from the row positions, as before.
  */
 function clipDraggableIds(
-  trackId: string | undefined,
-  clipId: string,
+  trackId: TrackId | undefined,
+  clipId: ClipId,
   trackIndex: number,
   clipIndex: number
 ): ClipDraggableIds {
@@ -123,7 +124,7 @@ const ChannelsWrapper = styled.div<{ readonly $isPlaceholder: boolean }>`
 export interface ClipProps {
   className?: string;
   children?: ReactNode;
-  clipId: string; // Unique clip ID
+  clipId: ClipId; // Unique clip ID
   trackIndex: number; // Track index (for drag operations)
   clipIndex: number; // Clip index within track (for drag operations)
   /**
@@ -149,7 +150,7 @@ export interface ClipProps {
    *  are built from `trackIndex` and `clipIndex`. The id is also in the drag
    *  data of the three draggables (`trackId`), where browser's drag handlers
    *  find the track by it; without it they go by `trackIndex`. */
-  trackId?: string;
+  trackId?: TrackId;
   // Fade configuration
   fadeIn?: Fade; // Fade in effect
   fadeOut?: Fade; // Fade out effect

@@ -22,7 +22,13 @@ import {
   isLoadingClip,
   trackKind,
 } from '@waveform-playlist/core';
-import type { ArrangementTrack, AudioClip, DecidedPanLaw, PanLaw } from '@waveform-playlist/core';
+import type {
+  ArrangementTrack,
+  AudioClip,
+  DecidedPanLaw,
+  PanLaw,
+  TrackId,
+} from '@waveform-playlist/core';
 
 export interface TrackMixerValues {
   volume: number;
@@ -33,7 +39,7 @@ export interface TrackMixerValues {
   panLaw: PanLaw;
 }
 
-export type Mixer = ReadonlyMap<string, TrackMixerValues>;
+export type Mixer = ReadonlyMap<TrackId, TrackMixerValues>;
 
 export const EMPTY_MIXER: Mixer = new Map();
 
@@ -76,7 +82,7 @@ function enteringPanLaw(track: ArrangementTrack): PanLaw {
  * keeps it, whatever the clips are. The same Map when nothing changes.
  */
 export function decidePanLaws(mixer: Mixer, tracks: readonly ArrangementTrack[]): Mixer {
-  let next: Map<string, TrackMixerValues> | null = null;
+  let next: Map<TrackId, TrackMixerValues> | null = null;
   for (const track of tracks) {
     const entry = mixer.get(track.id);
     if (!entry || entry.panLaw !== DEFAULT_PAN_LAW) continue;
@@ -93,7 +99,7 @@ export function decidePanLaws(mixer: Mixer, tracks: readonly ArrangementTrack[])
  * that already has an entry keeps it. The same Map when nothing was added.
  */
 export function seedMixer(mixer: Mixer, tracks: readonly ArrangementTrack[]): Mixer {
-  let next: Map<string, TrackMixerValues> | null = null;
+  let next: Map<TrackId, TrackMixerValues> | null = null;
   for (const track of tracks) {
     if ((next ?? mixer).has(track.id)) continue;
     if (!next) next = new Map(mixer);
@@ -108,7 +114,7 @@ export function seedMixer(mixer: Mixer, tracks: readonly ArrangementTrack[]): Mi
  */
 export function setMixerValues(
   mixer: Mixer,
-  trackId: string,
+  trackId: TrackId,
   patch: Partial<TrackMixerValues>
 ): Mixer {
   const entry = mixer.get(trackId);
@@ -147,7 +153,7 @@ export function mixerOf(mixer: Mixer, tracks: readonly ArrangementTrack[]): Mixe
 }
 
 /** A Map without the entry of `trackId`. The same Map when there is none. */
-export function withoutEntry(mixer: Mixer, trackId: string): Mixer {
+export function withoutEntry(mixer: Mixer, trackId: TrackId): Mixer {
   if (!mixer.has(trackId)) return mixer;
   const next = new Map(mixer);
   next.delete(trackId);
@@ -171,7 +177,7 @@ function sameValues(a: TrackMixerValues, b: TrackMixerValues, ignorePanLaw = fal
 export function sameMixerValues(
   a: Mixer,
   b: Mixer,
-  ignorePanLaw?: (trackId: string) => boolean
+  ignorePanLaw?: (trackId: TrackId) => boolean
 ): boolean {
   if (a === b) return true;
   if (a.size !== b.size) return false;
@@ -190,9 +196,9 @@ export function sameMixerValues(
 export function mixerChanges(
   before: Mixer,
   after: Mixer
-): Array<{ trackId: string; values: Partial<TrackMixerValues> }> {
+): Array<{ trackId: TrackId; values: Partial<TrackMixerValues> }> {
   if (before === after) return [];
-  const changes: Array<{ trackId: string; values: Partial<TrackMixerValues> }> = [];
+  const changes: Array<{ trackId: TrackId; values: Partial<TrackMixerValues> }> = [];
   for (const [trackId, now] of after) {
     const was = before.get(trackId);
     if (!was || was === now) continue;

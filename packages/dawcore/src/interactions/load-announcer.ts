@@ -16,7 +16,7 @@
  *   were refused for their kind (the track stays, like a broken `<img>`).
  */
 import { isLoadingClip } from '@waveform-playlist/core';
-import type { ArrangementTrack, ClipSource } from '@waveform-playlist/core';
+import type { ArrangementTrack, ClipSource, ClipId, TrackId } from '@waveform-playlist/core';
 import type { ArrangementSourceState } from '@waveform-playlist/engine';
 import type {
   DawClipErrorDetail,
@@ -45,7 +45,7 @@ export class LoadAnnouncer {
   constructor(private readonly _dispatch: (event: Event) => void) {}
 
   /** A track is about to enter, with `refused` clips left out for their kind. */
-  expect(trackId: string, refused: number): void {
+  expect(trackId: TrackId, refused: number): void {
     this._tracks.set(trackId, { state: null, refused });
   }
 
@@ -54,23 +54,23 @@ export class LoadAnnouncer {
    * loads, also when its source was loaded already and it is never seen
    * loading.
    */
-  expectClip(clipId: string): void {
+  expectClip(clipId: ClipId): void {
     this._loadingClips.add(clipId);
   }
 
   /** A loading clip was removed: its load will not be announced. */
-  forgetClip(clipId: string): void {
+  forgetClip(clipId: ClipId): void {
     this._loadingClips.delete(clipId);
     this._clipErrors.delete(clipId);
   }
 
   /** The error a failed track was announced with. */
-  errorOf(trackId: string): Error {
+  errorOf(trackId: TrackId): Error {
     return this._tracks.get(trackId)?.error ?? new Error('track "' + trackId + '" failed to load');
   }
 
   /** A track was removed by the page or an editor method: nothing more is said of it. */
-  forget(trackId: string, clipIds: Iterable<string>): void {
+  forget(trackId: TrackId, clipIds: Iterable<ClipId>): void {
     this._tracks.delete(trackId);
     for (const id of clipIds) {
       this._clipErrors.delete(id);
@@ -79,7 +79,7 @@ export class LoadAnnouncer {
   }
 
   /** The state a track was last announced in (`null` before its first announcement). */
-  stateOf(trackId: string): TrackLoadState | null {
+  stateOf(trackId: TrackId): TrackLoadState | null {
     return this._tracks.get(trackId)?.state ?? null;
   }
 

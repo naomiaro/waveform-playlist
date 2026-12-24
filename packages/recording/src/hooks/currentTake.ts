@@ -3,6 +3,7 @@
  * `startRecording()` until it is saved or dropped: what the capture needs to
  * save it, and the `RecordingTake` the arrangement holds (#1294).
  */
+import type { TrackId } from '@waveform-playlist/core';
 import { createValueSource } from '@waveform-playlist/core';
 import type { Arrangement, RecordingTake, TakePhase } from '@waveform-playlist/engine';
 
@@ -10,7 +11,7 @@ export interface CurrentTake {
   /** The take is saved here, whatever arrangement the hook is given since. */
   readonly arrangement: Arrangement;
   /** The take lands here whatever is selected when it stops. */
-  readonly trackId: string;
+  readonly trackId: TrackId;
   /** As given to `startRecording()`. */
   readonly clipName: string | null;
   /** Where on the timeline it began, in seconds: the place the preview is

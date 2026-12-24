@@ -9,13 +9,14 @@
  * edit elsewhere let the drag go on; its release applies to the arrangement
  * as it is then.
  */
+import type { ClipId, TrackId } from '@waveform-playlist/core';
 import { isLoadingClip } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 
 /** A clip drag (past the threshold, or a finger's hold), with the clip's bounds when it started. */
 export interface DraggedClip {
-  trackId: string;
-  clipId: string;
+  trackId: TrackId;
+  clipId: ClipId;
   /** Seconds. */
   start: number;
   duration: number;
@@ -24,7 +25,7 @@ export interface DraggedClip {
 
 /** A track drag, with the order of the tracks when it started. */
 export interface DraggedTrack {
-  trackId: string;
+  trackId: TrackId;
   order: readonly string[];
 }
 

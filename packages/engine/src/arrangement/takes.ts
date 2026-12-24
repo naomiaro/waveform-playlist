@@ -4,7 +4,7 @@
  * and removes it when it is over; the playback controls reach the take
  * through the arrangement. Outside the history, like the take's mute.
  */
-import type { ValueSource } from '@waveform-playlist/core';
+import type { ValueSource, TrackId } from '@waveform-playlist/core';
 import { TakeLatency, type PlaybackLatency } from './takeLatency';
 
 /**
@@ -18,7 +18,7 @@ export type TakePhase = 'starting' | 'recording' | 'stopping';
 /** A take, and how the playback controls end it. */
 export interface RecordingTake {
   /** The track the take is recorded onto. */
-  readonly trackId: string;
+  readonly trackId: TrackId;
   /** Written by the capture only. */
   readonly phase: ValueSource<TakePhase>;
   /**
@@ -37,20 +37,20 @@ interface HeldTake {
 }
 
 const EMPTY_TAKES: readonly RecordingTake[] = Object.freeze([]);
-const EMPTY_IDS: ReadonlySet<string> = new Set();
+const EMPTY_IDS: ReadonlySet<TrackId> = new Set();
 
 /** The takes of one arrangement, and the two lists derived from them. */
 export class Takes {
   private _held: readonly HeldTake[] = [];
   private _running: readonly RecordingTake[] = EMPTY_TAKES;
-  private _trackIds: ReadonlySet<string> = EMPTY_IDS;
+  private _trackIds: ReadonlySet<TrackId> = EMPTY_IDS;
 
   /**
    * `changed`: a take was added, removed or changed its phase. `latencyNow`: of
    * what plays now, `null` while nothing does.
    */
   constructor(
-    private readonly _changed: (trackId: string, idsChanged: boolean) => void,
+    private readonly _changed: (trackId: TrackId, idsChanged: boolean) => void,
     private readonly _latencyNow: () => PlaybackLatency | null
   ) {}
 
@@ -60,7 +60,7 @@ export class Takes {
   }
 
   /** Of a take, or of the newest one on a track, one that is being saved included. */
-  latencyOf(of: RecordingTake | string): number | null {
+  latencyOf(of: RecordingTake | TrackId): number | null {
     const own = this._held.filter(
       ({ take }) => (typeof of === 'string' ? take.trackId : take) === of
     );
@@ -78,7 +78,7 @@ export class Takes {
   }
 
   /** The tracks of the takes that have captured. The same Set until it changes. */
-  get trackIds(): ReadonlySet<string> {
+  get trackIds(): ReadonlySet<TrackId> {
     return this._trackIds;
   }
 
@@ -109,7 +109,7 @@ export class Takes {
     };
   }
 
-  private _derive(trackId: string): void {
+  private _derive(trackId: TrackId): void {
     const running = this._held
       .map((held) => held.take)
       .filter((take) => take.phase.getSnapshot() !== 'stopping');

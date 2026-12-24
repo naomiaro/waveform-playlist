@@ -6,7 +6,7 @@
  * an array or a Map it has replaced, so a reference is a snapshot.
  */
 
-import type { ArrangementTrack } from '@waveform-playlist/core';
+import type { ArrangementTrack, ClipId, TrackId } from '@waveform-playlist/core';
 import { decidePanLaws, sameMixerValues, seedMixer, setMixerValues, withoutEntry } from './mixer';
 import type { Mixer, TrackMixerValues } from './mixer';
 
@@ -95,7 +95,7 @@ export function mapHistoryTracks(history: History, map: (tracks: Tracks) => Trac
 }
 
 /** `tracks` without the track of that id; the same array when it holds no such track. */
-export function withoutTrack(tracks: Tracks, trackId: string): Tracks {
+export function withoutTrack(tracks: Tracks, trackId: TrackId): Tracks {
   return tracks.some((track) => track.id === trackId)
     ? tracks.filter((track) => track.id !== trackId)
     : tracks;
@@ -106,7 +106,7 @@ export function withoutTrack(tracks: Tracks, trackId: string): Tracks {
  * entry out of its mix. A state that never held the track is the same
  * object; states that shared a Map go on sharing one.
  */
-export function stateWithoutTrack(trackId: string): (state: SavedState) => SavedState {
+export function stateWithoutTrack(trackId: TrackId): (state: SavedState) => SavedState {
   const mixers = new Map<Mixer, Mixer>();
   const mixerWithout = (mixer: Mixer): Mixer => {
     const known = mixers.get(mixer);
@@ -228,7 +228,7 @@ export function mapHistoryStates(
 export function purgeTrack(
   history: History,
   current: SavedState,
-  trackId: string,
+  trackId: TrackId,
   base: SavedState | null = null
 ): { history: History; current: SavedState; base: SavedState | null } {
   return purgeStates(history, current, stateWithoutTrack(trackId), base);
@@ -244,7 +244,7 @@ export function purgeTrack(
 export function purgeClip(
   history: History,
   current: SavedState,
-  clipId: string,
+  clipId: ClipId,
   base: SavedState | null = null
 ): {
   history: History;
@@ -274,7 +274,7 @@ export function purgeClip(
 export function purgeClipObjects(
   history: History,
   current: SavedState,
-  trackId: string,
+  trackId: TrackId,
   clips: ReadonlySet<object>,
   base: SavedState | null = null
 ): {
@@ -307,7 +307,7 @@ type SavedTrack = SavedState['tracks'][number];
 export function stateWithoutClip(
   history: History,
   current: SavedState,
-  trackId: string,
+  trackId: TrackId,
   isGone: (clip: SavedTrack['clips'][number]) => boolean,
   base: SavedState | null = null
 ): (state: SavedState) => SavedState {
@@ -446,7 +446,7 @@ function purgeStates(
  * nothing is written into a Map that exists.
  */
 export function stateWithMixerValues(
-  trackId: string,
+  trackId: TrackId,
   patch: Partial<TrackMixerValues>
 ): (state: SavedState) => SavedState {
   const mixers = new Map<Mixer, Mixer>();
@@ -561,7 +561,7 @@ export function stateWithTrack(
  * clip of that id out first (D4).
  */
 export function stateWithClip(
-  trackId: string,
+  trackId: TrackId,
   clip: SavedTrack['clips'][number],
   fits: (track: SavedTrack, before: SavedTrack) => boolean,
   current?: {

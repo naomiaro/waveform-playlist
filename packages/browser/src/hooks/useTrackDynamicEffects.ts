@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { TrackEffectsFunction } from '@waveform-playlist/playout';
-import type { ValueSource } from '@waveform-playlist/core';
+import type { ValueSource, TrackId } from '@waveform-playlist/core';
 import type { WamPluginInstance } from '@dawcore/wam'; // type-only — erased at runtime
 import type { EffectDefinition } from '../effects/effectDefinitions';
 import { getAvailableEffects } from '../effects/customEffectFactory';
@@ -18,7 +18,7 @@ export interface UseTrackDynamicEffectsReturn {
    * the component that draws that track's effects: this hook does not
    * re-render when a chain changes.
    */
-  getTrackEffects: (trackId: string) => ValueSource<TrackActiveEffect[]>;
+  getTrackEffects: (trackId: TrackId) => ValueSource<TrackActiveEffect[]>;
 
   /**
    * Adds a built-in effect or a registered custom effect to a track by id. A
@@ -27,7 +27,7 @@ export interface UseTrackDynamicEffectsReturn {
    * native-context mode. Resolves with the new entry's instanceId; rejects
    * for an unknown id.
    */
-  addEffectToTrack: (trackId: string, effectId: string) => Promise<string>;
+  addEffectToTrack: (trackId: TrackId, effectId: string) => Promise<string>;
   /**
    * Hosts a WAM plugin from a module URL and appends it to a track's chain.
    * Requires native-context mode — call configureGlobalContext({ nativeAudioContext: true })
@@ -35,26 +35,26 @@ export interface UseTrackDynamicEffectsReturn {
    * WAM entries render in offline WAV export (re-instantiated on the offline context).
    * Resolves with the new entry's instanceId.
    */
-  addWamEffectToTrack: (trackId: string, url: string, initialState?: unknown) => Promise<string>;
+  addWamEffectToTrack: (trackId: TrackId, url: string, initialState?: unknown) => Promise<string>;
   /** Live plugin handle for a hosted WAM entry (for GUI mounting via WamEffectGui). */
-  getTrackWamPlugin: (trackId: string, instanceId: string) => WamPluginInstance | undefined;
-  removeEffectFromTrack: (trackId: string, instanceId: string) => void;
+  getTrackWamPlugin: (trackId: TrackId, instanceId: string) => WamPluginInstance | undefined;
+  removeEffectFromTrack: (trackId: TrackId, instanceId: string) => void;
   updateTrackEffectParameter: (
-    trackId: string,
+    trackId: TrackId,
     instanceId: string,
     paramName: string,
     value: EffectParameterValue
   ) => void;
-  toggleBypass: (trackId: string, instanceId: string) => void;
-  reorderTrackEffects: (trackId: string, fromIndex: number, toIndex: number) => void;
-  clearTrackEffects: (trackId: string) => void;
+  toggleBypass: (trackId: TrackId, instanceId: string) => void;
+  reorderTrackEffects: (trackId: TrackId, fromIndex: number, toIndex: number) => void;
+  clearTrackEffects: (trackId: TrackId) => void;
 
   /**
    * The effects function of a track. The same function is returned for the
    * same track id. Pass this function itself to `useToneAdapter`:
    * `useToneAdapter({ trackEffects: getTrackEffectsFunction })`.
    */
-  getTrackEffectsFunction: (trackId: string) => TrackEffectsFunction;
+  getTrackEffectsFunction: (trackId: TrackId) => TrackEffectsFunction;
 
   /**
    * Returns a track's effects function for offline rendering (the same
@@ -63,7 +63,7 @@ export interface UseTrackDynamicEffectsReturn {
    * It is async and may reject — a WAV export never silently renders without
    * an effect the live chain has.
    */
-  createOfflineTrackEffectsFunction: (trackId: string) => OfflineTrackEffectsFunction;
+  createOfflineTrackEffectsFunction: (trackId: TrackId) => OfflineTrackEffectsFunction;
 
   /**
    * The effects that can be added: the built-ins, then (in native-context
@@ -92,7 +92,7 @@ export function useTrackDynamicEffects(): UseTrackDynamicEffectsReturn {
   }));
 
   const rackFor = useCallback(
-    (trackId: string): EffectsRack => {
+    (trackId: TrackId): EffectsRack => {
       const existing = store.racks.get(trackId);
       if (existing) return existing;
       const rack = new EffectsRack();
@@ -107,27 +107,27 @@ export function useTrackDynamicEffects(): UseTrackDynamicEffectsReturn {
 
   const actions = useMemo(
     () => ({
-      getTrackEffects: (trackId: string) => rackFor(trackId).effects,
-      addEffectToTrack: (trackId: string, effectId: string) => rackFor(trackId).add(effectId),
-      addWamEffectToTrack: (trackId: string, url: string, initialState?: unknown) =>
+      getTrackEffects: (trackId: TrackId) => rackFor(trackId).effects,
+      addEffectToTrack: (trackId: TrackId, effectId: string) => rackFor(trackId).add(effectId),
+      addWamEffectToTrack: (trackId: TrackId, url: string, initialState?: unknown) =>
         rackFor(trackId).addWam(url, initialState),
-      getTrackWamPlugin: (trackId: string, instanceId: string) =>
+      getTrackWamPlugin: (trackId: TrackId, instanceId: string) =>
         store.racks.get(trackId)?.getWamPlugin(instanceId),
-      removeEffectFromTrack: (trackId: string, instanceId: string) =>
+      removeEffectFromTrack: (trackId: TrackId, instanceId: string) =>
         store.racks.get(trackId)?.remove(instanceId),
       updateTrackEffectParameter: (
-        trackId: string,
+        trackId: TrackId,
         instanceId: string,
         paramName: string,
         value: EffectParameterValue
       ) => store.racks.get(trackId)?.updateParameter(instanceId, paramName, value),
-      toggleBypass: (trackId: string, instanceId: string) =>
+      toggleBypass: (trackId: TrackId, instanceId: string) =>
         store.racks.get(trackId)?.toggleBypass(instanceId),
-      reorderTrackEffects: (trackId: string, fromIndex: number, toIndex: number) =>
+      reorderTrackEffects: (trackId: TrackId, fromIndex: number, toIndex: number) =>
         store.racks.get(trackId)?.reorder(fromIndex, toIndex),
-      clearTrackEffects: (trackId: string) => store.racks.get(trackId)?.clear(),
+      clearTrackEffects: (trackId: TrackId) => store.racks.get(trackId)?.clear(),
 
-      getTrackEffectsFunction: (trackId: string): TrackEffectsFunction => {
+      getTrackEffectsFunction: (trackId: TrackId): TrackEffectsFunction => {
         const existing = store.effectsFunctions.get(trackId);
         if (existing) return existing;
         // Track chains are pre-fader inserts: trackInput -> effects -> faderInput.
@@ -137,7 +137,7 @@ export function useTrackDynamicEffects(): UseTrackDynamicEffectsReturn {
         return effectsFunction;
       },
 
-      createOfflineTrackEffectsFunction: (trackId: string): OfflineTrackEffectsFunction => {
+      createOfflineTrackEffectsFunction: (trackId: TrackId): OfflineTrackEffectsFunction => {
         const existing = store.offlineFunctions.get(trackId);
         if (existing) return existing;
         const offline: OfflineTrackEffectsFunction = (trackInput, faderInput) =>

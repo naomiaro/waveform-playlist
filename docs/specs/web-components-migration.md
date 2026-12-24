@@ -381,7 +381,7 @@ editor.isRecordArmed: boolean        // Derived: armedTrackIds.length > 0 — no
 editor.currentTime: number           // Current playback time
 editor.duration: number              // Total duration
 editor.selection: {start, end} | null // Selection range; null when there is none (start and end both 0)
-editor.selectedTrackId: string|null  // Selected track; writable (an id editor.tracks lists selects it and fires daw-track-select; null clears it, no event; another id is refused with a warning). The editor owns it across engines
+editor.selectedTrackId: TrackId|null  // Selected track; writable (an id editor.tracks lists selects it and fires daw-track-select; null clears it, no event; another id is refused with a warning). The editor owns it across engines
 editor.trackControlStrings: Partial<DawTrackControlStrings>  // Every word the track controls draw or speak; English for each key left out
 editor.effects: EffectState[]        // Read-only. Master effects chain (see Effects section for shape)
 editor.spectrogramConfig: SpectrogramConfig | null  // Global spectrogram defaults (null = built-in defaults)
@@ -410,8 +410,8 @@ editor.record(): Promise<void>                     // Starts recording on all ar
 editor.startRecording(stream?, options?: RecordingOptions): Promise<void>  // Start a take with the given MediaStream (else editor.recordingStream), on options.trackId or the selected track; options: bits, channelCount, overdub, clipName. The latency a take skips is the adapter's (roundTripLatency, else outputLatency). One take at a time: a call for another track while a take runs warns and starts nothing; simultaneous takes: #471. Refused while the editor plays (daw-recording-error)
 editor.stopRecording(): Promise<void>              // End and save the take, and stop the playback that runs with it; resolves once its clip is on the track
 editor.isRecording: boolean                        // (getter) any track currently recording
-editor.armTrack(trackId: string, deviceId?: string): Promise<void>  // Arm a track — not implemented (#470)
-editor.disarmTrack(trackId: string): void           // Disarm a track — not implemented (#470)
+editor.armTrack(trackId: TrackId, deviceId?: string): Promise<void>  // Arm a track — not implemented (#470)
+editor.disarmTrack(trackId: TrackId): void           // Disarm a track — not implemented (#470)
 editor.seekTo(time: number): void
 editor.setSelection(start: number, end: number): void   // The cursor, and a running play, go to its start; ignored unless both are finite numbers
 // Track mixing changes go through updateTrack() — there are no per-property
@@ -423,14 +423,14 @@ editor.zoomOut(): void                             // not implemented (#462)
 editor.setMasterVolume(volume: number): void       // not implemented (#467)
 // Programmatic track/clip mutation (see "Programmatic Track Mutation" section)
 editor.ready(): Promise<EditorEngine>                                  // Ensure engine is built; resolves with it
-editor.addTrack(config: TrackConfig, options?: EditorCallOptions): Promise<string> // Add a track to the arrangement played at the call (no element, #848; a swap before it enters rejects); resolves with its id once it has entered (before its audio loads)
-editor.retryTrack(trackId: string): void                                 // Load the track's failed sources again
-editor.removeTrack(trackId: string): void                                // Remove track by ID
-editor.reorderTrack(trackId: string, toIndex: number): void              // Move the track to a place in the order, one undo step (what <daw-move-track-button> calls)
-editor.updateTrack(trackId: string, partial: Partial<TrackConfig>, options?: UpdateTrackOptions): void  // { gesture?: string }
-editor.addClip(trackId: string, config: ClipConfig, options?: EditorCallOptions): Promise<string> // Returns clipId; options.signal cancels
-editor.removeClip(clipId: string): void
-editor.updateClip(clipId: string, partial: Partial<ClipConfig>): void
+editor.addTrack(config: TrackConfig, options?: EditorCallOptions): Promise<TrackId> // Add a track to the arrangement played at the call (no element, #848; a swap before it enters rejects); resolves with its id once it has entered (before its audio loads)
+editor.retryTrack(trackId: TrackId): void                                 // Load the track's failed sources again
+editor.removeTrack(trackId: TrackId): void                                // Remove track by ID
+editor.reorderTrack(trackId: TrackId, toIndex: number): void              // Move the track to a place in the order, one undo step (what <daw-move-track-button> calls)
+editor.updateTrack(trackId: TrackId, partial: Partial<TrackConfig>, options?: UpdateTrackOptions): void  // { gesture?: string }
+editor.addClip(trackId: TrackId, config: ClipConfig, options?: EditorCallOptions): Promise<ClipId> // Returns clipId; options.signal cancels
+editor.removeClip(clipId: ClipId): void
+editor.updateClip(clipId: ClipId, partial: Partial<ClipConfig>): void
 editor.splitAtPlayhead(): boolean                      // Split the clip under the playhead on the selected track; true when it split (fires daw-clip-split)
 editor.setTimeFormat(format: TimeDisplayFormat): void  // 'hh:mm:ss.sss' | 'hh:mm:ss' | 'seconds'; sugar over editor.timeFormat
 editor.setAutomaticScroll(enabled: boolean): void      // Toggle auto-scroll — not implemented (#468)
@@ -549,7 +549,7 @@ track.inputDevice: string|null   // Reflects input-device attribute — not impl
 track.kind: 'audio' | 'midi'     // Reflects kind attribute (the default 'audio' is not written, #976); a change after the track has entered is ignored with a warning
 track.name / volume / pan / panLaw / muted / soloed  // Live (#848; panLaw is 'auto' until the track has audio, #684): the arrangement's values while it holds the track (muted: the stored mute); a set is one undo step and never writes the attribute; the declaration otherwise
 track.index: number              // Read-only: position in the arrangement the editor plays, -1 when not in it
-track.trackId: string            // Read-only: the id the track has in the arrangement and in every id-keyed editor method
+track.trackId: TrackId            // Read-only: the id the track has in the arrangement and in every id-keyed editor method
 track.src: string                // The src shorthand; a change after the track has entered replaces its clip with a new loading clip
 track.renderMode: string         // The render-mode attribute's property (a set from code writes no attribute)
 track.isRecording: boolean       // Read-only: currently recording (armed + editor.isRecording) — not implemented (#469)
@@ -1080,18 +1080,18 @@ track.closeEffectGui(wamId);
 The `<daw-track>` element methods above require a `<daw-track>` DOM element. Tracks created **without** one — drag-dropped via `<daw-editor file-drop>`, or a track an Undo brought back after its element was removed — have a `trackId` but no element to call methods on. `<daw-editor>` exposes the same per-track surface addressed by `trackId` so those tracks can carry their own insert chain:
 
 ```typescript
-editor.addTrackEffect(trackId: string, type: string, params?: Record<string, number>): string
-editor.addTrackWamPlugin(trackId: string, url: string, initialState?: unknown): Promise<string>
-editor.addTrackFaustEffect(trackId: string, dspCode: string, options?: { name?: string }): Promise<string>
-editor.removeTrackEffect(trackId: string, effectId: string): void
-editor.setTrackEffectParams(trackId: string, effectId: string, params: Record<string, number>): void
-editor.setTrackEffectBypassed(trackId: string, effectId: string, bypassed: boolean): void
-editor.moveTrackEffect(trackId: string, effectId: string, newIndex: number): void
-editor.trackEffects(trackId: string): EffectState[]
-editor.openTrackEffectGui(trackId: string, effectId: string, container: HTMLElement): Promise<HTMLElement>
-editor.closeTrackEffectGui(trackId: string, effectId: string): void
-editor.getTrackEffectsState(trackId: string): Promise<SerializedEffectEntry[]>
-editor.setTrackEffectsState(trackId: string, entries: SerializedEffectEntry[]): Promise<void>
+editor.addTrackEffect(trackId: TrackId, type: string, params?: Record<string, number>): string
+editor.addTrackWamPlugin(trackId: TrackId, url: string, initialState?: unknown): Promise<string>
+editor.addTrackFaustEffect(trackId: TrackId, dspCode: string, options?: { name?: string }): Promise<string>
+editor.removeTrackEffect(trackId: TrackId, effectId: string): void
+editor.setTrackEffectParams(trackId: TrackId, effectId: string, params: Record<string, number>): void
+editor.setTrackEffectBypassed(trackId: TrackId, effectId: string, bypassed: boolean): void
+editor.moveTrackEffect(trackId: TrackId, effectId: string, newIndex: number): void
+editor.trackEffects(trackId: TrackId): EffectState[]
+editor.openTrackEffectGui(trackId: TrackId, effectId: string, container: HTMLElement): Promise<HTMLElement>
+editor.closeTrackEffectGui(trackId: TrackId, effectId: string): void
+editor.getTrackEffectsState(trackId: TrackId): Promise<SerializedEffectEntry[]>
+editor.setTrackEffectsState(trackId: TrackId, entries: SerializedEffectEntry[]): Promise<void>
 ```
 
 `daw-effect-*` events dispatch from the track's `<daw-track>` element when one exists (so they bubble identically to the element-method path), else from the editor for element-less tracks. The `<daw-track>` element methods are thin sugar over these — `track.addEffect(type)` is `editor.addTrackEffect(track.trackId, type)` — so both entry points hit the same chain and fire the same events.
@@ -1372,7 +1372,7 @@ interface MidiLoadOptions {
 }
 
 interface MidiLoadResult {
-  trackIds: string[];                   // IDs of the tracks added (no <daw-track> element is created, #848)
+  trackIds: TrackId[];                  // IDs of the tracks added (no <daw-track> element is created, #848)
   bpm: number;                          // Tempo from MIDI header (or 120)
   timeSignature: [number, number];      // e.g., [4, 4]
   duration: number;                     // Total duration in seconds
@@ -1817,12 +1817,12 @@ A track's upgraded `<daw-clip>` children are read when the track enters the arra
 For consumers who can't or won't go through declarative DOM (Vue/Svelte/Angular templates, MIDI sources without a `src` URL, dynamic clip generation):
 
 ```typescript
-editor.addTrack(config: TrackConfig, options?: EditorCallOptions): Promise<string>
-editor.removeTrack(trackId: string): void
-editor.updateTrack(trackId: string, partial: Partial<TrackConfig>, options?: UpdateTrackOptions): void  // { gesture?: string }
-editor.addClip(trackId: string, config: ClipConfig, options?: EditorCallOptions): Promise<string> // returns clipId
-editor.removeClip(clipId: string): void
-editor.updateClip(clipId: string, partial: Partial<ClipConfig>): void
+editor.addTrack(config: TrackConfig, options?: EditorCallOptions): Promise<TrackId>
+editor.removeTrack(trackId: TrackId): void
+editor.updateTrack(trackId: TrackId, partial: Partial<TrackConfig>, options?: UpdateTrackOptions): void  // { gesture?: string }
+editor.addClip(trackId: TrackId, config: ClipConfig, options?: EditorCallOptions): Promise<ClipId> // returns clipId
+editor.removeClip(clipId: ClipId): void
+editor.updateClip(clipId: ClipId, partial: Partial<ClipConfig>): void
 
 interface TrackConfig {
   name?: string;
@@ -1915,7 +1915,7 @@ For custom drop zones, file pickers, or other UIs:
 editor.loadFiles(files: File[] | FileList, options?: EditorCallOptions): Promise<LoadFilesResult>
 
 interface LoadFilesResult {
-  loaded: string[];                                 // Successfully-loaded track IDs (audio only today)
+  loaded: TrackId[];                                // Successfully-loaded track IDs (audio only today)
   failed: Array<{ file: File; error: unknown }>;    // Per-file failures
 }
 ```

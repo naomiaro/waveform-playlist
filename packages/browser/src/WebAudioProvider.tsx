@@ -21,7 +21,7 @@ import type { TrackDragPreview } from './utils/trackOrderPreview';
 import { reportAdapterError } from './utils/reportAdapterError';
 import { reportRefusedPlay } from './utils/reportRefusedPlay';
 import { drawnSamplesPerPixel } from './utils/samplesPerPixelProp';
-import type { PanLaw, PeakData } from '@waveform-playlist/core';
+import type { PanLaw, PeakData, ClipId } from '@waveform-playlist/core';
 import type { AnnotationStore } from '@waveform-playlist/core';
 import {
   useTimeFormat,
@@ -61,7 +61,7 @@ import { useArrangementKey } from './providerInternals/arrangementIdentity';
  * never by position. Every other record has it false.
  */
 export interface ClipPeaks {
-  clipId: string;
+  clipId: ClipId;
   /** The clip's own name (`AudioClip.name`), as given; the header shows it first. */
   clipName?: string;
   /**

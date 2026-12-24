@@ -5,7 +5,7 @@ import {
   storedSelection,
   timelinePointerPosition,
 } from '@waveform-playlist/core';
-import type { SnapTo, MeterEntry, StoredSelection } from '@waveform-playlist/core';
+import type { SnapTo, MeterEntry, StoredSelection, TrackId } from '@waveform-playlist/core';
 import { listenForPress } from './press-listeners';
 import { snapSecondsAt } from './snap-position';
 import { TouchHold, waitsForHold } from './touch-hold';
@@ -13,7 +13,7 @@ import { TouchHold, waitsForHold } from './touch-hold';
 /** Narrow engine contract for pointer interactions. */
 export interface PointerEngineContract {
   setSelection(start: number, end: number): void;
-  selectTrack(trackId: string | null): void;
+  selectTrack(trackId: TrackId | null): void;
 }
 
 /** Manages pointer interactions on the timeline: click-to-seek and drag-to-select. */
@@ -37,7 +37,7 @@ export interface PointerHandlerHost {
    *  plays to it, and sends `daw-selection`. */
   setSelection(start: number, end: number): void;
   _dragOver: boolean;
-  _setSelectedTrackId(trackId: string | null): void;
+  _setSelectedTrackId(trackId: TrackId | null): void;
   /** The editor's `seekTo()` without its checks: moves the cursor and what
    *  plays, and sends `daw-seek`. */
   _seek(time: number): void;
@@ -521,7 +521,7 @@ export class PointerHandler {
     }
   }
 
-  private _selectTrack(trackId: string) {
+  private _selectTrack(trackId: TrackId) {
     const h = this._host;
     // The editor owns the selection and hands it to the engine (2026-11-29).
     h._setSelectedTrackId(trackId);

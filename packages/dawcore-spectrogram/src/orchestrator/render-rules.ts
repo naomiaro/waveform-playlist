@@ -1,3 +1,4 @@
+import type { ClipId } from '@waveform-playlist/core';
 import { SpectrogramAbortError } from '../worker';
 
 /**
@@ -30,7 +31,7 @@ export interface ClipAudioChanges {
    * Clips with audio that were not in the last look: their audio is
    * registered. A clip an undo brings back is added again.
    */
-  readonly added: readonly string[];
+  readonly added: readonly ClipId[];
   /**
    * Clips seen before whose value is now different: a buffer replaced under
    * the same clip id, audio that arrived for a clip that had none, or, where
@@ -39,19 +40,19 @@ export interface ClipAudioChanges {
    * a move onto a spectrogram track. Each is registered again and drawn again
    * where it has canvases.
    */
-  readonly replaced: readonly string[];
+  readonly replaced: readonly ClipId[];
   /**
    * Clips seen before with a value that now have none: an `updateTrack` that
    * takes a clip's buffer away or, where the value is a record of the clip's
    * part (`<daw-editor>`), a move off a spectrogram track or a switch of its
    * track to another render mode. Their audio is released.
    */
-  readonly dropped: readonly string[];
+  readonly dropped: readonly ClipId[];
   /**
    * Clips seen before with audio that are gone (an `updateTrack` or a
    * `setTracks` without them, a removed track): their audio is released.
    */
-  readonly removed: readonly string[];
+  readonly removed: readonly ClipId[];
 }
 
 /**
@@ -71,12 +72,12 @@ export interface ClipAudioChanges {
  * registers audio by buffer (a range comes with each canvas).
  */
 export function clipAudioChanges<A>(
-  previous: ReadonlyMap<string, A | null>,
-  current: ReadonlyMap<string, A | null>
+  previous: ReadonlyMap<ClipId, A | null>,
+  current: ReadonlyMap<ClipId, A | null>
 ): ClipAudioChanges {
-  const added: string[] = [];
-  const replaced: string[] = [];
-  const dropped: string[] = [];
+  const added: ClipId[] = [];
+  const replaced: ClipId[] = [];
+  const dropped: ClipId[] = [];
   for (const [clipId, audio] of current) {
     const before = previous.get(clipId) ?? null;
     if (audio === null) {
@@ -84,7 +85,7 @@ export function clipAudioChanges<A>(
     } else if (!previous.has(clipId)) added.push(clipId);
     else if (before !== audio) replaced.push(clipId);
   }
-  const removed: string[] = [];
+  const removed: ClipId[] = [];
   for (const [clipId, audio] of previous) {
     if (audio !== null && !current.has(clipId)) removed.push(clipId);
   }

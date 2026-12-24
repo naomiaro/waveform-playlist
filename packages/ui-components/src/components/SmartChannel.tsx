@@ -7,6 +7,7 @@ import type {
   RenderMode,
   MidiNoteData,
   SpectrogramCanvasRegistration,
+  ClipId,
 } from '@waveform-playlist/core';
 
 export interface SmartChannelProps {
@@ -24,7 +25,7 @@ export interface SmartChannelProps {
   /** Render mode: waveform, spectrogram, or both */
   renderMode?: RenderMode;
   /** Clip ID for spectrogram canvas registration */
-  spectrogramClipId?: string;
+  spectrogramClipId?: ClipId;
   /** Single-call registration for spectrogram canvases (from SpectrogramIntegration). */
   spectrogramOnCanvasRegister?: (reg: SpectrogramCanvasRegistration) => void;
   /** Counterpart for chunk unmount / unmount. */
