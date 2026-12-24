@@ -379,16 +379,9 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
   );
 
   const handleRemoveTrack = useCallback(
-    async (trackId: string) => {
+    (trackId: string) => {
       const trackToRemove = arrangement.getTracks().find((track) => track.id === trackId);
       if (!trackToRemove) return;
-
-      // Stop recording if we're removing the track being recorded to
-      // Must await so the recorded clip is saved before the track is removed
-      // (the track the take was started on, which need not be the selected one).
-      if (isRecording && trackToRemove.id === recordingTrackId) {
-        await stopRecording();
-      }
 
       // Clear selection if removed track was selected
       if (trackToRemove.id === selectedTrackId) {
@@ -409,9 +402,6 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
       arrangement,
       selectedTrackId,
       setSelectedTrackId,
-      isRecording,
-      recordingTrackId,
-      stopRecording,
       seekTo,
     ]
   );

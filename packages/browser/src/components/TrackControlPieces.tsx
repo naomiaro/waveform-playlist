@@ -36,6 +36,7 @@ import {
 import { TrackControlsSharedContext, useTrack } from './trackContext';
 import { useTrackReorderHandle } from '../hooks/useTrackReorderHandle';
 import { useClipInteraction } from '../contexts/ClipInteractionContext';
+import { useTakeTrackIds } from '../contexts/providerContexts';
 import { warnOnce } from './partWarnings';
 import { SELECTED_TRACK_MARK_Z_INDEX } from './visualizationLayout';
 
@@ -365,9 +366,12 @@ const REMOVE_ANCHOR_STYLE = {
  * A close button at the top left corner of the track's slot. A click calls
  * `onRemove` with the track's id. It selects the track first, as a click on
  * every control of the panel does, so the selection ends with the track.
+ * Unavailable (`aria-disabled`, focus kept) while a take is on the track,
+ * which stays until the take is saved.
  */
 export const TrackRemoveButton: React.FC<TrackRemoveButtonProps> = ({ onRemove, label }) => {
   const { id, name } = useTrack();
+  const hasTake = useTakeTrackIds().has(id);
   const text =
     appText(label, name, 'TrackRemoveButton', 'label') ??
     DEFAULT_TRACK_CONTROL_TEXT.removeTrack(name);
@@ -376,6 +380,7 @@ export const TrackRemoveButton: React.FC<TrackRemoveButtonProps> = ({ onRemove, 
       <CloseButton
         aria-label={text}
         title={text}
+        aria-disabled={hasTake}
         onClick={(e) => {
           e.stopPropagation();
           onRemove(id);

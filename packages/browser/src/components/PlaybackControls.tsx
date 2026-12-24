@@ -10,6 +10,7 @@ import {
   useLoop,
   useIsPlaying,
   usePlaybackPhaseContext,
+  useTakeTrackIds,
 } from '../contexts/providerContexts';
 import { usePlayFromSelectionOrCursor } from '../hooks/usePlayFromSelectionOrCursor';
 
@@ -250,12 +251,18 @@ export interface ClearAllButtonProps {
   className?: string;
 }
 
+/**
+ * Stops playback and calls `onClearAll`, which removes the tracks. It is
+ * unavailable (`aria-disabled`, focus kept) while a take keeps its track, from
+ * the take's start until it is saved.
+ */
 export const ClearAllButton: React.FC<ClearAllButtonProps> = ({
   onClearAll,
   label = 'Clear All',
   className,
 }) => {
   const { stop } = usePlaybackControls();
+  const unavailable = useTakeTrackIds().size > 0;
 
   const handleClick = useCallback(() => {
     stop();
@@ -263,7 +270,13 @@ export const ClearAllButton: React.FC<ClearAllButtonProps> = ({
   }, [stop, onClearAll]);
 
   return (
-    <BaseControlButton onClick={handleClick} className={className} title="Remove all tracks">
+    <BaseControlButton
+      ref={stopUnavailableClicks}
+      onClick={handleClick}
+      aria-disabled={unavailable || undefined}
+      className={className}
+      title="Remove all tracks"
+    >
       {label}
     </BaseControlButton>
   );

@@ -1,7 +1,7 @@
 // #1109: the close button's name and tooltip.
 import React from 'react';
 import { render, cleanup, screen } from '@testing-library/react';
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { ThemeProvider } from 'styled-components';
 import { FORCED_COLORS_QUERY } from '@waveform-playlist/core';
 import { CloseButton } from '../components/TrackControls/CloseButton';
@@ -44,6 +44,30 @@ describe('CloseButton', () => {
     const button = mount({ 'aria-label': 'Remove track Kick', title: 'Remove' });
     expect(button.getAttribute('aria-label')).toBe('Remove track Kick');
     expect(button.getAttribute('title')).toBe('Remove');
+  });
+});
+
+describe('an unavailable CloseButton', () => {
+  it('says so, keeps the focus, and its click reaches nothing', () => {
+    const onClick = vi.fn();
+    const above = vi.fn();
+    const button = mount({ onClick, 'aria-disabled': true });
+    button.parentElement!.addEventListener('click', above);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+    button.focus();
+    expect(document.activeElement).toBe(button);
+    button.click();
+    expect(onClick).not.toHaveBeenCalled();
+    expect(above).not.toHaveBeenCalled();
+  });
+
+  it('available, it has no aria-disabled, and a click arrives', () => {
+    const onClick = vi.fn();
+    const button = mount({ onClick, 'aria-disabled': false });
+    expect(button.hasAttribute('aria-disabled')).toBe(false);
+    button.click();
+    expect(onClick).toHaveBeenCalledTimes(1);
   });
 });
 

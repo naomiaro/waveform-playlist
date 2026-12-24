@@ -239,24 +239,87 @@ describe('a take is an edit of the arrangement (#812)', () => {
     expect(clipsOf(arrangement, 'new-track')).toHaveLength(0);
   });
 
-  it('the track a take is recording onto, removed during the take: the take ends with the could-not-be-saved error and changes nothing', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const arrangement = arrangementOf([track('track-1'), track('track-2')]);
-    const rendered = await mount(arrangement);
-    await act(async () => {
-      await rendered.result.current.startRecording();
-    });
-    act(() => pushSamples(1024));
-    act(() => arrangement.removeTrack('track-1'));
-    const after = arrangement.getTracks();
-    await act(async () => {
-      await rendered.result.current.stopRecording();
+  // The maintainer's rulings of 2026-12-24, as <daw-editor>'s take has them
+  // (daw-editor-take-transport.test.ts). The refusal itself: engine's
+  // trackOfATake.test.ts.
+  describe('the track of a take', () => {
+    const LOST = 'The recording on "Vocals" could not be saved: the track is gone.';
+    /** A take on a track whose adding is the newest undo step. */
+    async function takeOnNewTrack() {
+      const arrangement = arrangementOf([track('track-1')]);
+      arrangement.addTrack(track('new', [], 'Vocals'), { undoable: true });
+      const rendered = await mount(arrangement, 'new');
+      await act(async () => {
+        await rendered.result.current.startRecording();
+      });
+      act(() => pushSamples(1024));
+      const stop = () =>
+        act(async () => {
+          await rendered.result.current.stopRecording();
+        });
+      return { arrangement, rendered, stop };
+    }
+
+    it('cannot be removed until the take is saved', async () => {
+      const { arrangement, stop } = await takeOnNewTrack();
+      expect(() => arrangement.removeTrack('new')).toThrow('Cannot remove track "Vocals"');
+      // Also by a listener of the change that brings the clip.
+      const refusals: string[] = [];
+      const unsubscribe = arrangement.subscribe(({ type }) => {
+        if (type !== 'update') return;
+        try {
+          arrangement.removeTrack('new');
+        } catch (err) {
+          refusals.push(String(err));
+        }
+      });
+      await stop();
+      unsubscribe();
+      expect(refusals).toEqual([expect.stringContaining('Cannot remove track "Vocals"')]);
+      expect(clipsOf(arrangement, 'new')).toHaveLength(1);
+      arrangement.removeTrack('new');
+      expect(arrangement.getTracks().map((t) => t.id)).toEqual(['track-1']);
     });
 
-    expect(arrangement.getTracks()).toBe(after);
-    expect(rendered.result.current.error?.message).toBe(
-      'Recording completed but track "track-1" no longer exists. The recorded audio could not be saved.'
-    );
+    it('taken away by an Undo: the take goes on, and its loss is told at Stop with its audio', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { arrangement, rendered, stop } = await takeOnNewTrack();
+      act(() => arrangement.undo());
+      expect(rendered.result.current.isRecording).toBe(true);
+      expect(rendered.result.current.error).toBeNull();
+      act(() => pushSamples(1024));
+      const after = arrangement.getTracks();
+      await stop();
+
+      expect(arrangement.getTracks()).toBe(after);
+      expect(rendered.result.current.error?.message).toBe(LOST);
+      expect(warn).toHaveBeenCalledWith(`[waveform-playlist] ${LOST}`);
+      expect(rendered.result.current.lostTake).toEqual({
+        trackId: 'new',
+        audioBuffer: expect.objectContaining({ length: 2048 }),
+        start: 0,
+        duration: 2048 / RATE,
+        offset: 0,
+      });
+
+      // The next take lets go of both.
+      rendered.rerender({ id: 'track-1' });
+      await act(async () => {
+        await rendered.result.current.startRecording();
+      });
+      expect(rendered.result.current.lostTake).toBeNull();
+      expect(rendered.result.current.error).toBeNull();
+    });
+
+    it('brought back by a Redo before Stop: the take is saved', async () => {
+      const { arrangement, rendered, stop } = await takeOnNewTrack();
+      act(() => arrangement.undo());
+      act(() => arrangement.redo());
+      await stop();
+      expect(clipsOf(arrangement, 'new')).toHaveLength(1);
+      expect(rendered.result.current.lostTake).toBeNull();
+      expect(rendered.result.current.error).toBeNull();
+    });
   });
 
   it('a track that became a MIDI track during the take: the arrangement refuses the take, the hook reports it, nothing changes', async () => {
@@ -275,13 +338,16 @@ describe('a take is an edit of the arrangement (#812)', () => {
 
     expect(arrangement.getTracks()).toBe(after);
     const error = rendered.result.current.error as Error & { cause?: unknown };
-    expect(error.message).toMatch(
-      /^Recording completed but the take could not be saved on track "track-1": \[waveform-playlist\] Track "track-1" is a midi track/
+    expect(error.message).toBe(
+      'The recording on "track-1" could not be saved: the track does not take it.'
     );
     // The arrangement's own error is kept.
-    expect(error.cause).toBeInstanceOf(Error);
-    expect(error.message.endsWith((error.cause as Error).message)).toBe(true);
-    expect(warn).toHaveBeenCalledWith(`[waveform-playlist] ${error.message}`);
+    expect((error.cause as Error).message).toContain('Track "track-1" is a midi track');
+    expect(warn).toHaveBeenCalledWith(`[waveform-playlist] ${error.message}`, error.cause);
+    expect(rendered.result.current.lostTake).toMatchObject({
+      trackId: 'track-1',
+      duration: 1024 / RATE,
+    });
   });
 });
 
