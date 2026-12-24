@@ -166,8 +166,7 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
   test.describe('Effect Controls', () => {
     test('effect has bypass button', async ({ page }) => {
       // There should be at least one effect with a bypass button
-      const bypassButton = page.getByRole('button', { name: '⏻' }).first();
-      await expect(bypassButton).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Bypass Reverb' })).toBeVisible();
     });
 
     test('effect has remove button', async ({ page }) => {
@@ -203,14 +202,13 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
     });
 
     test('bypass button toggles effect', async ({ page }) => {
-      const bypassButton = page.getByRole('button', { name: '⏻' }).first();
+      // The button is named after what a press does, and the heading says the state.
+      await page.getByRole('button', { name: 'Bypass Reverb' }).click();
+      await expect(page.getByRole('heading', { name: 'Reverb (bypassed)' })).toBeVisible();
 
-      // Click bypass
-      await bypassButton.click();
-
-      // Button should indicate bypassed state (visual change)
-      // Click again to re-enable
-      await bypassButton.click();
+      await page.getByRole('button', { name: 'Enable Reverb' }).click();
+      await expect(page.getByRole('button', { name: 'Bypass Reverb' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Reverb (bypassed)' })).toHaveCount(0);
     });
 
     test('remove button removes effect', async ({ page }) => {
