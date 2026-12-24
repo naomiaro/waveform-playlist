@@ -234,6 +234,12 @@ Auto-scroll to keep the playhead centered during playback. This is the initial v
 Playback runs until an explicit `stop()` or `pause()`: past the end of the audio, and on an empty timeline too. A play with a length, `play(start, duration)` (selection playback, a play of an annotation with continuous play off), stops at its end and returns the cursor to where that play began (for selection playback, also one resumed part-way, the selection's start). The multitrack view always fills its scroll container and is drawn one to two container widths ahead of the visible right edge and of the playhead, and automatic scroll follows the playhead on an empty timeline too. Removing the last track during playback does not stop it. `<daw-editor>` plays past the end, keeps playing when its last track is removed and draws its timeline by the same rules; it has no automatic scroll, and its `play(start, end)` returns the cursor to that play's own start (it has no selection playback that resumes part-way).
 :::
 
+#### `announcementText`
+
+**Type:** `Partial<AnnouncementText>` (from `@waveform-playlist/core`)
+
+The words announced to a screen reader when something happened that is not where the focus is: an edit, an undo, a pause, a stop, a finished export, a failure. A message left out is said in English, and a function that returns `''` silences its message. It is read for each message, so an object written inline costs nothing. Every message: [Screen Reader Announcements](/docs/react/guides/screen-readers).
+
 #### `sampleRate`
 
 **Type:** `number`
@@ -664,6 +670,10 @@ interface WebAudioProviderProps {
   /** The playout adapter threw on a change of the arrangement, or on audio that arrived later.
    *  The change stands; the sound may be out of step. The provider already logs the error. */
   onAdapterError?: (error: Error) => void;
+
+  // Screen readers
+  /** The words announced to a screen reader; a message left out is said in English. */
+  announcementText?: Partial<AnnouncementText>;
 
   // Advanced
   /** The sample rate to draw with until the first adapter exists. Pre-computed peaks (.dat) render

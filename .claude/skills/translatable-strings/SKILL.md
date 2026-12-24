@@ -11,6 +11,10 @@ announces can be supplied by the app; the default is the English text.
 Scope: the React packages. The web components in `packages/dawcore` have no
 decided mechanism yet (#808).
 
+What an editor announces to a screen reader has one mechanism in both: core's
+`AnnouncementText`, a function of the facts per message, replaced through
+`announcementText` on the providers and on `<daw-editor>`.
+
 ## The order a string is resolved in
 
 1. **The control's own prop**, when the app passed one.

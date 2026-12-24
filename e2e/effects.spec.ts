@@ -353,7 +353,9 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
       await expect(statusLine).toBeVisible();
       // Announced by the provider, once: not by the line as well.
       await expect(statusLine).not.toHaveAttribute('role');
-      await expect(page.locator('[data-announcements] [aria-live="assertive"]')).toHaveText(failure);
+      await expect(page.locator('[data-announcements] [aria-live="assertive"]')).toHaveText(
+        failure
+      );
       // The whole message is in the tooltip when the line cuts it off.
       await expect(statusLine).toHaveAttribute('title', failure);
       expect(await height(statusLine)).toBe(lineHeight);

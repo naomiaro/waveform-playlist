@@ -151,6 +151,14 @@ Auto-scroll to keep the playhead centered during playback. This is the initial v
 
 Theme keys to change. The provider merges the object over `defaultTheme` (`{ ...defaultTheme, ...theme }`), so a key left out keeps its `defaultTheme` value, and a key given as `undefined` or `null` keeps its `defaultTheme` value too; without the prop the theme is `defaultTheme`. It is a provider prop and not a view option: the transport controls, the checkboxes and the annotation list are drawn outside a view and read it too. See [Theming Guide](/docs/react/guides/theming).
 
+### Screen Readers
+
+#### `announcementText`
+
+**Type:** `Partial<AnnouncementText>` (from `@waveform-playlist/core`)
+
+The words announced to a screen reader when something happened that is not where the focus is: a pause, a stop, the end of the audio, audio that loaded or could not be loaded. A message left out is said in English, and a function that returns `''` silences its message. It is read for each message, so an object written inline costs nothing. Every message: [Screen Reader Announcements](/docs/react/guides/screen-readers).
+
 ### Annotations
 
 #### `annotationStore`
@@ -223,6 +231,7 @@ Called when the browser refuses to start a play, most often a play without a use
 | `useAudioSettings()`     | `sampleRate`; `mono` is always `false`. The view options are not here: inside a root, `useWaveformViewInfo()` from `@waveform-playlist/ui-components` has the resolved `waveHeight`, `barWidth`, `barGap`, `roundedBars` and `progressBarWidth`                                                                   |
 | `useDisplaySettings()`   | `timeFormat` (default `'hh:mm:ss.uuu'`), `isAutomaticScroll`                                                                                                                                                                                                                                                      |
 | `useZoom()`              | `samplesPerPixel`; `canZoomIn` and `canZoomOut` are always `false`                                                                                                                                                                                                                                                |
+| `useAnnounce()`          | a function that says a message to a screen reader                                                                                                                                                                                                                                                                 |
 
 Two hooks exist under this provider only:
 

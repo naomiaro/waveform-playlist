@@ -91,6 +91,10 @@ daw-annotation:not(:defined) {
 
 Once defined, the element hides its own text, and the views of its track draw the label: the editor's annotation lane (with `box-label="text"`, the default) and `<daw-annotation-list>`. If the script never loads, or takes longer than two seconds, the animation shows the labels after two seconds, so they stay readable; a label that is defined later is hidden again. The hidden labels keep their space on the page until the element is defined. `<daw-track>` and `<daw-clip>` carry no text, so they need no rule.
 
+## Screen readers
+
+`<daw-editor>` tells a screen reader what happened that is not where the focus is: an edit, an undo, a stop, a finished export, audio that could not be loaded. Translate, change or silence a message with `editor.announcementText`, and say something of your own with `editor.announce('Mix saved')`: [Screen Reader Announcements](/docs/react/guides/screen-readers#in-daw-editor).
+
 ## Try it on this site
 
 Runnable examples — rendered with `@dawcore/components` directly, no React in the audio path:

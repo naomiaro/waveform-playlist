@@ -108,6 +108,7 @@ These hooks read the nearest playlist provider. Each one returns a group of fiel
 | [`useAudioSettings()`](#useaudiosettings)         | `sampleRate`, `mono`                                                                                                        | a provider prop change                                                                                                                                                                  |
 | [`useDisplaySettings()`](#usedisplaysettings)     | `timeFormat`, `isAutomaticScroll`                                                                                           | the user changing either setting                                                                                                                                                        |
 | [`useZoom()`](#usezoom)                           | `samplesPerPixel`, `canZoomIn`, `canZoomOut`                                                                                | a zoom                                                                                                                                                                                  |
+| [`useAnnounce()`](#useannounce)                   | a function that says a message to a screen reader                                                                           | never                                                                                                                                                                                   |
 
 **`WebAudioProvider` only:**
 
@@ -192,6 +193,22 @@ interface ZoomContextValue {
   canZoomOut: boolean;
 }
 ```
+
+### useAnnounce
+
+Either provider. Returns a function that says a message to a screen reader through the provider's live regions. Its identity never changes.
+
+```typescript
+function useAnnounce(): (message: string, options?: { assertive?: boolean }) => void;
+```
+
+```tsx
+const announce = useAnnounce();
+announce('Mix saved');
+announce('The mix could not be saved', { assertive: true }); // interrupts: for failures only
+```
+
+What the provider announces by itself, and how to change those texts: [Screen Reader Announcements](/docs/react/guides/screen-readers).
 
 ### useTimeline
 

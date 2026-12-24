@@ -324,7 +324,7 @@ class EditorEngine {
   // State & events
   getState(): EngineState;
   on<K extends keyof EngineEvents>(event: K, listener: EngineEvents[K]): void;
-  off<K extends keyof EngineEvents>(event: K, listener: EngineEvents[K]): void; // 'statechange' | 'play' | 'pause' | 'stop' | 'adaptererror'
+  off<K extends keyof EngineEvents>(event: K, listener: EngineEvents[K]): void; // 'statechange' | 'play' | 'pause' | 'stop' | 'adaptererror'; a 'stop' listener gets { atEnd: true } when a play came to the end it was given
 
   dispose(options?: { keepAdapter?: boolean }): void; // keepAdapter: stop, leave the adapter undisposed
 }
@@ -350,7 +350,8 @@ interface Arrangement {
   // Called with the kind of change: 'set' | 'add' | 'remove' | 'update' | 'reorder' | 'restore' |
   // 'restoreMix' | 'load' | 'mixer' | 'recording' | 'recompute' | 'history'; and removedClips:
   // cause 'noAudioLeft', clips the change took out because nothing of their audio was left (#859);
-  // cause 'requested', on an 'update', the clips its caller listed in updateTrack's removedClips option (#1067)
+  // cause 'requested', on an 'update', the clips its caller listed in updateTrack's removedClips option (#1067);
+  // and edit: the undo step the change made, took back or made again, absent for one that is no step
   subscribe(
     listener: (change: {
       readonly type: ArrangementChangeType;
@@ -359,6 +360,7 @@ interface Arrangement {
         readonly clipId: ClipId;
         readonly cause: 'noAudioLeft' | 'requested';
       }[];
+      readonly edit?: ArrangementEdit; // { kind, step: 'made' | 'undone' | 'redone', track?, clip?, count }
     }) => void
   ): () => void;
   readonly tracksVersion: number;

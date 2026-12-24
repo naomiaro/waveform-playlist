@@ -1962,7 +1962,7 @@ editor.addEventListener('daw-files-load-error', (e) => {
 
 ## Accessibility
 
-> Interactive track controls already expose ARIA labels and, where applicable, states or values. `<daw-time-display>` exposes a timer role, and `<daw-time-format>` has an accessible label. Epic #456 tracks the remaining work, including editor and track semantics, live announcements, and keyboard track navigation.
+> Interactive track controls already expose ARIA labels and, where applicable, states or values. `<daw-time-display>` exposes a timer role, and `<daw-time-format>` has an accessible label. The editor announces what happened ([Live Region Announcements](#live-region-announcements)). Epic #456 tracks the remaining work, including editor and track semantics and keyboard track navigation.
 
 ### ARIA Roles & Semantics
 
@@ -2074,36 +2074,20 @@ daw-track::part(focus-ring) {
 
 ### Live Region Announcements
 
-`<daw-editor>` renders a visually hidden `aria-live="polite"` region in its Shadow DOM. Rapid state changes coalesce into a single announcement.
+`<daw-editor>` holds two visually hidden live regions in its shadow DOM, polite and assertive (failures only), and says the same as the React providers: core's `AnnouncementText` is the one table (`editor.announcementText` replaces a message, `''` silences it; `editor.announce(message, { assertive? })` says one of the page's own). The guide [Screen Reader Announcements](../../website/docs/react/guides/screen-readers.md) lists every message.
 
-**Transport state:**
+| Event                                               | Announcement                                              |
+| --------------------------------------------------- | --------------------------------------------------------- |
+| Pause, Stop                                         | "Paused at 12.34 seconds", "Stopped at 4 seconds"         |
+| A play came to the end it was given                 | "Playback ended, cursor at 2 seconds"                     |
+| Clip moved, trimmed, split, added, removed          | "Kick moved to 4.5 seconds"                               |
+| Track added, removed, moved (each an undo step)     | "Track Bass moved to position 2 of 4"                     |
+| Undo, redo                                          | "Undone: move clip Kick"                                  |
+| Everything has loaded; a source could not be loaded | "4 tracks loaded", "Bass could not be loaded"             |
+| `exportAudio()` finished or failed                  | "Export finished", "Export failed: ..."                   |
+| A take ended; a recording failed                    | "Recorded 8.2 seconds on Vocals", "Recording failed: ..." |
 
-| Event        | Announcement                  |
-| ------------ | ----------------------------- |
-| Play         | "Playing"                     |
-| Pause        | "Paused"                      |
-| Stop         | "Stopped"                     |
-| Record start | "Recording on Vocals, Guitar" |
-| Record stop  | "Recording stopped"           |
-
-**Track/clip operations:**
-
-| Event                   | Announcement                        |
-| ----------------------- | ----------------------------------- |
-| Track selected          | "Track Vocals selected"             |
-| Track added             | "Track Piano added"                 |
-| Track removed           | "Track Piano removed"               |
-| Track muted / unmuted   | "Vocals muted" / "Vocals unmuted"   |
-| Track soloed / unsoloed | "Vocals soloed" / "Vocals unsoloed" |
-| Clip split              | "Clip split at 5.2 seconds"         |
-| Record armed            | "Vocals armed for recording"        |
-| Loop enabled / disabled | "Loop enabled" / "Loop disabled"    |
-| Zoom in / out           | "Zoom: 512 samples per pixel"       |
-
-**Not announced** (query on demand):
-
-- Time updates during playback (continuous, would be noisy)
-- Selection changes (visual operation)
+**Not announced:** the start of playback (it is heard); mute, solo, volume, pan, loop, zoom and a selected track (the control that made the change says it; the undo of a mix change is announced); a track or clip the page adds or removes as an element (no undo step); the position; the start of a take (the open microphone would record it; `recordingStarted` can be given a text).
 
 ### Scope & Deferred Work
 
@@ -2239,13 +2223,6 @@ editor.addEventListener('daw-undo-state', (e) => {
 ```
 
 Note: `<daw-undo-button>` and `<daw-redo-button>` (also #466) are to handle this automatically — the event is for custom UI.
-
-### Live Region Announcements
-
-| Action | Announcement |
-| ------ | ------------ |
-| Undo   | "Undo"       |
-| Redo   | "Redo"       |
 
 ---
 
@@ -2455,7 +2432,8 @@ Create `@dawcore/components` package with core elements:
 - [x] Playback: play/pause/stop/seek via element methods
 - [x] Recording core: start/stop via editor methods, worklet capture, live waveform preview (arming surface — epic #453)
 - [x] Custom events for state changes (recording/track/clip/effect events; `daw-timeupdate` — #459; `daw-ready` on the editor — #1203; not yet: `daw-tracks-change` on the editor — #468, `daw-record-arm` — #469)
-- [ ] Accessibility — ARIA roles/labels, keyboard track navigation, live region, focus indicators → **epic #456**
+- [x] Live region announcements (core's `AnnouncementText`, `editor.announcementText`, `editor.announce()`)
+- [ ] Accessibility — ARIA roles/labels, keyboard track navigation, focus indicators → **epic #456**
 - [x] `<daw-player>` — lightweight single-track HTMLMediaElement player → core done (#473); follow-ups: effects (#475), `<daw-playback-rate>` (#476), transport-compat tests (#474), annotations (#477)
 - [ ] `<daw-playback-rate>` — playback speed transport element → #476
 

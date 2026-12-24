@@ -498,11 +498,13 @@ function RecordToPlaylist({ selectedTrackId }: { selectedTrackId: string | null 
       <button onClick={handleRecord}>
         {isRecording ? 'Stop & Add to Playlist' : 'Start Recording'}
       </button>
-      {error && <span role="alert">{error.message}</span>}
+      {error && <span>{error.message}</span>}
     </>
   );
 }
 ```
+
+The provider that plays the arrangement announces the end of a take and the hook's `error` to a screen reader, so the text above has no `role="alert"` ([Screen Reader Announcements](/docs/react/guides/screen-readers)). The start of a take is silent unless you give it a text: the open microphone would record it.
 
 The hook keeps no copy of the tracks: it reads the arrangement when the take starts and when it ends. The take is added to the track it was started on (whatever is selected by then) with one `arrangement.updateTrack()`, so the take and the clips it trims, removes or splits are **one undo step**.
 
@@ -866,7 +868,7 @@ function RecordingControls({
       </button>
       <button onClick={onAddTrack}>+ Add Track</button>
       {stream && <SegmentedVUMeter meter={meter} />}
-      {error && <span role="alert">{error.message}</span>}
+      {error && <span>{error.message}</span>}
     </div>
   );
 }
@@ -1022,5 +1024,6 @@ Recording requires:
 
 ## Next Steps
 
+- [Screen Reader Announcements](/docs/react/guides/screen-readers) - What is said during and after a take
 - [Annotations](/docs/react/guides/annotations) - Add annotations to recordings
 - [Track Management](/docs/react/guides/track-management) - Manage recorded tracks

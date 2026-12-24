@@ -146,6 +146,10 @@ The clip's `offset` skips this latency and its `duration` is shorter by the same
 
 `useIntegratedRecording` captures the selected track id in `startRecording()` (the running take's `trackId`, also returned as the `recordingTrackId` state for the live preview) and `stopRecording()` adds the take to THAT track, whatever is selected by then. The target cannot be switched mid-take: the maintainer's rule (2026-11-11), the same as dawcore, whose session is keyed by the track id. `startRecording()` refuses a MIDI track (returns `false`, sets `error`): a track holds one kind of clip and a take is audio, and the engine rejects an audio clip on a MIDI track.
 
+## Errors Are Announced by the Editor That Plays the Arrangement
+
+`useIntegratedRecording` can run above the provider, so it has no announcer: it hands each new `error` to the engine's `announceFailure(arrangement, { what: 'recording', error })`, and the provider that plays the arrangement says it. `useRecording` and `useMicrophoneAccess` by themselves know no arrangement and announce nothing. The end of a take is said by `announceArrangement` (engine), from the arrangement's takes, not from this hook.
+
 ## Worklet Modules on a Shared Context
 
 `useRecording` skips `addModule()` after its first success (`workletLoadedRef`, per hook instance). `useMicrophoneLevel` has no such flag: it calls `addMeterWorkletModule()` each time its stream effect runs. Several instances on one context do not collide: adding the same module URL to one context a second time resolves without an error (a throwaway run in headless Chromium, Firefox and WebKit on a native `AudioContext`, one call after the other and two at once, not in the repository), and standardized-audio-context, which Tone's `rawContext` is, returns at once for a URL it has already added to that context (read in its `add-audio-worklet-module.js`).

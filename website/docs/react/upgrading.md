@@ -862,6 +862,46 @@ grep -rnE "<(Waveform|WaveformEditor|MediaElementWaveform|WaveformFrame|Waveform
 </WebAudioProvider>
 ```
 
+## The providers announce what happened to a screen reader; remove live regions of your own for it
+
+**Packages:** `@waveform-playlist/browser`, `core`, `engine`, `recording`.
+
+`WebAudioProvider` and `MediaElementProvider` now hold two live regions and say what happened that is not where the focus is: an edit that is an undo step, an undo and a redo, audio that has loaded or could not be loaded, Pause, Stop, the end of a play that had an end, a finished or failed export, a recorded take and a recording that failed. A live region your app has for one of these is now read besides it.
+
+Two elements with `aria-live` are in the page, hidden from sight, in a `<div data-announcements>` where the provider is.
+
+**Find:** live regions of your own, and tests that look for one:
+
+```bash
+grep -rnE "aria-live|role=\{?['\"](alert|status)|getByRole\(['\"](alert|status)" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules .
+```
+
+**Replace with:** the text without the live region, where the provider announces the same. Keep the live region for a message of `useRecording` or `useMicrophoneAccess` used by themselves, for `onPlayRefused` and `onAdapterError`, and for your app's own.
+
+```tsx
+// Before: useIntegratedRecording's error, or ExportWavButton's onExportError
+{
+  error && <p role="alert">{error.message}</p>;
+}
+
+// After: shown here, announced by the provider
+{
+  error && <p>{error.message}</p>;
+}
+```
+
+To say it in another language, in other words or not at all, give the provider `announcementText`; for a message of your own use `useAnnounce()`:
+
+```tsx
+<WebAudioProvider
+  arrangement={arrangement}
+  createAdapter={createAdapter}
+  announcementText={{ exportFinished: () => 'Export fertig', paused: () => '' }}
+>
+```
+
+Every message: [Screen Reader Announcements](/docs/react/guides/screen-readers).
+
 ## Clip parts carry no dnd-kit attributes: the header is a button, the trim handles are for the pointer only
 
 **Packages:** `@waveform-playlist/browser`, `ui-components`.

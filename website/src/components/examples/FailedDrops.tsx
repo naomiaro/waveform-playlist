@@ -11,7 +11,12 @@
 import React, { useEffect, useState } from 'react';
 import { useArrangementSources } from '@waveform-playlist/browser/web-audio';
 import { isLoadingClip } from '@waveform-playlist/core';
-import type { ArrangementTrack, ClipSource, LoadingClip } from '@waveform-playlist/core';
+import type {
+  AnnouncementText,
+  ArrangementTrack,
+  ClipSource,
+  LoadingClip,
+} from '@waveform-playlist/core';
 import type { Arrangement, ArrangementSourceState } from '@waveform-playlist/engine';
 
 export interface FailedDrop {
@@ -74,13 +79,22 @@ export function useFailedDrops(arrangement: Arrangement): readonly FailedDrop[] 
 
 interface FailedDropsAlertProps {
   drops: readonly FailedDrop[];
+  /**
+   * `alert` on a page whose provider goes with its last track, and the failure
+   * it would announce with it; such a page gives its provider
+   * `ALERT_SAYS_FAILED_DROPS`. Left out, the provider announces the failures.
+   */
+  role?: 'alert';
 }
 
+/** For the provider of a page whose `FailedDropsAlert` has the role `alert`: said once. */
+export const ALERT_SAYS_FAILED_DROPS: Partial<AnnouncementText> = { loadFailed: () => '' };
+
 /** The list of dropped files that could not be loaded; nothing while there are none. */
-export const FailedDropsAlert: React.FC<FailedDropsAlertProps> = ({ drops }) => {
+export const FailedDropsAlert: React.FC<FailedDropsAlertProps> = ({ drops, role }) => {
   if (drops.length === 0) return null;
   return (
-    <div role="alert" style={ALERT_STYLE}>
+    <div role={role} style={ALERT_STYLE}>
       {drops.map((drop, i) => (
         <div key={i}>
           Failed to load &quot;{drop.name}&quot;: {drop.message}

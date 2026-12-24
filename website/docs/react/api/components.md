@@ -921,7 +921,8 @@ function ExportMix() {
         onExportComplete={(blob) => console.log('Exported:', blob.size, 'bytes')}
         onExportError={(error) => setExportError(error.message)}
       />
-      {exportError && <p role="alert">{exportError}</p>}
+      {/* Shown only: the provider announces a failed export to a screen reader. */}
+      {exportError && <p>{exportError}</p>}
     </>
   );
 }

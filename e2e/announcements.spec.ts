@@ -98,6 +98,7 @@ const SURFACES = [
     url: () => `${DOCS}/examples/mir-spectrogram`,
     loaded: '4 tracks loaded',
     region: '[data-announcements]',
+    timeline: '[data-scroll-container]',
   },
   {
     name: '<daw-editor>',
@@ -105,10 +106,11 @@ const SURFACES = [
     url: () => `${DAWCORE}/multiclip.html`,
     loaded: '7 tracks loaded',
     region: 'daw-editor .announcements',
+    timeline: 'daw-editor .scroll-area',
   },
 ];
 
-for (const { name, tag, url, loaded, region } of SURFACES) {
+for (const { name, tag, url, loaded, region, timeline } of SURFACES) {
   test.describe(`${name}: announcements`, { tag }, () => {
     test.beforeEach(async ({ page }) => {
       await page.addInitScript(logAnnouncements);
@@ -152,6 +154,27 @@ for (const { name, tag, url, loaded, region } of SURFACES) {
         .toEqual([expect.stringMatching(/^Paused at [\d.]+ seconds?$/)]);
       await press(page, 'Escape');
       await expect.poll(async () => (await announced(page))[1]).toBe('Stopped at 0 seconds');
+    });
+
+    test('a played selection that comes to its end is said to have ended, not to be stopped', async ({
+      page,
+    }) => {
+      const area = page.locator(timeline).first();
+      await area.scrollIntoViewIfNeeded();
+      const box = await area.boundingBox();
+      if (!box) throw new Error('the timeline has no box');
+      const [x, y] = [Math.max(box.x, 0) + 400, box.y + 160];
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 20, y, { steps: 4 });
+      await page.mouse.up();
+      await forget(page);
+      await press(page, 'Space');
+      await expect
+        .poll(() => announced(page), { timeout: 20_000 })
+        .toEqual([
+          expect.stringMatching(/^Playback ended, cursor at (\d+ minutes? )?[\d.]+ seconds?$/),
+        ]);
     });
 
     test('a message is not in the accessibility tree while a modal dialog is open elsewhere', async ({
