@@ -536,9 +536,40 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
       for (const text of ['abc', '00:75:00', '-1', '']) {
         await startInput.fill(text);
         await startInput.press('Enter');
-        await expect(startInput).toHaveValue('00:00:01.500');
+        await expect(startInput).toHaveValue(text);
+        await expect(startInput).toHaveAttribute('aria-invalid', 'true');
         await expect(endInput).toHaveValue('00:00:03.250');
+        await startInput.press('Escape');
+        await expect(startInput).toHaveValue('00:00:01.500');
       }
+    });
+
+    test('Enter keeps the focus, and a text that is not a time stays with its message', async ({
+      page,
+    }) => {
+      const startInput = page.getByRole('textbox', { name: 'Start of audio selection' });
+      const endInput = page.getByRole('textbox', { name: 'End of audio selection' });
+      const message = page.getByRole('alert').filter({ hasText: 'Not a time' });
+
+      await endInput.fill('3');
+      await endInput.press('Enter');
+      await expect(endInput).toBeFocused();
+      await expect(endInput).toHaveValue('00:00:03.000');
+
+      await startInput.fill('soon');
+      await startInput.press('Tab');
+      await expect(endInput).toBeFocused();
+      await expect(startInput).toHaveValue('soon');
+      await expect(message).toHaveText('Not a time. Write it like 00:01:23.500');
+      await expect(startInput).toHaveAccessibleDescription(
+        'Not a time. Write it like 00:01:23.500'
+      );
+
+      await startInput.fill('1');
+      await expect(message).toHaveCount(0);
+      await startInput.press('Enter');
+      await expect(startInput).toBeFocused();
+      await expect(startInput).toHaveValue('00:00:01.000');
     });
 
     // #825: a start typed after the end was shown in order, and the cursor

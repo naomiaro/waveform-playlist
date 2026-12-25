@@ -10,7 +10,7 @@
  */
 
 import { sitePath } from '../../utils/sitePath';
-import React, { useCallback, useRef, useEffect, useState } from 'react';
+import React, { useCallback, useId, useRef, useEffect, useState } from 'react';
 import styled from 'styled-components';
 import { Theme, Button, Flex, Card, Text, Separator, Slider, Select, Switch, TextField } from '@radix-ui/themes';
 import {
@@ -297,40 +297,78 @@ const CustomTrackControls: React.FC = () => {
   );
 };
 
-// A Radix text field for one time. Like the library's TimeInput, only the text
-// being typed is state, with the format it was typed in (a format change
-// abandons the edit); otherwise the field shows `value`. It commits on blur
-// (or Enter), and text that is not a time (parseTime gives null) changes
-// nothing: the field shows `value` again.
+// What is typed in a time field. `refusedAt` is the value of the field when the
+// text was refused as no time; null while it is typed.
+interface TimeDraft {
+  text: string;
+  format: TimeFormat;
+  refusedAt: number | null;
+}
+
+// A Radix text field for one time, which works like the library's TimeInput.
+// Only the text being typed is state; otherwise the field shows `value`. Enter
+// and leaving the field commit it and Escape puts the time back. Text that is
+// not a time (parseTime gives null) stays, with a message, until it is changed.
+// A change of the format, or of the value under refused text, drops the text.
 const TimeField: React.FC<{
   value: number;
   format: TimeFormat;
   placeholder: string;
   onCommit: (seconds: number) => void;
 }> = ({ value, format, placeholder, onCommit }) => {
-  const [draft, setDraft] = useState<{ text: string; format: TimeFormat } | null>(null);
-  const activeDraft = draft?.format === format ? draft : null;
+  const messageId = useId();
+  const [draft, setDraft] = useState<TimeDraft | null>(null);
+  const isOver =
+    draft !== null &&
+    (draft.format !== format || (draft.refusedAt !== null && draft.refusedAt !== value));
+  if (isOver) setDraft(null);
+  const shown = formatTime(value, format);
+  const isRefused = draft !== null && draft.refusedAt !== null;
 
   const commit = () => {
+    if (draft === null) return;
+    const seconds = parseTime(draft.text, format);
+    if (seconds === null) {
+      setDraft({ ...draft, refusedAt: value });
+      return;
+    }
     setDraft(null);
-    if (activeDraft === null) return;
-    const seconds = parseTime(activeDraft.text, format);
-    if (seconds !== null) onCommit(seconds);
+    if (seconds !== parseTime(shown, format)) onCommit(seconds);
   };
 
   return (
-    <TextField.Root
-      value={activeDraft?.text ?? formatTime(value, format)}
-      onChange={(e) => setDraft({ text: e.target.value, format })}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' && !isComposingKey(e.nativeEvent)) e.currentTarget.blur();
-      }}
-      placeholder={placeholder}
-      aria-label={'Selection ' + placeholder.toLowerCase()}
-      size="2"
-      style={{ width: '140px' }}
-    />
+    <Flex direction="column" gap="1">
+      <TextField.Root
+        value={draft?.text ?? shown}
+        onChange={(e) => {
+          const text = e.target.value;
+          setDraft(text === shown ? null : { text, format, refusedAt: null });
+        }}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (isComposingKey(e.nativeEvent)) return;
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commit();
+          } else if (e.key === 'Escape' && draft !== null) {
+            e.preventDefault();
+            setDraft(null);
+          }
+        }}
+        autoComplete="off"
+        spellCheck={false}
+        placeholder={placeholder}
+        aria-label={'Selection ' + placeholder.toLowerCase()}
+        aria-invalid={isRefused || undefined}
+        aria-describedby={isRefused ? messageId : undefined}
+        size="2"
+        style={{ width: '140px' }}
+      />
+      {/* On the page before it has a text, so that a screen reader says it. */}
+      <Text id={messageId} role="alert" size="1" style={{ maxWidth: '140px' }}>
+        {isRefused ? 'Not a time. Write it like ' + formatTime(83.5, format) : null}
+      </Text>
+    </Flex>
   );
 };
 
@@ -342,14 +380,14 @@ const CustomSelectionInputs: React.FC = () => {
   const format = timeFormat as TimeFormat;
 
   return (
-    <Flex gap="2" align="center">
+    <Flex gap="2" align="start">
       <TimeField
         value={selectionStart}
         format={format}
         placeholder="Start"
         onCommit={(start) => setSelection(start, selectionEnd)}
       />
-      <Text size="2" color="gray">to</Text>
+      <Text size="2" color="gray" style={{ lineHeight: 'var(--space-6)' }}>to</Text>
       <TimeField
         value={selectionEnd}
         format={format}

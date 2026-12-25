@@ -21,7 +21,7 @@ test.describe('Flexible API Example', { tag: '@react' }, () => {
 
   // The page's own selection fields (Radix) commit on blur or Enter (#815):
   // they parsed every keystroke, and text that was not a time moved the edge to 0.
-  test('the selection fields commit a typed time and ignore text that is not one', async ({
+  test('the selection fields commit a typed time, and keep text that is not one with a message', async ({
     page,
   }) => {
     const start = page.getByPlaceholder('Start', { exact: true });
@@ -35,11 +35,17 @@ test.describe('Flexible API Example', { tag: '@react' }, () => {
     await start.fill('1.5');
     await start.press('Enter');
     await expect(start).toHaveValue('00:00:01.500');
+    await expect(start).toBeFocused();
 
     await start.fill('abc');
     await start.press('Enter');
-    await expect(start).toHaveValue('00:00:01.500');
+    await expect(start).toHaveValue('abc');
+    await expect(start).toHaveAccessibleDescription('Not a time. Write it like 00:01:23.500');
     await expect(end).toHaveValue('00:00:03.250');
+
+    await start.press('Escape');
+    await expect(start).toHaveValue('00:00:01.500');
+    await expect(start).toHaveAccessibleDescription('');
   });
 
   // Review of #951: the fields were keyed by their own text, so a collapsed

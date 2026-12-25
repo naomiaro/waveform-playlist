@@ -708,6 +708,33 @@ In v18 an edge drag let go of a neighbour it had moved as soon as your app chang
 
 **Replace with:** nothing to change.
 
+## The time inputs keep the focus on Enter, and text that is not a time
+
+**Packages:** `@waveform-playlist/ui-components` (`TimeInput`, `SelectionTimeInputs`), `@waveform-playlist/browser` (`SelectionTimeInputs`).
+
+- **Enter** takes the time and the focus stays in the input; before, the input lost it. A form around the input is no longer sent by that Enter.
+- **Escape** puts back the time the input had; before, it did nothing. An Escape with nothing to put back is left to the page, for example to close a dialog.
+- **Text that is not a time** stays, with `aria-invalid` and a message after the input, until the user changes it, or the value or the format changes. Before, the old time came back and nothing said why.
+- **`onChange` and `onSelectionChange`** are not called for a time that reads the same as the one shown.
+
+Each input is now in a `<span>` of its own, with its label and a `<span role="alert">` for the message under it, empty while there is nothing to say. `className` stays on the input. CSS that reaches the input as a direct child of your element (`.toolbar > input`), or gives it a width in percent, needs a change. Give it your own words with the new prop `notATime`; the default is `Not a time. Write it like 00:01:23.500`, with the example in the format of the input.
+
+**Find:**
+
+```bash
+grep -rnwE "TimeInput|SelectionTimeInputs" src
+```
+
+**Replace with:** nothing, unless your app is translated, or your code or tests wait for the input to lose focus after Enter, for the old text after a bad one, or for the form to be sent:
+
+```tsx
+// Before
+<SelectionTimeInputs />
+
+// After
+<SelectionTimeInputs notATime={t('notATime')} />
+```
+
 ## Under `mono`, a take's live preview draws the mix of its channels
 
 **Packages:** `@waveform-playlist/browser`.
