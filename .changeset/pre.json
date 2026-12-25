@@ -130,6 +130,7 @@
     "recording-dead-resets",
     "remove-clip-overlapping-track",
     "reorder-out-of-page-dawcore",
+    "screen-reader-announcements",
     "selected-track-mark-browser",
     "selected-track-mark-core",
     "selected-track-mark-dawcore",
