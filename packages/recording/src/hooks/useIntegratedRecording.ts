@@ -550,16 +550,16 @@ export function useIntegratedRecording(
   const heardRef = useRef<HeardErrors>({});
   useEffect(() => {
     const heard = heardRef.current;
-    heardRef.current = { hookError, micError, meterError, recError };
+    heardRef.current = { hookError, micError, recError };
     const say = (what: 'recording' | 'microphone', error: Error) =>
       announceFailure(arrangement, { what, error });
     if (hookError?.what && hookError !== heard.hookError) say(hookError.what, hookError.error);
     if (micError && micError !== heard.micError) say('microphone', micError);
-    if (meterError && meterError !== heard.meterError) say('microphone', meterError);
+    // Not `meterError`: without its level the microphone may still record.
     // A microphone that is gone is said as `micError`; the take up to there is kept.
     const isNews = recError && recError !== heard.recError;
     if (isNews && recError.message !== MICROPHONE_LOST) say('recording', recError);
-  }, [hookError, micError, meterError, recError, arrangement]);
+  }, [hookError, micError, recError, arrangement]);
 
   return {
     // Recording state
@@ -593,11 +593,10 @@ interface HookError {
   readonly error: Error;
 }
 
-/** The errors the last render had, each by where it comes from. */
+/** The errors the last render had that are announced, each by where it comes from. */
 interface HeardErrors {
   readonly hookError?: HookError | null;
   readonly micError?: Error | null;
-  readonly meterError?: Error | null;
   readonly recError?: Error | null;
 }
 

@@ -71,6 +71,8 @@ export interface ProviderPlayback {
   stop(): void;
   seekTo(time: number): void;
   takesChanged(isTakeRunning: boolean): void;
+  /** The player gets other audio: what played ends, and a screen reader is not told so. */
+  audioChanged(): void;
   /** The ids the store has just renamed; `getAnnotations()` already has the new ones. */
   annotationsRenamed(renamed: NonNullable<AnnotationStoreChange['renamed']>): void;
   /** The player says where it is, outside the frame loop: a page in the background draws no frames. */
@@ -87,6 +89,7 @@ export function createProviderPlayback(parts: ProviderPlaybackParts): ProviderPl
   const { playerRef, currentTimeRef, visualTimeRef, setPlayingAnnotationId } = parts;
   const { source: drag, publish: publishDrag } = createValueSource<number | null>(null);
   let isTakeBeginning = false;
+  let isAudioChanging = false;
   let isHere = true;
   let departure = deferred<void>();
 
@@ -129,7 +132,7 @@ export function createProviderPlayback(parts: ProviderPlaybackParts): ProviderPl
     endTakes: () => playerRef.current?.endTakes(),
     tell(news) {
       follow();
-      parts.announcer.playback(news, playback.getSnapshot);
+      if (!isAudioChanging) parts.announcer.playback(news, playback.getSnapshot);
       if (news.what === 'refused') playerRef.current?.refused(news.error);
     },
   });
@@ -283,6 +286,16 @@ export function createProviderPlayback(parts: ProviderPlaybackParts): ProviderPl
         }
       }
       playback.send({ type: isTakeRunning ? 'takeBegan' : 'takesEnded' });
+    },
+    audioChanged() {
+      // The stop is not the user's; one of the user's that is not said yet is.
+      parts.announcer.keepPlayback();
+      isAudioChanging = true;
+      try {
+        playback.send({ type: 'audioChanged' });
+      } finally {
+        isAudioChanging = false;
+      }
     },
     annotationsRenamed(renamed) {
       const after = parts.getAnnotations().map((annotation) => annotation.id);

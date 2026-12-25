@@ -232,12 +232,13 @@ describe('what a screen reader is told of the microphone (#1114)', () => {
     expect(heard[1][1]).toMatch(/^The microphone was disconnected/);
   });
 
-  it('is that the level of the microphone cannot be read', async () => {
+  it('is nothing of a level meter that fails: the microphone may record', async () => {
     const { heard, view } = mountHeard();
     workletsModule.addMeterWorkletModule.mockRejectedValueOnce(new Error('no meter'));
     await act(async () => view.result.current.requestMicAccess());
     view.rerender({ id: null });
-    expect(heard).toEqual([['microphoneFailed', 'no meter']]);
+    expect(view.result.current.error?.message).toBe('no meter');
+    expect(heard).toEqual([]);
   });
 
   it('is nothing of a refused change of the microphone while the take goes on', async () => {

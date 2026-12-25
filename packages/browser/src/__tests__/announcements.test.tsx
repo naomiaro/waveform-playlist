@@ -318,7 +318,7 @@ describe('MediaElementProvider: the audio', () => {
         track={{ source, waveformData: data, name }}
         createPlayout={createPlayout}
       >
-        <i />
+        <PlayProbe />
       </MediaElementProvider>
     );
     const view = render(ui('a.mp3'));
@@ -348,6 +348,31 @@ describe('MediaElementProvider: the audio', () => {
     await emit('loadedmetadata');
     expect(said()).toEqual([['Talk loaded', 'Next loaded'], []]);
   });
+
+  it.each(['playing', 'paused', 'stopped'] as const)(
+    'says nothing of playback for new audio while %s, but a stop from before it',
+    async (phase) => {
+      const { emit, show } = mount();
+      await emit('loadedmetadata');
+      await act(async () => controls.play(3));
+      if (phase !== 'playing') act(() => controls.pause());
+      await pause();
+      const before = said()[0].length;
+      act(() => {
+        if (phase === 'stopped') controls.stop();
+        show('b.mp3', 'Next');
+      });
+      await emit('loadedmetadata');
+      expect(said()[0].slice(before)).toEqual(
+        phase === 'stopped' ? ['Stopped at 3 seconds', 'Next loaded'] : ['Next loaded']
+      );
+      // The next stop is the user's again.
+      await act(async () => controls.play(2));
+      act(() => controls.stop());
+      await pause();
+      expect(said()[0].slice(-1)[0]).toBe('Stopped at 2 seconds');
+    }
+  );
 
   it('interrupts when it could not be loaded', async () => {
     const { emit } = mount();

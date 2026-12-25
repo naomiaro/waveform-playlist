@@ -359,6 +359,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     currentTimeRef,
     playerRef,
     drawDragCursor,
+    audioChanged,
     dropDragCursor,
     play,
     playAnnotation,
@@ -756,7 +757,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         // `setSelection`, `setActiveAnnotationId`) runs after this and is kept.
         // Its player is let go of first: only its disposal is left to do.
         playoutRef.current = null;
-        playback.send({ type: 'audioChanged' });
+        audioChanged();
         // A selection drag in progress does not bring the old position back.
         dropDragCursor();
         selectionRef.current = NO_SELECTION;
@@ -793,6 +794,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     setActiveAnnotationId,
     createPlayout,
     playback,
+    audioChanged,
     playerReports,
     nextPlayer,
     dropDragCursor,

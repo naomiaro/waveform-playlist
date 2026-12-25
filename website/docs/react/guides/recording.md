@@ -504,7 +504,7 @@ function RecordToPlaylist({ selectedTrackId }: { selectedTrackId: string | null 
 }
 ```
 
-The provider that plays the arrangement announces the end of a take and the hook's `error` to a screen reader, so the text above has no `role="alert"` ([Screen Reader Announcements](/docs/react/guides/screen-readers)). The start of a take is silent unless you give it a text: the open microphone would record it.
+The provider that plays the arrangement announces the end of a take, a take that failed and a microphone that is not available to a screen reader, so the text above has no `role="alert"` ([Screen Reader Announcements](/docs/react/guides/screen-readers)). The start of a take is silent unless you give it a text: the open microphone would record it.
 
 The hook keeps no copy of the tracks: it reads the arrangement when the take starts and when it ends. The take is added to the track it was started on (whatever is selected by then) with one `arrangement.updateTrack()`, so the take and the clips it trims, removes or splits are **one undo step**.
 
