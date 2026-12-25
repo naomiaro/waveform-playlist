@@ -206,3 +206,117 @@ describe.each([
     });
   }
 );
+
+describe('a track removeTrack() removed and an Undo brought back is the page’s again', () => {
+  /** Two page tracks; the first was removed and is back, its element out of the page. */
+  async function broughtBack() {
+    const { editor, trackEl: el, clipId } = await loadedClip();
+    const own = editor.arrangement;
+    editor.removeTrack(el.trackId);
+    await tick(3);
+    own.undo();
+    await tick(2);
+    const removed: string[] = [];
+    editor.addEventListener('daw-track-removed', (e: CustomEvent) =>
+      removed.push(e.detail.trackId)
+    );
+    const isThere = () => own.getTracks().some((t: Any) => t.id === el.trackId);
+    expect(isThere()).toBe(true);
+    return { editor, own, el, clipId, removed, isThere };
+  }
+
+  it('its element put back, the track let go of, the element taken out: gone for good, and said', async () => {
+    const { editor, own, el, removed, isThere } = await broughtBack();
+    editor.append(el);
+    await tick(3);
+    own.removeTrack(el.trackId);
+    await tick(2);
+    el.remove();
+    await tick(3);
+    expect(removed).toEqual([el.trackId]);
+    while (own.canUndo) own.undo();
+    expect(isThere()).toBe(false);
+  });
+
+  it('its element put back, then removed on an editor out of the page: its clip id is free', async () => {
+    const { editor, own, el, clipId } = await broughtBack();
+    const saved = own.getTracks();
+    editor.append(el);
+    await tick(3);
+    editor.remove();
+    await tick(2);
+    editor.removeTrack(el.trackId);
+    await tick(2);
+    expect(editor._elementClipIds.has(clipId)).toBe(false);
+    document.body.append(editor);
+    await tick(3);
+    while (own.canUndo) own.undo();
+    while (own.canRedo) own.redo();
+    expect(own.getTracks()).toEqual([]);
+    expect(() => (editor.arrangement = createArrangement({ tracks: saved }))).not.toThrow();
+  });
+
+  it('its element put back, a <daw-clip> taken out while the editor is out of the page: the clip goes', async () => {
+    const { editor, own, el } = await broughtBack();
+    editor.append(el);
+    await tick(3);
+    editor.remove();
+    await tick(2);
+    el.querySelector('daw-clip')!.remove();
+    document.body.append(editor);
+    await tick(3);
+    expect(own.getTracks().map((t: Any) => t.clips)).toEqual([[]]);
+  });
+
+  it.each([true, false])(
+    'its element put back with another <daw-clip> in it (in the page: %s): the clip enters, and goes with its element',
+    async (inPage) => {
+      const { editor, own, el, clipId } = await broughtBack();
+      const added: Any = document.createElement('daw-clip');
+      added.setAttribute('src', '/a.wav');
+      added.setAttribute('start', '20');
+      el.append(added);
+      editor.append(el);
+      await tick(4);
+      const held = () => own.getTracks()[0].clips.map((c: Any) => c.id);
+      expect(held()).toEqual([clipId, added.clipId]);
+      expect([...editor._extras.get(el.trackId).peaksSrc.keys()].sort()).toEqual(
+        [clipId, added.clipId].sort()
+      );
+      if (!inPage) editor.remove();
+      await tick(2);
+      added.remove();
+      if (!inPage) document.body.append(editor);
+      await tick(3);
+      expect(held()).toEqual([clipId]);
+    }
+  );
+
+  it('given a setting before its element is put back: no undo step is lost', async () => {
+    const { editor, own, el, isThere } = await broughtBack();
+    own.updateTrack(el.trackId, (t: Any) => ({ ...t, name: 'Edited' }));
+    editor.updateTrack(el.trackId, { spectrogramConfig: { fftSize: 512 } });
+    own.removeTrack(el.trackId);
+    await tick(2);
+    editor.append(el);
+    await tick(3);
+    expect(editor._trackLinkState(el.trackId)).toBe('detached');
+    own.undo();
+    expect(isThere()).toBe(true);
+    expect(own.getTracks()[0].name).toBe('Edited');
+  });
+
+  it('a waiting <daw-track> taken out and put back is listed where it is now', async () => {
+    const editor: Any = await mountEditor({
+      adapter: null,
+      html: '<daw-track name="A"></daw-track><daw-track name="B"></daw-track>',
+    });
+    const a = editor.querySelector('daw-track');
+    expect(editor.tracks.map((t: Any) => t.name)).toEqual(['A', 'B']);
+    a.remove();
+    await tick(3);
+    editor.append(a);
+    await tick(3);
+    expect(editor.tracks.map((t: Any) => t.name)).toEqual(['B', 'A']);
+  });
+});

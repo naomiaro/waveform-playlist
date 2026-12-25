@@ -1317,8 +1317,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this.dispatchEvent(new CustomEvent('daw-ready', { bubbles: true, composed: true }));
   }
   /**
-   * Queued ids still waiting: an entry a swap ended (`_abortEntry`) and a track
-   * removed before it entered (`_forgetTrack`) leave their id in the queue, where it enters nothing, and is not on its way.
+   * Queued ids still waiting: an entry a swap ended (`_abortEntry`) leaves its id
+   * in the queue, where it enters nothing, and is not on its way.
    */
   private _waitingQueue(): readonly string[] {
     return this._entryQueue.filter((id) => this._pending.has(id));
@@ -3590,8 +3590,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // the arrangement and the descriptors (#848), so the children's
     // reconnect enters nothing again, also a track an Undo took out.
     if (this._hasPageTrack(trackId)) {
-      // Also one an Undo brought back after its removal: the page's again.
-      if (this._ownHolds(trackId)) this._noteEntered(trackId, this._ownArrangement);
+      this._recordPageTrack(trackId, trackEl);
       this._trackElements.set(trackId, trackEl);
       this._notifyTrackControls();
       // The row reads the element (#484): an element inserted again for a
@@ -3610,6 +3609,23 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._queueEntry(trackId);
     // A control linked to it draws it from now on (waiting, or entered).
     this._notifyTrackControls();
+  }
+  /**
+   * The element of a page track is here. One that was removed and that an Undo
+   * brought back is the page's again: the editor let go of its record with the
+   * removal, and it gets the default settings.
+   */
+  private _recordPageTrack(trackId: TrackId, trackEl: DawTrackElement): void {
+    if (!this._ownHolds(trackId)) return;
+    this._noteEntered(trackId, this._ownArrangement);
+    if (this._extras.has(trackId)) return;
+    const extras = this._defaultExtras(trackId, this._ownArrangement);
+    if (!extras) return;
+    this._extras = new Map(this._extras).set(trackId, extras);
+    // Its clips' elements announced themselves before it.
+    for (const el of trackEl.querySelectorAll('daw-clip') as NodeListOf<DawClipElement>) {
+      this._takeClip(trackId, el.clipId, el.peaksSrc || '');
+    }
   }
   /**
    * A `<daw-track>` that left the editor: its track goes, with the clips its
@@ -3845,9 +3861,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   /**
    * What the editor has for a track by its id: its element, its declaration,
-   * its extras. An id left in the queue enters nothing (`_waitingQueue`).
+   * its extras, its place among the waiting ones.
    */
   private _forgetTrack(trackId: TrackId): void {
+    this._entryQueue = this._entryQueue.filter((id) => id !== trackId);
+    this._entryGroups.delete(trackId);
     this._settleEntry(trackId, new Error('track "' + trackId + '" was removed before it entered'));
     this._trackElements.delete(trackId);
     const nextPending = new Map(this._pending);
@@ -6046,6 +6064,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       }),
     };
     this._extras = new Map(this._extras).set(trackId, next);
+    // One an Undo brought back is the editor's again.
+    if (!this._handedIn) this._noteEntered(trackId, this._ownArrangement);
     if (next.renderMode !== extras.renderMode) this._renderModeChanged(extras.renderMode);
     if (next.spectrogramConfig !== extras.spectrogramConfig) {
       this._spectrogramController?.setTrackConfig(trackId, next.spectrogramConfig ?? null);

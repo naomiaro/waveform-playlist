@@ -634,12 +634,11 @@ describe('an id the app makes shared after hand-in (the app’s to avoid)', () =
     const a = await appendTrackElement(editor, { name: 'A', midi: { notes: NOTES } });
     const b = await appendTrackElement(editor, { name: 'B', midi: { notes: NOTES } });
     const own = editor.arrangement;
-    // Back by an Undo, with its element: the editor keeps no settings for it.
+    // Back by an Undo, with no element: the editor has no settings for it.
     editor.removeTrack(b.trackId);
     await tick(3);
     own.undo();
-    editor.append(b);
-    await tick(3);
+    await tick(1);
     expect(editor._extras.has(b.trackId)).toBe(false);
     const handed = createArrangement();
     editor.arrangement = handed;
@@ -648,7 +647,9 @@ describe('an id the app makes shared after hand-in (the app’s to avoid)', () =
     editor.addEventListener('daw-clip-error', refused);
     const clipEl = a.querySelector('daw-clip');
     own.updateTrack(a.trackId, (t: Any) => ({ ...t, clips: [{ ...t.clips[0], start: 8 }] }));
+    // The clip announces itself before the element it is in.
     b.append(clipEl);
+    editor.append(b);
     await tick(3);
     expect(refused).not.toHaveBeenCalled();
     expect(own.getTracks().map((t: Any) => t.clips.length)).toEqual([0, 2]);
@@ -1017,8 +1018,6 @@ describe('daw-track-removed while a copy is played', () => {
     own.undo();
     editor.append(kick);
     await tick(3);
-    // Fixture guard: such a track has no extras.
-    expect(editor._extras.has(kick.trackId)).toBe(false);
     editor.arrangement = createArrangement();
     const removed = vi.fn();
     editor.addEventListener('daw-track-removed', removed);

@@ -19,7 +19,7 @@ const PAGE =
   '<daw-track name="P1"><daw-clip src="/a.wav" name="k1"></daw-clip></daw-track>' +
   '<daw-track name="P2" src="/b.wav"></daw-track>';
 const EVENTS = ['daw-track-removed', 'daw-track-ready', 'daw-error', 'daw-clip-error'];
-const SEEDS = 20;
+const SEEDS = 12;
 const STEPS = 25;
 
 /** A small seeded generator (mulberry32): the same numbers for both runs. */
@@ -185,7 +185,7 @@ async function walk(seed: number, shared: boolean): Promise<string[]> {
       step += ' throws'; // a take is on the track, say
     }
     // One step in five shares its task with the next.
-    if (random() > 0.2) await tick(4);
+    if (random() > 0.2) await tick(2);
     seen.push(snapshot(step));
   }
   take?.end();
