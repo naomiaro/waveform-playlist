@@ -267,8 +267,8 @@ describe('<daw-annotation-track>', () => {
     const editor = document.createElement('daw-editor');
     document.body.appendChild(editor);
     Object.assign(editor, {
-      _secondsToTicks: (s: number) => Math.round(s * 960),
-      _ticksToSeconds: (t: number) => t / 960,
+      _annotationSecondsToTicks: (s: number) => Math.round(s * 960),
+      _annotationTicksToSeconds: (t: number) => t / 960,
       ppqn: 960,
     });
     const track2 = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
@@ -290,8 +290,8 @@ describe('<daw-annotation-track>', () => {
     const editor = document.createElement('daw-editor');
     document.body.appendChild(editor);
     Object.assign(editor, {
-      _secondsToTicks: (s: number) => Math.round(s * 960),
-      _ticksToSeconds: (t: number) => t / 960,
+      _annotationSecondsToTicks: (s: number) => Math.round(s * 960),
+      _annotationTicksToSeconds: (t: number) => t / 960,
       ppqn: 960,
     });
     const track2 = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
@@ -315,8 +315,8 @@ describe('<daw-annotation-track>', () => {
     const editor = document.createElement('daw-editor');
     document.body.appendChild(editor);
     Object.assign(editor, {
-      _secondsToTicks: (s: number) => Math.round(s * 960),
-      _ticksToSeconds: (t: number) => t / 960,
+      _annotationSecondsToTicks: (s: number) => Math.round(s * 960),
+      _annotationTicksToSeconds: (t: number) => t / 960,
       ppqn: 960,
     });
     const track2 = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
@@ -336,8 +336,8 @@ describe('<daw-annotation-track>', () => {
     const editor = document.createElement('daw-editor');
     document.body.appendChild(editor);
     Object.assign(editor, {
-      _secondsToTicks: (s: number) => s * 24,
-      _ticksToSeconds: (t: number) => t / 24,
+      _annotationSecondsToTicks: (s: number) => s * 24,
+      _annotationTicksToSeconds: (t: number) => t / 24,
       ppqn: 24,
     });
     const track2 = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;

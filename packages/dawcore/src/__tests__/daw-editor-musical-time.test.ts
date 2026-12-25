@@ -3,10 +3,11 @@
 // and `bpm` is the tempo its clips are played at (#1344). With the native
 // adapter: it plays a clip at its tick, the editor draws it at `start`.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { NativePlayoutAdapter, type NativePlayoutAdapterOptions } from '@dawcore/transport';
+import type { NativePlayoutAdapter } from '@dawcore/transport';
 import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
 import { createArrangement, EditorEngine, type Arrangement } from '@waveform-playlist/engine';
 import { makeAudioBuffer, mountEditor, stubPeakPipeline, tick } from './helpers/editor-harness';
+import { native } from './helpers/native-adapter';
 
 beforeAll(async () => {
   await import('../elements/daw-editor');
@@ -24,33 +25,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-
-const param = () => ({
-  value: 1,
-  setValueAtTime: vi.fn(),
-  linearRampToValueAtTime: vi.fn(),
-  cancelScheduledValues: vi.fn(),
-});
-const node = () => ({ gain: param(), pan: param(), connect: vi.fn(), disconnect: vi.fn() });
-
-const native = (options?: NativePlayoutAdapterOptions) =>
-  new NativePlayoutAdapter(
-    {
-      sampleRate: 48000,
-      currentTime: 1,
-      outputLatency: 0,
-      state: 'running',
-      destination: node(),
-      createGain: vi.fn(node),
-      createStereoPanner: vi.fn(node),
-      createChannelSplitter: vi.fn(node),
-      createChannelMerger: vi.fn(node),
-      createBuffer: vi.fn(() => makeAudioBuffer(0.1)),
-      resume: vi.fn().mockResolvedValue(undefined),
-      decodeAudioData: vi.fn(),
-    } as unknown as AudioContext,
-    options
-  );
 
 /** A track with one clip, on beat 4 at the tempo of the engine there is. */
 const trackAt = (start: number) => {
