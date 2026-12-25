@@ -106,9 +106,10 @@ export const TimeInput: React.FC<TimeInputProps> = ({
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     // The Enter that confirms an input method's text is not the end of the edit (#1292).
-    if (readOnly || isComposingKey(e.nativeEvent)) return;
+    if (isComposingKey(e.nativeEvent)) return;
     if (e.key === 'Enter') {
-      // The focus stays, and a form around the field is not sent.
+      // The focus stays, and a form around the field is not submitted, also
+      // when the field is read-only (there is no draft then).
       e.preventDefault();
       handOver();
     } else if (e.key === 'Escape' && draft !== null) {

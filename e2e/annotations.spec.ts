@@ -572,6 +572,35 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
       await expect(startInput).toHaveValue('00:00:01.000');
     });
 
+    test('Enter in a selection input does not submit a form around it', async ({ page }) => {
+      const startInput = page.getByRole('textbox', { name: 'Start of audio selection' });
+      // The page has no form: put one around the group of the two inputs, with
+      // a plain input to show that Enter does submit this form.
+      await startInput.evaluate((input) => {
+        const group = input.closest('div')!;
+        const form = document.createElement('form');
+        form.dataset.submits = '0';
+        form.addEventListener('submit', (event) => {
+          event.preventDefault();
+          form.dataset.submits = String(Number(form.dataset.submits) + 1);
+        });
+        group.before(form);
+        form.append(group);
+        form.insertAdjacentHTML('beforeend', '<input aria-label="Plain"><button>Go</button>');
+      });
+      const form = page.locator('form[data-submits]');
+
+      await startInput.press('Enter');
+      await startInput.fill('soon');
+      await startInput.press('Enter');
+      await startInput.fill('0');
+      await startInput.press('Enter');
+      await expect(startInput).toHaveValue('00:00:00.000');
+      // One submit, from the plain input: the ones before would be counted too.
+      await page.getByRole('textbox', { name: 'Plain' }).press('Enter');
+      await expect(form).toHaveAttribute('data-submits', '1');
+    });
+
     // #825: a start typed after the end was shown in order, and the cursor
     // went to the far end of the range (the position read 00:00:05.000).
     test('a start typed after the end: the cursor goes to the start of the range', async ({

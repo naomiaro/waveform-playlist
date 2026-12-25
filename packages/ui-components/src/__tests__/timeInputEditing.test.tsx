@@ -54,7 +54,7 @@ describe('a time that is typed', () => {
   it('is taken by Enter once, and the focus stays', () => {
     const { input, onChange, type, press } = setup();
     type('1:02.5');
-    // A form around the field is not sent.
+    // A form around the field is not submitted.
     expect(press('Enter')).toBe(false);
     expect(document.activeElement).toBe(input);
     expect(input.value).toBe('00:01:02.500');
@@ -107,12 +107,12 @@ describe('a time that is typed', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it('is dropped when the field becomes read-only, whose keys are the page’s', () => {
+  it('is dropped when the field becomes read-only, where Enter submits no form either', () => {
     const { input, onChange, type, press, give } = setup();
     type('9');
     give({ readOnly: true });
     expect(input.value).toBe('00:00:07.000');
-    expect(press('Enter')).toBe(true);
+    expect(press('Enter')).toBe(false);
     expect(press('Escape')).toBe(true);
     fireEvent.blur(input);
     give({});
