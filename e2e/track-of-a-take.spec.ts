@@ -29,6 +29,11 @@ test(
     const [first, second] = await names.allTextContents();
     const remove = page.getByRole('button', { name: `Remove track ${first}` });
     await page.getByRole('button', { name: `Mute, ${first}` }).focus();
+    // The focus selects the track, and the take goes on the selected one.
+    await expect(page.getByRole('group', { name: first, exact: true })).toHaveAttribute(
+      'aria-current',
+      'true'
+    );
     await page.keyboard.press('r');
     const time = page.locator('[aria-label="Audio position"]');
     await expect
