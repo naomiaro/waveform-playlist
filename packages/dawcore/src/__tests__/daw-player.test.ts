@@ -1600,6 +1600,31 @@ describe('DawPlayerElement — waveform', () => {
     expect(Math.abs(loudFrom - 350.5)).toBeLessThan(3);
   });
 
+  it('keeps the bars of a file that has the scale of its width', async () => {
+    const samplesPerPeak = 16;
+    // 17 peaks a pixel; only the first one of the second pixel is loud.
+    const length = 17 * 701;
+    const file = WaveformData.create({
+      version: 2,
+      channels: 1,
+      sample_rate: 48000,
+      samples_per_pixel: samplesPerPeak,
+      bits: 8,
+      length,
+      data: Array.from({ length: 2 * length }, (_, i) => (i === 2 * 17 + 1 ? 100 : 0)),
+    });
+    vi.spyOn(peaksLoader, 'loadWaveformDataFromUrl').mockResolvedValue(file as never);
+    const el = makePlayer();
+    vi.spyOn(el as unknown as { _timelineWidth: number }, '_timelineWidth', 'get').mockReturnValue(
+      701
+    );
+    el.src = 'episode.mp3';
+    el.peaksSrc = 'episode.dat';
+    await vi.waitFor(() => expect(el.shadowRoot!.querySelector('daw-waveform')).not.toBeNull());
+    const { peaks } = el.shadowRoot!.querySelector('daw-waveform')!;
+    expect(Array.from(peaks.subarray(0, 6))).toEqual([0, 0, 0, 100, 0, 0]);
+  });
+
   it('gives its ruler the zoom its width is at, not a rounded one', async () => {
     const el = makePlayer();
     const own = el as unknown as { _timelineWidth: number; _engine: { duration: number } };

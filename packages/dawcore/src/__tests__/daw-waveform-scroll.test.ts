@@ -68,6 +68,9 @@ describe('<daw-waveform> when the editor renders again', () => {
     const second = canvasOf(el, 1);
     const next = await chunksDrawn(el, { peaks, visibleStart: 1500, visibleEnd: 3900 });
     expect(next).toEqual([3]);
+    // Changed peaks after it are drawn where they are, and nowhere else.
+    el.updatePeaks(2100, 2110);
+    expect(await chunksDrawn(el, {})).toEqual([2]);
     // Its content is still that of the chunk.
     expect(canvasOf(el, 1)).toBe(second);
   });
@@ -93,6 +96,10 @@ describe('<daw-waveform> when the editor renders again', () => {
     const few = peaks.slice(0, 2400);
     const el = await mounted({ segments, peaks: few });
     expect(await chunksDrawn(el, { peaks: few })).toEqual([]);
+    expect(await chunksDrawn(el, { visibleStart: 1500, visibleEnd: 3900 })).toEqual([3]);
+    const inView = [1, 2, 3];
+    el.updatePeaks(20, 30);
+    expect(await chunksDrawn(el, {})).toEqual(inView);
     const next = await chunksDrawn(el, { peaks: few, visibleStart: 4000, visibleEnd: 6500 });
     expect(next).toEqual([4, 5, 6]);
   });

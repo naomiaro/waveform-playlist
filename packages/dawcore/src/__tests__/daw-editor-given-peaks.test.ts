@@ -858,6 +858,11 @@ describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => 
     editor.requestUpdate();
     await settled(editor);
     expect(row()).toBe(before);
+    const { audioBuffer } = clip;
+    editor._peakPipeline._cache.set(audioBuffer, spikePeaks());
+    editor.requestUpdate();
+    await settled(editor);
+    expect(row()).not.toBe(before); // of other peaks
     // Another tempo from tick 960 on, in a box of the same width.
     editor.ticksToSeconds = (t: number) => (t < 960 ? t / 1000 : 0.96 + (t - 960) / 24000);
     editor.secondsToTicks = (s: number) => (s < 0.96 ? s * 1000 : 960 + (s - 0.96) * 24000);

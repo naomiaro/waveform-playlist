@@ -228,7 +228,7 @@ Whether peaks are generated from the audio of a clip that has pre-computed ones 
 
 **Type:** `number[]`
 
-Array of zoom levels in samples per pixel. A clip with pre-computed peaks is blank at a level finer than they reach, unless [`regeneratePeaks`](#regeneratepeaks) is on: offer levels your peaks files reach. A clip drawn from its audio is blank for a moment on a zoom in below 128, while its finer peaks are generated; they are freed 2 s after the zoom no longer needs them.
+Array of zoom levels in samples per pixel. A clip with pre-computed peaks is blank at a level finer than they reach, unless [`regeneratePeaks`](#regeneratepeaks) is on: offer levels your peaks files reach. A clip drawn from its audio is drawn at any level.
 
 #### `automaticScroll`
 

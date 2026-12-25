@@ -5390,7 +5390,7 @@ function wantsGeneratedPeaks(
   given: { readonly scale: number; readonly sample_rate: number } | undefined,
   view: PeaksView
 ): boolean;
-/** The peaks to draw now: the generated ones where they are wanted, there and fine enough, else the
+/** The peaks to draw now: the generated ones where they are wanted and there, else the
  *  given ones where they reach the zoom. Undefined, a blank clip, when there is neither. */
 function peaksToDraw<T extends { readonly scale: number; readonly sample_rate: number }>(
   given: T | undefined,
@@ -5437,23 +5437,52 @@ interface SampleLine {
   readonly end?: number;
 }
 
-/** Peaks generated from audio, by AudioBuffer, for both editors: those of 128 samples each or
- *  coarser stay, finer ones for a close zoom are freed. */
-class GeneratedPeaks<T extends ResampledPeaks<T>> {
-  constructor(baseScale?: number); // Default: 128
-  /** The scale to generate at: 128, halved until it is fine enough for the zoom, at least 1. */
-  scaleFor(samplesPerPixel: number, viewRate: number, peaksRate: number): number;
-  isFine(scale: number): boolean; // below the base scale: freed when no zoom needs it
-  set(audio: AudioBuffer, data: T, askedScale?: number): void;
-  at(audio: AudioBuffer, scale: number): T | undefined; // asked for at that scale or finer
-  has(audio: AudioBuffer): boolean;
-  /** 2 s after the last call, frees the finer peaks of every buffer `needed` does not name. */
-  releaseFineAtRest(needed: () => Iterable<AudioBuffer>): void;
-  releaseFineNow(): void; // ends a running wait at once
-}
-interface ResampledPeaks<T> {
+// The peaks to draw of a clip's audio (audioPeaks.ts), in both editors. Generated once per
+// AudioBuffer, a peak for each 128 samples; the cut reads the audio's own samples as well.
+
+const GENERATED_PEAKS_SCALE: 128;
+/** At a zoom, each bar from the lowest to the highest sample its pixel touches; at the closest
+ *  zooms the samples, marked for the line. */
+function cutAudioPeaks(
+  audio: AudioBuffer,
+  generated: GeneratedAudioPeaks,
+  view: AudioPeaksView
+): PeakData;
+/** The same bars for pixels of any width, such as those of a changing tempo. */
+function audioBars(
+  audio: AudioBuffer,
+  generated: GeneratedAudioPeaks,
+  pixels: AudioPixels
+): PeakData;
+/** A min/max pair for each sample of a part, and for the one after it. */
+function audioSamples(
+  audio: AudioBuffer,
+  generated: GeneratedAudioPeaks,
+  part: AudioPart
+): PeakData;
+interface GeneratedAudioPeaks {
+  // waveform-data's WaveformData is one
   readonly scale: number;
-  resample(options: { scale: number }): T; // as waveform-data's WaveformData
+  readonly bits: number;
+  channel(index: number): {
+    min_sample(index: number): number;
+    max_sample(index: number): number;
+  };
+}
+interface AudioPart {
+  readonly offsetSamples?: number; // Default: 0
+  readonly durationSamples?: number; // Default: all after the offset
+  readonly mono: boolean;
+}
+interface AudioPeaksView extends AudioPart {
+  readonly samplesPerPixel: number; // in samples at viewRate; can be a fraction
+  readonly viewRate: number;
+  readonly width?: number; // of the clip's box: the most pixels at a fraction or another rate
+}
+interface AudioPixels {
+  readonly length: number;
+  readonly sampleAt: (x: number) => number; // where pixel x starts, in the audio's samples
+  readonly mono: boolean;
 }
 
 /** The peaks of a running take, one array per channel, cut at peaksScaleAtZoom and fitted to the

@@ -146,6 +146,11 @@ describe('cutAudioPeaks', () => {
     expect(cut).toMatchObject({ length: 67, lineSamplesPerPixel: 1.5 });
     const expected = Array.from(channels[0].subarray(10, 111), stored).flatMap((v) => [v, v]);
     expect([...cut.data[0]]).toEqual(expected);
+
+    // At another rate it is as wide as the clip's box.
+    const boxed = { samplesPerPixel: 1.5, viewRate: 44100, durationSamples: 100, mono: true };
+    expect(cutAudioPeaks(audio, generated, { ...boxed, width: 61 }).length).toBe(61);
+    expect(cutAudioPeaks(audio, generated, { ...boxed, width: 62 }).length).toBe(62);
   });
 });
 
@@ -162,6 +167,15 @@ describe('audioBars', () => {
 });
 
 describe('audioSamples', () => {
+  it('takes a pixel that starts a hair off a sample to start at it', () => {
+    const bars = (off: number) => {
+      const sampleAt = (x: number) => 40 + x * 4 + off;
+      return audioBars(audio, generated, { length: 50, sampleAt, mono: true }).data;
+    };
+    expect(bars(1e-9)).toEqual(bars(0));
+    expect(bars(-1e-9)).toEqual(bars(0));
+  });
+
   it('ends with the audio', () => {
     const { length, data } = audioSamples(audio, generated, { offsetSamples: 10000, mono: false });
     expect([length, data[0].length]).toEqual([7, 14]);

@@ -17,7 +17,6 @@ export const GENERATED_PEAKS_SCALE = 128;
 export interface GeneratedAudioPeaks {
   readonly scale: number;
   readonly bits: number;
-  readonly length: number;
   channel(index: number): {
     min_sample(index: number): number;
     max_sample(index: number): number;
@@ -73,7 +72,7 @@ function stored(sample: number, bits: Bits): number {
 function channelBars(
   samples: Float32Array,
   channel: ReturnType<GeneratedAudioPeaks['channel']>,
-  { scale, length }: GeneratedAudioPeaks,
+  scale: number,
   bits: Bits,
   { length: width, sampleAt }: AudioPixels
 ): Peaks {
@@ -84,9 +83,9 @@ function channelBars(
     start = sampleAt(x + 1);
     const to = Math.min(samples.length, Math.ceil(start - ROUNDING));
 
-    // The whole peaks under the pixel; the last one of the audio can be shorter.
+    // The whole peaks under the pixel.
     const first = Math.ceil(from / scale);
-    const last = to === samples.length ? length : Math.floor(to / scale);
+    const last = Math.floor(to / scale);
     const hasPeaks = first < last;
 
     let low = Infinity;
@@ -105,8 +104,7 @@ function channelBars(
       min = Math.min(min, channel.min_sample(peak));
       max = Math.max(max, channel.max_sample(peak));
     }
-    if (min > max) continue; // no audio there: silence
-    bars[2 * x] = min;
+    bars[2 * x] = min; // with no audio there an infinity, which is stored as 0
     bars[2 * x + 1] = max;
   }
   return bars;
@@ -170,7 +168,7 @@ export function audioBars(
 ): PeakData {
   const bits = bitsOf(generated);
   const data = channelPeaks(audio, bits, pixels.mono, (samples, c) =>
-    channelBars(samples, generated.channel(c), generated, bits, pixels)
+    channelBars(samples, generated.channel(c), generated.scale, bits, pixels)
   );
   return { length: pixels.length, bits, data };
 }
