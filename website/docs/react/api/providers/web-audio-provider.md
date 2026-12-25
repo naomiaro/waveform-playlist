@@ -217,6 +217,8 @@ The provider already logs the error. A throw from `onAdapterError` is written to
 
 Draw and analyse every track as one channel. It is a provider option and not a view option because the provider computes the peaks with it.
 
+It changes the drawing, not the sound. Bars average the channels' lowest and highest values, while the line at 2 samples per pixel and closer is their true mix, so channels that cancel each other show bars, and a flat line there.
+
 #### `regeneratePeaks`
 
 **Type:** `boolean`

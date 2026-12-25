@@ -165,6 +165,16 @@ describe('cutAudioPeaks', () => {
     expect(small.data).toEqual([Int8Array.of(-128, -128, 63, 63, 127, 127)]);
   });
 
+  it('mono: channels that cancel each other are bars, and a flat line (maintainer)', () => {
+    const wave = Float32Array.from({ length: 512 }, (_, i) => (i % 2 ? 0.5 : -0.5));
+    const pair = [wave, wave.map((v) => -v)];
+    const cut = (samplesPerPixel: number) =>
+      cutAudioPeaks(audioOf(pair), generatedOf(pair), { ...view, samplesPerPixel, mono: true });
+    const [bars] = cut(64).data;
+    expect([bars[0], bars[1]]).toEqual([stored(-0.5), stored(0.5)]);
+    expect(cut(1).data[0].every((value) => Math.abs(value) <= 1)).toBe(true);
+  });
+
   it('keeps the samples at the closest zooms, with the one after the part', () => {
     const cut = cutAudioPeaks(audio, generated, {
       ...view,

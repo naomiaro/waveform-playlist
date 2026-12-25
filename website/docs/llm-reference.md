@@ -5642,7 +5642,8 @@ interface SampleLine {
 
 const GENERATED_PEAKS_SCALE: 128;
 /** At a zoom, each bar from the lowest to the highest sample its pixel touches; at the closest
- *  zooms the samples, marked for the line. */
+ *  zooms the samples, marked for the line. `mono` averages the channels' bars, and gives the true
+ *  mix of their samples. */
 function cutAudioPeaks(
   audio: AudioBuffer,
   generated: GeneratedAudioPeaks,

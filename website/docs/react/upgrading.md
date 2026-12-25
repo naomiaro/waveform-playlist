@@ -395,7 +395,7 @@ grep -rnE "useIntegratedRecording|useRecordingProgress|progress\.(getSnapshot|su
 
 At 2 samples per pixel and closer a clip was drawn as bars, which had no height at 1. It is a line through the audio's samples now, and `barWidth`, `barGap` and `roundedBars` do nothing there. The peaks for it have a minimum/maximum pair for each sample, not for each pixel, and say so with a new field, `lineSamplesPerPixel`: how many pairs fill a pixel. That is on the `peaks` of a clip in `peaksDataArray` and on the `progress` of a take. `peaks.length` is still the width in pixels. Farther out the field is not set and the waveform is bars, a pair for each pixel. `data` can hold one pair more than the clip plays, the audio's next sample, where the line goes on to.
 
-No finer peaks are generated for a level below 128 now: the bars there are cut from the audio itself.
+No finer peaks are generated for a level below 128 now: the bars there are cut from the audio itself. Under `mono` bars average the channels' lowest and highest values, as before, and the line is the true mix of the channels.
 
 **Find:** code that draws the peaks itself, in an app with zoom levels of 2 or below:
 

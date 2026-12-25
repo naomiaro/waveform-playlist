@@ -189,7 +189,9 @@ export interface WebAudioProviderProps {
   arrangement: Arrangement;
   /**
    * Draw and analyse every track as one channel. A provider option, not a
-   * view option: the provider computes the peaks with it.
+   * view option: the provider computes the peaks with it. Bars average the
+   * channels' lowest and highest values; the line at the closest zooms is
+   * their true mix.
    */
   mono?: boolean;
   /**

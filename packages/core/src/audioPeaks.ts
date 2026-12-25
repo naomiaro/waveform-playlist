@@ -1,7 +1,7 @@
 /**
  * The cut of the peaks an editor generated from its audio, the one rule of both
  * editors: each bar goes from the lowest to the highest sample under its pixel,
- * at any zoom. The generated peaks, one per 128 samples, give the part of a
+ * at any zoom (a mono mix averages the channels' bars). The generated peaks, one per 128 samples, give the part of a
  * pixel made of whole peaks, and the audio gives the samples at its two edges.
  * So one coarse set of peaks serves every zoom.
  */

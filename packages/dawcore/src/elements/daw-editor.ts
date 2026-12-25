@@ -513,6 +513,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   @property({ type: Boolean }) timescale = false;
   /** Draws the timeline grid behind the tracks: the ruler's lines in time mode, bars and beats in beats mode. */
   @property({ type: Boolean }) grid = false;
+  /** Draws every clip as one channel. Bars average the channels' lowest and highest
+   *  values; the line at the closest zooms is their true mix. */
   @property({ type: Boolean }) mono = false;
   /**
    * Whether peaks are generated from the audio of a clip that was given some
