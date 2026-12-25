@@ -107,6 +107,31 @@ describe('<daw-editor>: a clip at another sample rate than the context (#1263)',
     expect(editor._peaksData.get(clip.id).length).toBe(parseInt(boxWidth(editor), 10));
   });
 
+  it('draws spectrograms and MIDI notes at the zoom of beats mode, not at a rounded one', async () => {
+    const { editor, track } = await mountMixedRate();
+    Object.defineProperty(editor._viewport, 'attached', { value: true });
+    editor.scaleMode = 'beats';
+    editor.bpm = 97;
+    editor.ticksPerPixel = 0.25;
+    editor.updateTrack(track.id, { renderMode: 'spectrogram' });
+    await editor.updateComplete;
+    editor.requestUpdate();
+    await editor.updateComplete;
+
+    // 48000 * 60 / 97 samples a beat, of 960 ticks, 0.25 of them a pixel.
+    const zoom = (48000 * 60 * 0.25) / (97 * editor.ppqn);
+    expect(editor.shadowRoot.querySelector('daw-spectrogram').samplesPerPixel).toBeCloseTo(zoom, 9);
+    const sent = vi.mocked(SpectrogramController.prototype.setViewport).mock.lastCall!;
+    expect(sent[0].samplesPerPixel).toBeCloseTo(zoom, 9);
+
+    const midi = createClipFromSeconds({ start: 0, duration: 1, sourceDuration: 1, midiNotes: [] });
+    editor.arrangement = createArrangement({
+      tracks: [createTrack({ name: 'm', kind: 'midi', clips: [midi] })],
+    });
+    await editor.updateComplete;
+    expect(editor.shadowRoot.querySelector('daw-piano-roll').samplesPerPixel).toBeCloseTo(zoom, 9);
+  });
+
   it('its spectrogram is as wide as the box, and the viewport is sent with the rate', async () => {
     const { editor, track } = await mountMixedRate();
     Object.defineProperty(editor._viewport, 'attached', { value: true });

@@ -3407,7 +3407,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (this._spectrogramController) {
       const vs = this._viewport.visibleStart;
       const ve = this._viewport.visibleEnd;
-      const spp = this._renderSpp;
+      const spp = this._exactSpp;
       const sr = this.sampleRate;
       if (this._viewport.attached) {
         const prev = this._lastSpectrogramViewport;
@@ -7437,7 +7437,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                               .midiNotes=${clip.midiNotes ?? []}
                               .length=${peakData?.length ?? width}
                               .waveHeight=${chH * channels.length}
-                              .samplesPerPixel=${this._renderSpp}
+                              .samplesPerPixel=${this._exactSpp}
                               .sampleRate=${this.effectiveSampleRate}
                               .clipOffsetSeconds=${clip.offset ?? 0}
                               .visibleStart=${this._viewport.visibleStart}
@@ -7457,7 +7457,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                                     .mono=${channels.length === 1}
                                     .length=${width}
                                     .waveHeight=${chH}
-                                    .samplesPerPixel=${this._renderSpp}
+                                    .samplesPerPixel=${this._exactSpp}
                                     .sampleRate=${this.effectiveSampleRate}
                                     .clipOffsetSeconds=${clip.offset ?? 0}
                                     .originX=${clipLeft}

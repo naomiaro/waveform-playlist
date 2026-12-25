@@ -339,12 +339,14 @@ export class DawPlayerElement extends LitElement {
       if (this._channelPeaks.length > 0) this._channelPeaks = [];
       return;
     }
-    // Resample so the peak count ≈ the host width (fit-to-width).
-    const totalSamples = wd.length * wd.scale;
-    const samplesPerPixel = Math.max(wd.scale, Math.ceil(totalSamples / width));
+    // The whole file fills the host's width: where no whole scale of the file
+    // does (a coarse file of short audio, too), its bars are fitted to it.
+    const exactSamplesPerPixel = (wd.length * wd.scale) / width;
+    const samplesPerPixel = Math.max(wd.scale, Math.ceil(exactSamplesPerPixel));
     const peakData = cutPeaks(wd, {
       samplesPerPixel,
-      exactSamplesPerPixel: totalSamples / width,
+      exactSamplesPerPixel,
+      fits: exactSamplesPerPixel !== samplesPerPixel,
       viewRate: wd.sample_rate,
       mono: this.mono,
       width: () => width,
@@ -362,7 +364,7 @@ export class DawPlayerElement extends LitElement {
   private _channelSpp(width: number): number {
     const d = this._engine.duration;
     if (d <= 0 || width <= 0) return 1;
-    return Math.max(1, Math.ceil((d * this._sampleRate) / width));
+    return (d * this._sampleRate) / width;
   }
 
   /** Hands `source` (the src by default) to the engine, unless a guard says there is nothing to do. */

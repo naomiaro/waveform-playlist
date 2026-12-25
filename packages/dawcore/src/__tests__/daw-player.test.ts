@@ -1570,6 +1570,47 @@ describe('DawPlayerElement — waveform', () => {
     expect(wave.lineSamplesPerPixel).toBe(1.4);
   });
 
+  it.each([
+    [1, 256],
+    [1, 16],
+    [4, 256],
+  ])('fills its width with %d s of a file of %d samples per peak', async (seconds, scale) => {
+    const length = (seconds * 48000) / scale;
+    const file = WaveformData.create({
+      version: 2,
+      channels: 1,
+      sample_rate: 48000,
+      samples_per_pixel: scale,
+      bits: 8,
+      length: Math.ceil(length),
+      // Loud in its last half.
+      data: Array.from({ length: 2 * Math.ceil(length) }, (_, i) => (i < length ? 0 : 100)),
+    });
+    vi.spyOn(peaksLoader, 'loadWaveformDataFromUrl').mockResolvedValue(file as never);
+    const el = makePlayer();
+    vi.spyOn(el as unknown as { _timelineWidth: number }, '_timelineWidth', 'get').mockReturnValue(
+      701
+    );
+    el.src = 'episode.mp3';
+    el.peaksSrc = 'episode.dat';
+    await vi.waitFor(() => expect(el.shadowRoot!.querySelector('daw-waveform')).not.toBeNull());
+    const { peaks } = el.shadowRoot!.querySelector('daw-waveform')!;
+    expect(peaks.length / 2).toBe(701);
+    const loudFrom = peaks.findIndex((peak) => peak > 0) / 2;
+    expect(Math.abs(loudFrom - 350.5)).toBeLessThan(3);
+  });
+
+  it('gives its ruler the zoom its width is at, not a rounded one', async () => {
+    const el = makePlayer();
+    const own = el as unknown as { _timelineWidth: number; _engine: { duration: number } };
+    vi.spyOn(own, '_timelineWidth', 'get').mockReturnValue(701);
+    vi.spyOn(own._engine, 'duration', 'get').mockReturnValue(1);
+    el.timescale = true;
+    await el.updateComplete;
+    const ruler = el.shadowRoot!.querySelector('daw-ruler')!;
+    expect(ruler.samplesPerPixel).toBeCloseTo(ruler.sampleRate / 701, 9);
+  });
+
   it('mono attribute collapses to a single waveform', async () => {
     vi.spyOn(peaksLoader, 'loadWaveformDataFromUrl').mockResolvedValue(
       fakeWaveformData(2) as never
