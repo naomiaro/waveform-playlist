@@ -226,6 +226,31 @@ describe('its editor', () => {
     await panel.updateComplete;
     expect(warn.mock.calls.flat().join()).toContain('is a <div>, not a <daw-editor>');
   });
+
+  it.each([['named'], ['around it']])(
+    'that offers it nothing (another version of the package) is called that: %s',
+    async (link) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const editor = editorOf();
+      Object.assign(editor, { _subscribeClipControls: undefined });
+      const panel = document.createElement('daw-clip-controls');
+      if (link === 'named') {
+        panel.for = 'editor';
+        document.body.append(editor, panel);
+      } else {
+        editor.append(panel);
+        document.body.append(editor);
+      }
+      await panel.updateComplete;
+      panel.dispatchEvent(new Event('pointerdown'));
+      expect(warn.mock.calls).toEqual([
+        [
+          '[dawcore] <daw-clip-controls>: its <daw-editor> does not support the clip panel, ' +
+            'so the panel has nothing to edit. Load both from the same version of @dawcore/components',
+        ],
+      ]);
+    }
+  );
 });
 
 describe('a typed time', () => {

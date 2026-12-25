@@ -70,7 +70,7 @@ export class DawClipControlsElement extends LitElement {
   constructor() {
     super();
     this.addEventListener('pointerdown', () => {
-      if (this._host) return;
+      if (this._target()) return;
       warnOnce(
         this,
         '[dawcore] <daw-clip-controls> has no <daw-editor>: name one by its id with for="…", ' +
@@ -107,20 +107,27 @@ export class DawClipControlsElement extends LitElement {
     if (changed.has('for') && this.isConnected) this._relink();
   }
 
-  private _relink(): void {
+  /** What the panel is linked to: the element with the id in `for`, else the editor around it. */
+  private _target(): Element | null {
+    if (!this.for) return this.closest('daw-editor');
     const root = this.getRootNode() as Partial<Document>;
-    const target = this.for
-      ? (root.getElementById?.(this.for) ?? null)
-      : this.closest('daw-editor');
+    return root.getElementById?.(this.for) ?? null;
+  }
+
+  private _relink(): void {
+    const target = this._target();
     const host = clipControlsHostOf(target);
     if (target && host === null) {
       warnOnce(
         this,
-        '[dawcore] <daw-clip-controls for="' +
-          this.for +
-          '">: the element with that id is a <' +
-          target.localName +
-          '>, not a <daw-editor>'
+        target.localName === 'daw-editor'
+          ? '[dawcore] <daw-clip-controls>: its <daw-editor> does not support the clip panel, ' +
+              'so the panel has nothing to edit. Load both from the same version of @dawcore/components'
+          : '[dawcore] <daw-clip-controls for="' +
+              this.for +
+              '">: the element with that id is a <' +
+              target.localName +
+              '>, not a <daw-editor>'
       );
     }
     this._link(host === 'undefined-yet' ? null : host);
