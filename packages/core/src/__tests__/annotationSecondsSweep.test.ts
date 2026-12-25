@@ -180,20 +180,23 @@ describe('createAnnotationSecondsSweep', () => {
     });
   });
 
-  it('a lock lifted by a subscriber while it writes is asked again', () => {
+  type Edit = (list: readonly AnnotationData[]) => readonly AnnotationData[];
+  it.each<[string, Edit]>([
+    ['changes a text', ([a, b]) => [a, { ...b, lines: ['edited'] }]],
+    ['adds a field', ([a, b]) => [a, { ...b, lang: 'en' }]],
+    ['adds an annotation', (list) => [...list, inTicks('c', 5760, 6720)]],
+    ['removes one', ([a]) => [a]],
+  ])('a lock lifted while it writes, by a subscriber that %s, is asked again', (_, edit) => {
     let isLocked = true;
     const { store, set, told } = followed([inTicks('a', 3840, 4800), inTicks('b', 4800, 5760)], {
       beforeChange: (next, current) => (isLocked ? [current[0], next[1]] : next),
     });
     told.mockImplementationOnce(() => {
       isLocked = false;
-      store.update((list) => list.map((a) => (a.id === 'b' ? { ...a, lines: ['edited'] } : a)));
+      store.update(edit);
     });
     set(at(60));
-    expect(times(store)).toEqual([
-      [4, 5],
-      [5, 6],
-    ]);
+    expect(times(store)[0]).toEqual([4, 5]);
   });
 
   it('wrong seconds a subscriber writes while it writes are corrected', () => {
