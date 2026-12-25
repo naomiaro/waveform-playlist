@@ -151,6 +151,56 @@ describe('createAnnouncer', () => {
     expect(texts(announcer)).toEqual(['Stopped at 1 second']);
   });
 
+  it('says a polite message after the longest wait, also when failures keep coming', () => {
+    const announcer = setup();
+    announcer.announce('Saved');
+    let waited = 0;
+    while (texts(announcer).length === 0 && waited < 10 * ANNOUNCEMENT_MAX_DELAY) {
+      // One is about to be said when the longest wait is over.
+      if (waited % 200 === 100) announcer.announce(`Failure ${waited}`, { assertive: true });
+      wait(50);
+      waited += 50;
+    }
+    expect(waited).toBe(ANNOUNCEMENT_MAX_DELAY);
+    // The next one waits its own time.
+    announcer.announce('Saved again');
+    wait(ANNOUNCEMENT_DELAY - 1);
+    expect(texts(announcer)).toEqual(['Saved']);
+  });
+
+  it('puts off what a text function announces, also after the longest wait', () => {
+    const announcer = setup({
+      text: () => ({
+        exportFinished: () => {
+          announcer.announce('Mix saved');
+          return 'Done';
+        },
+      }),
+    });
+    announcer.say('exportFinished', () => undefined);
+    for (let waited = 0; waited < ANNOUNCEMENT_MAX_DELAY; waited += 100) {
+      announcer.announce('');
+      wait(100);
+    }
+    expect(texts(announcer)).toEqual(['Done']);
+    wait(ANNOUNCEMENT_DELAY - 1);
+    expect(texts(announcer)).toEqual(['Done']);
+    wait(1);
+    expect(texts(announcer)).toEqual(['Done', 'Mix saved']);
+  });
+
+  it('leaves a moment between a failure and what was asked for with it', () => {
+    const announcer = setup();
+    announcer.announce('Failed', { assertive: true });
+    announcer.announce('Saved');
+    wait();
+    expect([texts(announcer, 'assertive'), texts(announcer)]).toEqual([['Failed'], []]);
+    wait(ANNOUNCEMENT_DELAY - 1);
+    expect(texts(announcer)).toEqual([]);
+    wait(1);
+    expect(texts(announcer)).toEqual(['Saved']);
+  });
+
   it('says every failure, also two of one kind at once', () => {
     const announcer = setup();
     for (const name of ['exportFailed', 'recordingFailed', 'microphoneFailed'] as const) {
@@ -269,6 +319,20 @@ describe('createAnnouncer', () => {
       expect(texts(announcer)).toEqual([]);
       wait(1);
       expect(texts(announcer)).toEqual(['Undone: pan, Bass', 'Export finished']);
+    });
+
+    it('waits again also when more was asked for while it was kept back', () => {
+      const announcer = setup();
+      announcer.say('exportFinished', () => undefined);
+      wait(50);
+      const release = announcer.hold();
+      announcer.playback({ what: 'stopped' }, at(1));
+      wait(5000);
+      release();
+      wait(ANNOUNCEMENT_DELAY - 1);
+      expect(texts(announcer)).toEqual([]);
+      wait(1);
+      expect(texts(announcer)).toHaveLength(2);
     });
 
     it('waits for every hold, each released once', () => {

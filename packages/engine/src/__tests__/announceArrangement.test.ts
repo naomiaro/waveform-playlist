@@ -238,6 +238,16 @@ describe('announceArrangement: edits', () => {
     expect(said).toEqual(['Track H added']);
   });
 
+  it('names the added track that is an undo step, not the one the page adds with it', async () => {
+    const { arrangement, said } = setup([track('A')]);
+    arrangement.beginTransaction();
+    arrangement.addTrack(track('mine'), { undoable: true });
+    arrangement.addTrack(track('page'));
+    arrangement.commitTransaction();
+    await settle();
+    expect(said).toEqual(['Track mine added']);
+  });
+
   it('says nothing after it has ended that was waiting, but how a recording ended', async () => {
     const { arrangement, said, stop } = setup([track('A'), track('B')]);
     arrangement.removeTrack('A');
@@ -248,6 +258,27 @@ describe('announceArrangement: edits', () => {
     stop();
     await settle();
     expect(said).toEqual(['! Recording failed: lost']);
+  });
+
+  it('still says a take that was saved just before it ended, and not one that ends with it', async () => {
+    const { arrangement, said, stop } = setup([track('A')]);
+    const saved = fakeTake('A');
+    const removeSaved = arrangement.addTake(saved.take);
+    saved.publish('stopping');
+    arrangement.addClip('A', clip('take', 0, 3), { undoable: true });
+    removeSaved();
+    stop();
+    await settle();
+    expect(said).toEqual(['Recorded 3 seconds on A']);
+
+    const other = setup([track('A')]);
+    const { take, publish } = fakeTake('A');
+    const remove = other.arrangement.addTake(take);
+    other.stop();
+    publish('stopping');
+    remove();
+    await vi.advanceTimersByTimeAsync(TAKE_SAVE_WAIT * 2);
+    expect(other.said).toEqual([]);
   });
 
   it('gives a nameless track the word of the app', async () => {
@@ -320,6 +351,20 @@ describe('announceArrangement: loads', () => {
     arrangement.retry('A.opus');
     await settle();
     loads.get('A.opus')!.resolve(audio);
+    await settle();
+    expect(said).toEqual(['A loaded']);
+  });
+
+  it('says nothing of a clip that could not be made and was put right before it was said', async () => {
+    const { arrangement, loads, said, attachEngine } = setup([
+      track('A', [{ id: 'bad', src: 'A.opus', gain: -1 }]),
+    ]);
+    attachEngine();
+    await settle();
+    loads.get('A.opus')!.resolve(audio);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(arrangement.sources.getSnapshot().failedCount).toBe(1);
+    arrangement.updateTrack('A', (t) => ({ ...t, clips: [{ ...t.clips[0], gain: 1 }] as never }));
     await settle();
     expect(said).toEqual(['A loaded']);
   });
@@ -473,9 +518,32 @@ describe('announceArrangement: takes', () => {
     const remove = arrangement.addTake(take);
     publish('stopping');
     remove();
-    announceFailure(arrangement, { what: 'recording', error: new Error('too short') });
+    announceFailure(arrangement, { what: 'recording', error: new Error('too short'), take });
     await vi.advanceTimersByTimeAsync(TAKE_SAVE_WAIT * 2);
     expect(said).toEqual(['! Recording failed: too short']);
+  });
+
+  it('still says a take that is being saved when another one fails', async () => {
+    const { arrangement, said } = setup([track('A'), track('B')]);
+    const end = (id: string) => {
+      const { take, publish } = fakeTake(id);
+      const remove = arrangement.addTake(take);
+      publish('stopping');
+      remove();
+      return take;
+    };
+    end('A');
+    // A start that is refused has no take.
+    announceFailure(arrangement, { what: 'recording', error: new Error('refused') });
+    const lost = end('A');
+    announceFailure(arrangement, { what: 'recording', error: new Error('too short'), take: lost });
+    saveTake(arrangement);
+    await vi.advanceTimersByTimeAsync(TAKE_SAVE_WAIT * 2);
+    expect(said).toEqual([
+      '! Recording failed: refused',
+      '! Recording failed: too short',
+      'Recorded 3 seconds on A',
+    ]);
   });
 
   it('says each of two takes that end together, and the one that was not lost', async () => {
@@ -493,11 +561,12 @@ describe('announceArrangement: takes', () => {
         return () => {
           publish('stopping');
           remove();
+          return take;
         };
       });
-      ends.forEach((end) => end());
+      const [take] = ends.map((end) => end());
       const error = new Error('gone');
-      if (isLost) announceFailure(arrangement, { what: 'recording', error, trackId: 'A' });
+      if (isLost) announceFailure(arrangement, { what: 'recording', error, take });
       else save(arrangement, 'A');
       save(arrangement, 'B');
       await settle();

@@ -173,9 +173,13 @@ export function createAnnouncer(options: AnnouncerOptions = {}): Announcer {
   };
 
   function flush(region: Region): void {
+    const waited = Date.now() - (readySince[region] ?? Date.now());
+    // A failure cuts off what is being read, so what else there is comes after
+    // it, but not after every failure that keeps coming.
+    if (region === 'polite' && waited < ANNOUNCEMENT_MAX_DELAY && readyOf('assertive').length > 0) {
+      return schedule('polite');
+    }
     readySince[region] = null;
-    // A failure cuts off what is being read, so what else there is comes after it.
-    if (region === 'polite' && readyOf('assertive').length > 0) return schedule('polite');
     const ready = readyOf(region);
     const topics = new Set(ready.map(([topic]) => topic));
     pending = new Map([...pending].filter(([topic]) => !topics.has(topic)));

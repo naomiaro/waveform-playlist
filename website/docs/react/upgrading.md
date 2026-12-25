@@ -899,7 +899,7 @@ Two elements with `aria-live` are in the page, hidden from sight, in a `<div dat
 **Find:** live regions of your own, and tests that look for one:
 
 ```bash
-grep -rnE "aria-live|role=|ByRole\(" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules . | grep -E "aria-live|alert|status"
+grep -rnE "aria-live|[rR]ole" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules . | grep -E "aria-live|alert|status"
 ```
 
 **Replace with:** the text without the live region, where the provider announces the same. Keep the live region for a message of `useRecording` or `useMicrophoneAccess` used by themselves, for `onPlayRefused` and `onAdapterError`, and for your app's own.
@@ -927,6 +927,27 @@ To say it in another language, in other words or not at all, give the provider `
 ```
 
 Every message: [Screen Reader Announcements](/docs/react/guides/screen-readers).
+
+## A take that captured nothing sets `error`; the message of a lost microphone is shorter
+
+**Package:** `@waveform-playlist/recording`.
+
+- A take that is stopped before any audio arrived sets the `error` of `useIntegratedRecording` and `useRecording` to `No audio data captured`. In v18 it was dropped with a console warning only, and `stopRecording()` of `useRecording` still resolves `null`. The next start clears it. When the microphone went away during that take, `error` says so instead.
+- The error of a microphone that is unplugged, or whose permission is revoked, is `The microphone was disconnected or its permission was revoked.`, and `startRecording()` with such a stream says `The microphone stream has ended (the device was disconnected or its permission revoked).` Both ended in `Request microphone access again.` in v18. The first is read out by a screen reader now, in the words `<daw-editor>` uses.
+
+**Find:**
+
+```bash
+grep -rnE "Request microphone access again|useIntegratedRecording|useRecording\b" src
+```
+
+**Replace with:** nothing where the code shows `error.message`. If the user should do something about a lost microphone, say it beside the button that does it:
+
+```tsx
+{
+  error && !stream && <p>Press "Enable microphone" to record again.</p>;
+}
+```
 
 ## Clip parts carry no dnd-kit attributes: the header is a button, the trim handles are for the pointer only
 

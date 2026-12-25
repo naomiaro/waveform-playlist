@@ -44,13 +44,9 @@ function followEdits(
 ): () => void {
   /** The edits not said yet, by topic: one that is undone before that is not said any more. */
   let unsaid: ReadonlyMap<string, ArrangementEdit> = new Map();
-  /** What the undos and redos not said yet were of, the newest last. */
+  /** What the last undos and redos were of, the newest last. */
   let steps: readonly { readonly of: string; readonly topic: string }[] = [];
   let stepCount = 0;
-  /** The tracks as the last change left them, and those that came since the last edit. */
-  let trackIds: ReadonlySet<TrackId> = new Set(arrangement.getTracks().map(({ id }) => id));
-  let arrived: readonly TrackId[] = [];
-  let { tracksVersion } = arrangement;
   const without = (topic: string) => new Map([...unsaid].filter(([held]) => held !== topic));
   const topicOf = ({ track, clip }: ArrangementEdit) =>
     clip ? `clip ${clip.id}` : `track ${track?.id}`;
@@ -68,7 +64,7 @@ function followEdits(
   });
 
   const sayMade = (edit: ArrangementEdit) => {
-    const { kind, track, count } = edit;
+    const { kind, track, trackIds = [], count } = edit;
     const topic = topicOf(edit);
     const unlessUndone =
       <T>(facts: () => T) =>
@@ -83,7 +79,6 @@ function followEdits(
     };
     const clipFacts = unlessUndone(() => ofClip(edit));
     const trackFacts = unlessUndone(() => ({ track: trackName(track), count }));
-    const added = arrived.slice(-count);
     switch (kind) {
       case 'clipAdd':
         // One whose audio could not be loaded may be gone by now.
@@ -103,7 +98,7 @@ function followEdits(
       case 'trackAdd':
         return say('trackAdded', () => {
           const facts = trackFacts();
-          const held = arrangement.getTracks().filter(({ id }) => added.includes(id));
+          const held = arrangement.getTracks().filter(({ id }) => trackIds.includes(id));
           return facts && held.length > 0
             ? { track: trackName(held[0]), count: held.length }
             : null;
@@ -133,30 +128,18 @@ function followEdits(
     steps = [...steps.filter((waiting) => waiting.topic !== topic), { of, topic }];
     announcer.say(
       step,
-      () => {
-        steps = steps.filter((waiting) => waiting.topic !== topic);
-        return {
-          edit: edit.kind,
-          track: trackName(edit.track),
-          clip: clipName(edit),
-          count: edit.count,
-        };
-      },
+      () => ({
+        edit: edit.kind,
+        track: trackName(edit.track),
+        clip: clipName(edit),
+        count: edit.count,
+      }),
       topic
     );
   };
 
-  const noteTracks = () => {
-    if (arrangement.tracksVersion === tracksVersion) return;
-    ({ tracksVersion } = arrangement);
-    const now = arrangement.getTracks().map(({ id }) => id);
-    arrived = [...arrived, ...now.filter((id) => !trackIds.has(id))];
-    trackIds = new Set(now);
-  };
-
   // An arrangement of an older copy of this package tells its subscribers less, or nothing.
   return arrangement.subscribe((change?: ArrangementChangeInfo) => {
-    noteTracks();
     const edit = change?.edit;
     if (!edit) return;
     if (edit.step === 'made') {
@@ -166,7 +149,6 @@ function followEdits(
       if (unsaid.get(topic)?.kind === edit.kind) unsaid = without(topic);
       sayStep(edit, edit.step);
     }
-    arrived = [];
   });
 }
 
@@ -331,10 +313,7 @@ function followTakes(arrangement: Arrangement, announcer: Announcer) {
     // One that has captured is over when its track plays again.
     if (held.waiting !== null || arrangement.recordingTrackIds.has(take.trackId)) return;
     if (held.saved) return finish(held);
-    const waiting = setTimeout(() => {
-      const now = followed.find((other) => other.take === take);
-      if (now) finish(now);
-    }, TAKE_SAVE_WAIT);
+    const waiting = setTimeout(() => finish(held), TAKE_SAVE_WAIT);
     followed = followed.map((other) => (other === held ? { ...held, waiting } : other));
   };
 
@@ -376,12 +355,9 @@ function followTakes(arrangement: Arrangement, announcer: Announcer) {
       if (held.waiting !== null) finish(withClip);
       return true;
     },
-    /** A take that is waited for may be the one that failed: that is said instead. */
-    failed: (trackId: TrackId | undefined) =>
-      followed
-        .filter(({ waiting }) => waiting !== null)
-        .filter(({ take }) => trackId === undefined || take.trackId === trackId)
-        .forEach(letGo),
+    /** That `lost` failed is said, and not also that it stopped. */
+    failed: (lost: RecordingTake | undefined) =>
+      followed.filter(({ take }) => take === lost).forEach(letGo),
     stop: () => {
       unsubscribe();
       followed.forEach(letGo);
@@ -389,7 +365,11 @@ function followTakes(arrangement: Arrangement, announcer: Announcer) {
   };
 }
 
-/** Still said when another arrangement is played by then: it is about what the user did or lost. */
+/**
+ * Still said when another arrangement is played by then: it is about what the
+ * user did or lost just before. A take that the change itself ends is saved
+ * without a word, as a play it ends is: nobody pressed Stop.
+ */
 const SAID_AFTER_THE_END: ReadonlySet<AnnouncementName> = new Set<AnnouncementName>([
   'recordingStopped',
   'recordingFailed',
@@ -422,7 +402,7 @@ export function announceArrangement(arrangement: Arrangement, editor: Announcer)
       if (failure.what === 'microphone') {
         return announcer.say('microphoneFailed', () => ({ error }));
       }
-      takes.failed(failure.trackId);
+      takes.failed(failure.take);
       announcer.say('recordingFailed', () => ({ error }));
     }),
   ];

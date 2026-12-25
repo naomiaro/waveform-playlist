@@ -5,10 +5,12 @@ import {
   createAnnouncer,
   createClipFromSeconds,
   createTrack,
+  createValueSource,
   isLoadingClip,
 } from '@waveform-playlist/core';
 import type { AudioClip, LoadingClip, PeakData } from '@waveform-playlist/core';
 import { announceArrangement, createArrangement } from '@waveform-playlist/engine';
+import type { TakePhase } from '@waveform-playlist/engine';
 import { editPastAdapter } from './helpers/edit-past-adapter';
 import { makePipelineStub } from './helpers/editor-harness';
 
@@ -564,9 +566,26 @@ describe('a take the arrangement refuses (#859 review)', () => {
     });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const say = vi.fn();
-    announceArrangement(host._arrangement, { ...createAnnouncer(), say });
-    addRecordedClip(host, 't1', makeBuffer(1024), 0, 1024 / RATE, 0);
+    const release = vi.fn();
+    announceArrangement(host._arrangement, { ...createAnnouncer(), say, hold: () => release });
+    const { source: phase } = createValueSource<TakePhase>('recording');
+    const take = { trackId: 't1', phase, stop: async () => {} };
+    host._arrangement.addTake(take)();
+    addRecordedClip(
+      host,
+      't1',
+      makeBuffer(1024),
+      0,
+      1024 / RATE,
+      0,
+      undefined,
+      host._arrangement,
+      take
+    );
     await vi.waitFor(() => expect(host.dispatchEvent).toHaveBeenCalled());
+    // The take that was waited for is the one that failed.
+    expect(release).toHaveBeenCalledTimes(1);
+    say.mock.calls.splice(0, say.mock.calls.length - 1);
     const event = vi.mocked(host.dispatchEvent).mock.calls[0][0] as CustomEvent;
     expect(event.type).toBe('daw-recording-error');
     expect(say.mock.calls.map(([name, facts]) => [name, facts()])).toEqual([

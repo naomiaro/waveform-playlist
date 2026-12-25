@@ -205,11 +205,7 @@ function matchTracks(before: SavedState, after: SavedState) {
   const now = new Set<string>(after.tracks.map((track) => track.id));
   const added = after.tracks.filter((track) => !old.has(track.id));
   const removed = before.tracks.filter((track) => !now.has(track.id));
-  const isRenamed =
-    added.length === 1 &&
-    removed.length === 1 &&
-    before.tracks.indexOf(removed[0]) === after.tracks.indexOf(added[0]) &&
-    isSameTrack(removed[0], added[0]);
+  const isRenamed = added.length === 1 && removed.length === 1 && isSameTrack(removed[0], added[0]);
   const pairs = after.tracks.flatMap((is): Pair[] => {
     const was = old.get(is.id) ?? (isRenamed ? removed[0] : undefined);
     return was ? [{ was, is }] : [];
@@ -222,7 +218,6 @@ function orderChange(
   pairs: readonly Pair[],
   moved: TrackId | undefined
 ): Change[] {
-  if (pairs.length < 2) return [];
   const isOf = new Map(pairs.map(({ was, is }) => [was, is]));
   const was = before.tracks.flatMap((track) => isOf.get(track) ?? []);
   const is = pairs.map((pair) => pair.is);
@@ -261,5 +256,12 @@ export function describeEdit(
   if (kind === 'several' || changes.some((change) => change.kind !== kind)) {
     return { kind: 'several', count: changes.length };
   }
-  return { kind, track, ...(clip ? { clip } : {}), count: changes.length };
+  const ofTracks = kind === 'trackAdd' || kind === 'trackRemove';
+  return {
+    kind,
+    track,
+    ...(clip ? { clip } : {}),
+    ...(ofTracks ? { trackIds: changes.map((change) => change.track.id) } : {}),
+    count: changes.length,
+  };
 }

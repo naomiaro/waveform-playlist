@@ -38,6 +38,8 @@ export interface TakeOwner {
   /** The take ends by itself (an unplug, an unmount): it is being finished, and
    *  captures nothing more. */
   onTakeEnding: () => void;
+  /** The take ended with nothing to save, and why. Before it is handed over as `null`. */
+  onTakeLost: (error: Error) => void;
   /** Audio of the running take has arrived, with every message. */
   onTakeAudio: () => void;
   /** The rate the view that draws the take counts samples at, and its zoom;
@@ -198,7 +200,7 @@ export function useRecordingWithTakeEnded(
     // can still be ended. Refuse, in place of a silent take.
     if (
       refuseEndedStream(
-        'The microphone stream has ended (the device was disconnected or its permission revoked). Request microphone access again.'
+        'The microphone stream has ended (the device was disconnected or its permission revoked).'
       )
     )
       return false;
@@ -519,7 +521,13 @@ export function useRecordingWithTakeEnded(
 
       // Create final AudioBuffer from accumulated per-channel chunks
       const buffer = buildTakeBuffer();
-      if (!buffer) return null;
+      if (!buffer) {
+        const nothing = new Error('No audio data captured');
+        // An error during the take says why: the microphone went away.
+        setError((known) => known ?? nothing);
+        ownerRef.current?.onTakeLost(nothing);
+        return null;
+      }
 
       setAudioBuffer(buffer);
       durationRef.current = buffer.duration;
@@ -528,7 +536,9 @@ export function useRecordingWithTakeEnded(
       return buffer;
     } catch (err) {
       console.warn('[waveform-playlist] Failed to stop recording:', String(err));
-      setError(err instanceof Error ? err : new Error('Failed to stop recording'));
+      const failure = err instanceof Error ? err : new Error('Failed to stop recording');
+      setError(failure);
+      ownerRef.current?.onTakeLost(failure);
       return null;
     } finally {
       // Always clear recording flags, even on failure — otherwise the UI gets

@@ -4,8 +4,9 @@
  * (`announceArrangement.test.ts`): both the same as in the React editor.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTrack } from '@waveform-playlist/core';
+import { createClipFromSeconds, createTrack, createValueSource } from '@waveform-playlist/core';
 import { createArrangement } from '@waveform-playlist/engine';
+import type { TakePhase } from '@waveform-playlist/engine';
 import type { DawEditorElement } from '../elements/daw-editor';
 import { RecordingController } from '../controllers/recording-controller';
 import type { RecordingHost } from '../controllers/recording-controller';
@@ -241,11 +242,33 @@ describe('<daw-editor> announcements', () => {
     editor.selectedTrackId = 'A';
     await editor.startRecording();
     await pause();
-    // The track first, as in the React editor.
     expect(said(editor)[1]).toHaveLength(2);
+    // The track first, as in the React editor.
+    expect(said(editor)[1][0]).toMatch(/^Recording failed: Cannot start recording: .*track/);
     expect(said(editor)[1][1]).toBe('Recording failed: No microphone stream available');
     expect(onError.mock.calls.map(([{ trackId }]) => trackId)).toEqual([null, 'A']);
     expect(onError.mock.calls[1][0].error.message).toBe('No microphone stream available');
+  });
+
+  it('still says what was recorded when a start is refused while the take is being saved', async () => {
+    const editor = await mount('A');
+    const { source: phase } = createValueSource<TakePhase>('recording');
+    editor.arrangement!.addTake({ trackId: 'A', phase, stop: async () => {} })();
+    await editor.startRecording();
+    editor.selectedTrackId = 'A';
+    await editor.startRecording();
+    const audioBuffer = {
+      sampleRate: 48000,
+      length: 96000,
+      duration: 2,
+      numberOfChannels: 1,
+      getChannelData: () => new Float32Array(96000),
+    } as unknown as AudioBuffer;
+    const clip = createClipFromSeconds({ audioBuffer, start: 0 });
+    editor.arrangement!.addClip('A', clip, { undoable: true });
+    await pause(500);
+    expect(said(editor)[1]).toHaveLength(2);
+    expect(said(editor)[0]).toEqual(['Recorded 2 seconds on A']);
   });
 
   it('says a recording that could not start, and nothing of one that was cancelled', async () => {

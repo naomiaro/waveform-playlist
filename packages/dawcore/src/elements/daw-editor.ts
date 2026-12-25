@@ -6583,9 +6583,20 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     duration: number,
     offset = 0,
     clipName?: string,
-    arrangement?: Arrangement
+    arrangement?: Arrangement,
+    take?: RecordingTake
   ): Promise<void> {
-    return addRecordedClip(this, trackId, buf, start, duration, offset, clipName, arrangement);
+    return addRecordedClip(
+      this,
+      trackId,
+      buf,
+      start,
+      duration,
+      offset,
+      clipName,
+      arrangement,
+      take
+    );
   }
   // --- RecordingHost bridge methods for cross-context worklet support ---
   // These delegate to the adapter's context type (native or standardized-audio-context).

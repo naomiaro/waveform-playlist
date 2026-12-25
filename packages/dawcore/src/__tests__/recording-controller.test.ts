@@ -507,7 +507,8 @@ describe('RecordingController', () => {
       expect.any(Number), // duration (seconds)
       expect.any(Number), // offset (latency compensation, seconds)
       undefined, // clipName
-      host._arrangement
+      host._arrangement,
+      expect.objectContaining({ trackId: 'track-1' }) // the take
     );
   });
 
@@ -529,7 +530,8 @@ describe('RecordingController', () => {
       expect.any(Number),
       expect.any(Number),
       'Take 1',
-      host._arrangement
+      host._arrangement,
+      expect.objectContaining({ trackId: 'track-1' }) // the take
     );
   });
 
@@ -953,7 +955,8 @@ describe('RecordingController', () => {
       47520 / 48000, // the take, in seconds
       480 / 48000, // the latency skipped, in seconds
       undefined, // clipName
-      host._arrangement
+      host._arrangement,
+      expect.objectContaining({ trackId: 'track-1' }) // the take
     );
   });
 
@@ -1036,7 +1039,8 @@ describe('RecordingController', () => {
       1, // full duration — no offset
       0,
       undefined, // clipName
-      host._arrangement
+      host._arrangement,
+      expect.objectContaining({ trackId: 'track-1' }) // the take
     );
   });
 
@@ -1901,6 +1905,35 @@ describe('RecordingController', () => {
       expect(controller.isRecording).toBe(false);
       expect(calls).toEqual(SET_THEN_CLEARED);
       expect(removed).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['no audio captured', 'No audio data captured'],
+      [
+        'a take too short for its latency',
+        'Recording was too short to save. Try recording for longer.',
+      ],
+      ['a finalize that throws', 'allocation failed'],
+    ])('%s is announced as a failure, and not also as stopped', async (name, message) => {
+      const { end } = teardowns.find((teardown) => teardown.name === name)!;
+      holdTakes(host);
+      const release = vi.fn();
+      const say = vi.fn();
+      const stop = announceArrangement(host._arrangement, {
+        ...createAnnouncer(),
+        say,
+        hold: () => release,
+      });
+      const controller = new RecordingController(host);
+      await controller.startRecording(createMockStream(), { trackId: 'track-1' });
+      expect(release).not.toHaveBeenCalled();
+      await end(controller);
+      expect(release).toHaveBeenCalledTimes(1);
+      const said = say.mock.calls.filter(([what]) => what !== 'recordingStarted');
+      expect(said.map(([what, facts]) => [what, facts().error.message])).toEqual([
+        ['recordingFailed', message],
+      ]);
+      stop();
     });
 
     it('a start cancelled before its session exists mutes nothing', async () => {

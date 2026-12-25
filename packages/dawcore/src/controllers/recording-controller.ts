@@ -101,7 +101,8 @@ export interface RecordingHost extends ReactiveControllerHost {
     duration: number,
     offset?: number,
     clipName?: string,
-    arrangement?: Arrangement
+    arrangement?: Arrangement,
+    take?: RecordingTake
   ): Promise<void>;
   /** Put the take on the arrangement (#1294), where the playback controls
    *  reach it and its track plays muted (#843): a punch-in replaces what it
@@ -387,7 +388,7 @@ export class RecordingController implements ReactiveController {
         else this._letGo(take);
       }
       console.warn('[dawcore] RecordingController: Failed to start recording: ' + String(err));
-      if (!takeAlreadyEnded) this._recordingFailed(trackId, err);
+      if (!takeAlreadyEnded) this._recordingFailed(take, err);
     } finally {
       // A cancelled start is out already, and a newer one may have its place.
       if (this._starting.get(trackId) === take) this._starting.delete(trackId);
@@ -507,7 +508,7 @@ export class RecordingController implements ReactiveController {
       // insertion. A daw-recording-error for the same take would contradict
       // the complete event, so only the warn above reports it.
       if (sessionWasActive) {
-        this._recordingFailed(id, err);
+        this._recordingFailed(session.take, err);
       }
     }
   }
@@ -564,7 +565,7 @@ export class RecordingController implements ReactiveController {
         id,
         session,
         'Recording too short for latency compensation',
-        'Recording too short to save'
+        'Recording was too short to save. Try recording for longer.'
       );
       return;
     }
@@ -598,7 +599,7 @@ export class RecordingController implements ReactiveController {
         effectiveDuration / audioBuffer.sampleRate,
         skippedSamples / audioBuffer.sampleRate,
         session.clipName,
-        session.take.arrangement
+        session.take
       );
     }
   }
@@ -770,8 +771,8 @@ export class RecordingController implements ReactiveController {
     start: number,
     duration: number,
     offset = 0,
-    clipName?: string,
-    arrangement?: Arrangement
+    clipName: string | undefined,
+    take: ControlledTake
   ): Promise<void> {
     if (typeof this._host._addRecordedClip === 'function') {
       await this._host._addRecordedClip(
@@ -781,7 +782,8 @@ export class RecordingController implements ReactiveController {
         duration,
         offset,
         clipName,
-        arrangement
+        take.arrangement,
+        take.held
       );
     } else {
       console.warn(
@@ -798,12 +800,12 @@ export class RecordingController implements ReactiveController {
   }
 
   /** A take that failed: the page is told, and a screen reader. */
-  private _recordingFailed(trackId: TrackId, error: unknown) {
-    this._dispatchRecordingError(trackId, error);
+  private _recordingFailed(take: ControlledTake, error: unknown) {
+    this._dispatchRecordingError(take.trackId, error);
     announceFailure(this._host._arrangement, {
       what: 'recording',
       error: error instanceof Error ? error : new Error(String(error)),
-      trackId,
+      take: take.held,
     });
   }
 
@@ -831,7 +833,7 @@ export class RecordingController implements ReactiveController {
     this._sessions.delete(id);
     this._letGo(session.take);
     this._host.requestUpdate();
-    this._recordingFailed(id, new Error(errorMessage));
+    this._recordingFailed(session.take, new Error(errorMessage));
   }
 
   /** Drop a session with nothing saved; the caller reports why. */

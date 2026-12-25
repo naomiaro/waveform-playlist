@@ -3168,9 +3168,9 @@ interface Arrangement {
   getMixer(): ReadonlyMap<TrackId, TrackMixerValues>; // Current volume, mute, solo, pan by track id (the stored mute: the take's track's is not forced). The same Map until a value changes, an entry is added or dropped, or an undo, a redo or an abort brings back another state's
   subscribe(listener: (change: ArrangementChangeInfo) => void): () => void; // Once per change (tracks, mix or history), in order, with the kind of change; returns the function that stops it
   // ArrangementChangeInfo = { readonly type: ArrangementChangeType; readonly removedClips?: readonly ArrangementRemovedClip[]; readonly edit?: ArrangementEdit }
-  // ArrangementEdit = { readonly kind: ArrangementEditKind; readonly step: 'made' | 'undone' | 'redone'; readonly track?: ArrangementTrack; readonly clip?: AudioClip | LoadingClip; readonly count: number }
+  // ArrangementEdit = { readonly kind: ArrangementEditKind; readonly step: 'made' | 'undone' | 'redone'; readonly track?: ArrangementTrack; readonly clip?: AudioClip | LoadingClip; readonly trackIds?: readonly TrackId[]; readonly count: number }
   //   edit: the undo step this change made, took back or made again (kind, track and clip name the edit itself in all
-  //   three; the first of `count`). Absent for a change that is no step, inside an open transaction (its commit has it)
+  //   three; the first of `count`). trackIds: all of them, for 'trackAdd' and 'trackRemove'. Absent for a change that is no step, inside an open transaction (its commit has it)
   //   and for an abort; each change of a mixer gesture has one. ArrangementEditKind is core's (see "Announcements").
   // ArrangementRemovedClip = { readonly trackId: TrackId; readonly clipId: ClipId; readonly cause: ArrangementRemovedClipCause }
   // ArrangementRemovedClipCause = 'noAudioLeft' | 'requested'
@@ -3375,7 +3375,7 @@ interface RecordingTake {
 //   takes through core's createAnnouncer(); returns the function that ends it.
 // announceFailure(arrangement, failure: ArrangementFailure): void — for a capture or a file loader: the editor that
 //   plays the arrangement announces it; nothing without one. ArrangementFailure =
-//   { what: 'recording'; error: Error; trackId?: TrackId } | { what: 'microphone'; error: Error } |
+//   { what: 'recording'; error: Error; take?: RecordingTake } | { what: 'microphone'; error: Error } |
 //   { what: 'file'; name: string }
 // callPastAdapter(arrangement: Pick<Arrangement, 'tracksVersion' | 'mixerVersion'>, call: () => void):
 //   AdapterFailure | null — runs one arrangement call. The arrangement throws a listener's error (the
@@ -3705,7 +3705,8 @@ interface UseIntegratedRecordingReturn {
   /** Ends the take, stops the playback that runs with it, and adds the take to the
    *  track it was started on: one undo step. Cancels one that is still starting.
    *  A track gone by then, or one the arrangement refuses the take on, sets
-   *  `error` ("Recording completed but …") and keeps nothing. Never rejects.
+   *  `error` ("Recording completed but …") and keeps nothing; so does a take that
+   *  captured nothing ("No audio data captured"). Never rejects.
    *  A take that ends by itself (microphone unplugged: `error` says so;
    *  component hidden or unmounted mid-take) is added the same way. */
   stopRecording: () => Promise<void>;

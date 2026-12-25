@@ -94,8 +94,9 @@ export interface ArrangementPlaybackPoint
 
 /** Something went wrong that the arrangement itself does not hold. */
 export type ArrangementFailure =
-  /** A take that was asked for: not started, or lost. `trackId`: the track it was for. */
-  | { readonly what: 'recording'; readonly error: Error; readonly trackId?: TrackId }
+  /** A take that was asked for: not started, or lost. `take`: the one given to
+   *  `addTake()`; left out for a start that was refused before there was one. */
+  | { readonly what: 'recording'; readonly error: Error; readonly take?: RecordingTake }
   /** With no take asked for: a refused permission, or a microphone that is gone. */
   | { readonly what: 'microphone'; readonly error: Error }
   /** A file refused before it became a track. */

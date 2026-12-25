@@ -1374,6 +1374,7 @@ interface ArrangementEdit {
   readonly step: 'made' | 'undone' | 'redone';
   readonly track?: ArrangementTrack; // the track, or the clip's track; absent for 'several'
   readonly clip?: AudioClip | LoadingClip;
+  readonly trackIds?: readonly TrackId[]; // 'trackAdd' and 'trackRemove': the ids of all of them
   readonly count: number; // how many tracks or clips; track and clip are the first
 }
 

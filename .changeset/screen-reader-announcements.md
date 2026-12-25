@@ -14,7 +14,7 @@ A plain Play of a multitrack editor has no end, so "Playback ended" is said only
 
 A microphone error with no take asked for says "Microphone not available: …"; "Recording failed: …" is for a take that did not start or was lost. A level meter that fails to start is not announced; it stays in the hook's `error`. Another arrangement, or another `source` of `MediaElementProvider`, handed in during playback says nothing of the playback it ends.
 
-`<daw-editor>`: `startRecording()` without a stream now sends `daw-recording-error`, like the other refused starts, where it only warned.
+`<daw-editor>`: `startRecording()` without a stream now sends `daw-recording-error`, like the other refused starts, where it only warned. The error of a take too short to save is now "Recording was too short to save. Try recording for longer.", as in React.
 
 While a take records, nothing is said but a failure of the recording. Its start is silent, because the open microphone would record the words; an app can give `recordingStarted` a text.
 
@@ -24,6 +24,6 @@ Core: also `createAnnouncer` with its types, `ArrangementEditKind`, and an optio
 
 Engine: a `subscribe` listener is told the undo step a change made, took back or made again (`ArrangementChangeInfo.edit`, an `ArrangementEdit`). The listener of the engine's `stop` event gets `{ atEnd: true }` when the play came to the end it was given. New for the two editors: `announceArrangement` and `announceFailure`.
 
-Recording: `useIntegratedRecording` has its `error` announced by the provider that plays the arrangement.
+Recording: `useIntegratedRecording` has its `error` announced by the provider that plays the arrangement. A take that captured nothing now sets `error` ("No audio data captured") in `useIntegratedRecording` and `useRecording`, where it only warned. The errors of a microphone that went away no longer end in "Request microphone access again.": they are read out, in the words `<daw-editor>` uses.
 
 The peer range on `@waveform-playlist/core` is now `>=15.0.0-next.27 <16.0.0-0` in `@waveform-playlist/engine` and `@dawcore/components`, and on `@waveform-playlist/engine` `>=16.0.0-next.13 <17.0.0-0` in `@dawcore/components`.

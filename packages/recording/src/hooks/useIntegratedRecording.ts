@@ -29,6 +29,7 @@ import {
   takePosition,
   takeRefusal,
   type Arrangement,
+  type RecordingTake,
 } from '@waveform-playlist/engine';
 import { resumeGlobalAudioContext, getGlobalContext } from '@waveform-playlist/playout';
 
@@ -216,6 +217,8 @@ export function useIntegratedRecording(
     () => {}
   );
   const cancelStartRef = useRef<() => void>(() => {});
+  /** The `recError` that was announced with its take already. */
+  const lostErrorRef = useRef<Error | null>(null);
 
   // Microphone access
   const { stream, devices, hasLabels, requestAccess, error: micError } = useMicrophoneAccess();
@@ -267,6 +270,14 @@ export function useIntegratedRecording(
     },
     // The take ended without our stopRecording(): keep it (#822).
     onTakeEnded: (buffer) => finishTakeRef.current(takeRef.current, buffer),
+    onTakeLost: (error) => {
+      // What was refused during the take would hide why it is lost.
+      setHookError(null);
+      lostErrorRef.current = error;
+      const take = takeRef.current?.take;
+      // By the editor that plays now, also of a take of the arrangement before.
+      announceFailure(arrangement, { what: 'recording', error, take });
+    },
     onTakeEnding: () => takeRef.current?.publishPhase('stopping'),
     cancelStartRef,
   });
@@ -316,7 +327,7 @@ export function useIntegratedRecording(
         try {
           buffer = await stopRec();
         } catch (err) {
-          setHookError(aboutTake(err));
+          setHookError(aboutTake(err, current.take));
         }
         finishTakeRef.current(current, buffer);
       };
@@ -382,7 +393,7 @@ export function useIntegratedRecording(
         return true;
       } catch (err) {
         if (isStale()) return false;
-        setHookError(aboutTake(err));
+        setHookError(aboutTake(err, current.take));
         dropTake(current);
         return false;
       }
@@ -401,7 +412,7 @@ export function useIntegratedRecording(
           `Recording completed but track "${trackId}" no longer exists. The recorded audio could not be saved.`
         );
         console.warn(`[waveform-playlist] ${err.message}`);
-        setHookError(aboutTake(err));
+        setHookError(aboutTake(err, take));
         return;
       }
 
@@ -416,7 +427,7 @@ export function useIntegratedRecording(
           '[waveform-playlist] Recording too short for latency compensation — discarding'
         );
         setHookError(
-          aboutTake(new Error('Recording was too short to save. Try recording for longer.'))
+          aboutTake(new Error('Recording was too short to save. Try recording for longer.'), take)
         );
         return;
       }
@@ -451,7 +462,7 @@ export function useIntegratedRecording(
         // The arrangement refused the track (its kind changed during the take).
         const notSaved = takeNotSaved(trackId, err);
         console.warn(`[waveform-playlist] ${notSaved.message}`);
-        setHookError(aboutTake(notSaved));
+        setHookError(aboutTake(notSaved, take));
       }
     },
     []
@@ -551,14 +562,19 @@ export function useIntegratedRecording(
   useEffect(() => {
     const heard = heardRef.current;
     heardRef.current = { hookError, micError, recError };
-    const say = (what: 'recording' | 'microphone', error: Error) =>
-      announceFailure(arrangement, { what, error });
-    if (hookError?.what && hookError !== heard.hookError) say(hookError.what, hookError.error);
-    if (micError && micError !== heard.micError) say('microphone', micError);
+    if (hookError?.what && hookError !== heard.hookError) {
+      const { what, error, take } = hookError;
+      announceFailure(arrangement, what === 'recording' ? { what, error, take } : { what, error });
+    }
+    if (micError && micError !== heard.micError) {
+      announceFailure(arrangement, { what: 'microphone', error: micError });
+    }
     // Not `meterError`: without its level the microphone may still record.
     // A microphone that is gone is said as `micError`; the take up to there is kept.
-    const isNews = recError && recError !== heard.recError;
-    if (isNews && recError.message !== MICROPHONE_LOST) say('recording', recError);
+    const isNews = recError && recError !== heard.recError && recError !== lostErrorRef.current;
+    if (isNews && recError.message !== MICROPHONE_LOST) {
+      announceFailure(arrangement, { what: 'recording', error: recError });
+    }
   }, [hookError, micError, recError, arrangement]);
 
   return {
@@ -591,6 +607,8 @@ export function useIntegratedRecording(
 interface HookError {
   readonly what: 'recording' | 'microphone' | null;
   readonly error: Error;
+  /** The take it is about, when there was one. */
+  readonly take?: RecordingTake;
 }
 
 /** The errors the last render had that are announced, each by where it comes from. */
@@ -603,7 +621,11 @@ interface HeardErrors {
 const toError = (err: unknown): Error => (err instanceof Error ? err : new Error(String(err)));
 
 /** The take did not start, or was lost. */
-const aboutTake = (err: unknown): HookError => ({ what: 'recording', error: toError(err) });
+const aboutTake = (err: unknown, take?: RecordingTake): HookError => ({
+  what: 'recording',
+  error: toError(err),
+  take,
+});
 
 /** The take goes on, so its microphone would hear that it said no. */
 const refusedInTake = (message: string): HookError => ({ what: null, error: new Error(message) });

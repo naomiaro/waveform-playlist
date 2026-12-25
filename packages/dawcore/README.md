@@ -1122,7 +1122,9 @@ Every message, and what is left silent: [Screen Reader Announcements](https://na
 
 With no stream passed and no `editor.recordingStream`, `editor.startRecording()` used to warn in the console and return. Now it also sends `daw-recording-error` with the error "No microphone stream available", as the other starts that are refused do, and says it to a screen reader. With no track selected either, the error is about the track, as before with a stream.
 
-**Find:** `grep -rn "daw-recording-error" --include='*.html' --include='*.js' --include='*.ts' --exclude-dir=node_modules .`
+The error of a take that is shorter than the latency it skips now says "Recording was too short to save. Try recording for longer." (before, "Recording too short to save"), the words of the React editor.
+
+**Find:** `grep -rnE "daw-recording-error|too short to save" --include='*.html' --include='*.js' --include='*.ts' --exclude-dir=node_modules .`
 
 **Replace with:** nothing, unless the listener shows a message of its own for a missing stream: then one of the two goes.
 

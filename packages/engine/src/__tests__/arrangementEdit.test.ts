@@ -279,6 +279,48 @@ describe('the edit a subscriber is told of', () => {
           clips: [clip('a3', 0), { ...t.clips[1], duration: 1 }] as AudioClip[],
         })),
     ],
+    [
+      'a track removed, and another put in its place with as many other clips',
+      2,
+      (a) => {
+        a.removeTrack('A');
+        a.addTrack(track('D', [clip('d1', 0), clip('d2', 4)]), { undoable: true, index: 0 });
+      },
+    ],
+    [
+      'a track removed, and another put in its place with some of its clips',
+      2,
+      (a) => {
+        const [first] = a.getTracks()[0].clips as AudioClip[];
+        a.removeTrack('A');
+        a.addTrack(track('D', [first]), { undoable: true, index: 0 });
+      },
+    ],
+    [
+      'a field given to a track, and a clip on it moved',
+      2,
+      (a) => {
+        a.updateTrack('A', (t) => ({ ...t, height: 90 }));
+        a.moveClip('a2', 1);
+      },
+    ],
+    [
+      'a clip that is moved away from under one that comes in',
+      2,
+      (a) =>
+        a.updateTrack('B', (t) => ({
+          ...t,
+          clips: [clip('b2', 0, 1), { ...t.clips[0], start: 1 }] as AudioClip[],
+        })),
+    ],
+    [
+      'a clip whose length is not known removed, and another added before it',
+      2,
+      (a) => {
+        a.addClip('C', loading('l1', 4));
+        a.updateTrack('C', (t) => ({ ...t, clips: [clip('c1', 0)] }));
+      },
+    ],
   ];
 
   it.each(several)('is several for %s, and its undo', (_, count, act) => {
@@ -303,6 +345,31 @@ describe('the edit a subscriber is told of', () => {
     edits();
     arrangement.updateTrack('C', (t) => ({ ...t, clips: [clip('take', 0, 5)] }) as ClipTrack);
     expect(edits()).toEqual([['made', 'clipAdd', 'C', 'take', 1]]);
+  });
+
+  it('does not take a field that says nothing for a change of the track', () => {
+    const { arrangement, edits } = setup();
+    // `createTrack` writes the fields it was not given as undefined.
+    arrangement.updateTrack('A', ({ height: _, ...t }) => ({
+      ...t,
+      clips: t.clips.map((c) => (c.id === 'a2' ? { ...c, start: 6 } : c)),
+    }));
+    expect(edits()).toEqual([['made', 'clipMove', 'A', 'a2', 1]]);
+  });
+
+  it('names every track that was added or removed, and no other', () => {
+    const { arrangement, told } = setup();
+    inOneStep(arrangement, () => {
+      arrangement.addTrack(track('page'));
+      arrangement.addTrack(track('D'), { undoable: true });
+      arrangement.addTrack(track('page 2'));
+      arrangement.addTrack(track('E'), { undoable: true });
+    });
+    arrangement.undo();
+    inOneStep(arrangement, () => ['A', 'B'].forEach((id) => arrangement.removeTrack(id)));
+    arrangement.reorderTrack('C', 2);
+    const ids = told.flatMap(({ edit }) => (edit ? [edit.trackIds] : []));
+    expect(ids).toEqual([['D', 'E'], ['D', 'E'], ['A', 'B'], undefined]);
   });
 
   it('takes the same clips in another order for a change of the track', () => {

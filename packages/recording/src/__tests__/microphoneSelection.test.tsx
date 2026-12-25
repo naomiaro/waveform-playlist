@@ -1,13 +1,19 @@
 // #945: the microphone the picker names is the one that is open, read from
 // the stream, and `hasLabels` says whether the device list can be offered
 // before any microphone is open.
-import { renderHook, act, cleanup } from '@testing-library/react';
+import { renderHook, act, cleanup, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { announceArrangement } from '@waveform-playlist/engine';
 import { attachedArrangement } from './helpers/attachedArrangement';
 import { endedListener } from './helpers/endedListener';
 import type { ArrangementTrack } from '@waveform-playlist/core';
-import { env, playoutModule, resetRecordingEnv, workletsModule } from './helpers/recordingEnv';
+import {
+  env,
+  playoutModule,
+  pushSamples,
+  resetRecordingEnv,
+  workletsModule,
+} from './helpers/recordingEnv';
 
 vi.mock(
   '@waveform-playlist/playout',
@@ -180,6 +186,7 @@ describe('what a screen reader is told of the microphone (#1114)', () => {
     announceArrangement(played, {
       ...createAnnouncer(),
       say: (name, facts) => {
+        if (name === 'recordingStopped') heard.push([name]);
         if (!name.endsWith('Failed')) return;
         const { error } = facts() as { error: Error };
         heard.push([name, error.message]);
@@ -250,6 +257,47 @@ describe('what a screen reader is told of the microphone (#1114)', () => {
     expect(view.result.current.error?.message).toMatch(/^Cannot request microphone access/);
     expect(view.result.current.isRecording).toBe(true);
     expect(heard).toEqual([]);
+  });
+
+  it('is that the recording failed when the take captured nothing, and why it is lost', async () => {
+    const { heard, view } = mountHeard();
+    const record = async (end: () => unknown) => {
+      heard.length = 0;
+      await act(async () => view.result.current.requestMicAccess());
+      await act(async () => void (await view.result.current.startRecording()));
+      expect(view.result.current.isRecording).toBe(true);
+      await act(async () => {
+        await view.result.current.changeDevice('dev-b');
+        await end();
+      });
+      await waitFor(() => expect(view.result.current.isRecording).toBe(false));
+    };
+    await record(() => view.result.current.stopRecording());
+    const lost = ['recordingFailed', 'No audio data captured'];
+    expect(heard).toEqual([lost]);
+    // Not that the microphone could not be changed, which is over.
+    expect(view.result.current.error?.message).toBe('No audio data captured');
+
+    await record(() => endedListener(view.result.current.stream!)());
+    expect(heard).toEqual([
+      ['microphoneFailed', 'The microphone was disconnected or its permission was revoked.'],
+      lost,
+    ]);
+    expect(view.result.current.error?.message).toMatch(/^The microphone was disconnected/);
+
+    vi.mocked(core.createAudioBuffer).mockImplementationOnce(() => {
+      throw new Error('out of memory');
+    });
+    await record(async () => {
+      pushSamples(1024);
+      await view.result.current.stopRecording();
+    });
+    expect(heard).toEqual([['recordingFailed', 'out of memory']]);
+    // Each is said in place of "Recording stopped", which waits for the clip of the take.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 3100));
+    });
+    expect(heard).toHaveLength(1);
   });
 
   it('is once that it was lost during a take, which is saved', async () => {

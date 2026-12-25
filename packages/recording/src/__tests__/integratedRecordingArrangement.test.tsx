@@ -259,10 +259,13 @@ describe('a take is an edit of the arrangement (#812)', () => {
     const after = arrangement.getTracks();
     // The editor that plays the arrangement announces the error, once.
     const say = vi.fn();
-    announceArrangement(arrangement, { ...createAnnouncer(), say });
+    const release = vi.fn();
+    announceArrangement(arrangement, { ...createAnnouncer(), say, hold: () => release });
     await act(async () => {
       await rendered.result.current.stopRecording();
     });
+    // In place of "Recording stopped", which would wait for the take's clip.
+    expect(release).toHaveBeenCalledTimes(1);
 
     expect(arrangement.getTracks()).toBe(after);
     expect(rendered.result.current.error?.message).toBe(

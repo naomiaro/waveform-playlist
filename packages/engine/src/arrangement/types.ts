@@ -174,6 +174,8 @@ export interface ArrangementEdit {
   /** The clip, likewise, for the kinds that name a clip. A split: the first
    *  half, under the name of the clip that was split. */
   readonly clip?: AudioClip | LoadingClip;
+  /** For `'trackAdd'` and `'trackRemove'`: the ids of all `count` tracks, `track` first. */
+  readonly trackIds?: readonly TrackId[];
   /** How many tracks or clips were edited; for `'several'`, how many things changed. */
   readonly count: number;
 }
