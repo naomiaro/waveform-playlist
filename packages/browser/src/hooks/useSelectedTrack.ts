@@ -33,7 +33,9 @@ export interface TrackUse {
  * The id names a track of the arrangement: when that track is removed, taken
  * away by an undo, a redo or an abort, or given a new id, nothing is
  * selected. A `setTracks` that drops the track keeps the id. The engine has
- * the same rule for its own copy.
+ * the same rule for its own copy. What happens while the provider is hidden in
+ * an `<Activity>` is not heard: a track that was there at the hide and is gone
+ * at the reveal is not selected any more, whatever took it away.
  *
  * Every choice goes through `setSelectedTrackId` or `trackUse`, and each takes
  * back the selection that waits for the end of an event: so the last choice
@@ -51,6 +53,9 @@ export function useSelectedTrack({
 
   // The value outside render: what a new engine is given.
   const selectedTrackIdRef = useRef<string | null>(null);
+
+  // The selected id at the last unsubscribe, when its track was there then.
+  const heldAtUnsubscribeRef = useRef<string | null>(null);
 
   // The selection that waits for the end of an event.
   const waiting = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -92,25 +97,34 @@ export function useSelectedTrack({
     [arrangement, write]
   );
 
-  useEffect(
-    () =>
-      arrangement.subscribe((change) => {
-        // The engine's rule (`_onArrangementChange`): a removal, an undo, a
-        // redo or an abort, and a track given a new id. Not `setTracks`: a
-        // host may empty the tracks and add them again. An arrangement made
-        // by an older copy of the engine package says nothing about the
-        // change: then every change is looked at.
-        const type: string | undefined = change?.type;
-        const mayTakeTrackAway =
-          type === undefined || type === 'remove' || type === 'restore' || type === 'update';
-        if (!mayTakeTrackAway) return;
-        const selected = selectedTrackIdRef.current;
-        if (selected === null) return;
-        if (arrangement.getTracks().some((track) => track.id === selected)) return;
-        write(null);
-      }),
-    [arrangement, write]
-  );
+  useEffect(() => {
+    const isGone = (trackId: TrackId) =>
+      !arrangement.getTracks().some((track) => track.id === trackId);
+
+    // A reveal: a track that went while nothing was heard. Only the id that had
+    // its track at the hide: one that `setTracks` dropped before it is kept.
+    const held = heldAtUnsubscribeRef.current;
+    if (held !== null && held === selectedTrackIdRef.current && isGone(held)) write(null);
+
+    const unsubscribe = arrangement.subscribe((change) => {
+      // The engine's rule (`_onArrangementChange`): a removal, an undo, a
+      // redo or an abort, and a track given a new id. Not `setTracks`: a
+      // host may empty the tracks and add them again. An arrangement made
+      // by an older copy of the engine package says nothing about the
+      // change: then every change is looked at.
+      const type: string | undefined = change?.type;
+      const mayTakeTrackAway =
+        type === undefined || type === 'remove' || type === 'restore' || type === 'update';
+      if (!mayTakeTrackAway) return;
+      const selected = selectedTrackIdRef.current;
+      if (selected !== null && isGone(selected)) write(null);
+    });
+    return () => {
+      unsubscribe();
+      const selected = selectedTrackIdRef.current;
+      heldAtUnsubscribeRef.current = selected !== null && !isGone(selected) ? selected : null;
+    };
+  }, [arrangement, write]);
 
   return {
     selectedTrackId,
