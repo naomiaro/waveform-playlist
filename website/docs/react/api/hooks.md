@@ -1459,7 +1459,7 @@ interface UseIntegratedRecordingReturn {
   error: Error | null;
   // The last take that was recorded and is on no track, with its place in
   // seconds: { trackId, audioBuffer, start, duration, offset }. Set together
-  // with error; null otherwise, and from the next start on.
+  // with error; null otherwise, and once the next take starts.
   lostTake: LostTake | null;
 }
 ```

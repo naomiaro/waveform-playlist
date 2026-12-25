@@ -57,6 +57,7 @@ export class DawRecordButtonElement extends DawTransportButton {
     // button's press reaches no listener of the element, also a page's own
     // capture listener that would take the press over.
     this.addEventListener('click', this._stopUnavailablePress, { capture: true });
+    this.addEventListener('keydown', this._explainUnsupported);
   }
 
   connectedCallback() {
@@ -143,11 +144,16 @@ export class DawRecordButtonElement extends DawTransportButton {
    *  <daw-player>) is explained once; one that is not ready yet (#1203), that
    *  plays or records (#1294), becomes available again. */
   private _stopUnavailablePress = (event: Event) => {
-    this._transport.sync();
-    this._transport.refreshCanPlay();
     if (!this._unavailable) return;
     event.stopImmediatePropagation();
-    if (!this._refused) warnUnsupportedOnce(this, DawRecordButtonElement.requiredTargetMethods);
+    this._explainUnsupported();
+  };
+
+  /** Also from a key, which makes no click on an unavailable button. */
+  private _explainUnsupported = (event?: KeyboardEvent) => {
+    if (event && event.key !== ' ' && event.key !== 'Enter') return;
+    if (!this._unavailable || this._refused) return;
+    warnUnsupportedOnce(this, DawRecordButtonElement.requiredTargetMethods);
   };
 
   private _onClick() {

@@ -127,9 +127,39 @@ describe('the Remove button', () => {
     await tick(2);
     expect(s.names()).toEqual(['B']);
   });
+
+  it('is unavailable while the take is only starting', async () => {
+    const s = await setup();
+    const button = document.createElement('daw-remove-track-button');
+    Object.assign(button, { trackId: s.trackId, editor: s.editor });
+    document.body.append(button);
+    const take = addFakeTake(s.editor.arrangement, s.trackId, 'starting');
+    await tick(2);
+    expect(s.editor.arrangement.recordingTrackIds.size).toBe(0);
+    const inner = button.shadowRoot!.querySelector('button')!;
+    expect(inner.getAttribute('aria-disabled')).toBe('true');
+    take.end();
+    await tick(2);
+    expect(inner.getAttribute('aria-disabled')).not.toBe('true');
+  });
 });
 
 describe('a <daw-track> the page takes out during the take', () => {
+  it('its own controls go with it, and the built-in ones are drawn', async () => {
+    const s = await setup();
+    const controls = document.createElement('div');
+    controls.slot = 'controls';
+    s.element.append(controls);
+    await tick(2);
+    const strips = () => s.editor.shadowRoot!.querySelectorAll('daw-track-controls').length;
+    expect(strips()).toBe(1);
+    addFakeTake(s.editor.arrangement, s.trackId);
+    await tick(2); // the take's own redraw
+    s.element.remove();
+    await tick(2);
+    expect(strips()).toBe(2);
+  });
+
   it('its track and clips stay without it; a warning and one error event', async () => {
     const s = await setup();
     addFakeTake(s.editor.arrangement, s.trackId);

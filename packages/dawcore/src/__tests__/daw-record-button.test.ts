@@ -98,6 +98,28 @@ describe('daw-record-button capability detection (#474 foundation)', () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
+  it('Space and Enter on it warn too: they make no click there', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const button = mount(() => {});
+    await nextFrame();
+    await button.updateComplete;
+    const press = (key: string) => {
+      const event = new KeyboardEvent('keydown', {
+        key,
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+      });
+      button.shadowRoot!.querySelector('button')!.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(press('Tab')).toBe(false);
+    expect(warn).not.toHaveBeenCalled();
+    expect(press(' ')).toBe(true);
+    expect(press('Enter')).toBe(true);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
   it('warns once on first pointer interaction with an unsupported control', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const button = mount(() => {});

@@ -65,7 +65,7 @@ export function addRecordedClip(
     const error = takeNotSaved(take?.trackName ?? '', refusal);
     console.warn('[dawcore] ' + error.message, ...(refusal === undefined ? [] : [refusal]));
     take?.release();
-    if (!host.isConnected) return;
+    // Also from an editor that left the page: a listener on it can keep the audio.
     host.dispatchEvent(
       new CustomEvent<DawRecordingErrorDetail>('daw-recording-error', {
         bubbles: true,

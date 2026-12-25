@@ -11,6 +11,7 @@ import type { Arrangement, LoadSource } from '@waveform-playlist/engine';
 import { clipTimeUnits, isLoadingClip } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, LoadingClip } from '@waveform-playlist/core';
 import {
+  env,
   fakeBuffer,
   pushSamples,
   recordingWorkletStarted,
@@ -549,5 +550,55 @@ describe('startRecording refuses before anything is recorded (#812)', () => {
     expect(started).toBe(true);
     expect(rendered.result.current.recordingTrackId).toBe('added');
     expect(rendered.result.current.error).toBeNull();
+  });
+});
+
+describe('a take that never captures lets its track go', () => {
+  /** A start that waits for the audio context for ever. */
+  const never = () => {
+    env.context.state = 'suspended';
+    env.context.resume = vi.fn(() => new Promise<void>(() => {}));
+  };
+  const setup = async () => {
+    const arrangement = arrangementOf([track('track-1')]);
+    const rendered = renderHook(() => useIntegratedRecording(arrangement, 'track-1'));
+    return { arrangement, rendered, hook: rendered.result };
+  };
+  const isFree = (arrangement: Arrangement) => {
+    expect([...arrangement.takeTrackIds]).toEqual([]);
+    arrangement.removeTrack('track-1');
+    expect(arrangement.getTracks()).toEqual([]);
+  };
+
+  it('when its start fails', async () => {
+    const { arrangement, hook } = await setup();
+    await act(async () => hook.current.requestMicAccess());
+    env.context.createAudioWorkletNode = vi.fn(() => {
+      throw new Error('no node');
+    });
+    let started: boolean | undefined;
+    await act(async () => {
+      started = await hook.current.startRecording();
+    });
+    expect(started).toBe(false);
+    isFree(arrangement);
+  });
+
+  it('when it is stopped before its start settles', async () => {
+    const { arrangement, hook } = await setup();
+    never();
+    act(() => void hook.current.startRecording());
+    expect(() => arrangement.removeTrack('track-1')).toThrow('Cannot remove track');
+    await act(async () => hook.current.stopRecording());
+    isFree(arrangement);
+  });
+
+  it('when its component unmounts before its start settles', async () => {
+    const { arrangement, rendered, hook } = await setup();
+    never();
+    act(() => void hook.current.startRecording());
+    expect(arrangement.takeTrackIds.size).toBe(1);
+    rendered.unmount();
+    isFree(arrangement);
   });
 });

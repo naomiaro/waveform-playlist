@@ -538,7 +538,7 @@ const restore = () => {
 return lostTake && <button onClick={restore}>Put the recording on a new track</button>;
 ```
 
-`lostTake` is `null` again from the next start on.
+`lostTake` is `null` again once the next take starts (a refused start leaves it). A component that unmounts during a take saves the take as it goes; one that cannot be saved then is only a console warning, since nothing is left to return it to. Keep the component that calls `useIntegratedRecording()` mounted, or call `stopRecording()` before it goes.
 
 ### Naming the Take
 

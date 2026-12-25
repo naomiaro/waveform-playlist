@@ -1,3 +1,5 @@
+import { followPress, isUnavailable } from './heldPress';
+
 /**
  * Framework-agnostic keyboard shortcut handling.
  * Used by both React (useKeyboardShortcuts) and Web Components (daw-editor).
@@ -127,10 +129,7 @@ function activates(element: Element, key: string): boolean {
   if (key !== ' ' && key !== 'Enter') return false;
   const tag = element.tagName;
   if (tag === 'BUTTON') {
-    return (
-      (element as HTMLButtonElement).disabled !== true &&
-      element.getAttribute('aria-disabled') !== 'true'
-    );
+    return (element as HTMLButtonElement).disabled !== true && !isUnavailable(element);
   }
   if (tag === 'SUMMARY') return true;
   return key === 'Enter' && (tag === 'A' || tag === 'AREA') && element.hasAttribute('href');
@@ -242,12 +241,21 @@ const preventedByShortcut = new WeakSet<Event>();
  * other than a shortcut already prevented (a drag cancelled it): an Escape that
  * cancelled a drag does nothing else. Nor for a key of an input method's
  * composition (`isComposingKey`).
+ *
+ * A key held down is one press, of a shortcut or of the control it began on:
+ * while it repeats it presses no control that was unavailable
+ * (`aria-disabled="true"`) or did not have the focus at its start, also when
+ * `enabled` is `false` by then.
  */
 export function handleKeyboardEvent(
   event: KeyboardEvent,
   shortcuts: KeyboardShortcut[],
   enabled: boolean
 ): void {
+  if (!isComposingKey(event) && followPress(event, elementPath(event)[0])) {
+    event.preventDefault();
+  }
+
   if (!enabled) return;
 
   // Ignore key repeat events — holding a key fires keydown repeatedly.

@@ -3615,22 +3615,18 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const refusal = trackRemovalRefusal(this._holderOf(trackId), trackId);
     if (!refusal) return false;
     this._trackElements.delete(trackId);
-    this._notifyTrackControls();
-    this.requestUpdate();
     console.warn(
       '[dawcore] A <daw-track> was taken out of <daw-editor> during a take on its track: ' +
         'the track stays, without the element. ' +
         refusal.message
     );
-    if (this._inPage) {
-      this.dispatchEvent(
-        new CustomEvent<DawErrorDetail>('daw-error', {
-          bubbles: true,
-          composed: true,
-          detail: { operation: 'remove-track', error: refusal },
-        })
-      );
-    }
+    this.dispatchEvent(
+      new CustomEvent<DawErrorDetail>('daw-error', {
+        bubbles: true,
+        composed: true,
+        detail: { operation: 'remove-track', error: refusal },
+      })
+    );
     return true;
   }
   /**

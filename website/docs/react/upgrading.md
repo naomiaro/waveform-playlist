@@ -182,10 +182,10 @@ In v18 a track removed during a take left the take recording, and its audio was 
 **Find:**
 
 ```bash
-grep -rnE "removeTrack|setTracks|ClearAllButton|Recording completed but" src
+grep -rnE "removeTrack|setTracks|updateTrack|ClearAllButton|Recording completed but" src
 ```
 
-**Replace with:** nothing for an app that removes tracks through the two buttons. Where your own code may remove the track of a take, end the take first:
+**Replace with:** nothing for an app that removes tracks through the two buttons, nor for an `updateTrack()` that keeps the track's id. Where your own code may remove the track of a take, end the take first:
 
 ```tsx
 // Before
@@ -3691,7 +3691,7 @@ const MyStop = styled(StopButton)`
 
 In tests: Playwright's `toBeDisabled()` counts `aria-disabled`, but its `click()` waits for the button to become enabled, so a test that clicks an unavailable button on purpose passes `{ force: true }`. `toBeDisabled()` of `@testing-library/jest-dom` checks only `disabled`: assert `toHaveAttribute('aria-disabled', 'true')`. A test that expected Stop to be disabled after a pause now expects it available.
 
-A button of your own that uses `aria-disabled` can stop its clicks the same way with `stopUnavailableClicks` from `@waveform-playlist/ui-components`, as a ref: `<button aria-disabled={off || undefined} ref={stopUnavailableClicks}>`. React handles clicks at its root, so `event.stopPropagation()` in `onClick` does not stop a listener a page added to a parent element.
+A button of your own that uses `aria-disabled` can stop its presses the same way with `stopUnavailableClicks` from `@waveform-playlist/ui-components`, as a ref: `<button aria-disabled={off || undefined} ref={stopUnavailableClicks}>`. React handles clicks at its root, so `event.stopPropagation()` in `onClick` does not stop a listener a page added to a parent element. A press that began while the button was unavailable does nothing either, also when the button is available before the key or the pointer is released.
 
 ## `createClipFromSeconds` without a `duration` plays the rest of the source after `offset`
 

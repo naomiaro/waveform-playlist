@@ -1205,6 +1205,21 @@ describe('a take whose track an Undo takes away', () => {
     expect(details).toHaveLength(1);
     expect(details[0].audioBuffer).toBeDefined();
   });
+
+  it('while its peaks are made, and the editor then leaves the page: told on the editor', async () => {
+    const s = await recorded();
+    const details = lost(s);
+    s.capture(new Float32Array(4800));
+    s.editor.addEventListener('daw-recording-complete', () =>
+      queueMicrotask(() => {
+        s.undo();
+        s.editor.remove();
+      })
+    );
+    await s.editor.stopRecording();
+    expect(details).toHaveLength(1);
+    expect(details[0].audioBuffer).toBeDefined();
+  });
 });
 
 describe('the track of a take that is being saved', () => {
@@ -1224,6 +1239,52 @@ describe('the track of a take that is being saved', () => {
     expect(String(refusal)).toContain('Cannot remove track "Take"');
     expect(s.editor.arrangement.getTracks().find((t) => t.id === s.trackId)?.clips).toHaveLength(1);
     s.editor.removeTrack(s.trackId);
+    expect(s.editor.arrangement.getTracks().some((t) => t.id === s.trackId)).toBe(false);
+  });
+
+  it('a second stop waits for it, and the track can be removed then', async () => {
+    const s = await setup();
+    let peaksMade = () => {};
+    const made = new Promise<void>((resolve) => (peaksMade = resolve));
+    const { _peakPipeline: pipeline } = s.editor;
+    const make = pipeline.generatePeaks.bind(pipeline);
+    vi.spyOn(pipeline, 'generatePeaks').mockImplementation(async (...args) => {
+      await made;
+      return make(...args);
+    });
+    await s.record(false);
+    s.capture(new Float32Array(4800));
+    const first = s.editor.stopRecording();
+    await vi.waitFor(() => expect(pipeline.generatePeaks).toHaveBeenCalled());
+    // As after a press of the Stop button: no take runs any more.
+    expect(s.editor.isRecording).toBe(false);
+    let isStopped = false;
+    const second = s.editor.stopRecording().then(() => {
+      isStopped = true;
+      s.editor.removeTrack(s.trackId);
+    });
+    await tick(3);
+    expect(isStopped).toBe(false);
+    peaksMade();
+    await Promise.all([first, second]);
+    expect(s.editor.arrangement.getTracks().some((t) => t.id === s.trackId)).toBe(false);
+    expect(s.seen.filter((name) => name.startsWith('daw-recording'))).toEqual([
+      'daw-recording-start',
+      'daw-recording-complete',
+    ]);
+    await s.editor.stopRecording(); // nothing left to wait for
+    expect(s.editor['_recordingController']['_ending'].size).toBe(0);
+  });
+
+  it('is free in a microtask after a complete event the page cancelled', async () => {
+    const s = await setup();
+    await s.record(false);
+    s.capture(new Float32Array(4800));
+    s.editor.addEventListener('daw-recording-complete', (e) => {
+      e.preventDefault();
+      queueMicrotask(() => s.editor.removeTrack(s.trackId));
+    });
+    await s.editor.stopRecording();
     expect(s.editor.arrangement.getTracks().some((t) => t.id === s.trackId)).toBe(false);
   });
 

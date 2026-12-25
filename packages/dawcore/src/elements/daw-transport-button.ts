@@ -8,6 +8,7 @@ import {
   warnNoTargetOnce,
   warnUnsupportedOnce,
 } from '../utils/transport-capability';
+import { UnavailablePresses } from '../controllers/unavailable-presses';
 import { setCustomState } from '../interactions/element-links';
 import { themeVar } from '../styles/theme';
 import {
@@ -62,6 +63,14 @@ export class DawTransportButton extends LitElement {
 
   // Guarded: happy-dom and older browsers have no attachInternals.
   private _internals: ElementInternals | null = this.attachInternals?.() ?? null;
+
+  constructor() {
+    super();
+    new UnavailablePresses(this, () => {
+      this.requestUpdate();
+      this.performUpdate();
+    });
+  }
 
   protected updated(changed: PropertyValues): void {
     super.updated(changed);

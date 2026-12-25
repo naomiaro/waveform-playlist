@@ -18,6 +18,7 @@ import { property } from 'lit/decorators.js';
 import { TrackLinkedElement } from './track-linked-element';
 import { FORCED_COLORS_QUERY, readableText } from '@waveform-playlist/core';
 import type { ResolvedTrackControlStrings } from './track-control-strings';
+import { UnavailablePresses } from '../controllers/unavailable-presses';
 import { themeVar } from '../styles/theme';
 import { CANCELABLE_TOUCH } from '../interactions/touch-hold';
 import {
@@ -133,15 +134,17 @@ export abstract class TrackActionButtonElement extends TrackLinkedElement {
     return this._linkedHost !== null && this._state !== null && this._enabled();
   }
 
+  constructor() {
+    super();
+    new UnavailablePresses(this, () => {
+      this.requestUpdate();
+      this.performUpdate();
+    });
+  }
+
   private _on = (e: Event) => {
-    if (!this._isEnabled) {
-      // Unavailable (`aria-disabled`, #726): the press is ignored and its click
-      // stops here, as a disabled button's does (a disabled button's
-      // pointerdown still reaches the page, so that is left alone).
-      if (e.type === 'click') e.stopPropagation();
-      return;
-    }
-    if (e.type !== this._actionEvent) return;
+    // A pointerdown reaches an unavailable button, as it does a disabled one.
+    if (e.type !== this._actionEvent || !this._isEnabled) return;
     this._act(e);
   };
 

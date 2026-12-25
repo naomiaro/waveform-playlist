@@ -7,6 +7,7 @@ import { FORCED_COLORS_QUERY } from '@waveform-playlist/core';
 import { CloseButton } from '../components/TrackControls/CloseButton';
 import { TrackMenu } from '../components/TrackMenu';
 import { defaultTheme } from '../wfpl-theme';
+import { forcedRules } from './helpers/forcedRules';
 
 afterEach(() => {
   cleanup();
@@ -22,6 +23,13 @@ const mount = (props: Partial<React.ComponentProps<typeof CloseButton>>) => {
 };
 
 describe('CloseButton', () => {
+  it('is GrayText in forced colours while it is unavailable', () => {
+    const rules = forcedRules(mount({ 'aria-disabled': true }));
+    expect(
+      rules.map((r) => [r.selector.replace(/\.[\w-]+/g, '&').trim(), r.declarations])
+    ).toContainEqual(["&[aria-disabled='true']", 'color: GrayText']);
+  });
+
   it('is named and titled "Remove track" by default, and does not submit a form', () => {
     const button = mount({});
     expect(button.getAttribute('aria-label')).toBe('Remove track');

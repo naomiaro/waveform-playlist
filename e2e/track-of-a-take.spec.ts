@@ -1,6 +1,15 @@
 import { test, expect, type Page } from '@playwright/test';
 import { addTimedMicrophone } from './timed-microphone';
 
+/** Holds a key as a finger does: the browser marks the later presses as repeats. */
+async function hold(page: Page, key: string, whileHeld: () => Promise<void>): Promise<void> {
+  await page.keyboard.down(key);
+  for (let i = 0; i < 3; i++) await page.keyboard.down(key);
+  await whileHeld();
+  for (let i = 0; i < 3; i++) await page.keyboard.down(key);
+  await page.keyboard.up(key);
+}
+
 const DAWCORE_BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 
 /**
@@ -55,6 +64,52 @@ test(
     await expect.poll(clipIds).toBe(1);
     await page.keyboard.press('Enter');
     await expect(names).toHaveText([second]);
+  }
+);
+
+test(
+  'React: a press that began on the unavailable Remove does not remove the track',
+  { tag: ['@react', '@recording', '@accessibility'] },
+  async ({ page, baseURL }) => {
+    await page.context().grantPermissions(['microphone'], { origin: new URL(baseURL!).origin });
+    await addTimedMicrophone(page);
+    await page.goto(`${baseURL}/examples/recording`);
+    await expect(page.locator('[data-waveform-state="ready"]')).toHaveCount(1, { timeout: 30000 });
+    await page.getByRole('combobox', { name: /Microphone/ }).selectOption('timed');
+    await page.getByRole('button', { name: '+ New Track' }).click();
+    const names = page.locator('[data-track-name]');
+    await expect(names).toHaveCount(1);
+    const name = (await names.textContent())!;
+    const remove = page.getByRole('button', { name: `Remove track ${name}` });
+    const time = page.locator('[aria-label="Audio position"]');
+    const record = async () => {
+      await page.getByRole('button', { name: `Mute, ${name}` }).focus();
+      await page.keyboard.press('r');
+      await expect
+        .poll(async () => Number((await time.textContent())!.split(':').at(-1)), { timeout: 15000 })
+        .toBeGreaterThan(0.3);
+      await expect(remove).toHaveAttribute('aria-disabled', 'true');
+    };
+    const isAvailable = () => expect(remove).not.toHaveAttribute('aria-disabled');
+
+    // Space ends the take, and is held on until the button is available.
+    await record();
+    await remove.focus();
+    await hold(page, ' ', isAvailable);
+    await expect(names).toHaveText([name]);
+
+    // A mouse button pressed on it while the take ends another way.
+    await record();
+    await remove.hover();
+    await page.mouse.down();
+    await page.keyboard.press('Escape');
+    await isAvailable();
+    await page.mouse.up();
+    await expect(names).toHaveText([name]);
+
+    // The next press is the button's own.
+    await remove.click();
+    await expect(names).toHaveCount(0);
   }
 );
 
@@ -141,6 +196,35 @@ test.describe('<daw-editor>', { tag: ['@webcomponents', '@recording'] }, () => {
       )
     ).toBe(1);
     await expect(remove).not.toHaveAttribute('aria-disabled', 'true');
+    await remove.click();
+    await expect(remove).toHaveCount(0);
+  });
+
+  test('a press that began on the unavailable Remove does not remove the track', async ({
+    page,
+  }) => {
+    await page.evaluate(() => {
+      const track = document.createElement('daw-track');
+      track.setAttribute('name', 'Declared');
+      document.querySelector('daw-editor')!.append(track);
+    });
+    const remove = page.getByRole('button', { name: 'Remove track Declared' });
+    const isAvailable = () => expect(remove).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(remove).toBeVisible();
+    await record(page, 'Declared');
+    await remove.focus();
+    await hold(page, ' ', isAvailable);
+    await expect(remove).toHaveCount(1);
+
+    await record(page, 'Declared');
+    await expect(remove).toHaveAttribute('aria-disabled', 'true');
+    await remove.hover();
+    await page.mouse.down();
+    await page.keyboard.press('Escape');
+    await isAvailable();
+    await page.mouse.up();
+    await expect(remove).toHaveCount(1);
+
     await remove.click();
     await expect(remove).toHaveCount(0);
   });

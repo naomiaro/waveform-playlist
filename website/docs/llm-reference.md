@@ -3519,7 +3519,7 @@ interface UseIntegratedRecordingReturn {
   progress: RecordingProgressSource;
   error: Error | null;
   /** The last take that was recorded and is on no track, for the app to keep: set together with
-   *  `error`, null otherwise and from the next start on. An Undo, a Redo or an aborted transaction
+   *  `error`, null otherwise and once the next take starts. An Undo, a Redo or an aborted transaction
    *  took its track away and it was not back at the end, or the arrangement refused the take. */
   lostTake: LostTake | null;
   stream: MediaStream | null;
@@ -3546,9 +3546,10 @@ interface UseIntegratedRecordingReturn {
   /** Ends the take, stops the playback that runs with it, and adds the take to the
    *  track it was started on: one undo step. Cancels one that is still starting.
    *  A track gone by then, or one the arrangement refuses the take on, sets
-   *  `error` ("Recording completed but …") and keeps nothing. Never rejects.
+   *  `error` and hands the audio over in `lostTake`. Never rejects.
    *  A take that ends by itself (microphone unplugged: `error` says so;
-   *  component hidden or unmounted mid-take) is added the same way. */
+   *  component hidden or unmounted mid-take) is added the same way; one that is
+   *  lost at an unmount is a console warning only. */
   stopRecording: () => Promise<void>;
   requestMicAccess: () => Promise<void>; // Refused while recording (would record silence)
   changeDevice: (deviceId: string) => Promise<void>; // Refused while recording
@@ -4682,11 +4683,11 @@ const PlayPauseButton: React.FC<PlayPauseButtonProps>;
 // seekTo(currentTimeRef.current ± skipAmount) (skipAmount default 5).
 // FastForwardButton is never unavailable.
 
-// @waveform-playlist/ui-components: the click stop of an aria-disabled button, as a callback
-// ref. A click while aria-disabled="true" stops at the button (stopImmediatePropagation), so
-// neither onClick nor a page's listener on a parent runs; the attribute is read at click time.
-// A listener a parent added for the capture phase still sees the click (it runs before the
-// button's own listener).
+// @waveform-playlist/ui-components: core's stopUnavailablePresses as a callback ref. A click
+// while aria-disabled="true" stops at the button (stopImmediatePropagation), so neither onClick
+// nor a page's listener on a parent runs, and so does the click of a press that began then and
+// ended once the button was available. A listener a parent added for the capture phase still
+// sees the click (it runs before the button's own listener).
 function stopUnavailableClicks(button: HTMLElement | null): (() => void) | undefined;
 // <button aria-disabled={off || undefined} ref={stopUnavailableClicks}>
 ```
@@ -5582,6 +5583,11 @@ function ignoreHeldEnter(
       readonly nativeEvent?: Partial<Pick<KeyboardEvent, 'composedPath'>>; // React's event
     }
 ): void;
+/** Keeps a button that can be unavailable (`aria-disabled="true"`) from acting, as `disabled` would, while it keeps the
+ * focus: a click stops at it while it is unavailable, and so does the click of a press (a pointer's, Space or Enter)
+ * that began then and ends once it is available. Returns the cleanup. In React pass ui-components'
+ * `stopUnavailableClicks` as the button's `ref`. */
+function stopUnavailablePresses(button: Element): () => void;
 /** The largest whole number of pixels, as <canvas height> takes it. */
 const MAX_PIXELS = 2147483647;
 

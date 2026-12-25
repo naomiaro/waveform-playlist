@@ -61,15 +61,7 @@ export class DawPlayPauseButtonElement extends DawTransportButton {
     `;
   }
 
-  private _onClick(event: Event) {
-    // Follow a swapped target, and an editor given another arrangement, before
-    // deciding (a key press brings no pointerenter).
-    this._transport.sync();
-    this._transport.refreshCanPlay();
-    if (this._unavailable) {
-      event.stopPropagation();
-      return;
-    }
+  private _onClick() {
     const target = this.target;
     if (!target) {
       console.warn(

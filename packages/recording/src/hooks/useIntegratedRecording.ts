@@ -125,7 +125,7 @@ export interface UseIntegratedRecordingReturn {
    * The last take that was recorded and could not be put on its track, with
    * its audio; `error` says why, and is set with it. An Undo, a Redo or an
    * abort took the track away and it was not back when the take ended, or the
-   * arrangement refused it. `null` otherwise, and from the next start on.
+   * arrangement refused it. `null` otherwise, and once the next take starts.
    */
   lostTake: LostTake | null;
 
