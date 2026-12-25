@@ -2215,8 +2215,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // Round to integer — WaveformData.resample() uses integer scale math.
     return this.scaleMode === 'beats' ? Math.ceil(this._exactSpp) : this.samplesPerPixel;
   }
-  /** The zoom that `_renderSpp` rounds: beats mode lays clips out in ticks. */
-  private get _exactSpp(): number {
+  /** @internal The zoom that `_renderSpp` rounds: beats mode lays clips out in ticks. */
+  get _exactSpp(): number {
     if (this.scaleMode !== 'beats') return this.samplesPerPixel;
     return (60 * this.effectiveSampleRate * this.ticksPerPixel) / (this.ppqn * this.bpm);
   }
@@ -6737,6 +6737,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
           viewRate,
           peaksRate,
         });
+    // Beats mode's box is at the zoom before it was rounded up for the bars.
+    const bars = Math.floor((peaks[0]?.length ?? 0) / 2) - skippedPeaks;
+    const stretch = renderSpp / this._exactSpp;
+    const segments =
+      lineZoom || stretch === 1
+        ? undefined
+        : [{ peakStart: 0, peakEnd: bars, pixelStart: 0, pixelEnd: bars * stretch }];
     const { left, width: w } = this._previewPosition(rs.start, audibleSamples);
     // Same container + header chrome as finalized clips so the take reads as
     // a clip WHILE it's being captured, and the waveforms sit at the same
@@ -6776,6 +6783,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
             .visibleStart=${this._viewport.visibleStart}
             .visibleEnd=${this._viewport.visibleEnd}
             .originX=${left}
+            .segments=${segments}
           ></daw-waveform>
         `;
       })}

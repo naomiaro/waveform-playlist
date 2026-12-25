@@ -77,8 +77,13 @@ describe('sampleLinePeaks', () => {
   });
 
   it('is no wider than the box, and ends where the samples do', () => {
-    expect(sampleLinePeaks(peaks, 1, 4).length).toBe(4);
-    expect(sampleLinePeaks(peaks, 1, 100).length).toBe(5);
+    expect(sampleLinePeaks(peaks, 1, { width: 4 }).length).toBe(4);
+    expect(sampleLinePeaks(peaks, 1, { width: 100 }).length).toBe(5);
+  });
+
+  it('is not wider for a sample beyond those the clip plays', () => {
+    expect(sampleLinePeaks(peaks, 2, { played: 4 }).length).toBe(2);
+    expect(sampleLinePeaks(peaks, 2, { played: 9 }).length).toBe(3);
   });
 });
 

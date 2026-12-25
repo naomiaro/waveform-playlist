@@ -110,6 +110,11 @@ export function extractPeaks(
   return { length: peakLength, data: channelPeaks, bits };
 }
 
+/** A part of peaks that are samples, with the next one: its line ends on the way there. */
+export function withNext(durationSamples: number | undefined): number | undefined {
+  return durationSamples === undefined ? undefined : durationSamples + 1;
+}
+
 /** The view a cut is drawn in. */
 export interface CutView {
   samplesPerPixel: number;
@@ -118,8 +123,28 @@ export interface CutView {
   /** The rate `samplesPerPixel` counts samples at. */
   viewRate: number;
   mono: boolean;
-  /** The width of the box the cut fills, asked only when the rates differ. */
+  /** Fit the bars to `width` at equal rates too (`exactZoomView`). */
+  fits?: boolean;
+  /** The width of the box the cut fills, asked only when it is fitted to it. */
   width: () => number;
+}
+
+/**
+ * The zoom of a cut for a page whose own zoom can lie between whole samples
+ * (beats mode lays clips out in ticks). Data is cut at whole scales: at the
+ * next finer one, then fitted to the box. `samplesPerPixel` is the page's
+ * zoom rounded up; for one it is not rounded from, it counts itself.
+ */
+export function exactZoomView(
+  samplesPerPixel: number,
+  exact = samplesPerPixel
+): Pick<CutView, 'samplesPerPixel' | 'exactSamplesPerPixel' | 'fits'> {
+  if (exact === samplesPerPixel || Math.ceil(exact) !== samplesPerPixel) return { samplesPerPixel };
+  return {
+    samplesPerPixel: Math.max(1, Math.floor(exact)),
+    exactSamplesPerPixel: exact,
+    fits: true,
+  };
 }
 
 /**
@@ -131,18 +156,21 @@ export interface CutView {
  */
 export function cutPeaks(
   waveformData: WaveformData,
-  { samplesPerPixel, exactSamplesPerPixel = samplesPerPixel, viewRate, mono, width }: CutView,
+  { samplesPerPixel, exactSamplesPerPixel = samplesPerPixel, viewRate, mono, fits, width }: CutView,
   offsetSamples?: number,
   durationSamples?: number
 ): PeakData {
   const { scale, sample_rate: rate } = waveformData;
   const lineZoom = sampleLineZoom(scale, exactSamplesPerPixel, viewRate, rate);
   if (lineZoom) {
-    const samples = extractPeaks(waveformData, 1, mono, offsetSamples, durationSamples);
-    return sampleLinePeaks(samples, lineZoom, rate === viewRate ? undefined : width());
+    const samples = extractPeaks(waveformData, 1, mono, offsetSamples, withNext(durationSamples));
+    return sampleLinePeaks(samples, lineZoom, {
+      played: durationSamples,
+      width: rate === viewRate ? undefined : width(),
+    });
   }
   const cutScale = Math.max(peaksScaleAtZoom(samplesPerPixel, viewRate, rate), scale);
   const peaks = extractPeaks(waveformData, cutScale, mono, offsetSamples, durationSamples);
-  if (rate === viewRate) return peaks;
+  if (rate === viewRate && !fits) return peaks;
   return fitPeaksToWidth(peaks, width(), (durationSamples ?? 0) / cutScale);
 }

@@ -233,6 +233,27 @@ describe('daw-editor recording live-preview clip chrome', () => {
     expect((await drawn()).lineSamplesPerPixel).toBeUndefined();
   });
 
+  it('in beats mode the bars end with the take, not before', async () => {
+    await setup(false);
+    Object.assign(editor, { scaleMode: 'beats', bpm: 133, ticksPerPixel: 1 });
+    const count = Math.ceil(48000 / 23); // 22.556 samples per pixel, rounded up
+    stubSession(fakeSession(trackId, { start: 0, peaks: [new Int16Array(2 * count)] }));
+    const drawnSegments = async () => {
+      editor.requestUpdate();
+      await editor.updateComplete;
+      const row = editor.shadowRoot!.querySelector('.recording-preview daw-waveform');
+      return row as unknown as { length: number; segments?: { pixelEnd: number }[] };
+    };
+    const row = await drawnSegments();
+    expect(row.length).toBe(2128);
+    expect(row.segments).toHaveLength(1);
+    expect(Math.abs(row.segments![0].pixelEnd - row.length)).toBeLessThan(2);
+
+    editor.ticksPerPixel = 4; // 90.2
+    editor.bpm = 120; // 100: whole
+    expect((await drawnSegments()).segments).toBeUndefined();
+  });
+
   it('skips the latency of a take of another rate in pixels of the view', async () => {
     await setup(false);
     stubSession(

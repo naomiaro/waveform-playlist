@@ -141,13 +141,17 @@ export function extractClipPeaks(
     scale,
     view.mono,
     offsetSamples,
-    durationSamples
+    // A line with the next sample: it ends on the way there.
+    lineZoom ? durationSamples + 1 : durationSamples
   );
-  if (dataRate === view.sampleRate) return lineZoom ? sampleLinePeaks(peaks, lineZoom) : peaks;
+  const played = durationSamples;
+  if (dataRate === view.sampleRate) {
+    return lineZoom ? sampleLinePeaks(peaks, lineZoom, { played }) : peaks;
+  }
   const width =
     view.fitWidth ??
     Math.ceil(clipTimelineSamples(clip, view.sampleRate).durationSamples / view.samplesPerPixel);
-  if (lineZoom) return sampleLinePeaks(peaks, lineZoom, width);
+  if (lineZoom) return sampleLinePeaks(peaks, lineZoom, { played, width });
   return fitPeaksToWidth(peaks, width, durationSamples / scale);
 }
 

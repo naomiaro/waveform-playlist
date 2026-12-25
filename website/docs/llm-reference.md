@@ -5410,8 +5410,13 @@ function sampleLineZoom(
 ): number | undefined;
 /** The scale to make peaks at for a zoom: 1 where the waveform is a line, else peaksScaleAtZoom. */
 function generatedPeaksScale(samplesPerPixel: number, viewRate: number, peaksRate: number): number;
-/** Peaks of one sample each, marked to be drawn as a line at `zoom`, `width` pixels wide at most. */
-function sampleLinePeaks(peaks: PeakData, zoom: number, width?: number): PeakData;
+/** Peaks of one sample each, marked to be drawn as a line at `zoom`, `width` pixels wide at most.
+ *  `played` is how many samples the clip plays: cut one more, and its line ends on the way to it. */
+function sampleLinePeaks(
+  peaks: PeakData,
+  zoom: number,
+  options?: { played?: number; width?: number }
+): PeakData;
 /** Adds what the line shows between two x positions to ctx's current path, with the samples beside
  *  them (parts drawn apart meet). The caller sets SAMPLE_LINE_STYLE, beginPath() and stroke(). */
 function addSampleLineToPath(

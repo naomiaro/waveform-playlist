@@ -999,6 +999,101 @@ describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => 
     }
   });
 
+  /** Ticks per pixel, tempo and the exact zoom they give, between whole samples. */
+  const BEATS_ZOOMS = [
+    [0.13, 120, 3.25],
+    [1, 133, 22.556],
+    [25, 97, 773.196],
+  ] as const;
+
+  it.each(BEATS_ZOOMS)(
+    'in beats mode at %d ticks per pixel and %d bpm the bars fill the box, each sound at its place',
+    async (ticksPerPixel, bpm, exact) => {
+      // The bins count the source: the peak drawn halfway is of its middle.
+      const scale = exact < 4 ? 2 : 16;
+      const seconds = exact < 100 ? 1 : 8;
+      const given = peaks({
+        scale,
+        seconds,
+        peak: (bin) => (bin * 30000 * scale) / (seconds * VIEW_RATE),
+      });
+      const clip = createClipFromSeconds({
+        waveformData: given,
+        start: 0.0123,
+        duration: seconds,
+        sourceDuration: seconds,
+      });
+      const { editor } = await mountClips([clip]);
+      Object.assign(editor, { scaleMode: 'beats', bpm, ticksPerPixel });
+      await settled(editor);
+      expect(editor._exactSpp).toBeCloseTo(exact, 2);
+      const { width, rows } = drawn(editor, clip.id);
+      expect(width).toBeGreaterThan(400);
+      expect(rows[0].peaks.length / 2).toBe(width);
+      expect(Math.abs(peakAt(rows[0], width >> 1) - 15000)).toBeLessThan(30000 / width + 60);
+    }
+  );
+
+  it('in beats mode the bars keep filling the box when a move changes its width', async () => {
+    const clip = createClipFromSeconds({
+      waveformData: peaks({ scale: 16 }),
+      start: 0,
+      duration: 2,
+      sourceDuration: 2,
+    });
+    const { editor } = await mountClips([clip]);
+    Object.assign(editor, { scaleMode: 'beats', bpm: 133, ticksPerPixel: 1.1 });
+    await settled(editor);
+    const widths = new Set<number>();
+    for (const by of [0, 0.00282]) {
+      editor.arrangement.moveClip(clip.id, by);
+      await settled(editor);
+      const { width, rows } = drawn(editor, clip.id);
+      widths.add(width);
+      expect(rows[0].peaks.length / 2).toBe(width);
+    }
+    expect(widths.size).toBe(2);
+  });
+
+  it('in beats mode peaks are generated fine enough for the zoom before it is rounded up', async () => {
+    const { editor, jobs } = await mountClips([plain()]);
+    jobs[0].finish();
+    await settled(editor);
+    Object.assign(editor, { scaleMode: 'beats', bpm: 120, ticksPerPixel: 0.13 });
+    await settled(editor);
+    expect(editor.renderSamplesPerPixel).toBe(4);
+    expect(jobs.map((job) => job.scale)).toEqual([128, 2]);
+  });
+
+  it.each(['time', 'beats', 'variable tempo'])(
+    'the line of the left half of a split ends on the first sample of the right one (%s)',
+    async (mode) => {
+      const given = peaks({ scale: 1, seconds: 0.4, peak: (bin) => bin });
+      const clip = createClipFromSeconds({
+        waveformData: given,
+        start: 0,
+        duration: 0.4,
+        sourceDuration: 0.4,
+      });
+      const { editor } = await mountClips([clip], { samplesPerPixel: 1 });
+      if (mode !== 'time') Object.assign(editor, { scaleMode: 'beats', ticksPerPixel: 0.05 });
+      if (mode === 'variable tempo') {
+        editor.secondsToTicks = (seconds: number) => seconds * 1920;
+        editor.ticksToSeconds = (ticks: number) => ticks / 1920;
+      }
+      editor.arrangement.splitClip(clip.id, 0.2);
+      await settled(editor);
+      const [left, right] = editor.arrangement.getTracks()[0].clips;
+      const samples = (id: string) => drawn(editor, id).rows[0].peaks;
+      expect([...samples(left.id).slice(-2)]).toEqual([...samples(right.id).slice(0, 2)]);
+      expect(samples(right.id)[1]).toBe(9600);
+      // The source ends with the right half: there is none beyond.
+      expect(samples(right.id)).toHaveLength(2 * 9600);
+      const { width, rows } = drawn(editor, left.id);
+      expect(rows[0]).toMatchObject({ length: width });
+    }
+  );
+
   it('beats mode is not limited either', async () => {
     const clip = plain();
     const { editor, jobs } = await mountClips([clip]);

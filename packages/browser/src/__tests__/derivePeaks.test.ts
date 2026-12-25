@@ -102,12 +102,26 @@ describe('extractClipPeaks at the closest zooms: a line through the samples', ()
     [1.5, 68],
     [1, 101],
     [0.5, 202],
-  ])('keeps every sample at %d per pixel, on %i pixels', (zoom, width) => {
+  ])('keeps every sample and the next at %d per pixel, on %i pixels', (zoom, width) => {
     const cut = extractClipPeaks(clip, makeWaveformData(400, SAMPLE_RATE, 1), at(zoom));
     expect(cut.lineSamplesPerPixel).toBe(zoom);
     expect(cut.length).toBe(width);
-    expect(cut.data[0]).toHaveLength(2 * 101);
+    expect(cut.data[0]).toHaveLength(2 * 102);
     expect(cut.data[0][1]).toBe(10);
+  });
+
+  it('ends the left half of a split on the first sample of the right one', () => {
+    const data = makeWaveformData(400, SAMPLE_RATE, 1);
+    const half = (offset: number) => ({
+      start: offset / SAMPLE_RATE,
+      offset: offset / SAMPLE_RATE,
+      duration: 200 / SAMPLE_RATE,
+    });
+    const [left, right] = [0, 200].map((offset) => extractClipPeaks(half(offset), data, at(1)));
+    expect([left.length, right.length]).toEqual([200, 200]);
+    expect(left.data[0].slice(400)).toEqual(right.data[0].slice(0, 2));
+    // The source ends with the right half.
+    expect(right.data[0]).toHaveLength(2 * 200);
   });
 
   it('draws bars farther out, the same ones that coarser peaks give', () => {

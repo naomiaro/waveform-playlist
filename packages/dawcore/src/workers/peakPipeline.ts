@@ -30,7 +30,7 @@ import type { AudioClip, PeakData, PeaksView } from '@waveform-playlist/core';
 import { createPeaksWorker, type PeaksWorkerApi } from './peaksWorker';
 import { audioOf, ownPeaksOf, type PeaksSource } from './peaksSource';
 import { BLANK_PEAKS } from './coarsePeaks';
-import { cutPeaks, extractPeaks } from './waveformDataUtils';
+import { cutPeaks, exactZoomView, extractPeaks, withNext } from './waveformDataUtils';
 
 /**
  * A slice in the source (`sourceRateOf`), with the clip's times when drawn on a
@@ -75,7 +75,7 @@ export class PeakPipeline {
    * before the zoom, and has no generated ones to wait for.
    *
    * `_exactZoom` gives the zoom on the page before it was rounded up to whole
-   * samples (beats mode), at which a line through them is drawn.
+   * samples (beats mode): the one the peaks are made fine enough for, and drawn at.
    */
   constructor(
     baseScale = 128,
@@ -91,10 +91,16 @@ export class PeakPipeline {
     this._viewRate = viewRate;
   }
 
+  /** The zoom to cut for. The page can be at another by now than the one asked for. */
+  private _zoomView(samplesPerPixel: number) {
+    return exactZoomView(samplesPerPixel, this._exactZoom?.());
+  }
+
   /** The scale to generate a buffer's peaks at for a zoom. */
   private _scaleFor(audio: AudioBuffer, samplesPerPixel: number): number {
     const viewRate = this._viewRate() ?? audio.sampleRate;
-    return this._cache.scaleFor(samplesPerPixel, viewRate, audio.sampleRate);
+    const { exactSamplesPerPixel = samplesPerPixel } = this._zoomView(samplesPerPixel);
+    return this._cache.scaleFor(exactSamplesPerPixel, viewRate, audio.sampleRate);
   }
 
   /** The peaks file of a buffer's clips: the given peaks of each that has none of its own. */
@@ -227,13 +233,11 @@ export class PeakPipeline {
   ): PeakData {
     const { offsetSamples, durationSamples } = sliceIn(data, slice);
     const viewRate = this._viewRate() ?? data.sample_rate;
-    const exact = this._exactZoom?.();
+    const zoom = this._zoomView(samplesPerPixel);
     return cutPeaks(
       data,
       {
-        samplesPerPixel,
-        // The page can be at another zoom by now than the one asked for.
-        exactSamplesPerPixel: exact && Math.ceil(exact) === samplesPerPixel ? exact : undefined,
+        ...zoom,
         viewRate,
         mono: this._cutsMono(source, viewMono),
         width: () => {
@@ -242,7 +246,8 @@ export class PeakPipeline {
           }
           // A slice without a position includes its last partial pixel.
           const samples = durationSamples ?? data.length * data.scale;
-          return Math.ceil((samples * viewRate) / (data.sample_rate * samplesPerPixel));
+          const { exactSamplesPerPixel: exact = samplesPerPixel } = zoom;
+          return Math.ceil((samples * viewRate) / (data.sample_rate * exact));
         },
       },
       offsetSamples,
@@ -337,7 +342,7 @@ export class PeakPipeline {
         cached.scale,
         this._cutsMono(source, viewMono),
         offsetSamples,
-        durationSamples
+        cached.scale === 1 ? withNext(durationSamples) : durationSamples
       ),
       scale: cached.scale,
       rate: cached.sample_rate,

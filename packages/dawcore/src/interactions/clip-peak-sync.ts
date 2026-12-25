@@ -18,6 +18,8 @@ import type { PeaksFiles } from './peaks-files';
 export interface ClipPeakSyncHost {
   /** The effective samplesPerPixel for rendering (tick-derived in beats mode). */
   readonly renderSamplesPerPixel: number;
+  /** The zoom that was rounded up to it. */
+  readonly _exactSpp: number;
   readonly effectiveSampleRate: number;
   readonly mono: boolean;
   /** What each loaded clip's waveform is drawn from: its audio or its own peaks. */
@@ -204,7 +206,9 @@ export function syncPeaksForChangedClips(
       // replaced under the same clip id (#1003).
       const inSource = peakSlice(clip, sourceRateOf(source));
       const cached = host._clipOffsets.get(clip.id);
-      const mixedRates = isMixedRate(source, viewRate);
+      // A cut fitted to the clip's box: a move can change its width by a pixel.
+      const isFitted =
+        isMixedRate(source, viewRate) || host._exactSpp !== host.renderSamplesPerPixel;
       const sameSource = samePart(cached, inSource);
       const sameBox = cached && samePlace(cached, inSource);
       if (!sameSource || !sameBox) {
@@ -212,7 +216,7 @@ export function syncPeaksForChangedClips(
       }
       const cachedSource = host._clipSources.get(clip.id);
       const sourceChanged = cachedSource !== source;
-      const cutChanged = sourceChanged || !sameSource || (mixedRates && !sameBox);
+      const cutChanged = sourceChanged || !sameSource || (isFitted && !sameBox);
       // A trim or zoom can put a cut of the preview in _peaksData while
       // other peaks are still being generated. The new part needs their result.
       const hasPreview = host._peaksFiles.hasPreview(clip.id);
@@ -270,7 +274,7 @@ export function syncPeaksForChangedClips(
         inProgress &&
         inProgress.source === source &&
         samePart(inProgress, inSource) &&
-        (!mixedRates || samePlace(inProgress, inSource))
+        (!isFitted || samePlace(inProgress, inSource))
       ) {
         continue;
       }

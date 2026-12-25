@@ -437,11 +437,11 @@ describe('PeakPipeline', () => {
       [1.5, 68],
       [1, 101],
       [0.5, 202],
-    ])('keeps every sample at %d per pixel, on %i pixels', (zoom, width) => {
+    ])('keeps every sample and the next at %d per pixel, on %i pixels', (zoom, width) => {
       const peaks = cut(file(1), zoom);
       expect(peaks.lineSamplesPerPixel).toBe(zoom);
       expect(peaks.length).toBe(width);
-      expect(peaks.data[0]).toHaveLength(2 * 101);
+      expect(peaks.data[0]).toHaveLength(2 * 102);
       expect(peaks.data[0][1]).toBe(10);
     });
 

@@ -39,6 +39,7 @@ function hostWith(clips: Clip[], file: WaveformData | Error) {
     mono: false as boolean,
     regeneratePeaks: false as boolean,
     renderSamplesPerPixel: 1024,
+    _exactSpp: 1024,
     effectiveSampleRate: RATE,
     _clipWidth: () => 0,
     audioContext: { sampleRate: RATE },

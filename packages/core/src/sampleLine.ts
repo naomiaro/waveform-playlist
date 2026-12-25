@@ -59,10 +59,18 @@ export function generatedPeaksScale(
 /**
  * Peaks of one sample each, to be drawn as a line at `zoom`
  * (`sampleLineZoom`). `width` is the clip's box in pixels; samples that end
- * before it fill only their own part.
+ * before it fill only their own part. `played` is how many samples the clip
+ * plays: cut the peaks one sample longer and the line of a clip whose
+ * source goes on, the left half of a split, ends on its way to the next
+ * sample, where the right half begins.
  */
-export function sampleLinePeaks(peaks: PeakData, zoom: number, width = Infinity): PeakData {
-  const length = Math.min(width, Math.ceil(peaks.length / zoom));
+export function sampleLinePeaks(
+  peaks: PeakData,
+  zoom: number,
+  { played = Infinity, width = Infinity }: { played?: number; width?: number } = {}
+): PeakData {
+  const samples = Math.min(played, peaks.length);
+  const length = Math.min(width, Math.ceil(samples / zoom));
   return { ...peaks, length, lineSamplesPerPixel: zoom };
 }
 
