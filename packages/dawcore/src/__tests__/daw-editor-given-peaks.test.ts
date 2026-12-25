@@ -1290,6 +1290,24 @@ describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
     for (const clip of editor.arrangement.getTracks()[0].clips) expectFull(editor, clip.id);
   });
 
+  it('a file that comes while its loading clip is away is there after an undo', async () => {
+    quiet();
+    const { editor, id, jobs, audioArrives, peaksArrive } = await mountLoading({
+      file: peaks({ scale: 256 }),
+    });
+    editor.removeClip(id);
+    await settled(editor);
+    await peaksArrive();
+    editor.arrangement.undo();
+    await settled(editor);
+    await audioArrives();
+    expect(boxes(editor)).toEqual([true]);
+    expect(jobs).toHaveLength(0);
+    await peaksArrive(); // asked for again
+    expect(firstPeak(editor, id)).toBe(3);
+    expect(jobs).toHaveLength(0);
+  });
+
   it('own peaks fine enough for every zoom take the place of the preview', async () => {
     const { editor, id, jobs, audioArrives } = await mountLoading({
       waveformData: peaks({ scale: 128 }),
@@ -1397,12 +1415,16 @@ describe('<daw-editor>: a peaks file still awaited (#1262)', () => {
       await rest();
     };
     /** Out of the page and in again, with a fresh adapter as a page sets it. */
-    const reattach = async (wait: boolean) => {
+    const reattach = async (wait: boolean, adapterLater = false) => {
       const worker = editor._peakPipeline._worker;
       const parent = editor.parentElement!;
       editor.remove();
       if (wait) await tick(3);
       parent.append(editor);
+      if (adapterLater) {
+        await rest();
+        expect(asked).toBe(1); // its rate is not known without an adapter
+      }
       if (!editor.adapter) editor.adapter = adapter();
       editor._peakPipeline._worker = worker;
       await rest();
@@ -1437,6 +1459,7 @@ describe('<daw-editor>: a peaks file still awaited (#1262)', () => {
   const interruptions: Array<[string, (m: Mounted) => Promise<void>]> = [
     ['a move in one step', (m) => m.reattach(false)],
     ['a time out of the page', (m) => m.reattach(true)],
+    ['a move whose new adapter comes later', (m) => m.reattach(false, true)],
     ['a swap and back', (m) => swapAway(m, true)],
     ['a swap and back in one step', (m) => swapAway(m, false)],
   ];
