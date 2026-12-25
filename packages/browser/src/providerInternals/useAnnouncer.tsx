@@ -36,8 +36,7 @@ const messages = (held: readonly Announcement[]) =>
 /**
  * The provider's two live regions (WCAG 4.1.3). In the page from the first
  * render, empty: a region that arrives with its text is not read. Each message
- * is an element that is added, so the same words twice are read twice, and
- * only what is added is read (`aria-atomic`). Drawn where the provider is, not
+ * is an element that is added, and only what is added is read (`aria-atomic`). Drawn where the provider is, not
  * moved to the end of the page: in an open dialog, only what is inside it is
  * read, and the language is that of the page around it.
  */

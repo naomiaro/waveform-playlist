@@ -68,8 +68,40 @@ describe('createAnnouncer', () => {
     announcer.announce('Saved');
     wait();
     const { polite } = announcer.regions.getSnapshot();
-    expect(polite.map(({ text }) => text)).toEqual(['Saved', 'Saved']);
+    expect(polite.map(({ text }) => text)).toEqual(['Saved', 'Saved\u00a0']);
     expect(new Set(polite.map(({ id }) => id)).size).toBe(2);
+  });
+
+  // Chrome passes a region's text on only when it differs from the last one the
+  // region had, also when the region was empty in between.
+  it('never writes the text a region had last', () => {
+    const announcer = setup();
+    const said: string[] = [];
+    for (const message of ['Saved', 'Saved', 'Saved', 'Opened', 'Saved']) {
+      announcer.announce(message);
+      wait();
+      said.push(...texts(announcer));
+      wait(ANNOUNCEMENT_LIFETIME);
+      expect(texts(announcer)).toEqual([]);
+    }
+    expect(said).toEqual(['Saved', 'Saved\u00a0', 'Saved', 'Opened', 'Saved']);
+  });
+
+  it('compares a message with what its own region had last', () => {
+    const announcer = setup();
+    const failed = () => {
+      announcer.announce('Failed', { assertive: true });
+      wait();
+      const said = texts(announcer, 'assertive');
+      wait(ANNOUNCEMENT_LIFETIME);
+      return said;
+    };
+    announcer.announce('Failed');
+    wait();
+    expect(failed()).toEqual(['Failed']);
+    announcer.announce('Saved');
+    wait();
+    expect(failed()).toEqual(['Failed\u00a0']);
   });
 
   it("keeps every message of the app's own, in order, also equal ones", () => {
@@ -78,7 +110,7 @@ describe('createAnnouncer', () => {
     announcer.announce('Two');
     announcer.announce('Two');
     wait();
-    expect(texts(announcer)).toEqual(['One', 'Two', 'Two']);
+    expect(texts(announcer)).toEqual(['One', 'Two', 'Two\u00a0']);
   });
 
   it('says only the newest message of a topic, in the place of the newest', () => {
