@@ -42,19 +42,21 @@ export class DawRecordButtonElement extends DawTransportButton {
         outline-offset: ${TOGGLE_RING_OFFSET};
       }
       @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
+        /* The opt-out would let a page's ::part(button) colours through:
+           hence the !important, as in React's BaseControlButton. */
         button[aria-pressed='true'] {
-          forced-color-adjust: none;
-          background: ${unsafeCSS(FORCED_SYSTEM_COLORS.pressedFill)};
-          border-color: ${unsafeCSS(FORCED_SYSTEM_COLORS.pressedFill)};
-          color: ${unsafeCSS(FORCED_SYSTEM_COLORS.pressedText)};
+          forced-color-adjust: none !important;
+          background: ${unsafeCSS(FORCED_SYSTEM_COLORS.pressedFill)} !important;
+          border-color: ${unsafeCSS(FORCED_SYSTEM_COLORS.pressedFill)} !important;
+          color: ${unsafeCSS(FORCED_SYSTEM_COLORS.pressedText)} !important;
         }
         button[aria-pressed='true'] ::slotted(*) {
           color: ${unsafeCSS(FORCED_SYSTEM_COLORS.pressedText)};
         }
         /* The opt-out keeps the browser's ring in its normal colour. */
         button[aria-pressed='true']:focus-visible {
-          outline: 2px solid ${unsafeCSS(FORCED_SYSTEM_COLORS.focusRing)};
-          outline-offset: 1px;
+          outline: 2px solid ${unsafeCSS(FORCED_SYSTEM_COLORS.focusRing)} !important;
+          outline-offset: 1px !important;
         }
       }
     `,
@@ -68,21 +70,12 @@ export class DawRecordButtonElement extends DawTransportButton {
     this.addEventListener('click', this._stopUnavailablePress, { capture: true });
   }
 
-  /** The target still saves a take, which its arrangement lists no longer. A
-   *  target that does not say so is read from its events. */
-  private get _isSaving(): boolean {
-    const { isRecording = this._transport.state.captured } = (this.target ?? {}) as {
-      isRecording?: boolean;
-    };
-    return isRecording;
-  }
-
   /** A press would start nothing now: before the target's first ready (#1203),
    *  while it plays or a play waits, and during a take (#1294) until it is
    *  saved, which `aria-pressed` shows. */
   private get _refused(): boolean {
-    const { canPlay, phase, starting, recording } = this._transport.state;
-    return this._isSaving || recording || !canPlay || phase === 'playing' || starting;
+    const { canPlay, phase, starting, recording, captured } = this._transport.state;
+    return captured || recording || !canPlay || phase === 'playing' || starting;
   }
 
   protected override get _unavailable(): boolean {

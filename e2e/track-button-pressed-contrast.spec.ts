@@ -418,8 +418,18 @@ test.describe('React: the Loop toggle', REACT_TAGS, () => {
     await page.keyboard.press('Enter');
     await expect(loop).toHaveAttribute('aria-pressed', 'true');
     expect(await look()).toEqual(['rgb(7, 8, 9)', 'rgb(4, 5, 6)', 'none', '7px']);
-    // Forced colours: the app's rule for the state does not hide it.
+    // Forced colours: no rule of the app's for the state hides it, nor its ring,
+    // however many classes it names.
+    await page.addStyleTag({
+      content: `body .app-look.app-look.app-look[aria-pressed='true'] {
+          background: rgb(7, 8, 9); color: rgb(4, 5, 6); }
+        body .app-look.app-look.app-look[aria-pressed='true']:focus-visible {
+          outline: 1px dotted rgb(7, 8, 9); }`,
+    });
+    expect((await look())[0]).toBe('rgb(7, 8, 9)');
     await page.emulateMedia({ forcedColors: 'active' });
+    await expect(loop).toBeFocused();
+    await expectForcedFocusRing(page, loop, "Loop with an app's class, forced focus");
     const forced = await loop.evaluate((el) => {
       const probe = document.createElement('span');
       probe.style.cssText =

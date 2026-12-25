@@ -259,12 +259,13 @@ describe('daw-record-button shows a take (#481)', () => {
     const { pressedFill, pressedText, focusRing } = FORCED_SYSTEM_COLORS;
     const forced = sheet().slice(sheet().lastIndexOf(`@media ${FORCED_COLORS_QUERY}`));
     expect(forced).toContain(
-      `button[aria-pressed='true'] { forced-color-adjust: none; background: ${pressedFill}; ` +
-        `border-color: ${pressedFill}; color: ${pressedText}; }`
+      `button[aria-pressed='true'] { forced-color-adjust: none !important; ` +
+        `background: ${pressedFill} !important; border-color: ${pressedFill} !important; ` +
+        `color: ${pressedText} !important; }`
     );
     expect(forced).toContain(`button[aria-pressed='true'] ::slotted(*) { color: ${pressedText}; }`);
     expect(forced).toContain(
-      `button[aria-pressed='true']:focus-visible { outline: 2px solid ${focusRing}; outline-offset: 1px; }`
+      `button[aria-pressed='true']:focus-visible { outline: 2px solid ${focusRing} !important; outline-offset: 1px !important; }`
     );
   });
 });

@@ -825,6 +825,30 @@ describe('a swap of the arrangement during a take', () => {
     }
   );
 
+  // As React's `isRecording` (`runningTake.test.tsx`).
+  it('the Record button shows it beside a take that is starting on the next arrangement', async () => {
+    const s = await setup();
+    await take(s, false);
+    const release = s.holdSave();
+    const next = withTrack('n');
+    const starting = addFakeTake(next, 'n', 'starting');
+    s.editor.arrangement = next;
+    await s.editor.ready();
+    await frames(2);
+    const look = () =>
+      ['aria-pressed', 'aria-disabled'].map((name) => s.recordButton().getAttribute(name));
+    expect(next.takes).toHaveLength(1);
+    expect(look()).toEqual(['true', 'true']);
+    release();
+    await vi.waitFor(() => expect(s.seen).toContain('daw-recording-complete'));
+    await frames(2);
+    // The one that is starting is not shown yet, and refuses a press.
+    expect(look()).toEqual(['false', 'true']);
+    starting.end();
+    await frames(2);
+    expect(look()).toEqual(['false', null]);
+  });
+
   it('cancels one that is still starting', async () => {
     const s = await setup();
     const release = s.holdSetup();

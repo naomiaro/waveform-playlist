@@ -684,6 +684,13 @@ test.describe('Forced colours: Record during a take', WEBCOMPONENTS_TAGS, () => 
       expect(rgbOf(take.backgroundColor)).toBe(rgbOf(await systemColor(page, 'Highlight')));
       expect(rgbOf(take.color)).toBe(rgbOf(await systemColor(page, 'HighlightText')));
       expect(take.backgroundColor).not.toBe(rest.backgroundColor);
+      // A page's own colours do not hide it.
+      const style = await page.addStyleTag({
+        content:
+          'daw-record-button::part(button) { background: rgb(7, 8, 9); color: rgb(4, 5, 6); }',
+      });
+      expect(await look()).toEqual(take);
+      await style.evaluate((el) => (el as HTMLStyleElement).remove());
       await page.evaluate(() => window.dispatchEvent(new Event('end-take')));
       await expect(button).toHaveAttribute('aria-pressed', 'false');
       expect(await look()).toEqual(rest);

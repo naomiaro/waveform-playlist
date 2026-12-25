@@ -33,6 +33,8 @@ interface TransportTarget extends HTMLElement {
   isRecording?: boolean;
   canPlay?: boolean;
   arrangement?: Pick<Arrangement, 'takes' | 'recordingTrackIds' | 'subscribe'>;
+  /** `<daw-editor>`'s own take, whichever arrangement it is saved into. */
+  _holdsCapture?: boolean;
   isStarting?: boolean;
 }
 
@@ -45,17 +47,14 @@ function readCanPlay(target: TransportTarget): boolean {
  * Whether the target holds a take that has captured and is not saved: one on
  * `arrangement`, the one it plays, or one it still saves into another. A take
  * a swap of `target.arrangement` ended stays with the arrangement it was
- * started on, so the one played now does not know of it. Its owner is then the
- * target, whose `isRecording` is true until it is saved. Nothing of it is
- * stored here: it is read again, never remembered.
+ * started on, so the one played now does not know of it: the editor says it.
+ * Nothing of it is stored here: it is read again, never remembered.
  */
 function readCaptured(
   target: TransportTarget,
   arrangement: NonNullable<TransportTarget['arrangement']>
 ): boolean {
-  // `isRecording` is true for a take that is starting too: `takes` lists that one.
-  const isSavingAnother = target.isRecording === true && arrangement.takes.length === 0;
-  return arrangement.recordingTrackIds.size > 0 || isSavingAnother;
+  return arrangement.recordingTrackIds.size > 0 || target._holdsCapture === true;
 }
 
 /**

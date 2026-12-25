@@ -101,17 +101,16 @@ export const BaseControlButton = styled.button`
      native control is drawn. */
   @media ${FORCED_COLORS_QUERY} {
     /* A toggle that is on opts out, or it looks like one that is off (#493).
-       '&&' outweighs an app's own rule for that state (one class and the
-       attribute), whose colours the opt-out would let through. */
-    &&[aria-pressed='true'],
-    &&[aria-pressed='true']:hover:not(:disabled):not([aria-disabled='true']) {
-      forced-color-adjust: none;
-      color: ${FORCED_SYSTEM_COLORS.pressedText};
-      background: ${FORCED_SYSTEM_COLORS.pressedFill};
+       The opt-out would let an app's own colours for that state through,
+       from a selector of any weight: hence the !important, here and below. */
+    &[aria-pressed='true'] {
+      forced-color-adjust: none !important;
+      color: ${FORCED_SYSTEM_COLORS.pressedText} !important;
+      background: ${FORCED_SYSTEM_COLORS.pressedFill} !important;
     }
-    &&[aria-pressed='true']:focus-visible {
-      outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing};
-      outline-offset: 1px;
+    &[aria-pressed='true']:focus-visible {
+      outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing} !important;
+      outline-offset: 1px !important;
     }
 
     &:disabled,
@@ -127,10 +126,10 @@ export const BaseControlButton = styled.button`
     }
 
     /* The one that opts out is a GrayText fill under the Canvas colour. */
-    &&[aria-pressed='true']:disabled,
-    &&[aria-pressed='true'][aria-disabled='true'] {
-      color: Canvas;
-      background: GrayText;
+    &[aria-pressed='true']:disabled,
+    &[aria-pressed='true'][aria-disabled='true'] {
+      color: Canvas !important;
+      background: GrayText !important;
     }
     :where(&[aria-pressed='true']:disabled, &[aria-pressed='true'][aria-disabled='true']) > * {
       color: Canvas;

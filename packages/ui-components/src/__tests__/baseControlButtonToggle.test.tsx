@@ -40,7 +40,7 @@ function rules(theme = defaultTheme): Map<string, string> {
   return out;
 }
 
-const ON = "&&[aria-pressed='true']";
+const ON = "&[aria-pressed='true']";
 const OFF = "&:where([aria-pressed='false'])";
 
 /** The classes, attributes and pseudo-classes a selector counts (`:where` counts nothing). */
@@ -70,11 +70,12 @@ describe('BaseControlButton as a toggle', () => {
   it('on differs from off in forced colours, and rings a focus outside its fill', () => {
     const { pressedFill, pressedText, focusRing } = FORCED_SYSTEM_COLORS;
     const all = rules();
-    const on = `forced-color-adjust:none;color:${pressedText};background:${pressedFill};`;
-    expect(all.get(`forced ${ON}`)).toBe(on);
-    expect(all.get(`forced ${ON}:hover:not(:disabled):not([aria-disabled='true'])`)).toBe(on);
+    // `!important`: an app's rule for the state can name any number of classes.
+    expect(all.get(`forced ${ON}`)).toBe(
+      `forced-color-adjust:none!important;color:${pressedText}!important;background:${pressedFill}!important;`
+    );
     expect(all.get(`forced ${ON}:focus-visible`)).toBe(
-      `outline:2px solid ${focusRing};outline-offset:1px;`
+      `outline:2px solid ${focusRing}!important;outline-offset:1px!important;`
     );
   });
 
@@ -85,7 +86,9 @@ describe('BaseControlButton as a toggle', () => {
     expect(all.get(`${OFF}[aria-disabled='true']`)).toBe(
       `background:${dim(word)};color:${dim(fill)};`
     );
-    expect(all.get(`forced ${ON}[aria-disabled='true']`)).toBe('color:Canvas;background:GrayText;');
+    expect(all.get(`forced ${ON}[aria-disabled='true']`)).toBe(
+      'color:Canvas!important;background:GrayText!important;'
+    );
     const order = [...all.keys()];
     expect(order.indexOf(`${OFF}[aria-disabled='true']`)).toBeGreaterThan(order.indexOf(OFF));
     expect(order.indexOf(`forced ${ON}[aria-disabled='true']`)).toBeGreaterThan(

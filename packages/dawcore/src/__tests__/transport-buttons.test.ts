@@ -442,13 +442,11 @@ describe("the takes of the target's arrangement (#1294)", () => {
     inner(recordBtn).click();
     expect(editor.startRecording).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
-    // It is being saved: the arrangement lists the take no longer.
-    editor.isRecording = true;
+    // It is being saved: `takes` lists it no longer, `recordingTrackIds` does.
     arrangement.set(0, true);
     await settle();
     expect(pressed()).toBe('true');
     expect(unavailable(inner(recordBtn))).toBe(true);
-    editor.isRecording = false;
     arrangement.set(0);
     await settle();
     expect(unavailable(inner(recordBtn))).toBe(false);
@@ -792,6 +790,52 @@ describe('a control whose target was swapped follows it without a render (#726 r
     await stopBtn.updateComplete;
     expect(unavailable(inner(stopBtn))).toBe(true);
     cleanup(a, b, transport);
+  });
+
+  it('a target without isPaused that leaves while paused, and comes back, is still paused', async () => {
+    const { editor, toggleBtn, stopBtn } = createTransport();
+    await settle();
+    fire(editor, 'daw-play');
+    fire(editor, 'daw-pause');
+    await settle();
+    expect(unavailable(inner(stopBtn))).toBe(false);
+    editor.remove();
+    [toggleBtn, stopBtn].forEach((button) => button.requestUpdate());
+    await settle();
+    document.body.prepend(editor);
+    [toggleBtn, stopBtn].forEach((button) => button.requestUpdate());
+    await settle();
+    expect(unavailable(inner(stopBtn))).toBe(false);
+  });
+
+  it('a target that leaves while a play waits is waited for no longer', async () => {
+    const { editor, toggleBtn, recordBtn } = createTransport();
+    await settle();
+    editor.isStarting = true;
+    editor.dispatchEvent(new CustomEvent('daw-starting'));
+    await settle();
+    expect(label(toggleBtn)).toBe('Pause');
+    expect(unavailable(inner(recordBtn))).toBe(true);
+    editor.remove();
+    [toggleBtn, recordBtn].forEach((button) => button.requestUpdate());
+    await settle();
+    expect(label(toggleBtn)).toBe('Play');
+    expect(unavailable(inner(recordBtn))).toBe(false);
+  });
+
+  it('a target that leaves before its first ready leaves buttons that say there is no target', async () => {
+    const { editor, toggleBtn, recordBtn } = createTransport();
+    Object.assign(editor, { canPlay: false });
+    await settle();
+    const buttons = [toggleBtn, recordBtn];
+    expect(buttons.map((button) => unavailable(inner(button)))).toEqual([true, true]);
+    editor.remove();
+    buttons.forEach((button) => button.requestUpdate());
+    await settle();
+    expect(buttons.map((button) => unavailable(inner(button)))).toEqual([false, false]);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    inner(recordBtn).click();
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 
   it('a reconnect of the control to the same target through a disconnect still keeps its pause', async () => {

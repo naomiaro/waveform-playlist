@@ -1794,6 +1794,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   get _playheadHeld(): boolean {
     return this._arrangement.takes.length > 0 && !this._isTakeBeginning;
   }
+  /** @internal The editor's own take captures or is being saved, also into an
+   *  arrangement a swap has put aside. The transport controls show it. */
+  get _holdsCapture(): boolean {
+    return this._recordingController.holdsCapture;
+  }
   _addTake(take: RecordingTake): () => void {
     return this._arrangement.addTake(take);
   }

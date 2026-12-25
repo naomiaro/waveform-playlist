@@ -140,7 +140,10 @@ The table has one row per line below. A line that does not apply says why.
   with `forced-color-adjust: none` and a system colour from
   `FORCED_SYSTEM_COLORS` in an `@media ${FORCED_COLORS_QUERY}` rule
   (`unsafeCSS` around it in Lit); a colour in an inline style wins over that
-  rule, so keep it in the stylesheet. Chromium does not force the `fill` of
+  rule, so keep it in the stylesheet. On a control an app can give colours of
+  its own (a class, `::part()`) the forced colours are `!important`: after the
+  opt-out the app's rule shows, and no selector weight is safe from a longer
+  one (`BaseControlButton`, `<daw-record-button>`). Chromium does not force the `fill` of
   an SVG `path` (its computed `fill` keeps the author colour); a stylesheet
   rule wins over the `fill` attribute, so both editors' fade drawings set
   `fill: GrayText` with `fill-opacity` core's `FORCED_FADE_FILL_OPACITY`
