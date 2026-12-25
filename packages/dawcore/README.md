@@ -1636,7 +1636,9 @@ The bars of a short file, or of one whose peaks are coarser than a pixel, ended 
 
 The clip's box is laid out in ticks, and its bars were cut at the zoom rounded up to whole samples per pixel, so they ended before the box and each sound was drawn early: by 2% at 22.6 samples per pixel (`ticks-per-pixel="1"` at 133 bpm), by 19% at 3.25. They fill the box now, a running take's too. The notes of a MIDI clip and a spectrogram were off by as much, and are at their place as well.
 
-Under a changing tempo (`secondsToTicks`) a clip whose tempo rises ended before its box too. Its waveform fills the box now, and a running take and a trim drag are drawn at that tempo. MIDI notes and spectrograms do not follow a tempo that changes inside their clip.
+Under a changing tempo (`secondsToTicks`) a clip whose tempo rises ended before its box too. Its waveform fills the box now, and a running take and a trim drag are drawn at that tempo. MIDI notes and spectrograms do not follow a tempo that changes inside their clip. A clip dragged across a tempo change keeps its width during the drag, and takes the new one when it is released.
+
+Bars drawn from a peaks file there stand on one grid now, `bar-width` and `bar-gap` apart. They began anew every 80 ticks, so some were wider than `bar-width`.
 
 **Find:** pages in beats mode that correct for it, or read `length` of a `<daw-waveform>`:
 

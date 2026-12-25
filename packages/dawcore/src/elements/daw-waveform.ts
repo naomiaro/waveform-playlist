@@ -19,6 +19,7 @@ import {
   DEFAULT_BAR_WIDTH,
   DEFAULT_BAR_GAP,
 } from '@waveform-playlist/core';
+import { segmentPosition } from '../workers/segments';
 import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
 import { ForcedColorsController } from '../controllers/forced-colors-controller';
@@ -35,6 +36,9 @@ export interface WaveformSegment {
   /** End pixel position within the waveform. */
   pixelEnd: number;
 }
+
+/** Of a peak, by which the place of a pixel can be off. */
+const ROUNDING = 1e-6;
 
 /** Keyed: a canvas keeps its chunk, and so what is drawn on it, in a scroll. */
 const chunkKey = (index: number) => index;
@@ -463,6 +467,7 @@ export class DawWaveformElement extends LitElement {
     waveColor: string
   ) {
     if (!this.segments) return;
+    const segments = this.segments.filter((seg) => seg.pixelEnd > seg.pixelStart);
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -480,55 +485,55 @@ export class DawWaveformElement extends LitElement {
 
     const isSamples = this.lineSamplesPerPixel !== undefined;
     const lines: SampleLine[] = [];
+    const zoomOf = (seg: WaveformSegment) =>
+      (seg.peakEnd - seg.peakStart) / (seg.pixelEnd - seg.pixelStart);
+    const isLine = (seg: WaveformSegment) =>
+      isSamples && sampleLineZoom(1, zoomOf(seg)) !== undefined;
 
-    for (const seg of this.segments) {
-      // Skip segments outside this chunk
-      if (seg.pixelEnd <= globalOffset || seg.pixelStart >= globalOffset + canvasWidth) continue;
-
-      const localStart = Math.max(0, seg.pixelStart - globalOffset);
-      const localEnd = Math.min(canvasWidth, seg.pixelEnd - globalOffset);
-      const segPixelWidth = seg.pixelEnd - seg.pixelStart;
-      const segPeakWidth = seg.peakEnd - seg.peakStart;
-      if (segPixelWidth <= 0 || segPeakWidth <= 0) continue;
-
-      // Per-segment peaks-per-pixel ratio
-      const peaksPerPixel = segPeakWidth / segPixelWidth;
-
-      // Its line ends on the sample where the next segment's starts.
-      if (isSamples && sampleLineZoom(1, peaksPerPixel) !== undefined) {
+    if (isSamples) {
+      for (const seg of segments) {
+        if (seg.pixelEnd <= globalOffset || seg.pixelStart >= globalOffset + canvasWidth) continue;
+        if (!isLine(seg)) continue;
+        // Its line ends on the sample where the next segment's starts.
         lines.push({
           data: this._peaks,
           bits,
           x: seg.pixelStart - globalOffset,
-          samplesPerPixel: peaksPerPixel,
+          samplesPerPixel: zoomOf(seg),
           halfHeight,
           gain: this.gain,
           start: seg.peakStart,
           end: seg.peakEnd,
         });
-        continue;
       }
+    }
 
-      for (let px = Math.floor(localStart); px < Math.ceil(localEnd); px += step) {
-        // Map this pixel to a peak index range
-        const pxInSeg = px + globalOffset - seg.pixelStart;
-        const peakPos = seg.peakStart + pxInSeg * peaksPerPixel;
-        const peakEnd = peakPos + step * peaksPerPixel;
+    // The bars stand on one grid from the start of the waveform, whatever segments
+    // and canvases they cross.
+    const positionAt = segmentPosition(segments);
+    const drawn = segments.length > 0 ? segments[segments.length - 1].pixelEnd : 0;
+    const end = Math.min(globalOffset + canvasWidth, drawn);
+    const firstBar = Math.floor((globalOffset - this.barWidth) / step) * step;
+    let at = 0;
+    for (let bar = Math.max(0, firstBar); bar < end; bar += step) {
+      if (bar + this.barWidth <= globalOffset) continue;
+      while (at < segments.length - 1 && bar >= segments[at].pixelEnd) at++;
+      if (isLine(segments[at])) continue;
+      const from = Math.floor(positionAt(bar) + ROUNDING);
+      const to = Math.ceil(positionAt(bar + step) - ROUNDING);
+      const source = aggregatePeaks(this._peaks, bits, from, to);
+      if (!source) continue;
+      const peak = scalePeakByGain(source, this.gain);
 
-        const source = aggregatePeaks(this._peaks, bits, Math.floor(peakPos), Math.ceil(peakEnd));
-        if (!source) continue;
-        const peak = scalePeakByGain(source, this.gain);
-
-        const rects = calculateBarRects(
-          px,
-          this.barWidth,
-          halfHeight,
-          peak.min,
-          peak.max,
-          'normal'
-        );
-        this._drawBarRects(ctx, rects, barRadius);
-      }
+      const rects = calculateBarRects(
+        bar - globalOffset,
+        this.barWidth,
+        halfHeight,
+        peak.min,
+        peak.max,
+        'normal'
+      );
+      this._drawBarRects(ctx, rects, barRadius);
     }
 
     if (barRadius !== null) ctx.fill();

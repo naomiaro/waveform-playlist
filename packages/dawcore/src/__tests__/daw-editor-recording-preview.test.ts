@@ -305,15 +305,17 @@ describe('daw-editor recording live-preview clip chrome', () => {
     expect(late.segments[0].peakStart).toBeCloseTo(0.2, 9);
     expect(late.segments[late.segments.length - 1].peakEnd).toBeCloseTo(1728, 9);
 
-    // The tempo changes inside a step: the line is cut there, bars keep their steps.
+    // The tempo changes inside a step: it is cut there, for bars and for the line.
     const change = 1003 / 1920;
     editor.secondsToTicks = (s: number) => (s < change ? s * 1920 : 1003 + (s - change) * 3840);
     editor.ticksToSeconds = (t: number) => (t < 1003 ? t / 1920 : change + (t - 1003) / 3840);
+    const starts = (row: Awaited<ReturnType<typeof preview>>, ticksPerPixel: number) =>
+      row.segments.map(({ pixelStart }) => Math.round(pixelStart * ticksPerPixel));
     const bars = await preview({ peaksScale: 25, peaks: [new Int16Array(2 * 1920)] });
-    expect(bars.segments.every(({ pixelStart }) => pixelStart % 80 === 0)).toBe(true);
+    expect(starts(bars, 1)).toContain(1003);
     editor.ticksPerPixel = 0.05;
     const line = await preview({ peaksScale: 1, peaks: [new Int16Array(2 * 48000)] });
-    expect(line.segments.map(({ pixelStart }) => Math.round(pixelStart * 0.05))).toContain(1003);
+    expect(starts(line, 0.05)).toContain(1003);
   });
 
   it('skips the latency of a take of another rate in pixels of the view', async () => {

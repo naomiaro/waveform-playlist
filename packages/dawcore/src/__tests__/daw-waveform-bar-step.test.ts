@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
 import { MAX_CANVAS_WIDTH } from '@waveform-playlist/core';
-import type { DawWaveformElement } from '../elements/daw-waveform';
+import type { DawWaveformElement, WaveformSegment } from '../elements/daw-waveform';
 
 // #819: a bar and gap that come to a fractional number of pixels step by
 // whole peaks (core's barStep: rounded up, at least 1), in every draw path of
@@ -140,6 +140,73 @@ describe('<daw-waveform> bar step for a fractional bar width', () => {
     flushRaf();
 
     expect(bars(ctx)).toEqual(EXPECTED);
+  });
+});
+
+describe('<daw-waveform> bars over segments', () => {
+  async function drawnBars(
+    segments: WaveformSegment[],
+    length: number,
+    peaks = growingPeaks(length)
+  ) {
+    const wf = await mountWaveform((w) => {
+      w.length = length;
+      w.waveHeight = 64;
+      w.barWidth = 4;
+      w.barGap = 2;
+      w.visibleStart = 0;
+      w.visibleEnd = 2000;
+    });
+    const ctxs = [...wf.shadowRoot!.querySelectorAll('canvas')].map((canvas) => {
+      const ctx = createMockCtx();
+      vi.spyOn(canvas, 'getContext').mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+      return ctx;
+    });
+    wf.segments = segments;
+    wf.peaks = peaks;
+    await wf.updateComplete;
+    flushRaf();
+    return ctxs.map((ctx) => bars(ctx));
+  }
+
+  it('stand on one grid across segments and canvases, each of all it covers', async () => {
+    const edges = [0, 7.5, 20, 33, 1010];
+    const segments = edges.slice(1).map((end, i) => ({
+      peakStart: edges[i],
+      peakEnd: end,
+      pixelStart: edges[i],
+      pixelEnd: end,
+    }));
+    const [first, second] = await drawnBars(segments, 1010);
+    const grid = Array.from({ length: 169 }, (_, i) => 6 * i);
+    expect(first.map(({ x }) => x)).toEqual(grid.filter((x) => x < 1000));
+    // The bar at 996 fills its 4 pixels, none of them on the next canvas.
+    expect(second.map(({ x }) => x)).toEqual([2, 8]);
+    // As with no segments, the peaks of the bar at 6 on both sides of 7.5 among them.
+    const [whole] = await drawnBars([{ ...segments[0], peakEnd: 1010, pixelEnd: 1010 }], 1010);
+    expect(first).toEqual(whole);
+  });
+
+  it('take in no peak for a place a hair past its edge', async () => {
+    const upTo = (peakEnd: number) => [{ peakStart: 0, peakEnd, pixelStart: 0, pixelEnd: 12 }];
+    const falling = growingPeaks(6)
+      .reverse()
+      .map((value) => -value);
+    for (const peaks of [growingPeaks(6), falling]) {
+      const exact = await drawnBars(upTo(4), 12, peaks);
+      expect(await drawnBars(upTo(4 + 1e-9), 12, peaks)).toEqual(exact);
+      expect(await drawnBars(upTo(4 - 1e-9), 12, peaks)).toEqual(exact);
+    }
+  });
+
+  it('draws nothing for no segments, or one of no width', async () => {
+    expect(await drawnBars([], 12)).toEqual([[]]);
+    const none = { peakStart: 0, peakEnd: 3, pixelStart: 5, pixelEnd: 5 };
+    expect(await drawnBars([none], 12)).toEqual([[]]);
+    const some = { peakStart: 3, peakEnd: 12, pixelStart: 5, pixelEnd: 12 };
+    expect(
+      (await drawnBars([none, some, { ...none, pixelStart: 12, pixelEnd: 12 }], 12))[0]
+    ).toHaveLength(2);
   });
 });
 

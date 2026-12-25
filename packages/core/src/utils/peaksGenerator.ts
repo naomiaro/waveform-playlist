@@ -8,9 +8,12 @@ function stored(sample: number, maxValue: number): number {
   return Math.max(-maxValue, Math.min(maxValue - 1, Math.floor(sample * maxValue)));
 }
 
+/** A start this close below a whole sample is that sample: 1440 * 1.4 is 2015.9999999999998. */
+const ROUNDING = 1e-6;
+
 /** Where a peak starts: at a zoom between whole samples, at the whole one below. */
 function startOfPeak(peak: number, samplesPerPixel: number): number {
-  return Math.floor(peak * samplesPerPixel);
+  return Math.floor(peak * samplesPerPixel + ROUNDING);
 }
 
 /**

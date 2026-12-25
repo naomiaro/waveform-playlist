@@ -81,6 +81,21 @@ describe('generatePeaks', () => {
     expect([...all]).toEqual([...generatePeaks(whole, 33.3, 16)]);
   });
 
+  it('a peak that starts a hair below a whole sample starts at it', () => {
+    // 11520 * 2.3 is 26495.999999999996: sample 26495 is the last of the bar before.
+    const samples = new Float32Array(26624);
+    samples[26495] = 1;
+    let peaks = generatePeaks(new Float32Array(0), 2.3, 16);
+    for (let at = 0; at < samples.length; at += 128) {
+      peaks = appendPeaks(peaks, samples.subarray(at, at + 128), 2.3, at, 16);
+    }
+    const whole = generatePeaks(samples, 2.3, 16);
+    for (const cut of [peaks, whole]) {
+      expect(cut.findIndex((value) => value > 0)).toBe(2 * 11519 + 1);
+    }
+    expect([...peaks]).toEqual([...whole]);
+  });
+
   it('audio in parts of any size gives the peaks of the whole, at any zoom', () => {
     let state = 11;
     const random = () => (state = (state * 16807) % 2147483647) / 2147483647;

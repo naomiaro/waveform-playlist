@@ -106,7 +106,7 @@ import {
 } from '@waveform-playlist/core';
 import { PeakPipeline, type PeakSlice } from '../workers/peakPipeline';
 import { audioOf, peaksSourceOf, sourceRateOf, type PeaksSource } from '../workers/peaksSource';
-import { tempoEdges } from '../workers/segments';
+import { segmentsBetween, TempoSteps } from '../workers/tempoSteps';
 import { warnCoarsePeaks } from '../workers/coarsePeaks';
 import { PeaksFiles } from '../interactions/peaks-files';
 import {
@@ -421,10 +421,6 @@ const ENTERED: unique symbol = Symbol('entered');
 const TRACK_CONTROLS_EXPORTPARTS = TRACK_CONTROLS_PARTS.map(
   (part) => part + ': track-controls-' + part
 ).join(', ');
-
-/** Ticks of a clip under a changing tempo that are drawn at one zoom, at least. Where
- *  its samples are drawn, a step is cut at the tempo changes inside it. */
-const MIN_TEMPO_STEP = 80;
 
 /** What a clip under a changing tempo is drawn from (`_tempoPeaks`). */
 type TempoPeaks = PeakData & { segments?: WaveformSegment[] };
@@ -6781,15 +6777,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
 
   /** The steps of a running take under a changing tempo, where its clip will be,
    *  in its peaks without the `skipped` first ones. */
-  private _takeSegments(
-    rs: ReadonlyRecordingSession,
-    skipped: number,
-    isLine: boolean
-  ): WaveformSegment[] {
+  private _takeSegments(rs: ReadonlyRecordingSession, skipped: number): WaveformSegment[] {
     const { captureSampleRate: rate, peaksScale: scale, latencySamples: late } = rs;
     const played = { start: rs.start, offset: 0, duration: (rs.totalSamples - late) / rate };
     const partOfPeak = late / scale - skipped;
-    return this._tempoSegments(played, { rate, scale, isExact: isLine }).map((segment) => ({
+    return this._tempoSegments(played, { rate, scale }).map((segment) => ({
       ...segment,
       peakStart: segment.peakStart + partOfPeak,
       peakEnd: segment.peakEnd + partOfPeak,
@@ -6834,7 +6826,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const stretch = renderSpp / this._exactSpp;
     let segments: WaveformSegment[] | undefined;
     if (tempo) {
-      segments = this._takeSegments(rs, skippedPeaks, lineZoom !== undefined);
+      segments = this._takeSegments(rs, skippedPeaks);
     } else if (!lineZoom && stretch !== 1) {
       segments = [{ peakStart: 0, peakEnd: bars, pixelStart: 0, pixelEnd: bars * stretch }];
     }
@@ -7261,10 +7253,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     spp: number
   ) {
     if (this.scaleMode === 'beats') {
-      const startTick = clip.startTick ?? this._secondsToTicks(clip.start);
-      const startSec =
-        clip.startTick !== undefined ? this._ticksToSeconds(clip.startTick) : clip.start;
-      const endTick = this._secondsToTicks(startSec + clip.duration);
+      const { startTick, endTick } = this._playedTicks(clip);
       const clipLeft = Math.round(startTick / this.ticksPerPixel);
       return { clipLeft, width: Math.round(endTick / this.ticksPerPixel) - clipLeft };
     }
@@ -7285,43 +7274,46 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     return this.scaleMode === 'beats' && Boolean(this.secondsToTicks);
   }
 
-  /** The steps of a clip under a changing tempo, in peaks of the part it plays.
-   *  `isExact`: for drawing its samples, so with an edge at each tempo change. Bars
-   *  drawn over the steps keep the long ones: they start anew at each. */
-  private _tempoSegments(
-    clip: Pick<AudioClip, 'start' | 'offset' | 'duration' | 'startTick'>,
-    { rate, scale, isExact }: { rate: number; scale: number; isExact: boolean }
-  ): WaveformSegment[] {
-    const { offsetSamples, durationSamples } = clipSourceSamples(clip, rate);
+  /** Where the tempo changes, asked of the page's callbacks once for all clips. */
+  private readonly _tempoSteps = new TempoSteps((tick) => this._ticksToSeconds(tick));
+
+  private _refreshTempoSteps(): void {
+    if (!this._hasTempoSegments) return;
+    const { ticksPerPixel, secondsToTicks, ticksToSeconds } = this;
+    this._tempoSteps.refresh({
+      callbacks: [secondsToTicks, ticksToSeconds],
+      ticksPerPixel,
+      from: this._viewport.visibleStart * ticksPerPixel,
+      to: this._viewport.visibleEnd * ticksPerPixel,
+    });
+  }
+
+  /** From where to where a clip plays: in ticks, and the seconds of the first. */
+  private _playedTicks(clip: Pick<AudioClip, 'start' | 'duration' | 'startTick'>) {
     const startTick = clip.startTick ?? this._secondsToTicks(clip.start);
     const start = clip.startTick !== undefined ? this._ticksToSeconds(startTick) : clip.start;
-    const endTick = this._secondsToTicks(start + clip.duration);
-    const step = Math.max(MIN_TEMPO_STEP, Math.ceil(this.ticksPerPixel));
-    const edges = tempoEdges(
-      { startTick, endTick, step },
-      (tick) => this._ticksToSeconds(tick),
-      isExact ? rate : undefined
-    ).map(({ tick, seconds }) => ({
+    return { startTick, start, endTick: this._secondsToTicks(start + clip.duration) };
+  }
+
+  /** Which pixels of a clip under a changing tempo fill which peaks of the part it
+   *  plays: a segment for each stretch of even tempo. */
+  private _tempoSegments(
+    clip: Pick<AudioClip, 'start' | 'offset' | 'duration' | 'startTick'>,
+    { rate, scale }: { rate: number; scale: number }
+  ): WaveformSegment[] {
+    const { offsetSamples, durationSamples } = clipSourceSamples(clip, rate);
+    const { startTick, start, endTick } = this._playedTicks(clip);
+    const points = this._tempoSteps.edges(startTick, endTick).map(({ tick, seconds }) => ({
       pixel: (tick - startTick) / this.ticksPerPixel,
-      // In the part of the source the clip plays, whose ends are whole samples.
-      peak:
-        Math.max(
-          0,
-          Math.min(durationSamples, (seconds - start + clip.offset) * rate - offsetSamples)
-        ) / scale,
+      peak: ((seconds - start + clip.offset) * rate - offsetSamples) / scale,
     }));
-    return edges.slice(1).map((end, i) => ({
-      peakStart: edges[i].peak,
-      peakEnd: end.peak,
-      pixelStart: edges[i].pixel,
-      pixelEnd: end.pixel,
-    }));
+    return segmentsBetween(points, durationSamples / scale);
   }
 
   /**
    * What to draw of a clip under a tempo that can change (`secondsToTicks`, in
    * beats mode), as wide as its box: the pixels of it are of different lengths, so
-   * it is cut in steps of a few ticks. Undefined in another mode, and where there
+   * it is cut in stretches of even tempo. Undefined in another mode, and where there
    * is nothing to cut.
    */
   private _tempoPeaks(
@@ -7332,12 +7324,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const spp = this._renderSpp;
     const unit = this._peakPipeline.segmentScale(source, spp);
     if (!unit) return undefined;
-    const viewRate = this.effectiveSampleRate;
-    const { width } = this._clipBox(clip, viewRate, spp);
-    const isLine = sampleLineZoom(unit.scale, this._exactSpp, viewRate, unit.rate) !== undefined;
-    const segments = this._tempoSegments(clip, { ...unit, isExact: unit.isAudio || isLine });
+    const { width } = this._clipBox(clip, this.effectiveSampleRate, spp);
     const view = { samplesPerPixel: spp, mono: this.mono, width };
-    const cut = this._peakPipeline.segmentPeaks(clip, source, view, segments);
+    const cut = this._peakPipeline.segmentPeaks(clip, source, view, {
+      tempo: this._tempoSteps.stamp,
+      segments: () => this._tempoSegments(clip, unit),
+    });
     if (!cut) return undefined;
     // Of peaks that are samples; each segment has its own zoom.
     const lineSamplesPerPixel = unit.scale === 1 && cut.segments ? this._exactSpp : undefined;
@@ -7346,6 +7338,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
 
   // --- Render ---
   render() {
+    this._refreshTempoSteps();
     const sr = this.effectiveSampleRate;
     const spp = this._renderSpp;
     // In beats mode, derive selection pixels from tick space (same as clip positions)

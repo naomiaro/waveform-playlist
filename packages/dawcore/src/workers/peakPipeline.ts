@@ -28,7 +28,7 @@ import { createPeaksWorker, type PeaksWorkerApi } from './peaksWorker';
 import type { WaveformSegment } from '../elements/daw-waveform';
 import { audioOf, ownPeaksOf, type PeaksSource } from './peaksSource';
 import { BLANK_PEAKS } from './coarsePeaks';
-import { sameSegments, sameValues, segmentPosition } from './segments';
+import { sameValues, segmentPosition } from './segments';
 import { cutPeaks, exactZoomView, extractPeaks, withNext } from './waveformDataUtils';
 
 /**
@@ -57,7 +57,6 @@ export class PeakPipeline {
     object,
     {
       key: readonly unknown[];
-      segments: WaveformSegment[];
       cut: { peaks: PeakData; segments?: WaveformSegment[] };
     }
   >();
@@ -298,17 +297,17 @@ export class PeakPipeline {
   /**
    * The unit of the segments a clip under a changing tempo is drawn in, for
    * `segmentPeaks`: samples per peak, and the rate they are counted at. One
-   * sample where the source is drawn from its audio (`isAudio`). Null when there
-   * is nothing to draw.
+   * sample where the source is drawn from its audio. Null when there is nothing
+   * to draw.
    */
   segmentScale(
     source: PeaksSource,
     samplesPerPixel: number
-  ): { scale: number; rate: number; isAudio: boolean } | null {
+  ): { scale: number; rate: number } | null {
     const cached = this._cached(source, samplesPerPixel);
     if (!cached) return null;
-    const isAudio = cached === this._generated(source);
-    return { scale: isAudio ? 1 : cached.scale, rate: cached.sample_rate, isAudio };
+    const isGenerated = cached === this._generated(source);
+    return { scale: isGenerated ? 1 : cached.scale, rate: cached.sample_rate };
   }
 
   /**
@@ -316,13 +315,14 @@ export class PeakPipeline {
    * lengths. From its audio: exact bars, one per pixel, so without
    * `segments`, and at the closest zooms its samples. From given
    * peaks: those, for the drawing to stretch over the segments. Kept until the
-   * clip, the view or the tempo changes: the editor asks at each render.
+   * clip, the view or `tempo` (`TempoSteps.stamp`) is another one: the editor asks
+   * at each render, and `segments` is only called for a new cut.
    */
   segmentPeaks(
     clip: Pick<AudioClip, 'start' | 'offset' | 'duration'>,
     source: PeaksSource,
     view: { samplesPerPixel: number; mono: boolean; width: number },
-    segments: WaveformSegment[]
+    { tempo, segments: segmentsOf }: { tempo: object; segments: () => WaveformSegment[] }
   ): { peaks: PeakData; segments?: WaveformSegment[] } | null {
     const data = this._cached(source, view.samplesPerPixel);
     if (!data) return null;
@@ -331,11 +331,10 @@ export class PeakPipeline {
     );
     const viewRate = this._viewRate() ?? data.sample_rate;
     const mono = this._cutsMono(source, view.mono);
-    const key = [data, zoom, viewRate, mono, view.width];
+    const key = [data, zoom, viewRate, mono, view.width, tempo];
     const kept = this._segmentCuts.get(clip);
-    if (kept && sameValues(kept.key, key) && sameSegments(kept.segments, segments)) {
-      return kept.cut;
-    }
+    if (kept && sameValues(kept.key, key)) return kept.cut;
+    const segments = segmentsOf();
     const part = { ...clipSourceSamples(clip, data.sample_rate), mono };
     const audio = audioOf(source);
     const isAudio = audio !== undefined && data === this._generated(source);
@@ -353,7 +352,7 @@ export class PeakPipeline {
       peaks = extractPeaks(data, data.scale, mono, offsetSamples, end);
     }
     const cut = isBars ? { peaks } : { peaks, segments };
-    this._segmentCuts.set(clip, { key, segments, cut });
+    this._segmentCuts.set(clip, { key, cut });
     return cut;
   }
 

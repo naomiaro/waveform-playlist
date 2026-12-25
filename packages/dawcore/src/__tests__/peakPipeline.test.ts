@@ -467,7 +467,7 @@ describe('PeakPipeline', () => {
       const [reextracted] = pipeline.reextractPeaks(new Map([['c', buf]]), 1024, false).values();
       const clip = createClipFromSeconds({ audioBuffer: buf, start: 0 });
       const view = { samplesPerPixel: 1024, mono: false, width: 47 };
-      const base = pipeline.segmentPeaks(clip, buf, view, [])!.peaks;
+      const base = pipeline.segmentPeaks(clip, buf, view, { tempo: {}, segments: () => [] })!.peaks;
       for (const peaks of [generated, reextracted, base]) {
         expect(peaks.data).toHaveLength(1);
         expect(peaks.data[0][1]).toBe(200);
