@@ -508,7 +508,7 @@ The provider that plays the arrangement announces the end of a take, a take that
 
 The hook keeps no copy of the tracks: it reads the arrangement when the take starts and when it ends. The take is added to the track it was started on (whatever is selected by then) with one `arrangement.updateTrack()`, so the take and the clips it trims, removes or splits are **one undo step**.
 
-`startRecording()` resolves `false`, records nothing and sets `error` when the take cannot start. Each message starts with `Cannot start recording: ` and names the track (a track with no name is "Untitled"):
+`startRecording()` resolves `false`, records nothing and sets `error` when the take cannot start. Except for the two about the microphone, which are checked last, each message starts with `Cannot start recording: `; one about a track names it (a track with no name is "Untitled"):
 
 | Case                                              | Message                                                                                                                                                    |
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -520,6 +520,8 @@ The hook keeps no copy of the tracks: it reads the arrangement when the take sta
 | The track holds a clip still loading              | `Cannot start recording: "<name>" holds a clip whose audio is still loading ("<clip id>"). Start the take once it has loaded.`                             |
 | A clip of the track failed to load                | `Cannot start recording: the audio of clip "<clip id>" on "<name>" could not be loaded (<reason>). Retry it with arrangement.retry(), or remove the clip.` |
 | A clip of the track cannot be made from its audio | `Cannot start recording: a clip on "<name>" cannot be made from its audio (<reason>). Correct or remove the clip.`                                         |
+| No microphone is open                             | `No microphone stream available`                                                                                                                           |
+| The open microphone has ended                     | `The microphone stream has ended (the device was disconnected or its permission revoked).`                                                                 |
 
 At the end of a take, a track that was removed meanwhile gives `Recording completed but track "<id>" no longer exists. The recorded audio could not be saved.`, and a track the arrangement refuses the take on gives `Recording completed but the take could not be saved on track "<id>": <reason>` (with the arrangement's error as `cause`). Both are logged as console warnings and set `error`; the take is not kept.
 

@@ -192,10 +192,11 @@ describe('what a screen reader is told of the microphone (#1114)', () => {
         heard.push([name, error.message]);
       },
     });
-    const view = renderHook(({ id }) => useIntegratedRecording(played, id), {
-      initialProps: { id: 't' as string | null },
+    type Props = { id: string | null; on?: typeof played };
+    const view = renderHook(({ id, on = played }: Props) => useIntegratedRecording(on, id), {
+      initialProps: { id: 't' } as Props,
     });
-    return { heard, view };
+    return { heard, view, played };
   }
 
   it('is that it is not available when nobody asked for a take, each time it is refused', async () => {
@@ -227,6 +228,41 @@ describe('what a screen reader is told of the microphone (#1114)', () => {
     ]);
     expect(heard[1][1]).toBe('No microphone stream available');
   });
+
+  it('is each start that is refused, also of two in one task, and adds no take', async () => {
+    const { heard, view, played } = mountHeard();
+    const takes = vi.spyOn(played, 'addTake');
+    await vi.waitFor(() => expect(played.canPlay).toBe(true));
+    await act(async () => {
+      void view.result.current.startRecording();
+      void view.result.current.startRecording();
+    });
+    const none = ['recordingFailed', 'No microphone stream available'];
+    expect(heard).toEqual([none, none]);
+    expect(view.result.current.error?.message).toBe(none[1]);
+    await act(async () => view.result.current.requestMicAccess());
+    const [mic] = view.result.current.stream!.getAudioTracks();
+    Object.assign(mic, { readyState: 'ended' });
+    await act(async () => void (await view.result.current.startRecording()));
+    expect(heard[2][1]).toMatch(/^The microphone stream has ended/);
+    expect(heard).toHaveLength(3);
+    expect(takes).not.toHaveBeenCalled();
+  });
+
+  it.each(['a stop', 'another arrangement'])(
+    'is that there is no microphone also with %s in the same task',
+    async (next) => {
+      const { heard, view, played } = mountHeard();
+      await vi.waitFor(() => expect(played.canPlay).toBe(true));
+      await act(async () => {
+        void view.result.current.startRecording();
+        if (next === 'a stop') void view.result.current.stopRecording();
+        else view.rerender({ id: 't', on: arrangement() });
+      });
+      view.rerender({ id: null });
+      expect(heard).toEqual([['recordingFailed', 'No microphone stream available']]);
+    }
+  );
 
   it('is each error once, also while an older one of another kind stands', async () => {
     const { heard, view } = mountHeard();

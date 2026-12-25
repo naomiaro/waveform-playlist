@@ -423,7 +423,7 @@ const DEFAULT_ANNOUNCEMENT_TEXT: AnnouncementText; // the English messages (froz
 // take records (`hold`).
 ```
 
-Not announced: the start of playback, mute / solo / volume / pan / a new name (the focused control says them; their undo is announced), a change that is no undo step, an edit of several kinds, a take that starts, the end of a play because another arrangement is played.
+Not announced: the start of playback, mute / solo / volume / pan / a new name (the focused control says them; their undo is announced), a change that is no undo step, an undo that changes nothing, an edit of several kinds, a take that starts, the end of a play because another arrangement is played.
 
 ---
 
@@ -3696,11 +3696,12 @@ interface UseIntegratedRecordingReturn {
   selectedDevice: string | null;
   /** Resolves true when the capture pipeline actually started — check before
    *  starting synchronized playback (overdub). Resolves false and sets `error`
-   *  ("Cannot start recording: …", naming the track), recording nothing, when no
+   *  ("Cannot start recording: …", or core's microphoneRefusal), recording nothing, when no
    *  track is selected, before the playlist's first ready (arrangement.canPlay,
    *  #1203), while the playlist plays (start the take, then play()), when the arrangement holds no track of the selected id,
    *  for a MIDI track, and for a track holding a clip whose audio is not loaded
-   *  (still loading, failed, or a clip that cannot be made from it).
+   *  (still loading, failed, or a clip that cannot be made from it); then, when
+   *  no microphone is open or the open one has ended.
    *  options.clipName names the take: the clip is saved with it, trimmed, else
    *  'Recording' (core's recordedClipName, as <daw-editor>). */
   startRecording: (options?: StartRecordingOptions) => Promise<boolean>;

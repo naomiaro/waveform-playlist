@@ -280,6 +280,16 @@ describe('<daw-editor> announcements', () => {
     expect(onError.mock.calls[1][0].error.message).toBe('No microphone stream available');
   });
 
+  it('says each start that is refused, also of two in one task', async () => {
+    const editor = await mount('A');
+    editor.selectedTrackId = 'A';
+    void editor.startRecording();
+    void editor.startRecording();
+    await pause();
+    const none = 'Recording failed: No microphone stream available';
+    expect(said(editor)).toEqual([[], [none, none]]);
+  });
+
   it('refuses a stream whose microphone has ended, and leaves nothing behind', async () => {
     const editor = await mount('A');
     const button = document.createElement('daw-record-button');

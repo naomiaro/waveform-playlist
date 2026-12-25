@@ -17,6 +17,7 @@ import {
   type RecordingProgressSource,
   recordedClipName,
   latencySamples,
+  microphoneRefusal,
   withTake,
   createClipId,
 } from '@waveform-playlist/core';
@@ -150,7 +151,8 @@ export interface UseIntegratedRecordingReturn {
    *  #1203), while the playlist plays, when the arrangement holds no track of
    *  the selected id, for a MIDI track, and for a track that holds a clip whose
    *  audio is not loaded (still loading, failed to load, or a clip that cannot
-   *  be made from it).
+   *  be made from it); then, when no microphone is open or the open one has
+   *  ended.
    *  `options.clipName` names the take (`StartRecordingOptions`). */
   startRecording: (options?: StartRecordingOptions) => Promise<boolean>;
   /** Stop the take and add it to the track it was started on, with one
@@ -207,6 +209,7 @@ export function useIntegratedRecording(
   // In a ref for the callbacks, which are not made again when it changes.
   const selectedTrackIdRef = useRef(selectedTrackId);
   selectedTrackIdRef.current = selectedTrackId;
+  const streamRef = useRef<MediaStream | null>(null);
   // The app usually writes the constraints inline, a new object each render.
   const audioConstraintsRef = useRef(audioConstraints);
   audioConstraintsRef.current = audioConstraints;
@@ -222,6 +225,7 @@ export function useIntegratedRecording(
 
   // Microphone access
   const { stream, devices, hasLabels, requestAccess, error: micError } = useMicrophoneAccess();
+  streamRef.current = stream;
   // The microphone that is open, read from its owner (#945). The hook keeps
   // no choice of its own: one it kept named another device than the open one
   // (the first of the list, a changeDevice that failed).
@@ -356,9 +360,13 @@ export function useIntegratedRecording(
       // Refuse before anything is captured: no track, one that is not there, a
       // MIDI track (#756), a track holding a clip whose audio is not loaded.
       const trackId = selectedTrackIdRef.current;
-      const refusal = takeRefusal(arrangement, trackId);
+      // Then no microphone, or one that has ended.
+      const refusal = takeRefusal(arrangement, trackId) ?? microphoneRefusal(streamRef.current);
       if (trackId === null || refusal) {
-        setHookError(refusal && aboutTake(refusal));
+        // Said now: what the app does next in this task (another start, another
+        // arrangement) would take the place of an error that waits for a render.
+        if (refusal) announceFailure(arrangement, { what: 'recording', error: refusal });
+        setHookError(refusal && { what: null, error: refusal });
         return false;
       }
 
@@ -603,7 +611,7 @@ export function useIntegratedRecording(
   };
 }
 
-/** An error of the hook's own, and what a screen reader is told that it is about: nothing with `null`. */
+/** An error of the hook's own, and what a screen reader is told that it is about: with `null` nothing, or it was told already. */
 interface HookError {
   readonly what: 'recording' | 'microphone' | null;
   readonly error: Error;
