@@ -14,7 +14,8 @@ export interface Announcement {
 /**
  * What an editor's two live regions hold. A view draws each message as an
  * element of its own, keyed by its id: a message that is said twice is then
- * added twice, and read twice.
+ * added twice. The second one ends in a no-break space when the region had the
+ * same text last (see `REPEATED`).
  */
 export interface AnnouncementRegions {
   readonly polite: readonly Announcement[];
@@ -96,6 +97,14 @@ const SAID_DURING_A_TAKE: ReadonlySet<AnnouncementName> = new Set<AnnouncementNa
   'recordingFailed',
 ]);
 
+/**
+ * Ends a message whose text is the last one its region had. In Chrome, VoiceOver
+ * does not say such a text again, also when the region has been empty since
+ * (heard 2026-12-25; in Safari it says every repeat). Nobody sees or hears the
+ * space.
+ */
+const REPEATED = '\u00a0';
+
 const TRANSPORT = 'transport';
 /** The end of a take: it says what the stop it came with would. */
 const TAKE_ENDED: AnnouncementName = 'recordingStopped';
@@ -119,6 +128,23 @@ interface Pending {
   readonly text: () => string;
 }
 
+/**
+ * The texts with `REPEATED` where it is needed: no text equals the one before
+ * it, and the texts together are not those of the last write.
+ */
+function withoutRepeats(texts: readonly string[], last: readonly string[]): readonly string[] {
+  const apart = texts.reduce<readonly string[]>((done, text) => {
+    const before = done.length > 0 ? done[done.length - 1] : last[last.length - 1];
+    return [...done, text === before ? text + REPEATED : text];
+  }, []);
+  const isLastWrite =
+    apart.length === last.length && apart.every((text, index) => text === last[index]);
+  // Two: the text before the last one can end in one already.
+  return isLastWrite
+    ? apart.map((text, index) => (index === apart.length - 1 ? text + REPEATED + REPEATED : text))
+    : apart;
+}
+
 export function createAnnouncer(options: AnnouncerOptions = {}): Announcer {
   const { source, publish } = createValueSource<AnnouncementRegions>({ polite: [], assertive: [] });
   /** By topic, in the order they are said. */
@@ -130,6 +156,8 @@ export function createAnnouncer(options: AnnouncerOptions = {}): Announcer {
   };
   /** Since when a message of a region has been ready to be said. */
   const readySince: Record<Region, number | null> = { polite: null, assertive: null };
+  /** The texts last written together to each region, each with its `REPEATED`. */
+  const lastWrite: Record<Region, readonly string[]> = { polite: [], assertive: [] };
   let holds = 0;
   let exportsRunning = 0;
   let count = 0;
@@ -163,7 +191,9 @@ export function createAnnouncer(options: AnnouncerOptions = {}): Announcer {
 
   const write = (region: Region, texts: readonly string[]) => {
     if (texts.length === 0) return;
-    const added = texts.map((text): Announcement => ({ id: ++count, text }));
+    const written = withoutRepeats(texts, lastWrite[region]);
+    lastWrite[region] = written;
+    const added = written.map((text): Announcement => ({ id: ++count, text }));
     const now = source.getSnapshot();
     publish({ ...now, [region]: [...now[region], ...added] });
     setTimeout(() => {
