@@ -1,5 +1,9 @@
 import { html, css, nothing, unsafeCSS } from 'lit';
-import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
+import {
+  FORCED_COLORS_QUERY,
+  FORCED_SYSTEM_COLORS,
+  ignoreHeldEnter,
+} from '@waveform-playlist/core';
 import { customElement } from 'lit/decorators.js';
 import { DawTransportButton } from './daw-transport-button';
 import { themeVar } from '../styles/theme';
@@ -10,7 +14,8 @@ import { warnNoTargetOnce, warnUnsupportedOnce } from '../utils/transport-capabi
 /**
  * Records a take on the target. A toggle (`aria-pressed`): its name stays
  * "Record", and it is pressed and filled while a take runs, as Mute and Solo
- * are when on (#481). It is unavailable then: Stop ends the take.
+ * are when on (#481). It is unavailable then: Stop ends the take. A held Enter
+ * is one press, also when the target refuses the take.
  */
 @customElement('daw-record-button')
 export class DawRecordButtonElement extends DawTransportButton {
@@ -68,6 +73,7 @@ export class DawRecordButtonElement extends DawTransportButton {
     // button's press reaches no listener of the element, also a page's own
     // capture listener that would take the press over.
     this.addEventListener('click', this._stopUnavailablePress, { capture: true });
+    this.addEventListener('keydown', ignoreHeldEnter);
   }
 
   /** A press would start nothing now: before the target's first ready (#1203),

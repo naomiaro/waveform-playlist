@@ -249,23 +249,26 @@ describe('Play/Pause button (#726)', () => {
     cleanup(editor, transport);
   });
 
-  it('a held Enter presses it once: the repeats are prevented', async () => {
-    const { toggleBtn } = createTransport();
-    await toggleBtn.updateComplete;
-    const enter = (repeat: boolean) =>
-      toggleBtn.shadowRoot.querySelector('button').dispatchEvent(
-        new KeyboardEvent('keydown', {
-          key: 'Enter',
-          repeat,
-          bubbles: true,
-          composed: true,
-          cancelable: true,
-        })
-      );
-    // `false`: prevented, so the browser sends no click for it.
-    expect(enter(false)).toBe(true);
-    expect(enter(true)).toBe(false);
-  });
+  it.each(['toggleBtn', 'recordBtn'] as const)(
+    'a held Enter presses %s once: the repeats are prevented',
+    async (name) => {
+      const button = createTransport()[name];
+      await button.updateComplete;
+      const enter = (repeat: boolean) =>
+        button.shadowRoot.querySelector('button').dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Enter',
+            repeat,
+            bubbles: true,
+            composed: true,
+            cancelable: true,
+          })
+        );
+      // `false`: prevented, so the browser sends no click for it.
+      expect(enter(false)).toBe(true);
+      expect(enter(true)).toBe(false);
+    }
+  );
 
   it('the app supplies both labels through the play and pause slots', async () => {
     const { editor, transport, toggleBtn } = createTransport();

@@ -2,7 +2,7 @@ import { sitePath } from '../../utils/sitePath';
 import React, { useCallback, useRef, useEffect } from 'react';
 import styled from 'styled-components';
 import { FileDropZone } from '../FileDropZone';
-import { audioTrack, createAnnotationId, keyBelongsToFocusedControl } from '@waveform-playlist/core';
+import { audioTrack, createAnnotationId, ignoreHeldEnter, keyBelongsToFocusedControl } from '@waveform-playlist/core';
 import {
   PlayPauseButton,
   StopButton,
@@ -399,6 +399,7 @@ const AnnotationsAppContent: React.FC<AnnotationsAppContentProps> = ({
           <ControlGroup>
             <SuccessButton
               onClick={addAnnotationAtPlayhead}
+              onKeyDown={ignoreHeldEnter}
               title="Add annotation at playhead (A)"
             >
               + Add Annotation

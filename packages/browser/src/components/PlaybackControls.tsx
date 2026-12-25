@@ -211,12 +211,7 @@ export const LoopButton: React.FC<{
   };
 
   return (
-    <BaseControlButton
-      onClick={handleClick}
-      onKeyDown={ignoreHeldEnter}
-      aria-pressed={isLoopEnabled}
-      className={className}
-    >
+    <BaseControlButton onClick={handleClick} aria-pressed={isLoopEnabled} className={className}>
       {children}
     </BaseControlButton>
   );

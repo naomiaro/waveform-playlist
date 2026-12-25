@@ -36,8 +36,8 @@ export async function setupFaustDemo(editor) {
   // so resuming here satisfies the browser's user-gesture rule.
   const resume = () => editor.adapter.audioContext.resume();
 
-  // A held Enter adds one effect and exports once.
-  for (const id of ['add-worklet', 'add-wam', 'export']) {
+  // A held Enter adds one effect, exports once and flips a Bypass once.
+  for (const id of ['add-worklet', 'add-wam', 'export', 'rack']) {
     $(id).addEventListener('keydown', ignoreHeldEnter);
   }
 

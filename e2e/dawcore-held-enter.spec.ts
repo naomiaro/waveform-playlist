@@ -20,6 +20,7 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 async function openExamplePage(page: Page, file: string) {
   const adapterStub = `import { NativePlayoutAdapter } from '@dawcore/transport';
     export const configureGlobalContext = () => {};
+    export const isNativeGlobalContext = () => true;
     export const createToneAdapter = () =>
       new NativePlayoutAdapter(new AudioContext({ sampleRate: 48000 }));`;
   const wamStub = `export const fetchWamLibrary = async () => [];
@@ -99,6 +100,106 @@ test.describe('a held Enter', { tag: ['@webcomponents', '@accessibility'] }, () 
       await expect.poll(tracks).toBe(before);
     });
   }
+
+  for (const file of ['dawcore-native/programmatic.html', 'dawcore-tone/programmatic.html']) {
+    test(`${file}: each other button that adds or removes does it once`, async ({ page }) => {
+      await openExamplePage(page, file);
+      const log = page.locator('#log');
+      await expect(log.getByText('editor.ready()')).toHaveCount(1);
+      const buttons: [string, RegExp][] = [
+        ['add-track-src', /addTrack\(\{src\}\) → /],
+        ['add-track-multiclip', /addTrack\(multi-clip\) → /],
+        // Room for the clip that comes next.
+        ['add-track-empty', /addTrack\(\{\}\) → /],
+        ['add-clip', /addClip → /],
+        ['remove-clip-first', /removeClip\(/],
+        ['dom-append-track', /appended <daw-track /],
+        ['dom-append-clip', /appended <daw-clip> /],
+      ];
+      for (const [id, line] of buttons) {
+        await page.locator('#' + id).focus();
+        await holdEnter(page);
+        await expect(log.getByText(line)).not.toHaveCount(0);
+      }
+      // The add that takes longest to report has reported: count them all.
+      for (const [, line] of buttons) await expect(log.getByText(line)).toHaveCount(1);
+    });
+  }
+
+  for (const file of [
+    'dawcore-wam/faust-precompiled.html',
+    'dawcore-tone/faust-precompiled.html',
+  ]) {
+    test(`${file}: adds one effect`, { tag: '@effects' }, async ({ page }) => {
+      await openExamplePage(page, file);
+      await page.locator('daw-editor').evaluate((editor: HTMLElement) => {
+        Object.assign(editor, { addWamPlugin: async () => 'stub' });
+      });
+      const log = page.locator('#log');
+      await page.locator('#add-wam').focus();
+      await holdEnter(page);
+      await expect(log.getByText('added WAM tremolo (stub)')).toHaveCount(1);
+      // The compiled worklet is not served here: one press, one refusal.
+      await page.locator('#add-worklet').focus();
+      await holdEnter(page);
+      await expect(log.getByText('AudioWorklet route failed')).toHaveCount(1);
+    });
+  }
+
+  for (const [file, selector] of [
+    ['beats-grid.html', '#metro-toggle'],
+    ['metronome.html', '#count-in-btn'],
+    ['automation.html', '#metronome-btn'],
+  ]) {
+    test(`${file}: flips its own toggle once`, async ({ page }) => {
+      await page.goto(`${DAWCORE_BASE}/${file}`);
+      const button = page.locator(selector);
+      // Each page draws the state in its own way: a class, or the border's colour.
+      const look = () =>
+        button.evaluate((element) => element.className + ' ' + element.style.borderColor);
+      const before = await look();
+      await button.focus();
+      await holdEnter(page);
+      expect(await look()).not.toBe(before);
+    });
+  }
+
+  test("controls-slot.html: opens the page's own menu once", async ({ page }) => {
+    await page.goto(`${DAWCORE_BASE}/controls-slot.html`);
+    const fx = page.locator('#fx-lead');
+    await expect(fx).toBeHidden();
+    await page.getByRole('button', { name: 'FX' }).focus();
+    await holdEnter(page);
+    await expect(fx).toBeVisible();
+  });
+
+  test('controls-slot.html: takes the strip out once', async ({ page }) => {
+    await page.goto(`${DAWCORE_BASE}/controls-slot.html`);
+    const strip = page.locator('[slot="controls"]:has(.fx)');
+    await expect(strip).toHaveCount(1);
+    await page.locator('#toggle-lead').focus();
+    await holdEnter(page);
+    await expect(strip).toHaveCount(0);
+  });
+
+  test('dawcore-tone/midi-load.html: loads the file once', async ({ page }) => {
+    await openExamplePage(page, 'dawcore-tone/midi-load.html');
+    await page.locator('daw-editor').evaluate((editor: HTMLElement) => {
+      const calls = { count: 0 };
+      Object.assign(window, { calls });
+      Object.assign(editor, {
+        loadMidi: async () => {
+          calls.count++;
+          return { trackIds: [], bpm: 120, timeSignature: [4, 4], name: '', duration: 0 };
+        },
+      });
+    });
+    await page.locator('#load-url').focus();
+    await holdEnter(page);
+    expect(
+      await page.evaluate(() => (window as unknown as { calls: { count: number } }).calls.count)
+    ).toBe(1);
+  });
 
   test('on <daw-mute-button> and <daw-solo-button> flips each once', async ({ page }) => {
     await page.goto(`${DAWCORE_BASE}/mixer.html`);

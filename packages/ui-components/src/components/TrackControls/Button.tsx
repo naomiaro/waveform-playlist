@@ -2,11 +2,11 @@ import styled from 'styled-components';
 import {
   FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
-  ignoreHeldEnter,
   MIN_TARGET_SIZE,
   TOGGLE_FOCUS_RING_OFFSET,
   UNAVAILABLE_TRACK_BUTTON_SHARE,
 } from '@waveform-playlist/core';
+import { toggleKeyDown } from '../../styled/toggleKeyDown';
 import { defaultTheme } from '../../wfpl-theme';
 
 /**
@@ -44,8 +44,7 @@ const dimmedChildren = (colour: string, share: number) => `
  */
 export const Button = styled.button.attrs((props) => ({
   type: 'button',
-  // Capture: an attr named `onKeyDown` would replace the caller's own.
-  ...(props['aria-pressed'] != null && { onKeyDownCapture: ignoreHeldEnter }),
+  ...toggleKeyDown(props),
 }))<{ $variant?: 'outline' | 'danger' | 'info' }>`
   display: inline-block;
   font-family: ${(props) => props.theme.fontFamily};

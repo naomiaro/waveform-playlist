@@ -1,7 +1,7 @@
 /**
  * A held Enter presses a button once, on the React pages, where a repeat would
- * do harm: Play/Pause, an export, a download, a toggle, an annotation's action
- * (unless it has `repeats`).
+ * do harm: Play/Pause, an export, a download, a toggle, an add, an annotation's
+ * action (unless it has `repeats`).
  */
 import { test, expect, type Page } from '@playwright/test';
 import { holdEnter } from './hold-enter';
@@ -27,6 +27,66 @@ test.describe('a held Enter', { tag: ['@react', '@accessibility'] }, () => {
     await page.keyboard.press('Enter');
     await expect(play).toBeFocused();
   });
+
+  test("on the flexible-api page's own M, S and Loop flips each once", async ({
+    page,
+    baseURL,
+  }) => {
+    await page.goto(`${baseURL}/examples/flexible-api`);
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30_000 });
+    // M and S show their state as a style: solid while on.
+    for (const name of ['M', 'S']) {
+      const button = page.getByRole('button', { name, exact: true }).first();
+      await expect(button).toHaveClass(/rt-variant-outline/);
+      await button.focus();
+      await holdEnter(page);
+      await expect(button).toHaveClass(/rt-variant-solid/);
+    }
+    const loop = page.getByRole('button', { name: 'Loop', exact: true });
+    await loop.focus();
+    await holdEnter(page);
+    await expect(loop).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('on Add Annotation adds one', { tag: '@annotations' }, async ({ page, baseURL }) => {
+    await page.goto(`${baseURL}/examples/annotations`);
+    const rows = page.getByRole('grid', { name: 'Annotations', exact: true }).getByRole('gridcell');
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30_000 });
+    // The annotations fill the audio: taking two out makes room for more.
+    for (let i = 0; i < 2; i++) await rows.nth(1).getByRole('button', { name: '🗑' }).click();
+    const count = await rows.count();
+    await page.getByRole('button', { name: '+ Add Annotation' }).focus();
+    await holdEnter(page);
+    await expect(rows).toHaveCount(count + 1);
+  });
+
+  test('on New Track adds one', { tag: '@recording' }, async ({ page, baseURL }) => {
+    await page.goto(`${baseURL}/examples/recording`);
+    await page.getByRole('button', { name: '+ New Track' }).focus();
+    await holdEnter(page);
+    await expect(page.locator('[data-track-name]')).toHaveCount(1);
+  });
+
+  test(
+    'on Record with no track adds one track and records one take on it',
+    { tag: '@recording' },
+    async ({ page, baseURL }) => {
+      // A microphone the browser grants without a prompt: silence.
+      await page.addInitScript(() => {
+        navigator.mediaDevices.getUserMedia = async () =>
+          new AudioContext().createMediaStreamDestination().stream;
+      });
+      await page.goto(`${baseURL}/examples/recording`);
+      const names = page.locator('[data-track-name]');
+      await page.getByRole('button', { name: 'Enable Mic' }).click();
+      const record = page.getByRole('button', { name: 'Record', exact: true });
+      await expect(record).not.toHaveAttribute('aria-disabled', 'true');
+      await record.focus();
+      await holdEnter(page);
+      await expect(record).toHaveAttribute('aria-pressed', 'true');
+      await expect(names).toHaveCount(1);
+    }
+  );
 
   test('on Mute and on Loop flips it once', async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/multi-clip`);

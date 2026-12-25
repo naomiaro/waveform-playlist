@@ -34,7 +34,7 @@ import {
 } from '@waveform-playlist/browser/web-audio';
 import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import type { WaveformTheme } from '@waveform-playlist/ui-components';
-import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS, audioTrack } from '@waveform-playlist/core';
+import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS, audioTrack, ignoreHeldEnter } from '@waveform-playlist/core';
 import { loadMidiTracks } from '@dawcore/midi';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { FileDropZone } from '../FileDropZone';
@@ -359,7 +359,8 @@ export function MidiExample() {
             <PlayPauseButton />
             <StopButton />
             <AudioPosition />
-            <ToggleGroup>
+            {/* A held Enter flips a switch once. */}
+            <ToggleGroup onKeyDown={ignoreHeldEnter}>
               <AutoScrollToggle />
               <ToggleLabel>
                 SoundFont

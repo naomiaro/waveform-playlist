@@ -58,7 +58,7 @@ import {
   useArrangementSources,
 } from '@waveform-playlist/browser/web-audio';
 import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
-import { audioTrack, createMixerGesture, isComposingKey } from '@waveform-playlist/core';
+import { audioTrack, createMixerGesture, ignoreHeldEnter, isComposingKey } from '@waveform-playlist/core';
 import type { AudioTrackOptions } from '@waveform-playlist/core';
 import {
   PlayheadWithMarker,
@@ -247,7 +247,8 @@ const CustomTrackControls: React.FC = () => {
   return (
     <TrackControlsContainer>
       <TrackTitle title={trackName}>{trackName}</TrackTitle>
-      <TrackButtonsRow>
+      {/* A held Enter flips M or S once. */}
+      <TrackButtonsRow onKeyDown={ignoreHeldEnter}>
         <Button
           size="1"
           variant={muted ? "solid" : "outline"}
@@ -439,6 +440,7 @@ const FlexibleApiContent: React.FC = () => {
               style={isLoopEnabled ? { backgroundColor: SOLID_GREEN } : undefined}
               size="2"
               aria-pressed={isLoopEnabled}
+              onKeyDown={ignoreHeldEnter}
             >
               <ArrowsClockwiseIcon size={16} weight={isLoopEnabled ? "fill" : "light"} />
               Loop

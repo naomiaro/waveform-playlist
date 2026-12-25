@@ -6,6 +6,7 @@ import {
   UNAVAILABLE_TRANSPORT_BUTTON_SHARE,
 } from '@waveform-playlist/core';
 import { defaultTheme } from '../wfpl-theme';
+import { toggleKeyDown } from './toggleKeyDown';
 
 /**
  * A colour at `share` per cent: how an unavailable button dims its text, fill
@@ -32,11 +33,12 @@ const FRAME_WIDTH = 2;
  *
  * With `aria-pressed` it is a toggle, drawn as Mute and Solo are: filled while
  * on, outlined while off (the button's two theme colours swapped, so the word
- * keeps the contrast the theme gives it, whatever page is behind).
+ * keeps the contrast the theme gives it, whatever page is behind). It flips
+ * once however long Enter is held.
  *
  * Uses theme colors when available, with fallbacks for standalone use.
  */
-export const BaseControlButton = styled.button`
+export const BaseControlButton = styled.button.attrs(toggleKeyDown)`
   padding: 0.5rem 1rem;
   background: ${fill};
   color: ${word};

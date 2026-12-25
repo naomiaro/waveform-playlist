@@ -274,6 +274,20 @@ function declarations(el: Any, selector: string): string[] {
   return found;
 }
 
+it('a held Enter on <daw-move-track-button> repeats: each is one step', async () => {
+  await kickEditor();
+  const el = await place(button('daw-move-track-button', { for: 'kick', direction: 'down' }));
+  const repeat = new KeyboardEvent('keydown', {
+    key: 'Enter',
+    repeat: true,
+    bubbles: true,
+    composed: true,
+    cancelable: true,
+  });
+  // `true`: not prevented, so the browser clicks.
+  expect(inner(el).dispatchEvent(repeat)).toBe(true);
+});
+
 describe.each(MODES)('<daw-move-track-button> linked by %s', (mode) => {
   const move = (editor: Any, domId: string, direction: string) =>
     linkedTo(mode, 'daw-move-track-button', editor, domId, { direction });

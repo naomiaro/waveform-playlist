@@ -2142,6 +2142,12 @@ grep -rnE "engine[^ ]?\.getCurrentTime|[tT]ransport(\(\))?[^ ]?\.(seek|play|paus
 
 **Replace with:** `editor.seekTo(time)`, which moves the cursor, the engine and the adapter, and `editor.play()` and `editor.pause()`. A page that goes on playing the transport itself reads its position there: `adapter.transport.getCurrentTime()` of the native adapter, `getTransport().seconds` of Tone.js.
 
+### A held Enter presses Play/Pause, Record, Mute and Solo once
+
+An Enter held on `<daw-play-pause-button>`, `<daw-mute-button>` or `<daw-solo-button>` pressed it again at every repeat of the key: playback started and paused, and the track was muted and unmuted, for as long as the key was down. An Enter held on `<daw-record-button>` with no track selected sent a `daw-recording-error` per repeat. One press is one click now, however long the key is held. The buttons whose repeat is a step (`<daw-move-track-button>`) still repeat.
+
+Nothing to change in a page. For a button of your own whose repeat does harm, `@waveform-playlist/core` has the rule: `button.addEventListener('keydown', ignoreHeldEnter)`.
+
 ### From 0.0.39 to 0.0.40
 
 The changes since 0.0.39.
