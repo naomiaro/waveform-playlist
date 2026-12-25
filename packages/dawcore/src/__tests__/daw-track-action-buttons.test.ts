@@ -8,6 +8,7 @@ import { createArrangement } from '@waveform-playlist/engine';
 import { createTrack } from '@waveform-playlist/core';
 import { makeFakeAdapter, mountEditor, stubTrackRowRects, tick } from './helpers/editor-harness';
 import { installCustomStates, unavailable } from './helpers/unavailable';
+import { holdEnter, stopKeysOnTheWay } from './helpers/hold-enter';
 
 let customStates: ReturnType<typeof installCustomStates>;
 
@@ -138,6 +139,17 @@ describe.each(MODES)('<daw-remove-track-button> linked by %s', (mode) => {
     const el = await remove(editor);
     expect((el.constructor as Any).shadowRootOptions.delegatesFocus).toBe(true);
     expect(inner(el).getAttribute('part')).toBe('control');
+  });
+});
+
+it('a held Enter on <daw-remove-track-button> is one press: the repeats are prevented', async () => {
+  await kickEditor();
+  const el = await place(button('daw-remove-track-button', { for: 'kick' }));
+  expect(holdEnter(el)).toEqual({ first: true, repeat: false });
+  stopKeysOnTheWay(el);
+  expect(holdEnter(el), 'with a capture listener of the page').toEqual({
+    first: true,
+    repeat: false,
   });
 });
 
@@ -278,17 +290,7 @@ it('a held Enter on <daw-move-track-button> repeats: each is one step', async ()
   const el = await linkedTo('for', 'daw-move-track-button', await reorderEditor(), 'a', {
     direction: 'down',
   });
-  for (const repeat of [false, true]) {
-    const enter = new KeyboardEvent('keydown', {
-      key: 'Enter',
-      repeat,
-      bubbles: true,
-      composed: true,
-      cancelable: true,
-    });
-    // `true`: not prevented, so the browser clicks.
-    expect(inner(el).dispatchEvent(enter), String(repeat)).toBe(true);
-  }
+  expect(holdEnter(el)).toEqual({ first: true, repeat: true });
 });
 
 describe.each(MODES)('<daw-move-track-button> linked by %s', (mode) => {

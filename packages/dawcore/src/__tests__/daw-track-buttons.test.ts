@@ -12,6 +12,7 @@ import { createTrack } from '@waveform-playlist/core';
 import { makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
 import { addFakeTake } from './helpers/fake-take';
 import { installCustomStates, unavailable } from './helpers/unavailable';
+import { holdEnter, stopKeysOnTheWay } from './helpers/hold-enter';
 
 let customStates: ReturnType<typeof installCustomStates>;
 
@@ -95,19 +96,12 @@ describe.each(KINDS)('<$tag> linking', ({ tag, field }) => {
   it('flips once however long Enter is held: the repeats are prevented', async () => {
     await kickEditor();
     const el = await place(button(tag, { for: 'kick' }));
-    const enter = (repeat: boolean) =>
-      inner(el).dispatchEvent(
-        new KeyboardEvent('keydown', {
-          key: 'Enter',
-          repeat,
-          bubbles: true,
-          composed: true,
-          cancelable: true,
-        })
-      );
-    // `false`: prevented, so the browser sends no click for it.
-    expect(enter(false)).toBe(true);
-    expect(enter(true)).toBe(false);
+    expect(holdEnter(el)).toEqual({ first: true, repeat: false });
+    stopKeysOnTheWay(el);
+    expect(holdEnter(el), 'with a capture listener of the page').toEqual({
+      first: true,
+      repeat: false,
+    });
   });
 
   it('links by trackId and editor', async () => {

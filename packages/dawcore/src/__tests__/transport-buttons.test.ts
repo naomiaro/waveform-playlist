@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach, type Mock } from 'vitest';
 import { probeListeners } from './helpers/listener-probe';
 import { installCustomStates, unavailable } from './helpers/unavailable';
+import { holdEnter, stopKeysOnTheWay } from './helpers/hold-enter';
 
 // A test that fails before its own cleanup() must not leave a second
 // #test-editor for the next test's <daw-transport for> to resolve to.
@@ -254,19 +255,12 @@ describe('Play/Pause button (#726)', () => {
     async (name) => {
       const button = createTransport()[name];
       await button.updateComplete;
-      const enter = (repeat: boolean) =>
-        button.shadowRoot.querySelector('button').dispatchEvent(
-          new KeyboardEvent('keydown', {
-            key: 'Enter',
-            repeat,
-            bubbles: true,
-            composed: true,
-            cancelable: true,
-          })
-        );
-      // `false`: prevented, so the browser sends no click for it.
-      expect(enter(false)).toBe(true);
-      expect(enter(true)).toBe(false);
+      expect(holdEnter(button)).toEqual({ first: true, repeat: false });
+      stopKeysOnTheWay(button);
+      expect(holdEnter(button), 'with a capture listener of the page').toEqual({
+        first: true,
+        repeat: false,
+      });
     }
   );
 

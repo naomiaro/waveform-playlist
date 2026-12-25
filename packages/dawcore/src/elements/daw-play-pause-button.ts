@@ -33,7 +33,7 @@ export class DawPlayPauseButtonElement extends DawTransportButton {
 
   constructor() {
     super();
-    this.addEventListener('keydown', ignoreHeldEnter);
+    this.addEventListener('keydown', ignoreHeldEnter, { capture: true });
   }
 
   protected override get _unavailable(): boolean {

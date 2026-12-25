@@ -27,7 +27,7 @@ export class DawRemoveTrackButtonElement extends TrackActionButtonElement {
   ];
   constructor() {
     super();
-    this.addEventListener('keydown', ignoreHeldEnter);
+    this.addEventListener('keydown', ignoreHeldEnter, { capture: true });
   }
   protected readonly _glyph = '×';
   protected _spokenWord(strings: ResolvedTrackControlStrings, trackName: string): string {

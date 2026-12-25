@@ -69,7 +69,7 @@ export class DawRecordButtonElement extends DawTransportButton {
 
   constructor() {
     super();
-    this.addEventListener('keydown', ignoreHeldEnter);
+    this.addEventListener('keydown', ignoreHeldEnter, { capture: true });
   }
 
   /** A press would start nothing now: before the target's first ready (#1203),

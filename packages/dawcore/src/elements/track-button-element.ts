@@ -147,7 +147,7 @@ export abstract class TrackButtonElement extends TrackControlElement {
       this.requestUpdate();
       this.performUpdate();
     });
-    this.addEventListener('keydown', ignoreHeldEnter);
+    this.addEventListener('keydown', ignoreHeldEnter, { capture: true });
   }
 
   private _onClick = () => {

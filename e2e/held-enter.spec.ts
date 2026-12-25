@@ -29,7 +29,7 @@ test.describe('a held Enter', { tag: ['@react', '@accessibility'] }, () => {
     await expect(play).toBeFocused();
   });
 
-  test("on the flexible-api page's own M, S and Loop flips each once", async ({
+  test("on the flexible-api page's own M, S, Loop and Auto-scroll flips each once", async ({
     page,
     baseURL,
   }) => {
@@ -47,6 +47,11 @@ test.describe('a held Enter', { tag: ['@react', '@accessibility'] }, () => {
     await loop.focus();
     await holdEnter(page);
     await expect(loop).toHaveAttribute('aria-pressed', 'true');
+    const autoScroll = page.getByRole('switch', { name: 'Auto-scroll' });
+    const before = await autoScroll.isChecked();
+    await autoScroll.focus();
+    await holdEnter(page);
+    await expect(autoScroll).toBeChecked({ checked: !before });
   });
 
   test('on Add Annotation adds one', { tag: '@annotations' }, async ({ page, baseURL }) => {

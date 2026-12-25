@@ -472,6 +472,7 @@ const FlexibleApiContent: React.FC = () => {
               aria-label="Auto-scroll"
               checked={isAutomaticScroll}
               onCheckedChange={setAutomaticScroll}
+              onKeyDown={ignoreHeldEnter}
             />
           </Flex>
 
