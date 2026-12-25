@@ -164,9 +164,6 @@ function followLoads(arrangement: Arrangement, announcer: Announcer) {
         .filter(([, state]) => state.status === 'failed')
         .map(([src]) => src)
     );
-  /** What failed before is not news. */
-  let known: ReadonlySet<ClipSource> = failedNow();
-
   /** A file can be on several tracks. */
   const namesOf = (src: ClipSource): string[] => [
     ...new Set(
@@ -179,6 +176,11 @@ function followLoads(arrangement: Arrangement, announcer: Announcer) {
         )
     ),
   ];
+
+  /** What failed on a track before, or was said, is not news. */
+  let known: ReadonlySet<ClipSource> = new Set(
+    [...failedNow()].filter((src) => namesOf(src).length > 0)
+  );
 
   const isWaiting = (track: ArrangementTrack) => {
     const { sources } = arrangement.sources.getSnapshot();
@@ -215,7 +217,6 @@ function followLoads(arrangement: Arrangement, announcer: Announcer) {
 
     const failed = failedNow();
     const fresh = [...failed].filter((src) => !known.has(src));
-    known = failed;
     // Asked for again before it was said. One that is gone was still not loaded.
     const kept = [...unsaid].filter(([src]) => {
       const status = sources.get(src as ClipSource)?.status;
@@ -225,6 +226,8 @@ function followLoads(arrangement: Arrangement, announcer: Announcer) {
       const names = namesOf(src);
       return names.length === 0 ? [] : [[src, names] as const];
     });
+    // A failure no track waited for is news when an undo or a redo brings one back.
+    known = new Set([...[...failed].filter((src) => known.has(src)), ...named.map(([src]) => src)]);
     unsaid = new Map([...kept, ...named]);
     if (named.length > 0) sayFailed();
   };
