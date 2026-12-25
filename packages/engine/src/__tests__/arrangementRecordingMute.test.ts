@@ -289,10 +289,13 @@ describe('the recording mute', () => {
     expect(sent.muted).toBe(true);
   });
 
-  it('a recording track that is removed and brought back by undo is muted again', () => {
+  it('a recording track that a redo takes out and an undo brings back is muted again', () => {
     const { arrangement, engine } = setup();
-    record(arrangement, 'A');
     arrangement.removeTrack('A');
+    arrangement.undo();
+    record(arrangement, 'A');
+    arrangement.redo();
+    expect(arrangement.getTracks().some((t) => t.id === 'A')).toBe(false);
     expect(arrangement.recordingTrackIds.has('A')).toBe(true);
     arrangement.undo();
     expect(mutedInState(engine)).toBe(true);

@@ -98,6 +98,7 @@ export * from './trackControlText';
 export * from './trackButtonLook';
 export * from './clipBoundaryLook';
 export * from './selectedTrackLook';
+export { stopUnavailablePresses } from './heldPress';
 export * from './toggleInput';
 export * from './sliderTouch';
 export { holdFocus } from './holdFocus';

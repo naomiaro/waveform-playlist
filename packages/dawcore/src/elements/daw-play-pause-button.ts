@@ -61,15 +61,7 @@ export class DawPlayPauseButtonElement extends DawTransportButton {
     `;
   }
 
-  private _onClick(event: Event) {
-    // Follow a swapped target, and an editor given another arrangement, before
-    // deciding (a key press brings no pointerenter).
-    this._transport.sync();
-    this._transport.refreshCanPlay();
-    if (this._unavailable) {
-      event.stopPropagation();
-      return;
-    }
+  private _onClick() {
     const target = this.target;
     if (!target) {
       console.warn(
@@ -77,9 +69,6 @@ export class DawPlayPauseButtonElement extends DawTransportButton {
       );
       return;
     }
-    // Make sure the state listeners exist for a target found only now
-    // (a programmatic click that no render preceded).
-    this._transport.sync();
     // The target's own getters decide where it has them (a press does what
     // the target is ready for); a duck-typed target without them is read from
     // its events.

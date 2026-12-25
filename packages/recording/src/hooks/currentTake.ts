@@ -12,6 +12,8 @@ export interface CurrentTake {
   readonly arrangement: Arrangement;
   /** The take lands here whatever is selected when it stops. */
   readonly trackId: TrackId;
+  /** The track's name as the take started: for a report once the track is gone. */
+  readonly trackName: string;
   /** As given to `startRecording()`. */
   readonly clipName: string | null;
   /** Where on the timeline it began, in seconds: the place the preview is
@@ -26,13 +28,19 @@ export interface CurrentTake {
 }
 
 export function createCurrentTake(
-  { arrangement, trackId, clipName }: Pick<CurrentTake, 'arrangement' | 'trackId' | 'clipName'>,
+  {
+    arrangement,
+    trackId,
+    trackName,
+    clipName,
+  }: Pick<CurrentTake, 'arrangement' | 'trackId' | 'trackName' | 'clipName'>,
   stop: (current: CurrentTake) => Promise<void>
 ): CurrentTake {
   const { source: phase, publish: publishPhase } = createValueSource<TakePhase>('starting');
   const current: CurrentTake = {
     arrangement,
     trackId,
+    trackName,
     clipName,
     start: 0,
     ended: null,

@@ -5,7 +5,7 @@ import { DawTransportButton } from './daw-transport-button';
 import { themeVar } from '../styles/theme';
 import { TOGGLE_RING_OFFSET } from '../styles/track-button-look';
 import { TransportStateController } from '../controllers/transport-state-controller';
-import { warnNoTargetOnce, warnUnsupportedOnce } from '../utils/transport-capability';
+import { warnNoTargetOnce } from '../utils/transport-capability';
 
 /**
  * Records a take on the target. A toggle (`aria-pressed`): its name stays
@@ -62,14 +62,6 @@ export class DawRecordButtonElement extends DawTransportButton {
     `,
   ];
 
-  constructor() {
-    super();
-    // Before the page can add a listener to the element: an unavailable
-    // button's press reaches no listener of the element, also a page's own
-    // capture listener that would take the press over.
-    this.addEventListener('click', this._stopUnavailablePress, { capture: true });
-  }
-
   /** A press would start nothing now: before the target's first ready (#1203),
    *  while it plays or a play waits, and during a take (#1294) until it is
    *  saved, which `aria-pressed` shows. */
@@ -94,18 +86,6 @@ export class DawRecordButtonElement extends DawTransportButton {
       </button>
     `;
   }
-
-  /** The button keeps focus while it is unavailable (`aria-disabled`, #726),
-   *  so its press is ignored here. A target that cannot record (such as
-   *  <daw-player>) is explained once; one that is not ready yet (#1203), that
-   *  plays or records (#1294), becomes available again. */
-  private _stopUnavailablePress = (event: Event) => {
-    this._transport.sync();
-    this._transport.refreshCanPlay();
-    if (!this._unavailable) return;
-    event.stopImmediatePropagation();
-    if (!this._refused) warnUnsupportedOnce(this, DawRecordButtonElement.requiredTargetMethods);
-  };
 
   private _onClick() {
     const target = this.target;
