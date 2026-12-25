@@ -4635,6 +4635,8 @@ interface AnnotationAction {
     annotations: AnnotationData[],
     opts: AnnotationActionOptions
   ) => void;
+  /** A held Enter runs the action again and again, for a step. Default false: one press runs it once. */
+  repeats?: boolean;
 }
 // The list (AnnotationList, AnnotationText with a store) calls `action` with copies of the
 // store's list as it is at the click: a new array and a copy of each annotation with its
@@ -5831,8 +5833,8 @@ interface RowFocus {
 }
 /** `isDragged`: the row a drag is moving in the page now. The browser takes the focus out of it, and nobody has left it. */
 function createRowFocus(isDragged?: (id: string) => boolean): RowFocus;
-/** For the `keydown` of a button that removes something, or of a container of such buttons (a DOM listener or React's
- * `onKeyDown`): one held Enter is one click. It acts on `<button>`, `<input>` of type `button`, `submit`, `reset` or
+/** For the `keydown` of a button whose repeat does harm (it adds, removes, exports, downloads, starts something or
+ * flips a toggle), or of a container of such buttons (a DOM listener or React's `onKeyDown`): one held Enter is one click. It acts on `<button>`, `<input>` of type `button`, `submit`, `reset` or
  * `image`, and `role="button"`, also in an open shadow root; a repeat on anything else (a text field, a link) is left
  * alone. A container cannot see into a closed shadow root: put the handler on the button there. */
 function ignoreHeldEnter(

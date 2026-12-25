@@ -5,14 +5,19 @@
 // daw-editor-track-of-a-take.test.ts.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import WaveformData from 'waveform-data';
 import type { ArrangementTrack } from '@waveform-playlist/core';
 import { renderWithArrangement, testArrangement } from './helpers/arrangementProvider';
 import { addFakeTake } from './helpers/fakeTake';
 import { ClearAllButton, WaveformTracks } from '../index';
-import { TrackRemoveButton, WaveformRoot, WaveformTrackControls } from '../web-audio';
+import {
+  TrackMuteButton,
+  TrackRemoveButton,
+  WaveformRoot,
+  WaveformTrackControls,
+} from '../web-audio';
 import { MediaElementProvider } from '../MediaElementProvider';
 
 const track = (id: string) =>
@@ -49,6 +54,7 @@ function mount() {
       <>
         <WaveformRoot>
           <WaveformTrackControls>
+            <TrackMuteButton />
             <TrackRemoveButton onRemove={onRemove} />
           </WaveformTrackControls>
           <WaveformTracks />
@@ -97,6 +103,44 @@ describe('during a take', () => {
       expect(s.onClearAll).toHaveBeenCalledTimes(1);
     }
   );
+});
+
+describe.each(['Remove track a', 'Clear All', 'Mute, a'])('Enter held on %s', (name) => {
+  /** Whether the browser would press the button for this keydown. */
+  const presses = (button: HTMLElement, repeat: boolean) =>
+    fireEvent.keyDown(button, { key: 'Enter', repeat });
+
+  it('from before the end of a take: nothing, also once it is available', () => {
+    const s = mount();
+    const button = s.button(name);
+    button.focus();
+    let take!: ReturnType<typeof addFakeTake>;
+    act(() => {
+      take = addFakeTake(s.arrangement, 'a');
+    });
+    expect(presses(button, false)).toBe(false);
+    act(() => take.end());
+    expect(unavailable(button)).toBe(false);
+    expect(presses(button, true)).toBe(false);
+    // The next press is the button's own.
+    expect(presses(button, false)).toBe(true);
+  });
+
+  it('through a whole take: the one press before it', () => {
+    const s = mount();
+    const button = s.button(name);
+    button.focus();
+    expect(presses(button, false)).toBe(true);
+    let take!: ReturnType<typeof addFakeTake>;
+    act(() => {
+      take = addFakeTake(s.arrangement, 'a');
+    });
+    expect(unavailable(button)).toBe(true);
+    expect(presses(button, true)).toBe(false);
+    act(() => take.end());
+    expect(unavailable(button)).toBe(false);
+    expect(presses(button, true)).toBe(false);
+  });
 });
 
 it('a take on another arrangement, on a track of the same id, holds nothing here', () => {

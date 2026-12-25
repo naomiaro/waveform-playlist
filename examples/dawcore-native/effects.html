@@ -164,7 +164,7 @@
   <div id="log" role="region" aria-label="Event log" tabindex="0"></div>
 
   <script type="module">
-    import { SLIDER_TOUCH_ACTION, followSliderTouch, getEffectDefinitions } from '@waveform-playlist/core';
+    import { SLIDER_TOUCH_ACTION, followSliderTouch, getEffectDefinitions, ignoreHeldEnter } from '@waveform-playlist/core';
     import { NativePlayoutAdapter } from '@dawcore/transport';
 
     const editor = document.getElementById('editor');
@@ -178,14 +178,9 @@
 
     // A held Enter presses the button that has the focus again and again, and a
     // redraw hands the focus on: only the first keydown presses.
-    function ignoreHeldEnterOnButtons(event) {
-      if (event.repeat && event.key === 'Enter' && event.target instanceof HTMLButtonElement) {
-        event.preventDefault();
-      }
-    }
     // The Add buttons too: they get the focus when the last effect is removed.
     for (const id of ['track-rack', 'master-rack', 'add-filter', 'add-delay', 'add-compressor']) {
-      document.getElementById(id).addEventListener('keydown', ignoreHeldEnterOnButtons);
+      document.getElementById(id).addEventListener('keydown', ignoreHeldEnter);
     }
 
     const definitions = getEffectDefinitions();

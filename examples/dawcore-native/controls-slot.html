@@ -197,7 +197,7 @@
 
   <script type="module">
     import { NativePlayoutAdapter } from '@dawcore/transport';
-    import { SLIDER_TOUCH_ACTION, followSliderTouch } from '@waveform-playlist/core';
+    import { SLIDER_TOUCH_ACTION, followSliderTouch, ignoreHeldEnter } from '@waveform-playlist/core';
 
     // An element of the page that holds track control elements in its own shadow root.
     customElements.define('app-row', class extends HTMLElement {
@@ -228,6 +228,10 @@
     // Switch Lead between its own row and the strip.
     const lead = document.getElementById('lead');
     const leadRow = lead.querySelector('[slot="controls"]');
+    // A held Enter flips each of the page's toggles once.
+    for (const toggle of document.querySelectorAll('#toggle-lead, .fx')) {
+      toggle.addEventListener('keydown', ignoreHeldEnter);
+    }
     document.getElementById('toggle-lead').addEventListener('click', () => {
       if (leadRow.isConnected) leadRow.remove();
       else lead.prepend(leadRow);

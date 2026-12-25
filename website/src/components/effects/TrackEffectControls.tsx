@@ -1,12 +1,11 @@
 import React, { useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import styled from 'styled-components';
-import { FORCED_COLORS_QUERY, MIN_TARGET_SIZE } from '@waveform-playlist/core';
+import { FORCED_COLORS_QUERY, MIN_TARGET_SIZE, ignoreHeldEnter } from '@waveform-playlist/core';
 import type { UseTrackDynamicEffectsReturn } from '@waveform-playlist/browser/tone';
 import { effectCategories, useActiveEffects } from '@waveform-playlist/browser/tone';
 import { AddEffectButton } from './AddEffectButton';
 import { EffectSlider } from './EffectSlider';
-import { ignoreHeldEnterOnButtons } from './ignoreHeldEnterOnButtons';
 import { useRemovalFocus } from './useRemovalFocus';
 
 // Compact button for track controls
@@ -336,7 +335,7 @@ export const TrackEffectControls: React.FC<TrackEffectControlsProps> = ({
         $hasEffects={activeEffects.length > 0}
         onClick={() => setIsOpen(true)}
         // Closing the dialog with Enter brings the focus back here
-        onKeyDown={ignoreHeldEnterOnButtons}
+        onKeyDown={ignoreHeldEnter}
         title="Configure track effects"
       >
         FX
@@ -350,7 +349,7 @@ export const TrackEffectControls: React.FC<TrackEffectControlsProps> = ({
           ref={showAsModal}
           aria-labelledby={titleId}
           onClose={() => setIsOpen(false)}
-          onKeyDown={ignoreHeldEnterOnButtons}
+          onKeyDown={ignoreHeldEnter}
           // A press and a release on the backdrop close it; a drag that starts or
           // ends inside does not, though its click is the dialog's too
           onPointerDown={(e) => {

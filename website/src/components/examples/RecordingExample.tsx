@@ -16,7 +16,7 @@ import React, { useState, useEffect, useCallback, useMemo, useSyncExternalStore 
 import styled from 'styled-components';
 import { Theme, Button, Text } from '@radix-ui/themes';
 import '@radix-ui/themes/styles.css';
-import { audioTrack, createTrack } from '@waveform-playlist/core';
+import { audioTrack, createTrack, ignoreHeldEnter } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 import {
   AudioPosition,
@@ -435,7 +435,7 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
               the default one (the browser's prompt). Once the devices are named,
               choosing one opens only that microphone. */}
           {!micOpen && !hasLabels ? (
-            <Button size="1" variant="soft" color="blue" highContrast onClick={requestMicAccess}>
+            <Button size="1" variant="soft" color="blue" highContrast onClick={requestMicAccess} onKeyDown={ignoreHeldEnter}>
               <MicrophoneIcon size={14} weight="light" /> Enable Mic
             </Button>
           ) : (
@@ -510,7 +510,7 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
         </ToolbarSection>
 
         <ToolbarSection $noBorder>
-          <BaseControlButton onClick={addNewTrack}>
+          <BaseControlButton onClick={addNewTrack} onKeyDown={ignoreHeldEnter}>
             + New Track
           </BaseControlButton>
           <ExportWavButton

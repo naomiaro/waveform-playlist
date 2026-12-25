@@ -1,5 +1,6 @@
 import { html, nothing } from 'lit';
 import { customElement } from 'lit/decorators.js';
+import { ignoreHeldEnter } from '@waveform-playlist/core';
 import { DawTransportButton } from './daw-transport-button';
 import { TransportStateController } from '../controllers/transport-state-controller';
 
@@ -15,7 +16,8 @@ import { TransportStateController } from '../controllers/transport-state-control
  * still starting (#1294). While a press would not play (the target's `canPlay` is false: a
  * `<daw-editor>` before its first ready, #1203) it is unavailable: the inner
  * button gets `aria-disabled="true"`, keeps focus, ignores a press, and the
- * click stops at it. A target without `canPlay` counts as able to play.
+ * click stops at it. A target without `canPlay` counts as able to play. A held
+ * Enter presses it once, as the shortcuts ignore a held key.
  *
  * ```html
  * <daw-play-pause-button>
@@ -28,6 +30,11 @@ import { TransportStateController } from '../controllers/transport-state-control
 @customElement('daw-play-pause-button')
 export class DawPlayPauseButtonElement extends DawTransportButton {
   private readonly _transport = new TransportStateController(this, () => this.target);
+
+  constructor() {
+    super();
+    this.addEventListener('keydown', ignoreHeldEnter, { capture: true });
+  }
 
   protected override get _unavailable(): boolean {
     // Only a press that would play waits for `canPlay`.
