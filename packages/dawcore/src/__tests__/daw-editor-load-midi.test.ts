@@ -659,6 +659,32 @@ describe('<daw-editor>.loadMidi', () => {
       waiting.remove();
     });
 
+    it('one of its waiting tracks removed: none stays, and nothing of the call is kept', async () => {
+      mockParseMidiFile.mockReturnValueOnce(makeParsedMidi({ tracks: 2 }));
+      const waiting = document.createElement('daw-editor') as DawEditorElement; // no adapter
+      document.body.appendChild(waiting);
+      const file = new File([new Uint8Array(4)], 'song.mid');
+      (file as unknown as { arrayBuffer: () => Promise<ArrayBuffer> }).arrayBuffer = async () =>
+        new ArrayBuffer(4);
+      const load = waiting.loadMidi(file);
+      const failed = expect(load).rejects.toThrow('was removed before it entered');
+      await new Promise((r) => setTimeout(r, 0));
+      const ids = waiting.tracks.map((t) => t.trackId);
+      expect(ids).toHaveLength(2);
+      waiting.removeTrack(ids[0]);
+
+      waiting.adapter = makeMockAdapter() as unknown as PlayoutAdapter;
+      await failed;
+      expect(waiting.arrangement!.getTracks().map((t) => t.id)).toEqual([]);
+      expect(waiting.canUndo).toBe(false);
+      const kept = waiting as unknown as {
+        _entryQueue: string[];
+        _entryGroups: Map<string, object>;
+      };
+      expect([kept._entryQueue.length, kept._entryGroups.size]).toEqual([0, 0]);
+      waiting.remove();
+    });
+
     it('the cleanup after a failure leaves no undo step: an Undo does not bring a track back', async () => {
       mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 2 }));
       // #994: an app's arrangement.addTrack() is no longer an undo step; this

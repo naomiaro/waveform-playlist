@@ -469,6 +469,146 @@ describe('an id the app makes shared after hand-in (the app’s to avoid)', () =
     expect(copy.getTracks()[2].clips).toHaveLength(1);
   });
 
+  /** Kick taken out of the page, then an arrangement handed in with a track of its id. */
+  async function idLeftBehind() {
+    const editor: Any = await mountEditor();
+    const kick = await appendTrackElement(editor, { name: 'Kick', midi: { notes: NOTES } });
+    const id: string = kick.trackId;
+    const own = editor.arrangement;
+    kick.remove();
+    await tick(3);
+    const handed = createArrangement({
+      tracks: [{ ...createTrack({ name: 'App', kind: 'midi', clips: [] }), id }],
+    });
+    editor.arrangement = handed;
+    await tick(2);
+    return { editor, own, handed, kick, id };
+  }
+
+  it.each([
+    ['', false],
+    [', also when the app’s track was removed meanwhile', true],
+  ])(
+    'a <daw-track> put back enters the own arrangement after the swap%s',
+    async (_title, removes) => {
+      const { editor, own, handed, kick, id } = await idLeftBehind();
+      const played = handed.getTracks();
+      editor.append(kick);
+      await tick(3);
+      expect(handed.getTracks()).toBe(played);
+      expect(ids(own)).toEqual([]);
+      if (removes) {
+        editor.removeTrack(id);
+        await tick(2);
+        expect(ids(handed)).toEqual([]);
+      }
+
+      editor.arrangement = null;
+      await tick(3);
+      expect(own.getTracks().map((t: Any) => [t.id, t.name, t.clips.length])).toEqual([
+        [id, 'Kick', 1],
+      ]);
+      expect(editor._trackLinkState(id)).toBe('live');
+    }
+  );
+
+  it('a <daw-track> put back enters also when the app’s track has settings', async () => {
+    const { editor, own, kick, id } = await idLeftBehind();
+    editor.updateTrack(id, { renderMode: 'waveform', spectrogramConfig: { fftSize: 512 } });
+    expect(editor._extras.has(id)).toBe(true);
+    editor.append(kick);
+    await tick(3);
+    editor.arrangement = null;
+    await tick(3);
+    expect(ids(own)).toEqual([id]);
+  });
+
+  it('a <daw-track> put back and taken out at once leaves the track of the copy', async () => {
+    const { editor, handed, kick, id } = await idLeftBehind();
+    const played = handed.getTracks();
+    const removed = vi.fn();
+    editor.addEventListener('daw-track-removed', removed);
+    editor.updateTrack(id, { spectrogramConfig: { fftSize: 512 } });
+    editor.append(kick);
+    kick.remove();
+    await tick(3);
+    expect(editor._extras.get(id).spectrogramConfig).toEqual({ fftSize: 512 });
+    expect(handed.getTracks()).toBe(played);
+    expect(handed.canUndo).toBe(false);
+    expect(removed).not.toHaveBeenCalled();
+  });
+
+  it('a move of the page track the own arrangement let go of does not enter it again', async () => {
+    const { editor, own, copy, kick } = await copyPlayed();
+    const kickTrack = own.getTracks()[0];
+    own.removeTrack(kick.trackId);
+    copy.addTrack(kickTrack);
+    await tick(2);
+    editor.append(kick);
+    await tick(3);
+    editor.arrangement = null;
+    await tick(3);
+    expect(ids(own)).not.toContain(kick.trackId);
+  });
+
+  it('a <daw-clip> of a shared id: its element acts on the clip of the own arrangement', async () => {
+    const { own, copy, kick } = await copyPlayed();
+    const clipsOf = (a: Any) => a.getTracks().find((t: Any) => t.id === kick.trackId).clips;
+    copy.addTrack(own.getTracks()[0]);
+    await tick(2);
+    const played = copy.getTracks();
+    const clipEl = kick.querySelector('daw-clip');
+    clipEl.remove();
+    await tick(3);
+    expect(clipsOf(own)).toHaveLength(0);
+    kick.append(clipEl);
+    await tick(3);
+    expect(clipsOf(own)).toHaveLength(1);
+    // Let go of by the own arrangement, then taken out of the page.
+    own.updateTrack(kick.trackId, (t: Any) => ({ ...t, clips: [] }));
+    await tick(2);
+    clipEl.remove();
+    await tick(3);
+    expect(copy.getTracks()).toBe(played);
+  });
+
+  it('a new src of the page track leaves the track of the copy', async () => {
+    stubFetch({ '/a.wav': 'ok', '/new.wav': 'ok' });
+    const editor: Any = await mountEditor({
+      before: (e) => stubPeakPipeline(e),
+      html: '<daw-track name="S" src="/a.wav"></daw-track>',
+    });
+    const trackEl = editor.querySelector('daw-track');
+    await vi.waitFor(() => expect(editor.arrangement.getTracks()[0]?.clips).toHaveLength(1));
+    const handed = createArrangement();
+    editor.arrangement = handed;
+    handed.addTrack({
+      ...createTrack({ name: 'App', kind: 'audio', clips: [] }),
+      id: trackEl.trackId,
+    });
+    await tick(2);
+    const played = handed.getTracks();
+    trackEl.src = '/new.wav';
+    await tick(3);
+    expect(handed.getTracks()).toBe(played);
+  });
+
+  it('a render mode set on the track played is the page track’s after the swap back', async () => {
+    const editor: Any = await mountEditor();
+    const id: string = (await appendTrackElement(editor, { name: 'Vox' })).trackId;
+    const modes = () => editor.tracks.map((t: Any) => [t.trackId, t.renderMode]);
+    expect(modes()).toEqual([[id, 'waveform']]);
+    const handed = createArrangement();
+    editor.arrangement = handed;
+    handed.addTrack({ ...createTrack({ name: 'App', kind: 'audio', clips: [] }), id });
+    await tick(2);
+    editor.updateTrack(id, { renderMode: 'spectrogram' });
+    expect(modes()).toEqual([[id, 'spectrogram']]);
+    editor.arrangement = null;
+    await tick(2);
+    expect(modes()).toEqual([[id, 'spectrogram']]);
+  });
+
   it('the other calls by id change the copy alone', async () => {
     const { editor, own, copy, id, ownBefore } = await sharedId();
     const ownMix = own.getMixer().get(id);
@@ -732,6 +872,26 @@ describe('daw-track-removed while a copy is played', () => {
     expect(ids(own)).not.toContain(kick.trackId);
     expect(copy.getTracks()).toHaveLength(2);
     expect(removed).toEqual([kick.trackId]);
+  });
+
+  it('also of a track an Undo brought back, whose element the page put back', async () => {
+    const editor: Any = await mountEditor();
+    const kick = await appendTrackElement(editor, { name: 'Kick', midi: { notes: NOTES } });
+    const own = editor.arrangement;
+    editor.removeTrack(kick.trackId);
+    await tick(2);
+    own.undo();
+    editor.append(kick);
+    await tick(3);
+    // Fixture guard: such a track has no extras.
+    expect(editor._extras.has(kick.trackId)).toBe(false);
+    editor.arrangement = createArrangement();
+    const removed = vi.fn();
+    editor.addEventListener('daw-track-removed', removed);
+    kick.remove();
+    await tick(3);
+    expect(ids(own)).toEqual([]);
+    expect(removed).toHaveBeenCalledTimes(1);
   });
 
   it('also when a listener of the removal sets an arrangement that holds no track', async () => {
