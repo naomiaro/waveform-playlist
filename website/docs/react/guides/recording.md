@@ -519,7 +519,24 @@ The hook keeps no copy of the tracks: it reads the arrangement when the take sta
 | A clip of the track failed to load                | `Cannot start recording: the audio of clip "<clip id>" on "<name>" could not be loaded (<reason>). Retry it with arrangement.retry(), or remove the clip.` |
 | A clip of the track cannot be made from its audio | `Cannot start recording: a clip on "<name>" cannot be made from its audio (<reason>). Correct or remove the clip.`                                         |
 
-At the end of a take, a track that was removed meanwhile gives `Recording completed but track "<id>" no longer exists. The recorded audio could not be saved.`, and a track the arrangement refuses the take on gives `Recording completed but the take could not be saved on track "<id>": <reason>` (with the arrangement's error as `cause`). Both are logged as console warnings and set `error`; the take is not kept.
+The track of a take stays until the take is saved: `arrangement.removeTrack()` throws, and `<TrackRemoveButton />` and `<ClearAllButton />` are unavailable. To remove it, end the take first: `await stopRecording()`, then `arrangement.removeTrack(trackId)`.
+
+An Undo, a Redo or an aborted transaction can still take the track away. The take goes on, and is saved when the track is back at its end. When it is not, `error` says `The recording on "<name>" could not be saved: the track is gone.` When the arrangement refuses the finished take, it says `The recording on "<name>" could not be saved: the track does not take it.`, with the arrangement's error as `cause`. Both are logged as console warnings, and `lostTake` holds the audio, so that your app can keep it:
+
+```tsx
+const { error, lostTake, ...recording } = useIntegratedRecording(arrangement, selectedTrackId);
+
+const restore = () => {
+  if (!lostTake) return;
+  const { audioBuffer, start, duration, offset } = lostTake;
+  const clip = createClipFromSeconds({ audioBuffer, start, duration, offset });
+  arrangement.addTrack(createTrack({ name: 'Recovered', clips: [clip] }), { undoable: true });
+};
+
+return lostTake && <button onClick={restore}>Put the recording on a new track</button>;
+```
+
+`lostTake` is `null` again from the next start on.
 
 ### Naming the Take
 

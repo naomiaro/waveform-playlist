@@ -168,6 +168,38 @@ removeTake();
 
 An arrangement and an engine come from the same version of `@waveform-playlist/engine`: the arrangement's interface changed, so an engine of an earlier 16.0.0 prerelease refuses this one's arrangement.
 
+## The track of a take cannot be removed, and a lost take is handed to your app
+
+**Packages:** `@waveform-playlist/engine`, `browser`, `recording`, `ui-components`.
+
+In v18 a track removed during a take left the take recording, and its audio was lost at the end. Now the track stays from the take's start until its clip is on it:
+
+- **`arrangement.removeTrack()`, `arrangement.setTracks()` without the track, and an `arrangement.updateTrack()` that gives it another id throw,** and change nothing. `arrangement.takeTrackIds` lists the tracks that stay.
+- **`<TrackRemoveButton>` of that track and `<ClearAllButton>` are unavailable** (`aria-disabled="true"`, they keep the focus). ui-components' `CloseButton` takes `'aria-disabled'` for a remove button of your own.
+- **An Undo, a Redo and an aborted transaction can still take the track away.** The take goes on and is saved when the track is back at its end. When it is not, `error` is set, and the new `lostTake` holds the audio with its `start`, `duration` and `offset` in seconds. It is set too when the arrangement refuses the finished take.
+- **The messages changed:** `The recording on "Vocals" could not be saved: the track is gone.` (was `Recording completed but track "<id>" no longer exists. …`) and `… the track does not take it.` (was `Recording completed but the take could not be saved on track "<id>": …`; the reason is in the error's `cause`).
+
+**Find:**
+
+```bash
+grep -rnE "removeTrack|setTracks|ClearAllButton|Recording completed but" src
+```
+
+**Replace with:** nothing for an app that removes tracks through the two buttons. Where your own code may remove the track of a take, end the take first:
+
+```tsx
+// Before
+const remove = (trackId: TrackId) => arrangement.removeTrack(trackId);
+
+// After
+const remove = async (trackId: TrackId) => {
+  if (arrangement.takeTrackIds.has(trackId)) await stopRecording();
+  arrangement.removeTrack(trackId);
+};
+```
+
+A test double of `Arrangement` needs the new field `takeTrackIds`.
+
 ## `useIntegratedRecording` returns where the take starts: drop your own `startSample`
 
 **Packages:** `@waveform-playlist/recording`.

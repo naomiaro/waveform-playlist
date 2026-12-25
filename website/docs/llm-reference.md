@@ -2822,6 +2822,8 @@ import {
   attachDecodeContext,
   defaultLoadSource,
   takeRefusal,
+  trackRemovalRefusal,
+  takeNotSaved,
   takePosition,
   takeLatency,
   callPastAdapter,
@@ -3080,6 +3082,14 @@ interface Arrangement {
    * is over. The same Set until one is added or removed; never write to it.
    */
   readonly recordingTrackIds: ReadonlySet<TrackId>;
+  /**
+   * The ids of the tracks a take is on, from its start until it is removed
+   * (one that is starting or being saved included). Such a track cannot be
+   * taken out: `removeTrack()`, a `setTracks()` without it and an
+   * `updateTrack()` that gives it another id throw, changing nothing. An undo,
+   * a redo or an aborted transaction may. The same Set until it changes.
+   */
+  readonly takeTrackIds: ReadonlySet<TrackId>;
 
   // history
   readonly undoLimit: number; // The undoLimit it was made with (default 100); does not change
@@ -3109,7 +3119,7 @@ interface Arrangement {
 // plus the src of a loaded clip that carries BOTH src and audioBuffer (its buffer is used; nothing is fetched).
 // A loaded clip with src and no audioBuffer is not fetched and not in `sources` (it never gets audio from the arrangement). A source no state names any more is dropped
 // (its load aborted); named again, it is fetched again.
-// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v8'),
+// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v9'),
 // not by instanceof, so an arrangement made by another installed copy of the package is accepted when both use the same
 // key version (v1 until the mixer became undoable, v2 until addTrack took an index, v3 until addTrack became no undo step by default and addClip
 // was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id, v6 until the
@@ -3180,6 +3190,11 @@ interface RecordingTake {
 //   the arrangement does not hold, a MIDI track, a track holding a clip whose audio is not loaded.
 //   Both editors refuse a start with it; messages start "Cannot start recording: " and name a
 //   nameless track "Untitled".
+// trackRemovalRefusal(arrangement: Pick<Arrangement, 'getTracks' | 'takeTrackIds'>, trackId: TrackId): Error | null —
+//   why a track cannot be removed (a take is on it), or null. removeTrack() throws it.
+// takeNotSaved(trackName: string, refusal?: unknown): Error — for a take that is on no track:
+//   'The recording on "Vocals" could not be saved: the track is gone.', or '… the track does not take it.'
+//   with `refusal` as `cause`.
 // takePosition(arrangement: Arrangement): number — where a take that begins to capture now lies, in
 //   seconds: the playback position, or the cursor; 0 with no player. For code that captures audio itself.
 // takeLatency(arrangement: Arrangement, of: RecordingTake | TrackId): number — how late, in seconds, the musician
@@ -3360,7 +3375,7 @@ interface TrackSliderElementProps extends TrackControlElementProps {
 // Custom states: :state(pressed) (mute, solo), :state(unlinked) (no track; all eight).
 //
 // <daw-track-name>: draws the track's name (untitledTrack for ''), part name; no focus; no `label`.
-// <daw-remove-track-button>: click -> editor.removeTrack(trackId).
+// <daw-remove-track-button>: click -> editor.removeTrack(trackId). Unavailable while a take is on the track.
 // <daw-move-track-button>: click -> editor.reorderTrack(trackId, index -/+ 1).
 interface DawMoveTrackButtonProps extends TrackControlElementProps {
   direction: 'up' | 'down'; // attribute too; default 'up'; another value is 'up' (one warning)
@@ -3472,6 +3487,14 @@ interface StartRecordingOptions {
   clipName?: string;
 }
 
+interface LostTake {
+  readonly trackId: TrackId; // the track it was recorded onto
+  readonly audioBuffer: AudioBuffer;
+  readonly start: number; // seconds: where the take starts on the timeline
+  readonly duration: number; // seconds: how much of audioBuffer is the take
+  readonly offset: number; // seconds: where in audioBuffer it starts (the latency skipped)
+}
+
 interface UseIntegratedRecordingReturn {
   isRecording: boolean;
   /** The track the current take will be added to: the one selected when
@@ -3495,6 +3518,10 @@ interface UseIntegratedRecordingReturn {
    *  hook does not re-render as they change. Pass to <WaveformRecordingPreview recordingState>. */
   progress: RecordingProgressSource;
   error: Error | null;
+  /** The last take that was recorded and is on no track, for the app to keep: set together with
+   *  `error`, null otherwise and from the next start on. An Undo, a Redo or an aborted transaction
+   *  took its track away and it was not back at the end, or the arrangement refused the take. */
+  lostTake: LostTake | null;
   stream: MediaStream | null;
   devices: MicrophoneDevice[];
   /** `devices` names the real microphones (false before a first grant, when the
@@ -4196,6 +4223,7 @@ interface TrackSliderProps {
   formatValueText?: (value: number) => string;
 }
 
+// Unavailable (aria-disabled) while a take is on its track; ClearAllButton while any take is there.
 interface TrackRemoveButtonProps {
   /** Called with the track's id. Removing the track from your `tracks` is yours to do. */
   onRemove: (trackId: TrackId) => void;
@@ -4569,7 +4597,7 @@ Playheads: Playhead, PlayheadWithMarker (from @waveform-playlist/ui-components)
 Error Handling: WaveformErrorBoundary (from @waveform-playlist/ui-components)
 Track control primitives (from @waveform-playlist/ui-components; browser's TrackRemoveButton
 and TrackReorderGrip draw them with the track's name):
-         CloseButton props { onClick, 'aria-label'?, title? }: an × button, type="button";
+         CloseButton props { onClick, 'aria-label'?, title?, 'aria-disabled'? }: an × button, type="button";
            'aria-label' defaults to title when given, else 'Remove track'; title defaults
            to the name
          ReorderRail props { onMoveUp, onMoveDown, upDisabled?, downDisabled?, gripRef?,

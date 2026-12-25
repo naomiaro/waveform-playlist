@@ -518,6 +518,16 @@ Stops playback and returns the cursor to where the last play started.
 - Available while a take runs: a press ends and saves the take and stops playback, and the cursor returns to where the take began
 - After a pause, Stop returns the cursor to where the paused play started, unless the cursor was moved while paused (a click, Rewind, a skip, `seekTo`): then Stop leaves it where it was moved. The same under both providers
 
+### ClearAllButton
+
+Stops playback and calls `onClearAll`, which removes the tracks.
+
+```tsx
+<ClearAllButton onClearAll={() => arrangement.setTracks([])} />
+```
+
+The `label` prop replaces the text, `Clear All`. The button is unavailable (`aria-disabled="true"`) while a take is on any track, until it is saved.
+
 ### RewindButton
 
 Moves the cursor to the start: `seekTo(0)`. During playback, playback goes on from there. Unavailable (`aria-disabled="true"`) while a take runs, as are the three buttons below: the playhead stays with the take.
@@ -828,7 +838,7 @@ The track's menu: how the track is drawn (waveform, spectrogram, both) and its s
 
 ### TrackRemoveButton
 
-A close button at the top left corner of the track's slot (it positions itself; put it anywhere among the children). A click calls `onRemove`. It selects the track first, as a click on every control in the slot does, so nothing is selected once the track is gone.
+A close button at the top left corner of the track's slot (it positions itself; put it anywhere among the children). A click calls `onRemove`. It selects the track first, as a click on every control in the slot does, so nothing is selected once the track is gone. It is unavailable (`aria-disabled="true"`, focus kept) while a take is on the track, which [stays until the take is saved](/docs/react/guides/recording).
 
 | Prop       | Type                            | Description                                                                      |
 | ---------- | ------------------------------- | -------------------------------------------------------------------------------- |

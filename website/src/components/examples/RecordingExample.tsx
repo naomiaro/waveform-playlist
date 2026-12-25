@@ -236,7 +236,6 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
     selectedDevice,
     stream,
     startRecording,
-    stopRecording,
     requestMicAccess,
     changeDevice,
     error,
