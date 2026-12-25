@@ -70,7 +70,7 @@ const theme: Partial<WaveformTheme> = {
   sliderThumbColor: '#d4a574',
 };
 
-const Page = styled.div`
+const Page = styled.main`
   max-width: 1100px;
   margin: 0 auto;
   padding: 2.5rem 1.5rem 4rem;

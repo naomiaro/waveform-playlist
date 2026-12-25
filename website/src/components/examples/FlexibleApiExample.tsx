@@ -10,7 +10,7 @@
  */
 
 import { sitePath } from '../../utils/sitePath';
-import React, { useRef, useEffect, useState } from 'react';
+import React, { useCallback, useRef, useEffect, useState } from 'react';
 import styled from 'styled-components';
 import { Theme, Button, Flex, Card, Text, Separator, Slider, Select, Switch, TextField } from '@radix-ui/themes';
 import {
@@ -190,6 +190,26 @@ const TrackButtonsRow = styled.div`
   gap: 0.2rem;
 `;
 
+// White text on Radix's solid green and red is 3.15:1 and 3.9:1: these fills
+// are the next step of the same scales (4.5:1 or more), in both themes.
+const SOLID_GREEN = '#218358';
+const SOLID_RED = '#ce2c31';
+
+// Radix Themes gives a Slider's props to its root, and the thumb, which has the
+// slider role, takes no name from there: it is set on the thumb itself.
+const NamedSlider: React.FC<{ name: string } & React.ComponentProps<typeof Slider>> = ({
+  name,
+  ...props
+}) => {
+  const nameThumb = useCallback(
+    (root: HTMLDivElement | null) => {
+      root?.querySelector('[role="slider"]')?.setAttribute('aria-label', name);
+    },
+    [name]
+  );
+  return <Slider ref={nameThumb} {...props} />;
+};
+
 const VolumeSliderContainer = styled.div`
   flex: 1;
   min-width: 40px;
@@ -236,6 +256,7 @@ const CustomTrackControls: React.FC = () => {
           style={{
             padding: '0 0.4rem',
             minWidth: 0,
+            ...(muted && { backgroundColor: SOLID_RED }),
             ...(!muted && { color: 'rgba(255,255,255,0.9)', borderColor: 'rgba(255,255,255,0.4)' })
           }}
         >
@@ -258,7 +279,8 @@ const CustomTrackControls: React.FC = () => {
       <VolumeSliderContainer>
         {/* Radix's Slider is not an <input>, so gesture.attach() does not apply:
             the gesture ends where a drag or a key press ends. */}
-        <Slider
+        <NamedSlider
+          name={'Volume, ' + trackName}
           value={[volume * 100]}
           onValueChange={([v]) => setVolume(v / 100, { gesture: gesture.id })}
           onPointerUp={() => gesture.end()}
@@ -305,6 +327,7 @@ const TimeField: React.FC<{
         if (e.key === 'Enter' && !isComposingKey(e.nativeEvent)) e.currentTarget.blur();
       }}
       placeholder={placeholder}
+      aria-label={'Selection ' + placeholder.toLowerCase()}
       size="2"
       style={{ width: '140px' }}
     />
@@ -373,31 +396,31 @@ const FlexibleApiContent: React.FC = () => {
       <Card>
         <Flex gap="3" align="center" wrap="wrap">
           <Flex gap="2">
-            <Button onClick={handleRewind} variant="soft" size="2">
+            <Button onClick={handleRewind} variant="soft" highContrast size="2">
               <CaretDoubleLeftIcon size={16} weight="light" />
               Rewind
             </Button>
-            <Button onClick={handleSkipBackward} variant="soft" size="2">
+            <Button onClick={handleSkipBackward} variant="soft" highContrast size="2">
               <SkipBackIcon size={16} weight="light" />
               Skip -5s
             </Button>
-            <Button onClick={handlePlay} variant="solid" color="green" size="2">
+            <Button onClick={handlePlay} variant="solid" color="green" style={{ backgroundColor: SOLID_GREEN }} size="2">
               <PlayIcon size={16} weight="fill" />
               Play
             </Button>
-            <Button onClick={() => pause()} variant="soft" color="amber" size="2">
+            <Button onClick={() => pause()} variant="soft" highContrast color="amber" size="2">
               <PauseIcon size={16} weight="fill" />
               Pause
             </Button>
-            <Button onClick={() => stop()} variant="soft" color="red" size="2">
+            <Button onClick={() => stop()} variant="soft" highContrast color="red" size="2">
               <StopIcon size={16} weight="fill" />
               Stop
             </Button>
-            <Button onClick={handleSkipForward} variant="soft" size="2">
+            <Button onClick={handleSkipForward} variant="soft" highContrast size="2">
               <SkipForwardIcon size={16} weight="light" />
               Skip +5s
             </Button>
-            <Button onClick={handleFastForward} variant="soft" size="2">
+            <Button onClick={handleFastForward} variant="soft" highContrast size="2">
               <CaretDoubleRightIcon size={16} weight="light" />
               Fast Forward
             </Button>
@@ -412,6 +435,8 @@ const FlexibleApiContent: React.FC = () => {
               }}
               variant={isLoopEnabled ? "solid" : "soft"}
               color={isLoopEnabled ? "green" : "gray"}
+              highContrast={!isLoopEnabled}
+              style={isLoopEnabled ? { backgroundColor: SOLID_GREEN } : undefined}
               size="2"
               title={isLoopEnabled ? 'Disable loop' : 'Enable loop'}
             >
@@ -427,11 +452,11 @@ const FlexibleApiContent: React.FC = () => {
         <Flex gap="3" align="center" wrap="wrap">
           <Flex gap="2" align="center">
             <Text size="2" color="gray">Zoom:</Text>
-            <Button onClick={zoomIn} size="2" variant="soft">
+            <Button onClick={zoomIn} size="2" variant="soft" highContrast>
               <MagnifyingGlassPlusIcon size={16} weight="light" />
               In
             </Button>
-            <Button onClick={zoomOut} size="2" variant="soft">
+            <Button onClick={zoomOut} size="2" variant="soft" highContrast>
               <MagnifyingGlassMinusIcon size={16} weight="light" />
               Out
             </Button>
@@ -442,6 +467,7 @@ const FlexibleApiContent: React.FC = () => {
           <Flex gap="2" align="center">
             <Text size="2" color="gray">Auto-scroll:</Text>
             <Switch
+              aria-label="Auto-scroll"
               checked={isAutomaticScroll}
               onCheckedChange={setAutomaticScroll}
             />
@@ -452,7 +478,8 @@ const FlexibleApiContent: React.FC = () => {
           <Flex gap="2" align="center" style={{ minWidth: '200px' }}>
             <SpeakerHighIcon size={16} weight="light" />
             <Text size="2" color="gray">Volume:</Text>
-            <Slider
+            <NamedSlider
+              name="Master volume"
               value={[masterVolume * 100]}
               onValueChange={([v]) => setMasterVolume(v / 100)}
               min={0}
@@ -497,7 +524,7 @@ const FlexibleApiContent: React.FC = () => {
           <Flex gap="2" align="center">
             <Text size="2" color="gray">Time Format:</Text>
             <Select.Root value={timeFormat} onValueChange={(v) => setTimeFormat(v as TimeFormat)}>
-              <Select.Trigger />
+              <Select.Trigger aria-label="Time format" />
               <Select.Content>
                 <Select.Item value="seconds">Seconds</Select.Item>
                 <Select.Item value="hh:mm:ss">hh:mm:ss</Select.Item>
@@ -603,7 +630,7 @@ export function FlexibleApiExample() {
               <Text size="3" color="red">
                 Error loading audio: {failed.message}
               </Text>
-              <Button size="1" variant="soft" color="red" onClick={() => arrangement.retry(failed.src)}>
+              <Button size="1" variant="soft" highContrast color="red" onClick={() => arrangement.retry(failed.src)}>
                 Retry
               </Button>
             </Flex>

@@ -72,9 +72,9 @@ export default function WcPlayerExample() {
 
   return (
     <>
-      <h3>
+      <h2 className="heading-as-h3">
         With a waveform (<code>peaks-src</code>)
-      </h3>
+      </h2>
       <daw-player
         ref={waveformRef}
         src={`${BASE}/AlbertKader_Whiptails/01_Loop1.opus`}
@@ -112,9 +112,9 @@ export default function WcPlayerExample() {
         </code>
       </div>
 
-      <h3>
+      <h2 className="heading-as-h3">
         Scrubber fallback (no <code>peaks-src</code>)
-      </h3>
+      </h2>
       <daw-player
         ref={scrubberRef}
         src={`${BASE}/sonnet.mp3`}

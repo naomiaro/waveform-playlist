@@ -22,7 +22,7 @@ export default function MobileAnnotationsExamplePage(): React.ReactElement {
         <meta name="twitter:title" content="Mobile Annotations - Waveform Playlist" />
         <meta name="twitter:description" content="Touch-optimized annotation editing for mobile devices" />
         <meta name="twitter:image" content="https://naomiaro.github.io/waveform-playlist/img/social/example-mobile-annotations.png" />
-        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
       </Head>
       <main className="container margin-vert--lg">
         <h1>Mobile Annotations</h1>

@@ -58,7 +58,7 @@
       font-size: 0.85rem;
     }
     button:hover { opacity: 0.8; }
-    button:disabled { opacity: 0.4; cursor: default; }
+    button:disabled, button[aria-disabled='true'] { opacity: 0.4; cursor: default; }
     select, input[type="url"] {
       background: #1a1a2e;
       color: #e0d4c8;
@@ -92,7 +92,10 @@
       background: #1a1a2e;
       padding: 6px 10px;
       cursor: pointer;
+      border: none;
       border-left: 3px solid #333;
+      font: inherit;
+      text-align: left;
     }
     .library-entry:hover { border-left-color: #63C75F; }
     .library-entry .name {
@@ -106,7 +109,7 @@
     }
     .library-entry.inert {
       cursor: default;
-      opacity: 0.45;
+      color: #888;
     }
     .library-entry.inert:hover { border-left-color: #333; }
     .library-section {
@@ -126,7 +129,7 @@
       content: 'no plugins — dry signal';
       font-family: 'Courier New', monospace;
       font-size: 0.75rem;
-      color: #555;
+      color: #888;
     }
     .rack-group { max-width: 720px; margin-bottom: 16px; }
     .rack-title {
@@ -142,8 +145,9 @@
       padding: 8px 12px;
     }
     .effect.bypassed {
-      border-left-color: #555;
-      opacity: 0.6;
+      border-left-color: #888;
+      border-left-style: dashed;
+      color: #a89c92;
     }
     .effect.errored {
       border-left-color: #d08070;
@@ -233,6 +237,7 @@
   </style>
 </head>
 <body>
+<main>
   <h1>dawcore — WAM 2.0 plugins demo</h1>
 
   <script type="module">import '@dawcore/components';</script>
@@ -261,7 +266,7 @@
       <select id="target">
         <option value="master">Master</option>
       </select>
-      <input id="plugin-url" type="url"
+      <input id="plugin-url" type="url" aria-label="Plugin URL"
              placeholder="https://www.webaudiomodules.com/community/plugins/burns-audio/delay/index.js" />
       <button id="add-url" disabled>Add from URL</button>
       <button id="load-library">Browse community library</button>
@@ -300,7 +305,7 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
     <div id="racks"></div>
   </div>
 
-  <div id="log"></div>
+  <div id="log" role="region" aria-label="Event log" tabindex="0"></div>
 
   <script type="module">
     import { fetchWamLibrary, fetchWamDescriptor } from '@dawcore/wam';
@@ -365,6 +370,19 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
 
     const targetSelect = document.getElementById('target');
     const racksEl = document.getElementById('racks');
+
+    // A held Enter presses the button that has the focus again and again, and a
+    // redraw hands the focus on: only the first keydown presses.
+    function ignoreHeldEnterOnButtons(event) {
+      if (event.repeat && event.key === 'Enter' && event.target instanceof HTMLButtonElement) {
+        event.preventDefault();
+      }
+    }
+    // The controls too: their buttons add a plugin.
+    for (const element of [racksEl, ...document.querySelectorAll('.controls')]) {
+      element.addEventListener('keydown', ignoreHeldEnterOnButtons);
+    }
+
     const addUrlBtn = document.getElementById('add-url');
 
     // --- Target dropdown (rebuilt as tracks load / unload) ---
@@ -406,6 +424,7 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
         guiHost.className = 'gui-host';
 
         const guiBtn = document.createElement('button');
+        guiBtn.control = { targetKey, effectId: effect.id, name: 'gui' };
         guiBtn.textContent = 'GUI';
         guiBtn.disabled = Boolean(effect.error); // placeholders refuse to open
         guiBtn.classList.toggle('active', openGuis.has(effect.id));
@@ -427,26 +446,31 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
         header.appendChild(guiBtn);
 
         const bypassBtn = document.createElement('button');
+        bypassBtn.control = { targetKey, effectId: effect.id, name: 'bypass' };
         bypassBtn.textContent = 'Bypass';
         bypassBtn.classList.toggle('active', effect.bypassed);
+        bypassBtn.setAttribute('aria-pressed', String(effect.bypassed));
         bypassBtn.addEventListener('click', () => {
           fx.bypass(targetKey, effect.id, !effect.bypassed);
         });
         header.appendChild(bypassBtn);
 
         const upBtn = document.createElement('button');
+        upBtn.control = { targetKey, effectId: effect.id, name: 'up' };
         upBtn.textContent = '↑';
         upBtn.disabled = i === 0;
         upBtn.addEventListener('click', () => fx.move(targetKey, effect.id, i - 1));
         header.appendChild(upBtn);
 
         const downBtn = document.createElement('button');
+        downBtn.control = { targetKey, effectId: effect.id, name: 'down' };
         downBtn.textContent = '↓';
         downBtn.disabled = i === effects.length - 1;
         downBtn.addEventListener('click', () => fx.move(targetKey, effect.id, i + 1));
         header.appendChild(downBtn);
 
         const removeBtn = document.createElement('button');
+        removeBtn.control = { targetKey, effectId: effect.id, name: 'remove' };
         removeBtn.textContent = 'Remove';
         removeBtn.addEventListener('click', () => {
           openGuis.delete(effect.id);
@@ -476,8 +500,41 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
       });
     }
 
-    // One labelled rack per target (master + every track), all visible.
+    // A redraw replaces the buttons, so the focus goes to the same button of the
+    // same effect again (at the end of the chain, to the arrow that still
+    // moves it), after Remove to the one that takes its place, else to
+    // the target select.
     function renderAll() {
+      const removesOf = (targetKey) =>
+        [...racksEl.querySelectorAll('button')].filter(
+          (button) => button.control?.name === 'remove' && button.control.targetKey === targetKey
+        );
+      const pressed = racksEl.contains(document.activeElement) ? document.activeElement : null;
+      const control = pressed?.control;
+      const index = control ? removesOf(control.targetKey).findIndex(
+        (button) => button.control.effectId === control.effectId
+      ) : -1;
+
+      drawRacks();
+      if (!control) return;
+
+      const ofEffect = [...racksEl.querySelectorAll('button')].filter(
+        (button) =>
+          button.control?.targetKey === control.targetKey &&
+          button.control.effectId === control.effectId &&
+          !button.disabled
+      );
+      const removes = removesOf(control.targetKey);
+      const next =
+        ofEffect.find((button) => button.control.name === control.name) ??
+        ofEffect.find((button) => ['up', 'down'].includes(button.control.name)) ??
+        removes[Math.min(index, removes.length - 1)] ??
+        targetSelect;
+      next.focus();
+    }
+
+    // One labelled rack per target (master + every track), all visible.
+    function drawRacks() {
       racksEl.textContent = '';
       for (const { key, label } of targets()) {
         const group = document.createElement('div');
@@ -533,12 +590,13 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
     const faustCompileBtn = document.getElementById('faust-compile');
     const faustErrorEl = document.getElementById('faust-error');
     faustCompileBtn.addEventListener('click', async () => {
+      if (faustCompileBtn.ariaDisabled === 'true') return;
       const dsp = document.getElementById('faust-dsp').value;
       const name = document.getElementById('faust-name').value.trim() || undefined;
       const target = targetSelect.value;
       faustErrorEl.classList.remove('visible');
       faustErrorEl.textContent = '';
-      faustCompileBtn.disabled = true;
+      faustCompileBtn.ariaDisabled = 'true'; // keeps the focus, unlike disabled
       faustCompileBtn.textContent = 'Compiling…';
       try {
         // WAM host init needs a running context — this click is the gesture.
@@ -550,13 +608,14 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
         faustErrorEl.classList.add('visible');
         addLog('faust compile failed');
       } finally {
-        faustCompileBtn.disabled = false;
+        faustCompileBtn.ariaDisabled = null;
         faustCompileBtn.textContent = 'Compile & Add';
       }
     });
 
     // --- Community library picker ---
     const libraryEl = document.getElementById('library');
+    libraryEl.addEventListener('keydown', ignoreHeldEnterOnButtons);
     document.getElementById('load-library').addEventListener('click', async () => {
       libraryEl.textContent = 'loading…';
       try {
@@ -596,7 +655,7 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
         };
 
         const renderEntry = (entry, insertable) => {
-          const row = document.createElement('div');
+          const row = document.createElement(insertable ? 'button' : 'div');
           row.className = insertable ? 'library-entry' : 'library-entry inert';
           row.title = entry.description || entry.url;
 
@@ -774,8 +833,12 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
 
     // --- Offline export: render through all chains, download as WAV ---
     const exportBtn = document.getElementById('export');
+    // A quick export is over before the next repeat of a held Enter
+    exportBtn.addEventListener('keydown', ignoreHeldEnterOnButtons);
     exportBtn.addEventListener('click', async () => {
-      exportBtn.disabled = true;
+      // aria-disabled, not disabled: the button keeps the focus
+      if (exportBtn.ariaDisabled === 'true') return;
+      exportBtn.ariaDisabled = 'true';
       exportBtn.textContent = 'Rendering…';
       try {
         // exportAudio re-instantiates WAM plugins on an OfflineAudioContext
@@ -792,7 +855,7 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
       } catch (err) {
         addLog('export failed: ' + (err && err.message ? err.message : err));
       } finally {
-        exportBtn.disabled = false;
+        exportBtn.ariaDisabled = null;
         exportBtn.textContent = 'Export WAV';
       }
     });
@@ -832,5 +895,6 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
       return arrayBuffer;
     }
   </script>
+</main>
 </body>
 </html>

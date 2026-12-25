@@ -41,7 +41,7 @@ const Section = styled.div`
   background: var(--ifm-background-surface-color, #f8f9fa);
 `;
 
-const SectionTitle = styled.h3`
+const SectionTitle = styled.h2.attrs({ className: 'heading-as-h3' })`
   margin: 0 0 0.5rem 0;
   font-size: 1.1rem;
   color: var(--ifm-heading-color, inherit);
@@ -50,7 +50,7 @@ const SectionTitle = styled.h3`
 const SectionDesc = styled.p`
   margin: 0 0 0.5rem 0;
   font-size: 0.9rem;
-  color: var(--ifm-color-emphasis-600, #6c757d);
+  color: var(--ifm-color-emphasis-700, #606770);
 `;
 
 const Controls = styled.div`
@@ -127,7 +127,7 @@ function PlaybackControls({ loading }: { loading?: boolean }) {
     <Controls>
       <PlayPauseButton />
       <StopButton />
-      {loading && <span style={{ fontSize: '0.875rem', color: '#666' }}>Loading...</span>}
+      {loading && <span style={{ fontSize: '0.875rem', color: 'var(--ifm-color-emphasis-700, #606770)' }}>Loading...</span>}
     </Controls>
   );
 }
