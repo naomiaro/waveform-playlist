@@ -546,6 +546,128 @@ describe('announceArrangement: takes', () => {
     ]);
   });
 
+  it.each([1, 2])(
+    'says one take saved and one lost on one track, the second saved first (told %i times)',
+    async (times) => {
+      const { arrangement, said } = setup([track('A')]);
+      const [first] = [1, 2].map(() => {
+        const { take, publish } = fakeTake('A');
+        const remove = arrangement.addTake(take);
+        publish('stopping');
+        remove();
+        return take;
+      });
+      saveTake(arrangement);
+      for (let i = 0; i < times; i++) {
+        announceFailure(arrangement, { what: 'recording', error: new Error('gone'), take: first });
+      }
+      await vi.advanceTimersByTimeAsync(TAKE_SAVE_WAIT * 2);
+      expect(said.filter((words) => !words.startsWith('!'))).toEqual(['Recorded 3 seconds on A']);
+      expect(said).toContain('! Recording failed: gone');
+    }
+  );
+
+  it('still says a take that is being saved when an older one fails twice', async () => {
+    const { arrangement, said } = setup([track('A')]);
+    const end = () => {
+      const { take, publish } = fakeTake('A');
+      const remove = arrangement.addTake(take);
+      publish('stopping');
+      remove();
+      return take;
+    };
+    const first = end();
+    end();
+    saveTake(arrangement);
+    const fail = () =>
+      announceFailure(arrangement, { what: 'recording', error: new Error('gone'), take: first });
+    fail();
+    end();
+    fail();
+    await vi.advanceTimersByTimeAsync(TAKE_SAVE_WAIT * 2);
+    expect(said).toContain('Recording stopped');
+  });
+
+  it('still says a running take when the one before it, taken for saved, was lost', async () => {
+    const { arrangement, said } = setup([track('A')]);
+    const start = () => {
+      const { take, publish } = fakeTake('A');
+      const remove = arrangement.addTake(take);
+      return () => {
+        publish('stopping');
+        remove();
+        return take;
+      };
+    };
+    const first = start()();
+    arrangement.addClip('A', clip('k', 5), { undoable: true });
+    await settle();
+    const endSecond = start();
+    announceFailure(arrangement, { what: 'recording', error: new Error('gone'), take: first });
+    endSecond();
+    saveTake(arrangement);
+    await settle();
+    expect(said).toEqual([
+      'Recorded 2 seconds on A',
+      '! Recording failed: gone',
+      'Recorded 3 seconds on A',
+    ]);
+  });
+
+  it('drops no other take when one is lost', async () => {
+    const { arrangement, said } = setup([track('A'), track('B')]);
+    const end = (id: string) => {
+      const { take, publish } = fakeTake(id);
+      const remove = arrangement.addTake(take);
+      publish('stopping');
+      remove();
+      return take;
+    };
+    const lose = (take: ReturnType<typeof end>) =>
+      announceFailure(arrangement, { what: 'recording', error: new Error('gone'), take });
+    // Lost after it was given up: the one being saved then is not it.
+    const givenUp = end('A');
+    await vi.advanceTimersByTimeAsync(TAKE_SAVE_WAIT);
+    await settle();
+    end('A');
+    lose(givenUp);
+    saveTake(arrangement);
+    await settle();
+    expect(said).toEqual([
+      'Recording stopped',
+      '! Recording failed: gone',
+      'Recorded 3 seconds on A',
+    ]);
+    arrangement.updateTrack('A', (t) => ({ ...t, clips: [] }));
+    await settle();
+    // The clip of A was the second take's: B's is still being saved.
+    said.length = 0;
+    end('B');
+    const lost = end('A');
+    end('A');
+    saveTake(arrangement);
+    lose(lost);
+    await settle();
+    arrangement.updateTrack(
+      'B',
+      (t) => ({ ...t, clips: [clip('take B', 0, 4)] }) as ArrangementTrack
+    );
+    await vi.advanceTimersByTimeAsync(TAKE_SAVE_WAIT * 2);
+    expect(said).toContain('Recorded 4 seconds on B');
+    expect(said).not.toContain('Recording stopped');
+  });
+
+  it('says a clip the app adds to a track whose take is only starting', async () => {
+    const { arrangement, said } = setup([track('A')]);
+    const { take, publish } = fakeTake('A', 'starting');
+    const remove = arrangement.addTake(take);
+    arrangement.addClip('A', clip('k', 5), { undoable: true });
+    publish('stopping');
+    remove();
+    await settle();
+    expect(said).toEqual(['k added to A']);
+  });
+
   it('says each of two takes that end together, and the one that was not lost', async () => {
     const save = (arrangement: ReturnType<typeof setup>['arrangement'], id: string) =>
       arrangement.updateTrack(

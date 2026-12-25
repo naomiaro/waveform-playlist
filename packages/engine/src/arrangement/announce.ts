@@ -271,6 +271,8 @@ interface FollowedTake {
 function followTakes(arrangement: Arrangement, announcer: Announcer) {
   let followed: readonly FollowedTake[] = [];
   let saidCount = 0;
+  /** An edit does not say which take it saves: the oldest of its track is said. */
+  const saidAsSaved = new WeakSet<RecordingTake>();
 
   const nameOf = (id: TrackId) =>
     shownTrackName(
@@ -292,6 +294,7 @@ function followTakes(arrangement: Arrangement, announcer: Announcer) {
 
   const finish = (held: FollowedTake) => {
     sayStopped(held);
+    if (held.saved) saidAsSaved.add(held.take);
     letGo(held);
   };
 
@@ -345,10 +348,9 @@ function followTakes(arrangement: Arrangement, announcer: Announcer) {
     /** Whether `edit` saves a take: the end of the take says it, not the edit. */
     isOfTake({ kind, track, clip }: ArrangementEdit): boolean {
       if (kind !== 'clipAdd' || !clip || isLoadingClip(clip)) return false;
-      const ofTrack = followed.filter(
+      const held = followed.find(
         ({ take, hasRecorded, saved }) => hasRecorded && !saved && take.trackId === track?.id
       );
-      const held = ofTrack.find(({ waiting }) => waiting !== null) ?? ofTrack[0];
       if (!held) return false;
       const withClip: FollowedTake = { ...held, saved: clip };
       followed = followed.map((other) => (other === held ? withClip : other));
@@ -356,8 +358,15 @@ function followTakes(arrangement: Arrangement, announcer: Announcer) {
       return true;
     },
     /** That `lost` failed is said, and not also that it stopped. */
-    failed: (lost: RecordingTake | undefined) =>
-      followed.filter(({ take }) => take === lost).forEach(letGo),
+    failed(lost: RecordingTake | undefined) {
+      if (!lost) return;
+      // The clip counted as this take's was the next one's on its track.
+      const isOther = saidAsSaved.delete(lost);
+      const held = followed.find(({ take, waiting }) =>
+        isOther ? waiting !== null && take.trackId === lost.trackId : take === lost
+      );
+      if (held) letGo(held);
+    },
     stop: () => {
       unsubscribe();
       followed.forEach(letGo);
