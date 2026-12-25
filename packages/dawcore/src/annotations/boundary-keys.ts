@@ -19,14 +19,14 @@ type ListWrite = (current: readonly AnnotationData[]) => readonly AnnotationData
 
 /** What an editor gives for tempo conversion; any of it may be missing. */
 interface TempoSource {
-  _secondsToTicks?: unknown;
-  _ticksToSeconds?: unknown;
+  _annotationSecondsToTicks?: unknown;
+  _annotationTicksToSeconds?: unknown;
 }
 
 /** The host editor's tempo conversions; null for an editor not defined yet. */
 export function editorConverters(editor: TempoSource | null): EdgeConverters | null {
-  const toTicks = editor?._secondsToTicks;
-  const toSeconds = editor?._ticksToSeconds;
+  const toTicks = editor?._annotationSecondsToTicks;
+  const toSeconds = editor?._annotationTicksToSeconds;
   if (typeof toTicks !== 'function' || typeof toSeconds !== 'function') return null;
   return {
     ticksToSeconds: (ticks) => toSeconds.call(editor, ticks) as number,

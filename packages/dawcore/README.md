@@ -1802,6 +1802,20 @@ adapter.transport.clearMeters();
 editor.bpm = 100;
 ```
 
+### Tick-based annotations are where the clips are when the timeline has several tempos
+
+An annotation with `start-tick` and `end-tick` now takes its `start` and `end` from the tempos of the adapter the engine plays through, as the clips do, when the page sets no `secondsToTicks` / `ticksToSeconds`. After `editor.engine.setTempo(60, 960)` on a `NativePlayoutAdapter` at 120 bpm, one on ticks 3840 to 5760 is at 3.5 to 5.5 s, where a clip on tick 3840 is. Before, the editor counted every tick at `editor.bpm`, the first tempo: the annotation stayed at 2 to 3 s, in its lane in time mode, in the list and when it was played. An edge drag and the boundary keys use the same tempos, so the edge stays under the pointer. The React editor does the same.
+
+With one tempo, or with both callbacks set, nothing changes. What else the editor draws and snaps without the callbacks (the playhead, the selection and the clip widths in beats mode, and a musical `snap-to` in time mode) still counts at `editor.bpm`: set the callbacks for a timeline with several tempos.
+
+**Find:**
+
+```bash
+grep -rnE "start-tick|startTick|setTempo\(" src
+```
+
+**Replace with:** code of yours that corrects the annotations' times after a tempo set at a tick goes.
+
 ### `TempoInterpolation` is imported from `@waveform-playlist/core`
 
 `@dawcore/transport` does not export the type any more.

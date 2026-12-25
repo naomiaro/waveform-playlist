@@ -1471,6 +1471,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _isTakeBeginning = false;
   /** @internal */
   _engineContext: AudioContext | null = null;
+  /** The adapter the engine plays through, also when another was set over it. */
+  private _engineAdapter: PlayoutAdapter | null = null;
   @property({ attribute: false })
   set adapter(value: PlayoutAdapter | null) {
     if (value && value.audioContext.state === 'closed') {
@@ -2274,6 +2276,28 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       return this.ticksToSeconds(ticks);
     }
     return (ticks * 60) / (this.bpm * this.ppqn);
+  }
+  /**
+   * The conversions of tick-based annotations (#1099): the page's callbacks,
+   * else those of the adapter the engine plays through, which place the clips
+   * (its tempo map, with several tempos), else one bpm. The rest of the editor
+   * draws and snaps by `_secondsToTicks` / `_ticksToSeconds`, which know one
+   * bpm without callbacks.
+   */
+  _annotationSecondsToTicks(seconds: number): number {
+    const adapter = this._tempoAdapter;
+    return (
+      adapter?.secondsToTicksExact?.(seconds) ??
+      adapter?.secondsToTicks?.(seconds) ??
+      this._secondsToTicks(seconds)
+    );
+  }
+  _annotationTicksToSeconds(ticks: number): number {
+    return this._tempoAdapter?.ticksToSeconds?.(ticks) ?? this._ticksToSeconds(ticks);
+  }
+  /** The adapter that says the tempo: none while the page gives a callback. */
+  private get _tempoAdapter(): PlayoutAdapter | null {
+    return this.secondsToTicks || this.ticksToSeconds ? null : this._engineAdapter;
   }
   /**
    * The playhead's time the drawn width was last asked to reach: the playing
@@ -5488,6 +5512,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     engine.on('adaptererror', (error) => this._adapterErrors.heard(error));
     this._engine = engine;
     this._engineContext = adapter.audioContext;
+    this._engineAdapter = adapter;
     // Shown under tick callbacks too, when the page gave no number to show.
     if (this._pageBpm === null) {
       const old = this._bpm;
@@ -5599,6 +5624,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // and one that threw does not stop a later build (#934).
     this._engine = null;
     this._engineContext = null;
+    this._engineAdapter = null;
     const failures: unknown[] = [];
     const attempt = (step: () => void) => {
       try {

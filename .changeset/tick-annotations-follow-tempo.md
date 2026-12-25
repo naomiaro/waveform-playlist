@@ -8,4 +8,6 @@ Under `WebAudioProvider`, tick-based annotations (both `startTick` and `endTick`
 
 A change of the tempo now ends an annotation edge drag in progress in the React editor, as in `<daw-editor>`; the edges go back.
 
+In `<daw-editor>` without `secondsToTicks` / `ticksToSeconds`, tick-based annotations follow the tempos of the adapter, as the clips do, also in an edge drag and with the boundary keys. With several tempos they were counted at the first one: after `engine.setTempo(60, 960)` at 120 bpm, an annotation on tick 3840 stayed at 2 s while the clip there moved to 3.5 s.
+
 New in core: `createAnnotationSecondsSweep` (options type `AnnotationSecondsSweepOptions`), the rule both editors use. `@dawcore/components` needs core 15.0.0-next.33 for it.
