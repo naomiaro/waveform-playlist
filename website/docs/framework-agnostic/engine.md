@@ -1498,10 +1498,28 @@ interface PlayoutAdapter {
   readonly roundTripLatency?: number | undefined;
   // Optional, in seconds. The browser's figure, for an adapter whose audioContext does not report outputLatency
   readonly contextOutputLatency?: number | undefined;
+
+  // Optional. The MIDI of a track for an export, with the voices that play it now; null: no notes
+  prepareMidiRender?(track: PlayoutTrack): MidiRender | null;
+}
+
+interface MidiRender {
+  readonly endTime: number; // when the last note has faded out, in seconds on the timeline
+  // The notes before effects, volume, pan and mute; one or two channels, at `sampleRate`.
+  // Not asked for more than the notes: `duration` ends at `endTime`
+  render(window: MidiRenderWindow): Promise<AudioBuffer>;
+}
+
+interface MidiRenderWindow {
+  readonly startTime: number; // seconds on the timeline
+  readonly duration: number; // seconds
+  readonly sampleRate: number;
 }
 ```
 
 The interface has further optional members (tempo and tick conversion, worklet helpers, `masterOutputNode`); see `packages/engine/src/types.ts`.
+
+**An adapter that plays MIDI gives it to an export with `prepareMidiRender(track)`.** An export (`exportWav()` in React, `editor.exportAudio()`) calls it once for each MIDI track when it starts, so the voices are those that play then: a SoundFont changed later changes nothing in the file. `render()` returns the notes as they sound in the window: one that began before `startTime` goes on in it and does not start again. The export puts the buffer through the track's effects, volume, pan and mute. Render without disturbing playback: an export can run while the adapter plays. Without the method MIDI tracks are left out of the file, with a warning for each.
 
 **The output latency in use** is `engine.outputLatency`, in seconds: the adapter's `outputLatency` when the app gave one, else what the browser reports: the adapter's `contextOutputLatency`, else `audioContext.outputLatency`. An `outputLatency` or `roundTripLatency` that is not a finite number of 0 or more counts as not given, on any adapter; a figure of the browser that is none counts as 0. Read it there: on the Tone.js adapter `adapter.audioContext.outputLatency` is `undefined`. `engine.getAudibleTime()` has it taken off, with the look-ahead. The engine reads it on every call, so an adapter can change it during a play.
 
