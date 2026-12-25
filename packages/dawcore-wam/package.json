@@ -1,6 +1,6 @@
 {
   "name": "@dawcore/wam",
-  "version": "0.0.7-next.29",
+  "version": "0.0.7-next.30",
   "description": "Web Audio Modules (WAM 2.0) plugin hosting for the dawcore family",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
