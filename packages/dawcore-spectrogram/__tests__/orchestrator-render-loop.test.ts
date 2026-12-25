@@ -136,4 +136,78 @@ describe('SpectrogramOrchestrator — render loop (#558)', () => {
     expect(errors).toEqual([]);
     warnSpy.mockRestore();
   });
+
+  it.each([
+    ['removed', 'first'],
+    ['replaced', 'first'],
+    ['removed', 'second'],
+    ['replaced', 'second'],
+  ])(
+    'does not compute again for a clip that was %s before its %s draw missed the cache',
+    async (change, draw) => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const errors: unknown[] = [];
+      orch.addEventListener('viewport-error', (e) => errors.push((e as CustomEvent).detail));
+      const computesAtReady: number[] = [];
+      orch.addEventListener('viewport-ready', () =>
+        computesAtReady.push(mockPool.computeFFT.mock.calls.length)
+      );
+      const oldAudio = new Float32Array(48000);
+      const newAudio = new Float32Array(24000);
+      const clip = {
+        clipId: 'c1',
+        trackId: 't1',
+        channelData: [oldAudio],
+        sampleRate: 48000,
+        durationSamples: 48000,
+        offsetSamples: 0,
+      };
+
+      registerClipAndCanvas(orch, 0);
+      orch.registerClip(clip);
+      // The worker drops what it cached for a clip whose audio changes, so the
+      // draw that was on its way misses.
+      const miss = () =>
+        Promise.reject(new Error('cache-miss: key "k" not found (cache has 0 entries)'));
+      if (draw === 'second') mockPool.renderChunks.mockImplementationOnce(miss);
+      mockPool.renderChunks.mockImplementationOnce(() => {
+        if (change === 'removed') orch.unregisterClip('c1');
+        else orch.registerClip({ ...clip, channelData: [newAudio], durationSamples: 24000 });
+        return miss();
+      });
+      orch.setViewport(viewport);
+      await new Promise((r) => setTimeout(r, 15));
+
+      // Per draw once from the old audio; a replaced clip then once from the new, in the queued pass.
+      const computedFrom = mockPool.computeFFT.mock.calls.map(
+        ([params]) => params.channelDataArrays[0]
+      );
+      const expected = [
+        ...(draw === 'second' ? [oldAudio, oldAudio] : [oldAudio]),
+        ...(change === 'replaced' ? [newAudio] : []),
+      ];
+      expect(computedFrom).toHaveLength(expected.length);
+      expected.forEach((audio, i) => expect(computedFrom[i]).toBe(audio));
+      // Ready once, for a replaced clip only when it is drawn from its new audio.
+      expect(computesAtReady).toEqual([expected.length]);
+      expect(errors).toEqual([]);
+      warnSpy.mockRestore();
+    }
+  );
+
+  it('reports a second cache miss of the same group', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const errors: Error[] = [];
+    orch.addEventListener('viewport-error', (e) => errors.push((e as CustomEvent).detail.error));
+    const miss = () => Promise.reject(new Error('cache-miss: key "k" not found'));
+    mockPool.renderChunks.mockImplementationOnce(miss).mockImplementationOnce(miss);
+
+    registerClipAndCanvas(orch, 0);
+    orch.setViewport(viewport);
+    await new Promise((r) => setTimeout(r, 15));
+
+    expect(mockPool.renderChunks).toHaveBeenCalledTimes(2);
+    expect(errors.map((error) => error.message)).toEqual(['cache-miss: key "k" not found']);
+    warnSpy.mockRestore();
+  });
 });

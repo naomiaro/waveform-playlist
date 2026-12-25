@@ -454,12 +454,15 @@ export class SpectrogramOrchestrator extends EventTarget {
           // none, and the track is ready in this pass.
           return !this.renderQueued;
         }
+        if (!(err instanceof Error) || !err.message.includes('cache-miss')) throw err;
+        // The worker also forgets what it computed for a clip whose audio is
+        // replaced or removed: this group is dropped as above, since a retry
+        // would draw the clip as it was.
+        if (this.clips.get(first.clipId) !== clip) return !this.renderQueued;
         // Concurrent computes can LRU-evict the FFT entry between computeFFT
         // resolving and renderChunks executing (16-entry cache). Recompute once
         // instead of surfacing a viewport-error for a transient race (#558).
-        if (retried || !(err instanceof Error) || !err.message.includes('cache-miss')) {
-          throw err;
-        }
+        if (retried) throw err;
         console.warn(
           '[dawcore-spectrogram] FFT cache entry evicted between compute and render — retrying group once'
         );
