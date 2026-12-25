@@ -184,13 +184,6 @@ describe('a pause or a play made on the element', () => {
     it.each([
       ['load()', () => audio().load()],
       ['another src', () => void (audio().src = 'page.mp3')],
-      [
-        'another src with the speed set again',
-        () => {
-          audio().src = 'page.mp3';
-          audio().playbackRate = 1.5;
-        },
-      ],
     ])('a later load ends the wait of a play with nothing loaded: %s', async (_name, load) => {
       for (const isFirst of [true, false]) {
         const { playout, events, answer } = suspended();
@@ -277,6 +270,44 @@ describe('a pause or a play made on the element', () => {
         expect(audio().defaultPlaybackRate).toBe(1);
       }
     );
+
+    it.each([
+      ['load()', false],
+      ['load()', true],
+      ['another src', false],
+      ['another src', true],
+    ])(
+      '%s, a play and a speed of the page in one task: it plays on (waits: %s)',
+      async (how, isWaiting) => {
+        const { playout, events, context } = suspended();
+        if (!isWaiting) context.state = 'running';
+        const isPlaying: boolean[] = [];
+        audio().addEventListener('emptied', () => isPlaying.push(playout.isPlaying));
+        if (how === 'load()') audio().load();
+        else audio().src = 'page.mp3';
+        playout.play(undefined, 3, 1);
+        audio().playbackRate = 2;
+        await events();
+        expect([isPlaying, playout.isPlaying, playout.playbackRate]).toEqual([[true], true, 2]);
+        expect(audio().defaultPlaybackRate).toBe(1);
+        // With its end.
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(playout.isPlaying).toBe(isWaiting);
+      }
+    );
+
+    it('a running play is ended by a later load, also when the page sets the speed after it', async () => {
+      for (const rate of [1, 2]) {
+        const { playout, events, context } = suspended();
+        context.state = 'running';
+        audio().load();
+        playout.play(undefined, 3);
+        audio().src = 'page.mp3';
+        audio().playbackRate = rate;
+        await events();
+        expect([playout.isPlaying, audio().paused]).toEqual([false, true]);
+      }
+    });
 
     it('a speed set by the playout in the wait is not taken for a load, nor hides one', async () => {
       const { playout, events } = suspended();

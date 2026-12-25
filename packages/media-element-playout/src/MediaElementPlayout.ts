@@ -19,12 +19,13 @@ const LONGEST_TIMER_MS = 2 ** 31 - 1;
 /** What a default speed is multiplied by to tell a load by it: far too little to hear. */
 const MARKED_RATE = 1 + 2 ** -30;
 
-/** An element whose default speed is marked, and the speeds it had. */
+/** An element whose default speed is marked, and the default it had. */
 interface LoadMark {
   readonly element: HTMLAudioElement;
   readonly defaultPlaybackRate: number;
   readonly marked: number;
-  readonly playbackRate: number;
+  /** A load was found by it. */
+  readonly isLoaded: boolean;
 }
 
 /**
@@ -252,12 +253,13 @@ export class MediaElementPlayout {
    * Tells a load made after a play that was asked for with nothing loaded.
    * The element shows one trace of it, whether the play waits or runs, and
    * when the page has played it again too: a load sets the speed to the
-   * default one. That is made a hair different meanwhile.
+   * default one. That is made a hair different meanwhile. A speed the page
+   * sets after the load hides it: any other speed is no sign of a load.
    */
   private _watchLoads(element: HTMLAudioElement): void {
-    const { defaultPlaybackRate, playbackRate } = element;
+    const { defaultPlaybackRate } = element;
     const marked = defaultPlaybackRate * MARKED_RATE;
-    this._loadMark = { element, defaultPlaybackRate, marked, playbackRate };
+    this._loadMark = { element, defaultPlaybackRate, marked, isLoaded: false };
     element.defaultPlaybackRate = marked;
   }
 
@@ -267,10 +269,10 @@ export class MediaElementPlayout {
     if (!mark) return false;
     this._loadMark = null;
     const { element, defaultPlaybackRate } = mark;
-    const isLoaded = element.playbackRate !== mark.playbackRate;
+    const isMarked = element.playbackRate === mark.marked;
     element.defaultPlaybackRate = defaultPlaybackRate;
-    if (element.playbackRate === mark.marked) element.playbackRate = defaultPlaybackRate;
-    return isLoaded;
+    if (isMarked) element.playbackRate = defaultPlaybackRate;
+    return isMarked || mark.isLoaded;
   }
 
   /**
@@ -360,7 +362,9 @@ export class MediaElementPlayout {
       'emptied',
       () => {
         const track = this.track!;
-        const isLoadedSince = this._endWatch();
+        // A load silences an element that runs, whatever the speed is.
+        const isSilenced = this._state === 'running' && track.element.paused;
+        const isLoadedSince = this._endWatch() || isSilenced;
         const isPlayOfLoad = this._isPlayOfLoad && !isLoadedSince;
         this._isPlayOfLoad = false;
         if (isPlayOfLoad) return;
@@ -441,11 +445,11 @@ export class MediaElementPlayout {
   setPlaybackRate(rate: number): void {
     if (this.track) {
       const mark = this._loadMark;
-      const isUnloaded = mark?.playbackRate === this.track.element.playbackRate;
+      if (mark && this.track.element.playbackRate === mark.marked) {
+        this._loadMark = { ...mark, isLoaded: true };
+      }
       this.track.setPlaybackRate(rate);
       this._playbackRate = this.track.playbackRate;
-      // `NaN`: the load is known, whatever the speed is from here on.
-      if (mark) this._loadMark = { ...mark, playbackRate: isUnloaded ? this._playbackRate : NaN };
       return;
     }
     if (!Number.isFinite(rate)) {
