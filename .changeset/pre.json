@@ -95,6 +95,7 @@
     "media-element-fade-types",
     "media-element-provider-fade-view",
     "midi-export-render",
+    "midi-render-adapter",
     "mono-mix-browser",
     "mono-mix-core",
     "native-loop-current-time",
