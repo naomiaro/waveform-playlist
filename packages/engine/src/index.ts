@@ -56,6 +56,16 @@ export {
 // What an arrangement says to a screen reader: for the two editors and a capture
 export { announceArrangement, announceFailure } from './arrangement';
 
+// Moving and trimming a clip without a drag: for the two editors
+export { clipFacts, clipRows, createClipEditing } from './arrangement';
+export type {
+  ClipEdit,
+  ClipEditing,
+  ClipEditingHost,
+  ClipFacts,
+  ClipStepView,
+} from './arrangement';
+
 // The MIDI tracks of an export: for the two editors
 export { prepareExportMidi, warnMidiLeftOut } from './exportMidi';
 export type { ExportMidi } from './exportMidi';
