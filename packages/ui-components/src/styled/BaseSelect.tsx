@@ -13,7 +13,9 @@ function arrowImage(color: string): string {
   return `linear-gradient(45deg, ${edge}), linear-gradient(-45deg, ${edge})`;
 }
 
-const ARROW_SIZE = '5px 5px';
+/** Where the arrow is, one value for each of its two halves. */
+const ARROW_SIZE = '5px 5px, 5px 5px';
+const ARROW_POSITION = 'right calc(0.75rem + 6px) center, right calc(0.75rem + 1px) center';
 
 /**
  * BaseSelect - A styled select component that uses theme values
@@ -33,10 +35,8 @@ export const BaseSelect = styled.select`
   /* currentColor (the select's text colour) when there is no theme */
   background-image: ${(props) => arrowImage(props.theme.inputText || 'currentColor')};
   background-repeat: no-repeat;
-  background-size: ${ARROW_SIZE}, ${ARROW_SIZE};
-  background-position:
-    right calc(0.75rem + 6px) center,
-    right calc(0.75rem + 1px) center;
+  background-size: ${ARROW_SIZE};
+  background-position: ${ARROW_POSITION};
   transition: border-color 0.15s ease-in-out;
 
   &:focus {
@@ -58,33 +58,34 @@ export const BaseSelect = styled.select`
      would be gone: the select opts out and draws itself, its arrow and its
      options in system colours, an outline in core's focus-ring colour on
      keyboard focus (the opt-out would keep the browser's ring in its own
-     colour), and GrayText when disabled, as a native control does. */
+     colour), and GrayText when disabled, as a native control does. All
+     !important: after the opt-out an app's own rule would show, and its
+     'background' would take the arrow away. */
   @media ${FORCED_COLORS_QUERY} {
-    forced-color-adjust: none;
-    color: CanvasText;
-    background-color: Canvas;
-    border-color: CanvasText;
-    background-image: ${arrowImage('CanvasText')};
-
-    &:focus {
-      border-color: CanvasText;
-    }
+    forced-color-adjust: none !important;
+    color: CanvasText !important;
+    background-color: Canvas !important;
+    border-color: CanvasText !important;
+    background-image: ${arrowImage('CanvasText')} !important;
+    background-repeat: no-repeat !important;
+    background-size: ${ARROW_SIZE} !important;
+    background-position: ${ARROW_POSITION} !important;
 
     &:focus-visible {
-      outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing};
-      outline-offset: 1px;
+      outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing} !important;
+      outline-offset: 1px !important;
     }
 
     &:disabled {
-      color: GrayText;
-      border-color: GrayText;
-      background-image: ${arrowImage('GrayText')};
+      color: GrayText !important;
+      border-color: GrayText !important;
+      background-image: ${arrowImage('GrayText')} !important;
       opacity: 1;
     }
 
     option {
-      color: CanvasText;
-      background-color: Canvas;
+      color: CanvasText !important;
+      background: Canvas !important;
     }
   }
 `;

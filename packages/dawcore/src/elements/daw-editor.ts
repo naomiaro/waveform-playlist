@@ -90,6 +90,8 @@ import {
   DEFAULT_EMPTY_TRACKS_HEIGHT,
   recordingPreviewName,
   timelineLabel as shownTimelineLabel,
+  DEFAULT_EDITOR_LABEL,
+  annotationHandleWidth,
   DEFAULT_TIMELINE_LABEL,
   DEFAULT_FADE_TYPE,
   isToggleInput,
@@ -1083,6 +1085,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _unfollow: () => void = () => {};
   constructor() {
     super();
+    // A group with a name around the controls and the timeline (#481), as
+    // React's `<WaveformRoot>`. Default semantics: the page's own `role`,
+    // `aria-label` or `aria-labelledby` wins, and the host gets no attribute.
+    // Guarded: happy-dom and older browsers have no attachInternals.
+    const internals = this.attachInternals?.();
+    if (internals) {
+      internals.role = 'group';
+      internals.ariaLabel = DEFAULT_EDITOR_LABEL;
+    }
     this._follow(this._ownArrangement);
     this._playback.subscribe(() => {
       this._followPlayState();
@@ -1789,6 +1800,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   get _playheadHeld(): boolean {
     return this._arrangement.takes.length > 0 && !this._isTakeBeginning;
   }
+  /** @internal The editor's own take captures or is being saved, also into an
+   *  arrangement a swap has put aside. The transport controls show it. */
+  get _holdsCapture(): boolean {
+    return this._recordingController.holdsCapture;
+  }
   _addTake(take: RecordingTake): () => void {
     return this._arrangement.addTake(take);
   }
@@ -2132,7 +2148,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         position: absolute;
         top: 3px;
         bottom: 3px;
-        overflow: hidden;
+        /* Its annotation's width, border included: a wider box covers the end
+           of the one before it, and that box's edge handle. */
+        box-sizing: border-box;
         display: flex;
         align-items: center;
         border: 1px solid var(--daw-annotation-box-border, #c49a6c);
@@ -2156,17 +2174,21 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         outline-offset: -3px;
       }
       .annotation-box-text {
-        padding: 0 6px;
+        /* No wider than the box, which does not clip: in one under 14 px the
+           padding alone would stick out. */
+        padding: 0 min(6px, 50%);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
         pointer-events: none;
       }
+      /* The box's edge handles: core's width (WCAG 2.5.8) and the box's
+         height, its 1px border included. They draw nothing. */
       .annotation-boundary {
         position: absolute;
-        top: 0;
-        bottom: 0;
-        width: 6px;
+        top: -1px;
+        bottom: -1px;
+        width: ${unsafeCSS(annotationHandleWidth('(100% + 2px)'))};
         cursor: ew-resize;
         flex-shrink: 0;
         /* A finger on it drags the edge: without this the browser scrolls. */
@@ -2177,10 +2199,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         touch-action: ${unsafeCSS(TOUCH_HOLD_ACTION)};
       }
       .annotation-boundary[data-edge='start'] {
-        left: 0;
+        left: -1px;
       }
       .annotation-boundary[data-edge='end'] {
-        right: 0;
+        right: -1px;
       }
     `,
     clipStyles,

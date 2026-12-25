@@ -95,38 +95,44 @@ export const BaseSlider = styled.input.attrs(
   /* Forced colours would paint the track and the thumb, both backgrounds, in
      the page colour (#1149): core's system colours instead, the thumb ringed
      with the page colour so it stays apart from the track. The opt-out would
-     keep the browser's focus ring in its own colour: core's focus-ring colour. */
+     keep the browser's focus ring in its own colour: core's focus-ring colour.
+     All !important: after the opt-out an app's own rule would show. */
   @media ${FORCED_COLORS_QUERY} {
-    forced-color-adjust: none;
-    background: ${FORCED_SYSTEM_COLORS.sliderTrack};
+    forced-color-adjust: none !important;
+    background: ${FORCED_SYSTEM_COLORS.sliderTrack} !important;
 
     &:focus-visible {
-      outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing};
+      outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing} !important;
     }
 
     &::-webkit-slider-thumb {
-      background: ${FORCED_SYSTEM_COLORS.sliderThumb};
-      border: 2px solid Canvas;
-      box-shadow: none;
+      background: ${FORCED_SYSTEM_COLORS.sliderThumb} !important;
+      border: 2px solid Canvas !important;
+      box-shadow: none !important;
     }
 
     &::-moz-range-thumb {
-      background: ${FORCED_SYSTEM_COLORS.sliderThumb};
-      border: 2px solid Canvas;
-      box-shadow: none;
+      background: ${FORCED_SYSTEM_COLORS.sliderThumb} !important;
+      border: 2px solid Canvas !important;
+      box-shadow: none !important;
+    }
+
+    /* The line is the input's own background here. */
+    &::-webkit-slider-runnable-track {
+      background: transparent !important;
     }
 
     &::-moz-range-track {
-      background: ${FORCED_SYSTEM_COLORS.sliderTrack};
+      background: ${FORCED_SYSTEM_COLORS.sliderTrack} !important;
     }
 
     /* The focused thumb: a Highlight ring. */
     &:focus::-webkit-slider-thumb {
-      border-color: Highlight;
+      border-color: Highlight !important;
     }
 
     &:focus::-moz-range-thumb {
-      border-color: Highlight;
+      border-color: Highlight !important;
     }
   }
 `;

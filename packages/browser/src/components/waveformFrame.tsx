@@ -121,6 +121,10 @@ export function useWaveformParts(children: ReactNode): WaveformPartsByPlace {
 
 export interface WaveformFrameOptions {
   className: string | undefined;
+  /** The spoken name of the view as a `role="group"`; none without one (#481). */
+  ariaLabel?: string;
+  /** The id of the element that names it, which wins over `ariaLabel`. */
+  ariaLabelledby?: string;
   /** From `useResolvedViewOptions()`; published here, memoized on its values, for everything drawn. */
   viewOptions: ResolvedViewOptions;
   parts: WaveformPartsByPlace;
@@ -156,6 +160,8 @@ export interface WaveformFrameOptions {
  */
 export function useWaveformFrame({
   className,
+  ariaLabel,
+  ariaLabelledby,
   viewOptions,
   parts,
   displayDuration,
@@ -261,6 +267,8 @@ export function useWaveformFrame({
                     <SelectionPreviewContext value={selectionPreview}>
                       <WaveformFrame
                         className={className}
+                        aria-label={ariaLabel}
+                        aria-labelledby={ariaLabelledby}
                         backgroundColor={
                           theme.tracksBackgroundColor || waveformColorToCss(theme.waveOutlineColor)
                         }

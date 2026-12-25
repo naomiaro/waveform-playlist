@@ -12,7 +12,7 @@
  *   take together with playback; Record waits until nothing plays
  */
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useSyncExternalStore } from 'react';
 import styled from 'styled-components';
 import { Theme, Button, Text } from '@radix-ui/themes';
 import '@radix-ui/themes/styles.css';
@@ -276,8 +276,17 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
     }
   }, [shouldAutoStartRecording, selectedTrackId, startRecordingWithPlayback]);
 
+  // A take is starting or recording, as the arrangement says; `isRecording` is
+  // true from its capture until it is saved.
+  const subscribeToTakes = useCallback(
+    (onChange: () => void) => arrangement.subscribe(onChange),
+    [arrangement]
+  );
+  const readTakes = () => arrangement.takes;
+  const hasTake = useSyncExternalStore(subscribeToTakes, readTakes, readTakes).length > 0;
+
   // Whether a take can start: a microphone, no take, and nothing playing or about to.
-  const canRecord = micOpen && !isRecording && !isPlaying && !isStarting;
+  const canRecord = micOpen && !hasTake && !isRecording && !isPlaying && !isStarting;
 
   const handleRecordClick = (e: React.MouseEvent) => {
 

@@ -143,41 +143,43 @@ export abstract class TrackSliderElement extends TrackControlElement {
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
     }
     /* Forced colours would paint the track and the thumb, both backgrounds,
-       in the page colour (#1149): core's system colours instead. */
+       in the page colour (#1149): core's system colours instead. !important:
+       after the opt-out a page's ::part(control) rule would show. */
     @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
       input[type='range'] {
-        forced-color-adjust: none;
+        forced-color-adjust: none !important;
+        background: transparent !important;
       }
       input[type='range']::-webkit-slider-runnable-track {
-        background: ${unsafeCSS(FORCED_SYSTEM_COLORS.sliderTrack)};
+        background: ${unsafeCSS(FORCED_SYSTEM_COLORS.sliderTrack)} !important;
       }
       input[type='range']::-moz-range-track {
-        background: ${unsafeCSS(FORCED_SYSTEM_COLORS.sliderTrack)};
+        background: ${unsafeCSS(FORCED_SYSTEM_COLORS.sliderTrack)} !important;
       }
       input[type='range']::-webkit-slider-thumb {
         box-sizing: content-box;
-        background: ${unsafeCSS(FORCED_SYSTEM_COLORS.sliderThumb)};
-        border: 2px solid Canvas;
+        background: ${unsafeCSS(FORCED_SYSTEM_COLORS.sliderThumb)} !important;
+        border: 2px solid Canvas !important;
         margin-top: -6.5px;
-        box-shadow: none;
+        box-shadow: none !important;
       }
       input[type='range']::-moz-range-thumb {
         box-sizing: content-box;
-        background: ${unsafeCSS(FORCED_SYSTEM_COLORS.sliderThumb)};
-        border: 2px solid Canvas;
-        box-shadow: none;
+        background: ${unsafeCSS(FORCED_SYSTEM_COLORS.sliderThumb)} !important;
+        border: 2px solid Canvas !important;
+        box-shadow: none !important;
       }
       /* The opt-out keeps the browser's focus ring in its own colour:
          core's focus-ring colour instead, as React's sliders. */
       input[type='range']:focus-visible {
-        outline: 2px solid ${unsafeCSS(FORCED_SYSTEM_COLORS.focusRing)};
+        outline: 2px solid ${unsafeCSS(FORCED_SYSTEM_COLORS.focusRing)} !important;
       }
       /* The focused thumb's ring is Highlight, as in the React editor. */
       input[type='range']:focus::-webkit-slider-thumb {
-        border-color: Highlight;
+        border-color: Highlight !important;
       }
       input[type='range']:focus::-moz-range-thumb {
-        border-color: Highlight;
+        border-color: Highlight !important;
       }
     }
   `;

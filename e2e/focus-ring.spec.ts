@@ -98,7 +98,9 @@ async function hideRings(page: Page, hide: boolean) {
     if (on && !existing) {
       const style = document.createElement('style');
       style.id = 'focus-ring-probe';
-      style.textContent = ':focus-visible { outline: none !important; }';
+      // In a layer an !important declaration wins over every one outside it: a
+      // toggle's ring in forced colours is !important itself.
+      style.textContent = '@layer probe { :focus-visible { outline: none !important; } }';
       parent.appendChild(style);
     }
     if (!on) existing?.remove();
@@ -135,13 +137,6 @@ async function ringPixels(page: Page, control: Locator, { hovered = false } = {}
   await control.scrollIntoViewIfNeeded();
   await page.mouse.move(0, 0);
   await control.evaluate((el) => (el as HTMLElement).blur());
-  const box = (await control.boundingBox())!;
-  const clip = {
-    x: Math.max(0, box.x - PAD),
-    y: Math.max(0, box.y - PAD),
-    width: box.width + 2 * PAD,
-    height: box.height + 2 * PAD,
-  };
   await page.keyboard.press('Shift');
   await control.focus();
   const focused = await deepFocus(page);
@@ -157,17 +152,26 @@ async function ringPixels(page: Page, control: Locator, { hovered = false } = {}
         // A focus transition (an input's border colour) ends first: a shot
         // taken halfway through it would count the change as ring pixels.
         await settled(page);
+        // Measured for each try: a control that moved (a font or a track
+        // that came late) would leave every shot of an old place without it.
+        const box = (await control.boundingBox())!;
+        const clip = {
+          x: Math.max(0, box.x - PAD),
+          y: Math.max(0, box.y - PAD),
+          width: box.width + 2 * PAD,
+          height: box.height + 2 * PAD,
+        };
         const ringed = await pixels(page, clip);
         await hideRings(page, true);
         await settled(page);
         const bare = await pixels(page, clip);
         await hideRings(page, false);
         count = ringed.filter((px, i) => contrast(px, bare[i]) >= 3).length;
-        return count;
+        return count / (2 * (box.width + box.height));
       },
       { timeout: 5_000 }
     )
-    .toBeGreaterThanOrEqual(MIN_RING_SHARE * 2 * (box.width + box.height));
+    .toBeGreaterThanOrEqual(MIN_RING_SHARE);
   await control.evaluate((el) => (el as HTMLElement).blur());
   await page.mouse.move(0, 0);
   return count;
@@ -247,6 +251,10 @@ async function openPage(
 }
 
 test.describe('Focus ring of the React controls', TAGS, () => {
+  // openPage() waits up to 60 s for the tracks: the default 30 s for a whole
+  // test would end that wait, or the first step after it, on a busy machine.
+  test.describe.configure({ timeout: 120_000 });
+
   for (const scheme of SCHEMES) {
     for (const forced of FORCED) {
       const where = `${scheme} scheme${forced ? ', forced colours' : ''}`;
@@ -279,6 +287,14 @@ test.describe('Focus ring of the React controls', TAGS, () => {
           ));
         await test.step('Mute, pressed (and under the pointer)', () =>
           pressedRingPixels(page, page.getByRole('button', { name: 'Mute, Kick', exact: true })));
+      });
+
+      test(`the Loop toggle, off and on, ${where}`, async ({ page, baseURL }) => {
+        await openPage(page, baseURL, 'multi-clip', scheme, forced);
+        const loop = page.getByRole('button', { name: 'Loop', exact: true });
+        await test.step('off', () => ringPixels(page, loop));
+        await test.step('off, under the pointer', () => hoveredToggleRingPixels(page, loop));
+        await test.step('on (and under the pointer)', () => pressedRingPixels(page, loop));
       });
 
       test(`the effects page's FX button and the recording page's toolbar, ${where}`, async ({

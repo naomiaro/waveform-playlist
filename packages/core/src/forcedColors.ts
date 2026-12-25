@@ -51,7 +51,7 @@ export const FORCED_COLORS_QUERY = '(forced-colors: active)';
  *   (`forced-color-adjust: none`), which keeps the browser's own ring in its
  *   normal colour; the list rows draw their own ring.
  * - `pressedFill`, `pressedText`: a pressed toggle button (the track
- *   controls' Mute and Solo, `aria-pressed="true"`), whose fill the browser
+ *   controls' Mute and Solo, dawcore's Record during a take), whose fill the browser
  *   would force to the button colour of an unpressed one. The button opts
  *   out (`forced-color-adjust: none`): its fill and border take
  *   `pressedFill`, its word `pressedText` (#493).

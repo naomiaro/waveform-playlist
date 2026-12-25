@@ -869,6 +869,7 @@ daw-editor {
   --daw-controls-button-border: rgba(255, 255, 255, 0.1);
   --daw-controls-mute-color: #d08070; /* pressed Mute: solid fill and border */
   --daw-controls-solo-color: #63c75f; /* pressed Solo */
+  --daw-controls-record-color: #d08070; /* Record during a take; default --daw-controls-mute-color */
   --daw-controls-pressed-text: #1a1a2e; /* the word on a pressed fill */
   --daw-controls-remove-color: #d08070; /* the remove glyph under the pointer */
   --daw-controls-slider-track: rgba(255, 255, 255, 0.36);
@@ -1969,23 +1970,22 @@ editor.addEventListener('daw-files-load-error', (e) => {
 
 **`<daw-editor>`:**
 
-- `role="region"` — preserves standard screen reader browse-mode navigation
-- `aria-label="Audio editor"` (default, overridable)
-- `aria-roledescription="audio editor"`
+- `role="group"` named `Audio editor`, by default semantics (`ElementInternals`): the page's `role`, `aria-label` or `aria-labelledby` wins (#481). Not a `region`: the timeline in it is one, and a second landmark around it lists every editor twice. No role description
 
 **A track** (its `.controls-row` in the editor's shadow root; `<daw-track>` is a data element and draws nothing):
 
 - `role="group"`, named with the track's shown name ("Vocals", `Untitled` for an empty one), with no role description
 - Selection state: `aria-current="true"` on the selected track's group (not `aria-selected`, which WAI-ARIA does not allow on `role="group"`)
 
-**`<daw-clip>`:**
+**Clips and what only draws:**
 
-- `aria-hidden="true"` — clips are visual representations within the canvas, not keyboard-navigable in this phase
+- A clip's name is text in its header, in the accessibility tree; `<daw-clip>` is a data element and draws nothing
+- The canvases (`<daw-waveform>`, `<daw-piano-roll>`, `<daw-spectrogram>`), the ruler, the grid and the fades are `aria-hidden` (#481); the playhead and the selection are elements with no content
 
 **Transport buttons** (`<daw-play-pause-button>`, `<daw-stop-button>`, etc.):
 
 - Render a native `<button>` in Shadow DOM, named by its slotted text ("Play" / "Pause", "Stop", "Record"; the page can supply its own words)
-- `<daw-play-pause-button>` changes its label, not `aria-pressed` (#726). `<daw-record-button>` marks a take with `data-recording`, not `aria-pressed`. Toggle buttons (`<daw-loop-button>`, `<daw-mute-button>`, `<daw-solo-button>`) — `aria-pressed` reflects toggle state
+- `<daw-play-pause-button>` changes its label, not `aria-pressed` (#726). Toggle buttons (`<daw-record-button>`, `<daw-loop-button>`, `<daw-mute-button>`, `<daw-solo-button>`) — `aria-pressed` reflects toggle state
 - Unavailable: `aria-disabled="true"` on the inner button, never `disabled` (it keeps focus; a press does nothing; Space and Enter go to the shortcuts), and `:state(unavailable)` on the host (#726)
 
 **`<daw-mute-button>`, `<daw-solo-button>` (#485, #910):**

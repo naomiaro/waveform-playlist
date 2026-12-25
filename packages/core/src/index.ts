@@ -103,4 +103,6 @@ export { holdFocus } from './holdFocus';
 export { createRowFocus, focusAfterRemoval, ignoreHeldEnter } from './focusAfterRemoval';
 export type { RowFocus } from './focusAfterRemoval';
 export * from './timelineArea';
+export * from './editorLabel';
+export * from './annotationHandles';
 export * from './workers';

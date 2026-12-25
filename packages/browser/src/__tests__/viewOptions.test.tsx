@@ -31,6 +31,7 @@ import {
 } from '../index';
 import {
   Waveform,
+  WaveformEditor,
   WaveformRoot,
   WaveformLoopRegion,
   WaveformTrackControls,
@@ -766,6 +767,42 @@ describe('WaveformViewOptions (#689)', () => {
         messages.filter((m) => m.includes('<WaveformViewOptions> inside a waveform root')).length
       ).toBe(1);
     });
+  });
+
+  it('a multitrack view is a group named by its aria-label, else Audio editor (#481)', async () => {
+    const names = () =>
+      [...document.querySelectorAll('[data-waveform-state]')].map((view) => [
+        view.getAttribute('role'),
+        view.getAttribute('aria-label'),
+        view.getAttribute('aria-labelledby'),
+      ]);
+    await mountMultitrack(() => (
+      <>
+        <Waveform />
+        <Waveform aria-label="Takes" />
+        <WaveformEditor aria-label="Mix" />
+        <WaveformRoot aria-label="Comping">
+          <WaveformTracks />
+        </WaveformRoot>
+        <Waveform aria-labelledby="heading" />
+        <WaveformEditor aria-label="Mix" aria-labelledby="heading" />
+        <Waveform aria-labelledby="" />
+      </>
+    ));
+    expect(names()).toEqual([
+      ['group', 'Audio editor', null],
+      ['group', 'Takes', null],
+      ['group', 'Mix', null],
+      ['group', 'Comping', null],
+      // The heading names it; the default is what is left when the page has none.
+      ['group', 'Audio editor', 'heading'],
+      ['group', 'Mix', 'heading'],
+      ['group', 'Audio editor', ''],
+    ]);
+    cleanup();
+    // One region with nothing beside it, as <daw-player>: no group around it.
+    await mountMediaElement(() => <MediaElementWaveform />);
+    expect(names()).toEqual([[null, null, null]]);
   });
 
   it("names each view's scroll area, a region, from timelineLabel, else Timeline (#1122)", async () => {

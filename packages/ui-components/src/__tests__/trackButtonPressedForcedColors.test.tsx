@@ -17,10 +17,11 @@ import { forcedRules } from './helpers/forcedRules';
 afterEach(cleanup);
 
 const PRESSED =
-  `forced-color-adjust: none; color: ${FORCED_SYSTEM_COLORS.pressedText}; ` +
-  `background-color: ${FORCED_SYSTEM_COLORS.pressedFill}; border-color: ${FORCED_SYSTEM_COLORS.pressedFill}`;
+  `forced-color-adjust: none!important; color: ${FORCED_SYSTEM_COLORS.pressedText}!important; ` +
+  `background: ${FORCED_SYSTEM_COLORS.pressedFill}!important; ` +
+  `border-color: ${FORCED_SYSTEM_COLORS.pressedFill}!important`;
 
-const FOCUSED = `outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing}; outline-offset: 1px`;
+const FOCUSED = `outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing}!important; outline-offset: 1px!important`;
 
 describe.each(['danger', 'info', 'outline'] as const)(
   'forced colours: a %s track button',
@@ -39,11 +40,8 @@ describe.each(['danger', 'info', 'outline'] as const)(
         (r) => !/aria-disabled='true'\]/.test(r.selector.replace(/:not\([^)]*\)/g, ''))
       );
       expect(rules.map((r) => r.declarations)).toEqual([PRESSED, FOCUSED]);
-      const selectors = rules[0].selector.split(',').map((s) => s.replace(/\.[\w-]+/g, '&').trim());
-      expect(selectors).toEqual([
-        "&[aria-pressed='true']",
-        "&[aria-pressed='true']:hover:not([aria-disabled='true'])",
-      ]);
+      // !important: the rule for the pointer over it does not win either.
+      expect(rules[0].selector.replace(/\.[\w-]+/g, '&').trim()).toBe("&[aria-pressed='true']");
       expect(rules[1].selector.replace(/\.[\w-]+/g, '&').trim()).toBe(
         "&[aria-pressed='true']:focus-visible"
       );
@@ -62,12 +60,12 @@ describe.each(['danger', 'info', 'outline'] as const)(
       const unavailableAt = rules.findIndex(
         (r) =>
           r.selector.replace(/\.[\w-]+/g, '&').trim() ===
-          "&[aria-pressed='true'][aria-disabled='true']"
+          "&[aria-pressed='true']:disabled,&[aria-pressed='true'][aria-disabled='true']"
       );
       expect(pressedAt).toBeGreaterThanOrEqual(0);
       expect(unavailableAt).toBeGreaterThan(pressedAt);
       expect(rules[unavailableAt].declarations).toBe(
-        'color: Canvas; background-color: GrayText; border-color: GrayText'
+        'color: Canvas!important; background: GrayText!important; border-color: GrayText!important'
       );
     });
   }

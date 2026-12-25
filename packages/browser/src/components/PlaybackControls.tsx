@@ -182,7 +182,15 @@ export const SkipForwardButton: React.FC<{ skipAmount?: number; className?: stri
   );
 };
 
-export const LoopButton: React.FC<{ className?: string }> = ({ className }) => {
+/**
+ * Turns looping on and off. A toggle: its label stays, `aria-pressed` holds the
+ * state and `BaseControlButton` draws it (outlined while off, filled while on).
+ */
+export const LoopButton: React.FC<{
+  className?: string;
+  /** The label. Default: `'Loop'` */
+  children?: React.ReactNode;
+}> = ({ className, children = 'Loop' }) => {
   const { isLoopEnabled, loopStart, loopEnd } = useLoop();
   const { setLoopEnabled, setLoopRegion } = useEditorControls();
   const { duration } = useTimeline();
@@ -200,12 +208,8 @@ export const LoopButton: React.FC<{ className?: string }> = ({ className }) => {
   };
 
   return (
-    <BaseControlButton
-      onClick={handleClick}
-      className={className}
-      title={isLoopEnabled ? 'Disable loop' : 'Enable loop'}
-    >
-      {isLoopEnabled ? 'Loop On' : 'Loop Off'}
+    <BaseControlButton onClick={handleClick} aria-pressed={isLoopEnabled} className={className}>
+      {children}
     </BaseControlButton>
   );
 };

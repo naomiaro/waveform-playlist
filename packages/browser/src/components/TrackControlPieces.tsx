@@ -265,7 +265,7 @@ export const TrackVolumeSlider: React.FC<TrackSliderProps> = ({ label, formatVal
   const { gesture, ref } = useSliderGesture();
   return (
     <SliderWrapper>
-      <VolumeDownIcon />
+      <VolumeDownIcon aria-hidden="true" />
       <Slider
         min="0"
         max="1"
@@ -285,7 +285,7 @@ export const TrackVolumeSlider: React.FC<TrackSliderProps> = ({ label, formatVal
         }
         onChange={(e) => setVolume(parseFloat(e.target.value), { gesture: gesture.id })}
       />
-      <VolumeUpIcon />
+      <VolumeUpIcon aria-hidden="true" />
     </SliderWrapper>
   );
 };

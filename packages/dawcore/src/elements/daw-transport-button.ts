@@ -164,17 +164,17 @@ export class DawTransportButton extends LitElement {
       opacity: ${UNAVAILABLE_TRANSPORT_OPACITY};
     }
     /* Forced colours replace the dimmed colour: GrayText, as a disabled
-       native control is drawn. */
+       native control is drawn. !important: a page's own ::part(button) colour
+       would be forced to that of an available button. */
     @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
       button:disabled,
-      button[aria-disabled='true'],
-      button:disabled ::slotted(*),
-      button[aria-disabled='true'] ::slotted(*) {
-        color: GrayText;
+      button[aria-disabled='true'] {
+        color: GrayText !important;
       }
       /* GrayText is the dimming here: the slotted content's opacity is lifted. */
       button:disabled ::slotted(*),
       button[aria-disabled='true'] ::slotted(*) {
+        color: GrayText;
         opacity: 1;
       }
     }

@@ -219,6 +219,11 @@ export class RecordingController implements ReactiveController {
     return this._sessions.size > 0 || [...this._starting.values()].some((take) => !take.session);
   }
 
+  /** A take has begun to capture and is not saved yet, on any arrangement. */
+  get holdsCapture(): boolean {
+    return this._sessions.size > 0;
+  }
+
   /** The session to draw on a track. One whose arrangement was swapped out is
    *  only being saved: a track of the same id is another track. */
   getSession(trackId: TrackId): ReadonlyRecordingSession | undefined {

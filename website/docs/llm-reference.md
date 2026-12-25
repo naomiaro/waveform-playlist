@@ -4029,9 +4029,13 @@ The view is composed. A part is drawn because it is rendered inside a root; ther
 ```
 
 ```typescript
-// The ready-made compositions take className only.
+// The ready-made compositions. What a view draws is no prop: compose the parts for that.
 interface WaveformProps {
   className?: string;
+  /** The spoken name of the view, a role="group". Default: 'Audio editor'. */
+  'aria-label'?: string;
+  /** The id of the element that names the view; it wins over aria-label. */
+  'aria-labelledby'?: string;
 }
 type WaveformEditorProps = WaveformProps;
 
@@ -4042,6 +4046,12 @@ interface MediaElementWaveformProps {
 // Roots. WaveformRoot: WebAudioProvider. MediaElementWaveformRoot: MediaElementProvider.
 interface WaveformRootProps {
   className?: string;
+  /** The spoken name of the view, a role="group" around the track controls and the timeline.
+   *  Default: 'Audio editor' (core's DEFAULT_EDITOR_LABEL). ui-components' WaveformFrame takes
+   *  the same two props, and is no group without them. */
+  'aria-label'?: string;
+  /** The id of the element that names the view; it wins over aria-label, which is used when the page has no such element. */
+  'aria-labelledby'?: string;
   /** The parts, and anything else to draw over the tracks. */
   children?: ReactNode;
 }
@@ -4587,7 +4597,9 @@ a playlist provider is; NOT exported by @waveform-playlist/browser since #770):
 MediaElementProvider only (from @waveform-playlist/browser/media-element):
          PlaybackRateSelect
 WebAudioProvider only (from @waveform-playlist/browser/web-audio):
-         LoopButton, SetLoopRegionButton, ZoomInButton, ZoomOutButton, MasterVolumeControl
+         LoopButton props { className?, children? } (a toggle: aria-pressed while looping is on; label
+           children, default 'Loop', the same in both states),
+         SetLoopRegionButton, ZoomInButton, ZoomOutButton, MasterVolumeControl
 WebAudioProvider only (from @waveform-playlist/browser/tone):
          ExportWavButton
            props { label?, exportingLabel?, filename?, trackId?, channels?, bitDepth?, effectsFunction?,
@@ -5342,6 +5354,17 @@ const DEFAULT_RECORDING_CLIP_NAME = 'Recording';
 const DEFAULT_RECORDING_PREVIEW_NAME = 'Recording…';
 function recordedClipName(clipName: unknown): string;
 function recordingPreviewName(clipName: unknown): string;
+
+// The name of a multitrack editor as a whole, a role="group" (editorLabel.ts, #481):
+// <WaveformRoot aria-label> and <daw-editor aria-label>.
+const DEFAULT_EDITOR_LABEL = 'Audio editor';
+
+// The edge handles of an annotation box in both editors (annotationHandles.ts, #1111).
+/** px: what a handle draws at the box's edge, and its width in a box of 16 to 40 px. */
+const ANNOTATION_HANDLE_STRIP_WIDTH = 8;
+/** The CSS width of the handle's pointer target: MIN_TARGET_SIZE in a box of 72 px or more, less
+ *  in a shorter one (24 px stay between the two down to 40 px), never past its middle. `box` is the box's width as a CSS length ('100%'). */
+function annotationHandleWidth(box?: string): string;
 
 // The timeline's scroll area in both editors (timelineArea.ts, #1122): ui-components'
 // WaveformFrame and <daw-editor>'s .scroll-area are a role="region" named by the page.

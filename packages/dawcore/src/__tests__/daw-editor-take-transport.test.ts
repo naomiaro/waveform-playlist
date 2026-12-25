@@ -92,6 +92,7 @@ async function setup() {
   const commands: string[] = [];
   let send: (data: unknown) => void = () => {};
   let releaseSetup: (() => void) | null = null;
+  let savesAtOnce = true;
   const adapter = Object.assign(fake.adapter, {
     addWorkletModule: vi.fn(async () => {}),
     createMediaStreamSource: vi.fn(() => ({ connect: vi.fn(), disconnect: vi.fn() })),
@@ -100,7 +101,8 @@ async function setup() {
         onmessage: null as ((e: { data: unknown }) => void) | null,
         postMessage: ({ command }: { command: string }) => {
           commands.push(command);
-          if (command === 'stop') port.onmessage?.({ data: { channels: [], done: true } });
+          if (command === 'stop' && savesAtOnce)
+            port.onmessage?.({ data: { channels: [], done: true } });
         },
       };
       send = (data) => port.onmessage?.({ data });
@@ -150,6 +152,11 @@ async function setup() {
           _recordingController: { getSession(id: string): { start: number } | undefined };
         }
       )._recordingController.getSession(id),
+    /** A stopped take waits for its last audio, and is being saved, until this is called. */
+    holdSave: () => {
+      savesAtOnce = false;
+      return () => send({ channels: [], done: true });
+    },
     /** The capture's setup waits until this is called. */
     holdSetup: () => {
       adapter.addWorkletModule = vi.fn(
@@ -569,7 +576,7 @@ describe('the start of a take', () => {
     await started;
     await frames(2);
     expect(isUnavailable()).toBe(true);
-    expect(s.recordButton().hasAttribute('data-recording')).toBe(true);
+    expect(s.recordButton().getAttribute('aria-pressed')).toBe('true');
   });
 
   it('a play that is not awaited: the preview and the clip are where the capture began', async () => {
@@ -774,6 +781,74 @@ describe('a swap of the arrangement during a take', () => {
     expect(clipsOf(own, s.trackId)).toHaveLength(1);
   });
 
+  // As React's `isRecording`, which is true until the take is saved.
+  it.each([
+    ['is saved', false],
+    ['cannot be saved', true],
+  ])(
+    'the Record button shows it until it %s, one put on the page then too',
+    async (_name, fails) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const s = await setup();
+      if (fails) {
+        stubPeakPipeline(s.editor);
+        await s.record(false);
+      } else {
+        await take(s, false);
+      }
+      const release = s.holdSave();
+      const transport = document.querySelector('daw-transport')!;
+      const states = () =>
+        [...transport.querySelectorAll('daw-record-button')].map((one) => {
+          const button = one.shadowRoot!.querySelector('button')!;
+          return [button.getAttribute('aria-pressed'), button.getAttribute('aria-disabled')];
+        });
+      s.editor.arrangement = createArrangement({ tracks: [] });
+      await s.editor.ready();
+      transport.append(document.createElement('daw-record-button'));
+      await frames(3);
+      expect(states()).toEqual([
+        ['true', 'true'],
+        ['true', 'true'],
+      ]);
+      s.seen.length = 0;
+      release();
+      await vi.waitFor(() =>
+        expect(s.seen).toContain(fails ? 'daw-recording-error' : 'daw-recording-complete')
+      );
+      // No pointer or focus asks the buttons to look again.
+      await frames(2);
+      expect(states()).toEqual([
+        ['false', null],
+        ['false', null],
+      ]);
+    }
+  );
+
+  // As React's `isRecording` (`runningTake.test.tsx`).
+  it('the Record button shows it beside a take that is starting on the next arrangement', async () => {
+    const s = await setup();
+    await take(s, false);
+    const release = s.holdSave();
+    const next = withTrack('n');
+    const starting = addFakeTake(next, 'n', 'starting');
+    s.editor.arrangement = next;
+    await s.editor.ready();
+    await frames(2);
+    const look = () =>
+      ['aria-pressed', 'aria-disabled'].map((name) => s.recordButton().getAttribute(name));
+    expect(next.takes).toHaveLength(1);
+    expect(look()).toEqual(['true', 'true']);
+    release();
+    await vi.waitFor(() => expect(s.seen).toContain('daw-recording-complete'));
+    await frames(2);
+    // The one that is starting is not shown yet, and refuses a press.
+    expect(look()).toEqual(['false', 'true']);
+    starting.end();
+    await frames(2);
+    expect(look()).toEqual(['false', null]);
+  });
+
   it('cancels one that is still starting', async () => {
     const s = await setup();
     const release = s.holdSetup();
@@ -855,11 +930,63 @@ describe('<daw-record-button> while a take is saved', () => {
     await frames(3);
     const inner = s.recordButton();
     expect(inner.hasAttribute('aria-disabled')).toBe(false);
-    expect(inner.hasAttribute('data-recording')).toBe(false);
+    expect(inner.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('a button put back, or added, during a take shows it; one that is only starting is not shown', async () => {
+    const s = await setup();
+    const release = s.holdSetup();
+    const started = s.record(false);
+    const button = document.querySelector('daw-record-button')!;
+    const transport = button.parentElement!;
+    const pressed = () =>
+      [...transport.querySelectorAll('daw-record-button')].map((one) =>
+        one.shadowRoot!.querySelector('button')!.getAttribute('aria-pressed')
+      );
+    /** Put the first button back, and add another. */
+    const attach = async () => {
+      button.remove();
+      transport.append(button, document.createElement('daw-record-button'));
+      await frames(3);
+    };
+    await attach();
+    expect(pressed()).toEqual(['false', 'false']);
+    release();
+    await started;
+    await frames(2);
+    expect(pressed()).toEqual(['true', 'true']);
+    await attach();
+    expect(pressed()).toEqual(['true', 'true', 'true']);
+    await s.editor.stopRecording();
+    await frames(2);
+    expect(pressed()).toEqual(['false', 'false', 'false']);
   });
 });
 
 describe('the editor leaves the page during a take', () => {
+  it.each([
+    ['', false, false],
+    [', an overdub', true, false],
+    [', and the button is put back after it', false, true],
+    [', an overdub, and the button is put back after it', true, true],
+  ])('Record shows no take any more%s', async (_name, isOverdub, isPutBack) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const s = await setup();
+    await s.record(isOverdub);
+    await frames(2);
+    const record = s.recordButton();
+    expect(record.getAttribute('aria-pressed')).toBe('true');
+    const button = document.querySelector('daw-record-button')!;
+    const transport = button.parentElement!;
+    if (isPutBack) button.remove();
+    s.editor.remove();
+    await frames(2);
+    if (isPutBack) transport.append(button);
+    await frames(3);
+    expect(record.getAttribute('aria-pressed')).toBe('false');
+    expect(record.hasAttribute('aria-disabled')).toBe(false);
+  });
+
   it.each([
     ['a removal', false, false],
     ['a removal while an overdub plays', true, false],

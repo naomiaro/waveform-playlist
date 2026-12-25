@@ -8,9 +8,9 @@ import type { Arrangement, RecordingTake, TakePhase } from '@waveform-playlist/e
 export function addFakeTake(
   arrangement: Arrangement,
   trackId: string,
-  isIn: TakePhase = 'recording'
+  initialPhase: TakePhase = 'recording'
 ): RecordingTake & { stop: Mock; end(): void } {
-  const { source: phase } = createValueSource<TakePhase>(isIn);
+  const { source: phase } = createValueSource<TakePhase>(initialPhase);
   const take = {
     trackId,
     phase,

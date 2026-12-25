@@ -241,8 +241,10 @@ test.describe('Recording example', { tag: ['@react', '@recording'] }, () => {
     await page.getByRole('button', { name: '+ New Track' }).click();
     await expect(page.locator('[data-track-row]')).toHaveCount(1);
 
-    await page.getByRole('button', { name: 'Start recording' }).click();
-    await expect(page.getByRole('button', { name: 'Recording', exact: true })).toBeVisible({
+    await page.getByRole('button', { name: 'Record', exact: true, pressed: false }).click();
+    await expect(
+      page.getByRole('button', { name: 'Record', exact: true, pressed: true })
+    ).toBeVisible({
       timeout: 15000,
     });
 
@@ -273,7 +275,9 @@ test.describe('Recording example', { tag: ['@react', '@recording'] }, () => {
     }).toPass({ timeout: 15000 });
 
     await page.getByRole('button', { name: 'Stop' }).last().click();
-    await expect(page.getByRole('button', { name: 'Start recording' })).toBeVisible({
+    await expect(
+      page.getByRole('button', { name: 'Record', exact: true, pressed: false })
+    ).toBeVisible({
       timeout: 30000,
     });
     // The take is now a clip of about the previewed width.
@@ -292,6 +296,39 @@ test.describe('Recording example', { tag: ['@react', '@recording'] }, () => {
     }).toPass({ timeout: 10000 });
   });
 
+  test('Record is unavailable while a take starts, before it is shown as recording', async ({
+    page,
+    baseURL,
+  }) => {
+    // The capture's worklet loads when the test says so.
+    await page.addInitScript(() => {
+      const hold = { on: false, release: () => {} };
+      Object.assign(window, { __hold: hold });
+      const { addModule } = AudioWorklet.prototype;
+      AudioWorklet.prototype.addModule = async function (...args) {
+        if (hold.on) await new Promise<void>((resolve) => (hold.release = resolve));
+        return addModule.apply(this, args);
+      };
+    });
+    await openRecordingPage(page, baseURL);
+    await page.getByRole('button', { name: '+ New Track' }).click();
+    await expect(page.locator('[data-track-row]')).toHaveCount(1);
+    type Held = { __hold: { on: boolean; release: () => void } };
+    await page.evaluate(() => ((window as unknown as Held).__hold.on = true));
+    const record = page.getByRole('button', { name: 'Record', exact: true });
+    await expect(record).not.toHaveAttribute('aria-disabled');
+    await record.click();
+    await expect(record).toHaveAttribute('aria-disabled', 'true');
+    await expect(record).toHaveAttribute('aria-pressed', 'false');
+    await page.evaluate(() => {
+      const { __hold: hold } = window as unknown as Held;
+      hold.on = false;
+      hold.release();
+    });
+    await expect(record).toHaveAttribute('aria-pressed', 'true');
+    await expect(record).toHaveAttribute('aria-disabled', 'true');
+  });
+
   test('a take lands on the track it was started on, even when another track is selected mid-take (#756)', async ({
     page,
     baseURL,
@@ -305,8 +342,10 @@ test.describe('Recording example', { tag: ['@react', '@recording'] }, () => {
     // The track added last is the selected one: the take starts on it.
     const started = rows.nth(1);
     const other = rows.nth(0);
-    await page.getByRole('button', { name: 'Start recording' }).click();
-    await expect(page.getByRole('button', { name: 'Recording', exact: true })).toBeVisible({
+    await page.getByRole('button', { name: 'Record', exact: true, pressed: false }).click();
+    await expect(
+      page.getByRole('button', { name: 'Record', exact: true, pressed: true })
+    ).toBeVisible({
       timeout: 15000,
     });
     await expect(started.locator('[data-clip-container]')).toHaveCount(1, { timeout: 10000 });
@@ -328,7 +367,9 @@ test.describe('Recording example', { tag: ['@react', '@recording'] }, () => {
     await expect(other.locator('[data-clip-container]')).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Stop' }).last().click();
-    await expect(page.getByRole('button', { name: 'Start recording' })).toBeVisible({
+    await expect(
+      page.getByRole('button', { name: 'Record', exact: true, pressed: false })
+    ).toBeVisible({
       timeout: 30000,
     });
 
@@ -407,11 +448,13 @@ async function clickRowAt(page: Page, rowIndex: number, offsetPx: number) {
 }
 
 const recordingButton = (page: Page) =>
-  page.getByRole('button', { name: 'Recording', exact: true });
+  page.getByRole('button', { name: 'Record', exact: true, pressed: true });
 
 async function stopTake(page: Page) {
   await page.getByRole('button', { name: 'Stop' }).last().click();
-  await expect(page.getByRole('button', { name: 'Start recording' })).toBeVisible({
+  await expect(
+    page.getByRole('button', { name: 'Record', exact: true, pressed: false })
+  ).toBeVisible({
     timeout: 30000,
   });
 }
@@ -440,7 +483,7 @@ test.describe('Recording example — the arrangement and a take', REACT_RECORDIN
       expect(rowBox).toBeTruthy();
     }).toPass({ timeout: 5000 });
     await page.mouse.click(rowBox!.x + 60, rowBox!.y + rowBox!.height / 2);
-    await page.getByRole('button', { name: 'Start recording' }).click();
+    await page.getByRole('button', { name: 'Record', exact: true, pressed: false }).click();
     await expect(
       page.getByText(
         'Error: Cannot start recording: "tone" holds a clip whose audio is still loading'
@@ -448,7 +491,9 @@ test.describe('Recording example — the arrangement and a take', REACT_RECORDIN
     ).toBeVisible({ timeout: 10000 });
     await page.waitForTimeout(500);
     await expect(recordingButton(page)).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Start recording' })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Record', exact: true, pressed: false })
+    ).toBeVisible();
     await expect(rows.first().locator('[data-clip-container]')).toHaveCount(0);
 
     // Once the audio has loaded, the same press records.
@@ -457,7 +502,7 @@ test.describe('Recording example — the arrangement and a take', REACT_RECORDIN
     );
     await expect(rows.first().locator('[data-clip-container]')).toHaveCount(1, { timeout: 10000 });
     await expect(rows.first().locator('[data-clip-placeholder="true"]')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Start recording' }).click();
+    await page.getByRole('button', { name: 'Record', exact: true, pressed: false }).click();
     await expect(recordingButton(page)).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(/Cannot start recording/)).toHaveCount(0);
     await stopTake(page);
@@ -479,7 +524,7 @@ test.describe('Recording example — the arrangement and a take', REACT_RECORDIN
 
     // The cursor one second into the clip, on its track; a take of about 1.5 s.
     await clickRowAt(page, 0, PX_PER_SECOND);
-    await page.getByRole('button', { name: 'Start recording' }).click();
+    await page.getByRole('button', { name: 'Record', exact: true, pressed: false }).click();
     await expect(recordingButton(page)).toBeVisible({ timeout: 15000 });
     await page.waitForTimeout(1500);
     await stopTake(page);
@@ -517,7 +562,7 @@ test.describe('Recording example — the arrangement and a take', REACT_RECORDIN
     await expect(takeTrack).toBeEnabled();
     await expect(takeTrack).toHaveAttribute('aria-pressed', 'false');
 
-    await page.getByRole('button', { name: 'Start recording' }).click();
+    await page.getByRole('button', { name: 'Record', exact: true, pressed: false }).click();
     await expect(recordingButton(page)).toBeVisible({ timeout: 15000 });
     await expect(takeTrack).toBeDisabled();
     await expect(takeTrack).toHaveAttribute('aria-pressed', 'true');

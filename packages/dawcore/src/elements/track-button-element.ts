@@ -64,20 +64,22 @@ export abstract class TrackButtonElement extends TrackControlElement {
       outline-offset: ${TOGGLE_RING_OFFSET};
     }
     /* Forced colours would paint both states in the button colours: a
-       pressed button takes core's system colours instead (#493). */
+       pressed button takes core's system colours instead (#493). !important,
+       here and below: after the opt-out a page's ::part(control) rule would
+       show, and an unavailable button in its colour would be forced to the
+       look of an available one. */
     @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
-      button[aria-pressed='true'],
-      button[aria-pressed='true']:hover:not([aria-disabled='true']) {
-        forced-color-adjust: none;
-        background: ${unsafeCSS(FORCED_SYSTEM_COLORS.pressedFill)};
-        border-color: ${unsafeCSS(FORCED_SYSTEM_COLORS.pressedFill)};
-        color: ${unsafeCSS(FORCED_SYSTEM_COLORS.pressedText)};
+      button[aria-pressed='true'] {
+        forced-color-adjust: none !important;
+        background: ${unsafeCSS(FORCED_SYSTEM_COLORS.pressedFill)} !important;
+        border-color: ${unsafeCSS(FORCED_SYSTEM_COLORS.pressedFill)} !important;
+        color: ${unsafeCSS(FORCED_SYSTEM_COLORS.pressedText)} !important;
       }
       /* The opt-out keeps the browser's focus ring in its normal colour, on
          the button's edge over the fill: ring a keyboard focus outside it. */
       button[aria-pressed='true']:focus-visible {
-        outline: 2px solid ${unsafeCSS(FORCED_SYSTEM_COLORS.focusRing)};
-        outline-offset: 1px;
+        outline: 2px solid ${unsafeCSS(FORCED_SYSTEM_COLORS.focusRing)} !important;
+        outline-offset: 1px !important;
       }
     }
     /* Dimmed through the colours, not the opacity, which would fade the
@@ -114,13 +116,13 @@ export abstract class TrackButtonElement extends TrackControlElement {
        opts out of the forcing, is a GrayText fill under the Canvas colour. */
     @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
       button[aria-disabled='true'] {
-        color: GrayText;
-        border-color: GrayText;
+        color: GrayText !important;
+        border-color: GrayText !important;
       }
       button[aria-pressed='true'][aria-disabled='true'] {
-        background: GrayText;
-        border-color: GrayText;
-        color: Canvas;
+        background: GrayText !important;
+        border-color: GrayText !important;
+        color: Canvas !important;
       }
     }
   `;

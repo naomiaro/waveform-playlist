@@ -687,14 +687,14 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
     });
 
     test('can toggle loop mode', async ({ page }) => {
-      const loopButton = page.getByRole('button', { name: /Loop/ });
-      await expect(loopButton).toBeVisible();
+      const loopButton = page.getByRole('button', { name: 'Loop', exact: true });
+      await expect(loopButton).toHaveAttribute('aria-pressed', 'false');
 
       // Click to enable loop
       await loopButton.click();
 
-      // Button text should change to indicate loop is on
-      await expect(page.getByRole('button', { name: /Loop On|Loop Off/ })).toBeVisible();
+      // The name stays, the state is aria-pressed.
+      await expect(loopButton).toHaveAttribute('aria-pressed', 'true');
     });
   });
 

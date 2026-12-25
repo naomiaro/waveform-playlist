@@ -3,9 +3,9 @@
 // it there.
 import { renderHook, act, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clipTimelineSamples, peaksScaleAtZoom } from '@waveform-playlist/core';
+import { clipTimelineSamples, createValueSource, peaksScaleAtZoom } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip } from '@waveform-playlist/core';
-import { attachPlayback, type Arrangement } from '@waveform-playlist/engine';
+import { attachPlayback, type Arrangement, type TakePhase } from '@waveform-playlist/engine';
 import { attachedArrangement } from './helpers/attachedArrangement';
 import {
   env,
@@ -327,6 +327,23 @@ describe('the end of a take', () => {
     expect(result.current.recordingStartSample).toBeNull();
     await act(async () => vi.waitFor(() => expect(clips(own)).toHaveLength(1)));
     expect(clips(other)).toHaveLength(0);
+    expect(result.current.isRecording).toBe(false);
+  });
+
+  it('another arrangement whose own take is starting: this one is shown until it is saved', async () => {
+    const own = arrangementWithTrack();
+    const other = arrangementWithTrack();
+    const { source: phase } = createValueSource<TakePhase>('starting');
+    other.addTake({ trackId: 't1', phase, stop: async () => {} });
+    const { result, rerender } = renderHook(
+      ({ arrangement }: { arrangement: Arrangement }) => useIntegratedRecording(arrangement, 't1'),
+      { initialProps: { arrangement: own } }
+    );
+    await startTake(result);
+    rerender({ arrangement: other });
+    expect(other.takes).toHaveLength(1);
+    expect(result.current.isRecording).toBe(true);
+    await act(async () => vi.waitFor(() => expect(clips(own)).toHaveLength(1)));
     expect(result.current.isRecording).toBe(false);
   });
 
