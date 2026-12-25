@@ -133,7 +133,38 @@ export interface PlayoutAdapter {
    *  context). Return the current value; 0 while it is not known. Left out: the
    *  engine reads `audioContext.outputLatency`. */
   readonly contextOutputLatency?: number | undefined;
+  /**
+   * The MIDI of a track, ready to be rendered offline with the voices that play
+   * it now: an export calls this once per MIDI track when it starts. A later
+   * change of the voices (another SoundFont) does not change what it returns.
+   * `null`: the track has no notes. Works while the adapter plays, and does not
+   * change what is heard.
+   *
+   * Optional. Without it an export leaves MIDI tracks out, with a warning.
+   */
+  prepareMidiRender?(track: PlayoutTrack): MidiRender | null;
   dispose(): void;
+}
+
+/** The MIDI of one track, as an adapter's `prepareMidiRender()` gives it to an export. */
+export interface MidiRender {
+  /** When the last note has faded out, in seconds on the timeline. */
+  readonly endTime: number;
+  /**
+   * The track's notes before its effects, volume, pan and mute, as they sound in
+   * this stretch of the timeline: a note that began before `startTime` goes on in
+   * it, and does not start again. One or two channels, at `sampleRate`.
+   */
+  render(window: MidiRenderWindow): Promise<AudioBuffer>;
+}
+
+/** The stretch of the timeline an export asks a `MidiRender` for. */
+export interface MidiRenderWindow {
+  /** Start on the timeline, in seconds. */
+  readonly startTime: number;
+  /** Length in seconds. */
+  readonly duration: number;
+  readonly sampleRate: number;
 }
 
 /**

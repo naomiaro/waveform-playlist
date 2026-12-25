@@ -54,6 +54,9 @@ vi.mock('../TonePlayout', () => {
 // Mock Tone.js now() function
 vi.mock('tone', () => ({
   now: vi.fn().mockReturnValue(0.1),
+  OfflineContext: class {},
+  // The length of a synth's release.
+  Synth: { getDefaults: () => ({ envelope: { release: 1 } }) },
 }));
 
 import { createToneAdapter, isToneAdapter } from '../TonePlayoutAdapter';
@@ -114,15 +117,54 @@ describe('createToneAdapter', () => {
     vi.clearAllMocks();
   });
 
-  it('gives back the SoundFont it was given last, for the WAV export (#759)', () => {
-    expect(createToneAdapter().soundFontCache).toBeUndefined();
-    const adapter = createToneAdapter({ soundFontCache: loadedCache });
-    expect(adapter.soundFontCache).toBe(loadedCache);
-    const other = { isLoaded: true } as unknown as SoundFontCache;
-    adapter.setSoundFontCache(other);
-    expect(adapter.soundFontCache).toBe(other);
+  it('prepares the MIDI of an export with the SoundFont it was given last (#759)', () => {
+    // A sample of `seconds` that does not loop: it plays to its own end.
+    const soundFont = (seconds: number) =>
+      ({
+        isLoaded: true,
+        getAudioBuffer: () => ({
+          buffer: { duration: seconds },
+          playbackRate: 1,
+          loopMode: 0,
+          releaseVolEnv: 0,
+        }),
+      }) as unknown as SoundFontCache;
+    const track = makeTrack('M', [
+      makeMidiClip({ id: 'c', startSample: 44100, durationSamples: 44100 }),
+    ]);
+    const adapter = createToneAdapter({ soundFontCache: soundFont(3) });
+    const ends = () => adapter.prepareMidiRender!(track)?.endTime;
+    expect(ends()).toBeCloseTo(4, 9);
+    adapter.setSoundFontCache(soundFont(5));
+    expect(ends()).toBeCloseTo(6, 9);
     adapter.setSoundFontCache(undefined);
-    expect(adapter.soundFontCache).toBeUndefined();
+    // The note's 0.5 s and the synth's release of 1 s.
+    expect(ends()).toBeCloseTo(2.5, 9);
+    expect(adapter.prepareMidiRender!(makeTrack('A', [], 'midi'))).toBeNull();
+  });
+
+  it('prepares the MIDI of an export with the voices that play the track (#759)', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const cache = {
+      isLoaded: false,
+      getAudioBuffer: () => ({
+        buffer: { duration: 3 },
+        playbackRate: 1,
+        loopMode: 0,
+        releaseVolEnv: 0,
+      }),
+    };
+    const track = makeTrack('M', [
+      makeMidiClip({ id: 'c', startSample: 0, durationSamples: 44100 }),
+    ]);
+    const adapter = createToneAdapter({ soundFontCache: cache as unknown as SoundFontCache });
+    adapter.setTracks([track]);
+    const ends = () => adapter.prepareMidiRender!(track)?.endTime;
+    // Loaded later: the synths go on playing until it is given again.
+    cache.isLoaded = true;
+    expect(ends()).toBeCloseTo(1.5, 9);
+    adapter.setSoundFontCache(cache as unknown as SoundFontCache);
+    expect(ends()).toBeCloseTo(3, 9);
   });
 
   describe('init', () => {
