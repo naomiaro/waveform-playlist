@@ -97,6 +97,8 @@ describe('SpectrogramOrchestrator — render loop (#558)', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const errors: unknown[] = [];
     orch.addEventListener('viewport-error', (e) => errors.push((e as CustomEvent).detail));
+    const ready = vi.fn();
+    orch.addEventListener('viewport-ready', ready);
 
     mockPool.computeFFT
       .mockImplementationOnce(() => Promise.resolve({ cacheKey: 'k' }))
@@ -134,6 +136,8 @@ describe('SpectrogramOrchestrator — render loop (#558)', () => {
     expect(mockPool.computeFFT).toHaveBeenCalledTimes(3);
     expect(mockPool.renderChunks).toHaveBeenCalledTimes(2);
     expect(errors).toEqual([]);
+    // Nothing will draw the dropped group, so the track is ready in this pass.
+    expect(ready).toHaveBeenCalledTimes(1);
     warnSpy.mockRestore();
   });
 
@@ -209,5 +213,49 @@ describe('SpectrogramOrchestrator — render loop (#558)', () => {
     expect(mockPool.renderChunks).toHaveBeenCalledTimes(2);
     expect(errors.map((error) => error.message)).toEqual(['cache-miss: key "k" not found']);
     warnSpy.mockRestore();
+  });
+
+  it('is ready after the new drawing when a clip is replaced during the retry', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const computesAtReady: number[] = [];
+    orch.addEventListener('viewport-ready', () =>
+      computesAtReady.push(mockPool.computeFFT.mock.calls.length)
+    );
+    mockPool.computeFFT
+      .mockImplementationOnce(() => Promise.resolve({ cacheKey: 'k' }))
+      .mockImplementationOnce(() => {
+        orch.registerClip({
+          clipId: 'c1',
+          trackId: 't1',
+          channelData: [new Float32Array(24000)],
+          sampleRate: 48000,
+          durationSamples: 24000,
+          offsetSamples: 0,
+        });
+        return Promise.reject(new SpectrogramAbortError());
+      });
+    mockPool.renderChunks.mockImplementationOnce(() =>
+      Promise.reject(new Error('cache-miss: key "k" not found'))
+    );
+
+    registerClipAndCanvas(orch, 0);
+    orch.setViewport(viewport);
+    await new Promise((r) => setTimeout(r, 15));
+
+    expect(computesAtReady).toEqual([3]);
+    warnSpy.mockRestore();
+  });
+
+  it('does not retry an error that is not a cache miss', async () => {
+    const errors: Error[] = [];
+    orch.addEventListener('viewport-error', (e) => errors.push((e as CustomEvent).detail.error));
+    mockPool.computeFFT.mockImplementationOnce(() => Promise.reject(new Error('boom')));
+
+    registerClipAndCanvas(orch, 0);
+    orch.setViewport(viewport);
+    await new Promise((r) => setTimeout(r, 15));
+
+    expect(mockPool.computeFFT).toHaveBeenCalledTimes(1);
+    expect(errors.map((error) => error.message)).toEqual(['boom']);
   });
 });

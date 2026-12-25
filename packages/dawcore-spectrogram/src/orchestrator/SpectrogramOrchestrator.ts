@@ -412,10 +412,10 @@ export class SpectrogramOrchestrator extends EventTarget {
   }
 
   /**
-   * Renders one group. Returns false when its computation was dropped and
-   * another pass is queued (registerClip queues one for a clip registered again
-   * mid-computation that still has canvases, #928): that pass draws it. True
-   * otherwise, also when there is nothing to draw or nothing will draw it.
+   * Renders one group. Returns false when its computation was dropped, or its
+   * clip was replaced before the draw found the cache empty, and another pass is
+   * queued (registerClip queues one for a clip registered again meanwhile that
+   * still has canvases, #928): that pass draws it. True otherwise, also when there is nothing to draw or nothing will draw it.
    */
 
   protected async renderGroup(
@@ -457,7 +457,7 @@ export class SpectrogramOrchestrator extends EventTarget {
         if (!(err instanceof Error) || !err.message.includes('cache-miss')) throw err;
         // The worker also forgets what it computed for a clip whose audio is
         // replaced or removed: this group is dropped as above, since a retry
-        // would draw the clip as it was.
+        // would ask for the part the clip had, and draw a clip that is gone.
         if (this.clips.get(first.clipId) !== clip) return !this.renderQueued;
         // Concurrent computes can LRU-evict the FFT entry between computeFFT
         // resolving and renderChunks executing (16-entry cache). Recompute once
