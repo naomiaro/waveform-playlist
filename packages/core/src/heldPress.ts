@@ -117,9 +117,12 @@ export function stopUnavailablePresses(button: Element): () => void {
     if (followPress(event as KeyboardEvent, pressed())) event.preventDefault();
   };
   const onClick = (event: Event): void => {
-    // A key's, a script's and a screen reader's click has no `detail` and no pointer.
-    const { detail, pointerId } = event as PointerEvent;
-    const isRefused = refused !== null && detail > 0 && pointerId !== -1;
+    // A key's, a script's and a screen reader's click comes from no pointer: no
+    // `detail`, or the id -1. Firefox gives an assistive press `detail` 1 and the
+    // id 0, which a finger has too, but an empty `pointerType`.
+    const { detail, pointerId, pointerType } = event as PointerEvent;
+    const isPointers = detail > 0 && pointerId !== -1 && pointerType !== '';
+    const isRefused = refused !== null && isPointers;
     if (isRefused) {
       refused?.abort();
       refused = null;
@@ -127,14 +130,15 @@ export function stopUnavailablePresses(button: Element): () => void {
     if (isRefused || isUnavailable(pressed())) event.stopImmediatePropagation();
   };
 
-  button.addEventListener('pointerdown', onPointerDown);
-  button.addEventListener('keydown', onKeyDown);
+  // In the capture phase: content of the button may keep an event to itself.
+  button.addEventListener('pointerdown', onPointerDown, true);
+  button.addEventListener('keydown', onKeyDown, true);
   button.addEventListener('click', onClick, true);
   return () => {
     refused?.abort();
     refused = null;
-    button.removeEventListener('pointerdown', onPointerDown);
-    button.removeEventListener('keydown', onKeyDown);
+    button.removeEventListener('pointerdown', onPointerDown, true);
+    button.removeEventListener('keydown', onKeyDown, true);
     button.removeEventListener('click', onClick, true);
   };
 }

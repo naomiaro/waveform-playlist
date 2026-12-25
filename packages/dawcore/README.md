@@ -1003,7 +1003,7 @@ A page that records under running playback pauses first (`editor.pause()`): the 
 It holds for the transport buttons, the track buttons, and the remove and move buttons, for a mouse, a finger, Space and Enter.
 
 - **The press does nothing, also when the button is available before the release.** Before, one held Space on the unavailable remove button ended a take, which made the button available, and then removed the track.
-- **Its click stops at the element,** before a listener the page added to it, one of the capture phase included. Before, only `<daw-record-button>` stopped a click there. A script's `button.click()`, or a screen reader's click, counts as it comes: it does nothing on an unavailable button.
+- **Its click stops at the element,** before a listener the page added to it, one of the capture phase included. Before, the click stopped at the inner button: a bubbling listener on the element did not hear it either, but one of the capture phase did, on `<daw-record-button>` too. A script's `button.click()`, or a screen reader's click, counts as it comes: it does nothing on an unavailable button.
 - **The `keydown` of Space and Enter on an unavailable button has its default prevented** (`event.defaultPrevented`), and so have the repeats of a key held from before the button could act. Before, only a shortcut that took the key prevented it. The event still bubbles, and `<daw-keyboard-shortcuts>` still acts on it.
 
 **Find:** key listeners that leave a prevented event alone, and tests that hold a key or a pointer on one of these buttons:

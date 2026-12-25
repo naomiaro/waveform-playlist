@@ -140,9 +140,9 @@ describe('stopUnavailablePresses, on a page with no shortcuts', () => {
       Object.assign(new Event(type, { bubbles: true, composed: true }), { pointerId, pointerType })
     );
   /** A click a pointer made: `detail` counts the clicks. */
-  const click = (detail = 1, pointerId = 1) =>
+  const click = (detail = 1, pointerId = 1, pointerType = 'touch') =>
     button.dispatchEvent(
-      Object.assign(new MouseEvent('click', { bubbles: true, detail }), { pointerId })
+      Object.assign(new MouseEvent('click', { bubbles: true, detail }), { pointerId, pointerType })
     );
 
   it.each([' ', 'Enter'])('a "%s" that began while the button was unavailable', (key) => {
@@ -234,12 +234,15 @@ describe('stopUnavailablePresses, on a page with no shortcuts', () => {
       expect(clicks).toHaveLength(1);
     });
 
-    it('that no pointer made', () => {
+    it.each([
+      ['no pointer id', -1, 'touch'],
+      ["Firefox's of an assistive press", 0, ''],
+    ])('that no pointer made: %s', (_whose, pointerId, pointerType) => {
       unavailable(true);
-      pointer('pointerdown');
+      pointer('pointerdown', button, { pointerId: 0 });
       unavailable(false);
-      pointer('pointerup');
-      click(1, -1);
+      pointer('pointerup', button, { pointerId: 0 });
+      click(1, pointerId, pointerType);
       expect(clicks).toHaveLength(1);
     });
   });
@@ -265,6 +268,21 @@ describe('stopUnavailablePresses, on a page with no shortcuts', () => {
     pointer('pointerup', button, { pointerId: 2 });
     click(1, 2);
     expect(clicks).toHaveLength(1);
+  });
+
+  it('content of the button that keeps the press to itself changes nothing', () => {
+    const icon = button.appendChild(document.createElement('i'));
+    for (const type of ['pointerdown', 'keydown']) {
+      icon.addEventListener(type, (e) => e.stopPropagation());
+    }
+    unavailable(true);
+    pointer('pointerdown', icon);
+    expect(down(icon, ' ')).toBe(false);
+    unavailable(false);
+    pointer('pointerup', icon);
+    click();
+    expect(down(icon, ' ', true)).toBe(false);
+    expect(clicks).toHaveLength(0);
   });
 
   it('a page that keeps the release to itself changes nothing', () => {
@@ -336,6 +354,8 @@ describe('stopUnavailablePresses, on a page with no shortcuts', () => {
       ([, , options]) => (options as { signal: AbortSignal }).signal
     );
     expect(signals.map((signal) => signal.aborted)).toEqual([true, true]);
+    pointer('pointerdown');
+    expect(added).toHaveBeenCalledTimes(2);
     expect(down(button, ' ')).toBe(true);
     button.click();
     expect(clicks).toHaveLength(1);

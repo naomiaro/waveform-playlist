@@ -401,6 +401,88 @@ describe('an id the app makes shared after hand-in (the app’s to avoid)', () =
     expect(ids(own)).not.toContain(kick.trackId);
     expect(ids(copy)).toContain(kick.trackId);
   });
+
+  /** The copy played also holds a track under Kick's id, with a clip of its own. */
+  async function sharedId() {
+    const s = await copyPlayed();
+    const id: string = s.kick.trackId;
+    const track = s.own.getTracks()[0];
+    s.copy.addTrack({
+      ...track,
+      name: 'Shared',
+      clips: [{ ...track.clips[0], id: 'shared-clip' }],
+    });
+    await tick(2);
+    const removed: string[] = [];
+    s.editor.addEventListener('daw-track-removed', (e: Any) => removed.push(e.detail.trackId));
+    return { ...s, id, removed, ownBefore: s.own.getTracks() };
+  }
+
+  it('removeTrack() removes the track of the copy, one undo step; the page keeps its own', async () => {
+    const { editor, own, copy, kick, id, removed, ownBefore } = await sharedId();
+    editor.removeTrack(id);
+    await tick(3);
+    expect(ids(copy)).not.toContain(id);
+    expect(own.getTracks()).toBe(ownBefore);
+    expect(own.canUndo).toBe(false);
+    expect(kick.isConnected).toBe(true);
+    expect(removed).toEqual([id]);
+
+    copy.undo();
+    await tick(2);
+    expect(ids(copy)).toContain(id);
+    editor.removeTrack(id);
+
+    // The page's track is live again, drawn, and goes with its element.
+    editor.arrangement = null;
+    await tick(3);
+    expect(editor._trackLinkState(id)).toBe('live');
+    expect(editor._extras.has(id)).toBe(true);
+    kick.name = 'Kick 2';
+    await tick(2);
+    expect(own.getTracks()[0].name).toBe('Kick 2');
+    kick.remove();
+    await tick(3);
+    expect(ids(own)).not.toContain(id);
+  });
+
+  it('a <daw-clip> put into the page track enters the own arrangement', async () => {
+    const { own, copy, kick, id } = await sharedId();
+    const played = copy.getTracks();
+    const el: Any = document.createElement('daw-clip');
+    el.midiNotes = NOTES;
+    el.start = 4;
+    kick.append(el);
+    await tick(3);
+    expect(own.getTracks().find((t: Any) => t.id === id).clips).toHaveLength(2);
+    expect(copy.getTracks()).toBe(played);
+  });
+
+  it('addClip() goes by the kind of the track in the copy', async () => {
+    const { editor, copy, kick } = await copyPlayed();
+    copy.addTrack({
+      ...createTrack({ name: 'Audio', kind: 'audio', clips: [] }),
+      id: kick.trackId,
+    });
+    await tick(2);
+    void editor.addClip(kick.trackId, { src: '/a.wav' }).catch(() => {});
+    expect(copy.getTracks()[2].clips).toHaveLength(1);
+  });
+
+  it('the other calls by id change the copy alone', async () => {
+    const { editor, own, copy, id, ownBefore } = await sharedId();
+    const ownMix = own.getMixer().get(id);
+    const shared = (): Any => copy.getTracks().find((t: Any) => t.id === id);
+    editor.updateTrack(id, { name: 'N', volume: 0.3, muted: true });
+    editor.reorderTrack(id, 0);
+    editor.updateClip('shared-clip', { start: 2 });
+    expect([ids(copy)[0], shared().name, shared().clips[0].start]).toEqual([id, 'N', 2]);
+    editor.removeClip('shared-clip');
+    expect(shared().clips).toEqual([]);
+    await tick(2);
+    expect(own.getTracks()).toBe(ownBefore);
+    expect(own.getMixer().get(id)).toEqual(ownMix);
+  });
 });
 
 describe('a copy with new ids played', () => {

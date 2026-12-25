@@ -128,6 +128,37 @@ describe('the Remove button', () => {
     expect(s.names()).toEqual(['B']);
   });
 
+  it.each(['daw-remove-track-button', 'daw-mute-button'])(
+    '<%s>: a press in the task that starts the take began on an unavailable button',
+    async (tag) => {
+      const s = await setup();
+      const button = document.createElement(tag);
+      Object.assign(button, { trackId: s.trackId, editor: s.editor });
+      document.body.append(button);
+      await tick(2);
+      const inner = button.shadowRoot!.querySelector('button')!;
+      const send = (type: string) => {
+        const init = { bubbles: true, composed: true, detail: 1 };
+        const id = { pointerId: 1, pointerType: 'touch' };
+        inner.dispatchEvent(Object.assign(new MouseEvent(type, init), id));
+      };
+      // No redraw comes between.
+      const take = addFakeTake(s.editor.arrangement, s.trackId);
+      send('pointerdown');
+      take.end();
+      await tick(2);
+      send('pointerup');
+      send('click');
+      await tick(2);
+      expect(s.names()).toEqual(['A', 'B']);
+      expect(s.editor.arrangement.getMixer().get(s.trackId)!.muted).toBe(false);
+      send('click');
+      await tick(2);
+      const { muted } = s.editor.arrangement.getMixer().get(s.trackId) ?? { muted: true };
+      expect(muted).toBe(true);
+    }
+  );
+
   it('is unavailable while the take is only starting', async () => {
     const s = await setup();
     const button = document.createElement('daw-remove-track-button');
@@ -143,24 +174,35 @@ describe('the Remove button', () => {
     expect(inner.getAttribute('aria-disabled')).not.toBe('true');
   });
 
-  it('is unavailable whenever removeTrack() would throw: a take on the own arrangement', async () => {
-    const s = await setup();
-    const take = addFakeTake(s.editor.arrangement, s.trackId);
-    // The app plays another one, which gets a track of the same id later.
-    const played = createArrangement();
-    s.editor.arrangement = played;
-    played.addTrack({ ...createTrack({ name: 'Other' }), id: s.trackId });
-    const button = document.createElement('daw-remove-track-button');
-    Object.assign(button, { trackId: s.trackId, editor: s.editor });
-    document.body.append(button);
-    await tick(2);
-    const inner = button.shadowRoot!.querySelector('button')!;
-    expect(() => s.editor.removeTrack(s.trackId)).toThrow(REFUSED);
-    expect(inner.getAttribute('aria-disabled')).toBe('true');
-    take.end();
-    await tick(2);
-    expect(inner.getAttribute('aria-disabled')).not.toBe('true');
-  });
+  it.each(['own', 'played'] as const)(
+    'with one id in both arrangements it follows removeTrack(), on the one played: a take on the %s',
+    async (on) => {
+      const s = await setup();
+      const own = s.editor.arrangement;
+      const played = createArrangement();
+      s.editor.arrangement = played;
+      // The app gives it a track of the page track's id later.
+      played.addTrack({ ...createTrack({ name: 'Other' }), id: s.trackId });
+      const take = addFakeTake(on === 'own' ? own : played, s.trackId);
+      const button = document.createElement('daw-remove-track-button');
+      Object.assign(button, { trackId: s.trackId, editor: s.editor });
+      document.body.append(button);
+      await tick(2);
+      const inner = button.shadowRoot!.querySelector('button')!;
+      if (on === 'played') {
+        expect(inner.getAttribute('aria-disabled')).toBe('true');
+        expect(() => s.editor.removeTrack(s.trackId)).toThrow('Cannot remove track "Other"');
+        take.end();
+        await tick(2);
+      }
+      expect(inner.getAttribute('aria-disabled')).not.toBe('true');
+      inner.click();
+      await tick(2);
+      expect(played.getTracks()).toEqual([]);
+      expect(own.getTracks().map((t) => t.name)).toEqual(['A', 'B']);
+      take.end();
+    }
+  );
 });
 
 describe('a <daw-track> the page takes out during the take', () => {
