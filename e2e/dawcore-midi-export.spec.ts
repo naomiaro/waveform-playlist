@@ -220,8 +220,8 @@ test.describe('<daw-editor>: MIDI in exportAudio() (#759)', TAGS, () => {
       const file = await run(page, 'lateWindows', voice);
       expect(file.level).toBeGreaterThan(0.01);
       if (voice === 'SoundFont') expect(Math.max(...file.largest)).toBeLessThan(1e-5);
-      // Chromium starts the oscillator of some synth notes a sample apart in
-      // two renders (0.003 here). One that starts a block apart is far over this.
+      // Chromium starts the oscillator of some synth notes a sample apart in two
+      // renders that schedule them at the same times (0.003 here). One that starts a block apart is far over this.
       else expect(Math.max(...file.relative)).toBeLessThan(0.005);
     });
   }
