@@ -131,7 +131,7 @@ editor.announce('Mix saved');
 editor.announce('The mix could not be saved', { assertive: true });
 ```
 
-`microphoneFailed` is said here for a microphone that goes away during a take only: the page opens the microphone and hands the element a stream, so a refused permission is your page's to report, with `editor.announce(message, { assertive: true })`. `startRecording()` without a stream says `Recording failed: No microphone stream available`.
+`microphoneFailed` is said here for a microphone that goes away during a take only: the page opens the microphone and hands the element a stream, so a refused permission is your page's to report, with `editor.announce(message, { assertive: true })`. `startRecording()` without a stream says `Recording failed: No microphone stream available`, and with a stream whose microphone has ended it says that.
 
 Both are JavaScript only; there is no attribute. A `<daw-track>` or `<daw-clip>` your page appends or removes is no undo step, so only the audio that loads for it is announced; a user's edit (a drag, a key, a remove button, a dropped file) is.
 

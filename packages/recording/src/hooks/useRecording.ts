@@ -11,6 +11,7 @@ import {
   appendPeaks,
   createValueSource,
   needsResume,
+  microphoneRefusal,
   fitTakePeaks,
   generatePeaks,
   peaksScaleAtZoom,
@@ -185,25 +186,14 @@ export function useRecordingWithTakeEnded(
 
   // Start recording. Resolves true when the capture pipeline started.
   const startRecording = useCallback(async (): Promise<boolean> => {
-    const refuseEndedStream = (message: string): boolean => {
-      if (stream?.getAudioTracks()[0]?.readyState !== 'ended') return false;
-      setError(new Error(message));
-      return true;
-    };
     if (isRecordingRef.current || startingEpochRef.current === mountEpochRef.current) return false;
-    if (!stream) {
-      setError(new Error('No microphone stream available'));
+    // useMicrophoneAccess clears a stream that has ended; one the app passes in
+    // itself can still be ended.
+    const refusal = microphoneRefusal(stream);
+    if (!stream || refusal) {
+      setError(refusal);
       return false;
     }
-    // An ended track delivers silence and fires no further event.
-    // useMicrophoneAccess clears such a stream; one the app passes in itself
-    // can still be ended. Refuse, in place of a silent take.
-    if (
-      refuseEndedStream(
-        'The microphone stream has ended (the device was disconnected or its permission revoked).'
-      )
-    )
-      return false;
     const mountEpoch = mountEpochRef.current;
     startingEpochRef.current = mountEpoch;
 
@@ -232,12 +222,11 @@ export function useRecordingWithTakeEnded(
       // microphone (a stopped track fires no `ended`), or it was unplugged
       // before the take's own listener exists. Refuse, in place of a take
       // that records silence and does not end by itself (#947).
-      if (
-        refuseEndedStream(
-          'The microphone changed or was disconnected while recording was starting. Start recording again.'
-        )
-      )
+      const lost = microphoneRefusal(stream, true);
+      if (lost) {
+        setError(lost);
         return false;
+      }
 
       // Create MediaStreamSource from Tone's context
       // Each hook creates its own source to avoid cross-context issues in Firefox

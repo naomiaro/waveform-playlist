@@ -795,6 +795,37 @@ describe('RecordingController', () => {
       expect(controller.isRecording).toBe(false);
     });
 
+    it('a track that ended while the take was starting refuses it', async () => {
+      const say = vi.fn();
+      announceArrangement(host._arrangement, { ...createAnnouncer(), say });
+      holdTakes(host);
+      const { stream, track } = liveStream();
+      host.audioContext.audioWorklet.addModule = vi.fn(async () => {
+        Object.assign(track, { readyState: 'ended' });
+      });
+      const onError = vi.fn();
+      const onStart = vi.fn();
+      host.addEventListener('daw-recording-error', (e: CustomEvent) => onError(e.detail));
+      host.addEventListener('daw-recording-start', onStart);
+      const controller = new RecordingController(host);
+      await controller.startRecording(stream, { trackId: 'track-1' });
+      const message =
+        'The microphone changed or was disconnected while recording was starting. ' +
+        'Start recording again.';
+      expect(onError.mock.calls.map(([d]) => [d.trackId, d.error.message])).toEqual([
+        ['track-1', message],
+      ]);
+      const failed = say.mock.calls.filter(([name]) => name === 'recordingFailed');
+      expect(failed.map(([, facts]) => facts().error.message)).toEqual([message]);
+      expect(onStart).not.toHaveBeenCalled();
+      expect(host.audioContext.createMediaStreamSource).not.toHaveBeenCalled();
+      expect(host._arrangement.takes).toEqual([]);
+      expect(controller.isRecording).toBe(false);
+      // The next start is free.
+      await controller.startRecording(liveStream().stream, { trackId: 'track-1' });
+      expect(controller.isRecording).toBe(true);
+    });
+
     it("a track's 'ended' is announced as the microphone's, and a stop is not", async () => {
       const say = vi.fn();
       announceArrangement(host._arrangement, { ...createAnnouncer(), say });

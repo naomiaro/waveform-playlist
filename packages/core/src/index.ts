@@ -27,6 +27,7 @@ export * from './sourceLabel';
 export * from './fetchArrayBuffer';
 export * from './fetchPeaksFile';
 export * from './enumerateMicrophones';
+export * from './microphoneRefusal';
 export * from './annotations/boundaries';
 export * from './annotations/shortcuts';
 export * from './annotations/widgetKeys';

@@ -3806,6 +3806,17 @@ interface UseMicrophoneLevelReturn {
 }
 ```
 
+### microphoneRefusal (`@waveform-playlist/core`)
+
+Why a take cannot record from a stream: there is none, or its track has ended. Both editors refuse a start with it:
+
+```typescript
+function microphoneRefusal(
+  stream: MediaStream | null | undefined,
+  isStarting?: boolean // default false; true: checked again as the capture is about to begin, other words
+): Error | null; // null: it can record
+```
+
 ### enumerateMicrophones (`@waveform-playlist/core`)
 
 Framework-agnostic, permission-free microphone listing — usable without React (dawcore/vanilla consumers):

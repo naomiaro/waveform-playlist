@@ -16,6 +16,8 @@ beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
   await import('../elements/daw-clip');
+  await import('../elements/daw-transport');
+  await import('../elements/daw-record-button');
 });
 let warn: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
@@ -248,6 +250,47 @@ describe('<daw-editor> announcements', () => {
     expect(said(editor)[1][1]).toBe('Recording failed: No microphone stream available');
     expect(onError.mock.calls.map(([{ trackId }]) => trackId)).toEqual([null, 'A']);
     expect(onError.mock.calls[1][0].error.message).toBe('No microphone stream available');
+  });
+
+  it('refuses a stream whose microphone has ended, and leaves nothing behind', async () => {
+    const editor = await mount('A');
+    const button = document.createElement('daw-record-button');
+    editor.id = 'ended';
+    const transport = document.createElement('daw-transport');
+    transport.setAttribute('for', 'ended');
+    transport.append(button);
+    document.body.append(transport);
+    await editor.ready();
+    await vi.waitFor(() => expect(editor.canPlay).toBe(true));
+    await pause(50);
+    const onError = vi.fn();
+    const onStart = vi.fn();
+    editor.addEventListener('daw-recording-error', (event) =>
+      onError((event as CustomEvent).detail)
+    );
+    editor.addEventListener('daw-recording-start', onStart);
+    const takes = vi.spyOn(editor.arrangement!, 'addTake');
+    editor.selectedTrackId = 'A';
+    editor.recordingStream = {
+      getAudioTracks: () => [{ readyState: 'ended', getSettings: () => ({ channelCount: 1 }) }],
+    } as unknown as MediaStream;
+    const pressed = () => button.shadowRoot!.querySelector('button')!;
+    expect(pressed().hasAttribute('aria-disabled')).toBe(false);
+    const before = pressed().outerHTML;
+    pressed().click();
+    await pause();
+    const message =
+      'The microphone stream has ended (the device was disconnected or its permission revoked).';
+    expect(onError.mock.calls.map(([d]) => [d.trackId, d.error.message])).toEqual([['A', message]]);
+    expect(said(editor)).toEqual([[], [`Recording failed: ${message}`]]);
+    expect(onStart).not.toHaveBeenCalled();
+    expect(takes).not.toHaveBeenCalled();
+    expect(editor.isRecording).toBe(false);
+    expect(editor.arrangement!.getTracks().map(({ id, clips }) => [id, clips.length])).toEqual([
+      ['A', 0],
+    ]);
+    expect(editor.canUndo).toBe(false);
+    expect(pressed().outerHTML).toBe(before);
   });
 
   it('still says what was recorded when a start is refused while the take is being saved', async () => {

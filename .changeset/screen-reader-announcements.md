@@ -16,6 +16,8 @@ A microphone error with no take asked for says "Microphone not available: …"; 
 
 `<daw-editor>`: `startRecording()` without a stream now sends `daw-recording-error`, like the other refused starts, where it only warned. The error of a take too short to save is now "Recording was too short to save. Try recording for longer.", as in React.
 
+`<daw-editor>` refuses a take on a microphone that has ended, before the start and while it is starting, with the words of the React editor and a `daw-recording-error`; before, it recorded silence and saved it. The rule is one function in core, `microphoneRefusal(stream, isStarting?)`.
+
 While a take records, nothing is said but a failure of the recording. Its start is silent, because the open microphone would record the words; an app can give `recordingStarted` a text.
 
 **A live region of your own for one of these is now read besides the announcement:** remove its `role="alert"` or `aria-live` and keep the text (upgrade guide).

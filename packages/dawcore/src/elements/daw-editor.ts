@@ -62,6 +62,7 @@ import {
   isSnapTo,
   isValidPpqn,
   isValidTempo,
+  microphoneRefusal,
   refuseSignalAsOptions,
   trackKind,
   endlessTimelineEnd,
@@ -6640,10 +6641,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (this._recordingController.refusesStart(targetId)) return;
     // Engine's rule, as in the React hook: not without a track, not before the
     // first ready (#1203), not while the playlist plays or is about to (#1294), not on a track the arrangement does not hold, not on a MIDI
-    // track (#756), not over a clip whose audio is not loaded.
-    const error =
-      takeRefusal(this._arrangement, targetId) ??
-      (s ? null : new Error('No microphone stream available'));
+    // track (#756), not over a clip whose audio is not loaded. Then core's: not without
+    // a stream that is live.
+    const error = takeRefusal(this._arrangement, targetId) ?? microphoneRefusal(s);
     if (!targetId || !s || error) {
       console.warn('[dawcore] startRecording: ' + String(error?.message));
       this.dispatchEvent(

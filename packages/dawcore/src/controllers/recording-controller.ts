@@ -7,6 +7,7 @@ import {
   concatenateAudioData,
   createAudioBuffer,
   createValueSource,
+  microphoneRefusal,
   needsResume,
   generatePeaks,
   peaksScaleAtZoom,
@@ -280,6 +281,9 @@ export class RecordingController implements ReactiveController {
         this._cancelStart(take, 'editor was disconnected during setup');
         return;
       }
+      // The microphone can have ended meanwhile: a take on it records silence.
+      const lost = microphoneRefusal(stream, true);
+      if (lost) throw lost;
 
       // Detect channel count from stream (not source.channelCount — defaults to 2 per spec).
       // Fall back to user-provided channelCount option, then 1.
