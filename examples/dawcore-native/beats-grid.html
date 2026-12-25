@@ -71,7 +71,8 @@
 
   <script type="module">import '@dawcore/components';</script>
 
-  <daw-editor id="editor" scale-mode="beats" grid ticks-per-pixel="24" bpm="126" snap-to="smart"
+  <!-- The .dat files reach 256 samples per pixel; the closest zoom, 8 ticks (190 samples at 126 bpm), is drawn from the audio. -->
+  <daw-editor id="editor" regenerate-peaks scale-mode="beats" grid ticks-per-pixel="24" bpm="126" snap-to="smart"
               samples-per-pixel="1024" wave-height="80" timescale file-drop clip-headers interactive-clips>
     <daw-annotation-track id="sections" name="Sections" editable link-endpoints box-label="none">
       <daw-annotation start-tick="0" end-tick="7680"></daw-annotation>

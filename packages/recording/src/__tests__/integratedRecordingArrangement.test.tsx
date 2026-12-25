@@ -5,12 +5,17 @@
 // audio is not loaded (a punch-in can only carve loaded clips).
 import { renderHook, act, cleanup, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { attachDecodeContext, attachPlayback } from '@waveform-playlist/engine';
+import {
+  announceArrangement,
+  attachDecodeContext,
+  attachPlayback,
+} from '@waveform-playlist/engine';
 import { attachedArrangement } from './helpers/attachedArrangement';
 import type { Arrangement, LoadSource } from '@waveform-playlist/engine';
-import { clipTimeUnits, isLoadingClip } from '@waveform-playlist/core';
+import { clipTimeUnits, createAnnouncer, isLoadingClip } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, LoadingClip } from '@waveform-playlist/core';
 import {
+  env,
   fakeBuffer,
   pushSamples,
   recordingWorkletStarted,
@@ -171,9 +176,9 @@ describe('a take is an edit of the arrangement (#812)', () => {
     const arrangement = arrangementOf([track('track-1')]);
     const rendered = await mount(arrangement);
     const changes: unknown[] = [];
-    arrangement.subscribe((change) => {
+    arrangement.subscribe(({ edit, ...change }) => {
       // The take's own announcements ('recording') are not edits.
-      if (change.type !== 'recording') changes.push(change);
+      if (change.type !== 'recording') changes.push({ ...change, kind: edit?.kind });
     });
     let started = false;
     await act(async () => {
@@ -199,7 +204,11 @@ describe('a take is an edit of the arrangement (#812)', () => {
     });
     expect(clipsOf(arrangement, 'track-1').map((c) => c.id)).not.toContain('L');
     expect(changes).toEqual([
-      { type: 'update', removedClips: [{ trackId: 'track-1', clipId: 'L', cause: 'requested' }] },
+      {
+        type: 'update',
+        kind: 'clipAdd',
+        removedClips: [{ trackId: 'track-1', clipId: 'L', cause: 'requested' }],
+      },
     ]);
   });
 
@@ -239,24 +248,159 @@ describe('a take is an edit of the arrangement (#812)', () => {
     expect(clipsOf(arrangement, 'new-track')).toHaveLength(0);
   });
 
-  it('the track a take is recording onto, removed during the take: the take ends with the could-not-be-saved error and changes nothing', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const arrangement = arrangementOf([track('track-1'), track('track-2')]);
-    const rendered = await mount(arrangement);
-    await act(async () => {
-      await rendered.result.current.startRecording();
-    });
-    act(() => pushSamples(1024));
-    act(() => arrangement.removeTrack('track-1'));
-    const after = arrangement.getTracks();
-    await act(async () => {
-      await rendered.result.current.stopRecording();
+  // The maintainer's rulings of 2026-12-24, as <daw-editor>'s take has them
+  // (daw-editor-take-transport.test.ts). The refusal itself: engine's
+  // trackOfATake.test.ts.
+  describe('the track of a take', () => {
+    const LOST = 'The recording on "Vocals" could not be saved: the track is gone.';
+    /** A take on a track whose adding is the newest undo step. */
+    async function takeOnNewTrack() {
+      const arrangement = arrangementOf([track('track-1')]);
+      arrangement.addTrack(track('new', [], 'Vocals'), { undoable: true });
+      const rendered = await mount(arrangement, 'new');
+      await act(async () => {
+        await rendered.result.current.startRecording();
+      });
+      act(() => pushSamples(1024));
+      const stop = () =>
+        act(async () => {
+          await rendered.result.current.stopRecording();
+        });
+      return { arrangement, rendered, stop };
+    }
+
+    it('cannot be removed until the take is saved', async () => {
+      const { arrangement, stop } = await takeOnNewTrack();
+      expect(() => arrangement.removeTrack('new')).toThrow('Cannot remove track "Vocals"');
+      // Also by a listener of the change that brings the clip.
+      const refusals: string[] = [];
+      const unsubscribe = arrangement.subscribe(({ type }) => {
+        if (type !== 'update') return;
+        try {
+          arrangement.removeTrack('new');
+        } catch (err) {
+          refusals.push(String(err));
+        }
+      });
+      await stop();
+      unsubscribe();
+      expect(refusals).toEqual([expect.stringContaining('Cannot remove track "Vocals"')]);
+      expect(clipsOf(arrangement, 'new')).toHaveLength(1);
+      arrangement.removeTrack('new');
+      expect(arrangement.getTracks().map((t) => t.id)).toEqual(['track-1']);
     });
 
-    expect(arrangement.getTracks()).toBe(after);
-    expect(rendered.result.current.error?.message).toBe(
-      'Recording completed but track "track-1" no longer exists. The recorded audio could not be saved.'
+    it('taken away by an Undo: the take goes on, and its loss is told at Stop with its audio', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { arrangement, rendered, stop } = await takeOnNewTrack();
+      act(() => arrangement.undo());
+      expect(rendered.result.current.isRecording).toBe(true);
+      expect(rendered.result.current.error).toBeNull();
+      act(() => pushSamples(1024));
+      const after = arrangement.getTracks();
+      // The editor that plays the arrangement announces the error, once.
+      const say = vi.fn();
+      const release = vi.fn();
+      announceArrangement(arrangement, { ...createAnnouncer(), say, hold: () => release });
+      await stop();
+      // In place of "Recording stopped", which would wait for the take's clip.
+      expect(release).toHaveBeenCalledTimes(1);
+
+      expect(arrangement.getTracks()).toBe(after);
+      expect(rendered.result.current.error?.message).toBe(LOST);
+      expect(warn).toHaveBeenCalledWith(`[waveform-playlist] ${LOST}`);
+      expect(rendered.result.current.lostTake).toEqual({
+        trackId: 'new',
+        audioBuffer: expect.objectContaining({ length: 2048 }),
+        start: 0,
+        duration: 2048 / RATE,
+        offset: 0,
+      });
+
+      rendered.rerender({ id: 'track-1' });
+      const failures = say.mock.calls.filter(([name]) => name === 'recordingFailed');
+      expect(failures.map(([, facts]) => facts())).toEqual([
+        { error: rendered.result.current.error },
+      ]);
+      // The next take lets go of both.
+      await act(async () => {
+        await rendered.result.current.startRecording();
+      });
+      expect(rendered.result.current.lostTake).toBeNull();
+      expect(rendered.result.current.error).toBeNull();
+    });
+
+    it('brought back by a Redo before Stop: the take is saved', async () => {
+      const { arrangement, rendered, stop } = await takeOnNewTrack();
+      act(() => arrangement.undo());
+      act(() => arrangement.redo());
+      await stop();
+      expect(clipsOf(arrangement, 'new')).toHaveLength(1);
+      expect(rendered.result.current.lostTake).toBeNull();
+      expect(rendered.result.current.error).toBeNull();
+    });
+
+    it.each(['a Redo of its removal', 'an aborted transaction'])(
+      'taken away by %s: the loss is told, with its audio',
+      async (way) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const arrangement = arrangementOf([track('track-1')]);
+        const redo = way.startsWith('a Redo');
+        if (!redo) arrangement.beginTransaction();
+        arrangement.addTrack(track('new', [], 'Vocals'), { undoable: true });
+        if (redo) {
+          arrangement.removeTrack('new');
+          arrangement.undo();
+        }
+        const rendered = await mount(arrangement, 'new');
+        await act(async () => {
+          await rendered.result.current.startRecording();
+        });
+        act(() => pushSamples(1024));
+        act(() => void (redo ? arrangement.redo() : arrangement.abortTransaction()));
+        expect(arrangement.getTracks().map((t) => t.id)).toEqual(['track-1']);
+        await act(async () => {
+          await rendered.result.current.stopRecording();
+        });
+        expect(rendered.result.current.error?.message).toBe(LOST);
+        expect(rendered.result.current.lostTake?.audioBuffer.length).toBe(1024);
+        expect(arrangement.takeTrackIds.size).toBe(0);
+      }
     );
+
+    it('the app hands in another arrangement: the take is saved in its own, or told as lost once', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      for (const gone of [false, true]) {
+        const own = arrangementOf([]);
+        own.addTrack(track('new', [], 'Vocals'), { undoable: true });
+        const other = arrangementOf([track('new', [], 'Other')]);
+        const rendered = renderHook(
+          ({ arrangement }) => useIntegratedRecording(arrangement, 'new'),
+          { initialProps: { arrangement: own } }
+        );
+        await act(async () => {
+          await rendered.result.current.requestMicAccess();
+        });
+        await act(async () => {
+          await rendered.result.current.startRecording();
+        });
+        act(() => pushSamples(1024));
+        if (gone) act(() => own.undo());
+        await act(async () => {
+          rendered.rerender({ arrangement: other });
+        });
+        await act(async () => {
+          await rendered.result.current.stopRecording();
+        });
+        const told = warn.mock.calls.filter(([text]) => String(text).includes(LOST));
+        expect(told).toHaveLength(gone ? 1 : 0);
+        expect(rendered.result.current.lostTake?.audioBuffer.length).toBe(gone ? 1024 : undefined);
+        if (!gone) expect(clipsOf(own, 'new')).toHaveLength(1);
+        expect(clipsOf(other, 'new')).toEqual([]);
+        expect(own.takeTrackIds.size + other.takeTrackIds.size).toBe(0);
+        rendered.unmount();
+      }
+    });
   });
 
   it('a track that became a MIDI track during the take: the arrangement refuses the take, the hook reports it, nothing changes', async () => {
@@ -275,13 +419,16 @@ describe('a take is an edit of the arrangement (#812)', () => {
 
     expect(arrangement.getTracks()).toBe(after);
     const error = rendered.result.current.error as Error & { cause?: unknown };
-    expect(error.message).toMatch(
-      /^Recording completed but the take could not be saved on track "track-1": \[waveform-playlist\] Track "track-1" is a midi track/
+    expect(error.message).toBe(
+      'The recording on "track-1" could not be saved: the track does not take it.'
     );
     // The arrangement's own error is kept.
-    expect(error.cause).toBeInstanceOf(Error);
-    expect(error.message.endsWith((error.cause as Error).message)).toBe(true);
-    expect(warn).toHaveBeenCalledWith(`[waveform-playlist] ${error.message}`);
+    expect((error.cause as Error).message).toContain('Track "track-1" is a midi track');
+    expect(warn).toHaveBeenCalledWith(`[waveform-playlist] ${error.message}`, error.cause);
+    expect(rendered.result.current.lostTake).toMatchObject({
+      trackId: 'track-1',
+      duration: 1024 / RATE,
+    });
   });
 });
 
@@ -421,5 +568,54 @@ describe('startRecording refuses before anything is recorded (#812)', () => {
     expect(started).toBe(true);
     expect(rendered.result.current.recordingTrackId).toBe('added');
     expect(rendered.result.current.error).toBeNull();
+  });
+});
+
+describe('a take that never captures lets its track go', () => {
+  /** A start that waits for the audio context for ever. */
+  const never = () => {
+    env.context.state = 'suspended';
+    env.context.resume = vi.fn(() => new Promise<void>(() => {}));
+  };
+  const setup = async () => {
+    const arrangement = arrangementOf([track('track-1')]);
+    const rendered = await mount(arrangement);
+    return { arrangement, rendered, hook: rendered.result };
+  };
+  const isFree = (arrangement: Arrangement) => {
+    expect([...arrangement.takeTrackIds]).toEqual([]);
+    arrangement.removeTrack('track-1');
+    expect(arrangement.getTracks()).toEqual([]);
+  };
+
+  it('when its start fails', async () => {
+    const { arrangement, hook } = await setup();
+    env.context.createAudioWorkletNode = vi.fn(() => {
+      throw new Error('no node');
+    });
+    let started: boolean | undefined;
+    await act(async () => {
+      started = await hook.current.startRecording();
+    });
+    expect(started).toBe(false);
+    isFree(arrangement);
+  });
+
+  it('when it is stopped before its start settles', async () => {
+    const { arrangement, hook } = await setup();
+    never();
+    act(() => void hook.current.startRecording());
+    expect(() => arrangement.removeTrack('track-1')).toThrow('Cannot remove track');
+    await act(async () => hook.current.stopRecording());
+    isFree(arrangement);
+  });
+
+  it('when its component unmounts before its start settles', async () => {
+    const { arrangement, rendered, hook } = await setup();
+    never();
+    act(() => void hook.current.startRecording());
+    expect(arrangement.takeTrackIds.size).toBe(1);
+    rendered.unmount();
+    isFree(arrangement);
   });
 });

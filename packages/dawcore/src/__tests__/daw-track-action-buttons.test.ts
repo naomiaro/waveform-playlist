@@ -275,17 +275,20 @@ function declarations(el: Any, selector: string): string[] {
 }
 
 it('a held Enter on <daw-move-track-button> repeats: each is one step', async () => {
-  await kickEditor();
-  const el = await place(button('daw-move-track-button', { for: 'kick', direction: 'down' }));
-  const repeat = new KeyboardEvent('keydown', {
-    key: 'Enter',
-    repeat: true,
-    bubbles: true,
-    composed: true,
-    cancelable: true,
+  const el = await linkedTo('for', 'daw-move-track-button', await reorderEditor(), 'a', {
+    direction: 'down',
   });
-  // `true`: not prevented, so the browser clicks.
-  expect(inner(el).dispatchEvent(repeat)).toBe(true);
+  for (const repeat of [false, true]) {
+    const enter = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      repeat,
+      bubbles: true,
+      composed: true,
+      cancelable: true,
+    });
+    // `true`: not prevented, so the browser clicks.
+    expect(inner(el).dispatchEvent(enter), String(repeat)).toBe(true);
+  }
 });
 
 describe.each(MODES)('<daw-move-track-button> linked by %s', (mode) => {

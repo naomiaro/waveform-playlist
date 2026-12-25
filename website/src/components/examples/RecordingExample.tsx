@@ -12,7 +12,7 @@
  *   take together with playback; Record waits until nothing plays
  */
 
-import React, { useState, useEffect, useCallback, useRef, useMemo, useSyncExternalStore } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useSyncExternalStore } from 'react';
 import styled from 'styled-components';
 import { Theme, Button, Text } from '@radix-ui/themes';
 import '@radix-ui/themes/styles.css';
@@ -181,18 +181,12 @@ const ErrorBanner = styled.div`
 // Inner component that uses playlist context
 interface RecordingControlsInnerProps {
   arrangement: Arrangement;
-  selectedTrackId: string | null;
-  setSelectedTrackId: (id: string | null) => void;
-  onAddTrack: () => void;
   roundTripLatency: number | undefined;
   setRoundTripLatency: (seconds: number | undefined) => void;
 }
 
 const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
   arrangement,
-  selectedTrackId,
-  setSelectedTrackId,
-  onAddTrack,
   roundTripLatency,
   setRoundTripLatency,
 }) => {
@@ -201,27 +195,30 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
   const { isAutomaticScroll } = useDisplaySettings();
   const { samplesPerPixel } = useZoom();
   const { getScrollContainers, play, seekTo } = usePlaybackControls();
-  const { setSelectedTrackId: setProviderSelectedTrackId } = useEditorControls();
-  const { selectedTrackId: providerSelectedTrackId } = useSelectedTrackId();
   const trackCount = useArrangementTracks(arrangement).length;
   // Dropped files that could not be decoded: their tracks are removed, the list stays
   const failedDrops = useFailedDrops(arrangement);
 
-  // Sync local → provider when local state changes (e.g. auto-create track)
-  useEffect(() => {
-    setProviderSelectedTrackId(selectedTrackId);
-  }, [selectedTrackId, setProviderSelectedTrackId]);
+  // The provider owns the selection: a click on a track, a focus in its
+  // controls and "+ New Track" all write it there, and the take reads it. It
+  // clears it itself when the selected track is removed.
+  const { selectedTrackId } = useSelectedTrackId();
+  const { setSelectedTrackId } = useEditorControls();
 
-  // Sync provider → local when user clicks a track in the waveform area.
-  // Only react to provider changes (not local), to avoid overwriting local
-  // state with stale provider values during auto-create track flows.
-  const prevProviderTrackIdRef = useRef(providerSelectedTrackId);
-  useEffect(() => {
-    if (providerSelectedTrackId !== prevProviderTrackIdRef.current) {
-      prevProviderTrackIdRef.current = providerSelectedTrackId;
-      setSelectedTrackId(providerSelectedTrackId);
-    }
-  }, [providerSelectedTrackId, setSelectedTrackId]);
+  // addTrack is synchronous: a take started right after finds the track
+  const addNewTrack = useCallback(() => {
+    const newTrack = createTrack({
+      name: `Track ${arrangement.getTracks().length + 1}`,
+      clips: [],
+      muted: false,
+      soloed: false,
+      volume: 1.0,
+      pan: 0,
+    });
+    // The user's "new track": one undo step (#994: an add is none unless asked)
+    arrangement.addTrack(newTrack, { undoable: true });
+    setSelectedTrackId(newTrack.id);
+  }, [arrangement, setSelectedTrackId]);
 
   // Flag to auto-start recording after creating a new track
   const [shouldAutoStartRecording, setShouldAutoStartRecording] = useState(false);
@@ -236,7 +233,6 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
     selectedDevice,
     stream,
     startRecording,
-    stopRecording,
     requestMicAccess,
     changeDevice,
     error,
@@ -297,14 +293,14 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
     // Shift+click: always create a new track (like Shift+R)
     if (e.shiftKey) {
       setShouldAutoStartRecording(true);
-      onAddTrack();
+      addNewTrack();
       return;
     }
 
     // Auto-create track if none selected
     if (!selectedTrackId) {
       setShouldAutoStartRecording(true);
-      onAddTrack();
+      addNewTrack();
       return;
     }
 
@@ -316,8 +312,8 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
   const handleForceNewTrackRecord = useCallback(() => {
     if (!canRecord) return;
     setShouldAutoStartRecording(true);
-    onAddTrack();
-  }, [canRecord, onAddTrack]);
+    addNewTrack();
+  }, [canRecord, addNewTrack]);
 
   // R: record on selected track (auto-create if none selected)
   const handleRecordShortcut = useCallback(() => {
@@ -325,12 +321,12 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
 
     if (!selectedTrackId) {
       setShouldAutoStartRecording(true);
-      onAddTrack();
+      addNewTrack();
       return;
     }
 
     startRecordingWithPlayback();
-  }, [canRecord, selectedTrackId, onAddTrack, startRecordingWithPlayback]);
+  }, [canRecord, selectedTrackId, addNewTrack, startRecordingWithPlayback]);
 
   // Space, Escape and 0 are the preset's
   const recordShortcuts = useMemo(() => [
@@ -388,21 +384,9 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
   );
 
   const handleRemoveTrack = useCallback(
-    async (trackId: string) => {
+    (trackId: string) => {
       const trackToRemove = arrangement.getTracks().find((track) => track.id === trackId);
       if (!trackToRemove) return;
-
-      // Stop recording if we're removing the track being recorded to
-      // Must await so the recorded clip is saved before the track is removed
-      // (the track the take was started on, which need not be the selected one).
-      if (isRecording && trackToRemove.id === recordingTrackId) {
-        await stopRecording();
-      }
-
-      // Clear selection if removed track was selected
-      if (trackToRemove.id === selectedTrackId) {
-        setSelectedTrackId(null);
-      }
 
       arrangement.removeTrack(trackId);
 
@@ -416,11 +400,6 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
     },
     [
       arrangement,
-      selectedTrackId,
-      setSelectedTrackId,
-      isRecording,
-      recordingTrackId,
-      stopRecording,
       seekTo,
     ]
   );
@@ -531,7 +510,7 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
         </ToolbarSection>
 
         <ToolbarSection $noBorder>
-          <BaseControlButton onClick={onAddTrack} onKeyDown={ignoreHeldEnter}>
+          <BaseControlButton onClick={addNewTrack} onKeyDown={ignoreHeldEnter}>
             + New Track
           </BaseControlButton>
           <ExportWavButton
@@ -611,22 +590,6 @@ export function RecordingExample() {
   // A change reaches the running adapter, for the next take.
   const [roundTripLatency, setRoundTripLatency] = useState<number | undefined>(undefined);
   const createAdapter = useToneAdapter({ sampleRate: 48000, roundTripLatency });
-  const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
-
-  // addTrack is synchronous: a take started right after finds the track
-  const handleAddTrack = useCallback(() => {
-    const newTrack = createTrack({
-      name: `Track ${arrangement.getTracks().length + 1}`,
-      clips: [],
-      muted: false,
-      soloed: false,
-      volume: 1.0,
-      pan: 0,
-    });
-    // The user's "new track": one undo step (#994: an add is none unless asked)
-    arrangement.addTrack(newTrack, { undoable: true });
-    setSelectedTrackId(newTrack.id);
-  }, [arrangement]);
 
   return (
     <Theme appearance={isDark ? 'dark' : 'light'} accentColor="blue" grayColor="slate" radius="medium">
@@ -642,9 +605,6 @@ export function RecordingExample() {
         >
           <RecordingControlsInner
             arrangement={arrangement}
-            selectedTrackId={selectedTrackId}
-            setSelectedTrackId={setSelectedTrackId}
-            onAddTrack={handleAddTrack}
             roundTripLatency={roundTripLatency}
             setRoundTripLatency={setRoundTripLatency}
           />

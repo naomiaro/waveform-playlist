@@ -249,7 +249,7 @@ useEffect(() => {
 
 ### Mic Disconnect Detection
 
-`useRecording` automatically detects when the microphone is unplugged or permission is revoked during recording. When the `MediaStreamTrack` 'ended' event fires, the hook stops the take and sets an `error` state. What was recorded until then is kept: it is in `audioBuffer`.
+`useRecording` automatically detects when the microphone is unplugged or permission is revoked during recording. When the `MediaStreamTrack` 'ended' event fires, the hook stops the take and sets an `error` state. What was recorded until then is kept: it is in `audioBuffer`. A take that is stopped before any audio arrived has none: `audioBuffer` is `null` and `error` says "No audio data captured".
 
 ```tsx
 const { error, audioBuffer } = useRecording(stream);
@@ -262,7 +262,7 @@ const { error, audioBuffer } = useRecording(stream);
 
 `useIntegratedRecording` adds that take to the track it was started on, as `stopRecording()` does.
 
-`useMicrophoneAccess` follows the same event, recording or not: when the microphone's track ends, `stream` becomes `null` and `error` says "The microphone was disconnected or its permission was revoked. Request microphone access again." (`useIntegratedRecording` reports this one). The hooks never open another microphone by themselves, also when one is available: call `requestAccess()` / `requestMicAccess()` again, or `changeDevice(deviceId)` for a specific one. `devices` follows what is plugged in, and `selectedDevice` of `useIntegratedRecording` is `null` until a microphone is open again (see [Choosing a Microphone](#choosing-a-microphone)).
+`useMicrophoneAccess` follows the same event, recording or not: when the microphone's track ends, `stream` becomes `null` and `error` says "The microphone was disconnected or its permission was revoked." (`useIntegratedRecording` reports this one). The hooks never open another microphone by themselves, also when one is available: call `requestAccess()` / `requestMicAccess()` again, or `changeDevice(deviceId)` for a specific one. `devices` follows what is plugged in, and `selectedDevice` of `useIntegratedRecording` is `null` until a microphone is open again (see [Choosing a Microphone](#choosing-a-microphone)).
 
 `useRecording` given an ended stream of your own refuses to start: `startRecording()` resolves `false` with an `error`, in place of recording silence. The same when the stream ends while the start is still getting ready (the audio context, the recording worklet): another microphone was opened (`requestAccess()`, or `requestMicAccess()` / `changeDevice()` of `useIntegratedRecording`), or it was unplugged. Press Record again once a microphone is open again.
 
@@ -466,13 +466,15 @@ function ClippingIndicator({ stream }: { stream: MediaStream | null }) {
 For multi-track recording with automatic track management, use the `useIntegratedRecording` hook from `@waveform-playlist/recording`. It takes the arrangement that owns the tracks and the id of the track to record onto:
 
 ```tsx
-import { useArrangement } from '@waveform-playlist/browser/web-audio';
+import { useArrangement, useSelectedTrackId } from '@waveform-playlist/browser/web-audio';
 import { useIntegratedRecording } from '@waveform-playlist/recording';
 
 // Under <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
 // (createAdapter from useToneAdapter(), in the component that renders the provider)
-function RecordToPlaylist({ selectedTrackId }: { selectedTrackId: string | null }) {
+function RecordToPlaylist() {
   const arrangement = useArrangement();
+  // The provider's selection: do not keep a second copy of it in your app
+  const { selectedTrackId } = useSelectedTrackId();
 
   const { isRecording, startRecording, stopRecording, requestMicAccess, stream, error } =
     useIntegratedRecording(arrangement, selectedTrackId);
@@ -498,15 +500,17 @@ function RecordToPlaylist({ selectedTrackId }: { selectedTrackId: string | null 
       <button onClick={handleRecord}>
         {isRecording ? 'Stop & Add to Playlist' : 'Start Recording'}
       </button>
-      {error && <span role="alert">{error.message}</span>}
+      {error && <span>{error.message}</span>}
     </>
   );
 }
 ```
 
+The provider that plays the arrangement announces the end of a take, a take that failed and a microphone that is not available to a screen reader, so the text above has no `role="alert"` ([Screen Reader Announcements](/docs/react/guides/screen-readers)). The start of a take is silent unless you give it a text: the open microphone would record it.
+
 The hook keeps no copy of the tracks: it reads the arrangement when the take starts and when it ends. The take is added to the track it was started on (whatever is selected by then) with one `arrangement.updateTrack()`, so the take and the clips it trims, removes or splits are **one undo step**.
 
-`startRecording()` resolves `false`, records nothing and sets `error` when the take cannot start. Each message starts with `Cannot start recording: ` and names the track (a track with no name is "Untitled"):
+`startRecording()` resolves `false`, records nothing and sets `error` when the take cannot start. Except for the two about the microphone, which are checked last, each message starts with `Cannot start recording: `; one about a track names it (a track with no name is "Untitled"):
 
 | Case                                              | Message                                                                                                                                                    |
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -518,8 +522,27 @@ The hook keeps no copy of the tracks: it reads the arrangement when the take sta
 | The track holds a clip still loading              | `Cannot start recording: "<name>" holds a clip whose audio is still loading ("<clip id>"). Start the take once it has loaded.`                             |
 | A clip of the track failed to load                | `Cannot start recording: the audio of clip "<clip id>" on "<name>" could not be loaded (<reason>). Retry it with arrangement.retry(), or remove the clip.` |
 | A clip of the track cannot be made from its audio | `Cannot start recording: a clip on "<name>" cannot be made from its audio (<reason>). Correct or remove the clip.`                                         |
+| No microphone is open                             | `No microphone stream available`                                                                                                                           |
+| The open microphone has ended                     | `The microphone stream has ended (the device was disconnected or its permission revoked).`                                                                 |
 
-At the end of a take, a track that was removed meanwhile gives `Recording completed but track "<id>" no longer exists. The recorded audio could not be saved.`, and a track the arrangement refuses the take on gives `Recording completed but the take could not be saved on track "<id>": <reason>` (with the arrangement's error as `cause`). Both are logged as console warnings and set `error`; the take is not kept.
+The track of a take stays until the take is saved: `arrangement.removeTrack()` throws, and `<TrackRemoveButton />` and `<ClearAllButton />` are unavailable. To remove it, end the take first: `await stopRecording()`, then `arrangement.removeTrack(trackId)`.
+
+An Undo, a Redo or an aborted transaction can still take the track away. The take goes on, and is saved when the track is back at its end. When it is not, `error` says `The recording on "<name>" could not be saved: the track is gone.` When the arrangement refuses the finished take, it says `The recording on "<name>" could not be saved: the track does not take it.`, with the arrangement's error as `cause`. Both are logged as console warnings, and `lostTake` holds the audio, so that your app can keep it:
+
+```tsx
+const { error, lostTake, ...recording } = useIntegratedRecording(arrangement, selectedTrackId);
+
+const restore = () => {
+  if (!lostTake) return;
+  const { audioBuffer, start, duration, offset } = lostTake;
+  const clip = createClipFromSeconds({ audioBuffer, start, duration, offset });
+  arrangement.addTrack(createTrack({ name: 'Recovered', clips: [clip] }), { undoable: true });
+};
+
+return lostTake && <button onClick={restore}>Put the recording on a new track</button>;
+```
+
+`lostTake` is `null` again once the next take starts (a refused start leaves it). A component that unmounts during a take saves the take as it goes; one that cannot be saved then is only a console warning, since nothing is left to return it to. Keep the component that calls `useIntegratedRecording()` mounted, or call `stopRecording()` before it goes.
 
 ### Naming the Take
 
@@ -786,7 +809,7 @@ When exporting recordings, you can choose:
 This example uses `useIntegratedRecording` for automatic track management. Recorded audio is automatically added as a clip to the selected track:
 
 ```tsx
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 import {
   WaveformViewOptions,
   PlayPauseButton,
@@ -797,6 +820,8 @@ import {
   WebAudioProvider,
   Waveform,
   useCreateArrangement,
+  useEditorControls,
+  useSelectedTrackId,
 } from '@waveform-playlist/browser/web-audio';
 import { ExportWavButton } from '@waveform-playlist/browser/tone';
 import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
@@ -811,16 +836,19 @@ function ElapsedTime({ progress }: { progress: RecordingProgressSource }) {
   return <>{duration.toFixed(1)}s</>;
 }
 
-function RecordingControls({
-  arrangement,
-  selectedTrackId,
-  onAddTrack,
-}: {
-  arrangement: Arrangement;
-  selectedTrackId: string | null;
-  onAddTrack: () => void;
-}) {
+function RecordingControls({ arrangement }: { arrangement: Arrangement }) {
   const { isPlaying, isStarting, canPlay } = useIsPlaying();
+  // The provider owns the selection: a click on a track changes it too
+  const { selectedTrackId } = useSelectedTrackId();
+  const { setSelectedTrackId } = useEditorControls();
+
+  // addTrack is synchronous: the next take finds the track
+  const handleAddTrack = useCallback(() => {
+    const newTrack = createTrack({ name: `Track ${arrangement.getTracks().length + 1}` });
+    // The user's "new track": one undo step (an add without the option is none)
+    arrangement.addTrack(newTrack, { undoable: true });
+    setSelectedTrackId(newTrack.id);
+  }, [arrangement, setSelectedTrackId]);
 
   const {
     isRecording,
@@ -866,9 +894,9 @@ function RecordingControls({
           'Record'
         )}
       </button>
-      <button onClick={onAddTrack}>+ Add Track</button>
+      <button onClick={handleAddTrack}>+ Add Track</button>
       {stream && <SegmentedVUMeter meter={meter} />}
-      {error && <span role="alert">{error.message}</span>}
+      {error && <span>{error.message}</span>}
     </div>
   );
 }
@@ -877,15 +905,6 @@ function RecordingExample() {
   const createAdapter = useToneAdapter();
   // Starts empty: a take lands on a track added with "+ Add Track"
   const arrangement = useCreateArrangement();
-  const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
-
-  // addTrack is synchronous: the next take finds the track
-  const handleAddTrack = useCallback(() => {
-    const newTrack = createTrack({ name: `Track ${arrangement.getTracks().length + 1}` });
-    // The user's "new track": one undo step (an add without the option is none)
-    arrangement.addTrack(newTrack, { undoable: true });
-    setSelectedTrackId(newTrack.id);
-  }, [arrangement]);
 
   return (
     <WebAudioProvider
@@ -898,11 +917,7 @@ function RecordingExample() {
         <StopButton />
         <ExportWavButton label="Export" filename="recording" />
       </div>
-      <RecordingControls
-        arrangement={arrangement}
-        selectedTrackId={selectedTrackId}
-        onAddTrack={handleAddTrack}
-      />
+      <RecordingControls arrangement={arrangement} />
       <WaveformViewOptions waveHeight={100}>
         <Waveform />
       </WaveformViewOptions>
@@ -1024,5 +1039,6 @@ Recording requires:
 
 ## Next Steps
 
+- [Screen Reader Announcements](/docs/react/guides/screen-readers) - What is said during and after a take
 - [Annotations](/docs/react/guides/annotations) - Add annotations to recordings
 - [Track Management](/docs/react/guides/track-management) - Manage recorded tracks

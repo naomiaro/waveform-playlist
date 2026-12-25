@@ -83,6 +83,10 @@ interface WebAudioProviderProps {
   /** Draw and analyse every track as one channel. A provider option, not a
    *  view option: the provider computes the peaks with it. */
   mono?: boolean; // Default: false
+  /** Generate peaks from the audio of a clip that has `waveformData`: they replace peaks at another
+   *  sample rate than the view's, and serve the zooms the others do not reach. Off: the clip is drawn
+   *  only from its `waveformData`, and is blank at a zoom finer than that reaches. */
+  regeneratePeaks?: boolean; // Default: false
   samplesPerPixel?: number; // Default: 1024. Initial value: zoomIn()/zoomOut() change it; a later prop change is not followed. Text is read by HTML's float rules ('512px' is 512). Not a number above 0: 1024 with one warning
   zoomLevels?: number[];
   automaticScroll?: boolean; // Default: false. Initial value: setAutomaticScroll() changes it; a later prop change is not followed. While on, a drag during playback is one seek to the press, no range
@@ -150,6 +154,11 @@ interface WebAudioProviderProps {
    *  adapter whose dispose() closes its context can fail a load still in flight
    *  at a rebuild (arrangement.retry(src) starts it again). */
   createAdapter: CreateAdapter;
+  /** The words announced to a screen reader when something happened that is not
+   *  where the focus is: an edit, an undo, a pause, a finished export, a failure
+   *  (see "Announcements"). A key left out is said in English; a function that
+   *  returns '' silences its message. Read for each message. */
+  announcementText?: Partial<AnnouncementText>;
 }
 type CreateAdapter = () => PlayoutAdapter | Promise<PlayoutAdapter>; // exported by /web-audio
 // Removed (#892): effects, trackEffects, soundFontCache. They are useToneAdapter's options. A
@@ -262,6 +271,7 @@ interface MediaElementProviderProps {
   onReady?: () => void; // the media element has loaded its metadata; once per player. Pass a stable function
   onPlayRefused?: (error: Error) => void; // a play was refused (most often no user gesture) or the player threw, after the provider ended playback (a play() from it starts anew); not onError. Read when called
   onError?: (error: Error) => void; // player could not be created, the media failed (also mid-playback, which ends playback), or onReady threw (still ready); the provider adds no URL to the message. Pass a stable function
+  announcementText?: Partial<AnnouncementText>; // what a screen reader is told; the same prop as on WebAudioProvider
   /** Supply a custom MediaElementPlayout — skips dynamic import of @waveform-playlist/media-element-playout.
    *  It must implement on() and emit 'loadedmetadata' (without it isReady never turns true).
    *  The provider also listens for 'timeupdate', 'error' and 'playrejected'. */
@@ -271,6 +281,153 @@ interface MediaElementProviderProps {
 // They are props of <WaveformViewOptions>. The default waveHeight is 100 under both providers
 // (it was 100 under this one).
 ```
+
+---
+
+## Announcements
+
+_From `@waveform-playlist/core`; the props are `announcementText` on both providers, `editor.announcementText` on `<daw-editor>`._ What both editors say to a screen reader. The guide: [Screen Reader Announcements](/docs/react/guides/screen-readers).
+
+```typescript
+/**
+ * What one undo step changed.
+ *
+ * - `'trackChange'`: a field of a track (its name, how it is drawn).
+ * - `'clipChange'`: a clip's fields other than its times (name, gain, fades).
+ * - `'several'`: changes of more than one kind.
+ */
+type ArrangementEditKind =
+  | 'trackAdd'
+  | 'trackRemove'
+  | 'trackMove'
+  | 'trackChange'
+  | 'clipAdd'
+  | 'clipRemove'
+  | 'clipMove'
+  | 'clipTrim'
+  | 'clipSplit'
+  | 'clipChange'
+  | 'volume'
+  | 'mute'
+  | 'solo'
+  | 'pan'
+  | 'panLaw'
+  | 'several';
+
+/** A clip as it is after the edit (one that was removed: as it was). */
+interface ClipAnnouncement {
+  /** The clip's name; its track's for a clip without one. */
+  readonly clip: string;
+  readonly track: string;
+  /** Where it starts and ends on the timeline, in seconds. */
+  readonly start: number;
+  readonly end: number;
+  /** How many clips the edit changed; the other fields are the first one's. */
+  readonly count: number;
+}
+
+interface TrackAnnouncement {
+  readonly track: string;
+  /** How many tracks the edit added or removed; `track` is the first one. */
+  readonly count: number;
+}
+
+interface TrackMoveAnnouncement {
+  readonly track: string;
+  /** Its new place, counted from 1. */
+  readonly position: number;
+  /** How many tracks there are. */
+  readonly trackCount: number;
+}
+
+/** The edit an undo took back, or a redo made again. */
+interface UndoAnnouncement {
+  readonly edit: ArrangementEditKind;
+  /** The track, or the clip's track; `''` for `'several'`. */
+  readonly track: string;
+  /** The clip; `''` for an edit of tracks or of the mix. */
+  readonly clip: string;
+  /** How many tracks or clips the edit changed. */
+  readonly count: number;
+}
+
+interface PositionAnnouncement {
+  /** Where the cursor is, in seconds. */
+  readonly position: number;
+}
+
+interface RecordingAnnouncement {
+  readonly track: string;
+  /** The length of the saved take, in seconds; `null` when none was saved. */
+  readonly duration: number | null;
+}
+
+/**
+ * Every message, as a function of what happened. One that returns `''`
+ * silences its message; one that throws or returns something that is not a
+ * string says the English default.
+ */
+interface AnnouncementText {
+  /** Said for a track with an empty name. */
+  readonly untitledTrack: string;
+  readonly clipMoved: (clip: ClipAnnouncement) => string;
+  readonly clipTrimmed: (clip: ClipAnnouncement) => string;
+  /** `clip` is the first half: it ends where the clip was split. */
+  readonly clipSplit: (clip: ClipAnnouncement) => string;
+  readonly clipAdded: (clip: ClipAnnouncement) => string;
+  readonly clipRemoved: (clip: ClipAnnouncement) => string;
+  readonly trackAdded: (track: TrackAnnouncement) => string;
+  readonly trackRemoved: (track: TrackAnnouncement) => string;
+  readonly trackMoved: (track: TrackMoveAnnouncement) => string;
+  readonly undone: (step: UndoAnnouncement) => string;
+  readonly redone: (step: UndoAnnouncement) => string;
+  /** Once, when nothing is loading any more. */
+  readonly tracksLoaded: (loaded: { readonly tracks: readonly string[] }) => string;
+  readonly paused: (at: PositionAnnouncement) => string;
+  /** Stopped by the user or the app. */
+  readonly stopped: (at: PositionAnnouncement) => string;
+  /**
+   * A play came to the end it had; the cursor is back at `position`. Not a
+   * plain Play of a multitrack editor, which has no end and goes on until Stop
+   * or Pause: one of a selection, of an annotation without continuous play, or
+   * of an app that gave it an end. Under `MediaElementProvider` also the end of
+   * the audio.
+   */
+  readonly playbackEnded: (at: PositionAnnouncement) => string;
+  readonly exportFinished: () => string;
+  /**
+   * `''` by default: it would be spoken into the open microphone. A start that
+   * fails is always said, so silence means that it records.
+   */
+  readonly recordingStarted: (take: { readonly track: string }) => string;
+  /** After the microphone has stopped. */
+  readonly recordingStopped: (take: RecordingAnnouncement) => string;
+  /** The clips or tracks whose audio could not be loaded. Interrupts. */
+  readonly loadFailed: (failed: { readonly names: readonly string[] }) => string;
+  /** Interrupts. */
+  readonly exportFailed: (failed: { readonly error: Error }) => string;
+  /** A take that was asked for did not start, or was lost. Interrupts. */
+  readonly recordingFailed: (failed: { readonly error: Error }) => string;
+  /**
+   * No microphone, with no take asked for: a refused permission, or one that was
+   * unplugged. Interrupts. Said by React's `useIntegratedRecording`;
+   * `<daw-editor>`, which is given a stream, says it for one that ends during a take.
+   */
+  readonly microphoneFailed: (failed: { readonly error: Error }) => string;
+}
+
+/** The messages: every key of the table but the word for an unnamed track. */
+type AnnouncementName = Exclude<keyof AnnouncementText, 'untitledTrack'>;
+
+const DEFAULT_ANNOUNCEMENT_TEXT: AnnouncementText; // the English messages (frozen)
+
+// For the two editors: createAnnouncer(options?: AnnouncerOptions): Announcer. It keeps the messages an editor's two
+// live regions draw (`regions: ValueSource<AnnouncementRegions>`), says one of the table (`say`), one of the app's
+// (`announce`), what the play state told (`playback`; `keepPlayback` holds on to a pause or stop not said yet) and how an export ended (`followExport`), and is quiet while a
+// take records (`hold`).
+```
+
+Not announced: the start of playback, mute / solo / volume / pan / a new name (the focused control says them; their undo is announced), a change that is no undo step, an undo that changes nothing, an edit of several kinds, a take that starts, the end of a play because another arrangement is played.
 
 ---
 
@@ -652,6 +809,21 @@ interface ZoomContextValue {
   samplesPerPixel: number;
   canZoomIn: boolean;
   canZoomOut: boolean;
+}
+```
+
+### useAnnounce()
+
+```typescript
+/**
+ * A function that says a message to a screen reader through the provider's
+ * live regions. It keeps its identity; the hook never re-renders its component.
+ */
+function useAnnounce(): (message: string, options?: AnnounceOptions) => void;
+
+interface AnnounceOptions {
+  /** Interrupts what is being read. For failures only. */
+  readonly assertive?: boolean;
 }
 ```
 
@@ -1742,7 +1914,8 @@ type PlayEvent<A> =
   /** The app plays, pauses or stops the engine itself (#1297), or the engine ended the play. */
   | { readonly type: 'enginePlayed'; readonly from: number }
   | { readonly type: 'enginePaused' }
-  | { readonly type: 'engineStopped' }
+  /** `atEnd`: it ended the play it was given an end for; nobody stopped it. */
+  | { readonly type: 'engineStopped'; readonly atEnd?: true }
   /** The annotations are other ones now: the end of the one that plays may have moved. */
   | { readonly type: 'annotationsChanged' }
   /** `renamed` gives an annotation the name it has now. Sent before the change it came with. */
@@ -1776,7 +1949,9 @@ interface PlayFailedEvent {
 
 /** What a player is told once its audio has been dealt with. */
 type PlayNews =
-  | { readonly what: 'starting' | 'playing' | 'paused' | 'stopped' }
+  | { readonly what: 'starting' | 'playing' | 'paused' }
+  /** `atEnd`: the play came to the end it had, and was not stopped. A play without an end has none. */
+  | { readonly what: 'stopped'; readonly atEnd?: true }
   /** The cursor, or what plays or waits, went to `at`, in seconds. */
   | { readonly what: 'seeked'; readonly at: number }
   | { readonly what: 'refused'; readonly error: unknown; readonly during: PlayEventType };
@@ -2809,6 +2984,8 @@ import {
   attachDecodeContext,
   defaultLoadSource,
   takeRefusal,
+  trackRemovalRefusal,
+  takeNotSaved,
   takePosition,
   takeLatency,
   callPastAdapter,
@@ -2848,7 +3025,9 @@ interface EditorEngineOptions {
   undoLimit?: number; // Default: 100. Only when the engine makes its own arrangement
   attachDecodeContext?: boolean; // Default: true: an engine with an adapter gives its arrangement adapter.audioContext to decode with, and takes it away in dispose().
   // false: the host calls attachDecodeContext() itself. An engine without an adapter attaches nothing
-  bpm?: number; // Default: the tempo the clips of a passed arrangement were left at by the engine before, else 120.
+  bpm?: number; // Set as setTempo(bpm) sets it: the clips of a passed arrangement move to their beats at it; refused when
+  // the timeline has several tempos. Default: the adapter's own tempo, else the one the engine before left the
+  // arrangement at (with every later tempo and time signature, PlayoutAdapter.musicalTime), else 120.
   // Throws unless a positive finite number; null takes the default
   ppqn?: number; // Used when there is no adapter, or its ppqn is not a whole number from 1 to 2^53 - 1 (default 960); a given invalid one is ignored with a warning, null without one
 }
@@ -2983,7 +3162,11 @@ interface Arrangement {
   getTracks(): readonly ArrangementTrack[]; // Loaded clips (AudioClip) and clips still loading (LoadingClip; isLoadingClip). The same array until the tracks change. A track's mixer fields are the values it entered with
   getMixer(): ReadonlyMap<TrackId, TrackMixerValues>; // Current volume, mute, solo, pan by track id (the stored mute: the take's track's is not forced). The same Map until a value changes, an entry is added or dropped, or an undo, a redo or an abort brings back another state's
   subscribe(listener: (change: ArrangementChangeInfo) => void): () => void; // Once per change (tracks, mix or history), in order, with the kind of change; returns the function that stops it
-  // ArrangementChangeInfo = { readonly type: ArrangementChangeType; readonly removedClips?: readonly ArrangementRemovedClip[] }
+  // ArrangementChangeInfo = { readonly type: ArrangementChangeType; readonly removedClips?: readonly ArrangementRemovedClip[]; readonly edit?: ArrangementEdit }
+  // ArrangementEdit = { readonly kind: ArrangementEditKind; readonly step: 'made' | 'undone' | 'redone'; readonly track?: ArrangementTrack; readonly clip?: AudioClip | LoadingClip; readonly trackIds?: readonly TrackId[]; readonly count: number }
+  //   edit: the undo step this change made, took back or made again (kind, track and clip name the edit itself in all
+  //   three; the first of `count`). trackIds: all of them, for 'trackAdd' and 'trackRemove'. Absent for a change that is no step, inside an open transaction (its commit has it)
+  //   and for an abort; each change of a mixer gesture has one. ArrangementEditKind is core's (see "Announcements").
   // ArrangementRemovedClip = { readonly trackId: TrackId; readonly clipId: ClipId; readonly cause: ArrangementRemovedClipCause }
   // ArrangementRemovedClipCause = 'noAudioLeft' | 'requested'
   //   removedClips: cause 'noAudioLeft' (#859), the clips the change took out of the current tracks by itself because
@@ -3067,6 +3250,14 @@ interface Arrangement {
    * is over. The same Set until one is added or removed; never write to it.
    */
   readonly recordingTrackIds: ReadonlySet<TrackId>;
+  /**
+   * The ids of the tracks a take is on, from its start until it is removed
+   * (one that is starting or being saved included). Such a track cannot be
+   * taken out: `removeTrack()`, a `setTracks()` without it and an
+   * `updateTrack()` that gives it another id throw, changing nothing. An undo,
+   * a redo or an aborted transaction may. The same Set until it changes.
+   */
+  readonly takeTrackIds: ReadonlySet<TrackId>;
 
   // history
   readonly undoLimit: number; // The undoLimit it was made with (default 100); does not change
@@ -3096,7 +3287,7 @@ interface Arrangement {
 // plus the src of a loaded clip that carries BOTH src and audioBuffer (its buffer is used; nothing is fetched).
 // A loaded clip with src and no audioBuffer is not fetched and not in `sources` (it never gets audio from the arrangement). A source no state names any more is dropped
 // (its load aborted); named again, it is fetched again.
-// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v8'),
+// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v9'),
 // not by instanceof, so an arrangement made by another installed copy of the package is accepted when both use the same
 // key version (v1 until the mixer became undoable, v2 until addTrack took an index, v3 until addTrack became no undo step by default and addClip
 // was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id, v6 until the
@@ -3135,7 +3326,7 @@ interface EngineState {
   loopStart: number; // Seconds; setTempo() moves both, as the clips. Guaranteed: loopStart <= loopEnd
   loopEnd: number;
   isLoopEnabled: boolean;
-  bpm: number; // Current base tempo
+  bpm: number; // The tempo at the start of the timeline; one set at a later tick does not change it
   ppqn: number; // Pulses per quarter note
   canUndo: boolean;
   canRedo: boolean;
@@ -3173,6 +3364,8 @@ interface RecordingTake {
 //   A play with an end does not loop, also when the loop is set or switched on during it.
 // Zoom: zoomIn(), zoomOut(), setZoomLevel()
 // Events: on(event, listener), off(event, listener)
+//   'stop' listeners get (how?: { readonly atEnd: true }): atEnd when the play came to the end it was given
+//   (play(start, endTime), setPlayEnd) and nobody called stop(). A play without an end goes on until stop() or pause().
 // isArrangement(value): boolean — exported; true for an arrangement made by createArrangement()
 // takeRefusal(arrangement: Arrangement, trackId: TrackId | null): Error | null — why a recorded take cannot
 //   start on the track, or null (#812, #1203, #1294): no track (null: none selected), while the arrangement plays, before the first
@@ -3180,6 +3373,11 @@ interface RecordingTake {
 //   the arrangement does not hold, a MIDI track, a track holding a clip whose audio is not loaded.
 //   Both editors refuse a start with it; messages start "Cannot start recording: " and name a
 //   nameless track "Untitled".
+// trackRemovalRefusal(arrangement: Pick<Arrangement, 'getTracks' | 'takeTrackIds'>, trackId: TrackId): Error | null —
+//   why a track cannot be removed (a take is on it), or null. removeTrack() throws it.
+// takeNotSaved(trackName: string, refusal?: unknown): Error — for a take that is on no track:
+//   'The recording on "Vocals" could not be saved: the track is gone.', or '… the track does not take it.'
+//   with `refusal` as `cause`.
 // takePosition(arrangement: Arrangement): number — where a take that begins to capture now lies, in
 //   seconds: the playback position, or the cursor; 0 with no player. For code that captures audio itself.
 // takeLatency(arrangement: Arrangement, of: RecordingTake | TrackId): number — how late, in seconds, the musician
@@ -3194,6 +3392,12 @@ interface RecordingTake {
 //   that rate and zoom, for the preview of a take; null with no editor.
 //   endTakes(arrangement, takes?: readonly RecordingTake[]): void — ends and saves every running take, or those of
 //   `takes` that still run.
+//   announceArrangement(arrangement, announcer: Announcer): () => void — says the arrangement's edits, loads and
+//   takes through core's createAnnouncer(); returns the function that ends it.
+// announceFailure(arrangement, failure: ArrangementFailure): void — for a capture or a file loader: the editor that
+//   plays the arrangement announces it; nothing without one. ArrangementFailure =
+//   { what: 'recording'; error: Error; take?: RecordingTake } | { what: 'microphone'; error: Error } |
+//   { what: 'file'; name: string }
 // callPastAdapter(arrangement: Pick<Arrangement, 'tracksVersion' | 'mixerVersion'>, call: () => void):
 //   AdapterFailure | null — runs one arrangement call. The arrangement throws a listener's error (the
 //   engine's, when its playout adapter throws) after the change is made: then it returns
@@ -3307,6 +3511,9 @@ interface UpdateTrackOptions {
   gesture?: string;
 }
 
+// editor.announcementText: Partial<AnnouncementText> | undefined — the words announced to a screen reader (see
+// "Announcements"). editor.announce(message, options?: AnnounceOptions): void — a message of your own.
+
 // editor.selectedTrackId: TrackId | null — writable. An id editor.tracks lists
 // selects it and fires 'daw-track-select'; the same id changes nothing; null
 // clears it (no event); another id is refused with a warning.
@@ -3360,7 +3567,7 @@ interface TrackSliderElementProps extends TrackControlElementProps {
 // Custom states: :state(pressed) (mute, solo), :state(unlinked) (no track; all eight).
 //
 // <daw-track-name>: draws the track's name (untitledTrack for ''), part name; no focus; no `label`.
-// <daw-remove-track-button>: click -> editor.removeTrack(trackId).
+// <daw-remove-track-button>: click -> editor.removeTrack(trackId). Unavailable while a take is on the track.
 // <daw-move-track-button>: click -> editor.reorderTrack(trackId, index -/+ 1).
 interface DawMoveTrackButtonProps extends TrackControlElementProps {
   direction: 'up' | 'down'; // attribute too; default 'up'; another value is 'up' (one warning)
@@ -3472,6 +3679,14 @@ interface StartRecordingOptions {
   clipName?: string;
 }
 
+interface LostTake {
+  readonly trackId: TrackId; // the track it was recorded onto
+  readonly audioBuffer: AudioBuffer;
+  readonly start: number; // seconds: where the take starts on the timeline
+  readonly duration: number; // seconds: how much of audioBuffer is the take
+  readonly offset: number; // seconds: where in audioBuffer it starts (the latency skipped)
+}
+
 interface UseIntegratedRecordingReturn {
   isRecording: boolean;
   /** The track the current take will be added to: the one selected when
@@ -3495,6 +3710,10 @@ interface UseIntegratedRecordingReturn {
    *  hook does not re-render as they change. Pass to <WaveformRecordingPreview recordingState>. */
   progress: RecordingProgressSource;
   error: Error | null;
+  /** The last take that was recorded and is on no track, for the app to keep: set together with
+   *  `error`, null otherwise and once the next take starts. An Undo, a Redo or an aborted transaction
+   *  took its track away and it was not back at the end, or the arrangement refused the take. */
+  lostTake: LostTake | null;
   stream: MediaStream | null;
   devices: MicrophoneDevice[];
   /** `devices` names the real microphones (false before a first grant, when the
@@ -3508,20 +3727,23 @@ interface UseIntegratedRecordingReturn {
   selectedDevice: string | null;
   /** Resolves true when the capture pipeline actually started — check before
    *  starting synchronized playback (overdub). Resolves false and sets `error`
-   *  ("Cannot start recording: …", naming the track), recording nothing, when no
+   *  ("Cannot start recording: …", or core's microphoneRefusal), recording nothing, when no
    *  track is selected, before the playlist's first ready (arrangement.canPlay,
    *  #1203), while the playlist plays (start the take, then play()), when the arrangement holds no track of the selected id,
    *  for a MIDI track, and for a track holding a clip whose audio is not loaded
-   *  (still loading, failed, or a clip that cannot be made from it).
+   *  (still loading, failed, or a clip that cannot be made from it); then, when
+   *  no microphone is open or the open one has ended.
    *  options.clipName names the take: the clip is saved with it, trimmed, else
    *  'Recording' (core's recordedClipName, as <daw-editor>). */
   startRecording: (options?: StartRecordingOptions) => Promise<boolean>;
   /** Ends the take, stops the playback that runs with it, and adds the take to the
    *  track it was started on: one undo step. Cancels one that is still starting.
    *  A track gone by then, or one the arrangement refuses the take on, sets
-   *  `error` ("Recording completed but …") and keeps nothing. Never rejects.
+   *  `error` and hands the audio over in `lostTake`. A take that captured
+   *  nothing sets `error` alone ("No audio data captured"). Never rejects.
    *  A take that ends by itself (microphone unplugged: `error` says so;
-   *  component hidden or unmounted mid-take) is added the same way. */
+   *  component hidden or unmounted mid-take) is added the same way; one that is
+   *  lost at an unmount is a console warning only. */
   stopRecording: () => Promise<void>;
   requestMicAccess: () => Promise<void>; // Refused while recording (would record silence)
   changeDevice: (deviceId: string) => Promise<void>; // Refused while recording
@@ -3619,6 +3841,17 @@ interface UseMicrophoneLevelReturn {
 }
 ```
 
+### microphoneRefusal (`@waveform-playlist/core`)
+
+Why a take cannot record from a stream: there is none, or its track has ended. Both editors refuse a start with it:
+
+```typescript
+function microphoneRefusal(
+  stream: MediaStream | null | undefined,
+  isStarting?: boolean // default false; true: checked again as the capture is about to begin, other words
+): Error | null; // null: it can record
+```
+
 ### enumerateMicrophones (`@waveform-playlist/core`)
 
 Framework-agnostic, permission-free microphone listing — usable without React (dawcore/vanilla consumers):
@@ -3705,6 +3938,7 @@ _From `@waveform-playlist/browser/tone`_
 ### useExportWav
 
 ```typescript
+// Under a provider the end of an export is announced to a screen reader (exportFinished, exportFailed).
 function useExportWav(): UseExportWavReturn;
 
 interface UseExportWavReturn {
@@ -4208,6 +4442,7 @@ interface TrackSliderProps {
   formatValueText?: (value: number) => string;
 }
 
+// Unavailable (aria-disabled) while a take is on its track; ClearAllButton while any take is there.
 interface TrackRemoveButtonProps {
   /** Called with the track's id. Removing the track from your `tracks` is yours to do. */
   onRemove: (trackId: TrackId) => void;
@@ -4589,7 +4824,7 @@ Playheads: Playhead, PlayheadWithMarker (from @waveform-playlist/ui-components)
 Error Handling: WaveformErrorBoundary (from @waveform-playlist/ui-components)
 Track control primitives (from @waveform-playlist/ui-components; browser's TrackRemoveButton
 and TrackReorderGrip draw them with the track's name):
-         CloseButton props { onClick, 'aria-label'?, title? }: an × button, type="button";
+         CloseButton props { onClick, 'aria-label'?, title?, 'aria-disabled'? }: an × button, type="button";
            'aria-label' defaults to title when given, else 'Remove track'; title defaults
            to the name
          ReorderRail props { onMoveUp, onMoveDown, upDisabled?, downDisabled?, gripRef?,
@@ -4668,11 +4903,11 @@ const PlayPauseButton: React.FC<PlayPauseButtonProps>;
 // seekTo(currentTimeRef.current ± skipAmount) (skipAmount default 5).
 // FastForwardButton is never unavailable.
 
-// @waveform-playlist/ui-components: the click stop of an aria-disabled button, as a callback
-// ref. A click while aria-disabled="true" stops at the button (stopImmediatePropagation), so
-// neither onClick nor a page's listener on a parent runs; the attribute is read at click time.
-// A listener a parent added for the capture phase still sees the click (it runs before the
-// button's own listener).
+// @waveform-playlist/ui-components: core's stopUnavailablePresses as a callback ref. A click
+// while aria-disabled="true" stops at the button (stopImmediatePropagation): neither onClick
+// nor a page's listener on a parent runs. So does the click of a press that began then and ended
+// once the button was available. A listener a parent added for the capture phase still sees the
+// click (it runs before the button's own listener).
 function stopUnavailableClicks(button: HTMLElement | null): (() => void) | undefined;
 // <button aria-disabled={off || undefined} ref={stopUnavailableClicks}>
 ```
@@ -5363,8 +5598,35 @@ function timelineTabIndex(area: ScrollAreaBox): 0 | -1;
  *  itself when the rates are equal or one is not a positive finite number. */
 function peaksScaleAtZoom(samplesPerPixel: number, viewRate: number, peaksRate: number): number;
 /** Fit a mixed-rate cut to the clip's width in whole pixels. Each pixel holds the
- *  extremes of the bins it overlaps, per channel. An empty slice stays empty. */
-function fitPeaksToWidth(peaks: PeakData, width: number): PeakData;
+ *  extremes of the bins it overlaps, per channel. An empty slice stays empty. `fullLength` is
+ *  how many bins, fractions included, the whole width stands for (a clip's length over the scale the
+ *  peaks were cut at): peaks shorter than that fill only their part of the width. */
+function fitPeaksToWidth(peaks: PeakData, width: number, fullLength?: number): PeakData;
+/** Are these peaks fine enough to be drawn at this zoom of the view? */
+function peaksReachZoom(
+  peaks: { readonly scale: number; readonly sample_rate: number },
+  samplesPerPixel: number,
+  viewRate: number
+): boolean;
+/** What a choice between a clip's given peaks and those generated from its audio depends on. */
+interface PeaksView {
+  readonly samplesPerPixel: number;
+  readonly viewRate: number;
+  readonly regeneratePeaks?: boolean;
+}
+/** Are peaks generated from the audio wanted at this zoom: there are no given ones, or
+ *  `regeneratePeaks` is on and they are at another rate or too coarse for it? */
+function wantsGeneratedPeaks(
+  given: { readonly scale: number; readonly sample_rate: number } | undefined,
+  view: PeaksView
+): boolean;
+/** The peaks to draw now: the generated ones where they are wanted, there and fine enough, else the
+ *  given ones where they reach the zoom. Undefined, a blank clip, when there is neither. */
+function peaksToDraw<T extends { readonly scale: number; readonly sample_rate: number }>(
+  given: T | undefined,
+  generated: T | undefined,
+  view: PeaksView
+): T | undefined;
 /** The peaks of a running take, one array per channel, cut at peaksScaleAtZoom and fitted to the
  *  pixels the take fills in the view; as given at equal rates. */
 function fitTakePeaks<T extends Int8Array | Int16Array>(
@@ -5389,6 +5651,8 @@ interface DrawnChannels {
   readonly peaksChannels?: number;
 }
 function drawnChannelCount(channels: DrawnChannels): number;
+/** A clip's rows, exactly `count`: its peaks' channels, an empty row for each one they do not have. */
+function drawnRows(count: number, peaks: readonly Peaks[] | undefined): Peaks[];
 
 /** The mono mix of a clip's channel peaks, in a new array of `bits`: per pixel the mean of the
  *  channels' mins and of their maxes (the fraction dropped). What both editors draw for a clip
@@ -5579,6 +5843,12 @@ function ignoreHeldEnter(
       readonly nativeEvent?: Partial<Pick<KeyboardEvent, 'composedPath'>>; // React's event
     }
 ): void;
+/** Keeps a button that can be unavailable (`aria-disabled="true"`) from acting, as `disabled` would, while it keeps the
+ * focus: a click stops at it while it is unavailable, and so does the click of a press (a pointer's, Space or Enter)
+ * that began then and ends once it is available. `button` may also be a custom element that draws one in its open
+ * shadow root. Prevents the default of the `keydown` of Space and Enter meanwhile. Returns the cleanup. In React pass ui-components'
+ * `stopUnavailableClicks` as the button's `ref`. */
+function stopUnavailablePresses(button: Element): () => void;
 /** The largest whole number of pixels, as <canvas height> takes it. */
 const MAX_PIXELS = 2147483647;
 
@@ -5825,6 +6095,30 @@ interface MusicalTickParams {
  * refuses, or a bound is not a finite number. Empty `meterEntries` mean 4/4 from tick 0.
  */
 function computeMusicalTicks(params: MusicalTickParams): MusicalTickData;
+
+/** How to interpolate tempo from the previous entry to this one.
+ *  'step' = instant jump (default). 'linear' = linear ramp.
+ *  { type: 'curve', slope } = Möbius-Ease curve (slope 0-1 exclusive). */
+type TempoInterpolation = 'step' | 'linear' | { readonly type: 'curve'; readonly slope: number };
+
+/** A tempo from `tick` on. */
+interface TempoChange {
+  /** Where it is reached: a whole number of 0 or more. */
+  readonly tick: number;
+  /** Beats per minute. */
+  readonly bpm: number;
+  /** How it is reached from the tempo before it. Default: `'step'`. */
+  readonly interpolation?: TempoInterpolation;
+}
+
+/** Every tempo and time signature that was set, in tick order, each list from
+ *  tick 0 on. An empty list: nothing was set, which is 120 bpm and 4/4.
+ *  A playout adapter's optional `musicalTime`: an engine that is disposed reads
+ *  it, and the adapter of the next engine on the arrangement is given it. */
+interface MusicalTime {
+  readonly tempos: readonly TempoChange[];
+  readonly meters: readonly Readonly<MeterEntry>[];
+}
 
 /** One meter segment that reaches into a tick range, from {@link meterSegmentsInRange}. */
 interface MeterSegmentInRange {

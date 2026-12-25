@@ -71,6 +71,9 @@ describe.each([
 
 it('a held Enter on a move button of ReorderRail repeats: each is one step', () => {
   const { getByRole } = mount(<ReorderRail onMoveUp={() => {}} onMoveDown={() => {}} />);
-  expect(presses(getByRole('button', { name: 'Move track up' }), true)).toBe(true);
-  expect(presses(getByRole('button', { name: 'Move track down' }), true)).toBe(true);
+  for (const name of ['Move track up', 'Move track down']) {
+    const button = getByRole('button', { name });
+    expect(presses(button, false)).toBe(true);
+    expect(presses(button, true)).toBe(true);
+  }
 });

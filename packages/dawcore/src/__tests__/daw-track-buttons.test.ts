@@ -652,6 +652,36 @@ describe.each(KINDS)('<$tag> spoken name', ({ tag, key, english }) => {
   });
 });
 
+it.each([
+  ['from before the end of a take', true],
+  ['through a whole take', false],
+])('Enter held on <daw-mute-button> %s flips nothing at its end', async (_when, isDuring) => {
+  const editor = await kickEditor();
+  const el = await place(button('daw-mute-button', { for: 'kick' }));
+  // Whether the browser would press the button for this keydown.
+  const presses = (repeat: boolean) =>
+    inner(el).dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        repeat,
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+      })
+    );
+  if (!isDuring) expect(presses(false)).toBe(true);
+  const take = addFakeTake(editor._arrangement, kickId(editor));
+  await redrawn(el);
+  expect(unavailable(inner(el))).toBe(true);
+  expect(presses(!isDuring)).toBe(false);
+  take.end();
+  await redrawn(el);
+  expect(unavailable(inner(el))).toBe(false);
+  expect(presses(true)).toBe(false);
+  // The next press is the button's own.
+  expect(presses(false)).toBe(true);
+});
+
 describe.each(KINDS)('<$tag> state', ({ tag, field, key }) => {
   it('aria-pressed and :state(pressed) follow the arrangement', async () => {
     const editor = await kickEditor();

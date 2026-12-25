@@ -121,7 +121,7 @@ async function drawnSpectrogramClip() {
   await appendTrackElement(editor, { renderMode: 'spectrogram', clips: [{ src: '/a.opus' }] });
   await settle(editor);
   const loaded = () => editor._arrangement.getTracks()[0]?.clips[0];
-  for (let i = 0; i < 50 && !(loaded() && editor._clipBuffers.has(loaded().id)); i++) {
+  for (let i = 0; i < 50 && !(loaded() && editor._clipSources.has(loaded().id)); i++) {
     await tick();
   }
   const [track] = editor._arrangement.getTracks();

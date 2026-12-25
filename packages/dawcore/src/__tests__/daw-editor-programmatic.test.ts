@@ -40,15 +40,12 @@ function makeAudioBuffer(durationSec = 2, sampleRate = 48000): AudioBuffer {
   } as unknown as AudioBuffer;
 }
 
-function makePeakData() {
-  return { data: [new Int16Array(0)], length: 0, bits: 16 };
-}
-
 // Stubs the audio-decode + peak-generation paths so tests don't need a real
 // AudioContext. Mirrors what _loadTrack / _loadAndAppendClip would do.
 function stubAudioPipeline(editor: any) {
   editor._fetchAndDecode = vi.fn().mockResolvedValue(makeAudioBuffer());
   editor._peakPipeline = makePipelineStub();
+  let bpm = 120;
   // Mock the engine so _ensureEngine resolves without building one.
   editor._engine = {
     recordingTrackIds: new Set<string>(),
@@ -62,7 +59,9 @@ function stubAudioPipeline(editor: any) {
     setTrackSolo: vi.fn(),
     setSelection: vi.fn(),
     selectTrack: vi.fn(),
-    setTempo: vi.fn(),
+    setTempo: vi.fn((next: number) => {
+      bpm = next;
+    }),
     on: vi.fn(),
     dispose: vi.fn(),
     init: vi.fn().mockResolvedValue(undefined),
@@ -73,7 +72,7 @@ function stubAudioPipeline(editor: any) {
     setPlayEnd: vi.fn(),
     getCurrentTime: vi.fn().mockReturnValue(0),
     getAudibleTime: vi.fn().mockReturnValue(0),
-    getState: vi.fn().mockReturnValue({ tracks: [] }),
+    getState: vi.fn(() => ({ tracks: [], bpm })),
   };
 }
 
@@ -444,7 +443,7 @@ describe('Phase 1 regression fixes', () => {
   it('_reextractClipPeaks returns full PeakData (including bits)', () => {
     const editor = setupEditor();
     const fakeBuf = { length: 96000, sampleRate: 48000 } as unknown as AudioBuffer;
-    editor._clipBuffers = new Map([['c1', fakeBuf]]);
+    editor._clipSources = new Map([['c1', fakeBuf]]);
     editor._peakPipeline.reextractPeaks = vi
       .fn()
       .mockReturnValue(new Map([['c1', { data: [new Int16Array(0)], length: 0, bits: 16 }]]));
@@ -457,14 +456,18 @@ describe('Phase 1 regression fixes', () => {
   it("_reextractClipPeaks counts the seconds at the buffer's rate, not the editor's", () => {
     const editor = setupEditor();
     const fakeBuf = { length: 88200, sampleRate: 44100 } as unknown as AudioBuffer;
-    editor._clipBuffers = new Map([['c1', fakeBuf]]);
+    editor._clipSources = new Map([['c1', fakeBuf]]);
     editor._peakPipeline.reextractPeaks = vi.fn().mockReturnValue(new Map());
     editor._reextractClipPeaks('c1', { start: 0, offset: 0.5, duration: 1 });
     expect(editor._peakPipeline.reextractPeaks.mock.calls[0][3]).toEqual(
       new Map([
         [
           'c1',
-          { offsetSamples: 22050, durationSamples: 44100, timeline: { start: 0, duration: 1 } },
+          {
+            offsetSamples: 22050,
+            durationSamples: 44100,
+            timeline: { start: 0, offset: 0.5, duration: 1 },
+          },
         ],
       ])
     );
@@ -475,7 +478,7 @@ describe('Phase 1 regression fixes', () => {
     const U = 282_240_000;
     const editor = setupEditor();
     const fakeBuf = { length: 96000, sampleRate: 48000 } as unknown as AudioBuffer;
-    editor._clipBuffers = new Map([['c1', fakeBuf]]);
+    editor._clipSources = new Map([['c1', fakeBuf]]);
     editor._peakPipeline.reextractPeaks = vi.fn().mockReturnValue(new Map());
     // Counted from the parts the end in the source is half a sample past
     // sample 40,000, so 40,001; the unit of offset + duration, and the parts
@@ -492,7 +495,11 @@ describe('Phase 1 regression fixes', () => {
           {
             offsetSamples: 24_000,
             durationSamples: 16_001,
-            timeline: { start: 1 + 0.45 / U, duration: (94_082_939 + 0.1) / U },
+            timeline: {
+              start: 1 + 0.45 / U,
+              offset: 0.5 + 0.3 / U,
+              duration: (94_082_939 + 0.1) / U,
+            },
           },
         ],
       ])
@@ -503,7 +510,7 @@ describe('Phase 1 regression fixes', () => {
   it("_applyClipUpdate caches the clip's range in samples of its buffer", () => {
     const editor = setupEditor();
     const fakeBuf = { length: 88200, sampleRate: 44100 } as unknown as AudioBuffer;
-    editor._clipBuffers = new Map([['c1', fakeBuf]]);
+    editor._clipSources = new Map([['c1', fakeBuf]]);
     editor._arrangement.addTrack({
       ...createTrack({ name: 'T', clips: [] }),
       id: 't1',
@@ -534,7 +541,7 @@ describe('Phase 1 regression fixes', () => {
     expect(editor._clipOffsets.get('c1')).toEqual({
       offsetSamples: 22050,
       durationSamples: 44100,
-      timeline: { start: 0, duration: 1, startTick: 0 },
+      timeline: { start: 0, offset: 0.5, duration: 1, startTick: 0 },
     });
     // Cached before the clip is replaced, so the peak sync finds the range
     // current and does not generate the same peaks again.
@@ -548,7 +555,7 @@ describe('Phase 1 regression fixes', () => {
     editor.addEventListener('daw-clip-error', (e: CustomEvent) => errors.push(e.detail));
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const fakeBuf = { length: 441000, sampleRate: 44100 } as unknown as AudioBuffer;
-    editor._clipBuffers = new Map([['c1', fakeBuf]]);
+    editor._clipSources = new Map([['c1', fakeBuf]]);
     const kept = {
       offsetSamples: 0,
       durationSamples: 44100,
@@ -595,7 +602,7 @@ describe('Phase 1 regression fixes', () => {
     const errors: Array<{ clipId: string; error: unknown }> = [];
     editor.addEventListener('daw-clip-error', (e: CustomEvent) => errors.push(e.detail));
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    editor._clipBuffers = new Map([
+    editor._clipSources = new Map([
       ['c1', { length: 441000, sampleRate: 44100 } as unknown as AudioBuffer],
     ]);
     editor._peakPipeline.reextractPeaks = vi.fn().mockReturnValue(new Map());
@@ -626,7 +633,7 @@ describe('Phase 1 regression fixes', () => {
     editor.addEventListener('daw-clip-error', (e: CustomEvent) => errors.push(e.detail));
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const fakeBuf = { length: 441000, sampleRate: 44100 } as unknown as AudioBuffer;
-    editor._clipBuffers = new Map([['c1', fakeBuf]]);
+    editor._clipSources = new Map([['c1', fakeBuf]]);
     editor._peakPipeline.generatePeaks = vi.fn().mockReturnValue(new Promise(() => {}));
     editor._arrangement.addTrack({
       ...createTrack({ name: 'T', clips: [] }),
@@ -665,7 +672,7 @@ describe('Phase 1 regression fixes', () => {
     const fakeBuf = { length: 96000, sampleRate: 48000 } as unknown as AudioBuffer;
     const clipId = 'c1';
     const trackId = 't1';
-    editor._clipBuffers = new Map([[clipId, fakeBuf]]);
+    editor._clipSources = new Map([[clipId, fakeBuf]]);
     editor._arrangement.addTrack({
       ...createTrack({ name: 'T', clips: [] }),
       id: trackId,
@@ -716,11 +723,12 @@ describe('peaks-src: the .dat preview and its fallbacks', () => {
     } as any;
   }
 
-  it('a .dat preview warns + falls back when peaks sample-rate mismatches AudioContext', async () => {
+  it('a .dat at another sample rate than the AudioContext warns, and is drawn', async () => {
     const { editor, pipeline } = await setupLoadingEditor(); // adapter sampleRate is 48000
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     // .dat at 44100 — mismatch
-    editor._fetchPeaks = vi.fn().mockResolvedValue(makeWaveformData(44100));
+    const file = makeWaveformData(44100);
+    editor._fetchPeaks = vi.fn().mockResolvedValue(file);
     await editor.addTrack({
       name: 'T',
       clips: [{ src: '/a.opus', peaksSrc: '/a.dat' }],
@@ -731,9 +739,7 @@ describe('peaks-src: the .dat preview and its fallbacks', () => {
       .map((args) => String(args[0]))
       .filter((m) => m.includes('Pre-computed peaks'));
     expect(mismatchWarns.length).toBeGreaterThanOrEqual(1);
-    // Fell back to peaks from the audio — no preview drawn, cacheWaveformData NOT called
-    expect(editor._peaksFiles._previews.size).toBe(0);
-    expect(pipeline.cacheWaveformData).not.toHaveBeenCalled();
+    expect(pipeline.cacheWaveformData).toHaveBeenCalledWith(expect.anything(), file);
     warnSpy.mockRestore();
     editor.remove();
   });
@@ -826,49 +832,6 @@ describe('peaks-src: the .dat preview and its fallbacks', () => {
       editor.remove();
     }
   });
-
-  it('a loaded clip raises _minSamplesPerPixel only after generatePeaks succeeds', async () => {
-    // No .dat here: a .dat preview raises the floor to its own scale as soon as
-    // it is drawn (#848), before any peaks are generated from the audio.
-    const { editor, pipeline } = await setupLoadingEditor();
-    pipeline.getCachedScale.mockReturnValue(512);
-    let releasePeaks!: (peaks: unknown) => void;
-    pipeline.generatePeaks.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          releasePeaks = resolve;
-        })
-    );
-    const trackId = await editor.addTrack({ name: 'T' });
-    const beforeFloor = editor._minSamplesPerPixel;
-    await editor.addClip(trackId, { src: '/a.opus' });
-    // The audio has loaded; its peaks are still being generated
-    expect(editor._minSamplesPerPixel).toBe(beforeFloor);
-    releasePeaks(makePeakData());
-    // After the peaks were generated, _minSamplesPerPixel was raised to their scale (512)
-    await vi.waitFor(() => expect(editor._minSamplesPerPixel).toBe(Math.max(beforeFloor, 512)));
-    editor.remove();
-  });
-
-  it('a loaded clip does NOT raise _minSamplesPerPixel when generatePeaks fails', async () => {
-    const { editor, pipeline } = await setupLoadingEditor();
-    pipeline.getCachedScale.mockReturnValue(512);
-    const trackId = await editor.addTrack({ name: 'T' });
-    const beforeFloor = editor._minSamplesPerPixel;
-
-    // Fail generatePeaks specifically
-    pipeline.generatePeaks.mockRejectedValue(new Error('worker crash'));
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-    await editor.addClip(trackId, { src: '/a.opus' });
-    await vi.waitFor(() =>
-      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('worker crash'))
-    );
-    // Floor is unchanged — no peaks survived, no zoom-floor stranded
-    expect(editor._minSamplesPerPixel).toBe(beforeFloor);
-    warnSpy.mockRestore();
-    editor.remove();
-  });
 });
 
 describe('Phase 3 refactor: per-clip load isolation', () => {
@@ -915,7 +878,7 @@ describe('Phase 2: end-to-end engine state assertions', () => {
     expect(newClip).toBeDefined();
     // `start: 4` × 48000 = 192000 samples
     expect(newClip.start).toBe(4);
-    expect(editor._clipBuffers.has(clipId)).toBe(true);
+    expect(editor._clipSources.has(clipId)).toBe(true);
     await vi.waitFor(() => expect(editor._peaksData.has(clipId)).toBe(true));
     editor.remove();
   });
@@ -956,7 +919,7 @@ describe('Phase 2: end-to-end engine state assertions', () => {
     editor.remove();
   });
 
-  it('removeClip cleans up engine state, _clipBuffers, _clipOffsets, _peaksData', async () => {
+  it('removeClip cleans up engine state, _clipSources, _clipOffsets, _peaksData', async () => {
     const { editor, fake } = await setupLoadingEditor();
     const trackId = await addElementTrack(editor, { name: 'T', clips: [{ src: '/a.opus' }] });
     await settle(editor);
@@ -964,7 +927,7 @@ describe('Phase 2: end-to-end engine state assertions', () => {
 
     // Sanity — clip exists in engine and caches
     expect(played(editor, trackId).clips.length).toBe(1);
-    expect(editor._clipBuffers.has(clipId)).toBe(true);
+    expect(editor._clipSources.has(clipId)).toBe(true);
     await vi.waitFor(() => expect(editor._peaksData.has(clipId)).toBe(true));
 
     mockOf(fake, 'updateTrack').mockClear();
@@ -972,7 +935,7 @@ describe('Phase 2: end-to-end engine state assertions', () => {
     // MutationObserver cleanup is async — retry instead of one macrotask.
     await vi.waitFor(() => {
       expect(played(editor, trackId).clips.length).toBe(0);
-      expect(editor._clipBuffers.has(clipId)).toBe(false);
+      expect(editor._clipSources.has(clipId)).toBe(false);
       expect(editor._clipOffsets.has(clipId)).toBe(false);
       expect(editor._peaksData.has(clipId)).toBe(false);
     });
@@ -1001,7 +964,7 @@ describe('Phase 2: end-to-end engine state assertions', () => {
     // MutationObserver cleanup is async — retry instead of one macrotask.
     await vi.waitFor(() => {
       for (const id of clipIds) {
-        expect(editor._clipBuffers.has(id)).toBe(false);
+        expect(editor._clipSources.has(id)).toBe(false);
         expect(editor._peaksData.has(id)).toBe(false);
       }
       expect(played(editor, trackId) !== undefined).toBe(false);
@@ -1298,36 +1261,6 @@ describe('seekTo error surfacing (audit wave 4)', () => {
   });
 });
 
-describe('zoom floor (audit wave 5)', () => {
-  it('worker-generated peaks raise the zoom floor to the cached base scale', async () => {
-    const { editor, pipeline } = await setupLoadingEditor();
-    pipeline.getCachedScale.mockReturnValue(128);
-    await editor.addTrack({ name: 'T', clips: [{ src: '/a.opus' }] });
-    await settle(editor);
-
-    // Worker peaks can only be extracted at >= their cached scale (128) —
-    // a finer zoom draws the waveform at a fraction of its clip container.
-    editor.samplesPerPixel = 32;
-    expect(editor.samplesPerPixel).toBe(128);
-    editor.remove();
-  });
-
-  it('a floor raised above the current samplesPerPixel re-clamps the live zoom', async () => {
-    const { editor, pipeline } = await setupLoadingEditor();
-    editor.samplesPerPixel = 64;
-    pipeline.getCachedScale.mockReturnValue(256);
-
-    await editor.addTrack({ name: 'T', clips: [{ src: '/a.opus' }] });
-    await settle(editor);
-
-    // The setter only clamps FUTURE sets — without re-clamping, layout keeps
-    // spp 64 while peaks clamp to 256: waveform at a quarter width,
-    // misaligned against ruler and playhead.
-    expect(editor.samplesPerPixel).toBe(256);
-    editor.remove();
-  });
-});
-
 describe('recording preview position parity (audit wave 5)', () => {
   it('beats mode positions the preview with the same tick math as finalized clips', async () => {
     const editor = setupEditor();
@@ -1353,26 +1286,6 @@ describe('recording preview position parity (audit wave 5)', () => {
     const { left, width } = editor._previewPosition(1, 96000);
     expect(left).toBe(Math.floor(48000 / editor._renderSpp));
     expect(width).toBe(Math.floor(96000 / editor._renderSpp));
-    editor.remove();
-  });
-});
-
-describe('zoom floor recompute (audit wave 5 review)', () => {
-  it('a floor recompute on track removal re-clamps the live zoom', async () => {
-    const { editor, pipeline } = await setupLoadingEditor();
-    editor.samplesPerPixel = 64;
-    pipeline.getMaxCachedScale.mockReturnValue(128);
-    const trackId = await editor.addTrack({ name: 'T', clips: [{ src: '/a.opus' }] });
-    await settle(editor);
-
-    editor.removeTrack(trackId);
-    await vi.waitFor(() => expect(editor._extras.has(trackId)).toBe(false));
-
-    // The recompute raised the floor above the live spp — without a
-    // re-clamp, layout stays at 64 while peaks clamp to 128: the exact
-    // half-width mismatch _raiseZoomFloor makes unrepresentable, reachable
-    // through the one floor-mutation path that bypassed it.
-    expect(editor.samplesPerPixel).toBe(128);
     editor.remove();
   });
 });
@@ -1448,7 +1361,7 @@ describe('audit wave 6 — lifecycle & rendering state', () => {
   it('toggling mono re-extracts peaks immediately', async () => {
     const editor = setupEditor();
     await editor.updateComplete; // consume the initial render cycle
-    editor._clipBuffers.set('c1', {} as AudioBuffer);
+    editor._clipSources.set('c1', {} as AudioBuffer);
     editor._peakPipeline.reextractPeaks = vi.fn().mockReturnValue(new Map());
 
     editor.mono = true;

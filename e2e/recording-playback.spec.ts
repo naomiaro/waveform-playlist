@@ -3,7 +3,7 @@
  * starts only at rest, and nothing moves the playhead during one (#1294).
  */
 import { test, expect, type Page } from '@playwright/test';
-import { addTimedMicrophone, stepOf } from './timed-microphone';
+import { addTimedMicrophone, expectInStep } from './timed-microphone';
 
 const PX_PER_SECOND = 48000 / 1024;
 
@@ -51,6 +51,24 @@ function findPlay() {
   window.__play = fiber.memoizedProps!.value!.play!;
 }
 
+/** What is heard, as the provider's playhead reads it, but not only once a frame. */
+function followHeard() {
+  const row = document.querySelector('[data-waveform-state]')!;
+  const key = Object.keys(row).find((name) => name.startsWith('__reactFiber$'))!;
+  type Value = Partial<
+    Record<'getPlaybackTime' | 'getLookAhead' | 'getOutputLatency', () => number>
+  >;
+  type Fiber = { memoizedProps?: { value?: Value }; return: Fiber | null };
+  let fiber = (row as unknown as Record<string, Fiber | null>)[key];
+  while (fiber && !fiber.memoizedProps?.value?.getPlaybackTime) fiber = fiber.return;
+  if (!fiber) throw new Error('No provider above the view has the engine refs');
+  const refs = fiber.memoizedProps!.value as Required<Value>;
+  window.__mic.followPlayhead(() => {
+    const played = refs.getPlaybackTime();
+    return { played, heard: played - refs.getLookAhead() - refs.getOutputLatency() };
+  });
+}
+
 /** Once `__slowWorklets` is set, a worklet module takes 600 ms more to load. */
 function slowWorklets() {
   const { addModule } = AudioWorklet.prototype;
@@ -79,13 +97,7 @@ async function openWithTrack(page: Page, baseURL: string | undefined) {
   await page.getByRole('button', { name: '+ New Track' }).click();
   await expect(page.locator('[data-track-row]')).toHaveCount(1);
   await page.evaluate(findArrangement);
-  await page.evaluate((selector) => {
-    const element = document.querySelector(selector)!;
-    window.__mic.followPlayhead(() => {
-      const [h, m, s] = (element.textContent ?? '').split(':').map(Number);
-      return h * 3600 + m * 60 + s;
-    });
-  }, '[aria-label="Audio position"]');
+  await page.evaluate(followHeard);
 }
 
 /** Presses the timeline `seconds` from its start, in the first row. */
@@ -125,17 +137,10 @@ const savedTake = async (page: Page) => {
     return clips.map((clip) => ({
       start: clip.start,
       duration: clip.duration,
-      drift: window.__mic.drift(clip),
+      check: window.__mic.check(clip),
     }));
   });
 };
-
-function expectInStep(drift: readonly number[], seconds: number) {
-  const step = stepOf(drift);
-  expect(step.points).toBeGreaterThan(seconds * 10 - 6);
-  expect(step.spread).toBeLessThan(0.1);
-  expect(step.largest).toBeLessThan(0.3);
-}
 
 test.use({ launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] } });
 
@@ -157,7 +162,7 @@ test.describe('A take and playback (#1294)', { tag: ['@react', '@recording'] }, 
       expect(clips[0].start).toBe(0);
       // It ran up to the press.
       expect(clips[0].duration).toBeGreaterThan(time - 0.4);
-      expectInStep(clips[0].drift, clips[0].duration);
+      expectInStep(clips[0].check, clips[0].duration, { isPlayedAfter: true });
       await expect.poll(() => position(page)).toBe(0);
       await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
     });
@@ -185,7 +190,7 @@ test.describe('A take and playback (#1294)', { tag: ['@react', '@recording'] }, 
     await stopButtons(page).last().click();
     const [clip] = await savedTake(page);
     expect(Math.abs(clip.start - start)).toBeLessThan(0.01);
-    expectInStep(clip.drift, clip.duration);
+    expectInStep(clip.check, clip.duration, { isPlayedAfter: true });
     await expect.poll(() => position(page)).toBeCloseTo(start, 2);
   });
 
@@ -240,7 +245,7 @@ test.describe('A take and playback (#1294)', { tag: ['@react', '@recording'] }, 
     const [clip] = await savedTake(page);
     await expect.poll(() => position(page)).toBeCloseTo(start, 2);
     expect(Math.abs(clip.start - start)).toBeLessThan(0.01);
-    expectInStep(clip.drift, clip.duration);
+    expectInStep(clip.check, clip.duration, { isPlayedAfter: true });
     await expect(rewind).not.toHaveAttribute('aria-disabled', 'true');
   });
 

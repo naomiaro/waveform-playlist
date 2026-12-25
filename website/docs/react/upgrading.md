@@ -13,6 +13,59 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `spectrogram`, `ui-components` and `worklets` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic; `core` also loses `trackChannelCount`, `resolveRecordingOffsetSamples` and `audibleLatencySamples`, and `ui-components` the theme key `pianoRollSelectedNoteColor`). Upgrade all `@waveform-playlist/*` packages together.
 
+## Pre-computed peaks shorter than their clip fill only their own part
+
+**Package:** `@waveform-playlist/browser`.
+
+A clip's `waveformData` that covers less time than the clip, and is at another sample rate than the `AudioContext`, was stretched over the whole clip, so its sounds were drawn too late. It is now drawn at its own place and the rest of the clip is empty, as peaks at the context's rate already were.
+
+Peaks at another rate are still drawn scaled, and stay. The new `regeneratePeaks` prop of `WebAudioProvider`, off by default, replaces them with peaks generated from the clip's audio once these are ready.
+
+**Find:** clips given peaks from a file:
+
+```bash
+grep -rnE "waveformData|loadWaveformData" src
+```
+
+**Replace with:** nothing, when the peaks cover their clips. Generate a peaks file that ends early again, from the whole audio; for exact peaks at every rate:
+
+```tsx
+// Before
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
+
+// After
+<WebAudioProvider regeneratePeaks arrangement={arrangement} createAdapter={createAdapter}>
+```
+
+## A clip is blank at a zoom finer than its pre-computed peaks, unless `regeneratePeaks` is on
+
+**Package:** `@waveform-playlist/browser`.
+
+A clip with `waveformData` is drawn only from it, at every zoom, and nothing is generated from its audio. At a zoom finer than the peaks reach, the clip keeps its place and its lanes and is blank. v18 drew nothing there either, with a warning for each clip at each such zoom; the console now names the clip once. The prereleases of this version drew that zoom from the clip's audio: a page that relies on that turns on the new `regeneratePeaks` prop. The zoom is never limited or moved by a clip's peaks.
+
+A clip also keeps the lanes of its audio at every zoom. With a two-channel peaks file of six-channel audio it had two lanes; and a clip whose `offset` is past the end of its peaks had none.
+
+**Find:** peaks files, and the zoom levels the page offers (the default ones start at 256):
+
+```bash
+grep -rnE "samplesPerPixel=|zoomLevels=|waveformData|loadWaveformData" src
+```
+
+**Replace with:** nothing, when the peaks files are at least as fine as the finest zoom level. Otherwise make them finer (`audiowaveform -z 256`), leave the finer levels out, or draw those from the audio:
+
+```tsx
+// Before
+<WebAudioProvider zoomLevels={[128, 256, 512, 1024]} arrangement={arrangement} createAdapter={createAdapter}>
+
+// After
+<WebAudioProvider
+  regeneratePeaks
+  zoomLevels={[128, 256, 512, 1024]}
+  arrangement={arrangement}
+  createAdapter={createAdapter}
+>
+```
+
 ## A take cannot be paused: `pauseRecording`, `resumeRecording` and `isPaused` are removed
 
 **Packages:** `@waveform-playlist/recording`, `worklets`.
@@ -167,6 +220,38 @@ removeTake();
 ```
 
 An arrangement and an engine come from the same version of `@waveform-playlist/engine`: the arrangement's interface changed, so an engine of an earlier 16.0.0 prerelease refuses this one's arrangement.
+
+## The track of a take cannot be removed, and a lost take is handed to your app
+
+**Packages:** `@waveform-playlist/engine`, `browser`, `recording`, `ui-components`.
+
+In v18 a track removed during a take left the take recording, and its audio was lost at the end. Now the track stays from the take's start until its clip is on it:
+
+- **`arrangement.removeTrack()`, `arrangement.setTracks()` without the track, and an `arrangement.updateTrack()` that gives it another id throw,** and change nothing. `arrangement.takeTrackIds` lists the tracks that stay.
+- **`<TrackRemoveButton>` of that track and `<ClearAllButton>` are unavailable** (`aria-disabled="true"`, they keep the focus). ui-components' `CloseButton` takes `'aria-disabled'` for a remove button of your own.
+- **An Undo, a Redo and an aborted transaction can still take the track away.** The take goes on and is saved when the track is back at its end. When it is not, `error` is set, and the new `lostTake` holds the audio with its `start`, `duration` and `offset` in seconds. It is set too when the arrangement refuses the finished take.
+- **The messages changed:** `The recording on "Vocals" could not be saved: the track is gone.` (was `Recording completed but track "<id>" no longer exists. …`) and `… the track does not take it.` (was `Recording completed but the take could not be saved on track "<id>": …`; the reason is in the error's `cause`).
+
+**Find:**
+
+```bash
+grep -rnE "removeTrack|setTracks|updateTrack|ClearAllButton|Recording completed but" src
+```
+
+**Replace with:** nothing for an app that removes tracks through the two buttons, nor for an `updateTrack()` that keeps the track's id. Where your own code may remove the track of a take, end the take first:
+
+```tsx
+// Before
+const remove = (trackId: TrackId) => arrangement.removeTrack(trackId);
+
+// After
+const remove = async (trackId: TrackId) => {
+  if (arrangement.takeTrackIds.has(trackId)) await stopRecording();
+  arrangement.removeTrack(trackId);
+};
+```
+
+A test double of `Arrangement` needs the new field `takeTrackIds`.
 
 ## `useIntegratedRecording` returns where the take starts: drop your own `startSample`
 
@@ -474,24 +559,65 @@ setLoopEnabled(true);
 
 For a loop that is set during a selection or an annotation there is nothing to replace.
 
-## A new engine keeps the tempo
+## A new engine keeps the tempos and the time signatures
 
-**Packages:** `@waveform-playlist/engine`, `browser`.
+**Packages:** `@waveform-playlist/engine`, `browser`, `@dawcore/transport`.
 
-`WebAudioProvider` builds a new engine when `createAdapter` or the content of `zoomLevels` changes (new master `effects`, for example). It now has the tempo that was set on the one before it. In v18 it was back at 120 bpm until your app set the tempo again. With the native transport the clips were then heard at the wrong time: one drawn at 1.71 s played at about 2 s. The Tone.js adapter played them where they are drawn.
+`WebAudioProvider` builds a new engine when `createAdapter` or the content of `zoomLevels` changes (new master `effects`, for example). It now has every tempo and time signature of the one before it, also those set at a tick and those set on the native transport itself. In v18 it was back at 120 bpm and 4/4 until your app set them again. With the native transport the clips were then heard at the wrong time: one drawn at 1.71 s played at about 2 s. The Tone.js adapter played them where they are drawn; it has one tempo, and gets that.
 
-The same goes for `new EditorEngine({ adapter, arrangement })` with no `bpm`, on an arrangement another engine has played. A `bpm` that is given still wins. After a tempo that was set at a tick after 0 (`setTempo(bpm, tick)`, native transport only) a new engine starts at 120 bpm, as in v18: set those tempos again.
+The same goes for `new EditorEngine({ adapter, arrangement })` on an arrangement another engine has played. An adapter your app gives tempos or time signatures of its own (`new NativePlayoutAdapter(audioContext, { tempo: 100 })`) keeps those, and the clips move to their beats there.
+
+A `bpm` you give the engine now moves the clips to their beats at it, those whose audio is still loading too, and the adapter gets it. In v18 the clips stayed where they were drawn, and the adapter was not told. A timeline with several tempos refuses a `bpm`, as it refuses `setTempo(bpm)`.
+
+An adapter that throws on the tempos while an engine is built now stops the build: `new EditorEngine()` throws, and `WebAudioProvider` calls `onError` and stays in its loading state until a new `createAdapter` builds an engine. The arrangement keeps its tempos for that one.
+
+`engine.getState().bpm` is the tempo at the start of the timeline. In v18 it was the last one set, also after `setTempo(60, 3840)`.
 
 **Find:**
 
 ```bash
-grep -rnE "setTempo|new EditorEngine" src
+grep -rnE "setTempo|new EditorEngine|setMeter|getState\(\)\.bpm" src
 ```
 
-**Replace with:** code of yours that sets the tempo again on each new engine can stay or go. Two kinds need a change:
+**Replace with:** code of yours that sets the same tempos and time signatures again on each new engine can go. It can also stay, but with several tempos its `setTempo(bpm)` without a tick is refused with a warning each time (`setTempo(bpm, 0)` is not). These need a change:
 
-- Code that counts on 120 bpm sets it: `engine.setTempo(120)`.
-- Code that waits for the `statechange` of setting the tempo again reads `engine.getState().bpm` instead: a tempo the engine has already changes nothing and emits none.
+- Code that counts on 120 bpm sets it: `engine.setTempo(120)`. A timeline with several tempos refuses that: clear them first, as in the last point.
+- Code that waits for the `statechange` of setting the tempo again reads `engine.getState().bpm` instead: a tempo the engine has already changes nothing and emits none (unless your app changed the tempos on the adapter itself since).
+- Code that calls `adapter.setTempo(bpm)` only because a `bpm` given to the engine did not reach the adapter goes.
+- Code that sets the tempos of another song on a new engine clears the ones there are first. `setTempo(bpm)` without a tick is refused, with a warning, on a transport that has more than one:
+
+```ts
+// Before: the new engine had none
+engine.setTempo(100);
+engine.setTempo(80, 7680);
+
+// After
+adapter.transport.clearTempos(); // a NativePlayoutAdapter
+engine.setTempo(100);
+engine.setTempo(80, 7680);
+```
+
+## `TempoInterpolation` is imported from core
+
+**Packages:** `@waveform-playlist/core`, `@dawcore/transport`.
+
+The type moved to `@waveform-playlist/core`, with the new `TempoChange` and `MusicalTime`. `@dawcore/transport` does not export it any more.
+
+**Find:**
+
+```bash
+grep -rnw TempoInterpolation src
+```
+
+**Replace with:**
+
+```ts
+// Before
+import type { TempoInterpolation } from '@dawcore/transport';
+
+// After
+import type { TempoInterpolation } from '@waveform-playlist/core';
+```
 
 ## An undo after a tempo change brings clips back to their beats
 
@@ -886,6 +1012,67 @@ grep -rnE "<(Waveform|WaveformEditor|MediaElementWaveform|WaveformFrame|Waveform
     </WaveformRoot>
   </WaveformViewOptions>
 </WebAudioProvider>
+```
+
+## The providers announce what happened to a screen reader; remove live regions of your own for it
+
+**Packages:** `@waveform-playlist/browser`, `core`, `engine`, `recording`.
+
+`WebAudioProvider` and `MediaElementProvider` now hold two live regions and say what happened that is not where the focus is: an edit that is an undo step, an undo and a redo, audio that has loaded or could not be loaded, Pause, Stop, the end of a play that had an end, a finished or failed export, a recorded take and a recording that failed. A live region your app has for one of these is now read besides it.
+
+Two elements with `aria-live` are in the page, hidden from sight, in a `<div data-announcements>` where the provider is.
+
+**Find:** live regions of your own, and tests that look for one:
+
+```bash
+grep -rnE "aria-live|[rR]ole" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules . | grep -E "aria-live|alert|status"
+```
+
+**Replace with:** the text without the live region, where the provider announces the same. Keep the live region for a message of `useRecording` or `useMicrophoneAccess` used by themselves, for `onPlayRefused` and `onAdapterError`, and for your app's own.
+
+```tsx
+// Before: useIntegratedRecording's error, or ExportWavButton's onExportError
+{
+  error && <p role="alert">{error.message}</p>;
+}
+
+// After: shown here, announced by the provider
+{
+  error && <p>{error.message}</p>;
+}
+```
+
+To say it in another language, in other words or not at all, give the provider `announcementText`; for a message of your own use `useAnnounce()`:
+
+```tsx
+<WebAudioProvider
+  arrangement={arrangement}
+  createAdapter={createAdapter}
+  announcementText={{ exportFinished: () => 'Export fertig', paused: () => '' }}
+>
+```
+
+Every message: [Screen Reader Announcements](/docs/react/guides/screen-readers).
+
+## A take that captured nothing sets `error`; the message of a lost microphone is shorter
+
+**Package:** `@waveform-playlist/recording`.
+
+- A take that is stopped before any audio arrived sets the `error` of `useIntegratedRecording` and `useRecording` to `No audio data captured`. In v18 it was dropped with a console warning only, and `stopRecording()` of `useRecording` still resolves `null`. The next start clears it. When the microphone went away during that take, `error` says so instead.
+- The error of a microphone that is unplugged, or whose permission is revoked, is `The microphone was disconnected or its permission was revoked.`, and `startRecording()` with such a stream says `The microphone stream has ended (the device was disconnected or its permission revoked).` Both ended in `Request microphone access again.` in v18. The first is read out by a screen reader now, in the words `<daw-editor>` uses.
+
+**Find:**
+
+```bash
+grep -rnE "Request microphone access again|useIntegratedRecording|useRecording\b" src
+```
+
+**Replace with:** nothing where the code shows `error.message`. If the user should do something about a lost microphone, say it beside the button that does it:
+
+```tsx
+{
+  error && !stream && <p>Press "Enable microphone" to record again.</p>;
+}
 ```
 
 ## The multitrack view is a group named `Audio editor`
@@ -3735,12 +3922,14 @@ A test that finds the buttons by name finds "Pause" only while playing and "Play
 
 A built-in button that is unavailable for now has `aria-disabled="true"` instead of `disabled`: `StopButton` while stopped, `SetLoopRegionButton` with no selection and no loop region, `ZoomInButton` / `ZoomOutButton` at their limit or with `disabled`, `ExportWavButton` while it exports or with no tracks, `DownloadAnnotationsButton` with `disabled` or with no annotations, and the move buttons of the reorder grip (`<TrackReorderGrip />`, and ui-components' `ReorderRail` with `upDisabled` / `downDisabled`) at the first and the last track. It keeps focus, a press does nothing, and its click stops at the button, as a disabled button's does (a listener a parent added for the capture phase still sees it). `Space` and `Enter` on it go to the keyboard shortcuts, so after clicking Stop, `Space` plays.
 
+A press (of a mouse, a finger, `Space` or `Enter`) that began while the button was unavailable does nothing, also when the button is available before the release: one held `Space` that stops a recording does not go on to remove its track. To do so the button prevents the default of the `keydown` of `Space` and `Enter` while it is unavailable, and of the repeats of such a press. The event still bubbles, but a listener of yours that ignores an event with `defaultPrevented` ignores these: let it look at the button too (`event.target.getAttribute('aria-disabled') === 'true'`).
+
 `StopButton` is now available while paused too; it is unavailable only while stopped. Before, it was disabled whenever playback was not running, so a paused playlist could not be stopped with it. A cursor move while paused (a click, Rewind, a skip, `seekTo`) moves where Stop returns the cursor: Stop then leaves it where it was moved, under both providers. Before (v16), `stop()` under `WebAudioProvider` after a pause (from code or the Escape shortcut: `StopButton` was disabled while paused) sent the cursor back to where the play began, after a click or a `seekTo` while paused too. Under `MediaElementProvider`, a pause is kept through a replacement of the player for the same audio (a new `name`, fade or `preservesPitch`); the replacement does not move where Stop returns (where the paused play began, or where the cursor was moved while paused), as an engine rebuild under `WebAudioProvider` does not.
 
-**Find:** styles and tests that look for the `disabled` state of these buttons:
+**Find:** styles and tests that look for the `disabled` state of these buttons, and key listeners that read `defaultPrevented`:
 
 ```bash
-grep -rnE ":disabled|toBeDisabled|toBeEnabled|\.disabled\b|\[disabled\]" src
+grep -rnE ":disabled|toBeDisabled|toBeEnabled|\.disabled\b|\[disabled\]|defaultPrevented" src
 ```
 
 **Replace with:** in CSS, `[aria-disabled='true']`; keep hover styles off it with `:not([aria-disabled='true'])`:
@@ -3762,7 +3951,7 @@ const MyStop = styled(StopButton)`
 
 In tests: Playwright's `toBeDisabled()` counts `aria-disabled`, but its `click()` waits for the button to become enabled, so a test that clicks an unavailable button on purpose passes `{ force: true }`. `toBeDisabled()` of `@testing-library/jest-dom` checks only `disabled`: assert `toHaveAttribute('aria-disabled', 'true')`. A test that expected Stop to be disabled after a pause now expects it available.
 
-A button of your own that uses `aria-disabled` can stop its clicks the same way with `stopUnavailableClicks` from `@waveform-playlist/ui-components`, as a ref: `<button aria-disabled={off || undefined} ref={stopUnavailableClicks}>`. React handles clicks at its root, so `event.stopPropagation()` in `onClick` does not stop a listener a page added to a parent element.
+A button of your own that uses `aria-disabled` can stop its presses the same way with `stopUnavailableClicks` from `@waveform-playlist/ui-components`, as a ref: `<button aria-disabled={off || undefined} ref={stopUnavailableClicks}>`. React handles clicks at its root, so `event.stopPropagation()` in `onClick` does not stop a listener a page added to a parent element. A press that began while the button was unavailable does nothing either.
 
 ## `createClipFromSeconds` without a `duration` plays the rest of the source after `offset`
 
@@ -8294,7 +8483,7 @@ A track whose clips overlap is refused like the tracks above: `createArrangement
 
 Clips that touch (one ends at the time where the next starts, compared on the clip-time grid) are accepted. A clip still loading counts where its length is known (a `duration`, or `waveformData`), and a clip of unknown length counts at its start: no other clip may start where it starts or cover that point. Before, overlapping clips were accepted, played on top of each other, and a move of 0 pixels next to one could commit a negative start.
 
-Moves and trims stop at a clip still loading, as they stop at a loaded one. When the audio of a clip of unknown length arrives and runs into the next clip, the clip ends where the next one starts, with a warning (`its audio ran into clip "…" and was cut where it starts`). A clip still loading whose `offset` is at or past the end of its audio is removed when the audio arrives, with a warning, and not as an undo step; before, it stayed loading and its source showed as failed (`clip "<id>": offset is at or past the end of the audio`). To tell the user, read the change that removed it: `arrangement.subscribe((change) => change.removedClips?.filter((c) => c.cause === 'noAudioLeft').forEach(({ trackId, clipId }) => …))`. A take does not start on a track that holds a clip still loading; when an Undo during the take brings one back, the take trims, removes or splits it in seconds where its length is known; one of unknown length that starts under the take is removed when the next clip starts at or before the take's end (it starts at the take's end otherwise), and one that starts before the take is kept and cut where the next clip (at the latest, the take) starts when its audio arrives. A part after the take that its peaks leave with less than one grid unit (1/282,240,000 s) of audio is removed with the take and listed in that change's `removedClips` with `cause: 'requested'`, under its own id (`<id>-carve-<take's end in grid units>` when the part before the take is kept).
+Moves and trims stop at a clip still loading, as they stop at a loaded one. When the audio of a clip of unknown length arrives and runs into the next clip, the clip ends where the next one starts, with a warning (`its audio ran into clip "…" and was cut where it starts`); after a tempo change, where the next one started before it, so the clip is as long as if its audio had been there. A clip still loading whose `offset` is at or past the end of its audio is removed when the audio arrives, with a warning, and not as an undo step; before, it stayed loading and its source showed as failed (`clip "<id>": offset is at or past the end of the audio`). To tell the user, read the change that removed it: `arrangement.subscribe((change) => change.removedClips?.filter((c) => c.cause === 'noAudioLeft').forEach(({ trackId, clipId }) => …))`. A take does not start on a track that holds a clip still loading; when an Undo during the take brings one back, the take trims, removes or splits it in seconds where its length is known; one of unknown length that starts under the take is removed when the next clip starts at or before the take's end (it starts at the take's end otherwise), and one that starts before the take is kept and cut where the next clip (at the latest, the take) starts when its audio arrives. A part after the take that its peaks leave with less than one grid unit (1/282,240,000 s) of audio is removed with the take and listed in that change's `removedClips` with `cause: 'requested'`, under its own id (`<id>-carve-<take's end in grid units>` when the part before the take is kept).
 
 Clips that touch in seconds touch in samples wherever a sample count is derived (`clipTimelineSamples`, `clipSourceSamples`: each end is rounded from its own time). Before, a duration was rounded by itself, and about one boundary in eight between back-to-back clips overlapped by one sample.
 

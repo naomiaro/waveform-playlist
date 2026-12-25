@@ -7,7 +7,6 @@ export type {
   SchedulerListener,
   TransportOptions,
   TempoEntry,
-  TempoInterpolation,
   TransportPosition,
   MeterSignature,
   MeterEntry,

@@ -7,6 +7,13 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { holdEnter } from './hold-enter';
+import { addTimedMicrophone } from './timed-microphone';
+
+interface EditorProbe {
+  recordingStream: MediaStream | null;
+  selectedTrackId: string | null;
+  addTrack(config: object): Promise<string>;
+}
 
 const DAWCORE_BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -200,6 +207,51 @@ test.describe('a held Enter', { tag: ['@webcomponents', '@accessibility'] }, () 
       await page.evaluate(() => (window as unknown as { calls: { count: number } }).calls.count)
     ).toBe(1);
   });
+
+  test(
+    'across the end of a take presses nothing a second time',
+    { tag: '@recording' },
+    async ({ page }) => {
+      await addTimedMicrophone(page);
+      await page.goto(`${DAWCORE_BASE}/record.html`);
+      await page.getByRole('button', { name: 'Enable Mic' }).click();
+      const record = page.getByRole('button', { name: 'Record', exact: true });
+      await expect(record).not.toHaveAttribute('aria-disabled', 'true');
+      await page.waitForFunction(
+        () => !!(document.querySelector('daw-editor') as unknown as EditorProbe).recordingStream
+      );
+      await page.evaluate(async () => {
+        const editor = document.querySelector('daw-editor') as unknown as EditorProbe;
+        editor.selectedTrackId = await editor.addTrack({ name: 'Voice' });
+      });
+      const mute = page.getByRole('button', { name: 'Mute, Voice' });
+      const remove = page.getByRole('button', { name: 'Remove track Voice' });
+      // Escape ends the take while Enter is held.
+      const endTake = async () => {
+        await expect(record).toHaveAttribute('aria-pressed', 'true');
+        await page.keyboard.press('Escape');
+        await expect(record).not.toHaveAttribute('aria-disabled', 'true');
+      };
+
+      // Enter began while the button was unavailable.
+      for (const button of [mute, remove]) {
+        await record.click();
+        await expect(button).toHaveAttribute('aria-disabled', 'true');
+        await button.focus();
+        await holdEnter(page, endTake);
+        await expect(button).not.toHaveAttribute('aria-disabled', 'true');
+        await expect(mute).toHaveAttribute('aria-pressed', 'false');
+        await expect(remove).toHaveCount(1);
+      }
+
+      // Enter began it: the button is available, unavailable and available again.
+      await record.focus();
+      await holdEnter(page, endTake);
+      await expect(record).toBeFocused();
+      await expect(record).toHaveAttribute('aria-pressed', 'false');
+      await expect(record).not.toHaveAttribute('aria-disabled', 'true');
+    }
+  );
 
   test('on <daw-mute-button> and <daw-solo-button> flips each once', async ({ page }) => {
     await page.goto(`${DAWCORE_BASE}/mixer.html`);

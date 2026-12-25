@@ -103,7 +103,7 @@ type Pipeline = ReturnType<typeof heldPipeline>;
 interface Internals {
   _peakPipeline: unknown;
   _peaksData: Map<string, TaggedPeaks>;
-  _clipBuffers: Map<string, AudioBuffer>;
+  _clipSources: Map<string, AudioBuffer>;
   _clipOffsets: Map<string, { offsetSamples: number; durationSamples: number }>;
   _loadedTracks(): {
     clips: { id: string; offset: number; duration: number; audioBuffer?: AudioBuffer }[];
@@ -134,7 +134,7 @@ function peakMismatches(editor: DawEditorElement): string[] {
       if (part?.offsetSamples !== offset || part?.durationSamples !== duration) {
         out.push('part ' + clip.id);
       }
-      if (host._clipBuffers.get(clip.id) !== buffer) out.push('buffer ' + clip.id);
+      if (host._clipSources.get(clip.id) !== buffer) out.push('buffer ' + clip.id);
     }
   }
   for (const [id, tag] of want) {
@@ -143,7 +143,7 @@ function peakMismatches(editor: DawEditorElement): string[] {
     else if (peaks.tag !== tag) out.push('peaks stale ' + id);
   }
   for (const id of host._peaksData.keys()) if (!want.has(id)) out.push('peaks extra ' + id);
-  for (const id of host._clipBuffers.keys()) if (!want.has(id)) out.push('buffer extra ' + id);
+  for (const id of host._clipSources.keys()) if (!want.has(id)) out.push('buffer extra ' + id);
   return out;
 }
 

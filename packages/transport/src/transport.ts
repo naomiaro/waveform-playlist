@@ -4,6 +4,7 @@ import {
   isValidTempo,
   meterProblem,
   trackPanLaw,
+  type MusicalTime,
   type PanLaw,
   type PlayoutTrack,
   shownValue,
@@ -97,6 +98,10 @@ interface LoopWrap {
 
 type TransportEventType = keyof TransportEvents;
 
+/** Where nothing was set. */
+const DEFAULT_TEMPO = Object.freeze({ tick: 0, bpm: 120 });
+const DEFAULT_METER = Object.freeze({ tick: 0, numerator: 4, denominator: 4 });
+
 export class Transport {
   private _audioContext: AudioContext;
   private _clock: Clock;
@@ -156,6 +161,10 @@ export class Transport {
   private _countInMargin = 0;
   private readonly _errorLog = new ListenerErrorLog('[waveform-playlist] Transport: ');
   private _ppqn: number = 960;
+  /** Whether a tempo, or a time signature, was set: by an option or a call,
+   *  also to the default. Only what was set is in `musicalTime`. */
+  private _isTempoSet: boolean;
+  private _isMeterSet: boolean;
 
   constructor(audioContext: AudioContext, options: TransportOptions = {}) {
     this._audioContext = audioContext;
@@ -170,13 +179,15 @@ export class Transport {
 
     const sampleRate = options.sampleRate ?? audioContext.sampleRate;
     const ppqn = options.ppqn ?? 960;
-    const tempo = options.tempo ?? 120;
-    const numerator = options.numerator ?? 4;
-    const denominator = options.denominator ?? 4;
+    const tempo = options.tempo ?? DEFAULT_TEMPO.bpm;
+    const numerator = options.numerator ?? DEFAULT_METER.numerator;
+    const denominator = options.denominator ?? DEFAULT_METER.denominator;
     const lookahead = options.schedulerLookahead ?? 0.2;
     const timerIntervalMs = options.timerIntervalMs ?? DEFAULT_TIMER_INTERVAL_MS;
 
     this._ppqn = ppqn;
+    this._isTempoSet = options.tempo != null;
+    this._isMeterSet = options.numerator != null || options.denominator != null;
     this._schedulerLookahead = lookahead;
     this._countInMargin = Math.min((2 * timerIntervalMs) / 1000, lookahead);
 
@@ -873,6 +884,42 @@ export class Transport {
     this.setLoop(enabled, startTick, endTick);
   }
 
+  // --- Tempos and time signatures as one value ---
+
+  /** Every tempo and time signature that was set, as plain data (engine
+   *  `PlayoutAdapter.musicalTime`): a list is empty when nothing was set.
+   *  Setting it replaces both lists, an empty one with 120 bpm or 4/4, or
+   *  throws and changes nothing. */
+  get musicalTime(): MusicalTime {
+    return {
+      tempos: this._isTempoSet
+        ? this._tempoMap.entries.map(({ tick, bpm, interpolation }) => ({
+            tick,
+            bpm,
+            interpolation,
+          }))
+        : [],
+      meters: this._isMeterSet
+        ? this._meterMap.entries.map(({ tick, numerator, denominator }) => ({
+            tick,
+            numerator,
+            denominator,
+          }))
+        : [],
+    };
+  }
+
+  set musicalTime({ tempos, meters }: MusicalTime) {
+    const tempoMap = TempoMap.fromTempos(this._ppqn, tempos.length > 0 ? tempos : [DEFAULT_TEMPO]);
+    // It throws before it changes anything, and nothing after it throws.
+    this._meterMap.replaceMeters(meters.length > 0 ? meters : [DEFAULT_METER]);
+    this._replaceTempoMap(tempoMap);
+    this._isTempoSet = tempos.length > 0;
+    this._isMeterSet = meters.length > 0;
+    this._emit('tempochange', { bpm: this.getTempo(), atTick: 0 as Tick });
+    this._emit('meterchange', { ...this.getMeter(), atTick: 0 as Tick });
+  }
+
   // --- Tempo ---
 
   /** Returns true when the tempo was applied, false when a defaulted (no
@@ -890,6 +937,7 @@ export class Transport {
       return false;
     }
     this._replaceTempoMap(this._tempoMap.withTempo(bpm, atTick, options));
+    this._isTempoSet = true;
     this._emit('tempochange', { bpm, atTick: atTick ?? (0 as Tick) });
     return true;
   }
@@ -902,6 +950,7 @@ export class Transport {
 
   setMeter(numerator: number, denominator: number, atTick?: Tick): void {
     this._meterMap.setMeter(numerator, denominator, atTick);
+    this._isMeterSet = true;
     this._emit('meterchange', { numerator, denominator, atTick: atTick ?? (0 as Tick) });
   }
 
@@ -921,6 +970,7 @@ export class Transport {
 
   clearMeters(): void {
     this._meterMap.clearMeters();
+    this._isMeterSet = true;
     const meter = this._meterMap.getMeter();
     this._emit('meterchange', {
       numerator: meter.numerator,
@@ -931,6 +981,7 @@ export class Transport {
 
   clearTempos(): void {
     this._replaceTempoMap(this._tempoMap.withoutTempos());
+    this._isTempoSet = true;
     this._emit('tempochange', { bpm: this._tempoMap.getTempo(), atTick: 0 as Tick });
   }
 

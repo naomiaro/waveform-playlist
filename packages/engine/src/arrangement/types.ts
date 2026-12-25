@@ -3,6 +3,7 @@
  */
 
 import type {
+  ArrangementEditKind,
   ArrangementTrack,
   AudioClip,
   ClipSource,
@@ -157,6 +158,28 @@ export interface ArrangementRemovedClip {
   readonly cause: ArrangementRemovedClipCause;
 }
 
+/** One undo step, as a user would name it (#1114). */
+export interface ArrangementEdit {
+  readonly kind: ArrangementEditKind;
+  /**
+   * Whether the edit was made now, taken back by an undo, or made again by a
+   * redo. `kind`, `track` and `clip` name the edit itself in all three.
+   */
+  readonly step: 'made' | 'undone' | 'redone';
+  /**
+   * The track, or the clip's track, as the edit left it; one that was removed,
+   * as it was. The first of `count`. Absent for `'several'`.
+   */
+  readonly track?: ArrangementTrack;
+  /** The clip, likewise, for the kinds that name a clip. A split: the first
+   *  half, under the name of the clip that was split. */
+  readonly clip?: AudioClip | LoadingClip;
+  /** For `'trackAdd'` and `'trackRemove'`: the ids of all `count` tracks, `track` first. */
+  readonly trackIds?: readonly TrackId[];
+  /** How many tracks or clips were edited; for `'several'`, how many things changed. */
+  readonly count: number;
+}
+
 /** What a `subscribe` listener is told about a change. */
 export interface ArrangementChangeInfo {
   readonly type: ArrangementChangeType;
@@ -172,6 +195,15 @@ export interface ArrangementChangeInfo {
    * there are none; a clip the app removes without listing it there never is.
    */
   readonly removedClips?: readonly ArrangementRemovedClip[];
+  /**
+   * The undo step this change made, took back or made again. Absent for a
+   * change that is no step (`undoable: false`, `setTracks`, audio that
+   * arrived, a tempo change), for a change inside an open transaction (its
+   * commit has the edit), for an abort and for a step between two states with
+   * the same content. Each change of a mixer gesture has
+   * one of its own.
+   */
+  readonly edit?: ArrangementEdit;
 }
 
 /**
@@ -236,6 +268,12 @@ export interface Arrangement {
    * clip id any track holds, or a clip that overlaps one of the track's.
    */
   addClip(trackId: TrackId, clip: AudioClip | LoadingClip, options?: AddClipOptions): void;
+  /**
+   * Remove a track: an undo step (see `RemoveTrackOptions`). Changes nothing
+   * for an id no track has; throws, changing nothing, while a take is on the
+   * track (`takeTrackIds`), as `setTracks` without it and `updateTrack` with
+   * another id do.
+   */
   removeTrack(trackId: TrackId, options?: RemoveTrackOptions): void;
   /**
    * Remove a clip, from whichever track holds it: an undo step; nothing
@@ -327,6 +365,16 @@ export interface Arrangement {
    * twice throws.
    */
   addTake(take: RecordingTake): () => void;
+  /**
+   * The ids of the tracks a take is on: starting, recording or being saved,
+   * until the take is removed, which is once its clip is on the track. Such a
+   * track cannot be removed, nor given another id: the call throws. An Undo, a
+   * Redo or an abort may take it out: the take goes on, and is saved if the
+   * track is back when it ends. A remove button reads it, to be unavailable. A
+   * change is announced to `subscribe` as `'recording'`. The same Set until one
+   * is added or removed; never write to it.
+   */
+  readonly takeTrackIds: ReadonlySet<TrackId>;
   /**
    * The ids of the tracks a take is recording onto: those of the added takes
    * that have begun to capture, until they are removed. Such a track plays

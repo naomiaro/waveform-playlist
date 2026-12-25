@@ -10,8 +10,10 @@
  * This file imports no provider and no engine: a MediaElement-only bundle
  * must not pull in the WebAudio provider through it.
  */
-import { createContext, use } from 'react';
+import { createContext, use, useCallback, useSyncExternalStore } from 'react';
 import type {
+  AnnounceOptions,
+  Announcer,
   ClipTrack,
   AnnotationData,
   AnnotationShortcutMap,
@@ -591,6 +593,8 @@ export const EngineRefsContext = slot<EngineRefsContextValue>();
  * mount.
  */
 export const PlayoutAdapterContext = slot<PlayoutAdapterSource>();
+/** INTERNAL: the provider's announcer. An app announces through `useAnnounce`. */
+export const AnnouncerContext = slot<Announcer>();
 export const LoopContext = slot<LoopContextValue>();
 export const SelectedTrackIdContext = slot<SelectedTrackIdContextValue>();
 export const UndoRedoContext = slot<UndoRedoContextValue>();
@@ -720,6 +724,23 @@ export const useAnnotationOptions = () =>
  */
 export const usePlaybackControls = () =>
   useSlot(PlaybackControlsContext, 'usePlaybackControls', EITHER);
+
+/**
+ * A function that says a message to a screen reader through the provider's
+ * live regions: `announce('Mix saved')`. With `{ assertive: true }` it
+ * interrupts what is being read: for failures only. It keeps its identity.
+ */
+export const useAnnounce = (): ((message: string, options?: AnnounceOptions) => void) =>
+  useSlot(AnnouncerContext, 'useAnnounce', EITHER).announce;
+
+/**
+ * INTERNAL (not exported from the package): the provider's announcer, or null
+ * outside one: `useExportWav` works without a provider.
+ */
+export const useOptionalAnnouncer = (): Announcer | null => {
+  const announcer = use(AnnouncerContext);
+  return !announcer || announcer === BLOCKED ? null : announcer;
+};
 
 /**
  * `{ sampleRate, mono }`: what the provider was
@@ -857,6 +878,24 @@ export const useAnnotationEdgeEnd = (): number => {
 export const useLoopOptional = (): LoopContextValue | null => {
   const value = use(LoopContext);
   return value === BLOCKED ? null : value;
+};
+const NO_TRACKS: ReadonlySet<TrackId> = new Set();
+const noSubscription = () => () => {};
+
+/**
+ * INTERNAL (not exported from the package): the tracks that a take keeps in
+ * the arrangement (`arrangement.takeTrackIds`), none where there is no
+ * arrangement (under `MediaElementProvider`). What cannot remove them reads it.
+ */
+export const useTakeTrackIds = (): ReadonlySet<TrackId> => {
+  const value = use(ArrangementContext);
+  const arrangement = value === BLOCKED ? null : value;
+  const subscribe = useCallback(
+    (listener: () => void) => arrangement?.subscribe(listener) ?? noSubscription(),
+    [arrangement]
+  );
+  const read = () => arrangement?.takeTrackIds ?? NO_TRACKS;
+  return useSyncExternalStore(subscribe, read, read);
 };
 const orNull = <T>(value: T | typeof BLOCKED | null): T | null =>
   value === BLOCKED ? null : value;

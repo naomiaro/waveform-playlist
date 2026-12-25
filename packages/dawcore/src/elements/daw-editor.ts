@@ -62,6 +62,7 @@ import {
   isSnapTo,
   isValidPpqn,
   isValidTempo,
+  microphoneRefusal,
   refuseSignalAsOptions,
   trackKind,
   endlessTimelineEnd,
@@ -84,7 +85,6 @@ import {
   type NumberRule,
   POSITIVE_RULE,
   WHOLE_PIXELS_RULE,
-  isPositiveFinite,
   isGridDrawn,
   DEFAULT_CLIP_HEADER_HEIGHT,
   DEFAULT_EMPTY_TRACKS_HEIGHT,
@@ -96,11 +96,17 @@ import {
   DEFAULT_FADE_TYPE,
   isToggleInput,
   mixPeaksToMono,
+  drawnRows,
   createClipId,
   createTrackId,
+  createAnnouncer,
+  type AnnounceOptions,
+  type AnnouncementText,
 } from '@waveform-playlist/core';
 import { PeakPipeline, type PeakSlice } from '../workers/peakPipeline';
-import { drawnRows, PeaksFiles } from '../interactions/peaks-files';
+import { audioOf, peaksSourceOf, sourceRateOf, type PeaksSource } from '../workers/peaksSource';
+import { warnCoarsePeaks } from '../workers/coarsePeaks';
+import { PeaksFiles } from '../interactions/peaks-files';
 import {
   DEFAULT_TIME_SIGNATURE,
   meterAtAdapterPpqn,
@@ -124,11 +130,14 @@ import './daw-playhead';
 import './daw-waveform';
 import './daw-ruler';
 import {
+  announceArrangement,
+  announceFailure,
   attachPlayback,
   callPastAdapter,
   createArrangement,
   EditorEngine,
   takeRefusal,
+  trackRemovalRefusal,
 } from '@waveform-playlist/engine';
 import type {
   Arrangement,
@@ -146,7 +155,7 @@ import { clipStyles, themeVar } from '../styles/theme';
 import { ViewportController } from '../controllers/viewport-controller';
 import { AudioResumeController } from '../controllers/audio-resume-controller';
 import { RecordingController } from '../controllers/recording-controller';
-import type { RecordingOptions } from '../controllers/recording-controller';
+import type { RecordingOptions, SavedTake } from '../controllers/recording-controller';
 import { AnnotationController } from '../controllers/annotation-controller';
 import type { DawAnnotationTrackElement } from './daw-annotation-track';
 import { clipAudioChanges } from '@dawcore/spectrogram';
@@ -174,6 +183,7 @@ import {
   TIME_DISPLAY_FORMATS,
   type TimeDisplayFormat,
 } from '../utils/time-display-format';
+import { announcementRegions } from '../interactions/announcement-regions';
 import { loadFiles as loadFilesImpl, type DroppedFileEntry } from '../interactions/file-loader';
 import {
   loadMidiImpl,
@@ -400,6 +410,9 @@ const PPQN: DataNumberSpec = {
   rule: { kind: 'integer', strict: true, isValid: isValidPpqn },
 };
 
+/** How long the zoom rests before the peaks only a closer one needs are freed. */
+const FINE_PEAKS_REST_MS = 2000;
+
 /** The outcome of `_settleEntry` for a track that entered. */
 const ENTERED: unique symbol = Symbol('entered');
 
@@ -415,62 +428,18 @@ const SELECTED_MARK = html`<div class="selected-mark" aria-hidden="true"></div>`
 export class DawEditorElement extends LitElement implements MidiLoaderHost, TrackControlHost {
   /** The zoom, in samples per pixel. The text is read by HTML's float rules;
    *  a value that is not a number above 0 draws the default, 1024, with a
-   *  warning (the native rule, #980; until then it kept the previous zoom). A
-   *  zoom finer than the loaded peaks allow is clamped to their floor. */
+   *  warning (the native rule, #980; until then it kept the previous zoom). No
+   *  clip's peaks limit it (#1262). */
   @property({ attribute: 'samples-per-pixel', noAccessor: true, converter: ATTRIBUTE_TEXT })
   get samplesPerPixel(): number {
     return this._samplesPerPixel;
   }
   set samplesPerPixel(given: number | string | null) {
     const old = this._samplesPerPixel;
-    const value = drawnNumber(given, SAMPLES_PER_PIXEL);
-    const clamped =
-      this._minSamplesPerPixel > 0 && value < this._minSamplesPerPixel
-        ? this._minSamplesPerPixel
-        : value;
-    if (clamped !== value) {
-      console.warn(
-        '[dawcore] Zoom ' +
-          value +
-          ' spp clamped to the peak floor (' +
-          this._minSamplesPerPixel +
-          ' spp) — peaks for the loaded audio (worker-generated or pre-computed) ' +
-          'can only render at or above that scale'
-      );
-    }
-    this._samplesPerPixel = clamped;
+    this._samplesPerPixel = drawnNumber(given, SAMPLES_PER_PIXEL);
     this.requestUpdate('samplesPerPixel', old);
   }
   private _samplesPerPixel = DEFAULT_SAMPLES_PER_PIXEL;
-
-  /** Raise the zoom floor and re-clamp the LIVE samplesPerPixel when it's
-   * now below the floor. Peaks can only be extracted at >= the floor scale —
-   * the setter alone clamps only FUTURE sets, so without the re-clamp an
-   * already-finer spp keeps sizing clip containers while the waveforms
-   * render at the coarser scale: half/quarter width, misaligned against the
-   * ruler and playhead. */
-  _raiseZoomFloor(scale: number): void {
-    if (!isPositiveFinite(scale)) return;
-    if (scale > this._minSamplesPerPixel) {
-      this._minSamplesPerPixel = scale;
-    }
-    if (this._samplesPerPixel < this._minSamplesPerPixel) {
-      this.samplesPerPixel = this._minSamplesPerPixel; // setter warns + requestUpdate
-    }
-  }
-
-  /** Reconcile the active buffers and loading files after a structural
-   * change or a finer result. Undo can restore a coarser file, so clamp
-   * the live zoom just as _raiseZoomFloor does. */
-  private _recomputeZoomFloor(): void {
-    this._minSamplesPerPixel = Math.max(
-      this._peaksFiles.loadingScale(),
-      this._peakPipeline.getMaxCachedScale(this._clipBuffers)
-    );
-    if (this._minSamplesPerPixel > 0 && this._samplesPerPixel < this._minSamplesPerPixel) {
-      this.samplesPerPixel = this._minSamplesPerPixel;
-    }
-  }
 
   private _timeFormat: TimeDisplayFormat = 'hh:mm:ss.sss';
 
@@ -539,6 +508,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** Draws the timeline grid behind the tracks: the ruler's lines in time mode, bars and beats in beats mode. */
   @property({ type: Boolean }) grid = false;
   @property({ type: Boolean }) mono = false;
+  /**
+   * Whether peaks are generated from the audio of a clip that was given some
+   * (its `waveformData`, a `peaks-src` file). Off (the default), the clip is
+   * drawn only from those: scaled to the clip when they are at another sample
+   * rate than the AudioContext, and blank at a zoom finer than they reach. On,
+   * generated ones replace peaks at another rate as soon as they are ready, and
+   * serve the zooms that peaks at the context's rate do not reach. The React
+   * editor's `regeneratePeaks`.
+   */
+  @property({ type: Boolean, attribute: 'regenerate-peaks' }) regeneratePeaks = false;
   @property({ attribute: 'bar-width', noAccessor: true, converter: ATTRIBUTE_TEXT })
   get barWidth(): number {
     return this._barWidth;
@@ -779,46 +758,69 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    *  "96bpm" or "12o"), as `<input type=range>` does; anything else is ignored
    *  with a warning, and the tempo stays as it was (#980: a tempo change moves
    *  the clips). So is a tempo at which a clip would start or end at 2^22 s
-   *  or later (the engine refuses it). Removing the attribute sets 120. */
+   *  or later, or one the adapter refuses because the timeline has several.
+   *  Removing the attribute sets 120.
+   *  Read, it is the tempo in use: the engine's, also after a refusal. Without
+   *  an engine it is the one asked for, else the last one there was; with both
+   *  tick callbacks it is the number the page gave (#407).
+   *  A bpm the page set is given to each engine the editor builds, until one
+   *  refuses it; the clips move to their beats at it. Without one, the build takes the tempo the
+   *  engine starts with: the adapter's own, else the arrangement's, else 120. */
   @property({ noAccessor: true, converter: ATTRIBUTE_TEXT })
   get bpm(): number {
-    return this._bpm;
+    const engine = this._hasTickCallbacks ? null : this._engine;
+    return engine ? engine.getState().bpm : this._bpm;
   }
   set bpm(given: number | string | null) {
-    const old = this._bpm;
+    const old = this.bpm;
     const engine = this._engine;
     const value = requestedNumber(given, BPM);
     if (value == null) return;
-    this._bpm = value;
     // Forward to engine (which forwards to adapter's Transport) — unless the
     // consumer provided tick callbacks, in which case the external tempo map
     // is authoritative and bpm is display/grid-only (#407). A tempo the engine
-    // refuses changed nothing there, and the editor's tempo goes back; one the
-    // playout adapter threw on while it was sent the tracks again stands.
+    // refuses changed nothing there; one the playout adapter threw on while it
+    // was sent the tracks again stands.
     if (engine && !this._hasTickCallbacks) {
       try {
         this._hearAdapter(this._arrangement, 'the tempo changed', () => engine.setTempo(value));
       } catch (error) {
-        this._bpm = old;
         console.warn(
           '[dawcore] daw-editor: bpm ' + shownValue(value) + ' ignored: ' + String(error)
         );
         return;
       }
+    } else {
+      this._bpm = value;
     }
+    // With tick callbacks it is the number to show, which nothing refuses.
+    const isRefused = !!engine && this.bpm !== value;
+    if (given === null) this._pageBpm = null;
+    else if (!isRefused) this._pageBpm = value;
     this.requestUpdate('bpm', old);
     // Without tick callbacks the bpm converts ticks to seconds at once: a drag
     // in progress is cancelled and the tick-based annotations follow
-    // (#983). Here, not only in the engine's statechange, which
-    // an editor without an engine never sends; with one, that later branch
-    // finds no drag and nothing to change.
-    if (value !== old && !this._hasTickCallbacks) {
-      this._annotationDrag.cancel();
-      this._annotations.deriveSecondsCaches();
+    // (#983). Here, not only when the arrangement says that its clips moved,
+    // which an editor without an engine never hears.
+    if (this.bpm !== old && !this._hasTickCallbacks) {
+      this._sweepAnnotationTimes();
     }
     this._adapterErrors.flush();
   }
+  /** The bpm while no engine has one to say: see the getter. While an engine
+   *  does, the one last heard from it, which is the old value of an update. */
   private _bpm = 120;
+  /** The bpm the page set last (by the attribute or the property), for the
+   *  engines still to be built; `null` when it set none, or an engine has
+   *  refused it. Not a tempo in use: see the getter. */
+  private _pageBpm: number | null = null;
+  /** The tempo of the engine is the editor's: without tick callbacks. */
+  private _hearTempo(bpm: number): void {
+    if (this._hasTickCallbacks) return;
+    const old = this._bpm;
+    this._bpm = bpm;
+    this.requestUpdate('bpm', old);
+  }
   /** Ticks per quarter note: a whole number from 1 to 2^53 - 1, written as digits;
    *  anything else is ignored with a warning, as for `bpm` (it places
    *  tick-based annotations in time), and so is a ppqn the meter cannot use
@@ -878,10 +880,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this.requestUpdate('ppqn', old);
     // The seconds of tick-based annotations follow (#983, the sweep's
     // triggers); a drag in progress is cancelled first.
-    if (value !== old) {
-      this._annotationDrag.cancel();
-      this._annotations.deriveSecondsCaches();
-    }
+    if (value !== old) this._sweepAnnotationTimes();
     return true;
   }
   /** The meter when `meterEntries` is not set: a whole numerator from 1 to 32
@@ -997,6 +996,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (!this._secondsToTicksFn !== !this._ticksToSecondsFn) return;
     this._annotations.deriveSecondsCaches();
   }
+  /** The tempo may have changed: the seconds of tick-based annotations are
+   *  derived again, after a drag in progress is cancelled. */
+  private _sweepAnnotationTimes(): void {
+    this._annotationDrag.cancel();
+    this._annotations.deriveSecondsCaches();
+  }
   /** True when the consumer provided BOTH tick conversion callbacks — the
    *  external tempo map is authoritative and `bpm` is display/grid-only (#407). */
   get _hasTickCallbacks(): boolean {
@@ -1078,6 +1083,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
     return { trackIds, clipIds };
   }
+  /** @internal What the editor says to a screen reader; an engine built again says nothing. */
+  readonly _announcements = createAnnouncer({
+    text: () => this._announcementTextValue,
+    onTextProblem: (name, detail) =>
+      warnOnce(this, '[dawcore] announcementText.' + name + ' ' + detail + '; the default is used'),
+  });
+  private readonly _announcementRegions = announcementRegions(this._announcements);
   /** Sends the load events, read from the arrangement played (#848; a new one per swap). */
   private _announcer = new LoadAnnouncer((event) => this.dispatchEvent(event));
   /** Stops following the arrangement played (its sources and its tracks). */
@@ -1128,6 +1140,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       isPlaying: () => isPlayingOrStarting(this._playback.getSnapshot()),
       position: () => this.currentTime,
     });
+    const stopAnnouncing = announceArrangement(arrangement, this._announcements);
     let tracksVersion = arrangement.tracksVersion;
     let held = arrangement.takes.length > 0;
     const stopTracks = arrangement.subscribe((info) => {
@@ -1143,6 +1156,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       // setTracks keeps the selection (the engine's rule); a track it brings
       // back is the engine's selection again (an entry meanwhile gave it null).
       if (info.type === 'set') this._handSelectionToEngine();
+      // A tempo was set, at the start or at a tick. (An engine that is being
+      // built moves the clips too: `_buildEngine` sweeps when it has the tempo.)
+      if (info.type === 'recompute') this._sweepAnnotationTimes();
       this._watchDrags();
       if (arrangement.tracksVersion === tracksVersion) return;
       tracksVersion = arrangement.tracksVersion;
@@ -1153,6 +1169,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       stopSources();
       stopTracks();
       stopPlayback();
+      stopAnnouncing();
     };
   }
   /**
@@ -1210,6 +1227,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** @internal */
   _releaseEngine(): void {
     const engine = this._engine;
+    this._bpm = this.bpm;
     // Let go of it first, as `_disposeEngine` does: it is not asked for anything more.
     this._engine = null;
     try {
@@ -1232,6 +1250,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._arrangement,
       abortError('the arrangement was swapped out (editor.arrangement) before it finished')
     );
+    this._forgetPeaksFetches();
     this._handedIn = next;
     // A refused play warns again for the arrangement now played (#1203).
     this._warnedPlayBeforeReady = false;
@@ -1298,8 +1317,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this.dispatchEvent(new CustomEvent('daw-ready', { bubbles: true, composed: true }));
   }
   /**
-   * Queued ids still waiting: an entry a swap ended (`_abortEntry`) leaves its
-   * id in the queue, where it enters nothing, and is not on its way.
+   * Queued ids still waiting: an entry a swap ended (`_abortEntry`) leaves its id
+   * in the queue, where it enters nothing, and is not on its way.
    */
   private _waitingQueue(): readonly string[] {
     return this._entryQueue.filter((id) => this._pending.has(id));
@@ -1589,7 +1608,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * effects are quiet, at most 60 s for the effects.
    */
   exportAudio(options?: ExportOptions): Promise<AudioBuffer> {
-    return exportAudioImpl(
+    const rendering = exportAudioImpl(
       {
         effectiveSampleRate: this.effectiveSampleRate,
         duration: this._duration,
@@ -1601,6 +1620,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       },
       options
     );
+    return this._announcements.followExport(rendering);
   }
 
   // --- Per-track effects API (public, keyed by trackId) ---
@@ -1717,7 +1737,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _warnedMissingTicksToSeconds = false;
   private _warnedMissingSecondsToTicks = false;
   private _peaksCache = new Map<string, Promise<import('waveform-data').default>>();
-  _clipBuffers = new Map<string, AudioBuffer>();
+  /** What each loaded clip's waveform is drawn from: its audio or its own peaks (#1262). */
+  _clipSources = new Map<string, PeaksSource>();
   /**
    * What each clip of an audio track gives the spectrogram, as of the last
    * `_syncSpectrogramAudio` (`null` for a clip on a track that does not draw
@@ -1731,16 +1752,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     undefined,
     undefined,
     () => this.sampleRate,
-    (buffer) => this._peaksFiles.channelsOf(buffer),
-    (clip, spp) => this._clipBox(clip, this.effectiveSampleRate, spp).width
+    () => this.regeneratePeaks,
+    (clip, spp) => this._clipWidth(clip, spp),
+    (...clip) => this._warnCoarsePeaks(...clip)
   );
+  private _finePeaksTimer: ReturnType<typeof setTimeout> | undefined;
   /** The rate the drawn peaks were cut for: a new adapter's can differ (#1263). */
   private _peaksRate: number | null = null;
-  /** Buffers whose adopted file can still give way to finer worker peaks. */
-  private readonly _pendingPeakRefinements = new WeakSet<AudioBuffer>();
-  /** The finest zoom every clip's peaks can be drawn at, in samples at the
-   *  editor's rate: `samplesPerPixel` cannot go below it. 0 = no limit. */
-  @state() private _minSamplesPerPixel = 0;
+  /** Whether that was an adapter's rate, not one assumed until it is there. */
+  private _peaksRateKnown = false;
   private _trackElements = new Map<string, DawTrackElement>();
   /**
    * Sees the `<daw-track>` and `<daw-clip>` children come, go and move. Made
@@ -1808,9 +1828,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     return this._arrangement.addTake(take);
   }
   private _annotations = new AnnotationController(this);
-  /** Last engine BPM seen by the statechange handler — re-derives tick
-   * annotation seconds caches only when it actually changes. */
-  private _lastAnnotationBpm: number | null = null;
   // Closures (not direct references) — _timeToPixels/_getPlayhead are
   // declared later in the class body; class-field init order would read
   // `undefined` for a direct reference here.
@@ -1909,12 +1926,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     clipId: ClipId,
     times: { start: number; offset: number; duration: number }
   ): PeakData | null {
-    const buf = this._clipBuffers.get(clipId);
-    if (!buf) return null;
-    const singleClipBuffers = new Map([[clipId, buf]]);
-    const singleClipOffsets = new Map([[clipId, peakSlice(times, buf.sampleRate)]]);
+    const source = this._clipSources.get(clipId);
+    if (!source) return null;
+    const singleClipSources = new Map([[clipId, source]]);
+    const singleClipOffsets = new Map([[clipId, peakSlice(times, sourceRateOf(source))]]);
     const result = this._peakPipeline.reextractPeaks(
-      singleClipBuffers,
+      singleClipSources,
       this._renderSpp,
       this.mono,
       singleClipOffsets
@@ -1998,6 +2015,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         position: relative;
         background: ${themeVar('--daw-background')};
         overflow: hidden;
+      }
+      /* For a screen reader only: not display: none, which removes it for that too. */
+      .announcements {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
       }
       .header-row {
         display: flex;
@@ -2217,13 +2244,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   get _renderSpp(): number {
     if (this.scaleMode === 'beats') {
       // Round to integer — WaveformData.resample() uses integer scale math.
-      const spp = Math.ceil(
+      return Math.ceil(
         (60 * this.effectiveSampleRate * this.ticksPerPixel) / (this.ppqn * this.bpm)
       );
-      // Floor at the peak pipeline's base scale so peaks can always be extracted.
-      // Without this, fine zoom levels request a scale finer than what WaveformData
-      // can resample to, causing blank waveforms.
-      return this._minSamplesPerPixel > 0 ? Math.max(spp, this._minSamplesPerPixel) : spp;
     }
     return this.samplesPerPixel;
   }
@@ -2461,10 +2484,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       : read;
   }
   /** The extras a track of the arrangement takes when the editor has none for it. */
-  private _defaultExtras(trackId: TrackId): TrackExtras | null {
-    const track = this._arrangementOf(trackId)
-      .getTracks()
-      .find((t) => t.id === trackId);
+  private _defaultExtras(trackId: TrackId, arrangement: Arrangement): TrackExtras | null {
+    const track = arrangement.getTracks().find((t) => t.id === trackId);
     if (!track) return null;
     const kind = trackKind(track);
     return {
@@ -2542,6 +2563,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       mix: this._mixOf(trackId),
       name: entered ? (entered.name ?? '') : this._waitingTrackName(trackId),
       recording: this._arrangement.recordingTrackIds.has(trackId),
+      mayRemove: trackRemovalRefusal(this._arrangement, trackId) === null,
     };
   }
   /** The name a waiting track will enter with. */
@@ -2549,6 +2571,27 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const pending = this._pending.get(trackId);
     if (!pending) return '';
     return 'element' in pending ? pending.element.name : pending.descriptor.name;
+  }
+  /**
+   * The words announced to a screen reader when something happened that is not
+   * where the focus is: an edit, an undo, a stop, a finished export, a failure
+   * (core's `AnnouncementText`). A key left out is said in English; a function
+   * that returns `''` silences its message. Read for each message.
+   */
+  @property({ attribute: false, noAccessor: true })
+  get announcementText(): Partial<AnnouncementText> | undefined {
+    return this._announcementTextValue;
+  }
+  set announcementText(value: Partial<AnnouncementText> | undefined) {
+    this._announcementTextValue = value;
+  }
+  private _announcementTextValue: Partial<AnnouncementText> | undefined = undefined;
+  /**
+   * Say a message to a screen reader through the editor's live regions.
+   * `assertive` interrupts what is being read: for failures only.
+   */
+  announce(message: string, options?: AnnounceOptions): void {
+    this._announcements.announce(message, options);
   }
   /**
    * Every word the track controls draw or speak (the built-in strip, and
@@ -2592,9 +2635,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** @internal */
   _trackLinkState(trackId: TrackId): LinkState {
     // While a handed-in arrangement is set, the children are not played (P7).
-    if (this._handedIn && this._trackElements.has(trackId)) return 'detached';
+    // A track of the same id there is the app's, also before the element is registered.
+    if (this._handedIn) return this._hasPageTrack(trackId) ? 'detached' : 'pending';
     if (this._isEntered(trackId)) return 'live';
-    return this._extras.has(trackId) && !this._pending.has(trackId) ? 'detached' : 'pending';
+    return this._hasPageTrack(trackId) && !this._pending.has(trackId) ? 'detached' : 'pending';
   }
   /** @internal */
   _clipLinkState(trackId: TrackId, clipId: ClipId): LinkState {
@@ -2797,20 +2841,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       if (peaksSrc !== undefined) return peaksSrc;
     }
     return undefined;
-  }
-  /**
-   * The arrangement whose history holds a track: the one that holds it now,
-   * or else, for a page track, the own one (a removal through it, or a Redo
-   * of one, took it out there; a handed-in arrangement may be played
-   * meanwhile), or else the one played.
-   */
-  private _historyOf(trackId: TrackId): Arrangement {
-    const isPageTrack = this._trackElements.has(trackId);
-    // The page's elements declare the own arrangement (P7): never the one handed in.
-    if (isPageTrack && this._handedIn) return this._ownArrangement;
-    const holder = this._arrangementOf(trackId);
-    if (holder.getTracks().some((t) => t.id === trackId)) return holder;
-    return isPageTrack ? this._ownArrangement : holder;
   }
   /** The track of the arrangement played that holds a clip: `trackId` when it does, or else the one that does. */
   private _clipHolderId(trackId: TrackId, clipId: ClipId): TrackId {
@@ -3144,14 +3174,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         if (!this._elementClipIds.has(clipId)) continue;
         // The track that holds the clip, which may be another one than the
         // element's (an Undo of a move, #848): the removal takes it from there.
-        const history = this._historyOf(trackId);
-        const holder = history.getTracks().find((t) => t.clips.some((c) => c.id === clipId));
+        const holder = this._ownArrangement
+          .getTracks()
+          .find((t) => t.clips.some((c) => c.id === clipId));
         if (holder) {
           // The page's removal: not an undo step (#994); an editor.removeClip()
           // the observer had not handled at the disconnect is the user's edit.
           const asEdit = this._editRemovedClipIds.delete(clipId);
           this._removeClipFromTrack(holder.id, clipId, {
-            arrangement: history,
+            arrangement: this._ownArrangement,
             undoable: asEdit ? undefined : false,
           });
           this._releaseElementClipId(clipId);
@@ -3240,7 +3271,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // `_trackElements` is kept (#917): the build on a fresh adapter can run
     // before the children's deferred reconnect, and its descriptor reconcile
     // must still see which tracks have an element.
-    this._peaksCache.clear();
+    this._forgetPeaksFetches();
+    this._releaseFinePeaks();
     // The worker goes; the pipeline makes a new one on its next use, and the
     // peaks it was making are made again at the next sync.
     this._peakPipeline.terminate();
@@ -3303,31 +3335,32 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._startPlayhead();
     }
     // Re-extract peaks at new zoom level from cached WaveformData (near-instant).
-    // A file serves the zooms it reaches. Finer zooms use the worker's peaks.
+    // Given peaks serve the zooms they reach, the worker's finer ones with
+    // `regeneratePeaks`.
     // In beats mode the adapter's ppqn also sets the scale and the clip widths.
     // `mono` changes the derived peak data too (per-channel vs merged) —
     // without it here, toggling mono keeps the stale channel layout until
     // the next zoom change, then snaps mid-session.
     const rate = this.sampleRate;
-    const rateChanged = this._peaksRate !== rate;
+    const rateKnown = this._externalAdapter !== null;
+    const rateChanged = this._peaksRate !== rate || (rateKnown && !this._peaksRateKnown);
+    const regenerateChanged = changedProperties.has('regeneratePeaks');
     this._peaksRate = rate;
-    // The floor is in samples at the editor's rate too. With no loaded clip it
-    // is a preview's (peaks at the context's rate), and stays.
-    if (rateChanged && this._clipBuffers.size > 0) this._recomputeZoomFloor();
+    this._peaksRateKnown = rateKnown;
     const peaksInputChanged =
       rateChanged ||
-      (this.scaleMode === 'beats' &&
-        (changedProperties.has('_minSamplesPerPixel') || changedProperties.has('ppqn'))) ||
+      (this.scaleMode === 'beats' && changedProperties.has('ppqn')) ||
       changedProperties.has('samplesPerPixel') ||
       changedProperties.has('ticksPerPixel') ||
       changedProperties.has('bpm') ||
       changedProperties.has('scaleMode') ||
       changedProperties.has('secondsToTicks') ||
-      changedProperties.has('mono');
+      changedProperties.has('mono') ||
+      regenerateChanged;
     if (peaksInputChanged) this._peaksFiles.recut();
-    if (peaksInputChanged && this._clipBuffers.size > 0) {
+    if (peaksInputChanged && this._clipSources.size > 0) {
       const re = this._peakPipeline.reextractPeaks(
-        this._clipBuffers,
+        this._clipSources,
         this._renderSpp,
         this.mono,
         this._clipOffsets
@@ -3337,6 +3370,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         for (const [id, pd] of re) next.set(id, pd);
         this._peaksData = next;
       }
+    }
+    // Also when peaks arrive: the view may have zoomed in since they were asked for.
+    if (peaksInputChanged || changedProperties.has('_peaksData')) {
+      const wanting = [...this._clipSources.values()].some((source) =>
+        this._peakPipeline.needsGeneration(source, this._renderSpp)
+      );
+      if (wanting) syncPeaksForChangedClips(this, this._loadedAudioTracks());
+      this._scheduleFinePeaksRelease();
     }
   }
 
@@ -3524,6 +3565,19 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         this._annotations.handleTrackConnected(el as DawAnnotationTrackElement);
     }
   }
+  /**
+   * Whether the editor has a page track of this id: waiting, in the own
+   * arrangement, or let go of by it (it entered that one and was not removed).
+   * Settings kept under the id alone do not make one: they may be those of a
+   * track of an arrangement handed in.
+   */
+  private _hasPageTrack(trackId: TrackId): boolean {
+    if (this._pending.has(trackId) || this._ownHolds(trackId)) return true;
+    return this._enteredInto.get(this._ownArrangement)?.has(trackId) ?? false;
+  }
+  private _ownHolds(trackId: TrackId): boolean {
+    return this._ownArrangement.getTracks().some((t) => t.id === trackId);
+  }
   /** A `<daw-track>` is here: from its connected event or found on connect. */
   private _registerTrackElement(trackId: TrackId, trackEl: DawTrackElement): void {
     // A DOM MOVE sends daw-track-connected again for the SAME trackId: an
@@ -3535,7 +3589,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // same holds when the EDITOR itself was reparented: the disconnect keeps
     // the arrangement and the descriptors (#848), so the children's
     // reconnect enters nothing again, also a track an Undo took out.
-    if (this._pending.has(trackId) || this._extras.has(trackId) || this._isEntered(trackId)) {
+    if (this._hasPageTrack(trackId)) {
+      this._recordPageTrack(trackId, trackEl);
       this._trackElements.set(trackId, trackEl);
       this._notifyTrackControls();
       // The row reads the element (#484): an element inserted again for a
@@ -3556,6 +3611,25 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._notifyTrackControls();
   }
   /**
+   * The element of a page track is here. One that was removed and that an Undo
+   * brought back is the page's again: the editor let go of its record with the
+   * removal, and it gets the default settings.
+   */
+  private _recordPageTrack(trackId: TrackId, trackEl: DawTrackElement): void {
+    this._noteEntered(trackId, this._ownArrangement);
+    if (this._extras.has(trackId)) return;
+    const extras = this._defaultExtras(trackId, this._ownArrangement);
+    if (!extras) return;
+    this._extras = new Map(this._extras).set(trackId, extras);
+    // Its clips' elements that announced themselves before it. On a reconnect
+    // they do so after it, and a new one enters then (`_onClipConnected`).
+    for (const el of trackEl.querySelectorAll('daw-clip') as NodeListOf<DawClipElement>) {
+      if (this._elementClipIds.has(el.clipId)) {
+        this._takeClip(trackId, el.clipId, el.peaksSrc || '');
+      }
+    }
+  }
+  /**
    * A `<daw-track>` that left the editor: its track goes, with the clips its
    * children declared (`clips`, those still out of the page are taken out of
    * `removedClips`, which the observer handles next).
@@ -3566,6 +3640,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     clips: readonly DawClipElement[],
     removedClips: Set<DawClipElement>
   ): void {
+    if (this._keepTrackOfTake(trackId)) {
+      this._editRemovals.delete(trackEl);
+      // Its children left with it, not on their own: their clips stay too.
+      for (const clip of clips) if (!clip.isConnected) removedClips.delete(clip);
+      return;
+    }
     // The track and what its children declared go together: a child
     // may be the element of another track's clip (after an Undo of a
     // move), which goes with it (the maintainer's choice, #848).
@@ -3576,8 +3656,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // The page's removal is not an undo step (#994); one the editor's
     // removeTrack() made is.
     const asEdit = this._editRemovals.delete(trackEl);
-    this._inOneStep([this._historyOf(trackId)], () => {
-      this._onTrackRemoved(trackId, asEdit);
+    this._inOneStep([this._ownArrangement], () => {
+      // Not one put in and taken out before it was registered.
+      if (this._hasPageTrack(trackId)) {
+        this._onTrackRemoved(trackId, asEdit, this._ownArrangement);
+      }
       for (const clip of children) {
         removedClips.delete(clip);
         this._onClipRemovedFromDom(clip, asEdit);
@@ -3599,11 +3682,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     asEdit: boolean,
     present: ReadonlySet<string>
   ): void {
+    if (this._keepTrackOfTake(trackId)) return;
     const declared = [...(this._extras.get(trackId)?.peaksSrc.keys() ?? [])].filter(
       (id) => this._elementClipIds.has(id) && !present.has(id)
     );
-    this._inOneStep([this._historyOf(trackId)], () => {
-      this._onTrackRemoved(trackId, asEdit);
+    this._inOneStep([this._ownArrangement], () => {
+      this._onTrackRemoved(trackId, asEdit, this._ownArrangement);
       for (const clipId of declared) {
         // One the editor's removeClip() removed before is the user's edit too.
         const clipAsEdit = this._editRemovedClipIds.delete(clipId) || asEdit;
@@ -3618,6 +3702,30 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       }
     });
   }
+  /**
+   * The page took the `<daw-track>` of a take out, which nothing can refuse:
+   * the track stays, with its clips and without the element, and the take is
+   * saved on it (maintainer, 2026-12-24). True when it does. The same element
+   * put back is the track's again (`_registerTrackElement`).
+   */
+  private _keepTrackOfTake(trackId: TrackId): boolean {
+    const refusal = trackRemovalRefusal(this._ownArrangement, trackId);
+    if (!refusal) return false;
+    this._trackElements.delete(trackId);
+    console.warn(
+      '[dawcore] A <daw-track> was taken out of <daw-editor> during a take on its track: ' +
+        'the track stays, without the element. ' +
+        refusal.message
+    );
+    this.dispatchEvent(
+      new CustomEvent<DawErrorDetail>('daw-error', {
+        bubbles: true,
+        composed: true,
+        detail: { operation: 'remove-track', error: refusal },
+      })
+    );
+    return true;
+  }
   /** The ids of the `<daw-clip>` elements in the editor. */
   private _presentClipIds(): Set<ClipId> {
     return new Set(
@@ -3625,61 +3733,64 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     );
   }
   /**
-   * A track leaves: its `<daw-track>` went, or `removeTrack()` / the strip's
-   * remove button asked for it. A page track is the own arrangement's, also
-   * while a handed-in arrangement is played (P7); an arrangement handed in
-   * shares no id with the own one (it is refused, maintainer 2026-12-21).
+   * A track leaves `holder`: the own arrangement for a `<daw-track>` that went,
+   * also while a handed-in arrangement is played (P7), or the one played for
+   * `removeTrack()` and the strip's remove button (maintainer, #966). An
+   * arrangement handed in shares no id with the own one (it is refused,
+   * maintainer 2026-12-21). An app can give it one later: the page's track of
+   * that id then keeps its element, its declaration and its extras.
    */
-  private _onTrackRemoved(trackId: TrackId, asEdit = false) {
+  private _onTrackRemoved(trackId: TrackId, asEdit = false, holder = this._arrangement): void {
     // Captured before the cleanup below — gates the outbound event so it only
     // fires for a track that was actually registered.
     const existed =
-      this._pending.has(trackId) || this._extras.has(trackId) || this._isEntered(trackId);
+      this._pending.has(trackId) ||
+      this._extras.has(trackId) ||
+      holder.getTracks().some((t) => t.id === trackId);
     // Detached (a removal made on the arrangement, a refusal): gone for
     // good, also from the undo and redo states (maintainer's choice, #848).
     const isPageTrack = this._trackElements.has(trackId);
-    const history = this._historyOf(trackId);
     const detached =
       this._extras.has(trackId) &&
       !this._pending.has(trackId) &&
-      !history.getTracks().some((t) => t.id === trackId);
+      !holder.getTracks().some((t) => t.id === trackId);
     const detachedClipIds = detached ? [...(this._extras.get(trackId)?.peaksSrc.keys() ?? [])] : [];
     // An addClip() waiting for a clip of this track would never settle (the
     // clip may not even have connected yet): reject it (#917).
-    // A page track removed while a handed-in arrangement is played is the own one's (P7).
-    const holder =
-      isPageTrack && this._handedIn ? this._ownArrangement : this._arrangementOf(trackId);
     const arrangementTrack = holder.getTracks().find((t) => t.id === trackId);
     const holds = (a: Arrangement) => a.getTracks().some((t) => t.id === trackId);
-    this._rejectAwaitedClips(
-      (_, awaitedTrackId) => awaitedTrackId === trackId,
-      new Error('the track of the clip was removed before the clip loaded')
-    );
-    this._entryQueue = this._entryQueue.filter((id) => id !== trackId);
-    this._entryGroups.delete(trackId);
-    this._settleEntry(trackId, new Error('track "' + trackId + '" was removed before it entered'));
+    // Not for a track of an arrangement that is not played: the app's of that id
+    // may be in the one that is (a waiting track's are rejected by `_settleEntry`).
     const clipIds = arrangementTrack?.clips.map((c) => c.id) ?? [];
-    this._announcer.forget(trackId, clipIds);
+    if (holder === this._arrangement) {
+      this._rejectAwaitedClips(
+        (_, awaitedTrackId) => awaitedTrackId === trackId,
+        new Error('the track of the clip was removed before the clip loaded')
+      );
+      this._announcer.forget(trackId, clipIds);
+    }
     this._peaksFiles.forget(clipIds);
-    this._trackElements.delete(trackId);
     this._effectsManager?.disposeTrackChain(trackId);
     // Clean up per-clip data before removing the track
     if (clipIds.length > 0) {
       const nextPeaks = new Map(this._peaksData);
       for (const id of clipIds) {
-        this._clipBuffers.delete(id);
+        this._clipSources.delete(id);
         this._clipOffsets.delete(id);
         nextPeaks.delete(id);
         this._spectrogramController?.unregisterClipAudio(id);
       }
       this._peaksData = nextPeaks;
     }
-    const nextPending = new Map(this._pending);
-    nextPending.delete(trackId);
-    this._pending = nextPending;
-    const nextExtras = new Map(this._extras);
-    nextExtras.delete(trackId);
-    this._extras = nextExtras;
+    // The app's track of the arrangement played: the editor's own of the same id stays.
+    const ownStays = holder === this._handedIn && (isPageTrack || this._ownHolds(trackId));
+    if (!ownStays) this._forgetTrack(trackId);
+    // Gone from the own arrangement: an element put back is a new arrival, also
+    // when an app's track of that id was given settings meanwhile.
+    if (holder === this._ownArrangement) {
+      this._enteredInto.get(holder)?.delete(trackId);
+      this._enteredIds.delete(trackId);
+    }
     // The page's removal of its element is not an undo step and takes the
     // track out of every state (#994); the editor's removeTrack() is one step.
     // The engine follows (incremental removal, playback goes on).
@@ -3691,15 +3802,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       );
     } else if (detached) {
       // Out of the undo and redo states only: the adapter does not hear of it.
-      history.removeTrack(trackId, { undoable: false });
+      holder.removeTrack(trackId, { undoable: false });
       // What the editor keeps for the clips its record of the take names goes,
       // also on an editor out of the page, whose draws wait for a reconnect;
       // except a clip the arrangement the track was in still holds (an Undo
       // of a move put it in another track while its element stayed with this
       // one, or the app moved it with updateTrack): the own one for a page
-      // track, else the one it entered (`history`).
-      const held = (id: string) =>
-        history.getTracks().some((t) => t.clips.some((c) => c.id === id));
+      // track, else the one it entered (`holder`).
+      const held = (id: string) => holder.getTracks().some((t) => t.clips.some((c) => c.id === id));
       const unheld = detachedClipIds.filter((id) => !held(id));
       for (const id of unheld) this._purgeClipCaches(id);
       this._peaksFiles.forget(unheld);
@@ -3715,8 +3825,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._clearSelectionIfUnlisted();
     this._notifyTrackControls();
     this._recomputeDuration();
-    // Recompute zoom floor from remaining cached WaveformData scales
-    this._recomputeZoomFloor();
     this._disposeSpectrogramControllerIfEmpty();
     // A listener of the removal (of its `daw-error`, say) may have brought the
     // track back with an Undo, or swapped out the arrangement it was taken
@@ -3753,6 +3861,22 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       );
     }
   }
+  /**
+   * What the editor has for a track by its id: its element, its declaration,
+   * its extras, its place among the waiting ones.
+   */
+  private _forgetTrack(trackId: TrackId): void {
+    this._entryQueue = this._entryQueue.filter((id) => id !== trackId);
+    this._entryGroups.delete(trackId);
+    this._settleEntry(trackId, new Error('track "' + trackId + '" was removed before it entered'));
+    this._trackElements.delete(trackId);
+    const nextPending = new Map(this._pending);
+    nextPending.delete(trackId);
+    this._pending = nextPending;
+    const nextExtras = new Map(this._extras);
+    nextExtras.delete(trackId);
+    this._extras = nextExtras;
+  }
   private _onTrackUpdate = (e: CustomEvent<DawTrackUpdateDetail>) => {
     const trackId = e.detail?.trackId;
     if (!trackId) return;
@@ -3761,9 +3885,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // A waiting track's declaration changed: no arrangement delivery says so.
     if (this._pending.has(trackId)) this._notifyTrackControls();
     // A track that has not entered is read when it enters; one an Undo took
-    // out keeps what it had (#848).
+    // out keeps what it had (#848). While a handed-in arrangement is played the
+    // page's tracks are detached; a track of the same id there is the app's.
     const old = this._extras.get(trackId);
-    if (!old || !this._isEntered(trackId)) return;
+    if (!old || this._handedIn || !this._isEntered(trackId)) return;
     const changed = Array.isArray(e.detail.changed) ? e.detail.changed : [];
     // A `kind` change after entry is refused by the element itself (its
     // live property warns, #848).
@@ -3853,11 +3978,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // Moved here from another track of this editor (#848, choice a): the
     // clip moves with it, one undo step.
     if (this._rehomeClip(trackId, clipEl)) return;
-    // The arrangement that holds the track: the own one for a page track
-    // while a handed-in arrangement is played (the children declare it, P7).
-    const entered = this._arrangementOf(trackId)
-      .getTracks()
-      .some((t) => t.id === trackId);
+    // The children declare the own arrangement (P7), also while a handed-in
+    // one is played.
+    const holder = this._ownArrangement;
+    const entered = holder.getTracks().some((t) => t.id === trackId);
     if (!entered && !this._pending.has(trackId) && this._trackLinkState(trackId) === 'detached') {
       // Added under a detached track (its track removed through the
       // arrangement): it never enters, also after an Undo brings the track
@@ -3901,7 +4025,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (this._extras.get(trackId)?.peaksSrc.has(clipEl.clipId)) return;
     // Also a clip that was not defined yet when its track entered (#981).
     // Not an undo step, like any clip the page appends (#994).
-    this._loadAndAppendClip(trackId, this._readClipDescriptor(clipEl));
+    this._loadAndAppendClip(trackId, this._readClipDescriptor(clipEl), { arrangement: holder });
   };
   /**
    * A `<daw-clip>` now under `trackId` whose clip another track holds: the
@@ -3915,9 +4039,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // Declared here already (its own deferred connect, a move inside the
     // track, an Undo that left the element here): not a move.
     if (this._extras.get(trackId)?.peaksSrc.has(clipId)) return true;
-    // The arrangement whose history holds the track: the own one for a page
-    // track that is waiting or detached while a handed-in one is played.
-    const arrangement = this._historyOf(trackId);
+    // The children declare the own arrangement (P7), also while a handed-in
+    // one is played.
+    const arrangement = this._ownArrangement;
     // Back in the track that holds its clip (the page moved it back after an
     // Undo of its move): what the other tracks took comes here.
     if (
@@ -3947,7 +4071,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // before the track is appended announces itself first, and the track's
     // entry takes it over.
     if (!entered && (this._pending.has(trackId) || !this._trackElements.has(trackId))) return true;
-    const toExtras = this._extras.get(trackId) ?? this._defaultExtras(trackId);
+    const toExtras = this._extras.get(trackId) ?? this._defaultExtras(trackId, arrangement);
     if (!entered || !toExtras) {
       // Into a detached track (removed through the arrangement): refused. The clip
       // stays where it is; the element is taken here, shows detached, and is
@@ -4071,7 +4195,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // completed), but it can also indicate a DOM/engine id mismatch — purge any
     // orphan cache entries and warn so the leak is visible.
     if (
-      this._clipBuffers.has(clipId) ||
+      this._clipSources.has(clipId) ||
       this._clipOffsets.has(clipId) ||
       this._peaksData.has(clipId)
     ) {
@@ -4092,21 +4216,20 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _loadAndAppendClip(
     trackId: TrackId,
     clipDesc: DeclaredClipDescriptor & { clipId: ClipId },
-    undoable = false
+    {
+      undoable = false,
+      arrangement = this._arrangementOf(trackId),
+    }: { undoable?: boolean; arrangement?: Arrangement } = {}
   ) {
-    const arrangement = this._arrangementOf(trackId);
     const track = arrangement.getTracks().find((t) => t.id === trackId);
-    // A track with no extras (a handed-in one, one an Undo brought back)
-    // takes the defaults (P14).
-    const extras = this._extras.get(trackId) ?? this._defaultExtras(trackId);
-    if (!extras || !track) return;
+    if (!track) return;
     // A <daw-clip>'s clip is taken, also when refused: its own deferred
     // connect must not add it again. One from addClip() has no element.
     if (isDomClip(clipDesc)) this._takeClip(trackId, clipDesc.clipId, clipDesc.peaksSrc);
     const clipIsMidi = isMidiDescriptor(clipDesc);
     const kindError = clipKindError(
       track.name || 'Untitled',
-      extras.kind,
+      trackKind(track),
       clipIsMidi,
       clipDesc.name || clipDesc.src || clipDesc.clipId
     );
@@ -4140,12 +4263,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (adapterErrors.length > 0) {
       this._awaitedClips.get(clipDesc.clipId)?.reject(adapterErrors[0]);
     }
-    if (!clipIsMidi && clipDesc.peaksSrc) {
+    const src = clipSourceOf(clipDesc);
+    if (!clipIsMidi && src) {
       // No element and no take record names this file for a reconnect (#1316).
-      if (!isDomClip(clipDesc)) {
-        this._peaksFiles.remember(clipDesc.clipId, clipSourceOf(clipDesc), clipDesc.peaksSrc);
+      if (!isDomClip(clipDesc) && clipDesc.peaksSrc) {
+        this._peaksFiles.remember(clipDesc.clipId, src, clipDesc.peaksSrc);
       }
-      this._peaksFiles.request(clipDesc.clipId, clipDesc.peaksSrc);
+      this._peaksFiles.request({ id: clipDesc.clipId, src }, clipDesc.peaksSrc);
     }
   }
   /**
@@ -4154,9 +4278,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * `<daw-track>`, a clip no history holds) or a `<daw-clip>` turned into MIDI.
    */
   private _purgeClipCaches(clipId: ClipId) {
-    const nextBuffers = new Map(this._clipBuffers);
-    nextBuffers.delete(clipId);
-    this._clipBuffers = nextBuffers;
+    const nextSources = new Map(this._clipSources);
+    nextSources.delete(clipId);
+    this._clipSources = nextSources;
     const nextPeaks = new Map(this._peaksData);
     nextPeaks.delete(clipId);
     this._peaksData = nextPeaks;
@@ -4361,9 +4485,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const keptOffsets = this._clipOffsets.get(clipId);
     const keptPeaks = this._peaksData;
     if (boundsChanged) {
-      const buffer = this._clipBuffers.get(clipId);
-      if (buffer) {
-        this._clipOffsets.set(clipId, peakSlice(updatedClip, buffer.sampleRate));
+      const source = this._clipSources.get(clipId);
+      if (source) {
+        this._clipOffsets.set(clipId, peakSlice(updatedClip, sourceRateOf(source)));
       }
       const peaks = this._reextractClipPeaks(clipId, updatedClip);
       if (peaks) {
@@ -4483,9 +4607,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         }));
       }
     });
-    // In the page the arrangement's delivery did this in _drawTracks. A
-    // detached editor handles removeClip itself and follows no arrangement.
-    if (!this._inPage) this._recomputeZoomFloor();
     // Its load will never be announced (an addClip() waiting for it watches
     // the arrangement and rejects).
     if (wasLoading) this._announcer.forgetClip(clipId);
@@ -4504,7 +4625,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * back (maintainer's choice, #848).
    */
   private _dropUnheldClip(trackId: TrackId, clipId: ClipId): void {
-    this._historyOf(trackId).removeClip(clipId, { undoable: false });
+    // A page element's clip: the own arrangement's (P7).
+    this._ownArrangement.removeClip(clipId, { undoable: false });
     this._purgeClipCaches(clipId);
     this._peaksFiles.forget([clipId]);
     this._forgetClip(trackId, clipId);
@@ -4666,10 +4788,17 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /**
    * Every id that entered an arrangement through this editor. Kept for the
    * editor's life, as the sets above are (an id is unique; an Undo can bring
-   * its track back): a track is refused as "another arrangement's" only
+   * its track back), except one removed from the own arrangement
+   * (`_onTrackRemoved`): a track is refused as "another arrangement's" only
    * when it is known to have entered one that is not played.
    */
   private _enteredIds = new Set<string>();
+  private _noteEntered(trackId: TrackId, arrangement: Arrangement): void {
+    const entered = this._enteredInto.get(arrangement) ?? new Set<string>();
+    entered.add(trackId);
+    this._enteredInto.set(arrangement, entered);
+    this._enteredIds.add(trackId);
+  }
   /** Whether the track entered the arrangement played through this editor. */
   private _enteredPlayed(trackId: TrackId): boolean {
     return this._enteredInto.get(this._arrangement)?.has(trackId) ?? false;
@@ -4702,10 +4831,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     nextPending.delete(trackId);
     this._pending = nextPending;
     this._extras = new Map(this._extras).set(trackId, extrasOf(built.descriptor));
-    const entered = this._enteredInto.get(this._arrangement) ?? new Set<string>();
-    entered.add(trackId);
-    this._enteredInto.set(this._arrangement, entered);
-    this._enteredIds.add(trackId);
+    this._noteEntered(trackId, this._arrangement);
     for (const { clipId, error } of built.refused) {
       console.warn('[dawcore] ' + error.message);
       this.dispatchEvent(
@@ -4810,8 +4936,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     );
     for (const clipDesc of built.descriptor.clips) {
       if (clipDesc.clipId && moved.movedIds.has(clipDesc.clipId)) continue; // loaded as it is
-      if (clipDesc.peaksSrc && clipDesc.clipId && clipSourceOf(clipDesc)) {
-        this._peaksFiles.request(clipDesc.clipId, clipDesc.peaksSrc);
+      const src = clipSourceOf(clipDesc);
+      if (clipDesc.clipId && src) {
+        this._peaksFiles.request({ id: clipDesc.clipId, src }, clipDesc.peaksSrc);
       }
     }
     return true;
@@ -4851,25 +4978,35 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * Ask again for the preview of every clip still loading that has a
    * `peaks-src` and no preview: a disconnect aborted its fetch (#1151). Only
    * with an adapter, whose rate the peaks are checked against: a disconnect
-   * that disposed the engine let go of it, and setting a new one asks.
+   * that disposed the engine let go of it, and setting a new one asks. A clip
+   * whose audio is there already waits for its file as well.
    */
   private _requestMissingPreviews(): void {
     if (!this._externalAdapter) return;
     for (const track of this._arrangement.getTracks()) {
       for (const clip of track.clips) {
         if (!isLoadingClip(clip) || this._peaksFiles.hasPreview(clip.id)) continue;
+        if (this._peaksFiles.isAskedFor(clip)) continue;
         const peaksSrc = this._takenPeaksSrc(clip.id) ?? this._peaksFiles.rememberedSrc(clip);
-        if (peaksSrc) this._peaksFiles.request(clip.id, peaksSrc);
+        if (peaksSrc) this._peaksFiles.request(clip, peaksSrc);
       }
     }
+    this._peaksFiles.requestOwed();
+  }
+  /** The peaks fetches were aborted (a swap, a disconnect): none is waited for. */
+  private _forgetPeaksFetches(): void {
+    this._peaksCache.clear();
+    this._peaksFiles.interrupt();
   }
   /**
    * A `.dat` that arrived after its clip's audio counts for the buffer
-   * (`PeaksFiles.request`): the peaks of every clip drawn from that buffer are
-   * cut again with the rows they now have. Its data is not drawn: the worker's is.
+   * (`PeaksFiles.request`), as it does when it arrives first: the peaks of every
+   * clip of that buffer are cut again, drawn already or not. What the worker is
+   * generating goes on; it is drawn only with `regeneratePeaks`.
    */
-  _peaksFileCountedLate(buffer: AudioBuffer): void {
-    const clips = new Map([...this._clipBuffers].filter(([, b]) => b === buffer));
+  _peaksFileCountedLate(buffer: AudioBuffer, waveformData: import('waveform-data').default): void {
+    this._peakPipeline.cacheWaveformData(buffer, waveformData);
+    const clips = new Map([...this._clipSources].filter(([, s]) => audioOf(s) === buffer));
     const re = this._peakPipeline.reextractPeaks(
       clips,
       this._renderSpp,
@@ -4883,17 +5020,52 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
     this.requestUpdate();
   }
-  /** Each clip loses its preview. Only the first completion for a refined
-   *  buffer needs to check whether its file held the floor, even when that
-   *  clip is the surviving half of a split with no preview (#1280). */
-  _clipPeaksReady(clipId: ClipId, audioBuffer: AudioBuffer): void {
+  /** A clip's peaks file did not come: its audio, there already, waited for it. */
+  _peaksFileFailed(): void {
+    syncPeaksForChangedClips(this, this._loadedAudioTracks());
+  }
+  /** Without an adapter the rate is an assumed one, and the zoom may be fine at the real one. */
+  _warnCoarsePeaks(
+    given: import('waveform-data').default,
+    clipId: ClipId,
+    hasAudio: boolean
+  ): void {
+    if (this._externalAdapter) warnCoarsePeaks(given, this.sampleRate, clipId, hasAudio);
+  }
+  /**
+   * Whether a loaded clip with no peaks yet keeps the dimmed box of a loading
+   * one: its audio waited for its peaks file (#1262, maintainer, 2026-12-24), and
+   * the peaks made from the audio, when the file failed, have not failed too.
+   */
+  private _awaitsPeaks(clip: AudioClip): boolean {
+    const { audioBuffer } = clip;
+    return (
+      audioBuffer !== undefined &&
+      this._peaksFiles.hasWaited(audioBuffer) &&
+      this._peakPipeline.failedAttempts(audioBuffer) === 0
+    );
+  }
+  _peaksJobSettled(): void {
+    this._scheduleFinePeaksRelease();
+    this.requestUpdate(); // a failed one ends the wait of `_awaitsPeaks`
+  }
+  /**
+   * Free the peaks of a close zoom once the view has rested where they are not
+   * needed. Not at once: a zoom back and forth would generate them each time.
+   */
+  private _scheduleFinePeaksRelease(): void {
+    clearTimeout(this._finePeaksTimer);
+    if (!this._peakPipeline.holdsFinePeaks) return;
+    this._finePeaksTimer = setTimeout(() => this._releaseFinePeaks(), FINE_PEAKS_REST_MS);
+  }
+  private _releaseFinePeaks(): void {
+    clearTimeout(this._finePeaksTimer);
+    if (!this._peakPipeline.holdsFinePeaks) return;
+    this._peakPipeline.releaseFinePeaks(this._clipSources.values(), this._renderSpp);
+  }
+  /** A clip has its peaks: its preview goes. */
+  _clipPeaksReady(clipId: ClipId): void {
     this._peaksFiles.dropPreviews([clipId]);
-    const scale = this._peakPipeline.getCachedScale(audioBuffer);
-    if (this._pendingPeakRefinements.delete(audioBuffer) && scale < this._minSamplesPerPixel) {
-      this._recomputeZoomFloor();
-    } else {
-      this._raiseZoomFloor(scale);
-    }
   }
   /**
    * The errors of this editor's playout adapter, one for each change of the
@@ -5052,8 +5224,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /**
    * Take a track out for good: no undo step, and no undo or redo brings it
    * back (a dropped file that could not be loaded was never a declaration).
+   * One with a take on it stays, with a warning: its file loaded, and the
+   * user records on it.
    */
   _discardTrack(trackId: TrackId, from: Arrangement = this._arrangement): void {
+    const refusal = trackRemovalRefusal(from, trackId);
+    if (refusal) {
+      console.warn('[dawcore] A track that was to be taken out stays. ' + refusal.message);
+      return;
+    }
     this._entryAdapterErrors.delete(trackId);
     // From the arrangement it entered: after a swap that is no longer the one
     // played (review of #919). The editor shows nothing of that one, so only
@@ -5199,20 +5378,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     for (const track of this._arrangement.getTracks()) {
       for (const clip of track.clips) {
         if (!isLoadingClip(clip)) continue;
-        const seconds = this._placeholderSeconds(clip);
+        const seconds = this._peaksFiles.loadingSeconds(clip);
         if (seconds === null) continue;
         end = Math.max(end, clipTimeUnits((clip.start ?? 0) + seconds));
       }
     }
     this._duration = clipTimeSeconds(end);
-  }
-  /** How long a loading clip is drawn: its duration, else what its `.dat` peaks cover; null when unknown. */
-  private _placeholderSeconds(clip: LoadingClip): number | null {
-    if (clip.duration != null && clip.duration > 0) return clip.duration;
-    const waveformData = this._peaksFiles.loadingData(clip.id);
-    if (!waveformData) return null;
-    const seconds = waveformData.duration - (clip.offset ?? 0);
-    return seconds > 0 ? seconds : null;
   }
   // --- Engine ---
   /**
@@ -5286,26 +5457,52 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
     this._acceptPpqn(ppqn);
   }
+  /** The ppqn and the meter as they were before `_takeAdapterPpqn`. */
+  private _restoreMeter(asSet: {
+    readonly ppqn: number;
+    readonly isPpqnSetByPage: boolean;
+    readonly timeSignature: TimeSignature;
+    readonly meterEntries: DawEditorElement['_meterEntryList'];
+  }): void {
+    const old = {
+      ppqn: this._ppqn,
+      timeSignature: this._timeSignature,
+      meterEntries: this._meterEntryList,
+    };
+    this._ppqn = asSet.ppqn;
+    this._ppqnSetByPage = asSet.isPpqnSetByPage;
+    this._timeSignature = asSet.timeSignature;
+    this._meterEntryList = asSet.meterEntries;
+    this.requestUpdate('ppqn', old.ppqn);
+    this.requestUpdate('timeSignature', old.timeSignature);
+    this.requestUpdate('meterEntries', old.meterEntries);
+    if (old.ppqn !== asSet.ppqn) this._sweepAnnotationTimes();
+  }
 
   private _buildEngine(): EditorEngine {
     if (!this._externalAdapter) {
       throw new Error(noAdapterError());
     }
     const adapter = this._externalAdapter;
+    const asSet = {
+      ppqn: this._ppqn,
+      isPpqnSetByPage: this._ppqnSetByPage,
+      timeSignature: this._timeSignature,
+      meterEntries: this._meterEntryList,
+    };
 
-    // Forward initial tempo if adapter supports it — skipped when tick
-    // callbacks are present (external tempo map is authoritative, #407)
-    if (!this._hasTickCallbacks) {
-      if (adapter.setTempo) {
-        adapter.setTempo(this._bpm);
-      } else if (this._bpm !== 120) {
-        console.warn(
-          '[dawcore] Adapter does not implement setTempo. ' +
-            'Initial BPM ' +
-            this._bpm +
-            ' will not be applied — clips may use wrong tempo.'
-        );
-      }
+    // The engine is given a bpm the page set, and gives it to the adapter: not
+    // with tick callbacks, whose tempo map is the one that counts (#407).
+    // An adapter that converts nothing has no such map: its clips are counted at the bpm.
+    const hasTempoMap = this._hasTickCallbacks && !!adapter.ticksToSeconds;
+    const bpm = hasTempoMap ? undefined : (this._pageBpm ?? undefined);
+    if (bpm !== undefined && bpm !== 120 && !adapter.setTempo) {
+      console.warn(
+        '[dawcore] Adapter does not implement setTempo. ' +
+          'Initial BPM ' +
+          bpm +
+          ' will not be applied — clips may use wrong tempo.'
+      );
     }
 
     // Try to set the editor's desired PPQN on the adapter, then sync back.
@@ -5341,17 +5538,26 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       );
     }
 
-    const engine = new EditorEngine({
-      adapter,
-      arrangement: this._arrangement,
-      sampleRate: adapter.audioContext.sampleRate,
-      samplesPerPixel: this.samplesPerPixel,
-      bpm: this._bpm,
-      ppqn: this._ppqn,
-      zoomLevels: [...DEFAULT_ZOOM_LEVELS, this.samplesPerPixel]
-        .filter((v, i, a) => a.indexOf(v) === i)
-        .sort((a, b) => a - b),
-    });
+    let engine: EditorEngine;
+    try {
+      engine = new EditorEngine({
+        adapter,
+        arrangement: this._arrangement,
+        sampleRate: adapter.audioContext.sampleRate,
+        samplesPerPixel: this.samplesPerPixel,
+        bpm,
+        ppqn: this._ppqn,
+        zoomLevels: [...DEFAULT_ZOOM_LEVELS, this.samplesPerPixel]
+          .filter((v, i, a) => a.indexOf(v) === i)
+          .sort((a, b) => a - b),
+      });
+    } catch (error) {
+      // The next adapter is asked for what the page set, not for what this one
+      // has made of it.
+      this._restoreMeter(asSet);
+      throw error;
+    }
+    if (bpm !== undefined && engine.getState().bpm !== bpm) this._pageBpm = null;
     this._lastTracksVersion = -1;
     engine.on('statechange', (engineState) => this._onEngineState(engineState));
     // What the page does with the engine itself (#1297), and the engine's own
@@ -5362,10 +5568,17 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     engine.on('pause', () => hear({ type: 'enginePaused' }));
     // Exactly where it starts: the adapter's clock may have moved on.
     engine.on('play', () => hear({ type: 'enginePlayed', from: engine.getState().currentTime }));
-    engine.on('stop', () => hear({ type: 'engineStopped' }));
+    engine.on('stop', (how) => hear({ type: 'engineStopped', ...how }));
     engine.on('adaptererror', (error) => this._adapterErrors.heard(error));
     this._engine = engine;
     this._engineContext = adapter.audioContext;
+    // Shown under tick callbacks too, when the page gave no number to show.
+    if (this._pageBpm === null) {
+      const old = this._bpm;
+      this._bpm = engine.getState().bpm;
+      this.requestUpdate('bpm', old);
+    }
+    this._sweepAnnotationTimes();
     // A new engine (a swap, a fresh adapter) plays the selection of the editor:
     // under a drag at rest the one it drew over, until the release sets another.
     const selection = this._selectionBeforeDrag ?? {
@@ -5407,24 +5620,17 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   /**
    * Clips whose audio has just arrived give their `.dat`'s data to the peak
-   * pipeline (`PeaksFiles.adopt`), then the spectrogram is
-   * brought in line (`_syncSpectrogramAudio`). The peak sync then makes the
-   * peaks.
+   * pipeline (`PeaksFiles.adopt`), then the spectrogram is brought in line
+   * (`_syncSpectrogramAudio`). The peak sync then cuts or generates the peaks.
    */
   private _adoptLoadedClips(tracks: readonly ClipTrack[]): void {
     for (const track of tracks) {
       for (const clip of track.clips) {
         const buffer = clip.audioBuffer;
         if (!buffer) continue;
-        // The file's channels count for the buffer at any rate, as in the
-        // React editor; its data is cut from only at the buffer's rate.
-        const waveformData = this._peaksFiles.adopt(clip.id, buffer);
-        if (waveformData) {
-          this._peakPipeline.cacheWaveformData(buffer, waveformData);
-          if (this._peakPipeline.hasOnlyCoarseFile(buffer)) {
-            this._pendingPeakRefinements.add(buffer);
-          }
-        }
+        const source = peaksSourceOf(clip) ?? buffer;
+        const waveformData = this._peaksFiles.adopt(clip, source);
+        if (waveformData) this._peakPipeline.cacheWaveformData(buffer, waveformData);
       }
     }
     this._syncSpectrogramAudio(tracks);
@@ -5445,8 +5651,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     syncPeaksForChangedClips(this, audioTracks);
     // Only now do the cached buffers and the loading files describe the
     // same arrangement, also after a removal, an undo or a swap.
-    this._recomputeZoomFloor();
-    this._peaksFiles.syncPreviews(this._clipBuffers);
+    this._peaksFiles.syncPreviews(this._clipSources);
+    // A swap or an undo can bring back a clip whose file is still owed.
+    if (this._externalAdapter && this._inPage) this._peaksFiles.requestOwed();
     this._announceLoading();
     this.requestUpdate();
   }
@@ -5457,6 +5664,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * adapter that throws does not send (#1010).
    */
   private _onEngineState(engineState: EngineState): void {
+    this._hearTempo(engineState.bpm);
     // The tracks changed since the last statechange: a transport's setTracks
     // rebuilds its TrackNodes, severing the effects hookups. A change the
     // adapter threw on sends no statechange, so the rewire comes with the
@@ -5466,17 +5674,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._lastTracksVersion = engineState.tracksVersion;
       this._effectsManager?.rewireTrackChains();
     }
-    // Tick-based annotations: BPM changes move their time-domain positions —
-    // re-derive the seconds caches (write-only-on-change; loop-safe).
-    if (engineState.bpm !== this._lastAnnotationBpm) {
-      this._lastAnnotationBpm = engineState.bpm;
-      // A drag in progress is cancelled before the sweep.
-      this._annotationDrag.cancel();
-      this._annotations.deriveSecondsCaches();
-    }
   }
   private _disposeEngine() {
     const engine = this._engine;
+    this._bpm = this.bpm;
     // Let go of it first, whatever its teardown does: nothing it says is
     // followed any more, a listener of the `daw-stop` below cannot play on it,
     // and one that threw does not stop a later build (#934).
@@ -5723,7 +5924,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * own arrangement; for an id it holds its track is removed. Such an
    * undone track of another arrangement (one handed in before) is refused
    * the same way while the own one is played. Warns when no track has the
-   * id.
+   * id. Throws, changing nothing, while a take is on the track, as
+   * `arrangement.removeTrack()` does.
    */
   removeTrack(trackId: TrackId): void {
     const trackEl = this._trackElements.get(trackId);
@@ -5742,10 +5944,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         );
         return;
       }
-      if (this._isEntered(trackId)) {
-        this._onTrackRemoved(trackId);
-        return;
-      }
+    }
+    // A take is on it: refused before its element is touched, as the arrangement refuses it.
+    const refusal = trackRemovalRefusal(this._arrangement, trackId);
+    if (refusal) throw refusal;
+    if (this._handedIn && this._isEntered(trackId)) {
+      this._onTrackRemoved(trackId, true);
+      return;
     }
     if (trackEl) {
       // The user's edit: one undo step, also through the observer (#994).
@@ -5846,7 +6051,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   /** `updateTrack`'s fields that are the editor's own: the render mode and the spectrogram config. */
   private _updateTrackView(trackId: TrackId, partial: Partial<TrackConfig>): void {
-    const extras = this._extras.get(trackId) ?? this._defaultExtras(trackId);
+    const extras = this._extras.get(trackId) ?? this._defaultExtras(trackId, this._arrangement);
     if (!extras) return;
     const renderMode =
       partial.renderMode === undefined
@@ -5861,6 +6066,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       }),
     };
     this._extras = new Map(this._extras).set(trackId, next);
+    // One an Undo brought back is the editor's again.
+    if (!this._handedIn) this._noteEntered(trackId, this._ownArrangement);
     if (next.renderMode !== extras.renderMode) this._renderModeChanged(extras.renderMode);
     if (next.spectrogramConfig !== extras.spectrogramConfig) {
       this._spectrogramController?.setTrackConfig(trackId, next.spectrogramConfig ?? null);
@@ -6073,7 +6280,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         seen = true;
         adding = true;
         try {
-          this._loadAndAppendClip(trackId, clipDesc, opts.undoable === true);
+          this._loadAndAppendClip(trackId, clipDesc, { undoable: opts.undoable === true });
         } finally {
           adding = false;
         }
@@ -6571,9 +6778,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     duration: number,
     offset = 0,
     clipName?: string,
-    arrangement?: Arrangement
+    take?: SavedTake
   ): Promise<void> {
-    return addRecordedClip(this, trackId, buf, start, duration, offset, clipName, arrangement);
+    return addRecordedClip(this, trackId, buf, start, duration, offset, clipName, take);
   }
   // --- RecordingHost bridge methods for cross-context worklet support ---
   // These delegate to the adapter's context type (native or standardized-audio-context).
@@ -6602,19 +6809,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
 
   async startRecording(stream?: MediaStream, options?: RecordingOptions): Promise<void> {
     const s = stream ?? this.recordingStream;
-    if (!s) {
-      console.warn('[dawcore] startRecording: no stream provided and recordingStream is null');
-      return;
-    }
     const targetId = options?.trackId ?? this._selectedTrackId;
     // Before the refusals below: their daw-recording-error would reset the transport
     // buttons while the running take goes on.
     if (this._recordingController.refusesStart(targetId)) return;
     // Engine's rule, as in the React hook: not without a track, not before the
     // first ready (#1203), not while the playlist plays or is about to (#1294), not on a track the arrangement does not hold, not on a MIDI
-    // track (#756), not over a clip whose audio is not loaded.
-    const error = takeRefusal(this._arrangement, targetId);
-    if (!targetId || error) {
+    // track (#756), not over a clip whose audio is not loaded. Then core's: not without
+    // a stream that is live.
+    const error = takeRefusal(this._arrangement, targetId) ?? microphoneRefusal(s);
+    if (!targetId || !s || error) {
       console.warn('[dawcore] startRecording: ' + String(error?.message));
       this.dispatchEvent(
         new CustomEvent<DawRecordingErrorDetail>('daw-recording-error', {
@@ -6623,6 +6827,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
           detail: { trackId: targetId || null, error },
         })
       );
+      if (error) announceFailure(this._arrangement, { what: 'recording', error });
       return;
     }
     await this._recordingController.startRecording(s, { ...options, trackId: targetId });
@@ -6860,12 +7065,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * How many channels a clip is drawn with (core's `drawnChannelCount`, as in
    * the React editor): its waveform's and its spectrogram's rows and the
    * spectrogram's mono mix. A loaded clip's from its audio and the peaks file
-   * (`PeaksFiles`), known before its peaks are made; a loading clip's from
-   * its `.dat`.
+   * (`PeaksFiles`) or its own peaks, known before its peaks are there; a
+   * loading clip's from its own peaks or its `.dat`.
    */
-  private _drawnChannels(clip: { readonly id: ClipId; readonly audioBuffer?: AudioBuffer }) {
-    if (clip.audioBuffer) return this._peakPipeline.drawnChannels(clip.audioBuffer, this.mono);
-    return this._peaksFiles.loadingDrawnChannels(clip.id, this.mono);
+  private _drawnChannels(clip: AudioClip | LoadingClip) {
+    const source = isLoadingClip(clip) ? undefined : peaksSourceOf(clip);
+    if (source) return this._peakPipeline.drawnChannels(source, this.mono);
+    return this._peaksFiles.loadingDrawnChannels(clip, this.mono);
   }
   /**
    * A clip still loading: a placeholder box where its length is known, with
@@ -6878,21 +7084,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     clip: LoadingClip,
     row: { trackId: TrackId; trackHeight: number; descriptor?: RowInfo }
   ) {
-    const seconds = this._placeholderSeconds(clip);
+    const seconds = this._peaksFiles.loadingSeconds(clip);
     if (seconds === null) return '';
     const sr = this.effectiveSampleRate;
     const spp = this._renderSpp;
     const startSec = clip.start ?? 0;
-    let left: number;
-    let width: number;
-    if (this.scaleMode === 'beats') {
-      left = Math.round(this._secondsToTicks(startSec) / this.ticksPerPixel);
-      width = Math.round(this._secondsToTicks(startSec + seconds) / this.ticksPerPixel) - left;
-    } else {
-      const startSample = Math.round(startSec * sr);
-      left = Math.floor(startSample / spp);
-      width = clipPixelWidth(startSample, Math.round(seconds * sr), spp);
-    }
+    const { clipLeft: left, width } = this._clipBox(
+      { start: startSec, duration: seconds },
+      sr,
+      spp
+    );
     const failed =
       this._arrangement.sources.getSnapshot().sources.get(clip.src)?.status === 'failed';
     const peakData = this._peaksFiles.preview(clip.id);
@@ -7110,6 +7311,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     };
   }
 
+  /** @internal The width of a clip's box at a zoom, which mixed-rate peaks are fitted to. */
+  _clipWidth(clip: Pick<AudioClip, 'start' | 'duration' | 'startTick'>, spp: number): number {
+    return this._clipBox(clip, this.effectiveSampleRate, spp).width;
+  }
+
   // --- Render ---
   render() {
     const sr = this.effectiveSampleRate;
@@ -7280,19 +7486,19 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                       let clipSegments: WaveformSegment[] | undefined;
                       let segmentChannels: Peaks[] | undefined;
                       if (this.scaleMode === 'beats' && this.secondsToTicks) {
-                        const audioBuffer = this._clipBuffers.get(clip.id);
-                        // The part of the buffer the clip plays, in the buffer's samples.
-                        const bufferRate = audioBuffer?.sampleRate ?? sr;
-                        const inSource = clipSourceSamples(clip, bufferRate);
-                        const basePeaks = audioBuffer
+                        const source = this._clipSources.get(clip.id);
+                        const basePeaks = source
                           ? this._peakPipeline.getBaseScalePeaks(
-                              audioBuffer,
+                              source,
+                              spp,
                               this.mono,
-                              inSource.offsetSamples,
-                              inSource.durationSamples
+                              peakSlice(clip, sourceRateOf(source))
                             )
                           : null;
                         if (basePeaks) {
+                          // The part the clip plays, in the samples of its peaks.
+                          const peaksRate = basePeaks.rate;
+                          const inSource = clipSourceSamples(clip, peaksRate);
                           const baseScale = basePeaks.scale;
                           segmentChannels = basePeaks.peaks.data;
                           const MIN_RENDER_STEP = 80;
@@ -7317,9 +7523,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                               this._ticksToSeconds(tick) - startSec + clipOffsetSec;
                             const segEndAudioSec =
                               this._ticksToSeconds(segEndTick) - startSec + clipOffsetSec;
-                            // Peak indices at base scale (128) — clamped to valid range.
-                            const segStartSample = Math.round(segStartAudioSec * bufferRate);
-                            const segEndSample = Math.round(segEndAudioSec * bufferRate);
+                            // Peak indices at the data's own scale — clamped to valid range.
+                            const segStartSample = Math.round(segStartAudioSec * peaksRate);
+                            const segEndSample = Math.round(segEndAudioSec * peaksRate);
                             const totalPeaks = inSource.durationSamples / baseScale;
                             clipSegments.push({
                               peakStart: Math.max(
@@ -7344,6 +7550,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                       );
                       const hdrH = this.clipHeaders ? this.clipHeaderHeight : 0;
                       const chH = this.waveHeight;
+                      const waits = !segmentChannels && !peakData && this._awaitsPeaks(clip);
                       return html` <div
                         class="clip-container"
                         style="left:${clipLeft}px;top:0;width:${width}px;height:${t.trackHeight}px;"
@@ -7396,23 +7603,25 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                                     .originX=${clipLeft}
                                   ></daw-spectrogram>`
                               )
-                            : channels.map(
-                                (chPeaks, chIdx) =>
-                                  html` <daw-waveform
-                                    style="position:absolute;left:0;top:${hdrH + chIdx * chH}px;"
-                                    .peaks=${chPeaks}
-                                    .length=${peakData?.length ?? width}
-                                    .waveHeight=${chH}
-                                    .barWidth=${this.barWidth}
-                                    .barGap=${this.barGap}
-                                    .roundedBars=${this.roundedBars}
-                                    .gain=${this.gainScaledWaveforms ? (clip.gain ?? 1) : 1}
-                                    .visibleStart=${this._viewport.visibleStart}
-                                    .visibleEnd=${this._viewport.visibleEnd}
-                                    .originX=${clipLeft}
-                                    .segments=${clipSegments}
-                                  ></daw-waveform>`
-                              )}
+                            : waits
+                              ? html`<div class="placeholder-body" style="top:${hdrH}px;"></div>`
+                              : channels.map(
+                                  (chPeaks, chIdx) =>
+                                    html` <daw-waveform
+                                      style="position:absolute;left:0;top:${hdrH + chIdx * chH}px;"
+                                      .peaks=${chPeaks}
+                                      .length=${peakData?.length ?? width}
+                                      .waveHeight=${chH}
+                                      .barWidth=${this.barWidth}
+                                      .barGap=${this.barGap}
+                                      .roundedBars=${this.roundedBars}
+                                      .gain=${this.gainScaledWaveforms ? (clip.gain ?? 1) : 1}
+                                      .visibleStart=${this._viewport.visibleStart}
+                                      .visibleEnd=${this._viewport.visibleEnd}
+                                      .originX=${clipLeft}
+                                      .segments=${clipSegments}
+                                    ></daw-waveform>`
+                                )}
                         ${this._clipFades(
                           {
                             start:
@@ -7458,6 +7667,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       </div>
       <slot class="trailing"></slot>
       <slot class="hidden-tracks"></slot>
+      ${this._announcementRegions}
     `;
   }
 }

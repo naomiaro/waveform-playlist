@@ -151,6 +151,24 @@ const PROBE = `
       const wet = await editor.exportAudio();
       return { dry: dry.duration, wet: wet.duration };
     },
+    /** What the editor announces of an export, and of one whose MIDI fails. */
+    async announced() {
+      const adapter = createToneAdapter();
+      const editor = await openEditor(adapter);
+      const said = async () => {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        const regions = [...editor.shadowRoot.querySelectorAll('.announcements > div')];
+        return regions.map((region) => [...region.children].map((message) => message.textContent));
+      };
+      await said();
+      // What loaded is no longer there: each message stays for some seconds.
+      await new Promise((resolve) => setTimeout(resolve, 8000));
+      await editor.exportAudio();
+      const finished = await said();
+      adapter.prepareMidiRender = () => { throw new Error('no voice'); };
+      await editor.exportAudio().catch(() => {});
+      return { finished, failed: await said() };
+    },
     async nativeAdapter() {
       const editor = await openEditor(new NativePlayoutAdapter(new AudioContext()));
       const file = await editor.exportAudio();
@@ -172,6 +190,7 @@ interface Probe {
   lateWindows(voice: string): Promise<{ level: number; largest: number[]; relative: number[] }>;
   whilePlaying(): Promise<{ difference: number; level: number; isPlaying: boolean }>;
   masterDelay(): Promise<{ dry: number; wet: number } | null>;
+  announced(): Promise<{ finished: string[][]; failed: string[][] }>;
   nativeAdapter(): Promise<{ session: number; duration: number; level: number }>;
 }
 
@@ -237,6 +256,12 @@ test.describe('<daw-editor>: MIDI in exportAudio() (#759)', TAGS, () => {
     const file = await run(page, 'masterDelay');
     test.skip(file === null, 'this browser runs no effects on the Tone.js adapter');
     expect(file!.wet).toBeGreaterThan(file!.dry + 0.4);
+  });
+
+  test('its end, or why it failed, is announced once', async ({ page }) => {
+    const { finished, failed } = await run(page, 'announced');
+    expect(finished).toEqual([['Export finished'], []]);
+    expect(failed).toEqual([['Export finished'], ['Export failed: no voice']]);
   });
 
   test('an adapter that plays no MIDI leaves it out, with a warning', async ({ page }) => {

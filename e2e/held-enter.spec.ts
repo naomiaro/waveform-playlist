@@ -5,6 +5,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { holdEnter } from './hold-enter';
+import { addTimedMicrophone } from './timed-microphone';
 
 /** The names of the files the page downloads from here on. */
 function downloadsOf(page: Page): readonly string[] {
@@ -85,6 +86,50 @@ test.describe('a held Enter', { tag: ['@react', '@accessibility'] }, () => {
       await holdEnter(page);
       await expect(record).toHaveAttribute('aria-pressed', 'true');
       await expect(names).toHaveCount(1);
+    }
+  );
+
+  test(
+    'across the end of a take presses nothing a second time',
+    { tag: '@recording' },
+    async ({ page, baseURL }) => {
+      await page.context().grantPermissions(['microphone'], { origin: new URL(baseURL!).origin });
+      await addTimedMicrophone(page);
+      await page.goto(`${baseURL}/examples/recording`);
+      await expect(page.locator('[data-waveform-state="ready"]')).toHaveCount(1, {
+        timeout: 30_000,
+      });
+      await page.getByRole('combobox', { name: /Microphone/ }).selectOption('timed');
+      await page.getByRole('button', { name: '+ New Track' }).click();
+      const names = page.locator('[data-track-name]');
+      await expect(names).toHaveCount(1);
+      const mute = page.getByRole('button', { name: /^Mute, / });
+      const remove = page.getByRole('button', { name: /^Remove track / });
+      const record = page.getByRole('button', { name: 'Record', exact: true });
+      // Escape ends the take while Enter is held.
+      const endTake = async () => {
+        await expect(record).toHaveAttribute('aria-pressed', 'true');
+        await page.keyboard.press('Escape');
+        await expect(record).not.toHaveAttribute('aria-disabled', 'true');
+      };
+
+      // Enter began while the button was unavailable.
+      for (const button of [mute, remove]) {
+        await button.focus();
+        await page.keyboard.press('r');
+        await expect(button).toHaveAttribute('aria-disabled', 'true');
+        await holdEnter(page, endTake);
+        await expect(button).not.toHaveAttribute('aria-disabled', 'true');
+        await expect(mute).toHaveAttribute('aria-pressed', 'false');
+        await expect(names).toHaveCount(1);
+      }
+
+      // Enter began it: the button is available, unavailable and available again.
+      await record.focus();
+      await holdEnter(page, endTake);
+      await expect(record).toBeFocused();
+      await expect(record).toHaveAttribute('aria-pressed', 'false');
+      await expect(record).not.toHaveAttribute('aria-disabled', 'true');
     }
   );
 

@@ -1,3 +1,5 @@
+import type { TempoInterpolation } from '@waveform-playlist/core';
+
 /** Branded type for tick positions — prevents accidentally passing seconds where ticks are expected. */
 declare const __tick: unique symbol;
 export type Tick = number & { readonly [__tick]: never };
@@ -72,14 +74,6 @@ export interface MeterEntry {
   /** Cached cumulative bar count from tick 0 to this entry. Derived — do not set manually. */
   readonly barAtTick: number;
 }
-
-/** How to interpolate tempo from the previous entry to this one.
- *  'step' = instant jump (default). 'linear' = linear ramp.
- *  { type: 'curve', slope } = Möbius-Ease curve (slope 0-1 exclusive). */
-export type TempoInterpolation =
-  | 'step'
-  | 'linear'
-  | { readonly type: 'curve'; readonly slope: number };
 
 export interface TempoEntry {
   /** Tick position where this tempo starts */

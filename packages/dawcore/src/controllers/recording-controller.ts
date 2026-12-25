@@ -7,12 +7,18 @@ import {
   concatenateAudioData,
   createAudioBuffer,
   createValueSource,
+  microphoneRefusal,
   needsResume,
   generatePeaks,
   peaksScaleAtZoom,
   latencySamples,
 } from '@waveform-playlist/core';
-import { takeLatency, takePosition } from '@waveform-playlist/engine';
+import {
+  announceFailure,
+  takeLatency,
+  takeNotSaved,
+  takePosition,
+} from '@waveform-playlist/engine';
 import type { Arrangement, RecordingTake, TakePhase } from '@waveform-playlist/engine';
 import type {
   DawRecordingStartDetail,
@@ -81,6 +87,22 @@ export type ReadonlyRecordingSession = Readonly<
   readonly peaks: ReadonlyArray<Int8Array | Int16Array>;
 };
 
+/** The audio of a take, and where it goes on the timeline. */
+type RecordedAudio = Omit<DawRecordingCompleteDetail, 'trackId'>;
+
+/** What the host needs of a take that has ended to put its clip in. */
+export interface SavedTake {
+  /** Where the take was started: it is saved there, also when the editor plays
+   *  another one since (#1294). */
+  readonly arrangement: Arrangement;
+  readonly trackName: string;
+  /** As the arrangement has it: which take a failure to save it is about. */
+  readonly held: RecordingTake;
+  /** Lets the take go, once its clip is in or is known to be lost: before the
+   *  events that say so, whose listener may remove the track. */
+  release(): void;
+}
+
 /** Narrow interface for the host editor. */
 export interface RecordingHost extends ReactiveControllerHost {
   readonly audioContext: AudioContext;
@@ -101,7 +123,7 @@ export interface RecordingHost extends ReactiveControllerHost {
     duration: number,
     offset?: number,
     clipName?: string,
-    arrangement?: Arrangement
+    take?: SavedTake
   ): Promise<void>;
   /** Put the take on the arrangement (#1294), where the playback controls
    *  reach it and its track plays muted (#843): a punch-in replaces what it
@@ -135,6 +157,8 @@ interface ControlledTake {
   readonly trackId: TrackId;
   /** The take is saved here, whatever the editor plays since. */
   readonly arrangement: Arrangement;
+  /** The track's name as the take started: for a report once the track is gone. */
+  readonly trackName: string;
   /** null until the capture is set up. From then on the session itself says
    * whether the take is running. */
   session: RecordingSession | null;
@@ -162,6 +186,9 @@ export class RecordingController implements ReactiveController {
    * start calls both pass the _sessions guard and build two capture
    * pipelines feeding one session (garbled audio + a leaked worklet). */
   private _starting = new Map<string, ControlledTake>();
+  /** The takes that are ending: their sessions go before their clips are in,
+   *  and a stop still waits for them. */
+  private _ending = new Set<ControlledTake>();
   /** True between hostDisconnected and hostConnected. An in-flight
    * startRecording consults this after its awaits so a teardown mid-setup
    * doesn't leak a live capture session on a detached editor. */
@@ -260,9 +287,9 @@ export class RecordingController implements ReactiveController {
       // A suspended context delivers no samples while the UI shows recording
       // (worklet process() never runs). Resume before wiring the capture
       // graph — parity with the React hook, which resumes at record start.
-      if (needsResume(rawCtx)) {
-        await rawCtx.resume();
-      }
+      // Every start waits here, also one with nothing to resume or load: what
+      // the page does to the microphone right after the press is seen below.
+      await (needsResume(rawCtx) ? rawCtx.resume() : undefined);
 
       // Load worklet module — guard tied to context identity so a
       // swapped AudioContext gets the module re-registered.
@@ -284,6 +311,9 @@ export class RecordingController implements ReactiveController {
         this._cancelStart(take, 'editor was disconnected during setup');
         return;
       }
+      // The microphone can have ended meanwhile: a take on it records silence.
+      const lost = microphoneRefusal(stream, true);
+      if (lost) throw lost;
 
       // Detect channel count from stream (not source.channelCount — defaults to 2 per spec).
       // Fall back to user-provided channelCount option, then 1.
@@ -355,9 +385,13 @@ export class RecordingController implements ReactiveController {
       if (audioTrack) {
         const listener = new AbortController();
         this._trackEndedListeners.set(session, listener);
-        audioTrack.addEventListener('ended', () => void this._end(take), {
-          signal: listener.signal,
-        });
+        const onEnded = () => {
+          // The take is kept up to here: why it ended is what is told.
+          const error = new Error('The microphone was disconnected or its permission was revoked.');
+          announceFailure(this._host._arrangement, { what: 'microphone', error });
+          void this._end(take);
+        };
+        audioTrack.addEventListener('ended', onEnded, { signal: listener.signal });
       }
 
       // The take captures from here on, and its track plays muted, before the
@@ -388,7 +422,7 @@ export class RecordingController implements ReactiveController {
         else this._letGo(take);
       }
       console.warn('[dawcore] RecordingController: Failed to start recording: ' + String(err));
-      if (!takeAlreadyEnded) this._dispatchRecordingError(trackId, err);
+      if (!takeAlreadyEnded) this._recordingFailed(take, err);
     } finally {
       // A cancelled start is out already, and a newer one may have its place.
       if (this._starting.get(trackId) === take) this._starting.delete(trackId);
@@ -409,9 +443,11 @@ export class RecordingController implements ReactiveController {
 
   private _createTake(trackId: TrackId): ControlledTake {
     const { source: phase, publish } = createValueSource<TakePhase>('starting');
+    const arrangement = this._host._arrangement;
     const take: ControlledTake = {
       trackId,
-      arrangement: this._host._arrangement,
+      arrangement,
+      trackName: arrangement.getTracks().find((t) => t.id === trackId)?.name ?? '',
       session: null,
       cancelled: false,
       ended: null,
@@ -438,7 +474,9 @@ export class RecordingController implements ReactiveController {
     // What follows the takes (the host stops an overdub's playback) sees it end
     // as it sees a stopped one.
     take.publish('stopping');
-    take.release();
+    const { release } = take;
+    take.release = () => {}; // once
+    release();
   }
 
   private _cancelStart(take: ControlledTake, reason: string): void {
@@ -446,19 +484,27 @@ export class RecordingController implements ReactiveController {
     this._starting.delete(take.trackId);
     this._letGo(take);
     // No daw-recording-start will fire: the page hears how the start ended.
+    // No failure to a screen reader: a Stop or a removal asked for it.
     this._dispatchRecordingError(take.trackId, new Error('Recording start cancelled: ' + reason));
   }
 
-  /** End and save the take; one that is still starting is cancelled. */
+  /**
+   * End and save the take; one that is still starting is cancelled. Resolves
+   * when its clip is on the track or it is known to be lost, also for a take
+   * that was stopped before (by a button, an unplugged microphone): its track
+   * can be removed then.
+   */
   async stopRecording(trackId?: TrackId): Promise<void> {
     // Fall back to an in-flight start too: the stop button fires with no id,
     // and during the async start window there's no session yet.
     // (One take at a time: startRecording refuses a second track while a
     // session or a start is live, so there is one to find.)
     const id = trackId ?? [...this._sessions.keys()][0] ?? [...this._starting.keys()][0];
-    if (id === undefined) return;
-    const take = this._sessions.get(id)?.take ?? this._starting.get(id);
-    if (take) await this._end(take);
+    const take =
+      id === undefined ? undefined : (this._sessions.get(id)?.take ?? this._starting.get(id));
+    if (take) void this._end(take);
+    const ending = [...this._ending].filter((t) => trackId === undefined || t.trackId === trackId);
+    await Promise.all(ending.map((t) => t.ended));
   }
 
   /**
@@ -474,8 +520,12 @@ export class RecordingController implements ReactiveController {
     take.ended = new Promise<void>((resolve) => (settle = resolve));
     const { session, ended } = take;
     if (session) {
+      this._ending.add(take);
       take.publish('stopping');
-      void this._finishStopRecording(take.trackId, session).finally(settle);
+      void this._finishStopRecording(take.trackId, session).finally(() => {
+        this._ending.delete(take);
+        settle();
+      });
     } else {
       // startRecording is still in its async setup, which may never settle
       // (a context that does not resume): it is cancelled now, not after it.
@@ -498,17 +548,12 @@ export class RecordingController implements ReactiveController {
       // the failure via daw-recording-error, matching the no-audio/too-short
       // error-path convention — fire-and-forget callers (stop button,
       // mic-unplug handler) only observe the event.
+      // (One while the clip is made is _createClipFromRecording's.)
       const sessionWasActive = this._sessions.get(id) === session;
       console.warn('[dawcore] RecordingController: Failed to finalize recording: ' + String(err));
       if (sessionWasActive) this._cleanupSession(session);
       this._host.requestUpdate();
-      // If the session was already finalized, daw-recording-complete has
-      // fired and the take was delivered — the throw came from clip
-      // insertion. A daw-recording-error for the same take would contradict
-      // the complete event, so only the warn above reports it.
-      if (sessionWasActive) {
-        this._dispatchRecordingError(id, err);
-      }
+      if (sessionWasActive) this._recordingFailed(session.take, err);
     }
   }
 
@@ -564,8 +609,27 @@ export class RecordingController implements ReactiveController {
         id,
         session,
         'Recording too short for latency compensation',
-        'Recording too short to save'
+        'Recording was too short to save. Try recording for longer.'
       );
+      return;
+    }
+
+    const recorded: RecordedAudio = {
+      audioBuffer,
+      start: session.start,
+      duration: effectiveDuration / audioBuffer.sampleRate,
+      offset: skippedSamples / audioBuffer.sampleRate,
+    };
+    const { take } = session;
+    // An Undo may take the track of a take away (maintainer, 2026-12-24): lost
+    // when it is not back by now, and no complete event reads as a saved take.
+    if (!take.arrangement.getTracks().some((t) => t.id === id)) {
+      const error = takeNotSaved(take.trackName);
+      console.warn('[dawcore] ' + error.message);
+      this._sessions.delete(id);
+      this._letGo(take);
+      this._host.requestUpdate();
+      this._recordingFailed(take, error, recorded);
       return;
     }
 
@@ -574,32 +638,20 @@ export class RecordingController implements ReactiveController {
       bubbles: true,
       composed: true,
       cancelable: true,
-      detail: {
-        trackId: id,
-        audioBuffer,
-        start: session.start,
-        duration: effectiveDuration / audioBuffer.sampleRate,
-        offset: skippedSamples / audioBuffer.sampleRate,
-      },
+      detail: { trackId: id, ...recorded },
     });
     const notPrevented = this._host.dispatchEvent(event);
 
     // Clean up session
     this._sessions.delete(id);
-    this._letGo(session.take);
     this._host.requestUpdate();
 
-    if (notPrevented) {
-      // The take has ended once its clip is on the track.
-      await this._createClipFromRecording(
-        id,
-        audioBuffer,
-        session.start,
-        effectiveDuration / audioBuffer.sampleRate,
-        skippedSamples / audioBuffer.sampleRate,
-        session.clipName,
-        session.take.arrangement
-      );
+    try {
+      // The take has ended once its clip is on the track, which stays until
+      // then (`arrangement.takeTrackIds`) and plays muted.
+      if (notPrevented) await this._createClipFromRecording(id, recorded, session);
+    } finally {
+      this._letGo(take);
     }
   }
 
@@ -766,23 +818,30 @@ export class RecordingController implements ReactiveController {
 
   private async _createClipFromRecording(
     trackId: TrackId,
-    audioBuffer: AudioBuffer,
-    start: number,
-    duration: number,
-    offset = 0,
-    clipName?: string,
-    arrangement?: Arrangement
+    { audioBuffer, start, duration, offset }: RecordedAudio,
+    { clipName, take }: RecordingSession
   ): Promise<void> {
     if (typeof this._host._addRecordedClip === 'function') {
-      await this._host._addRecordedClip(
-        trackId,
-        audioBuffer,
-        start,
-        duration,
-        offset,
-        clipName,
-        arrangement
-      );
+      // Its clip is in, or its loss is told.
+      let isSettled = false;
+      try {
+        await this._host._addRecordedClip(trackId, audioBuffer, start, duration, offset, clipName, {
+          arrangement: take.arrangement,
+          trackName: take.trackName,
+          held: take.held,
+          release: () => {
+            isSettled = true;
+            this._letGo(take);
+          },
+        });
+      } catch (err) {
+        console.warn('[dawcore] RecordingController: Failed to add the recording: ' + String(err));
+        if (isSettled) return;
+        // On no track, after the complete event: the page gets the audio again.
+        this._letGo(take);
+        const error = takeNotSaved(take.trackName, err);
+        this._recordingFailed(take, error, { audioBuffer, start, duration, offset });
+      }
     } else {
       console.warn(
         '[dawcore] RecordingController: host does not implement _addRecordedClip — clip not created for track "' +
@@ -797,12 +856,23 @@ export class RecordingController implements ReactiveController {
     this._trackEndedListeners.delete(session);
   }
 
-  private _dispatchRecordingError(trackId: TrackId, error: unknown) {
+  /** A take that failed: the page is told, with the audio of one that was
+   * recorded, and a screen reader. */
+  private _recordingFailed(take: ControlledTake, error: unknown, recorded?: RecordedAudio) {
+    this._dispatchRecordingError(take.trackId, error, recorded);
+    announceFailure(this._host._arrangement, {
+      what: 'recording',
+      error: error instanceof Error ? error : new Error(String(error)),
+      take: take.held,
+    });
+  }
+
+  private _dispatchRecordingError(trackId: TrackId, error: unknown, recorded?: RecordedAudio) {
     this._host.dispatchEvent(
       new CustomEvent<DawRecordingErrorDetail>('daw-recording-error', {
         bubbles: true,
         composed: true,
-        detail: { trackId, error },
+        detail: { trackId, error, ...recorded },
       })
     );
   }
@@ -821,7 +891,7 @@ export class RecordingController implements ReactiveController {
     this._sessions.delete(id);
     this._letGo(session.take);
     this._host.requestUpdate();
-    this._dispatchRecordingError(id, new Error(errorMessage));
+    this._recordingFailed(session.take, new Error(errorMessage));
   }
 
   /** Drop a session with nothing saved; the caller reports why. */
