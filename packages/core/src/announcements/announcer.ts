@@ -158,10 +158,7 @@ export function createAnnouncer(options: AnnouncerOptions = {}): Announcer {
     }
     const since = (readySince[region] ??= Date.now());
     const longest = since + ANNOUNCEMENT_MAX_DELAY - Date.now();
-    timers[region] = setTimeout(
-      () => flush(region),
-      Math.min(ANNOUNCEMENT_DELAY, Math.max(0, longest))
-    );
+    timers[region] = setTimeout(() => flush(region), Math.min(ANNOUNCEMENT_DELAY, longest));
   };
 
   const write = (region: Region, texts: readonly string[]) => {
