@@ -34,6 +34,11 @@ export interface AnnotationDragHost {
   ppqn: number;
   _secondsToTicks(seconds: number): number;
   _ticksToSeconds(ticks: number): number;
+  /** The conversions of tick-based annotations: the tempos that place the clips. */
+  _annotationSecondsToTicks(seconds: number): number;
+  _annotationTicksToSeconds(ticks: number): number;
+  /** False while no tempo says where a tick is: a tick-based edge is not dragged. */
+  readonly _hasAnnotationTempo: boolean;
   /** An edge drag on `track` ended: what it wrote is committed now (#1295). */
   _annotationDragEnded(track: DawAnnotationTrackElement): void;
 }
@@ -181,8 +186,8 @@ export class AnnotationDragHandler {
   constructor(host: AnnotationDragHost) {
     this._host = host;
     this._convert = {
-      ticksToSeconds: (ticks) => this._host._ticksToSeconds(ticks),
-      secondsToTicks: (seconds) => this._host._secondsToTicks(seconds),
+      ticksToSeconds: (ticks) => this._host._annotationTicksToSeconds(ticks),
+      secondsToTicks: (seconds) => this._host._annotationSecondsToTicks(seconds),
     };
   }
 
@@ -211,6 +216,7 @@ export class AnnotationDragHandler {
     const origin = trackOwner(track).list();
     const index = origin.findIndex((a) => a.id === annotationId);
     if (index === -1) return;
+    if (isTickBased(origin[index]) && !this._host._hasAnnotationTempo) return;
     const edge = boundary.getAttribute('data-edge') as 'start' | 'end';
     const captureEl = boundary;
 
@@ -381,19 +387,19 @@ export class AnnotationDragHandler {
     index: number,
     deltaPx: number
   ): AnnotationData[] {
-    const startTick = drag.edgeStart.tick ?? this._host._secondsToTicks(drag.edgeStart.seconds);
+    const startTick = drag.edgeStart.tick ?? this._convert.secondsToTicks(drag.edgeStart.seconds);
     // px → tick delta: beats mode is tick-linear; temporal mode converts
     // through seconds at the edge's local tempo.
     const deltaTicks =
       this._host.scaleMode === 'beats'
         ? deltaPx * this._host.ticksPerPixel
-        : this._host._secondsToTicks(
-            this._host._ticksToSeconds(startTick) +
+        : this._convert.secondsToTicks(
+            this._convert.ticksToSeconds(startTick) +
               (deltaPx * this._host._renderSpp) / this._host.effectiveSampleRate
           ) - startTick;
     // Snapped in both modes; a time value snaps the edge's time and converts
     // it back (the boundary merge then works in whole ticks).
-    const newTick = snapTickAt(this._host, startTick + deltaTicks);
+    const newTick = snapTickAt(this._host, startTick + deltaTicks, this._convert);
     return updateAnnotationBoundaries(
       {
         annotationIndex: index,

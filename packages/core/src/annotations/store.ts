@@ -1,5 +1,6 @@
 import type { AnnotationData } from '../types';
 import { freezeAnnotations } from './devFreeze';
+import { isSameAnnotationList } from './sameList';
 import {
   annotationListProblem,
   annotationProblemMessage,
@@ -73,6 +74,12 @@ export interface AnnotationStoreOptions {
    * checked) and the current one, returns the list to store (which is put in
    * time order and checked too): `next` to accept, `current` to refuse,
    * or another list to adjust (e.g. clamp an edge so it does not overlap).
+   * An adjusted list with the same content as the current one changes nothing:
+   * the store keeps the array it has and tells nobody. Returning `next` itself
+   * always counts as a change, as without a rule. The same content: the same
+   * annotations in the same order, every field with the same value. An object
+   * of your own in a field is compared by identity: replace it to change it,
+   * since a change made inside it is not seen.
    * Not called for the initial list. A throw from it reaches the caller of
    * `set` or `update`, and the store keeps its value.
    */
@@ -170,8 +177,8 @@ export function createAnnotationStore(
   options: AnnotationStoreOptions = {}
 ): Required<AnnotationStore> {
   let annotations = freezeAnnotations(prepare(initial));
-  const listeners = new Set<{ listener: (change?: AnnotationStoreChange) => void }>();
   const { beforeChange } = options;
+  const listeners = new Set<{ listener: (change?: AnnotationStoreChange) => void }>();
 
   const commit = (proposed: readonly AnnotationData[], rename?: readonly [string, string]) => {
     if (proposed === annotations) return;
@@ -179,7 +186,11 @@ export function createAnnotationStore(
     if (beforeChange) {
       const adjusted = beforeChange(next, annotations);
       if (adjusted === annotations) return;
-      if (adjusted !== next) next = prepare(adjusted);
+      if (adjusted !== next) {
+        next = prepare(adjusted);
+        // The rule put back what is held (it rounds, or locks): no change.
+        if (isSameAnnotationList(next, annotations)) return;
+      }
     }
     annotations = freezeAnnotations(next);
     const renamed =

@@ -559,6 +559,73 @@ setLoopEnabled(true);
 
 For a loop that is set during a selection or an annotation there is nothing to replace.
 
+## Tick-based annotations stay on their beats when the tempo changes
+
+**Packages:** `@waveform-playlist/browser`, `core`.
+
+Under `WebAudioProvider`, the `start` and `end` of an annotation with both `startTick` and `endTick` now follow the engine's tempo, tempos set at a tick included, as in `<daw-editor>`. One on 2 to 2.6 s at 120 bpm is on about 1.71 to 2.23 s at 140 bpm: in your store, where it is drawn, and where a play of it ends. In v18 it stayed at 2 to 2.6 s until your app wrote other seconds. The seconds are also derived when an engine is ready and after each change of the store, so `start` and `end` that do not match the ticks at the tempo are replaced. The ticks count in the adapter's `ppqn` (192 for the Tone.js adapter, unless you give it another).
+
+The store's subscribers are told of the new seconds, and `beforeChange` is asked. A rule that refuses every change of an annotation leaves it on its old seconds, and is asked again at the next change of the store or the tempo.
+
+A change of the tempo also ends an annotation edge drag in progress, and the edges go back.
+
+Seconds-based annotations, and `MediaElementProvider`, are as before.
+
+**Find:**
+
+```bash
+grep -rnwE "startTick|endTick|setTempo|beforeChange" src
+```
+
+**Replace with:** code of yours that writes the new seconds after a tempo change goes:
+
+```tsx
+// Before
+engine.setTempo(140);
+annotationStore.update((current) =>
+  current.map((a) => ({ ...a, start: toSeconds(a.startTick), end: toSeconds(a.endTick) }))
+);
+
+// After
+engine.setTempo(140);
+```
+
+A `beforeChange` that locks tick-based annotations should let their new seconds through, or they no longer match the clips. The change is of the seconds alone when the ids, the ticks and the text are the same. The sample compares no more than those, so a change of an annotation's `language`, or of a field of your own, passes the lock: compare those too if your app edits them.
+
+```tsx
+const isSameButSeconds = (a: AnnotationData, b: AnnotationData | undefined) =>
+  a.id === b?.id &&
+  a.startTick != null &&
+  a.startTick === b.startTick &&
+  a.endTick != null &&
+  a.endTick === b.endTick &&
+  a.lines.join('\n') === b.lines.join('\n');
+
+const annotationStore = useCreateAnnotationStore(() => initialAnnotations, {
+  beforeChange: (next, current) => {
+    const isTempoChange =
+      next.length === current.length && next.every((a, i) => isSameButSeconds(a, current[i]));
+    return isLocked && !isTempoChange ? current : next;
+  },
+});
+```
+
+## `beforeChange`: a list adjusted back to what is held tells nobody
+
+**Packages:** `@waveform-playlist/core`, `browser`.
+
+When your `beforeChange` adjusts a change (it returns another list than `next`) and the result has the same content as the list the annotation store holds, the store keeps the array it has and calls no subscriber. In v18 every list but `current` itself was stored and told: a rule that keeps a locked annotation by returning its old object, or that rounds a time back to what it was, gave a notification with nothing in it, and an undo built from the notifications an empty step.
+
+A rule that returns `next` itself is as before, and so is a store without a rule. Every field counts, your own included, and the order; the `lines` are compared by their text. An object or an array in a field of your own is compared by identity: replace such an object to change it. A change made inside it is not seen, and under a rule that adjusts, nobody is told of it.
+
+**Find:**
+
+```bash
+grep -rnw "beforeChange" src
+```
+
+**Replace with:** nothing, unless your app waits for a notification after every `set` or `update` under such a rule (read `getAnnotations()` after the call), or changes an object in a field of its own in place (give the annotation a new object).
+
 ## A new engine keeps the tempos and the time signatures
 
 **Packages:** `@waveform-playlist/engine`, `browser`, `@dawcore/transport`.

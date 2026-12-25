@@ -22,7 +22,7 @@ const BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 const TRACK_COUNT = 2;
 
 interface EditorProbe extends HTMLElement {
-  engine?: { getState(): { tracks: unknown[] } };
+  engine?: { getState(): { tracks: unknown[] }; setTempo(bpm: number): void };
   _arrangement: { sources: { getSnapshot(): { isLoading: boolean } } };
   _secondsToTicks(seconds: number): number;
   _ticksToSeconds(ticks: number): number;
@@ -127,8 +127,8 @@ function updatesSeen(page: Page): Promise<string[]> {
   return page.evaluate(() => (window as unknown as UpdateLog).__updates);
 }
 
-/** A drag of one edge handle by `dx` px with the real mouse; returns nothing until the release. */
-async function dragEdge(page: Page, id: string, edge: 'start' | 'end', dx: number): Promise<void> {
+/** Presses the mouse on one edge handle and moves it by `dx` px, without the release. */
+async function pullEdge(page: Page, id: string, edge: 'start' | 'end', dx: number): Promise<void> {
   const handle = page.locator(
     `#editor .annotation-box[data-annotation-id="${id}"] .annotation-boundary[data-edge="${edge}"]`
   );
@@ -141,6 +141,11 @@ async function dragEdge(page: Page, id: string, edge: 'start' | 'end', dx: numbe
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + dx, y, { steps: 8 });
+}
+
+/** A drag of one edge handle by `dx` px with the real mouse; returns nothing until the release. */
+async function dragEdge(page: Page, id: string, edge: 'start' | 'end', dx: number): Promise<void> {
+  await pullEdge(page, id, edge, dx);
   await page.mouse.up();
 }
 
@@ -426,5 +431,49 @@ test.describe('dawcore annotation store', { tag: ['@webcomponents', '@annotation
     expect(after[1].start).toBe(tickSeconds);
     expect(after[0].end).toBe(after[1].start);
     expect(warnings).toEqual([]);
+  });
+
+  test('a tempo change during an edge drag ends the drag, and the ticks are where they were', async ({
+    page,
+  }) => {
+    await openAnnotationsPage(page);
+    const bpm = await page.evaluate(() => {
+      const editor = document.getElementById('editor') as EditorProbe & { bpm: number };
+      const all = [...document.querySelectorAll('#sections > daw-annotation')] as AnnotationProbe[];
+      // Read every time first, as in the test above.
+      const ticks = all.map((el) =>
+        [el.start, el.end].map((t) => Math.round(editor._secondsToTicks(t)))
+      );
+      all.forEach((el, i) => {
+        [el.startTick, el.endTick] = ticks[i];
+      });
+      return editor.bpm;
+    });
+    await expect
+      .poll(async () => (await sections(page)).every((s) => s.endTick != null))
+      .toBe(true);
+    const before = await sections(page);
+
+    await pullEdge(page, before[0].id, 'end', 40);
+    await expect
+      .poll(async () => (await sections(page))[0].endTick)
+      .toBeGreaterThan(before[0].endTick!);
+    await page.evaluate(
+      (half) => (document.getElementById('editor') as EditorProbe).engine!.setTempo(half),
+      bpm / 2
+    );
+    // The button is still down: these moves are of no drag.
+    await page.mouse.move(300, 300, { steps: 4 });
+    await page.mouse.up();
+    await taskBoundary(page);
+
+    const after = await sections(page);
+    expect(after.map((s) => [s.startTick, s.endTick])).toEqual(
+      before.map((s) => [s.startTick, s.endTick])
+    );
+    after.forEach((s, i) => {
+      expect(s.start).toBeCloseTo(before[i].start * 2, 6);
+      expect(s.end).toBeCloseTo(before[i].end * 2, 6);
+    });
   });
 });

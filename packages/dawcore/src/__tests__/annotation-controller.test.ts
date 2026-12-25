@@ -18,7 +18,8 @@ function makeHost() {
     removeController: ReturnType<typeof vi.fn>;
     requestUpdate: ReturnType<typeof vi.fn>;
     updateComplete: Promise<boolean>;
-    _ticksToSeconds: ReturnType<typeof vi.fn>;
+    _hasAnnotationTempo: boolean;
+    _annotationTicksToSeconds: ReturnType<typeof vi.fn>;
     _annotationTrackDropped: ReturnType<typeof vi.fn>;
     _annotationsChanged: ReturnType<typeof vi.fn>;
     _committedAnnotations(track: unknown, list: unknown): unknown;
@@ -31,7 +32,8 @@ function makeHost() {
     removeController: vi.fn(),
     requestUpdate: vi.fn(),
     updateComplete: Promise.resolve(true),
-    _ticksToSeconds: vi.fn((t: number) => t / 960), // 60 BPM at ppqn 960 → 1 beat = 1 second
+    _hasAnnotationTempo: true,
+    _annotationTicksToSeconds: vi.fn((t: number) => t / 960), // 60 BPM at ppqn 960 → 1 beat = 1 second
     _annotationTrackDropped: vi.fn(),
     _annotationsChanged: vi.fn(),
     _committedAnnotations: (_track: unknown, list: unknown) => list,
@@ -172,7 +174,9 @@ describe('AnnotationController', () => {
   it('the sweep skips NaN with a warning and does not loop', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     // 960 ticks give NaN, 4800 give -1; anything else is 960 ticks per second.
-    host._ticksToSeconds = vi.fn((t: number) => (t === 960 ? NaN : t === 4800 ? -1 : t / 960));
+    host._annotationTicksToSeconds = vi.fn((t: number) =>
+      t === 960 ? NaN : t === 4800 ? -1 : t / 960
+    );
     const tickEl = (id: string, startTick: number, endTick: number) => {
       const el = document.createElement('daw-annotation') as HTMLElement & {
         start: number;
@@ -207,7 +211,7 @@ describe('AnnotationController', () => {
   it('the sweep leaves out a result at or past the clip-time limit; the others still get theirs (#1141)', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     // 9600 ticks give the limit itself; anything else is 960 ticks per second.
-    host._ticksToSeconds = vi.fn((t: number) => (t === 9600 ? 2 ** 22 : t / 960));
+    host._annotationTicksToSeconds = vi.fn((t: number) => (t === 9600 ? 2 ** 22 : t / 960));
     const tickEl = (id: string, startTick: number, endTick: number) => {
       const el = document.createElement('daw-annotation') as HTMLElement & {
         start: number;
@@ -267,7 +271,7 @@ describe('AnnotationController', () => {
     await flush();
     controller.deriveSecondsCaches();
     expect(tickEl.start).toBe(1);
-    host._ticksToSeconds = vi.fn((t: number) => t / 1920); // 120 BPM
+    host._annotationTicksToSeconds = vi.fn((t: number) => t / 1920); // 120 BPM
     controller.deriveSecondsCaches();
     expect(tickEl.start).toBe(0.5);
     expect(tickEl.end).toBe(1);
