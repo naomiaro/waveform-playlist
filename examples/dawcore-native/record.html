@@ -57,13 +57,14 @@
   </style>
 </head>
 <body>
+<main>
   <h1>dawcore — recording dev</h1>
 
   <script type="module">import '@dawcore/components';</script>
 
   <div id="mic-controls">
     <button id="mic-btn">Enable Mic</button>
-    <select id="mic-select" disabled style="background:#1a1a2e;color:#e0d4c8;border:1px solid currentColor;padding:4px;font:inherit;min-width:200px;">
+    <select id="mic-select" aria-label="Microphone" disabled style="background:#1a1a2e;color:#e0d4c8;border:1px solid currentColor;padding:4px;font:inherit;min-width:200px;">
       <option value="">No mic access</option>
     </select>
     <span id="mic-status" style="font-size:0.7rem;font-family:'Courier New',monospace;color:#888;"></span>
@@ -90,7 +91,7 @@
     <daw-stop-button></daw-stop-button>
   </daw-transport>
 
-  <div id="log"></div>
+  <div id="log" role="region" aria-label="Event log" tabindex="0"></div>
 
   <script type="module">
     import { NativePlayoutAdapter } from '@dawcore/transport';
@@ -272,5 +273,6 @@
     editor.addEventListener('daw-track-select', (e) => addLog('track-select: ' + e.detail.trackId));
     editor.addEventListener('daw-seek', (e) => addLog('seek: ' + e.detail.time.toFixed(3) + 's'));
   </script>
+</main>
 </body>
 </html>

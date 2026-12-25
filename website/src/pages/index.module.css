@@ -206,7 +206,7 @@
 
 .primaryButton:hover {
   background: transparent;
-  color: var(--ifm-color-primary) !important;
+  color: var(--wfpl-primary-text) !important;
   transform: translateY(-3px);
 }
 
@@ -288,7 +288,7 @@
 
 .sectionSubtitle {
   font-size: 1rem;
-  opacity: 0.5;
+  color: var(--ifm-font-color-secondary);
   font-style: italic;
   letter-spacing: 0.05em;
 }
@@ -372,7 +372,7 @@
 
 .featureCard:hover .featureIcon {
   opacity: 1;
-  color: var(--ifm-color-primary);
+  color: var(--wfpl-primary-text);
   transform: scale(1.1);
 }
 
@@ -381,7 +381,7 @@
   bottom: 1.5rem;
   right: 1.5rem;
   font-size: 1.5rem;
-  color: var(--ifm-color-primary);
+  color: var(--wfpl-primary-text);
   opacity: 0;
   transform: translateX(-10px);
   transition: all 0.3s;

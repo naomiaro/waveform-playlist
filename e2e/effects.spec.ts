@@ -1,5 +1,7 @@
+import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'fs';
+import { holdEnter } from './hold-enter';
 
 /**
  * Effects example tests
@@ -165,8 +167,7 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
   test.describe('Effect Controls', () => {
     test('effect has bypass button', async ({ page }) => {
       // There should be at least one effect with a bypass button
-      const bypassButton = page.getByRole('button', { name: '⏻' }).first();
-      await expect(bypassButton).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Bypass Reverb' })).toBeVisible();
     });
 
     test('effect has remove button', async ({ page }) => {
@@ -202,14 +203,13 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
     });
 
     test('bypass button toggles effect', async ({ page }) => {
-      const bypassButton = page.getByRole('button', { name: '⏻' }).first();
+      // The button is named after what a press does, and the heading says the state.
+      await page.getByRole('button', { name: 'Bypass Reverb' }).click();
+      await expect(page.getByRole('heading', { name: 'Reverb (bypassed)' })).toBeVisible();
 
-      // Click bypass
-      await bypassButton.click();
-
-      // Button should indicate bypassed state (visual change)
-      // Click again to re-enable
-      await bypassButton.click();
+      await page.getByRole('button', { name: 'Enable Reverb' }).click();
+      await expect(page.getByRole('button', { name: 'Bypass Reverb' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Reverb (bypassed)' })).toHaveCount(0);
     });
 
     test('remove button removes effect', async ({ page }) => {
@@ -228,6 +228,54 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
       // Tremolo should be gone
       await expect(page.getByRole('heading', { name: 'Tremolo' })).not.toBeVisible();
     });
+  });
+
+  test(
+    'the master chain keeps the focus after Add, Remove and Clear All',
+    { tag: '@accessibility' },
+    async ({ page }) => {
+      const select = page.getByRole('combobox', { name: 'Effect to add' });
+      const add = page.getByRole('button', { name: 'Add Effect' });
+      const removes = page.getByRole('button', { name: 'Remove', exact: true });
+      await expect(removes).toHaveCount(1);
+
+      await select.selectOption('Chorus');
+      await add.focus();
+      await page.keyboard.press('Enter');
+      await expect(removes).toHaveCount(2);
+      await expect(add).toHaveAttribute('aria-disabled', 'true');
+      await expect(add).toBeFocused();
+
+      // The last one: to the Remove before it.
+      await removes.last().focus();
+      await page.keyboard.press('Enter');
+      await expect(removes).toHaveCount(1);
+      await expect(removes).toBeFocused();
+
+      await page.getByRole('button', { name: 'Clear All' }).focus();
+      await page.keyboard.press('Enter');
+      await expect(removes).toHaveCount(0);
+      await expect(select).toBeFocused();
+    }
+  );
+
+  test('a held Enter removes one effect of the master chain, and toggles Bypass once', async ({
+    page,
+  }) => {
+    const removes = page.getByRole('button', { name: 'Remove', exact: true });
+    const select = page.getByRole('combobox', { name: 'Effect to add' });
+    for (const [i, effect] of ['Chorus', 'Phaser'].entries()) {
+      await select.selectOption(effect);
+      await page.getByRole('button', { name: 'Add Effect' }).click();
+      await expect(removes).toHaveCount(i + 2);
+    }
+    await page.getByRole('button', { name: 'Bypass Reverb' }).focus();
+    await holdEnter(page);
+    await expect(page.getByRole('button', { name: 'Enable Reverb' })).toBeFocused();
+
+    await removes.first().focus();
+    await holdEnter(page);
+    await expect(removes).toHaveCount(2);
   });
 
   test.describe('Signal Chain', () => {
@@ -263,6 +311,140 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
       // FX buttons should show count (e.g., "FX 1")
       await expect(page.getByRole('button', { name: 'FX 1' }).first()).toBeVisible();
     });
+
+    test(
+      'the FX button opens a dialog: axe finds nothing, Escape closes only it, focus returns',
+      { tag: '@accessibility' },
+      async ({ page }) => {
+        await page.getByRole('button', { name: 'Play', exact: true }).click();
+        const pause = page.getByRole('button', { name: 'Pause', exact: true });
+        await expect(pause).toBeVisible();
+
+        const fxButton = page.getByRole('button', { name: 'FX 1' }).first();
+        await fxButton.focus();
+        await page.keyboard.press('Enter');
+        const dialog = page.getByRole('dialog', { name: 'Kick Effects' });
+        await expect(dialog).toBeVisible();
+        await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
+        const { violations } = await new AxeBuilder({ page }).analyze();
+        expect(violations.map(({ id, nodes }) => [id, nodes[0].html])).toEqual([]);
+
+        // Escape is also the page's Stop shortcut: a shortcut leaves it to an open dialog.
+        await page.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
+        await expect(fxButton).toBeFocused();
+        await expect(pause).toBeVisible();
+      }
+    );
+
+    test('only a press and a release on the backdrop close the dialog', async ({ page }) => {
+      await page.getByRole('button', { name: 'FX 1' }).first().click();
+      const dialog = page.getByRole('dialog', { name: 'Kick Effects' });
+      const box = (await dialog.boundingBox())!;
+      const inside = { x: box.x + box.width / 2, y: box.y + 8 };
+      const backdrop = { x: box.x - 40, y: box.y + 40 };
+      const drag = async (from: typeof inside, to: typeof inside) => {
+        await page.mouse.move(from.x, from.y);
+        await page.mouse.down();
+        await page.mouse.move(to.x, to.y, { steps: 3 });
+        await page.mouse.up();
+      };
+
+      await drag(backdrop, inside);
+      await expect(dialog).toBeVisible();
+      await drag(inside, backdrop);
+      await expect(dialog).toBeVisible();
+      await drag(backdrop, backdrop);
+      await expect(dialog).toHaveCount(0);
+    });
+
+    // A browser of its own: Playwright's headless Chromium hides scrollbars,
+    // and without one nothing can move sideways.
+    test('the page behind the dialog does not scroll or move', async ({ playwright, baseURL }) => {
+      const browser = await playwright.chromium.launch({
+        ignoreDefaultArgs: ['--hide-scrollbars'],
+      });
+      try {
+        const page = await browser.newPage();
+        await page.goto(`${baseURL}/examples/effects`);
+        await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
+        const scrollbarWidth = await page.evaluate(
+          () => window.innerWidth - document.documentElement.clientWidth
+        );
+        expect(scrollbarWidth).toBeGreaterThan(0);
+        const place = () =>
+          page.evaluate(() => [window.scrollY, document.body.getBoundingClientRect().width]);
+        const before = await place();
+        await page.getByRole('button', { name: 'FX 1' }).first().click();
+        const dialog = page.getByRole('dialog', { name: 'Kick Effects' });
+        const box = (await dialog.boundingBox())!;
+        const opened = await place();
+        expect(opened[1]).toBe(before[1]);
+        await expect(page.locator('html')).toHaveCSS('overflow-y', 'hidden');
+        for (const x of [box.x - 40, box.x + 40]) {
+          await page.mouse.move(x, box.y + 20);
+          await page.mouse.wheel(0, 300);
+        }
+        await page.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
+        expect(await place()).toEqual(opened);
+      } finally {
+        await browser.close();
+      }
+    });
+
+    // The focus moves to the next Remove, and a held key repeats there.
+    test('a held Enter removes one effect and closes the dialog once', async ({ page }) => {
+      const fxButton = page.getByRole('button', { name: 'FX 1' }).first();
+      await fxButton.click();
+      const dialog = page.getByRole('dialog', { name: 'Kick Effects' });
+      const select = dialog.getByRole('combobox', { name: 'Effect to add' });
+      const removes = dialog.getByRole('button', { name: 'Remove', exact: true });
+      for (const [i, effect] of ['Chorus', 'Phaser'].entries()) {
+        await select.selectOption(effect);
+        await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+        await expect(removes).toHaveCount(i + 2);
+      }
+
+      await removes.first().focus();
+      await holdEnter(page);
+      await expect(removes).toHaveCount(2);
+
+      await dialog.getByRole('button', { name: 'Close' }).focus();
+      await holdEnter(page);
+      await expect(dialog).toHaveCount(0);
+    });
+
+    // Focus on <body> would hand the next Space to Play/Pause behind the dialog.
+    test(
+      'the dialog keeps the focus after Add and Remove',
+      { tag: '@accessibility' },
+      async ({ page }) => {
+        await page.getByRole('button', { name: 'FX 1' }).first().click();
+        const dialog = page.getByRole('dialog', { name: 'Kick Effects' });
+        const select = dialog.getByRole('combobox', { name: 'Effect to add' });
+        const add = dialog.getByRole('button', { name: 'Add', exact: true });
+        const removes = dialog.getByRole('button', { name: 'Remove', exact: true });
+
+        await select.selectOption('Chorus');
+        await add.focus();
+        await page.keyboard.press('Enter');
+        await expect(removes).toHaveCount(2);
+        await expect(add).toHaveAttribute('aria-disabled', 'true');
+        await expect(add).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(removes).toHaveCount(2);
+
+        // To the Remove that takes its place, and with none left to the select.
+        await removes.first().focus();
+        await page.keyboard.press('Enter');
+        await expect(removes).toHaveCount(1);
+        await expect(removes).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(removes).toHaveCount(0);
+        await expect(select).toBeFocused();
+      }
+    );
 
     // `webaudio-provider:ready` fires once per provider mount (#812), so it
     // cannot count engine builds any more; that an added track builds no

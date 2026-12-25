@@ -58,6 +58,7 @@
   </style>
 </head>
 <body>
+<main>
   <h1>Precompiled Faust effect — Tone.js adapter</h1>
   <p>
     <code>tremolo.dsp</code> was compiled ahead of time; the browser never runs the Faust compiler and
@@ -86,7 +87,7 @@
   </div>
 
   <div id="rack"></div>
-  <div id="log"></div>
+  <div id="log" role="region" aria-label="Event log" tabindex="0"></div>
 
   <script type="module">
     import '@dawcore/components';
@@ -115,5 +116,6 @@
 
     setupFaustDemo(editor);
   </script>
+</main>
 </body>
 </html>

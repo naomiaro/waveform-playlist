@@ -3,6 +3,8 @@ import styled from 'styled-components';
 import { useActiveEffects, type UseDynamicEffectsReturn } from '@waveform-playlist/browser/tone';
 import { EffectSelector } from './EffectSelector';
 import { EffectPanel } from './EffectPanel';
+import { ignoreHeldEnterOnButtons } from './ignoreHeldEnterOnButtons';
+import { useRemovalFocus } from './useRemovalFocus';
 
 const RackContainer = styled.div`
   background: var(--ifm-background-surface-color, #f8f9fa);
@@ -20,7 +22,7 @@ const RackHeader = styled.div`
   gap: 12px;
 `;
 
-const RackTitle = styled.h3`
+const RackTitle = styled.h2.attrs({ className: 'heading-as-h3' })`
   margin: 0;
   font-size: 16px;
   font-weight: 600;
@@ -35,12 +37,8 @@ const EffectCount = styled.span`
   padding: 2px 8px;
   border-radius: 12px;
   background: var(--ifm-color-primary, #3578e5);
-  color: white;
+  color: var(--wfpl-on-primary, #0a0a0f);
   font-weight: 500;
-
-  [data-theme='dark'] & {
-    color: #0a0a0f;
-  }
 `;
 
 const EffectsList = styled.div`
@@ -70,7 +68,7 @@ const ChainInfo = styled.div`
 
 const ChainArrow = styled.span`
   margin: 0 6px;
-  color: var(--ifm-color-primary, #3578e5);
+  color: var(--wfpl-primary-text, #c92a2a);
 `;
 
 interface EffectRackProps {
@@ -94,9 +92,12 @@ export const EffectRack: React.FC<EffectRackProps> = ({
   // The only component that follows the master chain: a slider step
   // re-renders this rack, not the page.
   const activeEffects = useActiveEffects(effects);
+  const { selectRef, removeRef, beforeRemove, beforeClear } = useRemovalFocus(
+    activeEffects.map((effect) => effect.instanceId)
+  );
 
   return (
-    <RackContainer>
+    <RackContainer onKeyDown={ignoreHeldEnterOnButtons}>
       <RackHeader>
         <RackTitle>
           {title}
@@ -111,7 +112,11 @@ export const EffectRack: React.FC<EffectRackProps> = ({
               console.error('Could not add effect: ' + String(err))
             );
           }}
-          onClearAll={clearAllEffects}
+          onClearAll={() => {
+            beforeClear();
+            clearAllEffects();
+          }}
+          selectRef={selectRef}
           hasActiveEffects={activeEffects.length > 0}
         />
       </RackHeader>
@@ -129,7 +134,11 @@ export const EffectRack: React.FC<EffectRackProps> = ({
                 effect={effect}
                 onParameterChange={updateParameter}
                 onToggleBypass={toggleBypass}
-                onRemove={removeEffect}
+                onRemove={(instanceId) => {
+                  beforeRemove(instanceId);
+                  removeEffect(instanceId);
+                }}
+                removeRef={removeRef(effect.instanceId)}
               />
             ))}
           </EffectsList>

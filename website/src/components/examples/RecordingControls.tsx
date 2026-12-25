@@ -101,74 +101,6 @@ export const RecordButton: React.FC<RecordButtonProps> = ({
   </TransportButton>
 );
 
-// --- RecordingIndicator ---
-
-export interface RecordingIndicatorProps {
-  isRecording: boolean;
-  duration: number;
-}
-
-const IndicatorContainer = styled.div<{ $isRecording: boolean }>`
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.5rem 0.75rem;
-  background: ${(props) => (props.$isRecording ? '#fff3cd' : 'transparent')};
-  border-radius: 0.25rem;
-  transition: background 0.2s ease-in-out;
-`;
-
-const BlinkingDot = styled.div<{ $isRecording: boolean }>`
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: #dc3545;
-  opacity: ${(props) => (props.$isRecording ? 1 : 0)};
-
-  ${(props) =>
-    props.$isRecording &&
-    `
-    animation: blink 1.5s ease-in-out infinite;
-
-    @keyframes blink {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.3; }
-    }
-  `}
-`;
-
-const Duration = styled.span`
-  font-family: 'Courier New', Monaco, monospace;
-  font-size: 1rem;
-  font-weight: 600;
-  color: #495057;
-  min-width: 70px;
-`;
-
-const Status = styled.span`
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: #dc3545;
-  text-transform: uppercase;
-`;
-
-const formatDuration = (seconds: number): string => {
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.floor(seconds % 60);
-  return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-};
-
-export const RecordingIndicator: React.FC<RecordingIndicatorProps> = ({
-  isRecording,
-  duration,
-}) => (
-  <IndicatorContainer $isRecording={isRecording}>
-    <BlinkingDot $isRecording={isRecording} />
-    <Duration>{formatDuration(duration)}</Duration>
-    {isRecording && <Status>Recording</Status>}
-  </IndicatorContainer>
-);
-
 // --- MicrophoneSelector ---
 
 export interface MicrophoneSelectorProps {
@@ -186,7 +118,7 @@ const SelectorLabel = styled.label`
   flex-direction: column;
   gap: 0.25rem;
   font-size: 0.875rem;
-  color: var(--gray-9);
+  color: var(--gray-11);
 `;
 
 const MicSelect = styled(BaseSelectSmall)`
@@ -196,7 +128,7 @@ const MicSelect = styled(BaseSelectSmall)`
 const SelectorHint = styled.span`
   font-size: 0.7rem;
   font-family: 'Courier New', Monaco, monospace;
-  color: var(--gray-10);
+  color: var(--gray-11);
 `;
 
 export const MicrophoneSelector: React.FC<MicrophoneSelectorProps> = ({

@@ -117,7 +117,7 @@ const LatencyField = styled.label`
   font-family: 'Courier New', Monaco, monospace;
   font-size: 0.6875rem;
   font-weight: 600;
-  color: var(--gray-9);
+  color: var(--gray-11);
   text-transform: uppercase;
   white-space: nowrap;
 `;
@@ -137,7 +137,7 @@ const MeterLabel = styled.span`
   font-family: 'Courier New', Monaco, monospace;
   font-size: 0.6875rem;
   font-weight: 600;
-  color: var(--gray-9);
+  color: var(--gray-11);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   min-width: 28px;
@@ -456,7 +456,7 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
               the default one (the browser's prompt). Once the devices are named,
               choosing one opens only that microphone. */}
           {!micOpen && !hasLabels ? (
-            <Button size="1" variant="soft" color="blue" onClick={requestMicAccess}>
+            <Button size="1" variant="soft" color="blue" highContrast onClick={requestMicAccess}>
               <MicrophoneIcon size={14} weight="light" /> Enable Mic
             </Button>
           ) : (
@@ -500,7 +500,7 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
         <ToolbarSection $grow>
           <MeterGroup>
             <MeterChannel>
-              <MicrophoneIcon size={12} weight="bold" style={{ color: 'var(--gray-9)', flexShrink: 0 }} />
+              <MicrophoneIcon size={12} weight="bold" style={{ color: 'var(--gray-11)', flexShrink: 0 }} />
               <MeterLabel>In</MeterLabel>
               <SegmentedVUMeter
                 meter={inputMeter}
@@ -511,11 +511,11 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
                 segmentGap={1}
                 dBRange={[-50, 0]}
                 coloredInactive
-                labelColor="var(--gray-9)"
+                labelColor="var(--gray-11)"
               />
             </MeterChannel>
             <MeterChannel>
-              <SpeakerHighIcon size={12} weight="bold" style={{ color: 'var(--gray-9)', flexShrink: 0 }} />
+              <SpeakerHighIcon size={12} weight="bold" style={{ color: 'var(--gray-11)', flexShrink: 0 }} />
               <MeterLabel>Out</MeterLabel>
               <SegmentedVUMeter
                 meter={outputMeter}
@@ -582,7 +582,7 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
       </BottomBar>
 
       {trackCount === 0 && (
-        <div style={{ padding: '3rem', color: 'var(--gray-9)', textAlign: 'center' }}>
+        <div style={{ padding: '3rem', color: 'var(--gray-11)', textAlign: 'center' }}>
           <Text size="2">
             Click &quot;+ New Track&quot; in the toolbar to add a track, then start recording!
           </Text>

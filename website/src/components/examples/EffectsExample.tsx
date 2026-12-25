@@ -155,7 +155,7 @@ const ExportStatus = styled.div`
   text-overflow: ellipsis;
   text-align: center;
   font-size: 0.875rem;
-  color: var(--ifm-color-danger, #d08070);
+  color: var(--wfpl-danger-text, #af272b);
 `;
 
 const ExportSelect = styled.select`
@@ -574,6 +574,7 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
 
         <ExportOptionsWrapper>
           <ExportSelect
+            aria-label="What to export"
             value={exportMode}
             onChange={(e) => {
               setExportMode(e.target.value as 'master' | 'individual' | 'all');
@@ -588,6 +589,7 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
 
           {exportMode === 'individual' && (
             <ExportSelect
+              aria-label="Track to export"
               value={selectedTrack?.id ?? ''}
               onChange={(e) => {
                 setChosenTrackId(e.target.value);

@@ -44,7 +44,7 @@ const FadeCard = styled.div`
   margin-bottom: 2rem;
 `;
 
-const FadeTitle = styled.h3`
+const FadeTitle = styled.h2.attrs({ className: 'heading-as-h3' })`
   margin: 0 0 0.5rem 0;
   color: var(--ifm-font-color-base, #1c1e21);
   font-size: 1.25rem;
@@ -184,7 +184,7 @@ export function FadesExample() {
   if (error || !waveformData) {
     return (
       <Container>
-        <div style={{ padding: '2rem', color: 'red' }}>Error: {error}</div>
+        <div style={{ padding: '2rem', color: 'var(--wfpl-danger-text, #af272b)' }}>Error: {error}</div>
       </Container>
     );
   }
