@@ -119,6 +119,16 @@ export function synthReleaseSeconds(midiNote: number, channel?: number): number 
   }
 }
 
+/** The channels a synth voice sounds in: the snare's noise is stereo. */
+export function synthChannels(midiNote: number, channel?: number): number {
+  return channel === 9 && getDrumCategory(midiNote) === 'snare' ? 2 : 1;
+}
+
+/** How many notes one of the synths plays at once; it leaves out the next one. */
+export function synthVoices(): number {
+  return PolySynth.getDefaults().maxPolyphony;
+}
+
 /** Per-clip scheduling info */
 interface ScheduledMidiClip {
   clipInfo: MidiClipInfo;

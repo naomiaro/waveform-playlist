@@ -1242,13 +1242,13 @@ editor.addEventListener('daw-effect-bypass', (e) => {
 
 ### Offline Rendering / WAV Export
 
-`editor.exportAudio()` renders offline through all effect chains (per-track + master) and the clips' fades, by the function both adapters play them with (core's `scheduleClipFades`):
+`editor.exportAudio()` renders offline through all effect chains (per-track + master) and the clips' fades, by the function both adapters play them with (core's `scheduleClipFades`). MIDI tracks are rendered by an adapter with `prepareMidiRender()` (the Tone.js adapter):
 
 ```typescript
 interface ExportOptions {
   sampleRate?: number; // Default: audioContext.sampleRate
   startTime?: number; // Default: 0
-  duration?: number; // Exact. Default: editor.duration minus startTime, and with effects on until their tail is quiet (at most 60 s)
+  duration?: number; // Exact. Default: editor.duration minus startTime, on until the last MIDI note has faded out, and with effects on until their tail is quiet (at most 60 s)
   channels?: 1 | 2; // Default: 2 (stereo); any other value but null rejects
 }
 ```

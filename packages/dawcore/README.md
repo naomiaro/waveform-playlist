@@ -354,7 +354,7 @@ const buffer = await editor.exportAudio();
 const intro = await editor.exportAudio({ startTime: 0, duration: 8, channels: 1 });
 ```
 
-The buffer has two channels, also when every track is mono. `channels: 1` gives the mix of both sides, (left + right) / 2; a `channels` that is not 1 or 2 rejects with a `TypeError`. MIDI tracks and clips are not rendered by `exportAudio()` — it has no MIDI synthesis — and a warning is logged once for each audible MIDI track with a clip of notes that overlaps the exported range.
+The buffer has two channels, also when every track is mono. `channels: 1` gives the mix of both sides, (left + right) / 2; a `channels` that is not 1 or 2 rejects with a `TypeError`. MIDI tracks are rendered by the adapter, with the voices that play them when `exportAudio()` is called (`createToneAdapter({ soundFontCache })`: the SoundFont, else the built-in synths), and without a `duration` the buffer runs on until the last note has faded out. An adapter without the engine's optional `prepareMidiRender()`, such as `NativePlayoutAdapter`, which plays no MIDI, leaves them out: a warning is logged for each audible MIDI track with a clip of notes that overlaps the exported range.
 
 **Length.** Without a `duration` the buffer ends at the end of the last clip, and with effects it runs on until their tail (a reverb, a delay) is quiet, about -90 dBFS, at most 60 s; an effect that still sounds then is cut there, with a 10 ms fade. Bypassed effects, those of a track that is not heard and those with nothing to play into them (no clips in the range) add nothing. A given `duration` is exact: a tail or a clip past it is cut off, without a fade. A `duration` that is not a finite number above 0 rejects with a `TypeError`; `null` is not given.
 
@@ -948,7 +948,7 @@ grep -rnE --exclude-dir=node_modules "removeTrack\(|daw-track-remove|\.focus\(" 
 
 ### Install `@waveform-playlist/engine` 16
 
-`@dawcore/components` calls the engine's clip methods by clip id (`removeClip(clipId, options)`, `moveClip(clipId, delta)`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`), which engine 15 does not have: its peer range is `>=16.0.0-next.7 <17.0.0-0`, and engine 15 is outside it. The range starts at the first engine whose `takeLatency()` gives what a take skips as one number of seconds, which the recording reads; an earlier 16.0.0 prerelease gives two values or does not have it. A page that calls these methods on `editor.arrangement` or `editor.engine` drops the track id too (the engine's upgrade entry is in the [React upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#the-clip-methods-take-a-clip-id-and-no-track-id)).
+`@dawcore/components` calls the engine's clip methods by clip id (`removeClip(clipId, options)`, `moveClip(clipId, delta)`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`), which engine 15 does not have: its peer range is `>=16.0.0-next.13 <17.0.0-0`, and engine 15 is outside it. The range starts at the first engine with `prepareExportMidi()`, which `exportAudio()` calls; an earlier 16.0.0 prerelease does not have it. A page that calls these methods on `editor.arrangement` or `editor.engine` drops the track id too (the engine's upgrade entry is in the [React upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#the-clip-methods-take-a-clip-id-and-no-track-id)).
 
 **Find:**
 
@@ -1773,6 +1773,14 @@ const buffer = await editor.exportAudio();
 // After: the same length, the tail cut off
 const buffer = await editor.exportAudio({ duration: editor.duration });
 ```
+
+### `exportAudio()` renders MIDI tracks
+
+On an adapter that renders MIDI (`createToneAdapter()` of `@waveform-playlist/playout`), the buffer now holds the MIDI tracks too, with the SoundFont or the synths that play them, and without a `duration` it runs on until the last note has faded out. Before, they were left out. `NativePlayoutAdapter` plays no MIDI: there they are still left out, and a warning is logged for each.
+
+**Find:** `grep -rnE "\.exportAudio\(" src`
+
+**Replace with:** nothing. For a buffer without the MIDI, mute those tracks for the time of the export; for one that ends with the session, pass its length (`duration: editor.duration`).
 
 ### A new selection moves the cursor, and a running play goes on over it
 

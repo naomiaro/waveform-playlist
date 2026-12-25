@@ -59,9 +59,6 @@ vi.mock('@waveform-playlist/playout', () => ({
   getGlobalAudioContext: () => ({ sampleRate: 1000 }),
   getGlobalContext: () => ({}),
   isNativeGlobalContext: () => true,
-  // As for a MIDI track without notes.
-  midiRingEnd: () => 0,
-  midiTrackParts: () => null,
 }));
 vi.mock('../utils/renderToneOffline', () => ({
   renderToneOffline: async (build: (context: unknown) => Promise<void>, seconds: number) => {

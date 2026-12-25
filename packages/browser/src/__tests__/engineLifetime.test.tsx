@@ -376,6 +376,126 @@ describe('useEngineLifetime', () => {
     expect(contextWarnings()).toEqual([]);
   });
 
+  describe('the adapter for the WAV export (#759)', () => {
+    /** Asks for the adapter; `given` is what came, once it has. */
+    const ask = () => {
+      const given: unknown[] = [];
+      void harness.lifetime.adapterSource.next().then((adapter) => given.push(adapter));
+      return given;
+    };
+
+    it('is the one in place, and the one of the engine that is being built', async () => {
+      const arrangement = createArrangement();
+      const factory = adapterFactory();
+      const adapterB = () => factory.createAdapter();
+      const first = factory.holdNext();
+      const view = render(
+        <Probe arrangement={arrangement} createAdapter={factory.createAdapter} />
+      );
+      const { adapterSource } = harness.lifetime;
+      const waits = [ask(), ask()];
+      await act(flush);
+      expect(waits).toEqual([[], []]);
+      first.open();
+      await act(flush);
+      for (const given of waits) expect(given).toEqual([factory.adapters[0]]);
+
+      const second = factory.holdNext();
+      view.rerender(<Probe arrangement={arrangement} createAdapter={adapterB} />);
+      const rebuilt = ask();
+      await act(flush);
+      expect(rebuilt).toEqual([]);
+      second.open();
+      await act(flush);
+      expect(rebuilt).toEqual([factory.adapters[1]]);
+      expect(harness.lifetime.adapterSource).toBe(adapterSource);
+    });
+
+    it('is null when the build fails, at once after that, and when the editor leaves', async () => {
+      const arrangement = createArrangement();
+      const factory = adapterFactory();
+      const adapterB = () => factory.createAdapter();
+      const gate = factory.holdNext();
+      const view = render(
+        <Probe arrangement={arrangement} createAdapter={factory.createAdapter} />
+      );
+      const waiting = ask();
+      gate.fail(new Error('no engine'));
+      await act(flush);
+      expect(waiting).toEqual([null]);
+      const after = ask();
+      await act(flush);
+      expect(after).toEqual([null]);
+
+      factory.holdNext();
+      view.rerender(<Probe arrangement={arrangement} createAdapter={adapterB} />);
+      const left = ask();
+      await act(flush);
+      expect(left).toEqual([]);
+      view.unmount();
+      await act(flush);
+      expect(left).toEqual([null]);
+    });
+
+    describe('asked for in an effect of a component below the provider', () => {
+      // Its effects run before those of the provider, which build the engine.
+      const given: unknown[] = [];
+      const Asks: React.FC = () => {
+        React.useEffect(() => {
+          void harness.lifetime.adapterSource.next().then((adapter) => given.push(adapter));
+        });
+        return null;
+      };
+      const Editor = (props: LifetimeProps) => (
+        <>
+          <Asks />
+          <Probe {...props} />
+        </>
+      );
+      beforeEach(() => {
+        given.length = 0;
+      });
+
+      it.each([
+        ['', React.Fragment, 1],
+        [' of StrictMode, which runs every effect twice', StrictMode, 2],
+      ])('on mount%s', async (_name, Mode, asks) => {
+        const factory = adapterFactory();
+        const arrangement = createArrangement();
+        render(
+          <Mode>
+            <Editor arrangement={arrangement} createAdapter={factory.createAdapter} />
+          </Mode>
+        );
+        await act(flush);
+        const adapter = harness.lifetime.adapterRef.current;
+        expect(adapter).not.toBeNull();
+        expect(new Set(given)).toEqual(new Set([adapter]));
+        expect(given.length).toBeGreaterThanOrEqual(asks);
+      });
+
+      it.each([
+        ['an engine', undefined],
+        ['a build that failed', new Error('no engine')],
+      ])('when `createAdapter` changes after %s', async (_name, failure) => {
+        const factory = adapterFactory();
+        const arrangement = createArrangement();
+        if (failure) factory.failNext(failure);
+        const view = render(
+          <Editor arrangement={arrangement} createAdapter={factory.createAdapter} />
+        );
+        await act(flush);
+        given.length = 0;
+        const adapterB = () => factory.createAdapter();
+        view.rerender(<Editor arrangement={arrangement} createAdapter={adapterB} />);
+        await act(flush);
+        const latest = factory.adapters[factory.adapters.length - 1];
+        expect(harness.lifetime.adapterRef.current).toBe(latest);
+        expect(new Set(given)).toEqual(new Set([latest]));
+      });
+    });
+  });
+
   it('`nextEngine()` waits for the engine after the one that leaves', async () => {
     const arrangement = createArrangement();
     const factory = adapterFactory();

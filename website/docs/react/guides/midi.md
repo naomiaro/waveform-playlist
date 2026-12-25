@@ -205,7 +205,7 @@ capability is `adapter.setSoundFontCache(cache)` on the adapter returned by
 
 ### Exporting MIDI to WAV
 
-`useExportWav()` and `ExportWavButton` render MIDI tracks with the voices that play them. Give the SoundFont to `useToneAdapter` and nothing else: the export reads it from the provider's adapter, also when the button is your own.
+`useExportWav()` and `ExportWavButton` render MIDI tracks with the voices that play them. Give the SoundFont to `useToneAdapter` and nothing else: the provider's adapter renders the notes for the export, also when the button is your own.
 
 ```tsx
 import { useMixer, useTimeline } from '@waveform-playlist/browser/web-audio';
@@ -224,7 +224,7 @@ function MyExportButton() {
 }
 ```
 
-The file runs on after the last clip until its last note has faded out. `<daw-editor>`'s `exportAudio()` does not render MIDI tracks: it leaves them out and logs a warning for each.
+The file runs on after the last clip until its last note has faded out. `<daw-editor>`'s `exportAudio()` renders MIDI tracks in the same way, on the adapter from `createToneAdapter()`. An adapter of your own renders MIDI for both editors when it has [`prepareMidiRender()`](/docs/framework-agnostic/engine#playoutadapter); without it MIDI tracks are left out of the file, with a warning for each.
 
 ### Mixing MIDI and Audio Tracks
 
