@@ -105,13 +105,13 @@ async function expectBursts(page: Page, bursts: Burst[], message: string): Promi
 }
 
 /** Give the page's editor one clip with peaks at `rate` (0: the context's), and audio on request. */
-async function showClip(page: Page, rate: number, withAudio: boolean): Promise<string> {
+async function showClip(page: Page, rate: number, withAudio: boolean, scale = 64): Promise<string> {
   await page.goto(`${BASE}/spectrogram.html`);
   await page.waitForFunction(
     () => !!(document.getElementById('editor') as unknown as Editor)?.engine
   );
   return page.evaluate(
-    async ({ src, rate, seconds, inPeaks, inAudio, withAudio }) => {
+    async ({ src, rate, seconds, inPeaks, inAudio, withAudio, scale }) => {
       const engine = await import(/* @vite-ignore */ `${src}/engine/src/index.ts`);
       const core = await import(/* @vite-ignore */ `${src}/core/src/index.ts`);
       const { default: WaveformData } = await import(/* @vite-ignore */ '/@id/waveform-data');
@@ -120,7 +120,6 @@ async function showClip(page: Page, rate: number, withAudio: boolean): Promise<s
       const peaksRate = rate || contextRate;
       const loud = (bursts: Burst[], time: number) =>
         bursts.some(([a, b]) => time >= a && time < b);
-      const scale = 64;
       const length = Math.ceil((seconds * peaksRate) / scale);
       const data: number[] = [];
       for (let i = 0; i < length; i++) {
@@ -161,6 +160,7 @@ async function showClip(page: Page, rate: number, withAudio: boolean): Promise<s
       inPeaks: IN_PEAKS,
       inAudio: IN_AUDIO,
       withAudio,
+      scale,
     }
   );
 }
@@ -217,5 +217,39 @@ test.describe('given peaks in <daw-editor>', { tag: ['@webcomponents'] }, () => 
       editor.removeAttribute('regenerate-peaks');
     });
     await expectBursts(page, IN_PEAKS, 'off again');
+  });
+
+  test('a zoom finer than the peaks is free and blank, or drawn from the audio with regenerate-peaks', async ({
+    page,
+  }) => {
+    const blank: string[] = [];
+    page.on('console', (m) => {
+      if (m.text().includes('is blank at zooms finer than')) blank.push(m.text());
+    });
+    await showClip(page, 0, true, 512);
+    const zoom = (samplesPerPixel: number) =>
+      page.evaluate((value) => {
+        const editor = document.getElementById('editor') as unknown as Editor;
+        editor.samplesPerPixel = value;
+      }, samplesPerPixel);
+    await zoom(512);
+    await expectBursts(page, IN_PEAKS, 'where the peaks reach');
+    await zoom(256);
+    const closer = await expectBursts(page, [], 'closer');
+    expect(closer.samplesPerPixel).toBe(256);
+    expect(closer.width).toBeGreaterThan(0);
+    // Time enough for peaks of the audio, which no option asked for.
+    await page.waitForTimeout(1000);
+    await expectBursts(page, [], 'closer, later');
+    expect(blank).toHaveLength(1);
+
+    await page.evaluate(() => {
+      document.getElementById('editor')!.setAttribute('regenerate-peaks', '');
+    });
+    const generated = await expectBursts(page, IN_AUDIO, 'closer, on');
+    expect(generated.samplesPerPixel).toBe(256);
+    await zoom(512);
+    await expectBursts(page, IN_PEAKS, 'where the peaks reach, on');
+    expect(blank).toHaveLength(1);
   });
 });

@@ -86,7 +86,7 @@ function coarserPeaks(name: string, by: number): Buffer {
 }
 
 test.describe('BBC Waveform Data Example: peaks coarser than the zoom (#1262)', TAGS, () => {
-  test('the zoom stops where the peaks end until those of the audio are ready', async ({
+  test('the clips are blank there, before and after the audio loads, and the zoom is free', async ({
     page,
     baseURL,
   }) => {
@@ -96,32 +96,33 @@ test.describe('BBC Waveform Data Example: peaks coarser than the zoom (#1262)', 
         body: coarserPeaks(basename(new URL(route.request().url()).pathname), 8),
       })
     );
-    let release: () => void = () => {};
-    const held = new Promise<void>((resolve) => (release = resolve));
-    await page.route('**/media/audio/AlbertKader_Ubiquitous/*.opus', async (route) => {
-      await held;
-      await route.continue();
-    });
-    const moved: string[] = [];
+    const blank: string[] = [];
     page.on('console', (message) => {
-      if (message.text().includes('the finest zoom the peaks')) moved.push(message.text());
+      if (message.text().includes('is blank at zooms finer than')) blank.push(message.text());
     });
 
     // The page starts at 1024 samples per pixel; these peaks reach 2048.
     await page.goto(`${baseURL}/examples/waveform-data`);
+    await expectFourRowsOfFour(page);
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
     const zoomIn = page.getByRole('button', { name: 'Zoom In' });
-    await expect(zoomIn).toHaveAttribute('aria-disabled', 'true');
-    await expect.poll(() => drawnPixels(page, 0)).toBeGreaterThan(0);
+    const zoomOut = page.getByRole('button', { name: 'Zoom Out' });
+    await expect(zoomIn).not.toHaveAttribute('aria-disabled', 'true');
     const { width } = await clipGeometry(page, 0);
+    // Time enough for peaks of the audio, which no option asked for.
+    await page.waitForTimeout(1500);
+    expect(await drawnPixels(page, 0)).toBe(0);
 
-    release();
-    await expect(zoomIn).not.toHaveAttribute('aria-disabled', 'true', { timeout: 30000 });
-    // It stays where it was moved to.
-    expect((await clipGeometry(page, 0)).width).toBeCloseTo(width, -1);
+    await zoomOut.click();
+    await expect.poll(() => drawnPixels(page, 0)).toBeGreaterThan(0);
+    await zoomIn.click();
+    await expect.poll(() => drawnPixels(page, 0)).toBe(0);
     await zoomIn.click();
     await expect.poll(async () => (await clipGeometry(page, 0)).width / width).toBeGreaterThan(1.9);
-    await expect.poll(() => drawnPixels(page, 0)).toBeGreaterThan(0);
-    expect(moved).toHaveLength(1);
+    expect(await drawnPixels(page, 0)).toBe(0);
+    // Once for each of the four clips, not at each zoom.
+    expect(blank).toHaveLength(4);
+    expect(blank[0]).toContain('regeneratePeaks');
   });
 });
 

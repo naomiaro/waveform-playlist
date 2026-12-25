@@ -37,30 +37,33 @@ grep -rnE "waveformData|loadWaveformData" src
 <WebAudioProvider regeneratePeaks arrangement={arrangement} createAdapter={createAdapter}>
 ```
 
-## The zoom stops where the peaks of a clip end
+## A clip is blank at a zoom finer than its pre-computed peaks, unless `regeneratePeaks` is on
 
 **Package:** `@waveform-playlist/browser`.
 
-At a zoom finer than a clip's `waveformData` reaches, the clip was drawn empty until peaks had been generated from its audio, and stayed empty when it had no audio. `WebAudioProvider` now goes no finer than the finest of its `zoomLevels` that every clip has peaks for, as `<daw-editor>` does: `useZoom().canZoomIn` is false there, and `zoomIn()` does nothing. The limit goes when the peaks generated from the audio are ready.
+A clip with `waveformData` is drawn only from it, at every zoom, and nothing is generated from its audio. At a zoom finer than the peaks reach, the clip keeps its place and its lanes and is blank. v18 drew nothing there either, with a warning for each clip at each such zoom; the console now names the clip once. The prereleases of this version drew that zoom from the clip's audio: a page that relies on that turns on the new `regeneratePeaks` prop. The zoom is never limited or moved by a clip's peaks.
 
-A zoom that is already finer moves out to the limit, with a console warning, and stays there. **So a page that starts with a fine `samplesPerPixel` and gives its clips coarser peaks is zoomed out after loading:** with `samplesPerPixel={256}` and a peaks file made at 1024, it is at 1024.
+A clip also keeps the lanes of its audio at every zoom. With a two-channel peaks file of six-channel audio it had two lanes; and a clip whose `offset` is past the end of its peaks had none.
 
-A clip also keeps the lanes of its audio at every zoom. With a two-channel peaks file of six-channel audio it had two lanes, and six at a finer zoom; and a clip whose `offset` is past the end of its peaks had none.
-
-**Find:** the zoom a page starts at, and its peaks files:
+**Find:** peaks files, and the zoom levels the page offers (the default ones start at 256):
 
 ```bash
 grep -rnE "samplesPerPixel=|zoomLevels=|waveformData|loadWaveformData" src
 ```
 
-**Replace with:** nothing, when the peaks files are at least as fine as `samplesPerPixel`. Otherwise generate them finer:
+**Replace with:** nothing, when the peaks files are at least as fine as the finest zoom level. Otherwise make them finer (`audiowaveform -z 256`), leave the finer levels out, or draw those from the audio:
 
-```bash
-# Before
-audiowaveform -i audio.opus -o audio.dat -z 1024 -b 8
+```tsx
+// Before
+<WebAudioProvider zoomLevels={[128, 256, 512, 1024]} arrangement={arrangement} createAdapter={createAdapter}>
 
-# After: as fine as the zoom the page starts at
-audiowaveform -i audio.opus -o audio.dat -z 256 -b 8
+// After
+<WebAudioProvider
+  regeneratePeaks
+  zoomLevels={[128, 256, 512, 1024]}
+  arrangement={arrangement}
+  createAdapter={createAdapter}
+>
 ```
 
 ## A take cannot be paused: `pauseRecording`, `resumeRecording` and `isPaused` are removed

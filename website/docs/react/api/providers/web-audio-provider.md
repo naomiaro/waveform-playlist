@@ -222,13 +222,13 @@ Draw and analyse every track as one channel. It is a provider option and not a v
 **Type:** `boolean`
 **Default:** `false`
 
-What happens to a clip's pre-computed peaks (`waveformData`) whose sample rate is not the view's. They are drawn scaled to the clip, at the time they belong to, and with this option off they stay. With it on, a worker generates peaks from the clip's audio once that has loaded, and these replace the scaled ones when they are ready: exact, at the cost of reading the whole audio. A clip without audio keeps its scaled peaks either way, peaks at the view's rate are never replaced, and a zoom level finer than the peaks reach is drawn from the audio with the option on or off, once peaks have been generated from it ([until then the zoom stops there](/docs/react/guides/loading-audio#the-zoom-stops-where-the-peaks-end)). It can be changed while the provider is mounted. `<daw-editor>` has the same option as `regenerate-peaks`. See [Replacing Peaks Made at Another Sample Rate](/docs/react/guides/loading-audio#replacing-peaks-made-at-another-sample-rate).
+Whether peaks are generated from the audio of a clip that has pre-computed ones (`waveformData`). Off, such a clip is drawn only from those, and nothing is generated: scaled to the clip when their sample rate is not the view's, and blank, with one console warning, at a zoom finer than they reach. On, a worker generates peaks from the audio once that has loaded, where they are needed: they replace peaks at another rate, and they are drawn at the zooms that peaks at the view's rate do not reach. Until they are ready, or when the clip has no audio, the pre-computed ones are drawn where they reach. It can be changed while the provider is mounted. `<daw-editor>` has the same option as `regenerate-peaks`. See [Generating Peaks Beside Pre-computed Ones](/docs/react/guides/loading-audio#generating-peaks-beside-pre-computed-ones).
 
 #### `zoomLevels`
 
 **Type:** `number[]`
 
-Array of zoom levels in samples per pixel. Zooming in stops at the finest one that the peaks of every clip reach, also for the level the provider starts at ([The Zoom Stops Where the Peaks End](/docs/react/guides/loading-audio#the-zoom-stops-where-the-peaks-end)).
+Array of zoom levels in samples per pixel. A clip with pre-computed peaks is blank at a level finer than they reach, unless [`regeneratePeaks`](#regeneratepeaks) is on: offer levels your peaks files reach.
 
 #### `automaticScroll`
 
@@ -650,7 +650,7 @@ interface WebAudioProviderProps {
   samplesPerPixel?: number;
   /** Draw and analyse every track as one channel. The provider computes the peaks with it. */
   mono?: boolean;
-  /** Replace peaks at another sample rate, drawn scaled, with peaks generated from the audio. */
+  /** Generate peaks from the audio of clips with `waveformData` at another rate, or too coarse for the zoom. */
   regeneratePeaks?: boolean;
   zoomLevels?: number[];
   automaticScroll?: boolean;

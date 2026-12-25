@@ -83,9 +83,9 @@ interface WebAudioProviderProps {
   /** Draw and analyse every track as one channel. A provider option, not a
    *  view option: the provider computes the peaks with it. */
   mono?: boolean; // Default: false
-  /** Replace a clip's own peaks at another sample rate than the view's, which are drawn scaled,
-   *  with peaks generated from its audio once these are ready. A clip without audio, and peaks at
-   *  the view's rate, keep their own. */
+  /** Generate peaks from the audio of a clip that has `waveformData`: they replace peaks at another
+   *  sample rate than the view's, and serve the zooms the others do not reach. Off: the clip is drawn
+   *  only from its `waveformData`, and is blank at a zoom finer than that reaches. */
   regeneratePeaks?: boolean; // Default: false
   samplesPerPixel?: number; // Default: 1024. Initial value: zoomIn()/zoomOut() change it; a later prop change is not followed. Text is read by HTML's float rules ('512px' is 512). Not a number above 0: 1024 with one warning
   zoomLevels?: number[];
@@ -5341,8 +5341,8 @@ function timelineTabIndex(area: ScrollAreaBox): 0 | -1;
 function peaksScaleAtZoom(samplesPerPixel: number, viewRate: number, peaksRate: number): number;
 /** Fit a mixed-rate cut to the clip's width in whole pixels. Each pixel holds the
  *  extremes of the bins it overlaps, per channel. An empty slice stays empty. `fullLength` is
- *  how many bins the whole width stands for (a clip's length over the scale the peaks were cut
- *  at): peaks shorter than that fill only their part of the width. */
+ *  how many bins, fractions included, the whole width stands for (a clip's length over the scale the
+ *  peaks were cut at): peaks shorter than that fill only their part of the width. */
 function fitPeaksToWidth(peaks: PeakData, width: number, fullLength?: number): PeakData;
 /** Are these peaks fine enough to be drawn at this zoom of the view? */
 function peaksReachZoom(
@@ -5356,14 +5356,14 @@ interface PeaksView {
   readonly viewRate: number;
   readonly regeneratePeaks?: boolean;
 }
-/** Are peaks generated from the audio wanted at this zoom: there are no given ones, they are too
- *  coarse for it, or they are at another rate and `regeneratePeaks` is on? */
+/** Are peaks generated from the audio wanted at this zoom: there are no given ones, or
+ *  `regeneratePeaks` is on and they are at another rate or too coarse for it? */
 function wantsGeneratedPeaks(
   given: { readonly scale: number; readonly sample_rate: number } | undefined,
   view: PeaksView
 ): boolean;
-/** The peaks to draw now: the generated ones where they are wanted, there and fine enough, else
- *  the given ones; undefined when there are neither. */
+/** The peaks to draw now: the generated ones where they are wanted, there and fine enough, else the
+ *  given ones where they reach the zoom. Undefined, a blank clip, when there is neither. */
 function peaksToDraw<T extends { readonly scale: number; readonly sample_rate: number }>(
   given: T | undefined,
   generated: T | undefined,
@@ -5384,14 +5384,6 @@ interface TakePeaksScale {
 }
 /** A whole samplesPerPixel of the view that needs no finer peaks than these: a zoom floor. */
 function finestZoomOfPeaks(peaksScale: number, viewRate: number, peaksRate: number): number;
-/** The finest zoom at which every clip has peaks to draw, 0 for no limit: both editors' zoom limit.
- *  Per clip, the peaks it has (given, generated): the finer counts; over the clips, the coarsest. */
-function finestZoomOfClips(
-  clips: Iterable<
-    readonly ({ readonly scale: number; readonly sample_rate: number } | undefined)[]
-  >,
-  viewRate: number
-): number;
 
 /** How many channels a clip is drawn with, at every zoom and before its audio or peaks are
  *  there: 1 when the view, its audio or its own peaks are mono; else its audio's, else its peaks'. */
