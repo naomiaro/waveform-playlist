@@ -296,6 +296,21 @@ describe('the edit a subscriber is told of', () => {
     expect(edits()).toEqual([['made', 'clipAdd', 'A', 'take', 1]]);
   });
 
+  it('names the clip that takes the place of one still loading, whose length is not known', () => {
+    const { arrangement, edits } = setup();
+    const loading: LoadingClip = { id: 'l1', src: 'l1.mp3', start: 1 };
+    arrangement.updateTrack('C', (t) => ({ ...t, clips: [loading] }));
+    edits();
+    arrangement.updateTrack('C', (t) => ({ ...t, clips: [clip('take', 0, 5)] }) as ClipTrack);
+    expect(edits()).toEqual([['made', 'clipAdd', 'C', 'take', 1]]);
+  });
+
+  it('takes the same clips in another order for a change of the track', () => {
+    const { arrangement, edits } = setup();
+    arrangement.updateTrack('A', (t) => ({ ...t, clips: [...t.clips].reverse() }) as ClipTrack);
+    expect(edits()).toEqual([['made', 'trackChange', 'A', undefined, 1]]);
+  });
+
   it('takes a second clip of the same file for an added one', () => {
     const { arrangement, edits } = setup();
     arrangement.updateTrack('C', (t) => ({ ...t, clips: [loading('l1', 0, { duration: 9 })] }));

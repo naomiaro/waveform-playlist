@@ -7,7 +7,7 @@ import { announceArrangement } from '@waveform-playlist/engine';
 import { attachedArrangement } from './helpers/attachedArrangement';
 import { endedListener } from './helpers/endedListener';
 import type { ArrangementTrack } from '@waveform-playlist/core';
-import { env, resetRecordingEnv } from './helpers/recordingEnv';
+import { env, playoutModule, resetRecordingEnv, workletsModule } from './helpers/recordingEnv';
 
 vi.mock(
   '@waveform-playlist/playout',
@@ -219,6 +219,25 @@ describe('what a screen reader is told of the microphone (#1114)', () => {
       'recordingFailed',
     ]);
     expect(heard[1][1]).toBe('No microphone stream available');
+  });
+
+  it('is each error once, also while an older one of another kind stands', async () => {
+    const { heard, view } = mountHeard();
+    playoutModule.resumeGlobalAudioContext.mockRejectedValueOnce(new Error('no audio device'));
+    await act(async () => view.result.current.requestMicAccess());
+    expect(heard).toEqual([['microphoneFailed', 'no audio device']]);
+    const end = endedListener(view.result.current.stream!);
+    await act(async () => end());
+    expect(heard.map(([name]) => name)).toEqual(['microphoneFailed', 'microphoneFailed']);
+    expect(heard[1][1]).toMatch(/^The microphone was disconnected/);
+  });
+
+  it('is that the level of the microphone cannot be read', async () => {
+    const { heard, view } = mountHeard();
+    workletsModule.addMeterWorkletModule.mockRejectedValueOnce(new Error('no meter'));
+    await act(async () => view.result.current.requestMicAccess());
+    view.rerender({ id: null });
+    expect(heard).toEqual([['microphoneFailed', 'no meter']]);
   });
 
   it('is nothing of a refused change of the microphone while the take goes on', async () => {

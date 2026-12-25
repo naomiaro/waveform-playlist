@@ -84,9 +84,6 @@ function isPartOf(part: AnyClip, whole: AnyClip): boolean {
   );
 }
 
-const areApart = (a: AnyClip, b: AnyClip): boolean =>
-  startUnits(a) >= endUnits(b) || startUnits(b) >= endUnits(a);
-
 function changeOfClip(was: AnyClip, is: AnyClip): ArrangementEditKind {
   const isSameLength =
     isLoadingClip(was) || isLoadingClip(is)
@@ -134,9 +131,7 @@ function clipChanges({ was, is }: Pair, held: ReadonlySet<string>): Change[] {
     .map((whole) => {
       const same = now.get(whole.id);
       // The right half of a split, and the tail a take left of the clip it covers.
-      const parts = fresh.filter(
-        (clip) => !held.has(clip.id) && isPartOf(clip, whole) && (!same || areApart(clip, same))
-      );
+      const parts = fresh.filter((clip) => !held.has(clip.id) && isPartOf(clip, whole));
       return { whole, same, parts };
     });
   const leftOver = new Set(touched.flatMap(({ parts }) => parts));
