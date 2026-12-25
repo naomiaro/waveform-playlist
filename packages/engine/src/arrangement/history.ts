@@ -16,6 +16,18 @@ export type Tracks = readonly ArrangementTrack[];
 export interface SavedState {
   readonly tracks: Tracks;
   readonly mixer: Mixer;
+  /**
+   * On an undo or redo step: the track that the edit between it and the state
+   * next to it moved. When two neighbours changed places, only this says which
+   * of them was moved.
+   */
+  readonly moved?: TrackId;
+  /**
+   * How many times a tempo had moved clips when the state was saved. On an
+   * undo or redo step it is that of the edit, as `moved` is: another count
+   * than the current one says that the edit was made at another tempo.
+   */
+  readonly tempoMoves?: number;
 }
 
 export interface History {
@@ -31,6 +43,8 @@ export const EMPTY_HISTORY: History = { undo: [], redo: [] };
 export interface TransactionBase {
   readonly state: SavedState;
   readonly changed: boolean;
+  /** The track the newest reorder inside it moved. */
+  readonly moved?: TrackId;
   /**
    * The tracks the purges made while it was open took a clip from: the
    * commit does not count a law on one of them that holds no clips
@@ -52,6 +66,12 @@ export function pushStep(history: History, state: SavedState, limit: number): Hi
   return { undo: undo.length > limit ? undo.slice(undo.length - limit) : undo, redo: [] };
 }
 
+/** `state` as the step on the other side of the edit that `step` was saved for. */
+const asStep = (state: SavedState, { moved, tempoMoves }: SavedState): SavedState => {
+  if (moved === undefined && tempoMoves === state.tempoMoves) return state;
+  return { ...state, tempoMoves, ...(moved === undefined ? {} : { moved }) };
+};
+
 /** Step back. `current` becomes the state to redo. Null when there is nothing to undo. */
 export function undoStep(
   history: History,
@@ -60,7 +80,10 @@ export function undoStep(
   if (history.undo.length === 0) return null;
   const state = history.undo[history.undo.length - 1];
   return {
-    history: { undo: history.undo.slice(0, -1), redo: [...history.redo, current] },
+    history: {
+      undo: history.undo.slice(0, -1),
+      redo: [...history.redo, asStep(current, state)],
+    },
     state,
   };
 }
@@ -73,7 +96,10 @@ export function redoStep(
   if (history.redo.length === 0) return null;
   const state = history.redo[history.redo.length - 1];
   return {
-    history: { undo: [...history.undo, current], redo: history.redo.slice(0, -1) },
+    history: {
+      undo: [...history.undo, asStep(current, state)],
+      redo: history.redo.slice(0, -1),
+    },
     state,
   };
 }
@@ -118,7 +144,7 @@ export function stateWithoutTrack(trackId: TrackId): (state: SavedState) => Save
   return (state) => {
     const tracks = withoutTrack(state.tracks, trackId);
     const mixer = mixerWithout(state.mixer);
-    return tracks === state.tracks && mixer === state.mixer ? state : { tracks, mixer };
+    return tracks === state.tracks && mixer === state.mixer ? state : { ...state, tracks, mixer };
   };
 }
 
@@ -339,7 +365,7 @@ export function stateWithoutClip(
       state,
       next === track
         ? state
-        : { tracks: state.tracks.map((t) => (t === track ? next! : t)), mixer: state.mixer }
+        : { ...state, tracks: state.tracks.map((t) => (t === track ? next! : t)) }
     );
     before = next;
   }
@@ -368,12 +394,13 @@ export function withCurrentTracks(history: History, current: SavedState): Histor
       }
       return t;
     });
-    return changed ? { tracks, mixer: state.mixer } : state;
+    return changed ? { ...state, tracks } : state;
   };
   return mapHistoryStates(history, canon);
 }
 
-function sameRecordFields<T extends object>(a: T, b: T, skip?: keyof T): boolean {
+/** The same fields as the same values, `skip` left out. */
+export function sameRecordFields<T extends object>(a: T, b: T, skip?: keyof T): boolean {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof T>;
   for (const key of keys) {
     if (key !== skip && a[key] !== b[key]) return false;
@@ -391,7 +418,7 @@ function sameTrackFields(a: SavedTrack, b: SavedTrack): boolean {
 }
 
 /** The same fields as the same values, and clips with the same fields in the same order. */
-function sameTrackContent(a: SavedTrack, b: SavedTrack): boolean {
+export function sameTrackContent(a: SavedTrack, b: SavedTrack): boolean {
   return (
     a === b ||
     (sameRecordFields(a, b, 'clips') &&
@@ -541,7 +568,7 @@ export function stateWithTrack(
   return (state) => {
     const known = states.get(state);
     if (known) return known;
-    const next = { tracks: withTrack(state.tracks), mixer: withEntry(state.mixer) };
+    const next = { ...state, tracks: withTrack(state.tracks), mixer: withEntry(state.mixer) };
     states.set(state, next);
     return next;
   };
@@ -592,7 +619,7 @@ export function stateWithClip(
         array = state.tracks.map((t) => (t === track ? replaced! : t));
         arrays.set(state.tracks, array);
       }
-      next = { tracks: array, mixer: state.mixer };
+      next = { ...state, tracks: array };
     }
     states.set(state, next);
     return next;

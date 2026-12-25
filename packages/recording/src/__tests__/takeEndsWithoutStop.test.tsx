@@ -3,7 +3,7 @@
 // state says what happened to the worklet and the stream.
 import { endedListener } from './helpers/endedListener';
 import { startTransition } from 'react';
-import { renderHook, act, cleanup } from '@testing-library/react';
+import { renderHook, act, cleanup, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { attachedArrangement } from './helpers/attachedArrangement';
 import type { Arrangement } from '@waveform-playlist/engine';
@@ -93,7 +93,7 @@ describe('useIntegratedRecording: a take that ends without stopRecording()', () 
     expect(clipsOf(arrangement, 'track-1')).toHaveLength(1);
     expect(clipsOf(arrangement, 'track-1')[0].duration).toBe(1024 / 48000);
     expect(result.current.error?.message).toBe(
-      'The microphone was disconnected or its permission was revoked. Request microphone access again.'
+      'The microphone was disconnected or its permission was revoked.'
     );
     // The microphone is gone, and the state says so.
     expect(result.current.stream).toBeNull();
@@ -228,7 +228,7 @@ describe('useIntegratedRecording: a take that ends without stopRecording()', () 
 
     expect(env.getUserMedia).not.toHaveBeenCalled();
     expect(result.current.stream).toBeNull();
-    expect(result.current.error?.message).toMatch(/Request microphone access again/);
+    expect(result.current.error?.message).toMatch(/^The microphone was disconnected or/);
     // Nothing is open, so the picker names nothing (#945).
     expect(result.current.selectedDevice).toBeNull();
 
@@ -902,6 +902,23 @@ describe('useIntegratedRecording: the microphone changes while a start is waitin
   });
 });
 
+describe('useRecording: a take with nothing captured', () => {
+  it('says so, or why it ended when the microphone went away', async () => {
+    const stream = createMockStream('mic');
+    const { result } = renderHook(() => useRecording(stream));
+    await act(async () => void (await result.current.startRecording()));
+    await act(async () => void (await result.current.stopRecording()));
+    expect(result.current.audioBuffer).toBeNull();
+    expect(result.current.error?.message).toBe('No audio data captured');
+
+    await act(async () => void (await result.current.startRecording()));
+    expect(result.current.error).toBeNull();
+    act(() => endedListener(stream)());
+    await waitFor(() => expect(result.current.isRecording).toBe(false));
+    expect(result.current.error?.message).toBe('Microphone disconnected during recording');
+  });
+});
+
 describe('useRecording: a take-ended listener that throws', () => {
   it('does not make the unmount throw', async () => {
     const stream = createMockStream('mic');
@@ -914,6 +931,7 @@ describe('useRecording: a take-ended listener that throws', () => {
             throw new Error('listener failed');
           },
           onTakeStarted: () => {},
+          onTakeLost: () => {},
           onTakeAudio: () => {},
           viewSampleRate: () => null,
           viewSamplesPerPixel: () => null,
@@ -951,7 +969,7 @@ describe('useRecording: a stream whose microphone track has ended', () => {
     expect(started).toBe(false);
     expect(result.current.isRecording).toBe(false);
     expect(result.current.error?.message).toBe(
-      'The microphone stream has ended (the device was disconnected or its permission revoked). Request microphone access again.'
+      'The microphone stream has ended (the device was disconnected or its permission revoked).'
     );
     expect(env.context.createMediaStreamSource).not.toHaveBeenCalled();
 

@@ -1385,23 +1385,29 @@ describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
 
 describe('<daw-editor>: a peaks file still awaited (#1262)', () => {
   const clipsOf = (editor: Editor) => editor.arrangement.getTracks()[0].clips as AudioClip[];
+  /** The first peak of `/b.dat`; the other files start at 0. */
+  const FILE_B = 2000;
 
   /**
    * The audio of the clips is there, their files are not: each fetch of one is
    * held until the test answers it, and ends with its signal as a real one does.
    */
   async function mountAwaiting({ regeneratePeaks = false, files = ['/a.dat'] } = {}) {
-    stubFetch({ '/a.wav': 'ok' });
+    stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
     const audioFetch = globalThis.fetch;
     const open = new Map<string, { arrive: () => void; fail: () => void }>();
     let asked = 0;
+    let decoded!: ReturnType<typeof makeFakeAdapter>;
     vi.stubGlobal('fetch', (input: string, init?: { signal?: AbortSignal }) => {
       if (!String(input).endsWith('.dat')) return audioFetch(input);
       asked++;
       return new Promise((resolve, reject) => {
         const request = {
           arrive: () => {
-            const data = peaks() as unknown as { toArrayBuffer: () => ArrayBuffer };
+            const first = String(input) === '/b.dat' ? FILE_B : 0;
+            const data = peaks({ peak: (bin) => first + bin }) as unknown as {
+              toArrayBuffer: () => ArrayBuffer;
+            };
             resolve({ ok: true, status: 200, arrayBuffer: async () => data.toArrayBuffer() });
           },
           fail: () => resolve({ ok: false, status: 404, statusText: 'Not Found' }),
@@ -1416,7 +1422,14 @@ describe('<daw-editor>: a peaks file still awaited (#1262)', () => {
     const adapter = () => {
       const fake = makeFakeAdapter();
       fake.setDecoded('/a.wav', makeAudioBuffer(2, VIEW_RATE));
+      decoded = fake;
       return fake.adapter;
+    };
+    /** The next decode gives other audio, as a real one does. */
+    const decodeAnew = () => {
+      for (const src of ['/a.wav', '/b.wav']) {
+        decoded.setDecoded(src, makeAudioBuffer(2, VIEW_RATE));
+      }
     };
     let jobs!: ReturnType<typeof heldWorker>;
     const editor: Editor = await mountEditor({
@@ -1460,7 +1473,18 @@ describe('<daw-editor>: a peaks file still awaited (#1262)', () => {
       editor._peakPipeline._worker = worker;
       await rest();
     };
-    return { editor, jobs, open, rest, answer, reattach, asked: () => asked };
+    const holdDecode = (src: string) => decoded.holdDecode(src);
+    return {
+      editor,
+      jobs,
+      open,
+      rest,
+      answer,
+      reattach,
+      decodeAnew,
+      holdDecode,
+      asked: () => asked,
+    };
   }
   type Mounted = Awaited<ReturnType<typeof mountAwaiting>>;
 
@@ -1619,5 +1643,188 @@ describe('<daw-editor>: a peaks file still awaited (#1262)', () => {
     await answer('arrive');
     expectFromFile(mounted);
     expect(firstPeak(editor, clip.id)).toBe(99); // bin 96 is at 0.512 s
+  });
+
+  // A <daw-clip> keeps its clip id when it is taken out and put back, and gets
+  // new audio: what is owed to the old audio is not the new clip's.
+  describe.each([false, true])(
+    'its element comes back (regenerate-peaks %s)',
+    (regeneratePeaks) => {
+      type Element = HTMLElement & { clipId: string; src: string; peaksSrc: string; start: number };
+
+      /** Take the clip's element out, change it, and put it into another track, a new one or `track`. */
+      async function moveElement(
+        { editor, rest, decodeAnew }: Mounted,
+        change: (el: Element) => void = () => {},
+        track: HTMLElement = document.createElement('daw-track')
+      ): Promise<Element> {
+        const el: Element = editor.querySelector('daw-clip');
+        el.remove();
+        await rest();
+        decodeAnew();
+        change(el);
+        track.append(el);
+        if (!track.isConnected) editor.append(track);
+        await rest();
+        return el;
+      }
+      const toB = (el: Element) => {
+        el.src = '/b.wav';
+        el.peaksSrc = '/b.dat';
+      };
+      const isBoxed = (editor: Editor, id: string) =>
+        editor.shadowRoot.querySelector(`[data-clip-id="${id}"] .placeholder-body`) !== null;
+
+      it('in another track: it waits, and is drawn from the file', async () => {
+        quiet();
+        const mounted = await mountAwaiting({ regeneratePeaks });
+        const { editor, jobs, answer } = mounted;
+        const old = clipsOf(editor)[0].audioBuffer;
+        const { clipId } = await moveElement(mounted);
+        const [clip] = editor.arrangement.getTracks()[1].clips;
+        expect(clip.id).toBe(clipId);
+        expect(clip.audioBuffer).toBeDefined();
+        expect(clip.audioBuffer).not.toBe(old);
+        expectWaiting(mounted);
+        await answer('arrive');
+        expect(isBoxed(editor, clipId)).toBe(false);
+        expect(firstPeak(editor, clipId)).toBe(3);
+        expect(jobs).toHaveLength(0);
+      });
+
+      it.each([
+        ['a new track', false],
+        ['a track there already', true],
+      ])('in %s while it loads, with no file: it is drawn from its audio', async (_name, there) => {
+        quiet();
+        const mounted = await mountAwaiting({ regeneratePeaks });
+        const { editor, jobs, open, rest } = mounted;
+        const audio = mounted.holdDecode('/a.wav');
+        const loading = await moveElement(mounted);
+        const { clipId } = await moveElement(
+          mounted,
+          (el) => el.removeAttribute('peaks-src'),
+          there ? loading.closest<HTMLElement>('daw-track')! : undefined
+        );
+        audio.resolve();
+        await rest();
+        expect(open.has('/a.dat')).toBe(true); // the old audio's, not this one's
+        expect(jobs).toHaveLength(1);
+        await mounted.answer('arrive');
+        jobs[0].finish();
+        await rest();
+        expect(firstPeak(editor, clipId)).toBe(GENERATED);
+      });
+
+      it.each([
+        ['/a.dat', '/b.dat'],
+        ['/b.dat', '/a.dat'],
+      ])('with another src and file: %s comes first, then %s', async (...order) => {
+        quiet();
+        const mounted = await mountAwaiting({ regeneratePeaks });
+        const { editor, jobs, answer } = mounted;
+        const { clipId } = await moveElement(mounted, toB);
+        expectWaiting(mounted);
+        for (const file of order) {
+          await answer('arrive', file);
+          const hasB = file === '/b.dat' || order[0] === '/b.dat';
+          expect(isBoxed(editor, clipId)).toBe(!hasB);
+        }
+        expect(firstPeak(editor, clipId)).toBe(FILE_B + 3);
+        expect(jobs).toHaveLength(0);
+      });
+
+      it.each([
+        ['/a.dat', '/b.dat'],
+        ['/b.dat', '/a.dat'],
+      ])(
+        'with another src and file, beside the other half of its old clip: %s, then %s',
+        async (...order) => {
+          quiet();
+          const mounted = await mountAwaiting({ regeneratePeaks });
+          const { editor, jobs, rest, answer } = mounted;
+          editor.arrangement.splitClip(clipsOf(editor)[0].id, 1);
+          await rest();
+          const half = clipsOf(editor)[1];
+          const { clipId } = await moveElement(mounted, toB);
+          expect(clipsOf(editor).map((c) => c.id)).toEqual([half.id]);
+          const waiting = new Set(['/a.dat', '/b.dat']);
+          for (const file of order) {
+            expect(isBoxed(editor, half.id)).toBe(waiting.has('/a.dat'));
+            expect(isBoxed(editor, clipId)).toBe(waiting.has('/b.dat'));
+            await answer('arrive', file);
+            waiting.delete(file);
+          }
+          expect(firstPeak(editor, half.id)).toBeGreaterThan(START);
+          expect(firstPeak(editor, half.id)).toBeLessThan(FILE_B);
+          expect(firstPeak(editor, clipId)).toBe(FILE_B + 3);
+          expect(jobs).toHaveLength(0);
+        }
+      );
+    }
+  );
+});
+
+describe('<daw-editor>: out of the page it generates nothing (#1262)', () => {
+  // What the reconnect generates: a zoom needs nothing new, only another cut.
+  const changes: Array<[string, (editor: Editor) => void, number[]]> = [
+    ['samplesPerPixel', (e) => (e.samplesPerPixel = 16), []],
+    [
+      'the beats scale',
+      (e) => {
+        e.scaleMode = 'beats';
+        e.ticksPerPixel = 1;
+      },
+      [],
+    ],
+    [
+      'an arrangement',
+      (e) => {
+        const clip = createClipFromSeconds({
+          audioBuffer: makeAudioBuffer(2, VIEW_RATE, 1, LEVEL),
+          start: 0,
+        });
+        e.arrangement = createArrangement({ tracks: [createTrack({ name: 'u', clips: [clip] })] });
+      },
+      [128],
+    ],
+    [
+      'regeneratePeaks',
+      (e) => {
+        e.regeneratePeaks = true;
+      },
+      [128],
+    ],
+  ];
+
+  it.each(changes)('after %s was set; a reconnect does', async (name, change, scales) => {
+    quiet();
+    const clip = createClipFromSeconds({
+      audioBuffer: makeAudioBuffer(2, VIEW_RATE, 1, LEVEL),
+      start: 0,
+      // Peaks the option replaces: nothing is generated before it is on.
+      ...(name === 'regeneratePeaks' && { waveformData: peaks({ rate: 44100 }) }),
+    });
+    const { editor, jobs } = await mountClips([clip]);
+    jobs.splice(0).forEach((job) => job.finish());
+    await settled(editor);
+    const parent = editor.parentElement!;
+    editor.remove();
+    await tick(3);
+    const later = heldWorker(editor);
+    change(editor);
+    await settled(editor);
+    expect(later).toHaveLength(0);
+
+    editor.adapter = makeFakeAdapter({ sampleRate: VIEW_RATE }).adapter;
+    parent.append(editor);
+    await settled(editor);
+    expect(later.map((job) => job.scale)).toEqual(scales);
+    later.forEach((job) => job.finish());
+    await settled(editor);
+    const [shown] = editor.arrangement.getTracks()[0].clips;
+    const { peaks: cut } = drawn(editor, shown.id).rows[0];
+    expect(cut.length / 2).toBe(Math.ceil((2 * VIEW_RATE) / editor.renderSamplesPerPixel));
+    expect(firstPeak(editor, shown.id)).toBe(GENERATED);
   });
 });

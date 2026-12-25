@@ -6,7 +6,7 @@
  * Runs against the dawcore-native Vite example (see dawcore-spectrogram.spec.ts).
  */
 import { test, expect, type Page } from '@playwright/test';
-import { addTimedMicrophone, stepOf } from './timed-microphone';
+import { addTimedMicrophone, expectInStep } from './timed-microphone';
 
 const BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 const PX_PER_SECOND = 48000 / 1024;
@@ -54,7 +54,10 @@ async function openWithMicrophone(page: Page) {
   );
   await page.evaluate(() => {
     const editor = document.querySelector('daw-editor') as unknown as EditorProbe;
-    window.__mic.followPlayhead(() => editor.currentTime);
+    window.__mic.followPlayhead(() => ({
+      played: editor.engine.getCurrentTime(),
+      heard: editor.engine.getAudibleTime(),
+    }));
   });
 }
 
@@ -88,7 +91,7 @@ const savedTake = async (page: Page) => {
     return editor.arrangement.getTracks()[0].clips.map((clip) => ({
       start: clip.start,
       duration: clip.duration,
-      drift: window.__mic.drift(clip),
+      check: window.__mic.check(clip),
     }));
   });
 };
@@ -103,13 +106,6 @@ async function pressAt(page: Page, seconds: number) {
     return { x, y };
   });
   await page.mouse.click(box.x + seconds * PX_PER_SECOND, box.y + 80);
-}
-
-function expectInStep(drift: readonly number[], seconds: number) {
-  const step = stepOf(drift);
-  expect(step.points).toBeGreaterThan(seconds * 10 - 6);
-  expect(step.spread).toBeLessThan(0.1);
-  expect(step.largest).toBeLessThan(0.3);
 }
 
 test.use({ launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] } });
@@ -148,7 +144,7 @@ test.describe(
         expect(clips[0].start).toBe(0);
         // It ran up to the press.
         expect(clips[0].duration).toBeGreaterThan(time - 0.25);
-        expectInStep(clips[0].drift, clips[0].duration);
+        expectInStep(clips[0].check, clips[0].duration, { isPlayedAfter: false });
         await page.waitForTimeout(500);
         expect(await read(page)).toMatchObject({ time: 0, playing: false, recording: false });
       });
@@ -185,7 +181,7 @@ test.describe(
       await page.locator('daw-stop-button button').click();
       const [clip] = await savedTake(page);
       expect(Math.abs(clip.start - time)).toBeLessThan(0.01);
-      expectInStep(clip.drift, clip.duration);
+      expectInStep(clip.check, clip.duration, { isPlayedAfter: false });
       expect((await read(page)).time).toBeCloseTo(time, 2);
     });
 
@@ -206,6 +202,8 @@ test.describe(
           const parent = editor.parentNode!;
           // A busy page: 400 ms of audio have not been delivered as it leaves.
           const before = editor.currentTime;
+          // The readout says nothing while the page is busy, nor once it has left.
+          window.__mic.stopFollowing();
           const busyUntil = performance.now() + 400;
           while (performance.now() < busyUntil);
           editor.remove();
@@ -215,25 +213,17 @@ test.describe(
             await new Promise((resolve) => setTimeout(resolve, 20));
           }
           const [clip] = arrangement.getTracks()[0].clips;
-          // The microphone's level is the time: 1 is 100 s.
-          const samples = clip.audioBuffer.getChannelData(0);
-          const from = Math.round(0.3 * clip.audioBuffer.sampleRate);
           return {
             before,
-            heard: (samples[samples.length - 1] - samples[from]) * 100,
-            lasted: (samples.length - 1 - from) / clip.audioBuffer.sampleRate,
             events,
-            clip: { start: clip.start, duration: clip.duration, drift: window.__mic.drift(clip) },
+            clip: { start: clip.start, duration: clip.duration, check: window.__mic.check(clip) },
           };
         }, isMove);
         expect(saved.events).toEqual(['daw-recording-complete']);
         expect(saved.clip.start).toBe(0);
         expect(saved.clip.duration).toBeGreaterThan(saved.before + 0.3);
-        // No gap in the audio, the busy time included.
-        expect(saved.heard).toBeCloseTo(saved.lasted, 2);
-        // The readout says nothing while the page is busy, nor once it has left.
-        const readable = Math.floor((saved.before - 0.3) * 10);
-        expectInStep(saved.clip.drift.slice(0, readable), saved.before);
+        // The audio of the busy time is in the take too.
+        expectInStep(saved.clip.check, saved.before, { isPlayedAfter: false });
       });
     }
 
@@ -256,7 +246,7 @@ test.describe(
       const [clip] = await savedTake(page);
       expect((await read(page)).time).toBeCloseTo(2, 2);
       expect(Math.abs(clip.start - 2)).toBeLessThan(0.01);
-      expectInStep(clip.drift, clip.duration);
+      expectInStep(clip.check, clip.duration, { isPlayedAfter: false });
     });
 
     test('the playhead waits for the output latency of the app, a take skips its round trip', async ({

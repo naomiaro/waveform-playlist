@@ -284,3 +284,62 @@ for (const voice of ['synth', 'SoundFont']) {
     }
   );
 }
+
+test(
+  'the end of an export with MIDI, or why it failed, is announced once',
+  TAGS,
+  async ({ page, baseURL }) => {
+    await openBundleProbe(
+      page,
+      baseURL,
+      `
+    import React from 'react';
+    import { createRoot } from 'react-dom/client';
+    import { useCreateArrangement } from './src/hooks/useCreateArrangement';
+    import { WebAudioProvider } from './src/WebAudioProvider';
+    import { useTimeline } from './src/contexts/providerContexts';
+    import { useToneAdapter } from './src/playout/useToneAdapter';
+    import { ExportWavButton } from './src/components/ExportControls';
+
+    const track = {
+      id: 'M', name: 'M', kind: 'midi', volume: 1, pan: 0, muted: false, soloed: false,
+      clips: [{
+        id: 'c', start: 0, duration: 1, offset: 0, sourceDuration: 1, gain: 1,
+        midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.2, velocity: 1 }]
+      }]
+    };
+    function App() {
+      const arrangement = useCreateArrangement(() => [track]);
+      const makeAdapter = useToneAdapter();
+      const createAdapter = React.useCallback(
+        async () => (window.adapter = await makeAdapter()), [makeAdapter]
+      );
+      return (
+        <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
+          <ExportWavButton />
+        </WebAudioProvider>
+      );
+    }
+    const host = document.body.appendChild(document.createElement('div'));
+    createRoot(host).render(<App />);
+  `
+    );
+    const said = (region: string) =>
+      page.locator(`[data-announcements] > [aria-live="${region}"] > *`).allTextContents();
+    const button = page.getByRole('button', { name: 'Export WAV' });
+    await button.click();
+    await expect.poll(() => said('polite')).toEqual(['Export finished']);
+    expect(await said('assertive')).toEqual([]);
+    await page.evaluate(() => {
+      const { adapter } = window as unknown as { adapter: { prepareMidiRender: () => never } };
+      adapter.prepareMidiRender = () => {
+        throw new Error('no voice');
+      };
+    });
+    await button.click();
+    await expect.poll(() => said('assertive')).toEqual(['Export failed: no voice']);
+    await page.waitForTimeout(500);
+    expect(await said('assertive')).toHaveLength(1);
+    expect((await said('polite')).length).toBeLessThan(2);
+  }
+);

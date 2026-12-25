@@ -483,7 +483,7 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
     });
 
     test('track name is displayed', async ({ page }) => {
-      await expect(page.getByText('Sonnet')).toBeVisible();
+      await expect(page.getByText('Sonnet', { exact: true })).toBeVisible();
     });
   });
 

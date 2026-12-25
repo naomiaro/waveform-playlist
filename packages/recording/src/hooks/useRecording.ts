@@ -11,6 +11,7 @@ import {
   appendPeaks,
   createValueSource,
   needsResume,
+  microphoneRefusal,
   fitTakePeaks,
   generatePeaks,
   generatedPeaksScale,
@@ -39,6 +40,8 @@ export interface TakeOwner {
   /** The take ends by itself (an unplug, an unmount): it is being finished, and
    *  captures nothing more. */
   onTakeEnding: () => void;
+  /** The take ended with nothing to save, and why. Before it is handed over as `null`. */
+  onTakeLost: (error: Error) => void;
   /** Audio of the running take has arrived, with every message. */
   onTakeAudio: () => void;
   /** The rate the view that draws the take counts samples at, and its zoom;
@@ -51,6 +54,9 @@ export interface TakeOwner {
    *  cleanup does. */
   cancelStartRef: { current: () => void };
 }
+
+/** The error of a take whose microphone went away: the take ends, and is kept up to there. */
+export const MICROPHONE_LOST = 'Microphone disconnected during recording';
 
 export function useRecording(
   stream: MediaStream | null,
@@ -187,25 +193,14 @@ export function useRecordingWithTakeEnded(
 
   // Start recording. Resolves true when the capture pipeline started.
   const startRecording = useCallback(async (): Promise<boolean> => {
-    const refuseEndedStream = (message: string): boolean => {
-      if (stream?.getAudioTracks()[0]?.readyState !== 'ended') return false;
-      setError(new Error(message));
-      return true;
-    };
     if (isRecordingRef.current || startingEpochRef.current === mountEpochRef.current) return false;
-    if (!stream) {
-      setError(new Error('No microphone stream available'));
+    // useMicrophoneAccess clears a stream that has ended; one the app passes in
+    // itself can still be ended.
+    const refusal = microphoneRefusal(stream);
+    if (!stream || refusal) {
+      setError(refusal);
       return false;
     }
-    // An ended track delivers silence and fires no further event.
-    // useMicrophoneAccess clears such a stream; one the app passes in itself
-    // can still be ended. Refuse, in place of a silent take.
-    if (
-      refuseEndedStream(
-        'The microphone stream has ended (the device was disconnected or its permission revoked). Request microphone access again.'
-      )
-    )
-      return false;
     const mountEpoch = mountEpochRef.current;
     startingEpochRef.current = mountEpoch;
 
@@ -234,12 +229,11 @@ export function useRecordingWithTakeEnded(
       // microphone (a stopped track fires no `ended`), or it was unplugged
       // before the take's own listener exists. Refuse, in place of a take
       // that records silence and does not end by itself (#947).
-      if (
-        refuseEndedStream(
-          'The microphone changed or was disconnected while recording was starting. Start recording again.'
-        )
-      )
+      const lost = microphoneRefusal(stream, true);
+      if (lost) {
+        setError(lost);
         return false;
+      }
 
       // Create MediaStreamSource from Tone's context
       // Each hook creates its own source to avoid cross-context issues in Firefox
@@ -375,7 +369,7 @@ export function useRecordingWithTakeEnded(
           // take up to here is kept: it is in `audioBuffer`, and goes to the
           // listener.
           endByItselfRef.current();
-          setError(new Error('Microphone disconnected during recording'));
+          setError(new Error(MICROPHONE_LOST));
         };
         onTrackEndedRef.current = onEnded;
         audioTrack.addEventListener('ended', onEnded);
@@ -529,7 +523,13 @@ export function useRecordingWithTakeEnded(
 
       // Create final AudioBuffer from accumulated per-channel chunks
       const buffer = buildTakeBuffer();
-      if (!buffer) return null;
+      if (!buffer) {
+        const nothing = new Error('No audio data captured');
+        // An error during the take says why: the microphone went away.
+        setError((known) => known ?? nothing);
+        ownerRef.current?.onTakeLost(nothing);
+        return null;
+      }
 
       setAudioBuffer(buffer);
       durationRef.current = buffer.duration;
@@ -538,7 +538,9 @@ export function useRecordingWithTakeEnded(
       return buffer;
     } catch (err) {
       console.warn('[waveform-playlist] Failed to stop recording:', String(err));
-      setError(err instanceof Error ? err : new Error('Failed to stop recording'));
+      const failure = err instanceof Error ? err : new Error('Failed to stop recording');
+      setError(failure);
+      ownerRef.current?.onTakeLost(failure);
       return null;
     } finally {
       // Always clear recording flags, even on failure — otherwise the UI gets

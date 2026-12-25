@@ -302,6 +302,7 @@ describe('useIntegratedRecording', () => {
       'a take that captured nothing': async (result) => {
         expect(await start(result, 'Take')).toBe(true);
         await stop(result);
+        expect(result.current.error?.message).toBe('No audio data captured');
       },
       'a start that failed after it named its take': async (result) => {
         env.context.createAudioWorkletNode.mockImplementationOnce(() => {

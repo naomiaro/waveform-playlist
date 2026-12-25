@@ -721,5 +721,6 @@ function TrackManagementExample() {
 
 ## Next Steps
 
+- [Screen Reader Announcements](/docs/react/guides/screen-readers) - What is said on a pause, a stop, an edit and an undo
 - [Annotations](/docs/react/guides/annotations) - Add time-synchronized annotations
 - [Audio Effects](/docs/react/guides/effects) - Apply effects to tracks

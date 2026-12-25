@@ -100,7 +100,8 @@ export function App() {
       </Header>
 
       {error && <Banner role="alert">{error}</Banner>}
-      {playerError && <Banner role="alert">{playerError}</Banner>}
+      {/* Shown only: the provider announces audio that could not be loaded. */}
+      {playerError && <Banner>{playerError}</Banner>}
 
       {!error && !track && <Status>Loading waveform…</Status>}
 

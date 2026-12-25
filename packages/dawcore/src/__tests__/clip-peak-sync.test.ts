@@ -61,6 +61,7 @@ function pipelineOf(
 
 function createMockHost(overrides: Partial<ClipPeakSyncHost> = {}): ClipPeakSyncHost {
   return {
+    _inPage: true,
     renderSamplesPerPixel: 1024,
     _exactSpp: 1024,
     effectiveSampleRate: 48000,

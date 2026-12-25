@@ -16,6 +16,7 @@ export {
   useAnnotations,
   useAnnotationOptions,
   usePlaybackControls,
+  useAnnounce,
   usePlaybackRefs,
   useAudioSettings,
   useDisplaySettings,

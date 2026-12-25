@@ -20,6 +20,7 @@ Read before adding or changing an element, its attributes or properties, the tra
 
 - Element Types
 - Track Controls
+- Announcements
 - Empty State
 - Spectrogram
 - `<daw-keyboard-shortcuts>` Must Be Inside `<daw-editor>`

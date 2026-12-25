@@ -675,10 +675,10 @@ describe('the engine follows the arrangement by subscription', () => {
 });
 
 describe('what a subscriber is told', () => {
-  it('each change comes with its type, and nothing else', () => {
+  it('each change comes with its type, and with its edit when it is an undo step', () => {
     const arrangement = new Arrangement({ tracks: [track('A', [clip('a1', 0)])] });
     const seen: unknown[] = [];
-    arrangement.subscribe((change) => seen.push(change));
+    arrangement.subscribe(({ edit, ...change }) => seen.push([change, edit?.kind]));
 
     arrangement.addTrack(track('B', []));
     arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
@@ -688,12 +688,12 @@ describe('what a subscriber is told', () => {
     arrangement.setTracks([]);
 
     expect(seen).toEqual([
-      { type: 'add' },
-      { type: 'update' },
-      { type: 'mixer' },
-      { type: 'remove' },
-      { type: 'restore' },
-      { type: 'set' },
+      [{ type: 'add' }, undefined],
+      [{ type: 'update' }, 'clipMove'],
+      [{ type: 'mixer' }, 'volume'],
+      [{ type: 'remove' }, 'trackRemove'],
+      [{ type: 'restore' }, 'trackRemove'],
+      [{ type: 'set' }, undefined],
     ]);
   });
 

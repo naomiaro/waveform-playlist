@@ -118,6 +118,7 @@ describe('<daw-waveform> bar step for a fractional bar width', () => {
     });
     const ctx = mockCanvas(wf);
 
+    flushRaf(); // the first draw of a canvas is a whole one
     wf.setPeaksQuiet(growingPeaks(4));
     wf.updatePeaks(2, 4);
     flushRaf();
@@ -163,6 +164,8 @@ describe('<daw-waveform> redraw of changed peaks at a chunk boundary', () => {
       return ctx;
     });
 
+    flushRaf(); // the first draw of a canvas is a whole one
+    ctxs[1].clearRect.mockClear();
     wf.setPeaksQuiet(growingPeaks(1010));
     wf.updatePeaks(994, 995);
     flushRaf();
@@ -190,8 +193,8 @@ describe('<daw-waveform> full redraw of a long clip (#1262)', () => {
     expect(ctx.fillRect.mock.calls.length).toBeGreaterThanOrEqual(MAX_CANVAS_WIDTH);
   });
 
-  // The same region is cleared and the same bars are drawn as when every peak
-  // is marked by its index (`updatePeaks` over all of them).
+  // The same bars are drawn as when every peak is marked by its index
+  // (`updatePeaks` over all of them), on canvases that are cleared whole.
   it.each([
     [1, 0, 2500],
     [2, 1, 2500],
@@ -219,17 +222,17 @@ describe('<daw-waveform> full redraw of a long clip (#1262)', () => {
     });
     const drawn = () =>
       contexts.map((ctx) => {
-        const calls = [ctx.clearRect.mock.calls.slice(), ctx.fillRect.mock.calls.slice()];
-        ctx.clearRect.mockClear();
+        const calls = ctx.fillRect.mock.calls.slice();
         ctx.fillRect.mockClear();
         return calls;
       });
     wf.peaks = growingPeaks(count);
     flushRaf();
     const full = drawn();
+    for (const ctx of contexts) expect(ctx.clearRect.mock.lastCall).toEqual([0, 0, 1000, 64]);
     wf.updatePeaks(0, count);
     flushRaf();
     expect(full).toEqual(drawn());
-    expect(full[0][1].length).toBeGreaterThan(0);
+    expect(full[0].length).toBeGreaterThan(0);
   });
 });

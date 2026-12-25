@@ -615,7 +615,7 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
     resolveFile(file);
     await tick(2);
     // Fixture guard: the file was drawn while the clip loaded.
-    expect(editor._peaksFiles.loadingData(clipId)).toBeDefined();
+    expect(editor._peaksFiles.loadingData({ id: clipId, src: '/a.wav' })).toBeDefined();
     heldAudio.resolve();
     for (let i = 0; i < 50 && !editor._peaksData.has(clipId); i++) await tick();
     await editor.updateComplete;

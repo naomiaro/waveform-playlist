@@ -4,18 +4,22 @@
  * (#1262), else its file. The one owner of a file's data and of the preview
  * drawn from it while the clip loads, at any sample rate.
  *
- * A file's data is kept by clip id while its clip loads. Once the clip has its
- * audio, `PeakPipeline` holds it by audio buffer: it then counts for every clip
- * of that buffer (a split's halves), as long as the buffer lives. The arrival
- * of the audio moves it (`adopt`), and a file that arrives after the audio goes
- * there at once (`request`), so both orders draw the same. A clip the editor no
- * longer holds takes both its file and its preview with it (`forget`). The file
- * a clip from `addClip()` names is kept here too, until its audio arrives
- * (`remember`).
+ * A file belongs to one load of a clip, never to its id alone: a `<daw-clip>`
+ * put back into the page keeps its id and gets new audio, maybe from another
+ * file. While the clip loads, its file is known by the clip's id and `src`
+ * (`OwedFile`), with the data once it has come. Once the clip has its audio,
+ * it is known by that audio, and `PeakPipeline` holds the data by audio buffer:
+ * it then counts for every clip of that buffer (a split's halves), as long as
+ * the buffer lives. The arrival of the audio moves it (`adopt`), and a file
+ * that arrives after the audio goes there at once (`request`), so both orders
+ * draw the same. A clip the editor no longer holds takes the data and its
+ * preview with it (`forget`). The file a clip from `addClip()` names is kept
+ * here too, until its audio arrives (`remember`).
  *
  * A file is owed from its request until it counts for the audio or has failed.
  * An interrupted fetch (a disconnect, a swap) is neither: the audio goes on
- * waiting, and the file is asked for again (`requestOwed`).
+ * waiting, and the file is asked for again (`requestOwed`). It does not keep
+ * the audio: once no clip and no undo step has it, the file is owed to nothing.
  */
 import {
   clipSourceSamples,
@@ -25,7 +29,14 @@ import {
   peaksReachZoom,
   sourceLabel,
 } from '@waveform-playlist/core';
-import type { AudioClip, ClipTrack, LoadingClip, PeakData, ClipId } from '@waveform-playlist/core';
+import type {
+  ArrangementTrack,
+  AudioClip,
+  ClipTrack,
+  LoadingClip,
+  PeakData,
+  ClipId,
+} from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 import type WaveformData from 'waveform-data';
 import { BLANK_PEAKS } from '../workers/coarsePeaks';
@@ -74,26 +85,40 @@ interface Preview {
   readonly cutFor?: LoadingClip;
 }
 
+type Clip = AudioClip | LoadingClip;
+
+/** One load of a clip: another clip can have its id. */
+type ClipLoad = Pick<AudioClip, 'id' | 'src'>;
+
 /** A file asked for that has neither counted for its audio nor failed. */
 interface OwedFile {
   readonly peaksSrc: string;
-  /** The `src` of the loading clip that names it: another clip can have its id. */
-  readonly src?: unknown;
-  /** Its audio, once that is there: a clip of it can outlive the one that named the file. */
-  readonly audio?: AudioBuffer;
+  /** The clip that names it. */
+  readonly clip: ClipLoad;
+  /**
+   * Its audio, once that is there: a clip of it can outlive the one that named
+   * the file. Held weakly: the clips in the tracks and in the undo steps keep
+   * it, and without them nothing can ask for the file.
+   */
+  readonly audio?: WeakRef<AudioBuffer>;
   /** Its latest request, until it is answered or interrupted. */
   readonly request?: symbol;
+  /** Its data, when that came before the audio. */
+  readonly data?: WaveformData;
 }
 
-const loadedAudio = (clip: AudioClip | LoadingClip): AudioBuffer | undefined =>
+const isSameLoad = (a: ClipLoad, b: ClipLoad) => a.id === b.id && a.src === b.src;
+
+const loadedAudio = (clip: Clip): AudioBuffer | undefined =>
   isLoadingClip(clip) ? undefined : clip.audioBuffer;
 
 export class PeaksFiles {
   private readonly _host: PeaksFilesHost;
-  /** The files of clips still loading, by clip id. */
-  private _loading = new Map<string, WaveformData>();
-  /** The files owed, by the id of the clip that names them. */
-  private readonly _owed = new Map<string, OwedFile>();
+  /**
+   * The files owed: at most one for each load of a clip, and one for each
+   * audio and the clip that named the file for it.
+   */
+  private _owed: readonly OwedFile[] = [];
   /** Audio that was there before its file (`hold`). */
   private readonly _held = new WeakSet<AudioBuffer>();
   /** The `src` and `peaksSrc` of clips from `addClip()`, by clip id (`remember`). */
@@ -120,39 +145,68 @@ export class PeaksFiles {
    * split's halves, also when the clip that named the file has gone).
    */
   awaitedAudio(tracks: readonly ClipTrack[]): ReadonlySet<AudioBuffer> {
-    if (this._owed.size === 0) return new Set();
-    for (const clip of tracks.flatMap((track) => track.clips)) {
-      const owed = this._owed.get(clip.id);
+    this._bindAudio(tracks);
+    return new Set(this._owed.flatMap(({ audio }) => audio?.deref() ?? []));
+  }
+
+  /**
+   * A clip whose file is owed has its audio: the file is owed to that audio from
+   * now on. It takes the place of one this clip named before for the same audio.
+   */
+  private _bindAudio(tracks: readonly Pick<ArrangementTrack, 'clips'>[]): void {
+    if (this._owed.every(({ audio }) => audio)) return;
+    for (const clip of tracks.flatMap((track): readonly Clip[] => track.clips)) {
       const audio = loadedAudio(clip);
-      if (owed && audio && !owed.audio) this._owed.set(clip.id, { ...owed, audio });
+      const owed = audio && this._owedToLoading(clip);
+      if (!owed || owed.data) continue; // data that is there is for `adopt`
+      const others = this._owedBesides(clip, audio);
+      this._owed = [...others, { ...owed, audio: new WeakRef(audio) }];
     }
-    return new Set([...this._owed.values()].flatMap(({ audio }) => audio ?? []));
+  }
+
+  /** The file owed to a clip whose audio is not known here yet. */
+  private _owedToLoading(clip: ClipLoad): OwedFile | undefined {
+    return this._owed.find((owed) => !owed.audio && isSameLoad(owed.clip, clip));
+  }
+
+  /**
+   * The files owed without the one of this load, the one this clip named for
+   * `audio`, and those whose audio is gone.
+   */
+  private _owedBesides(clip: ClipLoad, audio?: AudioBuffer): readonly OwedFile[] {
+    return this._owed.filter((owed) => {
+      if (!owed.audio) return !isSameLoad(owed.clip, clip);
+      const itsAudio = owed.audio.deref();
+      return itsAudio !== undefined && (itsAudio !== audio || owed.clip.id !== clip.id);
+    });
+  }
+
+  private _replaceOwed(owed: OwedFile, next?: OwedFile): void {
+    this._owed = this._owed.flatMap((other) => (other === owed ? (next ?? []) : other));
   }
 
   /** The fetches were aborted: their files are still owed. */
   interrupt(): void {
-    for (const [id, owed] of this._owed) this._owed.set(id, { ...owed, request: undefined });
+    this._owed = this._owed.map((owed) => ({ ...owed, request: undefined }));
   }
 
-  /** Whether a request for a clip's file runs. */
-  isAskedFor(clipId: ClipId): boolean {
-    return this._owed.get(clipId)?.request !== undefined;
+  /** Whether a request for a loading clip's file runs. */
+  isAskedFor(clip: ClipLoad): boolean {
+    return this._owedToLoading(clip)?.request !== undefined;
   }
 
   /** Ask for the owed files that a clip on the page needs and no request brings. */
   requestOwed(): void {
-    if (this._owed.size === 0) return;
+    if (this._owed.length === 0) return;
     const clips = this._host._arrangement.getTracks().flatMap((track) => track.clips);
-    for (const [id, { peaksSrc, src, audio, request }] of [...this._owed]) {
-      if (request || this._loading.has(id)) continue;
-      const isNeeded = clips.some((c) =>
-        isLoadingClip(c)
-          ? c.id === id && c.src === src
-          : audio
-            ? c.audioBuffer === audio
-            : c.id === id
+    for (const owed of this._owed) {
+      if (owed.request || owed.data) continue;
+      const audio = owed.audio?.deref();
+      if (owed.audio && !audio) continue; // gone, with every clip of it
+      const isNeeded = clips.some((clip) =>
+        audio ? loadedAudio(clip) === audio : isSameLoad(owed.clip, clip)
       );
-      if (isNeeded) this.request(id, peaksSrc);
+      if (isNeeded) this._fetch(owed);
     }
   }
 
@@ -192,13 +246,13 @@ export class PeaksFiles {
   }
 
   /** The data of a loading clip's file. */
-  loadingData(clipId: ClipId): WaveformData | undefined {
-    return this._loading.get(clipId);
+  loadingData(clip: ClipLoad): WaveformData | undefined {
+    return this._owedToLoading(clip)?.data;
   }
 
   /** What a loading clip is drawn from: its own `waveformData`, else its file's data. */
   private _drawnFrom(clip: LoadingClip): WaveformData | undefined {
-    return usableWaveformData(clip) ?? this.loadingData(clip.id);
+    return usableWaveformData(clip) ?? this.loadingData(clip);
   }
 
   /**
@@ -213,7 +267,7 @@ export class PeaksFiles {
       return span && span.end !== null ? span.end - span.start : null;
     }
     if (clip.duration != null && clip.duration > 0) return clip.duration;
-    const file = this.loadingData(clip.id);
+    const file = this.loadingData(clip);
     const seconds = file ? file.duration - (clip.offset ?? 0) : 0;
     return seconds > 0 ? seconds : null;
   }
@@ -229,14 +283,12 @@ export class PeaksFiles {
   }
 
   /** How many channels a clip still loading is drawn with (core's `drawnChannelCount`). */
-  loadingDrawnChannels(clip: Pick<LoadingClip, 'id' | 'waveformData'>, mono: boolean): number {
-    const peaksChannels = (usableWaveformData(clip) ?? this.loadingData(clip.id))?.channels;
+  loadingDrawnChannels(
+    clip: Pick<AudioClip, 'id' | 'src' | 'waveformData'>,
+    mono: boolean
+  ): number {
+    const peaksChannels = (usableWaveformData(clip) ?? this.loadingData(clip))?.channels;
     return drawnChannelCount({ mono, peaksChannels });
-  }
-
-  private _clipOf(clipId: ClipId): AudioClip | LoadingClip | undefined {
-    const tracks = this._host._arrangement.getTracks();
-    return tracks.flatMap((track) => track.clips).find((clip) => clip.id === clipId);
   }
 
   /**
@@ -244,35 +296,47 @@ export class PeaksFiles {
    * which is drawn until the loaded clip has its peaks (an editor-only cache,
    * not the arrangement: writing the clip after it entered would be an undo
    * step). After the audio, it counts for the buffer, and the buffer's clips
-   * are cut again.
+   * are cut again. An empty `peaksSrc` is a clip that names none, also when it
+   * was in the page before with one.
    */
-  async request(clipId: ClipId, peaksSrc: string): Promise<void> {
-    const request = Symbol(peaksSrc);
-    const named = this._clipOf(clipId);
-    const before = this._owed.get(clipId);
-    const src = named && isLoadingClip(named) ? named.src : before?.src;
-    this._owed.set(clipId, { ...before, peaksSrc, src, request });
-    const waveformData = await this._resolve(peaksSrc);
-    const owed = this._owed.get(clipId);
-    if (owed?.request !== request) return; // interrupted, or asked for again meanwhile
-    if (!waveformData) {
-      this._owed.delete(clipId);
+  async request(clip: ClipLoad, peaksSrc: string): Promise<void> {
+    if (!peaksSrc) {
+      this._owed = this._owedBesides(clip);
+      return;
+    }
+    const owed: OwedFile = { peaksSrc, clip: { id: clip.id, src: clip.src } };
+    this._owed = [...this._owedBesides(clip), owed];
+    await this._fetch(owed);
+  }
+
+  private async _fetch(asked: OwedFile): Promise<void> {
+    const request = Symbol(asked.peaksSrc);
+    this._replaceOwed(asked, { ...asked, request });
+    const data = await this._resolve(asked.peaksSrc);
+    const tracks = this._host._arrangement.getTracks();
+    this._bindAudio(tracks);
+    const owed = this._owed.find((other) => other.request === request);
+    if (!owed) return; // interrupted, or asked for again meanwhile
+    if (!data) {
+      this._replaceOwed(owed);
       this._host._peaksFileFailed();
       return;
     }
-    const clip = this._clipOf(clipId);
-    const audio = owed.audio ?? (clip && loadedAudio(clip));
-    if (audio) {
-      this._owed.delete(clipId);
-      this._host._peaksFileCountedLate(audio, waveformData);
+    if (owed.audio) {
+      this._replaceOwed(owed);
+      const audio = owed.audio.deref();
+      if (audio) this._host._peaksFileCountedLate(audio, data);
       return;
     }
     // Owed until the audio is there: without its clip the data is not kept.
-    this._owed.set(clipId, { ...owed, request: undefined });
-    if (!clip || !isLoadingClip(clip)) return;
-    this._loading.set(clipId, waveformData);
-    const data = this._drawnFrom(clip) ?? waveformData;
-    this._setPreviews(new Map(this._previews).set(clipId, this._previewOf(clip, data)));
+    const clip = tracks
+      .flatMap((track) => track.clips)
+      .filter(isLoadingClip)
+      .find((other) => isSameLoad(owed.clip, other));
+    this._replaceOwed(owed, { ...owed, request: undefined, data: clip && data });
+    if (!clip) return;
+    const preview = this._previewOf(clip, this._drawnFrom(clip) ?? data);
+    this._setPreviews(new Map(this._previews).set(clip.id, preview));
     this._host._recomputeDuration();
   }
 
@@ -281,14 +345,13 @@ export class PeaksFiles {
    * audio from now on. The preview stays, for `source`, until the clip has its
    * peaks.
    */
-  adopt(clipId: ClipId, source: PeaksSource): WaveformData | undefined {
-    this._remembered.delete(clipId);
-    const file = this._loading.get(clipId);
+  adopt(clip: Pick<AudioClip, 'id' | 'src' | 'audioBuffer'>, source: PeaksSource) {
+    this._remembered.delete(clip.id);
+    const file = this._owedToLoading(clip)?.data;
     if (!file) return undefined;
-    this._loading.delete(clipId);
-    this._owed.delete(clipId);
-    const preview = this.preview(clipId);
-    if (preview) this.setPreview(clipId, preview, source);
+    this._owed = this._owedBesides(clip, clip.audioBuffer);
+    const preview = this.preview(clip.id);
+    if (preview) this.setPreview(clip.id, preview, source);
     return file;
   }
 
@@ -299,8 +362,10 @@ export class PeaksFiles {
    * the fetch a reconnect asks for).
    */
   forget(clipIds: Iterable<ClipId>): void {
-    const ids = [...clipIds];
-    for (const id of ids) this._loading.delete(id);
+    const ids = new Set(clipIds);
+    this._owed = this._owed.map((owed) =>
+      ids.has(owed.clip.id) ? { ...owed, data: undefined } : owed
+    );
     this.dropPreviews(ids);
   }
 

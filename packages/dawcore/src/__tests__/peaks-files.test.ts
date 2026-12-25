@@ -1,8 +1,10 @@
 // The editor's one owner of what it knows about its clips' peaks files: the
 // data, the channels at any rate, the preview drawn while a clip loads.
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import WaveformData from 'waveform-data';
-import type { ArrangementTrack, AudioClip, ClipTrack } from '@waveform-playlist/core';
+import type { ArrangementTrack, AudioClip, ClipTrack, LoadingClip } from '@waveform-playlist/core';
 import { PeaksFiles, type PeaksFilesHost } from '../interactions/peaks-files';
 import { makeAudioBuffer } from './helpers/editor-harness';
 
@@ -57,13 +59,20 @@ function hostWith(clips: Clip[], file: WaveformData | Error) {
 }
 
 /** A clip still loading its audio. */
-function loading(id: string, duration = 1): Clip {
-  return { id, src: '/a.wav', start: 0, offset: 0, duration } as unknown as Clip;
+function loading(id: string, duration = 1): LoadingClip {
+  return { id, src: '/a.wav', start: 0, offset: 0, duration } as unknown as LoadingClip;
 }
 
 /** A clip whose audio has arrived. */
-function loaded(id: string, audioBuffer: AudioBuffer): Clip {
-  return { id, src: '/a.wav', start: 0, offset: 0, duration: 1, audioBuffer } as unknown as Clip;
+function loaded(id: string, audioBuffer: AudioBuffer): AudioClip {
+  return {
+    id,
+    src: '/a.wav',
+    start: 0,
+    offset: 0,
+    duration: 1,
+    audioBuffer,
+  } as unknown as AudioClip;
 }
 
 describe('PeaksFiles', () => {
@@ -71,14 +80,14 @@ describe('PeaksFiles', () => {
     const { host, files } = hostWith([loading('c')], peaksFile(2));
     expect(files.loadingDrawnChannels(loading('c'), false)).toBe(1);
 
-    await files.request('c', '/a.dat');
+    await files.request(loading('c'), '/a.dat');
 
     expect(host._fetchPeaks).toHaveBeenCalledWith('/a.dat');
     expect(files.loadingDrawnChannels(loading('c'), false)).toBe(2);
     expect(files.loadingDrawnChannels(loading('c'), true)).toBe(1);
     expect(files.preview('c')!.data).toHaveLength(2);
     expect(files.preview('c')!.length).toBe(Math.ceil(RATE / 1024));
-    expect(files.loadingData('c')).toBeDefined();
+    expect(files.loadingData(loading('c'))).toBeDefined();
     expect(host._recomputeDuration).toHaveBeenCalled();
     expect(host.requestUpdate).toHaveBeenCalled();
   });
@@ -86,7 +95,7 @@ describe('PeaksFiles', () => {
   it('fills the box of the clip at a zoom that lies between whole samples', async () => {
     const { host, files } = hostWith([loading('c')], peaksFile(1));
     Object.assign(host, { _exactSpp: 200.1, renderSamplesPerPixel: 201, _clipWidth: () => 240 });
-    await files.request('c', '/a.dat');
+    await files.request(loading('c'), '/a.dat');
     expect(files.preview('c')!.length).toBe(240);
     Object.assign(host, { _exactSpp: 300.1, renderSamplesPerPixel: 301, _clipWidth: () => 160 });
     files.recut();
@@ -97,10 +106,10 @@ describe('PeaksFiles', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { host, files } = hostWith([loading('c')], peaksFile(2, 44100));
 
-    await files.request('c', '/a.dat');
+    await files.request(loading('c'), '/a.dat');
 
     expect(files.hasPreview('c')).toBe(true);
-    expect(files.loadingData('c')!.sample_rate).toBe(44100);
+    expect(files.loadingData(loading('c'))!.sample_rate).toBe(44100);
     expect(files.loadingDrawnChannels(loading('c'), false)).toBe(2);
     expect(host.requestUpdate).toHaveBeenCalled();
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('44100 Hz'));
@@ -109,20 +118,20 @@ describe('PeaksFiles', () => {
   it('a later file takes the place of an earlier one, also of one at another rate', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { host, files } = hostWith([loading('c')], peaksFile(1, 44100));
-    await files.request('c', '/a.dat');
+    await files.request(loading('c'), '/a.dat');
     host._fetchPeaks.mockImplementation(() => Promise.resolve(peaksFile(2)));
 
-    await files.request('c', '/b.dat');
+    await files.request(loading('c'), '/b.dat');
 
-    expect(files.loadingData('c')!.channels).toBe(2);
+    expect(files.loadingData(loading('c'))!.channels).toBe(2);
     expect(files.loadingDrawnChannels(loading('c'), false)).toBe(2);
   });
 
   it('a file is owed until the latest request for it is answered', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const loaded = { id: 'c', audioBuffer: makeAudioBuffer(1, RATE) } as unknown as AudioClip;
-    const tracks = [{ clips: [loaded] }] as unknown as ClipTrack[];
-    const { host, files } = hostWith([loaded as never], peaksFile(1));
+    const clip = loaded('c', makeAudioBuffer(1, RATE));
+    const tracks = [{ clips: [clip] }] as unknown as ClipTrack[];
+    const { host, files } = hostWith([clip], peaksFile(1));
     const answers: Array<(ok: boolean) => void> = [];
     host._fetchPeaks.mockImplementation(
       () =>
@@ -131,11 +140,11 @@ describe('PeaksFiles', () => {
         )
     );
     expect(files.awaitedAudio(tracks).size).toBe(0);
-    const first = files.request('c', '/a.dat');
-    const second = files.request('c', '/b.dat');
+    const first = files.request(loading('c'), '/a.dat');
+    const second = files.request(loading('c'), '/b.dat');
     answers[0](false);
     await first;
-    expect([...files.awaitedAudio(tracks)]).toEqual([loaded.audioBuffer]);
+    expect([...files.awaitedAudio(tracks)]).toEqual([clip.audioBuffer]);
     expect(host._peaksFileFailed).not.toHaveBeenCalled();
     files.requestOwed(); // its request runs
     expect(host._fetchPeaks).toHaveBeenCalledTimes(2);
@@ -153,27 +162,184 @@ describe('PeaksFiles', () => {
     expect(host._fetchPeaks).toHaveBeenCalledTimes(3);
   });
 
+  describe('a clip id that comes back', () => {
+    const FILES: Record<string, WaveformData> = { '/a.dat': peaksFile(1), '/b.dat': peaksFile(2) };
+
+    /** Each fetch is answered by the test; `clips` is what the arrangement holds. */
+    function held(clips: Clip[]) {
+      const { host, files } = hostWith(clips, peaksFile(1));
+      const open = new Map<string, () => void>();
+      host._fetchPeaks.mockImplementation(
+        ((src: string) =>
+          new Promise<WaveformData>((resolve) => open.set(src, () => resolve(FILES[src])))) as never
+      );
+      const arrive = async (src: string) => {
+        open.get(src)!();
+        await new Promise((resolve) => setTimeout(resolve));
+      };
+      const tracks = [{ clips }] as unknown as ClipTrack[];
+      const awaited = () => [...files.awaitedAudio(tracks)];
+      return { host, files, clips, arrive, awaited };
+    }
+    const inB = { ...loading('c'), src: '/b.wav' };
+
+    it("still loading, with another src: neither clip gets the other's file", async () => {
+      const { host, files, clips, arrive } = held([loading('c')]);
+      files.request(loading('c'), '/a.dat');
+      clips.splice(0, 1, inB);
+      files.request(inB, '/b.dat');
+      expect(files.isAskedFor(inB)).toBe(true);
+      await arrive('/a.dat');
+      expect(files.hasPreview('c')).toBe(false);
+      expect(files.loadingData(inB)).toBeUndefined();
+      expect(files.isAskedFor(loading('c'))).toBe(false);
+      await arrive('/b.dat');
+      expect(files.preview('c')!.data).toHaveLength(2);
+      expect(files.loadingData(loading('c'))).toBeUndefined();
+      expect(files.loadingDrawnChannels(loading('c'), false)).toBe(1);
+      // The first one, back by an undo, is still owed its own file.
+      host._fetchPeaks.mockClear();
+      files.requestOwed();
+      expect(host._fetchPeaks).not.toHaveBeenCalled();
+      clips.splice(0, 1, loading('c'));
+      files.requestOwed();
+      expect(host._fetchPeaks.mock.calls).toEqual([['/a.dat']]);
+    });
+
+    it.each(['before', 'after'])(
+      'with the same audio and another file, which comes %s the audio: the first counts no longer',
+      async (order) => {
+        const audio = makeAudioBuffer(1, RATE);
+        const { host, files, clips, arrive, awaited } = held([loaded('c', audio)]);
+        files.request(loading('c'), '/a.dat');
+        expect(awaited()).toEqual([audio]);
+        clips.splice(0, 1, loading('c'));
+        files.request(loading('c'), '/b.dat');
+        if (order === 'before') await arrive('/b.dat');
+        clips.splice(0, 1, loaded('c', audio));
+        if (order === 'before') {
+          expect(files.adopt(loaded('c', audio), audio)).toBe(FILES['/b.dat']);
+        } else {
+          expect(awaited()).toEqual([audio]);
+          await arrive('/b.dat');
+          expect(host._peaksFileCountedLate.mock.calls).toEqual([[audio, FILES['/b.dat']]]);
+        }
+        expect(awaited()).toEqual([]);
+        host._peaksFileCountedLate.mockClear();
+        await arrive('/a.dat');
+        expect(host._peaksFileCountedLate).not.toHaveBeenCalled();
+      }
+    );
+
+    it('still loading, with the same src: the half of its old audio is still owed the first file', async () => {
+      const audio = makeAudioBuffer(1, RATE);
+      const { host, files, clips, arrive, awaited } = held([
+        loaded('c', audio),
+        loaded('half', audio),
+      ]);
+      files.request(loading('c'), '/a.dat');
+      expect(awaited()).toEqual([audio]);
+      clips.splice(0, 1, loading('c'));
+      files.request(loading('c'), '/b.dat');
+      expect(awaited()).toEqual([audio]);
+      await arrive('/a.dat');
+      expect(host._peaksFileCountedLate.mock.calls).toEqual([[audio, FILES['/a.dat']]]);
+      expect(awaited()).toEqual([]);
+    });
+
+    it('data that came before the audio is kept for it, not asked for again', async () => {
+      const audio = makeAudioBuffer(1, RATE);
+      const { host, files, clips, arrive, awaited } = held([loading('c'), loading('d')]);
+      files.request(loading('c'), '/a.dat');
+      files.request(loading('d'), '/b.dat');
+      await arrive('/a.dat');
+      clips.splice(0, 1, loaded('c', audio));
+      expect(awaited()).toEqual([]);
+      files.requestOwed();
+      expect(host._fetchPeaks).toHaveBeenCalledTimes(2);
+      expect(files.adopt(loaded('c', audio), audio)).toBe(FILES['/a.dat']);
+    });
+  });
+
+  describe('audio nothing else holds', () => {
+    /** Collect what nothing holds, once the running job has ended. */
+    async function collectGarbage(): Promise<void> {
+      setFlagsFromString('--expose-gc');
+      const gc = runInNewContext('gc') as () => void;
+      for (let i = 0; i < 3; i++) {
+        await new Promise((resolve) => setTimeout(resolve));
+        gc();
+      }
+    }
+
+    /** A file owed to the audio of clip `c`, which `clips` holds; its audio is only watched. */
+    function owedToAudio(clips: Clip[]) {
+      const { host, files } = hostWith(clips, peaksFile(1));
+      let arrive!: () => void;
+      host._fetchPeaks.mockImplementation(
+        () => new Promise((resolve) => (arrive = () => resolve(peaksFile(1))))
+      );
+      const audio = new WeakRef(makeAudioBuffer(1, RATE));
+      clips.push(loaded('c', audio.deref()!));
+      files.request(loading('c'), '/a.dat');
+      expect(files.awaitedAudio([{ clips }] as unknown as ClipTrack[]).size).toBe(1);
+      return { host, files, audio, arrive: () => arrive() };
+    }
+
+    it('is not kept by its file, which is then owed to nothing', async () => {
+      const clips: Clip[] = [];
+      const { host, files, audio, arrive } = owedToAudio(clips);
+      const undoStep = clips.splice(0, 1, loading('other'));
+      await collectGarbage();
+      expect(audio.deref()).toBeDefined(); // an undo can ask for it
+      undoStep.length = 0;
+      await collectGarbage();
+      expect(audio.deref()).toBeUndefined();
+
+      const tracks = [{ clips }] as unknown as ClipTrack[];
+      expect(files.awaitedAudio(tracks).size).toBe(0);
+      arrive();
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(host._peaksFileCountedLate).not.toHaveBeenCalled();
+    });
+
+    it('its file is not asked for again, and is let go with the next request', async () => {
+      const clips: Clip[] = [];
+      const { host, files, audio } = owedToAudio(clips);
+      files.interrupt();
+      clips.splice(0, 1, loading('c'));
+      await collectGarbage();
+      expect(audio.deref()).toBeUndefined();
+
+      host._fetchPeaks.mockClear();
+      files.requestOwed();
+      expect(host._fetchPeaks).not.toHaveBeenCalled();
+      files.request(loading('other'), '');
+      expect(files['_owed']).toEqual([]);
+    });
+  });
+
   it('the audio arriving takes the data over, once', async () => {
     const { files } = hostWith([loading('c')], peaksFile(1));
-    await files.request('c', '/a.dat');
+    await files.request(loading('c'), '/a.dat');
     const stereo = makeAudioBuffer(1, RATE, 2);
 
-    const data = files.adopt('c', stereo);
+    const data = files.adopt(loaded('c', stereo), stereo);
 
     expect(data?.channels).toBe(1);
-    expect(files.loadingData('c')).toBeUndefined();
+    expect(files.loadingData(loading('c'))).toBeUndefined();
     // The preview stays until the clip's own peaks are made.
     expect(files.hasPreview('c')).toBe(true);
     // Adopted once: a later arrival under the id has nothing to move.
-    expect(files.adopt('c', makeAudioBuffer(1, RATE, 2))).toBeUndefined();
+    expect(files.adopt(loaded('c', stereo), stereo)).toBeUndefined();
   });
 
   it('audio decoded at another rate than the file gets its data too', async () => {
     const { files } = hostWith([loading('c')], peaksFile(1));
-    await files.request('c', '/a.dat');
+    await files.request(loading('c'), '/a.dat');
     const other = makeAudioBuffer(1, 44100, 2);
 
-    expect(files.adopt('c', other)?.sample_rate).toBe(RATE);
+    expect(files.adopt(loaded('c', other), other)?.sample_rate).toBe(RATE);
   });
 
   it('a file that arrives after the audio counts for the buffer, and the editor cuts again', async () => {
@@ -182,7 +348,7 @@ describe('PeaksFiles', () => {
     const { host, files } = hostWith([loaded('c', buffer)], file);
     vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    await files.request('c', '/a.dat');
+    await files.request(loading('c'), '/a.dat');
 
     expect(host._peaksFileCountedLate).toHaveBeenCalledWith(buffer, file);
     expect(files.hasPreview('c')).toBe(false);
@@ -192,8 +358,8 @@ describe('PeaksFiles', () => {
     const midi = { id: 'm', start: 0, duration: 1, midiNotes: [] } as unknown as Clip;
     const { host, files } = hostWith([midi], peaksFile(1));
 
-    await files.request('m', '/a.dat');
-    await files.request('gone', '/a.dat');
+    await files.request(loading('m'), '/a.dat');
+    await files.request(loading('gone'), '/a.dat');
 
     expect(files.loadingDrawnChannels(loading('m'), false)).toBe(1);
     expect(files.hasPreview('m')).toBe(false);
@@ -204,45 +370,45 @@ describe('PeaksFiles', () => {
   it('a failed fetch is warned and an aborted one is not; neither keeps anything', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { files } = hostWith([loading('c')], new Error('404'));
-    await files.request('c', '/a.dat');
+    await files.request(loading('c'), '/a.dat');
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('Failed to load peaks'));
 
     warn.mockClear();
     const aborted = hostWith([loading('c')], new DOMException('swap', 'AbortError'));
-    await aborted.files.request('c', '/a.dat');
+    await aborted.files.request(loading('c'), '/a.dat');
     expect(warn).not.toHaveBeenCalled();
     for (const f of [files, aborted.files]) {
       expect(f.hasPreview('c')).toBe(false);
-      expect(f.loadingData('c')).toBeUndefined();
+      expect(f.loadingData(loading('c'))).toBeUndefined();
     }
   });
 
   it('forget drops the file and the preview of the clips named, and only theirs', async () => {
     const { files } = hostWith([loading('a'), loading('b'), loading('c')], peaksFile(2));
-    for (const id of ['a', 'b', 'c']) await files.request(id, '/a.dat');
+    for (const id of ['a', 'b', 'c']) await files.request(loading(id), '/a.dat');
 
     files.forget(['a', 'b', 'x']);
 
     for (const id of ['a', 'b']) {
-      expect(files.loadingData(id)).toBeUndefined();
+      expect(files.loadingData(loading(id))).toBeUndefined();
       expect(files.loadingDrawnChannels(loading(id), false)).toBe(1);
       expect(files.hasPreview(id)).toBe(false);
     }
-    expect(files.loadingData('c')).toBeDefined();
+    expect(files.loadingData(loading('c'))).toBeDefined();
     expect(files.hasPreview('c')).toBe(true);
   });
 
   it('dropPreviews drops only the previews, and draws again only when one was held', async () => {
     const { host, files } = hostWith([loading('a'), loading('b')], peaksFile(2));
-    await files.request('a', '/a.dat');
-    await files.request('b', '/a.dat');
+    await files.request(loading('a'), '/a.dat');
+    await files.request(loading('b'), '/a.dat');
 
     host.requestUpdate.mockClear();
     files.dropPreviews(['x']);
     expect(host.requestUpdate).not.toHaveBeenCalled();
     files.dropPreviews(['a', 'x']);
     expect(files.hasPreview('a')).toBe(false);
-    expect(files.loadingData('a')).toBeDefined();
+    expect(files.loadingData(loading('a'))).toBeDefined();
     expect(files.hasPreview('b')).toBe(true);
     expect(host.requestUpdate).toHaveBeenCalledTimes(1);
   });
@@ -250,10 +416,10 @@ describe('PeaksFiles', () => {
   it('a file for a clip no longer there records nothing', async () => {
     const { host, files } = hostWith([loading('c')], peaksFile(2));
 
-    await files.request('gone', '/a.dat');
+    await files.request(loading('gone'), '/a.dat');
 
     expect(files.loadingDrawnChannels(loading('gone'), false)).toBe(1);
-    expect(files.loadingData('gone')).toBeUndefined();
+    expect(files.loadingData(loading('gone'))).toBeUndefined();
     expect(files.hasPreview('gone')).toBe(false);
     expect(host.requestUpdate).not.toHaveBeenCalled();
   });
@@ -279,7 +445,7 @@ describe('PeaksFiles', () => {
       const c = { id: 'c', src: '/a.wav', start: 0, ...clip } as unknown as Clip;
       const { host, files } = hostWith([c], rampFile());
       host.renderSamplesPerPixel = renderSamplesPerPixel;
-      await files.request('c', '/a.dat');
+      await files.request(loading('c'), '/a.dat');
       const preview = files.preview('c')!;
       return { length: preview.length, first: preview.data[0][1] };
     }
@@ -287,9 +453,13 @@ describe('PeaksFiles', () => {
     it('at a zoom finer than the file it is blank, and the editor is told unless audio peaks are to come', async () => {
       const { host, files } = hostWith([loading('c')], rampFile());
       host.renderSamplesPerPixel = SCALE - 1;
-      await files.request('c', '/a.dat');
+      await files.request(loading('c'), '/a.dat');
       expect(files.preview('c')).toEqual({ length: 0, data: [], bits: 16 });
-      expect(host._warnCoarsePeaks).toHaveBeenCalledWith(files.loadingData('c'), 'c', true);
+      expect(host._warnCoarsePeaks).toHaveBeenCalledWith(
+        files.loadingData(loading('c')),
+        'c',
+        true
+      );
       host._warnCoarsePeaks.mockClear();
       host.regeneratePeaks = true;
       files.recut();
@@ -303,7 +473,7 @@ describe('PeaksFiles', () => {
       vi.spyOn(console, 'warn').mockImplementation(() => {});
       const { host, files } = hostWith([loading('c')], peaksFile(1, 44100));
       host.renderSamplesPerPixel = SCALE;
-      await files.request('c', '/a.dat');
+      await files.request(loading('c'), '/a.dat');
       expect(files.preview('c')!.length).toBe(0);
       expect(host._warnCoarsePeaks).toHaveBeenCalledTimes(1);
       host.renderSamplesPerPixel = Math.ceil((SCALE * RATE) / 44100);
@@ -327,7 +497,7 @@ describe('PeaksFiles', () => {
   it('recut cuts the previews of loading clips again at the zoom and mono, and only theirs', async () => {
     const clips = [loading('c')];
     const { host, files } = hostWith(clips, peaksFile(2));
-    await files.request('c', '/a.dat');
+    await files.request(loading('c'), '/a.dat');
     const before = files.preview('c')!;
 
     host.mono = true;
@@ -341,7 +511,8 @@ describe('PeaksFiles', () => {
     expect(after.length).toBe(Math.ceil(before.length / 2));
 
     // Adopted: its data went with its audio, so its preview is not cut again.
-    files.adopt('c', makeAudioBuffer(1, RATE, 2));
+    const stereo = makeAudioBuffer(1, RATE, 2);
+    files.adopt(loaded('c', stereo), stereo);
     host.requestUpdate.mockClear();
     files.recut();
     expect(files.preview('c')).toBe(after);
