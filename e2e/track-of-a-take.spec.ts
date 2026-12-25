@@ -47,7 +47,12 @@ test(
     await page.keyboard.press('Escape');
     await expect(remove).not.toHaveAttribute('aria-disabled');
     await expect(remove).toBeFocused();
-    await expect(page.locator('[data-clip-id]')).toHaveCount(1);
+    // A clip has more than one element with its id.
+    const clipIds = () =>
+      page
+        .locator('[data-clip-id]')
+        .evaluateAll((els) => new Set(els.map((el) => el.getAttribute('data-clip-id'))).size);
+    await expect.poll(clipIds).toBe(1);
     await page.keyboard.press('Enter');
     await expect(names).toHaveText([second]);
   }
