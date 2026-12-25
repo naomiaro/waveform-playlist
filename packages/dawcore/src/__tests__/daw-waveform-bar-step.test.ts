@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
+import { MAX_CANVAS_WIDTH } from '@waveform-playlist/core';
 import type { DawWaveformElement } from '../elements/daw-waveform';
 
 // #819: a bar and gap that come to a fractional number of pixels step by
@@ -117,6 +118,7 @@ describe('<daw-waveform> bar step for a fractional bar width', () => {
     });
     const ctx = mockCanvas(wf);
 
+    flushRaf(); // the first draw of a canvas is a whole one
     wf.setPeaksQuiet(growingPeaks(4));
     wf.updatePeaks(2, 4);
     flushRaf();
@@ -162,6 +164,8 @@ describe('<daw-waveform> redraw of changed peaks at a chunk boundary', () => {
       return ctx;
     });
 
+    flushRaf(); // the first draw of a canvas is a whole one
+    ctxs[1].clearRect.mockClear();
     wf.setPeaksQuiet(growingPeaks(1010));
     wf.updatePeaks(994, 995);
     flushRaf();
@@ -169,5 +173,66 @@ describe('<daw-waveform> redraw of changed peaks at a chunk boundary', () => {
     expect(ctxs[1].clearRect).toHaveBeenCalled();
     // On chunk 1 the bar is drawn at its chunk-local x, 994 - 1000.
     expect(bars(ctxs[1]).map(({ x, width }) => ({ x, width }))).toEqual([{ x: -6, width: 6.5 }]);
+  });
+});
+
+describe('<daw-waveform> full redraw of a long clip (#1262)', () => {
+  // A Set holds at most 2^24 entries: a stereo clip of 6 minutes at one sample
+  // per pixel has more peaks than that.
+  it('takes more peaks than a Set can hold', async () => {
+    const count = 2 ** 24 + 10;
+    const wf = await mountWaveform((w) => {
+      w.length = count;
+      w.waveHeight = 64;
+    });
+    const ctx = mockCanvas(wf);
+    const peaks = new Int8Array(count * 2);
+    peaks.fill(64, 0, 2 * MAX_CANVAS_WIDTH);
+    wf.peaks = peaks;
+    flushRaf();
+    expect(ctx.fillRect.mock.calls.length).toBeGreaterThanOrEqual(MAX_CANVAS_WIDTH);
+  });
+
+  // The same bars are drawn as when every peak is marked by its index
+  // (`updatePeaks` over all of them), on canvases that are cleared whole.
+  it.each([
+    [1, 0, 2500],
+    [2, 1, 2500],
+    [1.5, 0, 2500],
+    [3, 4, 2500],
+    [2, 1, 1001],
+    [2, 1, 1000],
+    [2, 1, 999],
+    [1, 0, 1],
+  ])('bar width %d, gap %d, %d peaks: as when each peak is marked', async (width, gap, count) => {
+    const wf = await mountWaveform((w) => {
+      w.length = 3000;
+      w.barWidth = width;
+      w.barGap = gap;
+      w.waveHeight = 64;
+      w.visibleStart = 0;
+      w.visibleEnd = 3000;
+    });
+    const canvases = [...wf.shadowRoot!.querySelectorAll('canvas')];
+    expect(canvases).toHaveLength(3);
+    const contexts = canvases.map((canvas) => {
+      const ctx = createMockCtx();
+      vi.spyOn(canvas, 'getContext').mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+      return ctx;
+    });
+    const drawn = () =>
+      contexts.map((ctx) => {
+        const calls = ctx.fillRect.mock.calls.slice();
+        ctx.fillRect.mockClear();
+        return calls;
+      });
+    wf.peaks = growingPeaks(count);
+    flushRaf();
+    const full = drawn();
+    for (const ctx of contexts) expect(ctx.clearRect.mock.lastCall).toEqual([0, 0, 1000, 64]);
+    wf.updatePeaks(0, count);
+    flushRaf();
+    expect(full).toEqual(drawn());
+    expect(full[0].length).toBeGreaterThan(0);
   });
 });
