@@ -145,18 +145,22 @@ const ControlGroup = styled.div`
   align-items: center;
 `;
 
+// Beside the inputs, not standing on their line of text.
 const Separator = styled.div`
   width: 1px;
   height: 2rem;
+  align-self: flex-start;
   background: var(--ifm-color-emphasis-300, #ddd);
 `;
 
+// Aligned on the text, not the centre: under the time inputs is the free space
+// of their message.
 const TimeControlsBar = styled.div`
   display: flex;
   gap: 1rem;
-  align-items: center;
+  align-items: baseline;
   justify-content: center;
-  padding: 1rem;
+  padding: 1rem 1rem 0.5rem;
   background: var(--ifm-background-surface-color, #f5f5f5);
   border: 1px solid var(--ifm-color-emphasis-300, #ddd);
   border-radius: 0.25rem;

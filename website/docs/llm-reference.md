@@ -1406,7 +1406,7 @@ interface SelectionTimeInputsProps {
 // The bound SelectionTimeInputs of @waveform-playlist/browser: { className?: string; notATime?: string }
 ```
 
-`TimeInput` / `SelectionTimeInputs` call `onChange` / `onSelectionChange` on Enter (the focus stays) and on blur, once per edit, and only for a time other than the one shown. Escape puts the value back. Text that `parseTime` cannot read stays, with `aria-invalid` and the `notATime` message (`role="alert"`, tied by `aria-describedby`), until it is changed, or the value or the format is.
+`TimeInput` / `SelectionTimeInputs` call `onChange` / `onSelectionChange` on Enter (the focus stays) and on blur, once per edit, and only for a time other than `value`; the shown text itself is no edit (a rounded `1` stays 1.4, a typed `1.0` sets 1). Escape puts the value back. Text that `parseTime` cannot read stays, with `aria-invalid` and the `notATime` message (`role="alert"`, tied by `aria-describedby`, under the input in a space that is always kept), until it is changed, or the value or the format is.
 
 `parseClockTime(text: string): number | null` (`@waveform-playlist/core`) is the reader of `s`, `m:s` and `h:m:s` that `parseTime` uses.
 

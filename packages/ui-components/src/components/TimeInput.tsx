@@ -30,14 +30,31 @@ const Field = styled.span`
   flex-direction: column;
 `;
 
-/** As wide as the input, however long the text is. */
-const Message = styled.span`
+/**
+ * The space of the message, always as high as its text needs, so that nothing
+ * moves when it appears: the focus leaves the field when a button is pressed,
+ * and a button that moved away then would miss its click. Generated content,
+ * not a hidden copy, which a search for the text would find. As wide as the
+ * input, however long the text is.
+ */
+const MessageSpace = styled.span`
+  display: grid;
   width: 0;
   min-width: 100%;
   font-family: ${(props) => props.theme.fontFamily};
   font-size: ${(props) => props.theme.fontSizeSmall};
   color: ${(props) => props.theme.textColor};
   overflow-wrap: anywhere;
+
+  &::before {
+    content: attr(data-message);
+    visibility: hidden;
+  }
+
+  &::before,
+  & > * {
+    grid-area: 1 / 1;
+  }
 `;
 
 /** An edit in progress. */
@@ -54,8 +71,9 @@ interface Draft {
  *
  * Uses BaseInput for consistent theming and shows `value` in `format`. Enter
  * and leaving the field hand over a typed time through `onChange`, and Escape
- * puts `value` back. `onChange` is not called for the time that is shown
- * already, so moving focus through the input never rounds the value. Text that
+ * puts `value` back. `onChange` is not called while the text is the one shown,
+ * so moving focus through the input never rounds the value; a time typed in
+ * another form is set (`1.0` over a `1` that stands for 1.4). Text that
  * is not a time (`parseTime`) stays, marked invalid and with `notATime` under
  * the field, until it is changed or `value` is another one. In the clock
  * formats `1.5` and `1:30` are read as well as `00:01:30`.
@@ -101,7 +119,7 @@ export const TimeInput: React.FC<TimeInputProps> = ({
     // The display returns to the prop; the parent decides whether the time
     // becomes the new one.
     setDraft(null);
-    if (seconds !== parseTime(shown, format)) onChange?.(seconds);
+    if (seconds !== value) onChange?.(seconds);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -142,9 +160,11 @@ export const TimeInput: React.FC<TimeInputProps> = ({
         aria-describedby={isRefused ? messageId : undefined}
       />
       {/* In the page before it has a text, or a screen reader may not say it. */}
-      <Message id={messageId} role="alert">
-        {isRefused ? message : null}
-      </Message>
+      <MessageSpace data-message={message}>
+        <span id={messageId} role="alert">
+          {isRefused ? message : null}
+        </span>
+      </MessageSpace>
     </Field>
   );
 };

@@ -297,6 +297,27 @@ const CustomTrackControls: React.FC = () => {
   );
 };
 
+// Keeps the space of a field's message free, as high as the text needs: a
+// message that moved the page when the focus leaves the field would move the
+// button that is being pressed.
+const MessageSpace = styled.span`
+  display: grid;
+  width: 140px;
+  font-size: var(--font-size-1);
+  line-height: var(--line-height-1);
+  letter-spacing: var(--letter-spacing-1);
+
+  &::before {
+    content: attr(data-message);
+    visibility: hidden;
+  }
+
+  &::before,
+  & > * {
+    grid-area: 1 / 1;
+  }
+`;
+
 // What is typed in a time field. `refusedAt` is the value of the field when the
 // text was refused as no time; null while it is typed.
 interface TimeDraft {
@@ -324,6 +345,7 @@ const TimeField: React.FC<{
   if (isOver) setDraft(null);
   const shown = formatTime(value, format);
   const isRefused = draft !== null && draft.refusedAt !== null;
+  const message = 'Not a time. Write it like ' + formatTime(83.5, format);
 
   const commit = () => {
     if (draft === null) return;
@@ -333,7 +355,7 @@ const TimeField: React.FC<{
       return;
     }
     setDraft(null);
-    if (seconds !== parseTime(shown, format)) onCommit(seconds);
+    if (seconds !== value) onCommit(seconds);
   };
 
   return (
@@ -365,9 +387,11 @@ const TimeField: React.FC<{
         style={{ width: '140px' }}
       />
       {/* On the page before it has a text, so that a screen reader says it. */}
-      <Text id={messageId} role="alert" size="1" style={{ maxWidth: '140px' }}>
-        {isRefused ? 'Not a time. Write it like ' + formatTime(83.5, format) : null}
-      </Text>
+      <MessageSpace data-message={message}>
+        <Text id={messageId} role="alert" size="1">
+          {isRefused ? message : null}
+        </Text>
+      </MessageSpace>
     </Flex>
   );
 };
@@ -554,7 +578,8 @@ const FlexibleApiContent: React.FC = () => {
 
       {/* Time Controls Bar */}
       <Card>
-        <Flex gap="3" align="center" justify="center" wrap="wrap">
+        {/* Aligned on the text: under the time fields is the free space of their message */}
+        <Flex gap="3" align="baseline" justify="center" wrap="wrap">
           <AnimatedTimeDisplayComponent duration={duration} format={format} />
 
           <Separator orientation="vertical" />
@@ -575,7 +600,7 @@ const FlexibleApiContent: React.FC = () => {
 
           <Separator orientation="vertical" />
 
-          <Flex gap="2" align="center">
+          <Flex gap="2" align="baseline">
             <Text size="2" color="gray">Selection Range:</Text>
             <CustomSelectionInputs />
           </Flex>

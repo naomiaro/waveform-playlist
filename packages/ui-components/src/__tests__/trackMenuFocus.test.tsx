@@ -6,6 +6,7 @@ import './jsdom-polyfills';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { ThemeProvider } from 'styled-components';
+import { TimeInput } from '../components/TimeInput';
 import { TrackMenu, type TrackMenuItem } from '../components/TrackMenu';
 import { defaultTheme } from '../wfpl-theme';
 
@@ -53,6 +54,28 @@ describe('the focus when a track menu closes', () => {
     fireEvent.click(button);
     expect(isOpen()).toBe(false);
     expect(document.activeElement).toBe(button);
+  });
+
+  it('stays in a time input whose edit an Escape drops; the next Escape closes the menu', () => {
+    render(
+      <ThemeProvider theme={defaultTheme}>
+        <TrackMenu
+          items={[
+            { id: 't', content: <TimeInput id="t" label="Start" value={7} format="seconds" /> },
+          ]}
+        />
+      </ThemeProvider>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Track menu' }));
+    const field = screen.getByLabelText<HTMLInputElement>('Start');
+    field.focus();
+    fireEvent.change(field, { target: { value: 'soon' } });
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(screen.queryByLabelText('Start')).toBe(field);
+    expect(field.value).toBe('7');
+    expect(document.activeElement).toBe(field);
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(screen.queryByLabelText('Start')).toBeNull();
   });
 
   it('goes to the button on Escape when a press on plain text left it nowhere', () => {

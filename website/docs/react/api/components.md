@@ -739,7 +739,7 @@ Either provider. Two text inputs for the start and the end of the selection; an 
 <SelectionTimeInputs notATime="Keine Zeitangabe. Zum Beispiel 00:01:23.500" />
 ```
 
-`notATime` is the message. The default is English, with an example in the format shown: `Not a time. Write it like 00:01:23.500`.
+`notATime` is the message. The default is English, with an example in the format shown: `Not a time. Write it like 00:01:23.500`. Its space under the input is always kept, so nothing moves when it appears; in a row, `align-items: baseline` keeps the inputs level with what is beside them.
 
 The times are shown and parsed in the provider's time format: the one `TimeFormatSelect` shows and `usePlaybackControls().setTimeFormat()` sets. No select has to be on the page. The controlled component of the same name in `@waveform-playlist/ui-components` takes the format as a prop: `selectionStart`, `selectionEnd`, `onSelectionChange`, `format` (default `hh:mm:ss.uuu`), `className`, `notATime`. `TimeInput`, from the same package, is one such input.
 

@@ -176,7 +176,8 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ items: itemsProp }) => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // An Escape that cancels an input method's text, in a field of the menu (#1292).
       if (isComposingKey(e)) return;
-      if (e.key === 'Escape') close();
+      // An Escape that a field of the menu used itself (a time put back).
+      if (e.key === 'Escape' && !e.defaultPrevented) close();
     };
     document.addEventListener('mousedown', handleClick);
     document.addEventListener('keydown', handleKeyDown);

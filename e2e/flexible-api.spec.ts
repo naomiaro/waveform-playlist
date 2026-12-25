@@ -37,9 +37,13 @@ test.describe('Flexible API Example', { tag: '@react' }, () => {
     await expect(start).toHaveValue('00:00:01.500');
     await expect(start).toBeFocused();
 
+    // The space of the message is there before it: nothing moves.
+    const field = start.locator('xpath=../..');
+    const before = await field.boundingBox();
     await start.fill('abc');
     await start.press('Enter');
     await expect(start).toHaveValue('abc');
+    expect(await field.boundingBox()).toEqual(before);
     await expect(start).toHaveAccessibleDescription('Not a time. Write it like 00:01:23.500');
     await expect(end).toHaveValue('00:00:03.250');
 

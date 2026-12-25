@@ -63,14 +63,30 @@ describe('a time that is typed', () => {
     expect(onChange.mock.calls).toEqual([[62.5]]);
   });
 
-  it('is not reported when it is the time the field shows', () => {
-    const { input, onChange, type, press } = setup({ value: 1.23456 });
-    expect(input.value).toBe('00:00:01.235');
+  it('is not reported when the text is the one shown', () => {
+    const { input, onChange, type, press } = setup({ value: 1.4, format: 'seconds' });
+    expect(input.value).toBe('1');
     press('Enter');
-    type('1.235');
+    type('12');
+    type('1');
     press('Enter');
-    expect(input.value).toBe('00:00:01.235');
+    fireEvent.blur(input);
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('is not reported when it is the value itself', () => {
+    const { onChange, type, press } = setup({ value: 1.5 });
+    type('1.5');
+    press('Enter');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('sets the time when it is written in another form than the rounded one shown', () => {
+    const { input, onChange, type, press } = setup({ value: 1.4, format: 'seconds' });
+    type('1.0');
+    press('Enter');
+    expect(onChange.mock.calls).toEqual([[1]]);
+    expect(input.value).toBe('1');
   });
 
   it('is reported when it is finer than what the format shows', () => {
@@ -110,7 +126,9 @@ describe('a time that is typed', () => {
   it('is dropped when the field becomes read-only, where Enter submits no form either', () => {
     const { input, onChange, type, press, give } = setup();
     type('9');
+    expect(input.readOnly).toBe(false);
     give({ readOnly: true });
+    expect(input.readOnly).toBe(true);
     expect(input.value).toBe('00:00:07.000');
     expect(press('Enter')).toBe(false);
     expect(press('Escape')).toBe(true);
@@ -194,6 +212,18 @@ describe('text that is not a time', () => {
     expect(message()).toBe('Not a time. Write it like ' + example);
   });
 
+  it('has its message on the page only once it is refused', () => {
+    // The space for the message is reserved, but not with a text that a reader,
+    // a search of the page or a test finds.
+    const { container, type, press } = setup();
+    const text = () => container.textContent;
+    expect(text()).toBe('Start');
+    type('soon');
+    press('Enter');
+    expect(text()).toBe('StartNot a time. Write it like 00:01:23.500');
+    expect(screen.getAllByText(/Not a time/)).toHaveLength(1);
+  });
+
   it('is told in the words of the app; blank ones are the English', () => {
     const { type, press, give } = setup({ notATime: 'Keine Zeit' });
     type('soon');
@@ -230,6 +260,7 @@ describe('SelectionTimeInputs', () => {
     fireEvent.change(end, { target: { value: 'later' } });
     fireEvent.blur(end);
     expect(end.getAttribute('aria-describedby')).toBe(endMessage.id);
+    expect(endMessage.textContent).toBe('Keine Zeit');
     expect(startMessage.id).not.toBe(endMessage.id);
   });
 });
