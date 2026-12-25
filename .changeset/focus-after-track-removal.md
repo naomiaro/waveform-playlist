@@ -15,4 +15,4 @@ React's track menu (`TrackMenu`, `<TrackMenuButton />`) gives the focus back to 
 
 New in core: `focusAfterRemoval()`, `createRowFocus()` with its type `RowFocus`, and `ignoreHeldEnter()`.
 
-The peer range of `@dawcore/components` on `@waveform-playlist/core` is now `>=15.0.0-next.27 <16.0.0-0`, the first core with them.
+The peer range of `@dawcore/components` on `@waveform-playlist/core` is now `>=15.0.0-next.28 <16.0.0-0`, the first core with them.
