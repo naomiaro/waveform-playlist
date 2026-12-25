@@ -3391,7 +3391,7 @@ interface RecordingTake {
 // For the two editors: createClipEditing(host: ClipEditingHost): ClipEditing — moves and trims a clip by a key, a
 //   button or a typed time. ClipEditing = { heldClipId, keyDown(event, clipId, action), keyUp(event), release(),
 //   cancel(), step(clipId, action), setStart(clipId, seconds), setDuration(clipId, seconds) }: a held key is drawn
-//   and makes one edit when it is released. ClipEditingHost = { arrangement(), view(): ClipStepView,
+//   and makes one edit when it is released. ClipEditingHost = { arrangement(), view(at): ClipStepView,
 //   preview(edit: ClipEdit | null), commit(edit: ClipEdit, run), begin?(): () => void, announcer?() }.
 //   ClipStepView = { pixel: number; snap?: (seconds: number) => number }, in seconds.
 //   ClipEdit = { trackId; clipId; part: 'move' | 'left' | 'right'; delta; start; duration; offset }, in seconds.

@@ -85,7 +85,7 @@ export interface ClipEdit {
 
 /** How far one step goes in the view: times in seconds. */
 export interface ClipStepView {
-  /** The time of one screen pixel at the current zoom. */
+  /** The time of one screen pixel at the current zoom, where the step starts. */
   readonly pixel: number;
   /** The place nearest to a time, with snap on. */
   readonly snap?: (seconds: number) => number;
@@ -94,7 +94,8 @@ export interface ClipStepView {
 /** What an editor gives its clip editing. Every member is read when it is needed. */
 export interface ClipEditingHost {
   readonly arrangement: () => Arrangement;
-  readonly view: () => ClipStepView;
+  /** For a step that starts at `at` seconds: over a beats ruler a pixel's time follows the tempo there. */
+  readonly view: (at: number) => ClipStepView;
   /** Draw the clip where a held key has it; `null`: where the arrangement has it. */
   readonly preview: (edit: ClipEdit | null) => void;
   /**
@@ -215,9 +216,9 @@ export function createClipEditing(host: ClipEditingHost): ClipEditing {
   const stepped = (arrangement: Arrangement, from: ClipEdit, step: ClipStep): ClipEdit => {
     const found = editableClip(arrangement.getTracks(), from.clipId);
     if (!found) return from;
-    const { pixel, snap } = host.view();
     const { part, direction, count } = step;
     const at = part === 'right' ? from.start + from.duration : from.start;
+    const { pixel, snap } = host.view(at);
     let to = at;
     for (let i = 0; i < count; i++) to = nextSnapPosition(to, direction, pixel, snap);
     const units = allowedUnits(arrangement, found, part, from.delta + (to - at));

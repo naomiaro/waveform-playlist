@@ -30,7 +30,10 @@ const track = (id: string, clips: ArrangementTrack['clips']): ArrangementTrack =
   clips,
 });
 
-function setup(clips: ArrangementTrack['clips'], view: ClipStepView = { pixel: 0.125 }) {
+function setup(
+  clips: ArrangementTrack['clips'],
+  view: ClipStepView | ((at: number) => ClipStepView) = { pixel: 0.125 }
+) {
   const arrangement = createArrangement({ tracks: [track('Drums', clips)] });
   const previews: (ClipEdit | null)[] = [];
   const commits: ClipEdit[] = [];
@@ -47,7 +50,7 @@ function setup(clips: ArrangementTrack['clips'], view: ClipStepView = { pixel: 0
   });
   const editing = createClipEditing({
     arrangement: () => arrangement,
-    view: () => view,
+    view: (at) => (typeof view === 'function' ? view(at) : view),
     preview: (edit) => previews.push(edit),
     commit: (edit, run) => {
       commits.push(edit);
@@ -102,8 +105,17 @@ describe('a step at once', () => {
     expect(arrangement.canUndo).toBe(false);
   });
 
+  it('is as long as a pixel is at the edge it moves: a tempo change gives them different times', () => {
+    const view = (at: number) => ({ pixel: at < 6 ? 0.125 : 0.5 });
+    const { arrangement, editing } = setup([clip('a', 4, 2)], view);
+    editing.step('a', 'moveLater');
+    expect(times(arrangement, 'a').start).toBe(4.125);
+    editing.step('a', 'trimEndLater');
+    expect(times(arrangement, 'a').duration).toBe(2.5);
+  });
+
   it('goes to the next line with snap on, ten lines with the larger step', () => {
-    const view = { pixel: 0.01, snap: (s: number) => Math.round(s / 0.5) * 0.5 };
+    const view: ClipStepView = { pixel: 0.01, snap: (s) => Math.round(s / 0.5) * 0.5 };
     const { arrangement, editing } = setup([clip('a', 4.2, 2)], view);
     editing.step('a', 'moveLater');
     expect(held(arrangement, 'a').start).toBe(4.5);
