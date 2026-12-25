@@ -394,6 +394,8 @@ interface PlayheadProps {
   position: number;
   /** Playhead color from theme (default: #ff0000) */
   color?: string;
+  /** The theme's playheadEdgeColor: the edge on each side of the line. Unset: black or white, by color */
+  edgeColor?: string;
   /** Whether audio is currently playing */
   isPlaying: boolean;
   /**
@@ -424,7 +426,7 @@ import { Playhead, PlayheadWithMarker } from '@waveform-playlist/ui-components';
 
 #### Playhead
 
-A 2 px vertical line at `position`, in the theme's `playheadColor`, placed again on each render. It is not the line `<WaveformPlayhead />` draws without `renderPlayhead`: that one is `progressBarWidth` wide (by default 1 px), moved by the provider's animation loop on every frame during playback and placed after each render at rest. To draw `Playhead` instead:
+A 2 px vertical line at `position`, in the theme's `playheadColor` with a 1 px edge on each side (`playheadEdgeColor`), placed again on each render on the nearest whole screen pixel. It is not the line `<WaveformPlayhead />` draws without `renderPlayhead`: that one is `progressBarWidth` wide (by default 1 px), moved by the provider's animation loop on every frame during playback and placed after each render at rest. To draw `Playhead` instead:
 
 ```tsx
 <WaveformPlayhead renderPlayhead={(props) => <Playhead {...props} />} />
@@ -432,7 +434,7 @@ A 2 px vertical line at `position`, in the theme's `playheadColor`, placed again
 
 #### PlayheadWithMarker
 
-A playhead with a triangle marker at the top, positioned to sit in the timescale area:
+A playhead with a triangle marker at the top, positioned to sit in the timescale area. Its line has the same edge as `Playhead`'s; the triangle has none:
 
 ```tsx
 <WaveformRoot>
@@ -450,30 +452,58 @@ A playhead with a triangle marker at the top, positioned to sit in the timescale
 Create your own playhead component:
 
 ```tsx
+import { useLayoutEffect, useRef } from 'react';
 import styled from 'styled-components';
+import {
+  playheadEdgeCss,
+  snapToDevicePixel,
+  snapWidthToDevicePixel,
+} from '@waveform-playlist/core';
+import { type PlayheadProps, useDevicePixelRatio } from '@waveform-playlist/ui-components';
 
-const CustomPlayheadLine = styled.div<{ $position: number; $color: string }>`
+const LINE_WIDTH = 3;
+
+const CustomPlayheadLine = styled.div<{ $color: string; $edgeColor?: string }>`
   position: absolute;
   top: 0;
   left: 0;
-  width: 3px;
+  width: ${LINE_WIDTH}px;
   height: 100%;
   background: ${(props) => props.$color};
-  transform: translate3d(${(props) => props.$position}px, 0, 0);
-  z-index: 150;
+  box-shadow: 0 0 8px 2px ${(props) => props.$color};
+  z-index: 100;
   pointer-events: none;
   will-change: transform;
-  border-radius: 2px;
-  box-shadow: 0 0 4px ${(props) => props.$color};
+  ${(props) => playheadEdgeCss(props.$color, props.$edgeColor)}
 `;
 
-const GlowingPlayhead = ({ position, color = '#ff0000' }) => (
-  <CustomPlayheadLine $position={position} $color={color} />
-);
+const GlowingPlayhead = ({ position, color = '#ff0000', edgeColor }: PlayheadProps) => {
+  const lineRef = useRef<HTMLDivElement>(null);
+  const devicePixelRatio = useDevicePixelRatio(); // window.devicePixelRatio, kept current
+
+  // On whole screen pixels, or the line and its edge are blurred
+  useLayoutEffect(() => {
+    if (!lineRef.current) return;
+    const x = snapToDevicePixel(position, devicePixelRatio);
+    lineRef.current.style.transform = `translate3d(${x}px, 0, 0)`;
+    lineRef.current.style.width = `${snapWidthToDevicePixel(LINE_WIDTH, devicePixelRatio)}px`;
+  }, [position, devicePixelRatio]);
+
+  return <CustomPlayheadLine ref={lineRef} $color={color} $edgeColor={edgeColor} />;
+};
 
 // Usage
 <WaveformPlayhead renderPlayhead={(props) => <GlowingPlayhead {...props} />} />;
 ```
+
+This line is placed on each render, so it is right while stopped; `PlayheadProps` above says how to move it during playback.
+
+Your own line has no edge unless you draw one:
+
+- **In a CSS rule**, nest `playheadEdgeCss(color, edgeColor)` from `@waveform-playlist/core` in the line's own rule, as above. It draws both sides with the line's `::before` and `::after`, and none in print and in forced colours. The line must be positioned (`position: absolute`, for example): the sides are placed against it.
+- **Inline**, it cannot be used, since it is not a list of declarations: take the colour, `edgeColor || playheadEdgeColor(color)`, and draw the sides yourself.
+
+The edge is sharp only when the line is on whole screen pixels. Give its position to `snapToDevicePixel` and its width to `snapWidthToDevicePixel`, both with `window.devicePixelRatio`. Write the two in a layout effect, as above, when the page is rendered on a server: the server does not know the ratio, and hydration keeps the server's style.
 
 ### Performance Tips
 

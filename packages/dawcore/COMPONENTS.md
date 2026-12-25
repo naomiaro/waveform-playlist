@@ -395,9 +395,9 @@ Properties (set by `<daw-editor>`): `midiNotes`, `length`, `waveHeight`, `sample
 
 ### `<daw-playhead>`
 
-Animated vertical line showing current playback position. Uses `requestAnimationFrame` for smooth 60fps updates.
+Vertical line at the playback position. It has no animation of its own: `<daw-editor>` or `<daw-player>` moves it on every frame of playback. The line is 1 px wide in `--daw-playhead-color`, drawn on the nearest whole screen pixel, with a 1 px edge on each side that keeps it visible on a waveform of its own brightness: `--daw-playhead-edge-color`, by default black or white, whichever contrasts more with the line (`transparent` for none). The edge is not printed.
 
-In forced colours the line is the system selection colour (`Highlight`), solid, and `--daw-playhead-color` is not read: the browser would otherwise give it the page colour.
+In forced colours the line has no edge and is the system selection colour (`Highlight`), solid, and `--daw-playhead-color` is not read: the browser would otherwise give it the page colour.
 
 ### `<daw-ruler>`
 

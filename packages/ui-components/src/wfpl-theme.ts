@@ -103,6 +103,12 @@ export interface WaveformTheme {
 
   // Playback UI colors
   playheadColor: string;
+  /**
+   * The 1 px edge on each side of the playhead line, which keeps it visible on
+   * a waveform of its own brightness. Unset or empty: black or white,
+   * whichever contrasts more with `playheadColor`. `transparent` turns it off.
+   */
+  playheadEdgeColor?: string;
   selectionColor: string;
 
   // Loop region colors (Audacity-style loop markers)
