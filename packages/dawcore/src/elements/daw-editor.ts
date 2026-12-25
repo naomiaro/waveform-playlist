@@ -1154,9 +1154,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       if (info.type === 'remove' || info.type === 'restore' || info.type === 'update') {
         this._clearSelectionIfUnlisted();
       }
-      // setTracks keeps the selection (the engine's rule); a track it brings
-      // back is the engine's selection again (an entry meanwhile gave it null).
-      if (info.type === 'set') this._handSelectionToEngine();
+      // setTracks keeps the selection (the engine's rule), and the engine holds
+      // none while its track is gone: the track is the engine's selection again
+      // when it is back, by another setTracks, an addTrack or a new id.
+      if (info.type === 'set' || info.type === 'add' || info.type === 'update') {
+        this._handSelectionToEngine();
+      }
       // A tempo was set, at the start or at a tick. (An engine that is being
       // built moves the clips too: `_buildEngine` sweeps when it has the tempo.)
       if (info.type === 'recompute') this._sweepAnnotationTimes();
@@ -2422,7 +2425,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * After a time in which nothing was heard of the arrangement: a selected
    * track that went meanwhile is not selected any more, whatever took it away
    * (core's `selectedTrackAfterAbsence`, as in React). False when nothing
-   * changed.
+   * changed. There is no engine then, which would have to be told.
    */
   private _clearSelectionLostUnheard(): boolean {
     const selected = this._selectedTrackId;
@@ -2432,7 +2435,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (next === selected) return false;
     // Not `_setSelectedTrackId`: nobody chose this.
     this._selectedTrackId = next;
-    this._handSelectionToEngine();
     return true;
   }
   /** Give the engine the editor's selection when the arrangement holds that track. */
@@ -3340,8 +3342,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         new Error('<daw-editor> was disconnected before the track entered')
       );
     }
-    // Those tracks are gone: no delivery says so.
-    if (wasHeard) this._clearSelectionLostUnheard();
     this._notifyTrackControls();
     // `_trackElements` is kept (#917): the build on a fresh adapter can run
     // before the children's deferred reconnect, and its descriptor reconcile
@@ -4993,8 +4993,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         this._extras = nextExtras;
       }
       this._refreshLinkStates();
-      // It is listed no more, and no delivery says so.
-      if (trackId === this._selectedTrackId) this._clearSelectionIfUnlisted();
       this._settleEntry(trackId, err instanceof Error ? err : new Error(String(err)));
       this.dispatchEvent(
         new CustomEvent<DawTrackErrorDetail>('daw-track-error', {
@@ -5238,6 +5236,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // engine build, a swap) is no longer on its way: the hold follows (#1203).
     if (outcome !== ENTERED) {
       this._queueHoldSync();
+      // It is listed no more, and no delivery says so.
+      if (trackId === this._selectedTrackId) this._clearSelectionIfUnlisted();
       // Not when the arrangement played keeps a track of that id (#966).
       if (!this._isEntered(trackId)) {
         this._rejectAwaitedClips((_, awaitedTrackId) => awaitedTrackId === trackId, outcome);
@@ -7350,7 +7350,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const choice = ++this._selectionChoices;
     if (trackId === this._selectedTrackId) return;
     setTimeout(() => {
-      if (choice !== this._selectionChoices || !this.isConnected) return;
+      // Also when the editor has left the page meanwhile, as in React.
+      if (choice !== this._selectionChoices) return;
       // A handler that removed the track leaves nothing selected, as the
       // remove button does: the press selects, and the removal clears it.
       this.selectedTrackId = this._listsTrack(trackId) ? trackId : null;

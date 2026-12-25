@@ -7,6 +7,10 @@ A selected track that goes while `<daw-editor>` is out of the page is not select
 
 An id whose track `setTracks()` dropped while the editor was in the page is kept through a disconnect, a move within the page and a new adapter, for when the track comes back. Each of them cleared it.
 
+When that track comes back through the arrangement's `addTrack()`, or as another track given its id, the engine has it selected again, as in the React editor; the engine's `selectedTrackId` stayed `null`.
+
+A use of a control in a custom controls row that selects once its event is over does so also when its handler took the editor out of the page, as in the React editor.
+
 A selected track that the arrangement refuses at its entry is not selected any more, with an engine as without one.
 
-New in core: `selectedTrackAfterAbsence(selected, hadTrack, hasTrack)`, the rule both editors use. `@dawcore/components` needs core 15.0.0-next.37 for it.
+New in core: `selectedTrackAfterAbsence(selected, hadTrack, hasTrack)`, the rule both editors use. `@dawcore/components` needs core 15.0.0-next.38 for it.

@@ -1,5 +1,5 @@
 import { selectedTrackAfterAbsence, type TrackId } from '@waveform-playlist/core';
-import { useState, useCallback, useEffect, useMemo, useRef, type RefObject } from 'react';
+import { useState, useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
 import type { Arrangement, EditorEngine } from '@waveform-playlist/engine';
 
 export interface UseSelectedTrackProps {
@@ -104,7 +104,9 @@ export function useSelectedTrack({
     [hasTrack, write]
   );
 
-  useEffect(() => {
+  // A layout effect: a child's effect that selects a track at the mount and
+  // drops it with `setTracks` is heard, and is not taken for a reveal.
+  useLayoutEffect(() => {
     // A reveal: the track may have gone while nothing was heard.
     const shown = selectedTrackIdRef.current;
     if (selectedTrackAfterAbsence(shown, hadTrackRef.current, hasTrack) !== shown) write(null);

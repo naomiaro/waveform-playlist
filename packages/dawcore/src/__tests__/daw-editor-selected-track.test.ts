@@ -392,6 +392,48 @@ describe('a selected track that goes while the editor is out of the page (#1039)
     expect(await selectedAfterReturn(editor)).toEqual([null, null]);
   });
 
+  it('chosen again while its track, dropped by setTracks before the editor left, is gone: kept', async () => {
+    const { editor, arrangement } = await playing('a', 'b');
+    editor.selectedTrackId = 'b';
+    arrangement.setTracks([plain('a')]);
+    editor.remove();
+    editor.selectedTrackId = 'b';
+    expect(await selectedAfterReturn(editor)).toEqual(['b', null]);
+  });
+
+  describe('a choice that waits for the end of an event', () => {
+    const chooseAfterEvent = (editor: Editor, trackId: string) =>
+      editor._selectAfterEvent({ currentTarget: { dataset: { trackId } } });
+
+    it('lands while the editor is out of the page, as in React', async () => {
+      const { editor } = await playing('a', 'b');
+      chooseAfterEvent(editor, 'b');
+      editor.remove();
+      await tick(2);
+      expect(editor.selectedTrackId).toBe('b');
+      expect(await selectedAfterReturn(editor)).toEqual(['b', 'b']);
+    });
+
+    it('is cleared at the return when its track went after that', async () => {
+      const { editor, arrangement } = await playing('a', 'b');
+      chooseAfterEvent(editor, 'b');
+      editor.remove();
+      await tick(2);
+      arrangement.setTracks([plain('a')]);
+      expect(await selectedAfterReturn(editor)).toEqual([null, null]);
+    });
+
+    it('selects nothing when its track went before it lands', async () => {
+      const { editor, arrangement } = await playing('a', 'b');
+      editor.selectedTrackId = 'a';
+      chooseAfterEvent(editor, 'b');
+      editor.remove();
+      arrangement.removeTrack('b');
+      await tick(2);
+      expect(editor.selectedTrackId).toBeNull();
+    });
+  });
+
   it('a move within the page changes nothing, with its track there or dropped by setTracks', async () => {
     const { editor, arrangement } = await playing('a', 'b');
     const place = document.createElement('div');
@@ -476,6 +518,116 @@ describe('a new engine in the page', () => {
     if (!engine) editor.adapter = makeFakeAdapter().adapter;
     await expect(added).rejects.toThrow('refused');
     expect(editor.selectedTrackId).toBeNull();
+  });
+});
+
+// No delivery says that such a track is gone.
+describe('a selected track whose entry ends before it has entered is not selected', () => {
+  async function selectedWaiting(options?: { signal?: AbortSignal }) {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor: Editor = await mountEditor({ adapter: null });
+    const added: Promise<string> = editor.addTrack(midi('W'), options);
+    const ended = added.then(
+      () => 'entered',
+      () => 'ended'
+    );
+    const { trackId } = editor.tracks[0];
+    editor.selectedTrackId = trackId;
+    expect(editor.selectedTrackId).toBe(trackId);
+    return { editor, ended, trackId };
+  }
+
+  it('its signal aborts', async () => {
+    const controller = new AbortController();
+    const { editor, ended } = await selectedWaiting({ signal: controller.signal });
+    controller.abort();
+    expect(editor.selectedTrackId).toBeNull();
+    expect(await ended).toBe('ended');
+  });
+
+  it('the engine build throws', async () => {
+    const { editor, ended } = await selectedWaiting();
+    const { adapter } = makeFakeAdapter();
+    Object.defineProperty(adapter, 'ppqn', {
+      get() {
+        throw new Error('no ppqn');
+      },
+    });
+    let atError: string | null | undefined;
+    editor.addEventListener('daw-error', () => (atError = editor.selectedTrackId));
+    editor.adapter = adapter;
+    expect(await ended).toBe('ended');
+    expect(atError).toBeNull();
+    expect(editor.selectedTrackId).toBeNull();
+  });
+
+  it('another arrangement is set', async () => {
+    const { editor, ended } = await selectedWaiting();
+    editor.arrangement = createArrangement();
+    expect(await ended).toBe('ended');
+    expect(editor.selectedTrackId).toBeNull();
+  });
+
+  it('removeTrack() takes it out', async () => {
+    const { editor, ended, trackId } = await selectedWaiting();
+    editor.removeTrack(trackId);
+    expect(await ended).toBe('ended');
+    expect(editor.selectedTrackId).toBeNull();
+  });
+
+  it('the editor leaves another editor, which refused it', async () => {
+    const { editor, ended } = await selectedWaiting();
+    const outer: Editor = await mountEditor();
+    editor.remove();
+    expect(await ended).toBe('ended');
+    outer.appendChild(editor);
+    const again: Promise<string> = editor.addTrack(midi('W2'));
+    again.catch(() => {});
+    editor.selectedTrackId = editor.tracks[0].trackId;
+    expect(editor.selectedTrackId).not.toBeNull();
+    editor.remove();
+    await expect(again).rejects.toThrow();
+    expect(editor.selectedTrackId).toBeNull();
+  });
+
+  it('but the entry of another track that ends leaves an id that setTracks dropped', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { editor, ids } = await editorWithTracks('A');
+    editor.selectedTrackId = ids[0];
+    editor._arrangement.setTracks([]);
+    vi.spyOn(editor._arrangement, 'addTrack').mockImplementation(() => {
+      throw new Error('refused');
+    });
+    await expect(editor.addTrack(midi('B'))).rejects.toThrow('refused');
+    expect(editor.selectedTrackId).toBe(ids[0]);
+  });
+});
+
+describe('a track dropped by setTracks that comes back in another way is the engine’s selection', () => {
+  const plain = (id: string) => ({
+    ...createTrack({ name: id, kind: 'midi' as const, clips: [] }),
+    id,
+  });
+
+  it.each([
+    [
+      'added',
+      (arrangement: ReturnType<typeof createArrangement>) => arrangement.addTrack(plain('b')),
+    ],
+    [
+      'another track given its id',
+      (arrangement: ReturnType<typeof createArrangement>) =>
+        arrangement.updateTrack('a', plain('b')),
+    ],
+  ])('%s', async (_way, bringBack) => {
+    const editor: Editor = await mountEditor();
+    const arrangement = createArrangement({ tracks: [plain('a'), plain('b')] });
+    editor.arrangement = arrangement;
+    editor.selectedTrackId = 'b';
+    arrangement.setTracks([plain('a')]);
+    expect(engineSelection(editor)).toBeNull();
+    bringBack(arrangement);
+    expect([editor.selectedTrackId, engineSelection(editor)]).toEqual(['b', 'b']);
   });
 });
 

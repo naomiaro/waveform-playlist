@@ -705,6 +705,44 @@ describe('calls made while the engine is being rebuilt (#826)', () => {
       expect(selectedInProviderAndEngine()).toEqual(['track-b', 'track-b']);
     });
 
+    it('an id that setTracks dropped before the hide and that is chosen again is kept', async () => {
+      const arrangement = testArrangement([makeTrack('track-a'), makeTrack('track-b')]);
+      const { hide, reveal } = await mountInActivity(arrangement);
+      act(() => probe.setSelectedTrackId('track-b'));
+      act(() => arrangement.setTracks([]));
+      hide();
+      act(() => probe.setSelectedTrackId('track-b'));
+      await reveal();
+      expect(selectedInProviderAndEngine()).toEqual(['track-b', 'track-b']);
+    });
+
+    it.each([false, true])(
+      'a mount effect that selects a track and drops it with setTracks keeps the id (StrictMode: %s)',
+      async (isStrict) => {
+        const arrangement = testArrangement([makeTrack('track-a'), makeTrack('track-b')]);
+        const SelectAndDrop: React.FC = () => {
+          const { setSelectedTrackId } = useEditorControls();
+          const isDone = React.useRef(false);
+          React.useEffect(() => {
+            if (isDone.current) return;
+            isDone.current = true;
+            setSelectedTrackId('track-b');
+            arrangement.setTracks([makeTrack('track-a')]);
+          }, [setSelectedTrackId]);
+          return null;
+        };
+        const tree = (
+          <TestProvider arrangement={arrangement}>
+            <ProbeChild />
+            <SelectAndDrop />
+          </TestProvider>
+        );
+        render(isStrict ? <React.StrictMode>{tree}</React.StrictMode> : tree);
+        await waitFor(() => expect(probe.isReady).toBe(true));
+        expect(selectedInProviderAndEngine()).toEqual(['track-b', 'track-b']);
+      }
+    );
+
     it('an id that setTracks dropped between two hides is kept through the second', async () => {
       const arrangement = testArrangement([makeTrack('track-a'), makeTrack('track-b')]);
       const { hide, reveal } = await mountInActivity(arrangement);
