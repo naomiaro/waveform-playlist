@@ -17,3 +17,4 @@ export * from './snap';
 export * from './tempoMeterRules';
 export * from './snapValues';
 export * from './abort';
+export { parseClockTime } from './parseClockTime';
