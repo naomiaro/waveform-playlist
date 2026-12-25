@@ -28,6 +28,8 @@ interface Entry {
 declare global {
   interface Window {
     __announced: Entry[];
+    /** The stream of the microphone opened last. */
+    __opened: MediaStream | null;
   }
 }
 
@@ -253,6 +255,50 @@ for (const { name, tag, url, prepare, record } of TAKES) {
       await expect
         .poll(() => announced(page), { timeout: 10_000 })
         .toEqual([expect.stringMatching(/^Recorded [\d.]+ seconds? on .+$/)]);
+    });
+
+    test('a microphone that was stopped records nothing, also while the take starts', async ({
+      page,
+      baseURL,
+    }) => {
+      await page.addInitScript(logAnnouncements);
+      await addTimedMicrophone(page);
+      await page.goto(url(baseURL));
+      await page.evaluate(() => {
+        const devices = navigator.mediaDevices;
+        const open = devices.getUserMedia.bind(devices);
+        devices.getUserMedia = async (constraints) => (window.__opened = await open(constraints));
+      });
+      await prepare(page);
+      await page.waitForTimeout(500);
+      await forget(page);
+      // Stopped by the page: the track fires no `ended`.
+      await page.evaluate(() => window.__opened!.getAudioTracks()[0].stop());
+      await record(page).click();
+      const ended =
+        '! Recording failed: The microphone stream has ended (the device was disconnected or its permission revoked).';
+      await expect.poll(() => announced(page)).toEqual([ended]);
+      await expect(record(page)).toBeVisible();
+      await expect(record(page)).not.toHaveAttribute('aria-disabled', 'true');
+
+      // Opened again, and stopped right after the press.
+      await page.evaluate(() => (window.__opened = null));
+      await page.getByRole('combobox', { name: /Microphone/ }).selectOption('timed');
+      await page.waitForFunction(() => !!window.__opened);
+      await page.waitForTimeout(500);
+      await record(page).evaluate((button) => {
+        (button as HTMLElement).click();
+        window.__opened!.getAudioTracks()[0].stop();
+      });
+      const lost =
+        '! Recording failed: The microphone changed or was disconnected while recording was starting. Start recording again.';
+      await expect.poll(() => announced(page)).toEqual([ended, lost]);
+      // A take that ran would be saved now, and said.
+      await page.waitForTimeout(1000);
+      await press(page, 'Escape');
+      await page.waitForTimeout(1000);
+      expect(await announced(page)).toEqual([ended, lost]);
+      await expect(record(page)).not.toHaveAttribute('aria-disabled', 'true');
     });
   });
 }
