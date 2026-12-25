@@ -527,6 +527,39 @@ setLoopEnabled(true);
 
 For a loop that is set during a selection or an annotation there is nothing to replace.
 
+## Tick-based annotations stay on their beats when the tempo changes
+
+**Packages:** `@waveform-playlist/browser`, `core`.
+
+Under `WebAudioProvider`, the `start` and `end` of an annotation with both `startTick` and `endTick` now follow the engine's tempo, tempos set at a tick included, as in `<daw-editor>`. One on 2 to 2.6 s at 120 bpm is on about 1.71 to 2.23 s at 140 bpm: in your store, where it is drawn, and where a play of it ends. In v18 it stayed at 2 to 2.6 s until your app wrote other seconds. The seconds are also derived when an engine is ready and after each change of the store, so `start` and `end` that do not match the ticks at the tempo are replaced. The ticks count in the adapter's `ppqn` (192 for the Tone.js adapter, unless you give it another).
+
+The store's subscribers are told of the new seconds, and `beforeChange` is asked. A rule that refuses every change of an annotation leaves it on its old seconds.
+
+A change of the tempo also ends an annotation edge drag in progress, and the edges go back.
+
+Seconds-based annotations, and `MediaElementProvider`, are as before.
+
+**Find:**
+
+```bash
+grep -rnwE "startTick|endTick|setTempo|beforeChange" src
+```
+
+**Replace with:** code of yours that writes the new seconds after a tempo change goes:
+
+```tsx
+// Before
+engine.setTempo(140);
+annotationStore.update((current) =>
+  current.map((a) => ({ ...a, start: toSeconds(a.startTick), end: toSeconds(a.endTick) }))
+);
+
+// After
+engine.setTempo(140);
+```
+
+A `beforeChange` that keeps an annotation from being edited lets its seconds through when its ticks and text are the same.
+
 ## A new engine keeps the tempos and the time signatures
 
 **Packages:** `@waveform-playlist/engine`, `browser`, `@dawcore/transport`.

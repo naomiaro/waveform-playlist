@@ -12,7 +12,8 @@ export interface AnnotationData {
   lines: string[];
   language?: string;
   /** Musical position (ticks). Authoritative when BOTH tick fields are set —
-   * start/end seconds are then a derived cache (clip startTick pattern). */
+   * start/end seconds are then a derived cache (clip startTick pattern), which
+   * follows the tempo in both editors (`createAnnotationSecondsSweep`). */
   startTick?: number;
   endTick?: number;
 }

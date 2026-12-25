@@ -224,8 +224,9 @@ export interface WebAudioProviderProps {
   /**
    * The owner of the annotations (#867): make it with
    * `useCreateAnnotationStore` and change the annotations with its methods.
-   * The provider publishes what it holds and writes nothing back. Without it
-   * there are no annotations.
+   * The provider publishes what it holds and keeps no copy; it writes one
+   * thing, the seconds of tick-based annotations at the engine's tempo
+   * (#1099). Without it there are no annotations.
    */
   annotationStore?: AnnotationStore;
   /**

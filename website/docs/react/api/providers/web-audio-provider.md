@@ -137,7 +137,7 @@ The theme is a provider prop and not a view option: the transport controls, the 
 
 **Type:** `AnnotationStore` (from `@waveform-playlist/core`)
 
-The owner of the annotations. Make it with `useCreateAnnotationStore` and change the annotations with its methods, `set(list)`, `update(fn)` and `rename(from, to)`. The provider publishes what the store holds (`useAnnotations()`) and writes nothing back; the edge drag, the boundary keys and the list's text, id and action edits write to the store. The same prop on both providers, and the same store works under either.
+The owner of the annotations. Make it with `useCreateAnnotationStore` and change the annotations with its methods, `set(list)`, `update(fn)` and `rename(from, to)`. The provider publishes what the store holds (`useAnnotations()`) and keeps no copy; the edge drag, the boundary keys and the list's text, id and action edits write to the store, and so does the provider when the tempo moves the seconds of [tick-based annotations](/docs/react/guides/annotations#tick-based-annotations-and-the-tempo). The same prop on both providers, and the same store works under either.
 
 Without it there are no annotations: `useAnnotations().annotations` is `[]`, and the provider makes no store of its own. `usePlaybackControls().annotationStore` is this prop, or `undefined`.
 
