@@ -105,7 +105,7 @@ class MediaElementPlayout {
   setPlaybackRate(rate: number): void; // the audio element decides; a refused rate keeps the current one, with a warning
 
   // State
-  readonly isPlaying: boolean; // follows a pause or a play made on the element too (a media key, the page)
+  readonly isPlaying: boolean; // follows a pause, a play or a load made on the element too (a media key, the page)
   readonly duration: number;
   readonly playbackRate: number;
 }
