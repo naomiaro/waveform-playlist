@@ -458,6 +458,8 @@ A change needs no new adapter and does not interrupt playback. A take keeps the 
 
 Click the waveform to seek. Omit `peaks-src` for a scrubber-only fallback (no waveform, still playable). See `examples/dawcore-native/player.html` for a runnable demo with both modes.
 
+The player tells a screen reader that its audio loaded or could not be loaded, and of Pause, Stop and the end of playback. It has no name for the track, so these messages say `Untitled`; give one with `player.announcementText = { untitledTrack: 'Episode 12' }`, which also translates or silences each message ([Screen Reader Announcements](https://naomiaro.github.io/waveform-playlist/docs/react/guides/screen-readers)).
+
 ## Keyboard Shortcuts
 
 Add `<daw-keyboard-shortcuts>` as a child of `<daw-editor>`:
@@ -705,9 +707,9 @@ Standalone single-track player — see [Single-Track Player](#single-track-playe
 
 Attributes: `src`, `peaks-src`, `wave-height` (default `100`), `timescale`, `mono`, `bar-width` (default `1`), `bar-gap` (default `0`), `rounded-bars`, `playback-rate` (default `1`; any finite number goes to the audio element, which decides which rates play, and the property reads the rate that plays; text that is no number plays at `1`). An invalid number draws the default, with a warning ([Number Attributes](./COMPONENTS.md#number-attributes)).
 
-Properties: `isPlaying`, `isPaused` (a play was paused and not stopped since), `duration`, `currentTime` (get/set), `volume` (get/set), `audioElement` (underlying `HTMLAudioElement | null`).
+Properties: `isPlaying`, `isPaused` (a play was paused and not stopped since), `duration`, `currentTime` (get/set), `volume` (get/set), `audioElement` (underlying `HTMLAudioElement | null`), `announcementText` (the words a screen reader is told, core's `Partial<AnnouncementText>`).
 
-Methods: `play()`, `pause()`, `stop()`, `seekTo(time)`, `setPlaybackRate(rate)`, `setVolume(volume)`.
+Methods: `play()`, `pause()`, `stop()`, `seekTo(time)`, `setPlaybackRate(rate)`, `setVolume(volume)`, `announce(message, options?)` (says a message of your own to a screen reader; `{ assertive: true }` interrupts: for failures only).
 
 Events: `daw-ready`, `daw-play`, `daw-pause`, `daw-stop`, `daw-timeupdate` (`{ time }`), `daw-ended`, `daw-error` (`{ operation, error }`). A player given a new `src`, removed or moved while playing or paused sends `daw-stop` and is stopped after it.
 
@@ -1136,6 +1138,23 @@ editor.announce('Mix saved');
 ```
 
 Every message, and what is left silent: [Screen Reader Announcements](https://naomiaro.github.io/waveform-playlist/docs/react/guides/screen-readers).
+
+### `<daw-player>` announces its audio, Pause, Stop and the end to a screen reader
+
+`<daw-player>` now says through live regions of its own that its audio loaded or could not be loaded, and of Pause, Stop and the end of playback. A live region your page fills from the player's events for one of these is read besides it.
+
+**Find:** in a page with a `<daw-player>`, the live regions:
+
+```bash
+grep -rlE "daw-player" --include='*.html' --include='*.js' --include='*.mjs' --include='*.jsx' --include='*.ts' --include='*.tsx' --exclude-dir=node_modules . | xargs grep -nE "aria-live|role=.(alert|status)"
+```
+
+**Replace with:** the text without the live region. The player has no name for its track and says `Untitled loaded`: name it, or change, translate or silence (`''`) any message, with `announcementText`; `announce()` says a message of your own:
+
+```js
+player.announcementText = { untitledTrack: 'Episode 12', stopped: () => '' };
+player.announce('Bookmark saved');
+```
 
 ### `startRecording()` without a stream sends `daw-recording-error`
 

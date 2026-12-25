@@ -7,7 +7,7 @@ description: 'What the editor announces to screen readers, and how to translate,
 
 A pause, an undo or a finished export changes something the user's focus is not on. A sighted user sees it; a screen reader says nothing unless the page tells it to. Both providers do that: they say what happened through two live regions, and an app adds nothing for it.
 
-`<daw-editor>` says the same things in the same words. Its side is at the [end of this page](#in-daw-editor). `<daw-player>` does not announce anything yet: a page that uses it says what its users need to hear itself.
+`<daw-editor>` says the same things in the same words. Its side is at the [end of this page](#in-daw-editor), and so is that of [`<daw-player>`](#in-daw-player), which says what `MediaElementProvider` does.
 
 ## What Is Announced
 
@@ -135,6 +135,22 @@ editor.announce('The mix could not be saved', { assertive: true });
 `microphoneFailed` is said here for a microphone that goes away during a take only: the page opens the microphone and hands the element a stream, so a refused permission is your page's to report, with `editor.announce(message, { assertive: true })`. `startRecording()` without a stream says `Recording failed: No microphone stream available`, and with a stream whose microphone has ended it says that.
 
 Both are JavaScript only; there is no attribute. A `<daw-track>` or `<daw-clip>` your page appends or removes is no undo step, so only the audio that loads for it is announced; a user's edit (a drag, a key, a remove button, a dropped file) is.
+
+## In `<daw-player>`
+
+The element has the same `announcementText` and `announce()`, and says of its one track what `MediaElementProvider` says: that the audio loaded or could not be loaded, Pause, Stop and the end of playback. A new `src` during playback says nothing of the play it ends.
+
+The player has no name for its track, so the messages about its audio say `Untitled`. Give the name yourself:
+
+```js
+const player = document.querySelector('daw-player');
+
+player.announcementText = { untitledTrack: 'Episode 12' };
+```
+
+The same `src` set again, or a player moved in the page, loads its audio again without saying so. The positions are the player's own: Stop goes to the start, and after the end of the audio the playhead stays there (`Playback ended, cursor at 2 minutes`), where `MediaElementProvider` goes back to where the play began.
+
+A `peaks-src` that cannot be read is not announced: the player plays without a waveform.
 
 ## Next Steps
 

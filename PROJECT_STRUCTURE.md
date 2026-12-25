@@ -783,7 +783,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - `clip-peak-sync.ts` — Regenerates peaks after split/trim via `_syncPeaksForChangedClips`
   - `peaks-files.ts` — `PeaksFiles`, the one owner of what the editor knows about its clips' peaks files (`peaks-src`): the data and preview of a clip still loading, the file's channels by clip while it loads and by audio buffer after (read by `PeakPipeline` for the cut)
   - `abort.ts` — cancellation: `AbortError`s that name their cause, one `AbortController` per arrangement while it is played (`PlaySignals`; a swap aborts the waits of the one leaving), `untilAborted` (#848)
-  - `announcement-regions.ts` — the editor's two live regions, drawn from core's announcer apart from the editor's own render
+  - `announcement-regions.ts` — the two live regions of `<daw-editor>` and `<daw-player>`, drawn from core's announcer apart from the element's own render. `elements/announcing-element.ts` (`AnnouncingElement`) is the base of both elements: the announcer, `announcementText`, `announce()` and the regions' CSS
   - `adapter-error-inbox.ts` — the errors the engine's `adaptererror` tells of, each sent once as `daw-error` (`operation: 'adapter'`), in order: where an edit of the editor's own flushes them, else in a microtask
   - `clip-rehome.ts` — A `<daw-clip>` the page moved into another `<daw-track>`: its clip moves there in one undo step (joining an app's open transaction, #995); a track of the other kind (#848) or a clip it would overlap (#859) refuses it
   - Move and trim preview in the view and call the engine once on release (#848: no transaction, nothing written during the drag)

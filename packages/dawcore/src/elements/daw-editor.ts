@@ -99,9 +99,6 @@ import {
   mixPeaksToMono,
   createClipId,
   createTrackId,
-  createAnnouncer,
-  type AnnounceOptions,
-  type AnnouncementText,
 } from '@waveform-playlist/core';
 import { PeakPipeline, type PeakSlice } from '../workers/peakPipeline';
 import { drawnRows, PeaksFiles } from '../interactions/peaks-files';
@@ -180,7 +177,7 @@ import {
   TIME_DISPLAY_FORMATS,
   type TimeDisplayFormat,
 } from '../utils/time-display-format';
-import { announcementRegions } from '../interactions/announcement-regions';
+import { AnnouncingElement, announcementStyles } from './announcing-element';
 import { loadFiles as loadFilesImpl, type DroppedFileEntry } from '../interactions/file-loader';
 import {
   loadMidiImpl,
@@ -419,7 +416,10 @@ const TRACK_CONTROLS_EXPORTPARTS = TRACK_CONTROLS_PARTS.map(
 const SELECTED_MARK = html`<div class="selected-mark" aria-hidden="true"></div>`;
 
 @customElement('daw-editor')
-export class DawEditorElement extends LitElement implements MidiLoaderHost, TrackControlHost {
+export class DawEditorElement
+  extends AnnouncingElement
+  implements MidiLoaderHost, TrackControlHost
+{
   /** The zoom, in samples per pixel. The text is read by HTML's float rules;
    *  a value that is not a number above 0 draws the default, 1024, with a
    *  warning (the native rule, #980; until then it kept the previous zoom). A
@@ -1111,13 +1111,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
     return { trackIds, clipIds };
   }
-  /** @internal What the editor says to a screen reader; an engine built again says nothing. */
-  readonly _announcements = createAnnouncer({
-    text: () => this._announcementTextValue,
-    onTextProblem: (name, detail) =>
-      warnOnce(this, '[dawcore] announcementText.' + name + ' ' + detail + '; the default is used'),
-  });
-  private readonly _announcementRegions = announcementRegions(this._announcements);
   /** Sends the load events, read from the arrangement played (#848; a new one per swap). */
   private _announcer = new LoadAnnouncer((event) => this.dispatchEvent(event));
   /** Stops following the arrangement played (its sources and its tracks). */
@@ -2031,6 +2024,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   };
 
   static styles = [
+    announcementStyles,
     css`
       /* The hidden attribute hides the element: :host sets display (modern-web-guidance custom-elements). */
       :host([hidden]) {
@@ -2042,16 +2036,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         position: relative;
         background: ${themeVar('--daw-background')};
         overflow: hidden;
-      }
-      /* For a screen reader only: not display: none, which removes it for that too. */
-      .announcements {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        margin: -1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-        white-space: nowrap;
       }
       .header-row {
         display: flex;
@@ -2603,27 +2587,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const pending = this._pending.get(trackId);
     if (!pending) return '';
     return 'element' in pending ? pending.element.name : pending.descriptor.name;
-  }
-  /**
-   * The words announced to a screen reader when something happened that is not
-   * where the focus is: an edit, an undo, a stop, a finished export, a failure
-   * (core's `AnnouncementText`). A key left out is said in English; a function
-   * that returns `''` silences its message. Read for each message.
-   */
-  @property({ attribute: false, noAccessor: true })
-  get announcementText(): Partial<AnnouncementText> | undefined {
-    return this._announcementTextValue;
-  }
-  set announcementText(value: Partial<AnnouncementText> | undefined) {
-    this._announcementTextValue = value;
-  }
-  private _announcementTextValue: Partial<AnnouncementText> | undefined = undefined;
-  /**
-   * Say a message to a screen reader through the editor's live regions.
-   * `assertive` interrupts what is being read: for failures only.
-   */
-  announce(message: string, options?: AnnounceOptions): void {
-    this._announcements.announce(message, options);
   }
   /**
    * Every word the track controls draw or speak (the built-in strip, and

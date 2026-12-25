@@ -93,7 +93,7 @@ Once defined, the element hides its own text, and the views of its track draw th
 
 ## Screen readers
 
-`<daw-editor>` tells a screen reader what happened that is not where the focus is: an edit, an undo, a stop, a finished export, audio that could not be loaded. Translate, change or silence a message with `editor.announcementText`, and say something of your own with `editor.announce('Mix saved')`: [Screen Reader Announcements](/docs/react/guides/screen-readers#in-daw-editor). `<daw-player>` does not announce anything yet.
+`<daw-editor>` tells a screen reader what happened that is not where the focus is: an edit, an undo, a stop, a finished export, audio that could not be loaded. Translate, change or silence a message with `editor.announcementText`, and say something of your own with `editor.announce('Mix saved')`: [Screen Reader Announcements](/docs/react/guides/screen-readers#in-daw-editor). `<daw-player>` has both too, and announces its audio, Pause, Stop and the end of playback.
 
 ## Try it on this site
 

@@ -1,4 +1,4 @@
-import { LitElement, html, css, type PropertyValues } from 'lit';
+import { html, css, type PropertyValues } from 'lit';
 import {
   DEFAULT_WAVE_HEIGHT,
   DEFAULT_BAR_WIDTH,
@@ -12,10 +12,11 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
 import { AnimationController } from '../controllers/animation-controller';
+import { AnnouncingElement, announcementStyles } from './announcing-element';
 import type { DawPlayheadElement } from './daw-playhead';
 import { loadWaveformDataFromUrl } from '../interactions/peaks-loader';
 import { extractPeaks } from '../workers/waveformDataUtils';
-import type { Peaks, TrackId } from '@waveform-playlist/core';
+import type { Peaks, PlayNews, PlayState, TrackId } from '@waveform-playlist/core';
 import { ATTRIBUTE_TEXT, drawnNumber, waveformNumbers } from '../utils/html-numbers';
 import type { DrawnNumberSpec } from '../utils/html-numbers';
 
@@ -41,7 +42,7 @@ const PLAYBACK_RATE: DrawnNumberSpec = {
  * no adapter, no AudioContext.
  */
 @customElement('daw-player')
-export class DawPlayerElement extends LitElement {
+export class DawPlayerElement extends AnnouncingElement {
   // Every set of `src` is a change, the same value too, `''` included:
   // setting an `<audio>`'s src always starts a new load (maintainer, #1124).
   // The default is not a set (the field below does not run the setter), so
@@ -153,22 +154,25 @@ export class DawPlayerElement extends LitElement {
   private _sampleRate = DEFAULT_SAMPLE_RATE;
   private _resizeObserver: ResizeObserver | null = null;
 
-  static styles = css`
-    /* The hidden attribute hides the element: :host sets display (modern-web-guidance custom-elements). */
-    :host([hidden]) {
-      display: none;
-    }
-    :host {
-      display: block;
-      position: relative;
-      background: ${themeVar('--daw-background')};
-    }
-    .waveform-area {
-      position: relative;
-      width: 100%;
-      overflow: hidden;
-    }
-  `;
+  static styles = [
+    announcementStyles,
+    css`
+      /* The hidden attribute hides the element: :host sets display (modern-web-guidance custom-elements). */
+      :host([hidden]) {
+        display: none;
+      }
+      :host {
+        display: block;
+        position: relative;
+        background: ${themeVar('--daw-background')};
+      }
+      .waveform-area {
+        position: relative;
+        width: 100%;
+        overflow: hidden;
+      }
+    `,
+  ];
 
   connectedCallback(): void {
     super.connectedCallback();
@@ -258,6 +262,7 @@ export class DawPlayerElement extends LitElement {
         )}
         <daw-playhead></daw-playhead>
       </div>
+      ${this._announcementRegions}
     `;
   }
 
@@ -382,6 +387,8 @@ export class DawPlayerElement extends LitElement {
     // first src (no play yet) and a reload after a reconnect (the disconnect
     // ended the play) send nothing.
     const wasActive = this._playedSinceStop;
+    // Not said to a screen reader; a pause or a stop from just before still is.
+    this._announcements.keepPlayback();
     this._playedSinceStop = false;
     const track = this._engine.setSource({ source });
     this._currentSrc = source;
@@ -406,7 +413,7 @@ export class DawPlayerElement extends LitElement {
       // (NotSupportedError), and reported as any refused play.
       const error = new DOMException('The source failed to load.', 'NotSupportedError');
       console.warn('[dawcore] <daw-player> play() failed: ' + String(error));
-      this._dispatch('daw-error', { operation: 'play', error });
+      this._reportRefusedPlay(error);
       return;
     }
     // resume() keeps the current position (pause→play, paused seek→play);
@@ -415,13 +422,18 @@ export class DawPlayerElement extends LitElement {
     this._engine.resume();
   }
   pause(): void {
+    const wasPlaying = this._engine.isPlaying;
     this._engine.pause();
+    // Here and not at the element's `pause` event, a task later: a new src may have come by then.
+    if (wasPlaying) this._sayPlayback({ what: 'paused' });
   }
   stop(): void {
+    const wasActive = this._playedSinceStop;
     this._playedSinceStop = false;
     this._engine.stop();
     this._anim.stop();
     this._updatePlayhead();
+    if (wasActive) this._sayPlayback({ what: 'stopped' });
     this._dispatch('daw-stop');
   }
   seekTo(time: number): void {
@@ -526,7 +538,11 @@ export class DawPlayerElement extends LitElement {
     // The peaks fetch in flight is aborted; a reconnect fetches again.
     this._peaksFetch?.abort();
     this._peaksFetch = null;
-    if (wasActive) this._dispatch('daw-stop');
+    if (wasActive) {
+      // Heard after a move; a player that is gone has no live regions.
+      this._sayPlayback({ what: 'stopped' });
+      this._dispatch('daw-stop');
+    }
   }
 
   // --- Private event handlers (arrow fields for stable identity) ---
@@ -535,8 +551,29 @@ export class DawPlayerElement extends LitElement {
     this.dispatchEvent(new CustomEvent(name, { bubbles: true, composed: true, detail }));
   }
 
+  /** The audio that was last said to have loaded; the same one loaded again is not news. */
+  private _announcedSrc: string | null = null;
+
+  private _sayPlayback(news: PlayNews): void {
+    this._announcements.playback(news, this._playState);
+  }
+
+  /** Read when a message is said, a moment after what it is about. */
+  private _playState = (): PlayState<never> => {
+    const state = { request: 0, cursor: this._engine.getCurrentTime() };
+    if (!this._playedSinceStop) return { ...state, kind: 'stopped' };
+    const play = { origin: 0, end: undefined, annotation: null, isSelection: false };
+    return { ...state, kind: this._engine.isPlaying ? 'playing' : 'paused', play };
+  };
+
   private _onLoadedMetadata = (): void => {
     this._metadataLoaded = true;
+    if (this._announcedSrc !== this._currentSrc) {
+      this._announcedSrc = this._currentSrc;
+      this._announcements.say('tracksLoaded', () => ({
+        tracks: [this._announcements.untitledTrack()],
+      }));
+    }
     // duration (and the ruler SPP derived from it) is a render input read
     // straight off the engine — without this, a render that happened before
     // metadata (peaks usually resolve first) leaves the ruler frozen at 0:00.
@@ -576,19 +613,30 @@ export class DawPlayerElement extends LitElement {
     this._playedSinceStop = false;
     this._anim.stop();
     if (wasActive) this._dispatch('daw-stop');
-    this._dispatch('daw-error', { operation: 'play', error });
+    this._reportRefusedPlay(error);
   };
+
+  /** The page is told; a screen reader is not, nor of a pause that has not been said yet. */
+  private _reportRefusedPlay(error: unknown): void {
+    this._sayPlayback({ what: 'refused', error, during: 'play' });
+    this._dispatch('daw-error', { operation: 'play', error });
+  }
 
   private _onEnded = (): void => {
     this._playedSinceStop = false;
     this._anim.stop();
     this._updatePlayhead(); // snap playhead to end rather than leaving it ≤1 frame short
+    this._sayPlayback({ what: 'stopped', atEnd: true });
     this._dispatch('daw-ended');
   };
 
   private _onError = (err: MediaError | null): void => {
     this._sourceFailed = true;
     console.warn('[dawcore] <daw-player> failed to load src: ' + (err?.message ?? 'unknown'));
+    this._announcedSrc = null;
+    this._announcements.say('loadFailed', () => ({
+      names: [this._announcements.untitledTrack()],
+    }));
     // The failed load has no length: the ruler draws it again from the
     // engine's duration (0), not the old audio's.
     this.requestUpdate();
