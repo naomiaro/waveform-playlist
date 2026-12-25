@@ -102,6 +102,7 @@ waveform-playlist/
   - `mixerGesture.ts` — `createMixerGesture()`, `MixerGesture`: the gesture id of one mixer control, so that a fader drag is one undo step of the engine's mixer setters (#843). In core, not the engine, so dawcore's `<daw-editor>` can use it and keep its engine import lazy
   - `sliderTouch.ts` — `followSliderTouch(input, press)`, `SLIDER_TOUCH_ACTION`: a finger that scrolls from a range input leaves its value; every slider of both editors and of the WAM parameter panel uses it
   - `holdFocus.ts` — `holdFocus(doc, isMoved)`: gives the focus back to an element that lost it by being moved in the DOM (a dragged clip or track in React, a track reorder in dawcore)
+  - `focusAfterRemoval.ts` — where the focus goes when its item is removed: `focusAfterRemoval(focusedId, before, after)`, `createRowFocus(isDragged?)` (the rows of track controls of both editors), `ignoreHeldEnter(event)`
   - `annotations/bounds.ts` — `applyAnnotationBounds(current, changes)`, `AnnotationBoundsChange`: writes `start`/`end` by id, keeps everything else, returns `current` when nothing changes (what an edge drag's release writes)
   - `annotations/lookup.ts` — `createAnnotationLookup()`, `AnnotationLookup`: per-frame lookups for a playback loop, `atTime` (the annotation the playhead is in: `start <= time < end`, the first in list order) and `byId`, cached against the array's identity. Both React providers and dawcore's annotation lane and list find the playing annotation with it
   - `annotations/playEnd.ts` — `annotationPlayEnd()`: where a running play of an annotation ends, the end the annotation has now; both React providers and `<daw-editor>` call it
@@ -124,6 +125,7 @@ waveform-playlist/
   - `exportChannels.ts` — `exportChannelCount`, the channels both editors' exports render with (two unless one is asked for)
   - `exportLength.ts` — how long both editors' exports are: the content, and with effects on until their tail is quiet (`exportEndFrame`, `cutExport`), or the caller's `duration` (`exportDuration`)
   - `drawnSizes.ts` — the sizes both editors draw with and their defaults (`DEFAULT_WAVE_HEIGHT` 100, `DEFAULT_CLIP_HEADER_HEIGHT` 24, `DEFAULT_BAR_WIDTH` 1, `DEFAULT_BAR_GAP` 0, `DEFAULT_ANNOTATION_LANE_HEIGHT` 32, `DEFAULT_TIMESCALE_HEIGHT` 30, `DEFAULT_EMPTY_TRACKS_HEIGHT` 200, `DEFAULT_PLAYHEAD_WIDTH` 1, `MAX_PIXELS`) and the rules for what can be drawn (`drawnPixels`, `isValidBarWidth`, `isValidBarGap`, and `WHOLE_PIXELS_RULE`, `WHOLE_PIXELS_OR_ZERO_RULE`, `POSITIVE_RULE`, `BAR_WIDTH_RULE`, `BAR_GAP_RULE`, `PLAYBACK_RATE_RULE` for `numberUnder`): React's `useResolvedViewOptions` and `<WaveformAnnotationBoxes>`, dawcore's waveform number specs and lane height; the timescale height is read by React's `<WaveformTimescale>` and `WaveformViewInfoContext`, dawcore's ruler band and `<daw-ruler>`; the empty tracks height by React's `<WaveformViewOptions emptyTracksHeight>` and dawcore's scroll-area `min-height` fallback
+  - `playheadLook.ts` — how both editors draw the playhead line: its black or white edge (`playheadEdgeColor`, `playheadEdgeCss`, `PLAYHEAD_EDGE_WIDTH`) and its place and width in whole device pixels (`snapToDevicePixel`, `snapWidthToDevicePixel`)
   - `htmlNumbers.ts` — how both editors read a number given as text: HTML's parsers (lenient and strict) and `numberUnder(given, rule)`; dawcore's number attributes and React's size options read through it
   - `positiveFinite.ts` — `isPositiveFinite`, the finite-and-above-0 check every package that depends on core calls (the worklets and the spectrogram worker keep their own: no core at run time there; transport's tempo-ramp curve checks a different rule, above 0 and below 1)
   - `viewDefaults.ts` — the view both editors start with: `DEFAULT_SAMPLES_PER_PIXEL`, `DEFAULT_ZOOM_LEVELS`, `DEFAULT_SAMPLE_RATE`
@@ -309,7 +311,7 @@ interface AudioClip {
   - **Theme Interface:** `WaveformTheme` defines all visual properties
     - Waveform colors: `waveOutlineColor`, `waveFillColor`, `waveProgressColor`
     - Timescale: `timeColor`, `timeMinorTickColor`, `timeMinorLabelColor` (optional; unset, `timeColor` faded), `timescaleBackgroundColor`
-    - Playback UI: `playheadColor`, `selectionColor`
+    - Playback UI: `playheadColor`, `playheadEdgeColor` (optional), `selectionColor`
     - Clip headers: `clipHeaderBackgroundColor`, `clipHeaderBorderColor`, `clipHeaderTextColor`
   - **Default Theme:** Exported `defaultTheme` object with sensible defaults
   - **Type Safety:** `styled.d.ts` extends styled-components' `DefaultTheme` for autocomplete
@@ -1713,7 +1715,7 @@ See `website/src/components/examples/` for 20 complete examples covering minimal
 
 **Areas:** every test carries a surface tag (`@react` or `@webcomponents`) and optional feature tags, named after the GitHub area labels. `e2e/areas.ts` maps each area to the dev servers and the routes it needs; `playwright.config.ts` (test filter, servers) and `e2e/global-setup.ts` (route warm-up) read the selection from it, and `scripts/e2e/check-areas.mjs` checks the tags of the listed suite and the pages the specs open against it.
 
-**Accessibility scan:** `e2e/axe.spec.ts` runs axe-core (`@axe-core/playwright`, WCAG 2.2 AA and best practices) on every Docusaurus example page (the routes of `react` in `e2e/areas.ts`, which `scripts/e2e/areas.test.mjs` keeps equal to the page files; light and dark colour scheme) and every dawcore-native page (`examples/dawcore-native/*.html`, fixtures left out). The examples on other dev servers (dawcore-tone, dawcore-wam, react-starter, media-element-player) are not scanned. `e2e/axe-known.ts` lists the violations the pages have today, each against its open issue; a violation no entry matches, or an entry (or one of its selectors or colour pairs) that matches nothing on a page it names, fails the page's test.
+**Accessibility scan:** `e2e/axe.spec.ts` runs axe-core (`@axe-core/playwright`, WCAG 2.2 AA and best practices) on every Docusaurus example page (the routes of `react` in `e2e/areas.ts`, which `scripts/e2e/areas.test.mjs` keeps equal to the page files; light and dark colour scheme) and every dawcore-native page (`examples/dawcore-native/*.html`, fixtures left out). The examples on other dev servers (dawcore-tone, dawcore-wam, react-starter, media-element-player) are not scanned. `e2e/axe-known.ts` lists the violations that wait for a fix, each against its open issue (none when the list is empty); a violation no entry matches, or an entry (or one of its selectors or colour pairs) that matches nothing on a page it names, fails the page's test.
 
 ### Data Attributes
 

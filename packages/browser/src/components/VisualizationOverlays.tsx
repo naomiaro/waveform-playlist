@@ -78,9 +78,10 @@ export const WaveformSelection: React.FC = React.memo(function WaveformSelection
 const CustomPlayhead: React.FC<{
   renderPlayhead: RenderPlayheadFunction;
   color: string;
+  edgeColor?: string;
   samplesPerPixel: number;
   sampleRate: number;
-}> = ({ renderPlayhead, color, samplesPerPixel, sampleRate }) => {
+}> = ({ renderPlayhead, color, edgeColor, samplesPerPixel, sampleRate }) => {
   const { visualTimeRef } = usePlaybackRefs();
   const { isPlaying } = useIsPlaying();
   // Subscribed for the re-render only, so a seek while stopped moves a custom
@@ -94,6 +95,7 @@ const CustomPlayhead: React.FC<{
   return renderPlayhead({
     position: (visualTime * sampleRate) / samplesPerPixel,
     color,
+    edgeColor,
     isPlaying,
     visualTimeRef,
     samplesPerPixel,
@@ -119,11 +121,12 @@ export const WaveformPlayhead: React.FC<WaveformPlayheadProps> = ({ renderPlayhe
     <CustomPlayhead
       renderPlayhead={renderPlayhead}
       color={theme.playheadColor}
+      edgeColor={theme.playheadEdgeColor}
       samplesPerPixel={samplesPerPixel}
       sampleRate={sampleRate}
     />
   ) : (
-    <AnimatedPlayhead color={theme.playheadColor} />
+    <AnimatedPlayhead color={theme.playheadColor} edgeColor={theme.playheadEdgeColor} />
   );
 };
 

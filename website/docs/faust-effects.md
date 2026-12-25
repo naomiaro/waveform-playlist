@@ -13,7 +13,7 @@ description: 'Compile a Faust effect ahead of time and load it into <daw-editor>
 
 `@dawcore/faust` (and `addFaustEffect()`) is only for **live compilation**: the DSP source is written or supplied while the app is running — a live-coding tool, a DSP playground, user-authored effects. It downloads and runs the Faust compiler in the browser.
 
-|                                      | Precompiled (this guide)                                                                                            | Live (`@dawcore/faust`)                                       |
+| Aspect                               | Precompiled (this guide)                                                                                            | Live (`@dawcore/faust`)                                       |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
 | When the DSP is compiled             | At build time, on your machine                                                                                      | In the user's browser                                         |
 | What the browser downloads           | The effect (a few kB of WebAssembly) and a ~190 kB runtime                                                          | The Faust compiler: about 8 MB, 2.5 MB gzipped                |
@@ -45,7 +45,7 @@ Track chains are stereo, so give the effect two inputs and two outputs. Every `h
 
 There are two ways to compile and load it. Both produce the same sound.
 
-|                        | Route A: AudioWorklet effect                | Route B: WAM plugin                               |
+| Aspect                 | Route A: AudioWorklet effect                | Route B: WAM plugin                               |
 | ---------------------- | ------------------------------------------- | ------------------------------------------------- |
 | Compiler               | `faust2wasm` from `@grame/faustwasm`        | `faust2wam` from `@shren/faust2wam`               |
 | Loads with             | `registerEffect()` + about 30 lines of glue | `addWamPlugin(url)` — no glue                     |

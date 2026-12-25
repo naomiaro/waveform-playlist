@@ -406,6 +406,66 @@ test.describe('Forced colours: React sliders', REACT_TAGS, () => {
   }
 });
 
+/** The example pages' own controls whose fill is what shows them. */
+test.describe('Forced colours: controls of the React example pages', REACT_TAGS, () => {
+  for (const scheme of SCHEMES) {
+    test(`the MIDI page's switches show their edge, thumb and state, ${scheme} palette`, async ({
+      page,
+      baseURL,
+    }) => {
+      await forcedPage(page, scheme);
+      await page.goto(`${baseURL}/examples/midi`);
+      const control = page.getByRole('switch', { name: 'Auto-scroll' });
+      await expect(control).toBeChecked();
+      const [text, highlight, highlightText] = [
+        rgbOf(await systemColor(page, 'CanvasText')),
+        await highlightOver(page, 'Canvas'),
+        rgbOf(await systemColor(page, 'HighlightText')),
+      ];
+      const pixels = async (colours: string[]) =>
+        sliderPixels(page, (await control.boundingBox())!, colours);
+
+      const [onTrack, onThumb] = await pixels([highlight, highlightText]);
+      expect(onTrack, 'track, on').toBeGreaterThan(MIN_SLIDER_PIXELS);
+      expect(onThumb, 'thumb, on').toBeGreaterThan(MIN_SLIDER_PIXELS);
+
+      await control.click();
+      await expect(control).not.toBeChecked();
+      // Polled: the thumb slides to its other end.
+      await expect.poll(async () => (await pixels([text]))[0]).toBeGreaterThan(MIN_SLIDER_PIXELS);
+      expect((await pixels([highlight]))[0], 'track, off').toBe(0);
+    });
+
+    test(`the effects dialog has an edge, and its sliders a track and thumb, ${scheme} palette`, async ({
+      page,
+      baseURL,
+    }) => {
+      await forcedPage(page, scheme);
+      await page.goto(`${baseURL}/examples/effects`);
+      await expect(page.locator('[data-waveform-state="ready"]')).toBeVisible({ timeout: 60_000 });
+      const colours = [
+        rgbOf(await systemColor(page, 'GrayText')),
+        rgbOf(await systemColor(page, 'CanvasText')),
+      ];
+      const expectDrawn = async (slider: Locator) => {
+        await slider.scrollIntoViewIfNeeded();
+        const [track, thumb] = await sliderPixels(page, (await slider.boundingBox())!, colours);
+        expect(track, 'track').toBeGreaterThan(MIN_SLIDER_PIXELS);
+        expect(thumb, 'thumb').toBeGreaterThan(MIN_SLIDER_PIXELS);
+      };
+      await expectDrawn(page.getByRole('slider', { name: 'Reverb Mix' }));
+
+      await page.getByRole('button', { name: 'FX 1' }).first().click();
+      const dialog = page.getByRole('dialog');
+      await expectDrawn(dialog.getByRole('slider').first());
+      const box = (await dialog.boundingBox())!;
+      const edge = { x: box.x + 20, y: box.y - 4, width: 100, height: 4 };
+      const [, line] = await sliderPixels(page, edge, colours);
+      expect(line, 'edge').toBeGreaterThanOrEqual(100);
+    });
+  }
+});
+
 /**
  * #1110: BaseSelect draws its arrow with gradients in the theme's text colour
  * (an image could not follow a var() theme), and forced colours drop a
@@ -496,25 +556,24 @@ test.describe('Forced colours: dawcore sliders', WEBCOMPONENTS_TAGS, () => {
 });
 
 /**
- * The focused thumb's ring is Highlight in forced colours, in both editors
- * (#1109 review). Chromium paints Highlight at an alpha below 1 in its
- * emulation, so the ring's colour depends on what is under it: the thumb's
- * CanvasText. The colour to count is read from a reference element painted
- * the same way (a Highlight border over a CanvasText background); the
- * unfocused slider has none of it.
+ * What Highlight looks like over another system colour. Chromium paints it at
+ * an alpha below 1 in its emulation, so the colour to count is read from a
+ * reference element painted the same way (a Highlight border over that
+ * background). The focused thumb's ring (both editors, #1109 review) is over
+ * the thumb's CanvasText, and the unfocused slider has none of it.
  */
-async function ringColour(page: Page): Promise<string> {
-  await page.evaluate(() => {
+async function highlightOver(page: Page, under: 'Canvas' | 'CanvasText'): Promise<string> {
+  await page.evaluate((under) => {
     const el = document.createElement('div');
-    el.id = 'ring-colour-reference';
+    el.id = 'highlight-reference';
     el.style.cssText =
       'position:fixed;left:0;top:0;width:20px;height:20px;box-sizing:border-box;' +
-      'forced-color-adjust:none;background:CanvasText;border:8px solid Highlight;' +
+      `forced-color-adjust:none;background:${under};border:8px solid Highlight;` +
       'z-index:2147483647';
     document.body.append(el);
-  });
+  }, under);
   const png = await page.screenshot({ clip: { x: 2, y: 2, width: 1, height: 1 } });
-  await page.evaluate(() => document.getElementById('ring-colour-reference')?.remove());
+  await page.evaluate(() => document.getElementById('highlight-reference')?.remove());
   return page.evaluate(
     async (src) => {
       const img = new Image();
@@ -536,7 +595,7 @@ async function ringColour(page: Page): Promise<string> {
 const MIN_RING_PIXELS = 20;
 
 async function expectFocusRing(page: Page, slider: Locator, what: string) {
-  const highlight = await ringColour(page);
+  const highlight = await highlightOver(page, 'CanvasText');
   const box = (await slider.boundingBox())!;
   const [before] = await sliderPixels(page, box, [highlight]);
   await slider.focus();

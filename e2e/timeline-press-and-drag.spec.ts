@@ -239,14 +239,12 @@ for (const [name, tag, editor] of [
       await editor.snapToSeconds(page);
       const row = editor.row(page, 0);
       // 200 px are 4.27 s, 330 px 7.04 s.
+      // Second 4 is at 187.5 px, and React's cursor is read where it is drawn: on a whole pixel.
+      const offSecond4 = async () => Math.abs((await editor.view(page)).cursor - 4 * PX_PER_SECOND);
       await press(page, row, 200);
-      await expect
-        .poll(async () => (await editor.view(page)).cursor)
-        .toBeCloseTo(4 * PX_PER_SECOND, 0);
+      await expect.poll(offSecond4).toBeLessThanOrEqual(0.5);
       await page.mouse.up();
-      await expect
-        .poll(async () => (await editor.view(page)).cursor)
-        .toBeCloseTo(4 * PX_PER_SECOND, 0);
+      await expect.poll(offSecond4).toBeLessThanOrEqual(0.5);
 
       await press(page, row, 200, 130);
       await page.mouse.up();

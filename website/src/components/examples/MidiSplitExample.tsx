@@ -62,7 +62,7 @@ const StatusLine = styled.div`
   text-overflow: ellipsis;
   margin-bottom: 0.5rem;
   font-size: 0.875rem;
-  color: var(--ifm-color-danger, #d08070);
+  color: var(--wfpl-danger-text, #af272b);
 `;
 
 function UndoRedoButtons() {

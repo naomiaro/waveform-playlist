@@ -715,7 +715,7 @@ test.describe('dawcore: custom track-controls rows (#484)', { tag: '@webcomponen
   });
 
   test(
-    'focus in a custom row goes to <body> when the row goes (an arrangement handed in)',
+    'focus in a custom row goes to the timeline when every row goes (an arrangement handed in)',
     ACCESSIBILITY,
     async ({ page }) => {
       await page.evaluate(() => (document.querySelector('#lead .fx') as HTMLElement).focus());
@@ -724,9 +724,10 @@ test.describe('dawcore: custom track-controls rows (#484)', { tag: '@webcomponen
       const after = await page.evaluate(async () => {
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
         const r = document.querySelector('#lead .fx')!.getBoundingClientRect();
-        return { active: document.activeElement?.localName, box: { ...r.toJSON() } as Box };
+        const focused = document.querySelector('#editor')!.shadowRoot!.activeElement;
+        return { active: focused?.className, box: { ...r.toJSON() } as Box };
       });
-      expect(after.active).toBe('body');
+      expect(after.active).toBe('scroll-area');
       expect(notDrawn(after.box)).toBe(true);
     }
   );
