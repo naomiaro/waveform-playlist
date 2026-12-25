@@ -306,6 +306,7 @@ const MessageSpace = styled.span`
   font-size: var(--font-size-1);
   line-height: var(--line-height-1);
   letter-spacing: var(--letter-spacing-1);
+  white-space: normal;
 
   &::before {
     content: attr(data-message);

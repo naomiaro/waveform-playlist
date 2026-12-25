@@ -86,6 +86,9 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ items: itemsProp }) => {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  // The last key event that something in the menu used itself. The event, not a
+  // flag: it says nothing about the next one.
+  const usedKeyRef = useRef<KeyboardEvent | null>(null);
   // The focus in the menu goes back to its button before the menu leaves the
   // page, or it would fall to <body>. Now, not in an effect: a dialog a choice
   // opens gives the focus back to what has it at that moment. Also from <body>:
@@ -176,8 +179,9 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ items: itemsProp }) => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // An Escape that cancels an input method's text, in a field of the menu (#1292).
       if (isComposingKey(e)) return;
-      // An Escape that a field of the menu used itself (a time put back).
-      if (e.key === 'Escape' && !e.defaultPrevented) close();
+      // Not one that a field of the menu used (a time put back). `defaultPrevented`
+      // here can also come from a shortcut of the app on the document.
+      if (e.key === 'Escape' && usedKeyRef.current !== e) close();
     };
     document.addEventListener('mousedown', handleClick);
     document.addEventListener('keydown', handleKeyDown);
@@ -212,6 +216,9 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ items: itemsProp }) => {
             $top={dropdownPos.top}
             $left={dropdownPos.left}
             onMouseDown={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              if (e.defaultPrevented) usedKeyRef.current = e.nativeEvent;
+            }}
           >
             {items.map((item, index) => (
               <React.Fragment key={item.id}>

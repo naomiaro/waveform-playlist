@@ -44,6 +44,16 @@ test.describe('Flexible API Example', { tag: '@react' }, () => {
     await start.press('Enter');
     await expect(start).toHaveValue('abc');
     expect(await field.boundingBox()).toEqual(before);
+    const message = field.getByRole('alert');
+    const kept = await message.evaluate(
+      (el) => getComputedStyle(el.parentElement!, '::before').visibility
+    );
+    expect(kept).toBe('hidden');
+    // Also in a row that does not wrap its text.
+    const text = await message.boundingBox();
+    await field.evaluate((el) => (el.style.whiteSpace = 'nowrap'));
+    expect(await message.boundingBox()).toEqual(text);
+    expect(await field.boundingBox()).toEqual(before);
     await expect(start).toHaveAccessibleDescription('Not a time. Write it like 00:01:23.500');
     await expect(end).toHaveValue('00:00:03.250');
 

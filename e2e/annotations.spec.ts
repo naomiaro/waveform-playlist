@@ -632,6 +632,19 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
       const fontSize = await message.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
       expect(text.height).toBeGreaterThan(2 * fontSize);
 
+      // The kept text itself is never drawn.
+      const reserved = message.locator('..');
+      expect(await reserved.evaluate((el) => getComputedStyle(el, '::before').visibility)).toBe(
+        'hidden'
+      );
+
+      // In a toolbar that does not wrap its text, the message still does.
+      await startInput.evaluate((el) => (el.closest('div')!.style.whiteSpace = 'nowrap'));
+      expect(await message.boundingBox()).toEqual(text);
+      expect(await reserved.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(
+        Math.ceil(input.width)
+      );
+
       // A word wider than the input, as a translation can have, breaks.
       const wide = await message.evaluate((el) => {
         const word = 'Zeitangabe'.repeat(6);

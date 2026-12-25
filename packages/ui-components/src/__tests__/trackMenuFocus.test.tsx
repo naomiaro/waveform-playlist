@@ -78,6 +78,47 @@ describe('the focus when a track menu closes', () => {
     expect(screen.queryByLabelText('Start')).toBeNull();
   });
 
+  it('closes on an Escape that a listener of the app outside the menu has prevented', () => {
+    // The app's Stop shortcut, there before the menu opens and so called first.
+    const stop = vi.fn((e: KeyboardEvent) => e.preventDefault());
+    document.addEventListener('keydown', stop);
+    try {
+      const { button, choice } = open();
+      fireEvent.keyDown(choice, { key: 'Escape' });
+      expect(stop).toHaveBeenCalledTimes(1);
+      expect(isOpen()).toBe(false);
+      expect(document.activeElement).toBe(button);
+    } finally {
+      document.removeEventListener('keydown', stop);
+    }
+  });
+
+  it('closes on that Escape also right after one that a field of the menu used', () => {
+    const stop = (e: KeyboardEvent) => e.preventDefault();
+    document.addEventListener('keydown', stop);
+    try {
+      render(
+        <ThemeProvider theme={defaultTheme}>
+          <TrackMenu
+            items={[
+              { id: 't', content: <TimeInput id="t" label="Start" value={7} format="seconds" /> },
+            ]}
+          />
+        </ThemeProvider>
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Track menu' }));
+      const field = screen.getByLabelText('Start');
+      fireEvent.change(field, { target: { value: 'soon' } });
+      fireEvent.keyDown(field, { key: 'Escape' });
+      expect(screen.queryByLabelText('Start')).toBe(field);
+      // From outside the menu, which the note of the last one must not reach.
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+      expect(screen.queryByLabelText('Start')).toBeNull();
+    } finally {
+      document.removeEventListener('keydown', stop);
+    }
+  });
+
   it('goes to the button on Escape when a press on plain text left it nowhere', () => {
     const { button, choice } = open();
     choice.blur();

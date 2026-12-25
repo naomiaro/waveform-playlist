@@ -45,6 +45,7 @@ const MessageSpace = styled.span`
   font-size: ${(props) => props.theme.fontSizeSmall};
   color: ${(props) => props.theme.textColor};
   overflow-wrap: anywhere;
+  white-space: normal;
 
   &::before {
     content: attr(data-message);
