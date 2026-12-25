@@ -72,6 +72,8 @@ function createModel() {
     at: 0,
     /** `at` is a time that was asked for or read, not one the clock has run to. */
     isKnown: true,
+    /** The page moved it as it ran: the playout may say the time it had noted, a rounding away. */
+    isRounded: false,
     end: null as number | null,
     rate: 1,
     isSuspended: false,
@@ -93,6 +95,7 @@ function createModel() {
   const move = (to: number) => {
     m.at = to;
     m.isKnown = true;
+    m.isRounded = false;
   };
   const outsidePlay = () => {
     if (m.at >= LENGTH) m.at = 0;
@@ -159,7 +162,9 @@ const STEPS: Record<string, Step> = {
     model: (o, t) => {
       const to = o.m.isLoading ? t + 0.01 : FakeAudio.rounded(t + 0.01);
       // Within a millisecond it is the same place.
-      if (Math.abs(to - o.m.at) > 0.001) o.move(to);
+      if (Math.abs(to - o.m.at) <= 0.001) return;
+      o.move(to);
+      o.m.isRounded = o.m.mode === 'run';
     },
   },
   outsideRate: {
@@ -225,6 +230,12 @@ const TOGETHER = [
   ['outsideLoad', 'playBounded'],
   ['outsideSource', 'playBounded', 'pause'],
   ['source', 'seek', 'outsidePlay'],
+  ['outsideLoad', 'seek'],
+  ['outsideLoad', 'play', 'outsideLoad'],
+  ['outsideLoad', 'playBounded', 'outsideSource'],
+  ['outsideSource', 'play', 'outsideLoad', 'rate'],
+  ['outsideLoad', 'play', 'outsideSource', 'outsidePlay'],
+  ['outsideLoad', 'play', 'outsideLoad', 'playBounded'],
 ];
 
 const TIMES = [0, 1, 2.123456789, 3, 5, 8];
@@ -280,10 +291,12 @@ async function run(seed: number) {
     expect(playout.playbackRate, where).toBe(m.rate);
     if (random() < 0.4) return;
     const now = playout.getCurrentTime();
-    if (m.isKnown) expect(now, where).toBe(m.at);
+    if (m.isKnown && m.isRounded) expect(Math.abs(now - m.at), where).toBeLessThan(1e-6);
+    else if (m.isKnown) expect(now, where).toBe(m.at);
     else expect(Math.abs(now - m.at), `${where}: at ${now}, not ${m.at}`).toBeLessThan(0.3);
     m.at = now;
     m.isKnown = m.mode !== 'run';
+    m.isRounded = false;
   };
 
   for (let i = 0; i < 25; i++) {

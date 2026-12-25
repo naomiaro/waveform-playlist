@@ -28,6 +28,7 @@ export class FakeAudio extends EventTarget {
   paused = true;
   ended = false;
   _rate = 1;
+  defaultPlaybackRate = 1;
   volume = 1;
   muted = false;
   preload = '';
@@ -144,7 +145,7 @@ export class FakeAudio extends EventTarget {
     this.readyState = 0;
     this._run();
     this._later('emptied');
-    this.playbackRate = 1;
+    this.playbackRate = this.defaultPlaybackRate;
     this._later('loadedmetadata', () => {
       this.readyState = 4;
       if (this._time !== 0) this.currentTime = this._time;

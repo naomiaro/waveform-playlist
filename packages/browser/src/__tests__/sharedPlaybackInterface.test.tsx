@@ -962,16 +962,17 @@ describe('the library controls under MediaElementProvider', () => {
     expect(cursor()).toBe(0);
     expect(fake.play).not.toHaveBeenCalled();
 
-    // During playback each one restarts playback at the new position.
+    // During playback each one moves playback there.
     await act(async () => {
       fireEvent.click(button('Play'));
     });
     fake.time = 3;
     await runFrame();
     act(() => fireEvent.click(button('Skip Forward')));
-    expect(fake.play).toHaveBeenLastCalledWith(undefined, 5);
+    expect(fake.seekTo).toHaveBeenLastCalledWith(5);
     act(() => fireEvent.click(button('Rewind')));
-    expect(fake.play).toHaveBeenLastCalledWith(undefined, 0);
+    expect(fake.seekTo).toHaveBeenLastCalledWith(0);
+    expect(fake.play).toHaveBeenCalledTimes(1);
     // Still playing: the toggle says Pause.
     expect(button('Pause')).toBeTruthy();
   });

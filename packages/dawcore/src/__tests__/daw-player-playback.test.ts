@@ -3,6 +3,7 @@
 // core's (`createPlayback.test.ts`), and `playSequences.test.ts` compares the
 // two at random.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DawPlayerElement } from '../elements/daw-player';
 import { FakeAudio } from '../../../../scripts/testing/fake-audio.mjs';
 
 const audio = () => FakeAudio.last;
@@ -406,6 +407,32 @@ describe('what the engine reports, in each state of the player', () => {
       expect(audio().paused).toBe(true);
     }
   );
+
+  it.each([
+    ['seekTo', (player: DawPlayerElement) => player.seekTo(6), 6],
+    ['playbackRate', (player: DawPlayerElement) => player.setPlaybackRate(2), 0],
+  ] as const)(
+    '%s in the task of a load of the page does not play on',
+    async (_name, call, time) => {
+      const { player, events, look } = await bring('playing');
+      for (const load of [() => audio().load(), () => void (audio().src += '?')]) {
+        player.play();
+        await events();
+        load();
+        call(player);
+        expect(await events()).toEqual(['stop']);
+        expect([look(), audio().paused]).toEqual([['stopped', time], true]);
+      }
+    }
+  );
+
+  it('a seek in the task of a pause made on the element does not play on', async () => {
+    const { player, events, look } = await bring('playing');
+    audio().pause();
+    player.seekTo(6);
+    expect(await events()).toEqual(['pause']);
+    expect([look(), audio().paused]).toEqual([['paused', 6], true]);
+  });
 
   it('a src of the page that fails: daw-stop, then daw-error', async () => {
     const { player, events } = await bring('playing');

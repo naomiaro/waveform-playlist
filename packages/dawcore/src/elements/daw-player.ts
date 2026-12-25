@@ -631,9 +631,7 @@ export class DawPlayerElement extends AnnouncingElement {
     [
       'ratechange',
       () => {
-        const old = this._playbackRate;
         this._playbackRate = this._engine.playbackRate;
-        this.requestUpdate('playbackRate', old);
       },
     ],
   ];

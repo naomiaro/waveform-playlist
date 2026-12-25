@@ -226,9 +226,11 @@ export function createModelPlayer(
       playedOutside(position);
     },
     outsideSeek: ({ to }) => {
+      const { cursor } = playback.getSnapshot();
       position = to;
       if (isAudible) playback.reached(position);
-      else send({ type: 'seek', to });
+      // One to where it is moves nothing: Stop returns to where the play began.
+      else if (to !== cursor) send({ type: 'seek', to });
     },
     outsideLoad: loadedOutside,
     outsideLoadPlay: () => {

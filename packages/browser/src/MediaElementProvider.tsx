@@ -404,6 +404,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   const warnedRefusalRef = useRef<unknown>(null);
   // The app has loaded the audio element itself: what it does since is not ours to silence.
   const isLoadedByAppRef = useRef(false);
+  const elementRef = useRef<HTMLAudioElement | undefined>(undefined);
   // Moves the cursor of a silent player to where the app has put its audio element.
   const followPlaceRef = useRef(() => {});
   // The zoom level follows the prop (#828), no finer than the waveform data:
@@ -570,9 +571,9 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     // The player is given no end: its own timer does not follow a pause or a
     // change of the speed. The frames and `timeupdate` watch the end.
     start: (from) => playoutRef.current?.play(undefined, from),
-    // Played again from there, not moved under the running play: the player
-    // schedules the fades in `play()`.
-    move: (to) => playoutRef.current?.play(undefined, to),
+    // Not another `play()`: the app may have loaded or paused the element in
+    // this task, and its event, which ends the play, is still to come.
+    move: (to) => playoutRef.current?.seekTo(to),
     setEnd: () => {},
     pause: () => playoutRef.current?.pause(),
     // Not its `stop()`, which rewinds the element to 0.
@@ -592,7 +593,10 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     // A media element reports the audible position: one time for logic and
     // for drawing.
     readFrame() {
-      const time = playoutRef.current?.getCurrentTime() ?? 0;
+      // Silent by the app's hand, with the event of that to come: what the
+      // element says of its place is no progress of the play.
+      const isSilent = elementRef.current?.paused === true;
+      const time = isSilent ? currentTimeRef.current : (playoutRef.current?.getCurrentTime() ?? 0);
       return { time, visualTime: time, sampleRate, samplesPerPixel: samplesPerPixelRef.current };
     },
     refused(error) {
@@ -729,6 +733,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         // first, and says where that is. One of a custom `createPlayout` may
         // give no element.
         const element = added?.element;
+        elementRef.current = element;
         const followPlace = () => {
           if (!cancelled) playerRestsAt(playout.getCurrentTime());
         };

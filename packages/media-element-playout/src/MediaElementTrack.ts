@@ -446,10 +446,13 @@ export class MediaElementTrack {
 
   /**
    * Seek to a specific time, held to the length once that is known; the
-   * element keeps a time set before it.
+   * element keeps a time set before it. During a play the fades are those of
+   * the new place.
    */
   seekTo(time: number): void {
-    this.audioElement.currentTime = Math.max(0, Math.min(time, this.duration || Infinity));
+    const at = Math.max(0, Math.min(time, this.duration || Infinity));
+    this.audioElement.currentTime = at;
+    if (this._fadesScheduled) this._scheduleFades(at);
   }
 
   /**

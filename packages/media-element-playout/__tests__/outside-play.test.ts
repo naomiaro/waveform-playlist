@@ -181,6 +181,125 @@ describe('a pause or a play made on the element', () => {
       expect([playout.isPlaying, audio().paused]).toEqual([false, true]);
     });
 
+    it.each([
+      ['load()', () => audio().load()],
+      ['another src', () => void (audio().src = 'page.mp3')],
+      [
+        'another src with the speed set again',
+        () => {
+          audio().src = 'page.mp3';
+          audio().playbackRate = 1.5;
+        },
+      ],
+    ])('a later load ends the wait of a play with nothing loaded: %s', async (_name, load) => {
+      for (const isFirst of [true, false]) {
+        const { playout, events, answer } = suspended();
+        // The first audio is still loading, or the page has loaded other.
+        if (isFirst) audio().readyState = 0;
+        else audio().load();
+        playout.play(undefined, 3);
+        load();
+        const rate = audio().playbackRate;
+        await events();
+        expect(playout.isPlaying).toBe(false);
+        // The marker is gone, from the element and from what is told.
+        expect(audio().defaultPlaybackRate).toBe(1);
+        expect(audio().playbackRate).toBeCloseTo(rate, 5);
+        expect(playout.playbackRate).toBe(audio().playbackRate);
+        expect(Number.isInteger(audio().playbackRate * 2)).toBe(true);
+        answer()!.resolve();
+        await events();
+        expect([playout.isPlaying, audio().paused]).toEqual([false, true]);
+      }
+    });
+
+    it.each(['the context', 'a pause', 'the audio'])(
+      'a play with nothing loaded leaves the default speed as it was after %s',
+      async (how) => {
+        const { playout, events, answer } = suspended();
+        audio().defaultPlaybackRate = 2;
+        audio().readyState = 0;
+        playout.play(undefined, 3);
+        if (how === 'the context') answer()!.resolve();
+        else if (how === 'a pause') playout.pause();
+        await events();
+        if (how !== 'a pause') audio().emit('loadedmetadata');
+        expect(audio().defaultPlaybackRate).toBe(2);
+        expect(playout.isPlaying).toBe(how !== 'a pause');
+      }
+    );
+
+    it('another play after a later load waits anew, and the default speed stays the element’s', async () => {
+      const { playout, events, answer } = suspended();
+      audio().load();
+      playout.play(undefined, 3);
+      audio().load();
+      playout.play(undefined, 5);
+      await events();
+      expect(playout.isPlaying).toBe(true);
+      answer()!.resolve();
+      await events();
+      expect([playout.isPlaying, audio().paused]).toEqual([true, false]);
+      expect([audio().defaultPlaybackRate, audio().playbackRate]).toEqual([1, 1]);
+      // The page's own default is left alone from then on.
+      audio().defaultPlaybackRate = 1.5;
+      playout.pause();
+      expect(audio().defaultPlaybackRate).toBe(1.5);
+    });
+
+    it('the default speed is not touched for audio that has loaded', () => {
+      const { playout } = suspended();
+      playout.play(undefined, 3);
+      expect(audio().defaultPlaybackRate).toBe(1);
+    });
+
+    it.each([false, true])(
+      'the page’s own play of audio it set before the first had loaded is another play (waited first: %s)',
+      async (isWaiting) => {
+        const { playout, events, context, answer } = suspended();
+        if (!isWaiting) context.state = 'running';
+        audio().readyState = 0;
+        playout.play(undefined, 3, 1);
+        answer()?.resolve();
+        await events();
+        const isPlaying: boolean[] = [];
+        audio().addEventListener('emptied', () => isPlaying.push(playout.isPlaying));
+        const from: number[] = [];
+        playout.on('play', () => from.push(playout.getCurrentTime()));
+        audio().currentTime = 0;
+        audio().src = 'page.mp3';
+        void audio().play();
+        await events();
+        // Ended first, at the load, and with its end.
+        expect([isPlaying, from]).toEqual([[false], [0]]);
+        await vi.advanceTimersByTimeAsync(6_000);
+        expect(playout.isPlaying).toBe(true);
+        expect(audio().defaultPlaybackRate).toBe(1);
+      }
+    );
+
+    it('a speed set by the playout in the wait is not taken for a load, nor hides one', async () => {
+      const { playout, events } = suspended();
+      audio().load();
+      playout.play(undefined, 3);
+      playout.setPlaybackRate(2);
+      await events();
+      expect([playout.isPlaying, playout.playbackRate]).toEqual([true, 2]);
+      audio().load();
+      playout.play(undefined, 3);
+      audio().load();
+      playout.setPlaybackRate(1.5);
+      await events();
+      expect([playout.isPlaying, playout.playbackRate]).toEqual([false, 1.5]);
+      // Also when it is the speed there was.
+      audio().load();
+      playout.play(undefined, 3);
+      audio().load();
+      playout.setPlaybackRate(1);
+      await events();
+      expect([playout.isPlaying, playout.playbackRate]).toEqual([false, 1]);
+    });
+
     it('a play made past the end of the paused one waits without that end', async () => {
       const { playout, events, answer, context } = suspended();
       context.state = 'running';
@@ -681,6 +800,32 @@ describe('a pause or a play made on the element', () => {
     const own = gain.calls;
     await events();
     expect(gain.calls).toBe(own);
+  });
+
+  it('a seek during a play has the fades of where it goes', async () => {
+    const gains: ReturnType<typeof gainParam>[] = [];
+    const audioContext = {
+      state: 'running',
+      currentTime: 0,
+      destination: {},
+      createMediaElementSource: () => ({ connect() {}, disconnect() {} }),
+      createGain: () => {
+        const gain = gainParam();
+        gains.push(gain);
+        return { gain, connect() {}, disconnect() {} };
+      },
+    } as unknown as AudioContext;
+    const { playout, events } = setup({ audioContext, fadeIn: { duration: 10 } });
+    // Nothing plays: there is none to move.
+    playout.seekTo(1);
+    const made = gains.length;
+    playout.play(undefined, 2);
+    await events();
+    playout.seekTo(6);
+    expect(gains.slice(made)).toHaveLength(1);
+    expect(gains[made].calls).toBeGreaterThan(0);
+    // The element plays on: it is not started again.
+    expect(await events()).toEqual([]);
   });
 
   it('a load of the page takes the fades off, and a play with it has those of the start', async () => {
