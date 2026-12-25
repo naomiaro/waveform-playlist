@@ -530,6 +530,11 @@ interface PlayoutAdapter {
   readonly roundTripLatency?: number | undefined;
   // Optional, in seconds. The browser's figure, for an adapter whose audioContext does not report outputLatency
   readonly contextOutputLatency?: number | undefined;
+
+  // Optional. The MIDI of a track for an export, with the voices that play it now (null: no notes): asked once
+  // per MIDI track when the export starts, also during playback. MidiRender: { endTime, render(window) }, the
+  // notes as an AudioBuffer before effects, volume, pan and mute. Without it exports leave MIDI out, with a warning.
+  prepareMidiRender?(track: PlayoutTrack): MidiRender | null;
 }
 ```
 

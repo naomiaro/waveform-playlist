@@ -929,6 +929,82 @@ grep -rnE "<(Waveform|WaveformEditor|MediaElementWaveform|WaveformFrame|Waveform
 </WebAudioProvider>
 ```
 
+## The multitrack view is a group named `Audio editor`
+
+**Packages:** `@waveform-playlist/browser`, `ui-components`.
+
+The outermost element of `<Waveform />`, `<WaveformEditor />` and `<WaveformRoot>` is now a `role="group"` named by their new `aria-label` prop (default `Audio editor`, core's `DEFAULT_EDITOR_LABEL`) or by the element their `aria-labelledby` points at, around the track controls and the timeline's region. `<MediaElementWaveform />` is no group. A hand-built `WaveformFrame` takes the same two props and is a group only with one of them. The canvases of waveforms, piano rolls and spectrograms, and the icons beside the volume slider and in the track menu's button, are hidden from assistive technology, which announced each as an unnamed canvas or image. `<daw-editor>` does the same.
+
+**Find:** pages with more than one multitrack view, tests that look for a group or an image by its role, and CSS or selectors on `[role="group"]`:
+
+```bash
+grep -rnE "<(Waveform|WaveformEditor|WaveformFrame|WaveformRoot)([ />]|$)|ByRole\(['\"](group|img|image)|\[role=['\"]?group" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.css' --exclude-dir=node_modules .
+```
+
+**Replace with:** a name of its own for each view of such a page; in a test, the group's name (`getByRole('group', { name: 'Vocals' })`). A selector for the tracks' groups, such as `[role="group"]:has(…)`, now also matches the view around them: take the innermost, `[role="group"] [role="group"]`.
+
+```tsx
+<Waveform aria-label="Podcast" />
+```
+
+## `LoopButton` is a toggle labelled `Loop`
+
+**Packages:** `@waveform-playlist/browser`, `ui-components`.
+
+`<LoopButton />` said its state in its text, `Loop On` or `Loop Off`, which also reads as what a press does. The text is now always `Loop`, `aria-pressed` holds the state, and the button is filled while looping is on and outlined while it is off (in forced colours, the system's highlight while on). `children` replace the text. The tooltips `Enable loop` and `Disable loop` are gone.
+
+A `BaseControlButton` of yours with `aria-pressed` gets the same look: outlined while `aria-pressed` is `false`. The outlined state swaps two theme colours: `buttonBackground` is the colour of its word and frame, and `buttonText` its background. A theme whose `buttonBackground` is a gradient cannot colour a word with it.
+
+A class of yours that sets a background and a word colour wins at rest in both states, which then differ by the frame alone (2 px in the word's colour, while the button is off): give the state that is on, or off, colours of its own (`.my-loop[aria-pressed='true']`). Under the pointer the library's hover colours show, the background in both states and the word too while the button is off, and while the button is unavailable its dimmed colours: a class that colours those as well needs rules of more weight (`.my-loop.my-loop:hover:not([aria-disabled='true'])`). In forced colours the button that is on keeps the system's highlight (its grey while unavailable), whatever your class sets.
+
+**Find:** text queries for the old labels, loop buttons of your own that copied them, and `BaseControlButton` with `aria-pressed`:
+
+```bash
+grep -rnE "Loop (On|Off)|(Enable|Disable) loop|LoopButton|BaseControlButton" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules .
+```
+
+**Replace with:** a query by name and state in a test, and the constant label with `aria-pressed` on a button of your own. With a gradient in `buttonBackground`, give the button a class that sets its `color` and `background` while `aria-pressed` is `false`, or use a plain colour in the theme.
+
+```tsx
+// Before
+await page.getByRole('button', { name: 'Loop Off' }).click();
+<button onClick={toggleLoop}>{isLoopEnabled ? 'Loop On' : 'Loop Off'}</button>;
+
+// After
+await page.getByRole('button', { name: 'Loop', exact: true, pressed: false }).click();
+<button onClick={toggleLoop} aria-pressed={isLoopEnabled}>
+  Loop
+</button>;
+```
+
+## In forced colours your own colours no longer hide the state of a control
+
+**Packages:** `@waveform-playlist/browser`, `ui-components`, `annotations`.
+
+In forced colours (a high-contrast theme, `forced-colors: active`) some controls draw their state in system colours: a pressed Mute, Solo or Loop is a `Highlight` fill, an unavailable button has `GrayText` text, and a select and the sliders draw themselves. A class of yours that coloured such a control won over that: your colours showed on a pressed Mute or Solo, a select or a slider, and an unavailable button looked like an available one. The library's forced colours for these states are now `!important`, the 2 px focus ring of those that draw one included. What tells no state stays yours: a border on a slider, a `background-image` on a button that is not pressed, your own content in an unavailable button (an icon). Outside forced colours nothing changes: your class wins as before.
+
+**Find:** CSS and styled components of yours that colour these controls:
+
+```bash
+grep -rnE "forced-colors|aria-(pressed|disabled)|slider-thumb|range-(thumb|track)|styled\((Base(Button|ControlButton|Select|SelectSmall|Slider)|Button|Slider)\)" --include='*.css' --include='*.scss' --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules .
+```
+
+**Replace with:** nothing. A rule of your own inside `@media (forced-colors: active)` needs `!important` and more weight than the library's (`.my-mute.my-mute.my-mute[aria-pressed='true']`): use system colours there.
+
+## An annotation's edge handles are 24 px wide, and a click on one selects the annotation
+
+**Packages:** `@waveform-playlist/annotations`, `browser`.
+
+The pointer target at each end of an editable annotation box is 24 px wide (WCAG 2.5.8; it was 8 px). In a box under 72 px wide the handles shrink so that 24 px stay between them, to 8 px at 40 px; under 40 px the part between them shrinks too, and under 16 px each handle is half the box. The look is unchanged: the bar and the background under the pointer are drawn in the 8 px at the box's edge. Since the handles lie over more of the box, a click on one that drags nothing is a click on the box: it selects and plays the annotation, and `AnnotationBox` calls `onClick`. It did nothing before. `<daw-editor>` does the same.
+
+**Find:** boxes of your own around `AnnotationBox`, and tests that press a handle:
+
+```bash
+grep -rnE "\bAnnotationBox\b|data-edge|annotation-boundary-(start|end)" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules .
+```
+
+**Replace with:** nothing, unless your `onClick` does more than select: it now also runs for a click on an edge.
+
 ## Clip parts carry no dnd-kit attributes: the header is a button, the trim handles are for the pointer only
 
 **Packages:** `@waveform-playlist/browser`, `ui-components`.
@@ -1096,6 +1172,35 @@ const seconds = duration + 0.1;
 // After
 const { duration: seconds } = await exportWav(tracks, trackStates, options);
 ```
+
+## WAV export renders MIDI tracks
+
+**Packages:** `@waveform-playlist/browser` (`@waveform-playlist/browser/tone`), `@waveform-playlist/engine`, `@waveform-playlist/playout`.
+
+`exportWav()` and `<ExportWavButton>` left MIDI tracks out of the file. They now render them, with the voices that play them: the SoundFont given to `useToneAdapter({ soundFontCache })`, else the built-in synths. The file ends when the last note has faded out, which can be after the last clip. The playout adapter makes the audio, through the new optional `prepareMidiRender(track)` of the engine's `PlayoutAdapter`. The Tone.js adapter has it; `NativePlayoutAdapter` plays no MIDI and has none. With an adapter that has none, and where there is no adapter (`useExportWav()` outside `WebAudioProvider`, or inside `MediaElementProvider`), MIDI tracks are still left out, now with a warning in the console for each.
+
+**Find:** exports, and adapters of your own that play MIDI:
+
+```bash
+grep -rnE "\bexportWav\b|useExportWav|ExportWavButton|PlayoutAdapter\b" src
+```
+
+**Replace with:** nothing, on the Tone.js adapter. To export without the MIDI tracks, mute them for the export:
+
+```tsx
+// Before
+await exportWav(tracks, trackStates);
+
+// After: the file has no MIDI
+const withoutMidi = trackStates.map((state, i) =>
+  tracks[i].kind === 'midi' ? { ...state, muted: true } : state
+);
+await exportWav(tracks, withoutMidi);
+```
+
+A muted track still counts for the length of the file, as every track does. Do not leave the MIDI tracks out of `tracks` instead: the file would then end with the last audio clip, and a session with MIDI alone would be refused with "No tracks to export".
+
+An adapter of your own renders MIDI once it has [`prepareMidiRender()`](/docs/framework-agnostic/engine#playoutadapter).
 
 ## Fades are drawn with a line along the curve, and at the lengths they play
 
@@ -1318,6 +1423,26 @@ grep -rn "onDragEnd" src
 ```
 
 **Replace with:** remove a `focus()` call that was there for that only.
+
+## The focus moves to the next track when its track is removed, and to the button when a track menu closes
+
+**Packages:** `@waveform-playlist/browser` (`<WaveformTrackControls>`, `<TrackRemoveButton />`), `@waveform-playlist/ui-components` (`CloseButton`, `TrackMenu`).
+
+In v18 the keyboard focus fell to `<body>` in both cases. Now:
+
+- When a track is removed while something in its panel has the focus (the remove button, a button of your own, an Undo or a Redo), the focus goes to the same control of the next track, else of the previous one, else to the timeline. No track is selected by it, and a focus elsewhere on the page is left alone. See [Track Management](/docs/react/guides/track-management#a-remove-button-and-a-reorder-grip).
+- One press of Enter on `<TrackRemoveButton />` or `CloseButton` is one click, however long the key is held.
+- A track menu that closes on Escape or after a choice in it gives the focus back to its button. The settings dialog gives it back there too. A press outside the menu leaves it with what was pressed. An Enter held on the menu's button opens the menu once.
+
+`<daw-editor>` does the first two as well.
+
+**Find:** code that moves the focus itself after a removal or a choice in the menu:
+
+```bash
+grep -rnE "TrackRemoveButton|CloseButton|TrackMenu|removeTrack\(|\.focus\(" src
+```
+
+**Replace with:** remove a `focus()` call that was there for that only. One you keep has the last word when it runs after the render that removed the track (in an effect, for example).
 
 ## An edit the playout adapter throws on is reported through `onAdapterError`, and the library's own edits no longer throw it
 

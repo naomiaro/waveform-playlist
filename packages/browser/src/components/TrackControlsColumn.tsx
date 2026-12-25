@@ -21,7 +21,13 @@ import {
   UntitledTrackContext,
   useWaveformRows,
   WaveformPartPlaceContext,
+  WaveformViewIdentityContext,
 } from './waveformLayoutContext';
+import {
+  createColumnFocus,
+  FocusAfterTrackRemoval,
+  type ColumnFocus,
+} from './FocusAfterTrackRemoval';
 import { DefaultTrackControls } from './DefaultTrackControls';
 import { ControlSlot, SelectedTrackMark, TracksLayout } from './visualizationLayout';
 import { useStableTemplate } from '../utils/stableTemplate';
@@ -84,6 +90,8 @@ interface TrackControlsSlotProps {
   top: number;
   animate: boolean;
   template: ReactNode;
+  /** The column's own, the same for its whole life. */
+  columnFocus: ColumnFocus;
 }
 
 /**
@@ -120,6 +128,7 @@ function TrackControlsSlotImpl({
   top,
   animate,
   template,
+  columnFocus,
 }: TrackControlsSlotProps) {
   const {
     setTrackMute,
@@ -216,8 +225,16 @@ function TrackControlsSlotImpl({
   const elementRef = useRef<HTMLDivElement | null>(null);
   const [isDragSource, setDragSource] = useState(false);
   const wiring = useMemo<TrackSlotWiring>(
-    () => ({ elementRef, setDragSource, handleCount: { current: 0 } }),
-    []
+    () => ({
+      elementRef,
+      setDragSource: (isSource) => {
+        if (isSource) columnFocus.draggedTrackId = trackId;
+        else if (columnFocus.draggedTrackId === trackId) columnFocus.draggedTrackId = null;
+        setDragSource(isSource);
+      },
+      handleCount: { current: 0 },
+    }),
+    [columnFocus, trackId]
   );
 
   // A press focuses the button it lands on and then clicks: the click finds
@@ -239,6 +256,12 @@ function TrackControlsSlotImpl({
   // app that is pending holds every transition back.
   const trackUse = useTrackUse();
   const select = () => trackUse.select(trackId);
+  // Also for a focus in the track's menu, which is drawn through a portal.
+  const onFocus = () => {
+    if (elementRef.current) columnFocus.rows.enter(trackId, elementRef.current);
+    // The focus of a removed track arrives here: that is no use of this one.
+    if (!columnFocus.isMoving) select();
+  };
 
   return (
     <ControlSlot
@@ -261,7 +284,7 @@ function TrackControlsSlotImpl({
         if (isCustomElement(e.target)) select();
       }}
       onChangeCapture={select}
-      onFocus={select}
+      onFocus={onFocus}
     >
       <div data-track-controls={trackId} style={SLOT_BODY_STYLE}>
         <TrackSlotWiringContext value={wiring}>
@@ -321,6 +344,10 @@ function WaveformTrackControlsImpl({ children }: WaveformTrackControlsProps) {
   const spectrogram = use(SpectrogramIntegrationContext);
   const { trackStates } = useMixer();
 
+  const [columnFocus] = useState(createColumnFocus);
+  const columnRef = useRef<HTMLDivElement>(null);
+  const viewIdentity = use(WaveformViewIdentityContext);
+
   // `null` and `undefined` both mean "not given".
   const template = useStableTemplate(children ?? DEFAULT_TEMPLATE);
 
@@ -345,7 +372,7 @@ function WaveformTrackControlsImpl({ children }: WaveformTrackControlsProps) {
 
   return (
     <TrackControlsSharedContext value={shared}>
-      <TracksLayout $height={trackLayout.totalHeight}>
+      <TracksLayout ref={columnRef} $height={trackLayout.totalHeight}>
         {tracks.map((track, trackIndex) => {
           // One entry per track, also while its audio loads (#812): a
           // change made then is kept.
@@ -382,10 +409,17 @@ function WaveformTrackControlsImpl({ children }: WaveformTrackControlsProps) {
               // dnd-kit animates each sortable whose index it resets.
               animate={animateTrackLayout && dragSourceTrackId !== null}
               template={template}
+              columnFocus={columnFocus}
             />
           );
         })}
       </TracksLayout>
+      <FocusAfterTrackRemoval
+        tracks={tracks}
+        columnFocus={columnFocus}
+        columnRef={columnRef}
+        getTimeline={viewIdentity?.getScrollContainer}
+      />
     </TrackControlsSharedContext>
   );
 }

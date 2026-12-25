@@ -1,7 +1,7 @@
 import React from 'react';
 import styled from 'styled-components';
 import { XIcon } from '@phosphor-icons/react/dist/csr/X';
-import { INSET_FOCUS_RING_OFFSET, MIN_TARGET_SIZE } from '@waveform-playlist/core';
+import { ignoreHeldEnter, INSET_FOCUS_RING_OFFSET, MIN_TARGET_SIZE } from '@waveform-playlist/core';
 import { defaultTheme } from '../../wfpl-theme';
 import { forcedInsetFocusRing } from '../../styled/forcedInsetFocusRing';
 
@@ -52,7 +52,8 @@ export interface CloseButtonProps {
   title?: string;
 }
 
-/** An icon button with an ×; the icon is hidden from assistive technology, the name says it. */
+/** An icon button with an ×; the icon is hidden from assistive technology, the name says it.
+ * One press of Enter is one click, however long it is held. */
 export const CloseButton: React.FC<CloseButtonProps> = ({
   onClick,
   title,
@@ -61,6 +62,7 @@ export const CloseButton: React.FC<CloseButtonProps> = ({
   <StyledCloseButton
     type="button"
     onClick={onClick}
+    onKeyDown={ignoreHeldEnter}
     aria-label={ariaLabel}
     title={title ?? ariaLabel}
   >

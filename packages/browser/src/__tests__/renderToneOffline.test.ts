@@ -3,24 +3,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const { state, MockOfflineContext } = vi.hoisted(() => {
   const state = {
-    ctorArgs: [] as unknown[][],
+    created: vi.fn(),
     render: vi.fn(),
-    emit: vi.fn(),
-    worklets: vi.fn(async () => {}),
     getContext: vi.fn(),
     setContext: vi.fn(),
-    isNative: vi.fn(() => true),
   };
   class MockOfflineContext {
-    // What `OfflineContext` has and its subclass uses: the native context, the clock's emitter.
-    _context = { startRendering: () => state.render() };
-    rawContext = this._context;
-    sampleRate = 48000;
-    emit = (...args: unknown[]) => state.emit(...args);
-    workletsAreReady = () => state.worklets();
-    constructor(...args: unknown[]) {
-      state.ctorArgs.push(args);
-    }
+    rawContext = {};
+    renderAudio = (seconds: number) => state.render(seconds);
   }
   return { state, MockOfflineContext };
 });
@@ -28,25 +18,17 @@ const { state, MockOfflineContext } = vi.hoisted(() => {
 vi.mock('tone', () => ({
   getContext: (...a: unknown[]) => state.getContext(...a),
   setContext: (...a: unknown[]) => state.setContext(...a),
-  OfflineContext: MockOfflineContext,
 }));
 
 vi.mock('@waveform-playlist/playout', () => ({
-  isNativeGlobalContext: () => state.isNative(),
+  createExportOfflineContext: (...args: unknown[]) => {
+    state.created(...args);
+    return new MockOfflineContext();
+  },
 }));
 
 import { renderToneOffline } from '../utils/renderToneOffline';
 import { awaitBeforeRender } from '../utils/beforeRender';
-
-class FakeNativeOfflineAudioContext {
-  options: unknown;
-  constructor(options: unknown) {
-    this.options = options;
-  }
-}
-
-/** Frames whose seconds, times the rate, are a rounding step short of them. */
-const ROUNDS_SHORT = 15;
 
 const previousContext = { id: 'previous' };
 const renderedAudioBuffer = { length: 144000 };
@@ -54,41 +36,14 @@ const renderedAudioBuffer = { length: 144000 };
 describe('renderToneOffline', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    state.ctorArgs.length = 0;
-    state.isNative.mockReturnValue(true);
     state.getContext.mockReturnValue(previousContext);
     state.render.mockResolvedValue(renderedAudioBuffer);
-    vi.stubGlobal('OfflineAudioContext', FakeNativeOfflineAudioContext);
   });
 
-  it('native mode: wraps a native OfflineAudioContext with the right options', async () => {
-    const result = await renderToneOffline(() => undefined, 3, 2, 48000);
-    expect(state.ctorArgs).toHaveLength(1);
-    const [wrapped] = state.ctorArgs[0];
-    expect(wrapped).toBeInstanceOf(FakeNativeOfflineAudioContext);
-    expect((wrapped as FakeNativeOfflineAudioContext).options).toEqual({
-      numberOfChannels: 2,
-      length: 144000,
-      sampleRate: 48000,
-    });
-    expect(result).toBe(renderedAudioBuffer);
-  });
-
-  it('standardized mode: constructs OfflineContext(channels, duration, sampleRate)', async () => {
-    state.isNative.mockReturnValue(false);
-    await renderToneOffline(() => undefined, 3, 2, 48000);
-    expect(state.ctorArgs[0]).toEqual([2, 3, 48000]);
-  });
-
-  it('standardized mode: every frame asked for is rendered, where seconds × rate rounds short', async () => {
-    state.isNative.mockReturnValue(false);
-    const frames = [1, 2, 3, 5, 7, 11, 13].map((n) => n * 9973).concat(ROUNDS_SHORT);
-    for (const count of frames) {
-      state.ctorArgs.length = 0;
-      await renderToneOffline(() => undefined, count / 44100, 2, 44100);
-      const [, seconds, rate] = state.ctorArgs[0] as number[];
-      expect(Math.floor(seconds * rate)).toBe(count);
-    }
+  it('renders the frames of the duration on a context of that length', async () => {
+    expect(await renderToneOffline(() => undefined, 3, 2, 48000)).toBe(renderedAudioBuffer);
+    expect(state.created).toHaveBeenCalledWith(2, 144000, 48000);
+    expect(state.render).toHaveBeenCalledWith(3);
   });
 
   it('sets the offline context for the build and restores the previous one before rendering', async () => {
@@ -152,11 +107,10 @@ describe('renderToneOffline', () => {
       expect(await rendered).toBe(renderedAudioBuffer);
     });
 
-    it('all the work of a build is waited for, and the worklets of its effects', async () => {
-      // Two reverbs, then a BitCrusher.
+    it('all the work of a build is waited for', async () => {
+      // Two reverbs; the second one ends first.
       const open: Array<() => void> = [];
       const work = () => new Promise<void>((resolve) => open.push(resolve));
-      state.worklets.mockImplementationOnce(work);
       const rendered = renderToneOffline(
         (context) => {
           awaitBeforeRender(context.rawContext, work());
@@ -166,15 +120,9 @@ describe('renderToneOffline', () => {
         2,
         48000
       );
-      // The second one ends first; the worklets are asked for after both.
-      for (const [asked, next] of [
-        [2, 1],
-        [2, 0],
-        [3, 2],
-      ]) {
+      for (const next of [1, 0]) {
         await new Promise((resolve) => setTimeout(resolve, 5));
-        expect(open).toHaveLength(asked);
-        expect(state.emit).not.toHaveBeenCalled();
+        expect(open).toHaveLength(2);
         expect(state.render).not.toHaveBeenCalled();
         open[next]();
       }
@@ -213,47 +161,6 @@ describe('renderToneOffline', () => {
         )
       ).rejects.toThrow('no IR');
       expect(state.render).not.toHaveBeenCalled();
-    });
-
-    it('the clock ticks through the whole length without a timer, on the offline context', async () => {
-      // A hidden tab runs timers once a second, later once a minute.
-      const timer = vi.spyOn(globalThis, 'setTimeout');
-      const times: number[] = [];
-      let offline!: { now: () => number; currentTime: number };
-      state.emit.mockImplementation((name: string) => {
-        expect(name).toBe('tick');
-        expect(current).toBe(offline);
-        expect(offline.currentTime).toBe(offline.now());
-        times.push(offline.now());
-      });
-      await renderToneOffline(
-        (context) => {
-          offline = context;
-        },
-        3,
-        2,
-        48000
-      );
-      expect(timer).not.toHaveBeenCalled();
-      expect(times[0]).toBe(0);
-      expect(times[1]).toBe(128 / 48000);
-      expect(times[times.length - 1]).toBeGreaterThan(3 - 129 / 48000);
-      expect(current).toBe(previousContext);
-      timer.mockRestore();
-      state.emit.mockReset();
-    });
-
-    it('the clock lets other tasks run once a second of audio', async () => {
-      let others = 0;
-      const { port1, port2 } = new MessageChannel();
-      port1.onmessage = () => {
-        others++;
-        port2.postMessage(null);
-      };
-      port2.postMessage(null);
-      await renderToneOffline(() => undefined, 10, 2, 48000);
-      port1.close();
-      expect(others).toBeGreaterThanOrEqual(5);
     });
   });
 

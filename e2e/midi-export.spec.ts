@@ -1,33 +1,10 @@
-import { test, expect, type Page } from '@playwright/test';
-import { createRequire } from 'node:module';
-
-// Bundle the hook and the live track classes together so they share Tone's
-// global context. Use the browser package's own React and esbuild.
-const browserDir = process.cwd() + '/packages/browser';
-const { build } = createRequire(browserDir + '/package.json')('esbuild');
+import { test, expect } from '@playwright/test';
+import { openBundleProbe } from './bundle-probe';
 
 const TAGS = { tag: ['@react', '@midi', '@export'] };
 
-/** An empty page of the site running `contents`, bundled from the packages' source. */
-async function openProbe(page: Page, baseURL: string | undefined, contents: string) {
-  const bundle = await build({
-    stdin: { resolveDir: browserDir, contents, loader: 'tsx' },
-    alias: { '@waveform-playlist/playout': browserDir + '/../playout/src/index.ts' },
-    define: { 'process.env.NODE_ENV': '"development"' },
-    bundle: true,
-    // The worklets' URLs are made from `import.meta.url`.
-    format: 'esm',
-    write: false,
-  });
-  await page.route('**/midi-export-probe.html', (route) =>
-    route.fulfill({ contentType: 'text/html', body: '<!doctype html><body></body>' })
-  );
-  await page.goto(`${baseURL}/midi-export-probe.html`);
-  await page.addScriptTag({ type: 'module', content: bundle.outputFiles[0].text });
-}
-
 test('MIDI WAV levels match the live track chain', TAGS, async ({ page, baseURL }) => {
-  await openProbe(
+  await openBundleProbe(
     page,
     baseURL,
     `
@@ -37,10 +14,11 @@ test('MIDI WAV levels match the live track chain', TAGS, async ({ page, baseURL 
         import { PlayoutAdapterContext } from './src/contexts/providerContexts';
         import { useExportWav } from './src/hooks/useExportWav';
         import { renderToneOffline } from './src/utils/renderToneOffline';
-        import { MidiToneTrack, SoundFontToneTrack, midiRingEnd } from '@waveform-playlist/playout';
+        import { FeedbackDelay } from 'tone';
+        import { MidiToneTrack, SoundFontToneTrack, createToneAdapter } from '@waveform-playlist/playout';
 
         // The SoundFont is the playback adapter's.
-        const adapter = { current: { setSoundFontCache() {} } };
+        const adapter = createToneAdapter();
         let exportWav;
         function Probe() {
           exportWav = useExportWav().exportWav;
@@ -48,7 +26,7 @@ test('MIDI WAV levels match the live track chain', TAGS, async ({ page, baseURL 
         }
         const root = createRoot(document.body);
         flushSync(() => root.render(
-          React.createElement(PlayoutAdapterContext, { value: adapter }, React.createElement(Probe))
+          React.createElement(PlayoutAdapterContext, { value: { next: async () => adapter } }, React.createElement(Probe))
         ));
 
         // For each synth voice: the release it was built with, and the one the
@@ -59,10 +37,10 @@ test('MIDI WAV levels match the live track chain', TAGS, async ({ page, baseURL 
                      startTime: 0, endTime: 1 },
             clips: []
           });
-          const ring = (midi, channel) => midiRingEnd({ id: 'R', clips: [{
+          const ring = (midi, channel) => adapter.prepareMidiRender({ id: 'R', clips: [{
             start: 0, duration: 1, offset: 0,
             midiNotes: [{ midi, name: 'C4', time: 0, duration: 1, velocity: 1, channel }]
-          }] }, undefined) - 1;
+          }] }).endTime - 1;
           const release = (synth) => Number(synth.get().envelope.release);
           const found = {
             melodic: [release(voices.synth), ring(60, 0)],
@@ -84,7 +62,7 @@ test('MIDI WAV levels match the live track chain', TAGS, async ({ page, baseURL 
               decayVolEnv: 0.01, sustainVolEnv: 1, releaseVolEnv: 0.01
             })
           } : undefined;
-          adapter.current.soundFontCache = soundFontCache;
+          adapter.setSoundFontCache(soundFontCache);
           const notes = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 1, channel: 0 }];
           const track = {
             id: 'M', name: 'M', kind: 'midi', volume: 0.5, pan: 0, muted: false, soloed: false,
@@ -96,6 +74,9 @@ test('MIDI WAV levels match the live track chain', TAGS, async ({ page, baseURL 
           const wav = new Float32Array(await blob.arrayBuffer(), 44);
           const rate = audioBuffer.sampleRate;
           // Render the same note through the normal playback constructor.
+          // It starts a block of the offline clock later (a hair before it, as in
+          // the export): an oscillator cannot start in the clock's first block.
+          const lead = 128;
           let live;
           const reference = await renderToneOffline(context => {
             const options = {
@@ -105,7 +86,7 @@ test('MIDI WAV levels match the live track chain', TAGS, async ({ page, baseURL 
             };
             live = sampled ? new SoundFontToneTrack({ ...options, soundFontCache })
                            : new MidiToneTrack(options);
-            context.transport.start(0);
+            context.transport.start((lead - 1 / 512) / rate);
           }, 1.1, 2, rate);
           live.dispose();
 
@@ -118,8 +99,38 @@ test('MIDI WAV levels match the live track chain', TAGS, async ({ page, baseURL 
           }
           return [0, 1].map(ch => ({
             exported: rms(i => wav[2 * i + ch]),
-            live: rms(i => reference.getChannelData(ch)[i])
+            live: rms(i => reference.getChannelData(ch)[i + lead])
           }));
+        };
+        // A note through a delay of its track: it is heard half a second later.
+        window.measureDelay = async () => {
+          const notes = [{ midi: 60, name: 'C4', time: 0, duration: 0.2, velocity: 1, channel: 0 }];
+          const track = {
+            id: 'M', name: 'M', kind: 'midi', volume: 0.5, pan: 0, muted: false, soloed: false,
+            clips: [{ id: 'c', start: 0, duration: 1, offset: 0, midiNotes: notes }]
+          };
+          const effect = (input, output) => {
+            const delay = new FeedbackDelay({ delayTime: 0.5, feedback: 0, wet: 1 });
+            input.connect(delay);
+            delay.connect(output);
+          };
+          const files = [];
+          for (const createOfflineTrackEffects of [undefined, () => effect]) {
+            const { audioBuffer } = await exportWav([track], [], {
+              autoDownload: false, createOfflineTrackEffects
+            });
+            files.push(audioBuffer);
+          }
+          const [dry, wet] = files;
+          const level = (file, from) => {
+            const at = Math.round(from * file.sampleRate);
+            const part = file.getChannelData(0).slice(at, at + file.sampleRate / 10);
+            return Math.sqrt(part.reduce((sum, value) => sum + value * value, 0) / part.length);
+          };
+          return {
+            durations: [dry.duration, wet.duration],
+            dry: level(dry, 0.05), early: level(wet, 0.05), delayed: level(wet, 0.55)
+          };
         };
       `
   );
@@ -143,6 +154,24 @@ test('MIDI WAV levels match the live track chain', TAGS, async ({ page, baseURL 
       if (sampled) expect(exported).toBeCloseTo(0.5 * 0.5 * Math.SQRT1_2, 5);
     }
   }
+
+  const delay = await page.evaluate(() =>
+    (
+      window as unknown as {
+        measureDelay: () => Promise<{
+          durations: number[];
+          dry: number;
+          early: number;
+          delayed: number;
+        }>;
+      }
+    ).measureDelay()
+  );
+  // Tone's cross-fade leaves about 1e-17 of the dry signal.
+  expect(delay.early).toBeLessThan(1e-9);
+  expect(delay.delayed).toBeCloseTo(delay.dry, 4);
+  // The tail of the effect: the fading note, half a second later.
+  expect(delay.durations[1]).toBeGreaterThan(delay.durations[0] + 0.05);
 });
 
 // An app with an export button of its own: the SoundFont is given to
@@ -162,7 +191,7 @@ for (const voice of ['synth', 'SoundFont']) {
           }
         };
       });
-      await openProbe(
+      await openBundleProbe(
         page,
         baseURL,
         `

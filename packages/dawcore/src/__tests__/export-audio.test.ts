@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { exportAudioImpl, type ExportAudioHost } from '../interactions/export-audio';
 import type { SerializedEffectEntry } from '../effects/types';
+import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
+import type { MidiRenderWindow, PlayoutAdapter } from '@waveform-playlist/engine';
 import { DEFAULT_FADE_TYPE, exportRenderFrames, registerEffect } from '@waveform-playlist/core';
 import { _resetEffectRegistryForTests } from '../effects/effect-registry';
 
@@ -143,6 +145,7 @@ function makeClip(overrides: Record<string, unknown> = {}) {
     start: 1,
     duration: 2,
     offset: 0.5, // into the file
+    sourceDuration: 4,
     gain: 0.5,
     audioBuffer: makeBuffer(),
     ...overrides,
@@ -156,6 +159,8 @@ function makeHost(overrides: Partial<ExportAudioHost> = {}): ExportAudioHost {
     tracks: [
       {
         id: 'track-1',
+        name: 'track-1',
+        kind: 'audio',
         volume: 0.8,
         pan: 0,
         muted: false,
@@ -267,6 +272,8 @@ describe('exportAudioImpl', () => {
       tracks: [
         {
           id: 'track-1',
+          name: 'track-1',
+          kind: 'audio',
           volume: 1,
           pan: 0,
           muted: false,
@@ -288,6 +295,8 @@ describe('exportAudioImpl', () => {
       tracks: [
         {
           id: 'track-1',
+          name: 'track-1',
+          kind: 'audio',
           volume: 1,
           pan: 0,
           muted: false,
@@ -314,12 +323,36 @@ describe('exportAudioImpl', () => {
   it('skips muted tracks and honors solo', async () => {
     const host = makeHost({
       tracks: [
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        { id: 'a', volume: 1, pan: 0, muted: true, soloed: false, clips: [makeClip() as any] },
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        { id: 'b', volume: 1, pan: 0, muted: false, soloed: true, clips: [makeClip() as any] },
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        { id: 'c', volume: 1, pan: 0, muted: false, soloed: false, clips: [makeClip() as any] },
+        {
+          id: 'a',
+          name: 'a',
+          kind: 'audio',
+          volume: 1,
+          pan: 0,
+          muted: true,
+          soloed: false,
+          clips: [makeClip()],
+        },
+        {
+          id: 'b',
+          name: 'b',
+          kind: 'audio',
+          volume: 1,
+          pan: 0,
+          muted: false,
+          soloed: true,
+          clips: [makeClip()],
+        },
+        {
+          id: 'c',
+          name: 'c',
+          kind: 'audio',
+          volume: 1,
+          pan: 0,
+          muted: false,
+          soloed: false,
+          clips: [makeClip()],
+        },
       ],
     });
 
@@ -385,7 +418,6 @@ describe('exportAudioImpl', () => {
           [{ kind: 'wam', url: 'https://x/p.js', bypassed: false }] as SerializedEffectEntry[]
       ),
     });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     vi.stubGlobal(
       'OfflineAudioContext',
       class extends MockOfflineContext {
@@ -645,6 +677,8 @@ describe('exportAudioImpl — pan stage (#669)', () => {
       tracks: [
         {
           id: 't',
+          name: 't',
+          kind: 'audio',
           volume: 1,
           pan,
           muted: false,
@@ -827,6 +861,8 @@ describe('exportAudioImpl clip fades', () => {
       tracks: [
         {
           id: 'track-1',
+          name: 'track-1',
+          kind: 'audio',
           volume: 1,
           pan: 0,
           muted: false,
@@ -915,37 +951,246 @@ describe('exportAudioImpl clip fades', () => {
   });
 });
 
-describe('exportAudioImpl with MIDI clips (#759)', () => {
-  const clip = {
-    start: 0,
-    duration: 2,
-    offset: 0,
-    midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.9 }],
-  };
+describe('exportAudioImpl with MIDI tracks (#759)', () => {
+  const RATE = 1000;
+  const clip = (fields: Partial<AudioClip> = {}) =>
+    ({
+      id: 'c',
+      start: 0,
+      duration: 2,
+      offset: 0,
+      sourceDuration: 2,
+      gain: 1,
+      midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.9 }],
+      ...fields,
+    }) satisfies AudioClip;
+  const midiTrack = (fields: Partial<ClipTrack> = {}) =>
+    ({
+      id: 'midi-1',
+      name: 'midi-1',
+      kind: 'midi',
+      volume: 1,
+      pan: 0,
+      muted: false,
+      soloed: false,
+      clips: [clip()],
+      ...fields,
+    }) satisfies ClipTrack;
 
-  const exportTrack = async (fields: object, options = {}) => {
+  /** An adapter that renders MIDI; its notes end where `ends` says, else at 2 s. */
+  const midiAdapter = (ends: Record<string, number> = {}) => {
+    const windows: Array<{ id: string } & MidiRenderWindow> = [];
+    /** The constant 1 on the left and 0.5 on the right. */
+    const rendered: AudioBuffer[] = [];
+    const prepareMidiRender = vi.fn((track: { id: string }) => ({
+      endTime: ends[track.id] ?? 2,
+      render: async (window: MidiRenderWindow) => {
+        windows.push({ id: track.id, ...window });
+        const notes = new AudioBuffer({
+          numberOfChannels: 2,
+          length: Math.round(window.duration * window.sampleRate),
+          sampleRate: window.sampleRate,
+        });
+        notes.getChannelData(0).fill(1);
+        notes.getChannelData(1).fill(0.5);
+        rendered.push(notes);
+        return notes;
+      },
+    }));
+    return { adapter: { prepareMidiRender } as unknown as PlayoutAdapter, windows, rendered };
+  };
+  const exportOf = (
+    tracks: ClipTrack[],
+    adapter: PlayoutAdapter | null,
+    options: Parameters<typeof exportAudioImpl>[1] = {},
+    overrides: Partial<ExportAudioHost> = {}
+  ) =>
+    exportAudioImpl(
+      makeHost({ effectiveSampleRate: RATE, duration: 4, tracks, adapter, ...overrides }),
+      options
+    );
+
+  /** Both sides of a source's buffer at its start. */
+  const levels = ({ buffer }: { buffer?: unknown }) =>
+    [0, 1].map((channel) => (buffer as AudioBuffer).getChannelData(channel)[0]);
+  const near = (...values: number[]) => values.map((value) => expect.closeTo(value, 6));
+
+  it('plays one mix of all MIDI tracks into the master volume, panned as playback does', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const track = { id: 'midi-1', volume: 1, pan: 0, muted: false, soloed: false, clips: [clip] };
-    await exportAudioImpl(makeHost({ tracks: [{ ...track, ...fields }] }), options);
-    const warnings = warn.mock.calls.map((c) => String(c[0])).filter((m) => m.includes('MIDI'));
-    warn.mockRestore();
-    return warnings;
+    const { adapter, windows } = midiAdapter();
+    const quiet = midiTrack({ panLaw: 'stereo', pan: -1, volume: 0.5 });
+    await exportOf([quiet, midiTrack({ id: 'midi-2', volume: 3 })], adapter);
+    // The notes end at 2 s, the session at 4 s.
+    const window = { startTime: 0, duration: 2, sampleRate: RATE };
+    expect(windows).toEqual(['midi-1', 'midi-2'].map((id) => ({ id, ...window })));
+    expect(offlineInstances).toHaveLength(1);
+    const [ctx] = offlineInstances;
+    expect(ctx.sources).toHaveLength(1);
+    expect(levels(ctx.sources[0] as never)).toEqual(
+      near(0.5 + 3 * Math.SQRT1_2, 1.5 * Math.SQRT1_2)
+    );
+    expect(ctx.sources[0].start).toHaveBeenCalledWith(0);
+    // masterChain input, output, masterVolume.
+    expect(ctx.sources[0].connect).toHaveBeenCalledWith(ctx.gains[2]);
+    // Not in the graph a second time, as tracks.
+    expect(panStages).toHaveLength(0);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('has the sound of one MIDI track in memory at a time', async () => {
+    const effects = {
+      getTrackEffectsState: async () => [
+        { kind: 'native', type: 'native-delay', params: {}, bypassed: false } as never,
+      ],
+    };
+    const { adapter, rendered } = midiAdapter();
+    const tracks = ['a', 'b', 'c'].map((id) => midiTrack({ id }));
+    await exportOf(tracks, adapter, { duration: 1, channels: 1 }, effects);
+    // One context for the effects of each track, each with its notes, then the file.
+    expect(offlineInstances.map(({ sources }) => sources.length)).toEqual([1, 1, 1, 1]);
+    expect(offlineInstances.map(({ options }) => options.numberOfChannels)).toEqual([2, 2, 2, 1]);
+    for (let i = 0; i < 3; i++) {
+      expect(offlineInstances[i].sources[0]).toMatchObject({ buffer: rendered[i] });
+      expect(offlineInstances[i].options.length).toBe(1000);
+    }
+  });
+
+  const delay = (bypassed = false) => ({
+    getTrackEffectsState: async () => [
+      { kind: 'native', type: 'native-delay', params: {}, bypassed } as never,
+    ],
+  });
+
+  it('runs the effects of a MIDI track that has no notes, as playback does', async () => {
+    const adapter = { prepareMidiRender: () => null } as unknown as PlayoutAdapter;
+    await exportOf([midiTrack({ panLaw: 'stereo' })], adapter, { duration: 1 }, delay());
+    expect(offlineInstances).toHaveLength(1);
+    expect(panStages.map(({ panLaw }) => panLaw)).toEqual(['mono']);
+  });
+
+  it('the effects reach the output of their render, and are let go after it', async () => {
+    const dispose = vi.fn();
+    registerEffect('midi-fx', {
+      label: 'MIDI FX',
+      category: 'dynamics',
+      defaults: {},
+      params: {},
+      create: (ctx) => {
+        const node = ctx.createGain();
+        return { input: node, output: node, applyParams: () => {}, dispose };
+      },
+    });
+    await exportOf(
+      [midiTrack()],
+      midiAdapter().adapter,
+      { duration: 1 },
+      {
+        getTrackEffectsState: async () => [
+          { kind: 'native', type: 'midi-fx', params: {}, bypassed: false } as never,
+        ],
+      }
+    );
+    const [own] = offlineInstances;
+    expect(own.gains.some(({ connect }) => connect.mock.calls[0]?.[0] === own.destination)).toBe(
+      true
+    );
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders no effects for a chain that is bypassed', async () => {
+    await exportOf([midiTrack()], midiAdapter().adapter, { duration: 1 }, delay(true));
+    expect(offlineInstances).toHaveLength(1);
+  });
+
+  it('lasts until the last note of any track has faded out, from the start asked for', async () => {
+    const muted = midiTrack({ id: 'long', muted: true });
+    const { adapter, windows } = midiAdapter({ long: 6 });
+    expect((await exportOf([midiTrack(), muted], adapter)).length).toBe(6000);
+    expect((await exportOf([midiTrack(), muted], adapter, { startTime: 5.5 })).length).toBe(500);
+    const given = { startTime: 1, duration: 0.25 };
+    expect((await exportOf([midiTrack(), muted], adapter, given)).length).toBe(250);
+    // The muted track is not rendered.
+    expect(windows.map(({ id, startTime, duration }) => [id, startTime, duration])).toEqual([
+      ['midi-1', 0, 2],
+      // From 5.5 s on its notes have faded out.
+      ['midi-1', 1, 0.25],
+    ]);
+  });
+
+  it('fails when the adapter gives a track an end that is not a time', async () => {
+    const { adapter } = midiAdapter({ 'midi-1': NaN });
+    await expect(exportOf([midiTrack()], adapter)).rejects.toThrow('endTime NaN');
+  });
+
+  it('takes the voices when it is called, not after the effects are read', async () => {
+    const { adapter } = midiAdapter();
+    const file = exportOf([midiTrack()], adapter);
+    expect(adapter.prepareMidiRender).toHaveBeenCalledTimes(1);
+    await file;
+    expect(adapter.prepareMidiRender).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders the tail of an effect that notes still sounding play into (#1305)', async () => {
+    const effects = {
+      getTrackEffectsState: async () => [
+        { kind: 'native', type: 'native-delay', params: {}, bypassed: false } as never,
+      ],
+    };
+    const { adapter } = midiAdapter({ 'midi-1': 5 });
+    await exportOf([midiTrack()], adapter, { startTime: 4.5 }, effects);
+    expect(offlineInstances[0].options.length).toBe(exportRenderFrames(500, RATE));
+    // The mix has the tail too.
+    expect(offlineInstances[1].sources[0]).toMatchObject({
+      buffer: { length: exportRenderFrames(500, RATE) },
+    });
+    offlineInstances.length = 0;
+    // Another track rings to 6 s; this one is silent from 5 s on.
+    const other = midiTrack({ id: 'other', muted: true });
+    const { adapter: both } = midiAdapter({ 'midi-1': 5, other: 6 });
+    await exportOf([midiTrack(), other], both, { startTime: 5 }, effects);
+    expect(offlineInstances.map(({ options }) => options.length)).toEqual([1000, 1000]);
+  });
+
+  it('a render that fails fails the export', async () => {
+    const adapter = {
+      prepareMidiRender: () => ({
+        endTime: 1,
+        render: async () => {
+          throw new Error('no voice');
+        },
+      }),
+    } as unknown as PlayoutAdapter;
+    await expect(exportOf([midiTrack()], adapter)).rejects.toThrow('no voice');
+  });
+
+  const warningsOf = async (
+    fields: Partial<ClipTrack>,
+    adapter: PlayoutAdapter | null,
+    options = {}
+  ) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await exportOf([midiTrack(fields)], adapter, options);
+    expect(offlineInstances[0].sources).toHaveLength(0);
+    return warn.mock.calls.map(([message]) => String(message));
   };
 
-  it('warns once for a track with several clips, and schedules no audio', async () => {
-    const warnings = await exportTrack({ clips: [clip, { ...clip, start: 2 }] });
+  it.each([
+    ['an adapter that renders none', {} as PlayoutAdapter, 'has no prepareMidiRender()'],
+    ['no adapter', null, 'there is no playout adapter'],
+  ])('warns once for a track with several clips: %s', async (_name, adapter, reason) => {
+    const warnings = await warningsOf({ clips: [clip(), clip({ start: 2 })] }, adapter);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain('"midi-1"');
-    expect(offlineInstances[0].sources).toHaveLength(0);
+    expect(warnings[0]).toContain(reason);
   });
 
   it.each([
     ['a muted track', { muted: true }, {}],
-    ['a clip with no notes', { clips: [{ ...clip, midiNotes: [] }] }, {}],
+    ['a clip with no notes', { clips: [clip({ midiNotes: [] })] }, {}],
     ['a clip before the window', {}, { startTime: 2, duration: 1 }],
-    ['a clip after the window', { clips: [{ ...clip, start: 1 }] }, { duration: 1 }],
+    ['a clip after the window', { clips: [clip({ start: 1 })] }, { duration: 1 }],
   ])('does not warn for %s: nothing is missing', async (_name, fields, options) => {
-    expect(await exportTrack(fields, options)).toEqual([]);
+    expect(await warningsOf(fields, {} as PlayoutAdapter, options)).toEqual([]);
   });
 });
 

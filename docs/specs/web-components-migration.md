@@ -870,6 +870,7 @@ daw-editor {
   --daw-controls-button-border: rgba(255, 255, 255, 0.1);
   --daw-controls-mute-color: #d08070; /* pressed Mute: solid fill and border */
   --daw-controls-solo-color: #63c75f; /* pressed Solo */
+  --daw-controls-record-color: #d08070; /* Record during a take; default --daw-controls-mute-color */
   --daw-controls-pressed-text: #1a1a2e; /* the word on a pressed fill */
   --daw-controls-remove-color: #d08070; /* the remove glyph under the pointer */
   --daw-controls-slider-track: rgba(255, 255, 255, 0.36);
@@ -953,7 +954,7 @@ daw-vu-meter::part(segment) {
 - **The `<daw-track>`'s shadow root** holds one `<slot name="controls">` and nothing else: its children stay light-DOM children, and content other than `slot="controls"` is not drawn.
 - **The editor's rows.** Every row of the controls column is a `.controls-row` (`part="controls-row"`: the track's height, a 1px bottom border, the controls background, `overflow: hidden`) holding the strip, or a slot the editor assigns the `<daw-track>` to (manual slot assignment, redone after each render; a `slot` attribute on a direct child of the editor is ignored). A row is custom while the track is live, its `<daw-track>` is a direct child of the editor (`assign()` slots only the host's own children) and it has `slot="controls"` content. The `<daw-track>` in a row is the size container, so page `@container` rules resolve against it. A row selects its track on a click and an `input` (both in the capture phase) and on focusin, and the reorder drag selects it and moves it.
 - **Linking by nesting.** See the next section and the lifecycle table in "Element Lifecycle".
-- **What the column does to the content:** it takes the wheel, clips (menus go in the top layer: `popover`, `<dialog>`), and drops focus to `<body>` when the row goes. Page-facing rules: `packages/dawcore/COMPONENTS.md`, `<daw-editor>` and `<daw-track>`.
+- **What the column does to the content:** it takes the wheel, clips (menus go in the top layer: `popover`, `<dialog>`), and moves focus to the same control of the next track when its track goes (#1115). Page-facing rules: `packages/dawcore/COMPONENTS.md`, `<daw-editor>` and `<daw-track>`.
 
 ### Custom Controls and Linking by Id
 
@@ -1242,13 +1243,13 @@ editor.addEventListener('daw-effect-bypass', (e) => {
 
 ### Offline Rendering / WAV Export
 
-`editor.exportAudio()` renders offline through all effect chains (per-track + master) and the clips' fades, by the function both adapters play them with (core's `scheduleClipFades`):
+`editor.exportAudio()` renders offline through all effect chains (per-track + master) and the clips' fades, by the function both adapters play them with (core's `scheduleClipFades`). MIDI tracks are rendered by an adapter with `prepareMidiRender()` (the Tone.js adapter):
 
 ```typescript
 interface ExportOptions {
   sampleRate?: number; // Default: audioContext.sampleRate
   startTime?: number; // Default: 0
-  duration?: number; // Exact. Default: editor.duration minus startTime, and with effects on until their tail is quiet (at most 60 s)
+  duration?: number; // Exact. Default: editor.duration minus startTime, on until the last MIDI note has faded out, and with effects on until their tail is quiet (at most 60 s)
   channels?: 1 | 2; // Default: 2 (stereo); any other value but null rejects
 }
 ```
@@ -1739,7 +1740,7 @@ A page that rendered the attributes from its own copy of the store has two owner
 | The `<daw-track>` moves within its editor, or the element moves (`moveBefore()`)                                        | Still linked; a slider keeps its gesture                                                                                                                                                                            |
 | The editor is disconnected                                                                                              | Draws the kept arrangement's mix; a change through one element is drawn by another (a `for` control through the track it remembered)                                                                                |
 | A take records onto the track                                                                                           | Mute unavailable and drawn pressed                                                                                                                                                                                  |
-| A focused control becomes unavailable                                                                                   | It keeps focus (`aria-disabled`); a control in the editor's strip goes with the strip when its track is removed, and focus goes to `<body>`                                                                         |
+| A focused control becomes unavailable                                                                                   | It keeps focus (`aria-disabled`); a control in the editor's strip goes with the strip when its track is removed, and focus moves on (#1115)                                                                         |
 
 ### `slot="controls"` content and nested controls (#484)
 
@@ -1762,7 +1763,7 @@ A `<daw-track>`'s `slot="controls"` content is its row in the controls column wh
 | Content other than `slot="controls"` inside the `<daw-track>`                                               | Not drawn; a control there is linked by nesting and acts on the track                                                            |
 | A `slot` attribute on a direct child of the editor                                                          | Ignored: the child is drawn below the rows (e2e: dawcore-controls-slot.spec.ts)                                                  |
 | A comment among the editor's children                                                                       | Skipped by the assignment; nothing thrown                                                                                        |
-| A focused element in a custom row when the row goes                                                         | Focus goes to `<body>` (e2e: dawcore-controls-slot.spec.ts)                                                                      |
+| A focused element in a custom row when the row goes                                                         | Focus moves to the next track's (#1115; e2e: focus-after-removal.spec.ts)                                                        |
 | A nested control with `for`, or `trackId` + `editor`                                                        | Those win; nesting is not tried                                                                                                  |
 | A nested control with `trackId` `''` or `undefined`                                                         | Linked by nesting                                                                                                                |
 | A nested control with `trackId` and no `editor`                                                             | Unlinked; one warning                                                                                                            |
@@ -1970,23 +1971,22 @@ editor.addEventListener('daw-files-load-error', (e) => {
 
 **`<daw-editor>`:**
 
-- `role="region"` — preserves standard screen reader browse-mode navigation
-- `aria-label="Audio editor"` (default, overridable)
-- `aria-roledescription="audio editor"`
+- `role="group"` named `Audio editor`, by default semantics (`ElementInternals`): the page's `role`, `aria-label` or `aria-labelledby` wins (#481). Not a `region`: the timeline in it is one, and a second landmark around it lists every editor twice. No role description
 
 **A track** (its `.controls-row` in the editor's shadow root; `<daw-track>` is a data element and draws nothing):
 
 - `role="group"`, named with the track's shown name ("Vocals", `Untitled` for an empty one), with no role description
 - Selection state: `aria-current="true"` on the selected track's group (not `aria-selected`, which WAI-ARIA does not allow on `role="group"`)
 
-**`<daw-clip>`:**
+**Clips and what only draws:**
 
-- `aria-hidden="true"` — clips are visual representations within the canvas, not keyboard-navigable in this phase
+- A clip's name is text in its header, in the accessibility tree; `<daw-clip>` is a data element and draws nothing
+- The canvases (`<daw-waveform>`, `<daw-piano-roll>`, `<daw-spectrogram>`), the ruler, the grid and the fades are `aria-hidden` (#481); the playhead and the selection are elements with no content
 
 **Transport buttons** (`<daw-play-pause-button>`, `<daw-stop-button>`, etc.):
 
 - Render a native `<button>` in Shadow DOM, named by its slotted text ("Play" / "Pause", "Stop", "Record"; the page can supply its own words)
-- `<daw-play-pause-button>` changes its label, not `aria-pressed` (#726). `<daw-record-button>` marks a take with `data-recording`, not `aria-pressed`. Toggle buttons (`<daw-loop-button>`, `<daw-mute-button>`, `<daw-solo-button>`) — `aria-pressed` reflects toggle state
+- `<daw-play-pause-button>` changes its label, not `aria-pressed` (#726). Toggle buttons (`<daw-record-button>`, `<daw-loop-button>`, `<daw-mute-button>`, `<daw-solo-button>`) — `aria-pressed` reflects toggle state
 - Unavailable: `aria-disabled="true"` on the inner button, never `disabled` (it keeps focus; a press does nothing; Space and Enter go to the shortcuts), and `:state(unavailable)` on the host (#726)
 
 **`<daw-mute-button>`, `<daw-solo-button>` (#485, #910):**

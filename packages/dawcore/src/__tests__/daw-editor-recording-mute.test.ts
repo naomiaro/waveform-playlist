@@ -154,6 +154,8 @@ describe('<daw-editor> during a take (#843)', () => {
     // exportAudioImpl skips a muted track (export-audio.test.ts, "skips
     // muted tracks and honors solo"); the take's track is handed over muted.
     const host = vi.mocked(exportAudioImpl).mock.calls[0][0];
+    // It renders the MIDI (#759).
+    expect(host.adapter).toBe(editor.adapter);
     expect(host.tracks.find((t) => t.id === aId)?.muted).toBe(true);
     expect(host.tracks.find((t) => t.id === bId)?.muted).toBe(false);
 

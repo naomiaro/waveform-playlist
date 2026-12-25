@@ -494,7 +494,9 @@ interface WaveformTheme {
   inputFocusBorder: string;
 
   // Button colors
+  /** The fill of a button. In a toggle that is off (`LoopButton`), the colour of its word and frame: a plain colour, not a gradient. */
   buttonBackground: string;
+  /** The word of a button. In a toggle that is off, its background. */
   buttonText: string;
   buttonBorder: string;
   buttonHoverBackground: string;
@@ -704,6 +706,8 @@ When the user's system shows pages in forced colours (a high-contrast theme; the
 | Track buttons   | A pressed Mute or Solo is a `Highlight` fill under its word in `HighlightText`. An unavailable button (`aria-disabled`) has `GrayText` text and border; a pressed Mute that is unavailable (while a take records onto its track) is a `GrayText` fill and border under its word in `Canvas` | `muteButtonColor`, `soloButtonColor`, `pressedButtonTextColor`                                                                                    |
 | Selected track  | The bar at the start of its controls, 6 px wide, and the lines above and below the track, in `Highlight`. The tints disappear                                                                                                                                                               | `selectedTrackIndicatorColor`                                                                                                                     |
 | Focus ring      | The browser's ring in its forced colour; on the Volume, Pan and master volume sliders, on a select and on a pressed Mute or Solo (1 px outside its fill), a 2 px `Highlight` outline                                                                                                        | —                                                                                                                                                 |
+
+The colours that tell the state of a button, a slider or a select are `!important`, so a class of your own that colours a control does not hide its state there. What tells no state, such as a slider's border, stays yours.
 
 The spectrogram keeps its colours, which are the data: its canvases and the frequency labels beside it (`SpectrogramLabels`) are drawn as in the normal theme. Most other parts are elements, and the browser gives them the system colours itself. The sliders and the select draw themselves in system colours (a `GrayText` track and a `CanvasText` thumb; `CanvasText` text, border and arrow). The fades are SVG, whose `fill` Chromium does not force, so the editor colours them itself (the table above). `Playhead` and `PlayheadWithMarker`, passed to `renderPlayhead`, keep their forced-colours rule; a playhead element of your own gets none from the library. To match the editor in parts of your own, `@waveform-playlist/core` exports the media query (`FORCED_COLORS_QUERY`) and the system colour of each part (`FORCED_SYSTEM_COLORS`).
 

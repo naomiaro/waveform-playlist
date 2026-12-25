@@ -438,10 +438,10 @@ const FlexibleApiContent: React.FC = () => {
               highContrast={!isLoopEnabled}
               style={isLoopEnabled ? { backgroundColor: SOLID_GREEN } : undefined}
               size="2"
-              title={isLoopEnabled ? 'Disable loop' : 'Enable loop'}
+              aria-pressed={isLoopEnabled}
             >
               <ArrowsClockwiseIcon size={16} weight={isLoopEnabled ? "fill" : "light"} />
-              {isLoopEnabled ? 'Loop On' : 'Loop Off'}
+              Loop
             </Button>
           </Flex>
         </Flex>

@@ -4,8 +4,6 @@ export { MidiToneTrack } from './MidiToneTrack';
 export type { PlayableTrack, MidiClipInfo, MidiToneTrackOptions } from './MidiToneTrack';
 export { SoundFontToneTrack } from './SoundFontToneTrack';
 export type { SoundFontToneTrackOptions } from './SoundFontToneTrack';
-export { midiTrackParts, midiRingEnd } from './midiTrackParts';
-export type { MidiTrackParts } from './midiTrackParts';
 export {
   SoundFontCache,
   timecentsToSeconds,
@@ -38,6 +36,10 @@ export {
   releaseMediaStreamSource,
   hasMediaStreamSource,
 } from './mediaStreamSourceManager';
+
+// The offline context of a WAV export, for browser's `renderToneOffline`
+export { createExportOfflineContext } from './exportOfflineContext';
+export type { ExportOfflineContext } from './exportOfflineContext';
 
 // Export Tone.js-specific fade helper
 export { getUnderlyingAudioParam } from './fades';

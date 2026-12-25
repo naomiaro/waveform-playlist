@@ -7,9 +7,10 @@ import type { Arrangement, RecordingTake, TakePhase } from '@waveform-playlist/e
 /** Adds a running take whose `stop()` does nothing; `end` removes it. */
 export function addFakeTake(
   arrangement: Arrangement,
-  trackId: string
+  trackId: string,
+  initialPhase: TakePhase = 'recording'
 ): RecordingTake & { stop: Mock; end(): void } {
-  const { source: phase } = createValueSource<TakePhase>('recording');
+  const { source: phase } = createValueSource<TakePhase>(initialPhase);
   const take = {
     trackId,
     phase,

@@ -155,6 +155,7 @@ export class DawSpectrogramElement extends LitElement {
     for (let i = 0; i < chunkCount; i++) {
       const widthPx = Math.min(MAX_CANVAS_WIDTH, this.length - i * MAX_CANVAS_WIDTH);
       const canvas = document.createElement('canvas');
+      canvas.setAttribute('aria-hidden', 'true');
       canvas.style.left = i * MAX_CANVAS_WIDTH + 'px';
       canvas.style.width = widthPx + 'px';
       const dpr = this._dpr.value;
