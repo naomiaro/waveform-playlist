@@ -111,9 +111,11 @@ async function pressAt(page: Page, seconds: number) {
 }
 
 async function record(page: Page, start: number) {
-  await page.getByRole('button', { name: 'Start recording' }).click();
+  await page.getByRole('button', { name: 'Record', exact: true, pressed: false }).click();
   // The toolbar's button: the clip of an earlier take has the same name.
-  await expect(page.getByRole('button', { name: 'Recording', exact: true }).first()).toBeVisible({
+  await expect(
+    page.getByRole('button', { name: 'Record', exact: true, pressed: true }).first()
+  ).toBeVisible({
     timeout: 15000,
   });
   await expect.poll(() => position(page), { timeout: 10000 }).toBeGreaterThan(start + 0.8);
@@ -125,7 +127,9 @@ async function record(page: Page, start: number) {
 const stopButtons = (page: Page) => page.getByRole('button', { name: 'Stop', exact: true });
 
 const savedTake = async (page: Page) => {
-  await expect(page.getByRole('button', { name: 'Start recording' })).toBeVisible({
+  await expect(
+    page.getByRole('button', { name: 'Record', exact: true, pressed: false })
+  ).toBeVisible({
     timeout: 30000,
   });
   return page.evaluate(() => {
@@ -169,7 +173,7 @@ test.describe('A take and playback (#1294)', { tag: ['@react', '@recording'] }, 
     baseURL,
   }) => {
     await openWithTrack(page, baseURL);
-    const recordButton = page.getByRole('button', { name: 'Start recording' });
+    const recordButton = page.getByRole('button', { name: 'Record', exact: true, pressed: false });
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(recordButton).toHaveAttribute('aria-disabled', 'true');
     await expect.poll(() => position(page)).toBeGreaterThan(0.5);
@@ -200,7 +204,7 @@ test.describe('A take and playback (#1294)', { tag: ['@react', '@recording'] }, 
     const start = await position(page);
     await page.evaluate(findPlay);
     await page.evaluate(() => (window.__slowWorklets = true));
-    await page.getByRole('button', { name: 'Start recording' }).click();
+    await page.getByRole('button', { name: 'Record', exact: true, pressed: false }).click();
     await page.waitForFunction(() => window.__arrangement.takes.length > 0);
     await page.evaluate(() => window.__play());
 

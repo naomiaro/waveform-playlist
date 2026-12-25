@@ -474,24 +474,65 @@ setLoopEnabled(true);
 
 For a loop that is set during a selection or an annotation there is nothing to replace.
 
-## A new engine keeps the tempo
+## A new engine keeps the tempos and the time signatures
 
-**Packages:** `@waveform-playlist/engine`, `browser`.
+**Packages:** `@waveform-playlist/engine`, `browser`, `@dawcore/transport`.
 
-`WebAudioProvider` builds a new engine when `createAdapter` or the content of `zoomLevels` changes (new master `effects`, for example). It now has the tempo that was set on the one before it. In v18 it was back at 120 bpm until your app set the tempo again. With the native transport the clips were then heard at the wrong time: one drawn at 1.71 s played at about 2 s. The Tone.js adapter played them where they are drawn.
+`WebAudioProvider` builds a new engine when `createAdapter` or the content of `zoomLevels` changes (new master `effects`, for example). It now has every tempo and time signature of the one before it, also those set at a tick and those set on the native transport itself. In v18 it was back at 120 bpm and 4/4 until your app set them again. With the native transport the clips were then heard at the wrong time: one drawn at 1.71 s played at about 2 s. The Tone.js adapter played them where they are drawn; it has one tempo, and gets that.
 
-The same goes for `new EditorEngine({ adapter, arrangement })` with no `bpm`, on an arrangement another engine has played. A `bpm` that is given still wins. After a tempo that was set at a tick after 0 (`setTempo(bpm, tick)`, native transport only) a new engine starts at 120 bpm, as in v18: set those tempos again.
+The same goes for `new EditorEngine({ adapter, arrangement })` on an arrangement another engine has played. An adapter your app gives tempos or time signatures of its own (`new NativePlayoutAdapter(audioContext, { tempo: 100 })`) keeps those, and the clips move to their beats there.
+
+A `bpm` you give the engine now moves the clips to their beats at it, those whose audio is still loading too, and the adapter gets it. In v18 the clips stayed where they were drawn, and the adapter was not told. A timeline with several tempos refuses a `bpm`, as it refuses `setTempo(bpm)`.
+
+An adapter that throws on the tempos while an engine is built now stops the build: `new EditorEngine()` throws, and `WebAudioProvider` calls `onError` and stays in its loading state until a new `createAdapter` builds an engine. The arrangement keeps its tempos for that one.
+
+`engine.getState().bpm` is the tempo at the start of the timeline. In v18 it was the last one set, also after `setTempo(60, 3840)`.
 
 **Find:**
 
 ```bash
-grep -rnE "setTempo|new EditorEngine" src
+grep -rnE "setTempo|new EditorEngine|setMeter|getState\(\)\.bpm" src
 ```
 
-**Replace with:** code of yours that sets the tempo again on each new engine can stay or go. Two kinds need a change:
+**Replace with:** code of yours that sets the same tempos and time signatures again on each new engine can go. It can also stay, but with several tempos its `setTempo(bpm)` without a tick is refused with a warning each time (`setTempo(bpm, 0)` is not). These need a change:
 
-- Code that counts on 120 bpm sets it: `engine.setTempo(120)`.
-- Code that waits for the `statechange` of setting the tempo again reads `engine.getState().bpm` instead: a tempo the engine has already changes nothing and emits none.
+- Code that counts on 120 bpm sets it: `engine.setTempo(120)`. A timeline with several tempos refuses that: clear them first, as in the last point.
+- Code that waits for the `statechange` of setting the tempo again reads `engine.getState().bpm` instead: a tempo the engine has already changes nothing and emits none (unless your app changed the tempos on the adapter itself since).
+- Code that calls `adapter.setTempo(bpm)` only because a `bpm` given to the engine did not reach the adapter goes.
+- Code that sets the tempos of another song on a new engine clears the ones there are first. `setTempo(bpm)` without a tick is refused, with a warning, on a transport that has more than one:
+
+```ts
+// Before: the new engine had none
+engine.setTempo(100);
+engine.setTempo(80, 7680);
+
+// After
+adapter.transport.clearTempos(); // a NativePlayoutAdapter
+engine.setTempo(100);
+engine.setTempo(80, 7680);
+```
+
+## `TempoInterpolation` is imported from core
+
+**Packages:** `@waveform-playlist/core`, `@dawcore/transport`.
+
+The type moved to `@waveform-playlist/core`, with the new `TempoChange` and `MusicalTime`. `@dawcore/transport` does not export it any more.
+
+**Find:**
+
+```bash
+grep -rnw TempoInterpolation src
+```
+
+**Replace with:**
+
+```ts
+// Before
+import type { TempoInterpolation } from '@dawcore/transport';
+
+// After
+import type { TempoInterpolation } from '@waveform-playlist/core';
+```
 
 ## An undo after a tempo change brings clips back to their beats
 
@@ -949,6 +990,82 @@ grep -rnE "Request microphone access again|useIntegratedRecording|useRecording\b
 }
 ```
 
+## The multitrack view is a group named `Audio editor`
+
+**Packages:** `@waveform-playlist/browser`, `ui-components`.
+
+The outermost element of `<Waveform />`, `<WaveformEditor />` and `<WaveformRoot>` is now a `role="group"` named by their new `aria-label` prop (default `Audio editor`, core's `DEFAULT_EDITOR_LABEL`) or by the element their `aria-labelledby` points at, around the track controls and the timeline's region. `<MediaElementWaveform />` is no group. A hand-built `WaveformFrame` takes the same two props and is a group only with one of them. The canvases of waveforms, piano rolls and spectrograms, and the icons beside the volume slider and in the track menu's button, are hidden from assistive technology, which announced each as an unnamed canvas or image. `<daw-editor>` does the same.
+
+**Find:** pages with more than one multitrack view, tests that look for a group or an image by its role, and CSS or selectors on `[role="group"]`:
+
+```bash
+grep -rnE "<(Waveform|WaveformEditor|WaveformFrame|WaveformRoot)([ />]|$)|ByRole\(['\"](group|img|image)|\[role=['\"]?group" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.css' --exclude-dir=node_modules .
+```
+
+**Replace with:** a name of its own for each view of such a page; in a test, the group's name (`getByRole('group', { name: 'Vocals' })`). A selector for the tracks' groups, such as `[role="group"]:has(…)`, now also matches the view around them: take the innermost, `[role="group"] [role="group"]`.
+
+```tsx
+<Waveform aria-label="Podcast" />
+```
+
+## `LoopButton` is a toggle labelled `Loop`
+
+**Packages:** `@waveform-playlist/browser`, `ui-components`.
+
+`<LoopButton />` said its state in its text, `Loop On` or `Loop Off`, which also reads as what a press does. The text is now always `Loop`, `aria-pressed` holds the state, and the button is filled while looping is on and outlined while it is off (in forced colours, the system's highlight while on). `children` replace the text. The tooltips `Enable loop` and `Disable loop` are gone.
+
+A `BaseControlButton` of yours with `aria-pressed` gets the same look: outlined while `aria-pressed` is `false`. The outlined state swaps two theme colours: `buttonBackground` is the colour of its word and frame, and `buttonText` its background. A theme whose `buttonBackground` is a gradient cannot colour a word with it.
+
+A class of yours that sets a background and a word colour wins at rest in both states, which then differ by the frame alone (2 px in the word's colour, while the button is off): give the state that is on, or off, colours of its own (`.my-loop[aria-pressed='true']`). Under the pointer the library's hover colours show, the background in both states and the word too while the button is off, and while the button is unavailable its dimmed colours: a class that colours those as well needs rules of more weight (`.my-loop.my-loop:hover:not([aria-disabled='true'])`). In forced colours the button that is on keeps the system's highlight (its grey while unavailable), whatever your class sets.
+
+**Find:** text queries for the old labels, loop buttons of your own that copied them, and `BaseControlButton` with `aria-pressed`:
+
+```bash
+grep -rnE "Loop (On|Off)|(Enable|Disable) loop|LoopButton|BaseControlButton" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules .
+```
+
+**Replace with:** a query by name and state in a test, and the constant label with `aria-pressed` on a button of your own. With a gradient in `buttonBackground`, give the button a class that sets its `color` and `background` while `aria-pressed` is `false`, or use a plain colour in the theme.
+
+```tsx
+// Before
+await page.getByRole('button', { name: 'Loop Off' }).click();
+<button onClick={toggleLoop}>{isLoopEnabled ? 'Loop On' : 'Loop Off'}</button>;
+
+// After
+await page.getByRole('button', { name: 'Loop', exact: true, pressed: false }).click();
+<button onClick={toggleLoop} aria-pressed={isLoopEnabled}>
+  Loop
+</button>;
+```
+
+## In forced colours your own colours no longer hide the state of a control
+
+**Packages:** `@waveform-playlist/browser`, `ui-components`, `annotations`.
+
+In forced colours (a high-contrast theme, `forced-colors: active`) some controls draw their state in system colours: a pressed Mute, Solo or Loop is a `Highlight` fill, an unavailable button has `GrayText` text, and a select and the sliders draw themselves. A class of yours that coloured such a control won over that: your colours showed on a pressed Mute or Solo, a select or a slider, and an unavailable button looked like an available one. The library's forced colours for these states are now `!important`, the 2 px focus ring of those that draw one included. What tells no state stays yours: a border on a slider, a `background-image` on a button that is not pressed, your own content in an unavailable button (an icon). Outside forced colours nothing changes: your class wins as before.
+
+**Find:** CSS and styled components of yours that colour these controls:
+
+```bash
+grep -rnE "forced-colors|aria-(pressed|disabled)|slider-thumb|range-(thumb|track)|styled\((Base(Button|ControlButton|Select|SelectSmall|Slider)|Button|Slider)\)" --include='*.css' --include='*.scss' --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules .
+```
+
+**Replace with:** nothing. A rule of your own inside `@media (forced-colors: active)` needs `!important` and more weight than the library's (`.my-mute.my-mute.my-mute[aria-pressed='true']`): use system colours there.
+
+## An annotation's edge handles are 24 px wide, and a click on one selects the annotation
+
+**Packages:** `@waveform-playlist/annotations`, `browser`.
+
+The pointer target at each end of an editable annotation box is 24 px wide (WCAG 2.5.8; it was 8 px). In a box under 72 px wide the handles shrink so that 24 px stay between them, to 8 px at 40 px; under 40 px the part between them shrinks too, and under 16 px each handle is half the box. The look is unchanged: the bar and the background under the pointer are drawn in the 8 px at the box's edge. Since the handles lie over more of the box, a click on one that drags nothing is a click on the box: it selects and plays the annotation, and `AnnotationBox` calls `onClick`. It did nothing before. `<daw-editor>` does the same.
+
+**Find:** boxes of your own around `AnnotationBox`, and tests that press a handle:
+
+```bash
+grep -rnE "\bAnnotationBox\b|data-edge|annotation-boundary-(start|end)" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules .
+```
+
+**Replace with:** nothing, unless your `onClick` does more than select: it now also runs for a click on an edge.
+
 ## Clip parts carry no dnd-kit attributes: the header is a button, the trim handles are for the pointer only
 
 **Packages:** `@waveform-playlist/browser`, `ui-components`.
@@ -1116,6 +1233,35 @@ const seconds = duration + 0.1;
 // After
 const { duration: seconds } = await exportWav(tracks, trackStates, options);
 ```
+
+## WAV export renders MIDI tracks
+
+**Packages:** `@waveform-playlist/browser` (`@waveform-playlist/browser/tone`), `@waveform-playlist/engine`, `@waveform-playlist/playout`.
+
+`exportWav()` and `<ExportWavButton>` left MIDI tracks out of the file. They now render them, with the voices that play them: the SoundFont given to `useToneAdapter({ soundFontCache })`, else the built-in synths. The file ends when the last note has faded out, which can be after the last clip. The playout adapter makes the audio, through the new optional `prepareMidiRender(track)` of the engine's `PlayoutAdapter`. The Tone.js adapter has it; `NativePlayoutAdapter` plays no MIDI and has none. With an adapter that has none, and where there is no adapter (`useExportWav()` outside `WebAudioProvider`, or inside `MediaElementProvider`), MIDI tracks are still left out, now with a warning in the console for each.
+
+**Find:** exports, and adapters of your own that play MIDI:
+
+```bash
+grep -rnE "\bexportWav\b|useExportWav|ExportWavButton|PlayoutAdapter\b" src
+```
+
+**Replace with:** nothing, on the Tone.js adapter. To export without the MIDI tracks, mute them for the export:
+
+```tsx
+// Before
+await exportWav(tracks, trackStates);
+
+// After: the file has no MIDI
+const withoutMidi = trackStates.map((state, i) =>
+  tracks[i].kind === 'midi' ? { ...state, muted: true } : state
+);
+await exportWav(tracks, withoutMidi);
+```
+
+A muted track still counts for the length of the file, as every track does. Do not leave the MIDI tracks out of `tracks` instead: the file would then end with the last audio clip, and a session with MIDI alone would be refused with "No tracks to export".
+
+An adapter of your own renders MIDI once it has [`prepareMidiRender()`](/docs/framework-agnostic/engine#playoutadapter).
 
 ## Fades are drawn with a line along the curve, and at the lengths they play
 
@@ -8223,7 +8369,7 @@ A track whose clips overlap is refused like the tracks above: `createArrangement
 
 Clips that touch (one ends at the time where the next starts, compared on the clip-time grid) are accepted. A clip still loading counts where its length is known (a `duration`, or `waveformData`), and a clip of unknown length counts at its start: no other clip may start where it starts or cover that point. Before, overlapping clips were accepted, played on top of each other, and a move of 0 pixels next to one could commit a negative start.
 
-Moves and trims stop at a clip still loading, as they stop at a loaded one. When the audio of a clip of unknown length arrives and runs into the next clip, the clip ends where the next one starts, with a warning (`its audio ran into clip "…" and was cut where it starts`). A clip still loading whose `offset` is at or past the end of its audio is removed when the audio arrives, with a warning, and not as an undo step; before, it stayed loading and its source showed as failed (`clip "<id>": offset is at or past the end of the audio`). To tell the user, read the change that removed it: `arrangement.subscribe((change) => change.removedClips?.filter((c) => c.cause === 'noAudioLeft').forEach(({ trackId, clipId }) => …))`. A take does not start on a track that holds a clip still loading; when an Undo during the take brings one back, the take trims, removes or splits it in seconds where its length is known; one of unknown length that starts under the take is removed when the next clip starts at or before the take's end (it starts at the take's end otherwise), and one that starts before the take is kept and cut where the next clip (at the latest, the take) starts when its audio arrives. A part after the take that its peaks leave with less than one grid unit (1/282,240,000 s) of audio is removed with the take and listed in that change's `removedClips` with `cause: 'requested'`, under its own id (`<id>-carve-<take's end in grid units>` when the part before the take is kept).
+Moves and trims stop at a clip still loading, as they stop at a loaded one. When the audio of a clip of unknown length arrives and runs into the next clip, the clip ends where the next one starts, with a warning (`its audio ran into clip "…" and was cut where it starts`); after a tempo change, where the next one started before it, so the clip is as long as if its audio had been there. A clip still loading whose `offset` is at or past the end of its audio is removed when the audio arrives, with a warning, and not as an undo step; before, it stayed loading and its source showed as failed (`clip "<id>": offset is at or past the end of the audio`). To tell the user, read the change that removed it: `arrangement.subscribe((change) => change.removedClips?.filter((c) => c.cause === 'noAudioLeft').forEach(({ trackId, clipId }) => …))`. A take does not start on a track that holds a clip still loading; when an Undo during the take brings one back, the take trims, removes or splits it in seconds where its length is known; one of unknown length that starts under the take is removed when the next clip starts at or before the take's end (it starts at the take's end otherwise), and one that starts before the take is kept and cut where the next clip (at the latest, the take) starts when its audio arrives. A part after the take that its peaks leave with less than one grid unit (1/282,240,000 s) of audio is removed with the take and listed in that change's `removedClips` with `cause: 'requested'`, under its own id (`<id>-carve-<take's end in grid units>` when the part before the take is kept).
 
 Clips that touch in seconds touch in samples wherever a sample count is derived (`clipTimelineSamples`, `clipSourceSamples`: each end is rounded from its own time). Before, a duration was rounded by itself, and about one boundary in eight between back-to-back clips overlapped by one sample.
 

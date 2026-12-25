@@ -51,7 +51,9 @@ export const THEME_DEFAULTS = Object.freeze({
   /** The fill and border of a pressed Mute / Solo. */
   '--daw-controls-mute-color': '#d08070',
   '--daw-controls-solo-color': '#63c75f',
-  /** The word on a pressed Mute / Solo fill. */
+  /** The fill and border of `<daw-record-button>` while a take runs. By default Mute's, whose word colour it shares. */
+  '--daw-controls-record-color': 'var(--daw-controls-mute-color, #d08070)',
+  /** The word on the fill of a pressed Mute / Solo, and of Record while a take runs. */
   '--daw-controls-pressed-text': '#1a1a2e',
   /** The remove button's glyph under the pointer. */
   '--daw-controls-remove-color': '#d08070',

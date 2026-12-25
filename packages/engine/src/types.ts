@@ -1,4 +1,10 @@
-import type { ClipTrack, PanLaw, PlayoutTrack, TrackId } from '@waveform-playlist/core';
+import type {
+  ClipTrack,
+  MusicalTime,
+  PanLaw,
+  PlayoutTrack,
+  TrackId,
+} from '@waveform-playlist/core';
 import type { Arrangement } from './arrangement';
 
 /**
@@ -81,6 +87,18 @@ export interface PlayoutAdapter {
   setTempo?(bpm: number, atTick?: number): boolean | void;
   /** Set time signature at a tick position. */
   setMeter?(numerator: number, denominator: number, atTick?: number): void;
+  /**
+   * Every tempo and time signature that was set, in ticks of `ppqn`: by the
+   * app, in the adapter's options or by the engine. A list is empty when none
+   * was set (120 bpm, 4/4). Setting it replaces both lists, an empty one with
+   * that default, or throws and changes nothing.
+   *
+   * The engine reads it when it lets go of the adapter, and gives it to the
+   * adapter of the next engine on the arrangement, before the tracks: each
+   * list that this one has empty. Optional: an adapter without it is given
+   * one tempo, with `setTempo(bpm)`, when there was only one.
+   */
+  musicalTime?: MusicalTime;
   /** Convert ticks to seconds using the adapter's tempo map. Accepts a
    *  fractional tick position (e.g. from secondsToTicksExact). */
   ticksToSeconds?(tick: number): number;
@@ -133,7 +151,38 @@ export interface PlayoutAdapter {
    *  context). Return the current value; 0 while it is not known. Left out: the
    *  engine reads `audioContext.outputLatency`. */
   readonly contextOutputLatency?: number | undefined;
+  /**
+   * The MIDI of a track, ready to be rendered offline with the voices that play
+   * it now: an export calls this once per MIDI track when it starts. A later
+   * change of the voices (another SoundFont) does not change what it returns.
+   * `null`: the track has no notes. Works while the adapter plays, and does not
+   * change what is heard.
+   *
+   * Optional. Without it an export leaves MIDI tracks out, with a warning.
+   */
+  prepareMidiRender?(track: PlayoutTrack): MidiRender | null;
   dispose(): void;
+}
+
+/** The MIDI of one track, as an adapter's `prepareMidiRender()` gives it to an export. */
+export interface MidiRender {
+  /** When the last note has faded out, in seconds on the timeline. */
+  readonly endTime: number;
+  /**
+   * The track's notes before its effects, volume, pan and mute, as they sound in
+   * this stretch of the timeline: a note that began before `startTime` goes on in
+   * it, and does not start again. One or two channels, at `sampleRate`.
+   */
+  render(window: MidiRenderWindow): Promise<AudioBuffer>;
+}
+
+/** The stretch of the timeline an export asks a `MidiRender` for. */
+export interface MidiRenderWindow {
+  /** Start on the timeline, in seconds. */
+  readonly startTime: number;
+  /** Length in seconds. */
+  readonly duration: number;
+  readonly sampleRate: number;
 }
 
 /**
@@ -172,7 +221,7 @@ export interface EngineState {
   loopEnd: number;
   /** Whether loop playback is active. */
   isLoopEnabled: boolean;
-  /** Current base tempo in BPM. */
+  /** Tempo at the start of the timeline, in BPM; one set at a later tick does not change it. */
   bpm: number;
   /** Pulses per quarter note. */
   ppqn: number;
@@ -223,8 +272,10 @@ export interface EditorEngineOptions {
    */
   attachDecodeContext?: boolean;
   /**
-   * Initial tempo in BPM. Default: the tempo the clips of a passed `arrangement` were left at by
-   * the engine before, which the adapter is given, else 120. Throws for a value that is not a
+   * Initial tempo in BPM. Default: the adapter's own, else the one a passed `arrangement` was
+   * left at by the engine before (with every later tempo, `PlayoutAdapter.musicalTime`), else 120.
+   * A given one is set as `setTempo(bpm)` sets it: the adapter gets it, the clips move to their
+   * beats at it, and a timeline with several tempos refuses it. Throws for a value that is not a
    * positive finite number; `undefined` or `null` takes the default.
    */
   bpm?: number;

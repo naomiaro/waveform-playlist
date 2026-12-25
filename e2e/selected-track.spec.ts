@@ -212,7 +212,8 @@ test.describe('The selected track in React', { tag: ['@react', '@accessibility']
     test.use({ hasTouch: true });
 
     test('using a slider selects its track once, a scroll on it does not', async ({ page }) => {
-      const groups = page.locator('[role="group"]:has([data-track-controls])');
+      // The tracks' groups, not the view's around them.
+      const groups = page.locator('[role="group"] [role="group"]:has([data-track-controls])');
       await page.evaluate(() => {
         const counted = window as unknown as { selections: number };
         counted.selections = 0;

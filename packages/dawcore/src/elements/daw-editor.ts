@@ -91,6 +91,8 @@ import {
   DEFAULT_EMPTY_TRACKS_HEIGHT,
   recordingPreviewName,
   timelineLabel as shownTimelineLabel,
+  DEFAULT_EDITOR_LABEL,
+  annotationHandleWidth,
   DEFAULT_TIMELINE_LABEL,
   DEFAULT_FADE_TYPE,
   isToggleInput,
@@ -784,46 +786,69 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    *  "96bpm" or "12o"), as `<input type=range>` does; anything else is ignored
    *  with a warning, and the tempo stays as it was (#980: a tempo change moves
    *  the clips). So is a tempo at which a clip would start or end at 2^22 s
-   *  or later (the engine refuses it). Removing the attribute sets 120. */
+   *  or later, or one the adapter refuses because the timeline has several.
+   *  Removing the attribute sets 120.
+   *  Read, it is the tempo in use: the engine's, also after a refusal. Without
+   *  an engine it is the one asked for, else the last one there was; with both
+   *  tick callbacks it is the number the page gave (#407).
+   *  A bpm the page set is given to each engine the editor builds, until one
+   *  refuses it; the clips move to their beats at it. Without one, the build takes the tempo the
+   *  engine starts with: the adapter's own, else the arrangement's, else 120. */
   @property({ noAccessor: true, converter: ATTRIBUTE_TEXT })
   get bpm(): number {
-    return this._bpm;
+    const engine = this._hasTickCallbacks ? null : this._engine;
+    return engine ? engine.getState().bpm : this._bpm;
   }
   set bpm(given: number | string | null) {
-    const old = this._bpm;
+    const old = this.bpm;
     const engine = this._engine;
     const value = requestedNumber(given, BPM);
     if (value == null) return;
-    this._bpm = value;
     // Forward to engine (which forwards to adapter's Transport) — unless the
     // consumer provided tick callbacks, in which case the external tempo map
     // is authoritative and bpm is display/grid-only (#407). A tempo the engine
-    // refuses changed nothing there, and the editor's tempo goes back; one the
-    // playout adapter threw on while it was sent the tracks again stands.
+    // refuses changed nothing there; one the playout adapter threw on while it
+    // was sent the tracks again stands.
     if (engine && !this._hasTickCallbacks) {
       try {
         this._hearAdapter(this._arrangement, 'the tempo changed', () => engine.setTempo(value));
       } catch (error) {
-        this._bpm = old;
         console.warn(
           '[dawcore] daw-editor: bpm ' + shownValue(value) + ' ignored: ' + String(error)
         );
         return;
       }
+    } else {
+      this._bpm = value;
     }
+    // With tick callbacks it is the number to show, which nothing refuses.
+    const isRefused = !!engine && this.bpm !== value;
+    if (given === null) this._pageBpm = null;
+    else if (!isRefused) this._pageBpm = value;
     this.requestUpdate('bpm', old);
     // Without tick callbacks the bpm converts ticks to seconds at once: a drag
     // in progress is cancelled and the tick-based annotations follow
-    // (#983). Here, not only in the engine's statechange, which
-    // an editor without an engine never sends; with one, that later branch
-    // finds no drag and nothing to change.
-    if (value !== old && !this._hasTickCallbacks) {
-      this._annotationDrag.cancel();
-      this._annotations.deriveSecondsCaches();
+    // (#983). Here, not only when the arrangement says that its clips moved,
+    // which an editor without an engine never hears.
+    if (this.bpm !== old && !this._hasTickCallbacks) {
+      this._sweepAnnotationTimes();
     }
     this._adapterErrors.flush();
   }
+  /** The bpm while no engine has one to say: see the getter. While an engine
+   *  does, the one last heard from it, which is the old value of an update. */
   private _bpm = 120;
+  /** The bpm the page set last (by the attribute or the property), for the
+   *  engines still to be built; `null` when it set none, or an engine has
+   *  refused it. Not a tempo in use: see the getter. */
+  private _pageBpm: number | null = null;
+  /** The tempo of the engine is the editor's: without tick callbacks. */
+  private _hearTempo(bpm: number): void {
+    if (this._hasTickCallbacks) return;
+    const old = this._bpm;
+    this._bpm = bpm;
+    this.requestUpdate('bpm', old);
+  }
   /** Ticks per quarter note: a whole number from 1 to 2^53 - 1, written as digits;
    *  anything else is ignored with a warning, as for `bpm` (it places
    *  tick-based annotations in time), and so is a ppqn the meter cannot use
@@ -883,10 +908,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this.requestUpdate('ppqn', old);
     // The seconds of tick-based annotations follow (#983, the sweep's
     // triggers); a drag in progress is cancelled first.
-    if (value !== old) {
-      this._annotationDrag.cancel();
-      this._annotations.deriveSecondsCaches();
-    }
+    if (value !== old) this._sweepAnnotationTimes();
     return true;
   }
   /** The meter when `meterEntries` is not set: a whole numerator from 1 to 32
@@ -1002,6 +1024,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (!this._secondsToTicksFn !== !this._ticksToSecondsFn) return;
     this._annotations.deriveSecondsCaches();
   }
+  /** The tempo may have changed: the seconds of tick-based annotations are
+   *  derived again, after a drag in progress is cancelled. */
+  private _sweepAnnotationTimes(): void {
+    this._annotationDrag.cancel();
+    this._annotations.deriveSecondsCaches();
+  }
   /** True when the consumer provided BOTH tick conversion callbacks — the
    *  external tempo map is authoritative and `bpm` is display/grid-only (#407). */
   get _hasTickCallbacks(): boolean {
@@ -1096,6 +1124,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _unfollow: () => void = () => {};
   constructor() {
     super();
+    // A group with a name around the controls and the timeline (#481), as
+    // React's `<WaveformRoot>`. Default semantics: the page's own `role`,
+    // `aria-label` or `aria-labelledby` wins, and the host gets no attribute.
+    // Guarded: happy-dom and older browsers have no attachInternals.
+    const internals = this.attachInternals?.();
+    if (internals) {
+      internals.role = 'group';
+      internals.ariaLabel = DEFAULT_EDITOR_LABEL;
+    }
     this._follow(this._ownArrangement);
     this._playback.subscribe(() => {
       this._followPlayState();
@@ -1147,6 +1184,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       // setTracks keeps the selection (the engine's rule); a track it brings
       // back is the engine's selection again (an entry meanwhile gave it null).
       if (info.type === 'set') this._handSelectionToEngine();
+      // A tempo was set, at the start or at a tick. (An engine that is being
+      // built moves the clips too: `_buildEngine` sweeps when it has the tempo.)
+      if (info.type === 'recompute') this._sweepAnnotationTimes();
       this._watchDrags();
       if (arrangement.tracksVersion === tracksVersion) return;
       tracksVersion = arrangement.tracksVersion;
@@ -1215,6 +1255,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** @internal */
   _releaseEngine(): void {
     const engine = this._engine;
+    this._bpm = this.bpm;
     // Let go of it first, as `_disposeEngine` does: it is not asked for anything more.
     this._engine = null;
     try {
@@ -1587,8 +1628,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * Render the session offline through all effect chains (per-track +
    * master), including WAM plugins (re-instantiated on the offline context
    * with their live state). Returns the rendered AudioBuffer, with two
-   * channels unless `channels: 1` asks for one. Without a `duration` it runs on
-   * after the session until the effects are quiet, at most 60 s.
+   * channels unless `channels: 1` asks for one. MIDI tracks are rendered by the
+   * adapter (`prepareMidiRender`), with the voices that play them now; an
+   * adapter without it leaves them out, with a warning. Without a `duration` the
+   * buffer runs on after the session until the last note has faded out and the
+   * effects are quiet, at most 60 s for the effects.
    */
   exportAudio(options?: ExportOptions): Promise<AudioBuffer> {
     const rendering = exportAudioImpl(
@@ -1597,6 +1641,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         duration: this._duration,
         tracks: this._loadedTracks(),
         masterVolume: this._engine?.getState().masterVolume ?? 1,
+        adapter: this._externalAdapter,
         getMasterEffectsState: () => this.getEffectsState(),
         getTrackEffectsState: (trackId) => this.getTrackEffectsState(trackId),
       },
@@ -1801,13 +1846,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   get _playheadHeld(): boolean {
     return this._arrangement.takes.length > 0 && !this._isTakeBeginning;
   }
+  /** @internal The editor's own take captures or is being saved, also into an
+   *  arrangement a swap has put aside. The transport controls show it. */
+  get _holdsCapture(): boolean {
+    return this._recordingController.holdsCapture;
+  }
   _addTake(take: RecordingTake): () => void {
     return this._arrangement.addTake(take);
   }
   private _annotations = new AnnotationController(this);
-  /** Last engine BPM seen by the statechange handler — re-derives tick
-   * annotation seconds caches only when it actually changes. */
-  private _lastAnnotationBpm: number | null = null;
   // Closures (not direct references) — _timeToPixels/_getPlayhead are
   // declared later in the class body; class-field init order would read
   // `undefined` for a direct reference here.
@@ -2154,7 +2201,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         position: absolute;
         top: 3px;
         bottom: 3px;
-        overflow: hidden;
+        /* Its annotation's width, border included: a wider box covers the end
+           of the one before it, and that box's edge handle. */
+        box-sizing: border-box;
         display: flex;
         align-items: center;
         border: 1px solid var(--daw-annotation-box-border, #c49a6c);
@@ -2178,17 +2227,21 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         outline-offset: -3px;
       }
       .annotation-box-text {
-        padding: 0 6px;
+        /* No wider than the box, which does not clip: in one under 14 px the
+           padding alone would stick out. */
+        padding: 0 min(6px, 50%);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
         pointer-events: none;
       }
+      /* The box's edge handles: core's width (WCAG 2.5.8) and the box's
+         height, its 1px border included. They draw nothing. */
       .annotation-boundary {
         position: absolute;
-        top: 0;
-        bottom: 0;
-        width: 6px;
+        top: -1px;
+        bottom: -1px;
+        width: ${unsafeCSS(annotationHandleWidth('(100% + 2px)'))};
         cursor: ew-resize;
         flex-shrink: 0;
         /* A finger on it drags the edge: without this the browser scrolls. */
@@ -2199,10 +2252,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         touch-action: ${unsafeCSS(TOUCH_HOLD_ACTION)};
       }
       .annotation-boundary[data-edge='start'] {
-        left: 0;
+        left: -1px;
       }
       .annotation-boundary[data-edge='end'] {
-        right: 0;
+        right: -1px;
       }
     `,
     clipStyles,
@@ -5308,26 +5361,52 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
     this._acceptPpqn(ppqn);
   }
+  /** The ppqn and the meter as they were before `_takeAdapterPpqn`. */
+  private _restoreMeter(asSet: {
+    readonly ppqn: number;
+    readonly isPpqnSetByPage: boolean;
+    readonly timeSignature: TimeSignature;
+    readonly meterEntries: DawEditorElement['_meterEntryList'];
+  }): void {
+    const old = {
+      ppqn: this._ppqn,
+      timeSignature: this._timeSignature,
+      meterEntries: this._meterEntryList,
+    };
+    this._ppqn = asSet.ppqn;
+    this._ppqnSetByPage = asSet.isPpqnSetByPage;
+    this._timeSignature = asSet.timeSignature;
+    this._meterEntryList = asSet.meterEntries;
+    this.requestUpdate('ppqn', old.ppqn);
+    this.requestUpdate('timeSignature', old.timeSignature);
+    this.requestUpdate('meterEntries', old.meterEntries);
+    if (old.ppqn !== asSet.ppqn) this._sweepAnnotationTimes();
+  }
 
   private _buildEngine(): EditorEngine {
     if (!this._externalAdapter) {
       throw new Error(noAdapterError());
     }
     const adapter = this._externalAdapter;
+    const asSet = {
+      ppqn: this._ppqn,
+      isPpqnSetByPage: this._ppqnSetByPage,
+      timeSignature: this._timeSignature,
+      meterEntries: this._meterEntryList,
+    };
 
-    // Forward initial tempo if adapter supports it — skipped when tick
-    // callbacks are present (external tempo map is authoritative, #407)
-    if (!this._hasTickCallbacks) {
-      if (adapter.setTempo) {
-        adapter.setTempo(this._bpm);
-      } else if (this._bpm !== 120) {
-        console.warn(
-          '[dawcore] Adapter does not implement setTempo. ' +
-            'Initial BPM ' +
-            this._bpm +
-            ' will not be applied — clips may use wrong tempo.'
-        );
-      }
+    // The engine is given a bpm the page set, and gives it to the adapter: not
+    // with tick callbacks, whose tempo map is the one that counts (#407).
+    // An adapter that converts nothing has no such map: its clips are counted at the bpm.
+    const hasTempoMap = this._hasTickCallbacks && !!adapter.ticksToSeconds;
+    const bpm = hasTempoMap ? undefined : (this._pageBpm ?? undefined);
+    if (bpm !== undefined && bpm !== 120 && !adapter.setTempo) {
+      console.warn(
+        '[dawcore] Adapter does not implement setTempo. ' +
+          'Initial BPM ' +
+          bpm +
+          ' will not be applied — clips may use wrong tempo.'
+      );
     }
 
     // Try to set the editor's desired PPQN on the adapter, then sync back.
@@ -5363,17 +5442,26 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       );
     }
 
-    const engine = new EditorEngine({
-      adapter,
-      arrangement: this._arrangement,
-      sampleRate: adapter.audioContext.sampleRate,
-      samplesPerPixel: this.samplesPerPixel,
-      bpm: this._bpm,
-      ppqn: this._ppqn,
-      zoomLevels: [...DEFAULT_ZOOM_LEVELS, this.samplesPerPixel]
-        .filter((v, i, a) => a.indexOf(v) === i)
-        .sort((a, b) => a - b),
-    });
+    let engine: EditorEngine;
+    try {
+      engine = new EditorEngine({
+        adapter,
+        arrangement: this._arrangement,
+        sampleRate: adapter.audioContext.sampleRate,
+        samplesPerPixel: this.samplesPerPixel,
+        bpm,
+        ppqn: this._ppqn,
+        zoomLevels: [...DEFAULT_ZOOM_LEVELS, this.samplesPerPixel]
+          .filter((v, i, a) => a.indexOf(v) === i)
+          .sort((a, b) => a - b),
+      });
+    } catch (error) {
+      // The next adapter is asked for what the page set, not for what this one
+      // has made of it.
+      this._restoreMeter(asSet);
+      throw error;
+    }
+    if (bpm !== undefined && engine.getState().bpm !== bpm) this._pageBpm = null;
     this._lastTracksVersion = -1;
     engine.on('statechange', (engineState) => this._onEngineState(engineState));
     // What the page does with the engine itself (#1297), and the engine's own
@@ -5388,6 +5476,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     engine.on('adaptererror', (error) => this._adapterErrors.heard(error));
     this._engine = engine;
     this._engineContext = adapter.audioContext;
+    // Shown under tick callbacks too, when the page gave no number to show.
+    if (this._pageBpm === null) {
+      const old = this._bpm;
+      this._bpm = engine.getState().bpm;
+      this.requestUpdate('bpm', old);
+    }
+    this._sweepAnnotationTimes();
     // A new engine (a swap, a fresh adapter) plays the selection of the editor:
     // under a drag at rest the one it drew over, until the release sets another.
     const selection = this._selectionBeforeDrag ?? {
@@ -5479,6 +5574,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * adapter that throws does not send (#1010).
    */
   private _onEngineState(engineState: EngineState): void {
+    this._hearTempo(engineState.bpm);
     // The tracks changed since the last statechange: a transport's setTracks
     // rebuilds its TrackNodes, severing the effects hookups. A change the
     // adapter threw on sends no statechange, so the rewire comes with the
@@ -5488,17 +5584,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._lastTracksVersion = engineState.tracksVersion;
       this._effectsManager?.rewireTrackChains();
     }
-    // Tick-based annotations: BPM changes move their time-domain positions —
-    // re-derive the seconds caches (write-only-on-change; loop-safe).
-    if (engineState.bpm !== this._lastAnnotationBpm) {
-      this._lastAnnotationBpm = engineState.bpm;
-      // A drag in progress is cancelled before the sweep.
-      this._annotationDrag.cancel();
-      this._annotations.deriveSecondsCaches();
-    }
   }
   private _disposeEngine() {
     const engine = this._engine;
+    this._bpm = this.bpm;
     // Let go of it first, whatever its teardown does: nothing it says is
     // followed any more, a listener of the `daw-stop` below cannot play on it,
     // and one that threw does not stop a later build (#934).

@@ -117,6 +117,29 @@ describe('the live regions of a provider', () => {
     expect(said()).toEqual([['Track A removed'], []]);
   });
 
+  it('say nothing of an engine that could not be built, nor of a play without one', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const onError = vi.fn();
+    const view = renderWithArrangement([track('A')], { children: <PlayProbe />, onError });
+    await pause();
+    const broken = Object.assign(recordingAdapter(), {
+      setTracks: () => {
+        throw new Error('no tracks');
+      },
+    });
+    view.update({ createAdapter: () => broken });
+    await pause();
+    expect(onError).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await Promise.race([controls.play(0), Promise.resolve()]);
+    });
+    await pause();
+    expect(said()).toEqual([[], []]);
+    act(() => view.arrangement.removeTrack('A'));
+    await pause();
+    expect(said()).toEqual([['Track A removed'], []]);
+  });
+
   it('stay for another arrangement, with what the app announces as it hands it in', async () => {
     const view = renderWithArrangement([track('A')], { children: <Probe /> });
     await pause();

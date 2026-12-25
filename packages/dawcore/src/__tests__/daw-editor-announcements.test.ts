@@ -112,6 +112,34 @@ describe('<daw-editor> announcements', () => {
     expect(said(editor)).toEqual([['Track X removed'], []]);
   });
 
+  it('says nothing of an engine that could not be built, nor of a play without one', async () => {
+    const { adapter } = makeFakeAdapter();
+    const broken = Object.assign(adapter, {
+      setTracks: () => {
+        throw new Error('no tracks');
+      },
+    });
+    const errors: string[] = [];
+    const editor = await mountEditor({
+      adapter: broken,
+      before: (made) => {
+        made.arrangement = createArrangement({ tracks: [track('A')] });
+        made.addEventListener('daw-error', (event) =>
+          errors.push((event as CustomEvent).detail.operation)
+        );
+      },
+    });
+    await pause();
+    expect(new Set(errors)).toEqual(new Set(['engine']));
+    await editor.play();
+    expect(editor.isPlaying).toBe(false);
+    await pause();
+    expect(said(editor)).toEqual([[], []]);
+    editor.removeTrack('A');
+    await pause();
+    expect(said(editor)).toEqual([['Track A removed'], []]);
+  });
+
   it('says nothing of a play the engine failed to start', async () => {
     const { adapter } = makeFakeAdapter();
     adapter.play = () => {

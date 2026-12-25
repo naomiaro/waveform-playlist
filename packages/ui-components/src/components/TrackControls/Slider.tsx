@@ -80,35 +80,37 @@ export const Slider = styled(BaseSlider)`
   /* Forced colours (#1149): BaseSlider's opt-out, redone for this slider's
      track and thumb, which would otherwise be the page colour. */
   @media ${FORCED_COLORS_QUERY} {
+    background: transparent !important;
+
     &::-webkit-slider-runnable-track,
     &:focus::-webkit-slider-runnable-track {
-      background: ${FORCED_SYSTEM_COLORS.sliderTrack};
+      background: ${FORCED_SYSTEM_COLORS.sliderTrack} !important;
     }
 
     &::-moz-range-track,
     &:focus::-moz-range-track {
-      background: ${FORCED_SYSTEM_COLORS.sliderTrack};
+      background: ${FORCED_SYSTEM_COLORS.sliderTrack} !important;
     }
 
     /* The thumb's ring in the page colour, as the theme's in inputBackground. */
     &::-webkit-slider-thumb {
-      background: ${FORCED_SYSTEM_COLORS.sliderThumb};
-      border: 2px solid Canvas;
+      background: ${FORCED_SYSTEM_COLORS.sliderThumb} !important;
+      border: 2px solid Canvas !important;
     }
 
     &::-moz-range-thumb {
-      background: ${FORCED_SYSTEM_COLORS.sliderThumb};
-      border: 2px solid Canvas;
+      background: ${FORCED_SYSTEM_COLORS.sliderThumb} !important;
+      border: 2px solid Canvas !important;
     }
 
     /* The focused thumb: a Highlight ring. */
     &:focus::-webkit-slider-thumb {
-      border-color: Highlight;
+      border-color: Highlight !important;
     }
 
     /* Its own rule: a list naming an unknown pseudo-element is dropped whole. */
     &:focus::-moz-range-thumb {
-      border-color: Highlight;
+      border-color: Highlight !important;
     }
   }
 `;

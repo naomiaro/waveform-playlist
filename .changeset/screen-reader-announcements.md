@@ -28,4 +28,4 @@ Engine: a `subscribe` listener is told the undo step a change made, took back or
 
 Recording: `useIntegratedRecording` has its `error` announced by the provider that plays the arrangement. A take that captured nothing now sets `error` ("No audio data captured") in `useIntegratedRecording` and `useRecording`, where it only warned. The errors of a microphone that went away no longer end in "Request microphone access again.": they are read out, in the words `<daw-editor>` uses.
 
-The peer range on `@waveform-playlist/core` is now `>=15.0.0-next.29 <16.0.0-0` in `@waveform-playlist/engine` and `@dawcore/components`, and on `@waveform-playlist/engine` `>=16.0.0-next.13 <17.0.0-0` in `@dawcore/components`.
+The peer range on `@waveform-playlist/core` is now `>=15.0.0-next.31 <16.0.0-0` in `@waveform-playlist/engine` and `@dawcore/components`, and on `@waveform-playlist/engine` `>=16.0.0-next.15 <17.0.0-0` in `@dawcore/components`.

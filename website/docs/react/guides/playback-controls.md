@@ -292,7 +292,7 @@ Toggles the looping behavior.
 
 **Behavior:**
 
-- Shows "Loop Off" when disabled, "Loop On" when enabled
+- A toggle: `aria-pressed` is `true` while looping is on, and the button is filled then and outlined while it is off. Its label, "Loop", does not change; `children` replace it
 - If no loop region exists when enabling, creates a default loop region (first 10s or 25% of duration)
 - When enabled, playback loops when the cursor enters and reaches the end of the loop region
 
@@ -318,8 +318,13 @@ function CustomLoopControls() {
       >
         {hasLoopRegion ? 'Clear Loop' : 'Set Loop'}
       </button>
-      <button onClick={() => setLoopEnabled(!isLoopEnabled)} disabled={!hasLoopRegion}>
-        {isLoopEnabled ? 'Loop On' : 'Loop Off'}
+      <button
+        aria-pressed={isLoopEnabled}
+        style={{ fontWeight: isLoopEnabled ? 'bold' : 'normal' }}
+        onClick={() => setLoopEnabled(!isLoopEnabled)}
+        disabled={!hasLoopRegion}
+      >
+        Loop
       </button>
     </div>
   );
@@ -365,7 +370,7 @@ function LoopExample() {
 
 1. Click and drag on the waveform to create a selection
 2. Click "Set Loop" to create a loop region from the selection (or, with looping on, drag in the timescale)
-3. Click "Loop On" to enable looping
+3. Click "Loop" to enable looping
 4. Press Play - when the cursor reaches the loop region, it will loop
 
 **Selection + Loop Interaction:**

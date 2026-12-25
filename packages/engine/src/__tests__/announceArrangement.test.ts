@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAnnouncer, createTrack } from '@waveform-playlist/core';
 import type { AnnouncementText, ArrangementTrack, AudioClip } from '@waveform-playlist/core';
 import {
+  EditorEngine,
   announceArrangement,
   announceFailure,
   attachDecodeContext,
@@ -10,6 +11,7 @@ import {
 import { attachTimeBase } from '../arrangement/attach';
 import { TAKE_SAVE_WAIT } from '../arrangement/announce';
 import { fakeTake } from './helpers/fakeTake';
+import { mapAdapter } from './helpers/mapAdapter';
 import { sampleClip } from './helpers/samples';
 
 beforeEach(() => {
@@ -106,6 +108,61 @@ describe('announceArrangement: edits', () => {
       await settle();
       expect(said).toEqual([expected]);
     }
+  });
+
+  it('says nothing of a tempo that moves the clips, and its undo steps at the tempo there is', async () => {
+    const { arrangement, said } = setup([track('A', [clip('kick', 4)])]);
+    const engine = new EditorEngine({ arrangement, bpm: 120 });
+    arrangement.moveClip('kick', 2);
+    await settle();
+    expect(said).toEqual(['kick moved to 6 seconds']);
+    const startOf = () => (arrangement.getTracks()[0].clips[0] as AudioClip).start;
+    const change = vi.fn();
+    arrangement.subscribe(change);
+    engine.setTempo(60);
+    expect(startOf()).toBe(12);
+    expect(change).toHaveBeenCalledTimes(1);
+    await settle();
+    expect(said).toHaveLength(1);
+    arrangement.undo();
+    expect(startOf()).toBe(8);
+    await settle();
+    arrangement.redo();
+    await settle();
+    arrangement.moveClip('kick', 1);
+    await settle();
+    expect(said.slice(1)).toEqual([
+      'Undone: move clip kick',
+      'Redone: move clip kick',
+      'kick moved to 13 seconds',
+    ]);
+    // Another engine at another tempo moves them too.
+    engine.dispose();
+    new EditorEngine({ arrangement, bpm: 120 });
+    expect(startOf()).toBe(6.5);
+    await settle();
+    expect(said).toHaveLength(4);
+  });
+
+  it('says nothing of an engine that could not be built, whose tempo had moved the clips', async () => {
+    const { arrangement, said } = setup([track('A', [clip('kick', 4)])]);
+    new EditorEngine({ arrangement, bpm: 120 }).dispose();
+    const starts: number[] = [];
+    arrangement.subscribe(() =>
+      starts.push((arrangement.getTracks()[0].clips[0] as AudioClip).start)
+    );
+    const adapter = Object.assign(mapAdapter({ tempos: [{ tick: 0, bpm: 60 }] }), {
+      setTempo: () => {
+        throw new Error('no tempo');
+      },
+    });
+    expect(() => new EditorEngine({ arrangement, adapter, bpm: 90 })).toThrow('no tempo');
+    expect(starts).toEqual([8, 4]);
+    await settle();
+    expect(said).toEqual([]);
+    arrangement.removeClip('kick');
+    await settle();
+    expect(said).toEqual(['kick removed']);
   });
 
   it('says nothing of the mix or a name, which the control says, and names them on undo', async () => {

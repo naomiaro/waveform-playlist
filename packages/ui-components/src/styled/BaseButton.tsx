@@ -54,12 +54,13 @@ export const BaseButton = styled.button`
   }
 
   /* Forced colours replace the dimmed colours: GrayText, as a disabled
-     native control is drawn. */
+     native control is drawn. !important: an app's own colour would be forced
+     to that of an available button. */
   @media ${FORCED_COLORS_QUERY} {
     &:disabled,
     &[aria-disabled='true'] {
-      color: GrayText;
-      border-color: GrayText;
+      color: GrayText !important;
+      border-color: GrayText !important;
     }
 
     /* GrayText is the dimming here: the children's opacity is lifted. */

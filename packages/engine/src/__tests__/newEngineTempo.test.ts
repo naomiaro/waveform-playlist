@@ -1,6 +1,6 @@
 // A new engine starts at the tempo of the engine before it on the arrangement,
-// whose clips are on beats of that tempo. Only one tempo for the whole timeline
-// is carried over.
+// whose clips are on beats of that tempo. These adapters have no `musicalTime`:
+// only one tempo for the whole timeline is carried over to them.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createArrangement, takeLatency, type Arrangement } from '../arrangement';
 import { EditorEngine } from '../EditorEngine';
@@ -145,34 +145,42 @@ describe('a new engine on an arrangement', () => {
     expect(next({ arrangement }).bpm()).toBe(100);
   });
 
-  it('a bpm given to one in between, which moves no clip, is not handed on', () => {
-    const at100 = () => makeAdapter({ tempos: [[0, 100]] });
+  it('a bpm given to one in between moves the clips, and is handed on', () => {
     const arrangement = leftAt(140);
-    next({ arrangement, bpm: 100 }, at100()).engine.dispose();
-    expect(next({ arrangement }).bpm()).toBe(140);
-
-    const moved = leftAt(140);
-    const between = next({ arrangement: moved, bpm: 100 }, at100()).engine;
-    between.setTempo(90);
-    between.dispose();
-    expect(next({ arrangement: moved }).bpm()).toBe(90);
+    const between = next({ arrangement, bpm: 100 });
+    expect(between.log).toEqual(['tempo 140', 'tempo 100', 'tracks']);
+    expect(arrangement.getTracks()[0].clips[0].start).toBeCloseTo(2.4, 8);
+    between.engine.dispose();
+    expect(next({ arrangement }).bpm()).toBe(100);
 
     const emptied = leftAt(140);
     emptied.setTracks([]);
-    next({ arrangement: emptied, bpm: 100 }, at100()).engine.dispose();
+    next({ arrangement: emptied, bpm: 100 }).engine.dispose();
     expect(next({ arrangement: emptied }).bpm()).toBe(100);
   });
 
-  it('a bpm its adapter does not play is not handed on', () => {
+  it('tells an adapter that converts nothing the bpm that is given, also 120', () => {
+    const { adapter, bpm } = next({ bpm: 120 }, makeAdapter({ tempos: null }));
+    expect(adapter.setTempo.mock.calls).toEqual([[120]]);
+    expect(bpm()).toBe(120);
+  });
+
+  it('a bpm its adapter refuses is not handed on', () => {
     const arrangement = createArrangement();
-    next({ arrangement, bpm: 100 }).engine.dispose();
+    const refuses = makeAdapter();
+    refuses.adapter.setTempo.mockReturnValue(false);
+    const { engine, bpm } = next({ arrangement, bpm: 100 }, refuses);
+    expect(bpm()).toBe(120);
+    engine.dispose();
     expect(next({ arrangement }).bpm()).toBe(120);
   });
 
-  it('leaves an adapter with a tempo of its own as it is', () => {
-    const { bpm, adapter } = next({ arrangement: leftAt(140) }, makeAdapter({ tempos: [[0, 90]] }));
-    expect(bpm()).toBe(120);
+  it('leaves an adapter with a tempo of its own as it is, and puts the clips there', () => {
+    const arrangement = leftAt(140);
+    const { bpm, adapter } = next({ arrangement }, makeAdapter({ tempos: [[0, 90]] }));
+    expect(bpm()).toBe(90);
     expect(adapter.setTempo).not.toHaveBeenCalled();
+    expect(arrangement.getTracks()[0].clips[0].start).toBeCloseTo((2 * 120) / 90, 8);
   });
 
   it('says the tempo of an adapter that has it already (keepAdapter)', () => {
@@ -184,6 +192,49 @@ describe('a new engine on an arrangement', () => {
     const { bpm, adapter } = next({ arrangement }, made);
     expect(bpm()).toBe(140);
     expect(adapter.setTempo).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['that converts', undefined],
+    ['that converts nothing', null],
+  ])('an adapter %s that is kept plays the next arrangement at its own tempo', (_, tempos) => {
+    const made = makeAdapter({ tempos });
+    const play = (arrangement: Arrangement) => next({ arrangement }, made);
+    const release = (arrangement: Arrangement, bpm?: number) => {
+      const { engine } = play(arrangement);
+      if (bpm) engine.setTempo(bpm);
+      engine.dispose({ keepAdapter: true });
+    };
+    const [a, b, atDefault] = [createArrangement(), leftAt(100), createArrangement()];
+    next({ arrangement: atDefault }).engine.dispose();
+    release(a, 140);
+    release(b);
+    expect(made.log.filter((entry) => entry !== 'tracks')).toEqual(['tempo 140', 'tempo 100']);
+    expect(b.getTracks()[0].clips[0].start).toBeCloseTo(2.4, 8);
+    release(a);
+    expect(made.log.slice(-2)).toEqual(['tempo 140', 'tracks']);
+    // One that no engine has played is at the tempo the adapter has.
+    const fresh = play(createArrangement());
+    expect(fresh.bpm()).toBe(140);
+    fresh.engine.dispose({ keepAdapter: true });
+    if (tempos === undefined) {
+      expect(play(atDefault).bpm()).toBe(120);
+      expect(made.log.slice(-1)).toEqual(['tempo 120']); // it has no tracks to send
+    }
+  });
+
+  it('an adapter that is kept keeps the tempo the app has set on it since', () => {
+    const made = makeAdapter();
+    const first = next({ arrangement: leftAt(140) }, made).engine;
+    first.dispose({ keepAdapter: true });
+    made.adapter.setTempo(75);
+    expect(next({ arrangement: leftAt(100) }, made).bpm()).toBe(75);
+  });
+
+  it('hands on the tempo an adapter came with', () => {
+    const arrangement = leftAt(140);
+    next({ arrangement }, makeAdapter({ tempos: [[0, 90]] })).engine.dispose();
+    expect(next({ arrangement }).bpm()).toBe(90);
   });
 
   it('starts at 120 after a tempo at a tick, until one tempo is set again', () => {
@@ -204,20 +255,31 @@ describe('a new engine on an arrangement', () => {
     expect(next({ arrangement }).bpm()).toBe(140);
   });
 
-  it('starts at 120 when its adapter refuses the tempo or throws on it', () => {
+  it('starts at 120 when its adapter refuses the tempo', () => {
     for (const refuses of [makeAdapter(), makeAdapter({ tempos: null })]) {
       refuses.adapter.setTempo.mockReturnValue(false);
       expect(next({ arrangement: leftAt(140) }, refuses).bpm()).toBe(120);
     }
-
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const throws = makeAdapter();
-    throws.adapter.setTempo.mockImplementation(() => {
-      throw new Error('no');
-    });
-    expect(next({ arrangement: leftAt(140) }, throws).bpm()).toBe(120);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('140'), expect.any(Error));
   });
+
+  it.each([undefined, 140, 100])(
+    'is not built when its adapter throws on the tempo (bpm: %s); the next one is at it',
+    (bpm) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const arrangement = leftAt(140);
+      const [before] = arrangement.getTracks();
+      const throws = makeAdapter();
+      throws.adapter.setTempo.mockImplementation(() => {
+        throw new Error('no tempo');
+      });
+      expect(() => next({ arrangement, bpm }, throws)).toThrow('no tempo');
+      expect(arrangement.getTracks()[0]).toBe(before);
+      expect(throws.log).toEqual([]);
+      expect(next({ arrangement }).bpm()).toBe(140);
+      // Not "a second engine was built on an arrangement".
+      expect(warn).not.toHaveBeenCalled();
+    }
+  );
 
   it('starts at 120 when its adapter plays on at 120 after the call, or cannot be asked', () => {
     const ignores = makeAdapter();

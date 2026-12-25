@@ -93,7 +93,7 @@ describe('focus rings of the dawcore controls', () => {
         .join('\n')
         .replace(/\s+/g, ' ');
       expect(forced).toMatch(
-        /button\[aria-pressed='true'\]\[aria-disabled='true'\] \{ background: GrayText; border-color: GrayText; color: Canvas; \}/
+        /button\[aria-pressed='true'\]\[aria-disabled='true'\] \{ background: GrayText !important; border-color: GrayText !important; color: Canvas !important; \}/
       );
     }
   );

@@ -56,5 +56,9 @@ export {
 // What an arrangement says to a screen reader: for the two editors and a capture
 export { announceArrangement, announceFailure } from './arrangement';
 
+// The MIDI tracks of an export: for the two editors
+export { prepareExportMidi, warnMidiLeftOut } from './exportMidi';
+export type { ExportMidi } from './exportMidi';
+
 // Engine types
 export * from './types';

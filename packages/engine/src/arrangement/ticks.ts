@@ -5,20 +5,19 @@
  * engine's ppqn (ticks per quarter note). The arrangement outlives an engine,
  * so when an engine with another ppqn takes over, every stored tick is
  * converted to the new unit, in the current tracks and in every state the
- * arrangement can return to. Times in seconds are not touched.
+ * arrangement can return to. The tick is the musical position: a clip whose
+ * seconds are not on it at the new engine's tempo gets them from it.
+ *
+ * A clip that is still loading has a tick too, kept beside it (`ClipPlaces`).
  */
 
-import { isLoadingClip } from '@waveform-playlist/core';
+import { isLoadingClip, loadingClipSpan } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, LoadingClip } from '@waveform-playlist/core';
+import type { ClipPlaces, CountedTick } from './places';
 
 type Tracks = readonly ArrangementTrack[];
 type AnyClip = AudioClip | LoadingClip;
 type ClipChange = (clip: AnyClip) => AnyClip;
-
-/** `change` for the loaded clips; a clip that is still loading (it has no tick) is left as it is. */
-export function forLoadedClips(change: (clip: AudioClip) => AudioClip): ClipChange {
-  return (clip) => (isLoadingClip(clip) ? clip : change(clip));
-}
 
 /** The track with `change` applied to each clip; the same track when no clip changed. */
 export function withClips(track: ArrangementTrack, change: ClipChange): ArrangementTrack {
@@ -40,10 +39,13 @@ export function withClips(track: ArrangementTrack, change: ClipChange): Arrangem
  * (`sameTrackFields`) compare loaded clips by object (#996). It
  * returns the same array when nothing in it changed, and one new array for
  * states that shared one: an undo of the mix alone is told by it.
+ * `mappedClips` is every clip it has mapped, and what to.
  */
-export function clipMapper(change: ClipChange): (tracks: Tracks) => Tracks {
+export function clipMapper(
+  change: ClipChange,
+  mappedClips = new Map<AnyClip, AnyClip>()
+): (tracks: Tracks) => Tracks {
   const mapped = new Map<ArrangementTrack, ArrangementTrack>();
-  const mappedClips = new Map<AnyClip, AnyClip>();
   const mapClip: ClipChange = (clip) => {
     const known = mappedClips.get(clip);
     if (known) return known;
@@ -69,27 +71,71 @@ export function clipMapper(change: ClipChange): (tracks: Tracks) => Tracks {
   };
 }
 
+type Seconds = number;
+
+/** Gives a clip on `tick` the times of it, or keeps the clip when it is there. */
+export type PlaceClip = <T extends AnyClip>(clip: T, tick: number) => T;
+
+/** What an attaching engine worked out, kept once nothing has thrown. */
+export interface NewPlaces {
+  readonly ticks: Map<AnyClip, { tick: number; placedOn?: CountedTick }>;
+  readonly clips: Map<AnyClip, AnyClip>;
+}
+
 /**
- * What an engine that attaches does to every state: a clip without a
- * `startTick` gets one from its `start`, and a tick counted in another
- * engine's ppqn (`fromPpqn`; null when no engine has attached yet) is
- * converted to this one's. Times in seconds are not touched.
+ * Whether a clip that starts nearest to the tick `nearest`, counted in `ppqn`,
+ * is where it was placed, on `placedOn`. It started at most half a tick from
+ * that one, and `nearest` is at most half a tick from where it starts: more
+ * between them is another tempo.
+ */
+function isWherePlaced(nearest: number, placedOn: CountedTick, ppqn: number): boolean {
+  const exact = (placedOn.tick * ppqn) / placedOn.ppqn;
+  if (placedOn.ppqn === ppqn) return nearest === exact;
+  return Math.abs(nearest - exact) <= (1 + ppqn / placedOn.ppqn) / 2;
+}
+
+/**
+ * What an engine that attaches does to every state. A clip without a tick
+ * gets the one nearest to its `start`. One that is where it was placed keeps
+ * its seconds: counted in another ppqn than the last engine's (`fromPpqn`;
+ * null when no engine has attached yet) its tick is the one nearest to them.
+ * `place` gives any other clip the times of its tick.
  */
 export function tickPreparer(
-  timeBase: { ppqn: number; secondsToTicks(seconds: number): number },
-  fromPpqn: number | null
+  timeBase: { ppqn: number; secondsToTicks(seconds: Seconds): number },
+  fromPpqn: number | null,
+  places: ClipPlaces,
+  found: NewPlaces,
+  place: PlaceClip
 ): (tracks: Tracks) => Tracks {
-  return clipMapper(
-    forLoadedClips((clip) => {
-      if (clip.startTick === undefined) {
-        const startTick = timeBase.secondsToTicks(clip.start);
-        return { ...clip, startTick };
-      }
-      if (fromPpqn === null || fromPpqn === timeBase.ppqn) return clip;
-      const startTick = rescaleTick(clip.startTick, fromPpqn, timeBase.ppqn);
-      return startTick === clip.startTick ? clip : { ...clip, startTick };
-    })
-  );
+  const { ppqn } = timeBase;
+  const from = fromPpqn ?? ppqn;
+  const onTick = <T extends AnyClip>(clip: T, tick: number, placedOn?: CountedTick): T => {
+    const next =
+      isLoadingClip(clip) || clip.startTick === tick ? clip : { ...clip, startTick: tick };
+    found.ticks.set(next, { tick, placedOn });
+    return next;
+  };
+  /** On a rounded tick, at the times of it; the one that is not rounded is kept. */
+  const placeOn = (clip: AnyClip, tick: number, placedOn: CountedTick): AnyClip => {
+    const next = place(onTick(clip, tick, placedOn), tick);
+    found.ticks.set(next, { tick, placedOn });
+    return next;
+  };
+  return clipMapper((clip) => {
+    const start = isLoadingClip(clip) ? loadingClipSpan(clip)?.start : clip.start;
+    if (start === undefined) return clip;
+    const nearest = timeBase.secondsToTicks(start);
+    const tick = places.tickOf(clip);
+    if (tick === undefined) return onTick(clip, nearest);
+    const placedOn = places.placedOn(clip) ?? { tick, ppqn: from };
+    if (from === ppqn) {
+      return nearest === tick ? clip : place(clip, tick);
+    }
+    if (isWherePlaced(nearest, placedOn, ppqn)) return onTick(clip, nearest, placedOn);
+    const beat = rescaleTick(placedOn.tick, placedOn.ppqn, ppqn);
+    return placeOn(clip, beat, placedOn);
+  }, found.clips);
 }
 
 /** A tick counted in `fromPpqn`, as the nearest tick in `toPpqn`. */

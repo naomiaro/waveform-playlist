@@ -475,20 +475,27 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   // The engine around the arrangement: built on mount and when `createAdapter`
   // or the zoom levels change, disposed in every cleanup (#812). A track edit
   // builds nothing.
-  const { engineRef, adapterRef, nextEngine, isEngineAttached, sampleRate, isSampleRateKnown } =
-    useEngineLifetime({
-      arrangement,
-      createAdapter,
-      props,
-      sampleRateProp,
-      zoomLevels: stableZoomLevels,
-      samplesPerPixelRef: zoomSamplesPerPixelRef,
-      seedEngine,
-      onEngine,
-      onEngineLeaves,
-      onErrorRef,
-      onBuildFailure,
-    });
+  const {
+    engineRef,
+    adapterRef,
+    adapterSource,
+    nextEngine,
+    isEngineAttached,
+    sampleRate,
+    isSampleRateKnown,
+  } = useEngineLifetime({
+    arrangement,
+    createAdapter,
+    props,
+    sampleRateProp,
+    zoomLevels: stableZoomLevels,
+    samplesPerPixelRef: zoomSamplesPerPixelRef,
+    seedEngine,
+    onEngine,
+    onEngineLeaves,
+    onErrorRef,
+    onBuildFailure,
+  });
 
   // Zoom, master volume, selection, loop and the selected track: each hook
   // owns its value, engine or not, and hands it to the engine there is (#826).
@@ -1006,7 +1013,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
               <AnnouncerContext value={announcer}>
                 <PlaybackRefsContext value={refsValue}>
                   <EngineRefsContext value={engineRefsValue}>
-                    <PlayoutAdapterContext value={adapterRef}>
+                    <PlayoutAdapterContext value={adapterSource}>
                       <SelectionDragContext value={selectionDragTarget}>
                         <DragGuardContext value={dragGuard}>
                           <TrackUseContext value={trackUse}>

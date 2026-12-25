@@ -165,9 +165,13 @@ export function attachDecodeContext(
 
 /**
  * Internal, for the engine: give an arrangement (one `isArrangement` is true
- * for) its time base. Returns the function that detaches.
+ * for) its time base. Returns the function that detaches; with `true` it also
+ * puts back what the attach has changed.
  */
-export function attachTimeBase(arrangement: object, timeBase: ArrangementTimeBase): () => void {
+export function attachTimeBase(
+  arrangement: object,
+  timeBase: ArrangementTimeBase
+): (isUndone?: boolean) => void {
   const attach = (arrangement as Required<AttachPoints>)[ARRANGEMENT_ATTACH_TIME_BASE];
   return attach.call(arrangement, timeBase);
 }

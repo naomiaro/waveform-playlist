@@ -76,17 +76,17 @@ The `adapter` option is optional. Without an adapter, the engine handles all sta
 const engine = new EditorEngine(options?: EditorEngineOptions);
 ```
 
-| Option                | Type             | Default                              | Description                                                                                                                                                                                                                                                                                                                     |
-| --------------------- | ---------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `adapter`             | `PlayoutAdapter` | `null`                               | Audio playback backend                                                                                                                                                                                                                                                                                                          |
-| `arrangement`         | `Arrangement`    | a new, empty one                     | The arrangement to play, from `createArrangement()`. See [The Arrangement](#the-arrangement)                                                                                                                                                                                                                                    |
-| `sampleRate`          | `number`         | `48000`                              | Audio sample rate (use `AudioContext.sampleRate` for hardware rate). Throws for a value that is not a positive finite number; `undefined` or `null` takes the default                                                                                                                                                           |
-| `samplesPerPixel`     | `number`         | `1024`                               | Initial zoom level. Must be one of `zoomLevels`, or the constructor throws                                                                                                                                                                                                                                                      |
-| `zoomLevels`          | `number[]`       | `[256, 512, 1024, 2048, 4096, 8192]` | Available zoom steps (samples per pixel)                                                                                                                                                                                                                                                                                        |
-| `undoLimit`           | `number`         | `100`                                | Maximum number of undo steps. Only when the engine makes its own arrangement; with `arrangement` it is ignored, with a console warning                                                                                                                                                                                          |
-| `attachDecodeContext` | `boolean`        | `true`                               | With an adapter, the engine gives its arrangement `adapter.audioContext` to decode audio with and takes it away in `dispose()`. `false`: the host attaches a context itself. See [Loading Audio](#loading-audio)                                                                                                                |
-| `bpm`                 | `number`         | the clips' tempo, else `120`         | Initial tempo. The default is the tempo the clips of a passed `arrangement` were left at by the engine before ([Swapping the Engine](#swapping-the-engine)). Throws for a value that is not a positive finite number; `undefined` or `null` takes the default                                                                   |
-| `ppqn`                | `number`         | `960`                                | Pulses per quarter note without an adapter, or when the adapter's is invalid. A valid `adapter.ppqn` is used before it. Either one that is given but is not a whole number from 1 to 2^53 - 1 is ignored with a console warning: the next valid one is used, else `960`. `undefined` or `null` is passed over without a warning |
+| Option                | Type             | Default                                              | Description                                                                                                                                                                                                                                                                                                                                                  |
+| --------------------- | ---------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `adapter`             | `PlayoutAdapter` | `null`                                               | Audio playback backend                                                                                                                                                                                                                                                                                                                                       |
+| `arrangement`         | `Arrangement`    | a new, empty one                                     | The arrangement to play, from `createArrangement()`. See [The Arrangement](#the-arrangement)                                                                                                                                                                                                                                                                 |
+| `sampleRate`          | `number`         | `48000`                                              | Audio sample rate (use `AudioContext.sampleRate` for hardware rate). Throws for a value that is not a positive finite number; `undefined` or `null` takes the default                                                                                                                                                                                        |
+| `samplesPerPixel`     | `number`         | `1024`                                               | Initial zoom level. Must be one of `zoomLevels`, or the constructor throws                                                                                                                                                                                                                                                                                   |
+| `zoomLevels`          | `number[]`       | `[256, 512, 1024, 2048, 4096, 8192]`                 | Available zoom steps (samples per pixel)                                                                                                                                                                                                                                                                                                                     |
+| `undoLimit`           | `number`         | `100`                                                | Maximum number of undo steps. Only when the engine makes its own arrangement; with `arrangement` it is ignored, with a console warning                                                                                                                                                                                                                       |
+| `attachDecodeContext` | `boolean`        | `true`                                               | With an adapter, the engine gives its arrangement `adapter.audioContext` to decode audio with and takes it away in `dispose()`. `false`: the host attaches a context itself. See [Loading Audio](#loading-audio)                                                                                                                                             |
+| `bpm`                 | `number`         | the adapter's or the arrangement's tempo, else `120` | Initial tempo, set as `setTempo(bpm)` sets it: the clips of a passed `arrangement` move to their beats at it. The default is the adapter's own tempo, else the one the engine before left the arrangement at ([Swapping the Engine](#swapping-the-engine)). Throws for a value that is not a positive finite number; `undefined` or `null` takes the default |
+| `ppqn`                | `number`         | `960`                                                | Pulses per quarter note without an adapter, or when the adapter's is invalid. A valid `adapter.ppqn` is used before it. Either one that is given but is not a whole number from 1 to 2^53 - 1 is ignored with a console warning: the next valid one is used, else `960`. `undefined` or `null` is passed over without a warning                              |
 
 ### State Snapshot
 
@@ -143,12 +143,12 @@ The returned `EngineState` contains:
 
 **Tempo & History**
 
-| Field     | Type      | Description                     |
-| --------- | --------- | ------------------------------- |
-| `bpm`     | `number`  | Current base tempo              |
-| `ppqn`    | `number`  | Pulses per quarter note         |
-| `canUndo` | `boolean` | Whether there is a step to undo |
-| `canRedo` | `boolean` | Whether there is a step to redo |
+| Field     | Type      | Description                                                                        |
+| --------- | --------- | ---------------------------------------------------------------------------------- |
+| `bpm`     | `number`  | The tempo at the start of the timeline; one set at a later tick does not change it |
+| `ppqn`    | `number`  | Pulses per quarter note                                                            |
+| `canUndo` | `boolean` | Whether there is a step to undo                                                    |
+| `canRedo` | `boolean` | Whether there is a step to redo                                                    |
 
 :::warning `tracks` is shared, not copied
 `getState()` returns a new object on every call, but `state.tracks` is the engine's own array, shared with the undo history. It is the same array until the tracks or the mix change. Never write to the array, to a track or to a clip in it: make a copy and hand the copy to `updateTrack()`. Outside production builds the array, each track, its `clips` array and each clip are frozen, so a write throws. See [Shared, Read-Only Tracks](#shared-read-only-tracks).
@@ -304,7 +304,7 @@ engine.setLoopEnabled(enabled: boolean): void;
 
 The loop stays on its beats: a tempo change (`setTempo`) moves `loopStart` and `loopEnd` as it moves the clips. A loop from 2 to 2.6 s at 120 bpm is from about 1.71 to 2.23 s at 140 bpm, and goes back to 2 to 2.6 s at 120 bpm. The new times come in the same `statechange` as the new `bpm` and the clips.
 
-A tempo that is set on the adapter's own transport (`adapter.transport.setTempo()`) is not seen by the engine: the `loopStart`, `loopEnd` and clip times it reports stay as they are until the next tempo change made with `engine.setTempo()`.
+A tempo that is set on the adapter's own transport (`adapter.transport.setTempo()`) is not seen by the engine: the `loopStart`, `loopEnd` and clip times it reports stay as they are until the next tempo change made with `engine.setTempo()`, or a new engine on the arrangement.
 
 To keep a loop on its seconds, switch it off for the change and set it again. With the loop on, the native transport takes a position past the moved loop's end back into it, and setting the loop again afterwards does not undo that:
 
@@ -798,15 +798,23 @@ engine.getState().tracks.length; // as before
 engine.canUndo; // true
 ```
 
-A clip's `startTick` is counted in an engine's `ppqn`. When an engine attaches, every clip without a `startTick` gets one from its `start`, and when the engine has another `ppqn` than the one before (the Tone.js adapter at 192 after the native transport at 960, or the reverse) every stored tick is converted to the new unit, rounded to the nearest tick. Both happen in the current tracks, in every undo and redo state and in the base of an open transaction. `start` is not touched and it is not an undo step. When the current tracks changed, subscribers are told once (`tracksVersion` goes up by one); with the same `ppqn` and a tick on every clip, nothing happens. It is all or nothing: if the engine's tempo map throws while the ticks are worked out, the constructor throws, nothing in the arrangement has changed and it is not attached.
+A clip's `startTick` is counted in an engine's `ppqn`. When an engine attaches, every clip without a `startTick` gets one from its `start`, and when the engine has another `ppqn` than the one before (the Tone.js adapter at 192 after the native transport at 960, or the reverse) every stored tick is converted to the new unit, rounded to the nearest tick. Both happen in the current tracks, in every undo and redo state and in the base of an open transaction. A tick is the musical position: a clip that is off its beat at the new engine's tempo gets its `start` from its `startTick`, in all of those too, and any other clip keeps its `start`. At one tempo another `ppqn` alone moves no clip, and an engine at the `ppqn` a clip was placed in finds the tick it had there. With several tempos, one that starts between two ticks of the new `ppqn` starts on the nearest one, and the clips after it go with it (measured: up to 6.6 ms at 100 `ppqn`, after a change from 120 to 60 bpm); the tempo is back at its tick, and the clip within half a tick of its place, with the next engine at the first `ppqn`. None of this is an undo step. When the current tracks changed, subscribers are told once (`tracksVersion` goes up by one); with the same `ppqn`, the same tempo and a tick on every clip, nothing happens. It is all or nothing: if the engine's tempo map throws while the ticks are worked out, the constructor throws, nothing in the arrangement has changed and it is not attached.
 
-A `setTempo` places every clip that has a tick on the tick grid of the engine it is called on, swap or no swap, in every undo and redo state and in the base of an open transaction too. An undo after a tempo change therefore brings a clip back to its beat, not to its old seconds (a clip that would pass the limit of clip times there keeps its old seconds). Going to a coarser `ppqn` rounds: 7 ticks at 960 become 1 at 192, and 5 when an engine at 960 takes over again. After such a swap the next tempo change can therefore place a clip up to half a tick of the coarser engine away from where it was: 0.5 × 60 × sampleRate / (ppqn × bpm) samples, about 62 samples (1.3 ms) at 192 ppqn, 120 bpm and 48 kHz.
+A `setTempo` places every clip that has a tick on the tick grid of the engine it is called on, swap or no swap, in every undo and redo state and in the base of an open transaction too. An undo after a tempo change therefore brings a clip back to its beat, not to its old seconds (a clip that would pass the limit of clip times there keeps its old seconds). Going to a coarser `ppqn` rounds: a clip on tick 7 of 960 is on tick 1 of 192, and on tick 7 again when an engine at 960 takes over. While the coarser engine plays, a tempo change puts a clip on the nearest tick there is, up to half a tick from its beat (measured: up to 1.0 ms at 192 `ppqn`, 2.5 ms at 100, at 121 bpm). The engine at the first `ppqn` puts it back, to within half a tick of its own.
 
-A new engine that is given no `bpm` starts at the tempo the arrangement's clips are at: the last one set with `setTempo()`, else the one of the first engine on it (while the arrangement has no clips, a `bpm` given to an engine counts too). Its adapter gets that tempo before it gets the tracks, so the clips are played where their `start` is, and `setTempo()` with the same tempo changes nothing and emits no `statechange`. The engine starts at 120 instead when its adapter comes with a tempo of its own (which it keeps) or does not take this one. Today it also does after a tempo that was set at a tick after 0: only one tempo for the whole timeline is handed on, so set such tempos again on the new engine.
+A new engine keeps the tempos and the time signatures of the arrangement. When an engine is disposed they are read from its adapter (`musicalTime`), also those the app set on the adapter's own transport, and the adapter of the next engine gets them before it gets the tracks, with the ticks converted to its `ppqn`. The clips, also those whose audio is still loading, are then played where their `start` is, and `setTempo()` with the same tempo changes nothing and emits no `statechange`. When the app changed the tempos on the adapter itself (`transport.clearTempos()`), the next `setTempo()` moves the clips and the loop to them, also one with the tempo there is.
 
-A `bpm` that is given wins, and moves no clip. The engine does not pass it on: give the adapter the same tempo first, `adapter.setTempo(bpm)`. A tick is the musical position, so an engine given another tempo than the one the clips are at has clips whose `start` and `startTick` disagree until the next change of the tempo, which moves `start` to follow the tick. Until then the native transport plays them by the tick and the Tone.js adapter by the `start`. Clips added under that engine get their ticks at its tempo and keep their place at that change, while the older ones move.
+- An adapter that comes with tempos or time signatures of its own (`new NativePlayoutAdapter(audioContext, { tempo: 100 })`, or set on it before the engine is built) keeps those, and gets only the other of the two. A default that was set (`tempo: 120`) counts. The clips move to their beats at its tempo.
+- An adapter that is kept (`engine.dispose({ keepAdapter: true })`) and not changed since gets both from the next arrangement, if an engine has played that one before; else it keeps what it has. After an engine that failed to start on it, an adapter gets what that start had given it replaced in the same way; what you had set on it yourself stays. If you change the adapter after that start, it keeps both lists as they are then.
+- To give the arrangement other tempos when it has several, clear them first: `setTempo(bpm)` is refused on more than one, on a new engine as on the old one. `adapter.transport.clearTempos()` does it on the native transport.
+- An adapter without `musicalTime` (the Tone.js one, which has one tempo) gets the tempo when there is only one. After several it starts at 120, and the clips are drawn and played at their beats there; an adapter with `musicalTime` after it gets them all again, unless `setTempo()` was called meanwhile. A `bpm` given to the engine in between does not replace them. An adapter whose `musicalTime` is not such an object is used as one without it, with a warning. One that is kept for the next arrangement gets that one's tempo in the same way. It also starts at 120 when it refuses the tempo (`setTempo()` returns `false`).
+- Time signatures that cannot be counted in the new `ppqn` (a beat or a bar line between two ticks) are left out, with a warning, and are there again with the next adapter that can count them.
 
-The loop is not handed on: give it to the new engine with `setLoopRegion()`, after its tempo. It is then on the beats it had.
+A `bpm` that is given is set as `setTempo(bpm)` sets it, after the tempos are handed on: the adapter gets it and the clips move to their beats at it. An arrangement made at 140 bpm and given to an engine with `bpm: 100` is drawn and played at 100. When the timeline has several tempos it is refused, with the adapter's warning, and nothing is lost. One that would move a clip past the limit of clip times is not set either, with a warning. `getState().bpm` is the tempo in use, whatever was asked for.
+
+An adapter that throws on the tempos it is handed, or on the `bpm`, stops the build: the constructor throws, the engine is not attached to the arrangement, and the tempos stay with the arrangement for the next adapter. Dispose the adapter yourself, or build with it again.
+
+The loop is not handed on: give it to the new engine with `setLoopRegion()`, in seconds at its tempo. At the tempo there was it is then on the beats it had.
 
 The new engine sends the tracks it finds to its adapter once, in its constructor, with their mix. If that call throws, the constructor throws and the engine is no longer attached to the arrangement. After `dispose()`, the engine's track, clip, mixer, recording and history methods still change the arrangement, but call no adapter and emit no `statechange`, and `setTempo()` changes nothing (a `bpm` or an `atTick` that cannot be played still throws). It holds no adapter any more: `play()` does nothing, and `pause()`, `stop()` and `seek()` do not reach a kept adapter that the next engine plays on. Selection, loop, zoom, the playback position and the master volume belong to the engine and start from their defaults in the new one.
 
@@ -1348,7 +1356,7 @@ type ArrangementChangeType =
   | 'load' // audio arrived: loading clips became loaded clips (or were removed: removedClips)
   | 'mixer' // one of the mixer setters changed a volume, mute, solo, pan or pan law
   | 'recording' // a take was added or removed (`takes`), or it began to record or is stopping
-  | 'recompute' // every track was gone through again: clip positions after a tempo change, or clip ticks when an engine attached
+  | 'recompute' // every track was gone through again: clip positions after a tempo change, or clip ticks and positions when an engine attached
   | 'history'; // only what can be undone or redone changed
 
 interface ArrangementChangeInfo {
@@ -1498,6 +1506,10 @@ interface PlayoutAdapter {
    *  Without it the engine sends the track again (`updateTrack`, else `setTracks`). */
   setTrackPanLaw?(trackId: TrackId, panLaw: 'auto' | 'mono' | 'stereo'): void;
   setLoop(enabled: boolean, start: number, end: number): void;
+  /** Optional. Every tempo and time signature that was set, in ticks of `ppqn`; a list is empty when none
+   *  was set (120 bpm, 4/4). Setting it replaces both lists, or throws and changes nothing. The engine
+   *  gives it to the adapter of the next engine on the arrangement. */
+  musicalTime?: MusicalTime; // from core: { tempos: TempoChange[]; meters: MeterEntry[] }, all readonly
   dispose(): void;
 
   // Optional, in seconds. How far ahead of its context's clock the position runs (Tone.js 0.1)
@@ -1508,10 +1520,28 @@ interface PlayoutAdapter {
   readonly roundTripLatency?: number | undefined;
   // Optional, in seconds. The browser's figure, for an adapter whose audioContext does not report outputLatency
   readonly contextOutputLatency?: number | undefined;
+
+  // Optional. The MIDI of a track for an export, with the voices that play it now; null: no notes
+  prepareMidiRender?(track: PlayoutTrack): MidiRender | null;
+}
+
+interface MidiRender {
+  readonly endTime: number; // when the last note has faded out, in seconds on the timeline
+  // The notes before effects, volume, pan and mute; one or two channels, at `sampleRate`.
+  // Not asked for more than the notes: `duration` ends at `endTime`
+  render(window: MidiRenderWindow): Promise<AudioBuffer>;
+}
+
+interface MidiRenderWindow {
+  readonly startTime: number; // seconds on the timeline
+  readonly duration: number; // seconds
+  readonly sampleRate: number;
 }
 ```
 
 The interface has further optional members (tempo and tick conversion, worklet helpers, `masterOutputNode`); see `packages/engine/src/types.ts`.
+
+**An adapter that plays MIDI gives it to an export with `prepareMidiRender(track)`.** An export (`exportWav()` in React, `editor.exportAudio()`) calls it once for each MIDI track when it starts, so the voices are those that play then: a SoundFont changed later changes nothing in the file. `render()` returns the notes as they sound in the window: one that began before `startTime` goes on in it and does not start again. The export puts the buffer through the track's effects, volume, pan and mute. Render without disturbing playback: an export can run while the adapter plays. Without the method MIDI tracks are left out of the file, with a warning for each.
 
 **The output latency in use** is `engine.outputLatency`, in seconds: the adapter's `outputLatency` when the app gave one, else what the browser reports: the adapter's `contextOutputLatency`, else `audioContext.outputLatency`. An `outputLatency` or `roundTripLatency` that is not a finite number of 0 or more counts as not given, on any adapter; a figure of the browser that is none counts as 0. Read it there: on the Tone.js adapter `adapter.audioContext.outputLatency` is `undefined`. `engine.getAudibleTime()` has it taken off, with the look-ahead. The engine reads it on every call, so an adapter can change it during a play.
 

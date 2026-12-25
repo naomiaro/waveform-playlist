@@ -302,7 +302,7 @@ export const SpectrogramChannel: FunctionComponent<SpectrogramChannelProps> = ({
   });
 
   return (
-    <Wrapper $index={index} $cssWidth={length} $waveHeight={waveHeight}>
+    <Wrapper aria-hidden="true" $index={index} $cssWidth={length} $waveHeight={waveHeight}>
       {canvases}
     </Wrapper>
   );
