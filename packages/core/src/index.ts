@@ -2,6 +2,7 @@ export * from './constants';
 export * from './ids';
 export * from './types';
 export * from './utils';
+export * from './musicalTime';
 export * from './clipTimeHelpers';
 export * from './trackKind';
 export * from './spectrogramCanvasId';

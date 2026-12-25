@@ -88,20 +88,19 @@ describe('a loading clip enters the arrangement', () => {
     engine.dispose();
   });
 
-  it('a tempo change leaves it as it is, also one that came with a tick from plain JavaScript', () => {
+  it('a tempo change moves it as it moves the others; a tick from plain JavaScript is not read', () => {
     // LoadingClip has no startTick; an untyped caller can still pass one.
     const withTick = { ...loading('L', 3), startTick: 960 } as LoadingClip;
     const arrangement = createArrangement({ tracks: [track('A', [clip('a1', SECOND), withTick])] });
     const engine = new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE });
-    const before = heldLoading(arrangement);
 
     engine.setTempo(60);
     // The loaded clip was moved by the recompute ...
     expect(toSamples((clipsOf(arrangement, 'A')[0] as AudioClip).start, SAMPLE_RATE)).toBe(
       2 * SECOND
     );
-    // ... the loading clip was not given a sample position.
-    expect(heldLoading(arrangement)).toBe(before);
+    // ... and the loading clip from its start, not from the tick it came with.
+    expect(heldLoading(arrangement).start).toBe(6);
     expect(isLoadingClip(heldLoading(arrangement))).toBe(true);
     engine.dispose();
   });

@@ -355,7 +355,7 @@ time-format          String    hh:mm:ss.sss  The starting time display format ('
 scale-mode           String    temporal 'temporal' | 'beats': minutes:seconds or bars & beats ruler; the grid (with grid) follows it
 ticks-per-pixel      Number    24       Zoom level in beats mode
 snap-to              String    off      Snap value of every snap site, in both scale modes (the SnapTo union, see Snap Subdivisions)
-bpm                  Number    120      Tempo; display/grid only while both tick callbacks are set (#407)
+bpm                  Number    120      Tempo (not set: the adapter's, else the arrangement's); display/grid only while both tick callbacks are set (#407)
 ppqn                 Number    960      Ticks per quarter note; a ppqn the meter cannot use is ignored with a warning; replaced when the engine is built by the ppqn of the adapter it is built with, if that one is valid, with a warning when that replaces a value the page set, at whichever build does (the meter gives way: a meterEntries list it cannot use is cleared, a timeSignature becomes 4/4); while an engine exists, a value other than the engine's is ignored with a warning (the engine's ppqn decides)
 eager-resume         String    —        Resume the AudioContext on the first pointerdown/keydown: bare attribute = on the editor, "document", or a CSS selector
 ```
@@ -434,8 +434,9 @@ editor.updateClip(clipId: ClipId, partial: Partial<ClipConfig>): void
 editor.splitAtPlayhead(): boolean                      // Split the clip under the playhead on the selected track; true when it split (fires daw-clip-split)
 editor.setTimeFormat(format: TimeDisplayFormat): void  // 'hh:mm:ss.sss' | 'hh:mm:ss' | 'seconds'; sugar over editor.timeFormat
 editor.setAutomaticScroll(enabled: boolean): void      // Toggle auto-scroll — not implemented (#468)
-editor.bpm = 140                                       // Display/grid tempo. Forwards to the adapter's
-                                                       // transport ONLY when no tick callbacks are set;
+editor.bpm = 140                                       // Tempo: the clips move to their beats at it.
+                                                       // Forwards to the engine and its adapter ONLY when
+                                                       // no tick callbacks are set;
                                                        // with consumer tick callbacks the external tempo
                                                        // map is authoritative and bpm is display-only (#407)
 editor.timeSignature = [3, 4]                          // Property setter ([numerator, denominator]; core's meterProblem,

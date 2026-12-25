@@ -474,24 +474,65 @@ setLoopEnabled(true);
 
 For a loop that is set during a selection or an annotation there is nothing to replace.
 
-## A new engine keeps the tempo
+## A new engine keeps the tempos and the time signatures
 
-**Packages:** `@waveform-playlist/engine`, `browser`.
+**Packages:** `@waveform-playlist/engine`, `browser`, `@dawcore/transport`.
 
-`WebAudioProvider` builds a new engine when `createAdapter` or the content of `zoomLevels` changes (new master `effects`, for example). It now has the tempo that was set on the one before it. In v18 it was back at 120 bpm until your app set the tempo again. With the native transport the clips were then heard at the wrong time: one drawn at 1.71 s played at about 2 s. The Tone.js adapter played them where they are drawn.
+`WebAudioProvider` builds a new engine when `createAdapter` or the content of `zoomLevels` changes (new master `effects`, for example). It now has every tempo and time signature of the one before it, also those set at a tick and those set on the native transport itself. In v18 it was back at 120 bpm and 4/4 until your app set them again. With the native transport the clips were then heard at the wrong time: one drawn at 1.71 s played at about 2 s. The Tone.js adapter played them where they are drawn; it has one tempo, and gets that.
 
-The same goes for `new EditorEngine({ adapter, arrangement })` with no `bpm`, on an arrangement another engine has played. A `bpm` that is given still wins. After a tempo that was set at a tick after 0 (`setTempo(bpm, tick)`, native transport only) a new engine starts at 120 bpm, as in v18: set those tempos again.
+The same goes for `new EditorEngine({ adapter, arrangement })` on an arrangement another engine has played. An adapter your app gives tempos or time signatures of its own (`new NativePlayoutAdapter(audioContext, { tempo: 100 })`) keeps those, and the clips move to their beats there.
+
+A `bpm` you give the engine now moves the clips to their beats at it, those whose audio is still loading too, and the adapter gets it. In v18 the clips stayed where they were drawn, and the adapter was not told. A timeline with several tempos refuses a `bpm`, as it refuses `setTempo(bpm)`.
+
+An adapter that throws on the tempos while an engine is built now stops the build: `new EditorEngine()` throws, and `WebAudioProvider` calls `onError` and stays in its loading state until a new `createAdapter` builds an engine. The arrangement keeps its tempos for that one.
+
+`engine.getState().bpm` is the tempo at the start of the timeline. In v18 it was the last one set, also after `setTempo(60, 3840)`.
 
 **Find:**
 
 ```bash
-grep -rnE "setTempo|new EditorEngine" src
+grep -rnE "setTempo|new EditorEngine|setMeter|getState\(\)\.bpm" src
 ```
 
-**Replace with:** code of yours that sets the tempo again on each new engine can stay or go. Two kinds need a change:
+**Replace with:** code of yours that sets the same tempos and time signatures again on each new engine can go. It can also stay, but with several tempos its `setTempo(bpm)` without a tick is refused with a warning each time (`setTempo(bpm, 0)` is not). These need a change:
 
-- Code that counts on 120 bpm sets it: `engine.setTempo(120)`.
-- Code that waits for the `statechange` of setting the tempo again reads `engine.getState().bpm` instead: a tempo the engine has already changes nothing and emits none.
+- Code that counts on 120 bpm sets it: `engine.setTempo(120)`. A timeline with several tempos refuses that: clear them first, as in the last point.
+- Code that waits for the `statechange` of setting the tempo again reads `engine.getState().bpm` instead: a tempo the engine has already changes nothing and emits none (unless your app changed the tempos on the adapter itself since).
+- Code that calls `adapter.setTempo(bpm)` only because a `bpm` given to the engine did not reach the adapter goes.
+- Code that sets the tempos of another song on a new engine clears the ones there are first. `setTempo(bpm)` without a tick is refused, with a warning, on a transport that has more than one:
+
+```ts
+// Before: the new engine had none
+engine.setTempo(100);
+engine.setTempo(80, 7680);
+
+// After
+adapter.transport.clearTempos(); // a NativePlayoutAdapter
+engine.setTempo(100);
+engine.setTempo(80, 7680);
+```
+
+## `TempoInterpolation` is imported from core
+
+**Packages:** `@waveform-playlist/core`, `@dawcore/transport`.
+
+The type moved to `@waveform-playlist/core`, with the new `TempoChange` and `MusicalTime`. `@dawcore/transport` does not export it any more.
+
+**Find:**
+
+```bash
+grep -rnw TempoInterpolation src
+```
+
+**Replace with:**
+
+```ts
+// Before
+import type { TempoInterpolation } from '@dawcore/transport';
+
+// After
+import type { TempoInterpolation } from '@waveform-playlist/core';
+```
 
 ## An undo after a tempo change brings clips back to their beats
 
@@ -8267,7 +8308,7 @@ A track whose clips overlap is refused like the tracks above: `createArrangement
 
 Clips that touch (one ends at the time where the next starts, compared on the clip-time grid) are accepted. A clip still loading counts where its length is known (a `duration`, or `waveformData`), and a clip of unknown length counts at its start: no other clip may start where it starts or cover that point. Before, overlapping clips were accepted, played on top of each other, and a move of 0 pixels next to one could commit a negative start.
 
-Moves and trims stop at a clip still loading, as they stop at a loaded one. When the audio of a clip of unknown length arrives and runs into the next clip, the clip ends where the next one starts, with a warning (`its audio ran into clip "…" and was cut where it starts`). A clip still loading whose `offset` is at or past the end of its audio is removed when the audio arrives, with a warning, and not as an undo step; before, it stayed loading and its source showed as failed (`clip "<id>": offset is at or past the end of the audio`). To tell the user, read the change that removed it: `arrangement.subscribe((change) => change.removedClips?.filter((c) => c.cause === 'noAudioLeft').forEach(({ trackId, clipId }) => …))`. A take does not start on a track that holds a clip still loading; when an Undo during the take brings one back, the take trims, removes or splits it in seconds where its length is known; one of unknown length that starts under the take is removed when the next clip starts at or before the take's end (it starts at the take's end otherwise), and one that starts before the take is kept and cut where the next clip (at the latest, the take) starts when its audio arrives. A part after the take that its peaks leave with less than one grid unit (1/282,240,000 s) of audio is removed with the take and listed in that change's `removedClips` with `cause: 'requested'`, under its own id (`<id>-carve-<take's end in grid units>` when the part before the take is kept).
+Moves and trims stop at a clip still loading, as they stop at a loaded one. When the audio of a clip of unknown length arrives and runs into the next clip, the clip ends where the next one starts, with a warning (`its audio ran into clip "…" and was cut where it starts`); after a tempo change, where the next one started before it, so the clip is as long as if its audio had been there. A clip still loading whose `offset` is at or past the end of its audio is removed when the audio arrives, with a warning, and not as an undo step; before, it stayed loading and its source showed as failed (`clip "<id>": offset is at or past the end of the audio`). To tell the user, read the change that removed it: `arrangement.subscribe((change) => change.removedClips?.filter((c) => c.cause === 'noAudioLeft').forEach(({ trackId, clipId }) => …))`. A take does not start on a track that holds a clip still loading; when an Undo during the take brings one back, the take trims, removes or splits it in seconds where its length is known; one of unknown length that starts under the take is removed when the next clip starts at or before the take's end (it starts at the take's end otherwise), and one that starts before the take is kept and cut where the next clip (at the latest, the take) starts when its audio arrives. A part after the take that its peaks leave with less than one grid unit (1/282,240,000 s) of audio is removed with the take and listed in that change's `removedClips` with `cause: 'requested'`, under its own id (`<id>-carve-<take's end in grid units>` when the part before the take is kept).
 
 Clips that touch in seconds touch in samples wherever a sample count is derived (`clipTimelineSamples`, `clipSourceSamples`: each end is rounded from its own time). Before, a duration was rounded by itself, and about one boundary in eight between back-to-back clips overlapped by one sample.
 

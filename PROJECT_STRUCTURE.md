@@ -206,14 +206,15 @@ interface AudioClip {
   - `arrangement/mixer.ts` — `TrackMixerValues`; the mix as pure functions over a Map by track id
   - `arrangement/history.ts` — Undo/redo as pure functions over references to earlier states (each a tracks array and a mixer Map)
   - `arrangement/clipEdits.ts` — Move, trim and split as pure functions over a tracks array
-  - `arrangement/ticks.ts` — Clip mapping across states (`clipMapper`, `forLoadedClips`), what an attaching engine does to every state (`tickPreparer`) and tick rescaling between ppqn values (`rescaleTick`)
+  - `arrangement/ticks.ts` — Clip mapping across states (`clipMapper`), what an attaching engine does to every state (`tickPreparer`) and tick rescaling between ppqn values (`rescaleTick`)
+  - `arrangement/places.ts` — `ClipPlaces`: what the arrangement remembers of where its clips were placed (the ticks of clips that are still loading, the tick before a conversion to another ppqn, where each started before a tempo change, which an arriving clip is cut by)
   - `arrangement/validate.ts` — A track's clips are of its kind (a loading clip is an audio clip), unique track ids, unique clip ids within a track, clips that do not overlap, numbers that can be played (#985)
   - `arrangement/devFreeze.ts` — Freezes handed-out tracks outside production builds
   - `exportMidi.ts` — `prepareExportMidi`, `warnMidiLeftOut`: the MIDI tracks of an export, from the adapter's `prepareMidiRender` (both editors)
   - `adapterSync.ts` — `AdapterSync`: the adapter call for each arrangement change, and the projection that `getState().tracks` and the adapter are given (each track without its loading clips, with the current mix)
   - `heardPosition.ts` — `HeardPosition`: the position that is heard, for `getAudibleTime()` (latency, look-ahead, loop wraps)
   - `loopRegion.ts` — `LoopRegion`: the loop in ticks, and its seconds after a tempo change
-  - `arrangementTempo.ts` — `startTempo()`, `keepTempo()`: the tempo an arrangement's clips are at, for the next engine on it
+  - `musicalTime.ts` — `handOverMusicalTime()`, `releaseMusicalTime()`: the tempos and time signatures of an arrangement, for the adapter of the next engine on it
   - `latency.ts` — Which latency counts: the app's on the adapter, else the browser's; a take's round trip
   - `EditorEngine.ts` — Transport, selection, loop, zoom + events; follows its arrangement by subscription and hands each change to its `AdapterSync`
 - **Build:** tsup (not vite) — `pnpm typecheck && tsup`. Outputs ESM + CJS + DTS.
@@ -1033,7 +1034,7 @@ Rendered by `MediaElementProvider` only, blocked by `WebAudioProvider` (2):
 - `packages/engine/src/adapterSync.ts` - Keeps the adapter in step with the arrangement
 - `packages/engine/src/heardPosition.ts` - Where a play is heard: latency, look-ahead and loop wraps
 - `packages/engine/src/loopRegion.ts` - The loop region, which stays on its beats
-- `packages/engine/src/arrangementTempo.ts` - The tempo a new engine starts at
+- `packages/engine/src/musicalTime.ts` - The tempos and time signatures a new engine starts with
 - `packages/engine/src/latency.ts` - Which latency counts: the app's on the adapter, else the browser's; a take's round trip
 - `packages/engine/src/operations/` - Pure clip/timeline/viewport operations
 - `packages/ui-components/src/components/WaveformFrame.tsx` - UI container

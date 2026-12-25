@@ -2848,7 +2848,9 @@ interface EditorEngineOptions {
   undoLimit?: number; // Default: 100. Only when the engine makes its own arrangement
   attachDecodeContext?: boolean; // Default: true: an engine with an adapter gives its arrangement adapter.audioContext to decode with, and takes it away in dispose().
   // false: the host calls attachDecodeContext() itself. An engine without an adapter attaches nothing
-  bpm?: number; // Default: the tempo the clips of a passed arrangement were left at by the engine before, else 120.
+  bpm?: number; // Set as setTempo(bpm) sets it: the clips of a passed arrangement move to their beats at it; refused when
+  // the timeline has several tempos. Default: the adapter's own tempo, else the one the engine before left the
+  // arrangement at (with every later tempo and time signature, PlayoutAdapter.musicalTime), else 120.
   // Throws unless a positive finite number; null takes the default
   ppqn?: number; // Used when there is no adapter, or its ppqn is not a whole number from 1 to 2^53 - 1 (default 960); a given invalid one is ignored with a warning, null without one
 }
@@ -3135,7 +3137,7 @@ interface EngineState {
   loopStart: number; // Seconds; setTempo() moves both, as the clips. Guaranteed: loopStart <= loopEnd
   loopEnd: number;
   isLoopEnabled: boolean;
-  bpm: number; // Current base tempo
+  bpm: number; // The tempo at the start of the timeline; one set at a later tick does not change it
   ppqn: number; // Pulses per quarter note
   canUndo: boolean;
   canRedo: boolean;
@@ -5823,6 +5825,30 @@ interface MusicalTickParams {
  * refuses, or a bound is not a finite number. Empty `meterEntries` mean 4/4 from tick 0.
  */
 function computeMusicalTicks(params: MusicalTickParams): MusicalTickData;
+
+/** How to interpolate tempo from the previous entry to this one.
+ *  'step' = instant jump (default). 'linear' = linear ramp.
+ *  { type: 'curve', slope } = Möbius-Ease curve (slope 0-1 exclusive). */
+type TempoInterpolation = 'step' | 'linear' | { readonly type: 'curve'; readonly slope: number };
+
+/** A tempo from `tick` on. */
+interface TempoChange {
+  /** Where it is reached: a whole number of 0 or more. */
+  readonly tick: number;
+  /** Beats per minute. */
+  readonly bpm: number;
+  /** How it is reached from the tempo before it. Default: `'step'`. */
+  readonly interpolation?: TempoInterpolation;
+}
+
+/** Every tempo and time signature that was set, in tick order, each list from
+ *  tick 0 on. An empty list: nothing was set, which is 120 bpm and 4/4.
+ *  A playout adapter's optional `musicalTime`: an engine that is disposed reads
+ *  it, and the adapter of the next engine on the arrangement is given it. */
+interface MusicalTime {
+  readonly tempos: readonly TempoChange[];
+  readonly meters: readonly Readonly<MeterEntry>[];
+}
 
 /** One meter segment that reaches into a tick range, from {@link meterSegmentsInRange}. */
 interface MeterSegmentInRange {

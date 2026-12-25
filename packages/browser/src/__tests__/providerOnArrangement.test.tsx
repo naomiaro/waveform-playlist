@@ -775,6 +775,40 @@ describe('WebAudioProvider on an arrangement (#812)', () => {
     expect(rebuilt.count('play')).toBe(1);
     expect(probe.isPlaying).toBe(true);
   });
+
+  it('an adapter that throws on the tempo it is handed: `onError`, no player; the next has the tempo', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const onError = vi.fn();
+    const view = renderWithArrangement([track('A', [clip('a1', 2, 4)])], {
+      children: CHILDREN,
+      onError,
+    });
+    await ready();
+    act(() => probe.engineRefs.playoutRef.current!.setTempo(100));
+    const [{ start }] = probe.timeline.tracks[0].clips;
+
+    const broken = recordingAdapter();
+    broken.setTempo = () => {
+      throw new Error('no tempo');
+    };
+    act(() => view.update({ createAdapter: async () => broken }));
+    await act(flush);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0][0]).toMatchObject({ message: 'no tempo' });
+    expect(broken.disposed).toBe(true);
+    expect(broken.count('setTracks')).toBe(0);
+    expect(probe.engineRefs.playoutRef.current).toBeNull();
+    await act(async () => {
+      await probe.controls.play().catch(() => undefined);
+    });
+    expect(probe.isPlaying).toBe(false);
+    expect(probe.timeline.tracks[0].clips[0].start).toBe(start);
+
+    act(() => view.update({ createAdapter: newCreateAdapter(view) }));
+    await ready();
+    expect(probe.engineRefs.playoutRef.current!.getState().bpm).toBe(100);
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
 });
 
 /** The overlay that takes presses on the tracks: the sibling laid over the rows. */
