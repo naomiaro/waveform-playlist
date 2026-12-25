@@ -188,7 +188,7 @@ export function releaseMusicalTime(arrangement: object, player: TempoPlayer): vo
 export interface OwnTime {
   readonly tempos?: MusicalTime['tempos'];
   readonly meters?: MusicalTime['meters'];
-  /** For an adapter without `musicalTime`: the tempo it has, whoever set it. */
+  /** For an adapter without `musicalTime`: the tempo it has, when no arrangement left it. */
   readonly bpm?: number;
 }
 
@@ -197,7 +197,8 @@ export function ownTimeOf(adapter: PlayoutAdapter | null, ppqn: number): OwnTime
   if (!adapter) return {};
   const time = timeOf(adapter);
   if (time) return ownLists(adapter, time);
-  return { bpm: onlyTempoOf(adapter, ppqn) };
+  const bpm = onlyTempoOf(adapter, ppqn);
+  return bpm === releasedTempos.get(adapter) ? {} : { bpm };
 }
 
 function ownLists(adapter: PlayoutAdapter, { tempos, meters }: MusicalTime): OwnTime {
@@ -232,7 +233,10 @@ export function noteFailedStart(adapter: PlayoutAdapter | null, ppqn: number, ow
   } catch {
     // The caller throws what failed the start: that is the error to see.
   }
-  if (bpm !== undefined && (bpm === null || bpm !== own.bpm)) releasedTempos.set(adapter, bpm);
+  if (bpm === undefined) return;
+  // Its own is no arrangement's, also when the engine has let go of it by now.
+  if (bpm === own.bpm) releasedTempos.delete(adapter);
+  else releasedTempos.set(adapter, bpm);
 }
 
 /** The one tempo `adapter` plays, or `undefined`: it has several, or does not say. */

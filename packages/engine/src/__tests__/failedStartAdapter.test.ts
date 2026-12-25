@@ -137,6 +137,27 @@ describe.each(['setTempo', 'setTracks'] as const)('after a start that %s failed'
   });
 });
 
+it('an adapter kept from another arrangement has nothing of its own after a start that fails', () => {
+  const adapter = mapAdapter();
+  const kept = new EditorEngine({ adapter, arrangement: leftAt(single(90)) });
+  kept.dispose({ keepAdapter: true });
+  failOnce(adapter, 'musicalTime', { arrangement: leftAt(single(110)) });
+  const engine = new EditorEngine({ adapter, arrangement: leftAt(single(150)) });
+  expect(engine.getState().bpm).toBe(150);
+});
+
+it('an app that changes one list after a failed start makes both its own', () => {
+  const adapter = mapAdapter();
+  failOnce(adapter, 'setTempo', {
+    arrangement: leftAt({ ...single(90), meters: meter(3) }),
+    bpm: 100,
+  });
+  adapter.setTempo(75);
+  const arrangement = leftAt({ ...single(150), meters: meter(5) });
+  new EditorEngine({ adapter, arrangement });
+  expect(adapter.musicalTime).toEqual({ ...single(75), meters: meter(3) });
+});
+
 it('an adapter that took the first of several tempos and threw gets all of them again', () => {
   const adapter = mapAdapter();
   const arrangement = leftAt({ tempos: SEVERAL, meters: meter(3) });
@@ -183,11 +204,36 @@ describe('an adapter without `musicalTime`', () => {
     }
   });
 
-  it('keeps a tempo the app set on it', () => {
-    const adapter = plain(mapAdapter(single(75)));
-    failOnce(adapter, 'setTempo', { arrangement: leftAt(single(90)), bpm: 100 });
+  it.each(['setTempo', 'setTracks'] as const)(
+    'keeps a tempo the app set on it when %s fails, also twice',
+    (method) => {
+      const adapter = plain(mapAdapter(single(75)));
+      const bpm = method === 'setTempo' ? 100 : undefined;
+      for (const left of [90, 110]) {
+        failOnce(adapter, method, { arrangement: leftAt(single(left)), bpm });
+      }
+      const engine = new EditorEngine({ adapter, arrangement: leftAt(single(150)) });
+      expect(engine.getState().bpm).toBe(75);
+    }
+  );
+
+  it('kept from an arrangement, it has none of its own after a start that fails', () => {
+    const adapter = plain(mapAdapter());
+    const kept = new EditorEngine({ adapter, arrangement: leftAt(single(90)) });
+    kept.dispose({ keepAdapter: true });
+    failOnce(adapter, 'setTempo', { arrangement: leftAt(single(110)) });
     const engine = new EditorEngine({ adapter, arrangement: leftAt(single(150)) });
-    expect(engine.getState().bpm).toBe(75);
+    expect(engine.getState().bpm).toBe(150);
+  });
+
+  it('plays an arrangement no engine has played at the tempo the engine says', () => {
+    const adapter = plain(mapAdapter(), true);
+    const take = adapter.setTempo;
+    failOnce(adapter, 'setTempo', { arrangement: leftAt(single(90)) }, (bpm: number) => take(bpm));
+    const told = vi.spyOn(adapter, 'setTempo');
+    const engine = new EditorEngine({ adapter, arrangement: createArrangement() });
+    expect(engine.getState().bpm).toBe(120);
+    expect(told).toHaveBeenCalledWith(120);
   });
 });
 
