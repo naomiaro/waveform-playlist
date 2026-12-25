@@ -96,11 +96,11 @@ export default function AnnotationsExamplePage(): React.ReactElement {
                 <td style={{ padding: '0.5rem' }}>Select next annotation</td>
               </tr>
               <tr style={{ borderBottom: '1px solid var(--ifm-color-emphasis-200)' }}>
-                <td style={{ padding: '0.5rem' }}><code>Home</code> <span style={{ opacity: 0.6, fontSize: '0.85em' }}>(Fn+←)</span></td>
+                <td style={{ padding: '0.5rem' }}><code>Home</code> <span style={{ color: 'var(--ifm-font-color-secondary)', fontSize: '0.85em' }}>(Fn+←)</span></td>
                 <td style={{ padding: '0.5rem' }}>Select first annotation</td>
               </tr>
               <tr style={{ borderBottom: '1px solid var(--ifm-color-emphasis-200)' }}>
-                <td style={{ padding: '0.5rem' }}><code>End</code> <span style={{ opacity: 0.6, fontSize: '0.85em' }}>(Fn+→)</span></td>
+                <td style={{ padding: '0.5rem' }}><code>End</code> <span style={{ color: 'var(--ifm-font-color-secondary)', fontSize: '0.85em' }}>(Fn+→)</span></td>
                 <td style={{ padding: '0.5rem' }}>Select last annotation</td>
               </tr>
               <tr style={{ borderBottom: '1px solid var(--ifm-color-emphasis-200)' }}>

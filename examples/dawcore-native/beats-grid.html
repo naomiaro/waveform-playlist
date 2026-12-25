@@ -66,6 +66,7 @@
   </style>
 </head>
 <body>
+<main>
   <h1>dawcore — beats &amp; bars grid</h1>
 
   <script type="module">import '@dawcore/components';</script>
@@ -206,7 +207,7 @@
 
   <daw-annotation-list for="sections" time-display="bars"></daw-annotation-list>
 
-  <div id="log"></div>
+  <div id="log" role="region" aria-label="Event log" tabindex="0"></div>
 
   <script type="module">
     import { NativePlayoutAdapter } from '@dawcore/transport';
@@ -301,5 +302,6 @@
     editor.addEventListener('daw-clip-trim', (e) => addLog('clip-trim: ' + e.detail.clipId + ' ' + e.detail.boundary + ' delta=' + e.detail.delta.toFixed(3) + 's'));
     editor.addEventListener('daw-clip-split', (e) => addLog('clip-split: ' + e.detail.originalClipId + ' → ' + e.detail.leftClipId + ' + ' + e.detail.rightClipId));
   </script>
+</main>
 </body>
 </html>

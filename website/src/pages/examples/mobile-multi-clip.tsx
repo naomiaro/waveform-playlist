@@ -23,7 +23,7 @@ export default function MobileMultiClipExamplePage(): React.ReactElement {
         <meta name="twitter:title" content="Mobile Multi-Clip Editing - Waveform Playlist" />
         <meta name="twitter:description" content="Touch-optimized multi-clip audio editing for mobile devices" />
         <meta name="twitter:image" content="https://naomiaro.github.io/waveform-playlist/img/social/example-mobile-multi-clip.png" />
-        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
       </Head>
       <main className="container margin-vert--lg">
         <h1>Mobile Multi-Clip Editing</h1>

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import styled from 'styled-components';
 import type { EffectDefinition } from '@waveform-playlist/browser/tone';
 import { effectCategories } from '@waveform-playlist/browser/tone';
+import { AddEffectButton } from './AddEffectButton';
 
 const SelectorContainer = styled.div`
   display: flex;
@@ -36,43 +37,18 @@ const Select = styled.select`
   }
 `;
 
-const AddButton = styled.button`
-  padding: 8px 16px;
-  background: var(--ifm-color-primary, #3578e5);
-  color: var(--ifm-color-primary-contrast-foreground, white);
-  border: none;
-  border-radius: 6px;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.2s;
-
-  &:hover:not(:disabled) {
-    background: var(--ifm-color-primary-dark, #2d66c3);
-  }
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  [data-theme='dark'] & {
-    color: #0a0a0f;
-  }
-`;
-
 const ClearButton = styled.button`
   padding: 8px 12px;
   background: transparent;
-  color: var(--ifm-color-danger, #dc3545);
-  border: 1px solid var(--ifm-color-danger, #dc3545);
+  color: var(--wfpl-danger-text, #af272b);
+  border: 1px solid var(--wfpl-danger-text, #af272b);
   border-radius: 6px;
   font-size: 13px;
   cursor: pointer;
   transition: all 0.2s;
 
   &:hover {
-    background: var(--ifm-color-danger, #dc3545);
+    background: var(--wfpl-danger-fill, #af272b);
     color: white;
   }
 `;
@@ -82,6 +58,8 @@ interface EffectSelectorProps {
   onAddEffect: (effectId: string) => void;
   onClearAll: () => void;
   hasActiveEffects: boolean;
+  /** The "Effect to add" select, where the focus goes when no effect is left. */
+  selectRef: React.Ref<HTMLSelectElement>;
 }
 
 export const EffectSelector: React.FC<EffectSelectorProps> = ({
@@ -89,6 +67,7 @@ export const EffectSelector: React.FC<EffectSelectorProps> = ({
   onAddEffect,
   onClearAll,
   hasActiveEffects,
+  selectRef,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedEffect, setSelectedEffect] = useState<string>('');
@@ -110,6 +89,7 @@ export const EffectSelector: React.FC<EffectSelectorProps> = ({
     <SelectorContainer>
       <SelectWrapper>
         <Select
+          aria-label="Effect category"
           value={selectedCategory}
           onChange={(e) => {
             setSelectedCategory(e.target.value);
@@ -127,6 +107,8 @@ export const EffectSelector: React.FC<EffectSelectorProps> = ({
 
       <SelectWrapper>
         <Select
+          ref={selectRef}
+          aria-label="Effect to add"
           value={selectedEffect}
           onChange={(e) => setSelectedEffect(e.target.value)}
         >
@@ -139,9 +121,9 @@ export const EffectSelector: React.FC<EffectSelectorProps> = ({
         </Select>
       </SelectWrapper>
 
-      <AddButton onClick={handleAdd} disabled={!selectedEffect}>
+      <AddEffectButton unavailable={!selectedEffect} onAdd={handleAdd}>
         Add Effect
-      </AddButton>
+      </AddEffectButton>
 
       {hasActiveEffects && (
         <ClearButton onClick={onClearAll}>Clear All</ClearButton>

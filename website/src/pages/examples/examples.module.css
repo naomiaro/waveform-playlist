@@ -252,6 +252,13 @@
   color: var(--ifm-font-color-base);
   text-transform: uppercase;
   position: relative;
+  margin: 0;
+  line-height: inherit;
+}
+
+/* It has a glitch of its own: not the one every h1 gets on hover (custom.css) */
+.heroGlitch:hover {
+  animation: none;
 }
 
 [data-theme='dark'] .heroGlitch {
@@ -264,6 +271,7 @@
 .heroGlitch::before,
 .heroGlitch::after {
   content: attr(data-text);
+  content: attr(data-text) / ''; /* a copy for the eye only */
   position: absolute;
   top: 0;
   left: 0;
@@ -331,10 +339,6 @@
   font-size: 0.8rem;
   text-transform: uppercase;
   letter-spacing: 0.2em;
-}
-
-[data-theme='dark'] .scrollIndicator {
-  color: rgba(200, 150, 120, 0.6); /* Warm muted amber */
 }
 
 .scrollArrow {
@@ -414,10 +418,6 @@
   color: var(--ifm-font-color-secondary);
   font-style: italic;
   letter-spacing: 0.1em;
-}
-
-[data-theme='dark'] .categorySubtitle {
-  color: rgba(200, 160, 130, 0.6); /* Warm muted amber */
 }
 
 /* Examples Grid */
@@ -546,7 +546,7 @@
 
 .exampleCard:hover .cardIcon {
   opacity: 1;
-  color: var(--ifm-color-primary);
+  color: var(--wfpl-primary-text);
   transform: scale(1.1);
 }
 
@@ -579,7 +579,7 @@
   bottom: 1.5rem;
   right: 1.5rem;
   font-size: 1.5rem;
-  color: var(--ifm-color-primary);
+  color: var(--wfpl-primary-text);
   opacity: 0;
   transform: translateX(-10px);
   transition: all 0.3s;
@@ -693,7 +693,7 @@
 
 .ctaButton:hover {
   background: transparent;
-  color: var(--ifm-color-primary) !important;
+  color: var(--wfpl-primary-text) !important;
   transform: translateY(-3px);
 }
 

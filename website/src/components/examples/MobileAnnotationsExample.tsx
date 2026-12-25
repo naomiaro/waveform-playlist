@@ -204,7 +204,7 @@ const Instructions = styled.div`
   strong {
     display: block;
     margin-bottom: 4px;
-    color: var(--ifm-color-primary);
+    color: var(--wfpl-primary-text);
   }
 
   ul {
@@ -263,7 +263,7 @@ const AnnotationInfo = styled.div`
   }
 
   strong {
-    color: var(--ifm-color-primary, #3578e5);
+    color: var(--wfpl-primary-text, #c92a2a);
   }
 `;
 

@@ -1,7 +1,7 @@
 import React from 'react';
 import styled from 'styled-components';
-import { SLIDER_TOUCH_ACTION, followSliderTouch } from '@waveform-playlist/core';
 import type { ActiveEffect, EffectParameter } from '@waveform-playlist/browser/tone';
+import { EffectSlider } from './EffectSlider';
 
 const PanelContainer = styled.div`
   background: var(--ifm-background-surface-color, #f5f5f5);
@@ -20,11 +20,12 @@ const PanelHeader = styled.div`
   border-bottom: 1px solid var(--ifm-color-emphasis-200, #eee);
 `;
 
-const EffectName = styled.h4`
+const EffectName = styled.h3.attrs({ className: 'heading-plain' })<{ $bypassed: boolean }>`
   margin: 0;
   font-size: 14px;
   font-weight: 600;
-  color: var(--ifm-color-content, #333);
+  color: ${({ $bypassed }) =>
+    $bypassed ? 'var(--ifm-font-color-secondary, #525860)' : 'var(--ifm-color-content, #333)'};
 `;
 
 const CategoryBadge = styled.span`
@@ -32,13 +33,12 @@ const CategoryBadge = styled.span`
   padding: 2px 6px;
   border-radius: 4px;
   background: var(--ifm-color-primary-lighter, #e0e7ff);
-  color: var(--ifm-color-primary-dark, #3b5998);
+  color: var(--wfpl-on-primary, #0a0a0f);
   text-transform: uppercase;
   font-weight: 500;
 
   [data-theme='dark'] & {
     background: var(--ifm-color-primary, #63C75F);
-    color: #0a0a0f;
   }
 `;
 
@@ -46,25 +46,23 @@ const BypassButton = styled.button<{ $bypassed: boolean }>`
   padding: 4px 8px;
   font-size: 14px;
   background: ${({ $bypassed }) =>
-    $bypassed ? 'var(--ifm-color-emphasis-300, #ddd)' : 'var(--ifm-color-success, #28a745)'};
+    $bypassed ? 'var(--ifm-color-emphasis-300, #ddd)' : 'var(--ifm-color-success-darkest, #007300)'};
   color: ${({ $bypassed }) =>
     $bypassed ? 'var(--ifm-color-content-secondary, #666)' : 'white'};
   border: none;
   border-radius: 4px;
   cursor: pointer;
   line-height: 1;
-  opacity: ${({ $bypassed }) => ($bypassed ? 0.6 : 1)};
   transition: all 0.15s ease;
 
   &:hover {
     background: ${({ $bypassed }) =>
-      $bypassed ? 'var(--ifm-color-emphasis-400, #ccc)' : 'var(--ifm-color-success-dark, #218838)'};
-    opacity: 1;
+      $bypassed ? 'var(--ifm-color-emphasis-400, #ccc)' : 'color-mix(in srgb, var(--ifm-color-success-darkest, #007300) 85%, black)'};
   }
 `;
 
 const RemoveButton = styled.button`
-  background: var(--ifm-color-danger, #dc3545);
+  background: var(--wfpl-danger-fill, #af272b);
   color: white;
   border: none;
   border-radius: 4px;
@@ -74,7 +72,7 @@ const RemoveButton = styled.button`
   transition: background 0.2s;
 
   &:hover {
-    background: var(--ifm-color-danger-dark, #c82333);
+    background: color-mix(in srgb, var(--wfpl-danger-fill, #af272b) 85%, black);
   }
 `;
 
@@ -107,45 +105,8 @@ const ParameterLabel = styled.label`
 
 const ParameterValue = styled.span`
   font-size: 10px;
-  color: var(--ifm-color-primary, #3578e5);
+  color: var(--wfpl-primary-text, #c92a2a);
   font-weight: 600;
-`;
-
-const Slider = styled.input.attrs({
-  onPointerDownCapture: (e: React.PointerEvent<HTMLInputElement>) =>
-    followSliderTouch(e.currentTarget, e.nativeEvent),
-})`
-  touch-action: ${SLIDER_TOUCH_ACTION};
-  width: 100%;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--ifm-color-emphasis-200, #e0e0e0);
-  -webkit-appearance: none;
-  appearance: none;
-
-  &::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    appearance: none;
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: var(--ifm-color-primary, #3578e5);
-    cursor: pointer;
-    transition: transform 0.1s;
-  }
-
-  &::-webkit-slider-thumb:hover {
-    transform: scale(1.1);
-  }
-
-  &::-moz-range-thumb {
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: var(--ifm-color-primary, #3578e5);
-    cursor: pointer;
-    border: none;
-  }
 `;
 
 interface EffectPanelProps {
@@ -153,6 +114,8 @@ interface EffectPanelProps {
   onParameterChange: (instanceId: string, paramName: string, value: number) => void;
   onToggleBypass: (instanceId: string) => void;
   onRemove: (instanceId: string) => void;
+  /** The Remove button, for the focus when another effect is removed. */
+  removeRef: React.Ref<HTMLButtonElement>;
 }
 
 function formatValue(value: number, param: EffectParameter): string {
@@ -174,12 +137,13 @@ export const EffectPanel: React.FC<EffectPanelProps> = ({
   onParameterChange,
   onToggleBypass,
   onRemove,
+  removeRef,
 }) => {
   return (
     <PanelContainer>
       <PanelHeader>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <EffectName style={{ opacity: effect.bypassed ? 0.5 : 1 }}>
+          <EffectName $bypassed={effect.bypassed}>
             {effect.definition.name}
             {effect.bypassed && ' (bypassed)'}
           </EffectName>
@@ -189,11 +153,12 @@ export const EffectPanel: React.FC<EffectPanelProps> = ({
           <BypassButton
             $bypassed={effect.bypassed}
             onClick={() => onToggleBypass(effect.instanceId)}
+            aria-label={(effect.bypassed ? 'Enable ' : 'Bypass ') + effect.definition.name}
             title={effect.bypassed ? 'Enable effect' : 'Bypass effect'}
           >
             {'\u23FB'}
           </BypassButton>
-          <RemoveButton onClick={() => onRemove(effect.instanceId)}>
+          <RemoveButton ref={removeRef} onClick={() => onRemove(effect.instanceId)}>
             Remove
           </RemoveButton>
         </HeaderButtons>
@@ -207,8 +172,7 @@ export const EffectPanel: React.FC<EffectPanelProps> = ({
                 {param.label}
                 <ParameterValue>{formatValue(value, param)}</ParameterValue>
               </ParameterLabel>
-              <Slider
-                type="range"
+              <EffectSlider
                 aria-label={effect.definition.name + ' ' + param.label}
                 min={param.min}
                 max={param.max}

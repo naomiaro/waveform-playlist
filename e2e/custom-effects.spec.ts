@@ -1,4 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page, type Route } from '@playwright/test';
+import { holdEnter } from './hold-enter';
 import { readFileSync } from 'fs';
 
 // Area tags (e2e/areas.ts), named here where the line would not fit.
@@ -306,3 +307,141 @@ test.describe('Custom effects (registerEffect) in the React hooks', REACT_EFFECT
     }
   );
 });
+
+test.describe(
+  'WAM effects page: keyboard focus',
+  { tag: ['@react', '@effects', '@accessibility'] },
+  () => {
+    test.beforeEach(async ({ page, baseURL }) => {
+      // Nothing here needs the plugin site: its requests wait, then fail.
+      await page.route(/webaudiomodules\.com/, async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        await route.abort();
+      });
+      await page.goto(`${baseURL}/examples/wam-effects`);
+      await expect(page.locator('[data-waveform-state="ready"]')).toBeVisible({ timeout: 60_000 });
+    });
+
+    for (const rackName of ['Master chain', 'Kick chain']) {
+      test(`${rackName}: the focus stays after Add and Remove, and a held Enter presses once`, async ({
+        page,
+      }) => {
+        const rack = page.getByRole('group', { name: rackName, exact: true });
+        const select = rack.getByRole('combobox', { name: 'Effect to add' });
+        const add = rack.getByRole('button', { name: 'Add', exact: true });
+        const removes = rack.getByRole('button', { name: 'Remove', exact: true });
+        for (const [i, effect] of ['Chorus', 'Phaser', 'Tremolo'].entries()) {
+          await select.selectOption({ label: effect });
+          await add.focus();
+          await page.keyboard.press('Enter');
+          await expect(removes).toHaveCount(i + 1);
+          await expect(add).toBeFocused();
+          await expect(add).toHaveAttribute('aria-disabled', 'true');
+        }
+
+        await removes.first().focus();
+        await holdEnter(page);
+        await expect(removes).toHaveCount(2);
+        await expect(removes.first()).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(removes).toHaveCount(1);
+        await page.keyboard.press('Enter');
+        await expect(removes).toHaveCount(0);
+        await expect(select).toBeFocused();
+      });
+    }
+
+    /** Clicks that reach the document: a press on an unavailable button must not. */
+    const clicksAtDocument = (page: Page) =>
+      page.evaluate(() => (window as unknown as { documentClicks: number }).documentClicks);
+
+    /** Presses a button that is loading, by key and by pointer: nothing may happen. */
+    const pressWhileLoading = async (page: Page, button: Locator) => {
+      await expect(button).toHaveAttribute('aria-disabled', 'true');
+      const before = await clicksAtDocument(page);
+      await page.keyboard.press('Enter');
+      await button.click({ force: true });
+      await expect(button).toHaveAttribute('aria-disabled', 'true');
+      expect(await clicksAtDocument(page)).toBe(before);
+      await expect(button).toBeFocused();
+    };
+
+    test('a loading library button keeps the focus and ignores presses, and Retry hands it on', async ({
+      page,
+    }) => {
+      // Every request waits here until the test answers it.
+      const waiting: Route[] = [];
+      await page.route(/webaudiomodules\.com/, (route) => {
+        waiting.push(route);
+      });
+      const requests = (url: RegExp) => waiting.filter((r) => url.test(r.request().url()));
+      await page.evaluate(() => {
+        const state = window as unknown as { documentClicks: number };
+        state.documentClicks = 0;
+        document.addEventListener('click', () => state.documentClicks++);
+      });
+
+      const browse = page.getByRole('button', {
+        name: /Browse community plugins|Loading|Refresh library/,
+      });
+      await browse.focus();
+      await page.keyboard.press('Enter');
+      await expect.poll(() => requests(/plugins\.json/).length).toBe(1);
+      await pressWhileLoading(page, browse);
+      expect(requests(/plugins\.json/)).toHaveLength(1);
+      await requests(/plugins\.json/)[0].abort();
+
+      await expect(page.getByRole('alert')).toContainText('Could not reach');
+      await page.getByRole('button', { name: 'Retry', exact: true }).focus();
+      await page.keyboard.press('Enter');
+      await expect(browse).toBeFocused();
+      await expect.poll(() => requests(/plugins\.json/).length).toBe(2);
+      await requests(/plugins\.json/)[1].fulfill({
+        headers: { 'access-control-allow-origin': '*' },
+        json: [{ name: 'Test plugin', path: 'test/index.js', category: ['Effect'] }],
+      });
+      await expect.poll(() => requests(/descriptor\.json/).length).toBe(1);
+      await requests(/descriptor\.json/)[0].abort();
+
+      const quickAdd = page.getByRole('button', { name: /Simple Delay/ });
+      const cards = [
+        page.getByRole('button', { name: /^(\+ Master|Adding…)$/ }),
+        page.getByRole('button', { name: /^(\+ Kick|Adding…)$/ }),
+      ];
+      for (const [button, url] of [
+        [quickAdd, /delay\/index\.js/],
+        [cards[0], /test\/index\.js/],
+        [cards[1], /test\/index\.js/],
+      ] as const) {
+        const before = requests(url).length;
+        await button.focus();
+        await page.keyboard.press('Enter');
+        await expect.poll(() => requests(url).length).toBe(before + 1);
+        await pressWhileLoading(page, button);
+        expect(requests(url)).toHaveLength(before + 1);
+        await requests(url)[before].abort();
+        await expect(page.getByRole('alert')).toContainText('Could not load');
+        await expect(button).not.toHaveAttribute('aria-disabled', 'true');
+        await expect(button).toBeFocused();
+      }
+    });
+
+    test('a held Enter on a library button loads once', async ({ page }) => {
+      // The load fails at once, so the button is available again between repeats.
+      const loads: string[] = [];
+      await page.route(/webaudiomodules\.com/, (route) => {
+        loads.push(route.request().url());
+        return route.abort();
+      });
+      const browse = page.getByRole('button', { name: /Browse community plugins|Loading/ });
+      await browse.focus();
+      for (let i = 0; i < 3; i++) {
+        await page.keyboard.down('Enter');
+        await expect(browse).not.toHaveAttribute('aria-disabled', 'true');
+        await expect(page.getByRole('alert')).toContainText('Could not reach');
+      }
+      await page.keyboard.up('Enter');
+      expect(loads).toHaveLength(1);
+    });
+  }
+);

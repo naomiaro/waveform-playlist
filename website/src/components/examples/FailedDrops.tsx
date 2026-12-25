@@ -32,7 +32,7 @@ const ALERT_STYLE = {
   background: 'var(--ifm-color-danger-contrast-background, #fdf0ef)',
   border: '1px solid var(--ifm-color-danger-dark, #c0392b)',
   borderRadius: '0.5rem',
-  color: 'var(--ifm-color-danger-darkest, #7f1d1d)',
+  color: 'var(--ifm-color-danger-contrast-foreground, #7f1d1d)',
   fontSize: '0.875rem',
 } as const;
 

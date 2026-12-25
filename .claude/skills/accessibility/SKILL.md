@@ -249,7 +249,7 @@ The table has one row per line below. A line that does not apply says why.
   light and the dark colour scheme, and every `examples/dawcore-native` page.
   The examples on other dev servers (dawcore-tone, dawcore-wam, react-starter,
   media-element-player) are not scanned.
-  `e2e/axe-known.ts` holds the violations the pages have today, each against
+  `e2e/axe-known.ts` holds the violations the pages still have, if any, each against
   its open issue, matched by rule, page and, where given, CSS selectors and
   (for contrast) the colour pairs axe reports. The test fails on a violation
   no entry matches, and on an entry, or one of its selectors or pairs, that
@@ -262,8 +262,13 @@ The table has one row per line below. A line that does not apply says why.
   the results axe asks a person to review (`aria-label` on a span, the
   scroll area on several pages) do not.
   axe judges the page it gets: Playwright's Desktop Chrome device reports
-  Windows, so the docs search hint reads `ctrl`, a violation, where macOS
-  shows `⌘`, which axe puts under review. It does not find a faint or
+  Windows, so the docs search hint reads `ctrl`, which axe judges, where macOS
+  shows `⌘`, which axe puts under review. It judges the state on load only:
+  scan an opened dialog, a bypassed effect or an error line by hand, or in
+  the page's own spec (`e2e/effects.spec.ts`, the FX dialog). Text over any
+  gradient goes under review, one of zero width too, and hides both its
+  contrast and `link-in-text-block`: the spec takes the site's link gradient
+  off first. It does not find a faint or
   missing focus ring, state shown by colour alone, drag without an
   alternative, missing announcements, focus lost after a removal, or ten
   controls with one name. A known entry that stops reporting after a change
