@@ -285,7 +285,7 @@ When the rates match, pre-computed peaks are drawn as they are in the file.
 
 A clip with pre-computed peaks is drawn from those alone, in both editors, and nothing is generated from its audio. Two things can make that not enough:
 
-- **Another sample rate.** Scaled peaks are as fine as the file, and a sound can be drawn one to three pixels from its exact place.
+- **Another sample rate.** Scaled peaks are as fine as the file, and a sound can be drawn up to three pixels from its exact place.
 - **A closer zoom.** Peaks can be drawn coarser than they are in the file, not finer. At a zoom finer than they reach, the clip keeps its place and its lanes and is blank, and the console names the clip once.
 
 The zoom itself is never limited or moved by a peaks file. Offer zoom levels your files reach (`-z 256` reaches 256 samples per pixel when the rates match), or turn on `regeneratePeaks`, one setting for the whole editor, at the cost of reading the whole audio:
@@ -393,7 +393,7 @@ BBC audiowaveform outputs JSON in this format:
 }
 ```
 
-The `sample_rate` field must match the browser's `AudioContext.sampleRate` for pre-computed peaks to be used. See the [sample rate matching](#generating-waveform-data) note above.
+Peaks whose `sample_rate` is not the browser's `AudioContext.sampleRate` are drawn scaled. See [Generating Waveform Data](#generating-waveform-data) above.
 
 ## Loading from Different Sources
 

@@ -74,7 +74,7 @@ function build(
   // from its own peaks: blank at a zoom they do not reach.
   const reaches = wdata && peaksReachZoom(wdata, options.samplesPerPixel, rate);
   if (wdata && !reaches && !options.regeneratePeaks) {
-    warnCoarsePeaks(wdata, rate, clip.name ?? clip.id);
+    warnCoarsePeaks(wdata, rate, clip, true); // its audio is still to come
   }
   const drawn = reaches
     ? extractFromOwnWaveformData(times, wdata, {

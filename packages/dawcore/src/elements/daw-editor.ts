@@ -1192,6 +1192,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._arrangement,
       abortError('the arrangement was swapped out (editor.arrangement) before it finished')
     );
+    this._forgetPeaksFetches();
     this._handedIn = next;
     // A refused play warns again for the arrangement now played (#1203).
     this._warnedPlayBeforeReady = false;
@@ -1690,7 +1691,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     () => this.sampleRate,
     () => this.regeneratePeaks,
     (clip, spp) => this._clipWidth(clip, spp),
-    (given, clipId) => this._warnCoarsePeaks(given, clipId)
+    (...clip) => this._warnCoarsePeaks(...clip)
   );
   private _finePeaksTimer: ReturnType<typeof setTimeout> | undefined;
   /** The rate the drawn peaks were cut for: a new adapter's can differ (#1263). */
@@ -3181,7 +3182,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // `_trackElements` is kept (#917): the build on a fresh adapter can run
     // before the children's deferred reconnect, and its descriptor reconcile
     // must still see which tracks have an element.
-    this._peaksCache.clear();
+    this._forgetPeaksFetches();
     this._releaseFinePeaks();
     // The worker goes; the pipeline makes a new one on its next use, and the
     // peaks it was making are made again at the next sync.
@@ -4797,17 +4798,25 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * Ask again for the preview of every clip still loading that has a
    * `peaks-src` and no preview: a disconnect aborted its fetch (#1151). Only
    * with an adapter, whose rate the peaks are checked against: a disconnect
-   * that disposed the engine let go of it, and setting a new one asks.
+   * that disposed the engine let go of it, and setting a new one asks. A clip
+   * whose audio is there already waits for its file as well.
    */
   private _requestMissingPreviews(): void {
     if (!this._externalAdapter) return;
     for (const track of this._arrangement.getTracks()) {
       for (const clip of track.clips) {
         if (!isLoadingClip(clip) || this._peaksFiles.hasPreview(clip.id)) continue;
+        if (this._peaksFiles.isAskedFor(clip.id)) continue;
         const peaksSrc = this._takenPeaksSrc(clip.id) ?? this._peaksFiles.rememberedSrc(clip);
         if (peaksSrc) this._peaksFiles.request(clip.id, peaksSrc);
       }
     }
+    this._peaksFiles.requestOwed();
+  }
+  /** The peaks fetches were aborted (a swap, a disconnect): none is waited for. */
+  private _forgetPeaksFetches(): void {
+    this._peaksCache.clear();
+    this._peaksFiles.interrupt();
   }
   /**
    * A `.dat` that arrived after its clip's audio counts for the buffer
@@ -4836,8 +4845,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (this._inPage) syncPeaksForChangedClips(this, this._loadedAudioTracks());
   }
   /** Without an adapter the rate is an assumed one, and the zoom may be fine at the real one. */
-  _warnCoarsePeaks(given: import('waveform-data').default, clipId: ClipId): void {
-    if (this._externalAdapter) warnCoarsePeaks(given, this.sampleRate, clipId);
+  _warnCoarsePeaks(
+    given: import('waveform-data').default,
+    clipId: ClipId,
+    hasAudio: boolean
+  ): void {
+    if (this._externalAdapter) warnCoarsePeaks(given, this.sampleRate, clipId, hasAudio);
   }
   /**
    * Whether a loaded clip with no peaks yet keeps the dimmed box of a loading
@@ -5410,6 +5423,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // Only now do the cached buffers and the loading files describe the
     // same arrangement, also after a removal, an undo or a swap.
     this._peaksFiles.syncPreviews(this._clipSources);
+    // A swap or an undo can bring back a clip whose file is still owed.
+    if (this._externalAdapter && this._inPage) this._peaksFiles.requestOwed();
     this._announceLoading();
     this.requestUpdate();
   }

@@ -158,6 +158,12 @@ function expectBlank(editor: Editor, clipId: string, lanes = 1): void {
   expect(rows.map((row) => row.peaks.length)).toEqual(Array(lanes).fill(0));
 }
 
+/** Whether each clip on the page has the dimmed box of a loading one. */
+const boxes = (editor: Editor) =>
+  [...editor.shadowRoot.querySelectorAll('.clip-container')].map((clip) =>
+    Boolean(clip.querySelector('.placeholder-body'))
+  );
+
 /** The warnings that a clip is blank at a zoom. */
 const blankWarnings = (warn: ReturnType<typeof quiet>) =>
   warn.mock.calls.map(([m]) => String(m)).filter((m) => m.includes('is blank at zooms finer'));
@@ -244,8 +250,7 @@ describe('<daw-editor>: a clip with only its own waveformData (#1262)', () => {
       }
       expect(blankWarnings(warn)).toEqual([
         `[dawcore] Clip "${clip.id}" is blank at zooms finer than ${finest} samples per pixel, ` +
-          'where its pre-computed peaks end. Give it finer peaks, or set regenerate-peaks to ' +
-          "draw closer zooms from the clip's audio",
+          'where its pre-computed peaks end. It has no audio to draw them from: give it finer peaks.',
       ]);
       editor.samplesPerPixel = 1024;
       await editor.updateComplete;
@@ -1101,6 +1106,11 @@ describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
       expectBlank(editor, id, 2);
       // With the option its audio is still to come.
       expect(blankWarnings(warn)).toHaveLength(regeneratePeaks ? 0 : 1);
+      if (!regeneratePeaks) {
+        expect(blankWarnings(warn)[0]).toContain(
+          'Give it finer peaks, or set regenerate-peaks to draw closer zooms from its audio.'
+        );
+      }
     }
   );
 
@@ -1179,9 +1189,9 @@ describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
       );
       await audioArrives();
       expect(jobs).toHaveLength(0);
-      expect(editor._peaksFiles.isComing(id)).toBe(true);
+      expect(boxes(editor)).toEqual([true]);
       await peaksArrive();
-      expect(editor._peaksFiles.isComing(id)).toBe(false);
+      expect(boxes(editor)).toEqual([false]);
       expect(firstPeak(editor, id)).toBe(3);
       expect(jobs).toHaveLength(0); // the file does at this zoom
       editor.samplesPerPixel = 64;
@@ -1195,12 +1205,6 @@ describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
       else expectBlank(editor, id);
     }
   );
-
-  /** The dimmed box of each clip on the page. */
-  const boxes = (editor: Editor) =>
-    [...editor.shadowRoot!.querySelectorAll('.clip-container')].map((clip) =>
-      Boolean(clip.querySelector('.placeholder-body'))
-    );
 
   it('keeps the dimmed box until the awaited file is drawn, below a header that is not', async () => {
     quiet();
@@ -1327,5 +1331,239 @@ describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
     await peaksArrive();
     expect(warn.mock.calls.some(([m]) => String(m).includes('Failed to load peaks'))).toBe(true);
     expect(editor._peaksFiles.hasPreview(id)).toBe(false);
+  });
+});
+
+describe('<daw-editor>: a peaks file still awaited (#1262)', () => {
+  const clipsOf = (editor: Editor) => editor.arrangement.getTracks()[0].clips as AudioClip[];
+
+  /**
+   * The audio of the clips is there, their files are not: each fetch of one is
+   * held until the test answers it, and ends with its signal as a real one does.
+   */
+  async function mountAwaiting({ regeneratePeaks = false, files = ['/a.dat'] } = {}) {
+    stubFetch({ '/a.wav': 'ok' });
+    const audioFetch = globalThis.fetch;
+    const open = new Map<string, { arrive: () => void; fail: () => void }>();
+    let asked = 0;
+    vi.stubGlobal('fetch', (input: string, init?: { signal?: AbortSignal }) => {
+      if (!String(input).endsWith('.dat')) return audioFetch(input);
+      asked++;
+      return new Promise((resolve, reject) => {
+        const request = {
+          arrive: () => {
+            const data = peaks() as unknown as { toArrayBuffer: () => ArrayBuffer };
+            resolve({ ok: true, status: 200, arrayBuffer: async () => data.toArrayBuffer() });
+          },
+          fail: () => resolve({ ok: false, status: 404, statusText: 'Not Found' }),
+        };
+        open.set(String(input), request);
+        init?.signal?.addEventListener('abort', () => {
+          if (open.get(String(input)) === request) open.delete(String(input));
+          reject(init.signal!.reason);
+        });
+      });
+    });
+    const adapter = () => {
+      const fake = makeFakeAdapter();
+      fake.setDecoded('/a.wav', makeAudioBuffer(2, VIEW_RATE));
+      return fake.adapter;
+    };
+    let jobs!: ReturnType<typeof heldWorker>;
+    const editor: Editor = await mountEditor({
+      adapter: adapter(),
+      html: files
+        .map(
+          (file) =>
+            `<daw-track><daw-clip src="/a.wav" peaks-src="${file}" duration="2"></daw-clip></daw-track>`
+        )
+        .join(''),
+      before: (e) => {
+        (e as Editor).regeneratePeaks = regeneratePeaks;
+        jobs = heldWorker(e as Editor);
+      },
+    });
+    const rest = async () => {
+      await tick(8);
+      await settled(editor);
+    };
+    await rest();
+    expect(isLoadingClip(clipsOf(editor)[0])).toBe(false);
+    const answer = async (how: 'arrive' | 'fail', file = files[0]) => {
+      const request = open.get(file);
+      open.delete(file);
+      expect(request).toBeDefined();
+      request![how]();
+      await rest();
+    };
+    /** Out of the page and in again, with a fresh adapter as a page sets it. */
+    const reattach = async (wait: boolean) => {
+      const worker = editor._peakPipeline._worker;
+      const parent = editor.parentElement!;
+      editor.remove();
+      if (wait) await tick(3);
+      parent.append(editor);
+      if (!editor.adapter) editor.adapter = adapter();
+      editor._peakPipeline._worker = worker;
+      await rest();
+    };
+    return { editor, jobs, open, rest, answer, reattach, asked: () => asked };
+  }
+  type Mounted = Awaited<ReturnType<typeof mountAwaiting>>;
+
+  /** Still in its box, with nothing generated. */
+  function expectWaiting({ editor, jobs }: Mounted): void {
+    expect(new Set(boxes(editor))).toEqual(new Set([true]));
+    expect(jobs).toHaveLength(0);
+  }
+
+  /** Every clip is drawn from the file. */
+  function expectFromFile({ editor, jobs }: Mounted): void {
+    expect(new Set(boxes(editor))).toEqual(new Set([false]));
+    for (const clip of clipsOf(editor)) {
+      expectFull(editor, clip.id);
+      expect(firstPeak(editor, clip.id)).toBeLessThan(GENERATED);
+    }
+    expect(jobs).toHaveLength(0);
+  }
+
+  const swapAway = async ({ editor, rest }: Mounted, wait: boolean) => {
+    const own = editor.arrangement;
+    editor.arrangement = createArrangement({ tracks: [] });
+    if (wait) await rest();
+    editor.arrangement = own;
+    await rest();
+  };
+  const interruptions: Array<[string, (m: Mounted) => Promise<void>]> = [
+    ['a move in one step', (m) => m.reattach(false)],
+    ['a time out of the page', (m) => m.reattach(true)],
+    ['a swap and back', (m) => swapAway(m, true)],
+    ['a swap and back in one step', (m) => swapAway(m, false)],
+  ];
+
+  for (const [name, interrupt] of interruptions) {
+    it.each([false, true])(
+      `is asked for again after ${name} (regenerate-peaks %s)`,
+      async (regeneratePeaks) => {
+        quiet();
+        const mounted = await mountAwaiting({ regeneratePeaks });
+        expectWaiting(mounted);
+        await interrupt(mounted);
+        expectWaiting(mounted);
+        expect(mounted.asked()).toBe(2);
+        await mounted.answer('arrive');
+        expectFromFile(mounted);
+      }
+    );
+
+    it(`that fails after ${name} leaves the clip to its audio`, async () => {
+      const warn = quiet();
+      const mounted = await mountAwaiting();
+      await interrupt(mounted);
+      await mounted.answer('fail');
+      expect(mounted.jobs).toHaveLength(1);
+      mounted.jobs[0].finish();
+      await mounted.rest();
+      expect(firstPeak(mounted.editor, clipsOf(mounted.editor)[0].id)).toBe(GENERATED);
+      expect(boxes(mounted.editor)).toEqual([false]);
+      const failures = warn.mock.calls.filter(([m]) => String(m).includes('Failed to load peaks'));
+      expect(failures).toHaveLength(1);
+      // Failed is failed: a later move of the editor does not wait for it again.
+      await mounted.reattach(false);
+      expect(boxes(mounted.editor)).toEqual([false]);
+    });
+  }
+
+  it('is asked for once more only, also behind others in the queue', async () => {
+    quiet();
+    const files = Array.from({ length: 5 }, (_, i) => `/${i}.dat`);
+    const mounted = await mountAwaiting({ files });
+    expect([...mounted.open.keys()]).toEqual(['/0.dat', '/1.dat']);
+    await mounted.reattach(false);
+    expect([...mounted.open.keys()]).toEqual(['/0.dat', '/1.dat']);
+    for (const file of files) {
+      expect(mounted.jobs).toHaveLength(0);
+      await mounted.answer('arrive', file);
+    }
+    expect(mounted.asked()).toBe(7);
+    expect(new Set(boxes(mounted.editor))).toEqual(new Set([false]));
+    expect(mounted.jobs).toHaveLength(0);
+  });
+
+  it.each(['before', 'after'] as const)(
+    'counts for a clip removed meanwhile, undone %s it comes',
+    async (order) => {
+      quiet();
+      const mounted = await mountAwaiting();
+      const { editor, rest, answer } = mounted;
+      const [clip] = clipsOf(editor);
+      editor.removeClip(clip.id);
+      await rest();
+      if (order === 'after') await answer('arrive');
+      editor.arrangement.undo();
+      await rest();
+      if (order === 'before') {
+        expectWaiting(mounted);
+        await answer('arrive');
+      }
+      expectFromFile(mounted);
+    }
+  );
+
+  it.each([false, true])(
+    'counts for the half of a split whose other half is gone (editor moved: %s)',
+    async (moved) => {
+      quiet();
+      const mounted = await mountAwaiting();
+      const { editor, rest, answer } = mounted;
+      const [clip] = clipsOf(editor);
+      editor.arrangement.splitClip(clip.id, 1);
+      await rest();
+      editor.arrangement.updateTrack(editor.arrangement.getTracks()[0].id, (t: Editor) => ({
+        ...t,
+        clips: t.clips.slice(1),
+      }));
+      await rest();
+      expectWaiting(mounted);
+      if (moved) await mounted.reattach(false);
+      expectWaiting(mounted);
+      await answer('arrive');
+      expectFromFile(mounted);
+    }
+  );
+
+  it('a clip moved while it waits takes its box along, and is then drawn there', async () => {
+    quiet();
+    const mounted = await mountAwaiting();
+    const { editor, rest, answer } = mounted;
+    const [clip] = clipsOf(editor);
+    const place = () => {
+      const { left, width } = editor.shadowRoot.querySelector('.clip-container').style;
+      return [parseInt(left, 10), parseInt(width, 10)];
+    };
+    const [left, width] = place();
+    editor.arrangement.moveClip(clip.id, 1.024); // 48 pixels
+    await rest();
+    expect(place()).toEqual([left + 48, width]);
+    expectWaiting(mounted);
+    await answer('arrive');
+    expect(place()).toEqual([left + 48, width]);
+    expectFromFile(mounted);
+    expect(firstPeak(editor, clip.id)).toBe(3);
+  });
+
+  it('a clip trimmed while it waits has a box of its new length, and is then drawn from its new part', async () => {
+    quiet();
+    const mounted = await mountAwaiting();
+    const { editor, rest, answer } = mounted;
+    const [clip] = clipsOf(editor);
+    const { width } = drawn(editor, clip.id);
+    editor.arrangement.trimClip(clip.id, 'left', 0.512); // 24 pixels
+    await rest();
+    expect(Math.abs(drawn(editor, clip.id).width - (width - 24))).toBeLessThanOrEqual(1);
+    expectWaiting(mounted);
+    await answer('arrive');
+    expectFromFile(mounted);
+    expect(firstPeak(editor, clip.id)).toBe(99); // bin 96 is at 0.512 s
   });
 });

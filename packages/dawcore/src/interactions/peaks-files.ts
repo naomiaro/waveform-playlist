@@ -12,6 +12,10 @@
  * longer holds takes both its file and its preview with it (`forget`). The file
  * a clip from `addClip()` names is kept here too, until its audio arrives
  * (`remember`).
+ *
+ * A file is owed from its request until it counts for the audio or has failed.
+ * An interrupted fetch (a disconnect, a swap) is neither: the audio goes on
+ * waiting, and the file is asked for again (`requestOwed`).
  */
 import {
   clipSourceSamples,
@@ -21,7 +25,7 @@ import {
   peaksReachZoom,
   sourceLabel,
 } from '@waveform-playlist/core';
-import type { AudioClip, LoadingClip, PeakData, ClipId } from '@waveform-playlist/core';
+import type { AudioClip, ClipTrack, LoadingClip, PeakData, ClipId } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 import type WaveformData from 'waveform-data';
 import { BLANK_PEAKS } from '../workers/coarsePeaks';
@@ -41,7 +45,7 @@ export interface PeaksFilesHost {
   readonly audioContext: { readonly sampleRate: number };
   /** The arrangement played now, whose clips the files belong to. */
   readonly _arrangement: Pick<Arrangement, 'getTracks'>;
-  /** Fetch a peaks file (deduplicated, aborted by a swap or a disconnect). */
+  /** Fetch a peaks file (deduplicated, aborted by a swap or a disconnect: `interrupt`). */
   _fetchPeaks(src: string): Promise<WaveformData>;
   /** The width of the box a clip of these times is drawn in, at a zoom. */
   _clipWidth(clip: Pick<AudioClip, 'start' | 'duration'>, samplesPerPixel: number): number;
@@ -51,10 +55,10 @@ export interface PeaksFilesHost {
    * peaks of every clip drawn from it are cut again with the rows they have.
    */
   _peaksFileCountedLate(buffer: AudioBuffer, waveformData: WaveformData): void;
-  /** A file did not come (failed, or its fetch was aborted): nothing waits for it now. */
+  /** A file failed: nothing waits for it now. */
   _peaksFileFailed(): void;
   /** A clip is blank: its given peaks end before the zoom, with nothing else to come. */
-  _warnCoarsePeaks(given: WaveformData, clipId: ClipId): void;
+  _warnCoarsePeaks(given: WaveformData, clipId: ClipId, hasAudio: boolean): void;
   requestUpdate(): void;
 }
 
@@ -68,12 +72,26 @@ interface Preview {
   readonly cutFor?: LoadingClip;
 }
 
+/** A file asked for that has neither counted for its audio nor failed. */
+interface OwedFile {
+  readonly peaksSrc: string;
+  /** The `src` of the loading clip that names it: another clip can have its id. */
+  readonly src?: unknown;
+  /** Its audio, once that is there: a clip of it can outlive the one that named the file. */
+  readonly audio?: AudioBuffer;
+  /** Its latest request, until it is answered or interrupted. */
+  readonly request?: symbol;
+}
+
+const loadedAudio = (clip: AudioClip | LoadingClip): AudioBuffer | undefined =>
+  isLoadingClip(clip) ? undefined : clip.audioBuffer;
+
 export class PeaksFiles {
   private readonly _host: PeaksFilesHost;
   /** The files of clips still loading, by clip id. */
   private _loading = new Map<string, WaveformData>();
-  /** How many fetches of a clip's file run, by clip id. */
-  private readonly _coming = new Map<string, number>();
+  /** The files owed, by the id of the clip that names them. */
+  private readonly _owed = new Map<string, OwedFile>();
   /** Audio that was there before its file (`hold`). */
   private readonly _held = new WeakSet<AudioBuffer>();
   /** The `src` and `peaksSrc` of clips from `addClip()`, by clip id (`remember`). */
@@ -94,9 +112,46 @@ export class PeaksFiles {
     return this._previews.get(clipId)?.peaks;
   }
 
-  /** Whether a clip's file is on its way: whether it needs the worker is not known yet. */
-  isComing(clipId: ClipId): boolean {
-    return (this._coming.get(clipId) ?? 0) > 0;
+  /**
+   * The audio whose peaks file is owed: whether it needs the worker is not known
+   * yet. The file counts for every clip of the audio, so each of them waits (a
+   * split's halves, also when the clip that named the file has gone).
+   */
+  awaitedAudio(tracks: readonly ClipTrack[]): ReadonlySet<AudioBuffer> {
+    if (this._owed.size === 0) return new Set();
+    for (const clip of tracks.flatMap((track) => track.clips)) {
+      const owed = this._owed.get(clip.id);
+      const audio = loadedAudio(clip);
+      if (owed && audio && !owed.audio) this._owed.set(clip.id, { ...owed, audio });
+    }
+    return new Set([...this._owed.values()].flatMap(({ audio }) => audio ?? []));
+  }
+
+  /** The fetches were aborted: their files are still owed. */
+  interrupt(): void {
+    for (const [id, owed] of this._owed) this._owed.set(id, { ...owed, request: undefined });
+  }
+
+  /** Whether a request for a clip's file runs. */
+  isAskedFor(clipId: ClipId): boolean {
+    return this._owed.get(clipId)?.request !== undefined;
+  }
+
+  /** Ask for the owed files that a clip on the page needs and no request brings. */
+  requestOwed(): void {
+    if (this._owed.size === 0) return;
+    const clips = this._host._arrangement.getTracks().flatMap((track) => track.clips);
+    for (const [id, { peaksSrc, src, audio, request }] of [...this._owed]) {
+      if (request || this._loading.has(id)) continue;
+      const isNeeded = clips.some((c) =>
+        isLoadingClip(c)
+          ? c.id === id && c.src === src
+          : audio
+            ? c.audioBuffer === audio
+            : c.id === id
+      );
+      if (isNeeded) this.request(id, peaksSrc);
+    }
   }
 
   /** This audio, there already, waits for the file of one of its clips. */
@@ -177,6 +232,11 @@ export class PeaksFiles {
     return drawnChannelCount({ mono, peaksChannels });
   }
 
+  private _clipOf(clipId: ClipId): AudioClip | LoadingClip | undefined {
+    const tracks = this._host._arrangement.getTracks();
+    return tracks.flatMap((track) => track.clips).find((clip) => clip.id === clipId);
+  }
+
   /**
    * Fetch a clip's file. While the clip loads, it is cut into the preview,
    * which is drawn until the loaded clip has its peaks (an editor-only cache,
@@ -185,24 +245,29 @@ export class PeaksFiles {
    * are cut again.
    */
   async request(clipId: ClipId, peaksSrc: string): Promise<void> {
-    this._coming.set(clipId, (this._coming.get(clipId) ?? 0) + 1);
+    const request = Symbol(peaksSrc);
+    const named = this._clipOf(clipId);
+    const before = this._owed.get(clipId);
+    const src = named && isLoadingClip(named) ? named.src : before?.src;
+    this._owed.set(clipId, { ...before, peaksSrc, src, request });
     const waveformData = await this._resolve(peaksSrc);
-    const left = (this._coming.get(clipId) ?? 1) - 1;
-    if (left > 0) this._coming.set(clipId, left);
-    else this._coming.delete(clipId);
+    const owed = this._owed.get(clipId);
+    if (owed?.request !== request) return; // interrupted, or asked for again meanwhile
     if (!waveformData) {
+      this._owed.delete(clipId);
       this._host._peaksFileFailed();
       return;
     }
-    const clip = this._host._arrangement
-      .getTracks()
-      .flatMap((t) => t.clips)
-      .find((c) => c.id === clipId);
-    if (!clip) return;
-    if (!isLoadingClip(clip)) {
-      if (clip.audioBuffer) this._host._peaksFileCountedLate(clip.audioBuffer, waveformData);
+    const clip = this._clipOf(clipId);
+    const audio = owed.audio ?? (clip && loadedAudio(clip));
+    if (audio) {
+      this._owed.delete(clipId);
+      this._host._peaksFileCountedLate(audio, waveformData);
       return;
     }
+    // Owed until the audio is there: without its clip the data is not kept.
+    this._owed.set(clipId, { ...owed, request: undefined });
+    if (!clip || !isLoadingClip(clip)) return;
     this._loading.set(clipId, waveformData);
     const data = this._drawnFrom(clip) ?? waveformData;
     this._setPreviews(new Map(this._previews).set(clipId, this._previewOf(clip, data)));
@@ -219,6 +284,7 @@ export class PeaksFiles {
     const file = this._loading.get(clipId);
     if (!file) return undefined;
     this._loading.delete(clipId);
+    this._owed.delete(clipId);
     const preview = this.preview(clipId);
     if (preview) this.setPreview(clipId, preview, source);
     return file;
@@ -282,7 +348,7 @@ export class PeaksFiles {
   private _previewOf(clip: LoadingClip, data: WaveformData): Preview {
     const { mono, renderSamplesPerPixel: samplesPerPixel, effectiveSampleRate } = this._host;
     if (!peaksReachZoom(data, samplesPerPixel, effectiveSampleRate)) {
-      if (!this._host.regeneratePeaks) this._host._warnCoarsePeaks(data, clip.id);
+      if (!this._host.regeneratePeaks) this._host._warnCoarsePeaks(data, clip.id, true);
       return { peaks: BLANK_PEAKS, cutFor: clip };
     }
     const times = {

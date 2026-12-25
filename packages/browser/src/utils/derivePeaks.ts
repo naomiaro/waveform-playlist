@@ -314,7 +314,7 @@ export function clipPeaksFor(
   const generating = options.regeneratePeaks && clip.audioBuffer;
   const reaches = !waveformData || peaksReachZoom(waveformData, options.samplesPerPixel, viewRate);
   if (!reaches && !generating && !inputs.isMidi && options.isRateKnown !== false) {
-    warnCoarsePeaks(waveformData, viewRate, clip.name ?? clip.id);
+    warnCoarsePeaks(waveformData, viewRate, clip, Boolean(clip.audioBuffer));
   }
   const { peaks, usesGenerated } = reusable
     ? { peaks: previous.peaks, usesGenerated: previous.usesGenerated }

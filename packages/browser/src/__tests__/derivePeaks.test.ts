@@ -263,11 +263,14 @@ describe('derivePeaks', () => {
         expect(rows(cache)).toEqual([0]);
       }
       expect(warn).toHaveBeenCalledTimes(2); // one for each clip's peaks
-      expect(warn.mock.calls[0][0]).toBe(
-        '[waveform-playlist] Clip "a" is blank at zooms finer than 279 samples per pixel, where ' +
-          'its pre-computed peaks end. Give it finer peaks, or set regeneratePeaks to draw ' +
-          "closer zooms from the clip's audio."
-      );
+      const blank = (id: string) =>
+        `[waveform-playlist] Clip "${id}" is blank at zooms finer than 279 samples per pixel, ` +
+        'where its pre-computed peaks end. ';
+      expect(warn.mock.calls.map(([message]) => message)).toEqual([
+        blank('a') +
+          'Give it finer peaks, or set regeneratePeaks to draw closer zooms from its audio.',
+        blank('b') + 'It has no audio to draw them from: give it finer peaks.',
+      ]);
       cache = derivePeaks(tracks, at(279, false, generated), cache);
       expect(rows(cache)).toEqual([36]);
     });

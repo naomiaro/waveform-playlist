@@ -24,7 +24,7 @@ export interface ClipPeakSyncHost {
   _clipSources: Map<string, PeaksSource>;
   _clipOffsets: Map<string, PeakSlice>;
   _peaksData: Map<string, PeakData>;
-  readonly _peaksFiles: Pick<PeaksFiles, 'hasPreview' | 'hold' | 'isComing' | 'setPreview'>;
+  readonly _peaksFiles: Pick<PeaksFiles, 'awaitedAudio' | 'hasPreview' | 'hold' | 'setPreview'>;
   _peakPipeline: PeakPipeline;
   /** Told when a clip has its peaks (a preview to drop). */
   _clipPeaksReady?(clipId: ClipId): void;
@@ -139,21 +139,6 @@ function isMixedRate(source: PeaksSource, viewRate: number): boolean {
   return sourceRateOf(source) !== viewRate || (ownRate !== undefined && ownRate !== viewRate);
 }
 
-/** The audio of clips whose peaks file is still on its way. The file counts for
- *  every clip of the buffer, so each of them waits (a split's halves). */
-function buffersAwaitingFile(
-  host: ClipPeakSyncHost,
-  tracks: readonly ClipTrack[]
-): ReadonlySet<AudioBuffer> {
-  const awaited = new Set<AudioBuffer>();
-  for (const { clips } of tracks) {
-    for (const clip of clips) {
-      if (clip.audioBuffer && host._peaksFiles.isComing(clip.id)) awaited.add(clip.audioBuffer);
-    }
-  }
-  return awaited;
-}
-
 function runningOf(host: ClipPeakSyncHost): Map<string, PeaksJob> {
   let jobs = running.get(host);
   if (!jobs) {
@@ -195,7 +180,7 @@ export function syncPeaksForChangedClips(
   const currentClipIds = new Set<string>();
   const jobs = runningOf(host);
   const viewRate = host.effectiveSampleRate;
-  const awaited = buffersAwaitingFile(host, tracks);
+  const awaited = host._peaksFiles.awaitedAudio(tracks);
 
   for (const track of tracks) {
     for (const clip of track.clips) {

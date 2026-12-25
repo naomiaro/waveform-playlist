@@ -70,7 +70,7 @@ function createMockHost(overrides: Partial<ClipPeakSyncHost> = {}): ClipPeakSync
     _peaksFiles: {
       hasPreview: () => false,
       hold: vi.fn(),
-      isComing: () => false,
+      awaitedAudio: () => new Set<AudioBuffer>(),
       setPreview: vi.fn(),
     },
     _peakPipeline: pipelineOf({ generatePeaks: vi.fn().mockResolvedValue(makePeakData()) }),

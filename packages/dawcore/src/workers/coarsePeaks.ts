@@ -11,15 +11,27 @@ export const BLANK_PEAKS: PeakData = { length: 0, data: [], bits: 16 };
 
 const warned = new WeakSet<WaveformData>();
 
-export function warnCoarsePeaks(data: WaveformData, viewRate: number, clipId: string): void {
-  if (warned.has(data)) return;
-  warned.add(data);
-  console.warn(
-    '[dawcore] Clip "' +
-      clipId +
-      '" is blank at zooms finer than ' +
-      finestZoomOfPeaks(data.scale, viewRate, data.sample_rate) +
-      ' samples per pixel, where its pre-computed peaks end. Give it finer peaks, or set ' +
-      "regenerate-peaks to draw closer zooms from the clip's audio"
-  );
+/** In development. Without audio, `regenerate-peaks` draws nothing. */
+export function warnCoarsePeaks(
+  data: WaveformData,
+  viewRate: number,
+  clipId: string,
+  hasAudio: boolean
+): void {
+  try {
+    if (process.env.NODE_ENV !== 'production') {
+      if (warned.has(data)) return;
+      warned.add(data);
+      console.warn(
+        `[dawcore] Clip "${clipId}" is blank at zooms finer than ` +
+          `${finestZoomOfPeaks(data.scale, viewRate, data.sample_rate)} samples per pixel, where ` +
+          'its pre-computed peaks end. ' +
+          (hasAudio
+            ? 'Give it finer peaks, or set regenerate-peaks to draw closer zooms from its audio.'
+            : 'It has no audio to draw them from: give it finer peaks.')
+      );
+    }
+  } catch {
+    // No `process` (no bundler): a production page.
+  }
 }

@@ -80,7 +80,7 @@ export class PeakPipeline {
     viewRate: () => number | undefined = () => undefined,
     private readonly _regeneratePeaks: () => boolean = () => false,
     private readonly _clipWidth?: (clip: NonNullable<PeakSlice['timeline']>, spp: number) => number,
-    private readonly _warnCoarse?: (given: WaveformData, clipId: string) => void
+    private readonly _warnCoarse?: (given: WaveformData, clipId: string, hasAudio: boolean) => void
   ) {
     this._baseScale = baseScale;
     this._cache = new GeneratedPeaks(baseScale);
@@ -190,7 +190,8 @@ export class PeakPipeline {
   private _blank(source: PeaksSource, clipId: string): PeakData | undefined {
     const given = this._given(source);
     if (!given) return this.hasPeaks(source) ? BLANK_PEAKS : undefined;
-    if (!(this._regeneratePeaks() && audioOf(source))) this._warnCoarse?.(given, clipId);
+    const hasAudio = audioOf(source) !== undefined;
+    if (!(this._regeneratePeaks() && hasAudio)) this._warnCoarse?.(given, clipId, hasAudio);
     return BLANK_PEAKS;
   }
 
