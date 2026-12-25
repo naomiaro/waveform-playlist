@@ -109,6 +109,23 @@ describe('TempoSteps', () => {
     expect(made.edges(0, 8000)).toEqual(steps(after).made.edges(0, 8000));
   });
 
+  it('finds a change inside a step off screen in the render that shows it', () => {
+    const blipAt = (tick: number): Change[] => [
+      [0, 2048],
+      [tick, 1024],
+      [tick + 10, 2048],
+    ];
+    const { made, tempo, refresh } = steps(blipAt(4010));
+    made.edges(0, 8000);
+    const { stamp } = made;
+    tempo.secondsAt = mapOf(blipAt(4030));
+    refresh();
+    expect(made.stamp).toBe(stamp); // ticks 0 to 1000 are on screen
+    refresh({ from: 3000, to: 4001 });
+    expect(made.stamp).not.toBe(stamp);
+    expect(made.edges(0, 8000)).toEqual(steps(blipAt(4030)).made.edges(0, 8000));
+  });
+
   it('has none past the end, where the tempo changes later in that step', () => {
     const { made } = steps([
       [0, 1920],
