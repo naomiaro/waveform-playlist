@@ -367,6 +367,28 @@ describe('PeakPipeline', () => {
     expect(pipeline.getCachedScale(buf)).toBe(64);
   });
 
+  it('a source with no audio never wants the worker', () => {
+    const pipeline = new PeakPipeline(
+      128,
+      16,
+      () => 44100,
+      () => true
+    );
+    const own = { waveformData: makeWaveformData(256) };
+    expect(pipeline.needsWorker(own, 1024)).toBe(false);
+    expect(pipeline.needsWorker({ ...own, audioBuffer: makeBuffer() }, 1024)).toBe(true);
+  });
+
+  it('peaks asked for with the option on are blank when it is off by the time they are there', async () => {
+    let regenerate = true;
+    const pipeline = new PeakPipeline(128, 16, undefined, () => regenerate);
+    const buf = makeBuffer();
+    pipeline.cacheWaveformData(buf, makeWaveformData(512));
+    const asked = pipeline.generatePeaks(buf, 256, false);
+    regenerate = false;
+    expect(await asked).toEqual({ length: 0, data: [], bits: 16 });
+  });
+
   it('getMaxCachedScale returns 0 when nothing is cached', () => {
     const pipeline = new PeakPipeline();
     const buf = makeBuffer();

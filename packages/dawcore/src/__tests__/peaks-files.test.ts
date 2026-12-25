@@ -252,6 +252,18 @@ describe('PeaksFiles', () => {
       expect(files.preview('c')!.length).toBe(Math.ceil(RATE / SCALE));
     });
 
+    it('counts the reach of a file at another rate in the samples of the view', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { host, files } = hostWith([loading('c')], peaksFile(1, 44100));
+      host.renderSamplesPerPixel = SCALE;
+      await files.request('c', '/a.dat');
+      expect(files.preview('c')!.length).toBe(0);
+      expect(host._warnCoarsePeaks).toHaveBeenCalledTimes(1);
+      host.renderSamplesPerPixel = Math.ceil((SCALE * RATE) / 44100);
+      files.recut();
+      expect(files.preview('c')!.data).toHaveLength(1);
+    });
+
     it('from the clip offset, for the clip duration', async () => {
       // 0.5 s in is pixel 187.5; 0.25 s more ends in pixel 281.25.
       expect(await cut({ offset: 0.5, duration: 0.25 })).toEqual({ length: 282 - 187, first: 187 });

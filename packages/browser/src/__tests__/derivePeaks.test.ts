@@ -282,6 +282,13 @@ describe('derivePeaks', () => {
       expect(rows(arrived)).toEqual([40]);
     });
 
+    it('a MIDI clip that carries such peaks is not called blank', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const midi = { ...clipOf(), midiNotes: [] };
+      derivePeaks([makeTrack('t1', [midi])], at(256, false), EMPTY_PEAKS_CACHE);
+      expect(warn.mock.calls.filter(([text]) => String(text).includes('is blank'))).toEqual([]);
+    });
+
     it('on, with no audio: blank, with the warning', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       derivePeaks([makeTrack('t1', [clipOf()])], at(256, true), EMPTY_PEAKS_CACHE);

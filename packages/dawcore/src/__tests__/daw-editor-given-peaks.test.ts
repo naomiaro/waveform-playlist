@@ -934,6 +934,10 @@ describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
       expect(editor.samplesPerPixel).toBe(128);
       if (regeneratePeaks) expect(firstPeak(editor, id)).toBe(GENERATED);
       else expectBlank(editor, id);
+      // The floor of the generated peaks goes with them.
+      editor.samplesPerPixel = 64;
+      await settled(editor);
+      expect(editor.samplesPerPixel).toBe(regeneratePeaks ? 128 : 64);
     }
   );
 
