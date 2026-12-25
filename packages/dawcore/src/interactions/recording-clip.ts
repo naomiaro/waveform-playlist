@@ -160,7 +160,8 @@ export function addRecordedClip(
         { cause }
       );
       console.warn('[dawcore] ' + error.message);
-      announceFailure(arrangement, { what: 'recording', error });
+      // By the editor, which can play another arrangement by now.
+      announceFailure(host._arrangement, { what: 'recording', error, trackId });
       if (host.isConnected) {
         host.dispatchEvent(
           new CustomEvent<DawRecordingErrorDetail>('daw-recording-error', {

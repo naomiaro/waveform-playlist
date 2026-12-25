@@ -149,7 +149,12 @@ describe('announceArrangement: edits', () => {
     arrangement.removeTrack('C');
     arrangement.undo();
     await settle();
-    expect(said).toEqual(['Track B removed', 'kick moved to 1 second', 'Undone: remove track C']);
+    expect(said).toEqual([
+      'Track B removed',
+      'Undone: mute, C',
+      'kick moved to 1 second',
+      'Undone: remove track C',
+    ]);
   });
 
   it('still says an edit when another kind of edit of the same clip was undone', async () => {
@@ -170,6 +175,79 @@ describe('announceArrangement: edits', () => {
     arrangement.removeTrack('B');
     await settle();
     expect(said).toEqual(['Track A removed', 'Track B removed']);
+  });
+
+  it('says two different undos, also at once, and one of the same thing once', async () => {
+    const { arrangement, said } = setup([track('A', [clip('kick', 0)]), track('B'), track('C')]);
+    const { said: held, arrangement: nudged } = setup([track('A', [clip('hat', 0)])]);
+    arrangement.moveClip('kick', 1);
+    arrangement.removeTrack('B');
+    await settle();
+    said.length = 0;
+    arrangement.undo();
+    arrangement.undo();
+    await settle();
+    expect(said).toEqual(['Undone: remove track B', 'Undone: move clip kick']);
+    said.length = 0;
+    arrangement.redo();
+    arrangement.undo();
+    await settle();
+    expect(said).toEqual(['Undone: move clip kick']);
+
+    for (let i = 0; i < 3; i++) nudged.moveClip('hat', 1);
+    for (let i = 0; i < 3; i++) nudged.undo();
+    await settle();
+    expect(held).toEqual(['Undone: move clip hat']);
+  });
+
+  it('says the last two of a run of undos: a key that is held', async () => {
+    const { arrangement, said } = setup(['A', 'B', 'C', 'D'].map((id) => track(id)));
+    for (const id of ['A', 'B', 'C', 'D']) arrangement.removeTrack(id);
+    await settle();
+    said.length = 0;
+    for (let i = 0; i < 4; i++) {
+      arrangement.undo();
+      await vi.advanceTimersByTimeAsync(33);
+    }
+    await settle();
+    expect(said).toEqual(['Undone: remove track B', 'Undone: remove track A']);
+  });
+
+  it('says nothing of an added track or clip that is gone again', async () => {
+    const { arrangement, said } = setup([track('A')]);
+    const add = (...ids: string[]) => {
+      arrangement.beginTransaction();
+      for (const id of ids) arrangement.addTrack(track(id), { undoable: true });
+      arrangement.commitTransaction();
+    };
+    add('B', 'C');
+    for (const id of ['B', 'C']) arrangement.removeTrack(id, { undoable: false });
+    await settle();
+    expect(said).toEqual([]);
+    arrangement.addTrack(track('page'));
+    add('D', 'E', 'F');
+    arrangement.removeTrack('D', { undoable: false });
+    await settle();
+    expect(said).toEqual(['2 tracks added']);
+    said.length = 0;
+    add('G', 'H');
+    arrangement.removeTrack('G', { undoable: false });
+    arrangement.addClip('A', clip('x', 0), { undoable: true });
+    arrangement.removeClip('x', { undoable: false });
+    await settle();
+    expect(said).toEqual(['Track H added']);
+  });
+
+  it('says nothing after it has ended that was waiting, but how a recording ended', async () => {
+    const { arrangement, said, stop } = setup([track('A'), track('B')]);
+    arrangement.removeTrack('A');
+    arrangement.undo();
+    arrangement.removeTrack('B');
+    announceFailure(arrangement, { what: 'file', name: 'notes.txt' });
+    announceFailure(arrangement, { what: 'recording', error: new Error('lost') });
+    stop();
+    await settle();
+    expect(said).toEqual(['! Recording failed: lost']);
   });
 
   it('gives a nameless track the word of the app', async () => {
@@ -309,12 +387,35 @@ describe('announceArrangement: loads', () => {
     expect(said).toEqual([]);
   });
 
-  it('says a file that was refused before it was a track', async () => {
-    const { arrangement, said } = setup([]);
-    announceFailure(arrangement, { what: 'file', name: 'notes.txt' });
-    announceFailure(arrangement, { what: 'file', name: 'todo.txt' });
+  it('says files that were refused in one list, with those that could not be loaded', async () => {
+    const { arrangement, loads, said, attachEngine } = setup([loading('A')]);
+    attachEngine();
     await settle();
-    expect(said).toEqual(['! notes.txt could not be loaded', '! todo.txt could not be loaded']);
+    loads.get('A.opus')!.reject(new Error('404'));
+    announceFailure(arrangement, { what: 'file', name: 'notes.txt' });
+    announceFailure(arrangement, { what: 'file', name: 'notes.txt' });
+    await settle();
+    expect(said).toHaveLength(1);
+    expect(said[0]).toMatch(/^! 3 files could not be loaded: /);
+    for (const name of ['A', 'notes.txt, notes.txt']) expect(said[0]).toContain(name);
+  });
+
+  it('names every track of a file that could not be loaded', async () => {
+    const same = (id: string) => track(id, [{ id: `${id}-clip`, src: 'same.opus' }]);
+    const { loads, said, attachEngine } = setup([same('A'), same('B')]);
+    attachEngine();
+    await settle();
+    loads.get('same.opus')!.reject(new Error('404'));
+    await settle();
+    expect(said).toEqual(['! 2 files could not be loaded: A, B']);
+  });
+
+  it('does not look at the clips for a change of the mix', async () => {
+    const { arrangement } = setup([track('A', [clip('kick', 0)])]);
+    await settle();
+    const read = vi.spyOn(arrangement, 'getTracks');
+    arrangement.setTrackVolume('A', 0.5);
+    expect(read).not.toHaveBeenCalled();
   });
 });
 
@@ -375,6 +476,71 @@ describe('announceArrangement: takes', () => {
     announceFailure(arrangement, { what: 'recording', error: new Error('too short') });
     await vi.advanceTimersByTimeAsync(TAKE_SAVE_WAIT * 2);
     expect(said).toEqual(['! Recording failed: too short']);
+  });
+
+  it('says each of two takes that end together, and the one that was not lost', async () => {
+    const save = (arrangement: ReturnType<typeof setup>['arrangement'], id: string) =>
+      arrangement.updateTrack(
+        id,
+        (t) => ({ ...t, clips: [...t.clips, clip(`take ${id}`, 0, 3)] }) as ArrangementTrack
+      );
+    const { arrangement, said } = setup([track('A'), track('B')]);
+    for (const isLost of [false, true]) {
+      said.length = 0;
+      const ends = ['A', 'B'].map((id) => {
+        const { take, publish } = fakeTake(id);
+        const remove = arrangement.addTake(take);
+        return () => {
+          publish('stopping');
+          remove();
+        };
+      });
+      ends.forEach((end) => end());
+      const error = new Error('gone');
+      if (isLost) announceFailure(arrangement, { what: 'recording', error, trackId: 'A' });
+      else save(arrangement, 'A');
+      save(arrangement, 'B');
+      await settle();
+      expect(said).toEqual([
+        isLost ? '! Recording failed: gone' : 'Recorded 3 seconds on A',
+        'Recorded 3 seconds on B',
+      ]);
+      for (const id of ['A', 'B']) arrangement.updateTrack(id, (t) => ({ ...t, clips: [] }));
+      await settle();
+    }
+  });
+
+  it('does not take a clip added to another track for the take', async () => {
+    const { arrangement, said } = setup([track('A'), track('B')]);
+    const { take, publish } = fakeTake('A');
+    const remove = arrangement.addTake(take);
+    publish('stopping');
+    remove();
+    arrangement.addClip('B', clip('x', 0), { undoable: true });
+    saveTake(arrangement);
+    arrangement.addClip('A', clip('y', 5), { undoable: true });
+    await settle();
+    expect(said).toEqual(['x added to B', 'Recorded 3 seconds on A', 'y added to A']);
+  });
+
+  it('takes a second clip added before the take is over for an edit', async () => {
+    const { arrangement, said } = setup([track('A')]);
+    const { take, publish } = fakeTake('A');
+    const remove = arrangement.addTake(take);
+    publish('stopping');
+    saveTake(arrangement);
+    arrangement.addClip('A', clip('y', 5), { undoable: true });
+    remove();
+    await settle();
+    expect(said).toEqual(['y added to A', 'Recorded 3 seconds on A']);
+  });
+
+  it('says a microphone that is not available with no take asked for, also after its end', async () => {
+    const { arrangement, said, stop } = setup([track('A')]);
+    announceFailure(arrangement, { what: 'microphone', error: new Error('denied') });
+    stop();
+    await settle();
+    expect(said).toEqual(['! Microphone not available: denied']);
   });
 
   it('says nothing of a start that was cancelled, and speaks again after it', async () => {

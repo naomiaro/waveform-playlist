@@ -51,6 +51,9 @@ export interface TakeOwner {
   cancelStartRef: { current: () => void };
 }
 
+/** The error of a take whose microphone went away: the take ends, and is kept up to there. */
+export const MICROPHONE_LOST = 'Microphone disconnected during recording';
+
 export function useRecording(
   stream: MediaStream | null,
   options: RecordingOptions = {}
@@ -362,7 +365,7 @@ export function useRecordingWithTakeEnded(
           // take up to here is kept: it is in `audioBuffer`, and goes to the
           // listener.
           endByItselfRef.current();
-          setError(new Error('Microphone disconnected during recording'));
+          setError(new Error(MICROPHONE_LOST));
         };
         onTrackEndedRef.current = onEnded;
         audioTrack.addEventListener('ended', onEnded);

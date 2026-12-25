@@ -103,7 +103,7 @@ export function createEditorPlayback(host: EditorPlaybackHost): Playback<PlayedA
     tell(news) {
       // First, so that the last `daw-timeupdate` comes before the event.
       host._followPlayState();
-      host._announcements.playback(news, playback.getSnapshot);
+      if (!host._isSwapping) host._announcements.playback(news, playback.getSnapshot);
       tellPage(host, news);
     },
   });

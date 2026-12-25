@@ -17,10 +17,11 @@ import WaveformData from 'waveform-data';
 import {
   recordingAdapter,
   renderWithArrangement,
+  testArrangement,
   TestProvider,
 } from './helpers/arrangementProvider';
 import { MediaElementProvider } from '../MediaElementProvider';
-import { useAnnounce } from '../contexts/providerContexts';
+import { useAnnounce, usePlaybackControls } from '../contexts/providerContexts';
 import { useExportWav } from '../hooks/useExportWav';
 
 const regions = (root: ParentNode = document) =>
@@ -34,6 +35,12 @@ let exporter: ReturnType<typeof useExportWav>;
 const Probe: React.FC = () => {
   announce = useAnnounce();
   exporter = useExportWav();
+  return null;
+};
+
+let controls: ReturnType<typeof usePlaybackControls>;
+const PlayProbe: React.FC = () => {
+  controls = usePlaybackControls();
   return null;
 };
 
@@ -109,6 +116,48 @@ describe('the live regions of a provider', () => {
     await pause();
     expect(said()).toEqual([['Track A removed'], []]);
   });
+
+  it('stay for another arrangement, with what the app announces as it hands it in', async () => {
+    const view = renderWithArrangement([track('A')], { children: <Probe /> });
+    await pause();
+    const before = regions();
+    act(() => {
+      view.arrangement.removeTrack('A');
+      announce('Opened B');
+      view.update({ arrangement: testArrangement([track('B')]) });
+    });
+    await pause();
+    expect(regions()).toEqual(before);
+    expect(said()).toEqual([['Opened B'], []]);
+  });
+
+  it.each(['playing', 'paused', 'stopped'] as const)(
+    'say nothing of playback for another arrangement while %s, but a stop from before it',
+    async (phase) => {
+      const next = testArrangement([track('B')]);
+      const tree = (arrangement?: typeof next) => (
+        <TestProvider tracks={arrangement ? undefined : [track('A')]} arrangement={arrangement}>
+          <PlayProbe />
+          <Probe />
+        </TestProvider>
+      );
+      const view = render(tree());
+      await pause();
+      await act(async () => controls.play(3));
+      if (phase !== 'playing') act(() => controls.pause());
+      await pause();
+      const before = said()[0].length;
+      act(() => {
+        if (phase === 'stopped') controls.stop();
+        announce('Opened B');
+        view.rerender(tree(next));
+      });
+      await pause();
+      expect(said()[0].slice(before)).toEqual(
+        phase === 'stopped' ? ['Stopped at 3 seconds', 'Opened B'] : ['Opened B']
+      );
+    }
+  );
 
   it('render none of the components below for a message', async () => {
     let renders = 0;
@@ -215,6 +264,20 @@ describe.each([
   });
 });
 
+it('WebAudioProvider says nothing of a play the engine failed to start', async () => {
+  mountWebAudio((adapter) => {
+    adapter.play = () => {
+      throw new Error('no output');
+    };
+  });
+  await ready();
+  await pause();
+  const before = said()[0].length;
+  await act(async () => probe.controls.play(3));
+  await pause();
+  expect(said()[0].slice(before)).toEqual([]);
+});
+
 describe('MediaElementProvider: the audio', () => {
   type Listener = (detail?: unknown) => void;
   const data = WaveformData.create({
@@ -229,7 +292,9 @@ describe('MediaElementProvider: the audio', () => {
 
   function mount() {
     const players: Array<Map<string, Listener>> = [];
+    let isRefused = false;
     const createPlayout = () => {
+      if (isRefused) throw new Error('no player');
       const listeners = new Map<string, Listener>();
       players.push(listeners);
       const nothing = () => {};
@@ -257,12 +322,19 @@ describe('MediaElementProvider: the audio', () => {
       </MediaElementProvider>
     );
     const view = render(ui('a.mp3'));
+    const refuseNext = () => {
+      isRefused = true;
+    };
     const emit = async (event: string) => {
       await act(async () => {});
       act(() => players[players.length - 1].get(event)?.(null));
       await pause();
     };
-    return { emit, show: (source: string, name?: string) => view.rerender(ui(source, name)) };
+    return {
+      emit,
+      refuseNext,
+      show: (source: string, name?: string) => view.rerender(ui(source, name)),
+    };
   }
 
   it('says once that it has loaded, not for each player of it', async () => {
@@ -281,5 +353,18 @@ describe('MediaElementProvider: the audio', () => {
     const { emit } = mount();
     await emit('error');
     expect(said()).toEqual([[], ['Talk could not be loaded']]);
+  });
+
+  it('interrupts when its player could not be made, and says it when it loads after all', async () => {
+    const { emit, refuseNext, show } = mount();
+    await emit('loadedmetadata');
+    await emit('error');
+    show('a.mp3', 'Talk 2');
+    await emit('loadedmetadata');
+    expect(said()).toEqual([['Talk loaded', 'Talk 2 loaded'], ['Talk could not be loaded']]);
+    refuseNext();
+    show('b.mp3', 'Next');
+    await pause();
+    expect(said()[1]).toEqual(['Talk could not be loaded', 'Next could not be loaded']);
   });
 });

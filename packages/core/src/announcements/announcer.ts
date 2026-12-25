@@ -1,7 +1,7 @@
 import { createValueSource } from '../valueSource';
 import type { ValueSource } from '../valueSource';
 import { callTextFunction, readableText } from '../trackControlText';
-import type { PlayNews, PlayState } from '../playback/types';
+import type { PlayEventType, PlayNews, PlayState } from '../playback/types';
 import { DEFAULT_ANNOUNCEMENT_TEXT } from './text';
 import type { AnnouncementName, AnnouncementText } from './text';
 
@@ -44,13 +44,19 @@ export interface Announcer {
   /**
    * One of the table's messages. `facts` is read when it is said, a moment
    * later, and says nothing with `null`. A message of a `topic` takes the place
-   * of one of that topic that has not been said yet.
+   * of one of that topic that has not been said yet. Without one, each message
+   * has its name as its topic, and each failure one of its own.
    */
   say<K extends AnnouncementName>(name: K, facts: () => Facts<K> | null, topic?: string): void;
   /** The word for a track or a clip with no name, as the app gives it. */
   untitledTrack(): string;
   /** What the play state told its player (`PlaybackPort.tell`). */
   playback(news: PlayNews, state: () => PlayState<unknown>): void;
+  /**
+   * Other audio is about to be played: a pause or a stop that has not been said
+   * yet says where the cursor is now, not where it is with the other audio.
+   */
+  keepPlayback(): void;
   /**
    * Say how an export ended, and return what it returns. Of several, one after
    * another or side by side (a file for each track), the last says that it has
@@ -81,6 +87,7 @@ const ASSERTIVE: ReadonlySet<AnnouncementName> = new Set<AnnouncementName>([
   'loadFailed',
   'exportFailed',
   'recordingFailed',
+  'microphoneFailed',
 ]);
 
 /** What is about the take itself. Everything else waits until the microphone is off. */
@@ -90,11 +97,23 @@ const SAID_DURING_A_TAKE: ReadonlySet<AnnouncementName> = new Set<AnnouncementNa
 ]);
 
 const TRANSPORT = 'transport';
-/** The end of a take, a topic of its own: it says what the stop it came with would. */
+/** The end of a take: it says what the stop it came with would. */
 const TAKE_ENDED: AnnouncementName = 'recordingStopped';
 
+/** What asks for a play: one that is refused then has not started, and has not stopped either. */
+const ASKS_FOR_A_PLAY: ReadonlySet<PlayEventType> = new Set<PlayEventType>([
+  'play',
+  'playAnnotation',
+  'toggle',
+  'prepared',
+]);
+
+type Region = keyof AnnouncementRegions;
+
 interface Pending {
-  readonly region: keyof AnnouncementRegions;
+  /** `null` for a message of the app's own. */
+  readonly name: AnnouncementName | null;
+  readonly region: Region;
   /** Waits for the end of a take. */
   readonly canBeHeld: boolean;
   readonly text: () => string;
@@ -104,9 +123,13 @@ export function createAnnouncer(options: AnnouncerOptions = {}): Announcer {
   const { source, publish } = createValueSource<AnnouncementRegions>({ polite: [], assertive: [] });
   /** By topic, in the order they are said. */
   let pending: ReadonlyMap<string, Pending> = new Map();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  /** Since when a message has been ready to be said. */
-  let readySince: number | null = null;
+  /** One for each region: polite messages that go on arriving do not put a failure off. */
+  const timers: Record<Region, ReturnType<typeof setTimeout> | undefined> = {
+    polite: undefined,
+    assertive: undefined,
+  };
+  /** Since when a message of a region has been ready to be said. */
+  const readySince: Record<Region, number | null> = { polite: null, assertive: null };
   let holds = 0;
   let exportsRunning = 0;
   let count = 0;
@@ -122,20 +145,26 @@ export function createAnnouncer(options: AnnouncerOptions = {}): Announcer {
     return said ?? ((DEFAULT_ANNOUNCEMENT_TEXT[name] as Say)(facts) as string);
   };
 
-  const isReady = (entry: Pending) => holds === 0 || !entry.canBeHeld;
+  const readyOf = (region: Region) =>
+    [...pending].filter(
+      ([, entry]) => entry.region === region && (holds === 0 || !entry.canBeHeld)
+    );
 
-  const schedule = () => {
-    clearTimeout(timer);
-    if (![...pending.values()].some(isReady)) {
-      readySince = null;
+  const schedule = (region: Region) => {
+    clearTimeout(timers[region]);
+    if (readyOf(region).length === 0) {
+      readySince[region] = null;
       return;
     }
-    readySince ??= Date.now();
-    const longest = readySince + ANNOUNCEMENT_MAX_DELAY - Date.now();
-    timer = setTimeout(flush, Math.min(ANNOUNCEMENT_DELAY, Math.max(0, longest)));
+    const since = (readySince[region] ??= Date.now());
+    const longest = since + ANNOUNCEMENT_MAX_DELAY - Date.now();
+    timers[region] = setTimeout(
+      () => flush(region),
+      Math.min(ANNOUNCEMENT_DELAY, Math.max(0, longest))
+    );
   };
 
-  const write = (region: keyof AnnouncementRegions, texts: readonly string[]) => {
+  const write = (region: Region, texts: readonly string[]) => {
     if (texts.length === 0) return;
     const added = texts.map((text): Announcement => ({ id: ++count, text }));
     const now = source.getSnapshot();
@@ -146,38 +175,42 @@ export function createAnnouncer(options: AnnouncerOptions = {}): Announcer {
     }, ANNOUNCEMENT_LIFETIME);
   };
 
-  function flush(): void {
-    readySince = null;
-    const ready = [...pending].filter(([, entry]) => isReady(entry));
+  function flush(region: Region): void {
+    readySince[region] = null;
     // A failure cuts off what is being read, so what else there is comes after it.
-    const failures = ready.filter(([, entry]) => entry.region === 'assertive');
-    const now = failures.length > 0 ? failures : ready;
-    const topics = new Set(now.map(([topic]) => topic));
+    if (region === 'polite' && readyOf('assertive').length > 0) return schedule('polite');
+    const ready = readyOf(region);
+    const topics = new Set(ready.map(([topic]) => topic));
     pending = new Map([...pending].filter(([topic]) => !topics.has(topic)));
-    const said = now
-      .map(([topic, entry]) => ({ topic, text: entry.text().trim() }))
+    const said = ready
+      .map(([topic, { name, text }]) => ({ topic, name, text: text().trim() }))
       .filter(({ text }) => text !== '');
-    const takeEnded = said.some(({ topic }) => topic === TAKE_ENDED);
+    const takeEnded = said.some(({ name }) => name === TAKE_ENDED);
     write(
-      failures.length > 0 ? 'assertive' : 'polite',
+      region,
       said.filter(({ topic }) => !(takeEnded && topic === TRANSPORT)).map(({ text }) => text)
     );
-    schedule();
+    // Asked for by a text function of the app.
+    schedule(region);
+    if (region === 'assertive') schedule('polite');
   }
 
   const add = (topic: string, entry: Pending) => {
     // Taken out first, so that it is said in the place of the newest.
     const others = [...pending].filter(([held]) => held !== topic);
     pending = new Map([...others, [topic, entry]]);
-    schedule();
+    schedule(entry.region);
   };
 
   const cancel = (topic: string) => {
     pending = new Map([...pending].filter(([held]) => held !== topic));
   };
 
-  const say: Announcer['say'] = (name, facts, topic = name) =>
+  const topicOf = (name: AnnouncementName) => (ASSERTIVE.has(name) ? `${name} ${++count}` : name);
+
+  const say: Announcer['say'] = (name, facts, topic = topicOf(name)) =>
     add(topic, {
+      name,
       region: ASSERTIVE.has(name) ? 'assertive' : 'polite',
       canBeHeld: !SAID_DURING_A_TAKE.has(name),
       text: () => {
@@ -191,6 +224,7 @@ export function createAnnouncer(options: AnnouncerOptions = {}): Announcer {
     announce(message, { assertive = false } = {}) {
       if (typeof message !== 'string') return;
       add(`app ${++count}`, {
+        name: null,
         region: assertive ? 'assertive' : 'polite',
         canBeHeld: false,
         text: () => message,
@@ -212,7 +246,15 @@ export function createAnnouncer(options: AnnouncerOptions = {}): Announcer {
           return now.kind === what ? { position: now.cursor } : null;
         };
         say(name, position, TRANSPORT);
+      } else if (news.what === 'refused' && ASKS_FOR_A_PLAY.has(news.during)) {
+        cancel(TRANSPORT);
       }
+    },
+    keepPlayback() {
+      const entry = pending.get(TRANSPORT);
+      if (!entry) return;
+      const now = entry.text();
+      pending = new Map([...pending, [TRANSPORT, { ...entry, text: () => now }]]);
     },
     async followExport(exporting) {
       exportsRunning++;
@@ -237,7 +279,8 @@ export function createAnnouncer(options: AnnouncerOptions = {}): Announcer {
         if (!isHeld) return;
         isHeld = false;
         holds--;
-        schedule();
+        schedule('assertive');
+        schedule('polite');
       };
     },
   };

@@ -350,9 +350,13 @@ export class RecordingController implements ReactiveController {
       if (audioTrack) {
         const listener = new AbortController();
         this._trackEndedListeners.set(session, listener);
-        audioTrack.addEventListener('ended', () => void this._end(take), {
-          signal: listener.signal,
-        });
+        const onEnded = () => {
+          // The take is kept up to here: why it ended is what is told.
+          const error = new Error('The microphone was disconnected or its permission was revoked.');
+          announceFailure(this._host._arrangement, { what: 'microphone', error });
+          void this._end(take);
+        };
+        audioTrack.addEventListener('ended', onEnded, { signal: listener.signal });
       }
 
       // The take captures from here on, and its track plays muted, before the
@@ -799,6 +803,7 @@ export class RecordingController implements ReactiveController {
     announceFailure(this._host._arrangement, {
       what: 'recording',
       error: error instanceof Error ? error : new Error(String(error)),
+      trackId,
     });
   }
 

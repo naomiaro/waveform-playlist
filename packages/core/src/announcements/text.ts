@@ -127,8 +127,14 @@ export interface AnnouncementText {
   readonly loadFailed: (failed: { readonly names: readonly string[] }) => string;
   /** Interrupts. */
   readonly exportFailed: (failed: { readonly error: Error }) => string;
-  /** Interrupts. */
+  /** A take that was asked for did not start, or was lost. Interrupts. */
   readonly recordingFailed: (failed: { readonly error: Error }) => string;
+  /**
+   * The microphone could not be opened, or was lost, with no take asked for: a
+   * refused permission, for example. Interrupts. Said by React's
+   * `useIntegratedRecording`; `<daw-editor>` is given a stream and opens none.
+   */
+  readonly microphoneFailed: (failed: { readonly error: Error }) => string;
 }
 
 /** The messages: every key of the table but the word for an unnamed track. */
@@ -228,4 +234,5 @@ export const DEFAULT_ANNOUNCEMENT_TEXT: AnnouncementText = Object.freeze<Announc
   },
   exportFailed: ({ error }) => withMessage('Export failed', error),
   recordingFailed: ({ error }) => withMessage('Recording failed', error),
+  microphoneFailed: ({ error }) => withMessage('Microphone not available', error),
 });

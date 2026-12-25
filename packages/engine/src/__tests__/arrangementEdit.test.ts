@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createTrack, withTake } from '@waveform-playlist/core';
-import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
+import type { AudioClip, ClipTrack, LoadingClip } from '@waveform-playlist/core';
 import { createArrangement } from '../index';
 import type { ArrangementChangeInfo, ArrangementEdit } from '../index';
 import { sampleClip } from './helpers/samples';
@@ -167,6 +167,220 @@ describe('the edit a subscriber is told of', () => {
     expect(edits()).toEqual([['redone', ...expected]]);
     arrangement.undo();
     expect(edits()).toEqual([['undone', ...expected]]);
+  });
+
+  const inOneStep = (a: Subject, act: () => void) => {
+    a.beginTransaction();
+    act();
+    a.commitTransaction();
+  };
+  const loading = (id: string, start: number, extra: Partial<LoadingClip> = {}): LoadingClip => ({
+    id,
+    src: 'same.wav',
+    start,
+    ...extra,
+  });
+  const several: Array<[string, number, (a: Subject) => void]> = [
+    [
+      'a track moved and another muted',
+      2,
+      (a) => {
+        a.reorderTrack('A', 2);
+        a.setTrackMute('B', true);
+      },
+    ],
+    [
+      'a clip moved and the volume of another track',
+      2,
+      (a) => {
+        a.moveClip('a2', 1);
+        a.setTrackVolume('B', 0.5);
+      },
+    ],
+    [
+      'a track renamed and a clip on it moved',
+      2,
+      (a) => {
+        a.updateTrack('A', (t) => ({ ...t, name: 'x' }));
+        a.moveClip('a2', 1);
+      },
+    ],
+    [
+      'a track given another id, and a clip on it moved',
+      2,
+      (a) => {
+        a.updateTrack('A', (t) => ({ ...t, id: 'Z' }));
+        a.moveClip('a2', 1);
+      },
+    ],
+    [
+      'a track given another id, and its volume',
+      2,
+      (a) => {
+        a.updateTrack('A', (t) => ({ ...t, id: 'Z' }));
+        a.setTrackVolume('Z', 0.5);
+      },
+    ],
+    [
+      'a track moved and another added',
+      2,
+      (a) => {
+        a.reorderTrack('A', 2);
+        a.addTrack(track('D'), { undoable: true });
+      },
+    ],
+    [
+      'two tracks moved',
+      1,
+      (a) => {
+        a.addTrack(track('D'));
+        a.reorderTrack('D', 0);
+        a.reorderTrack('A', 3);
+        a.reorderTrack('B', 2);
+        a.reorderTrack('C', 1);
+      },
+    ],
+    [
+      'a clip added where there is room, and another moved',
+      2,
+      (a) =>
+        a.updateTrack('A', (t) => ({
+          ...t,
+          clips: [t.clips[0], { ...t.clips[1], start: 10 }, clip('a3', 6)] as AudioClip[],
+        })),
+    ],
+    [
+      'a clip removed, and another added elsewhere',
+      2,
+      (a) => a.updateTrack('B', (t) => ({ ...t, clips: [clip('b2', 6)] })),
+    ],
+    [
+      'the last track removed, and another added with other clips',
+      2,
+      (a) => {
+        a.removeTrack('C');
+        a.addTrack(track('D', [clip('d1', 0)]), { undoable: true });
+      },
+    ],
+    [
+      'an empty track removed, and an empty one of another name added',
+      2,
+      (a) => {
+        a.removeTrack('C');
+        a.addTrack(track('D'), { undoable: true });
+      },
+    ],
+    [
+      'a clip that takes the place of one and touches no part of another that is cut',
+      2,
+      (a) =>
+        a.updateTrack('A', (t) => ({
+          ...t,
+          clips: [clip('a3', 0), { ...t.clips[1], duration: 1 }] as AudioClip[],
+        })),
+    ],
+  ];
+
+  it.each(several)('is several for %s, and its undo', (_, count, act) => {
+    const { arrangement, edits } = setup();
+    inOneStep(arrangement, () => act(arrangement));
+    expect(edits().filter(Boolean)).toEqual([['made', 'several', undefined, undefined, count]]);
+    arrangement.undo();
+    expect(edits()).toEqual([['undone', 'several', undefined, undefined, count]]);
+  });
+
+  it('names the clip that came in, not what it cut from two others', () => {
+    const { arrangement, edits } = setup();
+    const tracks = arrangement.getTracks();
+    arrangement.updateTrack('A', withTake(tracks[0], clip('take', 1, 4), tracks).track);
+    expect(edits()).toEqual([['made', 'clipAdd', 'A', 'take', 1]]);
+  });
+
+  it('takes a second clip of the same file for an added one', () => {
+    const { arrangement, edits } = setup();
+    arrangement.updateTrack('C', (t) => ({ ...t, clips: [loading('l1', 0, { duration: 9 })] }));
+    edits();
+    arrangement.updateTrack('C', (t) => ({
+      ...t,
+      clips: [...t.clips, loading('l2', 9, { duration: 1 })],
+    }));
+    expect(edits()).toEqual([['made', 'clipAdd', 'C', 'l2', 1]]);
+  });
+
+  it('is a split also when both halves have new ids, and names the clip that was split', () => {
+    const { arrangement, told, edits } = setup();
+    arrangement.updateTrack('B', (t) => {
+      const [b1] = t.clips as AudioClip[];
+      return {
+        ...t,
+        clips: [
+          { ...b1, id: 'l', name: 'b1 (1)', duration: 1 },
+          { ...b1, id: 'r', name: 'b1 (2)', duration: 1, start: 1, offset: b1.offset + 1 },
+        ],
+      };
+    });
+    expect(told[0].edit?.clip?.name).toBe('b1');
+    expect(edits()).toEqual([['made', 'clipSplit', 'B', 'l', 1]]);
+  });
+
+  it.each([
+    ['before', 2],
+    ['after', 8],
+  ])('does not take a clip of the same audio %s the span for a half', (_, start) => {
+    const { arrangement, edits } = setup();
+    arrangement.updateTrack('A', (t) => {
+      const [a1, a2] = t.clips as AudioClip[];
+      return { ...t, clips: [a1, { ...a2, duration: 1 }, { ...a2, id: 'r', duration: 1, start }] };
+    });
+    expect(edits()).toEqual([['made', 'several', undefined, undefined, 2]]);
+  });
+
+  it('tells a clip that comes from another track, over the end of one, as moved', () => {
+    const { arrangement, edits } = setup();
+    const [a1] = arrangement.getTracks()[0].clips as AudioClip[];
+    arrangement.addClip('C', { ...a1, id: 'c1', duration: 1, start: 1, offset: a1.offset + 1 });
+    edits();
+    inOneStep(arrangement, () => {
+      const [c1] = arrangement.getTracks()[2].clips;
+      arrangement.updateTrack('C', (t) => ({ ...t, clips: [] }));
+      arrangement.updateTrack('A', (t) => ({
+        ...t,
+        clips: [{ ...t.clips[0], duration: 1 } as AudioClip, c1, ...t.clips.slice(1)],
+      }));
+    });
+    expect(edits().filter(Boolean)).toEqual([['made', 'clipMove', 'A', 'c1', 1]]);
+  });
+
+  it('is told of a pan law the app sets, not of one the first audio decides', () => {
+    const { arrangement, edits } = setup();
+    arrangement.setTrackPanLaw('C', 'mono');
+    arrangement.undo();
+    expect(edits()).toEqual([
+      ['made', 'panLaw', 'C', undefined, 1],
+      ['undone', 'panLaw', 'C', undefined, 1],
+    ]);
+    inOneStep(arrangement, () => {
+      arrangement.addClip('C', clip('c1', 0), { undoable: true });
+      arrangement.setTrackVolume('C', 0.5);
+    });
+    expect(edits().filter(Boolean)).toEqual([['made', 'several', undefined, undefined, 2]]);
+  });
+
+  it('names the track that was moved in a transaction, and in its undo and redo', () => {
+    for (const [id, to] of [
+      ['A', 1],
+      ['B', 0],
+    ] as const) {
+      const { arrangement, edits } = setup();
+      inOneStep(arrangement, () => arrangement.reorderTrack(id, to));
+      expect(edits().filter(Boolean)).toEqual([['made', 'trackMove', id, undefined, 1]]);
+      arrangement.undo();
+      arrangement.redo();
+      expect(edits()).toEqual([
+        ['undone', 'trackMove', id, undefined, 1],
+        ['redone', 'trackMove', id, undefined, 1],
+      ]);
+    }
   });
 
   it('shows the clip as the edit left it, also when it is undone', () => {

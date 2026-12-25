@@ -18,6 +18,7 @@ import {
   DEFAULT_ZOOM_LEVELS,
   isPlayingOrStarting,
   type AnnouncementText,
+  type Announcer,
   type Fade,
   type MidiNoteData,
 } from '@waveform-playlist/core';
@@ -299,7 +300,15 @@ export const WebAudioProvider: React.FC<WebAudioProviderProps> = (props) => {
   // The arrangements this mount has announced ready (#1203): kept above the
   // key, so a change back to one of them announces nothing, as <daw-editor>.
   const [announced] = useState(() => new WeakSet<Arrangement>());
-  return <ProviderOnArrangement key={key} {...props} announced={announced} />;
+  // The live regions stay in the page for another arrangement: what the app
+  // announces as it hands that one in is said.
+  const announcer = useAnnouncer(props.announcementText);
+  return (
+    <>
+      <ProviderOnArrangement key={key} {...props} announced={announced} announcer={announcer} />
+      <AnnouncementRegions announcer={announcer} />
+    </>
+  );
 };
 
 /** What a new engine is given and how the provider follows it; set after the hooks that own it. */
@@ -311,6 +320,7 @@ interface EngineFollowers {
 interface ProviderOnArrangementProps extends WebAudioProviderProps {
   /** The arrangements announced ready by this provider's mount. */
   announced: WeakSet<Arrangement>;
+  announcer: Announcer;
 }
 
 const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
@@ -329,7 +339,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     onAdapterError,
     sampleRate: sampleRateProp,
     createAdapter,
-    announcementText,
+    announcer,
     children,
   } = props;
   const mergedTheme = useMergedTheme(userThemeProp);
@@ -380,9 +390,8 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
 
   const { animationFrameRef, startAnimationFrameLoop, stopAnimationFrameLoop } =
     useAnimationFrameLoop();
-  // What the provider says to a screen reader. It follows the arrangement, so
-  // an engine that is built again says nothing.
-  const announcer = useAnnouncer(announcementText);
+  // What a screen reader is told follows the arrangement, so an engine that is
+  // built again says nothing.
   useLayoutEffect(() => announceArrangement(arrangement, announcer), [arrangement, announcer]);
 
   // Stopped, waiting to play, playing or paused, and where the cursor rests:
@@ -1081,7 +1090,6 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
           </MediaElementTrackContext>
         </PlaybackRateContext>
       </DevicePixelRatioProvider>
-      <AnnouncementRegions announcer={announcer} />
     </ThemeProvider>
   );
 };

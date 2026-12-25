@@ -109,6 +109,47 @@ describe('<daw-editor> announcements', () => {
     expect(said(editor)).toEqual([['Track X removed'], []]);
   });
 
+  it('says nothing of a play the engine failed to start', async () => {
+    const { adapter } = makeFakeAdapter();
+    adapter.play = () => {
+      throw new Error('no output');
+    };
+    const editor = await mountEditor({
+      adapter,
+      before: (el) => {
+        el.arrangement = createArrangement({ tracks: [track('A')] });
+      },
+    });
+    await vi.waitFor(() => expect(editor.canPlay).toBe(true));
+    await pause();
+    const before = said(editor)[0].length;
+    await editor.play(3).catch(() => {});
+    await pause();
+    expect(said(editor)[0].slice(before)).toEqual([]);
+  });
+
+  it.each(['playing', 'paused', 'stopped'] as const)(
+    'says nothing of playback for another arrangement while %s, but a stop from before it',
+    async (phase) => {
+      const editor = await mount('A');
+      await vi.waitFor(() => expect(editor.canPlay).toBe(true));
+      await editor.play(3);
+      if (phase !== 'playing') editor.pause();
+      await pause();
+      const before = said(editor)[0].length;
+      if (phase === 'stopped') editor.stop();
+      const at = editor.currentTime;
+      editor.announce('Opened B');
+      editor.arrangement = createArrangement({ tracks: [track('B')] });
+      expect(editor.isPlaying || editor.isPaused).toBe(false);
+      await pause();
+      expect(said(editor)[0].slice(before)).toEqual(
+        phase === 'stopped' ? [`Stopped at ${at} seconds`, 'Opened B'] : ['Opened B']
+      );
+      if (phase === 'stopped') expect(at).toBeGreaterThan(0);
+    }
+  );
+
   it('says that a play was paused and stopped, and where', async () => {
     const editor = await mount('A');
     await vi.waitFor(() => expect(editor.canPlay).toBe(true));
@@ -188,6 +229,23 @@ describe('<daw-editor> announcements', () => {
     await pause();
     expect(said(editor)[1]).toHaveLength(1);
     expect(said(editor)[1][0]).toMatch(/^Recording failed: /);
+  });
+
+  it('interrupts for a recording without a microphone stream, and tells the page', async () => {
+    const editor = await mount('A');
+    const onError = vi.fn();
+    editor.addEventListener('daw-recording-error', (event) =>
+      onError((event as CustomEvent).detail)
+    );
+    await editor.startRecording();
+    editor.selectedTrackId = 'A';
+    await editor.startRecording();
+    await pause();
+    // The track first, as in the React editor.
+    expect(said(editor)[1]).toHaveLength(2);
+    expect(said(editor)[1][1]).toBe('Recording failed: No microphone stream available');
+    expect(onError.mock.calls.map(([{ trackId }]) => trackId)).toEqual([null, 'A']);
+    expect(onError.mock.calls[1][0].error.message).toBe('No microphone stream available');
   });
 
   it('says a recording that could not start, and nothing of one that was cancelled', async () => {

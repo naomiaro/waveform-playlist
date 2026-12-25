@@ -582,6 +582,21 @@ describe('a take the arrangement refuses (#859 review)', () => {
     // The zoom floor of a take that never entered is not raised.
     expect(host._raiseZoomFloor).not.toHaveBeenCalled();
   });
+
+  it('is announced by the arrangement the editor plays now, after a swap', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const own = createArrangement({
+      tracks: [{ ...createTrack({ name: 't1', kind: 'midi', clips: [] }), id: 't1' }],
+    });
+    const host = makeHost({ _arrangement: own });
+    const added = addRecordedClip(host, 't1', makeBuffer(RATE), 0, 1, 0, undefined, own);
+    const played = arrangementWith();
+    Object.assign(host, { _arrangement: played });
+    const say = vi.fn();
+    announceArrangement(played, { ...createAnnouncer(), say });
+    await added;
+    expect(say.mock.calls.map(([name]) => name)).toEqual(['recordingFailed']);
+  });
 });
 
 describe("a take whose peaks the editor's own disconnect cut off (#683)", () => {

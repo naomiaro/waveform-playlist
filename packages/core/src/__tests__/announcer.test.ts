@@ -137,6 +137,37 @@ describe('createAnnouncer', () => {
     expect(texts(announcer, 'assertive')).toEqual(['Export failed: no space']);
   });
 
+  it('does not put a failure off for the messages that go on arriving', () => {
+    const announcer = setup();
+    announcer.say('exportFailed', () => ({ error: new Error('no space') }));
+    for (let waited = 0; waited < ANNOUNCEMENT_DELAY; waited += 50) {
+      expect(texts(announcer, 'assertive')).toEqual([]);
+      announcer.say('stopped', () => ({ position: 1 }));
+      wait(50);
+    }
+    expect(texts(announcer, 'assertive')).toEqual(['Export failed: no space']);
+    expect(texts(announcer)).toEqual([]);
+    wait();
+    expect(texts(announcer)).toEqual(['Stopped at 1 second']);
+  });
+
+  it('says every failure, also two of one kind at once', () => {
+    const announcer = setup();
+    for (const name of ['exportFailed', 'recordingFailed', 'microphoneFailed'] as const) {
+      announcer.say(name, () => ({ error: new Error('one') }));
+      announcer.say(name, () => ({ error: new Error('two') }));
+    }
+    wait();
+    expect(texts(announcer, 'assertive')).toEqual([
+      'Export failed: one',
+      'Export failed: two',
+      'Recording failed: one',
+      'Recording failed: two',
+      'Microphone not available: one',
+      'Microphone not available: two',
+    ]);
+  });
+
   it("interrupts with an app's own message only when it asks for it", () => {
     const announcer = setup();
     announcer.announce('Upload failed', { assertive: true });
@@ -254,6 +285,16 @@ describe('createAnnouncer', () => {
       }
     });
 
+    it('says the end of each of two takes, and not the stop they came with', () => {
+      const announcer = setup();
+      for (const track of ['Vox', 'Bass']) {
+        announcer.say('recordingStopped', () => ({ track, duration: 1 }), `take ${track}`);
+      }
+      announcer.playback({ what: 'stopped' }, at(0));
+      wait();
+      expect(texts(announcer)).toEqual(['Recorded 1 second on Vox', 'Recorded 1 second on Bass']);
+    });
+
     it('says the stop when the app has silenced the end of the take', () => {
       const announcer = setup({ text: () => ({ recordingStopped: () => '' }) });
       announcer.say('recordingStopped', () => ({ track: 'Vox', duration: 1 }));
@@ -332,6 +373,37 @@ describe('createAnnouncer', () => {
       announcer.playback({ what: 'paused' }, at(1, 'playing'));
       wait();
       expect(texts(announcer)).toEqual([]);
+    });
+
+    it('says nothing of a play that could not start', () => {
+      const cause = new Error('no audio');
+      for (const during of ['play', 'playAnnotation', 'toggle', 'prepared'] as const) {
+        const announcer = setup();
+        announcer.playback({ what: 'starting' }, at(3));
+        announcer.playback({ what: 'stopped' }, at(3));
+        announcer.playback({ what: 'refused', error: cause, during }, at(3));
+        wait();
+        expect(texts(announcer)).toEqual([]);
+      }
+      // One that ran, and broke at a seek, has stopped.
+      const announcer = setup();
+      announcer.playback({ what: 'stopped' }, at(3));
+      announcer.playback({ what: 'refused', error: cause, during: 'seek' }, at(3));
+      wait();
+      expect(texts(announcer)).toEqual(['Stopped at 3 seconds']);
+    });
+
+    it('keeps the place a stop was at when other audio takes over', () => {
+      const announcer = setup();
+      let position = 5;
+      announcer.playback({ what: 'stopped' }, () => at(position)());
+      announcer.keepPlayback();
+      position = 0;
+      wait();
+      expect(texts(announcer)).toEqual(['Stopped at 5 seconds']);
+      announcer.keepPlayback();
+      wait();
+      expect(texts(announcer)).toHaveLength(1);
     });
 
     it('says nothing of a play that starts, or of a seek', () => {

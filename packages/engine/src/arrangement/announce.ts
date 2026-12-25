@@ -13,6 +13,7 @@ import {
   shownTrackName,
 } from '@waveform-playlist/core';
 import type {
+  AnnouncementName,
   Announcer,
   ArrangementTrack,
   AudioClip,
@@ -32,6 +33,9 @@ const clipEnd = (clip: AudioClip | LoadingClip): number => {
   return clipTimeSeconds(clipTimeUnits(start) + clipDurationUnits(clip));
 };
 
+/** How many undos and redos are said that came too quickly to be said each. */
+const STEPS_SAID = 2;
+
 /** Says the edits: the ones made, and the one an undo took back or a redo made again. */
 function followEdits(
   arrangement: Arrangement,
@@ -40,6 +44,13 @@ function followEdits(
 ): () => void {
   /** The edits not said yet, by topic: one that is undone before that is not said any more. */
   let unsaid: ReadonlyMap<string, ArrangementEdit> = new Map();
+  /** What the undos and redos not said yet were of, the newest last. */
+  let steps: readonly { readonly of: string; readonly topic: string }[] = [];
+  let stepCount = 0;
+  /** The tracks as the last change left them, and those that came since the last edit. */
+  let trackIds: ReadonlySet<TrackId> = new Set(arrangement.getTracks().map(({ id }) => id));
+  let arrived: readonly TrackId[] = [];
+  let { tracksVersion } = arrangement;
   const without = (topic: string) => new Map([...unsaid].filter(([held]) => held !== topic));
   const topicOf = ({ track, clip }: ArrangementEdit) =>
     clip ? `clip ${clip.id}` : `track ${track?.id}`;
@@ -72,9 +83,15 @@ function followEdits(
     };
     const clipFacts = unlessUndone(() => ofClip(edit));
     const trackFacts = unlessUndone(() => ({ track: trackName(track), count }));
+    const added = arrived.slice(-count);
     switch (kind) {
       case 'clipAdd':
-        return say('clipAdded', clipFacts);
+        // One whose audio could not be loaded may be gone by now.
+        return say('clipAdded', () => {
+          const facts = clipFacts();
+          const held = arrangement.getTracks().find(({ id }) => id === track?.id);
+          return held?.clips.some(({ id }) => id === edit.clip?.id) ? facts : null;
+        });
       case 'clipRemove':
         return say('clipRemoved', clipFacts);
       case 'clipMove':
@@ -84,7 +101,13 @@ function followEdits(
       case 'clipSplit':
         return say('clipSplit', clipFacts);
       case 'trackAdd':
-        return say('trackAdded', trackFacts);
+        return say('trackAdded', () => {
+          const facts = trackFacts();
+          const held = arrangement.getTracks().filter(({ id }) => added.includes(id));
+          return facts && held.length > 0
+            ? { track: trackName(held[0]), count: held.length }
+            : null;
+        });
       case 'trackRemove':
         return say('trackRemoved', trackFacts);
       case 'trackMove': {
@@ -101,50 +124,79 @@ function followEdits(
     }
   };
 
+  /** An undo of what a waiting one was of takes its place; of more than two, the last two are said. */
+  const sayStep = (edit: ArrangementEdit, step: 'undone' | 'redone') => {
+    const of = `${edit.kind} ${topicOf(edit)}`;
+    const same = steps.find((waiting) => waiting.of === of);
+    const oldest = steps.length === STEPS_SAID ? steps[0] : undefined;
+    const topic = (same ?? oldest)?.topic ?? `step ${++stepCount}`;
+    steps = [...steps.filter((waiting) => waiting.topic !== topic), { of, topic }];
+    announcer.say(
+      step,
+      () => {
+        steps = steps.filter((waiting) => waiting.topic !== topic);
+        return {
+          edit: edit.kind,
+          track: trackName(edit.track),
+          clip: clipName(edit),
+          count: edit.count,
+        };
+      },
+      topic
+    );
+  };
+
+  const noteTracks = () => {
+    if (arrangement.tracksVersion === tracksVersion) return;
+    ({ tracksVersion } = arrangement);
+    const now = arrangement.getTracks().map(({ id }) => id);
+    arrived = [...arrived, ...now.filter((id) => !trackIds.has(id))];
+    trackIds = new Set(now);
+  };
+
   // An arrangement of an older copy of this package tells its subscribers less, or nothing.
   return arrangement.subscribe((change?: ArrangementChangeInfo) => {
+    noteTracks();
     const edit = change?.edit;
     if (!edit) return;
     if (edit.step === 'made') {
       if (!isOfTake(edit)) sayMade(edit);
-      return;
+    } else {
+      const topic = topicOf(edit);
+      if (unsaid.get(topic)?.kind === edit.kind) unsaid = without(topic);
+      sayStep(edit, edit.step);
     }
-    const topic = topicOf(edit);
-    if (unsaid.get(topic)?.kind === edit.kind) unsaid = without(topic);
-    announcer.say(
-      edit.step,
-      () => ({
-        edit: edit.kind,
-        track: trackName(edit.track),
-        clip: clipName(edit),
-        count: edit.count,
-      }),
-      'undo'
-    );
+    arrived = [];
   });
 }
 
 /** Says once that everything has loaded, and which files could not be. */
-function followLoads(arrangement: Arrangement, announcer: Announcer): () => void {
+function followLoads(arrangement: Arrangement, announcer: Announcer) {
   /** The tracks that were seen loading since it was last said that they had loaded. */
   let loading: ReadonlySet<TrackId> = new Set();
-  /** The failures not said yet, and those known: what failed before is not news. */
-  let unsaid: ReadonlyMap<ClipSource, string> = new Map();
+  /** The names of the failures not said yet, by source, or one of its own for a refused file. */
+  let unsaid: ReadonlyMap<unknown, readonly string[]> = new Map();
   const failedNow = () =>
     new Set(
       [...arrangement.sources.getSnapshot().sources]
         .filter(([, state]) => state.status === 'failed')
         .map(([src]) => src)
     );
+  /** What failed before is not news. */
   let known: ReadonlySet<ClipSource> = failedNow();
 
-  const nameOf = (src: ClipSource): string | undefined => {
-    for (const track of arrangement.getTracks()) {
-      const clip = track.clips.find((held) => isLoadingClip(held) && held.src === src);
-      if (clip) return shownClipName(clip.name, track.name, announcer.untitledTrack());
-    }
-    return undefined;
-  };
+  /** A file can be on several tracks. */
+  const namesOf = (src: ClipSource): string[] => [
+    ...new Set(
+      arrangement
+        .getTracks()
+        .flatMap((track) =>
+          track.clips
+            .filter((held) => isLoadingClip(held) && held.src === src)
+            .map((clip) => shownClipName(clip.name, track.name, announcer.untitledTrack()))
+        )
+    ),
+  ];
 
   const isWaiting = (track: ArrangementTrack) => {
     const { sources } = arrangement.sources.getSnapshot();
@@ -164,10 +216,12 @@ function followLoads(arrangement: Arrangement, announcer: Announcer): () => void
   };
 
   const failedNames = () => {
-    const names = [...unsaid.values()];
+    const names = [...unsaid.values()].flat();
     unsaid = new Map();
     return names.length > 0 ? { names } : null;
   };
+
+  const sayFailed = () => announcer.say('loadFailed', failedNames, 'loads');
 
   const look = () => {
     const { isLoading, canPlay, sources } = arrangement.sources.getSnapshot();
@@ -182,20 +236,36 @@ function followLoads(arrangement: Arrangement, announcer: Announcer): () => void
     known = failed;
     // Asked for again before it was said. One that is gone was still not loaded.
     const kept = [...unsaid].filter(([src]) => {
-      const status = sources.get(src)?.status;
+      const status = sources.get(src as ClipSource)?.status;
       return status !== 'pending' && status !== 'loaded';
     });
     const named = fresh.flatMap((src) => {
-      const name = nameOf(src);
-      return name === undefined ? [] : [[src, name] as const];
+      const names = namesOf(src);
+      return names.length === 0 ? [] : [[src, names] as const];
     });
     unsaid = new Map([...kept, ...named]);
-    if (named.length > 0) announcer.say('loadFailed', failedNames);
+    if (named.length > 0) sayFailed();
   };
 
   look();
-  const unsubscribe = [arrangement.sources.subscribe(look), arrangement.subscribe(look)];
-  return () => unsubscribe.forEach((stop) => stop());
+  let { tracksVersion } = arrangement;
+  const unsubscribe = [
+    arrangement.sources.subscribe(look),
+    arrangement.subscribe(() => {
+      // The mix, on every frame of a slider's drag.
+      if (arrangement.tracksVersion === tracksVersion) return;
+      ({ tracksVersion } = arrangement);
+      look();
+    }),
+  ];
+  return {
+    /** A file that was refused before it became a track. */
+    refused(name: string): void {
+      unsaid = new Map([...unsaid, [{}, [name]]]);
+      sayFailed();
+    },
+    stop: () => unsubscribe.forEach((stop) => stop()),
+  };
 }
 
 /**
@@ -218,6 +288,7 @@ interface FollowedTake {
 /** Keeps the editor quiet while a take records, and says what it recorded. */
 function followTakes(arrangement: Arrangement, announcer: Announcer) {
   let followed: readonly FollowedTake[] = [];
+  let saidCount = 0;
 
   const nameOf = (id: TrackId) =>
     shownTrackName(
@@ -234,7 +305,7 @@ function followTakes(arrangement: Arrangement, announcer: Announcer) {
   const sayStopped = ({ take, saved }: FollowedTake) => {
     const track = nameOf(take.trackId);
     const duration = saved ? clipTimeSeconds(clipDurationUnits(saved)) : null;
-    announcer.say('recordingStopped', () => ({ track, duration }));
+    announcer.say('recordingStopped', () => ({ track, duration }), `take ${++saidCount}`);
   };
 
   const finish = (held: FollowedTake) => {
@@ -306,7 +377,11 @@ function followTakes(arrangement: Arrangement, announcer: Announcer) {
       return true;
     },
     /** A take that is waited for may be the one that failed: that is said instead. */
-    failed: () => followed.filter(({ waiting }) => waiting !== null).forEach(letGo),
+    failed: (trackId: TrackId | undefined) =>
+      followed
+        .filter(({ waiting }) => waiting !== null)
+        .filter(({ take }) => trackId === undefined || take.trackId === trackId)
+        .forEach(letGo),
     stop: () => {
       unsubscribe();
       followed.forEach(letGo);
@@ -314,28 +389,45 @@ function followTakes(arrangement: Arrangement, announcer: Announcer) {
   };
 }
 
+/** Still said when another arrangement is played by then: it is about what the user did or lost. */
+const SAID_AFTER_THE_END: ReadonlySet<AnnouncementName> = new Set<AnnouncementName>([
+  'recordingStopped',
+  'recordingFailed',
+  'microphoneFailed',
+]);
+
 /**
  * Have an editor's announcer say what happens to its arrangement: the edits
  * that are undo steps, the loads and the takes. Returns the function that ends
- * it. What is so when it begins is not said, and an engine that is built again
+ * it: what waits to be said then is not, but for how a recording ended. What
+ * is so when it begins is not said, and an engine that is built again
  * changes nothing here: the arrangement stays.
  */
-export function announceArrangement(arrangement: Arrangement, announcer: Announcer): () => void {
+export function announceArrangement(arrangement: Arrangement, editor: Announcer): () => void {
+  let isOver = false;
+  const announcer: Announcer = {
+    ...editor,
+    say: (name, facts, topic) =>
+      editor.say(name, () => (isOver && !SAID_AFTER_THE_END.has(name) ? null : facts()), topic),
+  };
   const takes = followTakes(arrangement, announcer);
+  const loads = followLoads(arrangement, announcer);
   const stops = [
     takes.stop,
+    loads.stop,
     followEdits(arrangement, announcer, takes.isOfTake),
-    followLoads(arrangement, announcer),
     attachFailures(arrangement, (failure) => {
-      if (failure.what === 'recording') {
-        const { error } = failure;
-        takes.failed();
-        announcer.say('recordingFailed', () => ({ error }));
-      } else {
-        const { name } = failure;
-        announcer.say('loadFailed', () => ({ names: [name] }), `file ${name}`);
+      if (failure.what === 'file') return loads.refused(failure.name);
+      const { error } = failure;
+      if (failure.what === 'microphone') {
+        return announcer.say('microphoneFailed', () => ({ error }));
       }
+      takes.failed(failure.trackId);
+      announcer.say('recordingFailed', () => ({ error }));
     }),
   ];
-  return () => stops.forEach((stop) => stop());
+  return () => {
+    isOver = true;
+    stops.forEach((stop) => stop());
+  };
 }

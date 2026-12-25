@@ -6614,10 +6614,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
 
   async startRecording(stream?: MediaStream, options?: RecordingOptions): Promise<void> {
     const s = stream ?? this.recordingStream;
-    if (!s) {
-      console.warn('[dawcore] startRecording: no stream provided and recordingStream is null');
-      return;
-    }
     const targetId = options?.trackId ?? this._selectedTrackId;
     // Before the refusals below: their daw-recording-error would reset the transport
     // buttons while the running take goes on.
@@ -6625,8 +6621,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // Engine's rule, as in the React hook: not without a track, not before the
     // first ready (#1203), not while the playlist plays or is about to (#1294), not on a track the arrangement does not hold, not on a MIDI
     // track (#756), not over a clip whose audio is not loaded.
-    const error = takeRefusal(this._arrangement, targetId);
-    if (!targetId || error) {
+    const error =
+      takeRefusal(this._arrangement, targetId) ??
+      (s ? null : new Error('No microphone stream available'));
+    if (!targetId || !s || error) {
       console.warn('[dawcore] startRecording: ' + String(error?.message));
       this.dispatchEvent(
         new CustomEvent<DawRecordingErrorDetail>('daw-recording-error', {
