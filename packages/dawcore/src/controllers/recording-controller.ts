@@ -9,7 +9,7 @@ import {
   createValueSource,
   needsResume,
   generatePeaks,
-  peaksScaleAtZoom,
+  generatedPeaksScale,
   latencySamples,
 } from '@waveform-playlist/core';
 import { takeLatency, takePosition } from '@waveform-playlist/engine';
@@ -48,7 +48,7 @@ export interface RecordingSession {
   /** Cut at `peaksScale`, in samples as captured; `fitTakePeaks` fits them to
    *  a view at another rate. */
   readonly peaks: (Int8Array | Int16Array)[];
-  /** Samples per peak: the zoom, at the capture's rate (`peaksScaleAtZoom`). */
+  /** Samples per peak: the zoom, at the capture's rate (`generatedPeaksScale`). */
   peaksScale: number;
   /** Where the take starts on the timeline, in seconds. */
   readonly start: number;
@@ -658,7 +658,7 @@ export class RecordingController implements ReactiveController {
    *  preview is laid out in render space), at the rate of the capture. */
   private _peaksScale(captureRate: number): number {
     const { renderSamplesPerPixel, effectiveSampleRate } = this._host;
-    return peaksScaleAtZoom(renderSamplesPerPixel, effectiveSampleRate, captureRate);
+    return generatedPeaksScale(renderSamplesPerPixel, effectiveSampleRate, captureRate);
   }
 
   private _processWorkletSamples(

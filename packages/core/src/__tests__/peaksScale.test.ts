@@ -266,3 +266,15 @@ describe('finestZoomOfPeaks', () => {
     }
   });
 });
+
+describe('peaks of one sample each', () => {
+  const samples = { scale: 1, sample_rate: 48000 };
+
+  it('reach every zoom, below 1 sample per pixel too: nothing is finer', () => {
+    expect(peaksReachZoom(samples, 0.5, 48000)).toBe(true);
+    expect(peaksReachZoom({ ...samples, scale: 2 }, 1, 48000)).toBe(false);
+    const view = { samplesPerPixel: 0.5, viewRate: 48000, regeneratePeaks: true };
+    expect(wantsGeneratedPeaks(samples, view)).toBe(false);
+    expect(peaksToDraw(samples, undefined, view)).toBe(samples);
+  });
+});

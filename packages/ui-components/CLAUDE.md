@@ -142,6 +142,10 @@ The browser forces the colours of elements in forced colours, never what a canva
 
 **Implementation:** The bar math is core's `peakBars.ts` (`barStep`, `aggregatePeaks`, `calculateBarRects`, `calculateFirstBarPosition`, `scalePeakByGain`, `addBarToPath`), shared with dawcore's `<daw-waveform>` and tested in core. Channel.tsx calls these helpers in its `useLayoutEffect`; `ChannelBarStep.test.tsx` and `ChannelRoundedBars.test.tsx` test them through `Channel`. The step from bar to bar is `barStep(barWidth, barGap)`: whole peaks, rounded up, at least 1, so a fractional `barWidth` never reads a bar's peaks from the middle of a min/max pair, and with a gap of 0 or more bars never overlap (an overlap would paint slivers under the inverted modes' masks and even-odd fill).
 
+## Line Through the Samples (Channel.tsx)
+
+With `lineSamplesPerPixel` (`PeakData`'s field) `Channel` draws core's `addSampleLineToPath` in place of bars, and the bar options do nothing: `strokeSampleLine` strokes it in the `normal` mode, and in the `inverted` one fills the canvas and cuts the line out (`destination-out`), so the wave's colour and the progress behind show through as they do in a bar. `length` stays the width in pixels, so chunks, overlays and the clip's box are the same in both. `ChannelSampleLine.test.tsx`.
+
 ## Rounded Bars (Channel.tsx)
 
 `roundedBars` batches ALL bars of a chunk into ONE path with a single fill — never per-bar `beginPath`/`fill` (perf at barWidth 1 × 1000px chunks) and never `destination-out` punching (leaves `a·(1−a)` residue with semi-transparent outline colors). Inverted+rounded paints the complement via full-chunk `rect()` + bar subpaths + `fill('evenodd')`; gap and no-peak columns become covered by the complement (square inverted leaves them transparent — documented on the prop). `addBarToPath` (core) owns the square-corner fallback for browsers without `ctx.roundRect` (Safari <16, Firefox <112); the caller passes the pill radius (`barWidth / 2`). `PianoRollChannel` draws its notes through it too: never call `ctx.roundRect` directly.

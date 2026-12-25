@@ -12,6 +12,7 @@ import {
 } from '@waveform-playlist/core';
 import type { AudioClip, PeakData, WaveformDataObject } from '@waveform-playlist/core';
 import { createArrangement } from '@waveform-playlist/engine';
+import type { DawWaveformElement } from '../elements/daw-waveform';
 import {
   makeAudioBuffer,
   makeFakeAdapter,
@@ -1009,6 +1010,69 @@ describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => 
     expect(editor.renderSamplesPerPixel).toBe(50);
     expect(jobs.map((job) => job.scale)).toEqual([128, 32]);
   });
+
+  it('is a line through the samples from 2 per pixel on, that fills the box', async () => {
+    const clip = plain();
+    const { editor, jobs } = await mountClips([clip], { samplesPerPixel: 2 });
+    expect(jobs.map((job) => job.scale)).toEqual([1]);
+    jobs[0].finish();
+    await settled(editor);
+    const line = () => {
+      const { width, rows } = drawn(editor, clip.id);
+      const [row] = rows as unknown as DawWaveformElement[];
+      return { width, row, zoom: row.lineSamplesPerPixel };
+    };
+    expect(line().zoom).toBe(2);
+    expect(line().row.length).toBe(line().width);
+    const samples = line().row.peaks.length / 2;
+    expect(samples).toBe(2 * line().width);
+
+    editor.samplesPerPixel = 4;
+    await settled(editor);
+    expect(line().zoom).toBeUndefined();
+    expect(line().row.peaks.length / 2).toBe(line().width);
+
+    // 1.25 samples per pixel at 120 bpm: the zoom is rounded up to 2 elsewhere.
+    editor.scaleMode = 'beats';
+    editor.ticksPerPixel = 0.05;
+    await settled(editor);
+    expect(editor.renderSamplesPerPixel).toBe(2);
+    expect(line().zoom).toBeCloseTo(1.25, 10);
+    expect(line().row.length).toBe(line().width);
+    expect(line().row.peaks.length / 2).toBe(samples);
+
+    // With a variable tempo each segment has its own zoom, and can be a line
+    // where the editor's own zoom is not: the peaks are samples, or they are not.
+    editor.secondsToTicks = (seconds: number) => seconds * 1920;
+    editor.ticksToSeconds = (ticks: number) => ticks / 1920;
+    editor.ticksPerPixel = 0.1;
+    await settled(editor);
+    expect(line().zoom).toBeCloseTo(2.5, 10);
+    expect(line().row.segments![line().row.segments!.length - 1].peakEnd).toBe(samples);
+  });
+
+  it('coarser peaks are bars in every segment of a variable tempo', async () => {
+    quiet();
+    const clip = createClipFromSeconds({ waveformData: peaks({ scale: 16 }), start: 0 });
+    const { editor } = await mountClips([clip]);
+    editor.scaleMode = 'beats';
+    editor.ticksPerPixel = 2;
+    editor.secondsToTicks = (seconds: number) => seconds * 1920;
+    editor.ticksToSeconds = (ticks: number) => ticks / 1920;
+    await settled(editor);
+    const [row] = drawn(editor, clip.id).rows as unknown as DawWaveformElement[];
+    expect(row.segments!.length).toBeGreaterThan(0);
+    expect(row.lineSamplesPerPixel).toBeUndefined();
+  });
+
+  it('the trim drag sets the zoom of the line with the peaks', async () => {
+    const clip = plain();
+    const { editor, jobs } = await mountClips([clip], { samplesPerPixel: 2 });
+    jobs[0].finish();
+    await settled(editor);
+    const cut = editor._reextractClipPeaks(clip.id, { start: 0, offset: 0, duration: 0.5 });
+    expect(cut).toMatchObject({ length: 12000, lineSamplesPerPixel: 2 });
+  });
 });
 
 describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
@@ -1066,6 +1130,13 @@ describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
     };
     return { editor, clip, jobs, audioArrives, peaksArrive, peaksFail, id: clip().id as string };
   }
+
+  it('peaks of one sample each are a line before the audio is there', async () => {
+    const waveformData = peaks({ scale: 1, seconds: 0.1 });
+    const { editor, id } = await mountLoading({ waveformData }, { samplesPerPixel: 2 });
+    const [row] = drawn(editor, id).rows as unknown as DawWaveformElement[];
+    expect(row).toMatchObject({ length: 2400, lineSamplesPerPixel: 2 });
+  });
 
   it.each([48000, 44100])('own peaks at %i Hz are drawn before and after', async (rate) => {
     quiet();

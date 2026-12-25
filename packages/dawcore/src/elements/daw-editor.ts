@@ -95,6 +95,7 @@ import {
   DEFAULT_FADE_TYPE,
   isToggleInput,
   mixPeaksToMono,
+  sampleLineZoom,
   drawnRows,
   createClipId,
   createTrackId,
@@ -1736,7 +1737,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     () => this.sampleRate,
     () => this.regeneratePeaks,
     (clip, spp) => this._clipWidth(clip, spp),
-    (...clip) => this._warnCoarsePeaks(...clip)
+    (...clip) => this._warnCoarsePeaks(...clip),
+    () => this._exactSpp
   );
   private _finePeaksTimer: ReturnType<typeof setTimeout> | undefined;
   /** The rate the drawn peaks were cut for: a new adapter's can differ (#1263). */
@@ -2214,13 +2216,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * clip positions, waveforms, and the tick-space grid all align.
    */
   get _renderSpp(): number {
-    if (this.scaleMode === 'beats') {
-      // Round to integer — WaveformData.resample() uses integer scale math.
-      return Math.ceil(
-        (60 * this.effectiveSampleRate * this.ticksPerPixel) / (this.ppqn * this.bpm)
-      );
-    }
-    return this.samplesPerPixel;
+    // Round to integer — WaveformData.resample() uses integer scale math.
+    return this.scaleMode === 'beats' ? Math.ceil(this._exactSpp) : this.samplesPerPixel;
+  }
+  /** The zoom that `_renderSpp` rounds: beats mode lays clips out in ticks. */
+  private get _exactSpp(): number {
+    if (this.scaleMode !== 'beats') return this.samplesPerPixel;
+    return (60 * this.effectiveSampleRate * this.ticksPerPixel) / (this.ppqn * this.bpm);
   }
   /** Convert seconds to ticks — uses callback if provided, otherwise single-BPM fallback. */
   _secondsToTicks(seconds: number): number {
@@ -6731,14 +6733,21 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const audibleSamples = atViewRate(Math.max(0, rs.totalSamples - rs.latencySamples));
     if (audibleSamples === 0) return '';
     const renderSpp = this._renderSpp;
-    const latencyPixels = Math.floor(atViewRate(rs.latencySamples) / renderSpp);
-    const peaks = fitTakePeaks(rs.peaks, {
-      samples: rs.totalSamples,
-      bits: rs.bits,
-      samplesPerPixel: renderSpp,
-      viewRate,
-      peaksRate: rs.captureSampleRate,
-    });
+    const peaksRate = rs.captureSampleRate;
+    // Of the peaks there are: cut for the zoom of the last audio that came.
+    const lineZoom = sampleLineZoom(rs.peaksScale, this._exactSpp, viewRate, peaksRate);
+    const skippedPeaks = Math.floor(
+      lineZoom ? rs.latencySamples : atViewRate(rs.latencySamples) / renderSpp
+    );
+    const peaks = lineZoom
+      ? rs.peaks
+      : fitTakePeaks(rs.peaks, {
+          samples: rs.totalSamples,
+          bits: rs.bits,
+          samplesPerPixel: renderSpp,
+          viewRate,
+          peaksRate,
+        });
     const { left, width: w } = this._previewPosition(rs.start, audibleSamples);
     // Same container + header chrome as finalized clips so the take reads as
     // a clip WHILE it's being captured, and the waveforms sit at the same
@@ -6761,14 +6770,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
           </div>`
         : ''}
       ${shown.map((chPeaks, ch) => {
-        // Slice peaks to skip latency prefix (2 entries per pixel: min/max)
-        const slicedPeaks = latencyPixels > 0 ? chPeaks.slice(latencyPixels * 2) : chPeaks;
+        // Slice peaks to skip latency prefix (2 entries per peak: min/max)
+        const slicedPeaks = skippedPeaks > 0 ? chPeaks.slice(skippedPeaks * 2) : chPeaks;
         return html`
           <daw-waveform
             data-recording-track=${trackId}
             data-recording-channel=${ch}
             style="position:absolute;left:0;top:${hdrH + ch * chH}px;"
             .peaks=${slicedPeaks}
+            .lineSamplesPerPixel=${lineZoom}
             .length=${w}
             .waveHeight=${chH}
             .barWidth=${this.barWidth}
@@ -6983,6 +6993,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
             html`<daw-waveform
               style="position:absolute;left:0;top:${chIdx * chH}px;"
               .peaks=${chPeaks}
+              .lineSamplesPerPixel=${peakData?.lineSamplesPerPixel}
               .length=${peakData?.length ?? width}
               .waveHeight=${chH}
               .barWidth=${this.barWidth}
@@ -7347,6 +7358,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                       // so no BPM-dependent intermediate resampling needed.
                       let clipSegments: WaveformSegment[] | undefined;
                       let segmentChannels: Peaks[] | undefined;
+                      let lineZoom = peakData?.lineSamplesPerPixel;
                       if (this.scaleMode === 'beats' && this.secondsToTicks) {
                         const source = this._clipSources.get(clip.id);
                         const basePeaks = source
@@ -7363,6 +7375,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                           const inSource = clipSourceSamples(clip, peaksRate);
                           const baseScale = basePeaks.scale;
                           segmentChannels = basePeaks.peaks.data;
+                          // Of peaks that are samples; each segment has its own zoom.
+                          lineZoom = baseScale === 1 ? this._exactSpp : undefined;
                           const MIN_RENDER_STEP = 80;
                           const stepTicks = Math.max(
                             MIN_RENDER_STEP,
@@ -7472,6 +7486,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                                     html` <daw-waveform
                                       style="position:absolute;left:0;top:${hdrH + chIdx * chH}px;"
                                       .peaks=${chPeaks}
+                                      .lineSamplesPerPixel=${lineZoom}
                                       .length=${peakData?.length ?? width}
                                       .waveHeight=${chH}
                                       .barWidth=${this.barWidth}

@@ -101,6 +101,20 @@ describe('useWaveformDataCache', () => {
     expect(scales).toEqual([235, 256]);
   });
 
+  it.each([
+    [0.5, 1],
+    [1, 1],
+    [1.5, 1],
+    [2, 1],
+    [2.5, 2],
+    [4, 4],
+  ])('a finest zoom of %d asks for a scale of %i', (finest, scale) => {
+    const { worker } = mockWorker();
+    const tracks = [makeTrack('t1', [{ id: 'a', audioBuffer: makeBuffer() }])];
+    renderHook(() => useWaveformDataCache(tracks, finest, 48000));
+    expect(worker.generate).toHaveBeenCalledWith(expect.objectContaining({ scale }));
+  });
+
   it('makes them again when a finer scale is needed, also after a job asked for before', async () => {
     const { worker, jobs } = mockWorker();
     const tracks = [makeTrack('t1', [{ id: 'a', audioBuffer: makeBuffer() }])];

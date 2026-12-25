@@ -387,7 +387,43 @@ grep -rnE "useIntegratedRecording|useRecordingProgress|progress\.(getSnapshot|su
   const secondsPerPair = samplesPerPixel / sampleRate;
   ```
 
-  The peaks have the new scale from the first audio that arrives after the zoom.
+  The peaks have the new scale from the first audio that arrives after the zoom. At 2 samples per pixel and closer a pair is one sample ([the next entry](#from-2-samples-per-pixel-on-the-waveform-is-a-line-through-the-samples)).
+
+## From 2 samples per pixel on, the waveform is a line through the samples
+
+**Packages:** `@waveform-playlist/browser`, `@waveform-playlist/ui-components`, `@waveform-playlist/recording`, `@waveform-playlist/core`.
+
+At 2 samples per pixel and closer a clip was drawn as bars, which had no height at 1. It is a line through the audio's samples now, and `barWidth`, `barGap` and `roundedBars` do nothing there. The peaks for it have a minimum/maximum pair for each sample, not for each pixel, and say so with a new field, `lineSamplesPerPixel`: how many pairs fill a pixel. That is on the `peaks` of a clip in `peaksDataArray` and on the `progress` of a take. `peaks.length` is still the width in pixels. Farther out the field is not set and nothing changes.
+
+**Find:** code that draws the peaks itself, in an app with zoom levels of 2 or below:
+
+```bash
+grep -rnE "peaksDataArray|<(Smart)?Channel|useRecordingProgress|progress\.(getSnapshot|subscribe)" src
+```
+
+**Replace with:** hand the field on to `Channel` or `SmartChannel`; where you draw the peaks on your own canvas, use it as the number of pairs per pixel.
+
+```tsx
+// Before
+<SmartChannel index={0} data={peaks.data[0]} bits={peaks.bits} length={peaks.length} />
+
+// After
+<SmartChannel
+  index={0}
+  data={peaks.data[0]}
+  bits={peaks.bits}
+  length={peaks.length}
+  lineSamplesPerPixel={peaks.lineSamplesPerPixel}
+/>
+```
+
+```ts
+// Before: pair i is at pixel i
+const x = i;
+
+// After
+const x = i / (peaks.lineSamplesPerPixel ?? 1);
+```
 
 ## A recording's playback no longer carries on a paused play of an annotation
 

@@ -41,6 +41,7 @@ export interface ClipEngineContract {
 export interface ClipPeakSlice {
   data: ArrayLike<number>[];
   length: number;
+  lineSamplesPerPixel?: number;
 }
 
 /** Host interface required by ClipPointerHandler. */
@@ -574,11 +575,16 @@ export class ClipPointerHandler {
 
     const waveforms = this._clipContainer.querySelectorAll('daw-waveform');
     for (let i = 0; i < waveforms.length; i++) {
-      const wf = waveforms[i] as HTMLElement & { peaks: unknown; length: number };
+      const wf = waveforms[i] as HTMLElement & {
+        peaks: unknown;
+        length: number;
+        lineSamplesPerPixel?: number;
+      };
       const channelPeaks = peakSlice.data[i];
       if (channelPeaks) {
         wf.peaks = channelPeaks;
         wf.length = peakSlice.length;
+        wf.lineSamplesPerPixel = peakSlice.lineSamplesPerPixel;
       }
     }
     return true;

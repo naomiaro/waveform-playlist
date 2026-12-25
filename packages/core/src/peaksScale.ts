@@ -33,7 +33,9 @@ export function peaksReachZoom(
   samplesPerPixel: number,
   viewRate: number
 ): boolean {
-  return !(peaks.scale > peaksScaleAtZoom(samplesPerPixel, viewRate, peaks.sample_rate));
+  const needed = peaksScaleAtZoom(samplesPerPixel, viewRate, peaks.sample_rate);
+  // Nothing is finer than a peak for each sample: it reaches every zoom.
+  return !(peaks.scale > Math.max(1, needed));
 }
 
 /** The view that peaks are chosen for (`wantsGeneratedPeaks`, `peaksToDraw`). */

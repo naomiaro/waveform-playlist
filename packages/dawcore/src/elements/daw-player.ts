@@ -14,7 +14,7 @@ import { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
 import { AnimationController } from '../controllers/animation-controller';
 import type { DawPlayheadElement } from './daw-playhead';
 import { loadWaveformDataFromUrl } from '../interactions/peaks-loader';
-import { extractPeaks } from '../workers/waveformDataUtils';
+import { cutPeaks } from '../workers/waveformDataUtils';
 import type { Peaks, TrackId } from '@waveform-playlist/core';
 import { ATTRIBUTE_TEXT, drawnNumber, waveformNumbers } from '../utils/html-numbers';
 import type { DrawnNumberSpec } from '../utils/html-numbers';
@@ -150,6 +150,8 @@ export class DawPlayerElement extends LitElement {
   private _peaksSettled = false;
   private _waveformData: import('waveform-data').default | null = null;
   @state() private _channelPeaks: Peaks[] = [];
+  /** `PeakData.lineSamplesPerPixel` of them, set with them. */
+  private _lineSamplesPerPixel: number | undefined;
   private _sampleRate = DEFAULT_SAMPLE_RATE;
   private _resizeObserver: ResizeObserver | null = null;
 
@@ -250,6 +252,7 @@ export class DawPlayerElement extends LitElement {
             html`<daw-waveform
               .peaks=${peaks}
               .length=${width}
+              .lineSamplesPerPixel=${this._lineSamplesPerPixel}
               .waveHeight=${channelHeight}
               .barWidth=${this.barWidth}
               .barGap=${this.barGap}
@@ -339,7 +342,14 @@ export class DawPlayerElement extends LitElement {
     // Resample so the peak count ≈ the host width (fit-to-width).
     const totalSamples = wd.length * wd.scale;
     const samplesPerPixel = Math.max(wd.scale, Math.ceil(totalSamples / width));
-    const peakData = extractPeaks(wd, samplesPerPixel, this.mono);
+    const peakData = cutPeaks(wd, {
+      samplesPerPixel,
+      exactSamplesPerPixel: totalSamples / width,
+      viewRate: wd.sample_rate,
+      mono: this.mono,
+      width: () => width,
+    });
+    this._lineSamplesPerPixel = peakData.lineSamplesPerPixel;
     this._channelPeaks = peakData.data;
   }
 

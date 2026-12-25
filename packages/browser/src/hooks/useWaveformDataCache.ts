@@ -16,7 +16,8 @@
  * - One job at a time per unique AudioBuffer; it keeps running across `tracks`
  *   changes
  * - At the scale the finest zoom (`baseScale`, in samples at `viewRate`) needs
- *   in the buffer's own samples; again only when a later zoom or rate needs a
+ *   in the buffer's own samples, one sample per peak where the waveform is a
+ *   line (core's `generatedPeaksScale`); again only when a later zoom or rate needs a
  *   finer one, since `resample()` only goes coarser
  * - For a clip with its own `waveformData` only with `regeneratePeaks` on, when
  *   those are at another rate or too coarse for the zoom shown now (core's
@@ -28,7 +29,7 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { peaksScaleAtZoom, wantsGeneratedPeaks } from '@waveform-playlist/core';
+import { generatedPeaksScale, wantsGeneratedPeaks } from '@waveform-playlist/core';
 import type { ClipTrack } from '@waveform-playlist/core';
 import {
   MAX_PEAK_GENERATION_ATTEMPTS,
@@ -118,7 +119,8 @@ export function useWaveformDataCache(
     const session = mountSessionRef.current;
     const failuresByBuffer = failuresByBufferRef.current;
     const scaleFor = (peaksRate: number) =>
-      peaksScaleAtZoom(baseScale, viewRate ?? peaksRate, peaksRate);
+      // Whole: the worker counts samples.
+      Math.floor(generatedPeaksScale(baseScale, viewRate ?? peaksRate, peaksRate));
     const buffers = buffersNeedingGeneration(
       tracks,
       generatedByBuffer,

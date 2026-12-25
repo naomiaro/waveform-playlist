@@ -39,6 +39,8 @@ import {
   peaksReachZoom,
   peaksScaleAtZoom,
   peaksToDraw,
+  sampleLinePeaks,
+  sampleLineZoom,
   wantsGeneratedPeaks,
 } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack, PeakData, ClipId, TrackId } from '@waveform-playlist/core';
@@ -122,7 +124,8 @@ interface CutView {
 }
 
 /** Cut in the data's samples. At different rates a whole scale alone drifts
- *  from the ruler, so fit the cut to the view's pixels (#1279). */
+ *  from the ruler, so fit the cut to the view's pixels (#1279). At the closest
+ *  zooms it keeps each sample, for the line drawn through them. */
 export function extractClipPeaks(
   clip: Pick<AudioClip, 'start' | 'offset' | 'duration'>,
   waveformData: WaveformData,
@@ -130,7 +133,9 @@ export function extractClipPeaks(
 ): PeakData {
   const dataRate = waveformData.sample_rate;
   const { offsetSamples, durationSamples } = clipSourceSamples(clip, dataRate);
-  const scale = peaksScaleAtZoom(view.samplesPerPixel, view.sampleRate, dataRate);
+  const { samplesPerPixel, sampleRate } = view;
+  const lineZoom = sampleLineZoom(waveformData.scale, samplesPerPixel, sampleRate, dataRate);
+  const scale = lineZoom ? 1 : peaksScaleAtZoom(samplesPerPixel, sampleRate, dataRate);
   const peaks = extractPeaksFromWaveformDataFull(
     waveformData,
     scale,
@@ -138,10 +143,11 @@ export function extractClipPeaks(
     offsetSamples,
     durationSamples
   );
-  if (dataRate === view.sampleRate) return peaks;
+  if (dataRate === view.sampleRate) return lineZoom ? sampleLinePeaks(peaks, lineZoom) : peaks;
   const width =
     view.fitWidth ??
     Math.ceil(clipTimelineSamples(clip, view.sampleRate).durationSamples / view.samplesPerPixel);
+  if (lineZoom) return sampleLinePeaks(peaks, lineZoom, width);
   return fitPeaksToWidth(peaks, width, durationSamples / scale);
 }
 

@@ -267,6 +267,8 @@ describe('PeakPipeline', () => {
     [127, 48000, 64],
     [100, 48000, 64],
     [3, 48000, 2],
+    [2, 48000, 1],
+    [2, 96000, 1],
     [1, 48000, 1],
     [0.5, 48000, 1],
     [256, 96000, 128],
@@ -390,6 +392,71 @@ describe('PeakPipeline', () => {
     expect(result.size).toBe(1);
     expect(warnSpy).not.toHaveBeenCalled();
     warnSpy.mockRestore();
+  });
+
+  describe('the closest zooms: a line through the samples', () => {
+    const file = (scale: number, rate = 48000, length = 48000) =>
+      WaveformData.create({
+        version: 2,
+        channels: 1,
+        sample_rate: rate,
+        samples_per_pixel: scale,
+        bits: 16,
+        length,
+        data: Array.from({ length: 2 * length }, (_, i) => (i >> 1) % 100),
+      });
+    /** A cut of 101 samples from the 10th, as `<daw-editor>` asks for it. */
+    function cut(data: WaveformData, zoom: number, exactZoom?: () => number, timeline?: object) {
+      const pipeline = new PeakPipeline(
+        128,
+        16,
+        () => 48000,
+        undefined,
+        () => 40,
+        undefined,
+        exactZoom
+      );
+      const buffer = makeBuffer();
+      pipeline.cacheWaveformData(buffer, data);
+      const slice = { offsetSamples: 10, durationSamples: 101, timeline } as never;
+      return pipeline
+        .reextractPeaks(new Map([['clip', buffer]]), zoom, false, new Map([['clip', slice]]))
+        .get('clip')!;
+    }
+
+    it.each([
+      [2, 51],
+      [1.5, 68],
+      [1, 101],
+      [0.5, 202],
+    ])('keeps every sample at %d per pixel, on %i pixels', (zoom, width) => {
+      const peaks = cut(file(1), zoom);
+      expect(peaks.lineSamplesPerPixel).toBe(zoom);
+      expect(peaks.length).toBe(width);
+      expect(peaks.data[0]).toHaveLength(2 * 101);
+      expect(peaks.data[0][1]).toBe(10);
+    });
+
+    it('draws bars farther out, and from peaks of 2 samples each', () => {
+      expect(cut(file(1), 4).lineSamplesPerPixel).toBeUndefined();
+      expect(cut(file(1), 4)).toEqual(cut(file(1).resample({ scale: 2 }), 4));
+      expect(cut(file(2), 2).lineSamplesPerPixel).toBeUndefined();
+      expect(cut(file(2), 2).length).toBe(51);
+    });
+
+    it('counts the samples of a file at another rate', () => {
+      expect(cut(file(1, 44100), 2).lineSamplesPerPixel).toBeCloseTo(1.8375, 10);
+      // No wider than the clip's box, 40 px here; 55 px of samples.
+      const timeline = { start: 0, offset: 10 / 44100, duration: 101 / 44100 };
+      expect(cut(file(1, 44100), 2, undefined, timeline).length).toBe(40);
+      expect(cut(file(1, 96000), 2).lineSamplesPerPixel).toBeUndefined();
+    });
+
+    it('takes the zoom as it is before it was rounded up to whole samples', () => {
+      expect(cut(file(1), 2, () => 1.25).lineSamplesPerPixel).toBe(1.25);
+      // The page is at another zoom by now: the one asked for counts.
+      expect(cut(file(1), 1, () => 1.25).lineSamplesPerPixel).toBe(1);
+    });
   });
 
   describe('the channels a clip is drawn with (#1281)', () => {

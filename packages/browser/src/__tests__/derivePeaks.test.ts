@@ -93,6 +93,57 @@ describe('extractClipPeaks (#1279)', () => {
   });
 });
 
+describe('extractClipPeaks at the closest zooms: a line through the samples', () => {
+  const clip = { start: 0, offset: 10 / SAMPLE_RATE, duration: 101 / SAMPLE_RATE };
+  const at = (samplesPerPixel: number, more = {}) => ({ ...OPTIONS, samplesPerPixel, ...more });
+
+  it.each([
+    [2, 51],
+    [1.5, 68],
+    [1, 101],
+    [0.5, 202],
+  ])('keeps every sample at %d per pixel, on %i pixels', (zoom, width) => {
+    const cut = extractClipPeaks(clip, makeWaveformData(400, SAMPLE_RATE, 1), at(zoom));
+    expect(cut.lineSamplesPerPixel).toBe(zoom);
+    expect(cut.length).toBe(width);
+    expect(cut.data[0]).toHaveLength(2 * 101);
+    expect(cut.data[0][1]).toBe(10);
+  });
+
+  it('draws bars farther out, the same ones that coarser peaks give', () => {
+    const fine = extractClipPeaks(clip, makeWaveformData(400, SAMPLE_RATE, 1), at(4));
+    const coarse = makeWaveformData(400, SAMPLE_RATE, 1).resample({ scale: 2 });
+    expect(fine).toEqual(extractClipPeaks(clip, coarse, at(4)));
+    expect(fine.lineSamplesPerPixel).toBeUndefined();
+  });
+
+  it('draws bars from peaks of 2 samples each', () => {
+    const cut = extractClipPeaks(clip, makeWaveformData(400, SAMPLE_RATE, 2), at(2));
+    expect(cut.lineSamplesPerPixel).toBeUndefined();
+    expect(cut.length).toBe(51);
+  });
+
+  it('counts the samples of audio at another rate, inside the box of the clip', () => {
+    const second = { start: 0, offset: 0, duration: 1 };
+    const cut = extractClipPeaks(
+      second,
+      makeWaveformData(44100, 44100, 1),
+      at(2, { fitWidth: 24000 })
+    );
+    expect(cut.lineSamplesPerPixel).toBeCloseTo(1.8375, 10);
+    expect(cut.length).toBe(24000);
+    expect(cut.data[0]).toHaveLength(2 * 44100);
+    // A box a pixel narrower than its samples cuts them.
+    const narrow = at(2, { fitWidth: 23999 });
+    expect(extractClipPeaks(second, makeWaveformData(44100, 44100, 1), narrow).length).toBe(23999);
+    // Two samples of 96 kHz audio fill a pixel at 1 sample of a 48 kHz view.
+    const high = extractClipPeaks(second, makeWaveformData(96000, 96000, 1), at(1));
+    expect(high.lineSamplesPerPixel).toBe(2);
+    const farther = extractClipPeaks(second, makeWaveformData(96000, 96000, 1), at(2));
+    expect(farther.lineSamplesPerPixel).toBeUndefined();
+  });
+});
+
 describe('derivePeaks', () => {
   it('extracts peaks from the generated waveform data of the clip buffer', () => {
     const buffer = makeBuffer();

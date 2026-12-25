@@ -513,6 +513,44 @@ describe('where and when a take starts', () => {
   });
 
   it.each([
+    [48000, 48000, 2],
+    [44100, 48000, 2 * (48000 / 44100)],
+    [44100, 48000, 1],
+    [48000, 48000, 4],
+  ])(
+    'at the closest zooms the preview has each sample: provider %i Hz, take %i Hz, zoom %d',
+    async (viewRate, rate, zoom) => {
+      const { appendPeaks } =
+        await vi.importActual<typeof import('@waveform-playlist/core')>('@waveform-playlist/core');
+      coreOverrides.appendPeaks.mockImplementation(appendPeaks as never);
+      resetRecordingEnv(rate);
+      const arrangement = arrangementWithTrack();
+      attachPlayback(arrangement, {
+        isPlaying: () => false,
+        position: () => 0,
+        sampleRate: () => viewRate,
+        samplesPerPixel: () => zoom,
+      });
+      const { result } = renderHook(() => useIntegratedRecording(arrangement, 't1'));
+      await openMic(result);
+      await act(async () => void (await result.current.startRecording()));
+      act(() => pushSamples(480));
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+      const { peaks, lineSamplesPerPixel } = result.current.progress.getSnapshot();
+      const ownZoom = (zoom * rate) / viewRate;
+      const isLine = ownZoom <= 2;
+      if (isLine) expect(lineSamplesPerPixel).toBeCloseTo(ownZoom, 10);
+      else expect(lineSamplesPerPixel).toBeUndefined();
+      expect(peaks[0].length / 2).toBe(isLine ? 480 : Math.ceil(480 / ownZoom));
+      await act(async () => result.current.stopRecording());
+      // The next take starts with no peaks, and says nothing of the last ones.
+      await act(async () => void (await result.current.startRecording()));
+      expect(result.current.progress.getSnapshot().lineSamplesPerPixel).toBeUndefined();
+      await act(async () => result.current.stopRecording());
+    }
+  );
+
+  it.each([
     [44100, 48000],
     [48000, 44100],
     [undefined, 44100],

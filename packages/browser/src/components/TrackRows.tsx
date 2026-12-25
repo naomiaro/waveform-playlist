@@ -176,6 +176,7 @@ const ClipView = React.memo(function ClipView({
           data={channelPeaks}
           bits={peaksData.bits}
           length={width}
+          lineSamplesPerPixel={peaksData.lineSamplesPerPixel}
           isSelected={isSelected}
           gain={gainScaledWaveforms ? (clip.gain ?? 1) : 1}
           clipStartSample={clip.startSample}
@@ -251,8 +252,12 @@ const RecordingPreviewClip: React.FC<RecordingPreviewClipProps> = ({
   const durationSamples = Math.floor(progress.duration * sampleRate);
 
   const skippedSamples = latencySamples(takeLatency(arrangement, trackId), sampleRate);
-  const latencyPixels = Math.floor(skippedSamples / samplesPerPixel);
-  const skipPeakElements = latencyPixels * 2; // each pixel is a min/max pair
+  // Pairs per pixel: one, or as many samples as a line has there.
+  const { lineSamplesPerPixel } = progress;
+  const skippedPeaks = lineSamplesPerPixel
+    ? Math.round((skippedSamples / samplesPerPixel) * lineSamplesPerPixel)
+    : Math.floor(skippedSamples / samplesPerPixel);
+  const skipPeakElements = skippedPeaks * 2; // each is a min/max pair
   const previewDuration = Math.max(0, durationSamples - skippedSamples);
   // Under mono the mix of the take's channels, as it is drawn once it is a clip.
   const shownPeaks =
@@ -289,7 +294,8 @@ const RecordingPreviewClip: React.FC<RecordingPreviewClipProps> = ({
           index={chIdx}
           data={channelPeaks}
           bits={recordingState.bits}
-          length={Math.floor(channelPeaks.length / 2)}
+          length={Math.ceil(Math.floor(channelPeaks.length / 2) / (lineSamplesPerPixel ?? 1))}
+          lineSamplesPerPixel={lineSamplesPerPixel}
           isSelected={isSelected}
           clipStartSample={recordingState.startSample}
           clipDurationSamples={previewDuration}

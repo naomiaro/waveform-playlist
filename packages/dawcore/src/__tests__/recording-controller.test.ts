@@ -1381,6 +1381,21 @@ describe('RecordingController', () => {
     expect(vi.mocked(appendPeaks).mock.calls[0][2]).toBe(512);
   });
 
+  it.each([
+    [2, 1],
+    [1.5, 1],
+    [3, 3],
+  ])('at a zoom of %d a peak is %i samples', async (zoom, scale) => {
+    const { appendPeaks } = await import('@waveform-playlist/core');
+    vi.mocked(appendPeaks).mockClear();
+    host.renderSamplesPerPixel = zoom;
+    const controller = new RecordingController(host);
+    await controller.startRecording(createMockStream(), { trackId: 'track-1' });
+    simulateWorkletData('track-1', 512);
+    expect(vi.mocked(appendPeaks).mock.calls[0][2]).toBe(scale);
+    expect(controller.getSession('track-1')!.peaksScale).toBe(scale);
+  });
+
   it("cuts the peaks at the capture's rate when an adapter of another rate is set during the take", async () => {
     const { appendPeaks, concatenateAudioData } = await import('@waveform-playlist/core');
     vi.mocked(appendPeaks).mockClear();

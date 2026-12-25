@@ -34,6 +34,9 @@ export interface RecordingProgress {
   duration: number;
   /** Min/max peak pairs per channel, for the live waveform preview. */
   peaks: (Int8Array | Int16Array)[];
+  /** Set where the preview is a line: how many pairs, one sample each, fill a
+   *  pixel (`PeakData.lineSamplesPerPixel`). */
+  lineSamplesPerPixel?: number;
 }
 
 export type RecordingProgressSource = ValueSource<RecordingProgress>;

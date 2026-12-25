@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach, beforeEach, vi } from 'vitest';
+import WaveformData from 'waveform-data';
 import { DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
 import { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
 import type { DawPlayerElement } from '../elements/daw-player';
@@ -1547,6 +1548,28 @@ describe('DawPlayerElement — waveform', () => {
     });
   });
 
+  it('draws a file of one sample per peak as a line when it is that short', async () => {
+    const samples = 700;
+    const file = WaveformData.create({
+      version: 2,
+      channels: 1,
+      sample_rate: 48000,
+      samples_per_pixel: 1,
+      bits: 8,
+      length: samples,
+      data: new Array(2 * samples).fill(10),
+    });
+    vi.spyOn(peaksLoader, 'loadWaveformDataFromUrl').mockResolvedValue(file as never);
+    const el = makePlayer();
+    el.src = 'episode.mp3';
+    el.peaksSrc = 'episode.dat';
+    await vi.waitFor(() => expect(el.shadowRoot!.querySelector('daw-waveform')).not.toBeNull());
+    const wave = el.shadowRoot!.querySelector('daw-waveform')!;
+    expect(wave.peaks.length / 2).toBe(samples);
+    // The whole file on the 500 pixels of the player.
+    expect(wave.lineSamplesPerPixel).toBe(1.4);
+  });
+
   it('mono attribute collapses to a single waveform', async () => {
     vi.spyOn(peaksLoader, 'loadWaveformDataFromUrl').mockResolvedValue(
       fakeWaveformData(2) as never
@@ -1590,7 +1613,7 @@ describe('DawPlayerElement — waveform', () => {
     vi.spyOn(peaksLoader, 'loadWaveformDataFromUrl').mockResolvedValue(
       fakeWaveformData(1) as never
     );
-    const extractSpy = vi.spyOn(waveformDataUtils, 'extractPeaks');
+    const extractSpy = vi.spyOn(waveformDataUtils, 'cutPeaks');
     const el = makePlayer();
     el.src = 'episode.mp3';
     el.peaksSrc = 'episode.dat';

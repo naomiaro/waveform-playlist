@@ -10,7 +10,8 @@
  *
  * Resampling only goes to coarser (larger) scales. The worker generates at the
  * base scale, and at a zoom finer than that again, at the base scale halved as
- * often as the zoom needs (`_scaleFor`): no zoom is out of reach, and a zoom in
+ * often as the zoom needs (`_scaleFor`), to a peak for each sample where the
+ * waveform is a line through them: no zoom is out of reach, and a zoom in
  * by small steps asks for one job per halving (#1262). `releaseFinePeaks` frees
  * what only a finer zoom needed.
  */
@@ -19,8 +20,8 @@ import type WaveformData from 'waveform-data';
 import {
   clipSourceSamples,
   drawnChannelCount,
+  generatedPeaksScale,
   peaksReachZoom,
-  peaksScaleAtZoom,
   peaksToDraw,
   wantsGeneratedPeaks,
 } from '@waveform-playlist/core';
@@ -73,6 +74,9 @@ export class PeakPipeline {
    *
    * `_warnCoarse` is told of a clip that is blank because its given peaks end
    * before the zoom, and has no generated ones to wait for.
+   *
+   * `_exactZoom` gives the zoom on the page before it was rounded up to whole
+   * samples (beats mode), at which a line through them is drawn.
    */
   constructor(
     baseScale = 128,
@@ -80,7 +84,8 @@ export class PeakPipeline {
     viewRate: () => number | undefined = () => undefined,
     private readonly _regeneratePeaks: () => boolean = () => false,
     private readonly _clipWidth?: (clip: NonNullable<PeakSlice['timeline']>, spp: number) => number,
-    private readonly _warnCoarse?: (given: WaveformData, clipId: string, hasAudio: boolean) => void
+    private readonly _warnCoarse?: (given: WaveformData, clipId: string, hasAudio: boolean) => void,
+    private readonly _exactZoom?: () => number
   ) {
     this._baseScale = baseScale;
     this._cache = new GeneratedPeaks(baseScale);
@@ -94,7 +99,7 @@ export class PeakPipeline {
    */
   private _scaleFor(audio: AudioBuffer, samplesPerPixel: number): number {
     const viewRate = this._viewRate() ?? audio.sampleRate;
-    const needed = peaksScaleAtZoom(samplesPerPixel, viewRate, audio.sampleRate);
+    const needed = generatedPeaksScale(samplesPerPixel, viewRate, audio.sampleRate);
     let scale = this._baseScale;
     while (scale > needed && scale > 1) scale = Math.floor(scale / 2);
     return scale;
@@ -227,10 +232,13 @@ export class PeakPipeline {
   ): PeakData {
     const { offsetSamples, durationSamples } = sliceIn(data, slice);
     const viewRate = this._viewRate() ?? data.sample_rate;
+    const exact = this._exactZoom?.();
     return cutPeaks(
       data,
       {
         samplesPerPixel,
+        // The page can be at another zoom by now than the one asked for.
+        exactSamplesPerPixel: exact && Math.ceil(exact) === samplesPerPixel ? exact : undefined,
         viewRate,
         mono: this._cutsMono(source, viewMono),
         width: () => {

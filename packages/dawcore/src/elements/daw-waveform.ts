@@ -1,15 +1,18 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import type { Peaks, Bits, BarRect } from '@waveform-playlist/core';
+import type { Peaks, Bits, BarRect, SampleLine } from '@waveform-playlist/core';
 import {
   MAX_CANVAS_WIDTH,
   FORCED_SYSTEM_COLORS,
+  SAMPLE_LINE_STYLE,
   getVisibleChunkIndices,
   initialVisibleRange,
   addBarToPath,
+  addSampleLineToPath,
   aggregatePeaks,
   barStep,
   scalePeakByGain,
+  sampleLineZoom,
   calculateBarRects,
   DEFAULT_WAVE_HEIGHT,
   DEFAULT_BAR_WIDTH,
@@ -41,6 +44,7 @@ const LAYOUT_PROPS = new Set([
   'roundedBars',
   'segments',
   'gain',
+  'lineSamplesPerPixel',
   // Not a declared property: DevicePixelRatioController reports a change of
   // the ratio under this name. The canvases are resized, which clears them.
   'devicePixelRatio',
@@ -108,6 +112,29 @@ function wholeChunk(
   return min <= max ? { min, max } : undefined;
 }
 
+/** The pixels of each canvas chunk that a line through changed samples crosses:
+ *  from the sample before each to the one after it, and the line's width. */
+function groupDirtyLineByChunk(
+  dirtySamples: Set<number>,
+  samplesPerPixel: number
+): Map<number, { start: number; end: number }> {
+  const byChunk = new Map<number, { start: number; end: number }>();
+  const { lineWidth } = SAMPLE_LINE_STYLE;
+  for (const sample of dirtySamples) {
+    const start = Math.max(0, (sample - 1) / samplesPerPixel - lineWidth);
+    const end = (sample + 1) / samplesPerPixel + lineWidth;
+    const last = Math.floor(end / MAX_CANVAS_WIDTH);
+    for (let chunk = Math.floor(start / MAX_CANVAS_WIDTH); chunk <= last; chunk++) {
+      const marked = byChunk.get(chunk);
+      byChunk.set(chunk, {
+        start: Math.min(marked?.start ?? start, start),
+        end: Math.max(marked?.end ?? end, end),
+      });
+    }
+  }
+  return byChunk;
+}
+
 @customElement('daw-waveform')
 export class DawWaveformElement extends LitElement {
   /** The device pixel ratio, followed: a change re-renders the canvases (#998). */
@@ -156,6 +183,11 @@ export class DawWaveformElement extends LitElement {
    *  Display-only — peaks are untouched, so changing it never regenerates
    *  them. The editor feeds it a clip's gain under `gain-scaled-waveforms`. */
   @property({ type: Number, attribute: false }) gain = 1;
+  /** `PeakData.lineSamplesPerPixel` of the peaks: each pair is one sample, and
+   *  this many fill a pixel. They are drawn as a line through the samples, and
+   *  the bar options do not apply. With `segments` each segment has a zoom of
+   *  its own, and those farther out are drawn as bars. Omitted: bars. */
+  @property({ type: Number, attribute: false }) lineSamplesPerPixel?: number;
   /** Visible viewport start in pixels (relative to timeline origin). */
   @property({ type: Number, attribute: false }) visibleStart = initialVisibleRange().visibleStart;
   /** Visible viewport end in pixels (relative to timeline origin). */
@@ -260,6 +292,30 @@ export class DawWaveformElement extends LitElement {
         this._drawnChunks.add(chunkIdx);
         this._drawSegments(canvas, chunkIdx, halfHeight, bits, waveColor);
       }
+    } else if (this.lineSamplesPerPixel !== undefined) {
+      const dirtyByChunk = this._allDirty
+        ? null
+        : groupDirtyLineByChunk(this._dirtyPixels, this.lineSamplesPerPixel);
+      const samples = {
+        data: this._peaks,
+        bits,
+        samplesPerPixel: this.lineSamplesPerPixel,
+        halfHeight,
+        gain: this.gain,
+      };
+      for (const canvas of canvases) {
+        const chunkIdx = Number(canvas.dataset.index);
+        this._drawnChunks.add(chunkIdx);
+        const chunkStart = chunkIdx * MAX_CANVAS_WIDTH;
+        const range = dirtyByChunk
+          ? dirtyByChunk.get(chunkIdx)
+          : { start: chunkStart, end: chunkStart + MAX_CANVAS_WIDTH };
+        if (!range) continue;
+        this._drawRegion(canvas, chunkIdx, range.start, range.end, waveColor, (ctx, from, to) => {
+          const line = { ...samples, x: -chunkStart };
+          this._strokeLines(ctx, [line], from - chunkStart, to - chunkStart);
+        });
+      }
     } else {
       const peakCount = Math.floor(this._peaks.length / 2);
       const dirtyByChunk = this._allDirty
@@ -288,14 +344,69 @@ export class DawWaveformElement extends LitElement {
     bits: Bits,
     waveColor: string
   ) {
+    const globalOffset = chunkIdx * MAX_CANVAS_WIDTH;
+    // range.min/max are bar-pixel-aligned global positions from groupDirtyByChunk
+    const end = range.max + this.barWidth;
+    this._drawRegion(canvas, chunkIdx, range.min, end, waveColor, (ctx, regionStart, regionEnd) => {
+      // The first bar on the bar grid that reaches into the region.
+      const firstBar = Math.floor((regionStart - this.barWidth) / step) * step;
+
+      // Rounded bars batch into one path with a single fill per region draw.
+      const barRadius = this.roundedBars ? this.barWidth / 2 : null;
+      if (barRadius !== null) ctx.beginPath();
+
+      for (let bar = Math.max(0, firstBar); bar < regionEnd; bar += step) {
+        if (bar + this.barWidth <= regionStart) continue;
+        const source = aggregatePeaks(this._peaks, bits, bar, bar + step);
+        if (!source) continue;
+        const peak = scalePeakByGain(source, this.gain);
+        const rects = calculateBarRects(
+          bar - globalOffset,
+          this.barWidth,
+          halfHeight,
+          peak.min,
+          peak.max,
+          'normal'
+        );
+        this._drawBarRects(ctx, rects, barRadius);
+      }
+
+      if (barRadius !== null) ctx.fill();
+    });
+  }
+
+  /** Strokes lines through samples in the fill colour, as one path. */
+  private _strokeLines(
+    ctx: CanvasRenderingContext2D,
+    lines: readonly SampleLine[],
+    from: number,
+    to: number
+  ) {
+    ctx.beginPath();
+    for (const line of lines) addSampleLineToPath(ctx, line, from, to);
+    Object.assign(ctx, SAMPLE_LINE_STYLE, { strokeStyle: ctx.fillStyle });
+    ctx.stroke();
+  }
+
+  /**
+   * Clear a region of a chunk (global pixels) and draw it again: `draw` gets the
+   * region as widened to whole device pixels, and is clipped to it.
+   */
+  private _drawRegion(
+    canvas: HTMLCanvasElement,
+    chunkIdx: number,
+    start: number,
+    end: number,
+    waveColor: string,
+    draw: (ctx: CanvasRenderingContext2D, regionStart: number, regionEnd: number) => void
+  ) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
     const globalOffset = chunkIdx * MAX_CANVAS_WIDTH;
     const canvasWidth = Math.min(MAX_CANVAS_WIDTH, this.length - globalOffset);
-    // range.min/max are bar-pixel-aligned global positions from groupDirtyByChunk
-    const clearStart = Math.max(0, range.min - globalOffset);
-    const clearEnd = range.max - globalOffset + this.barWidth;
+    const clearStart = Math.max(0, start - globalOffset);
+    const clearEnd = end - globalOffset;
 
     // The region in device pixels, widened to whole pixels. At a fractional
     // ratio its edges fall inside a pixel: a clear there kept part of what was
@@ -316,32 +427,7 @@ export class DawWaveformElement extends LitElement {
     scaleToCanvas(ctx, canvas, canvasWidth, this.waveHeight);
     ctx.fillStyle = waveColor;
 
-    const regionStart = globalOffset + left / scaleX;
-    const regionEnd = globalOffset + right / scaleX;
-    // The first bar on the bar grid that reaches into the region.
-    const firstBar = Math.floor((regionStart - this.barWidth) / step) * step;
-
-    // Rounded bars batch into one path with a single fill per region draw.
-    const barRadius = this.roundedBars ? this.barWidth / 2 : null;
-    if (barRadius !== null) ctx.beginPath();
-
-    for (let bar = Math.max(0, firstBar); bar < regionEnd; bar += step) {
-      if (bar + this.barWidth <= regionStart) continue;
-      const source = aggregatePeaks(this._peaks, bits, bar, bar + step);
-      if (!source) continue;
-      const peak = scalePeakByGain(source, this.gain);
-      const rects = calculateBarRects(
-        bar - globalOffset,
-        this.barWidth,
-        halfHeight,
-        peak.min,
-        peak.max,
-        'normal'
-      );
-      this._drawBarRects(ctx, rects, barRadius);
-    }
-
-    if (barRadius !== null) ctx.fill();
+    draw(ctx, globalOffset + left / scaleX, globalOffset + right / scaleX);
     ctx.restore();
   }
 
@@ -383,6 +469,9 @@ export class DawWaveformElement extends LitElement {
     const barRadius = this.roundedBars ? this.barWidth / 2 : null;
     if (barRadius !== null) ctx.beginPath();
 
+    const isSamples = this.lineSamplesPerPixel !== undefined;
+    const lines: SampleLine[] = [];
+
     for (const seg of this.segments) {
       // Skip segments outside this chunk
       if (seg.pixelEnd <= globalOffset || seg.pixelStart >= globalOffset + canvasWidth) continue;
@@ -395,6 +484,21 @@ export class DawWaveformElement extends LitElement {
 
       // Per-segment peaks-per-pixel ratio
       const peaksPerPixel = segPeakWidth / segPixelWidth;
+
+      // Its line ends on the sample where the next segment's starts.
+      if (isSamples && sampleLineZoom(1, peaksPerPixel) !== undefined) {
+        lines.push({
+          data: this._peaks,
+          bits,
+          x: seg.pixelStart - globalOffset,
+          samplesPerPixel: peaksPerPixel,
+          halfHeight,
+          gain: this.gain,
+          start: seg.peakStart,
+          end: seg.peakEnd,
+        });
+        continue;
+      }
 
       for (let px = Math.floor(localStart); px < Math.ceil(localEnd); px += step) {
         // Map this pixel to a peak index range
@@ -419,6 +523,7 @@ export class DawWaveformElement extends LitElement {
     }
 
     if (barRadius !== null) ctx.fill();
+    if (lines.length > 0) this._strokeLines(ctx, lines, 0, canvasWidth);
   }
 
   connectedCallback() {
@@ -470,8 +575,10 @@ export class DawWaveformElement extends LitElement {
     const peakCount = Math.floor(this._peaks.length / 2);
     for (const chunkIdx of currentIndices) {
       if (!this._drawnChunks.has(chunkIdx)) {
-        const start = chunkIdx * MAX_CANVAS_WIDTH;
-        const end = Math.min(start + MAX_CANVAS_WIDTH, peakCount);
+        // Peaks per pixel: one, but for a line.
+        const perPixel = this.lineSamplesPerPixel ?? 1;
+        const start = Math.floor(chunkIdx * MAX_CANVAS_WIDTH * perPixel);
+        const end = Math.min(Math.ceil((chunkIdx + 1) * MAX_CANVAS_WIDTH * perPixel), peakCount);
         for (let i = start; i < end; i++) {
           this._dirtyPixels.add(i);
         }

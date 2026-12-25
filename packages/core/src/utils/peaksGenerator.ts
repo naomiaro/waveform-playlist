@@ -24,8 +24,10 @@ export function generatePeaks(
     const start = i * samplesPerPixel;
     const end = Math.min(start + samplesPerPixel, samples.length);
 
-    let min = 0;
-    let max = 0;
+    // One sample is its own min and max (drawn as a line, `sampleLine.ts`).
+    // More are drawn as a bar, which always reaches the centre line.
+    let min = samplesPerPixel === 1 ? samples[start] : 0;
+    let max = min;
 
     for (let j = start; j < end; j++) {
       const value = samples[j];

@@ -194,6 +194,45 @@ describe('daw-editor recording live-preview clip chrome', () => {
     expect(waveform.peaks.length / 2).toBe(Math.ceil((seconds * 48000) / 1024));
   });
 
+  it('is a line through the samples at the closest zooms, without those heard late', async () => {
+    await setup(false);
+    editor.samplesPerPixel = 2;
+    const take = (more: Record<string, unknown>) =>
+      stubSession(
+        fakeSession(trackId, {
+          totalSamples: 1000,
+          latencySamples: 101,
+          start: 0,
+          peaksScale: 1,
+          peaks: [new Int16Array(2 * 1000)],
+          ...more,
+        })
+      );
+    const drawn = async () => {
+      editor.requestUpdate();
+      await editor.updateComplete;
+      return editor.shadowRoot!.querySelector('.recording-preview daw-waveform') as unknown as {
+        peaks: Int16Array;
+        length: number;
+        lineSamplesPerPixel?: number;
+      };
+    };
+    take({});
+    let row = await drawn();
+    expect(row.lineSamplesPerPixel).toBe(2);
+    expect(row.peaks.length / 2).toBe(899);
+    expect(row.length).toBe(449);
+
+    take({ captureSampleRate: 44100 });
+    row = await drawn();
+    expect(row.lineSamplesPerPixel).toBeCloseTo(1.8375, 10);
+    expect(row.peaks.length / 2).toBe(899);
+
+    // Cut for a zoom farther out, until the next audio comes.
+    take({ peaksScale: 4, latencySamples: 0, peaks: [new Int16Array(2 * 250)] });
+    expect((await drawn()).lineSamplesPerPixel).toBeUndefined();
+  });
+
   it('skips the latency of a take of another rate in pixels of the view', async () => {
     await setup(false);
     stubSession(
