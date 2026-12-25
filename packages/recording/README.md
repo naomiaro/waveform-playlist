@@ -112,6 +112,7 @@ function Recorder({
   selectedTrackId,
 }: {
   arrangement: Arrangement;
+  // Under WebAudioProvider: browser's `useSelectedTrackId()`, not a copy in your own state
   selectedTrackId: TrackId | null;
 }) {
   const {

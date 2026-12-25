@@ -466,13 +466,15 @@ function ClippingIndicator({ stream }: { stream: MediaStream | null }) {
 For multi-track recording with automatic track management, use the `useIntegratedRecording` hook from `@waveform-playlist/recording`. It takes the arrangement that owns the tracks and the id of the track to record onto:
 
 ```tsx
-import { useArrangement } from '@waveform-playlist/browser/web-audio';
+import { useArrangement, useSelectedTrackId } from '@waveform-playlist/browser/web-audio';
 import { useIntegratedRecording } from '@waveform-playlist/recording';
 
 // Under <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
 // (createAdapter from useToneAdapter(), in the component that renders the provider)
-function RecordToPlaylist({ selectedTrackId }: { selectedTrackId: string | null }) {
+function RecordToPlaylist() {
   const arrangement = useArrangement();
+  // The provider's selection: do not keep a second copy of it in your app
+  const { selectedTrackId } = useSelectedTrackId();
 
   const { isRecording, startRecording, stopRecording, requestMicAccess, stream, error } =
     useIntegratedRecording(arrangement, selectedTrackId);
@@ -801,7 +803,7 @@ When exporting recordings, you can choose:
 This example uses `useIntegratedRecording` for automatic track management. Recorded audio is automatically added as a clip to the selected track:
 
 ```tsx
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 import {
   WaveformViewOptions,
   PlayPauseButton,
@@ -812,6 +814,8 @@ import {
   WebAudioProvider,
   Waveform,
   useCreateArrangement,
+  useEditorControls,
+  useSelectedTrackId,
 } from '@waveform-playlist/browser/web-audio';
 import { ExportWavButton } from '@waveform-playlist/browser/tone';
 import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
@@ -826,16 +830,19 @@ function ElapsedTime({ progress }: { progress: RecordingProgressSource }) {
   return <>{duration.toFixed(1)}s</>;
 }
 
-function RecordingControls({
-  arrangement,
-  selectedTrackId,
-  onAddTrack,
-}: {
-  arrangement: Arrangement;
-  selectedTrackId: string | null;
-  onAddTrack: () => void;
-}) {
+function RecordingControls({ arrangement }: { arrangement: Arrangement }) {
   const { isPlaying, isStarting, canPlay } = useIsPlaying();
+  // The provider owns the selection: a click on a track changes it too
+  const { selectedTrackId } = useSelectedTrackId();
+  const { setSelectedTrackId } = useEditorControls();
+
+  // addTrack is synchronous: the next take finds the track
+  const handleAddTrack = useCallback(() => {
+    const newTrack = createTrack({ name: `Track ${arrangement.getTracks().length + 1}` });
+    // The user's "new track": one undo step (an add without the option is none)
+    arrangement.addTrack(newTrack, { undoable: true });
+    setSelectedTrackId(newTrack.id);
+  }, [arrangement, setSelectedTrackId]);
 
   const {
     isRecording,
@@ -881,7 +888,7 @@ function RecordingControls({
           'Record'
         )}
       </button>
-      <button onClick={onAddTrack}>+ Add Track</button>
+      <button onClick={handleAddTrack}>+ Add Track</button>
       {stream && <SegmentedVUMeter meter={meter} />}
       {error && <span role="alert">{error.message}</span>}
     </div>
@@ -892,15 +899,6 @@ function RecordingExample() {
   const createAdapter = useToneAdapter();
   // Starts empty: a take lands on a track added with "+ Add Track"
   const arrangement = useCreateArrangement();
-  const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
-
-  // addTrack is synchronous: the next take finds the track
-  const handleAddTrack = useCallback(() => {
-    const newTrack = createTrack({ name: `Track ${arrangement.getTracks().length + 1}` });
-    // The user's "new track": one undo step (an add without the option is none)
-    arrangement.addTrack(newTrack, { undoable: true });
-    setSelectedTrackId(newTrack.id);
-  }, [arrangement]);
 
   return (
     <WebAudioProvider
@@ -913,11 +911,7 @@ function RecordingExample() {
         <StopButton />
         <ExportWavButton label="Export" filename="recording" />
       </div>
-      <RecordingControls
-        arrangement={arrangement}
-        selectedTrackId={selectedTrackId}
-        onAddTrack={handleAddTrack}
-      />
+      <RecordingControls arrangement={arrangement} />
       <WaveformViewOptions waveHeight={100}>
         <Waveform />
       </WaveformViewOptions>
