@@ -37,6 +37,8 @@ export interface ArrangementViewOptions {
   /** The provider's sample rate: the rate the clips' timeline samples are derived at. */
   sampleRate: number;
   mono: boolean;
+  /** The provider's `regeneratePeaks`. */
+  regeneratePeaks: boolean;
   /** The finest zoom level: the scale the worker generates peaks at. */
   baseScale: number;
   /**
@@ -92,6 +94,7 @@ interface RowInputs {
   loadedPeaks: PeaksCache;
   samplesPerPixel: number;
   mono: boolean;
+  regeneratePeaks: boolean;
   placeholderSampleRate: number | null;
 }
 
@@ -112,6 +115,7 @@ function rowFor(track: ArrangementTrack, index: number, inputs: RowInputs): Trac
       contextSampleRate: rate,
       samplesPerPixel: inputs.samplesPerPixel,
       mono: inputs.mono,
+      regeneratePeaks: inputs.regeneratePeaks,
     });
     if (record) row.push(record);
   }
@@ -197,7 +201,8 @@ export function useArrangementView(
   arrangement: Arrangement,
   options: ArrangementViewOptions
 ): ArrangementView {
-  const { samplesPerPixel, sampleRate, mono, baseScale, placeholderSampleRate } = options;
+  const { samplesPerPixel, sampleRate, mono, regeneratePeaks, baseScale, placeholderSampleRate } =
+    options;
   const arrangementTracks = useArrangementTracks(arrangement);
   const mixer = useArrangementValue(arrangement, readMixer);
   const recordingTrackIds = useArrangementValue(arrangement, readRecordingTrackIds);
@@ -218,11 +223,20 @@ export function useArrangementView(
   const { getWaveformData, version } = useWaveformDataCache(
     tracks,
     baseScale,
-    placeholderSampleRate ?? undefined
+    placeholderSampleRate ?? undefined,
+    { regeneratePeaks, samplesPerPixel }
   );
+  const isRateKnown = placeholderSampleRate !== null;
   const peaksOptions = useMemo<DerivePeaksOptions>(
-    () => ({ samplesPerPixel, sampleRate, mono, getGeneratedWaveformData: getWaveformData }),
-    [samplesPerPixel, sampleRate, mono, getWaveformData]
+    () => ({
+      samplesPerPixel,
+      sampleRate,
+      isRateKnown,
+      mono,
+      regeneratePeaks,
+      getGeneratedWaveformData: getWaveformData,
+    }),
+    [samplesPerPixel, sampleRate, isRateKnown, mono, regeneratePeaks, getWaveformData]
   );
 
   const peaksCacheRef = useRef<PeaksCache>(EMPTY_PEAKS_CACHE);
@@ -235,11 +249,18 @@ export function useArrangementView(
 
   const rowsCacheRef = useRef<RowsCache>(EMPTY_ROWS);
   const peaksDataArray = useMemo(() => {
-    const inputs = { loadedPeaks, samplesPerPixel, mono, placeholderSampleRate };
+    const inputs = { loadedPeaks, samplesPerPixel, mono, regeneratePeaks, placeholderSampleRate };
     const next = deriveRows(arrangementTracks, inputs, rowsCacheRef.current);
     rowsCacheRef.current = next;
     return next.result;
-  }, [arrangementTracks, loadedPeaks, samplesPerPixel, mono, placeholderSampleRate]);
+  }, [
+    arrangementTracks,
+    loadedPeaks,
+    samplesPerPixel,
+    mono,
+    regeneratePeaks,
+    placeholderSampleRate,
+  ]);
 
   const duration = useMemo(() => timelineDuration(tracks), [tracks]);
 

@@ -747,7 +747,7 @@ describe('a swap of the arrangement during a take', () => {
     expect(s.seen).toEqual([...(isOverdub ? ['daw-stop'] : []), 'daw-recording-complete']);
     // Nothing of it is kept for the arrangement played now.
     const caches = s.editor as unknown as Record<string, Map<string, unknown>>;
-    for (const cache of ['_clipBuffers', '_clipOffsets', '_peaksData']) {
+    for (const cache of ['_clipSources', '_clipOffsets', '_peaksData']) {
       expect(caches[cache].has(clip.id)).toBe(false);
     }
     s.editor.arrangement = null;

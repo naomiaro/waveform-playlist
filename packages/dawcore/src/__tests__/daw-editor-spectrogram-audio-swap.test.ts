@@ -55,14 +55,14 @@ describe('<daw-editor>: a clip whose audio is replaced under the same id', () =>
     await appendTrackElement(editor, { renderMode: 'spectrogram', clips: [{ src: '/a.opus' }] });
     await settle(editor);
     const loaded = () => editor._arrangement.getTracks()[0]?.clips[0];
-    for (let i = 0; i < 50 && !(loaded() && editor._clipBuffers.has(loaded().id)); i++) {
+    for (let i = 0; i < 50 && !(loaded() && editor._clipSources.has(loaded().id)); i++) {
       await tick();
     }
     const [track] = editor._arrangement.getTracks();
     const [clip] = track.clips;
     // Fixture guard: the clip was drawn from its first audio.
     expect(registered.map((r) => r.clipId)).toEqual([clip.id]);
-    expect(editor._clipBuffers.get(clip.id)).toBe(clip.audioBuffer);
+    expect(editor._clipSources.get(clip.id)).toBe(clip.audioBuffer);
     registered.length = 0;
     pipeline.generatePeaks.mockClear();
     return { editor, track, clip, registered, pipeline };
@@ -88,7 +88,7 @@ describe('<daw-editor>: a clip whose audio is replaced under the same id', () =>
 
     expect(pipeline.generatePeaks).toHaveBeenCalledTimes(1);
     expect(pipeline.generatePeaks.mock.calls[0][0]).toBe(replacement);
-    expect(editor._clipBuffers.get(clip.id)).toBe(replacement);
+    expect(editor._clipSources.get(clip.id)).toBe(replacement);
   });
 
   it('an updateTrack that replaces the buffer, its undo and its redo each hand over the audio', async () => {
@@ -121,7 +121,7 @@ describe('<daw-editor>: a clip whose audio is replaced under the same id', () =>
       { registered: [a.getChannelData(0)], peaksFrom: [a] },
       { registered: [b.getChannelData(0)], peaksFrom: [b] },
     ]);
-    expect(editor._clipBuffers.get(clip.id)).toBe(b);
+    expect(editor._clipSources.get(clip.id)).toBe(b);
   });
 
   it('a clip without audio beside a clip with audio is never handed over, nor drawn from it', async () => {
@@ -137,7 +137,7 @@ describe('<daw-editor>: a clip whose audio is replaced under the same id', () =>
 
     expect(registered).toEqual([]);
     expect(pipeline.generatePeaks).not.toHaveBeenCalled();
-    expect(editor._clipBuffers.has('bare-1')).toBe(false);
+    expect(editor._clipSources.has('bare-1')).toBe(false);
   });
 
   it('a recorded take is handed over once', async () => {
@@ -213,14 +213,14 @@ describe('<daw-editor>: a clip whose audio is replaced under the same id', () =>
     }));
     await settle(editor);
     expect(editor._peaksData.has('loose-1')).toBe(false);
-    expect(editor._clipBuffers.has('loose-1')).toBe(false);
+    expect(editor._clipSources.has('loose-1')).toBe(false);
     expect(unregistered).toEqual(['loose-1']);
 
     editor._arrangement.undo();
     await settle(editor);
     expect(registered.map((r) => r.clipId)).toEqual(['loose-1']);
     expect(pipeline.generatePeaks.mock.calls.map((call) => call[0])).toEqual([buffer]);
-    expect(editor._clipBuffers.get('loose-1')).toBe(buffer);
+    expect(editor._clipSources.get('loose-1')).toBe(buffer);
   });
 
   it('new track objects on the same audio hand nothing again', async () => {

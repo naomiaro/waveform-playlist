@@ -193,6 +193,15 @@ export interface WebAudioProviderProps {
    */
   mono?: boolean;
   /**
+   * Whether peaks are generated from the audio of a clip that was given some
+   * (its `waveformData`). Off (the default), the clip is drawn only from those:
+   * scaled to the clip when they are at another sample rate than the
+   * AudioContext, and blank at a zoom finer than they reach. On, generated ones
+   * replace peaks at another rate as soon as they are ready, and serve the zooms
+   * that peaks at the context's rate do not reach. Can be changed at any time.
+   */
+  regeneratePeaks?: boolean;
+  /**
    * The zoom level the provider starts at, in samples per pixel (default
    * 1024). The initial value only: afterwards the provider owns the level,
    * which `useEditorControls().zoomIn()` / `zoomOut()` change. A later change
@@ -327,6 +336,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   const {
     arrangement,
     mono = false,
+    regeneratePeaks = false,
     samplesPerPixel: samplesPerPixelProp,
     zoomLevels,
     automaticScroll = false,
@@ -559,6 +569,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     samplesPerPixel,
     sampleRate,
     mono,
+    regeneratePeaks,
     baseScale,
     placeholderSampleRate: isSampleRateKnown ? sampleRate : null,
   });

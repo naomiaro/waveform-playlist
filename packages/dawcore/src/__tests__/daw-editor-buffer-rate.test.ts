@@ -23,14 +23,14 @@ const SECONDS = 20;
 // 20 s at 48 kHz and 1024 samples per pixel.
 const BOX_PX = 937;
 
-/** Real peaks data of scale 128, as the worker makes it, for the buffer. */
-function peaksOf(buffer: AudioBuffer): WaveformData {
-  const length = Math.ceil(buffer.length / 128);
+/** Real peaks data for the buffer, by default of scale 128, as the worker generates it. */
+function peaksOf(buffer: AudioBuffer, scale = 128): WaveformData {
+  const length = Math.ceil(buffer.length / scale);
   return WaveformData.create({
     version: 2,
     channels: 1,
     sample_rate: buffer.sampleRate,
-    samples_per_pixel: 128,
+    samples_per_pixel: scale,
     bits: 16,
     length,
     data: new Array(length * 2).fill(100),
@@ -46,11 +46,10 @@ async function mountMixedRate(contextRate = 48000) {
   const editor: any = await mountEditor({
     adapter: makeFakeAdapter({ sampleRate: contextRate }).adapter,
     before: (e) => {
+      // As the worker leaves it (happy-dom has none).
       (
-        e as unknown as {
-          _peakPipeline: { cacheWaveformData(b: AudioBuffer, w: WaveformData): void };
-        }
-      )._peakPipeline.cacheWaveformData(audioBuffer, peaksOf(audioBuffer));
+        e as unknown as { _peakPipeline: { _cache: WeakMap<AudioBuffer, WaveformData> } }
+      )._peakPipeline._cache.set(audioBuffer, peaksOf(audioBuffer));
     },
   });
   const clip = createClipFromSeconds({ audioBuffer, start: 0 });
@@ -72,18 +71,22 @@ describe('<daw-editor>: a clip at another sample rate than the context (#1263)',
     expect(editor._peaksData.get(clip.id).length).toBe(BOX_PX);
   });
 
-  it('its peaks still fill the box after a zoom, and at the zoom floor', async () => {
+  it('its peaks still fill the box after a zoom, and finer than they are the clip is blank', async () => {
     const { editor, clip } = await mountMixedRate();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    for (const zoom of [512, 256, 1]) {
+    for (const zoom of [512, 256, 140]) {
       editor.samplesPerPixel = zoom;
       await editor.updateComplete;
       const width = parseInt(boxWidth(editor), 10);
       const { length } = editor._peaksData.get(clip.id);
       expect(length).toBe(width);
+      expect(editor.samplesPerPixel).toBe(zoom);
     }
-    expect(editor.samplesPerPixel).toBe(140); // scale 128 at 44.1 kHz, in 48 kHz samples
+    editor.samplesPerPixel = 139; // needs scale 127 of the 44.1 kHz buffer
+    await editor.updateComplete;
+    expect(editor.samplesPerPixel).toBe(139);
+    expect(editor._peaksData.get(clip.id).length).toBe(0);
   });
 
   it('moves the same audio across a pixel boundary and back (#1279)', async () => {
@@ -147,9 +150,6 @@ describe('<daw-editor>: a clip at another sample rate than the context (#1263)',
 
     expect(boxWidth(editor)).toBe('1875px');
     expect(editor._peaksData.get(clip.id).length).toBe(1875);
-    // The floor too: scale 128 at 44.1 kHz, in 96 kHz samples.
-    editor.samplesPerPixel = 1;
-    expect(editor.samplesPerPixel).toBe(279);
   });
 
   it('refits mixed-rate peaks when a new adapter changes only ppqn in beats mode (#1279)', async () => {
@@ -176,17 +176,5 @@ describe('<daw-editor>: a clip at another sample rate than the context (#1263)',
     expect(editor._peaksData.get(clip.id).length).toBe(1600);
     expect(wave.length).toBe(1600);
     expect(wave.peaks.length / 2).toBe(1600);
-  });
-
-  it('the zoom floor of a preview stays when only the rate changes', async () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const editor: any = await mountEditor({ adapter: null });
-    editor._raiseZoomFloor(256);
-
-    editor.adapter = makeFakeAdapter({ sampleRate: 96000 }).adapter;
-    await editor.updateComplete;
-    editor.samplesPerPixel = 1;
-
-    expect(editor.samplesPerPixel).toBe(256);
   });
 });

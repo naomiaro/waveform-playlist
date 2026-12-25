@@ -5,10 +5,11 @@
  * `ClipPeaks` with `isPlaceholder: true` and exists nowhere else: no tracks
  * array holds a clip for it. The caller finds it by `clipId`.
  *
- * Drawn from the loading clip's own `waveformData` when it has usable ones,
- * else an empty box as long as its `duration`. `null` when neither gives a
- * length, or when a time is not a usable number. Its sample positions and
- * `sampleRate` are at `contextSampleRate`, whatever the rate of the peaks.
+ * Drawn from the loading clip's own `waveformData` when it has usable ones
+ * (blank at a zoom finer than they reach), else an empty box as long as its
+ * `duration`. `null` when neither gives a length, or when a time is not a
+ * usable number. Its sample positions and `sampleRate` are at
+ * `contextSampleRate`, whatever the rate of the peaks.
  */
 import {
   clipPixelWidth,
@@ -16,17 +17,19 @@ import {
   clipTimelineSamples,
   drawnChannelCount,
   loadingClipSpan,
-  waveformDataSeconds,
+  peaksReachZoom,
 } from '@waveform-playlist/core';
 import type { LoadingClip } from '@waveform-playlist/core';
-import type WaveformData from 'waveform-data';
 import type { ClipPeaks, TrackClipPeaks } from '../WebAudioProvider';
-import { extractFromOwnWaveformData } from './derivePeaks';
+import { extractFromOwnWaveformData, withDrawnRows } from './derivePeaks';
+import { usableWaveformData, warnCoarsePeaks } from './givenPeaks';
 
 export interface PlaceholderPeaksOptions {
   contextSampleRate: number;
   samplesPerPixel: number;
   mono: boolean;
+  /** Its audio, once there, is drawn where its own peaks end. */
+  regeneratePeaks: boolean;
 }
 
 interface MemoEntry {
@@ -43,14 +46,9 @@ function sameOptions(a: PlaceholderPeaksOptions, b: PlaceholderPeaksOptions): bo
   return (
     a.contextSampleRate === b.contextSampleRate &&
     a.samplesPerPixel === b.samplesPerPixel &&
-    a.mono === b.mono
+    a.mono === b.mono &&
+    a.regeneratePeaks === b.regeneratePeaks
   );
-}
-
-function usableWaveformData(clip: LoadingClip): WaveformData | undefined {
-  const data = clip.waveformData as WaveformData | undefined;
-  if (!data) return undefined;
-  return waveformDataSeconds(data) === undefined ? undefined : data;
 }
 
 function build(
@@ -73,8 +71,12 @@ function build(
   const wdata = usableWaveformData(clip);
 
   // Cut from the file's own sample positions, as for a loaded clip drawn
-  // from its own peaks.
-  const drawn = wdata
+  // from its own peaks: blank at a zoom they do not reach.
+  const reaches = wdata && peaksReachZoom(wdata, options.samplesPerPixel, rate);
+  if (wdata && !reaches && !options.regeneratePeaks) {
+    warnCoarsePeaks(wdata, rate, clip, true); // its audio is still to come
+  }
+  const drawn = reaches
     ? extractFromOwnWaveformData(times, wdata, {
         samplesPerPixel: options.samplesPerPixel,
         sampleRate: rate,
@@ -83,11 +85,7 @@ function build(
       })
     : undefined;
   const channels = drawnChannelCount({ mono: options.mono, peaksChannels: wdata?.channels });
-  const peaks = drawn ?? {
-    length: 0,
-    data: Array.from({ length: channels }, () => new Int16Array(0)),
-    bits: 16 as const,
-  };
+  const peaks = withDrawnRows(drawn ?? { length: 0, data: [], bits: 16 }, channels);
 
   return {
     clipId: clip.id,

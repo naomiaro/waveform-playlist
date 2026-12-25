@@ -78,7 +78,7 @@ async function twoTracks({ shorthand = false } = {}) {
           own: tracks(own),
           undo: [own.canUndo, own.canRedo],
           played,
-          buffers: [...editor._clipBuffers.keys()].map(name),
+          buffers: [...editor._clipSources.keys()].map(name),
           peaks: [...editor._peaksData.keys()].map(name),
           takes: [...editor._extras].map(([id, x]: Any) => [
             name(id),

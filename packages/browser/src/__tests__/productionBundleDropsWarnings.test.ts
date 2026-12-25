@@ -62,6 +62,10 @@ const WARNINGS = [
   'play() was called before the playlist was ready',
   // useAnnotationState
   'in the store; the request is ignored',
+  // givenPeaks: a clip blank at a zoom, with audio and without
+  '" is blank at zooms finer than ',
+  'or set regeneratePeaks to draw closer zooms',
+  'It has no audio to draw them from: give it finer peaks',
   // useSnapFunction
   'is not a snap value',
   'needs a BeatsAndBarsProvider',
@@ -97,6 +101,10 @@ const DAWCORE_WARNINGS = [
   'play() was called before the editor was ready',
   // <daw-editor> timelineLabel that is not a string
   '<daw-editor> timelineLabel must be a string: ',
+  // coarsePeaks: a clip blank at a zoom, with audio and without
+  '" is blank at zooms finer than ',
+  'or set regenerate-peaks to draw closer zooms',
+  'It has no audio to draw them from: give it finer peaks',
 ];
 const DAWCORE_ENTRIES = [join(pkgRoot, '../dawcore/src/index.ts')];
 

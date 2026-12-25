@@ -7,7 +7,12 @@ import { describe, it, expect } from 'vitest';
 import type { LoadingClip } from '@waveform-playlist/core';
 import { placeholderPeaks } from '../utils/placeholderPeaks';
 
-const OPTIONS = { contextSampleRate: 48000, samplesPerPixel: 1024, mono: false };
+const OPTIONS = {
+  contextSampleRate: 48000,
+  samplesPerPixel: 1024,
+  mono: false,
+  regeneratePeaks: false,
+};
 
 function loading(fields: Record<string, unknown>): LoadingClip {
   return { id: 'c', src: 'a.mp3', duration: 2, ...fields } as unknown as LoadingClip;
