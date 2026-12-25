@@ -130,6 +130,7 @@ async function mountClips(
 }
 
 type Row = {
+  length: number;
   peaks: PeakData['data'][number];
   segments?: Array<{ peakStart: number; peakEnd: number; pixelStart: number }>;
 };
