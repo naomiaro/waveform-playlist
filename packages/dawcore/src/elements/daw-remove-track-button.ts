@@ -1,5 +1,6 @@
 import { css } from 'lit';
 import { customElement } from 'lit/decorators.js';
+import { ignoreHeldEnter } from '@waveform-playlist/core';
 import { TrackActionButtonElement } from './track-action-button-element';
 import type { ResolvedTrackControlStrings } from './track-control-strings';
 import { themeVar } from '../styles/theme';
@@ -10,8 +11,9 @@ import { themeVar } from '../styles/theme';
  * is what it draws (default `×`); the spoken name and title are the editor's
  * `trackControlStrings.removeTrack(name)` (default `Remove track <name>`),
  * replaced by `label`, not by the content. Click removes the track with
- * `editor.removeTrack()`. Unavailable (`aria-disabled`, focus kept) while a
- * take is on the track.
+ * `editor.removeTrack()`. One press of Enter removes one track, however long
+ * it is held. Unavailable (`aria-disabled`, focus kept) while a take is on the
+ * track.
  */
 @customElement('daw-remove-track-button')
 export class DawRemoveTrackButtonElement extends TrackActionButtonElement {
@@ -23,6 +25,10 @@ export class DawRemoveTrackButtonElement extends TrackActionButtonElement {
       }
     `,
   ];
+  constructor() {
+    super();
+    this.addEventListener('keydown', ignoreHeldEnter);
+  }
   protected readonly _glyph = '×';
   protected _spokenWord(strings: ResolvedTrackControlStrings, trackName: string): string {
     return strings.removeTrack(trackName);

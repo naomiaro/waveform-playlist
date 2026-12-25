@@ -1310,6 +1310,26 @@ grep -rn "onDragEnd" src
 
 **Replace with:** remove a `focus()` call that was there for that only.
 
+## The focus moves to the next track when its track is removed, and to the button when a track menu closes
+
+**Packages:** `@waveform-playlist/browser` (`<WaveformTrackControls>`, `<TrackRemoveButton />`), `@waveform-playlist/ui-components` (`CloseButton`, `TrackMenu`).
+
+In v18 the keyboard focus fell to `<body>` in both cases. Now:
+
+- When a track is removed while something in its panel has the focus (the remove button, a button of your own, an Undo or a Redo), the focus goes to the same control of the next track, else of the previous one, else to the timeline. No track is selected by it, and a focus elsewhere on the page is left alone. See [Track Management](/docs/react/guides/track-management#a-remove-button-and-a-reorder-grip).
+- One press of Enter on `<TrackRemoveButton />` or `CloseButton` is one click, however long the key is held.
+- A track menu that closes on Escape or after a choice in it gives the focus back to its button. The settings dialog gives it back there too. A press outside the menu leaves it with what was pressed. An Enter held on the menu's button opens the menu once.
+
+`<daw-editor>` does the first two as well.
+
+**Find:** code that moves the focus itself after a removal or a choice in the menu:
+
+```bash
+grep -rnE "TrackRemoveButton|CloseButton|TrackMenu|removeTrack\(|\.focus\(" src
+```
+
+**Replace with:** remove a `focus()` call that was there for that only. One you keep has the last word when it runs after the render that removed the track (in an effect, for example).
+
 ## An edit the playout adapter throws on is reported through `onAdapterError`, and the library's own edits no longer throw it
 
 **Packages:** `@waveform-playlist/browser` (new prop `onAdapterError` of `WebAudioProvider`), `engine` (new event `adaptererror`), `recording`, `spectrogram`.
@@ -1416,6 +1436,30 @@ To snap clips and not selections, put the value on the provider and switch it of
   </ClipInteractionOptions>
 </ClipInteractionProvider>
 ```
+
+## The playhead has a black or white edge, and is drawn on whole screen pixels
+
+**Packages:** `@waveform-playlist/ui-components`, `browser`, `core`.
+
+The playhead was hard to see on parts of both built-in themes (2.46:1 on `darkTheme`'s background, 1.17:1 on `defaultTheme`'s waveform), and WCAG 1.4.11 asks for 3:1. The line keeps its colour and width, and has a 1 px edge on each side, black or white, whichever contrasts more with `playheadColor`; both built-in themes get black. The optional theme key `playheadEdgeColor` sets another edge. The exported `Playhead` and `PlayheadWithMarker` have the edge too, and `PlayheadProps` has an optional `edgeColor`, the theme's key. A transparent `playheadColor` has no edge, and a gradient gets none by itself: set `playheadEdgeColor` with it. In forced colours the line is as before. A browser without CSS relative colours (`color(from …)`) draws the line without an edge.
+
+The line is also drawn on the nearest whole screen pixel, at most half of one from its exact place: between two pixels it was spread over both, at about half its contrast. Its width is a whole number of screen pixels too. The times and `PlayheadProps.position` are exact as before.
+
+With the built-in colours some shades of a spectrogram, and small parts of a waveform under a selection, are still under 3:1. [Theming](/docs/react/guides/theming) says which line colours are 3:1 or more on every background.
+
+**Find:** a theme with a playhead colour, a custom playhead, and a test that reads the line's `transform` or compares screenshots:
+
+```bash
+grep -rnE "playheadColor|renderPlayhead|data-playhead|PlayheadWithMarker|<Playhead" src
+```
+
+**Replace with:** nothing, to take the edge. To draw the line alone, as before:
+
+```tsx
+<WebAudioProvider theme={{ playheadEdgeColor: 'transparent' }} arrangement={arrangement}>
+```
+
+A custom playhead of your own draws an edge when it wants one, with `edgeColor` from its props: [Custom Playhead Example](/docs/react/api/components#custom-playhead-example) says how, in a CSS rule and inline.
 
 ## Track and clip ids have types, and generated ids a new shape
 

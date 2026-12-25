@@ -3,6 +3,7 @@ import styled from 'styled-components';
 import { XIcon } from '@phosphor-icons/react/dist/csr/X';
 import {
   FORCED_COLORS_QUERY,
+  ignoreHeldEnter,
   INSET_FOCUS_RING_OFFSET,
   MIN_TARGET_SIZE,
   UNAVAILABLE_TRACK_BUTTON_SHARE,
@@ -76,7 +77,8 @@ export interface CloseButtonProps {
   'aria-disabled'?: boolean;
 }
 
-/** An icon button with an ×; the icon is hidden from assistive technology, the name says it. */
+/** An icon button with an ×; the icon is hidden from assistive technology, the name says it.
+ * One press of Enter is one click, however long it is held. */
 export const CloseButton: React.FC<CloseButtonProps> = ({
   onClick,
   title,
@@ -86,6 +88,7 @@ export const CloseButton: React.FC<CloseButtonProps> = ({
   <StyledCloseButton
     type="button"
     onClick={onClick}
+    onKeyDown={ignoreHeldEnter}
     aria-label={ariaLabel}
     title={title ?? ariaLabel}
     aria-disabled={unavailable || undefined}

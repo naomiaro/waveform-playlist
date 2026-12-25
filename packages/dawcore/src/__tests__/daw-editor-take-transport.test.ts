@@ -1079,7 +1079,8 @@ it('clips, annotation edges and the loop region are edited; the take and playbac
 });
 
 // The maintainer's rulings of 2026-12-24; what is refused is in
-// daw-editor-track-of-a-take.test.ts. React: trackOfATake.test.tsx in browser.
+// daw-editor-track-of-a-take.test.ts. React:
+// integratedRecordingArrangement.test.tsx in recording.
 describe('a take whose track an Undo takes away', () => {
   const lost = (s: Setup) => {
     const details: DawRecordingErrorDetail[] = [];
@@ -1130,6 +1131,48 @@ describe('a take whose track an Undo takes away', () => {
     ]);
     expect(console.warn).toHaveBeenCalledWith('[dawcore] ' + message);
     expect([...s.editor.arrangement.takeTrackIds]).toEqual([]);
+  });
+
+  it.each(['a Redo of its removal', 'an aborted transaction'])(
+    '%s takes it away too, and the loss is told the same',
+    async (way) => {
+      const s = await setup();
+      const details = lost(s);
+      const { arrangement } = s.editor;
+      const track = createTrack({ name: 'Take' });
+      const redo = way.startsWith('a Redo');
+      if (!redo) arrangement.beginTransaction();
+      arrangement.addTrack(track, { undoable: true });
+      if (redo) {
+        arrangement.removeTrack(track.id);
+        arrangement.undo();
+      }
+      await s.recordOn(track.id, false);
+      s.capture(new Float32Array(4800));
+      if (redo) arrangement.redo();
+      else arrangement.abortTransaction();
+      expect(arrangement.getTracks().some((t) => t.id === track.id)).toBe(false);
+      s.seen.length = 0;
+      await s.editor.stopRecording();
+      expect(s.seen).toEqual(['daw-recording-error']);
+      expect(details[0].audioBuffer).toMatchObject({ length: 4800 });
+    }
+  );
+
+  it('and the page then hands in another arrangement: the loss is told once', async () => {
+    const s = await recorded();
+    const details = lost(s);
+    const own = s.editor.arrangement;
+    s.capture(new Float32Array(4800));
+    s.undo();
+    s.editor.arrangement = createArrangement();
+    await vi.waitFor(() => expect(details).toHaveLength(1));
+    await s.editor.stopRecording();
+    await tick(5);
+    expect(details).toHaveLength(1);
+    expect(details[0].audioBuffer).toBeDefined();
+    expect(own.takeTrackIds.size).toBe(0);
+    expect(s.seen).not.toContain('daw-recording-complete');
   });
 
   it('is saved when a Redo has brought the track back before Stop', async () => {

@@ -9,7 +9,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import React from 'react';
 import WaveformData from 'waveform-data';
 import type { ArrangementTrack } from '@waveform-playlist/core';
-import { renderWithArrangement } from './helpers/arrangementProvider';
+import { renderWithArrangement, testArrangement } from './helpers/arrangementProvider';
 import { addFakeTake } from './helpers/fakeTake';
 import { ClearAllButton, WaveformTracks } from '../index';
 import { TrackRemoveButton, WaveformRoot, WaveformTrackControls } from '../web-audio';
@@ -97,6 +97,17 @@ describe('during a take', () => {
       expect(s.onClearAll).toHaveBeenCalledTimes(1);
     }
   );
+});
+
+it('a take on another arrangement, on a track of the same id, holds nothing here', () => {
+  const s = mount();
+  const other = testArrangement([track('a')]);
+  const take = addFakeTake(other, 'a');
+  expect(unavailable(s.button('Remove track a'))).toBe(false);
+  expect(unavailable(s.button('Clear All'))).toBe(false);
+  act(() => s.arrangement.removeTrack('a'));
+  expect(s.arrangement.getTracks().map((t) => t.id)).toEqual(['b']);
+  act(() => take.end());
 });
 
 it('Clear All works under MediaElementProvider, which has no arrangement', () => {

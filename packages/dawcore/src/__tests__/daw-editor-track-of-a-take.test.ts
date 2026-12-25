@@ -78,6 +78,19 @@ describe('removeTrack()', () => {
     expect(s.names()).toEqual(['A', 'B']);
   });
 
+  it('a take on an arrangement this editor does not play holds nothing here', async () => {
+    const s = await setup();
+    const other = createArrangement({
+      tracks: [{ ...createTrack({ name: 'Other' }), id: s.trackId }],
+    });
+    const take = addFakeTake(other, s.trackId);
+    s.editor.removeTrack(s.trackId);
+    await tick(2);
+    expect(s.names()).toEqual(['B']);
+    expect(other.getTracks()).toHaveLength(1);
+    take.end();
+  });
+
   it('another track, and one with no element', async () => {
     const s = await setup();
     const id = await s.editor.addTrack({ name: 'C' });

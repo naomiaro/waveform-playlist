@@ -320,6 +320,68 @@ describe('a take is an edit of the arrangement (#812)', () => {
       expect(rendered.result.current.lostTake).toBeNull();
       expect(rendered.result.current.error).toBeNull();
     });
+
+    it.each(['a Redo of its removal', 'an aborted transaction'])(
+      'taken away by %s: the loss is told, with its audio',
+      async (way) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const arrangement = arrangementOf([track('track-1')]);
+        const redo = way.startsWith('a Redo');
+        if (!redo) arrangement.beginTransaction();
+        arrangement.addTrack(track('new', [], 'Vocals'), { undoable: true });
+        if (redo) {
+          arrangement.removeTrack('new');
+          arrangement.undo();
+        }
+        const rendered = await mount(arrangement, 'new');
+        await act(async () => {
+          await rendered.result.current.startRecording();
+        });
+        act(() => pushSamples(1024));
+        act(() => void (redo ? arrangement.redo() : arrangement.abortTransaction()));
+        expect(arrangement.getTracks().map((t) => t.id)).toEqual(['track-1']);
+        await act(async () => {
+          await rendered.result.current.stopRecording();
+        });
+        expect(rendered.result.current.error?.message).toBe(LOST);
+        expect(rendered.result.current.lostTake?.audioBuffer.length).toBe(1024);
+        expect(arrangement.takeTrackIds.size).toBe(0);
+      }
+    );
+
+    it('the app hands in another arrangement: the take is saved in its own, or told as lost once', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      for (const gone of [false, true]) {
+        const own = arrangementOf([]);
+        own.addTrack(track('new', [], 'Vocals'), { undoable: true });
+        const other = arrangementOf([track('new', [], 'Other')]);
+        const rendered = renderHook(
+          ({ arrangement }) => useIntegratedRecording(arrangement, 'new'),
+          { initialProps: { arrangement: own } }
+        );
+        await act(async () => {
+          await rendered.result.current.requestMicAccess();
+        });
+        await act(async () => {
+          await rendered.result.current.startRecording();
+        });
+        act(() => pushSamples(1024));
+        if (gone) act(() => own.undo());
+        await act(async () => {
+          rendered.rerender({ arrangement: other });
+        });
+        await act(async () => {
+          await rendered.result.current.stopRecording();
+        });
+        const told = warn.mock.calls.filter(([text]) => String(text).includes(LOST));
+        expect(told).toHaveLength(gone ? 1 : 0);
+        expect(rendered.result.current.lostTake?.audioBuffer.length).toBe(gone ? 1024 : undefined);
+        if (!gone) expect(clipsOf(own, 'new')).toHaveLength(1);
+        expect(clipsOf(other, 'new')).toEqual([]);
+        expect(own.takeTrackIds.size + other.takeTrackIds.size).toBe(0);
+        rendered.unmount();
+      }
+    });
   });
 
   it('a track that became a MIDI track during the take: the arrangement refuses the take, the hook reports it, nothing changes', async () => {

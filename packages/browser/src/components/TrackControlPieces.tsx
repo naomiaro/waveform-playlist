@@ -365,9 +365,11 @@ const REMOVE_ANCHOR_STYLE = {
 /**
  * A close button at the top left corner of the track's slot. A click calls
  * `onRemove` with the track's id. It selects the track first, as a click on
- * every control of the panel does, so the selection ends with the track.
- * Unavailable (`aria-disabled`, focus kept) while a take is on the track,
- * which stays until the take is saved.
+ * every control of the panel does, so the selection ends with the track. One
+ * press of Enter removes one track, however long it is held; the focus then
+ * goes to the next track's button (`FocusAfterTrackRemoval`). Unavailable
+ * (`aria-disabled`, focus kept) while a take is on the track, which stays
+ * until the take is saved.
  */
 export const TrackRemoveButton: React.FC<TrackRemoveButtonProps> = ({ onRemove, label }) => {
   const { id, name } = useTrack();
