@@ -292,6 +292,30 @@ describe('a track removeTrack() removed and an Undo brought back is the page’s
     }
   );
 
+  // On a reconnect the track registers before its clips announce themselves.
+  it.each([
+    ['/a.wav', 'daw-clip-ready', 2],
+    [null, 'daw-clip-error', 1],
+  ])(
+    'its element put back with another <daw-clip> (src %s) while the editor is out of the page: %s',
+    async (src, event, count) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { editor, own, el } = await broughtBack();
+      editor.remove();
+      await tick(2);
+      const added: Any = document.createElement('daw-clip');
+      if (src) added.setAttribute('src', src);
+      added.setAttribute('start', '20');
+      const heard: string[] = [];
+      editor.addEventListener(event, (e: CustomEvent) => heard.push(e.detail.clipId));
+      el.append(added);
+      editor.append(el);
+      document.body.append(editor);
+      await vi.waitFor(() => expect(heard).toContain(added.clipId), { timeout: 3000 });
+      expect(own.getTracks()[0].clips).toHaveLength(count);
+    }
+  );
+
   it('given a setting before its element is put back: no undo step is lost', async () => {
     const { editor, own, el, isThere } = await broughtBack();
     own.updateTrack(el.trackId, (t: Any) => ({ ...t, name: 'Edited' }));

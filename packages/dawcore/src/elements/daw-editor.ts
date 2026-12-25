@@ -3616,15 +3616,17 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * removal, and it gets the default settings.
    */
   private _recordPageTrack(trackId: TrackId, trackEl: DawTrackElement): void {
-    if (!this._ownHolds(trackId)) return;
     this._noteEntered(trackId, this._ownArrangement);
     if (this._extras.has(trackId)) return;
     const extras = this._defaultExtras(trackId, this._ownArrangement);
     if (!extras) return;
     this._extras = new Map(this._extras).set(trackId, extras);
-    // Its clips' elements announced themselves before it.
+    // Its clips' elements that announced themselves before it. On a reconnect
+    // they do so after it, and a new one enters then (`_onClipConnected`).
     for (const el of trackEl.querySelectorAll('daw-clip') as NodeListOf<DawClipElement>) {
-      this._takeClip(trackId, el.clipId, el.peaksSrc || '');
+      if (this._elementClipIds.has(el.clipId)) {
+        this._takeClip(trackId, el.clipId, el.peaksSrc || '');
+      }
     }
   }
   /**
