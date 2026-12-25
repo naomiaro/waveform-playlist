@@ -1471,7 +1471,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _isTakeBeginning = false;
   /** @internal */
   _engineContext: AudioContext | null = null;
-  /** The adapter the engine plays through, also when another was set over it. */
+  /** The adapter the engine plays through, also when another was set over it.
+   *  Kept when the engine goes, until the next one: its tempos are the last
+   *  known ones, which hold the seconds of tick-based annotations where they
+   *  are between two engines (a `bpm` the page sets meanwhile is the next engine's). */
   private _engineAdapter: PlayoutAdapter | null = null;
   @property({ attribute: false })
   set adapter(value: PlayoutAdapter | null) {
@@ -2279,8 +2282,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   /**
    * The conversions of tick-based annotations (#1099): the page's callbacks,
-   * else those of the adapter the engine plays through, which place the clips
-   * (its tempo map, with several tempos), else one bpm. The rest of the editor
+   * else those of the adapter the engine plays through, or played through
+   * last, which place the clips (its tempo map, with several tempos), else,
+   * before the first engine, one bpm. The rest of the editor
    * draws and snaps by `_secondsToTicks` / `_ticksToSeconds`, which know one
    * bpm without callbacks.
    */
@@ -5624,7 +5628,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // and one that threw does not stop a later build (#934).
     this._engine = null;
     this._engineContext = null;
-    this._engineAdapter = null;
     const failures: unknown[] = [];
     const attempt = (step: () => void) => {
       try {

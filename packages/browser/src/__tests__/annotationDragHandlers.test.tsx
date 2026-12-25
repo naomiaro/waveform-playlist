@@ -114,6 +114,7 @@ describe('useAnnotationDragHandlers: a change of the tempo during a drag (#1099)
     act(() => result.current.onDragStart(startEvent(0, 'end')));
     drag(30);
     return {
+      store,
       engine,
       drag,
       end: () => act(() => result.current.onDragEnd(endEvent(false))),
@@ -139,10 +140,17 @@ describe('useAnnotationDragHandlers: a change of the tempo during a drag (#1099)
     expect(drawn()[0]).toEqual([0, 1.3]);
   });
 
-  it("a rule of the app that throws does not reach the tempo's caller", () => {
+  it('writes nothing over an edit the app made during a drag with a preview', () => {
+    const { store, engine } = mount(true);
+    act(() => store.update((list) => list.map((a, i) => (i === 0 ? { ...a, end: 0.5 } : a))));
+    act(() => engine.setTempo(90));
+    expect(times(store.getAnnotations())[0]).toEqual([0, 0.5]);
+  });
+
+  it("a rule of the app that throws ends the drag, and the arrangement warns: the tempo's caller hears nothing", () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     let isBroken = false;
-    const { engine } = mount(false, {
+    const { engine, store, drag } = mount(false, {
       beforeChange: (next) => {
         if (isBroken) throw new Error('rule');
         return next;
@@ -151,7 +159,13 @@ describe('useAnnotationDragHandlers: a change of the tempo during a drag (#1099)
     isBroken = true;
     expect(() => act(() => engine.setTempo(90))).not.toThrow();
     expect(engine.getState().bpm).toBe(90);
-    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls).toEqual([
+      ['[waveform-playlist] Error in an arrangement subscriber:', new Error('rule')],
+    ]);
+    isBroken = false;
+    const left = store.getAnnotations();
+    drag(50);
+    expect(store.getAnnotations()).toBe(left);
   });
 });
 

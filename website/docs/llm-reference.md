@@ -1618,7 +1618,10 @@ function changedTickBasedAnnotation(
  *  that differ, in one change. Call it after every change of the annotations
  *  and of the tempo, and when there is a tempo for the first time. An
  *  annotation whose ticks give a time it may not have (`isAnnotationTime`)
- *  keeps its seconds, with one warning. `WebAudioProvider` and `<daw-editor>`
+ *  keeps its seconds, with one warning. What the owner stores instead (its rule
+ *  rounds or refuses) stands until the next call, which asks again; a rule that
+ *  answers each write with another change is stopped after 10, with one
+ *  warning. `WebAudioProvider` and `<daw-editor>`
  *  run it themselves. */
 function createAnnotationSecondsSweep(options: AnnotationSecondsSweepOptions): () => void;
 interface AnnotationSecondsSweepOptions {
@@ -2016,7 +2019,7 @@ function useStoredAnnotations(store: AnnotationStore): readonly AnnotationData[]
 - Subscribers are told synchronously after a change; one that throws is warned about and the others are still told.
 - Two `update`s in one tick both land, in either order, whoever makes them (an app write, a drag release, a boundary key, a list edit).
 - What the library writes: an edge drag keeps the `start`/`end` of every annotation it touched (also one moved back) and works out each move over the store's current list with them on top (a neighbour moved elsewhere stops the edge, or is carried by it, from where it is now). With the preview, the release writes the touched bounds, by id, onto the store's list as it is then (an annotation added during the drag stays, and so does any other edit made elsewhere, also a `start` or `end` the app gave a neighbour the drag had moved; the `start` and `end` of the dragged annotation are the drag's; Escape writes nothing); without it every move writes them and Escape writes back the bounds each had before the drag moved it. The drag ends, writing nothing more and clearing its preview, when the dragged annotation is removed (also "clear all"), when the provider is given another store, or on unmount. During a drag with the preview, the boxes and the list show the store's current list with the drag's bounds on top. Boundary keys find the active annotation by id when the key is pressed; a key at a clamp changes nothing and tells nobody. List text, id and action edits find their row by id; a blur with unchanged text tells nobody.
-- Tick-based annotations follow the tempo under `WebAudioProvider`, as in `<daw-editor>`: their `start`/`end` are derived from the ticks (in the adapter's `ppqn`) by the engine's tempo map and written to the store in one `update`, when the tempo changes, when the store changes and when an engine is ready. `beforeChange` is asked and subscribers are told, as for any change; `current` from it leaves the old seconds. No engine, no change. Ticks that give a time the store refuses: the seconds stay, with one warning. A tempo change cancels an annotation edge drag in progress. `MediaElementProvider` has no tempo and does none of this.
+- Tick-based annotations follow the tempo under `WebAudioProvider`, as in `<daw-editor>`: their `start`/`end` are derived from the ticks (in the adapter's `ppqn`) by the engine's tempo map and written to the store in one `update`, when the tempo changes, when the store changes and when an engine is ready. `beforeChange` is asked and subscribers are told, as for any change; `current` from it leaves the old seconds, until it is asked again at the next change of the store or the tempo. No engine, no change. Ticks that give a time the store refuses: the seconds stay, with one warning. A tempo change cancels an annotation edge drag in progress. `MediaElementProvider` has no tempo and does none of this.
 - `beforeChange` is not called when the proposed list is the current array, nor for a list that fails validation (validation runs first).
 - Saving: `store.subscribe(() => save(store.getAnnotations()))`, or `useStoredAnnotations(store)` read in an effect.
 

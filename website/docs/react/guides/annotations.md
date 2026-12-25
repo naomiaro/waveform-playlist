@@ -114,7 +114,8 @@ playoutRef.current?.setTempo(140);
 annotationStore.getAnnotations()[0].start; // about 1.71
 ```
 
-- It is one change of the store for all of them, and none when nothing differs. Your subscribers are told, and `beforeChange` is asked, as for every change. A rule that returns `current` for it leaves the old seconds; to keep only the user's edits out, compare what changed.
+- It is one change of the store for all of them, and none when nothing differs. Your subscribers are told, and `beforeChange` is asked, as for every change. A rule that returns `current` for it leaves the old seconds, and is asked again at the next change of the store or the tempo. A lock against the user's edits should let it through: the ids, the ticks and the text are the same, as in the [upgrade guide's sample](/docs/react/upgrading#tick-based-annotations-stay-on-their-beats-when-the-tempo-changes).
+- A rule that adjusts the seconds (rounds them, say) is asked once more after each change, and your subscribers are told once more. One that also changes the ticks on every call is stopped after 10 writes, with one warning.
 - While there is no engine, the seconds are the ones you gave.
 - An annotation whose ticks give a time the store refuses keeps its seconds, with one warning.
 - A change of the tempo ends an edge drag that is in progress, and the edges go back to where they were before it.

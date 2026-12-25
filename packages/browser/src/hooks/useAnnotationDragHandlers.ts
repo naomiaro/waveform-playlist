@@ -271,13 +271,9 @@ export function useAnnotationDragHandlers({
       const drag = dragRef.current;
       if (change?.type !== 'recompute' || !drag) return;
       abandon();
-      if (previewRef.current) return;
-      // A rule of the app that throws must not reach who sets the tempo.
-      try {
-        writeBack(drag);
-      } catch (error) {
-        console.warn('[waveform-playlist] A cancelled annotation drag was not taken back:', error);
-      }
+      // The preview is gone; without one the moves are in the store. (A rule of
+      // the app that throws here is caught by the arrangement, with a warning.)
+      if (!previewRef.current) writeBack(drag);
     });
   }, [arrangement, abandon]);
 

@@ -345,6 +345,59 @@ describe('WebAudioProvider: what a sweep costs and what it must not break', () =
     act(() => engine().setTempo(140));
     expectTimes(store, [[1.7, 2.2]]);
     expect(beforeChange).toHaveBeenCalledTimes(1);
+    // An edit of the app is kept, and is drawn once: the sweep's change is in the same render.
+    renders = [];
+    const told = vi.fn();
+    store.subscribe(told);
+    act(() => store.update((list) => list.map((a) => ({ ...a, lines: ['edited'] }))));
+    expect(shown[0].lines).toEqual(['edited']);
+    expect(beforeChange).toHaveBeenCalledTimes(3);
+    expect(told).toHaveBeenCalledTimes(2);
+    expect(renders).toHaveLength(1);
+  });
+
+  it('a lock of one annotation is asked again when it is off', async () => {
+    let isLocked = true;
+    const { store } = await mount({
+      storeOptions: {
+        beforeChange: (next, current) => (isLocked ? [...current] : next),
+      },
+    });
+    act(() => engine().setTempo(60));
+    act(() => engine().setTempo(120));
+    isLocked = false;
+    act(() => engine().setTempo(60));
+    expectTimes(store, [[4, 5.2]]);
+  });
+
+  it('a lock that compares ticks and text lets the seconds through (the sample of the upgrade guide)', async () => {
+    let isLocked = true;
+    const isSameButSeconds = (a: AnnotationData, b: AnnotationData | undefined) =>
+      a.id === b?.id &&
+      a.startTick != null &&
+      a.startTick === b.startTick &&
+      a.endTick != null &&
+      a.endTick === b.endTick &&
+      a.lines.join('\n') === b.lines.join('\n');
+    const { store } = await mount({
+      storeOptions: {
+        beforeChange: (next, current) => {
+          const isTempoChange =
+            next.length === current.length && next.every((a, i) => isSameButSeconds(a, current[i]));
+          return isLocked && !isTempoChange ? current : next;
+        },
+      },
+    });
+    act(() => engine().setTempo(60));
+    expectTimes(store, [[4, 5.2]]);
+    act(() => store.update((list) => list.map((a) => ({ ...a, lines: ['edited'] }))));
+    act(() => store.update((list) => list.map((a) => ({ ...a, endTick: 5760 }))));
+    act(() => store.set([]));
+    expectTimes(store, [[4, 5.2]]);
+    expect(shown[0].lines).toEqual(VERSE.lines);
+    isLocked = false;
+    act(() => store.set([]));
+    expect(shown).toEqual([]);
   });
 
   it('a rule of the app that throws stops neither the tempo change nor an engine', async () => {

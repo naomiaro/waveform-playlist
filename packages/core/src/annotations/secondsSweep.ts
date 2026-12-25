@@ -25,23 +25,23 @@ interface DerivedSeconds extends AnnotationBoundsChange {
   readonly endTick: number;
 }
 
-/** What the store made of seconds it was given: an app's rule changed them. */
-interface Answer {
-  readonly asked: DerivedSeconds;
-  readonly start: number;
-  readonly end: number;
-}
-
 type Seconds = Pick<AnnotationData, 'start' | 'end'>;
 
 const hasTicksOf = (a: AnnotationData, d: DerivedSeconds) =>
   a.startTick === d.startTick && a.endTick === d.endTick;
 const hasSecondsOf = (a: Seconds, s: Seconds) => a.start === s.start && a.end === s.end;
 
-/** `a` is as the store left it when it was given these seconds: asking again changes nothing. */
-function isAnswered(a: AnnotationData, derived: DerivedSeconds, answer: Answer | undefined) {
-  return answer !== undefined && hasSecondsOf(answer.asked, derived) && hasSecondsOf(a, answer);
+/** Whether two lists hold the same values, in new objects or not. */
+function isSameList(a: readonly AnnotationData[], b: readonly AnnotationData[]): boolean {
+  return a.length === b.length && a.every((one, i) => isSameAnnotation(one, b[i]));
 }
+function isSameAnnotation(a: AnnotationData, b: AnnotationData): boolean {
+  const keys = Object.keys(a) as (keyof AnnotationData)[];
+  return keys.length === Object.keys(b).length && keys.every((key) => Object.is(a[key], b[key]));
+}
+
+/** The writes one sweep may make: past them, somebody answers each with another change. */
+const MAX_WRITES = 10;
 
 /**
  * Makes the sweep of one list of annotations: a function that derives the
@@ -49,12 +49,17 @@ function isAnswered(a: AnnotationData, derived: DerivedSeconds, answer: Answer |
  * that differ, in one change. Call it after every change of the annotations and
  * of the tempo, and when there is a tempo for the first time.
  *
- * A sweep writes nothing when nothing differs, so the change it makes itself
- * ends there. An annotation whose ticks give a time it may not have
- * (`isAnnotationTime`) keeps its seconds, with one warning, and the others get
- * theirs. A sweep asked for while one writes is left to that one, which looks
- * again. Where the list's owner stores other seconds than it was given (the
- * `beforeChange` of an app that rounds), they stay.
+ * It writes nothing when nothing differs. An annotation whose ticks give a time
+ * it may not have (`isAnnotationTime`) keeps its seconds, with one warning, and
+ * the others get theirs.
+ *
+ * A sweep looks again after its write, since the write can bring other ticks or
+ * another tempo. What the list's owner stores in place of the seconds it was
+ * given (the `beforeChange` of an app that rounds, or that locks an annotation)
+ * stands until the next sweep, which asks again: nothing is remembered between
+ * sweeps. A sweep asked for while one writes is left to that one, which then
+ * looks at everything again. Changes that answer every write end after
+ * `MAX_WRITES`, with one warning.
  */
 export function createAnnotationSecondsSweep({
   annotations,
@@ -63,8 +68,10 @@ export function createAnnotationSecondsSweep({
   warn,
 }: AnnotationSecondsSweepOptions): () => void {
   let warned: ReadonlySet<string> = new Set();
-  let answers: ReadonlyMap<string, Answer> = new Map();
-  let isWriting = false;
+  let hasWarnedOfWrites = false;
+  let isRunning = false;
+  /** The list as the write in progress left it: at the first sweep its change asks for. */
+  let landed: readonly AnnotationData[] | null = null;
 
   const warnOnce = (id: string, value: unknown) => {
     if (warned.has(id)) return;
@@ -74,6 +81,7 @@ export function createAnnotationSecondsSweep({
     );
   };
 
+  /** The seconds of every tick-based annotation, those it has already included. */
   const derive = (list: readonly AnnotationData[], toSeconds: (ticks: number) => number) =>
     list.flatMap((a): DerivedSeconds[] => {
       if (!isTickBasedAnnotation(a)) return [];
@@ -83,49 +91,64 @@ export function createAnnotationSecondsSweep({
         warnOnce(id, isAnnotationTime(start) ? end : start);
         return [];
       }
-      const derived = { id, startTick, endTick, start, end };
-      return hasSecondsOf(a, derived) || isAnswered(a, derived, answers.get(id)) ? [] : [derived];
+      return [{ id, startTick, endTick, start, end }];
     });
 
-  /** Writes what differs. Returns whether the annotations are other ones now. */
-  const writeOnce = (): boolean => {
-    const toSeconds = tempo();
-    if (toSeconds === null) return false;
-    const before = annotations();
-    const derived = derive(before, toSeconds);
-    if (derived.length === 0) return false;
-    // By the time of the write the ticks can be other ones: those are for the next look.
+  /** By the time of the write the ticks can be other ones: those are for the next look. */
+  const write = (wrong: readonly DerivedSeconds[]) =>
     update((current) => {
       const now = new Map(current.map((a) => [a.id, a]));
       return applyAnnotationBounds(
         current,
-        derived.filter((d) => {
+        wrong.filter((d) => {
           const a = now.get(d.id);
           return a !== undefined && hasTicksOf(a, d);
         })
       );
     });
-    // A write that was refused is asked for again at the next sweep.
-    if (annotations() === before) return false;
-    const after = new Map(annotations().map((a) => [a.id, a]));
-    answers = new Map([
-      ...[...answers].filter(([id]) => after.has(id)),
-      ...derived.flatMap((asked): [string, Answer][] => {
-        const a = after.get(asked.id);
-        if (!a || !hasTicksOf(a, asked) || hasSecondsOf(a, asked)) return [];
-        return [[asked.id, { asked, start: a.start, end: a.end }]];
-      }),
-    ]);
-    return true;
+
+  const run = () => {
+    // The seconds the owner has answered for in this sweep, by id.
+    let answered: ReadonlyMap<string, Seconds> = new Map();
+    for (let writes = 0; ; writes++) {
+      const toSeconds = tempo();
+      if (toSeconds === null) return;
+      const before = annotations();
+      const held = new Map(before.map((a) => [a.id, a as Seconds]));
+      const derived = derive(before, toSeconds);
+      const isRight = (d: DerivedSeconds, seconds: Seconds | undefined) =>
+        seconds !== undefined && hasSecondsOf(seconds, d);
+      const wrong = derived.filter(
+        (d) => !isRight(d, held.get(d.id)) && !isRight(d, answered.get(d.id))
+      );
+      if (wrong.length === 0) return;
+      if (writes === MAX_WRITES) {
+        if (!hasWarnedOfWrites) {
+          hasWarnedOfWrites = true;
+          warn(
+            `annotation seconds written ${MAX_WRITES} times in a row, each followed by another change of the annotations or the tempo — left as they are`
+          );
+        }
+        return;
+      }
+      landed = null;
+      write(wrong);
+      // Edited by others since: what the owner answered may no longer be its answer.
+      const isEditedSince = landed !== null && !isSameList(landed, annotations());
+      answered = isEditedSince ? new Map() : new Map(derived.map((d) => [d.id, d]));
+    }
   };
 
   return () => {
-    if (isWriting) return;
-    isWriting = true;
+    if (isRunning) {
+      landed ??= annotations();
+      return;
+    }
+    isRunning = true;
     try {
-      while (writeOnce());
+      run();
     } finally {
-      isWriting = false;
+      isRunning = false;
     }
   };
 }

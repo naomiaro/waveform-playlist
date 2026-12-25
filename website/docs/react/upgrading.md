@@ -533,7 +533,7 @@ For a loop that is set during a selection or an annotation there is nothing to r
 
 Under `WebAudioProvider`, the `start` and `end` of an annotation with both `startTick` and `endTick` now follow the engine's tempo, tempos set at a tick included, as in `<daw-editor>`. One on 2 to 2.6 s at 120 bpm is on about 1.71 to 2.23 s at 140 bpm: in your store, where it is drawn, and where a play of it ends. In v18 it stayed at 2 to 2.6 s until your app wrote other seconds. The seconds are also derived when an engine is ready and after each change of the store, so `start` and `end` that do not match the ticks at the tempo are replaced. The ticks count in the adapter's `ppqn` (192 for the Tone.js adapter, unless you give it another).
 
-The store's subscribers are told of the new seconds, and `beforeChange` is asked. A rule that refuses every change of an annotation leaves it on its old seconds.
+The store's subscribers are told of the new seconds, and `beforeChange` is asked. A rule that refuses every change of an annotation leaves it on its old seconds, and is asked again at the next change of the store or the tempo.
 
 A change of the tempo also ends an annotation edge drag in progress, and the edges go back.
 
@@ -558,7 +558,25 @@ annotationStore.update((current) =>
 engine.setTempo(140);
 ```
 
-A `beforeChange` that keeps an annotation from being edited lets its seconds through when its ticks and text are the same.
+A `beforeChange` that locks tick-based annotations should let their new seconds through, or they no longer match the clips. The change is of the seconds alone when the ids, the ticks and the text are the same:
+
+```tsx
+const isSameButSeconds = (a: AnnotationData, b: AnnotationData | undefined) =>
+  a.id === b?.id &&
+  a.startTick != null &&
+  a.startTick === b.startTick &&
+  a.endTick != null &&
+  a.endTick === b.endTick &&
+  a.lines.join('\n') === b.lines.join('\n');
+
+const annotationStore = useCreateAnnotationStore(() => initialAnnotations, {
+  beforeChange: (next, current) => {
+    const isTempoChange =
+      next.length === current.length && next.every((a, i) => isSameButSeconds(a, current[i]));
+    return isLocked && !isTempoChange ? current : next;
+  },
+});
+```
 
 ## A new engine keeps the tempos and the time signatures
 

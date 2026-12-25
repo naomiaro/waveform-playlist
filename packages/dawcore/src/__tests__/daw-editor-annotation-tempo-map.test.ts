@@ -21,9 +21,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** 120 bpm for one beat, then 60: beat 4 (tick 3840) is at 3.5 s, beat 6 at 5.5 s. */
-async function mount({ before = (_editor: any) => {} } = {}) {
-  const adapter = native();
+/** 120 bpm for one beat, then 60: beat 4 (tick 3840) is at 3.5 s, beat 6 at 5.5 s. `tempoAt` 0: 60 bpm all along. */
+async function mount({
+  before = (_editor: any) => {},
+  adapter = native() as any,
+  tempoAt = 960,
+} = {}) {
   const editor: any = await mountEditor({
     adapter: adapter as any,
     before: (e: any) => {
@@ -39,7 +42,7 @@ async function mount({ before = (_editor: any) => {} } = {}) {
   const clip = createClipFromSeconds({ audioBuffer: makeAudioBuffer(9), start: 2, duration: 1 });
   editor.arrangement.setTracks([createTrack({ name: 't', clips: [clip] })]);
   await tick(2);
-  editor.engine.setTempo(60, 960);
+  editor.engine.setTempo(60, tempoAt);
   await tick(2);
   await editor.updateComplete;
   const a = () => lane.annotations[0];
@@ -111,5 +114,103 @@ describe('tick-based annotations of <daw-editor> with several tempos and no tick
     });
     expect(clipStart()).toBe(3.5);
     expect(a()).toMatchObject({ start: 4, end: 6 });
+  });
+
+  it('count at one bpm when the page gives only one of the callbacks', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { a } = await mount({
+      before: (editor) => (editor.secondsToTicks = (s: number) => s * 1920),
+    });
+    expect(a()).toMatchObject({ start: 2, end: 3 });
+  });
+
+  it("read the adapter's exact tick, and its whole one when it has no other", async () => {
+    const { editor } = await mount();
+    expect(editor._annotationSecondsToTicks(3.5005)).toBeCloseTo(3840.48, 6);
+    const whole = Object.assign(native(), { secondsToTicksExact: undefined });
+    const { editor: other } = await mount({ adapter: whole });
+    expect(other._annotationSecondsToTicks(3.5005)).toBe(3840);
+  });
+});
+
+describe('tick-based annotations of <daw-editor> while it has no engine', () => {
+  async function takenOut(tempoAt = 960) {
+    const mounted = await mount({ tempoAt });
+    const { editor, lane, a } = mounted;
+    const events: string[] = [];
+    editor.addEventListener('daw-annotation-update', () => events.push('update'));
+    const before = a();
+    const told = vi.fn();
+    lane.annotationStore.subscribe(told);
+    editor.remove();
+    await tick(2);
+    document.body.append(editor);
+    await tick(2);
+    expect(editor.engine).toBeNull();
+    expect(a()).toEqual(before);
+    return { ...mounted, events, told };
+  }
+
+  it('keep their seconds, and nobody is told of a change', async () => {
+    const { editor, a, events, told } = await takenOut();
+    editor.adapter = native();
+    await tick(3);
+    expect(editor.engine).not.toBeNull();
+    expect(a()).toMatchObject({ start: 3.5, end: 5.5 });
+    expect(events).toEqual([]);
+    expect(told).not.toHaveBeenCalled();
+  });
+
+  it('follow a bpm the page sets meanwhile from the next engine on', async () => {
+    const { editor, a } = await takenOut(0);
+    expect(a()).toMatchObject({ start: 4, end: 6 });
+    editor.bpm = 120;
+    await tick(2);
+    expect(a()).toMatchObject({ start: 4, end: 6 });
+    editor.adapter = native();
+    await tick(3);
+    expect(a()).toMatchObject({ start: 2, end: 3 });
+  });
+
+  it('are given the seconds of the last tempos when they get other ticks', async () => {
+    const { lane, a } = await takenOut();
+    lane.querySelector('daw-annotation').endTick = 4800;
+    await tick(2);
+    expect(a()).toMatchObject({ start: 3.5, end: 4.5 });
+  });
+
+  it('follow the tick callbacks the page gives meanwhile', async () => {
+    const { editor, a } = await takenOut();
+    editor.secondsToTicks = (s: number) => s * 960;
+    editor.ticksToSeconds = (t: number) => t / 960;
+    await tick(2);
+    expect(a()).toMatchObject({ start: 4, end: 6 });
+  });
+
+  it('are there after an adapter that cannot be built on', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { editor, a } = await takenOut();
+    editor.adapter = Object.assign(native(), {
+      setTracks: () => {
+        throw new Error('no tracks');
+      },
+    });
+    await tick(3);
+    expect(a()).toMatchObject({ start: 3.5, end: 5.5 });
+  });
+
+  it("before the first engine, count at the page's bpm", async () => {
+    const editor: any = document.createElement('daw-editor');
+    stubPeakPipeline(editor);
+    editors.push(editor);
+    const lane: any = document.createElement('daw-annotation-track');
+    lane.innerHTML = '<daw-annotation id="a" start-tick="3840" end-tick="5760"></daw-annotation>';
+    editor.appendChild(lane);
+    document.body.append(editor);
+    await tick(2);
+    expect(lane.annotations[0]).toMatchObject({ start: 2, end: 3 });
+    editor.bpm = 60;
+    expect(lane.annotations[0]).toMatchObject({ start: 4, end: 6 });
   });
 });

@@ -122,22 +122,141 @@ describe('createAnnotationSecondsSweep', () => {
     ]);
   });
 
-  it('a rule of the app that rounds is asked once for each tempo', () => {
+  it('a rule of the app that rounds is asked once in each sweep: no loop', () => {
     const round = (value: number) => Math.round(value * 10) / 10;
-    const { store, set, sweep, update } = followed([inTicks('a', 3840, 4800)], {
+    const { store, set, update, told, warn } = followed([inTicks('a', 3840, 4800)], {
       beforeChange: (next) => next.map((a) => ({ ...a, start: round(a.start), end: round(a.end) })),
     });
     set(at(140));
-    sweep();
     expect(times(store)).toEqual([[1.7, 2.1]]);
     expect(update).toHaveBeenCalledTimes(1);
-    // Another change of the app does not ask again; a wrong time does.
+    expect(told).toHaveBeenCalledTimes(1);
+    // A change of the app is one more question, and one more change.
     store.update((list) => list.map((a) => ({ ...a, lines: ['other'] })));
-    expect(update).toHaveBeenCalledTimes(1);
-    store.update((list) => list.map((a) => ({ ...a, end: 9 })));
-    expect(times(store)).toEqual([[1.7, 2.1]]);
+    expect(store.getAnnotations()[0].lines).toEqual(['other']);
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(told).toHaveBeenCalledTimes(3);
     set(at(100));
     expect(times(store)).toEqual([[2.4, 3]]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  describe.each([
+    ['returns the old list', (current: readonly AnnotationData[]) => current],
+    [
+      'returns the old annotation in a new list',
+      (current: readonly AnnotationData[]) => [...current],
+    ],
+  ])('a lock that %s', (_, refuse) => {
+    function locked() {
+      const lock = { isOn: true };
+      const mounted = followed([inTicks('a', 3840, 4800), inTicks('b', 4800, 5760)], {
+        beforeChange: (next, current) => (lock.isOn ? refuse(current) : next),
+      });
+      mounted.set(at(60));
+      expect(times(mounted.store)[0]).toEqual([2, 2.5]);
+      return { ...mounted, lock };
+    }
+
+    it('holds nothing back once it is off: at a tempo it refused before', () => {
+      const { store, set, lock } = locked();
+      set(at(120));
+      lock.isOn = false;
+      set(at(60));
+      expect(times(store)).toEqual([
+        [4, 5],
+        [5, 6],
+      ]);
+    });
+
+    it('nor at the same tempo, when another annotation is edited', () => {
+      const { store, lock } = locked();
+      lock.isOn = false;
+      store.update((list) => list.map((a) => (a.id === 'b' ? { ...a, lines: ['edited'] } : a)));
+      expect(times(store)).toEqual([
+        [4, 5],
+        [5, 6],
+      ]);
+    });
+  });
+
+  it('a lock lifted by a subscriber while it writes is asked again', () => {
+    let isLocked = true;
+    const { store, set, told } = followed([inTicks('a', 3840, 4800), inTicks('b', 4800, 5760)], {
+      beforeChange: (next, current) => (isLocked ? [current[0], next[1]] : next),
+    });
+    told.mockImplementationOnce(() => {
+      isLocked = false;
+      store.update((list) => list.map((a) => (a.id === 'b' ? { ...a, lines: ['edited'] } : a)));
+    });
+    set(at(60));
+    expect(times(store)).toEqual([
+      [4, 5],
+      [5, 6],
+    ]);
+  });
+
+  it('wrong seconds a subscriber writes while it writes are corrected', () => {
+    const { store, set, told } = followed([inTicks('a', 3840, 4800)]);
+    told.mockImplementationOnce(() => store.update((list) => list.map((a) => ({ ...a, end: 9 }))));
+    set(at(60));
+    expect(times(store)).toEqual([[4, 5]]);
+  });
+
+  it('a rule that moves a tick on every call ends, with one warning', () => {
+    const { store, set, update, warn } = followed([inTicks('a', 3840, 4800)], {
+      beforeChange: (next) => next.map((a) => ({ ...a, endTick: a.endTick! + 1 })),
+    });
+    set(at(60));
+    expect(update).toHaveBeenCalledTimes(10);
+    set(at(100));
+    expect(update).toHaveBeenCalledTimes(20);
+    expect(store.getAnnotations()[0].startTick).toBe(3840);
+    expect(warn.mock.calls).toEqual([
+      [
+        'annotation seconds written 10 times in a row, each followed by another change of the annotations or the tempo — left as they are',
+      ],
+    ]);
+  });
+
+  it('a tempo set by a rule that refuses the write is followed', () => {
+    let isFirst = true;
+    const mounted = followed([inTicks('a', 3840, 4800)], {
+      beforeChange: (next, current) => {
+        if (!isFirst) return next;
+        isFirst = false;
+        mounted.set(at(60));
+        return current;
+      },
+    });
+    mounted.set(at(100));
+    expect(times(mounted.store)).toEqual([[4, 5]]);
+    expect(mounted.update).toHaveBeenCalledTimes(2);
+  });
+
+  it('a rule that refuses and sets a tempo every time ends too', () => {
+    let bpm = 60;
+    const mounted = followed([inTicks('a', 3840, 4800)], {
+      beforeChange: (_next, current) => {
+        mounted.set(at(++bpm));
+        return current;
+      },
+    });
+    mounted.set(at(60));
+    expect(mounted.update).toHaveBeenCalledTimes(10);
+    expect(mounted.warn).toHaveBeenCalledTimes(1);
+    expect(times(mounted.store)).toEqual([[2, 2.5]]);
+  });
+
+  it('a rule that changes its mind on every call is asked once in each sweep', () => {
+    let calls = 0;
+    const { store, set } = followed([inTicks('a', 3840, 4800)], {
+      beforeChange: (next, current) => (++calls % 2 === 1 ? [...current] : next),
+    });
+    set(at(60));
+    expect([calls, times(store)]).toEqual([1, [[2, 2.5]]]);
+    set(at(60));
+    expect([calls, times(store)]).toEqual([2, [[4, 5]]]);
   });
 
   it('a rule of the app that refuses is asked again at the next change', () => {
@@ -195,6 +314,27 @@ describe('createAnnotationSecondsSweep', () => {
       [2, 2.5],
       [4, 5],
     ]).toContainEqual(times(store)[0]);
+  });
+
+  it('two sweeps of one store under a rule that rounds end, with no warning', () => {
+    const beforeChange = vi.fn((next: readonly AnnotationData[]) =>
+      next.map((a) => ({ ...a, start: Math.round(a.start * 10) / 10 }))
+    );
+    const { store, set, tempo, warn } = followed([inTicks('a', 3840, 4800)], { beforeChange });
+    const other = createAnnotationSecondsSweep({
+      annotations: store.getAnnotations,
+      update: store.update,
+      tempo: () => tempo.now,
+      warn,
+    });
+    store.subscribe(other);
+    set(at(140));
+    expect(beforeChange).toHaveBeenCalledTimes(2);
+    beforeChange.mockClear();
+    store.update((list) => list.map((a) => ({ ...a, lines: ['x'] })));
+    // The edit, then each sweep's question at the first one's write and at the edit.
+    expect(beforeChange).toHaveBeenCalledTimes(5);
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('can be asked again after an owner that threw', () => {
