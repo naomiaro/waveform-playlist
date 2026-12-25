@@ -1397,7 +1397,7 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
       fireEvent.keyDown(start, { key: 'Enter' });
       expect([start.value, end.value]).toEqual(['soon', '00:00:02.000']);
       const messages = [...container.querySelectorAll('[role="alert"]')];
-      expect(messages.map((message) => message.textContent)).toEqual(['Keine Zeit', '']);
+      expect(messages.map((message) => message.textContent)).toEqual(['Keine Zeit']);
       // The next selection of the provider is shown, not hidden by the text.
       act(() => probe.controls.setSelection(3, 4));
       expect(start.value).toBe('00:00:03.000');

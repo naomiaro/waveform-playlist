@@ -48,7 +48,12 @@ function setup(props: Partial<TimeInputProps> = {}, isKept = true) {
     press: (key: string, init = {}) => fireEvent.keyDown(input, { key, ...init }),
   };
 }
-const message = () => screen.getByRole('alert').textContent;
+/** `''` when there is none: an empty alert is a stop for a screen reader's cursor. */
+const message = () => {
+  const alert = screen.queryByRole('alert');
+  if (alert !== null) expect(alert.textContent).not.toBe('');
+  return alert?.textContent ?? '';
+};
 
 describe('a time that is typed', () => {
   it('is taken by Enter once, and the focus stays', () => {
@@ -175,6 +180,19 @@ describe('text that is not a time', () => {
     }
   );
 
+  // In Chrome, VoiceOver does not say a text its live region had before: the alert is new each time.
+  it('has a new alert each time it is refused', () => {
+    const { type, press } = setup();
+    type('soon');
+    press('Enter');
+    const first = screen.getByRole('alert');
+    press('Escape');
+    type('soon');
+    press('Enter');
+    expect(screen.getByRole('alert')).not.toBe(first);
+    expect(first.isConnected).toBe(false);
+  });
+
   it('stays when the field is left, and Escape puts the time back', () => {
     const { input, type, press } = setup();
     type('soon');
@@ -258,18 +276,21 @@ describe('SelectionTimeInputs', () => {
     };
     render(<App />);
     const [start, end] = screen.getAllByRole('textbox') as HTMLInputElement[];
-    const [startMessage, endMessage] = screen.getAllByRole('alert');
+    const messageOf = (input: HTMLInputElement) =>
+      document.getElementById(input.getAttribute('aria-describedby') ?? '')?.textContent;
     fireEvent.change(start, { target: { value: 'soon' } });
     fireEvent.blur(start);
-    expect([startMessage.textContent, endMessage.textContent]).toEqual(['Keine Zeit', '']);
-    expect(start.getAttribute('aria-describedby')).toBe(startMessage.id);
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect([messageOf(start), messageOf(end)]).toEqual(['Keine Zeit', undefined]);
     fireEvent.change(end, { target: { value: '6' } });
     fireEvent.blur(end);
     expect([start.value, end.value]).toEqual(['soon', '00:00:06.000']);
     fireEvent.change(end, { target: { value: 'later' } });
     fireEvent.blur(end);
+    const [startMessage, endMessage] = screen.getAllByRole('alert');
+    expect(start.getAttribute('aria-describedby')).toBe(startMessage.id);
     expect(end.getAttribute('aria-describedby')).toBe(endMessage.id);
-    expect(endMessage.textContent).toBe('Keine Zeit');
+    expect(messageOf(end)).toBe('Keine Zeit');
     expect(startMessage.id).not.toBe(endMessage.id);
   });
 });

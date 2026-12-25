@@ -388,11 +388,13 @@ const TimeField: React.FC<{
         size="2"
         style={{ width: '140px' }}
       />
-      {/* On the page before it has a text, so that a screen reader says it. */}
+      {/* Drawn only with a message: VoiceOver's cursor stops at an empty alert. */}
       <MessageSpace data-message={message}>
-        <Text id={messageId} role="alert" size="1">
-          {isRefused ? message : null}
-        </Text>
+        {isRefused && (
+          <Text id={messageId} role="alert" size="1">
+            {message}
+          </Text>
+        )}
       </MessageSpace>
     </Flex>
   );

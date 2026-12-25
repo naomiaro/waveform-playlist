@@ -604,7 +604,12 @@ export function WamEffectsExample() {
     () => arrangement.getTracks()[0]?.id ?? ''
   );
   const [addingKey, setAddingKey] = useState<string | null>(null);
-  const [status, setStatus] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [status, setStatus] = useState<{
+    tone: 'ok' | 'error';
+    text: string;
+    // A new line each time, so that a screen reader says the same words again
+    at: number;
+  } | null>(null);
 
   const masterFx = useDynamicEffects(256);
   const trackFx = useTrackDynamicEffects();
@@ -628,7 +633,7 @@ export function WamEffectsExample() {
     async (url: string, label: string, target: 'master' | 'track') => {
       const trackId = target === 'track' ? selectedTrackId : '';
       if (target === 'track' && !trackId) {
-        setStatus({ tone: 'error', text: 'Select a track first.' });
+        setStatus({ tone: 'error', text: 'Select a track first.', at: Date.now() });
         return;
       }
       const key = target + '::' + url;
@@ -642,6 +647,7 @@ export function WamEffectsExample() {
         }
         setStatus({
           tone: 'ok',
+          at: Date.now(),
           text:
             'Loaded "' +
             label +
@@ -652,6 +658,7 @@ export function WamEffectsExample() {
       } catch (err) {
         setStatus({
           tone: 'error',
+          at: Date.now(),
           text:
             'Could not load "' + label + '": ' + (err instanceof Error ? err.message : String(err)),
         });
@@ -665,6 +672,7 @@ export function WamEffectsExample() {
   const handleAddError = useCallback((effectId: string, err: unknown) => {
     setStatus({
       tone: 'error',
+      at: Date.now(),
       text:
         'Could not add "' + effectId + '": ' + (err instanceof Error ? err.message : String(err)),
     });
@@ -687,7 +695,11 @@ export function WamEffectsExample() {
       )}
 
       {status && (
-        <StatusLine role={status.tone === 'error' ? 'alert' : 'status'} $tone={status.tone}>
+        <StatusLine
+          key={status.at}
+          role={status.tone === 'error' ? 'alert' : 'status'}
+          $tone={status.tone}
+        >
           {status.text}
         </StatusLine>
       )}

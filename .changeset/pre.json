@@ -135,6 +135,7 @@
     "recording-dead-resets",
     "remove-clip-overlapping-track",
     "reorder-out-of-page-dawcore",
+    "repeated-messages-are-said",
     "screen-reader-announcements",
     "selected-track-mark-browser",
     "selected-track-mark-core",
