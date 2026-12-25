@@ -179,6 +179,18 @@ describe('announceArrangement: edits', () => {
     expect(said).toEqual(['Undone: change track Bass', 'Undone: mute, A']);
   });
 
+  it('says nothing of an undo that changes nothing', async () => {
+    const { arrangement, said } = setup([track('A', [clip('kick', 0)])]);
+    arrangement.setTrackVolume('A', 0.5);
+    arrangement.updateTrack('A', (t) => ({ ...t, clips: t.clips.map((held) => ({ ...held })) }));
+    arrangement.undo();
+    await settle();
+    expect(said).toEqual([]);
+    arrangement.undo();
+    await settle();
+    expect(said).toEqual(['Undone: volume, A']);
+  });
+
   it('says nothing of an edit that is no undo step', async () => {
     const { arrangement, said } = setup([track('A')]);
     arrangement.addTrack(track('B'));

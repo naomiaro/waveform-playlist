@@ -50,6 +50,8 @@ function setup(options: { undoLimit?: number } = {}) {
   return { arrangement, told, edits };
 }
 
+const NOTE = { midi: 60, name: 'C4', time: 0, duration: 3, velocity: 1 };
+
 type Subject = ReturnType<typeof setup>['arrangement'];
 
 describe('the edit a subscriber is told of', () => {
@@ -73,6 +75,15 @@ describe('the edit a subscriber is told of', () => {
           clips: t.clips.map((c) => ({ ...c, offset: 2 })),
         })),
       ['clipTrim', 'B', 'b1', 1],
+    ],
+    [
+      'a clip moved, whose length the app computed again',
+      (a) =>
+        a.updateTrack('B', (t) => ({
+          ...t,
+          clips: t.clips.map((c) => ({ ...c, start: 3, duration: 2 + 1e-12 })),
+        })),
+      ['clipMove', 'B', 'b1', 1],
     ],
     ['a clip split', (a) => a.splitClip('a2', 5), ['clipSplit', 'A', 'a2', 1]],
     ['a clip removed', (a) => a.removeClip('a1'), ['clipRemove', 'A', 'a1', 1]],
@@ -416,6 +427,35 @@ describe('the edit a subscriber is told of', () => {
       expect(edits()).toEqual([['undone', ...told], undefined, ['redone', ...told]]);
     });
 
+    it.each([
+      ['over the end of', 6, 4],
+      ['inside', 6, 1],
+      ['over the start of', 4.5, 2],
+    ])('tells a take %s a clip that is loading, whose length is not known', (_, start, length) => {
+      const { arrangement, edits } = setup();
+      const loading: LoadingClip = { id: 'l1', src: 'l1.mp3', start: 5 };
+      arrangement.addClip('C', loading);
+      const engine = new EditorEngine({ arrangement, bpm: 120 });
+      const track = arrangement.getTracks()[2];
+      const added = clip('take', start, length);
+      // As its audio will be cut when it arrives.
+      const head = start > 5 ? [{ ...loading, duration: start - 5 }] : [];
+      const end = start + length;
+      const tail =
+        length < 4
+          ? [{ ...loading, id: start > 5 ? 'tail' : 'l1', start: end, offset: end - 5 }]
+          : [];
+      arrangement.updateTrack('C', { ...track, clips: [...head, ...tail, added] });
+      engine.setTempo(60);
+      arrangement.undo();
+      arrangement.redo();
+      expect(edits().filter(Boolean)).toEqual([
+        ['made', 'clipAdd', 'C', 'take', 1],
+        ['undone', 'clipAdd', 'C', 'take', 1],
+        ['redone', 'clipAdd', 'C', 'take', 1],
+      ]);
+    });
+
     it('tells a take over a clip that is loading, whose times lie between two grid units', () => {
       for (let i = 0; i < 300; i++) {
         const { arrangement, edits } = setup();
@@ -442,6 +482,31 @@ describe('the edit a subscriber is told of', () => {
         expect(edits().filter(Boolean)).toEqual([
           ['made', 'clipAdd', 'C', 'take', 1],
           ['undone', 'clipAdd', 'C', 'take', 1],
+        ]);
+      }
+    });
+
+    it('tells a split of a clip that is loading, whose times lie between two grid units', () => {
+      for (let i = 0; i < 300; i++) {
+        const { arrangement, edits } = setup();
+        const start = 1 + ((i * Math.SQRT2) % 1);
+        const offset = (i * Math.E) % 1;
+        const duration = 3 + ((i * Math.PI) % 1);
+        const at = 0.5 + ((i * Math.LN2) % 2);
+        const loading: LoadingClip = { id: 'l1', src: 'l1.mp3', start, offset, duration };
+        arrangement.addClip('C', loading);
+        const engine = new EditorEngine({ arrangement, bpm: 120 });
+        const right = { start: start + at, offset: offset + at, duration: duration - at };
+        const clips = [
+          { ...loading, duration: at },
+          { ...loading, id: 'r', ...right },
+        ];
+        arrangement.updateTrack('C', (t) => ({ ...t, clips }));
+        engine.setTempo(97.3 + i / 3);
+        arrangement.undo();
+        expect(edits().filter(Boolean)).toEqual([
+          ['made', 'clipSplit', 'C', 'l1', 1],
+          ['undone', 'clipSplit', 'C', 'l1', 1],
         ]);
       }
     });
@@ -514,6 +579,22 @@ describe('the edit a subscriber is told of', () => {
         ],
       ],
       [
+        'an end cut off, and a short copy of what is left added after it',
+        (a2) => [
+          { ...a2, duration: 1 },
+          { ...a2, id: 'r', start: 7, duration: 0.5, offset: 1.2 },
+        ],
+      ],
+      ['a clip removed, and a longer one added after it', () => [clip('new', 7, 3)]],
+      [
+        'a start cut off, and a longer clip added after it',
+        (a2) => [{ ...a2, start: 5, duration: 1, offset: 2 }, clip('new', 7, 2)],
+      ],
+      [
+        'an end cut off, and a clip added over a part of it',
+        (a2) => [{ ...a2, duration: 0.5 }, clip('new', 4.5, 1)],
+      ],
+      [
         'an end cut off, and audio from before the clip added after it',
         (a2) => [
           { ...a2, duration: 1 },
@@ -544,10 +625,161 @@ describe('the edit a subscriber is told of', () => {
     });
   });
 
+  it('tells the edit before a transaction that took itself back as it was told', () => {
+    const { arrangement, edits } = setup();
+    const act = (move: number) => {
+      arrangement.beginTransaction();
+      arrangement.moveClip('a1', move);
+      arrangement.moveClip('a1', -move);
+      arrangement.commitTransaction();
+    };
+    const steps: Array<[() => void, unknown[]]> = [
+      [() => arrangement.setTrackPan('A', -1), ['pan', 'A', undefined, 1]],
+      [() => arrangement.splitClip('a2', 5), ['clipSplit', 'A', 'a2', 1]],
+      [
+        () => arrangement.updateTrack('A', (t) => ({ ...t, name: 'x' })),
+        ['trackChange', 'A', undefined, 1],
+      ],
+    ];
+    for (const [edit, told] of steps) {
+      edit();
+      expect(edits()).toEqual([['made', ...told]]);
+      act(1);
+      expect(edits().filter(Boolean)).toEqual([]);
+      arrangement.undo();
+      expect(edits()).toEqual([['undone', ...told]]);
+    }
+  });
+
+  it('is told nothing of a step between two states with the same content', () => {
+    const { arrangement, edits } = setup();
+    arrangement.updateTrack('A', (t) => ({ ...t, clips: t.clips.map((held) => ({ ...held })) }));
+    arrangement.undo();
+    arrangement.redo();
+    expect(arrangement.canUndo).toBe(true);
+    expect(edits()).toEqual([undefined, undefined, undefined]);
+  });
+
   it('takes the same clips in another order for a change of the track', () => {
     const { arrangement, edits } = setup();
     arrangement.updateTrack('A', (t) => ({ ...t, clips: [...t.clips].reverse() }) as ClipTrack);
     expect(edits()).toEqual([['made', 'trackChange', 'A', undefined, 1]]);
+  });
+
+  it.each([
+    ['its notes', { midiNotes: [NOTE] }, { midiNotes: [NOTE] }],
+    ['its audio', { audioBuffer: buffer('x') }, { audioBuffer: buffer('x') }],
+    ['its file', { src: 'x.opus' }, { src: 'y.opus' }],
+    ['its peaks', { waveformData: {} }, { waveformData: {} }],
+  ])('tells a split of a clip that has only %s from a take over its end', (_, source, taken) => {
+    const { arrangement, edits } = setup();
+    const { audioBuffer: _audio, ...bare } = clip('x', 0);
+    const whole = { ...bare, ...source } as unknown as AudioClip;
+    const other = { ...whole, id: 'y', start: 3 };
+    const kind = 'midiNotes' in source ? 'midi' : 'audio';
+    arrangement.addTrack({ ...track('D', [whole, other]), kind } as ClipTrack);
+    const right = { ...whole, id: 'r', start: 1, duration: 1, offset: 2 };
+    for (const added of [right, { ...right, ...taken }]) {
+      arrangement.updateTrack(
+        'D',
+        (t) => ({ ...t, clips: [{ ...whole, duration: 1 }, added, other] }) as ClipTrack
+      );
+      arrangement.undo();
+    }
+    expect(edits().filter(Boolean)).toEqual([
+      ['made', 'clipSplit', 'D', 'x', 1],
+      ['undone', 'clipSplit', 'D', 'x', 1],
+      ['made', 'clipAdd', 'D', 'r', 1],
+      ['undone', 'clipAdd', 'D', 'r', 1],
+    ]);
+  });
+
+  it('tells a take over a clip that is loading and has no start', () => {
+    const { arrangement, edits } = setup();
+    const loading: LoadingClip = { id: 'l1', src: 'l1.mp3', duration: 4 };
+    arrangement.addClip('C', loading);
+    const clips = [{ ...loading, duration: 2 }, clip('take', 2, 3)];
+    arrangement.updateTrack('C', (t) => ({ ...t, clips }));
+    expect(edits().filter(Boolean)).toEqual([['made', 'clipAdd', 'C', 'take', 1]]);
+  });
+
+  it('tells a move of a clip that is loading, whose times lie between two grid units', () => {
+    const { arrangement, edits } = setup();
+    arrangement.addClip('C', { id: 'l1', src: 'l1.mp3', duration: Math.PI });
+    edits();
+    for (let i = 1; i < 100; i++) {
+      const start = i * Math.SQRT2;
+      arrangement.updateTrack(
+        'C',
+        (t) => ({ ...t, clips: [{ ...t.clips[0], start }] }) as ClipTrack
+      );
+      expect(edits()).toEqual([['made', 'clipMove', 'C', 'l1', 1]]);
+    }
+  });
+
+  it('tells two takes over a clip as clips added, in whatever order the track holds them', () => {
+    const { arrangement, edits } = setup();
+    arrangement.updateTrack('B', (t) => {
+      const [b1] = t.clips as AudioClip[];
+      return {
+        ...t,
+        clips: [
+          { ...b1, id: 'r2', start: 1.5, duration: 0.5, offset: 2.5 },
+          { ...b1, id: 'r1', start: 0.7, duration: 0.5, offset: 1.7 },
+          { ...b1, duration: 0.4 },
+          clip('take', 0.4, 0.3),
+          clip('take 2', 1.2, 0.3),
+        ],
+      } as ClipTrack;
+    });
+    expect(edits()).toEqual([['made', 'clipAdd', 'B', 'take', 2]]);
+  });
+
+  it.each<[string, (a2: AudioClip) => AudioClip[]]>([
+    [
+      'its audio added before what is left',
+      (a2) => [
+        { ...a2, id: 'r', start: 2.5, duration: 1, offset: 2 },
+        { ...a2, duration: 1 },
+      ],
+    ],
+    [
+      'other audio put into what is left, and a clip added at its end',
+      (a2) => [{ ...a2, duration: 1, offset: 0.5 }, clip('new', 5, 3)],
+    ],
+    [
+      'what is left moved, and a clip added at its end',
+      (a2) => [{ ...a2, start: 3, duration: 1 }, clip('new', 4, 3)],
+    ],
+  ])('is several for an end cut off, and %s', (_, edited) => {
+    const { arrangement, edits } = setup();
+    arrangement.updateTrack('A', (t) => ({
+      ...t,
+      clips: [t.clips[0], ...edited(t.clips[1] as AudioClip)],
+    }));
+    expect(edits()).toEqual([['made', 'several', undefined, undefined, 2]]);
+  });
+
+  it('takes a track with clips for the same one with another id and name', () => {
+    const { arrangement, edits } = setup();
+    arrangement.updateTrack('A', (t) => ({ ...t, id: 'Z', name: 'x' }));
+    expect(edits()).toEqual([['made', 'trackChange', 'Z', undefined, 1]]);
+  });
+
+  it('tells one track put in the place of two, or two in the place of one, as several', () => {
+    const { arrangement, edits } = setup();
+    const empty = (id: string) => ({ ...track(id), name: 'C' });
+    arrangement.setTrackVolume('C', 0.5);
+    edits();
+    const replace = (old: string[], next: string[]) =>
+      inOneStep(arrangement, () => {
+        old.forEach((id) => arrangement.removeTrack(id));
+        next.forEach((id) => arrangement.addTrack(empty(id), { undoable: true }));
+      });
+    replace(['C'], ['D', 'E']);
+    expect(edits().filter(Boolean)).toEqual([['made', 'several', undefined, undefined, 3]]);
+    replace(['D', 'E'], ['F']);
+    expect(edits().filter(Boolean)).toEqual([['made', 'several', undefined, undefined, 3]]);
   });
 
   it('takes a second clip of the same file for an added one', () => {

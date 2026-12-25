@@ -12,6 +12,7 @@ import type {
   LoadingClip,
   TrackId,
 } from '@waveform-playlist/core';
+import { sameRecordFields, sameTrackContent } from './history';
 import type { SavedState } from './history';
 import type { ArrangementEdit } from './types';
 import { decidePanLaws } from './mixer';
@@ -50,12 +51,11 @@ interface Pair {
 type IsRetimed = boolean;
 
 /**
- * The most grid units (3.5 ns each) two lengths taken from one clip that is
- * loading can differ by after a tempo change: its length can lie between two
- * units, and is counted from its start, which has moved.
+ * The most grid units (3.5 ns each) two ends of one place in a clip that is
+ * loading can differ by: its times can lie between two units, and its length is
+ * counted from its start, which a tempo change moves.
  */
-const RETIMED_SLACK = 2;
-const slackOf = (isRetimed: IsRetimed): number => (isRetimed ? RETIMED_SLACK : 0);
+const LENGTH_SLACK = 2;
 
 function mixerChangesOf(before: Mixer, after: Mixer, pairs: readonly Pair[]): Change[] {
   if (before === after) return [];
@@ -67,7 +67,7 @@ function mixerChangesOf(before: Mixer, after: Mixer, pairs: readonly Pair[]): Ch
   return pairs.flatMap(({ was, is }): Change[] => {
     const old = decided.get(was.id);
     const now = after.get(is.id);
-    if (!old || !now || old === now) return [];
+    if (!old || !now) return [];
     return MIXER_KINDS.filter(([key]) => old[key] !== now[key]).map(([, kind]) => ({
       kind,
       track: is,
@@ -90,30 +90,24 @@ const sourceStart = (clip: AnyClip): number => clipTimeUnits(clip.offset ?? 0);
 const sourceEnd = (clip: AnyClip): number => sourceStart(clip) + lengthUnits(clip);
 
 const sourceOf = (clip: AnyClip): unknown =>
-  isLoadingClip(clip)
-    ? clip.src
-    : (clip.midiNotes ?? clip.audioBuffer ?? clip.src ?? clip.waveformData);
+  isLoadingClip(clip) ? clip.src : (clip.midiNotes ?? clip.audioBuffer ?? clip.waveformData);
 
 /** Whether `part` is what a cut left of `whole`: the same audio, a stretch of what it played. */
 function isPartOf(part: AnyClip, whole: AnyClip, isRetimed: IsRetimed): boolean {
-  const source = sourceOf(whole);
   return (
-    source != null &&
-    sourceOf(part) === source &&
+    sourceOf(part) === sourceOf(whole) &&
     startUnits(part) >= startUnits(whole) &&
     sourceStart(part) >= sourceStart(whole) &&
-    sourceEnd(part) <= sourceEnd(whole) + slackOf(isRetimed) &&
+    sourceEnd(part) <= sourceEnd(whole) + LENGTH_SLACK &&
     (isRetimed || endUnits(part) <= endUnits(whole))
   );
 }
 
 function changeOfClip(was: AnyClip, is: AnyClip): ArrangementEditKind {
-  const isSameLength =
-    isLoadingClip(was) || isLoadingClip(is)
-      ? was.duration === is.duration
-      : clipDurationUnits(was) === clipDurationUnits(is);
+  // In units also the length of a clip that is loading changes with its start.
+  const isSameLength = was.duration === is.duration || lengthUnits(was) === lengthUnits(is);
   const isSameStart = startUnits(was) === startUnits(is);
-  const isSameOffset = clipTimeUnits(was.offset ?? 0) === clipTimeUnits(is.offset ?? 0);
+  const isSameOffset = sourceStart(was) === sourceStart(is);
   if (!isSameLength || !isSameOffset) return 'clipTrim';
   return isSameStart ? 'clipChange' : 'clipMove';
 }
@@ -133,7 +127,7 @@ function isCutByIncoming(
       const to = after ? sourceStart(after) : sourceEnd(whole);
       return { before, after, length: to - from };
     })
-    .filter(({ length }) => length > slackOf(isRetimed));
+    .filter(({ length }) => length > LENGTH_SLACK);
   const covers = (clip: AnyClip, { before, after, length }: (typeof gone)[number]): boolean => {
     const start = startUnits(clip);
     const from = before ? endUnits(before) : startUnits(whole);
@@ -146,7 +140,7 @@ function isCutByIncoming(
     return (
       isInOrder &&
       (!after || start <= startUnits(after)) &&
-      (length === Infinity || lengthUnits(clip) >= length - RETIMED_SLACK)
+      (length === Infinity || lengthUnits(clip) >= length)
     );
   };
   return gone.length > 0 && gone.every((gap) => incoming.some((clip) => covers(clip, gap)));
@@ -154,16 +148,24 @@ function isCutByIncoming(
 
 /** What was done to the clips of a track. `held`: every clip id of the state before. */
 function clipChanges({ was, is }: Pair, held: ReadonlySet<string>, isRetimed: IsRetimed): Change[] {
-  if (was.clips === is.clips) return [];
   const before = new Set<string>(was.clips.map((clip) => clip.id));
   const now = new Map<string, AnyClip>(is.clips.map((clip) => [clip.id, clip]));
   const fresh = is.clips.filter((clip) => !before.has(clip.id));
   const touched = was.clips
-    .filter((whole) => now.get(whole.id) !== whole)
+    // An edit that was taken back leaves another object with the same fields.
+    .filter((whole) => {
+      const same = now.get(whole.id);
+      return !same || !sameRecordFields<AnyClip>(same, whole);
+    })
     .map((whole) => {
       const same = now.get(whole.id);
       // The right half of a split, and the tail a take left of the clip it covers.
-      const parts = fresh.filter((clip) => !held.has(clip.id) && isPartOf(clip, whole, isRetimed));
+      // They play what comes after it: a copy of what it still plays is no part of the cut.
+      const from = same ? sourceEnd(same) - LENGTH_SLACK : 0;
+      const parts = fresh.filter(
+        (clip) =>
+          !held.has(clip.id) && sourceStart(clip) >= from && isPartOf(clip, whole, isRetimed)
+      );
       return { whole, same, parts };
     });
   const leftOver = new Set(touched.flatMap(({ parts }) => parts));
@@ -194,20 +196,11 @@ function clipChanges({ was, is }: Pair, held: ReadonlySet<string>, isRetimed: Is
   ];
 }
 
-/** Whether a field of the track itself is another one: its name, its id, how it is drawn. */
-function hasOwnChange({ was, is }: Pair): boolean {
-  const fields = (track: ArrangementTrack) =>
-    Object.entries(track).filter(([key, value]) => key !== 'clips' && value !== undefined);
-  const now = new Map(fields(is));
-  const old = fields(was);
-  return old.length !== now.size || old.some(([key, value]) => !Object.is(now.get(key), value));
-}
-
 function trackPairChanges(pair: Pair, held: ReadonlySet<string>, isRetimed: IsRetimed): Change[] {
-  if (pair.was === pair.is) return [];
+  if (sameTrackContent(pair.was, pair.is)) return [];
   const inClips = clipChanges(pair, held, isRetimed);
-  // Also when nothing that is told apart here differs: the order of the clips, say.
-  const isTrackItself = hasOwnChange(pair) || inClips.length === 0;
+  // Its name, its id, how it is drawn; or nothing told apart here, as the order of its clips.
+  const isTrackItself = !sameRecordFields(pair.was, pair.is, 'clips') || inClips.length === 0;
   return isTrackItself ? [{ kind: 'trackChange', track: pair.is }, ...inClips] : inClips;
 }
 
@@ -223,8 +216,7 @@ function movedTrack(
     const others = without(after, id);
     return without(before, id).every((track, i) => track.id === others[i].id);
   };
-  const candidates = after.filter((track, i) => track.id !== before[i].id);
-  const moved = candidates.filter((track) => explains(track.id));
+  const moved = after.filter((track) => explains(track.id));
   return moved.find((track) => track.id === hint) ?? moved[0];
 }
 
@@ -271,7 +263,6 @@ export function describeEdit(
   after: SavedState,
   moved?: TrackId
 ): EditFacts | null {
-  if (before.tracks === after.tracks && before.mixer === after.mixer) return null;
   const { pairs, added, removed } = matchTracks(before, after);
   const held = new Set<string>(before.tracks.flatMap((t) => t.clips.map((clip) => clip.id)));
   const isRetimed = before.tempoMoves !== after.tempoMoves;

@@ -399,7 +399,8 @@ export function withCurrentTracks(history: History, current: SavedState): Histor
   return mapHistoryStates(history, canon);
 }
 
-function sameRecordFields<T extends object>(a: T, b: T, skip?: keyof T): boolean {
+/** The same fields as the same values, `skip` left out. */
+export function sameRecordFields<T extends object>(a: T, b: T, skip?: keyof T): boolean {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof T>;
   for (const key of keys) {
     if (key !== skip && a[key] !== b[key]) return false;
@@ -417,7 +418,7 @@ function sameTrackFields(a: SavedTrack, b: SavedTrack): boolean {
 }
 
 /** The same fields as the same values, and clips with the same fields in the same order. */
-function sameTrackContent(a: SavedTrack, b: SavedTrack): boolean {
+export function sameTrackContent(a: SavedTrack, b: SavedTrack): boolean {
   return (
     a === b ||
     (sameRecordFields(a, b, 'clips') &&
