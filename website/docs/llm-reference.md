@@ -5845,6 +5845,15 @@ const CLIP_BOUNDARY_TOUCH_HANDLE_WIDTH = 24; // px, with touchOptimized / touch-
 const SELECTED_TRACK_BAR_WIDTH = 4; // px, the bar at the start of the track's controls
 const FORCED_SELECTED_TRACK_BAR_WIDTH = 6; // px, the bar in forced colours
 const SELECTED_TRACK_LINE_WIDTH = 2; // px, the lines along the top and the bottom of the track
+/** The selected track id of an editor shown again after it could not hear its arrangement (a React
+ * provider in a hidden <Activity>, a <daw-editor> out of the page): null when its track went
+ * meanwhile, else the id. hadTrack: whether the id named a track when the absence began, or when it
+ * was chosen during it; an id that named none is kept (selectedTrackAbsence.ts). */
+function selectedTrackAfterAbsence(
+  selected: TrackId | null,
+  hadTrack: boolean,
+  hasTrack: (trackId: TrackId) => boolean
+): TrackId | null;
 /** Whether an event's target is a checkbox or a radio button, whose click is also the change of
  * its value (toggleInput.ts). Both editors select a track after such a click. */
 function isToggleInput(target: unknown): boolean;

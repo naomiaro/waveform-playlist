@@ -99,6 +99,7 @@ export * from './trackControlText';
 export * from './trackButtonLook';
 export * from './clipBoundaryLook';
 export * from './selectedTrackLook';
+export { selectedTrackAfterAbsence } from './selectedTrackAbsence';
 export { stopUnavailablePresses } from './heldPress';
 export * from './toggleInput';
 export * from './sliderTouch';

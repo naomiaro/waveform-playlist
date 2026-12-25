@@ -32,6 +32,7 @@ import {
   useZoom,
   useSelectedTrackId,
   useSelection,
+  useTrackUse,
 } from '../contexts/providerContexts';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import type { Arrangement, EditorEngine } from '@waveform-playlist/engine';
@@ -72,6 +73,7 @@ type Probe = ReturnType<typeof useSelection> &
   > & {
     masterVolume: number;
     isReady: boolean;
+    trackUse: ReturnType<typeof useTrackUse>;
     arrangement: ReturnType<typeof useArrangement>;
     engine: () => EditorEngine | null;
   };
@@ -96,8 +98,10 @@ const ProbeChild: React.FC = () => {
   const { masterVolume } = useMixer();
   const { isReady } = useTimeline();
   const arrangement = useArrangement();
+  const trackUse = useTrackUse();
   const { playoutRef } = useEngineRefs();
   probe = {
+    trackUse,
     arrangement,
     engine: () => playoutRef.current,
     ...selection,
@@ -654,6 +658,63 @@ describe('calls made while the engine is being rebuilt (#826)', () => {
       });
       await reveal();
       expect(selectedInProviderAndEngine()).toEqual(['track-c', 'track-c']);
+    });
+
+    it('a track chosen while hidden and then removed is not selected after the reveal', async () => {
+      const arrangement = testArrangement([makeTrack('track-a'), makeTrack('track-b')]);
+      const { hide, reveal } = await mountInActivity(arrangement);
+      hide();
+      act(() => probe.setSelectedTrackId('track-b'));
+      act(() => arrangement.removeTrack('track-b'));
+      await reveal();
+      expect(selectedInProviderAndEngine()).toEqual([null, null]);
+    });
+
+    it('so is one whose choice waited for the end of an event and landed after the hide', async () => {
+      const arrangement = testArrangement([makeTrack('track-a'), makeTrack('track-b')]);
+      const { hide, reveal } = await mountInActivity(arrangement);
+      act(() => probe.trackUse.selectAfterEvent('track-b'));
+      hide();
+      await act(() => settle(5));
+      expect(probe.selectedTrackId).toBe('track-b');
+      act(() => arrangement.removeTrack('track-b'));
+      await reveal();
+      expect(selectedInProviderAndEngine()).toEqual([null, null]);
+    });
+
+    it('the same id chosen again after its track went is kept, as any id without a track', async () => {
+      const arrangement = testArrangement([makeTrack('track-a'), makeTrack('track-b')]);
+      const { hide, reveal } = await mountInActivity(arrangement);
+      act(() => probe.setSelectedTrackId('track-b'));
+      hide();
+      act(() => arrangement.removeTrack('track-b'));
+      act(() => probe.setSelectedTrackId('track-b'));
+      await reveal();
+      expect(selectedInProviderAndEngine()).toEqual(['track-b', 'track-b']);
+    });
+
+    it('a track that setTracks takes and brings back while hidden stays selected', async () => {
+      const arrangement = testArrangement([makeTrack('track-a'), makeTrack('track-b')]);
+      const { hide, reveal } = await mountInActivity(arrangement);
+      act(() => probe.setSelectedTrackId('track-b'));
+      const tracks = arrangement.getTracks();
+      hide();
+      act(() => arrangement.setTracks([]));
+      act(() => arrangement.setTracks(tracks));
+      await reveal();
+      expect(selectedInProviderAndEngine()).toEqual(['track-b', 'track-b']);
+    });
+
+    it('an id that setTracks dropped between two hides is kept through the second', async () => {
+      const arrangement = testArrangement([makeTrack('track-a'), makeTrack('track-b')]);
+      const { hide, reveal } = await mountInActivity(arrangement);
+      act(() => probe.setSelectedTrackId('track-b'));
+      hide();
+      await reveal();
+      act(() => arrangement.setTracks([]));
+      hide();
+      await reveal();
+      expect(selectedInProviderAndEngine()).toEqual(['track-b', 'track-b']);
     });
   });
 

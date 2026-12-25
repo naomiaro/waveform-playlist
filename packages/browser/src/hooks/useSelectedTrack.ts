@@ -1,4 +1,4 @@
-import type { TrackId } from '@waveform-playlist/core';
+import { selectedTrackAfterAbsence, type TrackId } from '@waveform-playlist/core';
 import { useState, useCallback, useEffect, useMemo, useRef, type RefObject } from 'react';
 import type { Arrangement, EditorEngine } from '@waveform-playlist/engine';
 
@@ -34,8 +34,9 @@ export interface TrackUse {
  * away by an undo, a redo or an abort, or given a new id, nothing is
  * selected. A `setTracks` that drops the track keeps the id. The engine has
  * the same rule for its own copy. What happens while the provider is hidden in
- * an `<Activity>` is not heard: a track that was there at the hide and is gone
- * at the reveal is not selected any more, whatever took it away.
+ * an `<Activity>` is not heard: at the reveal an id that had its track at the
+ * hide, or when it was chosen while hidden, and has none now is cleared,
+ * whatever took the track away (core's `selectedTrackAfterAbsence`).
  *
  * Every choice goes through `setSelectedTrackId` or `trackUse`, and each takes
  * back the selection that waits for the end of an event: so the last choice
@@ -54,19 +55,26 @@ export function useSelectedTrack({
   // The value outside render: what a new engine is given.
   const selectedTrackIdRef = useRef<string | null>(null);
 
-  // The selected id at the last unsubscribe, when its track was there then.
-  const heldAtUnsubscribeRef = useRef<string | null>(null);
+  // Whether the selected id named a track when it was chosen, or at a later
+  // unsubscribe. Read at the next subscribe.
+  const hadTrackRef = useRef(false);
 
   // The selection that waits for the end of an event.
   const waiting = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
+  const hasTrack = useCallback(
+    (trackId: TrackId) => arrangement.getTracks().some((track) => track.id === trackId),
+    [arrangement]
+  );
+
   const write = useCallback(
     (trackId: TrackId | null) => {
       selectedTrackIdRef.current = trackId;
+      hadTrackRef.current = trackId !== null && hasTrack(trackId);
       setSelectedTrackIdState(trackId);
       engineRef.current?.selectTrack(trackId);
     },
-    [engineRef]
+    [engineRef, hasTrack]
   );
 
   const setSelectedTrackId = useCallback(
@@ -89,22 +97,17 @@ export function useSelectedTrack({
         waiting.current = setTimeout(() => {
           // A handler that removed the track leaves nothing selected, as the
           // remove button does: the press selects, and the removal clears it.
-          const isThere = arrangement.getTracks().some((track) => track.id === trackId);
-          write(isThere ? trackId : null);
+          write(hasTrack(trackId) ? trackId : null);
         });
       },
     }),
-    [arrangement, write]
+    [hasTrack, write]
   );
 
   useEffect(() => {
-    const isGone = (trackId: TrackId) =>
-      !arrangement.getTracks().some((track) => track.id === trackId);
-
-    // A reveal: a track that went while nothing was heard. Only the id that had
-    // its track at the hide: one that `setTracks` dropped before it is kept.
-    const held = heldAtUnsubscribeRef.current;
-    if (held !== null && held === selectedTrackIdRef.current && isGone(held)) write(null);
+    // A reveal: the track may have gone while nothing was heard.
+    const shown = selectedTrackIdRef.current;
+    if (selectedTrackAfterAbsence(shown, hadTrackRef.current, hasTrack) !== shown) write(null);
 
     const unsubscribe = arrangement.subscribe((change) => {
       // The engine's rule (`_onArrangementChange`): a removal, an undo, a
@@ -117,14 +120,14 @@ export function useSelectedTrack({
         type === undefined || type === 'remove' || type === 'restore' || type === 'update';
       if (!mayTakeTrackAway) return;
       const selected = selectedTrackIdRef.current;
-      if (selected !== null && isGone(selected)) write(null);
+      if (selected !== null && !hasTrack(selected)) write(null);
     });
     return () => {
       unsubscribe();
       const selected = selectedTrackIdRef.current;
-      heldAtUnsubscribeRef.current = selected !== null && !isGone(selected) ? selected : null;
+      hadTrackRef.current = selected !== null && hasTrack(selected);
     };
-  }, [arrangement, write]);
+  }, [arrangement, hasTrack, write]);
 
   return {
     selectedTrackId,

@@ -272,6 +272,213 @@ describe('the editor owns the selection across engines', () => {
   });
 });
 
+// Out of the page the editor hears nothing of its arrangement, as the React
+// provider in a hidden <Activity>: the same cases are in browser's
+// callsWhileEngineIsBuilt.test.tsx.
+describe('a selected track that goes while the editor is out of the page (#1039)', () => {
+  const plain = (id: string) => ({
+    ...createTrack({ name: id, kind: 'midi' as const, clips: [] }),
+    id,
+  });
+
+  async function playing(...ids: string[]) {
+    const editor: Editor = await mountEditor();
+    const arrangement = createArrangement({ tracks: ids.map(plain) });
+    editor.arrangement = arrangement;
+    await tick(2);
+    return { editor, arrangement };
+  }
+
+  /** Back in the page: before a new adapter, and with the engine it builds. */
+  async function selectedAfterReturn(editor: Editor): Promise<[string | null, string | null]> {
+    document.body.appendChild(editor);
+    const atReturn = editor.selectedTrackId;
+    editor.adapter = makeFakeAdapter().adapter;
+    await tick(2);
+    expect(editor.selectedTrackId).toBe(atReturn);
+    return [atReturn, engineSelection(editor)];
+  }
+
+  type Arranged = ReturnType<typeof createArrangement>;
+  const waysToTakeTheTrackAway: [string, (arrangement: Arranged) => void][] = [
+    ['removed', (arrangement) => arrangement.removeTrack('c')],
+    ['taken away by an undo', (arrangement) => arrangement.undo()],
+    ['given a new id', (arrangement) => arrangement.updateTrack('c', plain('d'))],
+    // Nobody hears that it was a `setTracks`, which keeps the id in the page.
+    ['dropped by setTracks', (arrangement) => arrangement.setTracks([plain('a')])],
+  ];
+
+  it.each(waysToTakeTheTrackAway)('%s: nothing is selected at the return', async (_way, take) => {
+    const { editor, arrangement } = await playing('a');
+    arrangement.addTrack(plain('c'), { undoable: true });
+    editor.selectedTrackId = 'c';
+    const seen = selectEvents(editor);
+    editor.remove();
+    expect(editor.selectedTrackId).toBe('c');
+    take(arrangement);
+    expect(await selectedAfterReturn(editor)).toEqual([null, null]);
+    // As in the page: a clear is announced by no event.
+    expect(seen).toEqual([]);
+  });
+
+  it('the controls linked to the editor are told after the clear', async () => {
+    const { editor, arrangement } = await playing('a', 'b');
+    editor.selectedTrackId = 'b';
+    editor.remove();
+    arrangement.setTracks([plain('a')]);
+    const told: (string | null)[] = [];
+    const stop = editor._subscribeTrackControls(() => told.push(editor.selectedTrackId));
+    document.body.appendChild(editor);
+    stop();
+    expect(told[told.length - 1]).toBeNull();
+  });
+
+  it('chosen while out of the page and then removed: nothing is selected', async () => {
+    const { editor, arrangement } = await playing('a', 'b');
+    editor.remove();
+    editor.selectedTrackId = 'b';
+    arrangement.removeTrack('b');
+    expect(await selectedAfterReturn(editor)).toEqual([null, null]);
+  });
+
+  it('a track that is still there stays selected', async () => {
+    const { editor, arrangement } = await playing('a', 'b');
+    editor.selectedTrackId = 'b';
+    editor.remove();
+    arrangement.removeTrack('a');
+    expect(await selectedAfterReturn(editor)).toEqual(['b', 'b']);
+  });
+
+  it('a track that setTracks takes and brings back before the return stays selected', async () => {
+    const { editor, arrangement } = await playing('a', 'b');
+    editor.selectedTrackId = 'b';
+    const tracks = arrangement.getTracks();
+    editor.remove();
+    arrangement.setTracks([]);
+    arrangement.setTracks(tracks);
+    expect(await selectedAfterReturn(editor)).toEqual(['b', 'b']);
+  });
+
+  it('an id that setTracks dropped before the editor left is kept for when it comes back', async () => {
+    const { editor, arrangement } = await playing('a', 'b');
+    editor.selectedTrackId = 'b';
+    const tracks = arrangement.getTracks();
+    arrangement.setTracks([]);
+    editor.remove();
+    expect(editor.selectedTrackId).toBe('b');
+    expect(await selectedAfterReturn(editor)).toEqual(['b', null]);
+    arrangement.setTracks(tracks);
+    expect([editor.selectedTrackId, engineSelection(editor)]).toEqual(['b', 'b']);
+  });
+
+  it('chosen again once it is back, then removed: nothing is selected', async () => {
+    const { editor, arrangement } = await playing('a', 'b');
+    editor.selectedTrackId = 'b';
+    const tracks = arrangement.getTracks();
+    arrangement.setTracks([]);
+    editor.remove();
+    arrangement.setTracks(tracks);
+    editor.selectedTrackId = 'b';
+    arrangement.removeTrack('b');
+    expect(await selectedAfterReturn(editor)).toEqual([null, null]);
+  });
+
+  it('chosen again after its track went: no new choice, as such an id is refused', async () => {
+    const { editor, arrangement } = await playing('a', 'b');
+    editor.selectedTrackId = 'b';
+    editor.remove();
+    arrangement.removeTrack('b');
+    editor.selectedTrackId = 'b';
+    expect(await selectedAfterReturn(editor)).toEqual([null, null]);
+  });
+
+  it('a move within the page changes nothing, with its track there or dropped by setTracks', async () => {
+    const { editor, arrangement } = await playing('a', 'b');
+    const place = document.createElement('div');
+    document.body.appendChild(place);
+    editor.selectedTrackId = 'b';
+    place.appendChild(editor);
+    expect(editor.selectedTrackId).toBe('b');
+    arrangement.setTracks([plain('a')]);
+    document.body.appendChild(editor);
+    expect(editor.selectedTrackId).toBe('b');
+    place.remove();
+  });
+
+  it('a stay inside another editor, which refuses it, counts as out of the page', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { editor, arrangement } = await playing('a', 'b');
+    const outer: Editor = await mountEditor();
+    editor.selectedTrackId = 'b';
+    outer.appendChild(editor);
+    arrangement.removeTrack('b');
+    editor.remove();
+    expect(await selectedAfterReturn(editor)).toEqual([null, null]);
+  });
+
+  it('nor does leaving that other editor clear a track that is back before the return', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { editor, arrangement } = await playing('a', 'b');
+    const outer: Editor = await mountEditor();
+    editor.selectedTrackId = 'b';
+    const tracks = arrangement.getTracks();
+    outer.appendChild(editor);
+    arrangement.setTracks([]);
+    editor.remove();
+    arrangement.setTracks(tracks);
+    expect(await selectedAfterReturn(editor)).toEqual(['b', 'b']);
+  });
+
+  it('a selected <daw-track> the page takes out meanwhile is not selected at the return', async () => {
+    const { editor, ids } = await editorWithTracks('A', 'B');
+    editor.selectedTrackId = ids[1];
+    editor.remove();
+    editor.querySelectorAll('daw-track')[1].remove();
+    expect(await selectedAfterReturn(editor)).toEqual([null, null]);
+  });
+
+  it('a waiting <daw-track> stays selected through the return', async () => {
+    const editor: Editor = await mountEditor({ adapter: null });
+    const { trackId } = await waitingTrack(editor);
+    editor.selectedTrackId = trackId;
+    editor.remove();
+    expect(await selectedAfterReturn(editor)).toEqual([trackId, trackId]);
+  });
+});
+
+describe('a new engine in the page', () => {
+  it('keeps an id that setTracks dropped, as React does', async () => {
+    const editor: Editor = await mountEditor({ adapter: null });
+    const track = { ...createTrack({ name: 'S', kind: 'midi', clips: [] }), id: 's' };
+    const arrangement = createArrangement({ tracks: [track] });
+    editor.arrangement = arrangement;
+    editor.selectedTrackId = 's';
+    arrangement.setTracks([]);
+    editor.adapter = makeFakeAdapter().adapter;
+    await tick(2);
+    expect([editor.selectedTrackId, engineSelection(editor)]).toEqual(['s', null]);
+    arrangement.setTracks([track]);
+    expect(engineSelection(editor)).toBe('s');
+  });
+
+  it.each([
+    ['without an engine', false],
+    ['with one', true],
+  ])('a selected track that is refused at its entry is not selected (%s)', async (_n, engine) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor: Editor = await mountEditor({ adapter: engine ? undefined : null });
+    vi.spyOn(editor._arrangement, 'addTrack').mockImplementation(() => {
+      throw new Error('refused');
+    });
+    const added = editor.addTrack(midi('W'));
+    added.catch(() => {});
+    editor.selectedTrackId = editor.tracks[0].trackId;
+    if (!engine) editor.adapter = makeFakeAdapter().adapter;
+    await expect(added).rejects.toThrow('refused');
+    expect(editor.selectedTrackId).toBeNull();
+  });
+});
+
 describe('the split reads the editor’s selection (#971)', () => {
   const clipIds = (editor: Editor, trackId: string): string[] =>
     editor._arrangement
