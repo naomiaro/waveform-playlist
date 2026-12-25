@@ -718,6 +718,7 @@ A lightweight single-track audio player that uses `HTMLMediaElement` (`<audio>`)
 
 ```
 src              String    —        Audio source URL
+name             String    —        What a screen reader hears the audio called
 peaks-src        String    —        Pre-computed BBC audiowaveform peaks URL (.dat/.json) — a file that cannot be read or receives no data for 30 s: scrubber only, daw-ready fires
 wave-height      Number    100      Waveform height in px
 timescale        Boolean   false    Show time ruler

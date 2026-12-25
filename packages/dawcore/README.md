@@ -458,7 +458,7 @@ A change needs no new adapter and does not interrupt playback. A take keeps the 
 
 Click the waveform to seek. Omit `peaks-src` for a scrubber-only fallback (no waveform, still playable). See `examples/dawcore-native/player.html` for a runnable demo with both modes.
 
-The player tells a screen reader that its audio loaded or could not be loaded, and of Pause, Stop and the end of playback. It has no name for the track, so these messages say `Untitled`; give one with `player.announcementText = { untitledTrack: 'Episode 12' }`, which also translates or silences each message ([Screen Reader Announcements](https://naomiaro.github.io/waveform-playlist/docs/react/guides/screen-readers)).
+The player tells a screen reader that its audio loaded or could not be loaded, and of Pause, Stop and the end of playback. The messages about the audio use the player's `name` (`<daw-player name="Episode 12">`), or `Untitled` without one; `player.announcementText` translates or silences each message ([Screen Reader Announcements](https://naomiaro.github.io/waveform-playlist/docs/react/guides/screen-readers)).
 
 ## Keyboard Shortcuts
 
@@ -705,7 +705,7 @@ Formatted playback-time readout. Must be inside a `<daw-transport for="editor-id
 
 Standalone single-track player — see [Single-Track Player](#single-track-player). No `adapter`/`AudioContext`/`EditorEngine`; wraps `@waveform-playlist/media-element-playout`.
 
-Attributes: `src`, `peaks-src`, `wave-height` (default `100`), `timescale`, `mono`, `bar-width` (default `1`), `bar-gap` (default `0`), `rounded-bars`, `playback-rate` (default `1`; any finite number goes to the audio element, which decides which rates play, and the property reads the rate that plays; text that is no number plays at `1`). An invalid number draws the default, with a warning ([Number Attributes](./COMPONENTS.md#number-attributes)).
+Attributes: `src`, `name` (what a screen reader hears the audio called), `peaks-src`, `wave-height` (default `100`), `timescale`, `mono`, `bar-width` (default `1`), `bar-gap` (default `0`), `rounded-bars`, `playback-rate` (default `1`; any finite number goes to the audio element, which decides which rates play, and the property reads the rate that plays; text that is no number plays at `1`). An invalid number draws the default, with a warning ([Number Attributes](./COMPONENTS.md#number-attributes)).
 
 Properties: `isPlaying`, `isPaused` (a play was paused and not stopped since), `duration`, `currentTime` (get/set), `volume` (get/set), `audioElement` (underlying `HTMLAudioElement | null`), `announcementText` (the words a screen reader is told, core's `Partial<AnnouncementText>`).
 
@@ -1149,10 +1149,10 @@ Every message, and what is left silent: [Screen Reader Announcements](https://na
 grep -rlE "daw-player" --include='*.html' --include='*.js' --include='*.mjs' --include='*.jsx' --include='*.ts' --include='*.tsx' --exclude-dir=node_modules . | xargs grep -nE "aria-live|role=.(alert|status)"
 ```
 
-**Replace with:** the text without the live region. The player has no name for its track and says `Untitled loaded`: name it, or change, translate or silence (`''`) any message, with `announcementText`; `announce()` says a message of your own:
+**Replace with:** the text without the live region. Give the player a `name` (`<daw-player name="Episode 12">` says `Episode 12 loaded`; without one it says `Untitled loaded`). `announcementText` changes, translates or silences (`''`) any message, and `announce()` says one of your own:
 
 ```js
-player.announcementText = { untitledTrack: 'Episode 12', stopped: () => '' };
+player.announcementText = { stopped: () => '' };
 player.announce('Bookmark saved');
 ```
 

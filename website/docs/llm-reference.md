@@ -3495,7 +3495,7 @@ interface UpdateTrackOptions {
 
 // editor.announcementText: Partial<AnnouncementText> | undefined — the words announced to a screen reader (see
 // "Announcements"). editor.announce(message, options?: AnnounceOptions): void — a message of your own.
-// <daw-player> has both too; it has no track name, so its messages say untitledTrack.
+// <daw-player> has both too; its `name` attribute (property `name: string`) is what the audio is called, untitledTrack without one.
 
 // editor.selectedTrackId: TrackId | null — writable. An id editor.tracks lists
 // selects it and fires 'daw-track-select'; the same id changes nothing; null

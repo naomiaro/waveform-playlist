@@ -348,7 +348,6 @@ const PLAYERS = [
     name: 'MediaElementProvider',
     tag: ['@react', '@media-element', '@accessibility'],
     url: (docs?: string) => `${docs}/examples/media-element`,
-    // The page's three players name their tracks.
     loaded: ['Bass loaded', 'Kick loaded'],
     region: '[data-announcements]',
   },
@@ -356,7 +355,7 @@ const PLAYERS = [
     name: '<daw-player>',
     tag: ['@webcomponents', '@accessibility'],
     url: () => `${DAWCORE}/player.html`,
-    loaded: ['Untitled loaded'],
+    loaded: ['Loop loaded', 'Sonnet loaded'],
     region: 'daw-player .announcements',
   },
 ];

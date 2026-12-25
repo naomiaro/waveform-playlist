@@ -140,13 +140,14 @@ Both are JavaScript only; there is no attribute. A `<daw-track>` or `<daw-clip>`
 
 The element has the same `announcementText` and `announce()`, and says of its one track what `MediaElementProvider` says: that the audio loaded or could not be loaded, Pause, Stop and the end of playback. A new `src` during playback says nothing of the play it ends.
 
-The player has no name for its track, so the messages about its audio say `Untitled`. Give the name yourself:
+Give the player a `name`, or the messages about its audio say `Untitled`:
 
-```js
-const player = document.querySelector('daw-player');
-
-player.announcementText = { untitledTrack: 'Episode 12' };
+```html
+<!-- "Episode 12 loaded" -->
+<daw-player src="/audio/episode-12.mp3" name="Episode 12"></daw-player>
 ```
+
+A new `name` alone is not announced.
 
 The same `src` set again, or a player moved in the page, loads its audio again without saying so. The positions are the player's own: Stop goes to the start, and after the end of the audio the playhead stays there (`Playback ended, cursor at 2 minutes`), where `MediaElementProvider` goes back to where the play began.
 

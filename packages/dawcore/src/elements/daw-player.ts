@@ -6,6 +6,7 @@ import {
   DEFAULT_SAMPLE_RATE,
   PLAYBACK_RATE_RULE,
   numberUnder,
+  shownTrackName,
   shownValue,
 } from '@waveform-playlist/core';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -76,6 +77,8 @@ export class DawPlayerElement extends AnnouncingElement {
    */
   private _srcGiven = false;
   @property({ type: String, attribute: 'peaks-src' }) peaksSrc = '';
+  /** The name of the audio, for a screen reader; one that is empty or blank is none. */
+  @property() name = '';
   // The numbers follow the native rule (#980): the text is read by HTML's
   // rules (integer for wave-height, float for the rest), and an invalid value
   // draws the default, with a warning; the attribute keeps the page's text.
@@ -554,6 +557,10 @@ export class DawPlayerElement extends AnnouncingElement {
   /** The audio that was last said to have loaded; the same one loaded again is not news. */
   private _announcedSrc: string | null = null;
 
+  private _spokenName(): string {
+    return shownTrackName(this.name, this._announcements.untitledTrack());
+  }
+
   private _sayPlayback(news: PlayNews): void {
     this._announcements.playback(news, this._playState);
   }
@@ -571,7 +578,7 @@ export class DawPlayerElement extends AnnouncingElement {
     if (this._announcedSrc !== this._currentSrc) {
       this._announcedSrc = this._currentSrc;
       this._announcements.say('tracksLoaded', () => ({
-        tracks: [this._announcements.untitledTrack()],
+        tracks: [this._spokenName()],
       }));
     }
     // duration (and the ruler SPP derived from it) is a render input read
@@ -635,7 +642,7 @@ export class DawPlayerElement extends AnnouncingElement {
     console.warn('[dawcore] <daw-player> failed to load src: ' + (err?.message ?? 'unknown'));
     this._announcedSrc = null;
     this._announcements.say('loadFailed', () => ({
-      names: [this._announcements.untitledTrack()],
+      names: [this._spokenName()],
     }));
     // The failed load has no length: the ruler draws it again from the
     // engine's duration (0), not the old audio's.
