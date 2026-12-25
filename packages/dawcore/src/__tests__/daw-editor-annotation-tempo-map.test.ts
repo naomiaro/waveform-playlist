@@ -213,6 +213,20 @@ describe('tick-based annotations of <daw-editor> while it has no engine', () => 
     expect(lane.annotations[1]).toMatchObject({ start: 7.5, end: 9.5 });
   });
 
+  it('that are new and start at 0 get their seconds once too', async () => {
+    const { editor, lane, a } = await takenOut();
+    editor.bpm = 120;
+    lane.insertAdjacentHTML(
+      'afterbegin',
+      '<daw-annotation id="n" start-tick="0" end-tick="1920"></daw-annotation>'
+    );
+    await tick(2);
+    expect(a()).toMatchObject({ id: 'n', start: 0, end: 1 });
+    editor.bpm = 60;
+    await tick(2);
+    expect(a()).toMatchObject({ id: 'n', start: 0, end: 1 });
+  });
+
   it('keep them when the page sets a ppqn, until the next engine', async () => {
     const { editor, a } = await takenOut();
     editor.ppqn = 480;
