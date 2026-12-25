@@ -51,12 +51,14 @@ const keptTimes = new WeakMap<object, KeptTime>();
  *  is built on the arrangement: what its adapter has counts, not what was kept. */
 const players = new WeakMap<object, TempoPlayer>();
 
-/** What an adapter had when its engine let it go, for one that is kept
- *  (`keepAdapter`): untouched since, it has the time of that arrangement, not
- *  one of its own. */
-const releasedTimes = new WeakMap<object, string>();
-/** The same for an adapter without `musicalTime`: its tempo. */
-const releasedTempos = new WeakMap<object, number>();
+/** The lists an adapter had from an arrangement when its engine let it go, as
+ *  JSON, for one that is used again (`keepAdapter`, or a start that failed):
+ *  untouched since, they are that arrangement's, not its own. A list that is
+ *  left out is its own. */
+const releasedTimes = new WeakMap<object, { readonly tempos?: string; readonly meters?: string }>();
+/** The same for an adapter without `musicalTime`: its tempo. `null`: one that
+ *  does not convert was given a tempo by a start that failed; it may have it. */
+const releasedTempos = new WeakMap<object, number | null>();
 
 /** The kept lists an adapter was given, and what it read back then. While it
  *  reads the same, the next engine gets the kept one: a tick counted in another
@@ -102,7 +104,13 @@ function timeOf(adapter: PlayoutAdapter | null): MusicalTime | undefined {
   try {
     const time: unknown = adapter.musicalTime;
     if (time == null) return undefined;
-    if (isMusicalTime(time)) return time;
+    // A copy: an adapter may change its own list in place.
+    if (isMusicalTime(time)) {
+      return {
+        tempos: time.tempos.map((tempo) => ({ ...tempo })),
+        meters: time.meters.map((meter) => ({ ...meter })),
+      };
+    }
     problem = shownValue(time);
   } catch (error) {
     problem = error;
@@ -168,8 +176,63 @@ export function releaseMusicalTime(arrangement: object, player: TempoPlayer): vo
   const { adapter } = player;
   if (!adapter) return;
   const time = timeOf(adapter);
-  if (time) releasedTimes.set(adapter, JSON.stringify(time));
-  else releasedTempos.set(adapter, player.bpm());
+  if (time) {
+    releasedTimes.set(adapter, {
+      tempos: JSON.stringify(time.tempos),
+      meters: JSON.stringify(time.meters),
+    });
+  } else releasedTempos.set(adapter, player.bpm());
+}
+
+/** What the app itself has set on an adapter: a list that is left out is not the app's. */
+export interface OwnTime {
+  readonly tempos?: MusicalTime['tempos'];
+  readonly meters?: MusicalTime['meters'];
+  /** For an adapter without `musicalTime`: the tempo it has, whoever set it. */
+  readonly bpm?: number;
+}
+
+/** Read before a hand-over, for `noteFailedStart`. */
+export function ownTimeOf(adapter: PlayoutAdapter | null, ppqn: number): OwnTime {
+  if (!adapter) return {};
+  const time = timeOf(adapter);
+  if (time) return ownLists(adapter, time);
+  return { bpm: onlyTempoOf(adapter, ppqn) };
+}
+
+function ownLists(adapter: PlayoutAdapter, { tempos, meters }: MusicalTime): OwnTime {
+  const released = releasedTimes.get(adapter);
+  const isTouched =
+    (released?.tempos !== undefined && released.tempos !== JSON.stringify(tempos)) ||
+    (released?.meters !== undefined && released.meters !== JSON.stringify(meters));
+  const isOwn = (list: 'tempos' | 'meters') => isTouched || released?.[list] === undefined;
+  return {
+    ...(tempos.length > 0 && isOwn('tempos') && { tempos }),
+    ...(meters.length > 0 && isOwn('meters') && { meters }),
+  };
+}
+
+/**
+ * An engine did not start on `adapter`, which had `own` before. Whatever else
+ * it has now came from that start, and the next one replaces it.
+ */
+export function noteFailedStart(adapter: PlayoutAdapter | null, ppqn: number, own: OwnTime): void {
+  if (!adapter) return;
+  const time = timeOf(adapter);
+  if (time) {
+    releasedTimes.set(adapter, {
+      ...(!isSame(time.tempos, own.tempos) && { tempos: JSON.stringify(time.tempos) }),
+      ...(!isSame(time.meters, own.meters) && { meters: JSON.stringify(time.meters) }),
+    });
+    return;
+  }
+  let bpm: number | null | undefined = null;
+  try {
+    if (adapter.ticksToSeconds) bpm = onlyTempoOf(adapter, ppqn);
+  } catch {
+    // The caller throws what failed the start: that is the error to see.
+  }
+  if (bpm !== undefined && (bpm === null || bpm !== own.bpm)) releasedTempos.set(adapter, bpm);
 }
 
 /** The one tempo `adapter` plays, or `undefined`: it has several, or does not say. */
@@ -252,16 +315,16 @@ function giveMusicalTime(
   ppqn: number,
   kept: KeptTime
 ): void {
-  const had = JSON.stringify(own);
-  // Not touched since the engine before let it go: what it has was that arrangement's.
-  const isUntouched = releasedTimes.get(adapter) === had;
+  const apps = ownLists(adapter, own);
   const tempos = rescaleTempos(kept.tempos.list, kept.tempos.ppqn, ppqn);
   const meters = metersIn(ppqn, kept.meters);
   const next: MusicalTime = {
-    tempos: isUntouched || own.tempos.length === 0 ? tempos : own.tempos,
-    meters: isUntouched || own.meters.length === 0 ? meters : own.meters,
+    tempos: apps.tempos ?? tempos,
+    meters: apps.meters ?? meters,
   };
-  if (JSON.stringify(next) !== had) adapter.musicalTime = next;
+  if (!isSame(next.tempos, own.tempos) || !isSame(next.meters, own.meters)) {
+    adapter.musicalTime = next;
+  }
   givenTimes.set(adapter, {
     had: timeOf(adapter) ?? NOTHING_SET,
     kept: {
@@ -300,9 +363,10 @@ function takeTempo(
   // Several of its own: they stay, and what the timeline starts with is not known.
   if (own === undefined) return DEFAULT_BPM;
   const hasOwnTempo = own !== DEFAULT_BPM && own !== released;
-  if (tempos === undefined || hasOwnTempo) return own;
-  const bpm = tempos.length === 1 ? tempos[0].bpm : DEFAULT_BPM;
-  if (bpm === own) return bpm;
+  if (hasOwnTempo) return own;
+  const bpm = tempos === undefined ? own : tempos.length === 1 ? tempos[0].bpm : DEFAULT_BPM;
+  // One that may have another tempo than it is known to have is told.
+  if (bpm === own && released !== null) return bpm;
   if (adapter?.setTempo?.(bpm) === false) return own;
   // One that converts and has not taken it plays on at its own.
   return playsAt(adapter, ppqn, bpm) === false ? own : bpm;

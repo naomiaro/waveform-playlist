@@ -19,6 +19,8 @@ const trackOf = (id: string, clips: Parameters<Arrangement['addClip']>[1][]) => 
 
 afterEach(() => vi.restoreAllMocks());
 
+const turn = () => new Promise((resolve) => setTimeout(resolve, 0));
+
 /** Two tempos, a loaded and a loading clip, three undo steps, one of them undone. */
 function made(): Arrangement {
   const arrangement = createArrangement({ loadSource: () => new Promise(() => {}) });
@@ -150,6 +152,22 @@ describe('an engine whose adapter throws on the bpm it is given', () => {
     adapter.onPlaybackEnded = vi.fn();
     fail(made(), adapter);
     expect(adapter.onPlaybackEnded).not.toHaveBeenCalled();
+  });
+
+  it('an engine that is not disposed can still become ready: its audio arrives', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let arrive!: (buffer: AudioBuffer) => void;
+    const arrangement = createArrangement({
+      loadSource: () => new Promise((resolve) => (arrive = resolve)),
+    });
+    new EditorEngine({ adapter: mapAdapter(single(120)), arrangement });
+    arrangement.setTracks([trackOf('t', [{ id: 'l', src: 'l.mp3', start: 8 }])]);
+    await turn();
+    fail(arrangement);
+    expect(arrangement.canPlay).toBe(false);
+    arrive({ duration: 9, sampleRate: 48000, length: 432000, numberOfChannels: 1 } as AudioBuffer);
+    await turn();
+    expect(arrangement.canPlay).toBe(true);
   });
 
   it('an engine that is not disposed goes on playing the arrangement', () => {

@@ -929,7 +929,7 @@ npm install @waveform-playlist/playout@^15.0.0
 
 ### Install `@waveform-playlist/engine` 16
 
-`@dawcore/components` calls the engine's clip methods by clip id (`removeClip(clipId, options)`, `moveClip(clipId, delta)`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`), which engine 15 does not have: its peer range is `>=16.0.0-next.12 <17.0.0-0`, and engine 15 is outside it. The range starts at the first engine that gives the editor's `bpm` to the adapter and keeps the tempos between two engines: with an earlier 16.0.0 prerelease the adapter would not get the `bpm`. A page that calls these methods on `editor.arrangement` or `editor.engine` drops the track id too (the engine's upgrade entry is in the [React upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#the-clip-methods-take-a-clip-id-and-no-track-id)).
+`@dawcore/components` calls the engine's clip methods by clip id (`removeClip(clipId, options)`, `moveClip(clipId, delta)`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`), which engine 15 does not have: its peer range is `>=16.0.0-next.13 <17.0.0-0`, and engine 15 is outside it. The range starts at the first engine that gives the editor's `bpm` to the adapter and keeps the tempos between two engines: with an earlier 16.0.0 prerelease the adapter would not get the `bpm`. A page that calls these methods on `editor.arrangement` or `editor.engine` drops the track id too (the engine's upgrade entry is in the [React upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#the-clip-methods-take-a-clip-id-and-no-track-id)).
 
 **Find:**
 
@@ -1612,7 +1612,7 @@ An editor that is taken out of the page and inserted again with a new adapter ha
 - **An adapter that throws on a tempo while the editor starts** (on the `bpm`, or on the tempos it is handed) is an error: one `daw-error` with `operation: 'engine'`, and no engine. `ready()` rejects and nothing plays. The tracks and their tempos stay. Set another `adapter`, or call `editor.ready()` to try the same one again; a `bpm` of the page is given to it then.
 - A swap also gives the adapter the time signatures of the arrangement swapped in, if an engine has played that one before. Before, those of the one before it stayed.
 
-The React provider keeps them in the same way. It needs `@waveform-playlist/engine` 16.0.0-next.12 and, for the native adapter, `@dawcore/transport` 0.0.18-next.30, or later, which the peer ranges ask for.
+The React provider keeps them in the same way. It needs `@waveform-playlist/engine` 16.0.0-next.13 and, for the native adapter, `@dawcore/transport` 0.0.18-next.30, or later, which the peer ranges ask for.
 
 **Find:**
 
@@ -2075,6 +2075,22 @@ Escape in the text field of a `<daw-annotation-list>` row cancels the edit, and 
 ### Enter and Escape of an input method do not end an annotation edit (#1292)
 
 While an input method (Japanese, Chinese, Korean and others) is composing text in a row of `<daw-annotation-list>`, Enter confirms the composed text and Escape cancels it, and the edit goes on. Before, Enter also committed the edit and Escape also cancelled it. Nothing to change in a page.
+
+### While nothing plays, `editor.engine.getCurrentTime()` is the editor's position (#1296)
+
+After `editor.arrangement = other`, `editor.currentTime` was 0 and `editor.engine.getCurrentTime()` still gave the position in the last arrangement. With the Tone.js adapter, which has one transport for the page, an editor at rest gave the position of another editor that played. Both now give the cursor, and `editor.engine.pause()` while nothing plays leaves it where it is. During playback nothing changes.
+
+While a page plays the adapter's own transport (`adapter.transport.play()` of the native adapter, `getTransport().start()` of Tone.js), nothing plays for the editor: `editor.engine.getCurrentTime()` gives the cursor, not where that transport is.
+
+It needs `@waveform-playlist/engine` 16.0.0-next.12 or later.
+
+**Find:** reads of the engine's position, and a page that moves, plays or pauses the adapter's transport itself:
+
+```bash
+grep -rnE "engine[^ ]?\.getCurrentTime|[tT]ransport(\(\))?[^ ]?\.(seek|play|pause|start|seconds|position)" src
+```
+
+**Replace with:** `editor.seekTo(time)`, which moves the cursor, the engine and the adapter, and `editor.play()` and `editor.pause()`. A page that goes on playing the transport itself reads its position there: `adapter.transport.getCurrentTime()` of the native adapter, `getTransport().seconds` of Tone.js.
 
 ### From 0.0.39 to 0.0.40
 

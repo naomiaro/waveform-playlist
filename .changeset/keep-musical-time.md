@@ -32,4 +32,4 @@ After a new engine, `setTempo(bpm)` is refused while there are several tempos, a
 
 In `<daw-editor>`, tick-based annotations follow a tempo that is set at a tick, and a new adapter.
 
-The peer range of `@waveform-playlist/engine` on `@waveform-playlist/core` is now `>=15.0.0-next.27 <16.0.0-0`, and `@dawcore/components` asks for `@waveform-playlist/engine` `>=16.0.0-next.12 <17.0.0-0` and `@dawcore/transport` `>=0.0.18-next.30 <0.0.19-0`, the first ones that hand the tempos on.
+The peer range of `@waveform-playlist/engine` on `@waveform-playlist/core` is now `>=15.0.0-next.27 <16.0.0-0`, and `@dawcore/components` asks for `@waveform-playlist/engine` `>=16.0.0-next.13 <17.0.0-0` and `@dawcore/transport` `>=0.0.18-next.30 <0.0.19-0`, the first ones that hand the tempos on.

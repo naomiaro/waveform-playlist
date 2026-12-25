@@ -5,7 +5,7 @@
   "scripts": {
     "docusaurus": "docusaurus",
     "start": "docusaurus clear && docusaurus start",
-    "build": "docusaurus build",
+    "build": "docusaurus build && node scripts/check-search-index.mjs",
     "build:storybook": "pnpm --filter @waveform-playlist/ui-components build-storybook",
     "swizzle": "docusaurus swizzle",
     "deploy": "docusaurus deploy",

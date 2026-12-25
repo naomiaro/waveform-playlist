@@ -267,6 +267,25 @@ describe('<daw-editor bpm> and the tempo of what it plays', () => {
     editor.stop();
   });
 
+  it('an arrangement put in after a failed start is not played at the tempo of the other', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const adapter = native();
+    const setTempo = adapter.setTempo;
+    Object.assign(adapter, {
+      setTempo: () => {
+        throw new Error('no tempo');
+      },
+    });
+    const { editor } = await mount({ adapter, arrangement: madeAt(90), bpm: '100' });
+    expect(editor.engine).toBeNull();
+    Object.assign(adapter, { setTempo });
+    editor.removeAttribute('bpm');
+    editor.arrangement = madeAt(150);
+    await editor.ready();
+    expect(editor.bpm).toBe(150);
+    expectClipAt(editor, adapter, 1.6);
+  });
+
   it('several tempos refuse a bpm: annotations stay with the clips, also after undo and redo', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { editor, adapter } = await mount();

@@ -103,7 +103,7 @@ const normalized = gainToNormalized(rawPeak);
 
 ## No UI Component Exports
 
-**Decision:** Recording package exports only hooks and types — no presentational components. `RecordButton`, `RecordingIndicator`, `MicrophoneSelector` are example-specific UI in `website/src/components/examples/RecordingControls.tsx`. The meter component is `SegmentedVUMeter` from `@waveform-playlist/ui-components`.
+**Decision:** Recording package exports only hooks and types — no presentational components. `RecordButton`, `MicrophoneSelector` are example-specific UI in `website/src/components/examples/RecordingControls.tsx`. The meter component is `SegmentedVUMeter` from `@waveform-playlist/ui-components`.
 
 ## Peak Value Clamping
 

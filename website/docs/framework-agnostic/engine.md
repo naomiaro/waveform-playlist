@@ -109,10 +109,10 @@ The returned `EngineState` contains:
 
 **Playback**
 
-| Field         | Type      | Description                          |
-| ------------- | --------- | ------------------------------------ |
-| `currentTime` | `number`  | Current playhead position in seconds |
-| `isPlaying`   | `boolean` | Whether playback is active           |
+| Field         | Type      | Description                                                                                                                             |
+| ------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `currentTime` | `number`  | Where the last play, seek, pause or stop put the position, in seconds. It does not move during playback: read `engine.getCurrentTime()` |
+| `isPlaying`   | `boolean` | Whether playback is active                                                                                                              |
 
 **Zoom**
 
@@ -273,7 +273,15 @@ engine.seek(time: number): void;
 
 // Move the end of the play that runs, or take it away (no argument: it plays on)
 engine.setPlayEnd(endTime?: number): void;
+
+// The position in seconds: the one to give to play() and seek()
+engine.getCurrentTime(): number;
+
+// The position that is heard: the one to draw a playhead or a readout from
+engine.getAudibleTime(): number;
 ```
+
+During playback `getCurrentTime()` is the adapter's position, and `getAudibleTime()` is that less the look-ahead and the output latency. While nothing plays both are the engine's own position, where the next `play()` begins, wherever the adapter's transport is: Tone.js has one transport for the page, which another editor may play, and an app can play or move the transport itself. Such an app reads the position there: `adapter.transport.getCurrentTime()` of the native adapter, `getTransport().seconds` of Tone.js.
 
 `seek()` and `setPlayEnd()` change a play that runs without starting it again: neither sends `stop` or `play`, `stop()` still returns to where the play began, and a count-in is not played again. After a `seek()` the play has no end; give it one with `setPlayEnd()`. An end at or before the position ends the play, as reaching it does (`stop` is sent). While nothing plays, `setPlayEnd()` does nothing: the next `play()` has an end of its own. An end that is not a finite number throws. A seek during a count-in starts the count-in again for the new position.
 
@@ -795,7 +803,7 @@ A `setTempo` places every clip that has a tick on the tick grid of the engine it
 A new engine keeps the tempos and the time signatures of the arrangement. When an engine is disposed they are read from its adapter (`musicalTime`), also those the app set on the adapter's own transport, and the adapter of the next engine gets them before it gets the tracks, with the ticks converted to its `ppqn`. The clips, also those whose audio is still loading, are then played where their `start` is, and `setTempo()` with the same tempo changes nothing and emits no `statechange`. When the app changed the tempos on the adapter itself (`transport.clearTempos()`), the next `setTempo()` moves the clips and the loop to them, also one with the tempo there is.
 
 - An adapter that comes with tempos or time signatures of its own (`new NativePlayoutAdapter(audioContext, { tempo: 100 })`, or set on it before the engine is built) keeps those, and gets only the other of the two. A default that was set (`tempo: 120`) counts. The clips move to their beats at its tempo.
-- An adapter that is kept (`engine.dispose({ keepAdapter: true })`) and not changed since gets both from the next arrangement, if an engine has played that one before; else it keeps what it has.
+- An adapter that is kept (`engine.dispose({ keepAdapter: true })`) and not changed since gets both from the next arrangement, if an engine has played that one before; else it keeps what it has. After an engine that failed to start on it, an adapter gets what that start had given it replaced in the same way; what you set on it yourself stays.
 - To give the arrangement other tempos when it has several, clear them first: `setTempo(bpm)` is refused on more than one, on a new engine as on the old one. `adapter.transport.clearTempos()` does it on the native transport.
 - An adapter without `musicalTime` (the Tone.js one, which has one tempo) gets the tempo when there is only one. After several it starts at 120, and the clips are drawn and played at their beats there; an adapter with `musicalTime` after it gets them all again, unless `setTempo()` was called meanwhile. A `bpm` given to the engine in between does not replace them. An adapter whose `musicalTime` is not such an object is used as one without it, with a warning. One that is kept for the next arrangement gets that one's tempo in the same way. It also starts at 120 when it refuses the tempo (`setTempo()` returns `false`).
 - Time signatures that cannot be counted in the new `ppqn` (a beat or a bar line between two ticks) are left out, with a warning, and are there again with the next adapter that can count them.

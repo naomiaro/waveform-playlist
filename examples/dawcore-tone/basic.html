@@ -39,6 +39,7 @@
   </style>
 </head>
 <body>
+<main>
   <h1>dawcore + Tone.js — basic</h1>
 
   <script type="module">import '@dawcore/components';</script>
@@ -56,7 +57,7 @@
     <daw-stop-button></daw-stop-button>
   </daw-transport>
 
-  <div id="log"></div>
+  <div id="log" role="region" aria-label="Event log" tabindex="0"></div>
 
   <script type="module">
     import { createToneAdapter, configureGlobalContext } from '@waveform-playlist/playout';
@@ -83,5 +84,6 @@
     editor.addEventListener('daw-track-ready', (e) => addLog('track-ready: ' + e.detail.trackId));
     editor.addEventListener('daw-files-load-error', (e) => addLog('load-error: ' + e.detail.file.name));
   </script>
+</main>
 </body>
 </html>

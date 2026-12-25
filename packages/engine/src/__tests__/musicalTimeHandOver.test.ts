@@ -218,6 +218,15 @@ describe('an adapter that is kept for the next arrangement (keepAdapter)', () =>
     new EditorEngine({ adapter, arrangement: leftAt(single(140), 'b') });
     expect(adapter.musicalTime.tempos).toEqual(single(75).tempos);
   });
+
+  it('keeps both lists when the app changed the time signatures only', () => {
+    const adapter = mapAdapter();
+    new EditorEngine({ adapter, arrangement: leftAt(TIME, 'a') }).dispose({ keepAdapter: true });
+    const own = { tempos: TIME.tempos, meters: [{ tick: 0, numerator: 5, denominator: 4 }] };
+    adapter.musicalTime = own;
+    new EditorEngine({ adapter, arrangement: leftAt(single(140), 'b') });
+    expect(adapter.musicalTime).toEqual(own);
+  });
 });
 
 describe('a `bpm` given to a new engine', () => {

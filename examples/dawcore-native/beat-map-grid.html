@@ -48,8 +48,10 @@
     .drop-zone.loaded { border-color: #63C75F; border-style: solid; }
     .drop-zone p { margin: 4px 0; font-size: 0.85rem; color: #888; }
     .drop-zone .filename { color: #c49a6c; font-family: 'Courier New', monospace; font-size: 0.8rem; }
-    .drop-zone .or { color: #555; font-size: 0.8rem; margin: 8px 0; }
-    .file-input { display: none; }
+    .drop-zone .or { color: #888; font-size: 0.8rem; margin: 8px 0; }
+    /* Not drawn, but still there for the keyboard; the zone shows its focus */
+    .file-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+    .drop-zone:has(.file-input:focus-visible) { outline: 2px solid #e0d4c8; outline-offset: 2px; }
     .file-label { display: inline-block; cursor: pointer; color: #63C75F; font-size: 0.85rem; text-decoration: underline; }
     .drop-zones { display: flex; gap: 16px; }
     .drop-zones .drop-zone { flex: 1; }
@@ -74,6 +76,7 @@
   </style>
 </head>
 <body>
+<main>
   <h1>beat map grid</h1>
   <p class="desc">
     Drop an audio file and its <a href="https://github.com/CPJKU/beat_this">Beat This!</a> beat map
@@ -88,14 +91,14 @@
       <p>Drop audio file here</p>
       <p class="or">or</p>
       <label class="file-label" for="audio-input">choose file</label>
-      <input class="file-input" type="file" id="audio-input" accept="audio/*" />
+      <input class="file-input" type="file" id="audio-input" aria-label="Choose file: audio" accept="audio/*" />
       <p class="filename" id="audio-name"></p>
     </div>
     <div class="drop-zone" id="beats-drop">
       <p>Drop <code>.beats</code> file here</p>
       <p class="or">or</p>
       <label class="file-label" for="beats-input">choose file</label>
-      <input class="file-input" type="file" id="beats-input" accept=".beats,.txt" />
+      <input class="file-input" type="file" id="beats-input" aria-label="Choose file: .beats" accept=".beats,.txt" />
       <p class="filename" id="beats-name"></p>
     </div>
   </div>
@@ -147,8 +150,8 @@
       </optgroup>
     </select>
     <span class="separator"></span>
-    <label class="label">Metro</label>
-    <input type="range" id="metro-vol" min="0" max="100" value="50" />
+    <label class="label" for="metro-vol">Metro</label>
+    <input type="range" id="metro-vol" aria-label="Metro volume" min="0" max="100" value="50" />
   </div>
 
   <div id="status-section" class="hidden">
@@ -159,7 +162,7 @@
     <div class="info" id="stats"></div>
   </div>
 
-  <div id="log"></div>
+  <div id="log" role="region" aria-label="Event log" tabindex="0"></div>
 
   <script type="module">
     import { SLIDER_TOUCH_ACTION, detectMeterChanges, followSliderTouch } from '@waveform-playlist/core';
@@ -523,5 +526,6 @@
     }
     requestAnimationFrame(tick);
   </script>
+</main>
 </body>
 </html>

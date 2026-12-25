@@ -34,6 +34,13 @@ const DAWCORE_BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 /** WCAG 2.0, 2.1 and 2.2 at A and AA, and axe's best practices. */
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 
+/**
+ * The site underlines a link with a gradient that has no width until hover
+ * (website/src/css/custom.css), and axe puts text over any gradient under
+ * "needs review". Without it axe judges every link's colour.
+ */
+const JUDGE_LINKS = 'a { background-image: none !important; }';
+
 /** Time for what loading leaves behind (fonts, the last layout) before axe reads the page. */
 const SETTLE_MS = 1500;
 /** As long as global-setup's warm-up: a page this run did not warm compiles on first request. */
@@ -136,6 +143,7 @@ function selectorHits(
 
 /** Runs axe and matches each failing node against the entries of its rule that name this page. */
 async function scan(page: Page, name: PageName, scheme: string): Promise<Finding[]> {
+  await page.addStyleTag({ content: JUDGE_LINKS });
   const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
   const onThisPage = KNOWN.map((entry, index) => ({ entry, index })).filter(({ entry }) =>
     onPage(entry, name)
