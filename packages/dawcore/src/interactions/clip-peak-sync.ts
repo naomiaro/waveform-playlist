@@ -24,10 +24,12 @@ export interface ClipPeakSyncHost {
   _clipSources: Map<string, PeaksSource>;
   _clipOffsets: Map<string, PeakSlice>;
   _peaksData: Map<string, PeakData>;
-  readonly _peaksFiles: Pick<PeaksFiles, 'hasPreview' | 'isComing' | 'setPreview'>;
+  readonly _peaksFiles: Pick<PeaksFiles, 'hasPreview' | 'hold' | 'isComing' | 'setPreview'>;
   _peakPipeline: PeakPipeline;
   /** Told when a clip has its peaks (a preview to drop). */
   _clipPeaksReady?(clipId: ClipId): void;
+  /** Told when a generation has ended, also one whose clip has gone. */
+  _peaksJobSettled?(): void;
 }
 
 /** A generation of a clip's peaks that has not settled: its source and the part of it. */
@@ -274,7 +276,10 @@ export function syncPeaksForChangedClips(
       }
       // Its peaks file decides whether there is anything to generate.
       const audio = audioOf(source);
-      if (audio && awaited.has(audio)) continue;
+      if (audio && awaited.has(audio)) {
+        host._peaksFiles.hold(audio);
+        continue;
+      }
       const inProgress = jobs.get(clip.id);
       if (
         inProgress &&
@@ -352,6 +357,7 @@ export function syncPeaksForChangedClips(
         })
         .finally(() => {
           if (jobs.get(clip.id) === job) jobs.delete(clip.id);
+          host._peaksJobSettled?.();
         });
     }
   }

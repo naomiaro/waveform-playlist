@@ -364,6 +364,7 @@ export type PipelineStub = Record<
   | 'cacheWaveformData'
   | 'hasPeaks'
   | 'needsGeneration'
+  | 'releaseFinePeaks'
   | 'needsWorker'
   | 'reextractPeaks'
   | 'getBaseScalePeaks'
@@ -383,6 +384,7 @@ function pipelineStubMethods(): PipelineStub {
     cacheWaveformData: vi.fn(),
     hasPeaks: vi.fn().mockReturnValue(false),
     needsGeneration: vi.fn().mockReturnValue(false),
+    releaseFinePeaks: vi.fn(),
     needsWorker: vi.fn().mockReturnValue(true),
     reextractPeaks: vi.fn().mockReturnValue(new Map()),
     getBaseScalePeaks: vi.fn().mockReturnValue(null),

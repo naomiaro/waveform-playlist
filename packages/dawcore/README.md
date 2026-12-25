@@ -528,7 +528,7 @@ daw-editor {
   --daw-selected-track-indicator-color: #ad6020;
   --daw-clip-header-background: rgba(0, 0, 0, 0.4);
   --daw-clip-header-text: #e0d4c8;
-  --daw-placeholder-clip-opacity: 0.5; /* the body of a clip whose audio is still loading; its header is not dimmed */
+  --daw-placeholder-clip-opacity: 0.5; /* the body of a clip whose audio, or awaited peaks file, is still loading; its header is not dimmed */
   --daw-clip-failed-color: #e06c75; /* the outline and tint of a clip whose audio failed */
   /* a trim handle's line on the clip's edge: 2 px under the pointer, 4 px
      dragged; 3:1 against the clip's default colours on its inner side (the
@@ -1507,7 +1507,7 @@ grep -rnE "OfflineAudioContext|createBuffer\(|new AudioBuffer\(" src
 
 ### Peaks generated from the audio no longer limit the zoom (#1262)
 
-With a clip drawn from its audio, `samplesPerPixel` stopped at 128: a finer value was clamped with a warning, and read back as 128 (in beats mode, `ticksPerPixel` stopped at the same width). Now any zoom stays as it is set, as in the React editor. When it needs finer peaks than those there are, the editor generates them from the audio, at half the scale as often as the zoom needs, and the clip is blank until they are ready. Finer peaks take more memory: at 1 sample per pixel they are as large as the decoded audio.
+With a clip drawn from its audio, `samplesPerPixel` stopped at 128: a finer value was clamped with a warning, and read back as 128 (in beats mode, `ticksPerPixel` stopped at the same width). Now any zoom stays as it is set, as in the React editor. When it needs finer peaks than those there are, the editor generates them from the audio, at half the scale as often as the zoom needs, and the clip is blank until they are ready. Finer peaks take more memory: at 1 sample per pixel they are as large as the decoded audio. They are freed a moment after the zoom is back at 128 or above.
 
 **Find:** pages that offer a zoom below 128, or read `samplesPerPixel` back to learn where the zoom stops:
 
@@ -1576,7 +1576,7 @@ As in the React editor, a clip is drawn from the peaks it is given, whatever the
 - A loaded clip with its own `waveformData` and no `audioBuffer` (from an arrangement the page hands over, for example) is drawn from it, through zoom, trim, split, move and undo. Its box was empty, with a warning. The warning is now only for a clip with neither audio nor `waveformData`.
 - A clip with an `audioBuffer` and its own `waveformData` is drawn from its `waveformData`, and no peaks are generated from the audio. It was drawn from the audio. With stereo audio and `waveformData` of one channel it has one row, where it had two.
 - A `peaks-src` file at another rate than the adapter's `AudioContext` is drawn scaled to its clips, while the audio loads and after. It was ignored with a warning, and nothing was drawn until the audio had loaded. The warning now says that the file is drawn scaled.
-- A `peaks-src` file that arrives after its clip's audio is drawn from too. The peaks of the audio were kept. The audio now waits for its file: the clip is blank until the file has arrived, or has failed, and nothing is generated from the audio meanwhile.
+- A `peaks-src` file that arrives after its clip's audio is drawn from too. The peaks of the audio were kept. The audio now waits for its file, and nothing is generated from it meanwhile. The clip can be played and edited, and keeps the dimmed box it had while its audio loaded until the file is drawn, or, when the file fails, the peaks of the audio.
 - Peaks shorter than their clip fill only their own part of it.
 - At a zoom finer than its peaks reach, a clip is blank, also one with audio (the entry about the zoom above). A clip that has both `waveformData` and an `audioBuffer` was drawn from the audio there.
 

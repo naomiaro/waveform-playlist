@@ -74,6 +74,8 @@ export class PeaksFiles {
   private _loading = new Map<string, WaveformData>();
   /** How many fetches of a clip's file run, by clip id. */
   private readonly _coming = new Map<string, number>();
+  /** Audio that was there before its file (`hold`). */
+  private readonly _held = new WeakSet<AudioBuffer>();
   /** The `src` and `peaksSrc` of clips from `addClip()`, by clip id (`remember`). */
   private _remembered = new Map<string, { readonly src: unknown; readonly peaksSrc: string }>();
   /**
@@ -95,6 +97,16 @@ export class PeaksFiles {
   /** Whether a clip's file is on its way: whether it needs the worker is not known yet. */
   isComing(clipId: ClipId): boolean {
     return (this._coming.get(clipId) ?? 0) > 0;
+  }
+
+  /** This audio, there already, waits for the file of one of its clips. */
+  hold(audio: AudioBuffer): void {
+    this._held.add(audio);
+  }
+
+  /** Whether this audio waited for a file, also when the file has come or failed since. */
+  hasWaited(audio: AudioBuffer): boolean {
+    return this._held.has(audio);
   }
 
   hasPreview(clipId: ClipId): boolean {

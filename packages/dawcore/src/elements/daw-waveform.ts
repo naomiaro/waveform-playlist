@@ -91,6 +91,23 @@ function groupDirtyByChunk(
   return dirtyByChunk;
 }
 
+/** The bars of a canvas chunk, for a redraw of all `peakCount` peaks. As
+ *  `groupDirtyByChunk` gives for every index, without listing them. */
+function wholeChunk(
+  chunkIdx: number,
+  peakCount: number,
+  step: number,
+  barWidth: number
+): { min: number; max: number } | undefined {
+  const start = chunkIdx * MAX_CANVAS_WIDTH;
+  const lastBar = Math.floor((peakCount - 1) / step) * step;
+  let min = Math.ceil(start / step) * step;
+  // The bar before it can reach into this chunk.
+  if (min >= step && Math.ceil(min - step + barWidth) > start) min -= step;
+  const max = Math.min(lastBar, Math.floor((start + MAX_CANVAS_WIDTH - 1) / step) * step);
+  return min <= max ? { min, max } : undefined;
+}
+
 @customElement('daw-waveform')
 export class DawWaveformElement extends LitElement {
   /** The device pixel ratio, followed: a change re-renders the canvases (#998). */
@@ -99,6 +116,8 @@ export class DawWaveformElement extends LitElement {
   private _forcedColors = new ForcedColorsController(this);
   private _peaks: Peaks = new Int16Array(0);
   private _dirtyPixels: Set<number> = new Set();
+  /** Every peak is to be drawn. A flag: a long clip zoomed in has millions (#1262). */
+  private _allDirty = false;
   private _drawScheduled = false;
   private _rafId = 0;
   /** Chunk indices visible in the last draw pass — used to detect new chunks on scroll. */
@@ -186,11 +205,17 @@ export class DawWaveformElement extends LitElement {
   }
 
   private _markAllDirty() {
-    const peakCount = Math.floor(this._peaks.length / 2);
-    for (let i = 0; i < peakCount; i++) {
-      this._dirtyPixels.add(i);
-    }
+    if (this._peaks.length > 0) this._allDirty = true;
     this._scheduleDraw();
+  }
+
+  private get _isDirty(): boolean {
+    return this._allDirty || this._dirtyPixels.size > 0;
+  }
+
+  private _clearDirty() {
+    this._allDirty = false;
+    this._dirtyPixels.clear();
   }
 
   private _scheduleDraw() {
@@ -204,8 +229,8 @@ export class DawWaveformElement extends LitElement {
   }
 
   private _drawDirty() {
-    if (this._dirtyPixels.size === 0 || this.length === 0 || this._peaks.length === 0) {
-      this._dirtyPixels.clear();
+    if (!this._isDirty || this.length === 0 || this._peaks.length === 0) {
+      this._clearDirty();
       return;
     }
 
@@ -236,17 +261,22 @@ export class DawWaveformElement extends LitElement {
         this._drawSegments(canvas, chunkIdx, halfHeight, bits, waveColor);
       }
     } else {
-      const dirtyByChunk = groupDirtyByChunk(this._dirtyPixels, step, this.barWidth);
+      const peakCount = Math.floor(this._peaks.length / 2);
+      const dirtyByChunk = this._allDirty
+        ? null
+        : groupDirtyByChunk(this._dirtyPixels, step, this.barWidth);
       for (const canvas of canvases) {
         const chunkIdx = Number(canvas.dataset.index);
         this._drawnChunks.add(chunkIdx);
-        const range = dirtyByChunk.get(chunkIdx);
+        const range = dirtyByChunk
+          ? dirtyByChunk.get(chunkIdx)
+          : wholeChunk(chunkIdx, peakCount, step, this.barWidth);
         if (!range) continue;
         this._drawChunk(canvas, chunkIdx, range, step, halfHeight, bits, waveColor);
       }
     }
 
-    this._dirtyPixels.clear();
+    this._clearDirty();
   }
 
   private _drawChunk(
@@ -394,7 +424,7 @@ export class DawWaveformElement extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     // Reschedule draw if dirty pixels survived a disconnect/reconnect cycle
-    if (this._dirtyPixels.size > 0) {
+    if (this._isDirty) {
       this._scheduleDraw();
     }
   }
@@ -443,7 +473,7 @@ export class DawWaveformElement extends LitElement {
         }
       }
     }
-    if (this._dirtyPixels.size > 0) {
+    if (this._isDirty) {
       this._scheduleDraw();
     }
   }

@@ -288,9 +288,13 @@ describe('PeakPipeline', () => {
     expect(pipeline.needsGeneration(buf, 128)).toBe(false);
     expect(pipeline.needsGeneration(buf, 64)).toBe(true);
     expect(pipeline.reextractPeaks(new Map([['c', buf]]), 64, false).get('c')!.length).toBe(0);
-    await vi.waitFor(() => expect(scales).toEqual([128, 64]));
+    // Its zoom may be gone by now: the caller asks again when it is not.
+    expect((await finer).length).toBe(0);
+    expect(scales).toEqual([128]);
+    const again = pipeline.generatePeaks(buf, 64, false);
     answers[1]();
-    expect((await finer).length).toBeGreaterThan(0);
+    expect((await again).length).toBeGreaterThan(0);
+    expect(scales).toEqual([128, 64]);
     expect(pipeline.needsGeneration(buf, 64)).toBe(false);
     await pipeline.generatePeaks(buf, 1024, false);
     expect(scales).toHaveLength(2);
@@ -307,6 +311,24 @@ describe('PeakPipeline', () => {
     pipeline.cacheWaveformData(buf, makeWaveformData(256));
     expect(pipeline.needsGeneration(buf, 256)).toBe(false);
     expect(pipeline.needsGeneration(buf, 255)).toBe(true);
+  });
+
+  it('finer peaks are not kept for a source its given peaks serve', () => {
+    let regenerate = true;
+    const pipeline = new PeakPipeline(
+      128,
+      16,
+      () => 48000,
+      () => regenerate
+    );
+    const buf = makeBuffer();
+    pipeline.cacheWaveformData(buf, makeWaveformData(256));
+    generated(pipeline, buf, makeWaveformData(64));
+    pipeline.releaseFinePeaks([buf], 64);
+    expect(pipeline.holdsFinePeaks).toBe(true);
+    regenerate = false;
+    pipeline.releaseFinePeaks([buf], 64);
+    expect(pipeline.holdsFinePeaks).toBe(false);
   });
 
   it('an answer coarser than asked is not asked for again', async () => {

@@ -174,7 +174,7 @@ Custom properties, inherited through Shadow DOM, each read with its default as t
 - `--daw-piano-roll-note-color`, `--daw-piano-roll-background`, `--daw-piano-roll-selected-background` — see `notes/tempo-and-midi.md`, "Theming"
 - `--daw-track-border` — the line under each track's row, in the controls column and the timeline
 - `--daw-selection-color`, `--daw-clip-header-background`, `--daw-clip-header-text`
-- `--daw-placeholder-clip-opacity` (default `0.5`) — the body of a clip whose audio is still loading (`.placeholder-body`, below the header, which keeps full opacity), drawn where its length is known (a box tinted with `--daw-wave-color`, its `.dat` peaks when they came); `--daw-clip-failed-color` (default `#e06c75`) — the dashed outline and tint of a clip whose audio failed
+- `--daw-placeholder-clip-opacity` (default `0.5`) — the body of a clip whose audio is still loading, or whose audio waits for its `peaks-src` file (`.placeholder-body`, below the header, which keeps full opacity), drawn where its length is known (a box tinted with `--daw-wave-color`, its `.dat` peaks when they came); `--daw-clip-failed-color` (default `#e06c75`) — the dashed outline and tint of a clip whose audio failed
 - `--daw-controls-width` (default `180px`) — track-controls column width
 - `--daw-min-height` (default `200px`) — scroll-area min height for empty editor / drop zone
 

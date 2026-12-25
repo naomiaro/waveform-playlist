@@ -400,6 +400,9 @@ const PPQN: DataNumberSpec = {
   rule: { kind: 'integer', strict: true, isValid: isValidPpqn },
 };
 
+/** How long the zoom rests before the peaks only a closer one needs are freed. */
+const FINE_PEAKS_REST_MS = 2000;
+
 /** The outcome of `_settleEntry` for a track that entered. */
 const ENTERED: unique symbol = Symbol('entered');
 
@@ -1689,6 +1692,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     (clip, spp) => this._clipWidth(clip, spp),
     (given, clipId) => this._warnCoarsePeaks(given, clipId)
   );
+  private _finePeaksTimer: ReturnType<typeof setTimeout> | undefined;
   /** The rate the drawn peaks were cut for: a new adapter's can differ (#1263). */
   private _peaksRate: number | null = null;
   /** Whether that was an adapter's rate, not one assumed until it is there. */
@@ -3178,6 +3182,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // before the children's deferred reconnect, and its descriptor reconcile
     // must still see which tracks have an element.
     this._peaksCache.clear();
+    this._releaseFinePeaks();
     // The worker goes; the pipeline makes a new one on its next use, and the
     // peaks it was making are made again at the next sync.
     this._peakPipeline.terminate();
@@ -3282,6 +3287,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         this._peakPipeline.needsGeneration(source, this._renderSpp)
       );
       if (wanting) syncPeaksForChangedClips(this, this._loadedAudioTracks());
+      this._scheduleFinePeaksRelease();
     }
   }
 
@@ -4832,6 +4838,37 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** Without an adapter the rate is an assumed one, and the zoom may be fine at the real one. */
   _warnCoarsePeaks(given: import('waveform-data').default, clipId: ClipId): void {
     if (this._externalAdapter) warnCoarsePeaks(given, this.sampleRate, clipId);
+  }
+  /**
+   * Whether a loaded clip with no peaks yet keeps the dimmed box of a loading
+   * one: its audio waited for its peaks file (#1262, maintainer, 2026-12-24), and
+   * the peaks made from the audio, when the file failed, have not failed too.
+   */
+  private _awaitsPeaks(clip: AudioClip): boolean {
+    const { audioBuffer } = clip;
+    return (
+      audioBuffer !== undefined &&
+      this._peaksFiles.hasWaited(audioBuffer) &&
+      this._peakPipeline.failedAttempts(audioBuffer) === 0
+    );
+  }
+  _peaksJobSettled(): void {
+    this._scheduleFinePeaksRelease();
+    this.requestUpdate(); // a failed one ends the wait of `_awaitsPeaks`
+  }
+  /**
+   * Free the peaks of a close zoom once the view has rested where they are not
+   * needed. Not at once: a zoom back and forth would generate them each time.
+   */
+  private _scheduleFinePeaksRelease(): void {
+    clearTimeout(this._finePeaksTimer);
+    if (!this._peakPipeline.holdsFinePeaks) return;
+    this._finePeaksTimer = setTimeout(() => this._releaseFinePeaks(), FINE_PEAKS_REST_MS);
+  }
+  private _releaseFinePeaks(): void {
+    clearTimeout(this._finePeaksTimer);
+    if (!this._peakPipeline.holdsFinePeaks) return;
+    this._peakPipeline.releaseFinePeaks(this._clipSources.values(), this._renderSpp);
   }
   /** A clip has its peaks: its preview goes. */
   _clipPeaksReady(clipId: ClipId): void {
@@ -7271,6 +7308,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                       );
                       const hdrH = this.clipHeaders ? this.clipHeaderHeight : 0;
                       const chH = this.waveHeight;
+                      const waits = !segmentChannels && !peakData && this._awaitsPeaks(clip);
                       return html` <div
                         class="clip-container"
                         style="left:${clipLeft}px;top:0;width:${width}px;height:${t.trackHeight}px;"
@@ -7323,23 +7361,25 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                                     .originX=${clipLeft}
                                   ></daw-spectrogram>`
                               )
-                            : channels.map(
-                                (chPeaks, chIdx) =>
-                                  html` <daw-waveform
-                                    style="position:absolute;left:0;top:${hdrH + chIdx * chH}px;"
-                                    .peaks=${chPeaks}
-                                    .length=${peakData?.length ?? width}
-                                    .waveHeight=${chH}
-                                    .barWidth=${this.barWidth}
-                                    .barGap=${this.barGap}
-                                    .roundedBars=${this.roundedBars}
-                                    .gain=${this.gainScaledWaveforms ? (clip.gain ?? 1) : 1}
-                                    .visibleStart=${this._viewport.visibleStart}
-                                    .visibleEnd=${this._viewport.visibleEnd}
-                                    .originX=${clipLeft}
-                                    .segments=${clipSegments}
-                                  ></daw-waveform>`
-                              )}
+                            : waits
+                              ? html`<div class="placeholder-body" style="top:${hdrH}px;"></div>`
+                              : channels.map(
+                                  (chPeaks, chIdx) =>
+                                    html` <daw-waveform
+                                      style="position:absolute;left:0;top:${hdrH + chIdx * chH}px;"
+                                      .peaks=${chPeaks}
+                                      .length=${peakData?.length ?? width}
+                                      .waveHeight=${chH}
+                                      .barWidth=${this.barWidth}
+                                      .barGap=${this.barGap}
+                                      .roundedBars=${this.roundedBars}
+                                      .gain=${this.gainScaledWaveforms ? (clip.gain ?? 1) : 1}
+                                      .visibleStart=${this._viewport.visibleStart}
+                                      .visibleEnd=${this._viewport.visibleEnd}
+                                      .originX=${clipLeft}
+                                      .segments=${clipSegments}
+                                    ></daw-waveform>`
+                                )}
                         ${this._clipFades(
                           {
                             start:
