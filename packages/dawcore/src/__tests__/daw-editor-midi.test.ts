@@ -284,7 +284,7 @@ describe('<daw-editor> MIDI loading', () => {
     } as AudioBuffer;
 
     // Manually populate audio caches as if an audio clip had previously loaded
-    editor._clipBuffers = new Map(editor._clipBuffers).set(clipId, fakeBuffer);
+    editor._clipSources = new Map(editor._clipSources).set(clipId, fakeBuffer);
     editor._clipOffsets.set(clipId, { offsetSamples: 0, durationSamples: 48000 });
     editor._peaksData = new Map(editor._peaksData).set(clipId, {
       data: [new Int16Array(0)],
@@ -338,7 +338,7 @@ describe('<daw-editor> MIDI loading', () => {
     const clipAfter = played(editor, trackId).clips[0];
     expect(clipAfter.audioBuffer).toBe(fakeBuffer);
     expect(clipAfter.midiNotes).toBeUndefined();
-    expect(editor._clipBuffers.has(clipId)).toBe(true);
+    expect(editor._clipSources.has(clipId)).toBe(true);
     expect(editor._clipOffsets.has(clipId)).toBe(true);
     expect(editor._peaksData.has(clipId)).toBe(true);
     expect(adapter.updateTrack).not.toHaveBeenCalled();

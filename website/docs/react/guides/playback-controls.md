@@ -539,5 +539,6 @@ function FullPlaybackExample() {
 
 ## Next Steps
 
+- [Screen Reader Announcements](/docs/react/guides/screen-readers) - What is said on a pause, a stop, an edit and an undo
 - [Track Management](/docs/react/guides/track-management) - Control individual tracks
 - [Audio Effects](/docs/react/guides/effects) - Add effects to playback

@@ -4,6 +4,7 @@ import type { Arrangement, CreateArrangementOptions } from './types';
 export type {
   Arrangement,
   ArrangementChangeInfo,
+  ArrangementEdit,
   ArrangementRemovedClip,
   ArrangementRemovedClipCause,
   ArrangementChangeType,
@@ -18,7 +19,9 @@ export type {
 } from './types';
 export type { TrackMixerValues } from './mixer';
 export type { ArrangementSourceState, ArrangementSourcesValue } from './sources';
+export { announceArrangement } from './announce';
 export {
+  announceFailure,
   attachDecodeContext,
   attachPlayback,
   isArrangement,
@@ -27,7 +30,7 @@ export {
   takeLatency,
   takePosition,
 } from './attach';
-export type { ArrangementPlayback } from './attach';
+export type { ArrangementFailure, ArrangementPlayback } from './attach';
 export { defaultLoadSource } from './loadSource';
 export { takeNotSaved, takeRefusal, trackRemovalRefusal } from './takeRefusal';
 export { endTakes } from './takes';

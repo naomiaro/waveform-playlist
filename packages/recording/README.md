@@ -219,7 +219,7 @@ Sample-accurate VU metering via a separate meter AudioWorklet — independent of
 
 #### `useIntegratedRecording(arrangement, selectedTrackId, options?)`
 
-Batteries-included hook: wires `useMicrophoneAccess` + `useMicrophoneLevel` + `useRecording` together and adds the finalized recording to the arrangement's track as a new `AudioClip`, with one `arrangement.updateTrack()` (one undo step). It keeps no copy of the tracks: it reads the arrangement when a take starts and when it ends.
+Batteries-included hook: wires `useMicrophoneAccess` + `useMicrophoneLevel` + `useRecording` together and adds the finalized recording to the arrangement's track as a new `AudioClip`, with one `arrangement.updateTrack()` (one undo step). It keeps no copy of the tracks: it reads the arrangement when a take starts and when it ends. The provider that plays the arrangement announces the end of a take and the hook's `error` to a screen reader ([guide](https://naomiaro.github.io/waveform-playlist/docs/react/guides/screen-readers)): show the error without a `role="alert"` of your own.
 
 **Parameters:**
 

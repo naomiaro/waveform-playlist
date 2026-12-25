@@ -50,6 +50,10 @@ function mockWorker() {
   return { worker, jobs };
 }
 
+/** The length of the buffer of each job asked for. */
+const lengthsOf = (worker: ReturnType<typeof mockWorker>['worker']) =>
+  (worker.generate.mock.calls as unknown as [{ length: number }][]).map(([job]) => job.length);
+
 afterEach(() => {
   vi.restoreAllMocks();
   vi.mocked(createPeaksWorker).mockReset();
@@ -139,24 +143,77 @@ describe('useWaveformDataCache', () => {
     expect(worker.generate).toHaveBeenCalledTimes(1);
   });
 
-  it('makes peaks for a clip whose own are too coarse for the finest zoom, and for no other', () => {
+  /** Peaks of a clip's own that are 1 s long. */
+  const own = (scale: number, rate: number) => ({
+    scale,
+    sample_rate: rate,
+    duration: 1,
+    length: rate / scale,
+    channels: 1,
+  });
+
+  it('generates none for a clip with peaks of its own, however coarse (#1262)', () => {
     const { worker } = mockWorker();
-    const own = (scale: number, rate: number) => ({ scale, sample_rate: rate });
     const tracks = [
       makeTrack('t1', [
-        // 256 samples at 48 kHz are 235 at 44.1 kHz: a file at 256 is too coarse.
         { id: 'a', audioBuffer: makeBuffer(1000), waveformData: own(256, 44100) },
-        { id: 'b', audioBuffer: makeBuffer(2000), waveformData: own(256, 48000) },
-        { id: 'c', audioBuffer: makeBuffer(3000), waveformData: own(512, 48000) },
+        { id: 'b', audioBuffer: makeBuffer(2000), waveformData: own(512, 48000) },
+        { id: 'c', audioBuffer: makeBuffer(3000) },
+        // Numbers that cannot be used are no peaks.
+        { id: 'd', audioBuffer: makeBuffer(4000), waveformData: own(256, NaN) },
+        { id: 'e', audioBuffer: makeBuffer(5000), waveformData: own(NaN, 48000) },
+        { id: 'f', audioBuffer: makeBuffer(6000), waveformData: null },
       ] as any),
     ];
 
-    renderHook(() => useWaveformDataCache(tracks, 256, 48000));
+    renderHook(() => useWaveformDataCache(tracks, 128, 48000));
 
-    const lengths = (worker.generate.mock.calls as unknown as [{ length: number }][]).map(
-      ([job]) => job.length
+    expect(lengthsOf(worker)).toEqual([3000, 4000, 5000, 6000]);
+  });
+
+  it('with regeneratePeaks for own peaks at another rate, once per buffer (#1262)', () => {
+    const { worker } = mockWorker();
+    const shared = makeBuffer(1000);
+    const tracks = [
+      makeTrack('t1', [
+        { id: 'a', audioBuffer: shared, waveformData: own(64, 44100) },
+        { id: 'b', audioBuffer: shared, waveformData: own(64, 44100) },
+        { id: 'c', audioBuffer: makeBuffer(2000), waveformData: own(64, 48000) },
+        { id: 'd', waveformData: own(64, 44100) },
+      ] as any),
+    ];
+    const { rerender } = renderHook(
+      ({ regeneratePeaks }) => useWaveformDataCache(tracks, 256, 48000, { regeneratePeaks }),
+      { initialProps: { regeneratePeaks: false } }
     );
-    expect(lengths).toEqual([1000, 3000]);
+    expect(worker.generate).not.toHaveBeenCalled();
+
+    for (const regeneratePeaks of [true, false, true]) rerender({ regeneratePeaks });
+    expect(lengthsOf(worker)).toEqual([1000]);
+  });
+
+  it('with regeneratePeaks at the zoom that own peaks do not reach, and not before (#1262)', () => {
+    const { worker } = mockWorker();
+    const waveformData = own(256, 48000);
+    const tracks = [makeTrack('t1', [{ id: 'a', audioBuffer: makeBuffer(), waveformData }] as any)];
+    const { rerender } = renderHook(
+      ({ samplesPerPixel }) =>
+        useWaveformDataCache(tracks, 128, 48000, { regeneratePeaks: true, samplesPerPixel }),
+      { initialProps: { samplesPerPixel: 1024 } }
+    );
+    rerender({ samplesPerPixel: 256 });
+    expect(worker.generate).not.toHaveBeenCalled();
+    rerender({ samplesPerPixel: 128 });
+    expect(worker.generate).toHaveBeenCalledTimes(1);
+    expect(worker.generate).toHaveBeenCalledWith(expect.objectContaining({ scale: 128 }));
+  });
+
+  it("without the view's rate own peaks are taken to be at it", () => {
+    const { worker } = mockWorker();
+    const waveformData = own(256, 44100);
+    const tracks = [makeTrack('t1', [{ id: 'a', audioBuffer: makeBuffer(), waveformData }] as any)];
+    renderHook(() => useWaveformDataCache(tracks, 256, undefined, { regeneratePeaks: true }));
+    expect(worker.generate).not.toHaveBeenCalled();
   });
 
   it('does not set state or regenerate when tracks change over generated buffers', async () => {

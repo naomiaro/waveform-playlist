@@ -1,4 +1,10 @@
-import type { ClipTrack, PanLaw, PlayoutTrack, TrackId } from '@waveform-playlist/core';
+import type {
+  ClipTrack,
+  MusicalTime,
+  PanLaw,
+  PlayoutTrack,
+  TrackId,
+} from '@waveform-playlist/core';
 import type { Arrangement } from './arrangement';
 
 /**
@@ -81,6 +87,18 @@ export interface PlayoutAdapter {
   setTempo?(bpm: number, atTick?: number): boolean | void;
   /** Set time signature at a tick position. */
   setMeter?(numerator: number, denominator: number, atTick?: number): void;
+  /**
+   * Every tempo and time signature that was set, in ticks of `ppqn`: by the
+   * app, in the adapter's options or by the engine. A list is empty when none
+   * was set (120 bpm, 4/4). Setting it replaces both lists, an empty one with
+   * that default, or throws and changes nothing.
+   *
+   * The engine reads it when it lets go of the adapter, and gives it to the
+   * adapter of the next engine on the arrangement, before the tracks: each
+   * list that this one has empty. Optional: an adapter without it is given
+   * one tempo, with `setTempo(bpm)`, when there was only one.
+   */
+  musicalTime?: MusicalTime;
   /** Convert ticks to seconds using the adapter's tempo map. Accepts a
    *  fractional tick position (e.g. from secondsToTicksExact). */
   ticksToSeconds?(tick: number): number;
@@ -203,7 +221,7 @@ export interface EngineState {
   loopEnd: number;
   /** Whether loop playback is active. */
   isLoopEnabled: boolean;
-  /** Current base tempo in BPM. */
+  /** Tempo at the start of the timeline, in BPM; one set at a later tick does not change it. */
   bpm: number;
   /** Pulses per quarter note. */
   ppqn: number;
@@ -254,8 +272,10 @@ export interface EditorEngineOptions {
    */
   attachDecodeContext?: boolean;
   /**
-   * Initial tempo in BPM. Default: the tempo the clips of a passed `arrangement` were left at by
-   * the engine before, which the adapter is given, else 120. Throws for a value that is not a
+   * Initial tempo in BPM. Default: the adapter's own, else the one a passed `arrangement` was
+   * left at by the engine before (with every later tempo, `PlayoutAdapter.musicalTime`), else 120.
+   * A given one is set as `setTempo(bpm)` sets it: the adapter gets it, the clips move to their
+   * beats at it, and a timeline with several tempos refuses it. Throws for a value that is not a
    * positive finite number; `undefined` or `null` takes the default.
    */
   bpm?: number;
@@ -275,7 +295,12 @@ export interface EngineEvents {
   statechange: (state: EngineState) => void;
   play: () => void;
   pause: () => void;
-  stop: () => void;
+  /**
+   * `how.atEnd`: the play came to the end it was given (`play(start, endTime)`,
+   * `setPlayEnd`), and nobody called `stop()`. A play without an end goes on
+   * until `stop()` or `pause()`.
+   */
+  stop: (how?: { readonly atEnd: true }) => void;
   /**
    * The adapter threw while a change of the arrangement was applied to it. The
    * change stands; the adapter may be out of step with it. Sent once for each

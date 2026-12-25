@@ -65,7 +65,7 @@ describe('removeTrack()', () => {
     expect(s.element.isConnected).toBe(true);
     expect(s.names()).toEqual(['A', 'B']);
     expect(s.editor.arrangement.getTracks()[0].clips).toEqual([clip]);
-    expect(s.editor._clipBuffers.has(clip.id)).toBe(true);
+    expect(s.editor._clipSources.has(clip.id)).toBe(true);
     expect([s.removed, s.errors]).toEqual([[], []]);
 
     take.end();

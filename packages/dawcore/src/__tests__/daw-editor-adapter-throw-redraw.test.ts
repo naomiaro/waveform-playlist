@@ -107,7 +107,7 @@ const rowIds = (editor: DawEditorElement, selector: string) =>
   );
 
 interface Internals {
-  _clipBuffers: Map<string, AudioBuffer>;
+  _clipSources: Map<string, AudioBuffer>;
   _recomputeDuration(): void;
 }
 
@@ -160,7 +160,7 @@ describe('<daw-editor> follows the arrangement when the adapter throws (#1010)',
     expect(() => arrangement.addTrack(audioTrack('z'))).toThrow('adapter boom');
     await editor.updateComplete;
 
-    expect((editor as unknown as Internals)._clipBuffers.has('clip-z')).toBe(true);
+    expect((editor as unknown as Internals)._clipSources.has('clip-z')).toBe(true);
     expect(rowIds(editor, '.controls-row')).toEqual(['x', 'y', 'z']);
   });
 });
@@ -176,7 +176,7 @@ describe('<daw-editor> draws what changed while it was out of the page (#1010)',
     await editor.updateComplete;
 
     expect(editor.engine).toBeNull();
-    expect((editor as unknown as Internals)._clipBuffers.has('clip-z')).toBe(true);
+    expect((editor as unknown as Internals)._clipSources.has('clip-z')).toBe(true);
     expect(rowIds(editor, '.controls-row')).toEqual(['x', 'y', 'z']);
   });
 });
@@ -188,7 +188,7 @@ describe('<daw-editor> draws the arrangement it is given (#1010)', () => {
     editor.arrangement = createArrangement({ tracks: [audioTrack('s'), audioTrack('t')] });
     await editor.updateComplete;
 
-    const buffers = (editor as unknown as Internals)._clipBuffers;
+    const buffers = (editor as unknown as Internals)._clipSources;
     expect([...buffers.keys()].sort()).toEqual(['clip-s', 'clip-t']);
   });
 

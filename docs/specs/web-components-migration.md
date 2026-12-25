@@ -338,6 +338,7 @@ wave-height          Number    100      Height of each channel in px (a track's 
 timescale            Boolean   false    Show time ruler
 grid                 Boolean   false    Draw the timeline grid behind the tracks, in both scale modes (rows transparent, a selected row tinted)
 mono                 Boolean   false    Mono waveform rendering
+regenerate-peaks     Boolean   false    Generate peaks from the audio of clips given some: in place of those at another sample rate, and for zooms they do not reach
 automatic-scroll     Boolean   false    Follow playhead — not implemented (#468)
 bar-width            Number    1        Waveform bar width
 bar-gap              Number    0        Waveform bar gap
@@ -355,7 +356,7 @@ time-format          String    hh:mm:ss.sss  The starting time display format ('
 scale-mode           String    temporal 'temporal' | 'beats': minutes:seconds or bars & beats ruler; the grid (with grid) follows it
 ticks-per-pixel      Number    24       Zoom level in beats mode
 snap-to              String    off      Snap value of every snap site, in both scale modes (the SnapTo union, see Snap Subdivisions)
-bpm                  Number    120      Tempo; display/grid only while both tick callbacks are set (#407)
+bpm                  Number    120      Tempo (not set: the adapter's, else the arrangement's); display/grid only while both tick callbacks are set (#407)
 ppqn                 Number    960      Ticks per quarter note; a ppqn the meter cannot use is ignored with a warning; replaced when the engine is built by the ppqn of the adapter it is built with, if that one is valid, with a warning when that replaces a value the page set, at whichever build does (the meter gives way: a meterEntries list it cannot use is cleared, a timeSignature becomes 4/4); while an engine exists, a value other than the engine's is ignored with a warning (the engine's ppqn decides)
 eager-resume         String    —        Resume the AudioContext on the first pointerdown/keydown: bare attribute = on the editor, "document", or a CSS selector
 ```
@@ -434,8 +435,9 @@ editor.updateClip(clipId: ClipId, partial: Partial<ClipConfig>): void
 editor.splitAtPlayhead(): boolean                      // Split the clip under the playhead on the selected track; true when it split (fires daw-clip-split)
 editor.setTimeFormat(format: TimeDisplayFormat): void  // 'hh:mm:ss.sss' | 'hh:mm:ss' | 'seconds'; sugar over editor.timeFormat
 editor.setAutomaticScroll(enabled: boolean): void      // Toggle auto-scroll — not implemented (#468)
-editor.bpm = 140                                       // Display/grid tempo. Forwards to the adapter's
-                                                       // transport ONLY when no tick callbacks are set;
+editor.bpm = 140                                       // Tempo: the clips move to their beats at it.
+                                                       // Forwards to the engine and its adapter ONLY when
+                                                       // no tick callbacks are set;
                                                        // with consumer tick callbacks the external tempo
                                                        // map is authoritative and bpm is display-only (#407)
 editor.timeSignature = [3, 4]                          // Property setter ([numerator, denominator]; core's meterProblem,
@@ -1964,7 +1966,7 @@ editor.addEventListener('daw-files-load-error', (e) => {
 
 ## Accessibility
 
-> Interactive track controls already expose ARIA labels and, where applicable, states or values. `<daw-time-display>` exposes a timer role, and `<daw-time-format>` has an accessible label. Epic #456 tracks the remaining work, including editor and track semantics, live announcements, and keyboard track navigation.
+> Interactive track controls already expose ARIA labels and, where applicable, states or values. `<daw-time-display>` exposes a timer role, and `<daw-time-format>` has an accessible label. The editor announces what happened ([Live Region Announcements](#live-region-announcements)). Epic #456 tracks the remaining work, including editor and track semantics and keyboard track navigation.
 
 ### ARIA Roles & Semantics
 
@@ -2075,36 +2077,20 @@ daw-track::part(focus-ring) {
 
 ### Live Region Announcements
 
-`<daw-editor>` renders a visually hidden `aria-live="polite"` region in its Shadow DOM. Rapid state changes coalesce into a single announcement.
+`<daw-editor>` holds two visually hidden live regions in its shadow DOM, polite and assertive (failures only), and says the same as the React providers: core's `AnnouncementText` is the one table (`editor.announcementText` replaces a message, `''` silences it; `editor.announce(message, { assertive? })` says one of the page's own). The guide [Screen Reader Announcements](../../website/docs/react/guides/screen-readers.md) lists every message. `<daw-player>` does not announce anything yet.
 
-**Transport state:**
+| Event                                               | Announcement                                              |
+| --------------------------------------------------- | --------------------------------------------------------- |
+| Pause, Stop                                         | "Paused at 12.34 seconds", "Stopped at 4 seconds"         |
+| A play came to the end it was given                 | "Playback ended, cursor at 2 seconds"                     |
+| Clip moved, trimmed, split, added, removed          | "Kick moved to 4.5 seconds"                               |
+| Track added, removed, moved (each an undo step)     | "Track Bass moved to position 2 of 4"                     |
+| Undo, redo                                          | "Undone: move clip Kick"                                  |
+| Everything has loaded; a source could not be loaded | "4 tracks loaded", "Bass could not be loaded"             |
+| `exportAudio()` finished or failed                  | "Export finished", "Export failed: ..."                   |
+| A take ended; a recording failed                    | "Recorded 8.2 seconds on Vocals", "Recording failed: ..." |
 
-| Event        | Announcement                  |
-| ------------ | ----------------------------- |
-| Play         | "Playing"                     |
-| Pause        | "Paused"                      |
-| Stop         | "Stopped"                     |
-| Record start | "Recording on Vocals, Guitar" |
-| Record stop  | "Recording stopped"           |
-
-**Track/clip operations:**
-
-| Event                   | Announcement                        |
-| ----------------------- | ----------------------------------- |
-| Track selected          | "Track Vocals selected"             |
-| Track added             | "Track Piano added"                 |
-| Track removed           | "Track Piano removed"               |
-| Track muted / unmuted   | "Vocals muted" / "Vocals unmuted"   |
-| Track soloed / unsoloed | "Vocals soloed" / "Vocals unsoloed" |
-| Clip split              | "Clip split at 5.2 seconds"         |
-| Record armed            | "Vocals armed for recording"        |
-| Loop enabled / disabled | "Loop enabled" / "Loop disabled"    |
-| Zoom in / out           | "Zoom: 512 samples per pixel"       |
-
-**Not announced** (query on demand):
-
-- Time updates during playback (continuous, would be noisy)
-- Selection changes (visual operation)
+**Not announced:** the start of playback (it is heard); mute, solo, volume, pan, loop, zoom and a selected track (the control that made the change says it; the undo of a mix change is announced); a track or clip the page adds or removes as an element (no undo step); the position; the start of a take (the open microphone would record it; `recordingStarted` can be given a text).
 
 ### Scope & Deferred Work
 
@@ -2240,13 +2226,6 @@ editor.addEventListener('daw-undo-state', (e) => {
 ```
 
 Note: `<daw-undo-button>` and `<daw-redo-button>` (also #466) are to handle this automatically — the event is for custom UI.
-
-### Live Region Announcements
-
-| Action | Announcement |
-| ------ | ------------ |
-| Undo   | "Undo"       |
-| Redo   | "Redo"       |
 
 ---
 
@@ -2456,7 +2435,8 @@ Create `@dawcore/components` package with core elements:
 - [x] Playback: play/pause/stop/seek via element methods
 - [x] Recording core: start/stop via editor methods, worklet capture, live waveform preview (arming surface — epic #453)
 - [x] Custom events for state changes (recording/track/clip/effect events; `daw-timeupdate` — #459; `daw-ready` on the editor — #1203; not yet: `daw-tracks-change` on the editor — #468, `daw-record-arm` — #469)
-- [ ] Accessibility — ARIA roles/labels, keyboard track navigation, live region, focus indicators → **epic #456**
+- [x] Live region announcements (core's `AnnouncementText`, `editor.announcementText`, `editor.announce()`)
+- [ ] Accessibility — ARIA roles/labels, keyboard track navigation, focus indicators → **epic #456**
 - [x] `<daw-player>` — lightweight single-track HTMLMediaElement player → core done (#473); follow-ups: effects (#475), `<daw-playback-rate>` (#476), transport-compat tests (#474), annotations (#477)
 - [ ] `<daw-playback-rate>` — playback speed transport element → #476
 

@@ -23,7 +23,7 @@ import {
 import { prepareExportMidi, warnMidiLeftOut } from '@waveform-playlist/engine';
 import { getGlobalAudioContext } from '@waveform-playlist/playout';
 import type { Volume, Gain, ToneAudioNode } from 'tone';
-import { usePlayoutAdapterSource } from '../contexts/providerContexts';
+import { useOptionalAnnouncer, usePlayoutAdapterSource } from '../contexts/providerContexts';
 import { captureOfflineEffects } from '../effects/offlineCapture';
 import { renderToneOffline } from '../utils/renderToneOffline';
 import { encodeWav, downloadBlob, type WavEncoderOptions } from '../utils/wavEncoder';
@@ -210,8 +210,9 @@ export function useExportWav(): UseExportWavReturn {
   const runningRef = useRef(0);
   const startedRef = useRef(0);
   const adapterSource = usePlayoutAdapterSource();
+  const announcer = useOptionalAnnouncer();
 
-  const exportWav = useCallback(
+  const renderWav = useCallback(
     async (
       tracks: readonly ClipTrack[],
       trackStates: readonly (TrackState | undefined)[],
@@ -381,6 +382,13 @@ export function useExportWav(): UseExportWavReturn {
       }
     },
     [adapterSource]
+  );
+  const exportWav = useCallback<UseExportWavReturn['exportWav']>(
+    (...request) => {
+      const exporting = renderWav(...request);
+      return announcer ? announcer.followExport(exporting) : exporting;
+    },
+    [renderWav, announcer]
   );
 
   return {

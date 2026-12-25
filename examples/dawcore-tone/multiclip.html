@@ -46,7 +46,8 @@
 
   <script type="module">import '@dawcore/components';</script>
 
-  <daw-editor id="editor" samples-per-pixel="1024" wave-height="80" timescale file-drop clip-headers interactive-clips track-reordering>
+  <!-- The .dat files reach 256 samples per pixel; the closest zoom, 128, is drawn from the audio. -->
+  <daw-editor id="editor" regenerate-peaks samples-per-pixel="1024" wave-height="80" timescale file-drop clip-headers interactive-clips track-reordering>
     <daw-keyboard-shortcuts playback splitting undo></daw-keyboard-shortcuts>
 
     <!-- Kick: two clips with a gap -->

@@ -125,6 +125,58 @@ describe('<daw-editor>.loadMidi', () => {
     fresh.remove();
   });
 
+  it('a start that fails rejects a loadMidi() whose tracks wait to enter, and leaves no track', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fresh = document.createElement('daw-editor') as DawEditorElement;
+    fresh.setAttribute('bpm', '100');
+    document.body.appendChild(fresh);
+    const failed: string[] = [];
+    fresh.addEventListener('daw-error', (e) => failed.push((e as CustomEvent).detail.operation));
+    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 2 }));
+    const load = fresh.loadMidi('/midi/two.mid');
+    const settled = vi.fn();
+    load.then(settled, settled);
+    for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
+    expect(settled).not.toHaveBeenCalled();
+    const broken = makeMockAdapter();
+    broken.setTempo.mockImplementation(() => {
+      throw new Error('no tempo');
+    });
+    fresh.adapter = broken as unknown as PlayoutAdapter;
+    await expect(load).rejects.toThrow('no tempo');
+    expect(failed).toEqual(['engine']);
+    fresh.adapter = makeMockAdapter() as unknown as PlayoutAdapter;
+    await fresh.ready();
+    expect(fresh.tracks).toEqual([]);
+    expect(fresh.arrangement.canUndo).toBe(false);
+    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 2 }));
+    await fresh.loadMidi('/midi/two.mid');
+    expect(fresh.tracks).toHaveLength(2);
+    warn.mockRestore();
+    fresh.remove();
+  });
+
+  it('a start that fails while the file is still read costs the loadMidi() nothing', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fresh = document.createElement('daw-editor') as DawEditorElement;
+    fresh.setAttribute('bpm', '100');
+    document.body.appendChild(fresh);
+    let parse!: (value: unknown) => void;
+    mockParseMidiUrl.mockReturnValueOnce(new Promise((resolve) => (parse = resolve)));
+    const load = fresh.loadMidi('/midi/two.mid');
+    const broken = makeMockAdapter();
+    broken.setTempo.mockImplementation(() => {
+      throw new Error('no tempo');
+    });
+    fresh.adapter = broken as unknown as PlayoutAdapter;
+    fresh.adapter = makeMockAdapter() as unknown as PlayoutAdapter;
+    parse(makeParsedMidi({ tracks: 2 }));
+    await load;
+    expect(fresh.tracks).toHaveLength(2);
+    warn.mockRestore();
+    fresh.remove();
+  });
+
   it('holds the first ready of an editor whose first tracks come from it (#1203)', async () => {
     const fresh = document.createElement('daw-editor') as DawEditorElement;
     fresh.adapter = makeMockAdapter() as unknown as PlayoutAdapter;

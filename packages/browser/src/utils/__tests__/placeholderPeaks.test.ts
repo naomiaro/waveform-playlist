@@ -16,7 +16,12 @@ import { extractPeaksFromWaveformDataFull } from '../../waveformDataLoader';
 const CONTEXT_RATE = 48000;
 const FILE_RATE = 44100;
 const SCALE = 256;
-const OPTIONS = { contextSampleRate: CONTEXT_RATE, samplesPerPixel: 1024, mono: false };
+const OPTIONS = {
+  contextSampleRate: CONTEXT_RATE,
+  samplesPerPixel: 1024,
+  mono: false,
+  regeneratePeaks: false,
+};
 /** A context at the peaks file's own rate: the cases where the two rates agree. */
 const SAME_RATE = { ...OPTIONS, contextSampleRate: FILE_RATE };
 
@@ -200,6 +205,7 @@ describe('placeholderPeaks', () => {
     const first = placeholderPeaks(clip, 'T', OPTIONS);
     expect(placeholderPeaks(clip, 'T', { ...OPTIONS })).toBe(first);
     expect(placeholderPeaks(clip, 'T', { ...OPTIONS, mono: true })).not.toBe(first);
+    expect(placeholderPeaks(clip, 'T', { ...OPTIONS, regeneratePeaks: true })).not.toBe(first);
     expect(placeholderPeaks(loading({ duration: 1 }), 'T', OPTIONS)).not.toBe(first);
   });
 

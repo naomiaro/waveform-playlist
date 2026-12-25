@@ -106,15 +106,23 @@ const next = new EditorEngine({ adapter: createToneAdapter(), arrangement });
 // next has the same tracks, the same mix and the same undo history
 ```
 
-A clip's `startTick` is counted in an engine's `ppqn`. When an engine attaches, every clip without a `startTick` gets one from its `start`, and when the engine has another `ppqn` than the one before (the Tone.js adapter at 192 after the native transport at 960, or the reverse) every stored tick is converted to the new unit, rounded to the nearest tick. Both happen in the current tracks, in every undo and redo state and in the base of an open transaction. `start` is not touched and it is not an undo step. When the current tracks changed, subscribers are told once (`tracksVersion` goes up by one); with the same `ppqn` and a tick on every clip, nothing happens. It is all or nothing: if the engine's tempo map throws while the ticks are worked out, the constructor throws, nothing in the arrangement has changed and it is not attached.
+A clip's `startTick` is counted in an engine's `ppqn`. When an engine attaches, every clip without a `startTick` gets one from its `start`, and when the engine has another `ppqn` than the one before (the Tone.js adapter at 192 after the native transport at 960, or the reverse) every stored tick is converted to the new unit, rounded to the nearest tick. Both happen in the current tracks, in every undo and redo state and in the base of an open transaction. A tick is the musical position: a clip that is off its beat at the new engine's tempo gets its `start` from its `startTick`, in all of those too, and any other clip keeps its `start`. At one tempo another `ppqn` alone moves no clip, and an engine at the `ppqn` a clip was placed in finds the tick it had there. With several tempos, one that starts between two ticks of the new `ppqn` starts on the nearest one, and the clips after it go with it (measured: up to 6.6 ms at 100 `ppqn`, after a change from 120 to 60 bpm); the tempo is back at its tick, and the clip within half a tick of its place, with the next engine at the first `ppqn`. None of this is an undo step. When the current tracks changed, subscribers are told once (`tracksVersion` goes up by one); with the same `ppqn`, the same tempo and a tick on every clip, nothing happens. It is all or nothing: if the engine's tempo map throws while the ticks are worked out, the constructor throws, nothing in the arrangement has changed and it is not attached.
 
-A `setTempo` places every clip that has a tick on the tick grid of the engine it is called on, swap or no swap, in every undo and redo state and in the base of an open transaction too. An undo after a tempo change therefore brings a clip back to its beat, not to its old seconds (a clip that would pass the limit of clip times there keeps its old seconds). Going to a coarser `ppqn` rounds: 7 ticks at 960 become 1 at 192, and 5 when an engine at 960 takes over again. After such a swap the next tempo change can therefore place a clip up to half a tick of the coarser engine away from where it was: 0.5 × 60 / (ppqn × bpm) seconds, about 1.3 ms at 192 ppqn and 120 bpm.
+A `setTempo` places every clip that has a tick on the tick grid of the engine it is called on, swap or no swap, in every undo and redo state and in the base of an open transaction too. An undo after a tempo change therefore brings a clip back to its beat, not to its old seconds (a clip that would pass the limit of clip times there keeps its old seconds). Going to a coarser `ppqn` rounds: a clip on tick 7 of 960 is on tick 1 of 192, and on tick 7 again when an engine at 960 takes over. While the coarser engine plays, a tempo change puts a clip on the nearest tick there is, up to half a tick from its beat (measured: up to 1.0 ms at 192 `ppqn`, 2.5 ms at 100, at 121 bpm). The engine at the first `ppqn` puts it back, to within half a tick of its own.
 
-A new engine that is given no `bpm` starts at the tempo the arrangement's clips are at: the last one set with `setTempo()`, else the one of the first engine on it (while the arrangement has no clips, a `bpm` given to an engine counts too). Its adapter gets that tempo before it gets the tracks, so the clips are played where their `start` is, and `setTempo()` with the same tempo changes nothing and emits no `statechange`. The engine starts at 120 instead when its adapter comes with a tempo of its own (which it keeps) or does not take this one. Today it also does after a tempo that was set at a tick after 0: only one tempo for the whole timeline is handed on, so set such tempos again on the new engine.
+A new engine keeps the tempos and the time signatures of the arrangement. When an engine is disposed they are read from its adapter (`musicalTime`), also those the app set on the adapter's own transport, and the adapter of the next engine gets them before it gets the tracks, with the ticks converted to its `ppqn`. The clips, also those whose audio is still loading, are then played where their `start` is, and `setTempo()` with the same tempo changes nothing and emits no `statechange`. When the app changed the tempos on the adapter itself (`transport.clearTempos()`), the next `setTempo()` moves the clips and the loop to them, also one with the tempo there is.
 
-A `bpm` that is given wins, and moves no clip. The engine does not pass it on: give the adapter the same tempo first, `adapter.setTempo(bpm)`. A tick is the musical position, so an engine given another tempo than the one the clips are at has clips whose `start` and `startTick` disagree until the next change of the tempo, which moves `start` to follow the tick. Until then the native transport plays them by the tick and the Tone.js adapter by the `start`. Clips added under that engine get their ticks at its tempo and keep their place at that change, while the older ones move.
+- An adapter that comes with tempos or time signatures of its own (`new NativePlayoutAdapter(audioContext, { tempo: 100 })`, or set on it before the engine is built) keeps those, and gets only the other of the two. A default that was set (`tempo: 120`) counts. The clips move to their beats at its tempo.
+- An adapter that is kept (`engine.dispose({ keepAdapter: true })`) and not changed since gets both from the next arrangement, if an engine has played that one before; else it keeps what it has. After an engine that failed to start on it, an adapter gets what that start had given it replaced in the same way; what you had set on it yourself stays. If you change the adapter after that start, it keeps both lists as they are then.
+- To give the arrangement other tempos when it has several, clear them first: `setTempo(bpm)` is refused on more than one, on a new engine as on the old one. `adapter.transport.clearTempos()` does it on the native transport.
+- An adapter without `musicalTime` (the Tone.js one, which has one tempo) gets the tempo when there is only one. After several it starts at 120, and the clips are drawn and played at their beats there; an adapter with `musicalTime` after it gets them all again, unless `setTempo()` was called meanwhile. A `bpm` given to the engine in between does not replace them. An adapter whose `musicalTime` is not such an object is used as one without it, with a warning. One that is kept for the next arrangement gets that one's tempo in the same way. It also starts at 120 when it refuses the tempo (`setTempo()` returns `false`).
+- Time signatures that cannot be counted in the new `ppqn` (a beat or a bar line between two ticks) are left out, with a warning, and are there again with the next adapter that can count them.
 
-The loop is not handed on: give it to the new engine with `setLoopRegion()`, after its tempo. It is then on the beats it had.
+A `bpm` that is given is set as `setTempo(bpm)` sets it, after the tempos are handed on: the adapter gets it and the clips move to their beats at it. An arrangement made at 140 bpm and given to an engine with `bpm: 100` is drawn and played at 100. When the timeline has several tempos it is refused, with the adapter's warning, and nothing is lost. One that would move a clip past the limit of clip times is not set either, with a warning. `getState().bpm` is the tempo in use, whatever was asked for.
+
+An adapter that throws on the tempos it is handed, or on the `bpm`, stops the build: the constructor throws, the engine is not attached to the arrangement, and the tempos stay with the arrangement for the next adapter. Dispose the adapter yourself, or build with it again.
+
+The loop is not handed on: give it to the new engine with `setLoopRegion()`, in seconds at its tempo. At the tempo there was it is then on the beats it had.
 
 An arrangement plays through one engine at a time: building a second engine on it while the first has not been disposed logs a warning. Two engines alive on one arrangement is unsupported, in particular with different `ppqn`: the second engine's time base replaces the first's, so ticks the first engine gives later are computed with the second engine's. The engine's own `undoLimit` option is ignored, with a warning, when an arrangement is passed; set it on `createArrangement({ undoLimit })`. The `arrangement` option accepts only an arrangement made by `createArrangement()`. The engine recognises one by a versioned `Symbol.for` key and not by `instanceof`, so an arrangement made by another installed copy of this package (an app and a library that pin different versions) is accepted as long as both copies use the same key version. The key version changed with the mixer undo steps (`/v2`), with `addTrack`'s `index` (`/v3`) and again when `addTrack` became no undo step by default and `addClip` was added (`/v4`): an engine and an arrangement from copies on either side of such a change refuse each other.
 
@@ -324,7 +332,7 @@ class EditorEngine {
   // State & events
   getState(): EngineState;
   on<K extends keyof EngineEvents>(event: K, listener: EngineEvents[K]): void;
-  off<K extends keyof EngineEvents>(event: K, listener: EngineEvents[K]): void; // 'statechange' | 'play' | 'pause' | 'stop' | 'adaptererror'
+  off<K extends keyof EngineEvents>(event: K, listener: EngineEvents[K]): void; // 'statechange' | 'play' | 'pause' | 'stop' | 'adaptererror'; a 'stop' listener gets { atEnd: true } when a play came to the end it was given
 
   dispose(options?: { keepAdapter?: boolean }): void; // keepAdapter: stop, leave the adapter undisposed
 }
@@ -350,7 +358,8 @@ interface Arrangement {
   // Called with the kind of change: 'set' | 'add' | 'remove' | 'update' | 'reorder' | 'restore' |
   // 'restoreMix' | 'load' | 'mixer' | 'recording' | 'recompute' | 'history'; and removedClips:
   // cause 'noAudioLeft', clips the change took out because nothing of their audio was left (#859);
-  // cause 'requested', on an 'update', the clips its caller listed in updateTrack's removedClips option (#1067)
+  // cause 'requested', on an 'update', the clips its caller listed in updateTrack's removedClips option (#1067);
+  // and edit: the undo step the change made, took back or made again, absent for one that is no step
   subscribe(
     listener: (change: {
       readonly type: ArrangementChangeType;
@@ -359,6 +368,7 @@ interface Arrangement {
         readonly clipId: ClipId;
         readonly cause: 'noAudioLeft' | 'requested';
       }[];
+      readonly edit?: ArrangementEdit; // { kind, step: 'made' | 'undone' | 'redone', track?, clip?, count }
     }) => void
   ): () => void;
   readonly tracksVersion: number;
@@ -508,6 +518,10 @@ interface PlayoutAdapter {
   // tempo change with it. Without it a tempo at a tick is not checked against the clip-time limit
   // (without ticksToSeconds either, the engine has one tempo and checks every change itself).
   previewTempo?(bpm: number, atTick?: number): (tick: number) => number;
+  // Every tempo and time signature that was set (core's MusicalTime), in ticks of ppqn; a list is empty
+  // when none was set. Setting it replaces both lists, or throws and changes nothing. The engine gives it
+  // to the adapter of the next engine on the arrangement; without it, one tempo is handed on (setTempo).
+  musicalTime?: MusicalTime;
 
   dispose(): void;
 

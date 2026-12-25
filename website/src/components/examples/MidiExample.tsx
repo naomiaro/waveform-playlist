@@ -38,7 +38,12 @@ import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS, audioTrack } from '@waveform
 import { loadMidiTracks } from '@dawcore/midi';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { FileDropZone } from '../FileDropZone';
-import { FailedDropsAlert, useFailedDrops, type FailedDrop } from './FailedDrops';
+import {
+  ALERT_SAYS_FAILED_DROPS,
+  FailedDropsAlert,
+  useFailedDrops,
+  type FailedDrop,
+} from './FailedDrops';
 import { addUserTracks } from './addUserTracks';
 import { errorMessage, useBaseMidi, useSoundFontCache } from './midiLoading';
 
@@ -349,6 +354,7 @@ export function MidiExample() {
         <WebAudioProvider
           arrangement={arrangement}
           createAdapter={createAdapter}
+          announcementText={ALERT_SAYS_FAILED_DROPS}
           samplesPerPixel={2048}
           mono
           theme={{ ...theme, ...gradientTheme }}
@@ -401,7 +407,7 @@ export function MidiExample() {
         label="Drop .mid or audio files here to add tracks, or click to browse"
         dragLabel="Drop MIDI or audio files here"
       />
-      <FailedDropsAlert drops={failedDrops} />
+      <FailedDropsAlert drops={failedDrops} role="alert" />
     </Container>
   );
 }

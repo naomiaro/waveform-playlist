@@ -55,12 +55,11 @@ function peaksFile(buffer: AudioBuffer, channels: number): WaveformData {
 
 /**
  * What a `.dat` of `channels` channels gives a buffer once its clip has its
- * audio: its channels count in the editor's `PeaksFiles`, its data is cut from.
+ * audio: the pipeline counts its channels and cuts from it.
  */
 function givePeaksFile(editor: HTMLElement, buffer: AudioBuffer, channels: number): void {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const host = editor as any;
-  host._peaksFiles._channelsByBuffer.set(buffer, channels);
   host._peakPipeline.cacheWaveformData(buffer, peaksFile(buffer, channels));
 }
 
@@ -185,7 +184,7 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
     });
 
     // Fixture guard: the audio is there, its peaks are not.
-    expect(editor._clipBuffers.has(clipId)).toBe(true);
+    expect(editor._clipSources.has(clipId)).toBe(true);
     expect(editor._peaksData.has(clipId)).toBe(false);
     const drawn = spectrograms(editor);
     expect(drawn).toHaveLength(2);
@@ -372,8 +371,7 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
     const held = fake.holdDecode('/a.wav');
     const audio = makeAudioBuffer(SECONDS, RATE, 2);
     fake.setDecoded('/a.wav', audio);
-    // A mono file at 44100 Hz: not drawn (dawcore draws from the audio at
-    // another rate), but its channels count, as in the React editor.
+    // A mono file at 44100 Hz: drawn scaled, and its channels count.
     const file = peaksFile(makeAudioBuffer(SECONDS, 44100, 1), 1);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const editor: any = await mountEditor({
@@ -389,14 +387,13 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
     await tick(2);
     await editor.updateComplete;
     const clipId = editor.querySelector('daw-clip').clipId;
-    // Fixture guard: no preview drawn from a file at another rate.
-    expect(editor._peaksFiles.hasPreview(clipId)).toBe(false);
+    expect(editor._peaksFiles.hasPreview(clipId)).toBe(true);
     expect(trackHeight(editor)).toBe(editor.waveHeight + 'px');
 
     held.resolve();
-    for (let i = 0; i < 50 && !editor._clipBuffers.has(clipId); i++) await tick();
+    for (let i = 0; i < 50 && !editor._clipSources.has(clipId); i++) await tick();
     await editor.updateComplete;
-    expect(editor._clipBuffers.get(clipId)).toBe(audio);
+    expect(editor._clipSources.get(clipId)).toBe(audio);
     expect(editor._peakPipeline.drawnChannels(audio, false)).toBe(1);
     expect(waveforms(editor)).toHaveLength(1);
     expect(trackHeight(editor)).toBe(editor.waveHeight + 'px');
@@ -457,7 +454,8 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
       const clipId = editor.querySelector('daw-clip').clipId;
       const audioArrives = async () => {
         heldAudio.resolve();
-        for (let i = 0; i < 50 && !editor._peaksData.has(clipId); i++) await tick();
+        for (let i = 0; i < 50 && !editor._clipSources.has(clipId); i++) await tick();
+        await tick(2);
       };
       if (order === 'file first') {
         resolveFile(file);
@@ -465,8 +463,8 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
         await audioArrives();
       } else {
         await audioArrives();
-        // Fixture guard: drawn with the audio's two channels before the file.
-        expect(editor._peaksData.get(clipId).data).toHaveLength(2);
+        // Fixture guard: the audio is there, and waits for its file (#1262).
+        expect(editor._peaksData.has(clipId)).toBe(false);
         resolveFile(file);
         await tick(2);
       }
@@ -496,7 +494,7 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
       });
       const clipId = editor.querySelector('daw-clip').clipId;
       heldAudio.resolve();
-      for (let i = 0; i < 50 && !editor._clipBuffers.has(clipId); i++) await tick();
+      for (let i = 0; i < 50 && !editor._clipSources.has(clipId); i++) await tick();
       await editor.updateComplete;
       // Fixture guard: the audio's two channels, no peaks yet.
       expect(editor._peaksData.has(clipId)).toBe(false);
@@ -536,7 +534,7 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
       });
       const clipId = editor.querySelector('daw-clip').clipId;
       heldAudio.resolve();
-      for (let i = 0; i < 50 && !editor._clipBuffers.has(clipId); i++) await tick();
+      for (let i = 0; i < 50 && !editor._clipSources.has(clipId); i++) await tick();
       // The file lands: the clip is re-cut as the mix.
       resolveFile(peaksFile(makeAudioBuffer(SECONDS, RATE, 1), 1));
       await tick(2);
@@ -549,7 +547,8 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
       await editor.updateComplete;
       const peaks = editor._peaksData.get(clipId);
       expect(peaks.data).toHaveLength(1);
-      expect(peaks.data[0][1]).toBe((LEVELS[0] + LEVELS[1]) / 2);
+      // The file is drawn, as when it arrives first.
+      expect(peaks.data[0][1]).toBe(LEVELS[0]);
       expect(trackHeight(editor)).toBe(editor.waveHeight + 'px');
     });
 
@@ -584,10 +583,10 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
     }
   });
 
-  it('a peaks file drawable at a new adapter is not used for audio decoded at the old one', async () => {
+  it('a peaks file fetched at a new adapter is kept for audio decoded at the old one', async () => {
     // The audio was decoded on the first adapter's context (48 kHz); the file
-    // (44.1 kHz) resolved after a swap to a 44.1 kHz adapter, so it was drawn
-    // while loading. The audio's peaks come from the audio, not the file.
+    // (44.1 kHz) resolved after a swap to a 44.1 kHz adapter: it is at the
+    // rate of the context now, so it stays.
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const first = makeFakeAdapter({ sampleRate: RATE });
     const second = makeFakeAdapter({ sampleRate: 44100 });
@@ -616,11 +615,12 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
     resolveFile(file);
     await tick(2);
     // Fixture guard: the file was drawn while the clip loaded.
-    expect(editor._peaksFiles.loadingData(clipId)).toBeDefined();
+    expect(editor._peaksFiles.loadingData({ id: clipId, src: '/a.wav' })).toBeDefined();
     heldAudio.resolve();
     for (let i = 0; i < 50 && !editor._peaksData.has(clipId); i++) await tick();
     await editor.updateComplete;
     expect(editor._arrangement.getTracks()[0].clips[0].audioBuffer).toBe(audio);
-    expect(editor._peakPipeline._cache.get(audio).sample_rate).toBe(RATE);
+    expect(editor._peakPipeline._files.get(audio)).toBe(file);
+    expect(waveforms(editor)).toHaveLength(1);
   });
 });
