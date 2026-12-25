@@ -4,7 +4,7 @@ import styled from 'styled-components';
 import { FileDropZone } from '../FileDropZone';
 
 import JSZip from 'jszip';
-import { audioTrack, type AudioTrackOptions } from '@waveform-playlist/core';
+import { audioTrack, ignoreHeldEnter, type AudioTrackOptions } from '@waveform-playlist/core';
 import {
   PlayPauseButton,
   StopButton,
@@ -53,6 +53,7 @@ import {
   Header,
   ButtonGroup,
   BaseControlButton,
+  stopUnavailableClicks,
 } from '@waveform-playlist/ui-components';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { EffectRack, TrackEffectControls } from '../effects';
@@ -641,8 +642,10 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
 
           {exportMode === 'all' ? (
             <BaseControlButton
+              ref={stopUnavailableClicks}
               onClick={handleExportAllAsZip}
-              disabled={isExportingZip || contextTracks.length === 0}
+              onKeyDown={ignoreHeldEnter}
+              aria-disabled={isLoading || isExportingZip || contextTracks.length === 0 || undefined}
             >
               {isExportingZip ? `Exporting ${Math.round(zipProgress * 100)}%` : 'Export ZIP'}
             </BaseControlButton>

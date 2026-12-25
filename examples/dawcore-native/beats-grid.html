@@ -212,6 +212,7 @@
 
   <script type="module">
     import { NativePlayoutAdapter } from '@dawcore/transport';
+    import { ignoreHeldEnter } from '@waveform-playlist/core';
     const editor = document.getElementById('editor');
     // Pass AudioContext at 48000 Hz to match .dat peaks
     const audioCtx = new AudioContext({ sampleRate: 48000, latencyHint: 0 });
@@ -225,6 +226,7 @@
     // Metronome toggle
     const metroBtn = document.getElementById('metro-toggle');
     let metronomeEnabled = false;
+    metroBtn.addEventListener('keydown', ignoreHeldEnter);
     metroBtn.addEventListener('click', () => {
       metronomeEnabled = !metronomeEnabled;
       transport.setMetronomeEnabled(metronomeEnabled);

@@ -1779,6 +1779,33 @@ const selected: string[] = [track.id];
 if (selected.includes(clip.id)) highlight(clip);
 ```
 
+## A held Enter runs an annotation's action once
+
+**Packages:** `@waveform-playlist/annotations` (`AnnotationText`'s `controls`), `@waveform-playlist/browser` (`AnnotationList`'s `actions`), `@waveform-playlist/core` (the type).
+
+An Enter held on a button of a row pressed it again at every repeat of the key: holding it on a split button split the annotation again and again. Now one press runs the action once. An action that is a step, whose button people hold to go on, needs the new field `repeats: true`. The other buttons of the packages that did harm this way (Play/Pause, Mute, Solo, the loop buttons, the exports and downloads, Clear All) press once too, and need no change.
+
+**Find:** the actions of your lists. Look for the ones that move a time a little:
+
+```bash
+grep -rnwE 'AnnotationAction|AnnotationList|AnnotationText' src
+```
+
+**Replace with:**
+
+```ts
+// Before
+const longer: AnnotationAction = { text: '+', title: 'Longer', action: (a) => (a.end += 0.01) };
+
+// After: a held Enter goes on
+const longer: AnnotationAction = {
+  text: '+',
+  title: 'Longer',
+  action: (a) => (a.end += 0.01),
+  repeats: true,
+};
+```
+
 ## From v17 to v18
 
 The changes in v18.0.0. They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `ui-components` and `webaudio-peaks`; upgrade all `@waveform-playlist/*` packages together, to the versions of v18: `annotations` 15, `browser` 18, `core` 14, `engine` 15, `media-element-playout` 14, `playout` 14, `recording` 15, `spectrogram` 16, `ui-components` 16 and `webaudio-peaks` 13 (`worklets` stays 13). `spectrogram` 16 has no breaking change of its own: its major is its peer on `browser` 18.

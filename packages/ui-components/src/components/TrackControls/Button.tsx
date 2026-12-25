@@ -6,6 +6,7 @@ import {
   TOGGLE_FOCUS_RING_OFFSET,
   UNAVAILABLE_TRACK_BUTTON_SHARE,
 } from '@waveform-playlist/core';
+import { toggleKeyDown } from '../../styled/toggleKeyDown';
 import { defaultTheme } from '../../wfpl-theme';
 
 /**
@@ -38,10 +39,13 @@ const dimmedChildren = (colour: string, share: number) => `
  * Supports variants: outline (default), danger (a pressed Mute: the theme's
  * `muteButtonColor`), info (a pressed Solo: `soloButtonColor`), both with
  * `pressedButtonTextColor`. Uses theme values for consistent styling.
+ *
+ * With `aria-pressed` it is a toggle, and flips once however long Enter is held.
  */
-export const Button = styled.button.attrs({
+export const Button = styled.button.attrs((props) => ({
   type: 'button',
-})<{ $variant?: 'outline' | 'danger' | 'info' }>`
+  ...toggleKeyDown(props),
+}))<{ $variant?: 'outline' | 'danger' | 'info' }>`
   display: inline-block;
   font-family: ${(props) => props.theme.fontFamily};
   font-weight: 500;

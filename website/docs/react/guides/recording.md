@@ -688,6 +688,7 @@ The other order is refused. **A take does not start while the playlist plays**, 
 
 ```tsx
 import { useIsPlaying } from '@waveform-playlist/browser';
+import { ignoreHeldEnter } from '@waveform-playlist/core';
 import { stopUnavailableClicks } from '@waveform-playlist/ui-components';
 
 const { isPlaying, isStarting, canPlay } = useIsPlaying();
@@ -695,6 +696,7 @@ const isUnavailable = !isRecording && (isPlaying || isStarting || !canPlay);
 
 <button
   ref={stopUnavailableClicks} // stops a press while aria-disabled
+  onKeyDown={ignoreHeldEnter} // a held Enter is one press
   aria-disabled={isUnavailable || undefined}
   onClick={isRecording ? stopRecording : handleOverdub}
 >
