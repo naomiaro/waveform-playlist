@@ -146,6 +146,7 @@
     "spectrogram-abort-goes-on",
     "spectrogram-mixed-rate-range",
     "spectrogram-reconnect-dawcore",
+    "spectrogram-retry-dropped",
     "split-adapter-error",
     "split-where-playhead-is-drawn",
     "take-latency-of-the-player",
