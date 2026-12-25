@@ -6,27 +6,29 @@
 import {
   ANNOTATION_LINK_THRESHOLD_TICKS,
   annotationMinDurationTicks,
+  applyAnnotationBounds,
   isTickBasedAnnotation as isTickBased,
   updateAnnotationBoundaries,
 } from '@waveform-playlist/core';
 import type { AnnotationData } from '@waveform-playlist/core';
 import { edgeChangedIds, mergeBoundaryEdges, tickSpaceData } from './boundary-merge';
 import type { EdgeConverters, EdgeUnit } from './boundary-merge';
-import { withSeconds } from './seconds-sweep';
 
 /** A store write: the next list from `current` alone (a flush runs before it, never inside). */
 type ListWrite = (current: readonly AnnotationData[]) => readonly AnnotationData[];
 
 /** What an editor gives for tempo conversion; any of it may be missing. */
 interface TempoSource {
-  _secondsToTicks?: unknown;
-  _ticksToSeconds?: unknown;
+  _annotationSecondsToTicks?: unknown;
+  _annotationTicksToSeconds?: unknown;
+  _hasAnnotationTempo?: unknown;
 }
 
-/** The host editor's tempo conversions; null for an editor not defined yet. */
+/** The host editor's tempo conversions; null for an editor not defined yet, or without a tempo. */
 export function editorConverters(editor: TempoSource | null): EdgeConverters | null {
-  const toTicks = editor?._secondsToTicks;
-  const toSeconds = editor?._ticksToSeconds;
+  if (editor?._hasAnnotationTempo === false) return null;
+  const toTicks = editor?._annotationSecondsToTicks;
+  const toSeconds = editor?._annotationTicksToSeconds;
   if (typeof toTicks !== 'function' || typeof toSeconds !== 'function') return null;
   return {
     ticksToSeconds: (ticks) => toSeconds.call(editor, ticks) as number,
@@ -111,8 +113,8 @@ function secondsKeyWrite(key: BoundaryKey): ListWrite {
   if (key.convert) return mergeWrite(key, list, results, 'seconds', key.convert);
   // No editor, no tempo: the moved seconds alone (a tick stays as it is).
   const moved = new Set(edgeChangedIds(list, results));
-  const byId = new Map(results.filter((r) => moved.has(r.id)).map((r) => [r.id, r]));
-  return (current) => withSeconds(current, byId);
+  const changes = results.filter((r) => moved.has(r.id));
+  return (current) => applyAnnotationBounds(current, changes);
 }
 
 /**

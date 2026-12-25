@@ -1472,6 +1472,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _isTakeBeginning = false;
   /** @internal */
   _engineContext: AudioContext | null = null;
+  /** The adapter the engine plays through, also when another was set over it. */
+  private _engineAdapter: PlayoutAdapter | null = null;
+  /** The editor had an engine, and has no other yet. */
+  private _isBetweenEngines = false;
   @property({ attribute: false })
   set adapter(value: PlayoutAdapter | null) {
     if (value && value.audioContext.state === 'closed') {
@@ -2275,6 +2279,38 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       return this.ticksToSeconds(ticks);
     }
     return (ticks * 60) / (this.bpm * this.ppqn);
+  }
+  /**
+   * The conversions of tick-based annotations (#1099): the page's callbacks,
+   * else those of the adapter the engine plays through, which place the clips
+   * (its tempo map, with several tempos), else one bpm. While there is no
+   * `_hasAnnotationTempo` that bpm serves only an annotation that has no
+   * seconds yet. The rest of the editor draws and snaps by `_secondsToTicks` /
+   * `_ticksToSeconds`, which know one bpm without callbacks.
+   */
+  _annotationSecondsToTicks(seconds: number): number {
+    const adapter = this._tempoAdapter;
+    return (
+      adapter?.secondsToTicksExact?.(seconds) ??
+      adapter?.secondsToTicks?.(seconds) ??
+      this._secondsToTicks(seconds)
+    );
+  }
+  _annotationTicksToSeconds(ticks: number): number {
+    return this._tempoAdapter?.ticksToSeconds?.(ticks) ?? this._ticksToSeconds(ticks);
+  }
+  /**
+   * There is a tempo for tick-based annotations. None between two engines, unless
+   * the page gives both tick callbacks: the tempos of the last engine went with its
+   * adapter, and `bpm` can say another. The seconds there are stay then, and
+   * the ticks are not edited, until the next engine (React's rule).
+   */
+  get _hasAnnotationTempo(): boolean {
+    return !this._isBetweenEngines || this._hasTickCallbacks;
+  }
+  /** The adapter that says the tempo: none while the page gives a callback. */
+  private get _tempoAdapter(): PlayoutAdapter | null {
+    return this.secondsToTicks || this.ticksToSeconds ? null : this._engineAdapter;
   }
   /**
    * The playhead's time the drawn width was last asked to reach: the playing
@@ -5572,6 +5608,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     engine.on('adaptererror', (error) => this._adapterErrors.heard(error));
     this._engine = engine;
     this._engineContext = adapter.audioContext;
+    this._engineAdapter = adapter;
+    this._isBetweenEngines = false;
     // Shown under tick callbacks too, when the page gave no number to show.
     if (this._pageBpm === null) {
       const old = this._bpm;
@@ -5678,11 +5716,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _disposeEngine() {
     const engine = this._engine;
     this._bpm = this.bpm;
+    // Its edges go back while there is a tempo to put them back by.
+    this._annotationDrag.cancel();
     // Let go of it first, whatever its teardown does: nothing it says is
     // followed any more, a listener of the `daw-stop` below cannot play on it,
     // and one that threw does not stop a later build (#934).
     this._engine = null;
     this._engineContext = null;
+    this._engineAdapter = null;
+    if (engine) this._isBetweenEngines = true;
     const failures: unknown[] = [];
     const attempt = (step: () => void) => {
       try {
