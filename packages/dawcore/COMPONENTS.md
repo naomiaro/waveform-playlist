@@ -618,7 +618,7 @@ One button for Play and Pause. Must be inside a `<daw-transport>`. Its label nam
 
 ### `<daw-stop-button>`
 
-Stops playback, and ends and saves a recording, and returns the playhead to where the play began (`<daw-player>`: to the start), for a take where the take began. A press calls the target's `stop()`. After a cursor move while paused (a timeline click, the rewind shortcut, `seekTo()`), `<daw-editor>`'s Stop leaves the playhead where it was moved; `<daw-player>`'s Stop still goes to the start. Available while playing, while paused, while a play waits for the audio context and during a recording; while stopped it is unavailable. A `<daw-player>` given a new `src` while playing or paused, an emptied one included, sends `daw-stop` and is stopped, so Stop becomes unavailable.
+Stops playback, and ends and saves a recording, and returns the playhead to where the play began, for a take where the take began. A press calls the target's `stop()`. After a cursor move while paused (a timeline click, the rewind shortcut, `seekTo()`), Stop leaves the playhead where it was moved. Available while playing, while paused, while a play waits for the audio context and during a recording; while stopped it is unavailable. A `<daw-player>` given a new `src` while playing or paused, an emptied one included, sends `daw-stop` and is stopped, so Stop becomes unavailable.
 
 ### `<daw-record-button>`
 

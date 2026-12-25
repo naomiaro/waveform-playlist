@@ -768,10 +768,10 @@ player.moveEffect(effectId: string, newIndex: number): void // not implemented (
 'daw-ready'; // Audio metadata loaded and the peaks settled: drawn, or failed or stalled (scrubber only)
 'daw-play'; // Playback started
 'daw-pause'; // Playback paused
-'daw-stop'; // Playback stopped (reset to 0)
+'daw-stop'; // Playback stopped (the cursor returns to where the play began)
 'daw-timeupdate'; // Playback time changed (RAF)
-'daw-ended'; // Playback reached end of audio
-'daw-error'; // The audio could not be loaded: detail: {operation: 'load', error}
+'daw-ended'; // Playback reached end of audio (the cursor returns to where the play began)
+'daw-error'; // The audio could not be loaded, or a play or a seek failed: detail: {operation: 'load' | 'play' | 'seek', error}
 ```
 
 **AudioContext lifecycle:** The player uses `HTMLMediaElement` directly — no AudioContext needed for basic playback. When the first effect is added via `addEffect()`, the player lazily creates an AudioContext, connects the `<audio>` element through a `MediaElementAudioSourceNode`, routes through the effects chain, and connects to the destination. This means zero Web Audio overhead for simple playback use cases.

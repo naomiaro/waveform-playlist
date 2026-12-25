@@ -1,0 +1,295 @@
+// `<daw-player>` runs on core's play state, as `MediaElementProvider` does
+// (#1341): where the cursor goes, and which events tell of it. The rules are
+// core's (`createPlayback.test.ts`), and `playSequences.test.ts` compares the
+// two at random.
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeAudio } from './helpers/fake-audio';
+
+const audio = () => FakeAudio.last;
+const tasks = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+beforeAll(async () => {
+  await import('../index');
+});
+let warn: ReturnType<typeof vi.spyOn>;
+beforeEach(() => {
+  FakeAudio.isRefusing = false;
+  vi.stubGlobal('Audio', FakeAudio);
+  vi.stubGlobal('requestAnimationFrame', () => 1);
+  vi.stubGlobal('cancelAnimationFrame', () => {});
+  warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+afterEach(() => {
+  document.body.innerHTML = '';
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const EVENTS = ['play', 'pause', 'stop', 'ended', 'error', 'starting'];
+
+async function mount() {
+  const player = document.createElement('daw-player');
+  player.src = 'a.mp3';
+  document.body.append(player);
+  await player.updateComplete;
+  audio().emit('loadedmetadata');
+  let seen: string[] = [];
+  for (const name of EVENTS) {
+    player.addEventListener('daw-' + name, (event) => {
+      const detail = (event as CustomEvent<{ operation?: string } | null>).detail;
+      seen.push(name + (detail?.operation ? ':' + detail.operation : ''));
+    });
+  }
+  /** The events since the last look, after the audio element's own have come. */
+  const events = async () => {
+    await tasks();
+    const told = seen;
+    seen = [];
+    return told;
+  };
+  const playFrom = async (from: number, to = from) => {
+    player.seekTo(from);
+    player.play();
+    await tasks();
+    audio().currentTime = to;
+  };
+  return { player, events, playFrom };
+}
+
+describe('<daw-player> on the shared play state', () => {
+  it('Stop returns to where the play began, and so does the end of the audio', async () => {
+    const { player, events, playFrom } = await mount();
+    await playFrom(7, 20);
+    player.stop();
+    expect(player.currentTime).toBe(7);
+    expect(await events()).toEqual(['play', 'stop']);
+    await playFrom(9);
+    audio().end();
+    expect(player.currentTime).toBe(9);
+    expect([player.isPlaying, player.isPaused]).toEqual([false, false]);
+    expect(await events()).toEqual(['play', 'ended']);
+  });
+
+  it('a seek moves where Stop returns to, held to the length of the audio', async () => {
+    const { player, playFrom } = await mount();
+    await playFrom(2);
+    player.seekTo(30);
+    audio().currentTime = 40;
+    player.stop();
+    expect(player.currentTime).toBe(30);
+    await playFrom(2);
+    player.seekTo(Infinity);
+    player.stop();
+    expect(player.currentTime).toBe(120);
+  });
+
+  it('tells the time it rests at before the event', async () => {
+    const { player, playFrom } = await mount();
+    await playFrom(7, 20);
+    const told: unknown[] = [];
+    player.addEventListener('daw-timeupdate', (e) =>
+      told.push((e as CustomEvent<{ time: number }>).detail.time)
+    );
+    player.addEventListener('daw-stop', () => told.push('stop'));
+    player.stop();
+    expect(told).toEqual([7, 'stop']);
+  });
+
+  it('a Stop with nothing playing or paused does nothing', async () => {
+    const { player, events } = await mount();
+    player.seekTo(5);
+    player.stop();
+    expect(player.currentTime).toBe(5);
+    expect(await events()).toEqual([]);
+  });
+
+  it('a play and a stop, or a pause, in one task end as asked', async () => {
+    const { player, events } = await mount();
+    player.play();
+    player.stop();
+    expect(await events()).toEqual(['play', 'stop']);
+    expect([player.isPlaying, player.isPaused]).toEqual([false, false]);
+    player.play();
+    player.pause();
+    expect(await events()).toEqual(['play', 'pause']);
+    expect([player.isPlaying, player.isPaused]).toEqual([false, true]);
+    player.play();
+    player.pause();
+    player.play();
+    expect(await events()).toEqual(['play', 'pause', 'play']);
+    expect([player.isPlaying, audio().paused]).toEqual([true, false]);
+  });
+
+  it('audio that fails while it plays ends the play, where it was', async () => {
+    const { player, events, playFrom } = await mount();
+    await playFrom(1, 6);
+    audio().emit('error');
+    expect(player.isPlaying).toBe(false);
+    expect(player.currentTime).toBe(6);
+    expect(audio().paused).toBe(true);
+    expect(await events()).toEqual(['play', 'stop', 'error:load']);
+  });
+
+  it('audio that fails while paused leaves the pause', async () => {
+    const { player, events, playFrom } = await mount();
+    await playFrom(1, 6);
+    player.pause();
+    audio().emit('error');
+    expect(player.isPaused).toBe(true);
+    expect(await events()).toEqual(['play', 'pause', 'error:load']);
+  });
+
+  it('a play the browser refuses rests where it was to start, with one daw-stop and the error', async () => {
+    const { player, events, playFrom } = await mount();
+    await playFrom(3, 8);
+    player.pause();
+    await events();
+    FakeAudio.isRefusing = true;
+    const times = vi.fn();
+    player.addEventListener('daw-timeupdate', times);
+    player.play();
+    expect(await events()).toEqual(['play', 'stop', 'error:play']);
+    // Rests once, and the refusal is warned of once: by the engine.
+    expect(times).toHaveBeenCalledTimes(1);
+    expect(
+      warn.mock.calls.filter((call: unknown[]) => String(call[0]).includes('failed'))
+    ).toHaveLength(1);
+    expect(player.currentTime).toBe(8);
+    expect([player.isPlaying, player.isPaused]).toEqual([false, false]);
+  });
+
+  it('a source the element cannot play is refused at once, with no daw-play', async () => {
+    const { player, events } = await mount();
+    audio().error = { code: 4, message: 'no' };
+    audio().emit('error');
+    player.play();
+    expect(await events()).toEqual(['error:load', 'error:play']);
+  });
+
+  it('follows a pause and a play made on the audio element (a media key, the page)', async () => {
+    const { player, events, playFrom } = await mount();
+    await playFrom(0, 4);
+    player.audioElement!.pause();
+    expect(await events()).toEqual(['play', 'pause']);
+    expect(player.isPaused).toBe(true);
+    void player.audioElement!.play();
+    expect(await events()).toEqual(['play']);
+    expect(player.isPlaying).toBe(true);
+    player.stop();
+    expect(player.currentTime).toBe(4);
+  });
+
+  it('plays from where the page put the audio element', async () => {
+    const { player } = await mount();
+    player.audioElement!.currentTime = 12;
+    player.play();
+    expect(audio().currentTime).toBe(12);
+  });
+
+  it('plays a src that was set in the same task', async () => {
+    const player = document.createElement('daw-player');
+    document.body.append(player);
+    await player.updateComplete;
+    player.src = 'a.mp3';
+    player.play();
+    const first = audio();
+    await tasks();
+    expect(first.src).toBe('a.mp3');
+    expect([player.isPlaying, first.paused, audio() === first]).toEqual([true, false, true]);
+  });
+
+  it('a play that a daw-stop listener starts for a new src is the new audio, from 0', async () => {
+    const { player, events, playFrom } = await mount();
+    await playFrom(5, 9);
+    player.addEventListener('daw-stop', () => player.play(), { once: true });
+    player.src = 'b.mp3';
+    expect(await events()).toEqual(['play', 'stop', 'play']);
+    expect(audio().src).toBe('b.mp3');
+    expect([player.isPlaying, player.currentTime]).toEqual([true, 0]);
+  });
+
+  it.each(['playing', 'paused'])(
+    'a new src or a move while %s: one daw-stop, at 0',
+    async (was) => {
+      const { player, events, playFrom } = await mount();
+      for (const change of [
+        () => void (player.src = 'b.mp3'),
+        () => document.body.append(player),
+        () => player.remove(),
+      ]) {
+        await playFrom(5, 9);
+        if (was === 'paused') player.pause();
+        await events();
+        change();
+        expect(await events()).toEqual(['stop']);
+        expect([player.isPlaying, player.isPaused, player.currentTime]).toEqual([false, false, 0]);
+        audio().emit('loadedmetadata');
+      }
+    }
+  );
+
+  it('a play in a daw-stop listener of a removal does nothing', async () => {
+    const { player, events, playFrom } = await mount();
+    await playFrom(5);
+    player.addEventListener('daw-stop', () => player.play());
+    await events();
+    player.remove();
+    expect(await events()).toEqual(['stop']);
+    expect(player.isPlaying).toBe(false);
+  });
+
+  it('a player with no src does not play, with a warning', async () => {
+    const player = document.createElement('daw-player');
+    document.body.append(player);
+    await player.updateComplete;
+    const onEvent = vi.fn();
+    player.addEventListener('daw-play', onEvent);
+    player.addEventListener('daw-error', onEvent);
+    player.play();
+    expect(player.isPlaying).toBe(false);
+    expect(onEvent).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a seek made before the audio has loaded, in the task of its src too', async () => {
+    const { player } = await mount();
+    player.src = 'b.mp3';
+    // A real load() empties the length until the new metadata arrives.
+    audio().duration = NaN;
+    player.seekTo(30);
+    await player.updateComplete;
+    expect([audio().src, player.currentTime]).toEqual(['b.mp3', 30]);
+    const playhead = player.shadowRoot!.querySelector('daw-playhead')!;
+    const setPosition = vi.spyOn(playhead, 'setPosition');
+    audio().duration = 120;
+    audio().emit('loadedmetadata');
+    await player.updateComplete;
+    expect(setPosition).toHaveBeenCalled();
+    player.play();
+    expect(audio().currentTime).toBe(30);
+  });
+
+  it('out of the page a play loads and plays nothing, with a warning', async () => {
+    const player = document.createElement('daw-player');
+    player.src = 'a.mp3';
+    player.seekTo(3);
+    player.play();
+    expect([player.audioElement, player.isPlaying]).toEqual([null, false]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    document.body.append(player);
+    await player.updateComplete;
+    player.play();
+    expect(audio().src).toBe('a.mp3');
+    expect(player.isPlaying).toBe(true);
+  });
+
+  it('refuses a time that is no number, with a warning', async () => {
+    const { player, playFrom } = await mount();
+    await playFrom(5);
+    player.seekTo(NaN);
+    player.seekTo('8' as unknown as number);
+    expect(audio().currentTime).toBe(5);
+    expect(player.isPlaying).toBe(true);
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+});

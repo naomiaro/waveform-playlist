@@ -344,8 +344,8 @@ function onFailed<A>(state: PlayState<A>, event: PlayFailedEvent, now: PlayFacts
 }
 
 /**
- * The one rule of playback for `WebAudioProvider`, `MediaElementProvider` and
- * `<daw-editor>` (#1341): what each event does in each state, and what the
+ * The one rule of playback for `WebAudioProvider`, `MediaElementProvider`,
+ * `<daw-editor>` and `<daw-player>` (#1341): what each event does in each state, and what the
  * player is asked to do for it. Pure: everything it knows is in `state`,
  * `event` and `now`. The same `state` object comes back when nothing changes.
  */

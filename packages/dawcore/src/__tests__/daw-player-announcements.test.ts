@@ -4,50 +4,8 @@
 // and the timing are core's (`announcer.test.ts`).
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DawPlayerElement } from '../elements/daw-player';
+import { FakeAudio } from './helpers/fake-audio';
 
-/** An audio element as a browser runs it: `play` and `pause` arrive as tasks. */
-class FakeAudio extends EventTarget {
-  static last: FakeAudio;
-  static isRefusing = false;
-  duration = 120;
-  currentTime = 0;
-  paused = true;
-  playbackRate = 1;
-  volume = 1;
-  muted = false;
-  preload = '';
-  error: unknown = null;
-  constructor(public src = '') {
-    super();
-    FakeAudio.last = this;
-  }
-  private _later(name: string) {
-    setTimeout(() => this.emit(name), 0);
-  }
-  emit(name: string) {
-    this.dispatchEvent(new Event(name));
-  }
-  play() {
-    if (FakeAudio.isRefusing) return Promise.reject(new DOMException('no', 'NotAllowedError'));
-    if (this.paused) this._later('play');
-    this.paused = false;
-    return Promise.resolve();
-  }
-  pause() {
-    if (!this.paused) this._later('pause');
-    this.paused = true;
-  }
-  load() {
-    this.playbackRate = 1;
-  }
-  /** The browser sends `pause` before `ended`. */
-  end() {
-    this.currentTime = this.duration;
-    this.paused = true;
-    this.emit('pause');
-    this.emit('ended');
-  }
-}
 const audio = () => FakeAudio.last;
 
 beforeAll(async () => {
@@ -252,6 +210,22 @@ describe('<daw-player> announcements', () => {
     expect(news()).toEqual([[], []]);
   });
 
+  it('says that a play stopped where its audio failed, then that it failed', async () => {
+    const { news, playTo } = await mount();
+    await playTo(3);
+    audio().emit('error');
+    await pause(400);
+    expect(news()).toEqual([['Stopped at 3 seconds'], ['Untitled could not be loaded']]);
+  });
+
+  it('says a stop in the task of its play', async () => {
+    const { player, news } = await mount();
+    player.play();
+    player.stop();
+    await pause();
+    expect(news()).toEqual([['Stopped at 0 seconds'], []]);
+  });
+
   it('says a second pause and a second stop only once', async () => {
     const { player, news, playTo } = await mount();
     await playTo(3);
@@ -307,12 +281,13 @@ describe('<daw-player> announcements', () => {
     expect(news()).toEqual([['Stopped at 0 seconds'], []]);
   });
 
-  it('says that playback ended, and where the playhead is: at the end', async () => {
-    const { news, playTo } = await mount();
+  it('says that playback ended, and where the cursor is: where the play began', async () => {
+    const { player, news, playTo } = await mount();
+    player.seekTo(2);
     await playTo(5);
     audio().end();
     await pause();
-    expect(news()).toEqual([['Playback ended, cursor at 2 minutes'], []]);
+    expect(news()).toEqual([['Playback ended, cursor at 2 seconds'], []]);
   });
 
   it.each(['playing', 'paused', 'stopped'] as const)(

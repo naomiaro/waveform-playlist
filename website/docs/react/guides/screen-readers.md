@@ -149,7 +149,7 @@ Give the player a `name`, or the messages about its audio say `Untitled`:
 
 A new `name` alone is not announced.
 
-The same `src` set again, or a player moved in the page, loads its audio again without saying so. The positions are the player's own: Stop goes to the start, and after the end of the audio the playhead stays there (`Playback ended, cursor at 2 minutes`), where `MediaElementProvider` goes back to where the play began.
+The same `src` set again, or a player moved in the page, loads its audio again without saying so.
 
 A `peaks-src` that cannot be read is not announced: the player plays without a waveform.
 

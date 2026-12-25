@@ -6,6 +6,7 @@ import {
   DEFAULT_SAMPLE_RATE,
   PLAYBACK_RATE_RULE,
   numberUnder,
+  shownPhase,
   shownTrackName,
   shownValue,
 } from '@waveform-playlist/core';
@@ -13,11 +14,12 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
 import { AnimationController } from '../controllers/animation-controller';
+import { createPlayerPlayback } from '../controllers/player-playback';
 import { AnnouncingElement, announcementStyles } from './announcing-element';
 import type { DawPlayheadElement } from './daw-playhead';
 import { loadWaveformDataFromUrl } from '../interactions/peaks-loader';
 import { extractPeaks } from '../workers/waveformDataUtils';
-import type { Peaks, PlayNews, PlayState, TrackId } from '@waveform-playlist/core';
+import type { Peaks, TrackId } from '@waveform-playlist/core';
 import { ATTRIBUTE_TEXT, drawnNumber, waveformNumbers } from '../utils/html-numbers';
 import type { DrawnNumberSpec } from '../utils/html-numbers';
 
@@ -133,7 +135,8 @@ export class DawPlayerElement extends AnnouncingElement {
   }
   private _playbackRate = 1;
 
-  private _engine: MediaElementPlayout = new MediaElementPlayout();
+  /** @internal */
+  _engine: MediaElementPlayout = new MediaElementPlayout();
   /** Set by disconnectedCallback — a reconnect (DOM reparent, framework
    * re-render) must rebuild the engine + track or the player is dead. */
   private _engineDisposed = false;
@@ -147,6 +150,8 @@ export class DawPlayerElement extends AnnouncingElement {
    * move loads it again. null before any.
    */
   private _currentSrc: string | null = null;
+  /** What plays, and where the cursor rests: core's play state, as in React's `MediaElementProvider`. */
+  private readonly _playback = createPlayerPlayback(this);
   private _anim = new AnimationController(this);
   private _metadataLoaded = false;
   private _readyDispatched = false;
@@ -270,20 +275,7 @@ export class DawPlayerElement extends AnnouncingElement {
   }
 
   protected updated(changed: PropertyValues): void {
-    if (changed.has('src') && this._srcGiven) {
-      // A move after the set, in its task, already loaded it (connectedCallback, #1276).
-      if (this._srcLoadPending) {
-        // Cleared before the load: a set made during it (a daw-stop listener)
-        // raises it again and is loaded by the next update.
-        this._srcLoadPending = false;
-        // A src set (the same value too, and also while out of the page) is a
-        // new source, as on `<audio>`, where setting src starts a new load: an
-        // earlier failure no longer holds. A removal (null or undefined) keeps
-        // it (#1124).
-        if (this.src != null) this._sourceFailed = false;
-        this._loadSource();
-      }
-    }
+    if (changed.has('src')) this._loadPendingSrc();
     if (changed.has('peaksSrc')) this._loadPeaks();
     // Only `mono` changes the derived peaks; `wave-height` only affects display
     // height, which render() reads directly (recomputing peaks for it is wasteful
@@ -363,6 +355,23 @@ export class DawPlayerElement extends AnnouncingElement {
     return Math.max(1, Math.ceil((d * this._sampleRate) / width));
   }
 
+  /**
+   * Loads a `src` that was set and not loaded yet; a move after the set, in
+   * its task, already loaded it (connectedCallback, #1276).
+   */
+  private _loadPendingSrc(): void {
+    if (!this._srcLoadPending) return;
+    // Cleared before the load: a set made during it (a daw-stop listener)
+    // raises it again and is loaded by the next update.
+    this._srcLoadPending = false;
+    // A src set (the same value too, and also while out of the page) is a
+    // new source, as on `<audio>`, where setting src starts a new load: an
+    // earlier failure no longer holds. A removal (null or undefined) keeps
+    // it (#1124).
+    if (this.src != null) this._sourceFailed = false;
+    this._loadSource();
+  }
+
   /** Hands `source` (the src by default) to the engine, unless a guard says there is nothing to do. */
   private _loadSource(source: string | null | undefined = this.src): void {
     // A removed src attribute (null; `src = null` or `undefined` from script
@@ -385,14 +394,6 @@ export class DawPlayerElement extends AnnouncingElement {
     // existing peaks remain valid; _loadPeaks resets it when peaks-src changes.
     this._metadataLoaded = false;
     this._readyDispatched = false;
-    // New audio ends a play that was running or paused, as any other stop:
-    // one `daw-stop`, and neither playing nor paused after it (#726). The
-    // first src (no play yet) and a reload after a reconnect (the disconnect
-    // ended the play) send nothing.
-    const wasActive = this._playedSinceStop;
-    // Not said to a screen reader; a pause or a stop from just before still is.
-    this._announcements.keepPlayback();
-    this._playedSinceStop = false;
     const track = this._engine.setSource({ source });
     this._currentSrc = source;
     this._trackId = track.id;
@@ -402,52 +403,47 @@ export class DawPlayerElement extends AnnouncingElement {
     // The new audio starts at 0. Not _updatePlayhead(): the new duration is
     // not known until its metadata arrives.
     this._playhead?.setPosition(0);
-    if (wasActive) {
-      this._anim.stop();
-      this._dispatch('daw-stop');
-    }
+    // Once the new audio is there, so that a daw-stop listener plays that: a
+    // play that ran or was paused ends with one `daw-stop` (#726). The first
+    // src, and a reload after a reconnect (the disconnect ended the play),
+    // send nothing.
+    this._playback.audioChanged();
   }
 
   // --- Transport methods ---
+  /** Plays from the cursor; a `src` set in the same task is loaded first, as on `<audio>`. */
   play(): void {
-    if (this._sourceFailed && this._trackId === null) {
-      // A move after a failed load built an engine with no source: refused
-      // as the audio element refuses a play of a failed source
-      // (NotSupportedError), and reported as any refused play.
-      const error = new DOMException('The source failed to load.', 'NotSupportedError');
-      console.warn('[dawcore] <daw-player> play() failed: ' + String(error));
-      this._reportRefusedPlay(error);
+    if (!this.isConnected) {
+      console.warn('[dawcore] <daw-player> play(): the player is not in the page');
       return;
     }
-    // resume() keeps the current position (pause→play, paused seek→play);
-    // play() with no offset would reset to 0. After stop() the element's
-    // currentTime is already 0, so play-after-stop still starts at the top.
-    this._engine.resume();
+    this._loadPendingSrc();
+    // A source that failed is refused, with a `daw-error`.
+    if (this._trackId === null && !this._sourceFailed) {
+      console.warn('[dawcore] <daw-player> play(): no src is set');
+      return;
+    }
+    // From where the audio is, not where the play state left it: the page may
+    // have moved the audio element itself.
+    this._playback.send({ type: 'play', from: this._engine.getCurrentTime() });
   }
   pause(): void {
-    const wasPlaying = this._engine.isPlaying;
-    this._engine.pause();
-    // Here and not at the element's `pause` event, a task later: a new src may have come by then.
-    if (wasPlaying) this._sayPlayback({ what: 'paused' });
+    this._playback.send({ type: 'pause' });
   }
+  /** Ends a play that runs or is paused, and returns the cursor to where it began. */
   stop(): void {
-    const wasActive = this._playedSinceStop;
-    this._playedSinceStop = false;
-    this._engine.stop();
-    this._anim.stop();
-    this._updatePlayhead();
-    if (wasActive) this._sayPlayback({ what: 'stopped' });
-    this._dispatch('daw-stop');
+    this._playback.send({ type: 'stop' });
   }
+  /**
+   * Held to the length of the audio, and kept when that has not loaded yet; a
+   * time that is no number is refused with a warning.
+   */
   seekTo(time: number): void {
-    this._engine.seekTo(time);
-    if (!this._engine.isPlaying) {
-      // The rAF loop only runs while playing — without this, the playhead
-      // and daw-timeupdate consumers (<daw-time-display>) stay stale until
-      // the next play.
-      this._updatePlayhead();
-      this._dispatch('daw-timeupdate', { time: this._engine.getCurrentTime() });
-    }
+    // Out of the page nothing loads: the connect does it.
+    if (this.isConnected) this._loadPendingSrc();
+    const { duration } = this._engine;
+    // 0 until the audio has loaded, whose length then holds the time.
+    this._playback.send({ type: 'seek', to: duration > 0 && time > duration ? duration : time });
   }
   /** Sets the speed, as React's `usePlaybackRate().setPlaybackRate` does: any
    *  finite number (text by HTML's float rules) goes to the audio element;
@@ -474,7 +470,7 @@ export class DawPlayerElement extends AnnouncingElement {
 
   // --- Properties ---
   get isPlaying(): boolean {
-    return this._engine.isPlaying;
+    return shownPhase(this._playback.getSnapshot()) === 'playing';
   }
   /**
    * Read-only: a play was paused and not stopped since (#726). `false` while
@@ -482,7 +478,7 @@ export class DawPlayerElement extends AnnouncingElement {
    * `<daw-stop-button>` starts from it.
    */
   get isPaused(): boolean {
-    return this._playedSinceStop && !this._engine.isPlaying;
+    return shownPhase(this._playback.getSnapshot()) === 'paused';
   }
   get duration(): number {
     return this._engine.duration;
@@ -529,23 +525,18 @@ export class DawPlayerElement extends AnnouncingElement {
     this._engine.off('ended', this._onEnded);
     this._engine.off('error', this._onError);
     this._engine.off('playrejected', this._onPlayRejected);
-    // A player that was playing or paused stops with its engine, as any
-    // other stop: `daw-stop`, as `<daw-editor>` sends when it is removed or
-    // moved (#726). Its own listeners and the transport controls, which
-    // listen on it, hear it; a reconnect starts stopped, at 0. A disposed
-    // engine reports not playing, so the listeners read the player stopped.
-    const wasActive = this._playedSinceStop;
-    this._playedSinceStop = false;
     this._engine.dispose();
     this._engineDisposed = true;
     // The peaks fetch in flight is aborted; a reconnect fetches again.
     this._peaksFetch?.abort();
     this._peaksFetch = null;
-    if (wasActive) {
-      // Heard after a move; a player that is gone has no live regions.
-      this._sayPlayback({ what: 'stopped' });
-      this._dispatch('daw-stop');
-    }
+    // A player that was playing or paused stops with its engine, as any
+    // other stop: `daw-stop`, as `<daw-editor>` sends when it is removed or
+    // moved (#726). Its own listeners and the transport controls, which
+    // listen on it, hear it; a reconnect starts stopped, at 0. Sent when the
+    // engine is gone: a listener cannot start it again. A screen reader hears
+    // it after a move; a player that is gone has no live regions.
+    this._playback.send({ type: 'audioChanged' });
   }
 
   // --- Private event handlers (arrow fields for stable identity) ---
@@ -561,18 +552,6 @@ export class DawPlayerElement extends AnnouncingElement {
     return shownTrackName(this.name, this._announcements.untitledTrack());
   }
 
-  private _sayPlayback(news: PlayNews): void {
-    this._announcements.playback(news, this._playState);
-  }
-
-  /** Read when a message is said, a moment after what it is about. */
-  private _playState = (): PlayState<never> => {
-    const state = { request: 0, cursor: this._engine.getCurrentTime() };
-    if (!this._playedSinceStop) return { ...state, kind: 'stopped' };
-    const play = { origin: 0, end: undefined, annotation: null, isSelection: false };
-    return { ...state, kind: this._engine.isPlaying ? 'playing' : 'paused', play };
-  };
-
   private _onLoadedMetadata = (): void => {
     this._metadataLoaded = true;
     if (this._announcedSrc !== this._currentSrc) {
@@ -585,61 +564,49 @@ export class DawPlayerElement extends AnnouncingElement {
     // straight off the engine — without this, a render that happened before
     // metadata (peaks usually resolve first) leaves the ruler frozen at 0:00.
     this.requestUpdate();
+    // A seek made before the length was known.
+    this._updatePlayhead();
     this._maybeDispatchReady();
   };
 
   /**
-   * A play began and neither `stop()` nor the end of the audio came since.
-   * Not cleared by the media element's `pause` event: that event arrives as a
-   * task, after a `stop()` it belongs to.
+   * @internal The playhead, the frame loop and the last `daw-timeupdate` before
+   * a play that rests is told of.
    */
-  private _playedSinceStop = false;
+  _followPlayState(): void {
+    if (this.isPlaying) {
+      this._anim.start(this._frame);
+      return;
+    }
+    this._anim.stop();
+    this._frame();
+  }
 
+  // The audio element's own events come as tasks, after what the play state
+  // did. What it does then is read from it: a media key, or the page, played
+  // or paused it.
   private _onPlay = (): void => {
-    this._playedSinceStop = true;
-    this._dispatch('daw-play');
-    this._anim.start(this._frame);
+    const element = this.audioElement;
+    if (!element || element.paused || this.isPlaying) return;
+    this._playback.send({ type: 'enginePlayed', from: element.currentTime });
   };
 
   private _onPause = (): void => {
-    this._anim.stop();
-    this._updatePlayhead();
-    // The element's `pause` event of a stop (or of a new src) arrives after
-    // it, as a task: the stop has sent `daw-stop`, and nothing is paused.
-    if (this._playedSinceStop) this._dispatch('daw-pause');
+    const element = this.audioElement;
+    // At its end the element pauses itself: `ended` follows.
+    if (element?.paused && !element.ended) this._playback.send({ type: 'enginePaused' });
   };
 
-  /**
-   * The browser refused a play (no source, autoplay blocked): no audio
-   * plays. A paused play it was to resume ends, as React's provider rests
-   * the cursor where it is, and the refusal is reported as `daw-error` with
-   * `operation: 'play'`, as React reports it to `onPlayRefused`.
-   */
-  private _onPlayRejected = (error: unknown): void => {
-    const wasActive = this._playedSinceStop;
-    this._playedSinceStop = false;
-    this._anim.stop();
-    if (wasActive) this._dispatch('daw-stop');
-    this._reportRefusedPlay(error);
-  };
+  /** The browser refused a play (autoplay blocked), and says so a moment later. */
+  private _onPlayRejected = (error: unknown): void => this._playback.refusedLate(error);
 
-  /** The page is told; a screen reader is not, nor of a pause that has not been said yet. */
-  private _reportRefusedPlay(error: unknown): void {
-    this._sayPlayback({ what: 'refused', error, during: 'play' });
-    this._dispatch('daw-error', { operation: 'play', error });
-  }
-
-  private _onEnded = (): void => {
-    this._playedSinceStop = false;
-    this._anim.stop();
-    this._updatePlayhead(); // snap playhead to end rather than leaving it ≤1 frame short
-    this._sayPlayback({ what: 'stopped', atEnd: true });
-    this._dispatch('daw-ended');
-  };
+  private _onEnded = (): void => this._playback.send({ type: 'ended' });
 
   private _onError = (err: MediaError | null): void => {
     this._sourceFailed = true;
     console.warn('[dawcore] <daw-player> failed to load src: ' + (err?.message ?? 'unknown'));
+    // Nothing is audible any more.
+    this._playback.send({ type: 'playerFailed' });
     this._announcedSrc = null;
     this._announcements.say('loadFailed', () => ({
       names: [this._spokenName()],

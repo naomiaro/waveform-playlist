@@ -383,12 +383,11 @@ interface AnnouncementText {
   /** Stopped by the user or the app. */
   readonly stopped: (at: PositionAnnouncement) => string;
   /**
-   * A play came to the end it had; the cursor is at `position`, back where the
-   * play began (in `<daw-player>` at the end of the audio). Not a plain Play of
-   * a multitrack editor, which has no end and goes on until Stop or Pause: one
-   * of a selection, of an annotation without continuous play, or of an app that
-   * gave it an end. Under `MediaElementProvider` and in `<daw-player>` also the
-   * end of the audio.
+   * A play came to the end it had; the cursor is back at `position`. Not a
+   * plain Play of a multitrack editor, which has no end and goes on until Stop
+   * or Pause: one of a selection, of an annotation without continuous play, or
+   * of an app that gave it an end. Under `MediaElementProvider` and in
+   * `<daw-player>` also the end of the audio.
    */
   readonly playbackEnded: (at: PositionAnnouncement) => string;
   readonly exportFinished: () => string;
