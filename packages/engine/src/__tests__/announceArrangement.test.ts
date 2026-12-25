@@ -474,6 +474,56 @@ describe('announceArrangement: loads', () => {
     expect(said).toEqual(['! A could not be loaded']);
   });
 
+  it('says a failure from while the track was undone when a redo brings the track back', async () => {
+    const { arrangement, loads, said, attachEngine } = setup([]);
+    attachEngine();
+    arrangement.addTrack(loading('A'), { undoable: true });
+    await settle();
+    arrangement.undo();
+    await settle();
+    loads.get('A.opus')!.reject(new Error('404'));
+    await settle();
+    expect(said).toEqual(['Track A added', 'Undone: add track A']);
+    said.length = 0;
+    arrangement.redo();
+    // As a page does with a dropped file that failed.
+    arrangement.removeTrack('A', { undoable: false });
+    await settle();
+    expect(said).toEqual(['! A could not be loaded', 'Redone: add track A']);
+  });
+
+  it('says a failure from before it began, of a track that was undone, when a redo brings it back', async () => {
+    const { arrangement, announcer, loads, said, attachEngine, stop } = setup([]);
+    attachEngine();
+    arrangement.addTrack(loading('A'), { undoable: true });
+    await settle();
+    arrangement.undo();
+    stop();
+    loads.get('A.opus')!.reject(new Error('404'));
+    await settle();
+    said.length = 0;
+    announceArrangement(arrangement, announcer);
+    await settle();
+    expect(said).toEqual([]);
+    arrangement.redo();
+    await settle();
+    expect(said).toEqual(['! A could not be loaded', 'Redone: add track A']);
+  });
+
+  it('says a failure once, however often its track comes back', async () => {
+    const { arrangement, loads, said, attachEngine } = setup([]);
+    attachEngine();
+    arrangement.addTrack(loading('A'), { undoable: true });
+    await settle();
+    loads.get('A.opus')!.reject(new Error('404'));
+    await settle();
+    arrangement.undo();
+    await settle();
+    arrangement.redo();
+    await settle();
+    expect(said.filter((words) => words.startsWith('!'))).toEqual(['! A could not be loaded']);
+  });
+
   it('says that a file which failed has loaded at last, and a second failure again', async () => {
     const { arrangement, loads, said, attachEngine } = setup([loading('A')]);
     attachEngine();
