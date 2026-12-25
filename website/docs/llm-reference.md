@@ -1384,7 +1384,32 @@ function useTimeFormat(): {
 };
 ```
 
-`TimeInput` / `SelectionTimeInputs` call `onChange` / `onSelectionChange` on blur only after an edit, and only when `parseTime` returns a number; otherwise the input shows the value again.
+```typescript
+/** From @waveform-playlist/ui-components. */
+interface TimeInputProps {
+  id: string;
+  label: string;
+  value: number; // seconds
+  format: TimeFormat;
+  className?: string;
+  onChange?: (value: number) => void;
+  readOnly?: boolean;
+  notATime?: string; // the message; default 'Not a time. Write it like 00:01:23.500', in `format`
+}
+interface SelectionTimeInputsProps {
+  selectionStart: number; // seconds
+  selectionEnd: number; // seconds
+  onSelectionChange?: (start: number, end: number) => void;
+  format?: TimeFormat; // default 'hh:mm:ss.uuu'
+  className?: string;
+  notATime?: string;
+}
+// The bound SelectionTimeInputs of @waveform-playlist/browser: { className?: string; notATime?: string }
+```
+
+`TimeInput` / `SelectionTimeInputs` call `onChange` / `onSelectionChange` on Enter (the focus stays) and on blur, once per edit, and only for a time other than `value`; the shown text itself is no edit (a rounded `1` stays 1.4, a typed `1.0` sets 1). Escape puts the value back. Text that `parseTime` cannot read stays, with `aria-invalid` and the `notATime` message (`role="alert"`, tied by `aria-describedby`, under the input in a space that is always kept), until it is changed, or the value or the format is.
+
+`parseClockTime(text: string): number | null` (`@waveform-playlist/core`) is the reader of `s`, `m:s` and `h:m:s` that `parseTime` uses.
 
 ---
 
@@ -3007,6 +3032,8 @@ import {
   attachDecodeContext,
   defaultLoadSource,
   takeRefusal,
+  trackRemovalRefusal,
+  takeNotSaved,
   takePosition,
   takeLatency,
   callPastAdapter,
@@ -3271,6 +3298,14 @@ interface Arrangement {
    * is over. The same Set until one is added or removed; never write to it.
    */
   readonly recordingTrackIds: ReadonlySet<TrackId>;
+  /**
+   * The ids of the tracks a take is on, from its start until it is removed
+   * (one that is starting or being saved included). Such a track cannot be
+   * taken out: `removeTrack()`, a `setTracks()` without it and an
+   * `updateTrack()` that gives it another id throw, changing nothing. An undo,
+   * a redo or an aborted transaction may. The same Set until it changes.
+   */
+  readonly takeTrackIds: ReadonlySet<TrackId>;
 
   // history
   readonly undoLimit: number; // The undoLimit it was made with (default 100); does not change
@@ -3300,7 +3335,7 @@ interface Arrangement {
 // plus the src of a loaded clip that carries BOTH src and audioBuffer (its buffer is used; nothing is fetched).
 // A loaded clip with src and no audioBuffer is not fetched and not in `sources` (it never gets audio from the arrangement). A source no state names any more is dropped
 // (its load aborted); named again, it is fetched again.
-// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v8'),
+// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v9'),
 // not by instanceof, so an arrangement made by another installed copy of the package is accepted when both use the same
 // key version (v1 until the mixer became undoable, v2 until addTrack took an index, v3 until addTrack became no undo step by default and addClip
 // was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id, v6 until the
@@ -3386,6 +3421,11 @@ interface RecordingTake {
 //   the arrangement does not hold, a MIDI track, a track holding a clip whose audio is not loaded.
 //   Both editors refuse a start with it; messages start "Cannot start recording: " and name a
 //   nameless track "Untitled".
+// trackRemovalRefusal(arrangement: Pick<Arrangement, 'getTracks' | 'takeTrackIds'>, trackId: TrackId): Error | null —
+//   why a track cannot be removed (a take is on it), or null. removeTrack() throws it.
+// takeNotSaved(trackName: string, refusal?: unknown): Error — for a take that is on no track:
+//   'The recording on "Vocals" could not be saved: the track is gone.', or '… the track does not take it.'
+//   with `refusal` as `cause`.
 // takePosition(arrangement: Arrangement): number — where a take that begins to capture now lies, in
 //   seconds: the playback position, or the cursor; 0 with no player. For code that captures audio itself.
 // takeLatency(arrangement: Arrangement, of: RecordingTake | TrackId): number — how late, in seconds, the musician
@@ -3575,7 +3615,7 @@ interface TrackSliderElementProps extends TrackControlElementProps {
 // Custom states: :state(pressed) (mute, solo), :state(unlinked) (no track; all eight).
 //
 // <daw-track-name>: draws the track's name (untitledTrack for ''), part name; no focus; no `label`.
-// <daw-remove-track-button>: click -> editor.removeTrack(trackId).
+// <daw-remove-track-button>: click -> editor.removeTrack(trackId). Unavailable while a take is on the track.
 // <daw-move-track-button>: click -> editor.reorderTrack(trackId, index -/+ 1).
 interface DawMoveTrackButtonProps extends TrackControlElementProps {
   direction: 'up' | 'down'; // attribute too; default 'up'; another value is 'up' (one warning)
@@ -3687,6 +3727,14 @@ interface StartRecordingOptions {
   clipName?: string;
 }
 
+interface LostTake {
+  readonly trackId: TrackId; // the track it was recorded onto
+  readonly audioBuffer: AudioBuffer;
+  readonly start: number; // seconds: where the take starts on the timeline
+  readonly duration: number; // seconds: how much of audioBuffer is the take
+  readonly offset: number; // seconds: where in audioBuffer it starts (the latency skipped)
+}
+
 interface UseIntegratedRecordingReturn {
   isRecording: boolean;
   /** The track the current take will be added to: the one selected when
@@ -3710,6 +3758,10 @@ interface UseIntegratedRecordingReturn {
    *  hook does not re-render as they change. Pass to <WaveformRecordingPreview recordingState>. */
   progress: RecordingProgressSource;
   error: Error | null;
+  /** The last take that was recorded and is on no track, for the app to keep: set together with
+   *  `error`, null otherwise and once the next take starts. An Undo, a Redo or an aborted transaction
+   *  took its track away and it was not back at the end, or the arrangement refused the take. */
+  lostTake: LostTake | null;
   stream: MediaStream | null;
   devices: MicrophoneDevice[];
   /** `devices` names the real microphones (false before a first grant, when the
@@ -3735,10 +3787,11 @@ interface UseIntegratedRecordingReturn {
   /** Ends the take, stops the playback that runs with it, and adds the take to the
    *  track it was started on: one undo step. Cancels one that is still starting.
    *  A track gone by then, or one the arrangement refuses the take on, sets
-   *  `error` ("Recording completed but …") and keeps nothing; so does a take that
-   *  captured nothing ("No audio data captured"). Never rejects.
+   *  `error` and hands the audio over in `lostTake`. A take that captured
+   *  nothing sets `error` alone ("No audio data captured"). Never rejects.
    *  A take that ends by itself (microphone unplugged: `error` says so;
-   *  component hidden or unmounted mid-take) is added the same way. */
+   *  component hidden or unmounted mid-take) is added the same way; one that is
+   *  lost at an unmount is a console warning only. */
   stopRecording: () => Promise<void>;
   requestMicAccess: () => Promise<void>; // Refused while recording (would record silence)
   changeDevice: (deviceId: string) => Promise<void>; // Refused while recording
@@ -4437,6 +4490,7 @@ interface TrackSliderProps {
   formatValueText?: (value: number) => string;
 }
 
+// Unavailable (aria-disabled) while a take is on its track; ClearAllButton while any take is there.
 interface TrackRemoveButtonProps {
   /** Called with the track's id. Removing the track from your `tracks` is yours to do. */
   onRemove: (trackId: TrackId) => void;
@@ -4629,6 +4683,8 @@ interface AnnotationAction {
     annotations: AnnotationData[],
     opts: AnnotationActionOptions
   ) => void;
+  /** A held Enter runs the action again and again, for a step. Default false: one press runs it once. */
+  repeats?: boolean;
 }
 // The list (AnnotationList, AnnotationText with a store) calls `action` with copies of the
 // store's list as it is at the click: a new array and a copy of each annotation with its
@@ -4816,7 +4872,7 @@ Playheads: Playhead, PlayheadWithMarker (from @waveform-playlist/ui-components)
 Error Handling: WaveformErrorBoundary (from @waveform-playlist/ui-components)
 Track control primitives (from @waveform-playlist/ui-components; browser's TrackRemoveButton
 and TrackReorderGrip draw them with the track's name):
-         CloseButton props { onClick, 'aria-label'?, title? }: an × button, type="button";
+         CloseButton props { onClick, 'aria-label'?, title?, 'aria-disabled'? }: an × button, type="button";
            'aria-label' defaults to title when given, else 'Remove track'; title defaults
            to the name
          ReorderRail props { onMoveUp, onMoveDown, upDisabled?, downDisabled?, gripRef?,
@@ -4895,11 +4951,11 @@ const PlayPauseButton: React.FC<PlayPauseButtonProps>;
 // seekTo(currentTimeRef.current ± skipAmount) (skipAmount default 5).
 // FastForwardButton is never unavailable.
 
-// @waveform-playlist/ui-components: the click stop of an aria-disabled button, as a callback
-// ref. A click while aria-disabled="true" stops at the button (stopImmediatePropagation), so
-// neither onClick nor a page's listener on a parent runs; the attribute is read at click time.
-// A listener a parent added for the capture phase still sees the click (it runs before the
-// button's own listener).
+// @waveform-playlist/ui-components: core's stopUnavailablePresses as a callback ref. A click
+// while aria-disabled="true" stops at the button (stopImmediatePropagation): neither onClick
+// nor a page's listener on a parent runs. So does the click of a press that began then and ended
+// once the button was available. A listener a parent added for the capture phase still sees the
+// click (it runs before the button's own listener).
 function stopUnavailableClicks(button: HTMLElement | null): (() => void) | undefined;
 // <button aria-disabled={off || undefined} ref={stopUnavailableClicks}>
 ```
@@ -5825,8 +5881,8 @@ interface RowFocus {
 }
 /** `isDragged`: the row a drag is moving in the page now. The browser takes the focus out of it, and nobody has left it. */
 function createRowFocus(isDragged?: (id: string) => boolean): RowFocus;
-/** For the `keydown` of a button that removes something, or of a container of such buttons (a DOM listener or React's
- * `onKeyDown`): one held Enter is one click. It acts on `<button>`, `<input>` of type `button`, `submit`, `reset` or
+/** For the `keydown` of a button whose repeat does harm (it adds, removes, exports, downloads, starts something or
+ * flips a toggle), or of a container of such buttons (a DOM listener or React's `onKeyDown`): one held Enter is one click. It acts on `<button>`, `<input>` of type `button`, `submit`, `reset` or
  * `image`, and `role="button"`, also in an open shadow root; a repeat on anything else (a text field, a link) is left
  * alone. A container cannot see into a closed shadow root: put the handler on the button there. */
 function ignoreHeldEnter(
@@ -5835,6 +5891,12 @@ function ignoreHeldEnter(
       readonly nativeEvent?: Partial<Pick<KeyboardEvent, 'composedPath'>>; // React's event
     }
 ): void;
+/** Keeps a button that can be unavailable (`aria-disabled="true"`) from acting, as `disabled` would, while it keeps the
+ * focus: a click stops at it while it is unavailable, and so does the click of a press (a pointer's, Space or Enter)
+ * that began then and ends once it is available. `button` may also be a custom element that draws one in its open
+ * shadow root. Prevents the default of the `keydown` of Space and Enter meanwhile. Returns the cleanup. In React pass ui-components'
+ * `stopUnavailableClicks` as the button's `ref`. */
+function stopUnavailablePresses(button: Element): () => void;
 /** The largest whole number of pixels, as <canvas height> takes it. */
 const MAX_PIXELS = 2147483647;
 

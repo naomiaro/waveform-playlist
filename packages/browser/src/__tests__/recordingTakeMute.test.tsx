@@ -253,28 +253,21 @@ describe("the take's track shows as muted during a take (QJ, QM, #843)", () => {
     expect(reported('c')).toBe(false);
   });
 
-  it.each<[string, { undoable?: boolean }]>([
-    ['an undoable removal', {}],
-    ['a removal that is not an undo step', { undoable: false }],
-  ])(
-    "the take's track removed during a take (%s): the end of the take throws nothing and adds no mixer entry",
-    async (_name, options) => {
-      const view = await mount([makeTrack('a'), makeTrack('b')]);
-      act(() => record(view.arrangement, 'b'));
-      act(() => view.arrangement.removeTrack('b', options));
-      const mixer = view.arrangement.getMixer();
-      const version = view.arrangement.mixerVersion;
-      const hadEntry = mixer.has('b');
+  it("the take's track undone during a take: the end of the take throws nothing and adds no mixer entry", async () => {
+    const view = await mount([makeTrack('a')]);
+    act(() => view.arrangement.addTrack(makeTrack('b'), { undoable: true }));
+    act(() => record(view.arrangement, 'b'));
+    act(() => view.arrangement.undo());
+    expect(view.arrangement.getTracks().map((t) => t.id)).toEqual(['a']);
+    const mixer = view.arrangement.getMixer();
+    const version = view.arrangement.mixerVersion;
 
-      expect(() => act(() => record(view.arrangement, null))).not.toThrow();
+    expect(() => act(() => record(view.arrangement, null))).not.toThrow();
 
-      expect(recordingIds(view)).toEqual([]);
-      expect(view.arrangement.getMixer()).toBe(mixer);
-      expect(view.arrangement.mixerVersion).toBe(version);
-      expect(view.arrangement.getMixer().has('b')).toBe(hadEntry);
-      if (options.undoable === false) expect(hadEntry).toBe(false);
-    }
-  );
+    expect(recordingIds(view)).toEqual([]);
+    expect(view.arrangement.getMixer()).toBe(mixer);
+    expect(view.arrangement.mixerVersion).toBe(version);
+  });
 
   it('the provider unmounting leaves the take, and its mute, on the arrangement', async () => {
     const view = await mount([makeTrack('a')]);

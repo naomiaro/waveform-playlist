@@ -190,8 +190,8 @@ describe("<daw-editor>: a take's mute past a playout adapter that throws (#1118)
     expect(editor.isRecording).toBe(false);
     expect([...editor._arrangement.recordingTrackIds]).toEqual([]);
     expect(events).toEqual([
-      ['daw-error', { operation: 'adapter', error: down }],
       ['daw-recording-clip-add', trackId],
+      ['daw-error', { operation: 'adapter', error: down }],
     ]);
   });
 });

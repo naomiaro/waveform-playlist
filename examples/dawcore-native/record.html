@@ -95,6 +95,7 @@
 
   <script type="module">
     import { NativePlayoutAdapter } from '@dawcore/transport';
+    import { ignoreHeldEnter } from '@waveform-playlist/core';
     const editor = document.getElementById('editor');
     const audioCtx = new AudioContext({ sampleRate: 48000, latencyHint: 0 });
     const adapter = new NativePlayoutAdapter(audioCtx);
@@ -171,6 +172,7 @@
     }
 
     // Initial mic access
+    micBtn.addEventListener('keydown', ignoreHeldEnter);
     micBtn.addEventListener('click', async () => {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });

@@ -164,9 +164,6 @@ function followLoads(arrangement: Arrangement, announcer: Announcer) {
         .filter(([, state]) => state.status === 'failed')
         .map(([src]) => src)
     );
-  /** What failed before is not news. */
-  let known: ReadonlySet<ClipSource> = failedNow();
-
   /** A file can be on several tracks. */
   const namesOf = (src: ClipSource): string[] => [
     ...new Set(
@@ -179,6 +176,11 @@ function followLoads(arrangement: Arrangement, announcer: Announcer) {
         )
     ),
   ];
+
+  /** What failed on a track before, or was said, is not news. */
+  let known: ReadonlySet<ClipSource> = new Set(
+    [...failedNow()].filter((src) => namesOf(src).length > 0)
+  );
 
   const isWaiting = (track: ArrangementTrack) => {
     const { sources } = arrangement.sources.getSnapshot();
@@ -215,7 +217,6 @@ function followLoads(arrangement: Arrangement, announcer: Announcer) {
 
     const failed = failedNow();
     const fresh = [...failed].filter((src) => !known.has(src));
-    known = failed;
     // Asked for again before it was said. One that is gone was still not loaded.
     const kept = [...unsaid].filter(([src]) => {
       const status = sources.get(src as ClipSource)?.status;
@@ -225,6 +226,8 @@ function followLoads(arrangement: Arrangement, announcer: Announcer) {
       const names = namesOf(src);
       return names.length === 0 ? [] : [[src, names] as const];
     });
+    // A failure no track waited for is news when an undo or a redo brings one back.
+    known = new Set([...[...failed].filter((src) => known.has(src)), ...named.map(([src]) => src)]);
     unsaid = new Map([...kept, ...named]);
     if (named.length > 0) sayFailed();
   };
@@ -251,7 +254,7 @@ function followLoads(arrangement: Arrangement, announcer: Announcer) {
 }
 
 /**
- * How long a take that is over is waited for: a take is on its track only once
+ * How long a take that was stopped is waited for: a take is on its track only once
  * its peaks are made, and until then nothing says whether it was saved.
  */
 export const TAKE_SAVE_WAIT = 3000;
@@ -263,7 +266,7 @@ interface FollowedTake {
   readonly hasRecorded: boolean;
   /** The clip it was saved as. */
   readonly saved: AudioClip | null;
-  /** Runs once it is over and not saved yet. */
+  /** Runs from its stop until it is said. */
   readonly waiting: ReturnType<typeof setTimeout> | null;
 }
 
@@ -299,6 +302,8 @@ function followTakes(arrangement: Arrangement, announcer: Announcer) {
   };
 
   const isRecording = (take: RecordingTake) => take.phase.getSnapshot() === 'recording';
+  /** One that has captured is over when its track plays again. */
+  const isOver = (take: RecordingTake) => !arrangement.recordingTrackIds.has(take.trackId);
 
   /** `take` as it is now, with what is said of the change. */
   const lookAt = (held: FollowedTake) => {
@@ -313,10 +318,13 @@ function followTakes(arrangement: Arrangement, announcer: Announcer) {
     }
     // Its start was cancelled or failed.
     if (!held.hasRecorded) return letGo(held);
-    // One that has captured is over when its track plays again.
-    if (held.waiting !== null || arrangement.recordingTrackIds.has(take.trackId)) return;
-    if (held.saved) return finish(held);
-    const waiting = setTimeout(() => finish(held), TAKE_SAVE_WAIT);
+    if (held.saved && isOver(take)) return finish(held);
+    if (held.waiting !== null) return;
+    // From the stop: it keeps its track until its clip is in, which can take long.
+    const waiting = setTimeout(() => {
+      const now = followed.find((other) => other.take === take);
+      if (now) finish(now);
+    }, TAKE_SAVE_WAIT);
     followed = followed.map((other) => (other === held ? { ...held, waiting } : other));
   };
 
@@ -354,7 +362,7 @@ function followTakes(arrangement: Arrangement, announcer: Announcer) {
       if (!held) return false;
       const withClip: FollowedTake = { ...held, saved: clip };
       followed = followed.map((other) => (other === held ? withClip : other));
-      if (held.waiting !== null) finish(withClip);
+      if (held.waiting !== null && isOver(held.take)) finish(withClip);
       return true;
     },
     /** That `lost` failed is said, and not also that it stopped. */

@@ -493,6 +493,7 @@ const annotationActions: AnnotationAction[] = [
   {
     text: '+',
     title: 'Move the end 10 ms later',
+    repeats: true, // a step: a held Enter goes on
     action: (annotation, index, annotations, opts) => {
       // Up to the next annotation's start; with linked endpoints, carrying
       // that start no further than the next annotation's end.
@@ -518,6 +519,8 @@ const annotationActions: AnnotationAction[] = [
 
 <AnnotationList actions={annotationActions} />;
 ```
+
+An Enter held on a button runs its action once, however long the key is held. Set `repeats: true` on an action that is a step, as `+` above: a held Enter then runs it again and again. Leave it out where a repeat would do harm (split, delete).
 
 An action has a `title` and either a `text` or a `class` (the class names of an icon, written with dots: `'fas.fa-trash'`). The types `AnnotationAction` and `RenderAnnotationItemProps` are exported by `@waveform-playlist/core`, which the browser package depends on.
 

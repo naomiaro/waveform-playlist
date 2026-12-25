@@ -41,7 +41,7 @@ import {
   type WaveformTheme,
   type WaveformViewInfo,
 } from '@waveform-playlist/ui-components';
-import { audioTrack, clipTimelineSamples } from '@waveform-playlist/core';
+import { audioTrack, clipTimelineSamples, ignoreHeldEnter } from '@waveform-playlist/core';
 import type { AudioClip, AudioTrackOptions, ClipTrack, SpectrogramConfig } from '@waveform-playlist/core';
 import { SpectrogramProvider } from '@waveform-playlist/spectrogram';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
@@ -285,7 +285,7 @@ export function MultipleViewsExample() {
           <ZoomInButton />
           <ZoomOutButton />
           <AutomaticScrollCheckbox />
-          <button type="button" onClick={() => setShowView1((shown) => !shown)} data-testid="toggle-view-1">
+          <button type="button" onClick={() => setShowView1((shown) => !shown)} onKeyDown={ignoreHeldEnter} data-testid="toggle-view-1">
             {showView1 ? 'Remove view 1' : 'Restore view 1'}
           </button>
           <SourceLoadError arrangement={arrangement} />

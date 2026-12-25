@@ -1,4 +1,5 @@
 import React, { useCallback } from 'react';
+import { ignoreHeldEnter } from '@waveform-playlist/core';
 import { BaseControlButton, stopUnavailableClicks } from '@waveform-playlist/ui-components';
 import {
   useSelection,
@@ -10,6 +11,7 @@ import {
   useLoop,
   useIsPlaying,
   usePlaybackPhaseContext,
+  useTakeTrackIds,
 } from '../contexts/providerContexts';
 import { usePlayFromSelectionOrCursor } from '../hooks/usePlayFromSelectionOrCursor';
 
@@ -45,6 +47,8 @@ export interface PlayPauseButtonProps {
  * While a take runs its label is `stopLabel`: a press ends and saves the take
  * and stops playback, as `<StopButton />` does; a take that is still starting
  * is cancelled (#1294). A take cannot be paused.
+ *
+ * A held Enter presses it once, as the shortcuts ignore a held key.
  */
 export const PlayPauseButton: React.FC<PlayPauseButtonProps> = ({
   playLabel = 'Play',
@@ -70,6 +74,7 @@ export const PlayPauseButton: React.FC<PlayPauseButtonProps> = ({
     <BaseControlButton
       ref={stopUnavailableClicks}
       onClick={handleClick}
+      onKeyDown={ignoreHeldEnter}
       aria-disabled={unavailable || undefined}
       className={className}
     >
@@ -233,6 +238,7 @@ export const SetLoopRegionButton: React.FC<{ className?: string }> = ({ classNam
     <BaseControlButton
       ref={stopUnavailableClicks}
       onClick={handleClick}
+      onKeyDown={ignoreHeldEnter}
       aria-disabled={(!hasValidSelection && !hasLoopRegion) || undefined}
       className={className}
       title={
@@ -254,12 +260,18 @@ export interface ClearAllButtonProps {
   className?: string;
 }
 
+/**
+ * Stops playback and calls `onClearAll`, which removes the tracks. It is
+ * unavailable (`aria-disabled`, focus kept) while a take keeps its track, from
+ * the take's start until it is saved.
+ */
 export const ClearAllButton: React.FC<ClearAllButtonProps> = ({
   onClearAll,
   label = 'Clear All',
   className,
 }) => {
   const { stop } = usePlaybackControls();
+  const unavailable = useTakeTrackIds().size > 0;
 
   const handleClick = useCallback(() => {
     stop();
@@ -267,7 +279,14 @@ export const ClearAllButton: React.FC<ClearAllButtonProps> = ({
   }, [stop, onClearAll]);
 
   return (
-    <BaseControlButton onClick={handleClick} className={className} title="Remove all tracks">
+    <BaseControlButton
+      ref={stopUnavailableClicks}
+      onClick={handleClick}
+      onKeyDown={ignoreHeldEnter}
+      aria-disabled={unavailable || undefined}
+      className={className}
+      title="Remove all tracks"
+    >
       {label}
     </BaseControlButton>
   );
