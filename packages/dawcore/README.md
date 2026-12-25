@@ -456,7 +456,7 @@ A change needs no new adapter and does not interrupt playback. A take keeps the 
 </script>
 ```
 
-Click the waveform to seek. Stop, and the end of the audio, return the cursor to where the play began, or to where a seek moved it since; `seekTo(0)` after `stop()` goes to the start. Omit `peaks-src` for a scrubber-only fallback (no waveform, still playable). See `examples/dawcore-native/player.html` for a runnable demo with both modes.
+Click the waveform to seek. Stop, and the end of the audio, return the cursor to where the play began, or to where a seek moved it since; `seekTo(0)` after `stop()` goes to the start. A pause or a play made on the audio element, by a media key or by the page through `audioElement`, counts as one of the player: `isPlaying`, `isPaused`, the events and the playhead follow it. Omit `peaks-src` for a scrubber-only fallback (no waveform, still playable). See `examples/dawcore-native/player.html` for a runnable demo with both modes.
 
 The player tells a screen reader that its audio loaded or could not be loaded, and of Pause, Stop and the end of playback. The messages about the audio use the player's `name` (`<daw-player name="Episode 12">`), or `Untitled` without one; `player.announcementText` translates or silences each message ([Screen Reader Announcements](https://naomiaro.github.io/waveform-playlist/docs/react/guides/screen-readers)).
 
@@ -1150,12 +1150,14 @@ Every message, and what is left silent: [Screen Reader Announcements](https://na
 - **A play the browser refuses sends `daw-play`, `daw-stop`, then `daw-error`** (`operation: 'play'`), and rests where it was to start. Before, only a refused resume had the `daw-stop`. A play of a `src` that failed to load still sends `daw-error` alone.
 - **A `src` that fails while it plays ends the play:** `daw-stop`, then `daw-error` (`operation: 'load'`), with the cursor where it was. Before, `isPlaying` stayed `true`.
 - **`play()` in the same task as a new `src` plays that `src`,** as on `<audio>`. Before, it played the old audio, which the new `src` then stopped, or, with none, only warned.
-- **`seekTo()` before the audio has loaded is kept,** where it went to 0, and one with a time that is no number is refused with a console warning.
+- **`play()` during playback is a new play from there:** it sends another `daw-play`, and a Stop returns to that place. Before, it sent nothing, and the audio played on.
+- **A pause or a play made on the audio element** (a media key, or `player.audioElement.pause()`) is the player's: `daw-pause` or `daw-play`, with `isPlaying` and `isPaused` right. Before, such a pause sent `daw-pause` and left `isPlaying` `true`.
+- **`seekTo()` before the audio has loaded is kept,** where it went to 0; before the player is in the page too, for its first `src`. One with a time that is no number is ignored with a console warning. Before, it threw a `TypeError`.
 
-**Find:** calls of `stop()`, and listeners of the player's events:
+**Find:** `stop()` called or handed over, `isPaused`, and listeners of the player's events:
 
 ```bash
-grep -rnE --exclude-dir=node_modules "\.stop\(\)|daw-(play|pause|stop|ended|error)" .
+grep -rnE --exclude-dir=node_modules "\.stop([^[:alnum:]]|$)|isPaused|daw-(play|pause|stop|ended|error)([^-[:alnum:]]|$)" .
 ```
 
 **Replace with:** to go to the start, call `seekTo(0)` after `stop()`. After the end of audio that was played from a later point, a "play again" button does the same before `play()`. A `daw-pause` listener that also ran at the end moves that work to `daw-ended`.
@@ -1169,10 +1171,10 @@ player.seekTo(0);
 
 `<daw-player>` now says through live regions of its own that its audio loaded or could not be loaded, and of Pause, Stop and the end of playback. A live region your page fills from the player's events for one of these is read besides it.
 
-**Find:** in a page with a `<daw-player>`, the live regions:
+**Find:** the live regions, and of them those in a page with a `<daw-player>`:
 
 ```bash
-grep -rlE "daw-player" --include='*.html' --include='*.js' --include='*.mjs' --include='*.jsx' --include='*.ts' --include='*.tsx' --exclude-dir=node_modules . | xargs grep -nE "aria-live|role=.(alert|status)"
+grep -rnE --exclude-dir=node_modules "aria-?[lL]ive|role.{1,6}(alert|status)" .
 ```
 
 **Replace with:** the text without the live region. Give the player a `name` (`<daw-player name="Episode 12">` says `Episode 12 loaded`; without one it says `Untitled loaded`). `announcementText` changes, translates or silences (`''`) any message, and `announce()` says one of your own:
@@ -2139,7 +2141,7 @@ Check each match that is a `<daw-player>`.
 
 ### `<daw-player>` reports a refused play with `daw-error`, `operation: 'play'`
 
-When the browser refuses a play (`play()` with no source, after an emptied `src`; autoplay blocked, with no user gesture), `<daw-player>` sends `daw-error` with `{ operation: 'play', error }`, `error` being the browser's error (`NotSupportedError`, `NotAllowedError`). A paused play that the refused `play()` was to resume ends first: one `daw-stop`, and `isPaused` becomes `false`; the playhead stays where it was. The console warning `[waveform-playlist] MediaElementTrack: play() failed: …` stays. A play cancelled by a pause or a stop before it started (`AbortError`) is not reported. React's `MediaElementProvider` ends the play the same way and calls `onPlayRefused`.
+When the browser refuses a play (`play()` with no source, after an emptied `src`; autoplay blocked, with no user gesture), `<daw-player>` sends `daw-error` with `{ operation: 'play', error }`, `error` being the browser's error (`NotSupportedError`, `NotAllowedError`). It comes after the `daw-play` of that play and one `daw-stop`; `isPlaying` and `isPaused` are `false` then, and the playhead stays where the play was to start. A play of a `src` that failed to load sends `daw-error` alone. The console warning `[waveform-playlist] MediaElementTrack: play() failed: …` stays. A play cancelled by a pause or a stop before it started (`AbortError`) is not reported. React's `MediaElementProvider` ends the play the same way and calls `onPlayRefused`.
 
 Before: nothing was sent; only the console warning said the play had failed, and a refused resume left the player paused.
 

@@ -90,8 +90,8 @@ class MediaElementPlayout {
   resume(): void; // resume from current position (no reset to 0)
   pause(): void;
   stop(): void;
-  seekTo(time: number): void;
-  getCurrentTime(): number;
+  seekTo(time: number): void; // before the length is known too
+  getCurrentTime(): number; // at rest the time asked for; in a `play` listener, where a play from outside began
 
   // Lifecycle events (typed via MediaElementTrackEvents)
   on<K extends keyof MediaElementTrackEvents>(event: K, listener: MediaElementTrackEvents[K]): void;

@@ -13,4 +13,6 @@ Core: the description of `AnnouncementText.playbackEnded` names the player; noth
 - The end sends `daw-ended` alone, with no `daw-pause` before it. `daw-play` and `daw-pause` are sent during `play()` and `pause()`; a `daw-timeupdate` with the time the player rests at comes before `daw-pause`, `daw-stop` and `daw-ended`.
 - A `play()` and a `stop()` in one task leave the player stopped (`isPaused` was `true`).
 - A play the browser refuses sends `daw-play`, `daw-stop`, then `daw-error`. A `src` that fails while it plays ends the play: `daw-stop`, then `daw-error`.
-- `play()` in the task of a new `src` plays that `src`, and `seekTo()` before the audio has loaded is kept. A seek to what is no number is refused with a warning.
+- `play()` in the task of a new `src` plays that `src`, and `seekTo()` before the audio has loaded, or before the player is in the page, is kept. A seek to what is no number is ignored with a warning; it threw a `TypeError`.
+- `play()` during playback is a new play: another `daw-play`, and a Stop returns to its start.
+- A pause made on the audio element (a media key, or the page) makes `isPlaying` `false`; it stayed `true`.

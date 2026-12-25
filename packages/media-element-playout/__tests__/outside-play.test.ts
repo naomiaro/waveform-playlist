@@ -230,6 +230,30 @@ describe('a pause or a play made on the element', () => {
       expect(starts).toEqual([1.2345, 0]);
     });
 
+    it('is the time a play was asked for, when it was paused at once', async () => {
+      FakeAudio.lag = 0;
+      const { playout, events } = setup();
+      const starts = startOf(playout);
+      playout.play(undefined, 2.5);
+      playout.pause();
+      await events();
+      starts.length = 0;
+      void audio().play();
+      await events();
+      expect(starts).toEqual([2.5]);
+    });
+
+    it('is 0 of new audio', async () => {
+      const { playout, events } = setup();
+      const starts = startOf(playout);
+      playout.seekTo(5);
+      await events();
+      playout.setSource({ source: 'b.mp3' });
+      void audio().play();
+      await events();
+      expect(starts).toEqual([0]);
+    });
+
     it.each([0, 5])('is where the page has moved it (seeking %s ms late)', async (delay) => {
       FakeAudio.seekingDelay = delay;
       const { playout, events } = setup();

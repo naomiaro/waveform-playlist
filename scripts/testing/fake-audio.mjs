@@ -61,7 +61,9 @@ export class FakeAudio extends EventTarget {
     if (!this.paused) this._later('pause');
     this.paused = true;
   }
+  /** Goes to 0 without a `seeking`. */
   load() {
+    this._time = 0;
     this.playbackRate = 1;
   }
   /** The browser sends `pause` before `ended`. */
