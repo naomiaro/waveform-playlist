@@ -161,7 +161,13 @@ test.describe('Media Element Annotations Example', REACT_MEDIA_ELEMENT_ANNOTATIO
       const boxes = await handles.evaluateAll((elements) =>
         elements.map((element) => {
           const rect = element.getBoundingClientRect();
-          return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, height: rect.height };
+          return {
+            x: rect.x + rect.width / 2,
+            y: rect.y + rect.height / 2,
+            height: rect.height,
+            // Not its middle: a handle gets narrower with its box.
+            edge: rect.right,
+          };
         })
       );
       const edges = boxes.filter((b) => b.height < 60 && b.x > centre).sort((a, b) => a.x - b.x);
@@ -180,7 +186,7 @@ test.describe('Media Element Annotations Example', REACT_MEDIA_ELEMENT_ANNOTATIO
 
     await expect(async () => {
       const end = await rightEdgeOfBox4();
-      expect(Math.abs(start.x - end.x - 60)).toBeLessThanOrEqual(2);
+      expect(Math.abs(start.edge - end.edge - 60)).toBeLessThanOrEqual(2);
     }).toPass({ timeout: 5000 });
   });
 

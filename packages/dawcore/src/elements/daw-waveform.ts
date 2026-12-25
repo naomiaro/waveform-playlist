@@ -443,7 +443,11 @@ export class DawWaveformElement extends LitElement {
     const dpr = this._dpr.value;
 
     return html`
-      <div class="container" style="width: ${this.length}px; height: ${this.waveHeight}px;">
+      <div
+        class="container"
+        aria-hidden="true"
+        style="width: ${this.length}px; height: ${this.waveHeight}px;"
+      >
         ${indices.map((i) => {
           const width = Math.min(MAX_CANVAS_WIDTH, this.length - i * MAX_CANVAS_WIDTH);
           return html`

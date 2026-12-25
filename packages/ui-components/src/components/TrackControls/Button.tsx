@@ -123,20 +123,21 @@ export const Button = styled.button.attrs({
 
   /* Forced colours would paint a pressed toggle (Mute, Solo) in the same
      button colours as an unpressed one: it takes core's pressed colours
-     instead, also under the pointer (#493). */
+     instead, also under the pointer (#493). All !important: after the opt-out
+     an app's own rule would show, and an unavailable button in an app's colour
+     would be forced to the look of an available one. */
   @media ${FORCED_COLORS_QUERY} {
-    &[aria-pressed='true'],
-    &[aria-pressed='true']:hover:not([aria-disabled='true']) {
-      forced-color-adjust: none;
-      color: ${FORCED_SYSTEM_COLORS.pressedText};
-      background-color: ${FORCED_SYSTEM_COLORS.pressedFill};
-      border-color: ${FORCED_SYSTEM_COLORS.pressedFill};
+    &[aria-pressed='true'] {
+      forced-color-adjust: none !important;
+      color: ${FORCED_SYSTEM_COLORS.pressedText} !important;
+      background: ${FORCED_SYSTEM_COLORS.pressedFill} !important;
+      border-color: ${FORCED_SYSTEM_COLORS.pressedFill} !important;
     }
     /* The opt-out keeps the browser's focus ring in its normal colour, on the
        button's edge over the fill: ring a keyboard focus outside it. */
     &[aria-pressed='true']:focus-visible {
-      outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing};
-      outline-offset: 1px;
+      outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing} !important;
+      outline-offset: 1px !important;
     }
 
     /* Forced colours replace the dimmed colours: GrayText, as a disabled
@@ -144,8 +145,8 @@ export const Button = styled.button.attrs({
        is a GrayText fill under the Canvas colour. */
     &:disabled,
     &[aria-disabled='true'] {
-      color: GrayText;
-      border-color: GrayText;
+      color: GrayText !important;
+      border-color: GrayText !important;
     }
 
     /* GrayText is the dimming here: the children's opacity is lifted. */
@@ -154,13 +155,14 @@ export const Button = styled.button.attrs({
       opacity: 1;
     }
 
+    &[aria-pressed='true']:disabled,
     &[aria-pressed='true'][aria-disabled='true'] {
-      color: Canvas;
-      background-color: GrayText;
-      border-color: GrayText;
+      color: Canvas !important;
+      background: GrayText !important;
+      border-color: GrayText !important;
     }
 
-    :where(&[aria-pressed='true'][aria-disabled='true']) > * {
+    :where(&[aria-pressed='true']:disabled, &[aria-pressed='true'][aria-disabled='true']) > * {
       color: Canvas;
       opacity: 1;
     }
