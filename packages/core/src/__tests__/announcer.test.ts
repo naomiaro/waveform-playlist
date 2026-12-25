@@ -260,16 +260,15 @@ describe('createAnnouncer', () => {
 
     it('waits again after it for what was asked for before, as a stop may still follow', () => {
       const announcer = setup();
-      announcer.announce('Bar 3');
+      announcer.say('undone', () => ({ edit: 'pan', track: 'Bass', clip: '', count: 1 }));
       const release = announcer.hold();
-      wait(50);
       announcer.say('exportFinished', () => undefined);
       wait(5000);
       release();
       wait(ANNOUNCEMENT_DELAY - 1);
-      expect(texts(announcer)).toEqual(['Bar 3']);
+      expect(texts(announcer)).toEqual([]);
       wait(1);
-      expect(texts(announcer)).toEqual(['Bar 3', 'Export finished']);
+      expect(texts(announcer)).toEqual(['Undone: pan, Bass', 'Export finished']);
     });
 
     it('waits for every hold, each released once', () => {
