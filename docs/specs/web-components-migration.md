@@ -849,6 +849,7 @@ daw-editor {
   --daw-fade-overlay-color: rgba(200, 100, 80, 0.5); /* a clip's fade fill (fades) */
   --daw-fade-curve-color: #ad6020; /* the line along the fade curve; default --daw-clip-boundary-color */
   --daw-playhead-color: #d08070;
+  --daw-playhead-edge-color: #000; /* the playhead's edge on each side; default black or white, by the playhead's colour */
   --daw-selection-color: rgba(99, 199, 95, 0.3);
   --daw-background: #1a1a2e;
   --daw-track-background: #16213e;

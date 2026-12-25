@@ -515,7 +515,8 @@ describe('visualization memo boundaries (#693)', () => {
   it('the playhead still follows a seek while stopped (#740)', async () => {
     await mount(threeTracks().tracks);
     const playhead = () => document.querySelector<HTMLElement>('[data-playhead]');
-    const px = (seconds: number) => (seconds * SAMPLE_RATE) / probe.data.samplesPerPixel;
+    const px = (seconds: number) =>
+      Math.round((seconds * SAMPLE_RATE) / probe.data.samplesPerPixel);
 
     await act(async () => {
       probe.controls.seekTo(0.5);

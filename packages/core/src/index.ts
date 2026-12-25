@@ -70,6 +70,7 @@ export * from './effects/registry';
 export * from './viewport';
 export * from './rootFontSize';
 export * from './forcedColors';
+export * from './playheadLook';
 export * from './gridStripes';
 export * from './gridDrawn';
 export * from './peakBars';

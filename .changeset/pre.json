@@ -114,6 +114,8 @@
     "peaks-scale-mixed-rate",
     "play-moves-without-restart",
     "player-move-src-single-load",
+    "playhead-edge",
+    "playhead-edge-dawcore",
     "playhead-stays-over-selection",
     "react-on-adapter-error",
     "recording-dead-resets",
