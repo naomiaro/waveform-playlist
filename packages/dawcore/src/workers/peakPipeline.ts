@@ -298,17 +298,17 @@ export class PeakPipeline {
   /**
    * The unit of the segments a clip under a changing tempo is drawn in, for
    * `segmentPeaks`: samples per peak, and the rate they are counted at. One
-   * sample where the source is drawn from its audio. Null when there is nothing
-   * to draw.
+   * sample where the source is drawn from its audio (`isAudio`). Null when there
+   * is nothing to draw.
    */
   segmentScale(
     source: PeaksSource,
     samplesPerPixel: number
-  ): { scale: number; rate: number } | null {
+  ): { scale: number; rate: number; isAudio: boolean } | null {
     const cached = this._cached(source, samplesPerPixel);
     if (!cached) return null;
-    const isGenerated = cached === this._generated(source);
-    return { scale: isGenerated ? 1 : cached.scale, rate: cached.sample_rate };
+    const isAudio = cached === this._generated(source);
+    return { scale: isAudio ? 1 : cached.scale, rate: cached.sample_rate, isAudio };
   }
 
   /**

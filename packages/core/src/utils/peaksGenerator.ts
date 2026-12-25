@@ -8,22 +8,28 @@ function stored(sample: number, maxValue: number): number {
   return Math.max(-maxValue, Math.min(maxValue - 1, Math.floor(sample * maxValue)));
 }
 
+/** Where a peak starts: at a zoom between whole samples, at the whole one below. */
+function startOfPeak(peak: number, samplesPerPixel: number): number {
+  return Math.floor(peak * samplesPerPixel);
+}
+
 /**
- * The peaks that start in `samples`, whose first is sample `origin` of the audio.
- * At a zoom between whole samples a peak starts at the whole sample below.
+ * The peaks from number `first` on that start in `samples`, whose first is sample
+ * `origin` of the audio. The number cannot be told from `origin`: divided by the
+ * zoom, the start of a peak can come out a hair above its number.
  */
 function peaksOf(
   samples: Float32Array,
   samplesPerPixel: number,
   bits: 8 | 16,
-  origin: number
+  first = 0,
+  origin = 0
 ): Int8Array | Int16Array {
-  const first = Math.ceil(origin / samplesPerPixel);
   const numPeaks = Math.max(0, Math.ceil((origin + samples.length) / samplesPerPixel) - first);
   const peakArray = bits === 8 ? new Int8Array(numPeaks * 2) : new Int16Array(numPeaks * 2);
   const maxValue = 2 ** (bits - 1);
   const startOf = (peak: number) =>
-    Math.min(Math.floor((first + peak) * samplesPerPixel) - origin, samples.length);
+    Math.min(startOfPeak(first + peak, samplesPerPixel) - origin, samples.length);
 
   for (let i = 0; i < numPeaks; i++) {
     const start = startOf(i);
@@ -60,7 +66,7 @@ export function generatePeaks(
   samplesPerPixel: number,
   bits: 8 | 16 = 16
 ): Int8Array | Int16Array {
-  return peaksOf(samples, samplesPerPixel, bits, 0);
+  return peaksOf(samples, samplesPerPixel, bits);
 }
 
 /**
@@ -77,11 +83,11 @@ export function appendPeaks(
   const maxValue = 2 ** (bits - 1);
 
   // Check if we have a partial peak from the last update
-  const nextPeak = Math.floor(Math.ceil(totalSamplesProcessed / samplesPerPixel) * samplesPerPixel);
-  const samplesToComplete = nextPeak - totalSamplesProcessed;
+  const count = existingPeaks.length / 2;
+  const samplesToComplete = startOfPeak(count, samplesPerPixel) - totalSamplesProcessed;
 
   // If there's a partial peak, we need to update the last peak
-  if (samplesToComplete > 0 && existingPeaks.length > 0) {
+  if (samplesToComplete > 0) {
     const endIndex = Math.min(samplesToComplete, newSamples.length);
 
     // Get current min/max from last peak
@@ -103,7 +109,8 @@ export function appendPeaks(
 
     // Generate peaks for remaining samples and concatenate
     const rest = newSamples.subarray(endIndex);
-    const newPeaks = peaksOf(rest, samplesPerPixel, bits, totalSamplesProcessed + endIndex);
+    const origin = totalSamplesProcessed + endIndex;
+    const newPeaks = peaksOf(rest, samplesPerPixel, bits, count, origin);
     const result = new (bits === 8 ? Int8Array : Int16Array)(updated.length + newPeaks.length);
     result.set(updated);
     result.set(newPeaks, updated.length);
@@ -111,8 +118,8 @@ export function appendPeaks(
   }
 
   // No partial peak, just concatenate
-  const origin = existingPeaks.length > 0 ? totalSamplesProcessed : 0;
-  const newPeaks = peaksOf(newSamples, samplesPerPixel, bits, origin);
+  const origin = count > 0 ? totalSamplesProcessed : 0;
+  const newPeaks = peaksOf(newSamples, samplesPerPixel, bits, count, origin);
   const result = new (bits === 8 ? Int8Array : Int16Array)(existingPeaks.length + newPeaks.length);
   result.set(existingPeaks);
   result.set(newPeaks, existingPeaks.length);

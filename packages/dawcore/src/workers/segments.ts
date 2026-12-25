@@ -37,3 +37,43 @@ export function sameSegments(
     )
   );
 }
+
+/** A sample's part that a tempo inside one step may move a sound by. */
+const EXACT = 1e-3;
+
+/**
+ * The edges of the steps a clip is cut in between two ticks. With `rate`, that of
+ * the audio's samples, a step in which the tempo changes is cut in two until the
+ * tempo is even in each part or a part is one tick, so tempo changes are edges.
+ */
+export function tempoEdges(
+  { startTick, endTick, step }: { startTick: number; endTick: number; step: number },
+  secondsAt: (tick: number) => number,
+  rate?: number
+): { tick: number; seconds: number }[] {
+  type Edge = { tick: number; seconds: number };
+  const edges: Edge[] = [{ tick: startTick, seconds: secondsAt(startTick) }];
+  const cutTo = (from: Edge, to: Edge): void => {
+    if (rate !== undefined) {
+      // Not the middle: a tempo that changes and changes back around it leaves it in place.
+      const share = 0.382;
+      const tick = Math.round(from.tick + share * (to.tick - from.tick));
+      if (tick > from.tick && tick < to.tick) {
+        const inside = { tick, seconds: secondsAt(tick) };
+        const part = (tick - from.tick) / (to.tick - from.tick);
+        const even = from.seconds + part * (to.seconds - from.seconds);
+        if (Math.abs(inside.seconds - even) * rate > EXACT) {
+          cutTo(from, inside);
+          cutTo(inside, to);
+          return;
+        }
+      }
+    }
+    edges.push(to);
+  };
+  for (let tick = startTick; tick < endTick; tick += step) {
+    const next = Math.min(tick + step, endTick);
+    cutTo(edges[edges.length - 1], { tick: next, seconds: secondsAt(next) });
+  }
+  return edges;
+}
