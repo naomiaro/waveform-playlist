@@ -63,6 +63,15 @@ describe('a time that is typed', () => {
     expect(onChange.mock.calls).toEqual([[62.5]]);
   });
 
+  it.each([true, false])('is reported once by a held Enter (kept by the app: %s)', (isKept) => {
+    const { onChange, type, press } = setup({}, isKept);
+    type('9');
+    press('Enter');
+    // Each repeat is prevented too, or it would submit a form.
+    for (let i = 0; i < 3; i++) expect(press('Enter', { repeat: true })).toBe(false);
+    expect(onChange.mock.calls).toEqual([[9]]);
+  });
+
   it('is not reported when the text is the one shown', () => {
     const { input, onChange, type, press } = setup({ value: 1.4, format: 'seconds' });
     expect(input.value).toBe('1');

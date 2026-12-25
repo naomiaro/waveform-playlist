@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { holdEnter } from './hold-enter';
 
 /**
  * Annotations example tests
@@ -659,6 +660,30 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
       expect((await startInput.boundingBox())!.width).toBe(input.width);
     });
 
+    test('a held Enter sets the time and stays in the input; on the button beside it adds one annotation', async ({
+      page,
+    }) => {
+      const startInput = page.getByRole('textbox', { name: 'Start of audio selection' });
+      const endInput = page.getByRole('textbox', { name: 'End of audio selection' });
+      const rows = page
+        .getByRole('grid', { name: 'Annotations', exact: true })
+        .getByRole('gridcell');
+      // The annotations fill the audio: taking two out makes room for one.
+      for (let i = 0; i < 2; i++) await rows.nth(1).getByRole('button', { name: '🗑' }).click();
+      const before = await rows.count();
+      await endInput.fill('3');
+      await holdEnter(page);
+      await expect(endInput).toBeFocused();
+      await expect(endInput).toHaveValue('00:00:03.000');
+      expect(await rows.count()).toBe(before);
+
+      await startInput.fill('soon');
+      await page.getByRole('button', { name: '+ Add Annotation' }).focus();
+      await holdEnter(page);
+      await expect(rows).toHaveCount(before + 1);
+      await expect(startInput).toHaveValue('soon');
+    });
+
     test('Enter in a selection input does not submit a form around it', async ({ page }) => {
       const startInput = page.getByRole('textbox', { name: 'Start of audio selection' });
       // The page has no form: put one around the group of the two inputs, with
@@ -681,7 +706,7 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
       await startInput.fill('soon');
       await startInput.press('Enter');
       await startInput.fill('0');
-      await startInput.press('Enter');
+      await holdEnter(page);
       await expect(startInput).toHaveValue('00:00:00.000');
       // One submit, from the plain input: the ones before would be counted too.
       await page.getByRole('textbox', { name: 'Plain' }).press('Enter');
