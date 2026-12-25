@@ -247,10 +247,13 @@ describe('the lanes of a clip follow its audio at every zoom (#1262)', () => {
     expect(after.data[2].length).toBeGreaterThan(0);
   });
 
-  it('keeps the lanes of a clip past the end of its peaks', async () => {
-    const past = { offset: 5, sourceDuration: 8, waveformData: peaks(1024, RATE, 2) };
-    await mount([track('t', [clip('a', past)])], 1024);
-    const [[loaded]] = latest().timeline.peaksDataArray;
-    expect(loaded.peaks.data.map((row) => row.length)).toEqual([0, 0]);
-  });
+  it.each([RATE, 44100])(
+    'keeps the lanes of a clip past the end of its %i Hz peaks',
+    async (rate) => {
+      const past = { offset: 5, sourceDuration: 8, waveformData: peaks(512, rate, 2) };
+      await mount([track('t', [clip('a', past)])], 1024);
+      const [[loaded]] = latest().timeline.peaksDataArray;
+      expect(loaded.peaks.data.map((row) => row.length)).toEqual([0, 0]);
+    }
+  );
 });
