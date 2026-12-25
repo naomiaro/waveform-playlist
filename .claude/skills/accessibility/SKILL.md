@@ -327,10 +327,10 @@ The table has one row per line below. A line that does not apply says why.
 - An `aria-live` region added at the moment of the message: screen readers miss
   it. `role="alert"` is the exception: draw it only while it has a text, since
   VoiceOver's cursor stops at an empty one.
-- The same text again in one live region: Chrome compares it with the last text
-  the region had, also when the region was empty in between, and does not tell
-  VoiceOver (heard 2026-12-25; Safari reads it again). Core's announcer ends a
-  repeat in a no-break space; a component's own alert is a new element each time.
+- The same text again in one live region: in Chrome, VoiceOver does not say it
+  when it is the last text the region had, also when the region was empty in
+  between (heard 2026-12-25; in Safari it does). Core's announcer ends a repeat
+  in a no-break space; a component's own alert is a new element each time.
 - A caption panel read by screen capture shows no change when the same words
   come twice in a row: say something else in between before calling a message
   unspoken.

@@ -180,7 +180,7 @@ describe('text that is not a time', () => {
     }
   );
 
-  // Chrome does not pass on a text its live region had before: the alert is new each time.
+  // In Chrome, VoiceOver does not say a text its live region had before: the alert is new each time.
   it('has a new alert each time it is refused', () => {
     const { type, press } = setup();
     type('soon');

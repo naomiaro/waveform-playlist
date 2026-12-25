@@ -261,7 +261,7 @@ describe('announceArrangement: edits', () => {
     arrangement.redo();
     arrangement.undo();
     await settle();
-    // The announcer ends a repeat in a no-break space, or Chrome does not pass it on.
+    // The announcer ends a repeat in a no-break space, or VoiceOver does not say it in Chrome.
     expect(said).toEqual(['Undone: move clip kick\u00a0']);
 
     for (let i = 0; i < 3; i++) nudged.moveClip('hat', 1);

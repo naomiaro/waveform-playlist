@@ -160,8 +160,8 @@ export const TimeInput: React.FC<TimeInputProps> = ({
         aria-invalid={isRefused || undefined}
         aria-describedby={isRefused ? messageId : undefined}
       />
-      {/* A new alert each time: Chrome does not say a text its region had before,
-          and VoiceOver's cursor stops at an empty one. */}
+      {/* A new alert each time: in Chrome, VoiceOver does not say a text its region
+          had before, and its cursor stops at an empty one. */}
       <MessageSpace data-message={message}>
         {isRefused && (
           <span id={messageId} role="alert">

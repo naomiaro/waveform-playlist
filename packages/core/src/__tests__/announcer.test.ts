@@ -72,8 +72,8 @@ describe('createAnnouncer', () => {
     expect(new Set(polite.map(({ id }) => id)).size).toBe(2);
   });
 
-  // Chrome passes a region's text on only when it differs from the last one the
-  // region had, also when the region was empty in between.
+  // In Chrome, VoiceOver does not say the text a region had last once more, also
+  // when the region was empty in between.
   it('never writes the text a region had last', () => {
     const announcer = setup();
     const said: string[] = [];
@@ -85,6 +85,23 @@ describe('createAnnouncer', () => {
       expect(texts(announcer)).toEqual([]);
     }
     expect(said).toEqual(['Saved', 'Saved\u00a0', 'Saved', 'Opened', 'Saved']);
+  });
+
+  it('never writes the same messages together twice in a row', () => {
+    const announcer = setup();
+    const written = [1, 2, 3].map(() => {
+      announcer.announce('One');
+      announcer.announce('Two');
+      wait();
+      const said = texts(announcer);
+      wait(ANNOUNCEMENT_LIFETIME);
+      return said;
+    });
+    expect(written).toEqual([
+      ['One', 'Two'],
+      ['One', 'Two\u00a0'],
+      ['One', 'Two'],
+    ]);
   });
 
   it('compares a message with what its own region had last', () => {
