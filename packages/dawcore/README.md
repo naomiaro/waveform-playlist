@@ -1612,11 +1612,11 @@ When the selected track was removed, taken away by an Undo, given a new id or dr
 
 An id whose track `setTracks()` dropped while the editor was in the document now stays through a disconnect, a move within the page and a new adapter, and its row is drawn selected when the track comes back. It was cleared by each of them. The React editor does the same in a hidden `<Activity>`.
 
-When such a track comes back through the arrangement's `addTrack()`, or as another track that is given its id, `editor.engine` holds it as its selected track again, as in the React editor. Its `selectedTrackId` stayed `null` until the next selection.
+When such a track comes back through the arrangement's `addTrack()`, as another track that is given its id or by a Redo, `editor.engine` holds it as its selected track again, as in the React editor. Its `selectedTrackId` stayed `null` until the next selection.
 
 A new value of a page's own input, or the click of a checkbox or a radio button, in a custom controls row selects the row's track once the event is over. It now does so also when its handler took the editor out of the document, as in the React editor; before, nothing was selected.
 
-A selected track that the arrangement refuses when it enters (`daw-track-error`) is not selected any more, also when the editor has an engine already.
+A selected track whose entry ends before it has entered is not selected any more: refused by the arrangement, its `addTrack()` signal aborted, or the engine build failed.
 
 **Find:** a page that changes an arrangement of its own while the editor is out of the document, or that selects a track again after a new adapter:
 

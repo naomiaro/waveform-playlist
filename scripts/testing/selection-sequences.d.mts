@@ -32,6 +32,9 @@ export interface SelectionDifference {
 
 export const SEQUENCE_TRACK_IDS: readonly string[];
 
+/** Sequences written out, which the random ones seldom reach. */
+export const FIXED_SELECTION_SEQUENCES: readonly (readonly SelectionStep[])[];
+
 export function selectionSequence(
   seed: number,
   options?: { readonly length?: number }

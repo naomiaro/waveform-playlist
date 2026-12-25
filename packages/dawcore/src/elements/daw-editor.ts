@@ -1154,18 +1154,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       if (info.type === 'remove' || info.type === 'restore' || info.type === 'update') {
         this._clearSelectionIfUnlisted();
       }
-      // setTracks keeps the selection (the engine's rule), and the engine holds
-      // none while its track is gone: the track is the engine's selection again
-      // when it is back, by another setTracks, an addTrack or a new id.
-      if (info.type === 'set' || info.type === 'add' || info.type === 'update') {
-        this._handSelectionToEngine();
-      }
       // A tempo was set, at the start or at a tick. (An engine that is being
       // built moves the clips too: `_buildEngine` sweeps when it has the tempo.)
       if (info.type === 'recompute') this._sweepAnnotationTimes();
       this._watchDrags();
       if (arrangement.tracksVersion === tracksVersion) return;
       tracksVersion = arrangement.tracksVersion;
+      // setTracks keeps the selection (the engine's rule), and the engine holds
+      // none while its track is gone: the track is the engine's selection again
+      // when it is back, by another setTracks, an addTrack, a new id or a redo.
+      this._handSelectionToEngine();
       this._refreshLinkStates();
       this._drawTracks();
     });
