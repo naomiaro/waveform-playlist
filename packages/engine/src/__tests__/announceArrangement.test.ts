@@ -261,7 +261,8 @@ describe('announceArrangement: edits', () => {
     arrangement.redo();
     arrangement.undo();
     await settle();
-    expect(said).toEqual(['Undone: move clip kick']);
+    // The announcer ends a repeat in a no-break space, or VoiceOver does not say it in Chrome.
+    expect(said).toEqual(['Undone: move clip kick\u00a0']);
 
     for (let i = 0; i < 3; i++) nudged.moveClip('hat', 1);
     for (let i = 0; i < 3; i++) nudged.undo();
@@ -536,7 +537,7 @@ describe('announceArrangement: loads', () => {
     }
     loads.get('A.opus')!.resolve(audio);
     await settle();
-    expect(said).toEqual(['! A could not be loaded', '! A could not be loaded', 'A loaded']);
+    expect(said).toEqual(['! A could not be loaded', '! A could not be loaded\u00a0', 'A loaded']);
   });
 
   it('says nothing of what had failed or loaded before it began', async () => {
@@ -636,7 +637,7 @@ describe('announceArrangement: takes', () => {
     arrangement.addTake(fakeTake('B').take)();
     remove();
     await vi.advanceTimersByTimeAsync(TAKE_SAVE_WAIT * 2);
-    expect(said).toEqual(['Recording stopped']);
+    expect(said).toEqual(['Recording stopped\u00a0']);
   });
 
   it('says the length of a take that was saved some time after its stop, once it is let go', async () => {

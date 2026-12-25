@@ -68,8 +68,74 @@ describe('createAnnouncer', () => {
     announcer.announce('Saved');
     wait();
     const { polite } = announcer.regions.getSnapshot();
-    expect(polite.map(({ text }) => text)).toEqual(['Saved', 'Saved']);
+    expect(polite.map(({ text }) => text)).toEqual(['Saved', 'Saved\u00a0']);
     expect(new Set(polite.map(({ id }) => id)).size).toBe(2);
+  });
+
+  // In Chrome, VoiceOver does not say the text a region had last once more, also
+  // when the region was empty in between.
+  it('never writes the text a region had last', () => {
+    const announcer = setup();
+    const said: string[] = [];
+    for (const message of ['Saved', 'Saved', 'Saved', 'Opened', 'Saved']) {
+      announcer.announce(message);
+      wait();
+      said.push(...texts(announcer));
+      wait(ANNOUNCEMENT_LIFETIME);
+      expect(texts(announcer)).toEqual([]);
+    }
+    expect(said).toEqual(['Saved', 'Saved\u00a0', 'Saved', 'Opened', 'Saved']);
+  });
+
+  // `_` is a no-break space.
+  it.each<[string, string[][], string[][]]>([
+    [
+      'the same messages together again',
+      [
+        ['One', 'Two'],
+        ['One', 'Two'],
+        ['One', 'Two'],
+      ],
+      [
+        ['One', 'Two'],
+        ['One', 'Two__'],
+        ['One', 'Two'],
+      ],
+    ],
+    ['the last of two, alone', [['One', 'Two'], ['Two']], [['One', 'Two'], ['Two_']]],
+    ['the first of two, alone: no repeat', [['One', 'Two'], ['One']], [['One', 'Two'], ['One']]],
+    [
+      'one message twice together, again',
+      [['Two'], ['Two', 'Two'], ['Two', 'Two']],
+      [['Two'], ['Two_', 'Two'], ['Two_', 'Two__']],
+    ],
+  ])('marks a repeat: %s', (_what, writes, expected) => {
+    const announcer = setup();
+    const written = writes.map((messages) => {
+      messages.forEach((message) => announcer.announce(message));
+      wait();
+      const said = texts(announcer);
+      wait(ANNOUNCEMENT_LIFETIME);
+      return said.map((text) => text.replace(/\u00a0/g, '_'));
+    });
+    expect(written).toEqual(expected);
+  });
+
+  it('compares a message with what its own region had last', () => {
+    const announcer = setup();
+    const failed = () => {
+      announcer.announce('Failed', { assertive: true });
+      wait();
+      const said = texts(announcer, 'assertive');
+      wait(ANNOUNCEMENT_LIFETIME);
+      return said;
+    };
+    announcer.announce('Failed');
+    wait();
+    expect(failed()).toEqual(['Failed']);
+    announcer.announce('Saved');
+    wait();
+    expect(failed()).toEqual(['Failed\u00a0']);
   });
 
   it("keeps every message of the app's own, in order, also equal ones", () => {
@@ -78,7 +144,7 @@ describe('createAnnouncer', () => {
     announcer.announce('Two');
     announcer.announce('Two');
     wait();
-    expect(texts(announcer)).toEqual(['One', 'Two', 'Two']);
+    expect(texts(announcer)).toEqual(['One', 'Two', 'Two\u00a0']);
   });
 
   it('says only the newest message of a topic, in the place of the newest', () => {
