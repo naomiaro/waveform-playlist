@@ -4,7 +4,7 @@
  */
 
 import WaveformData from 'waveform-data';
-import { mixPeaksToMono } from '@waveform-playlist/core';
+import { fitPeaksToWidth, mixPeaksToMono, peaksScaleAtZoom } from '@waveform-playlist/core';
 import type { PeakData, Peaks } from '@waveform-playlist/core';
 
 /**
@@ -102,4 +102,33 @@ export function extractPeaks(
 
   const peakLength = channelPeaks.length > 0 ? channelPeaks[0].length / 2 : 0;
   return { length: peakLength, data: channelPeaks, bits };
+}
+
+/** The view a cut is drawn in. */
+export interface CutView {
+  samplesPerPixel: number;
+  /** The rate `samplesPerPixel` counts samples at. */
+  viewRate: number;
+  mono: boolean;
+  /** The width of the box the cut fills, asked only when the rates differ. */
+  width: () => number;
+}
+
+/**
+ * Cut a part of the data (in the data's own samples; all of it without one) for
+ * a zoom of the view. At another rate than the view's the cut is made at the
+ * nearest finer whole scale and fitted to the box (#1279). A zoom finer than
+ * the data gives the data's own scale; `PeakPipeline` cuts nothing at such a zoom.
+ */
+export function cutPeaks(
+  waveformData: WaveformData,
+  { samplesPerPixel, viewRate, mono, width }: CutView,
+  offsetSamples?: number,
+  durationSamples?: number
+): PeakData {
+  const { scale, sample_rate: rate } = waveformData;
+  const cutScale = Math.max(peaksScaleAtZoom(samplesPerPixel, viewRate, rate), scale);
+  const peaks = extractPeaks(waveformData, cutScale, mono, offsetSamples, durationSamples);
+  if (rate === viewRate) return peaks;
+  return fitPeaksToWidth(peaks, width(), (durationSamples ?? 0) / cutScale);
 }

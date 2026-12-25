@@ -5,8 +5,8 @@ import { NativePlayoutAdapter } from '@dawcore/transport';
 import styles from './wc-example.module.css';
 
 // Pre-computed .dat peaks have base scale 256 spp; WaveformData.resample()
-// can only go coarser. Starting at 256 avoids dawcore's "zoom rejected"
-// warning when zooming in past the peaks' resolution limit.
+// can only go coarser. At a finer zoom the clips would be blank (or drawn from
+// their audio, with `regenerate-peaks` on the editor).
 const ZOOM_LEVELS = [256, 512, 1024, 2048, 4096, 8192];
 
 const TRACKS = [
@@ -80,9 +80,7 @@ export default function WcMulticlipExample() {
     const next = idx + direction;
     if (next < 0 || next >= ZOOM_LEVELS.length) return;
     editor.samplesPerPixel = ZOOM_LEVELS[next];
-    // Read back: the editor may reject the value (e.g., finer than the
-    // pre-computed peaks' base scale) and leave samplesPerPixel unchanged.
-    setZoom(editor.samplesPerPixel);
+    setZoom(ZOOM_LEVELS[next]);
   };
 
   return (

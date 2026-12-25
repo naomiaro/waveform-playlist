@@ -18,7 +18,9 @@
  * - At the scale the finest zoom (`baseScale`, in samples at `viewRate`) needs
  *   in the buffer's own samples; again only when a later zoom or rate needs a
  *   finer one, since `resample()` only goes coarser
- * - Also for a clip whose own `waveformData` is too coarse for that zoom
+ * - For a clip with its own `waveformData` only with `regeneratePeaks` on, when
+ *   those are at another rate or too coarse for the zoom shown now (core's
+ *   `wantsGeneratedPeaks`)
  * - A failed job is warned once and tried again on the next `tracks` change or
  *   when another job finishes, up to worklets' `MAX_PEAK_GENERATION_ATTEMPTS`
  *   per buffer
@@ -26,13 +28,14 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { peaksScaleAtZoom } from '@waveform-playlist/core';
+import { peaksScaleAtZoom, wantsGeneratedPeaks } from '@waveform-playlist/core';
 import type { ClipTrack } from '@waveform-playlist/core';
 import {
   MAX_PEAK_GENERATION_ATTEMPTS,
   peakGenerationFailureText,
 } from '@waveform-playlist/worklets';
 import type WaveformData from 'waveform-data';
+import { usableWaveformData } from '../utils/givenPeaks';
 import { createPeaksWorker, type PeaksWorkerApi } from '../workers/peaksWorker';
 
 export interface UseWaveformDataCacheReturn {
@@ -53,6 +56,8 @@ function buffersNeedingGeneration(
   generated: WeakMap<AudioBuffer, GeneratedPeaks>,
   /** The scale the finest zoom needs of peaks at `peaksRate`. */
   scaleFor: (peaksRate: number) => number,
+  /** Whether a clip with these peaks of its own needs the worker's too. */
+  wantsGenerated: (own: WaveformData | undefined) => boolean,
   inflight: WeakMap<AudioBuffer, Promise<void>>,
   failures: WeakMap<AudioBuffer, number>
 ): Set<AudioBuffer> {
@@ -60,12 +65,10 @@ function buffersNeedingGeneration(
   for (const track of tracks) {
     for (const clip of track.clips) {
       if (!clip.audioBuffer) continue;
-      // Its own peaks do, unless they are too coarse for the finest zoom.
-      const own = clip.waveformData;
-      if (own && !(own.scale > scaleFor(own.sample_rate))) continue;
+      if (!wantsGenerated(usableWaveformData(clip))) continue;
       if (inflight.has(clip.audioBuffer)) continue;
-      const made = generated.get(clip.audioBuffer);
-      if (made && made.askedScale <= scaleFor(clip.audioBuffer.sampleRate)) continue;
+      const existing = generated.get(clip.audioBuffer);
+      if (existing && existing.askedScale <= scaleFor(clip.audioBuffer.sampleRate)) continue;
       if ((failures.get(clip.audioBuffer) ?? 0) >= MAX_PEAK_GENERATION_ATTEMPTS) continue;
       buffers.add(clip.audioBuffer);
     }
@@ -77,7 +80,12 @@ export function useWaveformDataCache(
   tracks: readonly ClipTrack[],
   baseScale: number,
   /** The rate `baseScale` counts samples at (the AudioContext's). Without it: each buffer's own. */
-  viewRate?: number
+  viewRate?: number,
+  /** For clips with peaks of their own: the editor's option, and the zoom shown now. */
+  {
+    regeneratePeaks = false,
+    samplesPerPixel = baseScale,
+  }: { regeneratePeaks?: boolean; samplesPerPixel?: number } = {}
 ): UseWaveformDataCacheReturn {
   const [version, setVersion] = useState(0);
 
@@ -115,6 +123,13 @@ export function useWaveformDataCache(
       tracks,
       generatedByBuffer,
       scaleFor,
+      (own) =>
+        wantsGeneratedPeaks(own, {
+          samplesPerPixel,
+          // Without the view's rate (no adapter yet) own peaks are taken to be at it.
+          viewRate: viewRate ?? own?.sample_rate ?? 0,
+          regeneratePeaks,
+        }),
       inflightByBuffer,
       failuresByBuffer
     );
@@ -167,7 +182,7 @@ export function useWaveformDataCache(
     }
     // `version`: a job that finished may have been asked for at a coarser scale
     // than the zoom levels or the rate need by now.
-  }, [tracks, baseScale, viewRate, version, getWorker]);
+  }, [tracks, baseScale, viewRate, regeneratePeaks, samplesPerPixel, version, getWorker]);
 
   // Terminate worker on unmount. Terminating rejects the jobs still running,
   // so forget them: a remount (StrictMode) starts them again on a new worker.

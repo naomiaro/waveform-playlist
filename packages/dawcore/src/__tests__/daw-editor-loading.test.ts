@@ -23,6 +23,7 @@ vi.mock('../workers/waveformDataUtils', async (importOriginal) => {
   return {
     ...actual,
     extractPeaks: vi.fn(() => ({ data: [new Int16Array(4)], length: 4, bits: 16 })),
+    cutPeaks: vi.fn(() => ({ data: [new Int16Array(4)], length: 4, bits: 16 })),
   };
 });
 

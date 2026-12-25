@@ -182,7 +182,7 @@ describe('<daw-editor> track reordering — redundant reconnect guard (#612)', (
     const [elA, elB] = [...editor.querySelectorAll('daw-track')] as DawTrackElement[];
     const clipElB = elB.querySelector('daw-clip') as unknown as { clipId: string };
     const clipIdB = clipElB.clipId;
-    const bufferBefore = editor._clipBuffers.get(clipIdB);
+    const bufferBefore = editor._clipSources.get(clipIdB);
     expect(bufferBefore).toBeDefined();
     const decodesBefore = fake.decodeCount('/b.wav');
 
@@ -200,7 +200,7 @@ describe('<daw-editor> track reordering — redundant reconnect guard (#612)', (
     expect(fake.decodeCount('/b.wav')).toBe(decodesBefore);
     expect(errorSpy).not.toHaveBeenCalled();
     // Same AudioBuffer reference for moved track B — nothing re-fetched/re-decoded/re-finalized.
-    expect(editor._clipBuffers.get(clipIdB)).toBe(bufferBefore);
+    expect(editor._clipSources.get(clipIdB)).toBe(bufferBefore);
 
     editor.remove();
   });
