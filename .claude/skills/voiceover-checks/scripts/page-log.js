@@ -1,22 +1,31 @@
-// Runs in the page, before its own scripts. Reports each text that is written to a live region or
-// an alert, through shadow roots, as window.voWrote(text).
+// Runs in the page, before its own scripts. Reports what is written to a live region or an alert,
+// through shadow roots, as window.voWrote(text). As ARIA has it, an atomic region (a status, an
+// alert) is reported whole at each change, another one by what was added.
 (() => {
   const LIVE =
-    '[aria-live="polite"], [aria-live="assertive"], [role="status"], [role="alert"], [role="log"]';
+    '[aria-live="polite"], [aria-live="assertive"], [role="status"], [role="alert"], [role="log"], output';
   const seen = new WeakSet();
-  const textOf = (node) => (node.textContent ?? '').trim();
+  const textOf = (node) =>
+    node.nodeType === Node.COMMENT_NODE ? '' : (node.textContent ?? '').trim();
+  const isAtomic = (region) =>
+    region.hasAttribute('aria-atomic')
+      ? region.getAttribute('aria-atomic') === 'true'
+      : region.matches('[role="status"], [role="alert"], output');
+  const report = (texts) => texts.filter(Boolean).forEach((text) => window.voWrote(text));
+  const regionOf = (node) => (node instanceof Element ? node : node.parentElement)?.closest(LIVE);
   const watchRegion = (region, isNew) => {
     if (seen.has(region)) return;
     seen.add(region);
-    if (isNew && textOf(region)) window.voWrote(textOf(region));
+    if (isNew) report([textOf(region)]);
     new MutationObserver((records) => {
-      const added = records.flatMap((record) =>
-        record.type === 'characterData' ? [record.target] : [...record.addedNodes]
-      );
-      added
-        .map(textOf)
-        .filter(Boolean)
-        .forEach((text) => window.voWrote(text));
+      const added = records
+        .filter((record) => regionOf(record.target) === region)
+        .flatMap((record) =>
+          record.type === 'characterData' ? [record.target] : [...record.addedNodes]
+        )
+        .filter((node) => node.isConnected && textOf(node));
+      if (added.length)
+        report(isAtomic(region) ? [textOf(region)] : [...new Set(added)].map(textOf));
     }).observe(region, { childList: true, characterData: true, subtree: true });
   };
   const watchRoot = (root, isNew) => {

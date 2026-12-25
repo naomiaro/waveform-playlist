@@ -2,12 +2,16 @@
 import Foundation
 import Vision
 
-var last = ""
+var last: String?
 for path in CommandLine.arguments.dropFirst() {
   let request = VNRecognizeTextRequest()
   request.recognitionLevel = .accurate
   request.usesLanguageCorrection = false
-  try? VNImageRequestHandler(url: URL(fileURLWithPath: path)).perform([request])
+  do {
+    try VNImageRequestHandler(url: URL(fileURLWithPath: path)).perform([request])
+  } catch {
+    continue // a picture cut off by the end of the pass, not an empty panel
+  }
   let lines = (request.results ?? [])
     .sorted { $0.boundingBox.midY > $1.boundingBox.midY }
     .compactMap { $0.topCandidates(1).first?.string }

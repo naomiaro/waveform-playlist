@@ -11,6 +11,8 @@ import http from 'node:http';
 
 const [, , upstream, listen, stepsFile] = process.argv;
 const { VO_LOG, VO_OWN } = process.env;
+const SITE = `http://localhost:${listen}`;
+const STEPS = fs.readFileSync(stepsFile, 'utf8');
 const PAGE_LOG = fs.readFileSync(new URL('./page-log.js', import.meta.url), 'utf8');
 const PAUSE = VO_OWN ? 7000 : 500;
 const PAGE_PAUSE = VO_OWN ? 14000 : 500;
@@ -22,6 +24,7 @@ const HELPERS = `
   let voWritten = [];
   window.voWrote = (text) => { voWritten = [...voWritten, text]; voLog('wrote', text); };
   const voPress = async (code) => {
+    if (!document.hasFocus()) throw new Error('the page is not focused: no key pressed');
     const answer = await (await post('/__vo/key', { code })).text();
     if (answer === 'click') { let e = document.activeElement; while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement; e.click(); }
     else if (answer !== 'pressed') throw new Error(answer);
@@ -35,21 +38,33 @@ const HELPERS = `
     await voLog('focus', window.voFocus());
   };`;
 
-/** Sends a key to Safari, and to nothing else. */
+/** Sends a key to Safari while our own page is in its front window, and to nothing else. */
 function press(code) {
   if (!VO_OWN) return 'click';
   if (!Number.isInteger(code)) return 'not a key code';
   fs.writeFileSync(VO_OWN, '');
-  const script = `tell application "System Events"
-    set inFront to name of first process whose frontmost is true
-    if inFront is not "Safari" then return inFront & " is in front, not Safari"
-    key code ${code}
-    return "pressed"
-  end tell`;
-  return execFileSync('osascript', ['-e', script], { encoding: 'utf8' }).trim();
+  const script = `tell application "System Events" to set inFront to name of first process whose frontmost is true
+  if inFront is not "Safari" then return inFront & " is in front, not Safari"
+  tell application "Safari" to set address to URL of current tab of front window
+  if address does not start with "${SITE}/" then return "another Safari window is in front"
+  tell application "System Events" to key code ${code}
+  return "pressed"`;
+  return execFileSync('osascript', ['-e', script], { encoding: 'utf8', timeout: 10000 }).trim();
+}
+
+function log(line) {
+  if (VO_LOG) fs.appendFileSync(VO_LOG, line + '\n');
+  console.log(line);
+}
+
+/** The page cannot run the steps: says so, and ends the pass. */
+function giveUp(reason) {
+  log(JSON.stringify({ at: Date.now(), kind: 'FAILED', text: reason }));
+  log(JSON.stringify({ at: Date.now(), kind: 'done', text: '' }));
 }
 
 function answerThePage(request, response) {
+  if (request.headers.origin !== SITE) return response.writeHead(403).end();
   let body = '';
   request.on('data', (part) => (body += part));
   request.on('end', () => {
@@ -61,15 +76,14 @@ function answerThePage(request, response) {
       }
       return;
     }
-    if (VO_LOG) fs.appendFileSync(VO_LOG, body + '\n');
-    console.log(body);
+    log(body);
     response.end();
   });
 }
 
 /** The steps as a string, so that a syntax error in them is reported and ends the pass. */
 function withSteps(html) {
-  const steps = JSON.stringify(fs.readFileSync(stepsFile, 'utf8'));
+  const steps = JSON.stringify(STEPS).replaceAll('<', '\\u003c');
   const script = `(() => {${HELPERS}
     addEventListener('load', async () => {
       try {
@@ -80,18 +94,26 @@ function withSteps(html) {
       await voLog('done', '');
     });
   })();\n${PAGE_LOG}`;
-  return html.replace(
-    /<head[^>]*>/,
-    (head) => `${head}<script>${script.replaceAll('</', '<\\/')}</script>`
-  );
+  const element = `<script>${script.replaceAll('</', '<\\/')}</script>`;
+  const start = html.match(/<head(\s[^>]*)?>|<html(\s[^>]*)?>|^\s*<!doctype[^>]*>/i);
+  const at = start ? start.index + start[0].length : 0;
+  return html.slice(0, at) + element + html.slice(at);
 }
+
+/** Headers that would keep the steps out of the page, or an older page in the browser's cache. */
+const NOT_PASSED_ON = ['content-length', 'etag', 'last-modified', 'content-security-policy'];
+const without = (headers, names) =>
+  Object.fromEntries(Object.entries(headers).filter(([name]) => !names.includes(name)));
 
 http
   .createServer((request, response) => {
     if (request.url.startsWith('/__vo')) return answerThePage(request, response);
     const isStepsPage = /[?&]vo\b/.test(request.url);
-    const headers = { ...request.headers, host: `localhost:${upstream}` };
-    if (isStepsPage) delete headers['accept-encoding'];
+    const conditions = ['accept-encoding', 'if-none-match', 'if-modified-since'];
+    const headers = {
+      ...without(request.headers, isStepsPage ? conditions : []),
+      host: `localhost:${upstream}`,
+    };
     const { url: path, method } = request;
     const forward = http.request(
       { host: 'localhost', port: upstream, path, method, headers },
@@ -104,13 +126,18 @@ http
         let html = '';
         answer.setEncoding('utf8').on('data', (part) => (html += part));
         answer.on('end', () => {
-          const { 'content-length': _length, etag: _etag, ...rest } = answer.headers;
-          response.writeHead(answer.statusCode, rest);
-          response.end(withSteps(html));
+          const isPage = answer.statusCode === 200;
+          if (!isPage) giveUp(`the page's server answered ${answer.statusCode}`);
+          const passedOn = without(answer.headers, NOT_PASSED_ON);
+          response.writeHead(answer.statusCode, { ...passedOn, 'cache-control': 'no-store' });
+          response.end(isPage ? withSteps(html) : html);
         });
       }
     );
-    forward.on('error', (error) => response.writeHead(502).end(String(error)));
+    forward.on('error', (error) => {
+      if (isStepsPage) giveUp(String(error));
+      response.writeHead(502).end(String(error));
+    });
     request.pipe(forward);
   })
-  .listen(Number(listen), () => console.log(`http://localhost:${listen}/<path>?vo`));
+  .listen(Number(listen), 'localhost', () => console.log(`${SITE}/<path>?vo`));

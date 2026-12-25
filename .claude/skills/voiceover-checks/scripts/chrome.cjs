@@ -31,15 +31,29 @@ function say(kind, text) {
   console.log(kind.padEnd(7), text);
 }
 
+const quoted = (text) => JSON.stringify(text);
+
 /**
  * Moves VoiceOver's own cursor: 124 to the next element, 123 to the one before. The keyboard focus
- * can follow it, so focus an element again before the next key. Does nothing with --headless.
+ * can follow it, so focus an element again before the next key. Does nothing with --headless, and
+ * throws when another window than the page's is in front.
  */
-function voKey(code) {
+async function voKey(page, code) {
   if (headless) return;
+  const title = (await page.title()) || new URL(page.url()).host;
   fs.writeFileSync(process.env.VO_OWN, '');
-  const key = `key code ${code} using {control down, option down}`;
-  execFileSync('osascript', ['-e', `tell application "System Events" to ${key}`]);
+  const script = `tell application "System Events"
+    set inFront to first process whose frontmost is true
+    set windowName to name of front window of inFront
+    if name of inFront is not "Google Chrome" or windowName does not contain ${quoted(title)} then return windowName
+    key code ${Number(code)} using {control down, option down}
+    return "pressed"
+  end tell`;
+  const answer = execFileSync('osascript', ['-e', script], {
+    encoding: 'utf8',
+    timeout: 10000,
+  }).trim();
+  if (answer !== 'pressed') throw new Error(`another window is in front: ${answer}`);
 }
 
 async function listenTo(url, steps, { ready } = {}) {

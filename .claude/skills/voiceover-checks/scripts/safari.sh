@@ -6,25 +6,52 @@
 # end of the steps and closes that window. Example address: http://localhost:5173/basic.html
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
-[ $# -eq 3 ] || { sed -n '2,7p' "$0"; exit 2; }
+[ $# -eq 3 ] || { sed -n '2,6p' "$0"; exit 2; }
 [[ $1 =~ ^http://localhost:([0-9]+)(/[^?#]*)$ ]] || { echo "not http://localhost:<port>/<path>: $1"; exit 2; }
-SERVER=${BASH_REMATCH[1]}; PAGE=${BASH_REMATCH[2]}
-WINDOW=
+SERVER=${BASH_REMATCH[1]}; SITE=http://localhost:$2; PAGE=$SITE${BASH_REMATCH[2]}?vo
+SILENCE=60 # seconds without a line from the page: it cannot finish
+
+# Runs AppleScript on the window that shows our site, and on no other.
+in_our_window() {
+  perl -e 'alarm 20; exec @ARGV' osascript -e "tell application \"Safari\"
+    repeat 20 times
+      repeat with candidate in windows
+        try
+          if URL of current tab of candidate starts with \"$SITE/\" then
+            $1
+            return \"done\"
+          end if
+        end try
+      end repeat
+      $2
+      delay 0.5
+    end repeat
+  end tell
+  return \"\""
+}
+from_the_page() { grep -cE '"kind":"(step|focus|wrote|done)"' "$VO_LOG"; }
+
 node "$HERE/safari-proxy.mjs" "$SERVER" "$2" "$3" & PROXY=$!
 finish() {
-  trap - EXIT
-  [ -n "$WINDOW" ] && osascript -e "tell application \"Safari\" to close (every window whose id is $WINDOW)"
+  trap - EXIT; trap '' TERM INT
+  in_our_window 'close candidate' 'return ""' > /dev/null
   kill $PROXY 2> /dev/null
 }
 trap finish EXIT
 trap 'exit 143' TERM INT
 sleep 1
+kill -0 $PROXY 2> /dev/null || exit 1
 touch "$VO_OWN"
-WINDOW=$(osascript -e "tell application \"Safari\"
-  make new document with properties {URL:\"http://localhost:$2$PAGE?vo\"}
-  set bounds of front window to {0, 40, 1200, 740}
-  activate
-  return id of front window
-end tell") || exit 1
-while ! grep -q '"kind":"done"' "$VO_LOG"; do sleep 0.5; done
+osascript -e "tell application \"Safari\" to make new document with properties {URL:\"$PAGE\"}" > /dev/null || exit 1
+[ "$(in_our_window 'set bounds of candidate to {0, 40, 1200, 740}
+            set index of candidate to 1
+            activate' '')" = done ] || { echo 'Safari did not open the page'; exit 1; }
+
+lines=0; since=$(date +%s)
+while ! grep -q '"kind":"done"' "$VO_LOG"; do
+  sleep 0.5
+  kill -0 $PROXY 2> /dev/null || { echo 'safari-proxy.mjs ended'; exit 1; }
+  [ "$(from_the_page)" = "$lines" ] || { lines=$(from_the_page); since=$(date +%s); }
+  [ $(($(date +%s) - since)) -lt $SILENCE ] || { echo "nothing from the page for $SILENCE s"; exit 1; }
+done
 ! grep -q '"kind":"FAILED"' "$VO_LOG"
