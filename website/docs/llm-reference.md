@@ -326,6 +326,13 @@ interface ClipAnnouncement {
   readonly count: number;
 }
 
+/** A clip that could not be moved or trimmed any further. */
+interface ClipLimitAnnouncement {
+  readonly clip: string;
+  readonly track: string;
+  readonly edit: 'clipMove' | 'clipTrim';
+}
+
 interface TrackAnnouncement {
   readonly track: string;
   /** How many tracks the edit added or removed; `track` is the first one. */
@@ -376,6 +383,8 @@ interface AnnouncementText {
   readonly clipSplit: (clip: ClipAnnouncement) => string;
   readonly clipAdded: (clip: ClipAnnouncement) => string;
   readonly clipRemoved: (clip: ClipAnnouncement) => string;
+  /** A key, a button or a typed time asked for more than the clip can move or be trimmed, and nothing changed. */
+  readonly clipAtLimit: (clip: ClipLimitAnnouncement) => string;
   readonly trackAdded: (track: TrackAnnouncement) => string;
   readonly trackRemoved: (track: TrackAnnouncement) => string;
   readonly trackMoved: (track: TrackMoveAnnouncement) => string;
@@ -3379,6 +3388,15 @@ interface RecordingTake {
 //   `takes` that still run.
 //   announceArrangement(arrangement, announcer: Announcer): () => void — says the arrangement's edits, loads and
 //   takes through core's createAnnouncer(); returns the function that ends it.
+// For the two editors: createClipEditing(host: ClipEditingHost): ClipEditing — moves and trims a clip by a key, a
+//   button or a typed time. ClipEditing = { heldClipId, keyDown(event, clipId, action), keyUp(event), release(),
+//   cancel(), step(clipId, action), setStart(clipId, seconds), setDuration(clipId, seconds) }: a held key is drawn
+//   and makes one edit when it is released. ClipEditingHost = { arrangement(), view(): ClipStepView,
+//   preview(edit: ClipEdit | null), commit(edit: ClipEdit, run), begin?(): () => void, announcer?() }.
+//   ClipStepView = { pixel: number; snap?: (seconds: number) => number }, in seconds.
+//   ClipEdit = { trackId; clipId; part: 'move' | 'left' | 'right'; delta; start; duration; offset }, in seconds.
+//   clipRows(tracks): readonly ClipListRow[] and clipFacts(tracks, clipId, untitled): ClipFacts | null — the tracks as
+//   core's clip list reads them, and one clip: { trackId; clipId; name; start; duration: number | null; editable }.
 // announceFailure(arrangement, failure: ArrangementFailure): void — for a capture or a file loader: the editor that
 //   plays the arrangement announces it; nothing without one. ArrangementFailure =
 //   { what: 'recording'; error: Error; take?: RecordingTake } | { what: 'microphone'; error: Error } |
@@ -5812,6 +5830,126 @@ function ignoreHeldEnter(
       readonly nativeEvent?: Partial<Pick<KeyboardEvent, 'composedPath'>>; // React's event
     }
 ): void;
+/** The rules of the list of clips and of the panel that edits the selected clip, for the two editors (clips/). */
+type ClipStepAction =
+  | 'moveEarlier'
+  | 'moveLater'
+  | 'trimStartEarlier'
+  | 'trimStartLater' // [ and ]
+  | 'trimEndEarlier'
+  | 'trimEndLater'; // { and }
+/** The same with Alt: ten steps. */
+type ClipLargeStepAction =
+  | 'moveFarEarlier'
+  | 'moveFarLater'
+  | 'trimStartFarEarlier'
+  | 'trimStartFarLater'
+  | 'trimEndFarEarlier'
+  | 'trimEndFarLater';
+type ClipNavigationAction =
+  | 'previousClip'
+  | 'nextClip'
+  | 'previousTrack'
+  | 'nextTrack'
+  | 'firstClip'
+  | 'lastClip';
+type ClipShortcutAction =
+  | ClipNavigationAction
+  | ClipStepAction
+  | ClipLargeStepAction
+  | 'removeClip' // Delete, Backspace
+  | 'cancelEdit'; // Escape, while a step key is held
+type ClipShortcutMap = { [Action in ClipShortcutAction]?: KeyBinding };
+const DEFAULT_CLIP_SHORTCUTS: ShortcutBindings<ClipShortcutAction>; // Frozen.
+
+interface ClipStep {
+  readonly part: 'move' | 'left' | 'right';
+  readonly direction: -1 | 1;
+  readonly count: number; // 1, or 10 for the larger step
+}
+/** The step an action takes; null for one that moves nothing. */
+function clipStepOf(action: ClipShortcutAction): ClipStep | null;
+/** Where one step takes a position: the next place `snap` (any function to the nearest place) gives that way,
+ * or without one a `pixel` further. Never below 0. A place less than half a pixel away is skipped. */
+function nextSnapPosition(
+  position: number,
+  direction: -1 | 1,
+  pixel: number,
+  snap?: (position: number) => number
+): number;
+
+interface ClipListItem {
+  readonly id: ClipId;
+  readonly start: number; // seconds
+  readonly end: number; // its start, while its length is not known
+}
+interface ClipListRow {
+  readonly trackId: TrackId;
+  readonly clips: readonly ClipListItem[]; // in the order of the timeline
+}
+interface ClipWidgetState {
+  readonly editable: boolean; // its audio is there
+  readonly editing: boolean; // a held key is moving or trimming it
+}
+/** The action a key press on a focused clip means, or null: it goes on to the shortcuts. */
+function clipWidgetAction(
+  event: KeyboardEvent,
+  bindings: ShortcutBindings<ClipShortcutAction>,
+  state: ClipWidgetState
+): ClipShortcutAction | null;
+/** The clip a navigation action goes to: next and previous wrap on the track, up and down go to the nearest clip of
+ * the next track that has any. null for another action. */
+function clipAfter(
+  action: ClipShortcutAction,
+  rows: readonly ClipListRow[],
+  clipId: ClipId
+): ClipId | null;
+/** The list's one Tab stop: the selected clip, else the last selected, else the first. */
+function clipTabStop(
+  rows: readonly ClipListRow[],
+  selectedId: ClipId | null,
+  lastSelectedId: ClipId | null
+): ClipId | null;
+/** The clip that has the focus after a change: itself while it is there, else the next one of its track, else the
+ * previous one, else the nearest of another track. */
+function clipFocusAfterChange(
+  clipId: ClipId,
+  before: readonly ClipListRow[],
+  after: readonly ClipListRow[]
+): ClipId | null;
+const DEFAULT_CLIP_LIST_LABEL = 'Clips';
+/** 'Kick 0:04.000–0:12.000'; the start alone when `end` is null. */
+function clipBoxName(name: string, start: number, end: number | null): string;
+
+/** The words of the panel; every member is a string. */
+interface ClipControlsText {
+  readonly label: string; // 'Selected clip'
+  readonly noClip: string; // 'No clip selected'
+  readonly untitledTrack: string; // 'Untitled'
+  readonly start: string; // 'Start'
+  readonly length: string; // 'Length'
+  readonly notATime: string; // 'Not a time. Write it like 1:23.500'
+  readonly moveEarlier: string; // 'Move earlier'
+  readonly moveLater: string;
+  readonly trimStartEarlier: string; // 'Trim start earlier'
+  readonly trimStartLater: string;
+  readonly trimEndEarlier: string;
+  readonly trimEndLater: string;
+  readonly removeClip: string; // 'Remove clip'
+}
+const DEFAULT_CLIP_CONTROLS_TEXT: ClipControlsText; // Frozen.
+/** The given words over the English ones; a blank one is English. */
+function clipControlsText(given?: Partial<ClipControlsText> | null): ClipControlsText;
+
+type TypedTime =
+  | { readonly kind: 'same' } // reads as the time the field shows
+  | { readonly kind: 'unreadable' }
+  | { readonly kind: 'time'; readonly seconds: number };
+/** What the text of a field that shows `current` seconds asks for. */
+function readTypedTime(text: string, current: number): TypedTime;
+/** The seconds of 's', 'm:s' or 'h:m:s'; null for other text. */
+function parseClockTime(text: string): number | null;
+
 /** The largest whole number of pixels, as <canvas height> takes it. */
 const MAX_PIXELS = 2147483647;
 
