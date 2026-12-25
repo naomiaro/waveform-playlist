@@ -242,7 +242,8 @@ describe('<daw-editor> bpm tempo forwarding (#407)', () => {
       throw new Error('no tempo');
     });
     const { editor } = await makeEditor({ bpm: 100, adapter });
-    expect(adapter.setTempo).toHaveBeenCalledTimes(2);
+    // It may have taken the 100 before it threw: it is told where it starts, then the bpm.
+    expect(adapter.setTempo.mock.calls.map(([bpm]) => bpm)).toEqual([100, 120, 100]);
     expect(editor.engine.getState().bpm).toBe(100);
   });
 });
