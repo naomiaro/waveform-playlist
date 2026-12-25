@@ -203,6 +203,20 @@ The table has one row per line below. A line that does not apply says why.
   `clip-boundary-colours.test.ts`). Data-driven shades cannot be covered: a
   spectrogram's colour map, and piano-roll notes faded by velocity (an
   opacity from 0.3), run through every value between their ends.
+- **The playhead is the mark that has an edge:** it crosses everything a view
+  draws, so no single colour serves, and it has a solid 1 px black or white
+  edge on each side (core's `playheadLook.ts`; `playheadEdgeColor`,
+  `--daw-playhead-edge-color`). Judge such a pair by the better of its two
+  tones against each background. The pair is 3:1 against every colour only
+  when line and edge are 9:1 apart; the default line colours are kept
+  (maintainer, 2026-12-24, #1342) and are 4.8:1 to 7:1 from black, so a
+  selection in `<daw-editor>` (2.65:1 and up) and some spectrogram shades stay
+  under 3:1. Measure a thin line on a whole device pixel: between two it has
+  about half its contrast. For a zoom of 1.25 or 1.5 start Chromium with
+  `--force-device-scale-factor` and `viewport: null`: Playwright's
+  `deviceScaleFactor` blurs edges that a real zoom draws sharp. Check Firefox
+  too (the `layout.css.devPixelsPerPx` preference, in the real editor and at
+  many positions): it blurs one side of an outline that Chromium draws sharp.
 - **A quieter text is a solid colour, never an `opacity`.** An opacity mixes
   with whatever colour the text inherits, so a control placed on a page takes
   the page's text colour and its ratio with it. A muted colour computed from
@@ -250,7 +264,7 @@ The table has one row per line below. A line that does not apply says why.
   light and the dark colour scheme, and every `examples/dawcore-native` page.
   The examples on other dev servers (dawcore-tone, dawcore-wam, react-starter,
   media-element-player) are not scanned.
-  `e2e/axe-known.ts` holds the violations the pages have today, each against
+  `e2e/axe-known.ts` holds the violations the pages still have, if any, each against
   its open issue, matched by rule, page and, where given, CSS selectors and
   (for contrast) the colour pairs axe reports. The test fails on a violation
   no entry matches, and on an entry, or one of its selectors or pairs, that
@@ -263,8 +277,13 @@ The table has one row per line below. A line that does not apply says why.
   the results axe asks a person to review (`aria-label` on a span, the
   scroll area on several pages) do not.
   axe judges the page it gets: Playwright's Desktop Chrome device reports
-  Windows, so the docs search hint reads `ctrl`, a violation, where macOS
-  shows `⌘`, which axe puts under review. It does not find a faint or
+  Windows, so the docs search hint reads `ctrl`, which axe judges, where macOS
+  shows `⌘`, which axe puts under review. It judges the state on load only:
+  scan an opened dialog, a bypassed effect or an error line by hand, or in
+  the page's own spec (`e2e/effects.spec.ts`, the FX dialog). Text over any
+  gradient goes under review, one of zero width too, and hides both its
+  contrast and `link-in-text-block`: the spec takes the site's link gradient
+  off first. It does not find a faint or
   missing focus ring, state shown by colour alone, drag without an
   alternative, missing announcements, focus lost after a removal, or ten
   controls with one name. A known entry that stops reporting after a change

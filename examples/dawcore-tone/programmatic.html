@@ -92,6 +92,7 @@
   </style>
 </head>
 <body>
+<main>
   <h1>dawcore — programmatic tracks &amp; clips</h1>
   <p class="intro">
     Imperative API on <code>&lt;daw-editor&gt;</code> for tracks and clips.
@@ -158,7 +159,7 @@
     </fieldset>
   </div>
 
-  <div id="log"></div>
+  <div id="log" role="region" aria-label="Event log" tabindex="0"></div>
 
   <script type="module">
     import { createToneAdapter } from '@waveform-playlist/playout';
@@ -370,5 +371,6 @@
       addLog('cleared ' + ids.length + ' track(s)', 'ok');
     });
   </script>
+</main>
 </body>
 </html>

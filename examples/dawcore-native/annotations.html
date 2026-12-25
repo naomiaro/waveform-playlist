@@ -27,6 +27,7 @@
   </style>
 </head>
 <body>
+<main>
   <h1>dawcore — annotations (dual view, keyboard widgets)</h1>
 
   <script type="module">import '@dawcore/components';</script>
@@ -64,5 +65,6 @@
     const audioCtx = new AudioContext({ sampleRate: 48000, latencyHint: 0 });
     editor.adapter = new NativePlayoutAdapter(audioCtx);
   </script>
+</main>
 </body>
 </html>

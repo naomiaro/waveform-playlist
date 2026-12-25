@@ -225,7 +225,7 @@ Features:
 - `barGap` - Add spacing between bars
 - `roundedBars` - Pill-shaped bar caps (radius `barWidth / 2`)
 - `waveProgressColor` - Colored fill behind played portion
-- `playheadColor` - Vertical line at playback position
+- `playheadColor` - Vertical line at playback position, with a black or white edge on each side (`playheadEdgeColor`)
 - `selectedWaveOutlineColor` / `selectedWaveFillColor` - Colors when track is selected
 - SoundCloud-style waveforms
 - Custom color schemes and gradients

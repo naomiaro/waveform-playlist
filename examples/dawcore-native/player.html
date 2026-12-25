@@ -61,6 +61,7 @@
   </style>
 </head>
 <body>
+<main>
   <h1>&lt;daw-player&gt;</h1>
 
   <script type="module">import '@dawcore/components';</script>
@@ -91,7 +92,7 @@
     <button id="stop-scrubber">Stop</button>
   </div>
 
-  <div id="log"></div>
+  <div id="log" role="region" aria-label="Event log" tabindex="0"></div>
 
   <script type="module">
     const waveform = document.getElementById('player-waveform');
@@ -128,5 +129,6 @@
     scrubber.addEventListener('daw-stop', () => addLog('scrubber daw-stop'));
     scrubber.addEventListener('daw-ended', () => addLog('scrubber daw-ended'));
   </script>
+</main>
 </body>
 </html>

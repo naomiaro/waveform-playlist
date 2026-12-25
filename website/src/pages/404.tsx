@@ -20,7 +20,7 @@ export default function NotFound(): React.ReactElement {
           style={{
             fontSize: '6rem',
             fontFamily: '"Courier New", monospace',
-            color: 'var(--ifm-color-primary)',
+            color: 'var(--wfpl-primary-text)',
             marginBottom: '0.5rem',
             textShadow: '0 0 20px rgba(99, 199, 95, 0.3)',
           }}
@@ -47,7 +47,7 @@ export default function NotFound(): React.ReactElement {
               padding: '0.75rem 1.5rem',
               borderRadius: '4px',
               background: 'var(--ifm-color-primary)',
-              color: '#fff',
+              color: 'var(--wfpl-on-primary)',
               textDecoration: 'none',
               fontWeight: 600,
             }}
@@ -60,7 +60,7 @@ export default function NotFound(): React.ReactElement {
               padding: '0.75rem 1.5rem',
               borderRadius: '4px',
               border: '1px solid var(--ifm-color-primary)',
-              color: 'var(--ifm-color-primary)',
+              color: 'var(--wfpl-primary-text)',
               textDecoration: 'none',
               fontWeight: 600,
             }}
@@ -73,7 +73,7 @@ export default function NotFound(): React.ReactElement {
               padding: '0.75rem 1.5rem',
               borderRadius: '4px',
               border: '1px solid var(--ifm-color-primary)',
-              color: 'var(--ifm-color-primary)',
+              color: 'var(--wfpl-primary-text)',
               textDecoration: 'none',
               fontWeight: 600,
             }}

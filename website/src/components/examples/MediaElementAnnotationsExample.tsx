@@ -105,7 +105,7 @@ export function MediaElementAnnotationsExample() {
   const annotationList = useMemo(() => ({ isContinuousPlay: true }), []);
 
   if (error) {
-    return <Container style={{ padding: '2rem', color: 'red' }}>Error: {error}</Container>;
+    return <Container style={{ padding: '2rem', color: 'var(--wfpl-danger-text, #af272b)' }}>Error: {error}</Container>;
   }
 
   if (!track) {

@@ -39,6 +39,7 @@
   </style>
 </head>
 <body>
+<main>
   <h1>dawcore — dev</h1>
 
   <script type="module">import '@dawcore/components';</script>
@@ -58,7 +59,7 @@
     <daw-time-format></daw-time-format>
   </daw-transport>
 
-  <div id="log"></div>
+  <div id="log" role="region" aria-label="Event log" tabindex="0"></div>
 
   <script type="module">
     import { NativePlayoutAdapter } from '@dawcore/transport';
@@ -80,5 +81,6 @@
     editor.addEventListener('daw-files-load-error', (e) => addLog('load-error: ' + e.detail.file.name));
     editor.addEventListener('daw-time-format-change', (e) => addLog('time-format: ' + e.detail.format));
   </script>
+</main>
 </body>
 </html>
