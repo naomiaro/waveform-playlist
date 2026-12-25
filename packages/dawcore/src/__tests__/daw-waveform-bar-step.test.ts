@@ -187,6 +187,14 @@ describe('<daw-waveform> bars over segments', () => {
     expect(first).toEqual(whole);
   });
 
+  it('take in the peaks under the gap after them', async () => {
+    const peaks = new Int16Array(24);
+    peaks[2 * 5 + 1] = 16384;
+    const whole = { peakStart: 0, peakEnd: 12, pixelStart: 0, pixelEnd: 12 };
+    const [drawn] = await drawnBars([whole], 12, peaks);
+    expect(drawn.map(({ height }) => height)).toEqual([16, 0]);
+  });
+
   it('take in no peak for a place a hair past its edge', async () => {
     const upTo = (peakEnd: number) => [{ peakStart: 0, peakEnd, pixelStart: 0, pixelEnd: 12 }];
     const falling = growingPeaks(6)

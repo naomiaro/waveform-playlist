@@ -513,9 +513,8 @@ export class DawWaveformElement extends LitElement {
     const positionAt = segmentPosition(segments);
     const drawn = segments.length > 0 ? segments[segments.length - 1].pixelEnd : 0;
     const end = Math.min(globalOffset + canvasWidth, drawn);
-    const firstBar = Math.floor((globalOffset - this.barWidth) / step) * step;
     let at = 0;
-    for (let bar = Math.max(0, firstBar); bar < end; bar += step) {
+    for (let bar = Math.floor(globalOffset / step) * step; bar < end; bar += step) {
       if (bar + this.barWidth <= globalOffset) continue;
       while (at < segments.length - 1 && bar >= segments[at].pixelEnd) at++;
       if (isLine(segments[at])) continue;

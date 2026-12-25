@@ -973,6 +973,32 @@ describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => 
     }
   });
 
+  it.each([4, 0.25])(
+    'at %d ticks a pixel a tempo changed off screen, in a step whose ends stay, is drawn once there',
+    async (ticksPerPixel) => {
+      const { clip } = spikes();
+      const { editor } = await mountClips([clip]);
+      editor._peakPipeline._cache.set(clip.audioBuffer, spikePeaks());
+      // 2048 ticks a second, and half of that for 10 ticks: exact in seconds.
+      let slow = 1290;
+      const inSlow = (tick: number) => Math.max(0, Math.min(10, tick - slow));
+      Object.assign(editor, { scaleMode: 'beats', bpm: 128, ticksPerPixel });
+      editor.secondsToTicks = (s: number) => s * 2048 - inSlow(s * 2048) / 2;
+      editor.ticksToSeconds = (t: number) => (t + inSlow(t)) / 2048;
+      const show = async (from: number, to: number) => {
+        const [visibleStart, visibleEnd] = [from / ticksPerPixel, to / ticksPerPixel];
+        Object.assign(editor._viewport, { visibleStart, visibleEnd });
+        editor.requestUpdate();
+        await settled(editor);
+        return drawn(editor, clip.id).rows[0].peaks;
+      };
+      const before = await show(0, 800);
+      slow = 1310; // in the step from 1280 to 1360 too
+      expect(await show(0, 800)).toBe(before);
+      expect(await show(1200, 1400)).not.toBe(before);
+    }
+  );
+
   it('one more clip under a changing tempo asks the page for no more than its ends', async () => {
     const calls = async (count: number) => {
       const clips = Array.from({ length: count }, () => spikes().clip);

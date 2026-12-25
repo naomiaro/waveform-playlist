@@ -10,8 +10,10 @@ export interface TempoEdge {
 
 /** Ticks of a step. Farther out, where a pixel is longer, a step is longer too. */
 const STEP = 80;
-/** Seconds a tempo inside a part may move a sound by: a thousandth of a sample. */
-const EVEN = 2e-8;
+/** How far a tempo inside a part may move a sound: this part of a pixel, and at the
+ *  closest zooms this many seconds, a thousandth of a sample. */
+const EVEN_PIXELS = 1e-4;
+const EVEN_SECONDS = 2e-8;
 
 const NONE: readonly TempoEdge[] = [];
 
@@ -26,7 +28,7 @@ export interface TempoView {
 
 /**
  * The timeline in steps of a few ticks, each cut again where the tempo changes
- * inside it, down to a tick, until it is even in each part: the editor can only
+ * inside it, down to a tick, until it is even in each part for the zoom: the editor can only
  * ask for the seconds of a tick, and has no list of changes. One for all clips
  * of an editor: a cut in it costs the same for one clip and for many.
  */
@@ -35,6 +37,8 @@ export class TempoSteps {
   stamp: object = {};
   private _callbacks: readonly unknown[] = [];
   private _step = STEP;
+  /** The zoom the steps are cut for. They do for a zoom farther out too. */
+  private _ticksPerPixel = Infinity;
   private readonly _starts = new Map<number, number>();
   private readonly _inside = new Map<number, readonly TempoEdge[]>();
 
@@ -48,12 +52,14 @@ export class TempoSteps {
    */
   refresh({ callbacks, ticksPerPixel, from, to }: TempoView): void {
     const step = STEP * 2 ** Math.max(0, Math.floor(Math.log2(ticksPerPixel / STEP)));
-    const isSame = step === this._step && sameValues(callbacks, this._callbacks);
+    const isFineEnough = step === this._step && ticksPerPixel >= this._ticksPerPixel;
+    const isSame = isFineEnough && sameValues(callbacks, this._callbacks);
     if (isSame && this._startsHold() && (ticksPerPixel > STEP || this._insidesHold(from, to))) {
       return;
     }
     this._callbacks = callbacks;
     this._step = step;
+    this._ticksPerPixel = ticksPerPixel;
     this._starts.clear();
     this._inside.clear();
     this.stamp = {};
@@ -94,9 +100,10 @@ export class TempoSteps {
     const tick = Math.round(from.tick + 0.382 * (to.tick - from.tick));
     if (tick <= from.tick || tick >= to.tick) return NONE;
     const seconds = this._secondsAt(tick);
-    const share = (tick - from.tick) / (to.tick - from.tick);
-    const even = from.seconds + share * (to.seconds - from.seconds);
-    if (!(Math.abs(seconds - even) > EVEN)) return NONE;
+    const secondsPerTick = (to.seconds - from.seconds) / (to.tick - from.tick);
+    const even = from.seconds + secondsPerTick * (tick - from.tick);
+    const allowed = Math.max(EVEN_SECONDS, EVEN_PIXELS * this._ticksPerPixel * secondsPerTick);
+    if (!(Math.abs(seconds - even) > allowed)) return NONE;
     const edge = { tick, seconds };
     return [...this._cut(from, edge), edge, ...this._cut(edge, to)];
   }

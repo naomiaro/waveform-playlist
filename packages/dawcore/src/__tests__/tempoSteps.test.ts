@@ -109,6 +109,23 @@ describe('TempoSteps', () => {
     expect(made.edges(0, 8000)).toEqual(steps(after).made.edges(0, 8000));
   });
 
+  it('finds a change in a step that was even, and whose ends stay', () => {
+    const { made, tempo, refresh } = steps([[0, 2048]]);
+    made.edges(0, 8000);
+    const { stamp } = made;
+    const after: Change[] = [
+      [0, 2048],
+      [500, 1024],
+      [516, 4096],
+      [548, 2048],
+    ];
+    expect(mapOf(after)(560)).toBe(tempo.secondsAt(560));
+    tempo.secondsAt = mapOf(after);
+    refresh();
+    expect(made.stamp).not.toBe(stamp);
+    expect(made.edges(0, 8000)).toEqual(steps(after).made.edges(0, 8000));
+  });
+
   it('finds a change inside a step off screen in the render that shows it', () => {
     const blipAt = (tick: number): Change[] => [
       [0, 2048],
@@ -148,7 +165,59 @@ describe('TempoSteps', () => {
   });
 });
 
+describe('TempoSteps over a tempo that glides', () => {
+  /** From 1000 ticks a second, twice as fast after 40000 ticks. */
+  const glide = (tick: number) => 40 * Math.log(1 + tick / 40000);
+  function gliding(ticksPerPixel: number) {
+    const { made, tempo, refresh } = steps([[0, 1000]]);
+    tempo.secondsAt = glide;
+    refresh({ ticksPerPixel });
+    return { made, refresh, edges: () => made.edges(0, 40000) };
+  }
+
+  it.each([0.01, 1, 20, 1000])('at %d ticks a pixel is right to a part of a pixel', (zoom) => {
+    const edges = gliding(zoom).edges();
+    for (let i = 1; i < edges.length; i++) {
+      const [a, b] = [edges[i - 1], edges[i]];
+      const tick = (a.tick + b.tick) / 2;
+      const pixel = zoom * (glide(tick + 0.5) - glide(tick - 0.5));
+      const off = Math.abs((a.seconds + b.seconds) / 2 - glide(tick));
+      expect(off).toBeLessThan(1.2 * Math.max(1e-4 * pixel, 2e-8));
+    }
+  });
+
+  it('is cut less far out, and no finer than a sample needs close by', () => {
+    const [far, near, closest, closer] = [1000, 1, 0.01, 0.001].map(
+      (zoom) => gliding(zoom).edges().length
+    );
+    expect(far).toBeLessThan(near / 5);
+    expect(near).toBeLessThan(closest);
+    expect(closer).toBe(closest);
+    expect(closest).toBeLessThan(30000); // of 40000 ticks
+  });
+
+  it('is cut again for a closer zoom, and not for one farther out', () => {
+    const { made, refresh, edges } = gliding(20);
+    edges();
+    const { stamp } = made;
+    refresh({ ticksPerPixel: 79 });
+    expect(made.stamp).toBe(stamp);
+    refresh({ ticksPerPixel: 20 });
+    expect(made.stamp).toBe(stamp);
+    refresh({ ticksPerPixel: 1 });
+    expect(edges()).toEqual(gliding(1).edges());
+  });
+});
+
 describe('segmentsBetween', () => {
+  it('leaves out what is all before or after the audio', () => {
+    const points = [-3, -1, 3, 7, 9].map((peak) => ({ pixel: peak + 3, peak }));
+    expect(segmentsBetween(points, 5)).toEqual([
+      { peakStart: 0, peakEnd: 3, pixelStart: 3, pixelEnd: 6 },
+      { peakStart: 3, peakEnd: 5, pixelStart: 6, pixelEnd: 8 },
+    ]);
+  });
+
   it('starts and ends where the audio does', () => {
     const points = [
       { pixel: 0, peak: -1 },
