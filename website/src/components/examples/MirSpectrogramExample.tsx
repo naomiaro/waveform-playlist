@@ -137,7 +137,7 @@ export function MirSpectrogramExample() {
 
   return (
     <Container>
-      <p style={{ fontSize: '0.85rem', opacity: 0.7, margin: '0 0 0.75rem' }}>
+      <p style={{ fontSize: '0.85rem', color: 'var(--ifm-font-color-secondary)', margin: '0 0 0.75rem' }}>
         Use the <strong>...</strong> menu in each track's controls to change render mode or spectrogram settings per-track.
       </p>
 

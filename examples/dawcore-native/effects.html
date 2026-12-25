@@ -67,7 +67,7 @@
       content: 'no effects — dry signal';
       font-family: 'Courier New', monospace;
       font-size: 0.75rem;
-      color: #555;
+      color: #888;
     }
     .effect {
       background: #1a1a2e;
@@ -75,8 +75,9 @@
       padding: 8px 12px;
     }
     .effect.bypassed {
-      border-left-color: #555;
-      opacity: 0.6;
+      border-left-color: #888;
+      border-left-style: dashed;
+      color: #a89c92;
     }
     .effect-header {
       display: flex;
@@ -127,6 +128,7 @@
   </style>
 </head>
 <body>
+<main>
   <h1>dawcore — effects chain demo</h1>
 
   <script type="module">import '@dawcore/components';</script>
@@ -159,7 +161,7 @@
     <div class="rack" id="master-rack"></div>
   </div>
 
-  <div id="log"></div>
+  <div id="log" role="region" aria-label="Event log" tabindex="0"></div>
 
   <script type="module">
     import { SLIDER_TOUCH_ACTION, followSliderTouch, getEffectDefinitions } from '@waveform-playlist/core';
@@ -173,6 +175,19 @@
     const synthTrack = document.getElementById('synth-track');
     const trackRack = document.getElementById('track-rack');
     const masterRack = document.getElementById('master-rack');
+
+    // A held Enter presses the button that has the focus again and again, and a
+    // redraw hands the focus on: only the first keydown presses.
+    function ignoreHeldEnterOnButtons(event) {
+      if (event.repeat && event.key === 'Enter' && event.target instanceof HTMLButtonElement) {
+        event.preventDefault();
+      }
+    }
+    // The Add buttons too: they get the focus when the last effect is removed.
+    for (const id of ['track-rack', 'master-rack', 'add-filter', 'add-delay', 'add-compressor']) {
+      document.getElementById(id).addEventListener('keydown', ignoreHeldEnterOnButtons);
+    }
+
     const definitions = getEffectDefinitions();
 
     const log = document.getElementById('log');
@@ -186,7 +201,21 @@
     // --- Rack rendering ---
     // `target` is anything with the effects API: <daw-track> (per-track chain)
     // or <daw-editor> (master chain). Rebuilt from `target.effects` state.
+    // A redraw replaces the buttons, so the focus goes to the same button again,
+    // after Remove to the one that takes its place, else to an Add button.
     function renderRack(target, rack) {
+      const buttonsNamed = (text) =>
+        [...rack.querySelectorAll('button')].filter((button) => button.textContent === text);
+      const pressed = rack.contains(document.activeElement) ? document.activeElement : null;
+      const index = pressed ? buttonsNamed(pressed.textContent).indexOf(pressed) : -1;
+      drawRack(target, rack);
+      if (index < 0) return;
+      const buttons = buttonsNamed(pressed.textContent);
+      const add = document.getElementById(rack === masterRack ? 'add-compressor' : 'add-filter');
+      (buttons[Math.min(index, buttons.length - 1)] ?? add).focus();
+    }
+
+    function drawRack(target, rack) {
       rack.textContent = '';
       for (const effect of target.effects) {
         const definition = definitions.get(effect.type);
@@ -204,6 +233,7 @@
         const bypassBtn = document.createElement('button');
         bypassBtn.textContent = 'Bypass';
         bypassBtn.classList.toggle('active', effect.bypassed);
+        bypassBtn.setAttribute('aria-pressed', String(effect.bypassed));
         bypassBtn.addEventListener('click', () => {
           target.setEffectBypassed(effect.id, !effect.bypassed);
           renderRack(target, rack);
@@ -230,6 +260,7 @@
 
           const slider = document.createElement('input');
           slider.type = 'range';
+          slider.setAttribute('aria-label', name.textContent + ' ' + paramName);
           slider.min = def.min;
           slider.max = def.max;
           slider.step = def.step;
@@ -293,5 +324,6 @@
     editor.addEventListener('daw-effect-reorder', (e) =>
       addLog('effect-reorder: ' + e.detail.effectId + ' ' + e.detail.fromIndex + ' -> ' + e.detail.toIndex));
   </script>
+</main>
 </body>
 </html>

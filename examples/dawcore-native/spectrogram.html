@@ -62,6 +62,7 @@
     </style>
   </head>
   <body>
+  <main>
     <h1>dawcore — spectrogram render-mode (native adapter)</h1>
 
     <script type="module">
@@ -128,7 +129,7 @@
       <daw-stop-button></daw-stop-button>
     </daw-transport>
 
-    <div id="status"></div>
+    <div id="status" role="region" aria-label="Event log" tabindex="0"></div>
 
     <script type="module">
       import { NativePlayoutAdapter } from '@dawcore/transport';
@@ -176,5 +177,6 @@
         };
       });
     </script>
+  </main>
   </body>
 </html>
