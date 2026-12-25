@@ -262,9 +262,9 @@ export class RecordingController implements ReactiveController {
       // A suspended context delivers no samples while the UI shows recording
       // (worklet process() never runs). Resume before wiring the capture
       // graph — parity with the React hook, which resumes at record start.
-      if (needsResume(rawCtx)) {
-        await rawCtx.resume();
-      }
+      // Every start waits here, also one with nothing to resume or load: what
+      // the page does to the microphone right after the press is seen below.
+      await (needsResume(rawCtx) ? rawCtx.resume() : undefined);
 
       // Load worklet module — guard tied to context identity so a
       // swapped AudioContext gets the module re-registered.
