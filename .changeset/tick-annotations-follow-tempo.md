@@ -12,4 +12,4 @@ In `<daw-editor>` without `secondsToTicks` / `ticksToSeconds`, tick-based annota
 
 New in core: `createAnnotationSecondsSweep` (options type `AnnotationSecondsSweepOptions`), the rule both editors use. `@dawcore/components` needs core 15.0.0-next.33 for it.
 
-When the `beforeChange` rule of an annotation store returns a list with the same content as the one the store holds, the store keeps its array and tells nobody: a rule that rounds or locks no longer gives an app's undo empty steps. A store without a rule is as before.
+When the `beforeChange` rule of an annotation store adjusts a change back to the content the store holds, the store keeps its array and tells nobody: a rule that rounds or locks no longer gives an app's undo empty steps. A rule that returns `next` itself, and a store without a rule, are as before. An object in a field of the app's own is compared by identity: replace it to change it, do not change it in place.

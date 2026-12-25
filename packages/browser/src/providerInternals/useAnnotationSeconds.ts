@@ -1,5 +1,9 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
-import { createAnnotationSecondsSweep, type AnnotationStore } from '@waveform-playlist/core';
+import {
+  createAnnotationSecondsSweep,
+  type AnnotationData,
+  type AnnotationStore,
+} from '@waveform-playlist/core';
 import type { Arrangement, EditorEngine, PlayoutAdapter } from '@waveform-playlist/engine';
 import { engineTempo } from './engineTempo';
 
@@ -10,6 +14,19 @@ export interface UseAnnotationSecondsOptions {
   engineRef: RefObject<EditorEngine | null>;
   /** The adapter of the engine there is, or of the one that arrives. */
   adapterRef: RefObject<PlayoutAdapter | null>;
+}
+
+/**
+ * One function per store that reads it, for every provider the app gives the
+ * store: core's sweeps know by it that they follow one list.
+ */
+const readers = new WeakMap<AnnotationStore, () => readonly AnnotationData[]>();
+function readerOf(store: AnnotationStore): () => readonly AnnotationData[] {
+  const held = readers.get(store);
+  if (held) return held;
+  const read = () => store.getAnnotations();
+  readers.set(store, read);
+  return read;
 }
 
 /**
@@ -32,7 +49,7 @@ export function useAnnotationSeconds({
   const sweep = useMemo(() => {
     if (!annotationStore) return () => {};
     const derive = createAnnotationSecondsSweep({
-      annotations: () => annotationStore.getAnnotations(),
+      annotations: readerOf(annotationStore),
       update: (fn) => annotationStore.update(fn),
       tempo: () => {
         const engine = arrivingRef.current ?? engineRef.current;

@@ -578,13 +578,13 @@ const annotationStore = useCreateAnnotationStore(() => initialAnnotations, {
 });
 ```
 
-## `beforeChange`: a result with the same content tells nobody
+## `beforeChange`: a list adjusted back to what is held tells nobody
 
 **Packages:** `@waveform-playlist/core`, `browser`.
 
-When your `beforeChange` returns a list with the same content as the one the annotation store holds, the store keeps the array it has and calls no subscriber. In v18 every list but `current` itself was stored and told, also a copy: a rule that keeps a locked annotation by returning its old object, or that rounds a time back to what it was, gave a notification with nothing in it, and an undo built from the notifications an empty step.
+When your `beforeChange` adjusts a change (it returns another list than `next`) and the result has the same content as the list the annotation store holds, the store keeps the array it has and calls no subscriber. In v18 every list but `current` itself was stored and told: a rule that keeps a locked annotation by returning its old object, or that rounds a time back to what it was, gave a notification with nothing in it, and an undo built from the notifications an empty step.
 
-Every field counts, your own included, and the order. An object or an array in a field of your own is the same only when it is the same object; the `lines` are compared by their text. A store without a rule is as before.
+A rule that returns `next` itself is as before, and so is a store without a rule. Every field counts, your own included, and the order; the `lines` are compared by their text. An object or an array in a field of your own is compared by identity: replace such an object to change it. A change made inside it is not seen, and under a rule that adjusts, nobody is told of it.
 
 **Find:**
 
@@ -592,7 +592,7 @@ Every field counts, your own included, and the order. An object or an array in a
 grep -rnw "beforeChange" src
 ```
 
-**Replace with:** nothing, unless your app waits for a notification after every `set` or `update` under such a rule: read `getAnnotations()` after the call.
+**Replace with:** nothing, unless your app waits for a notification after every `set` or `update` under such a rule (read `getAnnotations()` after the call), or changes an object in a field of its own in place (give the annotation a new object).
 
 ## A new engine keeps the tempos and the time signatures
 

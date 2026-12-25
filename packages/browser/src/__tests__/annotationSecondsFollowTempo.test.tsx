@@ -397,6 +397,30 @@ describe('WebAudioProvider: what a sweep costs and what it must not break', () =
     }
   );
 
+  it('two providers of one store at two tempos write once each after an edit', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { store } = await mount();
+    const first = engine();
+    const clip = createClipFromSeconds({ start: 2, duration: 1, sourceDuration: 1 });
+    renderWithArrangement([createTrack({ name: 'u', clips: [clip] })], {
+      createAdapter: async () => tempoAdapter(),
+      annotationStore: store,
+      children: <Probe />,
+    });
+    await waitFor(() => expect(engine()).not.toBe(first));
+    await waitFor(() => expect(playoutRef.current).not.toBeNull());
+    await act(async () => {});
+    act(() => first.setTempo(60));
+    act(() => engine().setTempo(100));
+    warn.mockClear();
+    const told = vi.fn();
+    store.subscribe(told);
+    act(() => store.update((list) => list.map((a) => ({ ...a, lines: ['edited'] }))));
+    expect(told.mock.calls.length).toBeLessThanOrEqual(3);
+    expect(warn).not.toHaveBeenCalled();
+    expect(times(store.getAnnotations())[0][0]).toBeCloseTo(2.4, 8);
+  });
+
   it('a lock of one annotation is asked again when it is off', async () => {
     let isLocked = true;
     const { store } = await mount({

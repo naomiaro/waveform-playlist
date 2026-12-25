@@ -1493,10 +1493,11 @@ interface AnnotationStoreOptions {
   /** The app's rule for every change: gets the proposed list (in time order,
    *  checked) and the current one, returns the list to store (put in time
    *  order and checked too): `next` to accept, `current` to refuse
-   *  (nobody is told), or another list to adjust. A result with the same
-   *  content as `current` keeps the store's array and tells nobody: the same
-   *  order, every own field `Object.is`-equal, `lines` by their text, another
-   *  nested object by reference. Read from `options` at each change. Not
+   *  (nobody is told), or another list to adjust. An adjusted list with the
+   *  same content as `current` keeps the store's array and tells nobody: the
+   *  same order, every own field `Object.is`-equal, `lines` by their text, any
+   *  other object by identity (replace it, do not change it in place).
+   *  Returning `next` itself is always a change. Not
    *  called for the initial list. A throw from it reaches the caller of `set` / `update`, and the
    *  store keeps its value. */
   beforeChange?: (
@@ -1628,7 +1629,7 @@ function changedTickBasedAnnotation(
  *  run it themselves. */
 function createAnnotationSecondsSweep(options: AnnotationSecondsSweepOptions): () => void;
 interface AnnotationSecondsSweepOptions {
-  annotations: () => readonly AnnotationData[]; // as they are now
+  annotations: () => readonly AnnotationData[]; // as they are now; the same function for every sweep of one list, another for another list
   update: (fn: (current: readonly AnnotationData[]) => readonly AnnotationData[]) => void; // one change
   tempo: () => ((ticks: number) => number) | null; // ticks to seconds; null while there is no tempo
   warn: (message: string) => void;

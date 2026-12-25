@@ -20,6 +20,9 @@ import { beginFocusBatch, decideFocus, NO_ID_CHANGE } from '../annotations/focus
 import type { FocusBatch } from '../annotations/focus-after-removal';
 import { isTickBasedAnnotation as isTickBased } from '@waveform-playlist/core';
 
+/** Given ticks only: the element's `end` is then 0, which no tempo gives an end after beat zero. */
+const hasNoSeconds = (a: AnnotationData) => a.end === 0;
+
 /** A box's label: the text, nothing, or the id (the 1-based position for a generated id). */
 function boxLabelText(mode: string, a: AnnotationData, index: number): string {
   if (mode === 'none') return '';
@@ -34,7 +37,7 @@ export interface AnnotationControllerHost extends ReactiveControllerHost, HTMLEl
   effectiveSampleRate: number;
   /** The seconds of an annotation's tick, by the tempos that place the clips. */
   _annotationTicksToSeconds(ticks: number): number;
-  /** False while no tempo says where a tick is: the seconds stay. */
+  /** False between two engines: the seconds an annotation has stay. */
   readonly _hasAnnotationTempo: boolean;
   /** A registered track left the editor: the editor cancels a drag on it. */
   _annotationTrackDropped(track: DawAnnotationTrackElement): void;
@@ -290,7 +293,9 @@ export class AnnotationController implements ReactiveController {
    * its ticks with the host's tempo, written to the track's store in one
    * write when any differ (core's `createAnnotationSecondsSweep`). Runs on every
    * store change, on registration, and when the editor's bpm, ppqn or tempo
-   * callbacks change.
+   * callbacks change. While there is no tempo (between two engines) only the
+   * annotations that have no seconds yet get them, at the editor's bpm; the
+   * others keep theirs until the next engine.
    */
   deriveSecondsCaches(): void {
     for (const track of this._tracks) this._sweep(track);
@@ -301,13 +306,11 @@ export class AnnotationController implements ReactiveController {
     if (held) return held();
     const owner = trackOwner(track);
     const sweep = createAnnotationSecondsSweep({
-      annotations: () => owner.list(),
+      annotations: () =>
+        this._host._hasAnnotationTempo ? owner.list() : owner.list().filter(hasNoSeconds),
       // Not a user's edit: the page's waiting sets stay waiting for the end of the task.
       update: (fn) => void owner.write(fn, undefined, { userEdit: false }),
-      tempo: () =>
-        this._host._hasAnnotationTempo
-          ? (ticks) => this._host._annotationTicksToSeconds(ticks)
-          : null,
+      tempo: () => (ticks) => this._host._annotationTicksToSeconds(ticks),
       warn: (message) => console.warn('[dawcore] daw-' + message),
     });
     this._sweeps.set(track, sweep);

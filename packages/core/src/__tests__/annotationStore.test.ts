@@ -286,7 +286,7 @@ describe('rename (#1083)', () => {
   });
 });
 
-describe('a rule whose result has the content the store holds (maintainer, 2026-12-25)', () => {
+describe('a rule that adjusts a change back to what the store holds (maintainer, 2026-12-25)', () => {
   type Rule = NonNullable<AnnotationStoreOptions['beforeChange']>;
   function followed(list: AnnotationData[], beforeChange?: Rule) {
     const store = createAnnotationStore(list, { beforeChange });
@@ -294,6 +294,8 @@ describe('a rule whose result has the content the store holds (maintainer, 2026-
     store.subscribe(told);
     return { store, told, held: store.getAnnotations() };
   }
+  /** Always another list than the one it was given: its content is compared. */
+  const adjusting: Rule = (next) => [...next];
   const copies: Rule = (_next, current) => current.map((a) => ({ ...a, lines: [...a.lines] }));
 
   it.each<[string, (store: AnnotationStore) => void]>([
@@ -309,16 +311,43 @@ describe('a rule whose result has the content the store holds (maintainer, 2026-
     expect(store.getAnnotations()).toBe(held);
   });
 
-  it('also when it accepts a list that is equal', () => {
-    const { store, told, held } = followed([note('a')], (next) => next);
-    store.set([note('a')]);
+  it.each<[string, Rule | undefined]>([
+    ['without a rule', undefined],
+    ['under a rule that returns what it was given', (next) => next],
+  ])('an equal list is a change %s', (_, rule) => {
+    const { store, told, held } = followed([note('a'), note('b', 1, 2)], rule);
+    store.set([note('a'), note('b', 1, 2)]);
+    // Out of order: the rule is given, and returns, another array than the caller's.
+    store.set([note('b', 1, 2), note('a')]);
+    expect(told).toHaveBeenCalledTimes(2);
+    expect(store.getAnnotations()).not.toBe(held);
+    expect(store.getAnnotations()).toEqual(held);
+  });
+
+  it('nor is a result out of time order that is what the store holds', () => {
+    const { store, told, held } = followed([note('a'), note('b', 1, 2)], (_next, current) =>
+      [...current].reverse()
+    );
+    store.set([]);
     expect(told).not.toHaveBeenCalled();
     expect(store.getAnnotations()).toBe(held);
   });
 
-  it('without a rule an equal list is a change, as it was', () => {
-    const { store, told } = followed([note('a')]);
-    store.set([note('a')]);
+  it('reads its rule once, when the store is made', () => {
+    const options: AnnotationStoreOptions = { beforeChange: (_next, current) => current };
+    const store = createAnnotationStore([note('a')], options);
+    options.beforeChange = undefined;
+    store.set([]);
+    expect(store.getAnnotations()).toHaveLength(1);
+  });
+
+  it('does not see a change made inside an object of the app, only another object', () => {
+    const tag = { color: 'red' };
+    const { store, told } = followed([{ ...note('a'), tag } as AnnotationData], adjusting);
+    tag.color = 'blue';
+    store.update((list) => list.map((a) => ({ ...a })));
+    expect(told).not.toHaveBeenCalled();
+    store.update((list) => list.map((a) => ({ ...a, tag: { ...tag } })));
     expect(told).toHaveBeenCalledTimes(1);
   });
 
@@ -343,25 +372,31 @@ describe('a rule whose result has the content the store holds (maintainer, 2026-
     ['minus zero', { gain: 0 }, { gain: -0 }],
     ['an equal object that is another one', { note: nested }, { note: { ...nested } }],
     ['lines that hold more than text', { lines: [nested] }, { lines: [{ ...nested }] }],
+    ['a field that comes on the lines', {}, { lines: Object.assign(['a'], { mark: 1 }) }],
+    ['a field that goes from the lines', { lines: Object.assign(['a'], { mark: 1 }) }, {}],
     [
       'a field on the lines',
       { lines: Object.assign(['a'], { mark: 1 }) },
       { lines: Object.assign(['a'], { mark: 2 }) },
     ],
   ])('tells of a change of %s', (_, before, after) => {
-    const { store, told } = followed([{ ...note('a'), ...before }], (next) => next);
+    const { store, told } = followed([{ ...note('a'), ...before }], adjusting);
     store.set([{ ...note('a'), ...after }]);
     expect(told).toHaveBeenCalledTimes(1);
   });
 
   it('tells of an object of a class: it can hold what cannot be read', () => {
-    const { store, told } = followed([new Own()], (next) => next);
+    const { store, told } = followed([new Own()], adjusting);
     store.set([new Own()]);
     expect(told).toHaveBeenCalledTimes(1);
+    store.set([note('a', 0, 0)]);
+    expect(told).toHaveBeenCalledTimes(2);
+    store.set([new Own()]);
+    expect(told).toHaveBeenCalledTimes(3);
   });
 
   it('tells of another order, of one more and of one less', () => {
-    const { store, told } = followed([note('a'), note('b')], (next) => next);
+    const { store, told } = followed([note('a'), note('b')], adjusting);
     store.set([note('b'), note('a')]);
     store.set([note('b'), note('a'), note('c')]);
     store.set([note('b'), note('a')]);
@@ -370,7 +405,7 @@ describe('a rule whose result has the content the store holds (maintainer, 2026-
 
   it('the same object in a field of the app is the same content', () => {
     const own = { note: nested, [Symbol.for('app')]: 1 };
-    const { store, told } = followed([{ ...note('a'), ...own }], (next) => next);
+    const { store, told } = followed([{ ...note('a'), ...own }], adjusting);
     store.set([{ ...note('a'), ...own }]);
     expect(told).not.toHaveBeenCalled();
   });

@@ -695,7 +695,7 @@ function useCreateAnnotationStore(
 
 interface AnnotationStoreOptions {
   /** Returns the list to store: `next` to accept, `current` to refuse, another list to adjust.
-   *  A result with the same content as `current` changes nothing and tells nobody. */
+   *  An adjusted list with the same content as `current` changes nothing and tells nobody. */
   beforeChange?: (
     next: readonly AnnotationData[],
     current: readonly AnnotationData[]

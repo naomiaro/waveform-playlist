@@ -9,7 +9,11 @@ import type { AnnotationBoundsChange } from './bounds';
 import { isAnnotationTime, isTickBasedAnnotation } from './listRules';
 
 export interface AnnotationSecondsSweepOptions {
-  /** The annotations as they are now. */
+  /**
+   * The annotations as they are now. Give every sweep of one list the same
+   * function, and sweeps of two lists two: it says whose list it is. Equal
+   * arrays do not, since two stores can hold one array.
+   */
   annotations: () => readonly AnnotationData[];
   /** One change of them. `fn` reads nothing but `current`. */
   update: (fn: (current: readonly AnnotationData[]) => readonly AnnotationData[]) => void;
@@ -34,7 +38,7 @@ const hasSecondsOf = (a: Seconds, s: Seconds) => a.start === s.start && a.end ==
 /** The writes one sweep may make: past them, somebody answers each with another change. */
 const MAX_WRITES = 10;
 
-/** The lists the sweeps that write now write to, by the function that reads each. */
+/** Whose lists are being written by a sweep now: the function that reads each. */
 let written: readonly (() => readonly AnnotationData[])[] = [];
 
 /**
@@ -55,7 +59,8 @@ let written: readonly (() => readonly AnnotationData[])[] = [];
  * looks at everything again. Changes that answer every write end after
  * `MAX_WRITES`, with one warning.
  *
- * Several sweeps may follow one list (two players that share a store). One that
+ * Several sweeps may follow one list (two players that share a store), each
+ * made with the same `annotations` function. One that
  * is asked by the write of another leaves the list to that one, so a change
  * costs at most one round of writes for each, one after the other. At different
  * tempos the last one asked decides: one list cannot hold the seconds of both.
@@ -148,7 +153,7 @@ export function createAnnotationSecondsSweep({
       askedMeanwhile++;
       return;
     }
-    if (written.some((read) => read() === annotations())) return;
+    if (written.includes(annotations)) return;
     isRunning = true;
     try {
       run();

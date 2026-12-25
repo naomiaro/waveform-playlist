@@ -412,6 +412,71 @@ describe('createAnnotationSecondsSweep', () => {
     expect(times(other.store)).toEqual([[4, 5]]);
   });
 
+  describe('two stores that hold one array', () => {
+    /** `b` takes the array of `a` at each change of it, before or after the sweep of `a`. */
+    function mirrored(isFirst: boolean) {
+      const b = followed([inTicks('a', 3840, 4800)]);
+      const store = createAnnotationStore([inTicks('a', 3840, 4800)]);
+      const tempo = { now: at(120) };
+      const mirror = () => b.store.set(store.getAnnotations());
+      if (isFirst) store.subscribe(mirror);
+      const sweep = createAnnotationSecondsSweep({
+        annotations: store.getAnnotations,
+        update: store.update,
+        tempo: () => tempo.now,
+        warn: b.warn,
+      });
+      store.subscribe(sweep);
+      if (!isFirst) store.subscribe(mirror);
+      return { a: { store, sweep, tempo }, b };
+    }
+
+    it.each([true, false])('each has the seconds of its own tempo (mirror first: %s)', (first) => {
+      const { a, b } = mirrored(first);
+      b.set(at(60));
+      a.tempo.now = at(100);
+      a.sweep();
+      expect(times(a.store)).toEqual([[2.4, 3]]);
+      expect(times(b.store)).toEqual([[4, 5]]);
+      a.store.update((list) => list.map((x) => ({ ...x, lines: ['edited'] })));
+      expect(times(b.store)).toEqual([[4, 5]]);
+      expect(b.store.getAnnotations()[0].lines).toEqual(['edited']);
+      expect(b.warn).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a sweep of another store inside the write of this one', () => {
+    /** Two sweeps of one store at 60 and 100 bpm, and a store of its own between them. */
+    function nested(inTheWriteOfOther: boolean) {
+      const { store, set, told } = followed([inTicks('a', 3840, 4800)]);
+      const tempo = vi.fn(() => at(100));
+      const second = createAnnotationSecondsSweep({
+        annotations: store.getAnnotations,
+        update: store.update,
+        tempo,
+        warn: vi.fn(),
+      });
+      const other = followed([inTicks('b', 3840, 4800)]);
+      if (inTheWriteOfOther) other.told.mockImplementationOnce(second);
+      told.mockImplementationOnce(() => {
+        other.set(at(60));
+        if (!inTheWriteOfOther) second();
+      });
+      set(at(60));
+      expect(times(other.store)).toEqual([[4, 5]]);
+      return { store, tempo };
+    }
+
+    it.each([
+      ['while it writes', true],
+      ['after it wrote', false],
+    ])('leaves this list to its writer: asked %s', (_, inTheWriteOfOther) => {
+      const { store, tempo } = nested(inTheWriteOfOther);
+      expect(tempo).not.toHaveBeenCalled();
+      expect(times(store)).toEqual([[4, 5]]);
+    });
+  });
+
   it('works again after a sweep whose write threw', () => {
     let isBroken = true;
     const { store, set } = followed([inTicks('a', 3840, 4800)], {

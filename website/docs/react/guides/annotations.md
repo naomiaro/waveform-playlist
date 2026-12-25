@@ -272,7 +272,7 @@ A subscriber that throws is reported with a console warning; the other subscribe
 - `current` refuses it: nothing changes and no subscriber is told;
 - another list adjusts it: that list is stored (and checked as any other list).
 
-When the result has the same content as the current list, nothing changes: the store keeps the array it has and tells nobody. So an undo you build from the notifications gets no empty step from a rule that rounds. The content is the same when the same annotations are in the same order and every field has the same value, your own fields included. An object or an array in a field of your own is the same only when it is the same object; the `lines` are compared by their text.
+When you return another list and it has the same content as the current one, nothing changes: the store keeps the array it has and tells nobody. So an undo you build from the notifications gets no empty step from a rule that rounds, or that puts a locked annotation back. When you return `next` itself, the change is stored and told, as without a rule. The content is the same when the same annotations are in the same order and every field has the same value, your own fields included; the `lines` are compared by their text. An object or an array in a field of your own is compared by identity: to change one, replace it with a new one. The store does not see a change made inside it.
 
 It is not called for the initial list, nor when the proposed list is the current array itself (an `update` that returns `current`). Nor is it called for a list that fails the store's checks: those run first and throw (see [What the Store Refuses](#what-the-store-refuses)), so a rule cannot repair an invalid list.
 
@@ -300,7 +300,7 @@ const annotationStore = useCreateAnnotationStore(() => initialAnnotations, {
 
 What the user sees when a change is refused or adjusted: an edge released where the rule refuses it goes back to where the store has it, a refused boundary key does nothing, and a text or id field whose edit was not stored shows the stored value again. With the built-in boxes (which use the provider's preview) the boxes show a dragged edge where the pointer is, and the rule applies once, on release. A row of boxes of your own that calls `useAnnotationDragHandlers` without `preview` writes every move with `update`, so the rule applies to each move.
 
-`useCreateAnnotationStore` follows `beforeChange`: the store calls the function passed on the most recent committed render, so a rule that reads your component's state sees its current value. `createAnnotationStore` reads `beforeChange` from the options object you gave it, at each change.
+`useCreateAnnotationStore` follows `beforeChange`: the store calls the function passed on the most recent committed render, so a rule that reads your component's state sees its current value. `createAnnotationStore` keeps the function it was given.
 
 Return `current` to refuse; do not throw. A throw from `beforeChange` reaches the caller of `set` or `update`, and the store keeps its value.
 

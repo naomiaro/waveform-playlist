@@ -86,7 +86,7 @@ describe('useCreateAnnotationStore', () => {
     expect(store!.getAnnotations().map((a) => a.id)).toEqual(['accepted']);
   });
 
-  it('without a rule an equal list is told, as in createAnnotationStore; with one it is not', () => {
+  it('an equal list is told, as in createAnnotationStore, unless a rule adjusted it', () => {
     let store: AnnotationStore | null = null;
     const Probe: React.FC<{ options?: AnnotationStoreOptions }> = ({ options }) => {
       store = useCreateAnnotationStore(() => [note('a')], options);
@@ -99,7 +99,10 @@ describe('useCreateAnnotationStore', () => {
     expect(told).toHaveBeenCalledTimes(1);
     rerender(<Probe options={{ beforeChange: (next) => next }} />);
     store!.set([note('a')]);
-    expect(told).toHaveBeenCalledTimes(1);
+    expect(told).toHaveBeenCalledTimes(2);
+    rerender(<Probe options={{ beforeChange: (next) => next.map((a) => ({ ...a })) }} />);
+    store!.set([note('a')]);
+    expect(told).toHaveBeenCalledTimes(2);
   });
 
   it('a throw from init reaches the nearest error boundary', () => {
