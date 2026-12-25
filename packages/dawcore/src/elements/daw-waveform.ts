@@ -1,5 +1,6 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import { repeat } from 'lit/directives/repeat.js';
 import type { Peaks, Bits, BarRect, SampleLine } from '@waveform-playlist/core';
 import {
   MAX_CANVAS_WIDTH,
@@ -34,6 +35,9 @@ export interface WaveformSegment {
   /** End pixel position within the waveform. */
   pixelEnd: number;
 }
+
+/** A canvas stays with its chunk: a scroll draws only the new ones. */
+const chunkKey = (index: number) => index;
 
 /** Layout/data properties that require a full redraw when changed. */
 const LAYOUT_PROPS = new Set([
@@ -147,10 +151,24 @@ export class DawWaveformElement extends LitElement {
   private _allDirty = false;
   private _drawScheduled = false;
   private _rafId = 0;
+  /** Chunks that came into view, to be drawn whole. */
+  private _newChunks: Set<number> = new Set();
   /** Chunk indices visible in the last draw pass — used to detect new chunks on scroll. */
   private _drawnChunks: Set<number> = new Set();
 
+  /** The colour of what is on the canvases. */
+  private _drawnColor = '';
+
+  /**
+   * Set again with the same array, it draws nothing: Lit sets it at every render
+   * of the editor, a scroll step too. An array changed in place is drawn with
+   * `updatePeaks`.
+   */
   set peaks(value: Peaks) {
+    if (value === this._peaks) {
+      this._scheduleDraw(); // the page can have changed the colour
+      return;
+    }
     this._peaks = value;
     this._markAllDirty();
     this.requestUpdate();
@@ -242,11 +260,12 @@ export class DawWaveformElement extends LitElement {
   }
 
   private get _isDirty(): boolean {
-    return this._allDirty || this._dirtyPixels.size > 0;
+    return this._allDirty || this._newChunks.size > 0 || this._dirtyPixels.size > 0;
   }
 
   private _clearDirty() {
     this._allDirty = false;
+    this._newChunks.clear();
     this._dirtyPixels.clear();
   }
 
@@ -260,7 +279,18 @@ export class DawWaveformElement extends LitElement {
     }
   }
 
+  /** The colour of the wave. In forced colours a canvas keeps its own colours: it
+   *  is drawn in a system colour, which resolves to the forced palette (#1140). */
+  private _waveColor(): string {
+    if (this._forcedColors.active) return FORCED_SYSTEM_COLORS.waveform;
+    const color = getComputedStyle(this).getPropertyValue('--daw-wave-color').trim();
+    return color || THEME_DEFAULTS['--daw-wave-color'];
+  }
+
   private _drawDirty() {
+    const waveColor = this._waveColor();
+    // The chunks drawn before are never left in another colour than a new one.
+    if (this._drawnColor && waveColor !== this._drawnColor) this._allDirty = true;
     if (!this._isDirty || this.length === 0 || this._peaks.length === 0) {
       this._clearDirty();
       return;
@@ -276,26 +306,21 @@ export class DawWaveformElement extends LitElement {
     const step = barStep(this.barWidth, this.barGap);
     const halfHeight = this.waveHeight / 2;
     const bits = this.bits;
-    // In forced colours a canvas keeps its own colours: the bars are drawn in
-    // a system colour, which resolves to the forced palette (#1140).
-    const waveColor = this._forcedColors.active
-      ? FORCED_SYSTEM_COLORS.waveform
-      : getComputedStyle(this).getPropertyValue('--daw-wave-color').trim() ||
-        THEME_DEFAULTS['--daw-wave-color'];
-
+    this._drawnColor = waveColor;
     this._drawnChunks.clear();
+    const isWhole = (chunk: number) => this._allDirty || this._newChunks.has(chunk);
 
     if (this.segments) {
-      // Segment mode: full redraw per chunk (segments have variable SPP)
+      // Segment mode: a chunk is drawn whole (segments have variable SPP), and
+      // changed peaks can be in any.
       for (const canvas of canvases) {
         const chunkIdx = Number(canvas.dataset.index);
         this._drawnChunks.add(chunkIdx);
+        if (this._dirtyPixels.size === 0 && !isWhole(chunkIdx)) continue;
         this._drawSegments(canvas, chunkIdx, halfHeight, bits, waveColor);
       }
     } else if (this.lineSamplesPerPixel !== undefined) {
-      const dirtyByChunk = this._allDirty
-        ? null
-        : groupDirtyLineByChunk(this._dirtyPixels, this.lineSamplesPerPixel);
+      const dirtyByChunk = groupDirtyLineByChunk(this._dirtyPixels, this.lineSamplesPerPixel);
       const samples = {
         data: this._peaks,
         bits,
@@ -307,9 +332,9 @@ export class DawWaveformElement extends LitElement {
         const chunkIdx = Number(canvas.dataset.index);
         this._drawnChunks.add(chunkIdx);
         const chunkStart = chunkIdx * MAX_CANVAS_WIDTH;
-        const range = dirtyByChunk
-          ? dirtyByChunk.get(chunkIdx)
-          : { start: chunkStart, end: chunkStart + MAX_CANVAS_WIDTH };
+        const range = isWhole(chunkIdx)
+          ? { start: chunkStart, end: chunkStart + MAX_CANVAS_WIDTH }
+          : dirtyByChunk.get(chunkIdx);
         if (!range) continue;
         this._drawRegion(canvas, chunkIdx, range.start, range.end, waveColor, (ctx, from, to) => {
           const line = { ...samples, x: -chunkStart };
@@ -318,15 +343,13 @@ export class DawWaveformElement extends LitElement {
       }
     } else {
       const peakCount = Math.floor(this._peaks.length / 2);
-      const dirtyByChunk = this._allDirty
-        ? null
-        : groupDirtyByChunk(this._dirtyPixels, step, this.barWidth);
+      const dirtyByChunk = groupDirtyByChunk(this._dirtyPixels, step, this.barWidth);
       for (const canvas of canvases) {
         const chunkIdx = Number(canvas.dataset.index);
         this._drawnChunks.add(chunkIdx);
-        const range = dirtyByChunk
-          ? dirtyByChunk.get(chunkIdx)
-          : wholeChunk(chunkIdx, peakCount, step, this.barWidth);
+        const range = isWhole(chunkIdx)
+          ? wholeChunk(chunkIdx, peakCount, step, this.barWidth)
+          : dirtyByChunk.get(chunkIdx);
         if (!range) continue;
         this._drawChunk(canvas, chunkIdx, range, step, halfHeight, bits, waveColor);
       }
@@ -553,7 +576,7 @@ export class DawWaveformElement extends LitElement {
         aria-hidden="true"
         style="width: ${this.length}px; height: ${this.waveHeight}px;"
       >
-        ${indices.map((i) => {
+        ${repeat(indices, chunkKey, (i) => {
           const width = Math.min(MAX_CANVAS_WIDTH, this.length - i * MAX_CANVAS_WIDTH);
           return html`
             <canvas
@@ -569,19 +592,11 @@ export class DawWaveformElement extends LitElement {
     `;
   }
 
-  /** Mark peaks dirty only for chunks that weren't drawn in the previous frame. */
+  /** Have the chunks drawn that weren't in the previous frame. */
   private _markNewChunksDirty() {
-    const currentIndices = this._getVisibleChunkIndices();
-    const peakCount = Math.floor(this._peaks.length / 2);
-    for (const chunkIdx of currentIndices) {
-      if (!this._drawnChunks.has(chunkIdx)) {
-        // Peaks per pixel: one, but for a line.
-        const perPixel = this.lineSamplesPerPixel ?? 1;
-        const start = Math.floor(chunkIdx * MAX_CANVAS_WIDTH * perPixel);
-        const end = Math.min(Math.ceil((chunkIdx + 1) * MAX_CANVAS_WIDTH * perPixel), peakCount);
-        for (let i = start; i < end; i++) {
-          this._dirtyPixels.add(i);
-        }
+    if (this._peaks.length > 0) {
+      for (const chunk of this._getVisibleChunkIndices()) {
+        if (!this._drawnChunks.has(chunk)) this._newChunks.add(chunk);
       }
     }
     if (this._isDirty) {
@@ -590,6 +605,9 @@ export class DawWaveformElement extends LitElement {
   }
 
   updated(changedProperties: Map<string, unknown>) {
+    // The canvas of a chunk scrolled out of view is gone, with what was on it.
+    const shown = new Set(this._getVisibleChunkIndices());
+    this._drawnChunks = new Set([...this._drawnChunks].filter((chunk) => shown.has(chunk)));
     // Layout/data changes require full redraw of all peaks
     const needsFullDirty = [...changedProperties.keys()].some((key) => LAYOUT_PROPS.has(key));
     if (needsFullDirty) {
