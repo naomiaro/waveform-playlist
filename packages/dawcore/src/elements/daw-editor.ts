@@ -237,6 +237,7 @@ import { PlaybackAnimationController } from '../controllers/playback-animation-c
 import { installCommand } from '../utils/install-command';
 import { warnOnce } from '../utils/transport-capability';
 import { enclosingEditorOf } from '../utils/host-editor';
+import { FocusAfterTrackRemoval } from '../interactions/focus-after-track-removal';
 import { assignEditorSlots, hasControlsContent } from '../interactions/controls-rows';
 import { holdControlsFocus } from '../interactions/focus-across-reorder';
 import type { TrackControlHost, TrackControlState } from '../interactions/track-control-host';
@@ -3164,6 +3165,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._focusAfterRemoval.editorLeft(this);
     // Out of the page it draws its tracks again, as a detached editor (#1226).
     if (this._refused) {
       this._refused = false;
@@ -3332,21 +3334,26 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
 
   /**
    * @internal True while the editor puts the focus back on a control whose row
-   * the redraw moved. That `focusin` is no use of the control, so neither the
-   * row nor the strip selects on it.
+   * the redraw moved, or on another track's when its track is gone. That
+   * `focusin` is no use of the control, so neither the row nor the strip
+   * selects on it.
    */
   _returningFocus = false;
+  private readonly _focusAfterRemoval = new FocusAfterTrackRemoval();
+
+  private _returnFocus = (move: () => void): void => {
+    this._returningFocus = true;
+    try {
+      move();
+    } finally {
+      this._returningFocus = false;
+    }
+  };
 
   protected update(changed: Map<string, unknown>): void {
     const returnFocus = this.shadowRoot ? holdControlsFocus(this.shadowRoot) : null;
     super.update(changed);
-    if (!returnFocus) return;
-    this._returningFocus = true;
-    try {
-      returnFocus();
-    } finally {
-      this._returningFocus = false;
-    }
+    if (returnFocus) this._returnFocus(returnFocus);
   }
 
   protected updated(_changed: Map<string, unknown>): void {
@@ -3366,6 +3373,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // Lit rewrites the style attribute (width) on _totalWidth changes, wiping
     // the imperatively-set transform. Must run before paint on every update.
     this._scrollSync.sync();
+    // After the sync: the browser scrolls to the control that gets the focus.
+    if (this.shadowRoot) this._focusAfterRemoval.drawn(this.shadowRoot, this._returnFocus);
     // Forward viewport + zoom into the spectrogram controller on every update
     // so scroll, resize, and zoom all trigger orchestrator.setViewport.
     if (this._spectrogramController) {
@@ -6969,7 +6978,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       style="height: ${t.trackHeight}px;"
       @click=${custom ? this._customRowCapture : this._rowCapture}
       @input=${custom ? this._customRowCapture : this._rowCapture}
-      @focusin=${this._onRowSelect}
+      @focusin=${this._onRowFocus}
     >
       ${custom
         ? html`<slot data-track-id=${t.trackId}></slot>`
@@ -6992,6 +7001,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (this._returningFocus) return;
     const trackId = (e.currentTarget as HTMLElement).dataset.trackId;
     if (trackId) this.selectedTrackId = trackId;
+  };
+  private _onRowFocus = (e: Event): void => {
+    const row = e.currentTarget as HTMLElement;
+    const isCustom = row.querySelector(':scope > slot') !== null;
+    this._focusAfterRemoval.enter(
+      row,
+      isCustom ? this._trackElements.get(row.dataset.trackId ?? '') : undefined
+    );
+    this._onRowSelect(e);
   };
   /**
    * Caught on the way down. The click: an unavailable button, or a button of

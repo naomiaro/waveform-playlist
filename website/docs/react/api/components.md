@@ -858,7 +858,7 @@ The track's menu: how the track is drawn (waveform, spectrogram, both) and its s
 
 ### TrackRemoveButton
 
-A close button at the top left corner of the track's slot (it positions itself; put it anywhere among the children). A click calls `onRemove`. It selects the track first, as a click on every control in the slot does, so nothing is selected once the track is gone.
+A close button at the top left corner of the track's slot (it positions itself; put it anywhere among the children). A click calls `onRemove`. It selects the track first, as a click on every control in the slot does, so nothing is selected once the track is gone. The keyboard focus then goes to the next track's remove button ([Track Management](/docs/react/guides/track-management#a-remove-button-and-a-reorder-grip)). One press of Enter removes one track, however long it is held.
 
 | Prop       | Type                            | Description                                                                      |
 | ---------- | ------------------------------- | -------------------------------------------------------------------------------- |

@@ -1,7 +1,12 @@
 import React, { useState, useEffect, useRef, useCallback, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import styled from 'styled-components';
-import { INSET_FOCUS_RING_OFFSET, MIN_TARGET_SIZE, isComposingKey } from '@waveform-playlist/core';
+import {
+  ignoreHeldEnter,
+  INSET_FOCUS_RING_OFFSET,
+  MIN_TARGET_SIZE,
+  isComposingKey,
+} from '@waveform-playlist/core';
 import { defaultTheme } from '../wfpl-theme';
 import { forcedInsetFocusRing } from '../styled/forcedInsetFocusRing';
 import { DotsIcon } from './TrackControls/DotsIcon';
@@ -79,11 +84,24 @@ const Divider = styled.hr`
 
 export const TrackMenu: React.FC<TrackMenuProps> = ({ items: itemsProp }) => {
   const [open, setOpen] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
-  const items = typeof itemsProp === 'function' ? itemsProp(close) : itemsProp;
-  const [dropdownPos, setDropdownPos] = useState({ top: 0, left: 0 });
   const buttonRef = useRef<HTMLButtonElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  // The focus in the menu goes back to its button before the menu leaves the
+  // page, or it would fall to <body>. Now, not in an effect: a dialog a choice
+  // opens gives the focus back to what has it at that moment. Also from <body>:
+  // a press on plain text in the menu puts it there, and WebKit gives a pressed
+  // button none.
+  const close = useCallback(() => {
+    const dropdown = dropdownRef.current;
+    if (dropdown) {
+      const { activeElement, body } = dropdown.ownerDocument;
+      const isNowhere = activeElement === null || activeElement === body;
+      if (isNowhere || dropdown.contains(activeElement)) buttonRef.current?.focus();
+    }
+    setOpen(false);
+  }, []);
+  const items = typeof itemsProp === 'function' ? itemsProp(close) : itemsProp;
+  const [dropdownPos, setDropdownPos] = useState({ top: 0, left: 0 });
 
   const updatePosition = useCallback(() => {
     if (!buttonRef.current) return;
@@ -151,15 +169,14 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ items: itemsProp }) => {
         dropdownRef.current &&
         !dropdownRef.current.contains(target)
       ) {
+        // Not `close()`: the focus goes to what was pressed.
         setOpen(false);
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       // An Escape that cancels an input method's text, in a field of the menu (#1292).
       if (isComposingKey(e)) return;
-      if (e.key === 'Escape') {
-        setOpen(false);
-      }
+      if (e.key === 'Escape') close();
     };
     document.addEventListener('mousedown', handleClick);
     document.addEventListener('keydown', handleKeyDown);
@@ -167,7 +184,7 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ items: itemsProp }) => {
       document.removeEventListener('mousedown', handleClick);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [open]);
+  }, [open, close]);
 
   return (
     <MenuContainer>
@@ -175,9 +192,12 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ items: itemsProp }) => {
         ref={buttonRef}
         onClick={(e) => {
           e.stopPropagation();
-          setOpen((prev) => !prev);
+          if (open) close();
+          else setOpen(true);
         }}
         onMouseDown={(e) => e.stopPropagation()}
+        // Held on a choice that closes the menu, it would open it again here.
+        onKeyDown={ignoreHeldEnter}
         title="Track menu"
         aria-label="Track menu"
       >
