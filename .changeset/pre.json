@@ -89,6 +89,7 @@
     "forced-pressed-core",
     "forced-pressed-ui-components",
     "frame-callback-ends-loop",
+    "given-peaks-any-rate",
     "heard-position-at-loop-wrap",
     "heard-position-shown",
     "ime-composing-key-doc",
