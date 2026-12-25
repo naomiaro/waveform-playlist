@@ -413,9 +413,10 @@ export class SpectrogramOrchestrator extends EventTarget {
 
   /**
    * Renders one group. Returns false when its computation was dropped, or its
-   * clip was replaced before the draw found the cache empty, and another pass is
-   * queued (registerClip queues one for a clip registered again meanwhile that
-   * still has canvases, #928): that pass draws it. True otherwise, also when there is nothing to draw or nothing will draw it.
+   * clip was replaced before the draw found the cache empty, and another pass
+   * is queued (registerClip queues one for a clip registered again meanwhile
+   * that still has canvases, #928): that pass draws it. True otherwise, also
+   * when there is nothing to draw or nothing will draw it.
    */
 
   protected async renderGroup(
