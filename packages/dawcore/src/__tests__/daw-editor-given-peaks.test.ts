@@ -845,6 +845,103 @@ describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => 
     );
   });
 
+  /** 120 bpm, then `factor` times as fast from half a second on. */
+  function changingTempo(editor: Editor, factor: number, ticksPerPixel: number) {
+    const later = 1920 * factor;
+    Object.assign(editor, { scaleMode: 'beats', bpm: 120, ticksPerPixel });
+    editor.secondsToTicks = (s: number) => (s < 0.5 ? s * 1920 : 960 + (s - 0.5) * later);
+    editor.ticksToSeconds = (t: number) => (t < 960 ? t / 1920 : 0.5 + (t - 960) / later);
+  }
+
+  it.each([
+    [2, 8, 840],
+    [0.5, 8, 300],
+    [2, 0.05, 134400], // a line
+    [0.5, 0.05, 48000],
+  ])(
+    'at %d times the tempo and %d ticks a pixel the waveform is as wide as its box',
+    async (factor, ticksPerPixel, width) => {
+      quiet();
+      const audio = plain();
+      const given = createClipFromSeconds({
+        waveformData: peaks({ scale: ticksPerPixel < 1 ? 1 : 64 }),
+        start: 3,
+      });
+      const { editor, jobs } = await mountClips([audio, given]);
+      jobs[0].finish();
+      changingTempo(editor, factor, ticksPerPixel);
+      await settled(editor);
+      for (const clip of [audio, given]) {
+        const box = drawn(editor, clip.id);
+        const [row] = box.rows as unknown as DawWaveformElement[];
+        expect(row.length).toBe(box.width);
+        expect(row.lineSamplesPerPixel !== undefined).toBe(ticksPerPixel < 1);
+      }
+      expect(drawn(editor, audio.id).width).toBe(width);
+    }
+  );
+
+  it('under a changing tempo each channel has its own bars', async () => {
+    const audioBuffer = makeAudioBuffer(1, VIEW_RATE, 2);
+    audioBuffer.getChannelData(0)[30000] = 0.5;
+    audioBuffer.getChannelData(1)[700] = 0.5;
+    const clip = createClipFromSeconds({ audioBuffer, start: 0 });
+    const { editor } = await mountClips([clip]);
+    editor._peakPipeline._cache.set(
+      audioBuffer,
+      peaks({
+        scale: 128,
+        seconds: 1,
+        channels: 2,
+        peak: (bin, c) => (bin === Math.floor([30000, 700][c] / 128) ? 16383 : 0),
+      })
+    );
+    changingTempo(editor, 2, 1);
+    await settled(editor);
+    const tall = drawn(editor, clip.id).rows.map((row) =>
+      Array.from({ length: row.peaks.length / 2 }, (_, x) => x).filter((x) => peakAt(row, x) > 0)
+    );
+    expect(tall).toEqual([[960 + 6000 / 12.5], [700 / 25]]);
+  });
+
+  it('a trim drag under a changing tempo draws what the trimmed clip will', async () => {
+    const { clip } = spikes();
+    const { editor } = await mountClips([clip]);
+    editor._peakPipeline._cache.set(clip.audioBuffer, spikePeaks());
+    changingTempo(editor, 2, 1);
+    await settled(editor);
+    const times = { start: 0.25, offset: 0.25, duration: 0.5 };
+    const cut = editor._reextractClipPeaks(clip.id, times);
+    updateClips(editor, { ...times, startTick: 480 });
+    await settled(editor);
+    const { width, rows } = drawn(editor, clip.id);
+    expect(cut).toMatchObject({ length: width, segments: undefined });
+    expect([...cut.data[0]]).toEqual([...rows[0].peaks]);
+    expect(width).toBe(480 + 960);
+
+    // From given peaks with the segments they are drawn over.
+    updateClips(editor, { audioBuffer: undefined, waveformData: peaks({ seconds: 1, scale: 4 }) });
+    await settled(editor);
+    const row = drawn(editor, clip.id).rows[0];
+    expect(row.segments!.length).toBeGreaterThan(0);
+    expect(editor._reextractClipPeaks(clip.id, times).segments).toEqual(row.segments);
+  });
+
+  it('a tempo that changes where a part starts, and not its end, cuts again', async () => {
+    const { clip } = spikes();
+    const { editor } = await mountClips([clip]);
+    editor._peakPipeline._cache.set(clip.audioBuffer, spikePeaks());
+    changingTempo(editor, 1, 80);
+    await settled(editor);
+    const pipeline = editor._peakPipeline;
+    const view = { samplesPerPixel: editor._renderSpp, mono: false, width: 1 };
+    const segment = { peakEnd: 1000, pixelStart: 0, pixelEnd: 1 };
+    const cutFrom = (peakStart: number) =>
+      pipeline.segmentPeaks(clip, clip.audioBuffer, view, [{ ...segment, peakStart }]);
+    expect([...cutFrom(0).peaks.data[0]].some((v) => v > 0)).toBe(true);
+    expect([...cutFrom(800).peaks.data[0]]).toEqual([0, 0]);
+  });
+
   it('under a changing tempo the bars are cut again only when something changes', async () => {
     const { clip } = spikes();
     const { editor } = await mountClips([clip]);

@@ -251,11 +251,13 @@ const RecordingPreviewClip: React.FC<RecordingPreviewClipProps> = ({
   const progress = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const durationSamples = Math.floor(progress.duration * sampleRate);
 
-  const skippedSamples = latencySamples(takeLatency(arrangement, trackId), sampleRate);
+  const latency = takeLatency(arrangement, trackId);
+  const skippedSamples = latencySamples(latency, sampleRate);
   // Pairs per pixel: one, or as many samples as a line has there.
   const { lineSamplesPerPixel } = progress;
+  // A line's are the take's own samples, which the clip skips the same number of.
   const skippedPeaks = lineSamplesPerPixel
-    ? Math.round((skippedSamples / samplesPerPixel) * lineSamplesPerPixel)
+    ? latencySamples(latency, Math.round((sampleRate * lineSamplesPerPixel) / samplesPerPixel))
     : Math.floor(skippedSamples / samplesPerPixel);
   const skipPeakElements = skippedPeaks * 2; // each is a min/max pair
   const previewDuration = Math.max(0, durationSamples - skippedSamples);

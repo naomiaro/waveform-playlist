@@ -33,6 +33,40 @@ describe('generatePeaks', () => {
     expect(result[3]).toBe(0); // max is 0 (initialized, -0.7 < 0)
   });
 
+  it.each([8, 16] as const)('keeps samples over full scale at it, at %i bits', (bits) => {
+    const top = 2 ** (bits - 1) - 1;
+    const samples = new Float32Array([-1.2, 1.2, -1, 1]);
+    const each = [-top - 1, -top - 1, top, top, -top - 1, -top - 1, top, top];
+    expect([...generatePeaks(samples, 1, bits)]).toEqual(each);
+    expect([...appendPeaks(generatePeaks(samples, 1, bits), samples, 1, 4, bits)]).toEqual([
+      ...each,
+      ...each,
+    ]);
+    expect([...generatePeaks(samples, 4, bits)]).toEqual([-top - 1, top]);
+    const last = appendPeaks(generatePeaks(new Float32Array([0]), 4, bits), samples, 4, 1, bits);
+    expect([...last]).toEqual([-top - 1, top, 0, top]);
+  });
+
+  it('peaks that begin later than the audio begin with the samples given', () => {
+    const none = generatePeaks(new Float32Array(0), 4, 16);
+    expect([...appendPeaks(none, new Float32Array(5).fill(0.5), 4, 6, 16)]).toEqual([
+      0, 16384, 0, 16384,
+    ]);
+  });
+
+  it.each([300.5, 2.5, 7])('at %d samples per pixel no sample is left out', (zoom) => {
+    const samples = Float32Array.from({ length: 5000 }, (_, i) => (i % 2 ? 0.5 : -0.5));
+    const all = generatePeaks(samples, zoom, 16);
+    expect(all).toHaveLength(2 * Math.ceil(5000 / zoom));
+    expect(all.filter((value) => value === 0)).toHaveLength(0);
+    // The same when the audio comes in parts.
+    let peaks = generatePeaks(new Float32Array(0), zoom, 16);
+    for (let at = 0; at < 5000; at += 128) {
+      peaks = appendPeaks(peaks, samples.subarray(at, at + 128), zoom, at, 16);
+    }
+    expect([...peaks]).toEqual([...all]);
+  });
+
   it('returns Int8Array for 8-bit output', () => {
     const samples = new Float32Array([-0.5, 0.5, -0.25, 0.75]);
     const result = generatePeaks(samples, 4, 8);

@@ -46,9 +46,11 @@ interface EditorInternals {
 }
 
 function fakeSession(trackId: string, overrides: Record<string, unknown> = {}) {
+  const { latencySamples = 0, captureSampleRate = 48000 } = overrides as Record<string, number>;
   return {
     trackId,
     totalSamples: 48000, // 1s → 46 px at 1024 spp
+    latency: (latencySamples && latencySamples + 0.5) / captureSampleRate,
     latencySamples: 0,
     captureSampleRate: 48000,
     startSample: 0,
@@ -267,6 +269,41 @@ describe('daw-editor recording live-preview clip chrome', () => {
     editor.ticksPerPixel = 4;
     editor.bpm = 120; // 100: whole
     expect((await drawnSegments()).segments).toBeUndefined();
+  });
+
+  it('under a changing tempo the take is drawn where its clip will be', async () => {
+    await setup(false);
+    Object.assign(editor, { scaleMode: 'beats', bpm: 120, ticksPerPixel: 1 });
+    // 25 samples a pixel, then 12.5 from half a second on.
+    editor.secondsToTicks = (s: number) => (s < 0.5 ? s * 1920 : 960 + (s - 0.5) * 3840);
+    editor.ticksToSeconds = (t: number) => (t < 960 ? t / 1920 : 0.5 + (t - 960) / 3840);
+    const preview = async (session: Record<string, unknown>) => {
+      stubSession(fakeSession(trackId, { start: 0, ...session }));
+      editor.requestUpdate();
+      await editor.updateComplete;
+      return editor.shadowRoot!.querySelector('.recording-preview daw-waveform') as unknown as {
+        length: number;
+        peaks: Int16Array;
+        segments: { peakStart: number; peakEnd: number; pixelStart: number; pixelEnd: number }[];
+      };
+    };
+    const row = await preview({ peaksScale: 25, peaks: [new Int16Array(2 * 1920)] });
+    expect(row.length).toBe(2880);
+    const at = row.segments.find((segment) => segment.pixelStart === 960)!;
+    expect(at).toEqual({ peakStart: 960, peakEnd: 1000, pixelStart: 960, pixelEnd: 1040 });
+    expect(row.segments[row.segments.length - 1]).toMatchObject({ peakEnd: 1920, pixelEnd: 2880 });
+
+    // A take of another rate, with 0.1 s and 10 samples heard late.
+    const late = await preview({
+      captureSampleRate: 96000,
+      totalSamples: 96000,
+      latencySamples: 9610,
+      peaksScale: 50,
+      peaks: [new Int16Array(2 * 1920)],
+    });
+    expect(late.peaks.length / 2).toBe(1920 - 192);
+    expect(late.segments[0].peakStart).toBeCloseTo(0.2, 9);
+    expect(late.segments[late.segments.length - 1].peakEnd).toBeCloseTo(1728, 9);
   });
 
   it('skips the latency of a take of another rate in pixels of the view', async () => {

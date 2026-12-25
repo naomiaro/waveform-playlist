@@ -10,8 +10,9 @@ import {
   microphoneRefusal,
   needsResume,
   generatePeaks,
-  generatedPeaksScale,
   latencySamples,
+  peaksScaleAtZoom,
+  sampleLineZoom,
 } from '@waveform-playlist/core';
 import { announceFailure, takeLatency, takePosition } from '@waveform-playlist/engine';
 import type { Arrangement, RecordingTake, TakePhase } from '@waveform-playlist/engine';
@@ -49,7 +50,7 @@ export interface RecordingSession {
   /** Cut at `peaksScale`, in samples as captured; `fitTakePeaks` fits them to
    *  a view at another rate. */
   readonly peaks: (Int8Array | Int16Array)[];
-  /** Samples per peak: the zoom, at the capture's rate (`generatedPeaksScale`). */
+  /** Samples per peak: the zoom, at the capture's rate (`_peaksScale`). */
   peaksScale: number;
   /** Where the take starts on the timeline, in seconds. */
   readonly start: number;
@@ -66,6 +67,8 @@ export interface RecordingSession {
   isFirstMessage: boolean;
   /** Samples skipped at the start of the take, in the preview and the clip. */
   latencySamples: number;
+  /** The same in seconds, for a view at another rate. */
+  latency: number;
   /** Display name for the take (preview header + finalized clip name). */
   readonly clipName?: string;
   readonly take: ControlledTake;
@@ -91,6 +94,8 @@ export interface RecordingHost extends ReactiveControllerHost {
    * must be generated at THIS scale or the drawn waveform disagrees with the
    * preview container's width/position. */
   readonly renderSamplesPerPixel: number;
+  /** The zoom that was rounded up to it. */
+  readonly _exactSpp: number;
   readonly effectiveSampleRate: number;
   readonly shadowRoot: ShadowRoot | null;
   /** The arrangement played now; a take keeps the one it was started on. */
@@ -342,6 +347,7 @@ export class RecordingController implements ReactiveController {
         bits,
         isFirstMessage: true,
         latencySamples: 0,
+        latency: 0,
         clipName: options.clipName,
         take,
         stopAckResolve: null,
@@ -664,11 +670,13 @@ export class RecordingController implements ReactiveController {
     }
   }
 
-  /** Render-space zoom (in beats mode it differs from samplesPerPixel, and the
-   *  preview is laid out in render space), at the rate of the capture. */
+  /** The scale to cut the preview at, at the rate of the capture: a peak for each
+   *  sample where the page's exact zoom draws a line, as the finished clip does,
+   *  else the zoom rounded up to whole samples (beats mode), as the bars are. */
   private _peaksScale(captureRate: number): number {
-    const { renderSamplesPerPixel, effectiveSampleRate } = this._host;
-    return generatedPeaksScale(renderSamplesPerPixel, effectiveSampleRate, captureRate);
+    const { renderSamplesPerPixel, _exactSpp, effectiveSampleRate } = this._host;
+    const isLine = sampleLineZoom(1, _exactSpp, effectiveSampleRate, captureRate) !== undefined;
+    return isLine ? 1 : peaksScaleAtZoom(renderSamplesPerPixel, effectiveSampleRate, captureRate);
   }
 
   private _processWorkletSamples(
@@ -690,10 +698,8 @@ export class RecordingController implements ReactiveController {
 
     // Read while playback runs, which it does not when the take is saved.
     const latencyBefore = session.latencySamples;
-    session.latencySamples = latencySamples(
-      takeLatency(session.take.arrangement, session.take.held),
-      session.captureSampleRate
-    );
+    session.latency = takeLatency(session.take.arrangement, session.take.held);
+    session.latencySamples = latencySamples(session.latency, session.captureSampleRate);
 
     // If stop is already in flight, skip peak generation and live-preview
     // waveform updates. The recording is ending; the AudioBuffer's final

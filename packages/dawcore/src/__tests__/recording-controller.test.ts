@@ -56,6 +56,7 @@ function createMockHost() {
     },
     samplesPerPixel: 1024,
     renderSamplesPerPixel: 1024,
+    _exactSpp: 1024,
     effectiveSampleRate: 48000,
     _addRecordedClip: vi.fn(),
     play: vi.fn(() => Promise.resolve()),
@@ -1443,13 +1444,18 @@ describe('RecordingController', () => {
   });
 
   it.each([
-    [2, 1],
-    [1.5, 1],
-    [3, 3],
-  ])('at a zoom of %d a peak is %i samples', async (zoom, scale) => {
+    [2, 48000, 1],
+    [1.5, 48000, 1],
+    [2.5, 48000, 3],
+    [3, 48000, 3],
+    // A line of 1.96 samples of the take, though 2 samples of the view are 2.18.
+    [1.8, 44100, 1],
+    [1.9, 44100, 2],
+  ])('at a zoom of %d and a view at %i Hz a peak is %i samples', async (zoom, rate, scale) => {
     const { appendPeaks } = await import('@waveform-playlist/core');
     vi.mocked(appendPeaks).mockClear();
-    host.renderSamplesPerPixel = zoom;
+    Object.assign(host, { _exactSpp: zoom, renderSamplesPerPixel: Math.ceil(zoom) });
+    host.effectiveSampleRate = rate;
     const controller = new RecordingController(host);
     await controller.startRecording(createMockStream(), { trackId: 'track-1' });
     simulateWorkletData('track-1', 512);

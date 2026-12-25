@@ -108,6 +108,35 @@ describe('cutAudioPeaks', () => {
     expect([...cut.data[0]]).toEqual(barsFrom(channels[0], 0, 200, 40));
   });
 
+  it('takes in a sample beside the whole peaks under a pixel', () => {
+    // Pixel 1 is samples 200 to 600: whole peaks from 256 to 512, and the edges.
+    for (const at of [200, 255, 256, 511, 512, 599]) {
+      const samples = new Float32Array(1000);
+      samples[at] = 0.5;
+      const cut = cutAudioPeaks(audioOf([samples]), generatedOf([samples]), {
+        ...view,
+        samplesPerPixel: 400,
+        offsetSamples: 200,
+        durationSamples: 400,
+      });
+      // At a whole zoom the pixels count from the start of the audio.
+      expect(Math.max(...cut.data[0])).toBe(stored(0.5));
+      const own = audioBars(audioOf([samples]), generatedOf([samples]), {
+        length: 1,
+        sampleAt: (x) => 200 + x * 400,
+        mono: true,
+      });
+      expect([at, ...own.data[0]]).toEqual([at, 0, stored(0.5)]);
+    }
+  });
+
+  it('has no pixel more for a part whose length is a whole number of them', () => {
+    for (let offsetSamples = 1; offsetSamples < 200; offsetSamples++) {
+      const part = { samplesPerPixel: 22.5, offsetSamples, durationSamples: 45 };
+      expect(cutAudioPeaks(audio, generated, { ...view, ...part }).length).toBe(2);
+    }
+  });
+
   it('stops where the audio does, and draws nothing of a part after it', () => {
     const at = (offsetSamples: number) =>
       cutAudioPeaks(audio, generated, {
@@ -147,7 +176,9 @@ describe('cutAudioPeaks', () => {
     const expected = Array.from(channels[0].subarray(10, 111), stored).flatMap((v) => [v, v]);
     expect([...cut.data[0]]).toEqual(expected);
 
-    // At another rate it is as wide as the clip's box.
+    // It is no wider than the clip's box.
+    const box = { ...view, samplesPerPixel: 1.5, durationSamples: 100 };
+    expect(cutAudioPeaks(audio, generated, { ...box, width: 66 }).length).toBe(66);
     const boxed = { samplesPerPixel: 1.5, viewRate: 44100, durationSamples: 100, mono: true };
     expect(cutAudioPeaks(audio, generated, { ...boxed, width: 61 }).length).toBe(61);
     expect(cutAudioPeaks(audio, generated, { ...boxed, width: 62 }).length).toBe(62);

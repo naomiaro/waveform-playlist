@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
+import { SAMPLE_LINE_STYLE } from '@waveform-playlist/core';
 import { Channel, type ChannelProps } from '../components/Channel';
 import { SmartChannel } from '../components/SmartChannel';
 
@@ -8,7 +9,13 @@ import { SmartChannel } from '../components/SmartChannel';
 
 /** Records what is drawn, with the state it is drawn in. */
 function createCtx() {
-  const calls: { op: string; args: number[]; composite: string; paint: unknown }[] = [];
+  const calls: {
+    op: string;
+    args: number[];
+    composite: string;
+    paint: unknown;
+    line: Record<string, unknown>;
+  }[] = [];
   const saved: Record<string, unknown>[] = [];
   const ctx: Record<string, unknown> = {
     globalCompositeOperation: 'source-over',
@@ -18,7 +25,13 @@ function createCtx() {
   };
   const record = (op: string, paint: () => unknown) => {
     ctx[op] = (...args: number[]) =>
-      calls.push({ op, args, composite: String(ctx.globalCompositeOperation), paint: paint() });
+      calls.push({
+        op,
+        args,
+        composite: String(ctx.globalCompositeOperation),
+        paint: paint(),
+        line: { lineWidth: ctx.lineWidth, lineJoin: ctx.lineJoin, lineCap: ctx.lineCap },
+      });
   };
   for (const op of ['fillRect', 'fill', 'clearRect']) record(op, () => ctx.fillStyle);
   for (const op of ['stroke', 'moveTo', 'lineTo', 'beginPath']) record(op, () => ctx.strokeStyle);
@@ -83,6 +96,7 @@ describe('Channel at the closest zooms', () => {
     ]);
     expect(drawn[0].of('stroke')).toMatchObject([{ paint: 'fill', composite: 'source-over' }]);
     expect(drawn[0].of('fillRect')).toEqual([]);
+    expect(drawn[0].of('stroke')[0].line).toEqual(SAMPLE_LINE_STYLE);
   });
 
   it('cuts the line out of the painted canvas in the inverted mode, and leaves the canvas state', () => {

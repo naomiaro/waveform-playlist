@@ -49,8 +49,9 @@ export interface AudioPeaksView extends AudioPart {
   readonly samplesPerPixel: number;
   readonly viewRate: number;
   /**
-   * The width of the clip's box, which a cut is no wider than where the zoom is
-   * no whole number of samples or counts them at another rate than the audio's.
+   * The width of the clip's box, which a cut is no wider than. Bars at a whole
+   * zoom of the audio's own samples do not need it: they keep to the pixels of
+   * the audio, and the last can reach past the box.
    */
   readonly width?: number;
 }
@@ -188,16 +189,13 @@ export function cutAudioPeaks(
   const { samplesPerPixel, viewRate, mono, offsetSamples = 0, width } = view;
   const { sampleRate } = audio;
   const durationSamples = view.durationSamples ?? audio.length - offsetSamples;
-  const isScaled =
-    viewRate !== sampleRate && isPositiveFinite(viewRate) && isPositiveFinite(sampleRate);
   const lineZoom = sampleLineZoom(1, samplesPerPixel, viewRate, sampleRate);
   if (lineZoom) {
     const samples = audioSamples(audio, generated, view);
-    return sampleLinePeaks(samples, lineZoom, {
-      played: durationSamples,
-      width: isScaled ? width : undefined,
-    });
+    return sampleLinePeaks(samples, lineZoom, { played: durationSamples, width });
   }
+  const isScaled =
+    viewRate !== sampleRate && isPositiveFinite(viewRate) && isPositiveFinite(sampleRate);
   const isWhole = !isScaled && Number.isInteger(samplesPerPixel);
   const zoom = isScaled ? (samplesPerPixel * sampleRate) / viewRate : samplesPerPixel;
   const end = Math.min(audio.length, offsetSamples + durationSamples);

@@ -1,4 +1,9 @@
-import { clipEndUnits, clipSourceSamples, clipTimeUnits } from '@waveform-playlist/core';
+import {
+  clipEndUnits,
+  clipSourceSamples,
+  clipTimeUnits,
+  sampleLineZoom,
+} from '@waveform-playlist/core';
 import {
   MAX_PEAK_GENERATION_ATTEMPTS,
   peakGenerationFailureText,
@@ -210,7 +215,9 @@ export function syncPeaksForChangedClips(
       const cached = host._clipOffsets.get(clip.id);
       // A cut fitted to the clip's box: a move can change its width by a pixel.
       const isFitted =
-        isMixedRate(source, viewRate) || host._exactSpp !== host.renderSamplesPerPixel;
+        isMixedRate(source, viewRate) ||
+        !Number.isInteger(host._exactSpp) ||
+        sampleLineZoom(1, host._exactSpp) !== undefined;
       const sameSource = samePart(cached, inSource);
       const sameBox = cached && samePlace(cached, inSource);
       if (!sameSource || !sameBox) {

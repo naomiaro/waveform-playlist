@@ -80,7 +80,7 @@ export interface PeakInputs {
   /** The clip on the timeline, in samples at `viewRate`. */
   startSample: number;
   durationSamples: number;
-  /** A move can change the width of a mixed-rate cut by one pixel. */
+  /** The box a cut must fit in (`isFitted`). A move can change its width by one pixel. */
   fitWidth: number | undefined;
   viewRate: number;
   /** The clip's times in seconds: what the slices are taken from. */
@@ -147,14 +147,11 @@ export function extractClipPeaks(
     // A line with the next sample: it ends on the way there.
     lineZoom ? durationSamples + 1 : durationSamples
   );
-  const played = durationSamples;
-  if (dataRate === view.sampleRate) {
-    return lineZoom ? sampleLinePeaks(peaks, lineZoom, { played }) : peaks;
-  }
+  if (!lineZoom && dataRate === view.sampleRate) return peaks;
   const width =
     view.fitWidth ??
     Math.ceil(clipTimelineSamples(clip, view.sampleRate).durationSamples / view.samplesPerPixel);
-  if (lineZoom) return sampleLinePeaks(peaks, lineZoom, { played, width });
+  if (lineZoom) return sampleLinePeaks(peaks, lineZoom, { played: durationSamples, width });
   return fitPeaksToWidth(peaks, width, durationSamples / scale);
 }
 
@@ -292,6 +289,12 @@ export function clipPeaksFor(
     audioChannels: clip.audioBuffer?.numberOfChannels,
     peaksChannels: waveformData?.channels,
   });
+  // Bars at a whole zoom of the view's own rate keep to the pixels of the audio.
+  const isFitted =
+    sourceRate !== viewRate ||
+    (waveformData !== undefined && waveformData.sample_rate !== viewRate) ||
+    !Number.isInteger(options.samplesPerPixel) ||
+    sampleLineZoom(1, options.samplesPerPixel) !== undefined;
   const inputs: PeakInputs = {
     waveformData,
     audio: clip.audioBuffer,
@@ -301,14 +304,9 @@ export function clipPeaksFor(
     sourceRate,
     startSample: onTimeline.startSample,
     durationSamples: onTimeline.durationSamples,
-    fitWidth:
-      sourceRate !== viewRate || (waveformData && waveformData.sample_rate !== viewRate)
-        ? clipPixelWidth(
-            onTimeline.startSample,
-            onTimeline.durationSamples,
-            options.samplesPerPixel
-          )
-        : undefined,
+    fitWidth: isFitted
+      ? clipPixelWidth(onTimeline.startSample, onTimeline.durationSamples, options.samplesPerPixel)
+      : undefined,
     viewRate,
     start: clip.start,
     offset: clip.offset,

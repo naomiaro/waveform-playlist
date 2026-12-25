@@ -4,7 +4,7 @@ Notes of Browser Package (`@waveform-playlist/browser`). Read before touching pe
 
 ## Web Worker Peak Generation
 
-**Decision:** Generate `WaveformData` in a web worker at load time, then use `resample()` for near-instant zoom changes.
+**Decision:** Generate `WaveformData` in a web worker at load time, then cut every zoom from it (with the audio itself, or `resample()` for given peaks), with no new job.
 
 **Key files:**
 

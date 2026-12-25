@@ -14,6 +14,7 @@ import type {
 } from '@waveform-playlist/core';
 import { constrainClipDrag, trackClipSpans } from '@waveform-playlist/engine';
 import type { Arrangement, ClipSpan } from '@waveform-playlist/engine';
+import type { WaveformSegment } from '../elements/daw-waveform';
 import type { DraggedClip } from './drag-watch';
 import { snapSecondsAt } from './snap-position';
 import { previewClipFades, restoreClipFades } from './clip-fade-overlay';
@@ -42,6 +43,7 @@ export interface ClipPeakSlice {
   data: ArrayLike<number>[];
   length: number;
   lineSamplesPerPixel?: number;
+  segments?: WaveformSegment[];
 }
 
 /** Host interface required by ClipPointerHandler. */
@@ -579,12 +581,14 @@ export class ClipPointerHandler {
         peaks: unknown;
         length: number;
         lineSamplesPerPixel?: number;
+        segments?: WaveformSegment[];
       };
       const channelPeaks = peakSlice.data[i];
       if (channelPeaks) {
         wf.peaks = channelPeaks;
         wf.length = peakSlice.length;
         wf.lineSamplesPerPixel = peakSlice.lineSamplesPerPixel;
+        wf.segments = peakSlice.segments;
       }
     }
     return true;

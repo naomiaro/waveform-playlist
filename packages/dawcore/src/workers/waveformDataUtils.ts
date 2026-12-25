@@ -160,10 +160,7 @@ export function cutPeaks(
   const lineZoom = sampleLineZoom(scale, exactSamplesPerPixel, viewRate, rate);
   if (lineZoom) {
     const samples = extractPeaks(waveformData, 1, mono, offsetSamples, withNext(durationSamples));
-    return sampleLinePeaks(samples, lineZoom, {
-      played: durationSamples,
-      width: rate === viewRate ? undefined : width(),
-    });
+    return sampleLinePeaks(samples, lineZoom, { played: durationSamples, width: width() });
   }
   const scaleAtZoom = peaksScaleAtZoom(samplesPerPixel, viewRate, rate);
   // To be fitted: 8 to 16 bins a pixel, or those there are. A multiple of the

@@ -54,7 +54,7 @@ export class PeakPipeline {
   private _files = new WeakMap<AudioBuffer, WaveformData>();
   /** The last cut of `segmentPeaks`, by clip. */
   private _segmentCuts = new WeakMap<
-    AudioClip,
+    object,
     {
       key: readonly unknown[];
       segments: WaveformSegment[];
@@ -207,16 +207,16 @@ export class PeakPipeline {
     const zoom = this._zoomView(samplesPerPixel);
     const mono = this._cutsMono(source, viewMono);
     const { exactSamplesPerPixel: exact = samplesPerPixel } = zoom;
+    const audio = data === this._generated(source) ? audioOf(source) : undefined;
     const width = () => {
       if (slice?.timeline && this._clipWidth) {
         return this._clipWidth(slice.timeline, samplesPerPixel);
       }
       // A slice without a position includes its last partial pixel.
-      const samples = durationSamples ?? data.length * data.scale;
+      const samples = durationSamples ?? audio?.length ?? data.length * data.scale;
       return Math.ceil((samples * viewRate) / (data.sample_rate * exact));
     };
-    const audio = audioOf(source);
-    if (audio && data === this._generated(source)) {
+    if (audio) {
       return cutAudioPeaks(audio, data, {
         samplesPerPixel: exact,
         viewRate,
@@ -319,7 +319,7 @@ export class PeakPipeline {
    * clip, the view or the tempo changes: the editor asks at each render.
    */
   segmentPeaks(
-    clip: AudioClip,
+    clip: Pick<AudioClip, 'start' | 'offset' | 'duration'>,
     source: PeaksSource,
     view: { samplesPerPixel: number; mono: boolean; width: number },
     segments: WaveformSegment[]

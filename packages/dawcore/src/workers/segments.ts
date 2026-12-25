@@ -14,7 +14,7 @@ export function segmentPosition(segments: readonly WaveformSegment[]): (x: numbe
     while (at < segments.length - 1 && x >= segments[at].pixelEnd) at++;
     const { pixelStart, pixelEnd, peakStart, peakEnd } = segments[at];
     const share = (x - pixelStart) / (pixelEnd - pixelStart);
-    return peakStart + Math.max(0, Math.min(1, share || 0)) * (peakEnd - peakStart);
+    return peakStart + Math.max(0, Math.min(1, share)) * (peakEnd - peakStart);
   };
 }
 

@@ -5,7 +5,7 @@
 // re-renders and row re-renders are each keyed on one of those identities.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import WaveformData from 'waveform-data';
-import { clipKind, type AudioClip, type ClipTrack } from '@waveform-playlist/core';
+import { clipKind, clipPixelWidth, type AudioClip, type ClipTrack } from '@waveform-playlist/core';
 import { derivePeaks, EMPTY_PEAKS_CACHE, extractClipPeaks } from '../utils/derivePeaks';
 import { placeholderPeaks } from '../utils/placeholderPeaks';
 
@@ -680,6 +680,32 @@ describe('derivePeaks', () => {
     expect(first.result[0][0].peaks.length).toBe(46);
     expect(moved.result[0][0].peaks.length).toBe(47);
   });
+
+  it.each([300.5, 5.3, 2, 1.7])(
+    'at %d samples per pixel no clip is drawn wider than its box',
+    (samplesPerPixel) => {
+      const audioBuffer = { ...makeBuffer(), length: 102400 };
+      const generated = makeWaveformData(800, SAMPLE_RATE, 128);
+      Object.assign(audioBuffer, { getChannelData: () => new Float32Array(102400) });
+      const clips = Array.from({ length: 40 }, (_, i) =>
+        makeClip(`c${i}`, {
+          audioBuffer,
+          start: i + i / 997,
+          offset: i / 1009,
+          duration: 0.7 + i / 9973,
+        })
+      );
+      const { result } = derivePeaks(
+        [makeTrack('t1', clips)],
+        { ...OPTIONS, samplesPerPixel, getGeneratedWaveformData: () => generated },
+        EMPTY_PEAKS_CACHE
+      );
+      for (const { startSample, durationSamples, peaks } of result[0]) {
+        const box = clipPixelWidth(startSample, durationSamples, samplesPerPixel);
+        expect([box, box - 1]).toContain(peaks.length);
+      }
+    }
+  );
 
   it('clips that touch in seconds have boxes that touch, at 44100 and at 48000', () => {
     const a = makeClip('a', { start: 0.1000113, duration: 0.3333333 });
