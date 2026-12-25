@@ -33,6 +33,7 @@ import {
   clipPixelWidth,
   clipSourceSamples,
   clipTimelineSamples,
+  cutAudioPeaks,
   drawnChannelCount,
   drawnRows,
   fitPeaksToWidth,
@@ -67,6 +68,8 @@ export interface DerivePeaksOptions {
 /** What a clip's typed arrays were computed from. */
 export interface PeakInputs {
   waveformData: WaveformData | undefined;
+  /** What `generated` was made from, and is cut with. */
+  audio: AudioBuffer | undefined;
   /** Compared only when it can be drawn (`usesGenerated`). */
   generated: WaveformData | undefined;
   /** The part of the source the clip plays, in samples at `sourceRate`. */
@@ -171,11 +174,13 @@ export function extractFromOwnWaveformData(
 
 function extractFromGenerated(
   clip: Pick<AudioClip, 'start' | 'offset' | 'duration'>,
+  audio: AudioBuffer,
   generated: WaveformData,
-  view: CutView
+  { samplesPerPixel, sampleRate: viewRate, mono, fitWidth: width }: CutView
 ): PeakData | undefined {
   try {
-    return extractClipPeaks(clip, generated, view);
+    const part = clipSourceSamples(clip, audio.sampleRate);
+    return cutAudioPeaks(audio, generated, { samplesPerPixel, viewRate, mono, width, ...part });
   } catch (err) {
     console.warn('[waveform-playlist] Failed to extract peaks from cache: ' + String(err));
     return undefined;
@@ -221,7 +226,7 @@ function sameInputs(a: PeakInputs, b: PeakInputs, usesGenerated: boolean): boole
 }
 
 function computePeaks(inputs: PeakInputs): { peaks: PeakData; usesGenerated: boolean } {
-  const { waveformData, generated, samplesPerPixel, mono } = inputs;
+  const { waveformData, audio, generated, samplesPerPixel, mono } = inputs;
   const view = { samplesPerPixel, sampleRate: inputs.viewRate, mono, fitWidth: inputs.fitWidth };
   const { viewRate, regeneratePeaks } = inputs;
   const choice = { samplesPerPixel, viewRate, regeneratePeaks };
@@ -233,7 +238,9 @@ function computePeaks(inputs: PeakInputs): { peaks: PeakData; usesGenerated: boo
   const usesGenerated = wantsGeneratedPeaks(waveformData, choice);
   const drawn = peaksToDraw(waveformData, generated, choice);
   const fromWorker =
-    drawn && drawn === generated ? extractFromGenerated(inputs, drawn, view) : undefined;
+    audio && generated && drawn === generated
+      ? extractFromGenerated(inputs, audio, generated, view)
+      : undefined;
   if (fromWorker) return { peaks: fromWorker, usesGenerated };
   // Own peaks, also when the worker's could not be cut; blank where neither reaches.
   const own = peaksToDraw(waveformData, undefined, choice) ? cutOwn() : undefined;
@@ -287,6 +294,7 @@ export function clipPeaksFor(
   });
   const inputs: PeakInputs = {
     waveformData,
+    audio: clip.audioBuffer,
     generated: clip.audioBuffer ? options.getGeneratedWaveformData(clip.audioBuffer) : undefined,
     offsetSamples: inSource.offsetSamples,
     sourceSamples: inSource.durationSamples,

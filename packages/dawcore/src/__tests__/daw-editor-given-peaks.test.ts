@@ -22,9 +22,6 @@ import {
   tick,
 } from './helpers/editor-harness';
 
-/** How long the zoom rests before finer peaks go (`daw-editor.ts`). */
-const FINE_PEAKS_REST_MS = 2000;
-
 beforeAll(async () => {
   await import('../index');
 });
@@ -38,6 +35,8 @@ afterEach(() => {
 const VIEW_RATE = 48000;
 /** Every peak the worker generates in these tests. */
 const GENERATED = 9000;
+/** And the sample of the audio they are of. */
+const LEVEL = 9000.5 / 32767;
 /** Above every bin the first pixels of a cut of given peaks take in. */
 const START = 60;
 
@@ -776,117 +775,95 @@ describe('<daw-editor>: given peaks on a clip that has audio (#1262)', () => {
 
 describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => {
   const plain = () =>
-    createClipFromSeconds({ audioBuffer: makeAudioBuffer(2, VIEW_RATE), start: 0 });
+    createClipFromSeconds({ audioBuffer: makeAudioBuffer(2, VIEW_RATE, 1, LEVEL), start: 0 });
 
-  it('is not limited: a finer zoom is blank until its own job is done', async () => {
+  it('is not limited, and one job serves every zoom', async () => {
     const warn = quiet();
     const clip = plain();
     const { editor, jobs } = await mountClips([clip]);
+    editor.samplesPerPixel = 100; // while the job runs
+    await settled(editor);
     jobs[0].finish();
     await settled(editor);
-    expect(firstPeak(editor, clip.id)).toBe(GENERATED);
-    editor.samplesPerPixel = 100;
-    expect(editor.samplesPerPixel).toBe(100);
-    await settled(editor);
-    expectBlank(editor, clip.id);
-    expect(jobs.map((job) => job.scale)).toEqual([128, 64]);
-    jobs[1].finish();
-    await settled(editor);
-    expect(firstPeak(editor, clip.id)).toBe(GENERATED);
-    expectFull(editor, clip.id);
-    // Out and in again: that job serves both.
-    for (const zoom of [1024, 64]) {
+    for (const zoom of [100, 1024, 64, 5, 1, 300]) {
       editor.samplesPerPixel = zoom;
       await settled(editor);
-      expectFull(editor, clip.id);
+      expect(editor.samplesPerPixel).toBe(zoom);
+      expect(firstPeak(editor, clip.id)).toBe(GENERATED);
+      if (zoom > 2) expectFull(editor, clip.id);
     }
-    expect(jobs).toHaveLength(2);
+    expect(jobs.map((job) => job.scale)).toEqual([128]);
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('a zoom in while the first job runs makes the finer one after it', async () => {
-    const clip = plain();
-    const { editor, jobs } = await mountClips([clip]);
-    editor.samplesPerPixel = 32;
-    await settled(editor);
-    expect(jobs).toHaveLength(1);
-    jobs[0].finish();
-    await settled(editor);
-    expect(jobs.map((job) => job.scale)).toEqual([128, 32]);
-    jobs[1].finish();
-    await settled(editor);
-    expectFull(editor, clip.id);
-  });
-
-  /** The editor's wait before it frees finer peaks, ended by the test. */
-  function heldRest() {
-    const waiting = new Map<unknown, () => void>();
-    const { setTimeout: start, clearTimeout: stop } = globalThis;
-    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms?: number) => {
-      const timer = start(ms === FINE_PEAKS_REST_MS ? () => {} : run, ms);
-      if (ms === FINE_PEAKS_REST_MS) waiting.set(timer, run);
-      return timer;
-    }) as typeof setTimeout);
-    vi.spyOn(globalThis, 'clearTimeout').mockImplementation((timer) => {
-      waiting.delete(timer);
-      stop(timer);
-    });
-    return () => {
-      const runs = [...waiting.values()];
-      waiting.clear();
-      expect(runs.length).toBeLessThanOrEqual(1);
-      runs.forEach((run) => run());
+  /** Audio with one loud sample in each 1280, and the pixels that are tall. */
+  function spikes() {
+    const audioBuffer = makeAudioBuffer(1, VIEW_RATE);
+    const samples = audioBuffer.getChannelData(0);
+    for (let i = 700; i < samples.length; i += 1280) samples[i] = 0.5;
+    const tall = (editor: Editor, id: string) => {
+      const row = drawn(editor, id).rows[0];
+      return Array.from({ length: row.peaks.length / 2 }, (_, x) => x).filter(
+        (x) => peakAt(row, x) > 0
+      );
     };
+    return { clip: createClipFromSeconds({ audioBuffer, start: 0 }), tall };
   }
 
-  /** Zoom, and finish the job that asks for, if any. */
-  async function zoomTo(editor: Editor, jobs: ReturnType<typeof heldWorker>, zoom: number) {
-    const before = jobs.length;
-    editor.samplesPerPixel = zoom;
-    await settled(editor);
-    if (jobs.length > before) jobs[jobs.length - 1].finish();
-    await settled(editor);
-  }
-  const scalesOf = (jobs: ReturnType<typeof heldWorker>) => jobs.map((job) => job.scale);
+  /** The worker's answer for `spikes`. */
+  const spikePeaks = () =>
+    peaks({ scale: 128, seconds: 1, peak: (bin) => (bin % 10 === 5 ? 16383 : 0) });
 
-  it('finer peaks go once the zoom rests where the first ones do, and not before', async () => {
-    const rest = heldRest();
-    const clip = plain();
-    const { editor, jobs } = await mountClips([clip]);
-    jobs[0].finish();
+  /** The pixels that hold a part of sample `i` of `spikes`, where `pixelOf` puts it. */
+  const pixelsUnder = (pixelOf: (sample: number) => number) =>
+    Array.from({ length: 37 }, (_, i) => i * 1280 + 700).flatMap((sample) => {
+      const first = Math.floor(pixelOf(sample) + 1e-9);
+      return Math.ceil(pixelOf(sample + 1) - 1e-9) - 1 > first ? [first, first + 1] : [first];
+    });
+
+  it('draws the exact bars of the audio in time mode, in beats and under a changing tempo', async () => {
+    const { clip, tall } = spikes();
+    const { editor } = await mountClips([clip]);
+    editor._peakPipeline._cache.set(clip.audioBuffer, spikePeaks());
+    for (const zoom of [5, 37, 300]) {
+      editor.samplesPerPixel = zoom;
+      await settled(editor);
+      expect(tall(editor, clip.id)).toEqual(pixelsUnder((sample) => sample / zoom));
+    }
+    Object.assign(editor, { scaleMode: 'beats', bpm: 133, ticksPerPixel: 1 });
     await settled(editor);
-    for (const zoom of [64, 1024, 64, 128, 64]) await zoomTo(editor, jobs, zoom);
-    expect(scalesOf(jobs)).toEqual([128, 64]);
-    rest(); // at 64 they are needed
-    await zoomTo(editor, jobs, 1024);
-    await zoomTo(editor, jobs, 64);
-    expect(scalesOf(jobs)).toEqual([128, 64]);
-    await zoomTo(editor, jobs, 128);
-    rest();
+    expect(tall(editor, clip.id)).toEqual(pixelsUnder((sample) => sample / editor._exactSpp));
+
+    // Twice as fast from tick 960 on: 25 samples a tick, then 12.5.
+    editor.secondsToTicks = (s: number) => (s < 0.5 ? s * 1920 : 960 + (s - 0.5) * 3840);
+    editor.ticksToSeconds = (t: number) => (t < 960 ? t / 1920 : 0.5 + (t - 960) / 3840);
     await settled(editor);
-    expectFull(editor, clip.id);
-    await zoomTo(editor, jobs, 1024);
-    expectFull(editor, clip.id);
-    expect(scalesOf(jobs)).toEqual([128, 64]);
-    await zoomTo(editor, jobs, 64);
-    expect(scalesOf(jobs)).toEqual([128, 64, 64]);
-    expectFull(editor, clip.id);
+    const [row] = drawn(editor, clip.id).rows;
+    expect(row.segments).toBeUndefined();
+    expect(tall(editor, clip.id)).toEqual(
+      pixelsUnder((sample) => (sample < 24000 ? sample / 25 : 960 + (sample - 24000) / 12.5))
+    );
   });
 
-  it('a page that opens zoomed in leaves peaks for the zooms further out', async () => {
-    const rest = heldRest();
-    const clip = plain();
-    const { editor, jobs } = await mountClips([clip], { samplesPerPixel: 32 });
-    jobs[0].finish();
+  it('under a changing tempo the bars are cut again only when something changes', async () => {
+    const { clip } = spikes();
+    const { editor } = await mountClips([clip]);
+    editor._peakPipeline._cache.set(clip.audioBuffer, spikePeaks());
+    Object.assign(editor, { scaleMode: 'beats', ticksPerPixel: 1 });
+    editor.secondsToTicks = (s: number) => s * 1920;
+    editor.ticksToSeconds = (t: number) => t / 1920;
     await settled(editor);
-    await zoomTo(editor, jobs, 512);
-    rest();
-    for (const zoom of [128, 1024]) {
-      await zoomTo(editor, jobs, zoom);
-      expectFull(editor, clip.id);
-      expect(firstPeak(editor, clip.id)).toBe(GENERATED);
-    }
-    expect(scalesOf(jobs)).toEqual([32]);
+    const row = () => drawn(editor, clip.id).rows[0].peaks;
+    const before = row();
+    editor.requestUpdate();
+    await settled(editor);
+    expect(row()).toBe(before);
+    // Another tempo from tick 960 on, in a box of the same width.
+    editor.ticksToSeconds = (t: number) => (t < 960 ? t / 1000 : 0.96 + (t - 960) / 24000);
+    editor.secondsToTicks = (s: number) => (s < 0.96 ? s * 1000 : 960 + (s - 0.96) * 24000);
+    await settled(editor);
+    expect(row()).not.toBe(before);
+    expect(row()).toHaveLength(before.length);
   });
 
   it('a zoom in and out again while a job runs asks for nothing more', async () => {
@@ -898,105 +875,8 @@ describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => 
     }
     jobs[0].finish();
     await settled(editor);
-    expect(scalesOf(jobs)).toEqual([128]);
+    expect(jobs.map((job) => job.scale)).toEqual([128]);
     expectFull(editor, clip.id);
-  });
-
-  it('a pinch asks for the zoom it is at when the running job is done, not for each step', async () => {
-    const { editor, jobs } = await mountClips([plain()]);
-    jobs[0].finish();
-    await settled(editor);
-    for (let zoom = 127; zoom >= 10; zoom -= 9) {
-      editor.samplesPerPixel = zoom;
-      await settled(editor);
-    }
-    expect(scalesOf(jobs)).toEqual([128, 64]);
-    jobs[1].finish();
-    await settled(editor);
-    expect(scalesOf(jobs)).toEqual([128, 64, 8]);
-  });
-
-  it('finer peaks that land after the zoom has gone back are freed too', async () => {
-    const rest = heldRest();
-    const clip = plain();
-    const { editor, jobs } = await mountClips([clip]);
-    jobs[0].finish();
-    await settled(editor);
-    editor.samplesPerPixel = 64;
-    await settled(editor);
-    editor.samplesPerPixel = 1024;
-    await settled(editor);
-    rest();
-    jobs[1].finish();
-    await settled(editor);
-    expectFull(editor, clip.id);
-    rest();
-    await zoomTo(editor, jobs, 64);
-    expect(scalesOf(jobs)).toEqual([128, 64, 64]);
-  });
-
-  it('clips of one source keep its finer peaks while one of them is there, and an undo makes them again', async () => {
-    const rest = heldRest();
-    const clip = plain();
-    const { editor, jobs } = await mountClips([clip], { samplesPerPixel: 64 });
-    jobs[0].finish();
-    await settled(editor);
-    editor.arrangement.splitClip(clip.id, 1);
-    await settled(editor);
-    const [left, right] = editor.arrangement.getTracks()[0].clips;
-    editor.removeClip(left.id);
-    await settled(editor);
-    rest();
-    updateClips(editor, { offset: 1.25, duration: 0.5 });
-    await settled(editor);
-    expectFull(editor, right.id);
-    expect(scalesOf(jobs)).toEqual([64]);
-
-    editor.removeClip(right.id);
-    await settled(editor);
-    rest(); // only the undo history holds the audio
-    editor.arrangement.undo();
-    await settled(editor);
-    expect(scalesOf(jobs)).toEqual([64, 64]);
-    jobs[1].finish();
-    await settled(editor);
-    expectFull(editor, right.id);
-  });
-
-  it('finer peaks that land for a clip that has gone are freed too', async () => {
-    const rest = heldRest();
-    const clip = plain();
-    const { editor, jobs } = await mountClips([clip], { samplesPerPixel: 64 });
-    editor.removeClip(clip.id);
-    await settled(editor);
-    jobs[0].finish();
-    await settled(editor);
-    rest();
-    editor.arrangement.undo();
-    await settled(editor);
-    expect(scalesOf(jobs)).toEqual([64, 64]);
-  });
-
-  it('an editor taken out of the page keeps the finer peaks only for a close zoom', async () => {
-    for (const [zoom, again] of [
-      [64, [128, 64]],
-      [1024, [128, 64, 64]],
-    ] as const) {
-      const { editor, jobs } = await mountClips([plain()]);
-      jobs[0].finish();
-      await settled(editor);
-      await zoomTo(editor, jobs, 64);
-      await zoomTo(editor, jobs, zoom);
-      const worker = editor._peakPipeline._worker;
-      const parent = editor.parentElement!;
-      editor.remove();
-      parent.append(editor);
-      editor._peakPipeline._worker = worker;
-      await settled(editor);
-      await zoomTo(editor, jobs, 64);
-      expect(scalesOf(jobs)).toEqual(again);
-      editor.remove();
-    }
   });
 
   /** Ticks per pixel, tempo and the exact zoom they give, between whole samples. */
@@ -1055,16 +935,6 @@ describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => 
     expect(widths.size).toBe(2);
   });
 
-  it('in beats mode peaks are generated fine enough for the zoom before it is rounded up', async () => {
-    const { editor, jobs } = await mountClips([plain()]);
-    jobs[0].finish();
-    await settled(editor);
-    Object.assign(editor, { scaleMode: 'beats', bpm: 120, ticksPerPixel: 0.13 });
-    await settled(editor);
-    expect(editor.renderSamplesPerPixel).toBe(4);
-    expect(jobs.map((job) => job.scale)).toEqual([128, 2]);
-  });
-
   it.each(['time', 'beats', 'variable tempo'])(
     'the line of the left half of a split ends on the first sample of the right one (%s)',
     async (mode) => {
@@ -1094,22 +964,10 @@ describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => 
     }
   );
 
-  it('beats mode is not limited either', async () => {
-    const clip = plain();
-    const { editor, jobs } = await mountClips([clip]);
-    jobs[0].finish();
-    await settled(editor);
-    editor.scaleMode = 'beats';
-    editor.ticksPerPixel = 2; // 50 samples per pixel at 120 bpm and 960 ppqn
-    await settled(editor);
-    expect(editor.renderSamplesPerPixel).toBe(50);
-    expect(jobs.map((job) => job.scale)).toEqual([128, 32]);
-  });
-
   it('is a line through the samples from 2 per pixel on, that fills the box', async () => {
     const clip = plain();
     const { editor, jobs } = await mountClips([clip], { samplesPerPixel: 2 });
-    expect(jobs.map((job) => job.scale)).toEqual([1]);
+    expect(jobs.map((job) => job.scale)).toEqual([128]);
     jobs[0].finish();
     await settled(editor);
     const line = () => {
@@ -1136,13 +994,15 @@ describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => 
     expect(line().row.length).toBe(line().width);
     expect(line().row.peaks.length / 2).toBe(samples);
 
-    // With a variable tempo each segment has its own zoom, and can be a line
-    // where the editor's own zoom is not: the peaks are samples, or they are not.
+    // With a variable tempo each segment has its own zoom.
     editor.secondsToTicks = (seconds: number) => seconds * 1920;
     editor.ticksToSeconds = (ticks: number) => ticks / 1920;
     editor.ticksPerPixel = 0.1;
     await settled(editor);
-    expect(line().zoom).toBeCloseTo(2.5, 10);
+    expect(line().zoom).toBeUndefined(); // 2.5: bars
+    editor.ticksPerPixel = 0.05;
+    await settled(editor);
+    expect(line().zoom).toBeCloseTo(1.25, 10);
     expect(line().row.segments![line().row.segments!.length - 1].peakEnd).toBe(samples);
   });
 
@@ -1178,7 +1038,7 @@ describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
   ) {
     stubFetch({ '/a.wav': 'ok' });
     const fake = makeFakeAdapter();
-    const audio = makeAudioBuffer(2, VIEW_RATE, audioChannels);
+    const audio = makeAudioBuffer(2, VIEW_RATE, audioChannels, LEVEL);
     fake.setDecoded('/a.wav', audio);
     const decode = fake.holdDecode('/a.wav');
     let fileArrives!: () => void;
@@ -1364,7 +1224,7 @@ describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
       await settled(editor);
       expect(editor.samplesPerPixel).toBe(64);
       expectBlank(editor, id);
-      expect(jobs.map((job) => job.scale)).toEqual(regeneratePeaks ? [64] : []);
+      expect(jobs.map((job) => job.scale)).toEqual(regeneratePeaks ? [128] : []);
       jobs[0]?.finish();
       await settled(editor);
       if (regeneratePeaks) expect(firstPeak(editor, id)).toBe(GENERATED);

@@ -3234,7 +3234,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // before the children's deferred reconnect, and its descriptor reconcile
     // must still see which tracks have an element.
     this._forgetPeaksFetches();
-    this._peakPipeline.releaseFinePeaksNow();
     // The worker goes; the pipeline makes a new one on its next use, and the
     // peaks it was making are made again at the next sync.
     this._peakPipeline.terminate();
@@ -3339,7 +3338,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         this._peakPipeline.needsGeneration(source, this._renderSpp)
       );
       if (wanting) syncPeaksForChangedClips(this, this._loadedAudioTracks());
-      this._scheduleFinePeaksRelease();
     }
   }
 
@@ -4917,15 +4915,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     );
   }
   _peaksJobSettled(): void {
-    this._scheduleFinePeaksRelease();
     this.requestUpdate(); // a failed one ends the wait of `_awaitsPeaks`
-  }
-  /** Free the peaks of a close zoom once the view has rested where they are not needed. */
-  private _scheduleFinePeaksRelease(): void {
-    this._peakPipeline.releaseFinePeaks(
-      () => this._clipSources.values(),
-      () => this._renderSpp
-    );
   }
   /** A clip has its peaks: its preview goes. */
   _clipPeaksReady(clipId: ClipId): void {
@@ -7351,29 +7341,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                         this._peaksData.get(clip.id) ?? this._peaksFiles.preview(clip.id);
                       const { clipLeft, width } = this._clipBox(clip, sr, spp);
                       // Per-segment waveform rendering for variable tempo.
-                      // Uses base-scale (128) peaks directly — segments handle stretching,
-                      // so no BPM-dependent intermediate resampling needed.
                       let clipSegments: WaveformSegment[] | undefined;
                       let segmentChannels: Peaks[] | undefined;
                       let lineZoom = peakData?.lineSamplesPerPixel;
                       if (this.scaleMode === 'beats' && this.secondsToTicks) {
                         const source = this._clipSources.get(clip.id);
-                        const basePeaks = source
-                          ? this._peakPipeline.getBaseScalePeaks(
-                              source,
-                              spp,
-                              this.mono,
-                              peakSlice(clip, sourceRateOf(source))
-                            )
-                          : null;
-                        if (basePeaks) {
+                        const unit = source && this._peakPipeline.segmentScale(source, spp);
+                        if (source && unit) {
                           // The part the clip plays, in the samples of its peaks.
-                          const peaksRate = basePeaks.rate;
+                          const { rate: peaksRate, scale: baseScale } = unit;
                           const inSource = clipSourceSamples(clip, peaksRate);
-                          const baseScale = basePeaks.scale;
-                          segmentChannels = basePeaks.peaks.data;
-                          // Of peaks that are samples; each segment has its own zoom.
-                          lineZoom = baseScale === 1 ? this._exactSpp : undefined;
                           const MIN_RENDER_STEP = 80;
                           const stepTicks = Math.max(
                             MIN_RENDER_STEP,
@@ -7413,6 +7390,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                               pixelEnd: (segEndTick - segStartTick) / this.ticksPerPixel,
                             });
                           }
+                          const cut = this._peakPipeline.segmentPeaks(
+                            clip,
+                            source,
+                            { samplesPerPixel: spp, mono: this.mono, width },
+                            clipSegments
+                          );
+                          segmentChannels = cut?.peaks.data;
+                          clipSegments = cut?.segments;
+                          // Of peaks that are samples; each segment has its own zoom.
+                          lineZoom = baseScale === 1 && clipSegments ? this._exactSpp : undefined;
                         }
                       }
                       // One row per channel the clip is drawn with, also

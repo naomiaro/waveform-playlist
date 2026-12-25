@@ -12,6 +12,8 @@ vi.mock('../workers/peaksWorker', () => ({
         duration: 1.0,
         sample_rate: 48000,
         channel: (_ch: number) => ({
+          min_sample: () => -100,
+          max_sample: () => 100,
           min_array: () => new Int16Array(100).fill(-100),
           max_array: () => new Int16Array(100).fill(100),
         }),
@@ -27,6 +29,8 @@ vi.mock('../workers/peaksWorker', () => ({
             duration: this.duration,
             sample_rate: this.sample_rate,
             channel: (_ch: number) => ({
+              min_sample: () => -100,
+              max_sample: () => 100,
               min_array: () => new Int16Array(newLength).fill(-100),
               max_array: () => new Int16Array(newLength).fill(100),
             }),
@@ -40,6 +44,8 @@ vi.mock('../workers/peaksWorker', () => ({
             ...this,
             length: sliceLen,
             channel: (_ch: number) => ({
+              min_sample: () => -100,
+              max_sample: () => 100,
               min_array: () => new Int16Array(sliceLen).fill(-100),
               max_array: () => new Int16Array(sliceLen).fill(100),
             }),
@@ -54,6 +60,7 @@ vi.mock('../workers/peaksWorker', () => ({
 }));
 
 import WaveformData from 'waveform-data';
+import { createClipFromSeconds } from '@waveform-playlist/core';
 import { PeakPipeline } from '../workers/peakPipeline';
 
 /** Data as the worker leaves it in the pipeline. */
@@ -80,6 +87,8 @@ function makeWaveformData(scale: number, length = 50): any {
     duration: 1.0,
     sample_rate: 48000,
     channel: (_ch: number) => ({
+      min_sample: () => -100,
+      max_sample: () => 100,
       min_array: () => new Int16Array(length).fill(-80),
       max_array: () => new Int16Array(length).fill(80),
     }),
@@ -94,6 +103,8 @@ function makeWaveformData(scale: number, length = 50): any {
         duration: this.duration,
         sample_rate: this.sample_rate,
         channel: (_ch: number) => ({
+          min_sample: () => -100,
+          max_sample: () => 100,
           min_array: () => new Int16Array(newLength).fill(-80),
           max_array: () => new Int16Array(newLength).fill(80),
         }),
@@ -106,18 +117,19 @@ function makeWaveformData(scale: number, length = 50): any {
 }
 
 describe('PeakPipeline', () => {
-  it('defaults baseScale to 128 and bits to 16', () => {
-    const pipeline = new PeakPipeline();
-    // Access private fields via any for testing
-    expect((pipeline as any)._scaleFor(makeBuffer(), 1024)).toBe(128);
-    expect((pipeline as any)._bits).toBe(16);
-  });
-
-  it('accepts custom baseScale and bits', () => {
-    const pipeline = new PeakPipeline(256, 8);
-    expect((pipeline as any)._scaleFor(makeBuffer(), 1024)).toBe(256);
-    expect((pipeline as any)._bits).toBe(8);
-  });
+  it.each([
+    [[], 128, 16],
+    [[256, 8], 256, 8],
+  ])(
+    'made with %j asks the worker for %d samples per peak of %d bits',
+    async (args, scale, bits) => {
+      const { createPeaksWorker } = await import('../workers/peaksWorker');
+      const pipeline = new PeakPipeline(...(args as [number?, (8 | 16)?]));
+      await pipeline.generatePeaks(makeBuffer(), 1024, false);
+      const { generate } = vi.mocked(createPeaksWorker).mock.results.slice(-1)[0].value;
+      expect(generate).toHaveBeenCalledWith(expect.objectContaining({ scale, bits }));
+    }
+  );
 
   it('generatePeaks returns PeakData with correct structure', async () => {
     const pipeline = new PeakPipeline();
@@ -211,32 +223,16 @@ describe('PeakPipeline', () => {
       expect(zoomed.data[0]).toHaveLength(2 * 14063);
     });
 
-    /** The mock worker's data is 48000 Hz at scale 128; the view is at `rate`. */
-    async function cachedAt(rate: () => number) {
-      const pipeline = new PeakPipeline(128, 16, rate);
+    it('counts the zoom in the samples of the buffer, at the rate of each call', () => {
+      let rate = 96000;
+      const pipeline = new PeakPipeline(128, 16, () => rate);
       const buf = makeBuffer();
-      const data = makeWaveformData(128);
-      generated(pipeline, buf, data);
-      return { pipeline, buf, data };
-    }
-
-    it('cuts the peaks at the zoom in the samples of the buffer', async () => {
-      const { pipeline, buf, data } = await cachedAt(() => 96000);
-
-      await pipeline.generatePeaks(buf, 1024, false);
-      pipeline.reextractPeaks(new Map([['c', buf]]), 2048, false);
-
-      expect(data.resample.mock.calls).toEqual([[{ scale: 512 }], [{ scale: 1024 }]]);
-    });
-
-    it('reads the rate at each call', async () => {
-      let rate = 48000;
-      const { pipeline, buf, data } = await cachedAt(() => rate);
-      pipeline.reextractPeaks(new Map([['c', buf]]), 1024, false);
-      rate = 96000;
-      pipeline.reextractPeaks(new Map([['c', buf]]), 1024, false);
-
-      expect(data.resample.mock.calls).toEqual([[{ scale: 1024 }], [{ scale: 512 }]]);
+      generated(pipeline, buf, makeWaveformData(128, 375));
+      const length = (zoom: number) =>
+        pipeline.reextractPeaks(new Map([['c', buf]]), zoom, false).get('c')!.length;
+      expect(length(1000)).toBe(96); // 500 of the buffer's samples
+      rate = 48000;
+      expect(length(1000)).toBe(48);
     });
   });
 
@@ -261,45 +257,22 @@ describe('PeakPipeline', () => {
     return { pipeline: new PeakPipeline(128, 16, () => viewRate), scales, answers };
   }
 
-  it.each([
-    [1024, 48000, 128],
-    [128, 48000, 128],
-    [127, 48000, 64],
-    [100, 48000, 64],
-    [3, 48000, 2],
-    [2, 48000, 1],
-    [2, 96000, 1],
-    [1, 48000, 1],
-    [0.5, 48000, 1],
-    [256, 96000, 128],
-    [255, 96000, 64],
-  ])('a zoom of %d at %d Hz asks the worker for scale %d', async (zoom, viewRate, scale) => {
-    const { pipeline, scales } = await askedPipeline(viewRate);
-    void pipeline.generatePeaks(makeBuffer(), zoom, false);
-    expect(scales).toEqual([scale]);
-  });
-
-  it('a finer zoom makes a new job once, and is blank until it is there', async () => {
+  it.each([1024, 100, 1, 0.5])('one job serves every zoom, asked for at %d', async (zoom) => {
     const { pipeline, scales, answers } = await askedPipeline(48000);
     const buf = makeBuffer();
-    const first = pipeline.generatePeaks(buf, 1024, false);
-    const finer = pipeline.generatePeaks(buf, 64, false);
-    expect(scales).toEqual([128]); // one job at a time
+    expect(pipeline.needsGeneration(buf, zoom)).toBe(true);
+    const first = pipeline.generatePeaks(buf, zoom, false);
+    const other = pipeline.generatePeaks(buf, 64, false);
     answers[0]();
-    await first;
-    expect(pipeline.needsGeneration(buf, 128)).toBe(false);
-    expect(pipeline.needsGeneration(buf, 64)).toBe(true);
-    expect(pipeline.reextractPeaks(new Map([['c', buf]]), 64, false).get('c')!.length).toBe(0);
-    // Its zoom may be gone by now: the caller asks again when it is not.
-    expect((await finer).length).toBe(0);
+    expect((await first).length).toBe(Math.ceil(48000 / zoom));
+    expect((await other).length).toBe(750);
+    for (const later of [2048, 128, 3]) {
+      expect(pipeline.needsGeneration(buf, later)).toBe(false);
+      expect((await pipeline.generatePeaks(buf, later, false)).length).toBe(
+        Math.ceil(48000 / later)
+      );
+    }
     expect(scales).toEqual([128]);
-    const again = pipeline.generatePeaks(buf, 64, false);
-    answers[1]();
-    expect((await again).length).toBeGreaterThan(0);
-    expect(scales).toEqual([128, 64]);
-    expect(pipeline.needsGeneration(buf, 64)).toBe(false);
-    await pipeline.generatePeaks(buf, 1024, false);
-    expect(scales).toHaveLength(2);
   });
 
   it('given peaks that reach the zoom leave nothing to generate', () => {
@@ -313,43 +286,6 @@ describe('PeakPipeline', () => {
     pipeline.cacheWaveformData(buf, makeWaveformData(256));
     expect(pipeline.needsGeneration(buf, 256)).toBe(false);
     expect(pipeline.needsGeneration(buf, 255)).toBe(true);
-  });
-
-  it('finer peaks are not kept for a source its given peaks serve', () => {
-    let regenerate = true;
-    const pipeline = new PeakPipeline(
-      128,
-      16,
-      () => 48000,
-      () => regenerate
-    );
-    const buf = makeBuffer();
-    pipeline.cacheWaveformData(buf, makeWaveformData(256));
-    generated(pipeline, buf, makeWaveformData(64));
-    const release = () => {
-      pipeline.releaseFinePeaks(
-        () => [buf],
-        () => 64
-      );
-      pipeline.releaseFinePeaksNow();
-    };
-    release();
-    expect(pipeline.needsGeneration(buf, 64)).toBe(false);
-    regenerate = false;
-    release();
-    regenerate = true;
-    expect(pipeline.needsGeneration(buf, 64)).toBe(true);
-  });
-
-  it('an answer coarser than asked is not asked for again', async () => {
-    const { pipeline, scales, answers } = await askedPipeline(48000);
-    const buf = makeBuffer();
-    const asked = pipeline.generatePeaks(buf, 32, false);
-    answers[0](128);
-    expect((await asked).length).toBe(0);
-    expect(pipeline.needsGeneration(buf, 32)).toBe(false);
-    await pipeline.generatePeaks(buf, 32, false);
-    expect(scales).toEqual([32]);
   });
 
   it('a source with no audio never wants the worker', () => {
@@ -529,7 +465,9 @@ describe('PeakPipeline', () => {
 
       const generated = await pipeline.generatePeaks(buf, 1024, false);
       const [reextracted] = pipeline.reextractPeaks(new Map([['c', buf]]), 1024, false).values();
-      const base = pipeline.getBaseScalePeaks(buf, 1024, false)!.peaks;
+      const clip = createClipFromSeconds({ audioBuffer: buf, start: 0 });
+      const view = { samplesPerPixel: 1024, mono: false, width: 47 };
+      const base = pipeline.segmentPeaks(clip, buf, view, [])!.peaks;
       for (const peaks of [generated, reextracted, base]) {
         expect(peaks.data).toHaveLength(1);
         expect(peaks.data[0][1]).toBe(200);
@@ -647,7 +585,12 @@ describe('PeakPipeline', () => {
       scale: 512,
       length: 1,
       channels: 1,
-      channel: () => ({ min_array: () => [0], max_array: () => [0] }),
+      channel: () => ({
+        min_sample: () => -100,
+        max_sample: () => 100,
+        min_array: () => [0],
+        max_array: () => [0],
+      }),
       resample: () => ({}),
     });
 

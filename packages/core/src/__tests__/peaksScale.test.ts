@@ -101,9 +101,9 @@ describe('wantsGeneratedPeaks and peaksToDraw (#1262)', () => {
     }
   });
 
-  it('on, given ones are drawn at a zoom only they reach', () => {
+  it('on, generated ones are drawn at any zoom: they are cut with their audio', () => {
     const coarse = { scale: 512, sample_rate: 48000 };
-    expect(peaksToDraw(other, coarse, at(300, true))).toBe(other);
+    expect(peaksToDraw(other, coarse, at(300, true))).toBe(coarse);
     expect(peaksToDraw(other, coarse, at(200, true))).toBe(coarse);
   });
 });

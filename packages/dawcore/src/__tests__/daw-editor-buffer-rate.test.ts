@@ -71,11 +71,11 @@ describe('<daw-editor>: a clip at another sample rate than the context (#1263)',
     expect(editor._peaksData.get(clip.id).length).toBe(BOX_PX);
   });
 
-  it('its peaks still fill the box after a zoom, and finer than they are the clip is blank', async () => {
+  it('its peaks still fill the box after a zoom, also finer than they are', async () => {
     const { editor, clip } = await mountMixedRate();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    for (const zoom of [512, 256, 140]) {
+    for (const zoom of [512, 256, 140, 139, 50, 3]) {
       editor.samplesPerPixel = zoom;
       await editor.updateComplete;
       const width = parseInt(boxWidth(editor), 10);
@@ -83,10 +83,6 @@ describe('<daw-editor>: a clip at another sample rate than the context (#1263)',
       expect(length).toBe(width);
       expect(editor.samplesPerPixel).toBe(zoom);
     }
-    editor.samplesPerPixel = 139; // needs scale 127 of the 44.1 kHz buffer
-    await editor.updateComplete;
-    expect(editor.samplesPerPixel).toBe(139);
-    expect(editor._peaksData.get(clip.id).length).toBe(0);
   });
 
   it('moves the same audio across a pixel boundary and back (#1279)', async () => {

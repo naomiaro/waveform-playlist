@@ -2,8 +2,8 @@
  * useWaveformDataCache
  *
  * Generates a WaveformData object per unique AudioBuffer in a web worker.
- * These enable near-instant zoom changes via WaveformData.resample() instead
- * of re-scanning raw audio samples.
+ * With the audio itself they give the bars at every zoom (core's
+ * `cutAudioPeaks`), so a buffer needs one job, whatever the zoom levels are.
  *
  * Results are looked up by AudioBuffer during render (`getWaveformData`), so a
  * `tracks` change that only rearranges clips of already-generated buffers
@@ -15,11 +15,8 @@
  * - Creates the worker lazily on first clip needing generation
  * - One job at a time per unique AudioBuffer; it keeps running across `tracks`
  *   changes
- * - At the scale the finest zoom level (`baseScale`, in samples at `viewRate`)
- *   needs in the buffer's own samples, but not below core's base scale of 128
- *   until the zoom shown needs finer ones, and freed 2 s after none does
- *   (core's `GeneratedPeaks`, the store and the rule `<daw-editor>` has too).
- *   Until they are there the clip is blank, since `resample()` only goes coarser
+ * - At core's `GENERATED_PEAKS_SCALE`, as `<daw-editor>`. Until they are there
+ *   the clip is blank
  * - For a clip with its own `waveformData` only with `regeneratePeaks` on, when
  *   those are at another rate or too coarse for the zoom shown now (core's
  *   `wantsGeneratedPeaks`)
@@ -30,7 +27,7 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { GeneratedPeaks, generatedPeaksScale, wantsGeneratedPeaks } from '@waveform-playlist/core';
+import { GENERATED_PEAKS_SCALE, wantsGeneratedPeaks } from '@waveform-playlist/core';
 import type { ClipTrack } from '@waveform-playlist/core';
 import {
   MAX_PEAK_GENERATION_ATTEMPTS,
@@ -41,8 +38,7 @@ import { usableWaveformData } from '../utils/givenPeaks';
 import { createPeaksWorker, type PeaksWorkerApi } from '../workers/peaksWorker';
 
 export interface UseWaveformDataCacheReturn {
-  /** Worker-generated waveform data for a buffer, when it is fine enough for the
-   *  zoom shown. Its identity changes with the zoom, the finest level and the rate. */
+  /** Worker-generated waveform data for a buffer, when it is there. */
   getWaveformData: (audioBuffer: AudioBuffer) => WaveformData | undefined;
   /** Bumped each time a buffer's waveform data becomes available. */
   version: number;
@@ -72,19 +68,22 @@ function buffersNeedingGeneration(
 
 export function useWaveformDataCache(
   tracks: readonly ClipTrack[],
-  baseScale: number,
-  /** The rate `baseScale` counts samples at (the AudioContext's). Without it: each buffer's own. */
-  viewRate?: number,
-  /** For clips with peaks of their own: the editor's option, and the zoom shown now. */
+  /** The view, for clips with peaks of their own. */
   {
+    samplesPerPixel,
+    viewRate,
     regeneratePeaks = false,
-    samplesPerPixel = baseScale,
-  }: { regeneratePeaks?: boolean; samplesPerPixel?: number } = {}
+  }: {
+    samplesPerPixel: number;
+    /** The AudioContext's. Without it own peaks are taken to be at it. */
+    viewRate?: number;
+    regeneratePeaks?: boolean;
+  }
 ): UseWaveformDataCacheReturn {
   const [version, setVersion] = useState(0);
 
   const workerRef = useRef<PeaksWorkerApi | null>(null);
-  const [generated] = useState(() => new GeneratedPeaks<WaveformData>());
+  const generatedByBufferRef = useRef<WeakMap<AudioBuffer, WaveformData>>(new WeakMap());
   const inflightByBufferRef = useRef<WeakMap<AudioBuffer, Promise<void>>>(new WeakMap());
   const failuresByBufferRef = useRef<WeakMap<AudioBuffer, number>>(new WeakMap());
   // Changes on unmount. A job started in an earlier mount (StrictMode
@@ -101,23 +100,9 @@ export function useWaveformDataCache(
     return workerRef.current;
   }, []);
 
-  const scaleFor = useCallback(
-    (peaksRate: number) => {
-      const rate = viewRate ?? peaksRate;
-      const needed = generated.scaleFor(samplesPerPixel, rate, peaksRate);
-      const finest = Math.floor(
-        generatedPeaksScale(Math.min(baseScale, samplesPerPixel), rate, peaksRate)
-      );
-      // One job for every close level: a level that is no multiple of the scale
-      // is drawn from neighbouring samples too.
-      return generated.isFine(needed) ? finest : Math.max(needed, finest);
-    },
-    [baseScale, samplesPerPixel, viewRate, generated]
-  );
-
   const getWaveformData = useCallback(
-    (audioBuffer: AudioBuffer) => generated.at(audioBuffer, scaleFor(audioBuffer.sampleRate)),
-    [generated, scaleFor]
+    (audioBuffer: AudioBuffer) => generatedByBufferRef.current.get(audioBuffer),
+    []
   );
 
   /** Whether a clip with these peaks of its own needs the worker's at this zoom too. */
@@ -125,7 +110,6 @@ export function useWaveformDataCache(
     (own: WaveformData | undefined) =>
       wantsGeneratedPeaks(own, {
         samplesPerPixel,
-        // Without the view's rate (no adapter yet) own peaks are taken to be at it.
         viewRate: viewRate ?? own?.sample_rate ?? 0,
         regeneratePeaks,
       }),
@@ -133,12 +117,13 @@ export function useWaveformDataCache(
   );
 
   useEffect(() => {
+    const generatedByBuffer = generatedByBufferRef.current;
     const inflightByBuffer = inflightByBufferRef.current;
     const session = mountSessionRef.current;
     const failuresByBuffer = failuresByBufferRef.current;
     const buffers = buffersNeedingGeneration(
       tracks,
-      (audioBuffer) => getWaveformData(audioBuffer) !== undefined,
+      (audioBuffer) => generatedByBuffer.has(audioBuffer),
       wantsGenerated,
       inflightByBuffer,
       failuresByBuffer
@@ -162,18 +147,17 @@ export function useWaveformDataCache(
         }
       };
 
-      const askedScale = scaleFor(audioBuffer.sampleRate);
       const job: Promise<void> = worker
         .generate({
           channels,
           length: audioBuffer.length,
           sampleRate: audioBuffer.sampleRate,
-          scale: askedScale,
+          scale: GENERATED_PEAKS_SCALE,
           bits: 16,
           splitChannels: true,
         })
         .then((waveformData) => {
-          generated.set(audioBuffer, waveformData, askedScale);
+          generatedByBuffer.set(audioBuffer, waveformData);
           settle();
           if (mountSessionRef.current !== session) return;
           setVersion((v) => v + 1);
@@ -190,21 +174,7 @@ export function useWaveformDataCache(
 
       inflightByBuffer.set(audioBuffer, job);
     }
-    // `version`: a job that finished may have been asked for at a coarser scale
-    // than the zoom levels or the rate need by now.
-  }, [tracks, version, generated, getWaveformData, scaleFor, wantsGenerated, getWorker]);
-
-  // After each change of the zoom, the clips or the peaks.
-  useEffect(() => {
-    generated.releaseFineAtRest(() => {
-      const clips = tracks.flatMap((track) => track.clips);
-      return clips.flatMap((clip) => {
-        const { audioBuffer } = clip;
-        if (!audioBuffer || !wantsGenerated(usableWaveformData(clip))) return [];
-        return generated.isFine(scaleFor(audioBuffer.sampleRate)) ? [audioBuffer] : [];
-      });
-    });
-  }, [tracks, version, generated, scaleFor, wantsGenerated]);
+  }, [tracks, wantsGenerated, getWorker, version]);
 
   // Terminate worker on unmount. Terminating rejects the jobs still running,
   // so forget them: a remount (StrictMode) starts them again on a new worker.
@@ -214,9 +184,8 @@ export function useWaveformDataCache(
       inflightByBufferRef.current = new WeakMap();
       workerRef.current?.terminate();
       workerRef.current = null;
-      generated.releaseFineNow();
     };
-  }, [generated]);
+  }, []);
 
   return { getWaveformData, version };
 }

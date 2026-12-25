@@ -532,13 +532,11 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
 
   // Everything the provider publishes about the tracks, derived from the
   // arrangement during render and never written back (#812).
-  const baseScale = useMemo(() => Math.min(...stableZoomLevels), [stableZoomLevels]);
   const view = useArrangementView(arrangement, {
     samplesPerPixel,
     sampleRate,
     mono,
     regeneratePeaks,
-    baseScale,
     placeholderSampleRate: isSampleRateKnown ? sampleRate : null,
   });
   const { tracks, duration } = view;

@@ -1,5 +1,6 @@
 import { runInNewContext } from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cutAudioPeaks } from '@waveform-playlist/core';
 import { createWaveformDataWorker } from '../peaks/waveformDataWorker';
 import {
   MAX_PEAK_GENERATION_ATTEMPTS,
@@ -175,6 +176,40 @@ describe('the worker script', () => {
     expect(await runScript(stereo)).toEqual(both);
     expect(await runScript({ ...stereo, split_channels: false })).toEqual(pairs);
   });
+});
+
+describe("core's cut of the audio (`cutAudioPeaks`)", () => {
+  it.each([5, 100, 300])(
+    'gives what the worker makes at a scale of %d, from its peaks of 128 samples',
+    async (zoom) => {
+      const length = 5000;
+      let state = 1;
+      const samples = Float32Array.from({ length }, () => {
+        state = (state * 16807) % 2147483647;
+        return 1.2 * (state / 1073741823 - 1); // over full scale too
+      });
+      const job = { channels: [samples.slice().buffer], length };
+      const base = await runScript({ ...job, scale: 128 });
+      const generated = {
+        scale: 128,
+        bits: 16,
+        length: base.length / 2,
+        channel: () => ({
+          min_sample: (i: number) => base[2 * i],
+          max_sample: (i: number) => base[2 * i + 1],
+        }),
+      };
+      const audio = {
+        length,
+        sampleRate: 48000,
+        numberOfChannels: 1,
+        getChannelData: () => samples,
+      } as unknown as AudioBuffer;
+      const view = { samplesPerPixel: zoom, viewRate: 48000, mono: false };
+      const cut = cutAudioPeaks(audio, generated, view);
+      expect([...cut.data[0]]).toEqual(await runScript({ ...job, scale: zoom }));
+    }
+  );
 });
 
 describe('peakGenerationFailureText', () => {
