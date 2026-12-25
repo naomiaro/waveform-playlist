@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { createTrack, withTake } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack, LoadingClip } from '@waveform-playlist/core';
-import { createArrangement } from '../index';
+import { EditorEngine, createArrangement } from '../index';
 import type { ArrangementChangeInfo, ArrangementEdit } from '../index';
+import { attachTimeBase } from '../arrangement/attach';
+import { mapAdapter } from './helpers/mapAdapter';
 import { sampleClip } from './helpers/samples';
 
 const buffer = (id: string) =>
@@ -370,6 +372,176 @@ describe('the edit a subscriber is told of', () => {
     arrangement.reorderTrack('C', 2);
     const ids = told.flatMap(({ edit }) => (edit ? [edit.trackIds] : []));
     expect(ids).toEqual([['D', 'E'], ['D', 'E'], ['A', 'B'], undefined]);
+  });
+
+  describe('after a tempo change, which moves the starts and leaves the lengths', () => {
+    const take = (a: Subject, id: string, start: number, duration: number) => {
+      const [first] = a.getTracks();
+      const cut = withTake(first, clip(id, start, duration), a.getTracks());
+      a.updateTrack('A', cut.track, { removedClips: cut.removedClips });
+    };
+    const steps: Array<[string, (a: Subject) => void, unknown[]]> = [
+      ['a split', (a) => a.splitClip('a2', 5), ['clipSplit', 'A', 'a2', 1]],
+      ['a take inside a clip', (a) => take(a, 'take', 4.5, 1), ['clipAdd', 'A', 'take', 1]],
+      ['a take over the end of a clip', (a) => take(a, 'take', 5, 4), ['clipAdd', 'A', 'take', 1]],
+      [
+        'a take over the start of a clip',
+        (a) => take(a, 'take', 3, 2),
+        ['clipAdd', 'A', 'take', 1],
+      ],
+      ['a take over two clips', (a) => take(a, 'take', 1, 4), ['clipAdd', 'A', 'take', 1]],
+      ['a take over a whole clip', (a) => take(a, 'take', 3, 5), ['clipAdd', 'A', 'take', 1]],
+    ];
+    it.each(
+      steps.flatMap(([name, act, told]) =>
+        [40, 100, 119, 300].map((bpm) => [name, bpm, act, told] as const)
+      )
+    )('tells the undo and redo of %s as the edit was told, at %i bpm', (_, bpm, act, told) => {
+      const { arrangement, edits } = setup();
+      const engine = new EditorEngine({ arrangement, bpm: 120 });
+      act(arrangement);
+      expect(edits().filter(Boolean)).toEqual([['made', ...told]]);
+      engine.setTempo(bpm);
+      expect(edits()).toEqual([undefined]);
+      arrangement.undo();
+      arrangement.redo();
+      expect(edits()).toEqual([
+        ['undone', ...told],
+        ['redone', ...told],
+      ]);
+      // Set while it is undone, too.
+      arrangement.undo();
+      engine.setTempo(90);
+      arrangement.redo();
+      expect(edits()).toEqual([['undone', ...told], undefined, ['redone', ...told]]);
+    });
+
+    it('tells a take over a clip that is loading, whose times lie between two grid units', () => {
+      for (let i = 0; i < 300; i++) {
+        const { arrangement, edits } = setup();
+        arrangement.addClip('C', {
+          id: 'l1',
+          src: 'l1.mp3',
+          start: 1 + ((i * Math.SQRT2) % 1),
+          offset: (i * Math.E) % 1,
+          duration: 3 + ((i * Math.PI) % 1),
+        });
+        const engine = new EditorEngine({ arrangement, bpm: 120 });
+        const cut = withTake(
+          arrangement.getTracks()[2],
+          {
+            ...clip('take', 0, 1),
+            start: 2 + ((i * Math.LN2) % 1),
+            duration: 0.5 + ((i * Math.LN10) % 1),
+          },
+          arrangement.getTracks()
+        );
+        arrangement.updateTrack('C', cut.track, { removedClips: cut.removedClips });
+        engine.setTempo(97.3 + i / 3);
+        arrangement.undo();
+        expect(edits().filter(Boolean)).toEqual([
+          ['made', 'clipAdd', 'C', 'take', 1],
+          ['undone', 'clipAdd', 'C', 'take', 1],
+        ]);
+      }
+    });
+
+    it('tells them the same after another engine came with another tempo', () => {
+      const { arrangement, edits } = setup();
+      const engine = new EditorEngine({ arrangement, bpm: 120 });
+      arrangement.splitClip('a2', 5);
+      engine.dispose();
+      new EditorEngine({ arrangement, bpm: 60 });
+      arrangement.undo();
+      expect(edits().filter(Boolean)[1]).toEqual(['undone', 'clipSplit', 'A', 'a2', 1]);
+    });
+
+    it('tells them the same after a time base with another tempo was attached', () => {
+      const { arrangement, edits } = setup();
+      const engine = new EditorEngine({ arrangement, bpm: 120 });
+      arrangement.splitClip('a2', 5);
+      engine.dispose();
+      attachTimeBase(arrangement, {
+        ppqn: 960,
+        secondsToTicks: (seconds) => Math.round(seconds * 960),
+        ticksToSeconds: (tick) => tick / 960,
+      });
+      expect(arrangement.getTracks()[0].clips[1].start).toBe(8);
+      arrangement.undo();
+      expect(edits().filter(Boolean)[1]).toEqual(['undone', 'clipSplit', 'A', 'a2', 1]);
+    });
+
+    it('still goes by the place of the clips after engines that moved none, or could not be built', () => {
+      const { arrangement, edits } = setup();
+      new EditorEngine({ arrangement, bpm: 120 }).dispose();
+      // The end cut off, and another stretch of the same audio put after it.
+      arrangement.updateTrack('A', (t) => ({
+        ...t,
+        clips: [
+          t.clips[0],
+          { ...(t.clips[1] as AudioClip), duration: 1 },
+          { ...clip('a2', 7, 1), id: 'copy', offset: 2 },
+        ],
+      }));
+      expect(edits().filter(Boolean)).toEqual([['made', 'several', undefined, undefined, 2]]);
+      const adapter = Object.assign(mapAdapter({ tempos: [{ tick: 0, bpm: 60 }] }), {
+        setTempo: () => {
+          throw new Error('no tempo');
+        },
+      });
+      new EditorEngine({ arrangement, bpm: 120 }).dispose();
+      expect(() => new EditorEngine({ arrangement, adapter, bpm: 90 })).toThrow('no tempo');
+      arrangement.undo();
+      expect(edits().filter(Boolean)).toEqual([['undone', 'several', undefined, undefined, 2]]);
+    });
+
+    /** `a2` plays 1 to 3 s of its audio, at 4 s on the timeline. */
+    const twoEdits: Array<[string, (a2: AudioClip) => AudioClip[]]> = [
+      [
+        'an end cut off, and a shorter clip added after it',
+        (a2) => [{ ...a2, duration: 0.5 }, clip('new', 8, 1)],
+      ],
+      [
+        'an end cut off, and a longer clip added before it',
+        (a2) => [{ ...a2, duration: 1.5 }, clip('new', 2.5, 1)],
+      ],
+      [
+        'a middle cut out, and a longer clip added after it',
+        (a2) => [
+          { ...a2, duration: 0.5 },
+          { ...a2, id: 'tail', start: 5, duration: 1, offset: 2 },
+          clip('new', 8, 1),
+        ],
+      ],
+      [
+        'an end cut off, and audio from before the clip added after it',
+        (a2) => [
+          { ...a2, duration: 1 },
+          { ...a2, id: 'r', start: 7, duration: 0.5, offset: 0 },
+        ],
+      ],
+      [
+        'an end cut off, and audio from past the clip added after it',
+        (a2) => [
+          { ...a2, duration: 1 },
+          { ...a2, id: 'r', start: 7, duration: 0.8, offset: 2.5 },
+        ],
+      ],
+    ];
+    it.each(twoEdits)('is still several for %s', (_, edited) => {
+      const { arrangement, edits } = setup();
+      const engine = new EditorEngine({ arrangement, bpm: 120 });
+      arrangement.updateTrack('A', (t) => ({
+        ...t,
+        clips: [t.clips[0], ...edited(t.clips[1] as AudioClip)],
+      }));
+      engine.setTempo(60);
+      arrangement.undo();
+      expect(edits().filter(Boolean)).toEqual([
+        ['made', 'several', undefined, undefined, 2],
+        ['undone', 'several', undefined, undefined, 2],
+      ]);
+    });
   });
 
   it('takes the same clips in another order for a change of the track', () => {

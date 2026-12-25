@@ -22,6 +22,12 @@ export interface SavedState {
    * of them was moved.
    */
   readonly moved?: TrackId;
+  /**
+   * How many times a tempo had moved clips when the state was saved. On an
+   * undo or redo step it is that of the edit, as `moved` is: another count
+   * than the current one says that the edit was made at another tempo.
+   */
+  readonly tempoMoves?: number;
 }
 
 export interface History {
@@ -60,9 +66,11 @@ export function pushStep(history: History, state: SavedState, limit: number): Hi
   return { undo: undo.length > limit ? undo.slice(undo.length - limit) : undo, redo: [] };
 }
 
-/** `state` as the step on the other side of an edit that moved `moved`. */
-const asStep = (state: SavedState, moved: TrackId | undefined): SavedState =>
-  moved === undefined ? state : { ...state, moved };
+/** `state` as the step on the other side of the edit that `step` was saved for. */
+const asStep = (state: SavedState, { moved, tempoMoves }: SavedState): SavedState => {
+  if (moved === undefined && tempoMoves === state.tempoMoves) return state;
+  return { ...state, tempoMoves, ...(moved === undefined ? {} : { moved }) };
+};
 
 /** Step back. `current` becomes the state to redo. Null when there is nothing to undo. */
 export function undoStep(
@@ -74,7 +82,7 @@ export function undoStep(
   return {
     history: {
       undo: history.undo.slice(0, -1),
-      redo: [...history.redo, asStep(current, state.moved)],
+      redo: [...history.redo, asStep(current, state)],
     },
     state,
   };
@@ -89,7 +97,7 @@ export function redoStep(
   const state = history.redo[history.redo.length - 1];
   return {
     history: {
-      undo: [...history.undo, asStep(current, state.moved)],
+      undo: [...history.undo, asStep(current, state)],
       redo: history.redo.slice(0, -1),
     },
     state,

@@ -299,6 +299,8 @@ export class ArrangementImpl implements Arrangement {
   );
   /** Where the clips were placed, for what a clip does not say itself. */
   private readonly _places = new ClipPlaces();
+  /** How many times a tempo moved clips: whether an edit was made at the tempo of now. */
+  private _tempoMoves = 0;
   /** How many changes were announced: whether there was one since. */
   private _announced = 0;
   private _history: History = EMPTY_HISTORY;
@@ -539,6 +541,7 @@ export class ArrangementImpl implements Arrangement {
       gesture: this._gesture,
       transaction: this._transaction,
       ppqn: this._tickPpqn,
+      tempoMoves: this._tempoMoves,
       ticks: [...found.ticks.keys()].map(
         (clip) => [clip, this._places.tickOf(clip), this._places.placedOn(clip)] as const
       ),
@@ -546,7 +549,7 @@ export class ArrangementImpl implements Arrangement {
     this._timeBase = timeBase;
     this._tickPpqn = timeBase.ppqn;
     for (const [clip, { tick, placedOn }] of found.ticks) this._places.set(clip, tick, placedOn);
-    this._places.tempoChanged(found.clips);
+    this._tempoChanged(found.clips);
     this._history = history;
     this._gesture = gesture;
     this._transaction = transaction;
@@ -564,6 +567,7 @@ export class ArrangementImpl implements Arrangement {
       if (!isUndone || this._announced !== announced) return;
       for (const [clip, tick, placedOn] of before.ticks) this._places.set(clip, tick, placedOn);
       this._tickPpqn = before.ppqn;
+      this._tempoMoves = before.tempoMoves;
       this._history = before.history;
       this._gesture = before.gesture;
       this._transaction = before.transaction;
@@ -1095,7 +1099,7 @@ export class ArrangementImpl implements Arrangement {
     }, moves);
     this._tracks = derive(this._tracks);
     this._mapStoredTracks(derive);
-    this._places.tempoChanged(moves);
+    this._tempoChanged(moves);
     this._tracksVersion++;
     this._emit({ type: 'recompute' });
   }
@@ -1313,7 +1317,15 @@ export class ArrangementImpl implements Arrangement {
 
   /** The tracks and the mix as they are now: what an undo step or a transaction's base saves. */
   private _currentState(): SavedState {
-    return { tracks: this._tracks, mixer: this._mixer };
+    return { tracks: this._tracks, mixer: this._mixer, tempoMoves: this._tempoMoves };
+  }
+
+  /** The tempo changed: each of `clips` is a clip before and after it. */
+  private _tempoChanged(
+    clips: ReadonlyMap<AudioClip | LoadingClip, AudioClip | LoadingClip>
+  ): void {
+    this._places.tempoChanged(clips);
+    if ([...clips].some(([was, is]) => was.start !== is.start)) this._tempoMoves++;
   }
 
   /** Every tracks array the arrangement can still return to, and the current one (for the sources). */
