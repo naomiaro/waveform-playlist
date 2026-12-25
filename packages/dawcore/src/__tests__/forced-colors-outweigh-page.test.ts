@@ -34,6 +34,7 @@ const RECORD_BUTTON = [
   "button[aria-pressed='true']: forced-color-adjust background border-color color",
   "button[aria-pressed='true']:focus-visible: outline outline-offset",
 ];
+const CLIP_PANEL = ["button[aria-disabled='true']: color"];
 const EXPECTED: Record<string, string[]> = {
   'daw-mute-button': TRACK_TOGGLE,
   'daw-solo-button': TRACK_TOGGLE,
@@ -45,6 +46,7 @@ const EXPECTED: Record<string, string[]> = {
   'daw-play-pause-button': TRANSPORT_BUTTON,
   'daw-stop-button': TRANSPORT_BUTTON,
   'daw-record-button': RECORD_BUTTON,
+  'daw-clip-controls': CLIP_PANEL,
 };
 
 describe('forced colours outweigh a page', () => {
@@ -63,6 +65,7 @@ describe('forced colours outweigh a page', () => {
     'daw-play-pause-button',
     'daw-stop-button',
     'daw-record-button',
+    'daw-clip-controls',
   ])('%s', (tag) => {
     const ctor = customElements.get(tag) as unknown as { elementStyles: { cssText: string }[] };
     const css = ctor.elementStyles

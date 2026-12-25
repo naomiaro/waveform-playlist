@@ -27,6 +27,7 @@ import './elements/daw-keyboard-shortcuts';
 import './elements/daw-spectrogram';
 import './elements/daw-time-display';
 import './elements/daw-time-format';
+import './elements/daw-clip-controls';
 import './elements/daw-player';
 
 export { DawAnnotationElement } from './elements/daw-annotation';
@@ -59,6 +60,7 @@ export { DawKeyboardShortcutsElement } from './elements/daw-keyboard-shortcuts';
 export { DawSpectrogramElement } from './elements/daw-spectrogram';
 export { DawTimeDisplayElement } from './elements/daw-time-display';
 export { DawTimeFormatElement } from './elements/daw-time-format';
+export { DawClipControlsElement } from './elements/daw-clip-controls';
 export { DawPlayerElement } from './elements/daw-player';
 
 export { AudioResumeController } from './controllers/audio-resume-controller';
