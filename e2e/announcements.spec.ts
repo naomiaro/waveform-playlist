@@ -218,7 +218,7 @@ const TAKES = [
       await page.getByRole('combobox', { name: /Microphone/ }).selectOption('timed');
       await page.getByRole('button', { name: '+ New Track' }).click();
     },
-    record: (page: Page) => page.getByRole('button', { name: 'Start recording' }),
+    record: (page: Page) => page.getByRole('button', { name: 'Record', exact: true }),
   },
   {
     name: '<daw-editor>',

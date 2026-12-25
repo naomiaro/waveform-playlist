@@ -422,8 +422,8 @@ describe('the focus after a track with an app panel is removed', () => {
     await act(async () => {
       two.blur();
       two.dispatchEvent(new FocusEvent('blur', { relatedTarget: one }));
-    });
-    act(() => {
+      // One task, as in a browser: a timer that ran in between would let go.
+      await Promise.resolve();
       one.focus();
       arrangement.removeTrack('b');
     });
@@ -441,8 +441,7 @@ describe('the focus after a track with an app panel is removed', () => {
     await act(async () => {
       remove.blur();
       remove.dispatchEvent(new FocusEvent('blur', { relatedTarget: button('Elsewhere') }));
-    });
-    await act(async () => {
+      await Promise.resolve();
       button('Elsewhere').focus();
       await new Promise((done) => setTimeout(done));
       button('Elsewhere').blur();
