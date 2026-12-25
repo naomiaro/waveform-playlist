@@ -12,7 +12,7 @@ AppleScript's `last phrase` needs "Allow VoiceOver to be controlled with AppleSc
 ## Before you start
 
 - **The owner of the Mac has said yes to this session, and is away from it.** VoiceOver talks aloud and takes over the keyboard. A yes to an earlier session is not one to this one.
-- **One session at a time.** Nothing else may open a window meanwhile: VoiceOver reads the window in front. The owner's open browsers can stay open; headless ones do not disturb.
+- **One session at a time.** Nothing else may open a window meanwhile: VoiceOver reads the window in front. A dev server that starts meanwhile opens a page unless it has `BROWSER=none` (`docusaurus start`, also when `pnpm test` starts it), so tell your other agents. The owner's open browsers can stay open; headless ones do not disturb.
 - The terminal has the Screen Recording and Accessibility permissions, for Safari also Automation of Safari, and `swiftc` is installed. If something is missing, say which: do not switch on a permission or a setting yourself.
 
 ## A pass

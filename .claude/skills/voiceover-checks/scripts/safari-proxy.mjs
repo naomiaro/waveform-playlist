@@ -41,7 +41,8 @@ function press(code) {
   if (!Number.isInteger(code)) return 'not a key code';
   fs.writeFileSync(VO_OWN, '');
   const script = `tell application "System Events"
-    if name of first process whose frontmost is true is not "Safari" then return "Safari is not in front"
+    set inFront to name of first process whose frontmost is true
+    if inFront is not "Safari" then return inFront & " is in front, not Safari"
     key code ${code}
     return "pressed"
   end tell`;
