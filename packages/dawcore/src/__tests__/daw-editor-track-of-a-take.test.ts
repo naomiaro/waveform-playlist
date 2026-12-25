@@ -265,6 +265,28 @@ describe('a <daw-track> the page takes out during the take', () => {
     expect(s.names()).toEqual(['B']);
   });
 
+  it('put back after the arrangement let the track go, it waits for the Undo that brings it back', async () => {
+    const s = await setup();
+    const own = s.editor.arrangement;
+    const take = addFakeTake(own, s.trackId);
+    s.element.remove();
+    await tick(3);
+    take.end();
+    own.removeTrack(s.trackId);
+    await tick(3);
+    s.editor.append(s.element);
+    await tick(4);
+    // Not a second track: the one an Undo can bring back is still its own.
+    expect(s.names()).toEqual(['B']);
+    expect(own.canUndo).toBe(true);
+
+    own.undo();
+    await tick(3);
+    expect(s.names()).toEqual(['A', 'B']);
+    s.element.name = 'A2';
+    expect(s.names()).toEqual(['A2', 'B']);
+  });
+
   it('of the own arrangement, while the page has handed in another: it stays there', async () => {
     const s = await setup();
     const own = s.editor.arrangement;

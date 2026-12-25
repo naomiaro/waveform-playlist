@@ -2462,10 +2462,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       : read;
   }
   /** The extras a track of the arrangement takes when the editor has none for it. */
-  private _defaultExtras(trackId: TrackId): TrackExtras | null {
-    const track = this._arrangementOf(trackId)
-      .getTracks()
-      .find((t) => t.id === trackId);
+  private _defaultExtras(trackId: TrackId, arrangement: Arrangement): TrackExtras | null {
+    const track = arrangement.getTracks().find((t) => t.id === trackId);
     if (!track) return null;
     const kind = trackKind(track);
     return {
@@ -2594,9 +2592,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** @internal */
   _trackLinkState(trackId: TrackId): LinkState {
     // While a handed-in arrangement is set, the children are not played (P7).
-    if (this._handedIn && this._trackElements.has(trackId)) return 'detached';
+    // A track of the same id there is the app's, also before the element is registered.
+    if (this._handedIn) return this._hasPageTrack(trackId) ? 'detached' : 'pending';
     if (this._isEntered(trackId)) return 'live';
-    return this._extras.has(trackId) && !this._pending.has(trackId) ? 'detached' : 'pending';
+    return this._hasPageTrack(trackId) && !this._pending.has(trackId) ? 'detached' : 'pending';
   }
   /** @internal */
   _clipLinkState(trackId: TrackId, clipId: ClipId): LinkState {
@@ -3515,16 +3514,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   /**
    * Whether the editor has a page track of this id: waiting, in the own
-   * arrangement, or let go of by it. A track of the arrangement handed in is
-   * not the page's, nor are the settings kept under its id while no element
-   * of that id is registered.
+   * arrangement, or let go of by it (it entered that one and was not removed).
+   * Settings kept under the id alone do not make one: they may be those of a
+   * track of an arrangement handed in.
    */
   private _hasPageTrack(trackId: TrackId): boolean {
-    const holds = (a: Arrangement | null) => a?.getTracks().some((t) => t.id === trackId) ?? false;
-    if (this._pending.has(trackId) || holds(this._ownArrangement)) return true;
-    return (
-      this._extras.has(trackId) && (this._trackElements.has(trackId) || !holds(this._handedIn))
-    );
+    if (this._pending.has(trackId) || this._ownHolds(trackId)) return true;
+    return this._enteredInto.get(this._ownArrangement)?.has(trackId) ?? false;
+  }
+  private _ownHolds(trackId: TrackId): boolean {
+    return this._ownArrangement.getTracks().some((t) => t.id === trackId);
   }
   /** A `<daw-track>` is here: from its connected event or found on connect. */
   private _registerTrackElement(trackId: TrackId, trackEl: DawTrackElement): void {
@@ -3538,6 +3537,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // the arrangement and the descriptors (#848), so the children's
     // reconnect enters nothing again, also a track an Undo took out.
     if (this._hasPageTrack(trackId)) {
+      // Also one an Undo brought back after its removal: the page's again.
+      if (this._ownHolds(trackId)) this._noteEntered(trackId, this._ownArrangement);
       this._trackElements.set(trackId, trackEl);
       this._notifyTrackControls();
       // The row reads the element (#484): an element inserted again for a
@@ -3687,12 +3688,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // clip may not even have connected yet): reject it (#917).
     const arrangementTrack = holder.getTracks().find((t) => t.id === trackId);
     const holds = (a: Arrangement) => a.getTracks().some((t) => t.id === trackId);
-    this._rejectAwaitedClips(
-      (_, awaitedTrackId) => awaitedTrackId === trackId,
-      new Error('the track of the clip was removed before the clip loaded')
-    );
+    // Not for a track of an arrangement that is not played: the app's of that id
+    // may be in the one that is (a waiting track's are rejected by `_settleEntry`).
     const clipIds = arrangementTrack?.clips.map((c) => c.id) ?? [];
-    this._announcer.forget(trackId, clipIds);
+    if (holder === this._arrangement) {
+      this._rejectAwaitedClips(
+        (_, awaitedTrackId) => awaitedTrackId === trackId,
+        new Error('the track of the clip was removed before the clip loaded')
+      );
+      this._announcer.forget(trackId, clipIds);
+    }
     this._peaksFiles.forget(clipIds);
     this._effectsManager?.disposeTrackChain(trackId);
     // Clean up per-clip data before removing the track
@@ -3706,8 +3711,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       }
       this._peaksData = nextPeaks;
     }
-    // The app's track of the arrangement played: the page's of the same id stays.
-    if (!(isPageTrack && holder === this._handedIn)) this._forgetTrack(trackId);
+    // The app's track of the arrangement played: the editor's own of the same id stays.
+    const ownStays = holder === this._handedIn && (isPageTrack || this._ownHolds(trackId));
+    if (!ownStays) this._forgetTrack(trackId);
+    // Gone from the own arrangement: an element put back is a new arrival, also
+    // when an app's track of that id was given settings meanwhile.
+    if (holder === this._ownArrangement) {
+      this._enteredInto.get(holder)?.delete(trackId);
+      this._enteredIds.delete(trackId);
+    }
     // The page's removal of its element is not an undo step and takes the
     // track out of every state (#994); the editor's removeTrack() is one step.
     // The engine follows (incremental removal, playback goes on).
@@ -3988,7 +4000,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // before the track is appended announces itself first, and the track's
     // entry takes it over.
     if (!entered && (this._pending.has(trackId) || !this._trackElements.has(trackId))) return true;
-    const toExtras = this._extras.get(trackId) ?? this._defaultExtras(trackId);
+    const toExtras = this._extras.get(trackId) ?? this._defaultExtras(trackId, arrangement);
     if (!entered || !toExtras) {
       // Into a detached track (removed through the arrangement): refused. The clip
       // stays where it is; the element is taken here, shows detached, and is
@@ -4707,10 +4719,17 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /**
    * Every id that entered an arrangement through this editor. Kept for the
    * editor's life, as the sets above are (an id is unique; an Undo can bring
-   * its track back): a track is refused as "another arrangement's" only
+   * its track back), except one removed from the own arrangement
+   * (`_onTrackRemoved`): a track is refused as "another arrangement's" only
    * when it is known to have entered one that is not played.
    */
   private _enteredIds = new Set<string>();
+  private _noteEntered(trackId: TrackId, arrangement: Arrangement): void {
+    const entered = this._enteredInto.get(arrangement) ?? new Set<string>();
+    entered.add(trackId);
+    this._enteredInto.set(arrangement, entered);
+    this._enteredIds.add(trackId);
+  }
   /** Whether the track entered the arrangement played through this editor. */
   private _enteredPlayed(trackId: TrackId): boolean {
     return this._enteredInto.get(this._arrangement)?.has(trackId) ?? false;
@@ -4743,10 +4762,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     nextPending.delete(trackId);
     this._pending = nextPending;
     this._extras = new Map(this._extras).set(trackId, extrasOf(built.descriptor));
-    const entered = this._enteredInto.get(this._arrangement) ?? new Set<string>();
-    entered.add(trackId);
-    this._enteredInto.set(this._arrangement, entered);
-    this._enteredIds.add(trackId);
+    this._noteEntered(trackId, this._arrangement);
     for (const { clipId, error } of built.refused) {
       console.warn('[dawcore] ' + error.message);
       this.dispatchEvent(
@@ -5898,7 +5914,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   /** `updateTrack`'s fields that are the editor's own: the render mode and the spectrogram config. */
   private _updateTrackView(trackId: TrackId, partial: Partial<TrackConfig>): void {
-    const extras = this._extras.get(trackId) ?? this._defaultExtras(trackId);
+    const extras = this._extras.get(trackId) ?? this._defaultExtras(trackId, this._arrangement);
     if (!extras) return;
     const renderMode =
       partial.renderMode === undefined
