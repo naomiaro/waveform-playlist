@@ -332,6 +332,132 @@ async function openReact(page: Page, baseURL: string | undefined) {
 const reactButton = (page: Page, word: 'Mute' | 'Solo') =>
   page.getByRole('button', { name: `${word}, Kick`, exact: true });
 
+/** `LoopButton`, filled while on and outlined while off (`BaseControlButton`). */
+test.describe('React: the Loop toggle', REACT_TAGS, () => {
+  const openLoop = async (page: Page, baseURL: string | undefined) => {
+    await page.goto(`${baseURL}/examples/multi-clip`);
+    await expect(page.locator('[data-waveform-state="ready"]').first()).toBeVisible({
+      timeout: 60_000,
+    });
+    return page.getByRole('button', { name: 'Loop', exact: true });
+  };
+
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`on and off meet their contrast and differ, ${scheme} theme`, async ({
+      page,
+      baseURL,
+    }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      const loop = await openLoop(page, baseURL);
+      const inside = async (what: string) => {
+        const s = await sample(page, loop);
+        const box = (await loop.boundingBox())!;
+        // Past the frame, which `sample` may read.
+        const fill = await pixel(page, box.x + 6, box.y + box.height / 2);
+        const edge = await pixel(page, box.x + 1, box.y + box.height / 2);
+        expect(ratio(s.text, fill), `${what}: word`).toBeGreaterThanOrEqual(TEXT_MIN_RATIO);
+        expect(
+          ratio(edge, s.ground),
+          `${what}: edge ${edge} on ${s.ground}`
+        ).toBeGreaterThanOrEqual(FILL_MIN_RATIO);
+        return { ...s, fill };
+      };
+      const off = await inside(`Loop off ${scheme}`);
+      await loop.click();
+      const on = await inside(`Loop on ${scheme}`);
+      expect([off.pressed, on.pressed]).toEqual(['false', 'true']);
+      expect(ratio(on.fill, off.fill)).toBeGreaterThanOrEqual(FILL_MIN_RATIO);
+    });
+
+    test(`forced colours: on differs from off, and shows its focus, ${scheme} scheme`, async ({
+      page,
+      baseURL,
+    }) => {
+      await page.emulateMedia({ colorScheme: scheme, forcedColors: 'active' });
+      const loop = await openLoop(page, baseURL);
+      const off = await sample(page, loop);
+      await loop.click();
+      const on = await sample(page, loop);
+      expectForcedPressed(on, off, `Loop forced ${scheme}`);
+      await expectForcedWord(page, loop, on.fill, `Loop forced ${scheme}`);
+      await expectForcedFocusRing(page, loop, `Loop forced focus ${scheme}`);
+    });
+  }
+
+  test("an app's class colours it in both states, as any control button", async ({
+    page,
+    baseURL,
+  }) => {
+    const loop = await openLoop(page, baseURL);
+    await page.addStyleTag({
+      content: `.app-look { background: rgb(1, 2, 3); color: rgb(4, 5, 6); }
+        .app-look:focus-visible { outline-offset: 7px; }
+        .app-look[aria-pressed='true'] { background: rgb(7, 8, 9); }`,
+    });
+    const look = () =>
+      loop.evaluate((el) => {
+        const { backgroundColor, color, boxShadow, outlineOffset } = getComputedStyle(el);
+        return [backgroundColor, color, boxShadow, outlineOffset];
+      });
+    // The frame that tells off from on is drawn in the word's colour, the app's too.
+    const FRAME = 'rgb(4, 5, 6) 0px 0px 0px 2px inset';
+    // At rest: a pointer over it takes the library's hover colours.
+    await page.mouse.move(0, 0);
+    const own = await look();
+    await loop.evaluate((el) => {
+      (el as HTMLElement).style.transition = 'none';
+      el.classList.add('app-look');
+    });
+    expect(await look()).toEqual(['rgb(1, 2, 3)', 'rgb(4, 5, 6)', FRAME, '0px']);
+    expect(own).not.toEqual(await look());
+    await loop.focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expect(loop).toBeFocused();
+    expect((await look())[3]).toBe('7px');
+    await page.keyboard.press('Enter');
+    await expect(loop).toHaveAttribute('aria-pressed', 'true');
+    expect(await look()).toEqual(['rgb(7, 8, 9)', 'rgb(4, 5, 6)', 'none', '7px']);
+    // Forced colours: no rule of the app's for the state hides it, nor its ring,
+    // however many classes it names.
+    await page.addStyleTag({
+      content: `body .app-look.app-look.app-look[aria-pressed='true'] {
+          background: rgb(7, 8, 9); color: rgb(4, 5, 6); }
+        body .app-look.app-look.app-look[aria-pressed='true']:focus-visible {
+          outline: 1px dotted rgb(7, 8, 9); }`,
+    });
+    expect((await look())[0]).toBe('rgb(7, 8, 9)');
+    await page.emulateMedia({ forcedColors: 'active' });
+    await expect(loop).toBeFocused();
+    await expectForcedFocusRing(page, loop, "Loop with an app's class, forced focus");
+    const forced = await loop.evaluate((el) => {
+      const probe = document.createElement('span');
+      probe.style.cssText =
+        'forced-color-adjust: none; background: Highlight; color: HighlightText;';
+      document.body.append(probe);
+      return [el, probe].map((one) => {
+        const { backgroundColor, color } = getComputedStyle(one);
+        return { backgroundColor, color };
+      });
+    });
+    expect(forced[0]).toEqual(forced[1]);
+  });
+
+  test('forced colours: off and unavailable is GrayText', async ({ page, baseURL }) => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    const loop = await openLoop(page, baseURL);
+    const colours = await loop.evaluate((el) => {
+      const gray = document.createElement('span');
+      gray.style.color = 'GrayText';
+      document.body.append(gray);
+      (el as HTMLElement).style.transition = 'none';
+      el.setAttribute('aria-disabled', 'true');
+      return [getComputedStyle(el).color, getComputedStyle(gray).color];
+    });
+    expect(colours[0]).toBe(colours[1]);
+  });
+});
+
 test.describe('React: a pressed Mute and Solo', REACT_TAGS, () => {
   for (const scheme of ['light', 'dark'] as const) {
     test(`meet their contrast, ${scheme} theme`, async ({ page, baseURL }) => {

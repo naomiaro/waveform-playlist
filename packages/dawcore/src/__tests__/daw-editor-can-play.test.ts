@@ -673,7 +673,7 @@ describe('recording waits for the first ready (#1203)', () => {
     target.dispatchEvent(new CustomEvent('daw-recording-start', { detail: {} }));
     await button.updateComplete;
     expect(inner(button).getAttribute('aria-disabled')).toBe('true');
-    expect(inner(button).hasAttribute('data-recording')).toBe(true);
+    expect(inner(button).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('startRecording() before it is refused with daw-recording-error, and the record button is unavailable', async () => {

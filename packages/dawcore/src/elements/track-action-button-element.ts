@@ -55,11 +55,12 @@ export const TRACK_ACTION_HOST_STYLES = css`
   }
   /* Forced colours replace the dimmed colours of an unavailable button:
      GrayText, as a disabled native control is drawn (:host makes it win
-     over the button rules that come after these). */
+     over the button rules that come after these). !important: a page's own
+     ::part(control) colour would be forced to that of an available button. */
   @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
     :host button[aria-disabled='true'] {
-      color: GrayText;
-      border-color: GrayText;
+      color: GrayText !important;
+      border-color: GrayText !important;
     }
     :host button[aria-disabled='true'] ::slotted(*) {
       color: GrayText;

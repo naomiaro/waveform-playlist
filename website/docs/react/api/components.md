@@ -93,9 +93,11 @@ It renders this composition:
 
 The two annotation components draw nothing while the playlist has no annotations.
 
-| Prop        | Type     | Default | Description                           |
-| ----------- | -------- | ------- | ------------------------------------- |
-| `className` | `string` | -       | Class of the view's outermost element |
+| Prop              | Type     | Default          | Description                                                                                                    |
+| ----------------- | -------- | ---------------- | -------------------------------------------------------------------------------------------------------------- |
+| `className`       | `string` | -                | Class of the view's outermost element                                                                          |
+| `aria-label`      | `string` | `'Audio editor'` | The spoken name of the view, a `role="group"` (see [WaveformRoot](#waveformroot-and-mediaelementwaveformroot)) |
+| `aria-labelledby` | `string` | -                | The id of an element that names the view, a heading for example; it wins over `aria-label`                     |
 
 What the view is made of is not an option of `Waveform`. To leave a part out, give a part an option (a label for the annotation boxes, a height or action buttons for the annotation list), set the width of the controls column or add your own element, write the composition yourself with `WaveformRoot`.
 
@@ -154,10 +156,14 @@ The frame of the view: the scrolling area, the timescale strip above it and the 
 
 `WaveformRoot` needs `WebAudioProvider`; `MediaElementWaveformRoot` needs `MediaElementProvider`. Each throws under the other provider.
 
-| Prop        | Type        | Description                                          |
-| ----------- | ----------- | ---------------------------------------------------- |
-| `className` | `string`    | Class of the view's outermost element                |
-| `children`  | `ReactNode` | The parts, and anything else to draw over the tracks |
+| Prop              | Type        | Description                                                                                              |
+| ----------------- | ----------- | -------------------------------------------------------------------------------------------------------- |
+| `className`       | `string`    | Class of the view's outermost element                                                                    |
+| `aria-label`      | `string`    | `WaveformRoot` only: the spoken name of the view (default `Audio editor`, core's `DEFAULT_EDITOR_LABEL`) |
+| `aria-labelledby` | `string`    | `WaveformRoot` only: the id of an element that names the view; it wins over `aria-label`                 |
+| `children`        | `ReactNode` | The parts, and anything else to draw over the tracks                                                     |
+
+The outermost element of `WaveformRoot` is a `role="group"` with that name, around the track controls and the timeline's region, as `<daw-editor>` is. Give each view on a page its own name. `MediaElementWaveformRoot` is no group: its view is the timeline's region with nothing beside it. What only draws (the canvases of waveforms, piano rolls and spectrograms, the ruler, the icons beside the volume slider) is hidden from assistive technology.
 
 A press on the tracks area or on the ruler seeks or starts a selection drag; under `WaveformRoot` its release, of a click or a drag, also selects the track that was pressed (a press on the ruler is on none). A press that ends without a release (the window loses the focus, the browser takes the pointer) changes nothing. The times snap with the `snap` of a `ClipInteractionOptions` or `ClipInteractionProvider` above.
 
@@ -245,7 +251,7 @@ The row of annotation boxes, under either root. It needs the `AnnotationProvider
 | `height`     | `number`                  | `32`                | Height of the row in whole pixels (core's `DEFAULT_ANNOTATION_LANE_HEIGHT`, as `<daw-annotation-track height>`)                                                      |
 | `aria-label` | `string`                  | `'Annotations'`     | The name of the row, a listbox (core's `DEFAULT_ANNOTATION_WIDGET_LABEL`)                                                                                            |
 
-A click on a box selects its annotation (`activeAnnotationId`) and plays it from its start; with continuous play off, playback ends where the annotation ends. The selected box has the active look. The box the playhead is in while playing, or the cursor while paused (`playingAnnotationId`), has `aria-current="true"` and, when it is not the selected one, a lighter background (theme key `annotationBoxPlayingBackground`, optional).
+A click on a box, on the ends where its edge handles lie too, selects its annotation (`activeAnnotationId`) and plays it from its start; with continuous play off, playback ends where the annotation ends. The selected box has the active look. The box the playhead is in while playing, or the cursor while paused (`playingAnnotationId`), has `aria-current="true"` and, when it is not the selected one, a lighter background (theme key `annotationBoxPlayingBackground`, optional).
 
 The row is a `listbox` and each box an `option` (`aria-selected`, named by its label and time range), one Tab stop. While a box has focus, the arrow keys, Home and End move the selection and focus, Enter plays the focused annotation, Escape deselects, and while `editable` is on `[` `]` `Shift+[` `Shift+]` move the selected annotation's edges. The keys are remapped with the provider's `annotationList.shortcuts`. A focused box shows the browser's focus ring, inside the box; the edge handles are not focusable. See [Keyboard](/docs/react/guides/annotations#keyboard).
 
@@ -602,7 +608,8 @@ Toggles loop mode for the loop region.
 
 **Behavior:**
 
-- Shows "Loop Off" when disabled, "Loop On" when enabled
+- A toggle: `aria-pressed` is `true` while looping is on, and the button is filled then and outlined while it is off. Its label, "Loop", does not change
+- `children` replace the label: `<LoopButton>Schleife</LoopButton>`
 - If no loop region exists when enabling, creates a default loop region (first 10s or 25% of duration)
 - When enabled, playback loops when the cursor enters and reaches the end of the loop region
 - Loop region is displayed in the timescale area and can be dragged to adjust
