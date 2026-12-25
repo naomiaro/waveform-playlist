@@ -819,7 +819,7 @@ While stopped or paused both put the cursor there. After `seekTo` a Stop also le
 
 ## Play, pause, stop and seek do the same under both providers and in `<daw-editor>`
 
-**Packages:** `@waveform-playlist/browser`.
+**Packages:** `@waveform-playlist/browser`, `media-element-playout`.
 
 The two providers and `<daw-editor>` now run on one play state (#1341). What an app can notice:
 
@@ -831,12 +831,13 @@ The two providers and `<daw-editor>` now run on one play state (#1341). What an 
 - **`play(3, 0)` while stopped** moves the cursor to 3 and plays nothing.
 - **A time that is not finite** given to `play` or `seekTo` is ignored with a warning in the console. Before, it was ignored without one. A play may still have an infinite duration: it has no end. Under `MediaElementProvider` `seekTo(Infinity)` still goes to the end of the audio, and `seekTo(-Infinity)`, which went to 0, is ignored.
 - **A Play from rest no longer calls the adapter's `stop()` first.** Only an adapter of your own, or a fake one in a test, can see this.
+- **`MediaElementProvider` follows a pause and a play made on the audio element itself,** by a media key or by your code on the element: `isPlaying`, the buttons, the cursor and the screen reader messages are as after `pause()` and `play()`. Before, after such a pause the Play/Pause button went on saying "Pause", and a play after the provider's own pause was heard with the button on "Play" and the playhead still. A paused play of an annotation carried on this way keeps the annotation's end; one of a selection goes on past it, as with `play()`. `<daw-player>` does the same. Code of yours that called `pause()` or `play()` of the provider for this can go.
 - **Under `MediaElementProvider`** a selection drag while stopped seeks the audio element once, at the release, and a `timeupdate` of the element while nothing plays no longer moves `currentTimeRef`.
 
 **Find:**
 
 ```bash
-grep -rnE "(play|pause|stop|seekTo|setSelection)\(|onPlayRefused|currentTime" src
+grep -rnE "(play|pause|stop|seekTo|setSelection)\(|onPlayRefused|currentTime|mediaSession" src
 ```
 
 **Replace with:** nothing for most apps. Move a `catch` around `stop()` or `pause()` to `onPlayRefused`; under `MediaElementProvider` also one around `seekTo()` or `setSelection()`. A component that took `currentTime` for the place of the last pause, stop or seek keeps that place itself.

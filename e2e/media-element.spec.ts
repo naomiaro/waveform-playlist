@@ -51,6 +51,61 @@ test.describe('Media Element Example', { tag: ['@react', '@media-element'] }, ()
     await page.waitForSelector('h1:has-text("Media Element")', { timeout: 30000 });
   });
 
+  // A media key, or the page on the element. `<daw-player>`: dawcore-player.spec.ts.
+  test('follows a pause and a play made on the audio element (#1341)', async ({ page }) => {
+    await page.addInitScript(() => {
+      const Native = window.Audio;
+      const made: HTMLAudioElement[] = [];
+      Object.assign(window, { __audio: made });
+      window.Audio = function (src?: string) {
+        const element = new Native(src);
+        made.push(element);
+        return element;
+      } as unknown as typeof Audio;
+    });
+    await page.reload();
+    const button = page.locator('button', { hasText: /^(Play|Pause)$/ }).first();
+    await expect(button).toHaveText('Play');
+    await expect(button).toBeEnabled();
+    await button.click();
+    const position = () =>
+      page.evaluate(() =>
+        Math.max(
+          ...(window as unknown as { __audio: HTMLAudioElement[] }).__audio.map(
+            (element) => element.currentTime
+          )
+        )
+      );
+    await expect.poll(position).toBeGreaterThan(0.3);
+    const onElement = (call: 'pause' | 'play') =>
+      page.evaluate((name) => {
+        const { __audio } = window as unknown as { __audio: HTMLAudioElement[] };
+        void __audio.find((element) => element.currentTime > 0)![name]();
+      }, call);
+
+    await onElement('pause');
+    await expect(button).toHaveText('Play');
+    const paused = await position();
+    await onElement('play');
+    await expect(button).toHaveText('Pause');
+    // Carried on from there, and the readout runs with it.
+    await expect.poll(position).toBeGreaterThan(paused + 0.3);
+    expect(await playbackSpeed(page)).toBeGreaterThan(0.5);
+    // The provider's own pause, then a play from outside, and its Stop.
+    await button.click();
+    await expect(button).toHaveText('Play');
+    await onElement('play');
+    await expect(button).toHaveText('Pause');
+    await page
+      .locator('button', { hasText: /^Stop$/ })
+      .first()
+      .click();
+    await expect(button).toHaveText('Play');
+    const stopped = await position();
+    await page.waitForTimeout(300);
+    expect(await position()).toBe(stopped);
+  });
+
   test.describe('Selection', () => {
     // The drag is followed on the window: the pointer may leave the waveform and
     // the button may be released anywhere.

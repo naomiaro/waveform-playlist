@@ -236,6 +236,11 @@ export class MediaElementTrack {
   };
 
   private handlePlay = () => {
+    // A play from outside (a media key, or the page): the pause before it took
+    // the envelope off.
+    if (!this.audioElement.paused && !this._fadesScheduled) {
+      this._scheduleFades(this.audioElement.currentTime);
+    }
     this._emit('play');
   };
 

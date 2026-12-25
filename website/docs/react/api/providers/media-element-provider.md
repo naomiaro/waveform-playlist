@@ -319,7 +319,7 @@ interface MediaElementProviderProps {
 
   // Custom engine
   /** Supply a custom MediaElementPlayout — skips dynamic import of @waveform-playlist/media-element-playout.
-   *  It must implement on() and emit 'loadedmetadata'. */
+   *  It must implement on() and emit 'loadedmetadata'; isPlaying is read at its 'play' and 'pause'. */
   createPlayout?: () => MediaElementPlayout;
 }
 ```

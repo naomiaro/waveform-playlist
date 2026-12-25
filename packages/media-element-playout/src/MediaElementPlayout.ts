@@ -39,21 +39,24 @@ export class MediaElementPlayout {
   private _masterVolume: number;
   private _playbackRate: number;
   private _preservesPitch: boolean;
+  // What the element does, a pause or a play from outside included (a media
+  // key, or the page on an element): settled before `play` and `pause` reach
+  // a listener.
   private _isPlaying: boolean = false;
+  // The current play's start has run: a start can wait for the AudioContext to
+  // resume, with the element still paused, or elsewhere.
+  private _started = false;
   // A bounded play (play with a duration): the media position it stops at,
   // and the timer that stops it there, always timed from the media's
-  // position at the current rate. `_stopStarted` is false until the play's
-  // start has run (the track's start listener: a start can wait for the
-  // AudioContext to resume, with the element still elsewhere); only after
-  // it do the element's `play` event and a rate change time it again, and a
+  // position at the current rate. Only after the play's start (`_started`)
+  // do the element's `play` event and a rate change time it again, and a
   // pause the page makes on the element leaves no timer running. Every
   // play() replaces the bound (a resume too: it is a play without a
-  // duration); the timer acts only while playing, so pause() and stop()
-  // leave nothing to undo; a track that is replaced or removed, and
-  // dispose(), clear it.
+  // duration). pause() leaves it, for a play from outside that carries the
+  // paused one on; stop(), the end, a track that is replaced or removed, and
+  // dispose() clear it.
   private _stopAt: number | undefined;
   private _stopTimer: ReturnType<typeof setTimeout> | undefined;
-  private _stopStarted = false;
   // The element whose `ratechange` and `seeked` this playout follows (the
   // track's).
   private _rateElement: HTMLAudioElement | null = null;
@@ -105,6 +108,7 @@ export class MediaElementPlayout {
     // Set up stop callback
     this.track.setOnStopCallback(() => {
       this._isPlaying = false;
+      this._clearStop();
       if (this.onPlaybackCompleteCallback) {
         this.onPlaybackCompleteCallback();
       }
@@ -117,18 +121,29 @@ export class MediaElementPlayout {
 
     // A bounded play is timed from the moment its start runs.
     onTrackStart(this.track, () => {
-      this._stopStarted = true;
+      this._started = true;
       this._retimeStop();
     });
-    // After its start, the element playing again (a page that paused and
-    // played it) times it again, and a pause the page makes stops the timer.
+    // The element's events come as tasks after what it did, so what it does by
+    // then is read from it: a late event of a call of ours agrees with
+    // `_isPlaying` already, and one that does not was made from outside. After
+    // its start, a bounded play is timed again when the element plays again.
     this.track.on('play', () => {
-      if (this._stopStarted) this._retimeStop();
+      if (this.track?.element.paused) return;
+      if (!this._isPlaying) {
+        this._isPlaying = true;
+        this._started = true;
+      }
+      if (this._started) this._retimeStop();
     });
     this.track.on('pause', () => {
-      if (!this.track?.element.paused) return;
+      const element = this.track?.element;
+      if (!element?.paused) return;
       clearTimeout(this._stopTimer);
       this._stopTimer = undefined;
+      // At its end the element pauses itself: `ended` follows. A play whose
+      // start still waits has an element that is paused, and is not.
+      if (this._started && !element.ended) this._isPlaying = false;
     });
 
     // A rate the page sets on the element (one it gave the track) reaches
@@ -258,7 +273,7 @@ export class MediaElementPlayout {
     clearTimeout(this._stopTimer);
     this._stopTimer = undefined;
     this._stopAt = undefined;
-    this._stopStarted = false;
+    this._started = false;
   }
 
   /**
@@ -269,13 +284,13 @@ export class MediaElementPlayout {
     if (!this.track) return;
     const before = this._playbackRate;
     this._playbackRate = this.track.playbackRate;
-    if (this._stopStarted && !this.track.element.paused && this._playbackRate !== before) {
+    if (this._started && !this.track.element.paused && this._playbackRate !== before) {
       this._retimeStop();
     }
   };
 
   private _followSeek = (): void => {
-    if (this._stopStarted && this.track && !this.track.element.paused) this._retimeStop();
+    if (this._started && this.track && !this.track.element.paused) this._retimeStop();
   };
 
   /**
@@ -305,6 +320,7 @@ export class MediaElementPlayout {
     if (this.track) {
       this.track.stop();
     }
+    this._clearStop();
     this._isPlaying = false;
   }
 
@@ -444,6 +460,12 @@ export class MediaElementPlayout {
   }
 
   // Getters
+  /**
+   * Whether it plays. A pause or a play made on the audio element itself (a
+   * media key, or the page) counts, and is in it when `on('pause')` and
+   * `on('play')` listeners run; at the end of the audio it is `true` in the
+   * `pause` that the browser sends first, and `false` in `ended`.
+   */
   get isPlaying(): boolean {
     return this._isPlaying;
   }

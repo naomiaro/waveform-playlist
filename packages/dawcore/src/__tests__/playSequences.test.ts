@@ -13,7 +13,7 @@ import {
   SEQUENCE_ANNOTATIONS,
 } from '../../../../scripts/testing/play-sequences.mjs';
 import type { ModelPlayer, PlayStep } from '../../../../scripts/testing/play-sequences.mjs';
-import { FakeAudio } from './helpers/fake-audio';
+import { FakeAudio } from '../../../../scripts/testing/fake-audio.mjs';
 import { makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 

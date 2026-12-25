@@ -270,7 +270,8 @@ interface MediaElementProviderProps {
   announcementText?: Partial<AnnouncementText>; // what a screen reader is told; the same prop as on WebAudioProvider
   /** Supply a custom MediaElementPlayout — skips dynamic import of @waveform-playlist/media-element-playout.
    *  It must implement on() and emit 'loadedmetadata' (without it isReady never turns true).
-   *  The provider also listens for 'timeupdate', 'error' and 'playrejected'. */
+   *  The provider also listens for 'timeupdate', 'error' and 'playrejected', and for 'play' and
+   *  'pause', at which isPlaying says what a media key or the page did to the element. */
   createPlayout?: () => MediaElementPlayout;
 }
 // Not provider props (#689): waveHeight, barWidth, barGap, roundedBars, progressBarWidth.

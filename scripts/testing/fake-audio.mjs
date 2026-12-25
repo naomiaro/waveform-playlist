@@ -1,6 +1,7 @@
-/** An audio element as a browser runs it: `play` and `pause` arrive as tasks. */
+/** An `<audio>` element as a browser runs it, for unit tests: `play` and `pause` arrive as tasks. */
 export class FakeAudio extends EventTarget {
-  static last: FakeAudio;
+  /** The element made last. */
+  static last;
   static isRefusing = false;
   duration = 120;
   currentTime = 0;
@@ -10,15 +11,16 @@ export class FakeAudio extends EventTarget {
   volume = 1;
   muted = false;
   preload = '';
-  error: unknown = null;
-  constructor(public src = '') {
+  error = null;
+  constructor(src = '') {
     super();
+    this.src = src;
     FakeAudio.last = this;
   }
-  private _later(name: string) {
+  _later(name) {
     setTimeout(() => this.emit(name), 0);
   }
-  emit(name: string) {
+  emit(name) {
     this.dispatchEvent(new Event(name));
   }
   play() {

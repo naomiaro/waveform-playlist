@@ -270,6 +270,19 @@ test.describe('dawcore <daw-player>', { tag: '@webcomponents' }, () => {
     expect(await seenEvents(page)).toEqual(['daw-stop', 'daw-play', 'daw-ended']);
   });
 
+  test('follows a pause and a play made on the audio element (#1341)', async ({ page }) => {
+    await playScrubber(page);
+    await recordEvents(page);
+    const player = page.locator('#player-scrubber');
+    const look = () => player.evaluate((el: PlayerProbe) => [el.isPlaying, el.isPaused]);
+    await player.evaluate((el: PlayerProbe) => el.audioElement!.pause());
+    await expect.poll(look).toEqual([false, true]);
+    await player.evaluate((el: PlayerProbe) => void el.audioElement!.play());
+    await expect.poll(look).toEqual([true, false]);
+    await page.waitForTimeout(300);
+    expect(await seenEvents(page)).toEqual(['daw-pause', 'daw-play']);
+  });
+
   test('a play and a stop in one task leave the player stopped (#1341)', async ({ page }) => {
     await playScrubber(page);
     await page.locator('#stop-scrubber').click();

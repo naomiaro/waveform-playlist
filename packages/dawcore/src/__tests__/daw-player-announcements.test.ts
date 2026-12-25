@@ -4,7 +4,7 @@
 // and the timing are core's (`announcer.test.ts`).
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DawPlayerElement } from '../elements/daw-player';
-import { FakeAudio } from './helpers/fake-audio';
+import { FakeAudio } from '../../../../scripts/testing/fake-audio.mjs';
 
 const audio = () => FakeAudio.last;
 

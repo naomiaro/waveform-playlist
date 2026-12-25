@@ -198,7 +198,8 @@ export interface MediaElementProviderProps {
   /** Factory for a custom MediaElement playout. When omitted, the bundled engine
    *  (@waveform-playlist/media-element-playout) is dynamically imported. A
    *  custom playout must implement `on()` and emit `loadedmetadata`: the
-   *  provider is not ready until it does. */
+   *  provider is not ready until it does. Its `isPlaying`, read at its `play`
+   *  and `pause` events, says what a media key or the page did. */
   createPlayout?: () => MediaElementPlayout;
   /**
    * The words announced to a screen reader when something happened that is not
@@ -676,6 +677,18 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
           audioContext,
           fadeIn: trackFadeIn,
           fadeOut: trackFadeOut,
+        });
+
+        // A media key, or the page on an element it gave: the player's
+        // `isPlaying` tells it from the late event of a call of ours, and from
+        // the end.
+        playout.on('pause', () => {
+          if (!cancelled && !playout.isPlaying) playback.send({ type: 'enginePaused' });
+        });
+        playout.on('play', () => {
+          if (cancelled || !playout.isPlaying) return;
+          if (playback.getSnapshot().kind === 'playing') return;
+          playback.send({ type: 'enginePlayed', from: playout.getCurrentTime() });
         });
 
         // The media element reports its position about four times a second,

@@ -105,7 +105,7 @@ class MediaElementPlayout {
   setPlaybackRate(rate: number): void; // the audio element decides; a refused rate keeps the current one, with a warning
 
   // State
-  readonly isPlaying: boolean;
+  readonly isPlaying: boolean; // follows a pause or a play made on the element too (a media key, the page)
   readonly duration: number;
   readonly playbackRate: number;
 }
@@ -139,8 +139,11 @@ playout.setSource({ source: '/audio/episode-2.mp3', name: 'Episode 2' });
 
 // Observe media lifecycle without reaching into the audio element
 playout.on('loadedmetadata', () => console.log('duration:', playout.duration));
-playout.on('play', () => updateTransportUI('playing'));
-playout.on('pause', () => updateTransportUI('paused'));
+// `play` and `pause` come as tasks, a media key's or the page's included: isPlaying
+// says what holds by then
+playout.on('play', () => updateTransportUI(playout.isPlaying ? 'playing' : 'paused'));
+playout.on('pause', () => updateTransportUI(playout.isPlaying ? 'playing' : 'paused'));
+playout.on('ended', () => updateTransportUI('paused'));
 playout.on('error', (err) => surfaceError(err));
 // The browser did not start a play() (no user gesture, unplayable source)
 playout.on('playrejected', (err) => updateTransportUI('paused'));

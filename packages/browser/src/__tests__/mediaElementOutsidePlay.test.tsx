@@ -1,0 +1,129 @@
+// @vitest-environment jsdom
+/**
+ * A media key, or the page on the audio element, pauses and plays what a
+ * `MediaElementProvider` plays: it follows, as `<daw-player>` does. The real
+ * engine tells such a call from its own; `playSequences.test.tsx` runs both at
+ * random.
+ */
+import './jsdom-polyfills'; // must be first — sets globals the import graph needs
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { act, cleanup, render } from '@testing-library/react';
+import React from 'react';
+import { createAnnotationStore } from '@waveform-playlist/core';
+import { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
+import { FakeAudio } from '../../../../scripts/testing/fake-audio.mjs';
+import { MediaElementProvider } from '../MediaElementProvider';
+import {
+  usePlaybackControls,
+  usePlaybackPhaseContext,
+  usePlaybackRefs,
+} from '../contexts/providerContexts';
+
+const ANNOTATION = { id: 'a', start: 2, end: 6, lines: ['a'] };
+const waveformData = { sample_rate: 48000, duration: 60 } as never;
+const audio = () => FakeAudio.last;
+
+let probe: {
+  phase: string;
+  controls: ReturnType<typeof usePlaybackControls>;
+  refs: ReturnType<typeof usePlaybackRefs>;
+};
+const Probe: React.FC = () => {
+  probe = {
+    phase: usePlaybackPhaseContext().phase,
+    controls: usePlaybackControls(),
+    refs: usePlaybackRefs(),
+  };
+  return null;
+};
+
+const settle = (ms = 0) =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  });
+const look = () => [probe.phase, probe.refs.currentTimeRef.current];
+
+beforeEach(async () => {
+  FakeAudio.isRefusing = false;
+  vi.stubGlobal('Audio', FakeAudio);
+  vi.spyOn(console, 'warn').mockImplementation(() => {}); // the made-up peaks
+  const store = createAnnotationStore([ANNOTATION]);
+  render(
+    <MediaElementProvider
+      track={{ source: 'a.mp3', waveformData, name: 'A' }}
+      createPlayout={() => new MediaElementPlayout()}
+      annotationStore={store}
+    >
+      <Probe />
+    </MediaElementProvider>
+  );
+  await settle(5);
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const at = (time: number) => {
+  audio().currentTime = time;
+  audio().emit('timeupdate');
+};
+
+it('follows a pause and a play, and says the pause', async () => {
+  await act(async () => void probe.controls.play(3));
+  await settle();
+  at(5);
+  audio().pause();
+  await settle();
+  expect(look()).toEqual(['paused', 5]);
+  await settle(300);
+  expect(document.body.textContent).toContain('Paused at 5 seconds');
+  void audio().play();
+  await settle();
+  expect(probe.phase).toBe('playing');
+  // The sound was not started a second time, which would be heard.
+  expect(audio().currentTime).toBe(5);
+  act(() => probe.controls.stop());
+  expect(audio().paused).toBe(true);
+});
+
+it.each([
+  ['pause', 'paused'],
+  ['stop', 'stopped'],
+] as const)('a play and a %s in one task end %s, as asked', async (how, phase) => {
+  await act(async () => {
+    void probe.controls.play(3);
+    await Promise.resolve();
+    probe.controls[how]();
+  });
+  await settle(5);
+  expect(look()).toEqual([phase, 3]);
+  expect(audio().paused).toBe(true);
+});
+
+it('a paused play of an annotation keeps its end', async () => {
+  await act(async () => void probe.controls.playAnnotation(ANNOTATION));
+  await settle();
+  at(4);
+  audio().pause();
+  await settle();
+  void audio().play();
+  await settle();
+  act(() => at(5.9));
+  expect(probe.phase).toBe('playing');
+  act(() => at(6.1));
+  expect(look()).toEqual(['stopped', 2]);
+  expect(audio().paused).toBe(true);
+});
+
+it('the end of the audio is an end, not a pause', async () => {
+  await act(async () => void probe.controls.play(3));
+  await settle();
+  act(() => audio().end());
+  await settle();
+  expect(look()).toEqual(['stopped', 3]);
+  await settle(300);
+  expect(document.body.textContent).toContain('Playback ended');
+  expect(document.body.textContent).not.toContain('Paused');
+});

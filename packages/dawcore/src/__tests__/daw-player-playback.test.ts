@@ -3,7 +3,7 @@
 // core's (`createPlayback.test.ts`), and `playSequences.test.ts` compares the
 // two at random.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FakeAudio } from './helpers/fake-audio';
+import { FakeAudio } from '../../../../scripts/testing/fake-audio.mjs';
 
 const audio = () => FakeAudio.last;
 const tasks = () => new Promise((resolve) => setTimeout(resolve, 5));

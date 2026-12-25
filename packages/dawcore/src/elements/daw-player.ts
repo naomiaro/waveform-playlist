@@ -582,19 +582,15 @@ export class DawPlayerElement extends AnnouncingElement {
     this._frame();
   }
 
-  // The audio element's own events come as tasks, after what the play state
-  // did. What it does then is read from it: a media key, or the page, played
-  // or paused it.
+  // A media key, or the page on `audioElement`: the engine's `isPlaying` tells
+  // it from the late event of a call of ours, and from the end.
   private _onPlay = (): void => {
-    const element = this.audioElement;
-    if (!element || element.paused || this.isPlaying) return;
-    this._playback.send({ type: 'enginePlayed', from: element.currentTime });
+    if (!this._engine.isPlaying || this.isPlaying) return;
+    this._playback.send({ type: 'enginePlayed', from: this._engine.getCurrentTime() });
   };
 
   private _onPause = (): void => {
-    const element = this.audioElement;
-    // At its end the element pauses itself: `ended` follows.
-    if (element?.paused && !element.ended) this._playback.send({ type: 'enginePaused' });
+    if (!this._engine.isPlaying) this._playback.send({ type: 'enginePaused' });
   };
 
   /** The browser refused a play (autoplay blocked), and says so a moment later. */
