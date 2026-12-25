@@ -803,15 +803,15 @@ describe('an engine with another tick resolution (ppqn) takes over', () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
-  it('going to a coarser resolution rounds to its nearest tick', () => {
+  it('going to a coarser resolution rounds to its nearest tick, and back is the tick it had', () => {
     const arrangement = createArrangement({
       tracks: [track('A', [{ ...clip('a1', 0), startTick: 7 }])],
     });
     engineAt(arrangement, 960).dispose();
     engineAt(arrangement, 192).dispose(); // 7 / 5 = 1.4
     expect(tickOf(arrangement, 'A', 'a1')).toBe(1);
-    engineAt(arrangement, 960); // and back: 5, not 7
-    expect(tickOf(arrangement, 'A', 'a1')).toBe(5);
+    engineAt(arrangement, 960); // and back: 7, not 5
+    expect(tickOf(arrangement, 'A', 'a1')).toBe(7);
   });
 
   it('a tick a clip came with before any engine is read in the first engine’s ppqn', () => {

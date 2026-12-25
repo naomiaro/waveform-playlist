@@ -54,8 +54,8 @@ function secondsAt(beat: Beat, seconds: number, toSeconds: (beat: Beat) => numbe
  *
  * The region stays on its beats: when the tempo changes, its seconds are
  * derived again from the beats it was set at, by the tempo there is. The beats
- * outlive the engine, as the ticks of the clips do, so an app that gives a new
- * engine the tempo again moves neither.
+ * outlive the engine, as the ticks of the clips do, and a new engine puts both
+ * at the tempo it starts with.
  */
 export function useLoopState({
   engineRef,
@@ -91,6 +91,18 @@ export function useLoopState({
     [adapterRef]
   );
 
+  /** Put the region where `beats` are at the tempo of `engine`. */
+  const moveToBeats = useCallback(
+    (engine: EditorEngine, beats: { start: Beat; end: Beat }) => {
+      const { toSeconds } = tempoOf(engine, adapterRef.current);
+      writeRegion(
+        secondsAt(beats.start, loopStartRef.current, toSeconds),
+        secondsAt(beats.end, loopEndRef.current, toSeconds)
+      );
+    },
+    [adapterRef, writeRegion]
+  );
+
   const setLoopEnabled = useCallback(
     (value: boolean) => {
       isLoopEnabledRef.current = value;
@@ -117,10 +129,11 @@ export function useLoopState({
   const seedLoop = useCallback(
     (engine: EditorEngine) => {
       if (loopBeatsRef.current === null) findBeats(engine);
+      else moveToBeats(engine, loopBeatsRef.current);
       engine.setLoopRegion(loopStartRef.current, loopEndRef.current);
       if (isLoopEnabledRef.current) engine.setLoopEnabled(true);
     },
-    [findBeats]
+    [findBeats, moveToBeats]
   );
 
   useEffect(
@@ -130,17 +143,12 @@ export function useLoopState({
         const engine = engineRef.current;
         const beats = loopBeatsRef.current;
         if (!engine || !beats || beats.end === 0) return;
-        const { toSeconds } = tempoOf(engine, adapterRef.current);
-        writeRegion(
-          secondsAt(beats.start, loopStartRef.current, toSeconds),
-          secondsAt(beats.end, loopEndRef.current, toSeconds)
-        );
-        // The engine has moved the loop it was given. That is another one when
-        // it was given this one's seconds at another tempo (a new engine after a
-        // tempo at a tick), or a loop was set on the engine object.
+        moveToBeats(engine, beats);
+        // The engine has moved the loop it has, which is another one when a loop
+        // was set on the engine object.
         engine.setLoopRegion(loopStartRef.current, loopEndRef.current);
       }),
-    [arrangement, engineRef, adapterRef, writeRegion]
+    [arrangement, engineRef, moveToBeats]
   );
 
   const clearLoopRegion = useCallback(() => setLoopRegion(0, 0), [setLoopRegion]);

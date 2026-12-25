@@ -95,6 +95,7 @@
     "ime-composition-core",
     "ime-composition-dawcore",
     "ime-composition-react",
+    "keep-musical-time",
     "load-files-undone-dawcore",
     "loop-pass-to-its-end",
     "loop-stays-on-its-beats",

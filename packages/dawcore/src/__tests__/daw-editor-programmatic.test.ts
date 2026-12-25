@@ -45,6 +45,7 @@ function makeAudioBuffer(durationSec = 2, sampleRate = 48000): AudioBuffer {
 function stubAudioPipeline(editor: any) {
   editor._fetchAndDecode = vi.fn().mockResolvedValue(makeAudioBuffer());
   editor._peakPipeline = makePipelineStub();
+  let bpm = 120;
   // Mock the engine so _ensureEngine resolves without building one.
   editor._engine = {
     recordingTrackIds: new Set<string>(),
@@ -58,7 +59,9 @@ function stubAudioPipeline(editor: any) {
     setTrackSolo: vi.fn(),
     setSelection: vi.fn(),
     selectTrack: vi.fn(),
-    setTempo: vi.fn(),
+    setTempo: vi.fn((next: number) => {
+      bpm = next;
+    }),
     on: vi.fn(),
     dispose: vi.fn(),
     init: vi.fn().mockResolvedValue(undefined),
@@ -69,7 +72,7 @@ function stubAudioPipeline(editor: any) {
     setPlayEnd: vi.fn(),
     getCurrentTime: vi.fn().mockReturnValue(0),
     getAudibleTime: vi.fn().mockReturnValue(0),
-    getState: vi.fn().mockReturnValue({ tracks: [] }),
+    getState: vi.fn(() => ({ tracks: [], bpm })),
   };
 }
 
