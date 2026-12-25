@@ -226,17 +226,17 @@ test.describe('given peaks in <daw-editor>', { tag: ['@webcomponents'] }, () => 
     page.on('console', (m) => {
       if (m.text().includes('is blank at zooms finer than')) blank.push(m.text());
     });
-    await showClip(page, 0, true, 512);
+    await showClip(page, 0, true, 1024);
     const zoom = (samplesPerPixel: number) =>
       page.evaluate((value) => {
         const editor = document.getElementById('editor') as unknown as Editor;
         editor.samplesPerPixel = value;
       }, samplesPerPixel);
-    await zoom(512);
+    await zoom(1024);
     await expectBursts(page, IN_PEAKS, 'where the peaks reach');
-    await zoom(256);
+    await zoom(512);
     const closer = await expectBursts(page, [], 'closer');
-    expect(closer.samplesPerPixel).toBe(256);
+    expect(closer.samplesPerPixel).toBe(512);
     expect(closer.width).toBeGreaterThan(0);
     // Time enough for peaks of the audio, which no option asked for.
     await page.waitForTimeout(1000);
@@ -247,8 +247,8 @@ test.describe('given peaks in <daw-editor>', { tag: ['@webcomponents'] }, () => 
       document.getElementById('editor')!.setAttribute('regenerate-peaks', '');
     });
     const generated = await expectBursts(page, IN_AUDIO, 'closer, on');
-    expect(generated.samplesPerPixel).toBe(256);
-    await zoom(512);
+    expect(generated.samplesPerPixel).toBe(512);
+    await zoom(1024);
     await expectBursts(page, IN_PEAKS, 'where the peaks reach, on');
     expect(blank).toHaveLength(1);
   });
