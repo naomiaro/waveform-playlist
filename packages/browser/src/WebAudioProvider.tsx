@@ -44,7 +44,6 @@ import { useZoomAnchor } from './providerInternals/zoomAnchor';
 import { useTrimPreview } from './providerInternals/useTrimPreview';
 import { useEngineLifetime } from './providerInternals/useEngineLifetime';
 import { useArrangementView } from './providerInternals/useArrangementView';
-import { usePeakSources } from './providerInternals/usePeakSources';
 import { useReadyOnce } from './providerInternals/useReadyOnce';
 import { useArrangementEditing } from './providerInternals/useArrangementEditing';
 import { useRunningTake } from './providerInternals/useRunningTake';
@@ -185,12 +184,12 @@ export interface WebAudioProviderProps {
    */
   mono?: boolean;
   /**
-   * Given peaks (a clip's `waveformData`) at another sample rate than the
-   * AudioContext are drawn scaled to the clip. On, exact peaks generated from
-   * the clip's audio replace them as soon as they are ready; a clip without
-   * audio keeps the scaled ones. Off (the default), they stay and nothing is
-   * generated for them. Peaks at the context's rate are never replaced. Can
-   * be changed at any time.
+   * Whether peaks are generated from the audio of a clip that was given some
+   * (its `waveformData`). Off (the default), the clip is drawn only from those:
+   * scaled to the clip when they are at another sample rate than the
+   * AudioContext, and blank at a zoom finer than they reach. On, generated ones
+   * replace peaks at another rate as soon as they are ready, and serve the zooms
+   * that peaks at the context's rate do not reach. Can be changed at any time.
    */
   regeneratePeaks?: boolean;
   /**
@@ -472,14 +471,10 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   // Zoom, master volume, selection, loop and the selected track: each hook
   // owns its value, engine or not, and hands it to the engine there is (#826).
   const { timeFormat, setTimeFormat } = useTimeFormat();
-  const baseScale = useMemo(() => Math.min(...stableZoomLevels), [stableZoomLevels]);
-  const knownSampleRate = isSampleRateKnown ? sampleRate : null;
-  const sources = usePeakSources(arrangement, { regeneratePeaks, baseScale, knownSampleRate });
   const zoom = useZoomControls({
     engineRef,
     samplesPerPixelRef: zoomSamplesPerPixelRef,
     zoomLevels: stableZoomLevels,
-    finestZoom: sources.finestZoom,
   });
   const { samplesPerPixel } = zoom;
   const { masterVolume, setMasterVolume, masterVolumeRef } = useMasterVolume({
@@ -530,13 +525,14 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
 
   // Everything the provider publishes about the tracks, derived from the
   // arrangement during render and never written back (#812).
+  const baseScale = useMemo(() => Math.min(...stableZoomLevels), [stableZoomLevels]);
   const view = useArrangementView(arrangement, {
-    sources,
     samplesPerPixel,
     sampleRate,
     mono,
     regeneratePeaks,
-    placeholderSampleRate: knownSampleRate,
+    baseScale,
+    placeholderSampleRate: isSampleRateKnown ? sampleRate : null,
   });
   const { tracks, duration } = view;
   const { isReady, canPlay, refusePlayBeforeFirstReady } = useReadyOnce({

@@ -37,6 +37,7 @@ type Clip = ArrangementTrack['clips'][number];
 function hostWith(clips: Clip[], file: WaveformData | Error) {
   const host = {
     mono: false as boolean,
+    regeneratePeaks: false as boolean,
     renderSamplesPerPixel: 1024,
     effectiveSampleRate: RATE,
     _clipWidth: () => 0,
@@ -45,9 +46,9 @@ function hostWith(clips: Clip[], file: WaveformData | Error) {
     _fetchPeaks: vi.fn(() =>
       file instanceof Error ? Promise.reject(file) : Promise.resolve(file)
     ),
-    _raiseZoomFloor: vi.fn(),
     _recomputeDuration: vi.fn(),
     _peaksFileCountedLate: vi.fn(),
+    _warnCoarsePeaks: vi.fn(),
     requestUpdate: vi.fn(),
   } satisfies PeaksFilesHost;
   return { host, files: new PeaksFiles(host) };
@@ -76,7 +77,6 @@ describe('PeaksFiles', () => {
     expect(files.preview('c')!.data).toHaveLength(2);
     expect(files.preview('c')!.length).toBe(Math.ceil(RATE / 1024));
     expect(files.loadingData('c')).toBeDefined();
-    expect(host._raiseZoomFloor).toHaveBeenCalledWith(SCALE);
     expect(host._recomputeDuration).toHaveBeenCalled();
     expect(host.requestUpdate).toHaveBeenCalled();
   });
@@ -90,7 +90,6 @@ describe('PeaksFiles', () => {
     expect(files.hasPreview('c')).toBe(true);
     expect(files.loadingData('c')!.sample_rate).toBe(44100);
     expect(files.loadingDrawnChannels(loading('c'), false)).toBe(2);
-    expect(host._raiseZoomFloor).toHaveBeenCalledWith(Math.ceil((SCALE * RATE) / 44100));
     expect(host.requestUpdate).toHaveBeenCalled();
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('44100 Hz'));
   });
@@ -210,7 +209,6 @@ describe('PeaksFiles', () => {
     expect(files.loadingData('gone')).toBeUndefined();
     expect(files.hasPreview('gone')).toBe(false);
     expect(host.requestUpdate).not.toHaveBeenCalled();
-    expect(host._raiseZoomFloor).not.toHaveBeenCalled();
   });
 
   describe("the preview is the clip's part of the file", () => {
@@ -239,11 +237,19 @@ describe('PeaksFiles', () => {
       return { length: preview.length, first: preview.data[0][1] };
     }
 
-    it('at a zoom finer than the file, at the file scale', async () => {
-      expect(await cut({ offset: 0, duration: 1 }, SCALE / 2)).toEqual({
-        length: Math.ceil(RATE / SCALE),
-        first: 0,
-      });
+    it('at a zoom finer than the file it is blank, and the editor is told unless audio peaks are to come', async () => {
+      const { host, files } = hostWith([loading('c')], rampFile());
+      host.renderSamplesPerPixel = SCALE - 1;
+      await files.request('c', '/a.dat');
+      expect(files.preview('c')).toEqual({ length: 0, data: [], bits: 16 });
+      expect(host._warnCoarsePeaks).toHaveBeenCalledWith(files.loadingData('c'), 'c');
+      host._warnCoarsePeaks.mockClear();
+      host.regeneratePeaks = true;
+      files.recut();
+      expect(host._warnCoarsePeaks).not.toHaveBeenCalled();
+      host.renderSamplesPerPixel = SCALE;
+      files.recut();
+      expect(files.preview('c')!.length).toBe(Math.ceil(RATE / SCALE));
     });
 
     it('from the clip offset, for the clip duration', async () => {

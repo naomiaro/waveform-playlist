@@ -56,6 +56,11 @@ vi.mock('../workers/peaksWorker', () => ({
 import WaveformData from 'waveform-data';
 import { PeakPipeline } from '../workers/peakPipeline';
 
+/** Data as the worker leaves it in the pipeline. */
+function generated(pipeline: PeakPipeline, buffer: AudioBuffer, data: unknown): void {
+  (pipeline as unknown as { _cache: WeakMap<AudioBuffer, unknown> })._cache.set(buffer, data);
+}
+
 function makeBuffer(length = 48000): AudioBuffer {
   return {
     length,
@@ -211,7 +216,7 @@ describe('PeakPipeline', () => {
       const pipeline = new PeakPipeline(128, 16, rate);
       const buf = makeBuffer();
       const data = makeWaveformData(128);
-      pipeline.cacheWaveformData(buf, data);
+      generated(pipeline, buf, data);
       return { pipeline, buf, data };
     }
 
@@ -237,8 +242,8 @@ describe('PeakPipeline', () => {
     it('one warning for several buffers names the finest zoom that all of them reach', () => {
       const pipeline = new PeakPipeline(128, 16, () => 96000);
       const [slow, fast] = [makeBuffer(), makeBuffer()];
-      pipeline.cacheWaveformData(slow, makeWaveformData(128)); // 48000 Hz: 256 spp
-      pipeline.cacheWaveformData(fast, { ...makeWaveformData(128), sample_rate: 96000 }); // 128 spp
+      generated(pipeline, slow, makeWaveformData(128)); // 48000 Hz: 256 spp
+      generated(pipeline, fast, { ...makeWaveformData(128), sample_rate: 96000 }); // 128 spp
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
       pipeline.reextractPeaks(
@@ -289,7 +294,9 @@ describe('PeakPipeline', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const result = pipeline.reextractPeaks(clipBuffers, 64, false);
     expect(result.size).toBe(1);
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('finer than pre-computed peaks'));
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('finer than the peaks generated from the audio')
+    );
     warnSpy.mockRestore();
   });
 
@@ -314,17 +321,19 @@ describe('PeakPipeline', () => {
   });
 
   it('generatePeaks clamps a zoom finer than both the file and the worker can reach', async () => {
-    const pipeline = new PeakPipeline(256);
+    const pipeline = new PeakPipeline(256, 16, undefined, () => true);
     const buf = makeBuffer();
 
     // Inject .dat-style cache at scale 256
     pipeline.cacheWaveformData(buf, makeWaveformData(256));
 
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    // Request finer zoom (128) — should clamp to 256 and warn
-    const result = await pipeline.generatePeaks(buf, 128, false);
+    // The mocked worker answers at 128: a zoom of 100 is drawn at that, with a warning.
+    const result = await pipeline.generatePeaks(buf, 100, false);
     expect(result.data.length).toBeGreaterThan(0);
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('finer than pre-computed peaks'));
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('finer than the peaks generated from the audio')
+    );
     warnSpy.mockRestore();
   });
 
@@ -333,14 +342,29 @@ describe('PeakPipeline', () => {
     const buf1 = makeBuffer();
     const buf2 = makeBuffer(24000);
 
-    pipeline.cacheWaveformData(buf1, makeWaveformData(256));
-    pipeline.cacheWaveformData(buf2, makeWaveformData(512));
+    generated(pipeline, buf1, makeWaveformData(256));
+    generated(pipeline, buf2, makeWaveformData(512));
 
     const clipBuffers = new Map([
       ['clip-1', buf1],
       ['clip-2', buf2],
     ]);
     expect(pipeline.getMaxCachedScale(clipBuffers)).toBe(512);
+  });
+
+  it('given peaks limit no zoom, alone or beside generated ones they stand in for', () => {
+    let regenerate = false;
+    const pipeline = new PeakPipeline(128, 16, undefined, () => regenerate);
+    const buf = makeBuffer();
+    pipeline.cacheWaveformData(buf, makeWaveformData(256));
+    expect(pipeline.getCachedScale(buf)).toBe(0);
+    generated(pipeline, buf, makeWaveformData(128));
+    expect(pipeline.getCachedScale(buf)).toBe(0);
+    regenerate = true;
+    expect(pipeline.getCachedScale(buf)).toBe(128);
+    // A file finer than the worker's peaks still reaches past them.
+    pipeline.cacheWaveformData(buf, makeWaveformData(64));
+    expect(pipeline.getCachedScale(buf)).toBe(64);
   });
 
   it('getMaxCachedScale returns 0 when nothing is cached', () => {
@@ -422,7 +446,7 @@ describe('PeakPipeline', () => {
 
       const generated = await pipeline.generatePeaks(buf, 1024, false);
       const [reextracted] = pipeline.reextractPeaks(new Map([['c', buf]]), 1024, false).values();
-      const base = pipeline.getBaseScalePeaks(buf, false)!.peaks;
+      const base = pipeline.getBaseScalePeaks(buf, 1024, false)!.peaks;
       for (const peaks of [generated, reextracted, base]) {
         expect(peaks.data).toHaveLength(1);
         expect(peaks.data[0][1]).toBe(200);

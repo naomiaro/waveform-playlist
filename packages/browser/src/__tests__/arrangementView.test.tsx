@@ -34,16 +34,15 @@ import {
   useArrangementView,
   type ArrangementViewOptions,
 } from '../providerInternals/useArrangementView';
-import { usePeakSources } from '../providerInternals/usePeakSources';
 import { placeholdersEnd } from '../utils/placeholderPeaks';
 
 const RATE = 48000;
-type ViewOptions = Omit<ArrangementViewOptions, 'sources'>;
-const OPTIONS: ViewOptions = {
+const OPTIONS: ArrangementViewOptions = {
   samplesPerPixel: 1024,
   sampleRate: RATE,
   mono: false,
   regeneratePeaks: false,
+  baseScale: 256,
   placeholderSampleRate: RATE,
 };
 
@@ -105,17 +104,8 @@ function fakeLoads() {
 
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-function useView(arrangement: Arrangement, options: ViewOptions) {
-  const sources = usePeakSources(arrangement, {
-    regeneratePeaks: options.regeneratePeaks,
-    baseScale: 256,
-    knownSampleRate: options.placeholderSampleRate,
-  });
-  return useArrangementView(arrangement, { ...options, sources });
-}
-
-function view(arrangement: Arrangement, options: ViewOptions = OPTIONS) {
-  return renderHook((props: ViewOptions) => useView(arrangement, props), {
+function view(arrangement: Arrangement, options: ArrangementViewOptions = OPTIONS) {
+  return renderHook((props: ArrangementViewOptions) => useArrangementView(arrangement, props), {
     initialProps: options,
   });
 }

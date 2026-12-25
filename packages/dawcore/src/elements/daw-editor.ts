@@ -100,6 +100,7 @@ import {
 } from '@waveform-playlist/core';
 import { PeakPipeline, type PeakSlice } from '../workers/peakPipeline';
 import { audioOf, peaksSourceOf, sourceRateOf, type PeaksSource } from '../workers/peaksSource';
+import { warnCoarsePeaks } from '../workers/coarsePeaks';
 import { PeaksFiles } from '../interactions/peaks-files';
 import {
   DEFAULT_TIME_SIGNATURE,
@@ -415,7 +416,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** The zoom, in samples per pixel. The text is read by HTML's float rules;
    *  a value that is not a number above 0 draws the default, 1024, with a
    *  warning (the native rule, #980; until then it kept the previous zoom). A
-   *  zoom finer than the loaded peaks allow is clamped to their floor. */
+   *  zoom finer than the peaks generated from the audio is clamped to their
+   *  floor; peaks a clip was given never limit it (#1262). */
   @property({ attribute: 'samples-per-pixel', noAccessor: true, converter: ATTRIBUTE_TEXT })
   get samplesPerPixel(): number {
     return this._samplesPerPixel;
@@ -427,30 +429,20 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._minSamplesPerPixel > 0 && value < this._minSamplesPerPixel
         ? this._minSamplesPerPixel
         : value;
-    if (clamped !== value) this._warnZoomClamped(value);
+    if (clamped !== value) {
+      console.warn(
+        '[dawcore] Zoom ' +
+          value +
+          ' spp clamped to the peak floor (' +
+          this._minSamplesPerPixel +
+          ' spp) — peaks generated from the loaded audio ' +
+          'can only render at or above that scale'
+      );
+    }
     this._samplesPerPixel = clamped;
     this.requestUpdate('samplesPerPixel', old);
   }
   private _samplesPerPixel = DEFAULT_SAMPLES_PER_PIXEL;
-  private _warnZoomClamped(zoom: number): void {
-    console.warn(
-      '[dawcore] Zoom ' +
-        zoom +
-        ' spp clamped to the peak floor (' +
-        this._minSamplesPerPixel +
-        ' spp) — peaks for the loaded audio (worker-generated or pre-computed) ' +
-        'can only render at or above that scale'
-    );
-  }
-
-  /** The live zoom moves out to a floor it is finer than, and stays there when
-   *  the floor goes (the React editor's rule too). */
-  private _moveZoomToFloor(): void {
-    const zoom = this._samplesPerPixel;
-    if (!(this._minSamplesPerPixel > 0 && zoom < this._minSamplesPerPixel)) return;
-    this._warnZoomClamped(zoom);
-    this.samplesPerPixel = this._minSamplesPerPixel;
-  }
 
   /** Raise the zoom floor and re-clamp the LIVE samplesPerPixel when it's
    * now below the floor. Peaks can only be extracted at >= the floor scale —
@@ -463,18 +455,18 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (scale > this._minSamplesPerPixel) {
       this._minSamplesPerPixel = scale;
     }
-    this._moveZoomToFloor();
+    if (this._samplesPerPixel < this._minSamplesPerPixel) {
+      this.samplesPerPixel = this._minSamplesPerPixel; // setter warns + requestUpdate
+    }
   }
 
-  /** Reconcile the active buffers and loading files after a structural
-   * change or a finer result. Undo can restore a coarser file, so clamp
-   * the live zoom just as _raiseZoomFloor does. */
+  /** The floor of the clips there are now, after a structural change or a change
+   * of what they are drawn from. */
   private _recomputeZoomFloor(): void {
-    this._minSamplesPerPixel = Math.max(
-      this._peaksFiles.loadingScale(),
-      this._peakPipeline.getMaxCachedScale(this._clipSources)
-    );
-    this._moveZoomToFloor();
+    this._minSamplesPerPixel = this._peakPipeline.getMaxCachedScale(this._clipSources);
+    if (this._minSamplesPerPixel > 0 && this._samplesPerPixel < this._minSamplesPerPixel) {
+      this.samplesPerPixel = this._minSamplesPerPixel;
+    }
   }
 
   private _timeFormat: TimeDisplayFormat = 'hh:mm:ss.sss';
@@ -545,12 +537,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   @property({ type: Boolean }) grid = false;
   @property({ type: Boolean }) mono = false;
   /**
-   * Given peaks (a clip's `waveformData`, a `peaks-src` file) at another sample
-   * rate than the AudioContext are drawn scaled to the clip. On, exact peaks
-   * generated from the clip's audio replace them as soon as they are ready; a
-   * clip without audio keeps the scaled ones. Off (the default), they stay and
-   * nothing is generated for them. Peaks at the context's rate are never
-   * replaced. The React editor's `regeneratePeaks`.
+   * Whether peaks are generated from the audio of a clip that was given some
+   * (its `waveformData`, a `peaks-src` file). Off (the default), the clip is
+   * drawn only from those: scaled to the clip when they are at another sample
+   * rate than the AudioContext, and blank at a zoom finer than they reach. On,
+   * generated ones replace peaks at another rate as soon as they are ready, and
+   * serve the zooms that peaks at the context's rate do not reach. The React
+   * editor's `regeneratePeaks`.
    */
   @property({ type: Boolean, attribute: 'regenerate-peaks' }) regeneratePeaks = false;
   @property({ attribute: 'bar-width', noAccessor: true, converter: ATTRIBUTE_TEXT })
@@ -1734,14 +1727,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     undefined,
     () => this.sampleRate,
     () => this.regeneratePeaks,
-    (clip, spp) => this._clipWidth(clip, spp)
+    (clip, spp) => this._clipWidth(clip, spp),
+    (given, clipId) => this._warnCoarsePeaks(given, clipId)
   );
   /** The rate the drawn peaks were cut for: a new adapter's can differ (#1263). */
   private _peaksRate: number | null = null;
-  /** Sources whose given peaks can still give way to the worker's. */
-  private readonly _pendingPeakRefinements = new WeakSet<PeaksSource>();
-  /** The finest zoom every clip's peaks can be drawn at, in samples at the
-   *  editor's rate: `samplesPerPixel` cannot go below it. 0 = no limit. */
+  /** Whether that was an adapter's rate, not one assumed until it is there. */
+  private _peaksRateKnown = false;
+  /** The finest zoom the peaks generated from the clips' audio can be drawn at,
+   *  in samples at the editor's rate: `samplesPerPixel` cannot go below it.
+   *  0 = no limit. */
   @state() private _minSamplesPerPixel = 0;
   private _trackElements = new Map<string, DawTrackElement>();
   /**
@@ -3293,19 +3288,20 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._startPlayhead();
     }
     // Re-extract peaks at new zoom level from cached WaveformData (near-instant).
-    // A file serves the zooms it reaches. Finer zooms use the worker's peaks.
+    // Given peaks serve the zooms they reach, the worker's finer ones with
+    // `regeneratePeaks`.
     // In beats mode the adapter's ppqn also sets the scale and the clip widths.
     // `mono` changes the derived peak data too (per-channel vs merged) —
     // without it here, toggling mono keeps the stale channel layout until
     // the next zoom change, then snaps mid-session.
     const rate = this.sampleRate;
-    const rateChanged = this._peaksRate !== rate;
+    const rateKnown = this._externalAdapter !== null;
+    const rateChanged = this._peaksRate !== rate || (rateKnown && !this._peaksRateKnown);
     const regenerateChanged = changedProperties.has('regeneratePeaks');
-    // The rate the peaks on the page were cut for is null before the first cut.
-    const wantedChanged = regenerateChanged || (rateChanged && this._peaksRate !== null);
     this._peaksRate = rate;
-    // The floor is in samples at the editor's rate too.
-    if (rateChanged) this._recomputeZoomFloor();
+    this._peaksRateKnown = rateKnown;
+    // The floor is in samples at the editor's rate, and follows the option.
+    if (rateChanged || regenerateChanged) this._recomputeZoomFloor();
     const peaksInputChanged =
       rateChanged ||
       (this.scaleMode === 'beats' &&
@@ -3330,8 +3326,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         for (const [id, pd] of re) next.set(id, pd);
         this._peaksData = next;
       }
-      // Both decide with the given peaks whether the worker is needed.
-      if (wantedChanged) syncPeaksForChangedClips(this, this._loadedAudioTracks());
+      // The view decides with the given peaks whether the worker is needed.
+      const wanting = [...this._clipSources.values()].some(
+        (source) =>
+          this._peakPipeline.hasOnlyGivenPeaks(source) &&
+          this._peakPipeline.needsWorker(source, this._renderSpp)
+      );
+      if (wanting) syncPeaksForChangedClips(this, this._loadedAudioTracks());
     }
   }
 
@@ -4855,7 +4856,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * A `.dat` that arrived after its clip's audio counts for the buffer
    * (`PeaksFiles.request`), as it does when it arrives first: the peaks of every
    * clip of that buffer are cut again, drawn already or not. What the worker is
-   * generating goes on, for the zooms the file does not reach.
+   * generating goes on; it is drawn only with `regeneratePeaks`.
    */
   _peaksFileCountedLate(buffer: AudioBuffer, waveformData: import('waveform-data').default): void {
     this._peakPipeline.cacheWaveformData(buffer, waveformData);
@@ -4871,23 +4872,17 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       for (const [id, pd] of re) next.set(id, pd);
       this._peaksData = next;
     }
-    for (const source of new Set(clips.values())) {
-      if (this._peakPipeline.hasOnlyGivenPeaks(source)) this._pendingPeakRefinements.add(source);
-      this._raiseZoomFloor(this._peakPipeline.getCachedScale(source));
-    }
+    this._recomputeZoomFloor();
     this.requestUpdate();
   }
-  /** Each clip loses its preview. Only the first completion for a refined
-   *  source needs to check whether its coarse peaks held the floor, even when that
-   *  clip is the surviving half of a split with no preview (#1280). */
+  /** Without an adapter the rate is an assumed one, and the zoom may be fine at the real one. */
+  _warnCoarsePeaks(given: import('waveform-data').default, clipId: ClipId): void {
+    if (this._externalAdapter) warnCoarsePeaks(given, this.sampleRate, clipId);
+  }
+  /** A clip has its peaks: its preview goes, and generated ones limit the zoom. */
   _clipPeaksReady(clipId: ClipId, source: PeaksSource): void {
     this._peaksFiles.dropPreviews([clipId]);
-    const scale = this._peakPipeline.getCachedScale(source);
-    if (this._pendingPeakRefinements.delete(source) && scale < this._minSamplesPerPixel) {
-      this._recomputeZoomFloor();
-    } else {
-      this._raiseZoomFloor(scale);
-    }
+    this._raiseZoomFloor(this._peakPipeline.getCachedScale(source));
   }
   /**
    * The errors of this editor's playout adapter, one for each change of the
@@ -5404,9 +5399,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         const source = peaksSourceOf(clip) ?? buffer;
         const waveformData = this._peaksFiles.adopt(clip.id, source);
         if (waveformData) this._peakPipeline.cacheWaveformData(buffer, waveformData);
-        if (this._peakPipeline.hasOnlyGivenPeaks(source)) {
-          this._pendingPeakRefinements.add(source);
-        }
       }
     }
     this._syncSpectrogramAudio(tracks);
@@ -7258,6 +7250,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                         const basePeaks = source
                           ? this._peakPipeline.getBaseScalePeaks(
                               source,
+                              spp,
                               this.mono,
                               peakSlice(clip, sourceRateOf(source))
                             )

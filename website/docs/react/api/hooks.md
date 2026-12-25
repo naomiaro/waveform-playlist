@@ -181,7 +181,7 @@ interface DisplaySettingsContextValue {
 
 ### useZoom
 
-The zoom level. The value changes on a zoom. Under `MediaElementProvider` the level is its `samplesPerPixel` prop (followed, no finer than the waveform data): `canZoomIn` and `canZoomOut` are always `false`. Under `WebAudioProvider`, `canZoomIn` is false at the finest of the `zoomLevels`, and at the finest one the peaks of every clip reach ([The Zoom Stops Where the Peaks End](/docs/react/guides/loading-audio#the-zoom-stops-where-the-peaks-end)).
+The zoom level. The value changes on a zoom. Under `MediaElementProvider` the level is its `samplesPerPixel` prop (followed, no finer than the waveform data): `canZoomIn` and `canZoomOut` are always `false`.
 
 ```typescript
 function useZoom(): ZoomContextValue;

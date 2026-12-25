@@ -167,7 +167,8 @@ export function cancelPeaksInProgress(host: ClipPeakSyncHost): void {
  *
  * Called by `<daw-editor>`'s `_drawTracks`: on each structural change the
  * arrangement delivers, on a connect and on a swap; and when its view changes
- * which peaks are wanted (`regeneratePeaks`, the sample rate).
+ * which peaks are wanted (`regeneratePeaks`, the sample rate, a zoom that given
+ * peaks do not reach).
  */
 export function syncPeaksForChangedClips(
   host: ClipPeakSyncHost,
@@ -212,7 +213,7 @@ export function syncPeaksForChangedClips(
       // A trim or zoom can put a cut of the preview in _peaksData while
       // other peaks are still being generated. The new part needs their result.
       const hasPreview = host._peaksFiles.hasPreview(clip.id);
-      const needsWorker = host._peakPipeline.needsWorker(source);
+      const needsWorker = host._peakPipeline.needsWorker(source, host.renderSamplesPerPixel);
       const onlyGiven = host._peakPipeline.hasOnlyGivenPeaks(source);
       if (!cutChanged && host._peaksData.has(clip.id) && !hasPreview && !onlyGiven) continue;
 

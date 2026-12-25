@@ -4,24 +4,16 @@
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import WaveformData from 'waveform-data';
 import type { ViewportState } from '@dawcore/spectrogram';
-import { audioTrack, createClipFromSeconds, createTrack } from '@waveform-playlist/core';
+import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
 import { createArrangement } from '@waveform-playlist/engine';
 import { SpectrogramController } from '../controllers/spectrogram-controller';
-import {
-  makeAudioBuffer,
-  makeFakeAdapter,
-  mountEditor,
-  restoreFetch,
-  stubFetch,
-  tick,
-} from './helpers/editor-harness';
+import { makeAudioBuffer, makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
 
 beforeAll(async () => {
   await import('../index');
 });
 
 afterEach(() => {
-  restoreFetch();
   vi.restoreAllMocks();
   document.body.innerHTML = '';
 });
@@ -54,11 +46,10 @@ async function mountMixedRate(contextRate = 48000) {
   const editor: any = await mountEditor({
     adapter: makeFakeAdapter({ sampleRate: contextRate }).adapter,
     before: (e) => {
+      // As the worker leaves it (happy-dom has none).
       (
-        e as unknown as {
-          _peakPipeline: { cacheWaveformData(b: AudioBuffer, w: WaveformData): void };
-        }
-      )._peakPipeline.cacheWaveformData(audioBuffer, peaksOf(audioBuffer));
+        e as unknown as { _peakPipeline: { _cache: WeakMap<AudioBuffer, WaveformData> } }
+      )._peakPipeline._cache.set(audioBuffer, peaksOf(audioBuffer));
     },
   });
   const clip = createClipFromSeconds({ audioBuffer, start: 0 });
@@ -184,28 +175,5 @@ describe('<daw-editor>: a clip at another sample rate than the context (#1263)',
     expect(editor._peaksData.get(clip.id).length).toBe(1600);
     expect(wave.length).toBe(1600);
     expect(wave.peaks.length / 2).toBe(1600);
-  });
-
-  it('the zoom floor of a preview is counted at the rate of a new adapter', async () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const editor: any = await mountEditor({ adapter: null });
-    stubFetch({ '/a.wav': 'ok' });
-    const fake = makeFakeAdapter();
-    fake.holdDecode('/a.wav');
-    editor.adapter = fake.adapter;
-    const waveformData = peaksOf(makeAudioBuffer(2, 48000), 256);
-    editor.arrangement = createArrangement({
-      tracks: [audioTrack({ src: '/a.wav', name: 't', waveformData })],
-    });
-    await tick();
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    editor.samplesPerPixel = 1;
-    expect(editor.samplesPerPixel).toBe(256);
-
-    editor.adapter = makeFakeAdapter({ sampleRate: 96000 }).adapter;
-    await editor.updateComplete;
-    editor.samplesPerPixel = 1;
-
-    expect(editor.samplesPerPixel).toBe(512);
   });
 });

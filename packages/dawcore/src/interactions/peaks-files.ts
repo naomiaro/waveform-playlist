@@ -16,14 +16,15 @@
 import {
   clipSourceSamples,
   drawnChannelCount,
-  finestZoomOfClips,
   isLoadingClip,
   loadingClipSpan,
+  peaksReachZoom,
   sourceLabel,
 } from '@waveform-playlist/core';
 import type { AudioClip, LoadingClip, PeakData, ClipId } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 import type WaveformData from 'waveform-data';
+import { BLANK_PEAKS } from '../workers/coarsePeaks';
 import { cutPeaks } from '../workers/waveformDataUtils';
 import { usableWaveformData, type PeaksSource } from '../workers/peaksSource';
 import { isAbortError } from './abort';
@@ -31,6 +32,7 @@ import { isAbortError } from './abort';
 /** The editor's side of the owner. */
 export interface PeaksFilesHost {
   readonly mono: boolean;
+  readonly regeneratePeaks: boolean;
   /** The zoom a preview is cut at (tick-derived in beats mode). */
   readonly renderSamplesPerPixel: number;
   /** The rate that zoom counts samples at. */
@@ -43,13 +45,14 @@ export interface PeaksFilesHost {
   _fetchPeaks(src: string): Promise<WaveformData>;
   /** The width of the box a clip of these times is drawn in, at a zoom. */
   _clipWidth(clip: Pick<AudioClip, 'start' | 'duration'>, samplesPerPixel: number): number;
-  _raiseZoomFloor(scale: number): void;
   _recomputeDuration(): void;
   /**
    * A file arrived after its clip's audio and now counts for `buffer`: the
    * peaks of every clip drawn from it are cut again with the rows they have.
    */
   _peaksFileCountedLate(buffer: AudioBuffer, waveformData: WaveformData): void;
+  /** A clip is blank: its given peaks end before the zoom, with nothing else to come. */
+  _warnCoarsePeaks(given: WaveformData, clipId: ClipId): void;
   requestUpdate(): void;
 }
 
@@ -147,16 +150,6 @@ export class PeaksFiles {
     }
   }
 
-  /** The finest zoom every loading clip of the current arrangement can be drawn at. */
-  loadingScale(): number {
-    const files = [...this._activeFiles()].map(([, data]) => [data]);
-    return finestZoomOfClips(files, this._host.effectiveSampleRate);
-  }
-
-  private _finestZoom(data: WaveformData): number {
-    return finestZoomOfClips([[data]], this._host.effectiveSampleRate);
-  }
-
   /** How many channels a clip still loading is drawn with (core's `drawnChannelCount`). */
   loadingDrawnChannels(clip: Pick<LoadingClip, 'id' | 'waveformData'>, mono: boolean): number {
     const peaksChannels = (usableWaveformData(clip) ?? this.loadingData(clip.id))?.channels;
@@ -185,7 +178,6 @@ export class PeaksFiles {
     this._loading.set(clipId, waveformData);
     const data = this._drawnFrom(clip) ?? waveformData;
     this._setPreviews(new Map(this._previews).set(clipId, this._previewOf(clip, data)));
-    this._host._raiseZoomFloor(this._finestZoom(data));
     this._host._recomputeDuration();
   }
 
@@ -257,9 +249,14 @@ export class PeaksFiles {
     this._host.requestUpdate();
   }
 
-  /** A loading clip's preview at the current zoom and `mono`, cut from its data. */
+  /** A loading clip's preview at the current zoom and `mono`, cut from its data:
+   *  blank at a zoom the data does not reach. */
   private _previewOf(clip: LoadingClip, data: WaveformData): Preview {
     const { mono, renderSamplesPerPixel: samplesPerPixel, effectiveSampleRate } = this._host;
+    if (!peaksReachZoom(data, samplesPerPixel, effectiveSampleRate)) {
+      if (!this._host.regeneratePeaks) this._host._warnCoarsePeaks(data, clip.id);
+      return { peaks: BLANK_PEAKS, cutFor: clip };
+    }
     const times = {
       start: clip.start ?? 0,
       offset: clip.offset ?? 0,

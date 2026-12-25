@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { audioOf, ownPeaksOf, peaksSourceOf, sourceRateOf } from '../workers/peaksSource';
+import type { WaveformDataObject } from '@waveform-playlist/core';
+import {
+  audioOf,
+  ownPeaksOf,
+  peaksSourceOf,
+  sourceRateOf,
+  usableWaveformData,
+} from '../workers/peaksSource';
 
 const audio = (sampleRate = 48000) => ({ sampleRate, length: 96000 }) as unknown as AudioBuffer;
 const data = (sample_rate = 44100) => ({ sample_rate, scale: 256, duration: 2, channels: 1 });
@@ -32,5 +39,19 @@ describe('peaksSourceOf', () => {
     expect(sourceRateOf(sourceOf({ waveformData }))).toBe(44100);
     expect(sourceRateOf(sourceOf({ waveformData, audioBuffer: audio(96000) }))).toBe(96000);
     expect(sourceRateOf(sourceOf({ audioBuffer: audio(96000) }))).toBe(96000);
+  });
+});
+
+describe('usableWaveformData', () => {
+  it('is none when its rate or its scale is no finite number above 0', () => {
+    const read = (change: object) =>
+      usableWaveformData({
+        waveformData: { ...data(), ...change } as unknown as WaveformDataObject,
+      });
+    expect(read({})).toBeDefined();
+    for (const bad of [0, -1, NaN, Infinity, undefined]) {
+      expect(read({ scale: bad })).toBeUndefined();
+      expect(read({ sample_rate: bad })).toBeUndefined();
+    }
   });
 });

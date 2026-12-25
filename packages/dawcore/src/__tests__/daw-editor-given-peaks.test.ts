@@ -110,9 +110,10 @@ function heldWorker(editor: Editor) {
 /** An editor that plays one track of these clips, its worker held. */
 async function mountClips(
   clips: AudioClip[],
-  { sampleRate = VIEW_RATE, regeneratePeaks = false } = {}
+  { sampleRate = VIEW_RATE, regeneratePeaks = false, samplesPerPixel = 1024 } = {}
 ) {
   const editor: Editor = await mountEditor({ adapter: makeFakeAdapter({ sampleRate }).adapter });
+  editor.samplesPerPixel = samplesPerPixel;
   const jobs = heldWorker(editor);
   editor.regeneratePeaks = regeneratePeaks;
   editor.arrangement = createArrangement({ tracks: [createTrack({ name: 't', clips })] });
@@ -141,6 +142,17 @@ function expectFull(editor: Editor, clipId: string): void {
   expect(rows.length).toBeGreaterThan(0);
   for (const row of rows) expect([width, width + 1]).toContain(row.peaks.length / 2);
 }
+
+/** The clip keeps its box and this many lanes, with nothing drawn in them. */
+function expectBlank(editor: Editor, clipId: string, lanes = 1): void {
+  const { width, rows } = drawn(editor, clipId);
+  expect(width).toBeGreaterThan(0);
+  expect(rows.map((row) => row.peaks.length)).toEqual(Array(lanes).fill(0));
+}
+
+/** The warnings that a clip is blank at a zoom. */
+const blankWarnings = (warn: ReturnType<typeof quiet>) =>
+  warn.mock.calls.map(([m]) => String(m)).filter((m) => m.includes('is blank at zooms finer'));
 
 function updateClips(editor: Editor, change: Partial<AudioClip>): void {
   const [track] = editor.arrangement.getTracks();
@@ -198,17 +210,83 @@ describe('<daw-editor>: a clip with only its own waveformData (#1262)', () => {
   it.each([
     [48000, 256],
     [44100, 279],
-  ])('at %i Hz it is cut again on a zoom, which stops at %i', async (rate, floor) => {
-    quiet();
-    const clip = createClipFromSeconds({ waveformData: peaks({ rate }), start: 0 });
-    const { editor } = await mountClips([clip]);
-    for (const zoom of [512, 2048, 1]) {
-      editor.samplesPerPixel = zoom;
+  ])(
+    'at %i Hz it is cut again on a zoom, blank finer than %i, and the zoom stays',
+    async (rate, finest) => {
+      const warn = quiet();
+      const clip = createClipFromSeconds({
+        waveformData: peaks({ rate, channels: 2 }),
+        start: 0,
+      });
+      const { editor, jobs } = await mountClips([clip]);
+      for (const zoom of [512, 2048, finest]) {
+        editor.samplesPerPixel = zoom;
+        await editor.updateComplete;
+        expectFull(editor, clip.id);
+        expect(drawn(editor, clip.id).rows[0].peaks.some((v) => v !== 0)).toBe(true);
+      }
+      expect(warn).not.toHaveBeenCalled();
+      for (const zoom of [finest - 1, 64, 1]) {
+        editor.samplesPerPixel = zoom;
+        await editor.updateComplete;
+        expect(editor.samplesPerPixel).toBe(zoom);
+        expectBlank(editor, clip.id, 2);
+        const wanted = (clip.duration * VIEW_RATE) / zoom;
+        expect(Math.abs(drawn(editor, clip.id).width - wanted)).toBeLessThan(1);
+      }
+      expect(blankWarnings(warn)).toEqual([
+        `[dawcore] Clip "${clip.id}" is blank at zooms finer than ${finest} samples per pixel, ` +
+          'where its pre-computed peaks end. Give it finer peaks, or set regenerate-peaks to ' +
+          "draw closer zooms from the clip's audio",
+      ]);
+      editor.samplesPerPixel = 1024;
       await editor.updateComplete;
       expectFull(editor, clip.id);
-      expect(drawn(editor, clip.id).rows[0].peaks.some((v) => v !== 0)).toBe(true);
+      expect(jobs).toHaveLength(0);
     }
-    expect(editor.samplesPerPixel).toBe(floor);
+  );
+
+  it.each([false, true])(
+    'a zoom finer than it stays on a mount and when a clip is added (regenerate-peaks %s)',
+    async (regeneratePeaks) => {
+      const warn = quiet();
+      const clip = createClipFromSeconds({ waveformData: peaks(), start: 0 });
+      const { editor } = await mountClips([clip], { samplesPerPixel: 100, regeneratePeaks });
+      const added = createClipFromSeconds({ waveformData: peaks({ rate: 44100 }), start: 3 });
+      editor.arrangement.addTrack(createTrack({ name: 'b', clips: [added] }));
+      await settled(editor);
+      for (const id of [clip.id, added.id]) expectBlank(editor, id);
+      expect(editor.samplesPerPixel).toBe(100);
+      expect(blankWarnings(warn)).toHaveLength(2);
+    }
+  );
+
+  it('without an adapter no zoom is called too fine: the rate is not known yet', async () => {
+    const warn = quiet();
+    const editor: Editor = await mountEditor({ adapter: null });
+    editor.samplesPerPixel = 256;
+    // Reaches 256 at 44100 Hz, and not at the 48000 Hz assumed until then.
+    const clip = createClipFromSeconds({ waveformData: peaks({ rate: 44100 }), start: 0 });
+    editor.arrangement = createArrangement({ tracks: [createTrack({ name: 't', clips: [clip] })] });
+    await settled(editor);
+    expect(blankWarnings(warn)).toHaveLength(0);
+    editor.adapter = makeFakeAdapter({ sampleRate: 44100 }).adapter;
+    await settled(editor);
+    expectFull(editor, clip.id);
+    expect(blankWarnings(warn)).toHaveLength(0);
+
+    // At the rate assumed before: the warning comes with the adapter.
+    const other: Editor = await mountEditor({ adapter: null });
+    other.samplesPerPixel = 128;
+    const coarse = createClipFromSeconds({ waveformData: peaks(), start: 0 });
+    other.arrangement = createArrangement({
+      tracks: [createTrack({ name: 't', clips: [coarse] })],
+    });
+    await settled(other);
+    expect(blankWarnings(warn)).toHaveLength(0);
+    other.adapter = makeFakeAdapter().adapter;
+    await settled(other);
+    expect(blankWarnings(warn)).toHaveLength(1);
   });
 
   it('a trim cuts its part, and undo and redo bring each back', async () => {
@@ -271,7 +349,7 @@ describe('<daw-editor>: a clip with only its own waveformData (#1262)', () => {
     expect(firstPeak(editor, clip.id)).toBe(1);
   });
 
-  it('an update with other waveformData draws the new one, and its zoom floor counts', async () => {
+  it('an update with other waveformData draws the new one', async () => {
     const clip = createClipFromSeconds({ waveformData: peaks(), start: 0 });
     const { editor } = await mountClips([clip]);
     updateClips(editor, { waveformData: peaks({ channels: 2, peak: (_, c) => 1000 * (c + 1) }) });
@@ -282,7 +360,8 @@ describe('<daw-editor>: a clip with only its own waveformData (#1262)', () => {
     await settled(editor);
     expect(drawn(editor, clip.id).rows.map((row) => peakAt(row, 0))).toEqual([7]);
     editor.samplesPerPixel = 64;
-    expect(editor.samplesPerPixel).toBe(64);
+    await settled(editor);
+    expect(firstPeak(editor, clip.id)).toBe(7);
 
     quiet();
     updateClips(editor, { waveformData: undefined });
@@ -330,6 +409,12 @@ describe('<daw-editor>: a clip with only its own waveformData (#1262)', () => {
     expect(row.peaks).toHaveLength(345 * 2);
     expect(row.segments![0].peakStart).toBe(0);
     expect(row.segments![row.segments!.length - 1].peakEnd).toBeCloseTo((2 * 44100) / 256, 0);
+
+    quiet();
+    editor.ticksPerPixel = 4; // 100 samples per pixel
+    await settled(editor);
+    expect(editor.renderSamplesPerPixel).toBe(100);
+    expectBlank(editor, clip.id);
   });
 
   it('data with no usable rate is no waveformData', async () => {
@@ -353,24 +438,106 @@ describe('<daw-editor>: given peaks on a clip that has audio (#1262)', () => {
   const both = (options: PeaksOptions, audio = makeAudioBuffer(2)) =>
     createClipFromSeconds({ audioBuffer: audio, waveformData: peaks(options), start: 0 });
 
-  it('draws them where they reach, the generated ones at finer zooms', async () => {
+  for (const rate of [48000, 44100]) {
+    const finest = rate === 48000 ? 256 : 279;
+
+    it(`off, at ${rate} Hz: they are the only ones, with no job, and blank where they end`, async () => {
+      const warn = quiet();
+      const clip = both({ rate });
+      const { editor, jobs } = await mountClips([clip], { samplesPerPixel: 128 });
+      expect(editor.samplesPerPixel).toBe(128);
+      expectBlank(editor, clip.id);
+      editor.samplesPerPixel = finest;
+      await settled(editor);
+      expectFull(editor, clip.id);
+      expect(firstPeak(editor, clip.id)).toBeLessThan(START);
+      editor.samplesPerPixel = 1;
+      await settled(editor);
+      expect(editor.samplesPerPixel).toBe(1);
+      expectBlank(editor, clip.id);
+      expect(blankWarnings(warn)).toHaveLength(1);
+      expect(jobs).toHaveLength(0);
+    });
+
+    it(`on, at ${rate} Hz: a job runs when it is needed, and its peaks are drawn there`, async () => {
+      const warn = quiet();
+      const clip = both({ rate });
+      const { editor, jobs } = await mountClips([clip], { regeneratePeaks: true });
+      expectFull(editor, clip.id);
+      expect(firstPeak(editor, clip.id)).toBeLessThan(START);
+      expect(jobs).toHaveLength(rate === 48000 ? 0 : 1);
+
+      // Blank until the generated ones are there: the zoom stays.
+      editor.samplesPerPixel = 128;
+      await settled(editor);
+      expect(editor.samplesPerPixel).toBe(128);
+      expectBlank(editor, clip.id);
+      expect(jobs).toHaveLength(1);
+      jobs[0].finish();
+      await settled(editor);
+      expect(editor.samplesPerPixel).toBe(128);
+      expect(firstPeak(editor, clip.id)).toBe(GENERATED);
+      expectFull(editor, clip.id);
+
+      editor.samplesPerPixel = 1024;
+      await settled(editor);
+      if (rate === 48000) expect(firstPeak(editor, clip.id)).toBe(3);
+      else expect(firstPeak(editor, clip.id)).toBe(GENERATED);
+      expect(jobs).toHaveLength(1);
+      expect(blankWarnings(warn)).toHaveLength(0);
+    });
+  }
+
+  it('on, zoomed back out before the worker is done: the given ones are drawn', async () => {
     quiet();
     const clip = both({});
-    const { editor, jobs } = await mountClips([clip]);
-    expect(firstPeak(editor, clip.id)).toBe(3);
+    const { editor, jobs } = await mountClips([clip], {
+      regeneratePeaks: true,
+      samplesPerPixel: 128,
+    });
     expect(jobs).toHaveLength(1);
-    // Until the worker is done the zoom stops at the given peaks.
-    editor.samplesPerPixel = 128;
-    expect(editor.samplesPerPixel).toBe(256);
-
+    editor.samplesPerPixel = 1024;
+    await settled(editor);
+    expect(firstPeak(editor, clip.id)).toBe(3);
     jobs[0].finish();
     await settled(editor);
-    expect(peakAt(drawn(editor, clip.id).rows[0], 9)).toBe(9);
-    editor.samplesPerPixel = 128;
+    expect(firstPeak(editor, clip.id)).toBe(3);
+  });
+
+  it('on, a worker that fails leaves a finer zoom blank, and is asked three times', async () => {
+    quiet();
+    const clip = both({});
+    const { editor, jobs } = await mountClips([clip], { regeneratePeaks: true });
+    for (let attempt = 0; attempt < 5; attempt++) {
+      editor.samplesPerPixel = 128 + attempt;
+      await settled(editor);
+      jobs[attempt]?.fail();
+      await settled(editor);
+      expectBlank(editor, clip.id);
+    }
+    expect(jobs).toHaveLength(3);
+    editor.samplesPerPixel = 1024;
     await settled(editor);
-    expect(editor.samplesPerPixel).toBe(128);
+    expect(firstPeak(editor, clip.id)).toBe(3);
+  });
+
+  it('switched on at a finer zoom it is generated, switched off it is blank again', async () => {
+    const warn = quiet();
+    const clip = both({});
+    const { editor, jobs } = await mountClips([clip], { samplesPerPixel: 128 });
+    expect(jobs).toHaveLength(0);
+    editor.regeneratePeaks = true;
+    await settled(editor);
+    jobs[0].finish();
+    await settled(editor);
     expect(firstPeak(editor, clip.id)).toBe(GENERATED);
-    expectFull(editor, clip.id);
+    editor.regeneratePeaks = false;
+    await settled(editor);
+    expectBlank(editor, clip.id);
+    // The floor of the generated peaks went with them.
+    editor.samplesPerPixel = 32;
+    expect(editor.samplesPerPixel).toBe(32);
+    expect(blankWarnings(warn)).toHaveLength(1);
   });
 
   it.each([false, true])(
@@ -589,10 +756,7 @@ describe('<daw-editor>: given peaks on a clip that has audio (#1262)', () => {
     updateClips(editor, { audioBuffer: audio, sourceDuration: 2 });
     await settled(editor);
     expect(drawn(editor, clip.id).rows.map((row) => peakAt(row, 0))).toEqual([3]);
-    jobs[0].finish();
-    await settled(editor);
-    editor.samplesPerPixel = 128;
-    expect(editor.samplesPerPixel).toBe(128);
+    expect(jobs).toHaveLength(0);
   });
 });
 
@@ -668,15 +832,23 @@ describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
     expect(firstPeak(editor, id)).toBe(195);
   });
 
-  it('its channels and its zoom floor count while it loads', async () => {
-    quiet();
-    const { editor, id } = await mountLoading({
-      waveformData: peaks({ channels: 2, rate: 44100 }),
-    });
-    expect(drawn(editor, id).rows).toHaveLength(2);
-    editor.samplesPerPixel = 1;
-    expect(editor.samplesPerPixel).toBe(279);
-  });
+  it.each([false, true])(
+    'its channels count while it loads, also at a zoom finer than it (regenerate-peaks %s)',
+    async (regeneratePeaks) => {
+      const warn = quiet();
+      const { editor, id } = await mountLoading(
+        { waveformData: peaks({ channels: 2, rate: 44100 }) },
+        { regeneratePeaks }
+      );
+      expect(drawn(editor, id).rows).toHaveLength(2);
+      editor.samplesPerPixel = 100;
+      await settled(editor);
+      expect(editor.samplesPerPixel).toBe(100);
+      expectBlank(editor, id, 2);
+      // With the option its audio is still to come.
+      expect(blankWarnings(warn)).toHaveLength(regeneratePeaks ? 0 : 1);
+    }
+  );
 
   for (const order of ['peaks first', 'audio first'] as const) {
     for (const regeneratePeaks of [false, true]) {
@@ -715,49 +887,57 @@ describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
     }
   }
 
-  it.each(['waveformData', 'file'] as const)(
-    'a zoom finer than its %s moves out while it loads and stays there when the worker is done',
-    async (given) => {
-      const warn = quiet();
-      const { editor, jobs, audioArrives, peaksArrive } = await mountLoading(
-        { [given]: peaks({ scale: 1024 }) },
-        { samplesPerPixel: 256 }
-      );
-      if (given === 'file') {
+  for (const given of ['waveformData', 'file'] as const) {
+    it.each([false, true])(
+      `a zoom finer than its ${given} stays, while it loads and after (regenerate-peaks %s)`,
+      async (regeneratePeaks) => {
+        const warn = quiet();
+        const { editor, id, jobs, audioArrives, peaksArrive } = await mountLoading(
+          { [given]: peaks({ scale: 1024 }) },
+          { samplesPerPixel: 256, regeneratePeaks }
+        );
+        if (given === 'file') await peaksArrive();
+        expectBlank(editor, id);
+        await audioArrives();
+        expectBlank(editor, id);
+        expect(jobs).toHaveLength(regeneratePeaks ? 1 : 0);
+        jobs[0]?.finish();
+        await settled(editor);
+        if (regeneratePeaks) expect(firstPeak(editor, id)).toBe(GENERATED);
+        else expectBlank(editor, id);
         expect(editor.samplesPerPixel).toBe(256);
-        await peaksArrive();
+        expect(blankWarnings(warn)).toHaveLength(regeneratePeaks ? 0 : 1);
+        editor.samplesPerPixel = 1024;
+        await settled(editor);
+        expect(firstPeak(editor, id)).toBe(0);
+        expectFull(editor, id);
       }
-      expect(editor.samplesPerPixel).toBe(1024);
+    );
+  }
+
+  it.each([false, true])(
+    'a file that arrives after the generated peaks is drawn as if it came first (regenerate-peaks %s)',
+    async (regeneratePeaks) => {
+      quiet();
+      const { editor, id, jobs, audioArrives, peaksArrive } = await mountLoading(
+        { file: peaks({ scale: 256 }) },
+        { regeneratePeaks }
+      );
       await audioArrives();
-      expect(editor.samplesPerPixel).toBe(1024);
       jobs[0].finish();
       await settled(editor);
-      expect(editor.samplesPerPixel).toBe(1024);
-      const moves = warn.mock.calls.filter(([text]) => String(text).includes('peak floor'));
-      expect(moves).toHaveLength(1);
-      editor.samplesPerPixel = 256;
-      expect(editor.samplesPerPixel).toBe(256);
+      expect(firstPeak(editor, id)).toBe(GENERATED);
+      await peaksArrive();
+      expect(firstPeak(editor, id)).toBe(3);
+      editor.samplesPerPixel = 128;
+      await settled(editor);
+      expect(editor.samplesPerPixel).toBe(128);
+      if (regeneratePeaks) expect(firstPeak(editor, id)).toBe(GENERATED);
+      else expectBlank(editor, id);
     }
   );
 
-  it('a file that arrives after the generated peaks is drawn as if it came first', async () => {
-    quiet();
-    const { editor, id, jobs, audioArrives, peaksArrive } = await mountLoading({
-      file: peaks({ scale: 256 }),
-    });
-    await audioArrives();
-    jobs[0].finish();
-    await settled(editor);
-    expect(firstPeak(editor, id)).toBe(GENERATED);
-    await peaksArrive();
-    expect(firstPeak(editor, id)).toBe(3);
-    editor.samplesPerPixel = 128;
-    await settled(editor);
-    expect(editor.samplesPerPixel).toBe(128);
-    expect(firstPeak(editor, id)).toBe(GENERATED);
-  });
-
-  it('a file coarser than the zoom that arrives late holds the zoom until the worker is done', async () => {
+  it('a file that arrives while the worker runs is drawn, and the zoom is free', async () => {
     quiet();
     const { editor, id, jobs, audioArrives, peaksArrive } = await mountLoading({
       file: peaks({ scale: 512 }),
@@ -765,14 +945,13 @@ describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
     await audioArrives();
     await peaksArrive();
     expect(firstPeak(editor, id)).toBe(1);
-    editor.samplesPerPixel = 128;
-    expect(editor.samplesPerPixel).toBe(512);
     jobs[0].finish();
     await settled(editor);
-    editor.samplesPerPixel = 128;
+    expect(firstPeak(editor, id)).toBe(1);
+    editor.samplesPerPixel = 32;
     await settled(editor);
-    expect(editor.samplesPerPixel).toBe(128);
-    expect(firstPeak(editor, id)).toBe(GENERATED);
+    expect(editor.samplesPerPixel).toBe(32);
+    expectBlank(editor, id);
   });
 
   it('own peaks fine enough for every zoom take the place of the preview', async () => {

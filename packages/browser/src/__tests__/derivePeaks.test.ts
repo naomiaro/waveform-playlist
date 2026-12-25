@@ -239,32 +239,80 @@ describe('derivePeaks', () => {
     expect(second.result).toBe(first.result);
   });
 
-  it('draws the worker’s peaks at a zoom the clip’s own are too coarse for, and its own above it', () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const own = makeWaveformData(400, 44100); // at 256, where the view needs 235
-    const tracks = [
-      makeTrack('t1', [makeClip('a', { audioBuffer: makeBuffer(), waveformData: own })]),
-    ];
-    const at = (samplesPerPixel: number, generated?: WaveformData) => ({
+  describe('at a zoom finer than own peaks reach (#1262)', () => {
+    // At 256 and 44.1 kHz, where the view needs 235.
+    const clipOf = (audio?: AudioBuffer) =>
+      makeClip('a', { audioBuffer: audio, waveformData: makeWaveformData(400, 44100) });
+    const at = (samplesPerPixel: number, regeneratePeaks: boolean, generated?: WaveformData) => ({
       ...OPTIONS,
       samplesPerPixel,
+      regeneratePeaks,
       getGeneratedWaveformData: () => generated,
     });
     // Another scale than its own, so its peaks differ from the file's.
     const generated = makeWaveformData(800, SAMPLE_RATE, 128);
+    const rows = (cache: ReturnType<typeof derivePeaks>) =>
+      cache.result[0][0].peaks.data.map((row) => row.length / 2);
 
-    const waiting = derivePeaks(tracks, at(256), EMPTY_PEAKS_CACHE);
-    expect(waiting.result[0][0].peaks.length).toBe(0);
-    const warned = vi.mocked(console.warn).mock.calls.length;
+    it('off: blank with its lanes, whatever the worker has, and a warning once', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const tracks = [makeTrack('t1', [clipOf(makeBuffer()), { ...clipOf(), id: 'b' }])];
+      let cache = EMPTY_PEAKS_CACHE;
+      for (const zoom of [256, 128, 256]) {
+        cache = derivePeaks(tracks, at(zoom, false, generated), cache);
+        expect(rows(cache)).toEqual([0]);
+      }
+      expect(warn).toHaveBeenCalledTimes(2); // one for each clip's peaks
+      expect(warn.mock.calls[0][0]).toBe(
+        '[waveform-playlist] Clip "a" is blank at zooms finer than 279 samples per pixel, where ' +
+          'its pre-computed peaks end. Give it finer peaks, or set regeneratePeaks to draw ' +
+          "closer zooms from the clip's audio."
+      );
+      cache = derivePeaks(tracks, at(279, false, generated), cache);
+      expect(rows(cache)).toEqual([36]);
+    });
 
-    const arrived = derivePeaks(tracks, at(256, generated), waiting);
-    expect(arrived.result[0][0].peaks.length).toBe(40);
-    expect(console.warn).toHaveBeenCalledTimes(warned);
+    it('on: blank with no warning until the generated ones are there', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const tracks = [makeTrack('t1', [clipOf(makeBuffer())])];
+      const waiting = derivePeaks(tracks, at(256, true), EMPTY_PEAKS_CACHE);
+      expect(rows(waiting)).toEqual([0]);
+      expect(warn).not.toHaveBeenCalled();
+      const arrived = derivePeaks(tracks, at(256, true, generated), waiting);
+      expect(rows(arrived)).toEqual([40]);
+    });
 
-    const above = derivePeaks(tracks, at(1024, generated), arrived);
-    const ownOnly = derivePeaks(tracks, at(1024), EMPTY_PEAKS_CACHE);
-    expect(above.result[0][0].peaks.length).toBeGreaterThan(0);
-    expect(above.result[0][0].peaks.data).toEqual(ownOnly.result[0][0].peaks.data);
+    it('on, with no audio: blank, with the warning', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      derivePeaks([makeTrack('t1', [clipOf()])], at(256, true), EMPTY_PEAKS_CACHE);
+      expect(warn).toHaveBeenCalledTimes(1);
+    });
+
+    it('warns of nothing at a rate that is only assumed, and says it when it is known', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const tracks = [makeTrack('t1', [clipOf()])];
+      const before = derivePeaks(
+        tracks,
+        { ...at(256, false), isRateKnown: false },
+        EMPTY_PEAKS_CACHE
+      );
+      expect(warn).not.toHaveBeenCalled();
+      derivePeaks(tracks, { ...at(256, false), isRateKnown: true }, before);
+      expect(warn).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('own data whose numbers cannot be used is none', () => {
+    for (const broken of [
+      { scale: 256, sample_rate: NaN },
+      { scale: NaN, sample_rate: SAMPLE_RATE },
+    ]) {
+      const waveformData = { duration: 2, length: 400, channels: 1, ...broken } as never;
+      const clip = makeClip('a', { audioBuffer: makeBuffer(2), waveformData });
+      const options = { ...OPTIONS, getGeneratedWaveformData: () => makeWaveformData(400) };
+      const [[drawn]] = derivePeaks([makeTrack('t1', [clip])], options, EMPTY_PEAKS_CACHE).result;
+      expect(drawn.peaks.length).toBe(10);
+    }
   });
 
   describe('own peaks at another rate and regeneratePeaks (#1262)', () => {
@@ -306,6 +354,17 @@ describe('derivePeaks', () => {
       const broken = { scale: 128, sample_rate: SAMPLE_RATE } as unknown as WaveformData;
       const drawn = derivePeaks(tracks, at(true, broken), EMPTY_PEAKS_CACHE);
       expect(first(drawn).length).toBe(10);
+    });
+
+    it('on: nothing is drawn when the generated ones cannot be cut where they are needed', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const broken = { scale: 128, sample_rate: SAMPLE_RATE } as unknown as WaveformData;
+      const drawn = derivePeaks(
+        tracks,
+        { ...at(true, broken), samplesPerPixel: 256 },
+        EMPTY_PEAKS_CACHE
+      );
+      expect(first(drawn).data.map((row) => row.length)).toEqual([0]);
     });
 
     it("on: own peaks at the view's rate stay, and keep their arrays", () => {
@@ -389,7 +448,12 @@ describe('derivePeaks', () => {
         waveformData: makeWaveformData(400, 44100),
       },
       'track',
-      { contextSampleRate: SAMPLE_RATE, samplesPerPixel: 1024, mono: false }
+      {
+        contextSampleRate: SAMPLE_RATE,
+        samplesPerPixel: 1024,
+        mono: false,
+        regeneratePeaks: false,
+      }
     );
     expect(preview?.peaks.length).toBe(46);
   });
@@ -430,12 +494,14 @@ describe('derivePeaks', () => {
 
   it('falls back to empty peaks and warns once when extraction throws', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const broken = {
-      sample_rate: SAMPLE_RATE,
-      get scale(): number {
+    const broken = Object.assign(Object.create(makeWaveformData(400)), {
+      slice: () => {
         throw new Error('corrupt');
       },
-    } as unknown as WaveformData;
+      channel: () => {
+        throw new Error('corrupt');
+      },
+    }) as WaveformData;
     const tracks = [makeTrack('t1', [makeClip('a', { waveformData: broken })])];
     const options = { ...OPTIONS, getGeneratedWaveformData: () => undefined };
 

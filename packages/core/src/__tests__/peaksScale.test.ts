@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import {
-  finestZoomOfClips,
   finestZoomOfPeaks,
   fitPeaksToWidth,
   fitTakePeaks,
@@ -72,27 +71,37 @@ describe('wantsGeneratedPeaks and peaksToDraw (#1262)', () => {
     expect(peaksToDraw(undefined, generated, at(1024))).toBe(generated);
   });
 
-  it.each([undefined, false, true])(
-    "given ones at the view's rate stay where they reach (regeneratePeaks %s)",
-    (regenerate) => {
-      expect(wantsGeneratedPeaks(same, at(256, regenerate))).toBe(false);
-      expect(peaksToDraw(same, generated, at(256, regenerate))).toBe(same);
-      expect(wantsGeneratedPeaks(same, at(255, regenerate))).toBe(true);
-      expect(peaksToDraw(same, generated, at(255, regenerate))).toBe(generated);
+  it.each([
+    ["at the view's rate", same, 256],
+    ['at another rate', other, 279],
+  ])('off, given ones %s are the only ones, at every zoom', (_, given, finest) => {
+    for (const regenerate of [undefined, false]) {
+      for (const zoom of [1024, finest, finest - 1, 1]) {
+        const drawn = zoom >= finest ? given : undefined;
+        expect(wantsGeneratedPeaks(given, at(zoom, regenerate))).toBe(false);
+        expect(peaksToDraw(given, undefined, at(zoom, regenerate))).toBe(drawn);
+        expect(peaksToDraw(given, generated, at(zoom, regenerate))).toBe(drawn);
+      }
     }
-  );
-
-  it('given ones at another rate stay, or give way with regeneratePeaks once the others are there', () => {
-    expect(wantsGeneratedPeaks(other, at(1024))).toBe(false);
-    expect(peaksToDraw(other, generated, at(1024))).toBe(other);
-    expect(wantsGeneratedPeaks(other, at(1024, true))).toBe(true);
-    expect(peaksToDraw(other, undefined, at(1024, true))).toBe(other);
-    expect(peaksToDraw(other, generated, at(1024, true))).toBe(generated);
-    // Too coarse here with either.
-    expect(peaksToDraw(other, generated, at(278))).toBe(generated);
   });
 
-  it('given ones are drawn at a zoom only they reach', () => {
+  it("on, given ones at the view's rate stay where they reach; the others serve finer zooms", () => {
+    expect(wantsGeneratedPeaks(same, at(256, true))).toBe(false);
+    expect(peaksToDraw(same, generated, at(256, true))).toBe(same);
+    expect(wantsGeneratedPeaks(same, at(255, true))).toBe(true);
+    expect(peaksToDraw(same, undefined, at(255, true))).toBeUndefined();
+    expect(peaksToDraw(same, generated, at(255, true))).toBe(generated);
+  });
+
+  it('on, given ones at another rate give way at every zoom once the others are there', () => {
+    for (const zoom of [1024, 279, 278]) {
+      expect(wantsGeneratedPeaks(other, at(zoom, true))).toBe(true);
+      expect(peaksToDraw(other, undefined, at(zoom, true))).toBe(zoom < 279 ? undefined : other);
+      expect(peaksToDraw(other, generated, at(zoom, true))).toBe(generated);
+    }
+  });
+
+  it('on, given ones are drawn at a zoom only they reach', () => {
     const coarse = { scale: 512, sample_rate: 48000 };
     expect(peaksToDraw(other, coarse, at(300, true))).toBe(other);
     expect(peaksToDraw(other, coarse, at(200, true))).toBe(coarse);
@@ -122,10 +131,25 @@ describe('fitPeaksToWidth of peaks that end before the clip does (#1262)', () =>
     expect(fitPeaksToWidth(short, 8, 8)).toBe(short);
   });
 
-  it('ignores a full length that is shorter than the peaks, or not a number', () => {
-    for (const fullLength of [0, 3, NaN, undefined]) {
+  it('ignores a full length that is not a number above 0', () => {
+    for (const fullLength of [0, -1, NaN, undefined]) {
       expect(fitPeaksToWidth(peaks(4), 6, fullLength)).toEqual(fitPeaksToWidth(peaks(4), 6));
     }
+  });
+
+  it('leaves out what the cut was rounded up by, so that no sound is drawn early', () => {
+    // The clip is 4.2 of the 5 bins: the last starts at pixel 9.5 of 10, not at 8.
+    const last = {
+      length: 5,
+      bits: 16 as const,
+      data: [Int16Array.from([0, 0, 0, 0, 0, 0, 0, 0, 0, 9])],
+    };
+    const loud = [...fitPeaksToWidth(last, 10, 4.2).data[0]].findIndex((v) => v === 9);
+    expect((loud - 1) / 2).toBe(9);
+    expect(fitPeaksToWidth(peaks(4), 3, 3)).toEqual({
+      ...peaks(3),
+      data: [peaks(4).data[0].slice(0, 6)],
+    });
   });
 });
 
@@ -240,26 +264,5 @@ describe('finestZoomOfPeaks', () => {
         }
       }
     }
-  });
-});
-
-describe('finestZoomOfClips', () => {
-  const peaks = (scale: number, sample_rate = 48000) => ({ scale, sample_rate });
-
-  it('takes the finer peaks of a clip and the coarsest clip', () => {
-    expect(finestZoomOfClips([[peaks(1024), peaks(128)], [peaks(512)]], 48000)).toBe(512);
-    expect(finestZoomOfClips([[peaks(512)], [peaks(1024), peaks(128)]], 48000)).toBe(512);
-    expect(finestZoomOfClips([[peaks(1024), undefined]], 48000)).toBe(1024);
-  });
-
-  it('counts in samples of the view', () => {
-    expect(finestZoomOfClips([[peaks(128, 44100)]], 48000)).toBe(140);
-    // 512 at 96 kHz is 256 at 48 kHz: finer than 300 at the view's rate.
-    expect(finestZoomOfClips([[peaks(300), peaks(512, 96000)]], 48000)).toBe(256);
-  });
-
-  it('is 0, no limit, without peaks', () => {
-    expect(finestZoomOfClips([], 48000)).toBe(0);
-    expect(finestZoomOfClips([[], [undefined, undefined]], 48000)).toBe(0);
   });
 });

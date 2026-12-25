@@ -43,44 +43,46 @@ export interface PeaksView {
   /** The AudioContext's sample rate. */
   readonly viewRate: number;
   /**
-   * Replace given peaks of another sample rate, which are drawn scaled, with
-   * exact ones generated from the audio. Off by default.
+   * Generate peaks from the audio of a clip that was given some: exact ones
+   * in place of given peaks at another sample rate, which are drawn scaled, and
+   * finer ones for the zooms given peaks do not reach. Off by default: the clip
+   * is drawn only from what it was given.
    */
   readonly regeneratePeaks?: boolean;
 }
 
 /**
- * Whether a clip that has audio wants peaks generated from it at this zoom:
- * it was given none (a clip's `waveformData`, a peaks file), they are too coarse
- * for the zoom, or they are at another sample rate and `regeneratePeaks` asks
- * for exact ones. Asked at the finest zoom, it says whether to generate any.
+ * Whether a clip that has audio wants peaks generated from it at this zoom: it
+ * was given none (a clip's `waveformData`, a peaks file), or `regeneratePeaks`
+ * is on and the given ones are at another sample rate or too coarse for the
+ * zoom.
  */
 export function wantsGeneratedPeaks(
   given: { readonly scale: number; readonly sample_rate: number } | undefined,
   { samplesPerPixel, viewRate, regeneratePeaks = false }: PeaksView
 ): boolean {
-  if (!given || !peaksReachZoom(given, samplesPerPixel, viewRate)) return true;
-  return regeneratePeaks && given.sample_rate !== viewRate;
+  if (!given) return true;
+  if (!regeneratePeaks) return false;
+  return given.sample_rate !== viewRate || !peaksReachZoom(given, samplesPerPixel, viewRate);
 }
 
 /**
- * Which of a clip's peaks to draw now: the given ones until generated ones are
- * both wanted (`wantsGeneratedPeaks`) and there, so nothing is blank in between.
+ * Which of a clip's peaks to draw now: the given ones where they reach the
+ * zoom, until generated ones are both wanted (`wantsGeneratedPeaks`) and there.
  * Given ones that reach a zoom the generated ones do not are kept there.
- * Undefined when the clip has neither.
+ * Undefined, a blank clip, when the clip has neither, and at a zoom finer than
+ * its given peaks with no generated ones to draw.
  */
 export function peaksToDraw<T extends { readonly scale: number; readonly sample_rate: number }>(
   given: T | undefined,
   generated: T | undefined,
   view: PeaksView
 ): T | undefined {
-  if (!given || !generated) return given ?? generated;
-  if (!wantsGeneratedPeaks(given, view)) return given;
+  if (!given) return generated;
   const { samplesPerPixel, viewRate } = view;
-  return peaksReachZoom(given, samplesPerPixel, viewRate) &&
-    !peaksReachZoom(generated, samplesPerPixel, viewRate)
-    ? given
-    : generated;
+  const drawable = peaksReachZoom(given, samplesPerPixel, viewRate) ? given : undefined;
+  if (!generated || !wantsGeneratedPeaks(given, view)) return drawable;
+  return peaksReachZoom(generated, samplesPerPixel, viewRate) ? generated : (drawable ?? generated);
 }
 
 /**
@@ -90,17 +92,18 @@ export function peaksToDraw<T extends { readonly scale: number; readonly sample_
  * Empty slices stay empty. A slice that fits needs no new arrays.
  *
  * `fullLength` is how many bins (a fraction counts) the whole clip has at the
- * scale of the cut. Where the peaks end before the clip does, they fill only
- * their own part of the width, and the result is as long as that part (#1262).
+ * scale of the cut: that many fill the width, not the whole bins the cut was
+ * rounded up to, which would draw every sound early. Where the peaks end before
+ * the clip does, they fill only their own part of the width, and the result is
+ * as long as that part (#1262).
  */
 export function fitPeaksToWidth(peaks: PeakData, width: number, fullLength = 0): PeakData {
   const { length, bits } = peaks;
-  // Also for NaN: a clip is at least as long as the peaks cut for it.
-  const bins = fullLength > length ? fullLength : length;
-  if (length === 0 || bins === width || !Number.isSafeInteger(width) || width < 0) {
-    return peaks;
-  }
-  const drawnWidth = bins === length ? width : Math.ceil((length * width) / bins);
+  // Also for NaN and 0: without a length of the clip, its peaks fill the width.
+  const bins = fullLength > 0 ? fullLength : length;
+  const fits = bins === width && length <= width;
+  if (length === 0 || fits || !Number.isSafeInteger(width) || width < 0) return peaks;
+  const drawnWidth = Math.min(width, Math.ceil((length * width) / bins));
   const fullScale = 2 ** (bits - 1);
   const data = peaks.data.map((channel) => {
     const fitted = bits === 8 ? new Int8Array(drawnWidth * 2) : new Int16Array(drawnWidth * 2);
@@ -158,27 +161,4 @@ export function finestZoomOfPeaks(peaksScale: number, viewRate: number, peaksRat
     return peaksScale;
   }
   return Math.ceil((peaksScale * viewRate) / peaksRate);
-}
-
-/**
- * The finest zoom at which every clip has peaks to draw, the zoom limit of a
- * view. `clips` holds, for each clip, the peaks it has: its given ones, and
- * the ones generated from its audio once they are ready. The finer of a clip's
- * peaks counts; over the clips, the coarsest. A clip with no peaks sets no
- * limit. 0 is no limit.
- */
-export function finestZoomOfClips(
-  clips: Iterable<
-    readonly ({ readonly scale: number; readonly sample_rate: number } | undefined)[]
-  >,
-  viewRate: number
-): number {
-  let limit = 0;
-  for (const peaksOfClip of clips) {
-    const zooms = peaksOfClip.flatMap((peaks) =>
-      peaks ? [finestZoomOfPeaks(peaks.scale, viewRate, peaks.sample_rate)] : []
-    );
-    if (zooms.length > 0) limit = Math.max(limit, Math.min(...zooms));
-  }
-  return limit;
 }

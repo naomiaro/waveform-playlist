@@ -4,12 +4,7 @@
  */
 
 import WaveformData from 'waveform-data';
-import {
-  finestZoomOfPeaks,
-  fitPeaksToWidth,
-  mixPeaksToMono,
-  peaksScaleAtZoom,
-} from '@waveform-playlist/core';
+import { fitPeaksToWidth, mixPeaksToMono, peaksScaleAtZoom } from '@waveform-playlist/core';
 import type { PeakData, Peaks } from '@waveform-playlist/core';
 
 /**
@@ -122,9 +117,9 @@ export interface CutView {
 /**
  * Cut a part of the data (in the data's own samples; all of it without one) for
  * a zoom of the view. At another rate than the view's the cut is made at the
- * nearest finer whole scale and fitted to the box (#1279). A zoom finer than the
- * data gives the data's own scale: the zoom floor keeps the view from staying
- * there.
+ * nearest finer whole scale and fitted to the box (#1279). A zoom finer than
+ * generated data gives the data's own scale: the zoom floor keeps the view from
+ * staying there. Given data is not cut at such a zoom.
  */
 export function cutPeaks(
   waveformData: WaveformData,
@@ -135,6 +130,6 @@ export function cutPeaks(
   const { scale, sample_rate: rate } = waveformData;
   const cutScale = Math.max(peaksScaleAtZoom(samplesPerPixel, viewRate, rate), scale);
   const peaks = extractPeaks(waveformData, cutScale, mono, offsetSamples, durationSamples);
-  if (rate === viewRate || samplesPerPixel < finestZoomOfPeaks(scale, viewRate, rate)) return peaks;
+  if (rate === viewRate) return peaks;
   return fitPeaksToWidth(peaks, width(), (durationSamples ?? 0) / cutScale);
 }
