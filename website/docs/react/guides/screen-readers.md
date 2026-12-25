@@ -7,7 +7,7 @@ description: 'What the editor announces to screen readers, and how to translate,
 
 A pause, an undo or a finished export changes something the user's focus is not on. A sighted user sees it; a screen reader says nothing unless the page tells it to. Both providers do that: they say what happened through two live regions, and an app adds nothing for it.
 
-`<daw-editor>` says the same things in the same words. Its side is at the [end of this page](#in-daw-editor).
+`<daw-editor>` says the same things in the same words. Its side is at the [end of this page](#in-daw-editor). `<daw-player>` does not announce anything yet: a page that uses it says what its users need to hear itself.
 
 ## What Is Announced
 

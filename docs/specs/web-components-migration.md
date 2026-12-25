@@ -2074,7 +2074,7 @@ daw-track::part(focus-ring) {
 
 ### Live Region Announcements
 
-`<daw-editor>` holds two visually hidden live regions in its shadow DOM, polite and assertive (failures only), and says the same as the React providers: core's `AnnouncementText` is the one table (`editor.announcementText` replaces a message, `''` silences it; `editor.announce(message, { assertive? })` says one of the page's own). The guide [Screen Reader Announcements](../../website/docs/react/guides/screen-readers.md) lists every message.
+`<daw-editor>` holds two visually hidden live regions in its shadow DOM, polite and assertive (failures only), and says the same as the React providers: core's `AnnouncementText` is the one table (`editor.announcementText` replaces a message, `''` silences it; `editor.announce(message, { assertive? })` says one of the page's own). The guide [Screen Reader Announcements](../../website/docs/react/guides/screen-readers.md) lists every message. `<daw-player>` does not announce anything yet.
 
 | Event                                               | Announcement                                              |
 | --------------------------------------------------- | --------------------------------------------------------- |
