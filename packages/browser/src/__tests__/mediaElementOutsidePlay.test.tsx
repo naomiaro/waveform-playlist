@@ -45,6 +45,9 @@ const look = () => [probe.phase, probe.refs.currentTimeRef.current];
 
 beforeEach(async () => {
   FakeAudio.isRefusing = false;
+  FakeAudio.lag = 0;
+  FakeAudio.rounded = (time) => time;
+  FakeAudio.seekingDelay = 0;
   vi.stubGlobal('Audio', FakeAudio);
   vi.spyOn(console, 'warn').mockImplementation(() => {}); // the made-up peaks
   const store = createAnnotationStore([ANNOTATION]);
@@ -115,6 +118,36 @@ it('a paused play of an annotation keeps its end', async () => {
   act(() => at(6.1));
   expect(look()).toEqual(['stopped', 2]);
   expect(audio().paused).toBe(true);
+});
+
+// Measured in Chromium: `play` arrives with the clock 0.06 s on, and a time
+// the element is given comes back rounded.
+it.each(['the provider', 'the element'])(
+  'a play of an annotation paused on %s keeps its end, though the clock has run',
+  async (who) => {
+    FakeAudio.lag = 0.0623;
+    await act(async () => void probe.controls.playAnnotation(ANNOTATION));
+    await settle();
+    act(() => at(4));
+    if (who === 'the element') audio().pause();
+    else act(() => probe.controls.pause());
+    await settle();
+    void audio().play();
+    await settle();
+    expect(probe.phase).toBe('playing');
+    act(() => at(6.1));
+    expect(look()).toEqual(['stopped', 2]);
+  }
+);
+
+it('a selection played from its start on the element has its end, however the element rounds', async () => {
+  FakeAudio.rounded = (time) => time - 2e-6;
+  act(() => probe.controls.setSelection(2.1234567, 6));
+  await settle();
+  void audio().play();
+  await settle();
+  act(() => at(6.1));
+  expect(look()).toEqual(['stopped', 2.1234567]);
 });
 
 // As the Play button would, at that moment.

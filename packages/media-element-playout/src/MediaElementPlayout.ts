@@ -12,6 +12,10 @@ import {
   type MediaElementTrackEvents,
 } from './MediaElementTrack';
 
+/** Times this close, in seconds, are one position: an element rounds what it is given. */
+const SAME_POSITION_SECONDS = 0.001;
+const isSamePosition = (a: number, b: number) => Math.abs(a - b) <= SAME_POSITION_SECONDS;
+
 export interface MediaElementPlayoutOptions {
   /** Initial master volume (0.0 to 1.0) */
   masterVolume?: number;
@@ -62,8 +66,15 @@ export class MediaElementPlayout {
   // dispose() clear it.
   private _stopAt: number | undefined;
   private _stopTimer: ReturnType<typeof setTimeout> | undefined;
-  // The element whose `ratechange` and `seeked` this playout follows (the
-  // track's).
+  // Where a start that waits for the AudioContext will begin.
+  private _startAt = 0;
+  // Where the element is (`time`): as it was asked for, or as it was read when
+  // it paused, with what the element says of that place (`read`). At rest only
+  // a seek moves it, so this is where a play from outside starts: by the time
+  // its `play` event arrives, the clock has run.
+  private _position = { time: 0, read: 0 };
+  // The element whose `ratechange`, `seeking` and `seeked` this playout
+  // follows (the track's).
   private _rateElement: HTMLAudioElement | null = null;
   private onPlaybackCompleteCallback?: () => void;
   /** Consumer event listeners, retained so they re-attach across track swaps. */
@@ -128,6 +139,7 @@ export class MediaElementPlayout {
     // A bounded play is timed from the moment its start runs.
     onTrackStart(this.track, () => {
       this._started = true;
+      this._setPosition(this._startAt);
       this._retimeStop();
     });
     // The element's events come as tasks after what it did, so what it does by
@@ -138,16 +150,18 @@ export class MediaElementPlayout {
       const track = this.track;
       if (!track || track.element.paused) return;
       if (!this._isPlaying) {
+        // The page moved it in the same task: `seeking` may come later.
+        if (track.element.seeking) this._readPosition();
+        const from = this._position.time;
+        this._setPosition(from);
+        this._startAt = from;
         this._isPlaying = true;
         this._started = true;
-        // Unheard until the context runs: it waits for that where it is, as a
-        // play of ours does, and is refused when the context is.
-        if (audioContext && needsResume(audioContext)) {
-          this._started = false;
-          const from = track.currentTime;
-          track.pause();
-          track.play(from);
-        }
+        // Moved past the end of the bounded play it carries on.
+        if (this._stopAt !== undefined && from >= this._stopAt) this._stopAt = undefined;
+        this._holdUntilHeard(track, audioContext);
+      } else if (!this._started) {
+        this._holdUntilHeard(track, audioContext);
       }
       if (this._started) this._retimeStop();
     });
@@ -168,6 +182,9 @@ export class MediaElementPlayout {
     // A seek during a bounded play (seekTo(), or the page on its element)
     // times the stop from the new position; one past the end stops it.
     this._rateElement.addEventListener('seeked', this._followSeek);
+    // A seek the page makes at rest.
+    this._rateElement.addEventListener('seeking', this._followMove);
+    this._setPosition(this.track.currentTime);
 
     // Re-attach any consumer listeners to the newly created track (covers the
     // first track and the addTrack-replace path).
@@ -189,7 +206,9 @@ export class MediaElementPlayout {
     // A source swap stops current playback (in-place load() pauses; recreate disposes).
     this._isPlaying = false;
     if (this.track && typeof options.source === 'string') {
+      this._clearStop();
       this.track.load(options.source, { peaks: options.peaks, name: options.name });
+      this._setPosition(0);
       return this.track;
     }
     // First source, or swapping to a provided element: (re)create the track.
@@ -219,6 +238,7 @@ export class MediaElementPlayout {
     this._isPlaying = false;
     this._rateElement?.removeEventListener('ratechange', this._followTrackRate);
     this._rateElement?.removeEventListener('seeked', this._followSeek);
+    this._rateElement?.removeEventListener('seeking', this._followMove);
     this._rateElement = null;
     this.track?.dispose();
     this.track = null;
@@ -247,12 +267,41 @@ export class MediaElementPlayout {
     }
 
     const startPosition = offset ?? 0;
+    this._startAt = startPosition;
     this._clearStop();
     this._isPlaying = true;
     // Set before the track's start, which can run inside track.play().
     if (duration !== undefined) this._stopAt = startPosition + duration;
 
     this.track.play(startPosition);
+  }
+
+  /**
+   * A play made on the element while the context has to be resumed would run on
+   * unheard: it waits for the context where it starts, as a play of ours does,
+   * and is refused when the context is. Asked for again at every press: the
+   * first may have been no user gesture.
+   */
+  private _holdUntilHeard(track: MediaElementTrack, context: AudioContext | undefined): void {
+    if (!context || !needsResume(context)) return;
+    this._started = false;
+    track.pause();
+    this._setPosition(this._startAt);
+    track.play(this._startAt);
+  }
+
+  /** The element is at `time`, whatever it makes of that. */
+  private _setPosition(time: number): void {
+    this._position = { time, read: this.track?.currentTime ?? 0 };
+  }
+
+  /** Where the element is: `_position`, unless it is elsewhere by now. */
+  private _readPosition(): number {
+    const read = this.track?.currentTime ?? 0;
+    const { time, read: before } = this._position;
+    if (isSamePosition(read, time) || isSamePosition(read, before)) return time;
+    this._position = { time: read, read };
+    return read;
   }
 
   /** Times a bounded play's stop again from the media's position. */
@@ -304,6 +353,10 @@ export class MediaElementPlayout {
     }
   };
 
+  private _followMove = (): void => {
+    if (!this._isPlaying) this._readPosition();
+  };
+
   private _followSeek = (): void => {
     if (this._started && this.track && !this.track.element.paused) this._retimeStop();
   };
@@ -323,7 +376,10 @@ export class MediaElementPlayout {
    */
   pause(): void {
     if (this.track) {
+      // Read first, so that a reader of the same moment has the same time.
+      const at = this.getCurrentTime();
       this.track.pause();
+      this._setPosition(at);
     }
     this._isPlaying = false;
   }
@@ -334,6 +390,7 @@ export class MediaElementPlayout {
   stop(): void {
     if (this.track) {
       this.track.stop();
+      this._setPosition(0);
     }
     this._clearStop();
     this._isPlaying = false;
@@ -345,17 +402,24 @@ export class MediaElementPlayout {
   seekTo(time: number): void {
     if (this.track) {
       this.track.seekTo(time);
+      const read = this.track.currentTime;
+      // Held to the length, or not taken yet, it is where the element says.
+      this._setPosition(isSamePosition(read, time) ? time : read);
     }
   }
 
   /**
-   * Get current playback time.
+   * Get current playback time: the element's, where it rests or starts as it
+   * was asked for (an element may round that). In a `play` listener it is where
+   * the play started, also for one made on the element itself.
    */
   getCurrentTime(): number {
-    if (this.track) {
-      return this.track.currentTime;
-    }
-    return 0;
+    if (!this.track) return 0;
+    const { element } = this.track;
+    // Played from outside, and `play` is yet to say so: the clock is not
+    // where that play started.
+    if (!this._isPlaying && !element.paused && !element.seeking) return element.currentTime;
+    return this._readPosition();
   }
 
   /**

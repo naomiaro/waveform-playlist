@@ -394,6 +394,7 @@ export class DawPlayerElement extends AnnouncingElement {
     // existing peaks remain valid; _loadPeaks resets it when peaks-src changes.
     this._metadataLoaded = false;
     this._readyDispatched = false;
+    const isFirst = this._currentSrc === null;
     const track = this._engine.setSource({ source });
     this._currentSrc = source;
     this._trackId = track.id;
@@ -407,7 +408,9 @@ export class DawPlayerElement extends AnnouncingElement {
     // play that ran or was paused ends with one `daw-stop` (#726). The first
     // src, and a reload after a reconnect (the disconnect ended the play),
     // send nothing.
-    this._playback.audioChanged();
+    if (!isFirst) this._playback.audioChanged();
+    // A seek made before there was audio to move, as an `<audio>` keeps it.
+    else this._engine.seekTo(this._playback.getSnapshot().cursor);
   }
 
   // --- Transport methods ---
@@ -548,17 +551,18 @@ export class DawPlayerElement extends AnnouncingElement {
   /** The audio that was last said to have loaded; the same one loaded again is not news. */
   private _announcedSrc: string | null = null;
 
-  private _spokenName(): string {
-    return shownTrackName(this.name, this._announcements.untitledTrack());
+  /** The name the audio has now: the message is said a moment later, when the page may have named the next. */
+  private _nameNow(): () => string {
+    const { name } = this;
+    return () => shownTrackName(name, this._announcements.untitledTrack());
   }
 
   private _onLoadedMetadata = (): void => {
     this._metadataLoaded = true;
     if (this._announcedSrc !== this._currentSrc) {
       this._announcedSrc = this._currentSrc;
-      this._announcements.say('tracksLoaded', () => ({
-        tracks: [this._spokenName()],
-      }));
+      const name = this._nameNow();
+      this._announcements.say('tracksLoaded', () => ({ tracks: [name()] }));
     }
     // duration (and the ruler SPP derived from it) is a render input read
     // straight off the engine — without this, a render that happened before
@@ -604,9 +608,8 @@ export class DawPlayerElement extends AnnouncingElement {
     // Nothing is audible any more.
     this._playback.send({ type: 'playerFailed' });
     this._announcedSrc = null;
-    this._announcements.say('loadFailed', () => ({
-      names: [this._spokenName()],
-    }));
+    const name = this._nameNow();
+    this._announcements.say('loadFailed', () => ({ names: [name()] }));
     // The failed load has no length: the ruler draws it again from the
     // engine's duration (0), not the old audio's.
     this.requestUpdate();

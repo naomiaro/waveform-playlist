@@ -348,10 +348,10 @@ describe('MediaElementProvider: the audio', () => {
     const refuseNext = () => {
       isRefused = true;
     };
-    const emit = async (event: string) => {
+    const emit = async (event: string, ms?: number) => {
       await act(async () => {});
       act(() => players[players.length - 1].get(event)?.(null));
-      await pause();
+      await pause(ms);
     };
     return {
       emit,
@@ -370,6 +370,19 @@ describe('MediaElementProvider: the audio', () => {
     show('b.mp3', 'Next');
     await emit('loadedmetadata');
     expect(said()).toEqual([['Talk loaded', 'Next loaded'], []]);
+  });
+
+  it.each([
+    ['loadedmetadata', ['Next loaded'], []],
+    ['error', [], ['Next could not be loaded']],
+  ])('names the audio that %s was about, also when the next is there', async (event, ...want) => {
+    const { emit, show } = mount();
+    // The new audio and its name, in one render.
+    show('b.mp3', 'Next');
+    await emit(event, 0);
+    show('c.mp3', 'After next');
+    await pause();
+    expect(said()).toEqual(want);
   });
 
   it.each(['playing', 'paused', 'stopped'] as const)(

@@ -292,4 +292,16 @@ describe('<daw-player> on the shared play state', () => {
     expect(player.isPlaying).toBe(true);
     expect(warn).toHaveBeenCalledTimes(2);
   });
+
+  it('a seek before the player is in the page is kept, for its first audio only', async () => {
+    const player = document.createElement('daw-player');
+    player.src = 'a.mp3';
+    player.seekTo(5);
+    document.body.append(player);
+    await player.updateComplete;
+    expect([player.currentTime, audio().currentTime]).toEqual([5, 5]);
+    player.src = 'b.mp3';
+    await player.updateComplete;
+    expect(player.currentTime).toBe(0);
+  });
 });

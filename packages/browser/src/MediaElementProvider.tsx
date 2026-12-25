@@ -341,12 +341,8 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
 
   const { animationFrameRef, startAnimationFrameLoop, stopAnimationFrameLoop } =
     useAnimationFrameLoop();
-  // What the provider says to a screen reader. The name is read when it is said.
+  // What the provider says to a screen reader.
   const announcer = useAnnouncer(announcementText);
-  const latestNameRef = useRef(track.name);
-  useLayoutEffect(() => {
-    latestNameRef.current = track.name;
-  });
   /** The audio that was last said to have loaded. */
   const announcedSourceRef = useRef<string | null>(null);
 
@@ -602,7 +598,8 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     const source = track.source;
     const waveformData = track.waveformData;
     nextPlayer.isExpected();
-    const shownName = () => shownTrackName(latestNameRef.current, announcer.untitledTrack());
+    const name = track.name;
+    const shownName = () => shownTrackName(name, announcer.untitledTrack());
     const sayNotLoaded = () => {
       announcedSourceRef.current = null;
       announcer.say('loadFailed', () => ({ names: [shownName()] }));
@@ -681,9 +678,9 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
           fadeOut: trackFadeOut,
         });
 
-        // A media key, or the page on an element it gave: the player's
+        // A media key, or the app on the audio element: the player's
         // `isPlaying` tells it from the late event of a call of ours, and from
-        // the end.
+        // the end; its time is then where that play started.
         playout.on('pause', () => {
           if (!cancelled && !playout.isPlaying) playback.send({ type: 'enginePaused' });
         });

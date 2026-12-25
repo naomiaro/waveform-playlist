@@ -31,8 +31,7 @@ function tellPage(host: PlayerPlaybackHost, news: PlayNews): void {
   else if (news.what === 'paused') send('daw-pause');
   else if (news.what === 'stopped') send(news.atEnd ? 'daw-ended' : 'daw-stop');
   else if (news.what === 'refused') {
-    const operation = news.during === 'seek' ? 'seek' : 'play';
-    send<DawErrorDetail>('daw-error', { operation, error: news.error });
+    send<DawErrorDetail>('daw-error', { operation: 'play', error: news.error });
   }
 }
 
@@ -45,14 +44,7 @@ export function createPlayerPlayback(host: PlayerPlaybackHost): PlayerPlayback {
   let isAudioChanging = false;
   let warnedRefusal: unknown = null;
 
-  /**
-   * Not the engine's `seekTo`, which holds the time to a length that is 0
-   * until the audio has loaded: the element keeps a time set before that.
-   */
-  const place = (at: number): void => {
-    const element = host.audioElement;
-    if (element) element.currentTime = at;
-  };
+  const place = (at: number): void => host._engine.seekTo(at);
 
   const playback = createPlayback<never>({
     now: () => ({
@@ -75,7 +67,7 @@ export function createPlayerPlayback(host: PlayerPlaybackHost): PlayerPlayback {
       }
       host._engine.play(undefined, from);
     },
-    move: (to) => place(to),
+    move: place,
     setEnd: () => {},
     pause: () => host._engine.pause(),
     // Not its `stop()`, which rewinds the element to 0.

@@ -29,6 +29,9 @@ function setup(options: { audioContext?: AudioContext; fadeIn?: { duration: numb
 beforeEach(() => {
   vi.useFakeTimers();
   FakeAudio.isRefusing = false;
+  FakeAudio.lag = 0;
+  FakeAudio.rounded = (time) => time;
+  FakeAudio.seekingDelay = 0;
   vi.stubGlobal('Audio', FakeAudio);
 });
 afterEach(() => {
@@ -172,6 +175,128 @@ describe('a pause or a play made on the element', () => {
       await events();
       expect([playout.isPlaying, audio().paused]).toEqual([false, true]);
     });
+  });
+
+  describe('where a play from outside starts', () => {
+    const startOf = (playout: MediaElementPlayout) => {
+      const starts: number[] = [];
+      playout.on('play', () => starts.push(playout.getCurrentTime()));
+      return starts;
+    };
+    beforeEach(() => {
+      FakeAudio.lag = 0.0623;
+      FakeAudio.rounded = (time) => time - 2e-6;
+    });
+
+    it('is where the pause left it, though the clock has run since', async () => {
+      const { playout, events } = setup();
+      const starts = startOf(playout);
+      playout.play(undefined, 2);
+      await events();
+      audio().currentTime = 2.6459;
+      await events();
+      const paused = playout.getCurrentTime();
+      playout.pause();
+      await events();
+      starts.length = 0;
+      void audio().play();
+      await events();
+      expect(starts).toEqual([paused]);
+      // Then the clock's.
+      audio().currentTime = 4;
+      expect(playout.getCurrentTime()).toBeCloseTo(4, 5);
+      audio().pause();
+      const outside = audio().currentTime;
+      await events();
+      expect(playout.getCurrentTime()).toBe(outside);
+      void audio().play();
+      await events();
+      expect(starts[1]).toBe(outside);
+    });
+
+    it('is the time asked for, not what the element made of it', async () => {
+      const { playout, events } = setup();
+      const starts = startOf(playout);
+      playout.seekTo(1.2345);
+      expect(playout.getCurrentTime()).toBe(1.2345);
+      await events();
+      void audio().play();
+      // Read before `play` arrives: the clock, which is not kept.
+      await events();
+      playout.stop();
+      await events();
+      void audio().play();
+      await events();
+      expect(starts).toEqual([1.2345, 0]);
+    });
+
+    it.each([0, 5])('is where the page has moved it (seeking %s ms late)', async (delay) => {
+      FakeAudio.seekingDelay = delay;
+      const { playout, events } = setup();
+      const starts = startOf(playout);
+      playout.seekTo(3);
+      await vi.advanceTimersByTimeAsync(20);
+      audio().currentTime = 7;
+      void audio().play();
+      await events();
+      expect(starts[0]).toBeCloseTo(7, 5);
+    });
+  });
+
+  it('a second play during the wait does not run on unheard, and asks again', async () => {
+    let resumes: (() => void)[] = [];
+    const audioContext = {
+      state: 'suspended',
+      currentTime: 0,
+      destination: {},
+      createMediaElementSource: () => ({ connect() {}, disconnect() {} }),
+      createGain: () => ({ gain: gainParam(), connect() {}, disconnect() {} }),
+      resume: () => new Promise<void>((resolve) => (resumes = [...resumes, resolve])),
+    };
+    const { playout, events } = setup({ audioContext: audioContext as unknown as AudioContext });
+    FakeAudio.lag = 0.0623;
+    playout.play(undefined, 5);
+    await events();
+    void audio().play();
+    await events();
+    await events();
+    expect([playout.isPlaying, audio().paused, resumes.length]).toEqual([true, true, 2]);
+    audioContext.state = 'running';
+    FakeAudio.lag = 0;
+    for (const resolve of resumes) resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect([playout.isPlaying, audio().paused]).toEqual([true, false]);
+    expect(audio().currentTime).toBe(5);
+  });
+
+  it('new audio has no end of the old', async () => {
+    const { playout, events } = setup();
+    playout.play(undefined, 1, 3);
+    await events();
+    playout.setSource({ source: 'b.mp3' });
+    await events();
+    void audio().play();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect([playout.isPlaying, audio().paused]).toEqual([true, false]);
+  });
+
+  it('a bounded play moved past its end while paused plays on', async () => {
+    const { playout, events } = setup();
+    playout.play(undefined, 1, 3);
+    await events();
+    playout.pause();
+    playout.seekTo(9);
+    await events();
+    void audio().play();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect([playout.isPlaying, audio().paused]).toEqual([true, false]);
+  });
+
+  it('a seek before the length is known is kept', () => {
+    const { playout } = setup();
+    audio().duration = NaN;
+    playout.seekTo(12);
+    expect(audio().currentTime).toBe(12);
   });
 
   it('a bounded play played on from outside keeps its end', async () => {

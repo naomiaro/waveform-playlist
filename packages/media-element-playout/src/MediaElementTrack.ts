@@ -267,6 +267,7 @@ export class MediaElementTrack {
    * of 0 or below the gain holds the envelope's value at the position.
    */
   private _scheduleFades(offset: number): void {
+    if (this._fadesScheduled) this._renewFadeGain();
     if (!this._fadeGain || !this._audioContext) return;
     this._fadesScheduled = true;
 
@@ -300,11 +301,25 @@ export class MediaElementTrack {
    * Cancel any scheduled fade automation.
    */
   private _cancelFades(): void {
+    if (!this._fadesScheduled) return;
     this._fadesScheduled = false;
-    if (this._fadeGain) {
-      this._fadeGain.gain.cancelScheduledValues(0);
-      this._fadeGain.gain.value = 1;
-    }
+    this._renewFadeGain();
+  }
+
+  /**
+   * A clean gain node in the place of the one with an envelope: Firefox has no
+   * way to take a value curve that has begun off a param. It plays on through
+   * `cancelScheduledValues()`, and the param refuses every other value until
+   * its end (`NotSupportedError`; run in Firefox 159).
+   */
+  private _renewFadeGain(): void {
+    if (!this._audioContext || !this._sourceNode || !this._fadeGain || !this._volumeGain) return;
+    const next = this._audioContext.createGain();
+    next.connect(this._volumeGain);
+    this._sourceNode.connect(next);
+    this._sourceNode.disconnect(this._fadeGain);
+    this._fadeGain.disconnect();
+    this._fadeGain = next;
   }
 
   /**
@@ -419,10 +434,11 @@ export class MediaElementTrack {
   }
 
   /**
-   * Seek to a specific time
+   * Seek to a specific time, held to the length once that is known; the
+   * element keeps a time set before it.
    */
   seekTo(time: number): void {
-    this.audioElement.currentTime = Math.max(0, Math.min(time, this.duration));
+    this.audioElement.currentTime = Math.max(0, Math.min(time, this.duration || Infinity));
   }
 
   /**

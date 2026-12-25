@@ -119,17 +119,24 @@ describe('<daw-player> announcements', () => {
     expect(said(player)).toEqual([['Untitled loaded'], ['Untitled could not be loaded']]);
   });
 
-  it('names its audio by the name attribute, read when it is said', async () => {
+  it('names its audio by the name attribute, as it was when the audio loaded or failed', async () => {
     const { player, news, load } = await mount();
     player.setAttribute('name', 'Episode 12');
     await pause();
     // A new name alone is not news.
     expect(news()).toEqual([[], []]);
     expect(player.name).toBe('Episode 12');
-    await load('b.mp3');
+    // The new audio and its name, in one task.
+    player.src = 'b.mp3';
     player.name = ' Episode 13 ';
+    await player.updateComplete;
+    audio().emit('loadedmetadata');
+    // The next name, for the next audio, before the message is said.
+    player.name = 'Episode 14';
     await pause();
+    player.name = ' Episode 13 ';
     audio().emit('error');
+    player.name = 'Episode 14';
     await pause();
     expect(news()).toEqual([['Episode 13 loaded'], ['Episode 13 could not be loaded']]);
     player.name = '  ';
