@@ -1,6 +1,6 @@
 /**
  * An `<audio>` element as a browser runs it, for unit tests: `play`, `pause`,
- * `seeking` and `seeked` arrive as tasks.
+ * `seeking`, `seeked`, `ratechange` and `emptied` arrive as tasks.
  */
 export class FakeAudio extends EventTarget {
   /** The element made last. */
@@ -12,64 +12,136 @@ export class FakeAudio extends EventTarget {
   static rounded = (time) => time;
   /** `seeking` arrives this much later: after a `play` of the same task, as in Firefox and WebKit. */
   static seekingDelay = 0;
+  /** The clock runs while it plays, by `Date.now()` (a fake timer's too). Without it a test moves it. */
+  static isRunning = false;
+  /** After a pause the clock settles this much back, with no event (WebKit: up to 0.2 s). */
+  static settling = 0;
   duration = 120;
+  readyState = 4;
   seeking = false;
+  /** Waits for data: the clock stands. */
+  isStalled = false;
   _time = 0;
+  _since = null;
+  _tasks = 0;
   paused = true;
   ended = false;
-  playbackRate = 1;
+  _rate = 1;
   volume = 1;
   muted = false;
   preload = '';
   error = null;
   constructor(src = '') {
     super();
-    this.src = src;
+    this._src = src;
     FakeAudio.last = this;
   }
+  get src() {
+    return this._src;
+  }
+  set src(src) {
+    this._src = src;
+    this.load();
+  }
+  get playbackRate() {
+    return this._rate;
+  }
+  set playbackRate(rate) {
+    if (rate === this._rate) return;
+    this._settle();
+    this._rate = rate;
+    this._later('ratechange');
+  }
   get currentTime() {
-    return this._time;
+    if (this._since === null) return this._time;
+    return Math.min(this.duration, this._time + ((Date.now() - this._since) / 1000) * this._rate);
   }
   set currentTime(time) {
     this._time = FakeAudio.rounded(time);
+    this.ended = false;
     this.seeking = true;
+    this._run();
+    const load = this._tasks;
     setTimeout(() => {
+      if (load !== this._tasks) return;
       this.emit('seeking');
       this.seeking = false;
+      this._run();
       this.emit('seeked');
     }, FakeAudio.seekingDelay);
   }
-  _later(name) {
-    setTimeout(() => this.emit(name), 0);
+  /** The clock from here on: it stands during a seek. */
+  _run() {
+    this._since =
+      FakeAudio.isRunning && !this.paused && !this.isStalled && !this.seeking ? Date.now() : null;
+  }
+  _settle() {
+    this._time = this.currentTime;
+    this._run();
+  }
+  stall(isStalled) {
+    this._time = this.currentTime;
+    this.isStalled = isStalled;
+    this._run();
+  }
+  /** A task, which a load that comes before it removes. */
+  _later(name, before = () => {}, delay = 0) {
+    const load = this._tasks;
+    setTimeout(() => {
+      if (load !== this._tasks) return;
+      before();
+      this.emit(name);
+    }, delay);
   }
   emit(name) {
     this.dispatchEvent(new Event(name));
   }
   play() {
     if (FakeAudio.isRefusing) return Promise.reject(new DOMException('no', 'NotAllowedError'));
+    if (this.paused && this.currentTime >= this.duration) this.currentTime = 0;
     if (this.paused) {
-      setTimeout(() => {
-        if (!this.paused && !this.seeking) this._time += FakeAudio.lag;
-        this.emit('play');
-      }, 0);
+      // A running clock has gone on by then; one that a test moves jumps.
+      const { isRunning, lag } = FakeAudio;
+      const jump = () => {
+        if (!isRunning && !this.paused && !this.seeking) this._time += lag;
+      };
+      this._later('play', jump, isRunning && !this.seeking ? lag * 1000 : 0);
     }
     this.paused = false;
     this.ended = false;
+    this._settle();
     return Promise.resolve();
   }
   pause() {
-    if (!this.paused) this._later('pause');
+    if (this.paused) return;
+    this._time = this.currentTime;
     this.paused = true;
+    this._run();
+    this._later('pause');
+    const at = this._time;
+    if (FakeAudio.settling > 0) {
+      setTimeout(() => {
+        if (this.paused && this._time === at) this._time = Math.max(0, at - FakeAudio.settling);
+      }, 20);
+    }
   }
-  /** Goes to 0 without a `seeking`. */
+  /** To 0 and silent, with `emptied` and neither a `seeking` nor a `pause`. */
   load() {
+    this._tasks++;
+    this.paused = true;
+    this.ended = false;
+    this.seeking = false;
+    this.error = null;
     this._time = 0;
+    this._run();
+    this._later('emptied');
     this.playbackRate = 1;
   }
   /** The browser sends `pause` before `ended`. */
   end() {
-    this.currentTime = this.duration;
     this.paused = true;
+    this._time = this.duration;
+    this._run();
     this.ended = true;
     this.emit('pause');
     this.emit('ended');

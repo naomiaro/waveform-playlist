@@ -329,9 +329,10 @@ export class MediaElementTrack {
    */
   play(offset: number = 0): void {
     const generation = ++this._startGeneration;
+    this.audioElement.currentTime = offset;
+    let at = () => offset;
     const startPlayback = () => {
-      this._scheduleFades(offset);
-      this.audioElement.currentTime = offset;
+      this._scheduleFades(at());
       this.audioElement.play().catch((err) => {
         // A pause() or a newer play() before this one started rejects it with
         // an AbortError. That is not a failure, and reporting it would end
@@ -349,6 +350,9 @@ export class MediaElementTrack {
     // Must await resume before scheduling fades — audioContext.currentTime
     // is 0 while suspended, which would schedule all fades in the past.
     if (this._audioContext && needsResume(this._audioContext)) {
+      // The element stands where the play will start, and may be moved there.
+      this.audioElement.pause();
+      at = () => this.audioElement.currentTime;
       this._audioContext
         .resume()
         .then(() => {

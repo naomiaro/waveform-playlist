@@ -538,6 +538,19 @@ describe('MediaElementTrack fades', () => {
     warn.mockRestore();
   });
 
+  it('a play moved while it waits for the context has the fades of its new place', async () => {
+    const { track, param, audioContext } = setup({
+      duration: 10,
+      fadeIn: { duration: 2, type: 'linear' },
+    });
+    Object.assign(audioContext, { state: 'suspended', resume: () => Promise.resolve() });
+    track.play(0);
+    track.seekTo(1);
+    await Promise.resolve();
+    expect(track.currentTime).toBe(1);
+    expect(param.setValueAtTime.mock.calls).toEqual([[0.5, 100]]);
+  });
+
   it('a pause with no fade on the gain leaves the audio graph alone', () => {
     const { track } = setup({ duration: 10, fadeIn: { duration: 2 } });
     const renew = vi.spyOn(track as unknown as { _renewFadeGain(): void }, '_renewFadeGain');

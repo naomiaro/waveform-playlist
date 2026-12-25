@@ -13,6 +13,10 @@ export class FakeAudio extends EventTarget {
   static rounded: (time: number) => number;
   /** `seeking` arrives this much later: after a `play` of the same task, as in Firefox and WebKit. */
   static seekingDelay: number;
+  /** The clock runs while it plays, by `Date.now()` (a fake timer's too). Without it a test moves it. */
+  static isRunning: boolean;
+  /** After a pause the clock settles this much back, with no event (WebKit: up to 0.2 s). */
+  static settling: number;
   constructor(src?: string);
   src: string;
   duration: number;
@@ -25,6 +29,12 @@ export class FakeAudio extends EventTarget {
   muted: boolean;
   preload: string;
   error: unknown;
+  readyState: number;
+  /** The clock, without a seek. */
+  _time: number;
+  isStalled: boolean;
+  /** Waits for data, or goes on: the clock stands meanwhile. */
+  stall(isStalled: boolean): void;
   emit(name: string): void;
   play(): Promise<void>;
   pause(): void;

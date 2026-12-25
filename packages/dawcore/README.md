@@ -1151,7 +1151,7 @@ Every message, and what is left silent: [Screen Reader Announcements](https://na
 - **A `src` that fails while it plays ends the play:** `daw-stop`, then `daw-error` (`operation: 'load'`), with the cursor where it was. Before, `isPlaying` stayed `true`.
 - **`play()` in the same task as a new `src` plays that `src`,** as on `<audio>`. Before, it played the old audio, which the new `src` then stopped, or, with none, only warned.
 - **`play()` during playback is a new play from there:** it sends another `daw-play`, and a Stop returns to that place. Before, it sent nothing, and the audio played on.
-- **A pause or a play made on the audio element** (a media key, or `player.audioElement.pause()`) is the player's: `daw-pause` or `daw-play`, with `isPlaying` and `isPaused` right. Before, such a pause sent `daw-pause` and left `isPlaying` `true`.
+- **A pause or a play made on the audio element** (a media key, or `player.audioElement.pause()`; a `load()` of the page is a pause) is the player's: `daw-pause` or `daw-play`, with `isPlaying` and `isPaused` right. Before, such a pause sent `daw-pause` and left `isPlaying` `true`.
 - **`seekTo()` before the audio has loaded is kept,** where it went to 0; before the player is in the page too, for its first `src`. One with a time that is no number is ignored with a console warning. Before, it threw a `TypeError`.
 
 **Find:** `stop()` called or handed over, `isPaused`, and listeners of the player's events:
