@@ -121,10 +121,12 @@ const VisualizerCanvas = styled.canvas`
   border: 1px solid #2a2a2a;
 `;
 
+// Aligned on the text, not the centre: under the time inputs is the free space
+// of their message.
 const TimeControlsBar = styled.div`
   display: flex;
   gap: 1rem;
-  align-items: center;
+  align-items: baseline;
   justify-content: center;
   padding: 1rem;
   background: var(--ifm-background-surface-color, #f5f5f5);
@@ -184,9 +186,11 @@ const CheckboxLabel = styled.label`
   white-space: nowrap;
 `;
 
+// Beside the inputs, not standing on their line of text.
 const Separator = styled.div`
   width: 1px;
   height: 2rem;
+  align-self: flex-start;
   background: var(--ifm-color-emphasis-300, #ddd);
 `;
 

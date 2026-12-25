@@ -742,13 +742,16 @@ Dropdown for selecting time display format.
 
 ### SelectionTimeInputs
 
-Either provider. Two text inputs for the start and the end of the selection; an edit sets the selection when the input loses focus (or on Enter). In the clock formats an edit may also be typed as `1.5` (seconds) or `1:30` (minutes and seconds); text that is not a time changes nothing, and the input shows the selection again. A start typed after the end (or an end before the start) makes the two times change places: the smaller is the start, and the cursor goes there.
+Either provider. Two text inputs for the start and the end of the selection; an edit sets the selection on Enter, with the focus staying in the input, and when the input loses focus. Escape puts the time back. In the clock formats an edit may also be typed as `1.5` (seconds) or `1:30` (minutes and seconds). Text that is not a time changes nothing: it stays, with a message that is shown and spoken, until it is changed or the selection is. A start typed after the end (or an end before the start) makes the two times change places: the smaller is the start, and the cursor goes there.
 
 ```tsx
 <SelectionTimeInputs />
+<SelectionTimeInputs notATime="Keine Zeitangabe. Zum Beispiel 00:01:23.500" />
 ```
 
-The times are shown and parsed in the provider's time format: the one `TimeFormatSelect` shows and `usePlaybackControls().setTimeFormat()` sets. No select has to be on the page. The controlled component of the same name in `@waveform-playlist/ui-components` takes the format as a prop: `selectionStart`, `selectionEnd`, `onSelectionChange`, `format` (default `hh:mm:ss.uuu`), `className`.
+`notATime` is the message. The default is English, with an example in the format shown: `Not a time. Write it like 00:01:23.500`. Its space under the input is always kept, so nothing moves when it appears; in a row, `align-items: baseline` keeps the inputs level with what is beside them.
+
+The times are shown and parsed in the provider's time format: the one `TimeFormatSelect` shows and `usePlaybackControls().setTimeFormat()` sets. No select has to be on the page. The controlled component of the same name in `@waveform-playlist/ui-components` takes the format as a prop: `selectionStart`, `selectionEnd`, `onSelectionChange`, `format` (default `hh:mm:ss.uuu`), `className`, `notATime`. `TimeInput`, from the same package, is one such input.
 
 ## Checkboxes
 

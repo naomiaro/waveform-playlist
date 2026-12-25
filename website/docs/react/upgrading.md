@@ -740,6 +740,38 @@ In v18 an edge drag let go of a neighbour it had moved as soon as your app chang
 
 **Replace with:** nothing to change.
 
+## The time inputs keep the focus on Enter, and text that is not a time
+
+**Packages:** `@waveform-playlist/ui-components` (`TimeInput`, `SelectionTimeInputs`), `@waveform-playlist/browser` (`SelectionTimeInputs`).
+
+- **Enter** takes the time and the focus stays in the input; before, the input lost it. As before, that Enter does not submit a form around the input.
+- **Escape** puts back the time the input had; before, it did nothing. An Escape with nothing to put back is left to the page, for example to close a dialog.
+- **Text that is not a time** stays, with `aria-invalid` and a message after the input, until the user changes it, or the value or the format changes. Before, the old time came back and nothing said why.
+- **`onChange` and `onSelectionChange`** are no longer called for an edit that ends on the text that was shown, or on a time that `value` already is. Where `format` rounds, a `1` can stand for 1.4: typing the `1` again changes nothing now, and `1.0` sets exactly 1, as before.
+- The inputs have `autoComplete="off"` and `spellCheck={false}`: the browser offers no earlier times, and does not mark a time as misspelt.
+
+Each input is now in a `<span>` of its own, with its label and, under it, the space of the message. The space is always there, as high as the message needs, so that nothing on the page moves when it appears. In a row, use `align-items: baseline` instead of `center` to keep the inputs level with the buttons beside them.
+
+`className` stays on the input, and the `<span>` is the item of your flex or grid container. CSS for the input needs a change when it reaches it as a direct child (`.toolbar > input`), gives it a width in percent, or places it as an item (`flex: 1`, `align-self`, `order`, `grid-column`): put such rules on the `<span>`, for example `.toolbar > span`.
+
+Give the message your own words with the new prop `notATime`; the default is `Not a time. Write it like 00:01:23.500`, with the example in the format of the input.
+
+**Find:**
+
+```bash
+grep -rnwE "TimeInput|SelectionTimeInputs" src
+```
+
+**Replace with:** nothing, unless your app is translated, your CSS places the inputs, or your code or tests wait for the input to lose focus after Enter, or for the old text after a bad one:
+
+```tsx
+// Before
+<SelectionTimeInputs />
+
+// After
+<SelectionTimeInputs notATime={t('notATime')} />
+```
+
 ## Under `mono`, a take's live preview draws the mix of its channels
 
 **Packages:** `@waveform-playlist/browser`.

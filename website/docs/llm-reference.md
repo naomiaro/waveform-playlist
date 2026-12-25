@@ -1383,7 +1383,32 @@ function useTimeFormat(): {
 };
 ```
 
-`TimeInput` / `SelectionTimeInputs` call `onChange` / `onSelectionChange` on blur only after an edit, and only when `parseTime` returns a number; otherwise the input shows the value again.
+```typescript
+/** From @waveform-playlist/ui-components. */
+interface TimeInputProps {
+  id: string;
+  label: string;
+  value: number; // seconds
+  format: TimeFormat;
+  className?: string;
+  onChange?: (value: number) => void;
+  readOnly?: boolean;
+  notATime?: string; // the message; default 'Not a time. Write it like 00:01:23.500', in `format`
+}
+interface SelectionTimeInputsProps {
+  selectionStart: number; // seconds
+  selectionEnd: number; // seconds
+  onSelectionChange?: (start: number, end: number) => void;
+  format?: TimeFormat; // default 'hh:mm:ss.uuu'
+  className?: string;
+  notATime?: string;
+}
+// The bound SelectionTimeInputs of @waveform-playlist/browser: { className?: string; notATime?: string }
+```
+
+`TimeInput` / `SelectionTimeInputs` call `onChange` / `onSelectionChange` on Enter (the focus stays) and on blur, once per edit, and only for a time other than `value`; the shown text itself is no edit (a rounded `1` stays 1.4, a typed `1.0` sets 1). Escape puts the value back. Text that `parseTime` cannot read stays, with `aria-invalid` and the `notATime` message (`role="alert"`, tied by `aria-describedby`, under the input in a space that is always kept), until it is changed, or the value or the format is.
+
+`parseClockTime(text: string): number | null` (`@waveform-playlist/core`) is the reader of `s`, `m:s` and `h:m:s` that `parseTime` uses.
 
 ---
 
