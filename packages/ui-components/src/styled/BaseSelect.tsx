@@ -85,7 +85,7 @@ export const BaseSelect = styled.select`
 
     option {
       color: CanvasText !important;
-      background-color: Canvas !important;
+      background: Canvas !important;
     }
   }
 `;

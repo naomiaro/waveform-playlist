@@ -72,7 +72,8 @@ describe('BaseControlButton as a toggle', () => {
     const all = rules();
     // `!important`: an app's rule for the state can name any number of classes.
     expect(all.get(`forced ${ON}`)).toBe(
-      `forced-color-adjust:none!important;color:${pressedText}!important;background:${pressedFill}!important;`
+      `forced-color-adjust:none!important;color:${pressedText}!important;background:${pressedFill}!important;` +
+        `border-color:${pressedFill}!important;`
     );
     expect(all.get(`forced ${ON}:focus-visible`)).toBe(
       `outline:2px solid ${focusRing}!important;outline-offset:1px!important;`
@@ -87,7 +88,7 @@ describe('BaseControlButton as a toggle', () => {
       `background:${dim(word)};color:${dim(fill)};`
     );
     expect(all.get(`forced ${ON}[aria-disabled='true']`)).toBe(
-      'color:Canvas!important;background:GrayText!important;'
+      'color:Canvas!important;background:GrayText!important;border-color:GrayText!important;'
     );
     const order = [...all.keys()];
     expect(order.indexOf(`${OFF}[aria-disabled='true']`)).toBeGreaterThan(order.indexOf(OFF));

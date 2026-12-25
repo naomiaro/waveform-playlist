@@ -130,7 +130,7 @@ export const Button = styled.button.attrs({
     &[aria-pressed='true'] {
       forced-color-adjust: none !important;
       color: ${FORCED_SYSTEM_COLORS.pressedText} !important;
-      background-color: ${FORCED_SYSTEM_COLORS.pressedFill} !important;
+      background: ${FORCED_SYSTEM_COLORS.pressedFill} !important;
       border-color: ${FORCED_SYSTEM_COLORS.pressedFill} !important;
     }
     /* The opt-out keeps the browser's focus ring in its normal colour, on the
@@ -158,7 +158,7 @@ export const Button = styled.button.attrs({
     &[aria-pressed='true']:disabled,
     &[aria-pressed='true'][aria-disabled='true'] {
       color: Canvas !important;
-      background-color: GrayText !important;
+      background: GrayText !important;
       border-color: GrayText !important;
     }
 

@@ -936,11 +936,11 @@ await page.getByRole('button', { name: 'Loop', exact: true, pressed: false }).cl
 </button>;
 ```
 
-## In forced colours your own colours no longer replace the system's on the controls
+## In forced colours your own colours no longer hide the state of a control
 
 **Packages:** `@waveform-playlist/browser`, `ui-components`, `annotations`.
 
-In forced colours (a high-contrast theme, `forced-colors: active`) some controls draw their state in system colours: a pressed Mute, Solo or Loop is a `Highlight` fill, an unavailable button has `GrayText` text, and a select and the sliders draw themselves. A class of yours that coloured such a control won over that: your colours showed on a pressed Mute or Solo, a select or a slider, and an unavailable button looked like an available one. The library's forced colours are now `!important`, the 2 px focus ring of those that draw one included. Outside forced colours nothing changes: your class wins as before. Content of your own in an unavailable button (an icon) stays yours to colour.
+In forced colours (a high-contrast theme, `forced-colors: active`) some controls draw their state in system colours: a pressed Mute, Solo or Loop is a `Highlight` fill, an unavailable button has `GrayText` text, and a select and the sliders draw themselves. A class of yours that coloured such a control won over that: your colours showed on a pressed Mute or Solo, a select or a slider, and an unavailable button looked like an available one. The library's forced colours for these states are now `!important`, the 2 px focus ring of those that draw one included. What tells no state stays yours: a border on a slider, a `background-image` on a button that is not pressed, your own content in an unavailable button (an icon). Outside forced colours nothing changes: your class wins as before.
 
 **Find:** CSS and styled components of yours that colour these controls:
 

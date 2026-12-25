@@ -40,7 +40,7 @@ function forcedRules(el: Element): { selector: string; declarations: string }[] 
 
 const PRESSED =
   `forced-color-adjust: none!important; color: ${FORCED_SYSTEM_COLORS.pressedText}!important; ` +
-  `background-color: ${FORCED_SYSTEM_COLORS.pressedFill}!important; ` +
+  `background: ${FORCED_SYSTEM_COLORS.pressedFill}!important; ` +
   `border-color: ${FORCED_SYSTEM_COLORS.pressedFill}!important`;
 
 const FOCUSED = `outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing}!important; outline-offset: 1px!important`;
@@ -87,7 +87,7 @@ describe.each(['danger', 'info', 'outline'] as const)(
       expect(pressedAt).toBeGreaterThanOrEqual(0);
       expect(unavailableAt).toBeGreaterThan(pressedAt);
       expect(rules[unavailableAt].declarations).toBe(
-        'color: Canvas!important; background-color: GrayText!important; border-color: GrayText!important'
+        'color: Canvas!important; background: GrayText!important; border-color: GrayText!important'
       );
     });
   }

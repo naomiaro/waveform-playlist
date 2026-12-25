@@ -107,6 +107,7 @@ export const BaseControlButton = styled.button`
       forced-color-adjust: none !important;
       color: ${FORCED_SYSTEM_COLORS.pressedText} !important;
       background: ${FORCED_SYSTEM_COLORS.pressedFill} !important;
+      border-color: ${FORCED_SYSTEM_COLORS.pressedFill} !important;
     }
     &[aria-pressed='true']:focus-visible {
       outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing} !important;
@@ -130,6 +131,7 @@ export const BaseControlButton = styled.button`
     &[aria-pressed='true'][aria-disabled='true'] {
       color: Canvas !important;
       background: GrayText !important;
+      border-color: GrayText !important;
     }
     :where(&[aria-pressed='true']:disabled, &[aria-pressed='true'][aria-disabled='true']) > * {
       color: Canvas;

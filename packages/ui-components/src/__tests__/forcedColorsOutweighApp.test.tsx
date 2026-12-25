@@ -28,19 +28,82 @@ const CONTROLS: [string, React.ReactElement][] = [
   ['TrackControls Slider', <Slider key="f" />],
 ];
 
+/** The rules of each control in forced colours, with the names of their declarations. */
+const EXPECTED: Record<string, string[]> = {
+  BaseButton: ["&:disabled,&[aria-disabled='true']: color border-color"],
+  BaseControlButton: [
+    "&[aria-pressed='true']: forced-color-adjust color background border-color",
+    "&[aria-pressed='true']:focus-visible: outline outline-offset",
+    "&:disabled,&[aria-disabled='true']: color border-color",
+    "&[aria-pressed='true']:disabled,&[aria-pressed='true'][aria-disabled='true']: color background border-color",
+  ],
+  BaseSelect: [
+    '&: forced-color-adjust color background-color border-color background-image background-repeat background-size background-position',
+    '&:focus-visible: outline outline-offset',
+    '&:disabled: color border-color background-image',
+    '& option: color background',
+  ],
+  BaseSlider: [
+    '&: forced-color-adjust background',
+    '&:focus-visible: outline',
+    '&::-webkit-slider-thumb: background border box-shadow',
+    '&::-moz-range-thumb: background border box-shadow',
+    '&::-webkit-slider-runnable-track: background',
+    '&::-moz-range-track: background',
+    '&:focus::-webkit-slider-thumb: border-color',
+    '&:focus::-moz-range-thumb: border-color',
+  ],
+  'TrackControls Button': [
+    "&[aria-pressed='true']: forced-color-adjust color background border-color",
+    "&[aria-pressed='true']:focus-visible: outline outline-offset",
+    "&:disabled,&[aria-disabled='true']: color border-color",
+    "&[aria-pressed='true']:disabled,&[aria-pressed='true'][aria-disabled='true']: color background border-color",
+  ],
+  'TrackControls Slider': [
+    '&: forced-color-adjust background',
+    '&:focus-visible: outline',
+    '&::-webkit-slider-thumb: background border box-shadow',
+    '&::-moz-range-thumb: background border box-shadow',
+    '&::-webkit-slider-runnable-track: background',
+    '&::-moz-range-track: background',
+    '&:focus::-webkit-slider-thumb: border-color',
+    '&:focus::-moz-range-thumb: border-color',
+    '&: background',
+    '&::-webkit-slider-runnable-track,&:focus::-webkit-slider-runnable-track: background',
+    '&::-moz-range-track,&:focus::-moz-range-track: background',
+    '&::-webkit-slider-thumb: background border',
+    '&::-moz-range-thumb: background border',
+    '&:focus::-webkit-slider-thumb: border-color',
+    '&:focus::-moz-range-thumb: border-color',
+  ],
+};
+
 describe('forced colours outweigh an app', () => {
-  it.each(CONTROLS)('%s', (_name, control) => {
+  it.each(CONTROLS)('%s', (name, control) => {
     const { container } = render(<ThemeProvider theme={defaultTheme}>{control}</ThemeProvider>);
     const classes = [...container.firstElementChild!.classList];
     const css = [...document.querySelectorAll('style')].map((s) => s.textContent ?? '').join('\n');
     const media = /@media \(forced-colors: active\)\s*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g;
-    const declarations = [...css.matchAll(media)]
+    const rules = [...css.matchAll(media)]
       .flatMap(([, body]) => [...body.matchAll(/([^{}]+)\{([^{}]*)\}/g)])
       .filter(([, selector]) => classes.some((c) => selector.includes(`.${c}`)))
       .filter(([, selector]) => !/>\s*\*/.test(selector))
-      .flatMap(([, , body]) => body.split(';').map((d) => d.trim()))
-      .filter((d) => d !== '' && !d.startsWith('opacity'));
-    expect(declarations.length).toBeGreaterThan(1);
+      .map(([, selector, body]) => ({
+        selector: selector.replace(/\.[\w-]+/g, '&').trim(),
+        declarations: body
+          .split(';')
+          .map((d) => d.trim())
+          .filter((d) => d !== '' && !d.startsWith('opacity')),
+      }));
+    const declarations = rules.flatMap((rule) => rule.declarations);
     expect(declarations.filter((d) => !d.endsWith('!important'))).toEqual([]);
+    // What the control sets itself, so that a declaration taken out is noticed:
+    // the app's would show in its place.
+    expect(
+      rules.map(
+        (rule) =>
+          `${rule.selector}: ${rule.declarations.map((d) => d.slice(0, d.indexOf(':'))).join(' ')}`
+      )
+    ).toEqual(EXPECTED[name]);
   });
 });

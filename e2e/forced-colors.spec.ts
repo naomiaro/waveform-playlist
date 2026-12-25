@@ -711,7 +711,7 @@ test.describe('Forced colours: an app that colours the controls itself', () => {
         (el as HTMLElement).style.transition = 'none';
         const style = getComputedStyle(el);
         const fill = [style.backgroundColor, style.backgroundImage];
-        // A slider has no text and no border.
+        // A slider has no text, and its border tells no state.
         return el.matches('[type="range"]') ? fill : [...fill, style.borderTopColor, style.color];
       });
     await page.mouse.move(0, 0);
@@ -728,8 +728,13 @@ test.describe('Forced colours: an app that colours the controls itself', () => {
     await control.evaluate((el) => (el as HTMLElement).blur());
     return { rest, ring };
   };
-  const COLOURS =
-    'background: rgb(200, 30, 30); color: rgb(250, 240, 20); border-color: rgb(200, 30, 30);';
+  /** The app's background: a gradient lies over a background colour that holds. */
+  const BACKGROUNDS = {
+    'a colour': 'rgb(200, 30, 30)',
+    'a gradient': 'linear-gradient(rgb(200, 30, 30), rgb(120, 10, 10))',
+  };
+  const coloursWith = (background: string) =>
+    `background: ${background}; color: rgb(250, 240, 20); border-color: rgb(200, 30, 30);`;
   const RING = 'outline: 1px dotted rgb(200, 30, 30);';
 
   test(
@@ -756,17 +761,20 @@ test.describe('Forced colours: an app that colours the controls itself', () => {
         before[name] = await lookOf(page, control);
         await control.evaluate((el) => el.classList.add('app-look'));
       }
-      await page.addStyleTag({
-        content: `body .app-look.app-look.app-look { ${COLOURS} }
-        body .app-look.app-look.app-look:focus-visible { ${RING} }`,
-      });
-      for (const [name, control] of Object.entries(controls)) {
-        const after = await lookOf(page, control);
-        if (name === 'Stop') {
-          // Its word; the button's own background is forced with or without the class.
-          expect(after.rest.at(-1), name).toBe((before[name] as typeof after).rest.at(-1));
-          expect(rgbOf(after.rest.at(-1)!)).toBe(rgbOf(await systemColor(page, 'GrayText')));
-        } else expect(after, name).toEqual(before[name]);
+      for (const [what, background] of Object.entries(BACKGROUNDS)) {
+        await page.addStyleTag({
+          content: `body .app-look.app-look.app-look { ${coloursWith(background)} }
+          body .app-look.app-look.app-look:focus-visible { ${RING} }`,
+        });
+        for (const [name, control] of Object.entries(controls)) {
+          const after = await lookOf(page, control);
+          if (name === 'Stop') {
+            // Its word: a button that does not opt out keeps the app's gradient.
+            expect(rgbOf(after.rest.at(-1)!), `${name}, ${what}`).toBe(
+              rgbOf(await systemColor(page, 'GrayText'))
+            );
+          } else expect(after, `${name}, ${what}`).toEqual(before[name]);
+        }
       }
     }
   );
@@ -794,12 +802,14 @@ test.describe('Forced colours: an app that colours the controls itself', () => {
         ]
           .map((selector) => selector + states)
           .join(', ');
-      await page.addStyleTag({
-        content: `${part()} { ${COLOURS} } ${part(':focus-visible')} { ${RING} }`,
-      });
-      expect([await lookOf(page, mute), await lookOf(page, slider)]).toEqual(before);
-      const { rest } = await lookOf(page, stop);
-      expect(rgbOf(rest.at(-1)!)).toBe(rgbOf(await systemColor(page, 'GrayText')));
+      for (const [what, background] of Object.entries(BACKGROUNDS)) {
+        await page.addStyleTag({
+          content: `${part()} { ${coloursWith(background)} } ${part(':focus-visible')} { ${RING} }`,
+        });
+        expect([await lookOf(page, mute), await lookOf(page, slider)], what).toEqual(before);
+        const { rest } = await lookOf(page, stop);
+        expect(rgbOf(rest.at(-1)!), what).toBe(rgbOf(await systemColor(page, 'GrayText')));
+      }
     }
   );
 });

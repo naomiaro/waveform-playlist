@@ -1128,9 +1128,9 @@ grep -rnE "<daw-editor|daw-record-button|data-recording|--daw-controls-mute-colo
 
 **Replace with:** `<daw-editor aria-label="Podcast">`, a name of its own for each editor of such a page. A page that sets `--daw-controls-mute-color` and wants Record in another colour sets `--daw-controls-record-color`. Read `aria-pressed` where you read `data-recording`.
 
-### In forced colours your own colours no longer replace the system's on the controls
+### In forced colours your own colours no longer hide the state of a control
 
-In forced colours (a high-contrast theme, `forced-colors: active`) some controls draw their state in system colours: a pressed Mute or Solo and Record during a take are a `Highlight` fill, an unavailable button has `GrayText` text, and the sliders draw themselves. A `::part()` rule of the page's won over that: its colours showed on a pressed Mute or Solo or a slider, and an unavailable button looked like an available one. The library's forced colours are now `!important`, the 2 px focus ring of those that draw one included, and a rule outside a shadow root does not win over such a one inside it, `!important` or not. Outside forced colours nothing changes: the page's rule wins as before. Content the page slots into an unavailable button stays the page's to colour.
+In forced colours (a high-contrast theme, `forced-colors: active`) some controls draw their state in system colours: a pressed Mute or Solo and Record during a take are a `Highlight` fill, an unavailable button has `GrayText` text, and the sliders draw themselves. A `::part()` rule of the page's won over that: its colours showed on a pressed Mute or Solo or a slider, and an unavailable button looked like an available one. The library's forced colours for these states are now `!important`, the 2 px focus ring of those that draw one included, and a rule outside a shadow root does not win over such a one inside it, `!important` or not. What tells no state stays the page's: a border on a slider, a `background-image` on a button that is not pressed, content slotted into an unavailable button. Outside forced colours nothing changes: the page's rule wins as before.
 
 **Find:** CSS that colours the controls through their parts:
 
