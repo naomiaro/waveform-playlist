@@ -403,9 +403,6 @@ const PPQN: DataNumberSpec = {
   rule: { kind: 'integer', strict: true, isValid: isValidPpqn },
 };
 
-/** How long the zoom rests before the peaks only a closer one needs are freed. */
-const FINE_PEAKS_REST_MS = 2000;
-
 /** The outcome of `_settleEntry` for a track that entered. */
 const ENTERED: unique symbol = Symbol('entered');
 
@@ -1740,7 +1737,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     (...clip) => this._warnCoarsePeaks(...clip),
     () => this._exactSpp
   );
-  private _finePeaksTimer: ReturnType<typeof setTimeout> | undefined;
   /** The rate the drawn peaks were cut for: a new adapter's can differ (#1263). */
   private _peaksRate: number | null = null;
   /** Whether that was an adapter's rate, not one assumed until it is there. */
@@ -3238,7 +3234,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // before the children's deferred reconnect, and its descriptor reconcile
     // must still see which tracks have an element.
     this._forgetPeaksFetches();
-    this._releaseFinePeaks();
+    this._peakPipeline.releaseFinePeaksNow();
     // The worker goes; the pipeline makes a new one on its next use, and the
     // peaks it was making are made again at the next sync.
     this._peakPipeline.terminate();
@@ -4924,19 +4920,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._scheduleFinePeaksRelease();
     this.requestUpdate(); // a failed one ends the wait of `_awaitsPeaks`
   }
-  /**
-   * Free the peaks of a close zoom once the view has rested where they are not
-   * needed. Not at once: a zoom back and forth would generate them each time.
-   */
+  /** Free the peaks of a close zoom once the view has rested where they are not needed. */
   private _scheduleFinePeaksRelease(): void {
-    clearTimeout(this._finePeaksTimer);
-    if (!this._peakPipeline.holdsFinePeaks) return;
-    this._finePeaksTimer = setTimeout(() => this._releaseFinePeaks(), FINE_PEAKS_REST_MS);
-  }
-  private _releaseFinePeaks(): void {
-    clearTimeout(this._finePeaksTimer);
-    if (!this._peakPipeline.holdsFinePeaks) return;
-    this._peakPipeline.releaseFinePeaks(this._clipSources.values(), this._renderSpp);
+    this._peakPipeline.releaseFinePeaks(
+      () => this._clipSources.values(),
+      () => this._renderSpp
+    );
   }
   /** A clip has its peaks: its preview goes. */
   _clipPeaksReady(clipId: ClipId): void {

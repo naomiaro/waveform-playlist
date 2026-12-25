@@ -75,6 +75,8 @@ export * from './gridStripes';
 export * from './gridDrawn';
 export * from './peakBars';
 export * from './sampleLine';
+export { GeneratedPeaks } from './generatedPeaks';
+export type { ResampledPeaks } from './generatedPeaks';
 export * from './peaksScale';
 export * from './drawnChannels';
 export * from './monoMix';

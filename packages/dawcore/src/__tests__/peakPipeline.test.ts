@@ -109,13 +109,13 @@ describe('PeakPipeline', () => {
   it('defaults baseScale to 128 and bits to 16', () => {
     const pipeline = new PeakPipeline();
     // Access private fields via any for testing
-    expect((pipeline as any)._baseScale).toBe(128);
+    expect((pipeline as any)._scaleFor(makeBuffer(), 1024)).toBe(128);
     expect((pipeline as any)._bits).toBe(16);
   });
 
   it('accepts custom baseScale and bits', () => {
     const pipeline = new PeakPipeline(256, 8);
-    expect((pipeline as any)._baseScale).toBe(256);
+    expect((pipeline as any)._scaleFor(makeBuffer(), 1024)).toBe(256);
     expect((pipeline as any)._bits).toBe(8);
   });
 
@@ -326,11 +326,19 @@ describe('PeakPipeline', () => {
     const buf = makeBuffer();
     pipeline.cacheWaveformData(buf, makeWaveformData(256));
     generated(pipeline, buf, makeWaveformData(64));
-    pipeline.releaseFinePeaks([buf], 64);
-    expect(pipeline.holdsFinePeaks).toBe(true);
+    const release = () => {
+      pipeline.releaseFinePeaks(
+        () => [buf],
+        () => 64
+      );
+      pipeline.releaseFinePeaksNow();
+    };
+    release();
+    expect(pipeline.needsGeneration(buf, 64)).toBe(false);
     regenerate = false;
-    pipeline.releaseFinePeaks([buf], 64);
-    expect(pipeline.holdsFinePeaks).toBe(false);
+    release();
+    regenerate = true;
+    expect(pipeline.needsGeneration(buf, 64)).toBe(true);
   });
 
   it('an answer coarser than asked is not asked for again', async () => {

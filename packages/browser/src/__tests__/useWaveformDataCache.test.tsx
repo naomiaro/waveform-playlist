@@ -4,7 +4,7 @@
 // hook's only state is a version counter bumped when a job finishes. A
 // `tracks` change over already-generated buffers (every pointer move of a
 // trim) must not set state, and must not start the job again.
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import React from 'react';
 import { renderHook, waitFor, act } from '@testing-library/react';
 
@@ -417,5 +417,142 @@ describe('useWaveformDataCache', () => {
     });
     expect(warn).not.toHaveBeenCalled();
     expect(error).not.toHaveBeenCalled();
+  });
+
+  describe('finer peaks for a close zoom, as in <daw-editor>', () => {
+    const REST_MS = 2000;
+    const LEVELS_FINEST = 1;
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    const answer = (scale: number) => ({
+      scale,
+      sample_rate: 48000,
+      resample: ({ scale: to }: { scale: number }) => answer(to),
+    });
+    type View = { tracks: any[]; zoom: number; regeneratePeaks?: boolean };
+    function mount(initialProps: View, strict = false) {
+      const { worker, jobs } = mockWorker();
+      const scales = () =>
+        (worker.generate.mock.calls as unknown as [{ scale: number }][]).map(([job]) => job.scale);
+      const hook = renderHook(
+        ({ tracks, zoom, regeneratePeaks }: View) =>
+          useWaveformDataCache(tracks, LEVELS_FINEST, 48000, {
+            samplesPerPixel: zoom,
+            regeneratePeaks,
+          }),
+        { initialProps, wrapper: strict ? React.StrictMode : undefined }
+      );
+      const finish = () =>
+        act(async () => jobs[jobs.length - 1].resolve(answer(scales()[scales().length - 1])));
+      const rest = (ms = REST_MS) => act(async () => vi.advanceTimersByTime(ms));
+      return { ...hook, scales, finish, rest, jobs };
+    }
+    const one = (audioBuffer: AudioBuffer, id = 'a') => [makeTrack('t1', [{ id, audioBuffer }])];
+
+    it('are made when a zoom needs them, and freed 2 s after the last one that does', async () => {
+      const tracks = one(makeBuffer());
+      const { result, rerender, scales, finish, rest } = mount({ tracks, zoom: 1024 });
+      const drawn = () => result.current.getWaveformData(tracks[0].clips[0].audioBuffer)?.scale;
+      await finish();
+      expect(drawn()).toBe(128);
+      rerender({ tracks, zoom: 2 });
+      expect(drawn()).toBeUndefined();
+      await finish();
+      expect(drawn()).toBe(1);
+      await rest();
+      expect(drawn()).toBe(1);
+
+      rerender({ tracks, zoom: 1024 });
+      expect(drawn()).toBe(128);
+      await rest(REST_MS - 1);
+      rerender({ tracks, zoom: 1 });
+      rerender({ tracks, zoom: 1024 });
+      await rest(REST_MS - 1);
+      rerender({ tracks, zoom: 1 });
+      expect(scales()).toEqual([128, 1]);
+
+      rerender({ tracks, zoom: 1024 });
+      await rest();
+      expect(drawn()).toBe(128);
+      rerender({ tracks, zoom: 1 });
+      expect(scales()).toEqual([128, 1, 1]);
+    });
+
+    it('two views of one arrangement each keep what their own zoom needs', async () => {
+      const tracks = one(makeBuffer());
+      const views = [mount({ tracks, zoom: 1 }), mount({ tracks, zoom: 1 })];
+      for (const view of views) await view.finish();
+      views[1].rerender({ tracks, zoom: 1024 });
+      await views[0].rest();
+      const { audioBuffer } = tracks[0].clips[0];
+      expect(views.map(({ result }) => result.current.getWaveformData(audioBuffer)?.scale)).toEqual(
+        [1, 128]
+      );
+      views[1].rerender({ tracks, zoom: 1 });
+      expect(views.map((view) => view.scales())).toEqual([[1], [1, 1]]);
+    });
+
+    it('stay while a clip of the source is there, and an undo makes them again', async () => {
+      const buffer = makeBuffer();
+      const both = [
+        makeTrack('t1', [
+          { id: 'a', audioBuffer: buffer },
+          { id: 'b', audioBuffer: buffer },
+        ]),
+      ];
+      const { rerender, scales, finish, rest } = mount({ tracks: both, zoom: 1 });
+      await finish();
+      rerender({ tracks: one(buffer), zoom: 1 });
+      await rest();
+      rerender({ tracks: both, zoom: 1 });
+      expect(scales()).toEqual([1]);
+      rerender({ tracks: [makeTrack('t1', [])], zoom: 1 });
+      await rest();
+      rerender({ tracks: both, zoom: 1 });
+      expect(scales()).toEqual([1, 1]);
+    });
+
+    it('go when regeneratePeaks is turned off, and are not made with it off', async () => {
+      const audioBuffer = makeBuffer();
+      const waveformData = own(256, 48000);
+      const tracks = [makeTrack('t1', [{ id: 'a', audioBuffer, waveformData }] as any)];
+      const { rerender, scales, finish, rest } = mount({ tracks, zoom: 1, regeneratePeaks: false });
+      expect(scales()).toEqual([]);
+      rerender({ tracks, zoom: 1, regeneratePeaks: true });
+      await finish();
+      rerender({ tracks, zoom: 1, regeneratePeaks: false });
+      await rest();
+      rerender({ tracks, zoom: 1, regeneratePeaks: true });
+      expect(scales()).toEqual([1, 1]);
+    });
+
+    it('that land after the zoom has gone back are freed too', async () => {
+      const tracks = one(makeBuffer());
+      const { rerender, scales, finish, rest } = mount({ tracks, zoom: 1024 });
+      await finish();
+      rerender({ tracks, zoom: 1 });
+      rerender({ tracks, zoom: 1024 });
+      await rest();
+      await finish();
+      await rest();
+      rerender({ tracks, zoom: 1 });
+      expect(scales()).toEqual([128, 1, 1]);
+    });
+
+    it('under StrictMode are freed the same, and no wait is left after an unmount', async () => {
+      const tracks = one(makeBuffer());
+      const { rerender, scales, finish, rest, unmount } = mount({ tracks, zoom: 1 }, true);
+      await finish();
+      const before = scales().length;
+      rerender({ tracks, zoom: 1024 });
+      await rest();
+      rerender({ tracks, zoom: 1 });
+      expect(scales()).toHaveLength(before + 1);
+      await finish();
+      rerender({ tracks, zoom: 1024 });
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 });

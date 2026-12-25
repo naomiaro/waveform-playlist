@@ -365,6 +365,7 @@ export type PipelineStub = Record<
   | 'hasPeaks'
   | 'needsGeneration'
   | 'releaseFinePeaks'
+  | 'releaseFinePeaksNow'
   | 'needsWorker'
   | 'reextractPeaks'
   | 'getBaseScalePeaks'
@@ -385,6 +386,7 @@ function pipelineStubMethods(): PipelineStub {
     hasPeaks: vi.fn().mockReturnValue(false),
     needsGeneration: vi.fn().mockReturnValue(false),
     releaseFinePeaks: vi.fn(),
+    releaseFinePeaksNow: vi.fn(),
     needsWorker: vi.fn().mockReturnValue(true),
     reextractPeaks: vi.fn().mockReturnValue(new Map()),
     getBaseScalePeaks: vi.fn().mockReturnValue(null),

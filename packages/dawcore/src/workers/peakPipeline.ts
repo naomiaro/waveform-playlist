@@ -5,7 +5,8 @@
  * two is drawn, and whether the worker is asked, is core's `peaksToDraw` and
  * `wantsGeneratedPeaks`, the React editor's rule too.
  *
- * Manages worker lifecycle, WaveformData caching per AudioBuffer (`GeneratedPeaks`),
+ * Manages worker lifecycle, WaveformData caching per AudioBuffer (core's `GeneratedPeaks`,
+ * the React editor's too),
  * inflight dedup, and peak extraction via resample().
  *
  * Resampling only goes to coarser (larger) scales. The worker generates at the
@@ -18,9 +19,9 @@
 
 import type WaveformData from 'waveform-data';
 import {
+  GeneratedPeaks,
   clipSourceSamples,
   drawnChannelCount,
-  generatedPeaksScale,
   peaksReachZoom,
   peaksToDraw,
   wantsGeneratedPeaks,
@@ -29,7 +30,6 @@ import type { AudioClip, PeakData, PeaksView } from '@waveform-playlist/core';
 import { createPeaksWorker, type PeaksWorkerApi } from './peaksWorker';
 import { audioOf, ownPeaksOf, type PeaksSource } from './peaksSource';
 import { BLANK_PEAKS } from './coarsePeaks';
-import { GeneratedPeaks } from './generatedPeaks';
 import { cutPeaks, extractPeaks } from './waveformDataUtils';
 
 /**
@@ -50,14 +50,13 @@ function sliceIn(data: WaveformData, slice: Partial<PeakSlice> | undefined): Par
 export class PeakPipeline {
   private _worker: PeaksWorkerApi | null = null;
   /** The peaks the worker generated. */
-  private _cache: GeneratedPeaks;
+  private _cache: GeneratedPeaks<WaveformData>;
   /** The peaks file of a buffer's clips, at any rate. */
   private _files = new WeakMap<AudioBuffer, WaveformData>();
   private _inflight = new WeakMap<AudioBuffer, Promise<WaveformData>>();
   private _failures = new WeakMap<AudioBuffer, number>();
   /** Workers this pipeline ended: what they were doing was cancelled, not failed. */
   private _ended = new WeakSet<PeaksWorkerApi>();
-  private _baseScale: number;
   private _bits: 8 | 16;
   private _viewRate: () => number | undefined;
 
@@ -87,22 +86,15 @@ export class PeakPipeline {
     private readonly _warnCoarse?: (given: WaveformData, clipId: string, hasAudio: boolean) => void,
     private readonly _exactZoom?: () => number
   ) {
-    this._baseScale = baseScale;
     this._cache = new GeneratedPeaks(baseScale);
     this._bits = bits;
     this._viewRate = viewRate;
   }
 
-  /**
-   * The scale to generate a buffer's peaks at for a zoom: the base scale, halved
-   * until it is fine enough, at least 1 (a peak for each sample).
-   */
+  /** The scale to generate a buffer's peaks at for a zoom. */
   private _scaleFor(audio: AudioBuffer, samplesPerPixel: number): number {
     const viewRate = this._viewRate() ?? audio.sampleRate;
-    const needed = generatedPeaksScale(samplesPerPixel, viewRate, audio.sampleRate);
-    let scale = this._baseScale;
-    while (scale > needed && scale > 1) scale = Math.floor(scale / 2);
-    return scale;
+    return this._cache.scaleFor(samplesPerPixel, viewRate, audio.sampleRate);
   }
 
   /** The peaks file of a buffer's clips: the given peaks of each that has none of its own. */
@@ -149,24 +141,27 @@ export class PeakPipeline {
     return !this._cache.at(audio, this._scaleFor(audio, samplesPerPixel));
   }
 
-  /** Whether there may be finer generated peaks to free. */
-  get holdsFinePeaks(): boolean {
-    return this._cache.holdsFine;
+  /**
+   * Free the finer generated peaks that none of the sources needs at the zoom,
+   * once the view has rested (core's `releaseFineAtRest`). Both are read then.
+   * A later close zoom generates them again.
+   */
+  releaseFinePeaks(sources: () => Iterable<PeaksSource>, samplesPerPixel: () => number): void {
+    this._cache.releaseFineAtRest(() => {
+      const zoom = samplesPerPixel();
+      const needed = new Set<AudioBuffer>();
+      for (const source of sources()) {
+        const audio = audioOf(source);
+        if (!audio || !this.needsWorker(source, zoom)) continue;
+        if (this._cache.isFine(this._scaleFor(audio, zoom))) needed.add(audio);
+      }
+      return needed;
+    });
   }
 
-  /**
-   * Free the finer generated peaks that none of these sources needs at this
-   * zoom, those of audio that only the undo history holds included. What is
-   * drawn is a cut of its own. A later close zoom generates them again.
-   */
-  releaseFinePeaks(sources: Iterable<PeaksSource>, samplesPerPixel: number): void {
-    const needed = new Set<AudioBuffer>();
-    for (const source of sources) {
-      const audio = audioOf(source);
-      if (!audio || !this.needsWorker(source, samplesPerPixel)) continue;
-      if (this._scaleFor(audio, samplesPerPixel) < this._baseScale) needed.add(audio);
-    }
-    this._cache.keepFine(needed);
+  /** The same at once, when a wait is running: the editor leaves the page. */
+  releaseFinePeaksNow(): void {
+    this._cache.releaseFineNow();
   }
 
   /** Whether the source has given peaks, or generated ones of any scale. */
