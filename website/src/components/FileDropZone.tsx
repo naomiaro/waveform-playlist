@@ -24,6 +24,12 @@ const Zone = styled.div<{ $isDragging: boolean }>`
   &:hover {
     border-color: #3498db;
   }
+
+  /* The input that takes the keyboard focus is not drawn: the zone shows it */
+  &:has(input:focus-visible) {
+    outline: 2px solid var(--ifm-color-content, #1c1e21);
+    outline-offset: 2px;
+  }
 `;
 
 const ZoneText = styled.p`
@@ -162,6 +168,7 @@ export function FileDropZone({
       <HiddenInput
         ref={fileInputRef}
         type="file"
+        aria-label={label}
         accept={accept}
         multiple
         onChange={handleFileInput}

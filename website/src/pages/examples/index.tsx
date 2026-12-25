@@ -361,6 +361,7 @@ export default function Examples(): React.ReactElement {
           content="https://naomiaro.github.io/waveform-playlist/img/social/waveform-playlist-examples.png"
         />
       </Head>
+      <main>
       {/* Hero Section */}
       <div className={styles.heroSection}>
         <div className={styles.heroBackground}>
@@ -399,9 +400,9 @@ export default function Examples(): React.ReactElement {
         </div>
 
         <div className={styles.heroContent}>
-          <div className={styles.heroGlitch} data-text="EXAMPLES">
+          <h1 className={styles.heroGlitch} data-text="EXAMPLES">
             EXAMPLES
-          </div>
+          </h1>
           <p className={styles.heroSubtitle}>
             Enter the sonic laboratory.
             <br />
@@ -416,7 +417,7 @@ export default function Examples(): React.ReactElement {
       </div>
 
       {/* Main Content */}
-      <main className={styles.mainContent}>
+      <div className={styles.mainContent}>
         {categories.map((category, catIndex) => {
           const categoryExamples = examples.filter((e) => e.category === category.id);
           return (
@@ -426,7 +427,7 @@ export default function Examples(): React.ReactElement {
               style={{ '--section-index': catIndex } as React.CSSProperties}
             >
               <div className={styles.categoryHeader}>
-                <span className={styles.categoryNumber}>0{catIndex + 1}</span>
+                <span className={styles.categoryNumber} aria-hidden="true">0{catIndex + 1}</span>
                 <h2 className={styles.categoryTitle}>{category.title}</h2>
                 <span className={styles.categorySubtitle}>{category.subtitle}</span>
               </div>
@@ -484,6 +485,7 @@ export default function Examples(): React.ReactElement {
             </div>
           </div>
         </section>
+      </div>
       </main>
     </Layout>
   );

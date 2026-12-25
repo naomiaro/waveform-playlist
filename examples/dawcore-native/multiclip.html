@@ -41,6 +41,7 @@
   </style>
 </head>
 <body>
+<main>
   <h1>dawcore — multiclip interactions</h1>
 
   <script type="module">import '@dawcore/components';</script>
@@ -127,7 +128,7 @@
     <span id="zoom-level" style="font-family:'Courier New',monospace;font-size:0.75rem;color:#888;display:flex;align-items:center;">1024 spp</span>
   </div>
 
-  <div id="log"></div>
+  <div id="log" role="region" aria-label="Event log" tabindex="0"></div>
 
   <script type="module">
     import { NativePlayoutAdapter } from '@dawcore/transport';
@@ -178,5 +179,6 @@
     editor.addEventListener('daw-clip-trim', (e) => addLog('clip-trim: ' + e.detail.clipId + ' ' + e.detail.boundary + ' delta=' + e.detail.delta.toFixed(3) + 's'));
     editor.addEventListener('daw-clip-split', (e) => addLog('clip-split: ' + e.detail.originalClipId + ' → ' + e.detail.leftClipId + ' + ' + e.detail.rightClipId));
   </script>
+</main>
 </body>
 </html>
