@@ -1,6 +1,6 @@
 import { sitePath } from '../../utils/sitePath';
 import React, { useCallback, useRef, useState } from 'react';
-import { audioTrack, type AudioTrackOptions } from '@waveform-playlist/core';
+import { audioTrack, ignoreHeldEnter, type AudioTrackOptions } from '@waveform-playlist/core';
 import {
   configureGlobalContext,
   isNativeGlobalContext,
@@ -47,7 +47,6 @@ import {
 import { stopUnavailableClicks } from '@waveform-playlist/ui-components';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { AddEffectButton } from '../effects/AddEffectButton';
-import { ignoreHeldEnterOnButtons } from '../effects/ignoreHeldEnterOnButtons';
 import { useRemovalFocus } from '../effects/useRemovalFocus';
 import { useWamLibrary } from './useWamLibrary';
 import { registerDemoTremolo } from './demoTremoloEffect';
@@ -275,7 +274,7 @@ const Rack: React.FC<RackProps> = ({
   };
 
   return (
-    <Panel role="group" aria-label={title} onKeyDown={ignoreHeldEnterOnButtons}>
+    <Panel role="group" aria-label={title} onKeyDown={ignoreHeldEnter}>
       <PanelTitle>
         {title}
         {count > 0 && <CountBadge>{count}</CountBadge>}
@@ -422,7 +421,7 @@ const LibraryBrowser: React.FC<LibraryBrowserProps> = ({
   };
 
   return (
-    <Panel onKeyDown={ignoreHeldEnterOnButtons}>
+    <Panel onKeyDown={ignoreHeldEnter}>
       <PanelTitle>
         Community plugin library
         {plugins.length > 0 && <CountBadge>{plugins.length}</CountBadge>}

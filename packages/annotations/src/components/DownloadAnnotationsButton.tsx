@@ -1,6 +1,6 @@
 import React from 'react';
 import styled from 'styled-components';
-import { FORCED_COLORS_QUERY } from '@waveform-playlist/core';
+import { FORCED_COLORS_QUERY, ignoreHeldEnter } from '@waveform-playlist/core';
 import { useAnnotations } from '@waveform-playlist/browser';
 import { defaultTheme, stopUnavailableClicks } from '@waveform-playlist/ui-components';
 import { serializeAeneas } from '../parsers/aeneas';
@@ -86,7 +86,7 @@ export interface DownloadAnnotationsButtonProps {
 
 /**
  * Downloads the provider's annotations as an array of Aeneas fragments.
- * Under either playlist provider.
+ * Under either playlist provider. A held Enter downloads one file.
  */
 export const DownloadAnnotationsButton: React.FC<DownloadAnnotationsButtonProps> = ({
   filename = 'annotations.json',
@@ -121,6 +121,7 @@ export const DownloadAnnotationsButton: React.FC<DownloadAnnotationsButtonProps>
     <StyledButton
       ref={stopUnavailableClicks}
       onClick={handleDownload}
+      onKeyDown={ignoreHeldEnter}
       aria-disabled={disabled || annotations.length === 0 || undefined}
       className={className}
       title={

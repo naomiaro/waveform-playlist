@@ -294,6 +294,14 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
       expect(downloads).toEqual(['annotations.json']);
     });
 
+    it('the download button: a held Enter presses it once', async () => {
+      const { getByRole } = await mount(kind, <DownloadAnnotationsButton />);
+      const button = getByRole('button', { name: 'Download JSON' });
+      // `false`: prevented, so the browser sends no click for it.
+      expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(true);
+      expect(fireEvent.keyDown(button, { key: 'Enter', repeat: true })).toBe(false);
+    });
+
     it('the download button is unavailable, and says why, without annotations', async () => {
       const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
       const { getByRole } = await mount(kind, <DownloadAnnotationsButton />, { annotations: [] });

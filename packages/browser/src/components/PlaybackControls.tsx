@@ -1,4 +1,5 @@
 import React, { useCallback } from 'react';
+import { ignoreHeldEnter } from '@waveform-playlist/core';
 import { BaseControlButton, stopUnavailableClicks } from '@waveform-playlist/ui-components';
 import {
   useSelection,
@@ -45,6 +46,8 @@ export interface PlayPauseButtonProps {
  * While a take runs its label is `stopLabel`: a press ends and saves the take
  * and stops playback, as `<StopButton />` does; a take that is still starting
  * is cancelled (#1294). A take cannot be paused.
+ *
+ * A held Enter presses it once, as the shortcuts ignore a held key.
  */
 export const PlayPauseButton: React.FC<PlayPauseButtonProps> = ({
   playLabel = 'Play',
@@ -70,6 +73,7 @@ export const PlayPauseButton: React.FC<PlayPauseButtonProps> = ({
     <BaseControlButton
       ref={stopUnavailableClicks}
       onClick={handleClick}
+      onKeyDown={ignoreHeldEnter}
       aria-disabled={unavailable || undefined}
       className={className}
     >
@@ -263,7 +267,12 @@ export const ClearAllButton: React.FC<ClearAllButtonProps> = ({
   }, [stop, onClearAll]);
 
   return (
-    <BaseControlButton onClick={handleClick} className={className} title="Remove all tracks">
+    <BaseControlButton
+      onClick={handleClick}
+      onKeyDown={ignoreHeldEnter}
+      className={className}
+      title="Remove all tracks"
+    >
       {label}
     </BaseControlButton>
   );

@@ -33,7 +33,7 @@ vi.mock('../contexts/providerContexts', async (importOriginal) => ({
   useMixer: () => ({ trackStates: [{ muted: false, soloed: false, volume: 1, pan: 0 }] }),
 }));
 
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { ExportWavButton } from '../components/ExportControls';
 
 afterEach(() => {
@@ -68,6 +68,13 @@ describe('ExportWavButton', () => {
     rerender(<ExportWavButton label="Save Mix" />);
     const button = getByRole('button', { name: 'Save Mix' }) as HTMLButtonElement;
     expect(unavailable(button)).toBe(false);
+  });
+
+  it('a held Enter presses it once: the repeats are prevented', () => {
+    const button = render(<ExportWavButton />).getByRole('button');
+    // `false`: prevented, so the browser sends no click for it.
+    expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(true);
+    expect(fireEvent.keyDown(button, { key: 'Enter', repeat: true })).toBe(false);
   });
 
   it('while it exports, a click starts nothing and reaches no parent (#726)', async () => {
