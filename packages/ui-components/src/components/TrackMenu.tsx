@@ -89,6 +89,8 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ items: itemsProp }) => {
   // The last key event that something in the menu used itself. The event, not a
   // flag: it says nothing about the next one.
   const usedKeyRef = useRef<KeyboardEvent | null>(null);
+  // Whether the key event was prevented before it came to the menu.
+  const cameInPreventedRef = useRef(false);
   // The focus in the menu goes back to its button before the menu leaves the
   // page, or it would fall to <body>. Now, not in an effect: a dialog a choice
   // opens gives the focus back to what has it at that moment. Also from <body>:
@@ -216,8 +218,12 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ items: itemsProp }) => {
             $top={dropdownPos.top}
             $left={dropdownPos.left}
             onMouseDown={(e) => e.stopPropagation()}
+            onKeyDownCapture={(e) => {
+              cameInPreventedRef.current = e.defaultPrevented;
+            }}
             onKeyDown={(e) => {
-              if (e.defaultPrevented) usedKeyRef.current = e.nativeEvent;
+              if (e.defaultPrevented && !cameInPreventedRef.current)
+                usedKeyRef.current = e.nativeEvent;
             }}
           >
             {items.map((item, index) => (
