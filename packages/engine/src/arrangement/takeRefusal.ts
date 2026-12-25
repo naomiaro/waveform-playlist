@@ -1,7 +1,7 @@
 /**
- * Whether a recorded take may start on a track (#812, #1203): the rule both
- * editors refuse a start with. The track with the take added is core's
- * `withTake`.
+ * What both editors say of a take and its track: whether it may start there
+ * (#812, #1203), that the track stays while it is there, and that it could not
+ * be saved. The track with the take added is core's `withTake`.
  */
 import type { TrackId } from '@waveform-playlist/core';
 import {
@@ -25,7 +25,7 @@ export function playingRefusal(): Error {
 }
 
 /** A nameless track is "Untitled" in a developer message (#484), in both editors. */
-function label(track: ArrangementTrack): string {
+function label(track: Pick<ArrangementTrack, 'name'>): string {
   return '"' + (track.name || 'Untitled') + '"';
 }
 
@@ -113,4 +113,51 @@ export function takeRefusal(arrangement: Arrangement, trackId: TrackId | null): 
   // Undo brings back during the take is carved in seconds (#859).
   const loading = target.clips.find(isLoadingClip);
   return loading ? loadingClipRefusal(arrangement, target, loading) : null;
+}
+
+/** What is asked for that would take a track's id out of the arrangement. */
+export type TrackLoss = 'removal' | 'new id';
+
+/** Why a take keeps its track from this, or `null`. The public form is `trackRemovalRefusal`. */
+export function trackLossRefusal(
+  arrangement: Pick<Arrangement, 'getTracks' | 'takeTrackIds'>,
+  trackId: TrackId,
+  loss: TrackLoss
+): Error | null {
+  if (!arrangement.takeTrackIds.has(trackId)) return null;
+  const track = arrangement.getTracks().find((t) => t.id === trackId);
+  if (!track) return null;
+  const what =
+    loss === 'removal'
+      ? `Cannot remove track ${label(track)}: `
+      : `Cannot give track ${label(track)} another id: `;
+  return new Error(
+    `${what}a take is being recorded onto it, or saved. Stop the take first, and wait for its end.`
+  );
+}
+
+/**
+ * Why a track cannot be taken out, or `null` when it can: a take is on it, from
+ * its start until its clip is in (maintainer, 2026-12-24). The arrangement
+ * throws it; an editor that has something of its own to let go of asks first. A
+ * track an Undo took out is refused nothing.
+ */
+export function trackRemovalRefusal(
+  arrangement: Pick<Arrangement, 'getTracks' | 'takeTrackIds'>,
+  trackId: TrackId
+): Error | null {
+  return trackLossRefusal(arrangement, trackId, 'removal');
+}
+
+/**
+ * The error of a take whose audio is on no track: the track is gone (an Undo
+ * took it), or the arrangement refused the track with the take, which `refusal`
+ * then is and the error keeps as its `cause`. A screen reader is read the
+ * message: it names the track, never an id.
+ */
+export function takeNotSaved(trackName: string, refusal?: unknown): Error {
+  const what = `The recording on ${label({ name: trackName })} could not be saved: `;
+  if (refusal === undefined) return new Error(`${what}the track is gone.`);
+  const cause = refusal instanceof Error ? refusal : new Error(String(refusal));
+  return Object.assign(new Error(`${what}the track does not take it.`), { cause });
 }

@@ -620,6 +620,37 @@ describe('announceArrangement: takes', () => {
     expect(said).toHaveLength(1);
   });
 
+  it('waits no longer for a take that keeps its track until its clip is in', async () => {
+    const { arrangement, said } = setup([track('A'), track('B')]);
+    const { take, publish } = fakeTake('A');
+    const remove = arrangement.addTake(take);
+    publish('stopping');
+    await vi.advanceTimersByTimeAsync(TAKE_SAVE_WAIT - 1000);
+    arrangement.reorderTrack('B', 0);
+    await settle();
+    expect(said).toEqual([]);
+    await vi.advanceTimersByTimeAsync(TAKE_SAVE_WAIT);
+    expect([...said].sort()).toEqual(['Recording stopped', 'Track B moved to position 1 of 2']);
+    // Not said again when it is let go: this one is of the take on B.
+    said.length = 0;
+    arrangement.addTake(fakeTake('B').take)();
+    remove();
+    await vi.advanceTimersByTimeAsync(TAKE_SAVE_WAIT * 2);
+    expect(said).toEqual(['Recording stopped']);
+  });
+
+  it('says the length of a take that was saved some time after its stop, once it is let go', async () => {
+    const { arrangement, said } = setup([track('A')]);
+    const { take, publish } = fakeTake('A');
+    const remove = arrangement.addTake(take);
+    publish('stopping');
+    await vi.advanceTimersByTimeAsync(TAKE_SAVE_WAIT - 1000);
+    saveTake(arrangement);
+    remove();
+    await vi.advanceTimersByTimeAsync(TAKE_SAVE_WAIT * 2);
+    expect(said).toEqual(['Recorded 3 seconds on A']);
+  });
+
   it('says that the recording stopped when no clip comes of it', async () => {
     const { arrangement, said } = setup([track('A')]);
     const { take, publish } = fakeTake('A');

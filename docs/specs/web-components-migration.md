@@ -483,7 +483,7 @@ editor.loadFiles(files: File[] | FileList, options?: EditorCallOptions): Promise
 'daw-stop'; // Playback stopped (nothing when stopped)
 'daw-recording-start'; // Recording started on a track: detail: {trackId, stream}
 'daw-recording-complete'; // Recording finalized: detail: {trackId, audioBuffer, start, duration, offset} (seconds) — cancelable; preventDefault() skips automatic clip creation
-'daw-recording-clip-add'; // The take's clip now exists (skipped when daw-recording-complete was cancelled, when the take's peak generation failed, or when the track was removed meanwhile): detail: {trackId, clipId} — clipId is the engine clip id for updateClip()/removeClip()
+'daw-recording-clip-add'; // The take's clip now exists (skipped when daw-recording-complete was cancelled, when the take cannot be saved on its track, which sends daw-recording-error with the audio, or while the editor is out of the page): detail: {trackId, clipId} — clipId is the engine clip id for updateClip()/removeClip()
 'daw-recording-error'; // Recording failed: detail: {trackId, error}; trackId null: refused, no track selected
 'daw-record-arm'; // Track armed/disarmed: detail: {trackId, armed, armedTrackIds} — not implemented (#469)
 'daw-timeupdate'; // Playback time changed (RAF): detail: {time} — seconds, latency-compensated while playing

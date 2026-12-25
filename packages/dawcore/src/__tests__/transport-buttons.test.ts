@@ -940,13 +940,13 @@ describe('listener lifetimes (D8, #848)', () => {
     made.push(transport);
     const button = document.createElement('daw-stop-button');
     const probe = probeListeners(button);
-    // pointerdown, pointerenter and focusin.
+    // pointerenter and focusin.
     transport.appendChild(button);
-    expect(probe.live()).toBe(3);
+    expect(probe.live()).toBe(2);
     button.remove();
     expect(probe.live()).toBe(0);
     transport.appendChild(button);
-    expect(probe.live()).toBe(3);
+    expect(probe.live()).toBe(2);
     button.remove();
     expect(probe.live()).toBe(0);
   });

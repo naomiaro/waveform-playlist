@@ -110,7 +110,7 @@ test.describe(
     );
 
     test(
-      'a take on the track does not hold it',
+      'a take keeps its track and the focus; both go on once it is saved',
       { tag: '@recording' },
       async ({ page, baseURL }) => {
         await page.context().grantPermissions(['microphone'], { origin: new URL(baseURL!).origin });
@@ -137,6 +137,13 @@ test.describe(
           .toBeGreaterThan(0.5);
         expect(await focused(page)).toBe(`Mute, ${first}`);
         await page.getByRole('button', { name: `Remove track ${first}` }).focus();
+        await page.keyboard.press('Enter');
+        await expect(names).toHaveCount(2);
+        expect(await focused(page)).toBe(`Remove track ${first}`);
+        await page.keyboard.press('Escape');
+        await expect(
+          page.getByRole('button', { name: `Remove track ${first}` })
+        ).not.toHaveAttribute('aria-disabled');
         await page.keyboard.press('Enter');
         await expect(names).toHaveCount(1);
         await expect.poll(() => focused(page)).toBe(`Remove track ${second}`);
@@ -414,44 +421,64 @@ test.describe(
       expect(await focused(page)).toBe(held.replace(first, second));
     });
 
-    test('a take on the track does not hold it', { tag: '@recording' }, async ({ page }) => {
-      await addTimedMicrophone(page);
-      await page.goto(`${DAWCORE_BASE}/record.html`);
-      await page.waitForFunction(
-        () => (document.querySelector('daw-editor') as unknown as Editor | null)?.canPlay === true
-      );
-      await page.evaluate(async () => {
-        const editor = document.querySelector('daw-editor') as unknown as {
-          addTrack(config: { name: string }): Promise<string>;
-        };
-        await editor.addTrack({ name: 'First' });
-        await editor.addTrack({ name: 'Second' });
-      });
-      expect(await names(page)).toEqual(['First', 'Second']);
-      await page.getByRole('button', { name: 'Enable Mic' }).click();
-      await page.waitForFunction(
-        () =>
-          !!(document.querySelector('daw-editor') as unknown as { recordingStream: unknown })
-            .recordingStream
-      );
-      const mute = page.getByRole('button', { name: 'Mute, First' });
-      // Its track is selected by the focus: the take goes on it.
-      await mute.focus();
-      await page.locator('daw-record-button button').click();
-      await page.waitForFunction(() => {
-        const editor = document.querySelector('daw-editor') as unknown as {
-          isRecording: boolean;
-          currentTime: number;
-        };
-        return editor.isRecording && editor.currentTime > 0.5;
-      });
-      await mute.focus();
-      await page.evaluate(() => {
-        const editor = document.querySelector('daw-editor') as unknown as Editor;
-        editor.removeTrack(editor.tracks[0].trackId);
-      });
-      await expect.poll(() => focused(page)).toBe('Mute, Second');
-    });
+    test(
+      'a take keeps its track and the focus; both go on once it is saved',
+      { tag: '@recording' },
+      async ({ page }) => {
+        await addTimedMicrophone(page);
+        await page.goto(`${DAWCORE_BASE}/record.html`);
+        await page.waitForFunction(
+          () => (document.querySelector('daw-editor') as unknown as Editor | null)?.canPlay === true
+        );
+        await page.evaluate(async () => {
+          const editor = document.querySelector('daw-editor') as unknown as {
+            addTrack(config: { name: string }): Promise<string>;
+          };
+          await editor.addTrack({ name: 'First' });
+          await editor.addTrack({ name: 'Second' });
+        });
+        expect(await names(page)).toEqual(['First', 'Second']);
+        await page.getByRole('button', { name: 'Enable Mic' }).click();
+        await page.waitForFunction(
+          () =>
+            !!(document.querySelector('daw-editor') as unknown as { recordingStream: unknown })
+              .recordingStream
+        );
+        const mute = page.getByRole('button', { name: 'Mute, First' });
+        // Its track is selected by the focus: the take goes on it.
+        await mute.focus();
+        await page.locator('daw-record-button button').click();
+        await page.waitForFunction(() => {
+          const editor = document.querySelector('daw-editor') as unknown as {
+            isRecording: boolean;
+            currentTime: number;
+          };
+          return editor.isRecording && editor.currentTime > 0.5;
+        });
+        await mute.focus();
+        const refusal = await page.evaluate(async () => {
+          const editor = document.querySelector('daw-editor') as unknown as Editor & {
+            stopRecording(): Promise<void>;
+          };
+          let message = '';
+          try {
+            editor.removeTrack(editor.tracks[0].trackId);
+          } catch (error) {
+            message = (error as Error).message;
+          }
+          await editor.stopRecording();
+          return message;
+        });
+        expect(refusal).toContain('First');
+        expect(await names(page)).toEqual(['First', 'Second']);
+        expect(await focused(page)).toBe('Mute, First');
+        await page.evaluate(() => {
+          const editor = document.querySelector('daw-editor') as unknown as Editor;
+          editor.removeTrack(editor.tracks[0].trackId);
+        });
+        await expect.poll(() => focused(page)).toBe('Mute, Second');
+      }
+    );
 
     test('of an editor the page has moved with moveBefore()', async ({ page }) => {
       await open(page, 'multiclip.html');

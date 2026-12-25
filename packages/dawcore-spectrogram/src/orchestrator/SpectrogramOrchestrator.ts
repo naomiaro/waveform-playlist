@@ -412,10 +412,11 @@ export class SpectrogramOrchestrator extends EventTarget {
   }
 
   /**
-   * Renders one group. Returns false when its computation was dropped and
-   * another pass is queued (registerClip queues one for a clip registered again
-   * mid-computation that still has canvases, #928): that pass draws it. True
-   * otherwise, also when there is nothing to draw or nothing will draw it.
+   * Renders one group. Returns false when its computation was dropped, or its
+   * clip was replaced before the draw found the cache empty, and another pass
+   * is queued (registerClip queues one for a clip registered again meanwhile
+   * that still has canvases, #928): that pass draws it. True otherwise, also
+   * when there is nothing to draw or nothing will draw it.
    */
 
   protected async renderGroup(
@@ -437,31 +438,36 @@ export class SpectrogramOrchestrator extends EventTarget {
       return true;
     }
 
-    try {
-      await this.renderGroupOnce(group, generation, viewport, clip);
-      return true;
-    } catch (err) {
-      const action = clipErrorAction(err, this.generation === generation && !this.disposed);
-      if (action === 'end-pass') throw err;
-      if (action === 'next-clip') {
-        // The worker dropped a computation whose clip audio was replaced or
-        // removed while it ran (#928). Skip this group only; the rest of the
-        // pass still draws. Wait for the next pass only when one is queued:
-        // an unregister, or a register of a clip with no canvas left, queues
-        // none, and the track is ready in this pass.
-        return !this.renderQueued;
-      }
-      // Concurrent computes can LRU-evict the FFT entry between computeFFT
-      // resolving and renderChunks executing (16-entry cache). Recompute once
-      // instead of surfacing a viewport-error for a transient race (#558).
-      if (err instanceof Error && err.message.includes('cache-miss')) {
+    // Two tries at most: the second is the retry after a cache miss, and its
+    // errors follow the same rules as the first one's.
+    for (let retried = false; ; retried = true) {
+      try {
+        await this.renderGroupOnce(group, generation, viewport, clip);
+        return true;
+      } catch (err) {
+        const action = clipErrorAction(err, this.generation === generation && !this.disposed);
+        if (action === 'end-pass') throw err;
+        if (action === 'next-clip') {
+          // The worker dropped a computation whose clip audio was replaced or
+          // removed while it ran (#928). Skip this group only; the rest of the
+          // pass still draws. Wait for the next pass only when one is queued:
+          // an unregister, or a register of a clip with no canvas left, queues
+          // none, and the track is ready in this pass.
+          return !this.renderQueued;
+        }
+        if (!(err instanceof Error) || !err.message.includes('cache-miss')) throw err;
+        // The worker also forgets what it computed for a clip whose audio is
+        // replaced or removed: this group is dropped as above, since a retry
+        // would ask for the part the clip had, and draw a clip that is gone.
+        if (this.clips.get(first.clipId) !== clip) return !this.renderQueued;
+        // Concurrent computes can LRU-evict the FFT entry between computeFFT
+        // resolving and renderChunks executing (16-entry cache). Recompute once
+        // instead of surfacing a viewport-error for a transient race (#558).
+        if (retried) throw err;
         console.warn(
           '[dawcore-spectrogram] FFT cache entry evicted between compute and render — retrying group once'
         );
-        await this.renderGroupOnce(group, generation, viewport, clip);
-        return true;
       }
-      throw err;
     }
   }
 

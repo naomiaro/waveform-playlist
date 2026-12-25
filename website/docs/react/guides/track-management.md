@@ -478,7 +478,7 @@ The selected track's row has the attribute `data-selected="true"`, next to `data
 
 ## Adding and Removing Tracks
 
-Tracks are added and removed through the arrangement: `arrangement.addTrack(track)`, `arrangement.removeTrack(trackId)`, `arrangement.updateTrack(trackId, fn)` and `arrangement.setTracks(tracks)`. `removeTrack` and `updateTrack` are undo steps; `setTracks` clears the history. `addTrack` is not an undo step unless you pass `{ undoable: true }`: what your app loads stays through every Undo, and a track the user adds (a picked file, a "new track" button) is their edit, one undo step. Edits made in the view (a reorder, a clip move, a take) change the same arrangement, so there is nothing to keep in step:
+Tracks are added and removed through the arrangement: `arrangement.addTrack(track)`, `arrangement.removeTrack(trackId)`, `arrangement.updateTrack(trackId, fn)` and `arrangement.setTracks(tracks)`. `removeTrack` and `updateTrack` are undo steps; `setTracks` clears the history. While a take is on a track, `removeTrack` of it and a `setTracks` without it throw, and `<TrackRemoveButton />` is unavailable: end the take first. `addTrack` is not an undo step unless you pass `{ undoable: true }`: what your app loads stays through every Undo, and a track the user adds (a picked file, a "new track" button) is their edit, one undo step. Edits made in the view (a reorder, a clip move, a take) change the same arrangement, so there is nothing to keep in step:
 
 ```tsx
 import { useCallback } from 'react';
