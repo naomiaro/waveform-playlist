@@ -63,6 +63,8 @@ export const ARRANGEMENT_ATTACH_DECODE = Symbol.for(
 export const ARRANGEMENT_ATTACH_TIME_BASE = Symbol.for(
   '@waveform-playlist/engine/arrangement/time-base/v8'
 );
+/** Its own version: an arrangement without the point is played, and fails unannounced. */
+export const ARRANGEMENT_FAILURES = Symbol.for('@waveform-playlist/engine/arrangement/failures/v1');
 export const ARRANGEMENT_PLAYBACK = Symbol.for('@waveform-playlist/engine/arrangement/playback/v8');
 
 /** What a player tells the arrangement it plays: a take starts at rest, at the position. */
@@ -90,6 +92,22 @@ export interface ArrangementPlaybackPoint
   attach(playback: ArrangementPlayback): () => void;
 }
 
+/** Something went wrong that the arrangement itself does not hold. */
+export type ArrangementFailure =
+  /** A take that was asked for: not started, or lost. `take`: the one given to
+   *  `addTake()`; left out for a start that was refused before there was one. */
+  | { readonly what: 'recording'; readonly error: Error; readonly take?: RecordingTake }
+  /** With no take asked for: a refused permission, or a microphone that is gone. */
+  | { readonly what: 'microphone'; readonly error: Error }
+  /** A file refused before it became a track. */
+  | { readonly what: 'file'; readonly name: string };
+
+/** The arrangement's side of it. */
+export interface ArrangementFailurePoint {
+  report(failure: ArrangementFailure): void;
+  attach(listener: (failure: ArrangementFailure) => void): () => void;
+}
+
 /** How the arrangement converts time. The engine provides it from its adapter and tempo. */
 export interface ArrangementTimeBase {
   /** The unit of the ticks this time base converts to and from: ticks per quarter note. */
@@ -106,6 +124,7 @@ interface AttachPoints {
   [ARRANGEMENT_ATTACH_DECODE]?: (getContext: GetDecodeContext) => () => void;
   [ARRANGEMENT_ATTACH_TIME_BASE]?: (timeBase: ArrangementTimeBase) => () => void;
   readonly [ARRANGEMENT_PLAYBACK]?: ArrangementPlaybackPoint;
+  readonly [ARRANGEMENT_FAILURES]?: ArrangementFailurePoint;
 }
 
 function attachPoints(value: unknown): AttachPoints {
@@ -166,6 +185,23 @@ export function attachPlayback(
   playback: ArrangementPlayback
 ): () => void {
   return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.attach(playback) ?? (() => {});
+}
+
+/**
+ * For a capture or a file loader, which can run outside the editor: tell the
+ * editor that plays the arrangement what went wrong, so that it announces it.
+ * Nothing without one.
+ */
+export function announceFailure(arrangement: Arrangement, failure: ArrangementFailure): void {
+  attachPoints(arrangement)[ARRANGEMENT_FAILURES]?.report(failure);
+}
+
+/** Internal, for `announceArrangement`: hear what `announceFailure` tells. */
+export function attachFailures(
+  arrangement: Arrangement,
+  listener: (failure: ArrangementFailure) => void
+): () => void {
+  return attachPoints(arrangement)[ARRANGEMENT_FAILURES]?.attach(listener) ?? (() => {});
 }
 
 /** Whether something plays the arrangement, or is about to. */

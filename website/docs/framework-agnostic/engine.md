@@ -467,13 +467,15 @@ engine.on(event, listener): void;
 engine.off(event, listener): void;
 ```
 
-| Event          | Listener Signature             | When                                                                   |
-| -------------- | ------------------------------ | ---------------------------------------------------------------------- |
-| `statechange`  | `(state: EngineState) => void` | Any state change                                                       |
-| `play`         | `() => void`                   | Playback starts                                                        |
-| `pause`        | `() => void`                   | Playback pauses                                                        |
-| `stop`         | `() => void`                   | Playback stops                                                         |
-| `adaptererror` | `(error: unknown) => void`     | The adapter threw on a change of the arrangement, once for each change |
+| Event          | Listener Signature                         | When                                                                   |
+| -------------- | ------------------------------------------ | ---------------------------------------------------------------------- |
+| `statechange`  | `(state: EngineState) => void`             | Any state change                                                       |
+| `play`         | `() => void`                               | Playback starts                                                        |
+| `pause`        | `() => void`                               | Playback pauses                                                        |
+| `stop`         | `(how?: { readonly atEnd: true }) => void` | Playback stops; `how.atEnd` when a play came to the end it was given   |
+| `adaptererror` | `(error: unknown) => void`                 | The adapter threw on a change of the arrangement, once for each change |
+
+A play has an end when you give it one: `play(startTime, endTime)` or `setPlayEnd()`. The engine then stops by itself, and its `stop` event carries `{ atEnd: true }`. A play without an end rolls on until `stop()` or `pause()`, whose event carries nothing.
 
 The `statechange` event fires on every change (tracks, mix, undo history, selection, zoom, volume, playback state), after the engine has made its adapter call for that change. A change made from inside a `statechange` listener is delivered after the one being handled has reached every listener, so all listeners see the changes in the order they were made. One track edit made from inside a listener is still the current state when it is delivered, and the adapter gets the call for that edit (`updateTrack`, `addTrack` or `removeTrack`). Two or more track edits made in one listener run are different: the first is delivered after the tracks have changed again, so the engine sends the adapter every track once (`setTracks`, a full rebuild that can interrupt playback), and the edits still waiting make no adapter call. A reorder and a move made with `skipAdapter` count as track edits here, although neither needs an adapter call of its own. When a rebuild matters, make several track edits from an event handler, not from inside a `statechange` or `subscribe` listener (a transaction does not change this: it groups undo steps, not adapter calls). After an adapter call for a track change has thrown, the next track change also sends every track. If the adapter throws while a track change is applied, that change emits `adaptererror` and no `statechange`, and the error reaches the caller of the engine method; for a change made from inside a listener, that is the caller of the outer method, the one whose `statechange` the listener was handling. Use the `tracksVersion` field to distinguish structural track changes, and `mixerVersion` to distinguish per-track mixer edits (volume/mute/solo/pan), from other state updates.
 
@@ -527,7 +529,7 @@ arrangement.canRedo;
 
 `getTracks()` holds each track as it entered: its `volume`, `muted`, `soloed`, `pan` and `panLaw` fields are not updated by the mixer setters. The current values are in `getMixer()`. (`engine.getState().tracks` is the same tracks with the current mix written into those fields and without the clips that are [still loading](#loading-audio).)
 
-A subscriber is called with `{ type, removedClips? }`: the kind of change it was (`ArrangementChangeType` in the [type reference](#typescript)) and, when the change took clips out by itself because nothing of their audio was left after their `offset`, those clips (`{ trackId, clipId, cause: 'noAudioLeft' }`); an `updateTrack(id, next, { removedClips })` lists the clip ids it is given there too, with `cause: 'requested'`, as a take does for the part of a clip still loading that its punch-in left with nothing of its peaks (the `dropped` of `carveTrackClipRange`). `<daw-editor>` reports the `'noAudioLeft'` entries as `daw-clip-error`; a take of its own reports the tails it dropped, with its own message; ids an app requests fire nothing. It reads what changed from the arrangement itself. A listener that takes no argument works as well. It is called after the engine has made its adapter call for that change. Two changes reach subscribers without the adapter being in step: one made with `skipAdapter`, and the `startTick` assignment when an engine attaches, which subscribers hear before that engine sends its first tracks to its adapter. `getMixer()` is also replaced, without a change of `mixerVersion`, when a track with a new ID enters or entries are dropped, and an undo, a redo or an abort replaces it with the mix of the state it returns to. A subscriber that throws is reported with `console.warn` and does not fail the change. `getTracks()` and `getMixer()` return the same object until it changes, so a subscriber can tell what changed by comparing with what it read last time.
+A subscriber is called with `{ type, removedClips?, edit? }`: the kind of change it was (`ArrangementChangeType` in the [type reference](#typescript)) and, when the change took clips out by itself because nothing of their audio was left after their `offset`, those clips (`{ trackId, clipId, cause: 'noAudioLeft' }`); an `updateTrack(id, next, { removedClips })` lists the clip ids it is given there too, with `cause: 'requested'`, as a take does for the part of a clip still loading that its punch-in left with nothing of its peaks (the `dropped` of `carveTrackClipRange`). `<daw-editor>` reports the `'noAudioLeft'` entries as `daw-clip-error`; a take of its own reports the tails it dropped, with its own message; ids an app requests fire nothing. `edit` names the undo step the change made, an undo took back or a redo made again (`{ kind: 'clipMove', step: 'undone', track, clip, count }`), for a message or a history list; it is absent for a change that is no undo step and inside an open transaction, whose commit has it. A listener reads what changed from the arrangement itself. A listener that takes no argument works as well. It is called after the engine has made its adapter call for that change. Two changes reach subscribers without the adapter being in step: one made with `skipAdapter`, and the `startTick` assignment when an engine attaches, which subscribers hear before that engine sends its first tracks to its adapter. `getMixer()` is also replaced, without a change of `mixerVersion`, when a track with a new ID enters or entries are dropped, and an undo, a redo or an abort replaces it with the mix of the state it returns to. A subscriber that throws is reported with `console.warn` and does not fail the change. `getTracks()` and `getMixer()` return the same object until it changes, so a subscriber can tell what changed by comparing with what it read last time.
 
 Make track changes from an event handler (or a listener of `arrangement.sources`), not from inside a `subscribe()` or `statechange` listener: two or more track edits made inside one listener run make an engine send its adapter every track at once (`setTracks`), which can interrupt playback (see [Events](#events)). The same rule holds under the React provider: see [Loading Audio](/docs/react/guides/loading-audio#adding-tracks-at-runtime).
 
@@ -1371,6 +1373,17 @@ interface ArrangementChangeInfo {
    * is never listed.
    */
   readonly removedClips?: readonly ArrangementRemovedClip[];
+  /** The undo step this change made, took back or made again; absent for a change that is no step. */
+  readonly edit?: ArrangementEdit;
+}
+
+interface ArrangementEdit {
+  readonly kind: ArrangementEditKind; // core's: 'clipMove', 'trackRemove', 'volume', … or 'several'
+  readonly step: 'made' | 'undone' | 'redone';
+  readonly track?: ArrangementTrack; // the track, or the clip's track; absent for 'several'
+  readonly clip?: AudioClip | LoadingClip;
+  readonly trackIds?: readonly TrackId[]; // 'trackAdd' and 'trackRemove': the ids of all of them
+  readonly count: number; // how many tracks or clips; track and clip are the first
 }
 
 interface ArrangementRemovedClip {

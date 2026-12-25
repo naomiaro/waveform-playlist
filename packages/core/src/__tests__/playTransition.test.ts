@@ -128,6 +128,7 @@ describe('the end of a play', () => {
     expect(moved[1]).toEqual([{ do: 'setEnd', end: 5 }]);
     const passed = run(playing, { type: 'annotationsChanged' }, withA({ position: 5 }));
     expect(passed[0]).toMatchObject({ kind: 'stopped', cursor: 2 });
+    expect(passed[1]).toContainEqual({ do: 'tell', news: { what: 'stopped', atEnd: true } });
   });
 
   it('is kept when the annotation is gone', () => {

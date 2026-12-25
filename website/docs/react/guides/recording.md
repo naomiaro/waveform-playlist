@@ -249,7 +249,7 @@ useEffect(() => {
 
 ### Mic Disconnect Detection
 
-`useRecording` automatically detects when the microphone is unplugged or permission is revoked during recording. When the `MediaStreamTrack` 'ended' event fires, the hook stops the take and sets an `error` state. What was recorded until then is kept: it is in `audioBuffer`.
+`useRecording` automatically detects when the microphone is unplugged or permission is revoked during recording. When the `MediaStreamTrack` 'ended' event fires, the hook stops the take and sets an `error` state. What was recorded until then is kept: it is in `audioBuffer`. A take that is stopped before any audio arrived has none: `audioBuffer` is `null` and `error` says "No audio data captured".
 
 ```tsx
 const { error, audioBuffer } = useRecording(stream);
@@ -262,7 +262,7 @@ const { error, audioBuffer } = useRecording(stream);
 
 `useIntegratedRecording` adds that take to the track it was started on, as `stopRecording()` does.
 
-`useMicrophoneAccess` follows the same event, recording or not: when the microphone's track ends, `stream` becomes `null` and `error` says "The microphone was disconnected or its permission was revoked. Request microphone access again." (`useIntegratedRecording` reports this one). The hooks never open another microphone by themselves, also when one is available: call `requestAccess()` / `requestMicAccess()` again, or `changeDevice(deviceId)` for a specific one. `devices` follows what is plugged in, and `selectedDevice` of `useIntegratedRecording` is `null` until a microphone is open again (see [Choosing a Microphone](#choosing-a-microphone)).
+`useMicrophoneAccess` follows the same event, recording or not: when the microphone's track ends, `stream` becomes `null` and `error` says "The microphone was disconnected or its permission was revoked." (`useIntegratedRecording` reports this one). The hooks never open another microphone by themselves, also when one is available: call `requestAccess()` / `requestMicAccess()` again, or `changeDevice(deviceId)` for a specific one. `devices` follows what is plugged in, and `selectedDevice` of `useIntegratedRecording` is `null` until a microphone is open again (see [Choosing a Microphone](#choosing-a-microphone)).
 
 `useRecording` given an ended stream of your own refuses to start: `startRecording()` resolves `false` with an `error`, in place of recording silence. The same when the stream ends while the start is still getting ready (the audio context, the recording worklet): another microphone was opened (`requestAccess()`, or `requestMicAccess()` / `changeDevice()` of `useIntegratedRecording`), or it was unplugged. Press Record again once a microphone is open again.
 
@@ -498,15 +498,17 @@ function RecordToPlaylist({ selectedTrackId }: { selectedTrackId: string | null 
       <button onClick={handleRecord}>
         {isRecording ? 'Stop & Add to Playlist' : 'Start Recording'}
       </button>
-      {error && <span role="alert">{error.message}</span>}
+      {error && <span>{error.message}</span>}
     </>
   );
 }
 ```
 
+The provider that plays the arrangement announces the end of a take, a take that failed and a microphone that is not available to a screen reader, so the text above has no `role="alert"` ([Screen Reader Announcements](/docs/react/guides/screen-readers)). The start of a take is silent unless you give it a text: the open microphone would record it.
+
 The hook keeps no copy of the tracks: it reads the arrangement when the take starts and when it ends. The take is added to the track it was started on (whatever is selected by then) with one `arrangement.updateTrack()`, so the take and the clips it trims, removes or splits are **one undo step**.
 
-`startRecording()` resolves `false`, records nothing and sets `error` when the take cannot start. Each message starts with `Cannot start recording: ` and names the track (a track with no name is "Untitled"):
+`startRecording()` resolves `false`, records nothing and sets `error` when the take cannot start. Except for the two about the microphone, which are checked last, each message starts with `Cannot start recording: `; one about a track names it (a track with no name is "Untitled"):
 
 | Case                                              | Message                                                                                                                                                    |
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -518,6 +520,8 @@ The hook keeps no copy of the tracks: it reads the arrangement when the take sta
 | The track holds a clip still loading              | `Cannot start recording: "<name>" holds a clip whose audio is still loading ("<clip id>"). Start the take once it has loaded.`                             |
 | A clip of the track failed to load                | `Cannot start recording: the audio of clip "<clip id>" on "<name>" could not be loaded (<reason>). Retry it with arrangement.retry(), or remove the clip.` |
 | A clip of the track cannot be made from its audio | `Cannot start recording: a clip on "<name>" cannot be made from its audio (<reason>). Correct or remove the clip.`                                         |
+| No microphone is open                             | `No microphone stream available`                                                                                                                           |
+| The open microphone has ended                     | `The microphone stream has ended (the device was disconnected or its permission revoked).`                                                                 |
 
 At the end of a take, a track that was removed meanwhile gives `Recording completed but track "<id>" no longer exists. The recorded audio could not be saved.`, and a track the arrangement refuses the take on gives `Recording completed but the take could not be saved on track "<id>": <reason>` (with the arrangement's error as `cause`). Both are logged as console warnings and set `error`; the take is not kept.
 
@@ -866,7 +870,7 @@ function RecordingControls({
       </button>
       <button onClick={onAddTrack}>+ Add Track</button>
       {stream && <SegmentedVUMeter meter={meter} />}
-      {error && <span role="alert">{error.message}</span>}
+      {error && <span>{error.message}</span>}
     </div>
   );
 }
@@ -1022,5 +1026,6 @@ Recording requires:
 
 ## Next Steps
 
+- [Screen Reader Announcements](/docs/react/guides/screen-readers) - What is said during and after a take
 - [Annotations](/docs/react/guides/annotations) - Add annotations to recordings
 - [Track Management](/docs/react/guides/track-management) - Manage recorded tracks

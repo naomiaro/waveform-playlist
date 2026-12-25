@@ -2,12 +2,15 @@ import { describe, it, expect, vi } from 'vitest';
 import { addRecordedClip, type RecordingClipHost } from '../interactions/recording-clip';
 import {
   clipTimeUnits,
+  createAnnouncer,
   createClipFromSeconds,
   createTrack,
+  createValueSource,
   isLoadingClip,
 } from '@waveform-playlist/core';
 import type { AudioClip, LoadingClip, PeakData } from '@waveform-playlist/core';
-import { createArrangement } from '@waveform-playlist/engine';
+import { announceArrangement, createArrangement } from '@waveform-playlist/engine';
+import type { TakePhase } from '@waveform-playlist/engine';
 import { editPastAdapter } from './helpers/edit-past-adapter';
 import { makePipelineStub } from './helpers/editor-harness';
 
@@ -131,7 +134,7 @@ describe('addRecordedClip', () => {
     const loading = droppedTailClip();
     const host = makeHost({ _arrangement: arrangementWith([loading]) });
     const changes: unknown[] = [];
-    host._arrangement.subscribe((change) => changes.push(change));
+    host._arrangement.subscribe(({ edit: _, ...change }) => changes.push(change));
     addRecordedClip(host, 't1', makeBuffer(RATE), 1, 1, 0);
     await vi.waitFor(() => expect(changes).toHaveLength(1));
 
@@ -233,7 +236,7 @@ describe('addRecordedClip', () => {
     };
     const host = makeHost({ _arrangement: arrangementWith([droppedTailClip(), other]) });
     const changes: unknown[] = [];
-    host._arrangement.subscribe((change) => changes.push(change));
+    host._arrangement.subscribe(({ edit: _, ...change }) => changes.push(change));
     addRecordedClip(host, 't1', makeBuffer(RATE), 1, 1, 0);
     await vi.waitFor(() => expect(changes).toHaveLength(1));
 
@@ -270,7 +273,7 @@ describe('addRecordedClip', () => {
       }),
     });
     const changes: unknown[] = [];
-    host._arrangement.subscribe((change) => changes.push(change));
+    host._arrangement.subscribe(({ edit: _, ...change }) => changes.push(change));
     addRecordedClip(host, 't1', makeBuffer(RATE), 1, 1, 0);
     await vi.waitFor(() => expect(changes).toHaveLength(1));
 
@@ -288,7 +291,7 @@ describe('addRecordedClip', () => {
       isConnected: false,
     });
     const changes: unknown[] = [];
-    host._arrangement.subscribe((change) => changes.push(change));
+    host._arrangement.subscribe(({ edit: _, ...change }) => changes.push(change));
     addRecordedClip(host, 't1', makeBuffer(RATE), 1, 1, 0);
     await vi.waitFor(() => expect(changes).toHaveLength(1));
     await new Promise((r) => setTimeout(r, 0));
@@ -562,10 +565,32 @@ describe('a take the arrangement refuses (#859 review)', () => {
       }),
     });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    addRecordedClip(host, 't1', makeBuffer(1024), 0, 1024 / RATE, 0);
+    const say = vi.fn();
+    const release = vi.fn();
+    announceArrangement(host._arrangement, { ...createAnnouncer(), say, hold: () => release });
+    const { source: phase } = createValueSource<TakePhase>('recording');
+    const take = { trackId: 't1', phase, stop: async () => {} };
+    host._arrangement.addTake(take)();
+    addRecordedClip(
+      host,
+      't1',
+      makeBuffer(1024),
+      0,
+      1024 / RATE,
+      0,
+      undefined,
+      host._arrangement,
+      take
+    );
     await vi.waitFor(() => expect(host.dispatchEvent).toHaveBeenCalled());
+    // The take that was waited for is the one that failed.
+    expect(release).toHaveBeenCalledTimes(1);
+    say.mock.calls.splice(0, say.mock.calls.length - 1);
     const event = vi.mocked(host.dispatchEvent).mock.calls[0][0] as CustomEvent;
     expect(event.type).toBe('daw-recording-error');
+    expect(say.mock.calls.map(([name, facts]) => [name, facts()])).toEqual([
+      ['recordingFailed', { error: event.detail.error }],
+    ]);
     expect(event.detail.trackId).toBe('t1');
     expect(String(event.detail.error.message)).toMatch(
       /^Recording completed but the take could not be saved on track "t1": /
@@ -575,6 +600,21 @@ describe('a take the arrangement refuses (#859 review)', () => {
     expect(trackOf(host).clips).toEqual([]);
     // The zoom floor of a take that never entered is not raised.
     expect(host._raiseZoomFloor).not.toHaveBeenCalled();
+  });
+
+  it('is announced by the arrangement the editor plays now, after a swap', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const own = createArrangement({
+      tracks: [{ ...createTrack({ name: 't1', kind: 'midi', clips: [] }), id: 't1' }],
+    });
+    const host = makeHost({ _arrangement: own });
+    const added = addRecordedClip(host, 't1', makeBuffer(RATE), 0, 1, 0, undefined, own);
+    const played = arrangementWith();
+    Object.assign(host, { _arrangement: played });
+    const say = vi.fn();
+    announceArrangement(played, { ...createAnnouncer(), say });
+    await added;
+    expect(say.mock.calls.map(([name]) => name)).toEqual(['recordingFailed']);
   });
 });
 

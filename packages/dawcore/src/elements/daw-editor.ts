@@ -62,6 +62,7 @@ import {
   isSnapTo,
   isValidPpqn,
   isValidTempo,
+  microphoneRefusal,
   refuseSignalAsOptions,
   trackKind,
   endlessTimelineEnd,
@@ -98,6 +99,9 @@ import {
   mixPeaksToMono,
   createClipId,
   createTrackId,
+  createAnnouncer,
+  type AnnounceOptions,
+  type AnnouncementText,
 } from '@waveform-playlist/core';
 import { PeakPipeline, type PeakSlice } from '../workers/peakPipeline';
 import { drawnRows, PeaksFiles } from '../interactions/peaks-files';
@@ -124,6 +128,8 @@ import './daw-playhead';
 import './daw-waveform';
 import './daw-ruler';
 import {
+  announceArrangement,
+  announceFailure,
   attachPlayback,
   callPastAdapter,
   createArrangement,
@@ -174,6 +180,7 @@ import {
   TIME_DISPLAY_FORMATS,
   type TimeDisplayFormat,
 } from '../utils/time-display-format';
+import { announcementRegions } from '../interactions/announcement-regions';
 import { loadFiles as loadFilesImpl, type DroppedFileEntry } from '../interactions/file-loader';
 import {
   loadMidiImpl,
@@ -1104,6 +1111,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
     return { trackIds, clipIds };
   }
+  /** @internal What the editor says to a screen reader; an engine built again says nothing. */
+  readonly _announcements = createAnnouncer({
+    text: () => this._announcementTextValue,
+    onTextProblem: (name, detail) =>
+      warnOnce(this, '[dawcore] announcementText.' + name + ' ' + detail + '; the default is used'),
+  });
+  private readonly _announcementRegions = announcementRegions(this._announcements);
   /** Sends the load events, read from the arrangement played (#848; a new one per swap). */
   private _announcer = new LoadAnnouncer((event) => this.dispatchEvent(event));
   /** Stops following the arrangement played (its sources and its tracks). */
@@ -1154,6 +1168,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       isPlaying: () => isPlayingOrStarting(this._playback.getSnapshot()),
       position: () => this.currentTime,
     });
+    const stopAnnouncing = announceArrangement(arrangement, this._announcements);
     let tracksVersion = arrangement.tracksVersion;
     let held = arrangement.takes.length > 0;
     const stopTracks = arrangement.subscribe((info) => {
@@ -1182,6 +1197,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       stopSources();
       stopTracks();
       stopPlayback();
+      stopAnnouncing();
     };
   }
   /**
@@ -1619,7 +1635,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * effects are quiet, at most 60 s for the effects.
    */
   exportAudio(options?: ExportOptions): Promise<AudioBuffer> {
-    return exportAudioImpl(
+    const rendering = exportAudioImpl(
       {
         effectiveSampleRate: this.effectiveSampleRate,
         duration: this._duration,
@@ -1631,6 +1647,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       },
       options
     );
+    return this._announcements.followExport(rendering);
   }
 
   // --- Per-track effects API (public, keyed by trackId) ---
@@ -2025,6 +2042,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         position: relative;
         background: ${themeVar('--daw-background')};
         overflow: hidden;
+      }
+      /* For a screen reader only: not display: none, which removes it for that too. */
+      .announcements {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
       }
       .header-row {
         display: flex;
@@ -2576,6 +2603,27 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const pending = this._pending.get(trackId);
     if (!pending) return '';
     return 'element' in pending ? pending.element.name : pending.descriptor.name;
+  }
+  /**
+   * The words announced to a screen reader when something happened that is not
+   * where the focus is: an edit, an undo, a stop, a finished export, a failure
+   * (core's `AnnouncementText`). A key left out is said in English; a function
+   * that returns `''` silences its message. Read for each message.
+   */
+  @property({ attribute: false, noAccessor: true })
+  get announcementText(): Partial<AnnouncementText> | undefined {
+    return this._announcementTextValue;
+  }
+  set announcementText(value: Partial<AnnouncementText> | undefined) {
+    this._announcementTextValue = value;
+  }
+  private _announcementTextValue: Partial<AnnouncementText> | undefined = undefined;
+  /**
+   * Say a message to a screen reader through the editor's live regions.
+   * `assertive` interrupts what is being read: for failures only.
+   */
+  announce(message: string, options?: AnnounceOptions): void {
+    this._announcements.announce(message, options);
   }
   /**
    * Every word the track controls draw or speak (the built-in strip, and
@@ -5424,7 +5472,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     engine.on('pause', () => hear({ type: 'enginePaused' }));
     // Exactly where it starts: the adapter's clock may have moved on.
     engine.on('play', () => hear({ type: 'enginePlayed', from: engine.getState().currentTime }));
-    engine.on('stop', () => hear({ type: 'engineStopped' }));
+    engine.on('stop', (how) => hear({ type: 'engineStopped', ...how }));
     engine.on('adaptererror', (error) => this._adapterErrors.heard(error));
     this._engine = engine;
     this._engineContext = adapter.audioContext;
@@ -6634,9 +6682,20 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     duration: number,
     offset = 0,
     clipName?: string,
-    arrangement?: Arrangement
+    arrangement?: Arrangement,
+    take?: RecordingTake
   ): Promise<void> {
-    return addRecordedClip(this, trackId, buf, start, duration, offset, clipName, arrangement);
+    return addRecordedClip(
+      this,
+      trackId,
+      buf,
+      start,
+      duration,
+      offset,
+      clipName,
+      arrangement,
+      take
+    );
   }
   // --- RecordingHost bridge methods for cross-context worklet support ---
   // These delegate to the adapter's context type (native or standardized-audio-context).
@@ -6665,19 +6724,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
 
   async startRecording(stream?: MediaStream, options?: RecordingOptions): Promise<void> {
     const s = stream ?? this.recordingStream;
-    if (!s) {
-      console.warn('[dawcore] startRecording: no stream provided and recordingStream is null');
-      return;
-    }
     const targetId = options?.trackId ?? this._selectedTrackId;
     // Before the refusals below: their daw-recording-error would reset the transport
     // buttons while the running take goes on.
     if (this._recordingController.refusesStart(targetId)) return;
     // Engine's rule, as in the React hook: not without a track, not before the
     // first ready (#1203), not while the playlist plays or is about to (#1294), not on a track the arrangement does not hold, not on a MIDI
-    // track (#756), not over a clip whose audio is not loaded.
-    const error = takeRefusal(this._arrangement, targetId);
-    if (!targetId || error) {
+    // track (#756), not over a clip whose audio is not loaded. Then core's: not without
+    // a stream that is live.
+    const error = takeRefusal(this._arrangement, targetId) ?? microphoneRefusal(s);
+    if (!targetId || !s || error) {
       console.warn('[dawcore] startRecording: ' + String(error?.message));
       this.dispatchEvent(
         new CustomEvent<DawRecordingErrorDetail>('daw-recording-error', {
@@ -6686,6 +6742,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
           detail: { trackId: targetId || null, error },
         })
       );
+      if (error) announceFailure(this._arrangement, { what: 'recording', error });
       return;
     }
     await this._recordingController.startRecording(s, { ...options, trackId: targetId });
@@ -7521,6 +7578,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       </div>
       <slot class="trailing"></slot>
       <slot class="hidden-tracks"></slot>
+      ${this._announcementRegions}
     `;
   }
 }

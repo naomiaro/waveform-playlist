@@ -727,7 +727,7 @@ describe('useMicrophoneAccess', () => {
 
       expect(result.current.stream).toBeNull();
       expect(result.current.error?.message).toBe(
-        'The microphone was disconnected or its permission was revoked. Request microphone access again.'
+        'The microphone was disconnected or its permission was revoked.'
       );
       // Nothing is opened in its place.
       expect(getUserMediaMock).toHaveBeenCalledTimes(1);

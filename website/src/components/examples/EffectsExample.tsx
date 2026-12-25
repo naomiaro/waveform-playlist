@@ -18,6 +18,7 @@ import {
   WaveformSelection,
   WaveformPlayhead,
   WaveformViewOptions,
+  useAnnounce,
 } from '@waveform-playlist/browser';
 import {
   WebAudioProvider,
@@ -426,6 +427,7 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
   const selectedTrack =
     contextTracks.find((track) => track.id === chosenTrackId) ?? contextTracks[0];
   const arrangement = useArrangement();
+  const announce = useAnnounce();
   // Dropped files that could not be decoded: their tracks are removed, the list stays
   const failedDrops = useFailedDrops(arrangement);
 
@@ -445,6 +447,7 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
     setZipProgress(0);
     setExportError(null);
 
+    let areFilesRendered = false;
     try {
       const zip = new JSZip();
       const totalTracks = contextTracks.length;
@@ -473,6 +476,7 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
         setZipProgress((i + 2) / (totalTracks + 1));
       }
 
+      areFilesRendered = true;
       // Generate and download the ZIP
       const zipBlob = await zip.generateAsync({ type: 'blob' });
       const url = URL.createObjectURL(zipBlob);
@@ -485,18 +489,35 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
       URL.revokeObjectURL(url);
     } catch (error) {
       console.error('Error exporting tracks as ZIP:', error);
-      setExportError(`ZIP export failed: ${error instanceof Error ? error.message : String(error)}`);
+      const message = `ZIP export failed: ${error instanceof Error ? error.message : String(error)}`;
+      setExportError(message);
+      // The provider announces an exportWav() that failed; packing the files is this page's.
+      if (areFilesRendered) announce(message, { assertive: true });
     } finally {
       setIsExportingZip(false);
       setZipProgress(0);
     }
-  }, [contextTracks, trackStates, exportWav, offlineEffectsFunction, createOfflineTrackEffects]);
+  }, [
+    contextTracks,
+    trackStates,
+    exportWav,
+    offlineEffectsFunction,
+    createOfflineTrackEffects,
+    announce,
+  ]);
 
   const clearExportError = useCallback(() => setExportError(null), []);
   const showExportError = useCallback(
     (error: Error) => setExportError(`Export failed: ${error.message}`),
     []
   );
+
+  // The editor announces the removals that can be undone; this page's cannot
+  const removeTrack = useCallback((trackId: string) => {
+    const name = arrangement.getTracks().find((track) => track.id === trackId)?.name;
+    onDeleteTrack(trackId);
+    announce(`Track ${name ?? ''} removed`);
+  }, [arrangement, onDeleteTrack, announce]);
 
   // Handle dropped/selected audio files: one track per file, named after the
   // file without its extension; the arrangement loads each one
@@ -532,7 +553,7 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
                 track they are drawn for. The props are stable, so the panels do
                 not render with this component. */}
             <WaveformTrackControls width={150}>
-              <TrackRemoveButton onRemove={onDeleteTrack} />
+              <TrackRemoveButton onRemove={removeTrack} />
               <Controls>
                 <Header style={{ justifyContent: 'center' }}>
                   <TrackName />
@@ -633,7 +654,8 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
             />
           )}
         </ExportOptionsWrapper>
-        <ExportStatus role="alert" data-export-status title={exportError ?? undefined}>
+        {/* Shown only: the provider announces a failed export. */}
+        <ExportStatus data-export-status title={exportError ?? undefined}>
           {exportError}
         </ExportStatus>
       </TimeControlsBar>

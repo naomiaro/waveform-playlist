@@ -18,9 +18,11 @@ export type {
   AdapterFailure,
   Arrangement,
   ArrangementChangeInfo,
+  ArrangementEdit,
   ArrangementRemovedClip,
   ArrangementRemovedClipCause,
   ArrangementChangeType,
+  ArrangementFailure,
   ArrangementSourceState,
   ArrangementSourcesValue,
   ClipBounds,
@@ -50,6 +52,9 @@ export {
   takeLatency,
   takePosition,
 } from './arrangement';
+
+// What an arrangement says to a screen reader: for the two editors and a capture
+export { announceArrangement, announceFailure } from './arrangement';
 
 // The MIDI tracks of an export: for the two editors
 export { prepareExportMidi, warnMidiLeftOut } from './exportMidi';

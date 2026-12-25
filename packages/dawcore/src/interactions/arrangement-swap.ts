@@ -3,7 +3,7 @@
  * arrangement it is given alone, like `video.srcObject`, and goes back to its
  * own on `null`. One assignment for the app; this module is the sequence.
  */
-import type { ClipId, TrackId } from '@waveform-playlist/core';
+import type { Announcer, ClipId, TrackId } from '@waveform-playlist/core';
 import { isArrangement, type Arrangement } from '@waveform-playlist/engine';
 
 /** What the swap needs from `<daw-editor>`. */
@@ -26,7 +26,8 @@ export interface ArrangementSwapHost {
     readonly clipIds: ReadonlySet<ClipId>;
   };
   _cancelDrags(): boolean;
-  /** While true a play that is asked for does nothing. */
+  readonly _announcements: Pick<Announcer, 'keepPlayback'>;
+  /** While true a play that is asked for does nothing, and a stop is not announced. */
   _isSwapping: boolean;
   stop(): void;
   /** Let the engine go without disposing the adapter (`dispose({ keepAdapter: true })`). */
@@ -115,6 +116,9 @@ export function swapArrangement(host: ArrangementSwapHost, next: Arrangement | n
   // A take ends with it, also one that records with no playback.
   const isTakeRunning = host._arrangement.takes.length > 0;
   const before = host._arrangement.getTracks().map((t) => t.id);
+  // The stop is the swap's, not the user's: a screen reader is told of none, but
+  // of one of the user's that it has not been told of yet.
+  host._announcements.keepPlayback();
   host._isSwapping = true;
   try {
     if (host.isPlaying || host.isPaused || host.isStarting || isTakeRunning) host.stop();

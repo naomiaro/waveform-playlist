@@ -34,6 +34,7 @@ export const EVENTS: Readonly<Record<string, PlayEvent<string> | PlayFailedEvent
   enginePlayed: { type: 'enginePlayed', from: 6 },
   enginePaused: { type: 'enginePaused' },
   engineStopped: { type: 'engineStopped' },
+  'engineStopped, at its end': { type: 'engineStopped', atEnd: true },
   annotationsChanged: { type: 'annotationsChanged' },
   annotationsRenamed: { type: 'annotationsRenamed', renamed: () => 'z' },
   continuousPlayChanged: { type: 'continuousPlayChanged' },
@@ -72,7 +73,11 @@ function effectText(effect: PlayEffect): string {
     case 'place':
       return effect.do + ' ' + effect.at;
     case 'tell':
-      return 'tell ' + effect.news.what;
+      return (
+        'tell ' +
+        effect.news.what +
+        (effect.news.what === 'stopped' && effect.news.atEnd ? ' at its end' : '')
+      );
     default:
       return effect.do;
   }

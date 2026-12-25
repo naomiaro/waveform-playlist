@@ -11,7 +11,8 @@ import {
   withTake,
 } from '@waveform-playlist/core';
 import { peakGenerationFailureText } from '@waveform-playlist/worklets';
-import type { Arrangement } from '@waveform-playlist/engine';
+import { announceFailure } from '@waveform-playlist/engine';
+import type { Arrangement, RecordingTake } from '@waveform-playlist/engine';
 import type { PeakPipeline } from '../workers/peakPipeline';
 import type {
   DawClipErrorDetail,
@@ -56,7 +57,9 @@ export function addRecordedClip(
   clipName?: string,
   /** Where the take was started: it is saved there, also when the editor plays
    *  another one since (#1294). */
-  arrangement: Arrangement = host._arrangement
+  arrangement: Arrangement = host._arrangement,
+  /** The take it is of, over by now. */
+  take?: RecordingTake
 ): Promise<void> {
   // The part of the buffer the take is, in the buffer's own samples.
   const { offsetSamples, durationSamples: durSamples } = clipSourceSamples(
@@ -159,6 +162,8 @@ export function addRecordedClip(
         { cause }
       );
       console.warn('[dawcore] ' + error.message);
+      // By the editor, which can play another arrangement by now.
+      announceFailure(host._arrangement, { what: 'recording', error, take });
       if (host.isConnected) {
         host.dispatchEvent(
           new CustomEvent<DawRecordingErrorDetail>('daw-recording-error', {
