@@ -777,6 +777,14 @@ describe('refuse: while handed in, the methods act only on the arrangement playe
     expect(ids(handed)).not.toContain(added);
   });
 
+  it('removeTrack of a file’s track in the played arrangement drops its settings', async () => {
+    const { editor } = await freshHandedIn();
+    const added = await loadOneFile(editor, 'Late');
+    expect(editor._extras.has(added)).toBe(true);
+    editor.removeTrack(added);
+    expect(editor._extras.has(added)).toBe(false);
+  });
+
   it('an element-less track of the own arrangement that an Undo took out stays refused', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const editor: Any = await mountEditor();
