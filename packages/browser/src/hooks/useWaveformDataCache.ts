@@ -16,8 +16,8 @@
  * - One job at a time per unique AudioBuffer; it keeps running across `tracks`
  *   changes
  * - At the scale the finest zoom level (`baseScale`, in samples at `viewRate`)
- *   needs in the buffer's own samples, but not below core's base scale of 128;
- *   finer ones when the zoom shown needs them, and freed 2 s after none does
+ *   needs in the buffer's own samples, but not below core's base scale of 128
+ *   until the zoom shown needs finer ones, and freed 2 s after none does
  *   (core's `GeneratedPeaks`, the store and the rule `<daw-editor>` has too).
  *   Until they are there the clip is blank, since `resample()` only goes coarser
  * - For a clip with its own `waveformData` only with `regeneratePeaks` on, when
@@ -104,12 +104,13 @@ export function useWaveformDataCache(
   const scaleFor = useCallback(
     (peaksRate: number) => {
       const rate = viewRate ?? peaksRate;
-      const forAllLevels = Math.floor(
+      const needed = generated.scaleFor(samplesPerPixel, rate, peaksRate);
+      const finest = Math.floor(
         generatedPeaksScale(Math.min(baseScale, samplesPerPixel), rate, peaksRate)
       );
-      return generated.isFine(forAllLevels)
-        ? generated.scaleFor(samplesPerPixel, rate, peaksRate)
-        : forAllLevels;
+      // One job for every close level: a level that is no multiple of the scale
+      // is drawn from neighbouring samples too.
+      return generated.isFine(needed) ? finest : Math.max(needed, finest);
     },
     [baseScale, samplesPerPixel, viewRate, generated]
   );

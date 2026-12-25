@@ -131,20 +131,16 @@ export interface CutView {
 
 /**
  * The zoom of a cut for a page whose own zoom can lie between whole samples
- * (beats mode lays clips out in ticks). Data is cut at whole scales: at the
- * next finer one, then fitted to the box. `samplesPerPixel` is the page's
- * zoom rounded up; for one it is not rounded from, it counts itself.
+ * (beats mode lays clips out in ticks): data has whole scales, so bars are
+ * fitted to the box. `samplesPerPixel` is the page's zoom rounded up; for one
+ * it is not rounded from, it counts itself.
  */
 export function exactZoomView(
   samplesPerPixel: number,
   exact = samplesPerPixel
 ): Pick<CutView, 'samplesPerPixel' | 'exactSamplesPerPixel' | 'fits'> {
   if (exact === samplesPerPixel || Math.ceil(exact) !== samplesPerPixel) return { samplesPerPixel };
-  return {
-    samplesPerPixel: Math.max(1, Math.floor(exact)),
-    exactSamplesPerPixel: exact,
-    fits: true,
-  };
+  return { samplesPerPixel, exactSamplesPerPixel: exact, fits: true };
 }
 
 /**
@@ -169,7 +165,12 @@ export function cutPeaks(
       width: rate === viewRate ? undefined : width(),
     });
   }
-  const cutScale = Math.max(peaksScaleAtZoom(samplesPerPixel, viewRate, rate), scale);
+  const scaleAtZoom = peaksScaleAtZoom(samplesPerPixel, viewRate, rate);
+  // To be fitted: 8 to 16 bins a pixel, or those there are. A multiple of the
+  // data's scale takes in no samples beside a bin.
+  const cutScale = fits
+    ? scale * Math.max(1, Math.floor(scaleAtZoom / scale / 8))
+    : Math.max(scaleAtZoom, scale);
   const peaks = extractPeaks(waveformData, cutScale, mono, offsetSamples, durationSamples);
   if (rate === viewRate && !fits) return peaks;
   return fitPeaksToWidth(peaks, width(), (durationSamples ?? 0) / cutScale);

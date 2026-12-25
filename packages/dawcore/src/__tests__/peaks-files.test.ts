@@ -83,6 +83,16 @@ describe('PeaksFiles', () => {
     expect(host.requestUpdate).toHaveBeenCalled();
   });
 
+  it('fills the box of the clip at a zoom that lies between whole samples', async () => {
+    const { host, files } = hostWith([loading('c')], peaksFile(1));
+    Object.assign(host, { _exactSpp: 200.1, renderSamplesPerPixel: 201, _clipWidth: () => 240 });
+    await files.request('c', '/a.dat');
+    expect(files.preview('c')!.length).toBe(240);
+    Object.assign(host, { _exactSpp: 300.1, renderSamplesPerPixel: 301, _clipWidth: () => 160 });
+    files.recut();
+    expect(files.preview('c')!.length).toBe(160);
+  });
+
   it('a file at another rate is drawn too, with a warning', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { host, files } = hostWith([loading('c')], peaksFile(2, 44100));

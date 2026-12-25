@@ -108,6 +108,9 @@ describe('useWaveformDataCache', () => {
     [2, 1],
     [2.5, 2],
     [4, 4],
+    [5, 5],
+    [37, 37],
+    [300, 300],
   ])('a finest zoom of %d asks for a scale of %i', (finest, scale) => {
     const { worker } = mockWorker();
     const tracks = [makeTrack('t1', [{ id: 'a', audioBuffer: makeBuffer() }])];
@@ -477,6 +480,14 @@ describe('useWaveformDataCache', () => {
       expect(drawn()).toBe(128);
       rerender({ tracks, zoom: 1 });
       expect(scales()).toEqual([128, 1, 1]);
+    });
+
+    it('are made once, at the scale of the finest level, for every close one', async () => {
+      const tracks = one(makeBuffer());
+      const { rerender, scales, finish } = mount({ tracks, zoom: 100 });
+      await finish();
+      for (const zoom of [37, 5, 1, 127]) rerender({ tracks, zoom });
+      expect(scales()).toEqual([1]);
     });
 
     it('two views of one arrangement each keep what their own zoom needs', async () => {

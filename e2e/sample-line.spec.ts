@@ -18,6 +18,8 @@ const LEVEL = 0.8;
 const HEIGHT = 100;
 /** Three canvases of 1000 px are in reach of the viewport. */
 const DRAWN = 3000;
+/** Where the two halves of a split meet: where the sine is steepest. */
+const SPLIT = SILENT + 20 * PERIOD;
 
 type Editor = 'react' | 'dawcore';
 /** The first and the last painted row of a column. */
@@ -42,9 +44,15 @@ const PROBE = `
       data[i] = ${LEVEL} * Math.sin(((i - ${SILENT}) * 2 * Math.PI) / ${PERIOD});
     }
   });
-  const newArrangement = () => createArrangement({
-    tracks: [createTrack({ name: 't', clips: [createClipFromSeconds({ audioBuffer, start: 0 })] })]
+  // Halves as a split leaves them; the editor splits no clip as short as this one.
+  const half = (from, to) => createClipFromSeconds({
+    audioBuffer, start: from / ${RATE}, offset: from / ${RATE}, duration: (to - from) / ${RATE}
   });
+  const newArrangement = () => {
+    const ends = window.isSplit ? [0, ${SPLIT}, ${LENGTH}] : [0, ${LENGTH}];
+    const clips = ends.slice(1).map((end, i) => half(ends[i], end));
+    return createArrangement({ tracks: [createTrack({ name: 't', clips })] });
+  };
   const adapter = new NativePlayoutAdapter(new AudioContext({ sampleRate: ${RATE} }));
   const createAdapter = async () => adapter;
   const host = document.body.appendChild(document.createElement('div'));
@@ -102,7 +110,9 @@ async function drawnColumns(
   editor: Editor,
   zoom: number,
   baseURL: string | undefined,
-  drawMode = 'inverted'
+  drawMode = 'inverted',
+  /** After a split, the left half and the canvases of the right one in each editor's reach. */
+  expected = Math.min(DRAWN, LENGTH / zoom)
 ): Promise<Column[]> {
   await openBundleProbe(page, baseURL, PROBE);
   type Show = Record<Editor, (zoom: number, mode: string) => void>;
@@ -116,7 +126,7 @@ async function drawnColumns(
   let columns: Column[] = [];
   await expect(async () => {
     columns = await page.evaluate(readColumns, cutOut);
-    expect(columns.length).toBe(Math.min(DRAWN, LENGTH / zoom));
+    expect(columns.length).toBe(expected);
     expect(new Set(columns.map(String)).size).toBeGreaterThan(10);
   }).toPass({ timeout: 15_000 });
   return columns;
@@ -172,6 +182,11 @@ test.describe('the closest zooms in React', { tag: ['@react', '@peaks'] }, () =>
     }
   }
 
+  test('the line runs through a split', async ({ page, baseURL }) => {
+    await page.addInitScript(() => Object.assign(window, { isSplit: true }));
+    expectLine(await drawnColumns(page, 'react', 1, baseURL, 'inverted', SPLIT + 1000), 1);
+  });
+
   test('4 per pixel are bars', async ({ page, baseURL }) => {
     expectBars(await drawnColumns(page, 'react', 4, baseURL));
   });
@@ -184,6 +199,11 @@ test.describe('the closest zooms in <daw-editor>', { tag: ['@webcomponents'] }, 
       expectLine(columns, zoom);
     });
   }
+
+  test('the line runs through a split', async ({ page }) => {
+    await page.addInitScript(() => Object.assign(window, { isSplit: true }));
+    expectLine(await drawnColumns(page, 'dawcore', 1, DAWCORE, 'inverted', SPLIT + 2000), 1);
+  });
 
   test('4 per pixel are bars', async ({ page }) => {
     expectBars(await drawnColumns(page, 'dawcore', 4, DAWCORE));

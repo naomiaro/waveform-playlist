@@ -393,7 +393,9 @@ grep -rnE "useIntegratedRecording|useRecordingProgress|progress\.(getSnapshot|su
 
 **Packages:** `@waveform-playlist/browser`, `@waveform-playlist/ui-components`, `@waveform-playlist/recording`, `@waveform-playlist/core`.
 
-At 2 samples per pixel and closer a clip was drawn as bars, which had no height at 1. It is a line through the audio's samples now, and `barWidth`, `barGap` and `roundedBars` do nothing there. The peaks for it have a minimum/maximum pair for each sample, not for each pixel, and say so with a new field, `lineSamplesPerPixel`: how many pairs fill a pixel. That is on the `peaks` of a clip in `peaksDataArray` and on the `progress` of a take. `peaks.length` is still the width in pixels. Farther out the field is not set and nothing changes.
+At 2 samples per pixel and closer a clip was drawn as bars, which had no height at 1. It is a line through the audio's samples now, and `barWidth`, `barGap` and `roundedBars` do nothing there. The peaks for it have a minimum/maximum pair for each sample, not for each pixel, and say so with a new field, `lineSamplesPerPixel`: how many pairs fill a pixel. That is on the `peaks` of a clip in `peaksDataArray` and on the `progress` of a take. `peaks.length` is still the width in pixels. Farther out the field is not set and nothing changes. `data` can hold one pair more than the clip plays, the audio's next sample, where the line goes on to.
+
+Peaks below 128 samples per pixel are generated when the zoom needs them now, not when the audio arrives, and are freed 2 s after it no longer does. A clip is blank for that moment on the zoom in; the default levels, 256 and above, are not affected.
 
 **Find:** code that draws the peaks itself, in an app with zoom levels of 2 or below:
 

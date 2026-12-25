@@ -249,7 +249,22 @@ describe('daw-editor recording live-preview clip chrome', () => {
     expect(row.segments).toHaveLength(1);
     expect(Math.abs(row.segments![0].pixelEnd - row.length)).toBeLessThan(2);
 
-    editor.ticksPerPixel = 4; // 90.2
+    // Without the bars of audio heard late.
+    stubSession(
+      fakeSession(trackId, { start: 0, latencySamples: 4800, peaks: [new Int16Array(2 * count)] })
+    );
+    const late = await drawnSegments();
+    expect(Math.abs(late.segments![0].pixelEnd - late.length)).toBeLessThan(3);
+
+    // A line has its own zoom, not whole either.
+    editor.ticksPerPixel = 0.08; // 1.80
+    stubSession(
+      fakeSession(trackId, { start: 0, peaksScale: 1, peaks: [new Int16Array(2 * 48000)] })
+    );
+    expect((await drawnSegments()).segments).toBeUndefined();
+
+    stubSession(fakeSession(trackId, { start: 0, peaks: [new Int16Array(2 * 480)] }));
+    editor.ticksPerPixel = 4;
     editor.bpm = 120; // 100: whole
     expect((await drawnSegments()).segments).toBeUndefined();
   });

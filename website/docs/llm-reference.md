@@ -5437,6 +5437,25 @@ interface SampleLine {
   readonly end?: number;
 }
 
+/** Peaks generated from audio, by AudioBuffer, for both editors: those of 128 samples each or
+ *  coarser stay, finer ones for a close zoom are freed. */
+class GeneratedPeaks<T extends ResampledPeaks<T>> {
+  constructor(baseScale?: number); // Default: 128
+  /** The scale to generate at: 128, halved until it is fine enough for the zoom, at least 1. */
+  scaleFor(samplesPerPixel: number, viewRate: number, peaksRate: number): number;
+  isFine(scale: number): boolean; // below the base scale: freed when no zoom needs it
+  set(audio: AudioBuffer, data: T, askedScale?: number): void;
+  at(audio: AudioBuffer, scale: number): T | undefined; // asked for at that scale or finer
+  has(audio: AudioBuffer): boolean;
+  /** 2 s after the last call, frees the finer peaks of every buffer `needed` does not name. */
+  releaseFineAtRest(needed: () => Iterable<AudioBuffer>): void;
+  releaseFineNow(): void; // ends a running wait at once
+}
+interface ResampledPeaks<T> {
+  readonly scale: number;
+  resample(options: { scale: number }): T; // as waveform-data's WaveformData
+}
+
 /** The peaks of a running take, one array per channel, cut at peaksScaleAtZoom and fitted to the
  *  pixels the take fills in the view; as given at equal rates. */
 function fitTakePeaks<T extends Int8Array | Int16Array>(

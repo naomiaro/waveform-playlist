@@ -3,7 +3,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { GeneratedPeaks, type ResampledPeaks } from '../generatedPeaks';
 
-interface Peaks extends ResampledPeaks<Peaks> {}
+interface Peaks extends ResampledPeaks<Peaks> {
+  readonly scale: number;
+}
 const peaks = (scale: number): Peaks => ({ scale, resample: (to) => peaks(to.scale) });
 
 beforeEach(() => void vi.useFakeTimers());

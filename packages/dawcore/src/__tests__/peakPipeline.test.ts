@@ -465,6 +465,24 @@ describe('PeakPipeline', () => {
       // The page is at another zoom by now: the one asked for counts.
       expect(cut(file(1), 1, () => 1.25).lineSamplesPerPixel).toBe(1);
     });
+
+    it('fits bars to the zoom before it was rounded up, from bins finer than a pixel', () => {
+      const bars = cut(file(1), 4, () => 3.25);
+      expect(bars.length).toBe(Math.ceil(101 / 3.25));
+      // A sample's peak is its number. A pixel takes in the bins it overlaps: at
+      // a scale of 1, 4.25 samples on average; cut at 4 first, 7.25.
+      const taken = Array.from({ length: 24 }, (_, x) => {
+        const [min, max] = bars.data[0].slice(2 * x, 2 * x + 2);
+        expect(min).toBeLessThanOrEqual(10 + (101 / bars.length) * x);
+        expect(max).toBeGreaterThanOrEqual(Math.floor(8 + (101 / bars.length) * (x + 1)));
+        return max - min + 1;
+      });
+      expect(taken.reduce((sum, count) => sum + count) / 24).toBeLessThan(4.5);
+      expect(cut(file(1), 4, () => 4)).toEqual(cut(file(1), 4));
+      // Farther out from whole groups of bins: of 2 at 23.
+      const pairs = file(1).resample({ scale: 2 });
+      expect(cut(file(1), 23, () => 22.6)).toEqual(cut(pairs, 23, () => 22.6));
+    });
   });
 
   describe('the channels a clip is drawn with (#1281)', () => {

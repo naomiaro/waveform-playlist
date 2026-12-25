@@ -39,7 +39,7 @@ export interface ArrangementViewOptions {
   mono: boolean;
   /** The provider's `regeneratePeaks`. */
   regeneratePeaks: boolean;
-  /** The finest zoom level: the scale the worker generates peaks at. */
+  /** The finest zoom level: the worker's peaks are made to serve it (`useWaveformDataCache`). */
   baseScale: number;
   /**
    * The rate placeholder records are built at, or `null` while the provider

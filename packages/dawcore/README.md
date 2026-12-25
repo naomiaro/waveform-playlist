@@ -1583,6 +1583,18 @@ grep -rnE "bar-width|bar-gap|rounded-bars|barWidth|barGap|roundedBars" src
 editor.samplesPerPixel = Math.max(3, editor.samplesPerPixel / 2);
 ```
 
+### In beats mode the bars fill the clip's box
+
+The clip's box is laid out in ticks, and its bars were cut at the zoom rounded up to whole samples per pixel, so they ended before the box and each sound was drawn early: by 2% at 22.6 samples per pixel (`ticks-per-pixel="1"` at 133 bpm), by 19% at 3.25. They fill the box now, a running take's too.
+
+**Find:** pages in beats mode that correct for it, or read `length` of a `<daw-waveform>`:
+
+```bash
+grep -rnE "scale-mode|scaleMode|ticks-per-pixel|ticksPerPixel" src
+```
+
+**Replace with:** nothing to change; a correction made only for the drawing can go.
+
 ### A peaks file no longer limits the zoom (#1280, #1262)
 
 A `peaks-src` file at 512 samples per pixel kept `samplesPerPixel` at 512 or above, while the clip loaded and after: a finer zoom was clamped, and a page that started at one was moved out. Now the zoom is the page's. A clip with a peaks file is drawn from that file alone, so at a zoom finer than the file reaches the clip keeps its box and its rows and is blank, and the console names the clip once.
