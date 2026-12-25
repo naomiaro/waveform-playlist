@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { SpectrogramOrchestrator } from '../src/orchestrator/SpectrogramOrchestrator';
 import type { SpectrogramConfig } from '@waveform-playlist/core';
 import { makeOrchestratorWithMockPool, type MockPool } from './helpers/orchestratorTestUtils';
+import { SpectrogramAbortError } from '../src/worker';
 
 const defaultConfig: SpectrogramConfig = { fftSize: 2048, frequencyScale: 'mel' };
 
@@ -87,6 +88,50 @@ describe('SpectrogramOrchestrator — render loop (#558)', () => {
 
     // Recomputed + re-rendered instead of surfacing a viewport-error.
     expect(mockPool.computeFFT).toHaveBeenCalledTimes(2);
+    expect(mockPool.renderChunks).toHaveBeenCalledTimes(2);
+    expect(errors).toEqual([]);
+    warnSpy.mockRestore();
+  });
+
+  it('goes on with the track when the retry finds its computation dropped', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const errors: unknown[] = [];
+    orch.addEventListener('viewport-error', (e) => errors.push((e as CustomEvent).detail));
+
+    mockPool.computeFFT
+      .mockImplementationOnce(() => Promise.resolve({ cacheKey: 'k' }))
+      // The retry: the clip's audio was removed while this computation ran.
+      .mockImplementationOnce(() => Promise.reject(new SpectrogramAbortError()))
+      .mockImplementation(() => Promise.resolve({ cacheKey: 'k' }));
+    mockPool.renderChunks.mockImplementationOnce(() =>
+      Promise.reject(new Error('cache-miss: key "k" not found (cache has 0 entries)'))
+    );
+
+    registerClipAndCanvas(orch, 0);
+    orch.registerClip({
+      clipId: 'c2',
+      trackId: 't1',
+      channelData: [new Float32Array(48000)],
+      sampleRate: 48000,
+      durationSamples: 48000,
+      offsetSamples: 0,
+    });
+    orch.registerCanvas({
+      canvasId: 'c2-ch0-chunk0',
+      canvas: { width: 1000, height: 100 } as unknown as OffscreenCanvas,
+      clipId: 'c2',
+      trackId: 't1',
+      channelIndex: 0,
+      chunkIndex: 0,
+      globalPixelOffset: 1000,
+      widthPx: 1000,
+      heightPx: 100,
+    });
+    orch.setViewport(viewport);
+    await new Promise((r) => setTimeout(r, 15));
+
+    // c1's first computation, c1's retry, then c2's.
+    expect(mockPool.computeFFT).toHaveBeenCalledTimes(3);
     expect(mockPool.renderChunks).toHaveBeenCalledTimes(2);
     expect(errors).toEqual([]);
     warnSpy.mockRestore();

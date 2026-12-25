@@ -437,31 +437,33 @@ export class SpectrogramOrchestrator extends EventTarget {
       return true;
     }
 
-    try {
-      await this.renderGroupOnce(group, generation, viewport, clip);
-      return true;
-    } catch (err) {
-      const action = clipErrorAction(err, this.generation === generation && !this.disposed);
-      if (action === 'end-pass') throw err;
-      if (action === 'next-clip') {
-        // The worker dropped a computation whose clip audio was replaced or
-        // removed while it ran (#928). Skip this group only; the rest of the
-        // pass still draws. Wait for the next pass only when one is queued:
-        // an unregister, or a register of a clip with no canvas left, queues
-        // none, and the track is ready in this pass.
-        return !this.renderQueued;
-      }
-      // Concurrent computes can LRU-evict the FFT entry between computeFFT
-      // resolving and renderChunks executing (16-entry cache). Recompute once
-      // instead of surfacing a viewport-error for a transient race (#558).
-      if (err instanceof Error && err.message.includes('cache-miss')) {
+    // Two tries at most: the second is the retry after a cache miss, and its
+    // errors follow the same rules as the first one's.
+    for (let retried = false; ; retried = true) {
+      try {
+        await this.renderGroupOnce(group, generation, viewport, clip);
+        return true;
+      } catch (err) {
+        const action = clipErrorAction(err, this.generation === generation && !this.disposed);
+        if (action === 'end-pass') throw err;
+        if (action === 'next-clip') {
+          // The worker dropped a computation whose clip audio was replaced or
+          // removed while it ran (#928). Skip this group only; the rest of the
+          // pass still draws. Wait for the next pass only when one is queued:
+          // an unregister, or a register of a clip with no canvas left, queues
+          // none, and the track is ready in this pass.
+          return !this.renderQueued;
+        }
+        // Concurrent computes can LRU-evict the FFT entry between computeFFT
+        // resolving and renderChunks executing (16-entry cache). Recompute once
+        // instead of surfacing a viewport-error for a transient race (#558).
+        if (retried || !(err instanceof Error) || !err.message.includes('cache-miss')) {
+          throw err;
+        }
         console.warn(
           '[dawcore-spectrogram] FFT cache entry evicted between compute and render — retrying group once'
         );
-        await this.renderGroupOnce(group, generation, viewport, clip);
-        return true;
       }
-      throw err;
     }
   }
 
