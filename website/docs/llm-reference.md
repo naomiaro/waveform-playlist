@@ -3108,7 +3108,7 @@ interface Arrangement {
  *  without it both editors' exports leave MIDI tracks out, with a warning. createToneAdapter()'s adapter has it. */
 interface MidiRender {
   readonly endTime: number; // when the last note has faded out, seconds on the timeline
-  render(window: MidiRenderWindow): Promise<AudioBuffer>; // before effects, volume, pan and mute; 1 or 2 channels
+  render(window: MidiRenderWindow): Promise<AudioBuffer>; // before effects, volume, pan and mute; 1 or 2 channels, at sampleRate
 }
 interface MidiRenderWindow {
   readonly startTime: number; // seconds on the timeline

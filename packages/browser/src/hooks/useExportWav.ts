@@ -481,8 +481,9 @@ async function renderWithTail({
 
 /**
  * Render the tracks offline, with the mix of the MIDI tracks beside them on the
- * master volume. Uses renderToneOffline, a hand-rolled Tone.Offline variant that renders on a NATIVE OfflineAudioContext in
- * native-context mode so mixed Tone + WAM chains can be hosted (#536).
+ * master volume. Uses renderToneOffline, a hand-rolled Tone.Offline variant that
+ * renders on a NATIVE OfflineAudioContext in native-context mode so mixed
+ * Tone + WAM chains can be hosted (#536).
  * Mirrors the live playback graph: Player → fadeGain → trackInput →
  * [track effects] → trackVolume → trackPan → trackMute → masterVolume →
  * destination. Track effects are pre-fader inserts (#660), as in live

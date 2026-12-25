@@ -94,7 +94,8 @@ interface OfflineChain {
  * same code.
  *
  * MIDI tracks are rendered by the adapter, with the voices that play them now,
- * each into a buffer that goes through the track's chain as a clip does.
+ * and mixed one at a time: a track's notes go through its chain on an offline
+ * context of their own, and the mix joins the clips on the master volume.
  */
 export async function exportAudioImpl(
   host: ExportAudioHost,
@@ -389,7 +390,7 @@ async function buildOfflineChain(
         }
         // Async per-context setup (#657) — e.g. an AudioWorklet module must be
         // added to THIS offline context, which only the export ever holds.
-        // Shared across chains: one run per type per export.
+        // Shared across the chains of one context: one run per type for each.
         await ensureEffectPrepared(entry.type, ctx);
         const created = createEffectInstance(entry.type, ctx, entry.params);
         if (entry.bypassed && created.wetParam) {

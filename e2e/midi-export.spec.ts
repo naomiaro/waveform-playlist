@@ -74,6 +74,9 @@ test('MIDI WAV levels match the live track chain', TAGS, async ({ page, baseURL 
           const wav = new Float32Array(await blob.arrayBuffer(), 44);
           const rate = audioBuffer.sampleRate;
           // Render the same note through the normal playback constructor.
+          // It starts a block of the offline clock later (a hair before it, as in
+          // the export): an oscillator cannot start in the clock's first block.
+          const lead = 128;
           let live;
           const reference = await renderToneOffline(context => {
             const options = {
@@ -83,7 +86,7 @@ test('MIDI WAV levels match the live track chain', TAGS, async ({ page, baseURL 
             };
             live = sampled ? new SoundFontToneTrack({ ...options, soundFontCache })
                            : new MidiToneTrack(options);
-            context.transport.start(0);
+            context.transport.start((lead - 1 / 512) / rate);
           }, 1.1, 2, rate);
           live.dispose();
 
@@ -96,7 +99,7 @@ test('MIDI WAV levels match the live track chain', TAGS, async ({ page, baseURL 
           }
           return [0, 1].map(ch => ({
             exported: rms(i => wav[2 * i + ch]),
-            live: rms(i => reference.getChannelData(ch)[i])
+            live: rms(i => reference.getChannelData(ch)[i + lead])
           }));
         };
         // A note through a delay of its track: it is heard half a second later.

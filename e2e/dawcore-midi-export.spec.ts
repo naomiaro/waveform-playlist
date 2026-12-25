@@ -107,6 +107,8 @@ const PROBE = `
       for (let i = 0; i < 40; i++) {
         notes.push({ ...note(drums[i % drums.length], 0.4 + i * 0.4711, 0.1), channel: 9 });
       }
+      // On the edge of a block at 48 kHz, where the clock's tick and the note meet.
+      for (let i = 0; i < 48; i++) notes.push(note(79, 2 + i / 3, 0.1));
       const editor = await openEditor(adapter, notes);
       const file = await editor.exportAudio();
       const largest = [];
@@ -219,8 +221,8 @@ test.describe('<daw-editor>: MIDI in exportAudio() (#759)', TAGS, () => {
       expect(file.level).toBeGreaterThan(0.01);
       if (voice === 'SoundFont') expect(Math.max(...file.largest)).toBeLessThan(1e-5);
       // Chromium starts the oscillator of some synth notes a sample apart in
-      // two renders. A note that is missing or a block late is far over this.
-      else expect(Math.max(...file.relative)).toBeLessThan(0.02);
+      // two renders (0.003 here). One that starts a block apart is far over this.
+      else expect(Math.max(...file.relative)).toBeLessThan(0.005);
     });
   }
 

@@ -223,7 +223,8 @@ describe('prepareMidiRender (#759)', () => {
   describe('renders from the first note that sounds in the window', () => {
     /** 128 frames at 1000 Hz. */
     const BLOCK = 0.128;
-    const EARLY = 1 / 1024 / RATE;
+    /** Twice as early as the clock (`EARLY_SAMPLES`). */
+    const EARLY = 2 / 1024 / RATE;
     const note = (time: number, fields = {}) => ({ ...NOTE, time, ...fields });
     const notesAt = (...midiNotes: (typeof NOTE)[]) =>
       midiTrack({ start: 0, duration: 100, midiNotes });
@@ -245,7 +246,7 @@ describe('prepareMidiRender (#759)', () => {
       const [[time, offset]] = context.started;
       const tick = offset * TICKS_PER_SECOND;
       expect(tick).toBeCloseTo(Math.round(tick), 9);
-      // A thousandth of a sample early, so that no rounding moves a note by a sample.
+      // Earlier than the clock, whose tick at a block's edge then has the note on that edge.
       expect(offset - time).toBeCloseTo(from + EARLY, 12);
       expect(time).toBeGreaterThanOrEqual(0);
       expect(time).toBeLessThan(1 / TICKS_PER_SECOND);
@@ -259,6 +260,17 @@ describe('prepareMidiRender (#759)', () => {
     it('a note less than 10 ms after a block has the block before it too', async () => {
       const { context } = await renderOf(notesAt(note(16 * BLOCK + 0.009)), 0, 3);
       expect(context.args[1]).toBe(3000 - 1920);
+    });
+
+    it('starts the Transport on a later tick than the one the context starts on', async () => {
+      // 125 blocks at 48 kHz are tick 128: a hair before it lies in the past.
+      const track = notesAt(note(0.344));
+      const window48 = { startTime: 0, duration: 1, sampleRate: 48000 };
+      await prepareMidiRender(track, undefined)!.render(window48);
+      const [[time, offset]] = state.contexts[0].started;
+      expect(state.contexts[0].args[1]).toBe(48000 - 125 * 128);
+      expect(Math.round(offset * TICKS_PER_SECOND)).toBe(129);
+      expect(time).toBeGreaterThan(0);
     });
 
     it('a note at the start of the timeline has a block before it', async () => {
@@ -312,6 +324,12 @@ describe('prepareMidiRender (#759)', () => {
       state.contexts.length = 0;
       const spread = [note(4), note(4.1), note(6)];
       expect((await renderOf(notesAt(...spread, note(31)), 32, 0.25)).context.args[1]).toBe(1274);
+
+      // Not yet a moment after that: Tone frees it a little later (the first ends at 5.5 s).
+      state.contexts.length = 0;
+      const close = [note(4), note(4.1), note(5.55)];
+      const tooSoon = await renderOf(notesAt(...close, note(31)), 32, 0.25);
+      expect(tooSoon.context.args[1]).toBe(32250 + 128);
 
       // A SoundFont plays any number.
       state.contexts.length = 0;

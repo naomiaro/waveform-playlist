@@ -123,12 +123,14 @@ describe('mix (#759)', () => {
   class FakeAudioBuffer {
     readonly length: number;
     readonly numberOfChannels: number;
+    readonly sampleRate: number;
     private readonly channels: Float32Array[];
     constructor(
       readonly options: { length: number; numberOfChannels: number; sampleRate: number }
     ) {
       this.length = options.length;
       this.numberOfChannels = options.numberOfChannels;
+      this.sampleRate = options.sampleRate;
       this.channels = Array.from(
         { length: options.numberOfChannels },
         () => new Float32Array(options.length)
@@ -291,6 +293,20 @@ describe('mix (#759)', () => {
     const { mix } = prepared({ A: {}, B: { endTime: 1 } });
     const mixed = await mix([track('A'), track('B')], { ...window, startTime: 2 }, 1000);
     expect(at(mixed, 0)).toEqual(near(Math.SQRT1_2, Math.SQRT1_2));
+  });
+
+  it.each([
+    ['at another rate', { sampleRate: 500 }, 'sampleRate 500', '1000'],
+    ['that is nothing', undefined, 'undefined', '1000'],
+    ['that is null', null, 'null', '1000'],
+  ])('refuses audio %s, with the track', async (_name, given, shown, asked) => {
+    const render = async () => given as unknown as AudioBuffer;
+    const adapter = { prepareMidiRender: () => ({ endTime: 4, render }) };
+    const { mix } = prepareExportMidi([midi('A')], adapter);
+    const mixed = mix([track('A')], window, 4000);
+    await expect(mixed).rejects.toThrow('"A"');
+    await expect(mixed).rejects.toThrow(shown);
+    await expect(mixed).rejects.toThrow(asked);
   });
 
   it('keeps to its length when an adapter renders more', async () => {

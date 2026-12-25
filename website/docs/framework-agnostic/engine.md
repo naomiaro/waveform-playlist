@@ -1502,7 +1502,7 @@ interface PlayoutAdapter {
 
 interface MidiRender {
   readonly endTime: number; // when the last note has faded out, in seconds on the timeline
-  // The notes before effects, volume, pan and mute; one or two channels.
+  // The notes before effects, volume, pan and mute; one or two channels, at `sampleRate`.
   // Not asked for more than the notes: `duration` ends at `endTime`
   render(window: MidiRenderWindow): Promise<AudioBuffer>;
 }

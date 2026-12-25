@@ -99,10 +99,14 @@ function firstFrame(
 
 /**
  * Starts the Transport on its first whole tick after `seconds`, the context's 0,
- * and early: at 48 kHz every tick is a whole sample.
+ * and early: at 48 kHz every tick is a whole sample. Earlier than the clock,
+ * which schedules what lies before its time: a note on the edge of a block
+ * would tie with the tick there, and a rounding error would decide between that
+ * edge and the next. The difference between the two, a thousandth of a sample,
+ * is far more than such an error, also hours into a session.
  */
 function startTransport({ transport, sampleRate }: ExportOfflineContext, seconds: number): void {
-  const early = EARLY_SAMPLES / sampleRate;
+  const early = (2 * EARLY_SAMPLES) / sampleRate;
   const ticksPerSecond = transport.toTicks(1);
   const position = Math.max(0, Math.ceil((seconds + early) * ticksPerSecond) / ticksPerSecond);
   transport.start(position - seconds - early, position);

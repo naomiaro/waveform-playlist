@@ -102,7 +102,7 @@ async function withTrack(
   window: MidiRenderWindow,
   frames: number
 ): Promise<AudioBuffer | null> {
-  const notes = await renderNotes(render, window);
+  const notes = await renderNotes(track.id, render, window);
   const sound = track.applyEffects ? await track.applyEffects(notes) : notes;
   if (!sound) return mix;
   const target =
@@ -118,8 +118,10 @@ async function withTrack(
 /**
  * Asks for no more of the window than the notes last: a long export with a few
  * notes stays cheap. `null` for a window that starts when they have faded out.
+ * Throws when the adapter gives no audio, or audio at another rate.
  */
 async function renderNotes(
+  id: TrackId,
   render: MidiRender,
   window: MidiRenderWindow
 ): Promise<AudioBuffer | null> {
@@ -127,7 +129,18 @@ async function renderNotes(
   // Up to the sample the last note ends in.
   const seconds = Math.ceil((render.endTime - startTime) * sampleRate) / sampleRate;
   if (!(seconds > 0)) return null;
-  return render.render({ ...window, duration: Math.min(duration, seconds) });
+  const notes: AudioBuffer | null | undefined = await render.render({
+    ...window,
+    duration: Math.min(duration, seconds),
+  });
+  if (notes?.sampleRate !== sampleRate) {
+    throw new Error(
+      `[waveform-playlist] export: the render() of prepareMidiRender() of the playout adapter gave ` +
+        `${notes ? `audio with the sampleRate ${shownValue(notes.sampleRate)}` : shownValue(notes)} ` +
+        `for MIDI track "${id}"; it must be an AudioBuffer at the ${sampleRate} Hz it is asked for`
+    );
+  }
+  return notes;
 }
 
 /** How many frames are added before the page's other tasks get a turn: a few ms. */
