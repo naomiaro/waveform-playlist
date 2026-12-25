@@ -6,9 +6,10 @@
  * array holds a clip for it. The caller finds it by `clipId`.
  *
  * Drawn from the loading clip's own `waveformData` when it has usable ones
- * (blank at a zoom finer than they reach), else an empty box as long as its `duration`. `null` when neither gives a
- * length, or when a time is not a usable number. Its sample positions and
- * `sampleRate` are at `contextSampleRate`, whatever the rate of the peaks.
+ * (blank at a zoom finer than they reach), else an empty box as long as its
+ * `duration`. `null` when neither gives a length, or when a time is not a
+ * usable number. Its sample positions and `sampleRate` are at
+ * `contextSampleRate`, whatever the rate of the peaks.
  */
 import {
   clipPixelWidth,
