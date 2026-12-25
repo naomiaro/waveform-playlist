@@ -3,6 +3,8 @@
 // daw-editor-take-transport.test.ts; the rule itself in engine's
 // trackOfATake.test.ts, React's in browser's.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createTrack } from '@waveform-playlist/core';
+import { createArrangement } from '@waveform-playlist/engine';
 import { addFakeTake } from './helpers/fake-take';
 import {
   makeAudioFile,
@@ -157,6 +159,37 @@ describe('a <daw-track> the page takes out during the take', () => {
     s.element.remove();
     await tick(2);
     expect(s.names()).toEqual(['B']);
+  });
+
+  it('of the own arrangement, while the page has handed in another: it stays there', async () => {
+    const s = await setup();
+    const own = s.editor.arrangement;
+    const take = addFakeTake(own, s.trackId);
+    const played = createArrangement();
+    s.editor.arrangement = played;
+    // It gets another track of the same id later, with no take on it.
+    played.addTrack({ ...createTrack({ name: 'Other' }), id: s.trackId });
+    s.element.remove();
+    await tick(2);
+    expect(own.getTracks().map((t) => t.name)).toEqual(['A', 'B']);
+    expect(s.errors.map((e) => e.operation)).toEqual(['remove-track']);
+    take.end();
+  });
+
+  it("one removeTrack() took out just before the take began: the next removal is the page's own", async () => {
+    const s = await setup();
+    s.editor.removeTrack(s.trackId);
+    const take = addFakeTake(s.editor.arrangement, s.trackId);
+    await tick(2);
+    expect(s.names()).toEqual(['A', 'B']);
+    s.editor.append(s.element);
+    await settle(s.editor);
+    take.end();
+    s.element.remove();
+    await tick(2);
+    expect(s.names()).toEqual(['B']);
+    // A removal of the page is no undo step.
+    expect(s.editor.arrangement.canUndo).toBe(false);
   });
 
   it('a copy of it is another track', async () => {

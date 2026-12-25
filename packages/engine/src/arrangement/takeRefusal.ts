@@ -115,27 +115,38 @@ export function takeRefusal(arrangement: Arrangement, trackId: TrackId | null): 
   return loading ? loadingClipRefusal(arrangement, target, loading) : null;
 }
 
-/**
- * Why a track cannot be taken out (or `to` be given another id), or `null` when
- * it can: a take is on it, from its start until its clip is in (maintainer,
- * 2026-12-24). The arrangement throws it; an editor that has something of its
- * own to let go of asks first. A track an Undo took out is refused nothing.
- */
-export function trackRemovalRefusal(
+/** What is asked for that would take a track's id out of the arrangement. */
+export type TrackLoss = 'removal' | 'new id';
+
+/** Why a take keeps its track from this, or `null`. The public form is `trackRemovalRefusal`. */
+export function trackLossRefusal(
   arrangement: Pick<Arrangement, 'getTracks' | 'takeTrackIds'>,
   trackId: TrackId,
-  to: 'removed' | 'renamed' = 'removed'
+  loss: TrackLoss
 ): Error | null {
   if (!arrangement.takeTrackIds.has(trackId)) return null;
   const track = arrangement.getTracks().find((t) => t.id === trackId);
   if (!track) return null;
   const what =
-    to === 'removed'
+    loss === 'removal'
       ? `Cannot remove track ${label(track)}: `
       : `Cannot give track ${label(track)} another id: `;
   return new Error(
     `${what}a take is being recorded onto it, or saved. Stop the take first, and wait for its end.`
   );
+}
+
+/**
+ * Why a track cannot be taken out, or `null` when it can: a take is on it, from
+ * its start until its clip is in (maintainer, 2026-12-24). The arrangement
+ * throws it; an editor that has something of its own to let go of asks first. A
+ * track an Undo took out is refused nothing.
+ */
+export function trackRemovalRefusal(
+  arrangement: Pick<Arrangement, 'getTracks' | 'takeTrackIds'>,
+  trackId: TrackId
+): Error | null {
+  return trackLossRefusal(arrangement, trackId, 'removal');
 }
 
 /**

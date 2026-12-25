@@ -58,7 +58,7 @@ import {
   type ArrangementPlayback,
   type ArrangementPlaybackPoint,
 } from './attach';
-import { playingRefusal, trackRemovalRefusal } from './takeRefusal';
+import { playingRefusal, trackLossRefusal, type TrackLoss } from './takeRefusal';
 import { playbackLatencySeconds, type PlaybackLatency } from './takeLatency';
 import { Takes, type RecordingTake } from './takes';
 import type { ArrangementTimeBase, GetDecodeContext } from './attach';
@@ -818,7 +818,7 @@ export class ArrangementImpl implements Arrangement {
       this._tracks.filter((t) => t.id !== trackId)
     );
     if (!current) return;
-    if (track.id !== trackId) this._assertNoTakeOn(trackId, 'renamed');
+    if (track.id !== trackId) this._assertNoTakeOn(trackId, 'new id');
     this._pushUndoSnapshot();
     // A clip object this track already holds is kept, in either form.
     const enriched = this._ingest(track, new Set(current.clips));
@@ -975,8 +975,8 @@ export class ArrangementImpl implements Arrangement {
    * takes a track out, before it changes anything; undo, redo and an abort
    * may take it, and the capture reports the loss.
    */
-  private _assertNoTakeOn(trackId: TrackId, to?: 'removed' | 'renamed'): void {
-    const refusal = trackRemovalRefusal(this, trackId, to);
+  private _assertNoTakeOn(trackId: TrackId, loss: TrackLoss = 'removal'): void {
+    const refusal = trackLossRefusal(this, trackId, loss);
     if (refusal) throw refusal;
   }
 
