@@ -76,7 +76,7 @@ Notes of the dawcore package (`@dawcore/components`). Read before adding or chan
 
 ## Announcements
 
-The editor says what happened through core's announcer (`_announcements`; `packages/core/CLAUDE.md`, `announcements/`), with `announceArrangement()` of engine attached to the arrangement it plays: one of them per arrangement, ended at a swap, untouched by a new engine. `interactions/announcement-regions.ts` draws the two live regions as one element that the template holds from the first render, with a `render()` of its own, so a message does not render the editor. A code path that fails outside the arrangement calls `announceFailure()` (a refused file, a take). `LoadAnnouncer` is another thing: it sends the `daw-track-ready` events.
+The editor says what happened through core's announcer (`_announcements`; `packages/core/CLAUDE.md`, `announcements/`), with `announceArrangement()` of engine attached to the arrangement it plays: one of them per arrangement, ended at a swap, untouched by a new engine. A swap's own stop is not said (`_isSwapping`), and a Pause or Stop of the user that still waits is (`keepPlayback()`). `interactions/announcement-regions.ts` draws the two live regions as one element that the template holds from the first render, with a `render()` of its own, so a message does not render the editor. A code path that fails outside the arrangement calls `announceFailure()` (a refused file, a take). `LoadAnnouncer` is another thing: it sends the `daw-track-ready` events.
 
 ## Empty State
 

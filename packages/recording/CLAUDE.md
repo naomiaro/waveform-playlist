@@ -148,7 +148,7 @@ The clip's `offset` skips this latency and its `duration` is shorter by the same
 
 ## Errors Are Announced by the Editor That Plays the Arrangement
 
-`useIntegratedRecording` can run above the provider, so it has no announcer: it hands each new `error` to the engine's `announceFailure(arrangement, { what: 'recording', error })`, and the provider that plays the arrangement says it. `useRecording` and `useMicrophoneAccess` by themselves know no arrangement and announce nothing. The end of a take is said by `announceArrangement` (engine), from the arrangement's takes, not from this hook.
+`useIntegratedRecording` can run above the provider, so it has no announcer: it hands each new error to the engine's `announceFailure(arrangement, …)`, and the provider that plays the arrangement says it: `'recording'` when a take was asked for or is lost, `'microphone'` for the microphone alone. The two refusals of a microphone change during a take are in `error` and are not announced: the take goes on, and "failed" would be wrong. A microphone that goes away during a take is said once, as the microphone's (`MICROPHONE_LOST` of `useRecording` is left out), since the take is kept. `useRecording` and `useMicrophoneAccess` by themselves know no arrangement and announce nothing. The end of a take is said by `announceArrangement` (engine), from the arrangement's takes, not from this hook.
 
 ## Worklet Modules on a Shared Context
 

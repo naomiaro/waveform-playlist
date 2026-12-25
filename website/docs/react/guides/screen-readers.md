@@ -20,11 +20,12 @@ A pause, an undo or a finished export changes something the user's focus is not 
 | Pause, Stop                                          | `Paused at 12.34 seconds`, `Stopped at 1 minute 4.5 seconds`                            |
 | A play came to the end it was given                  | `Playback ended, cursor at 2 seconds`                                                   |
 | An export finished                                   | `Export finished`                                                                       |
-| A recorded take ended                                | `Recorded 8.2 seconds on Vocals`; `Recording stopped` when nothing was saved            |
+| A recorded take ended                                | `Recorded 8.2 seconds on Vocals`; `Recording stopped` when it is not saved within 3 s   |
 | Audio could not be loaded                            | `Bass could not be loaded`, `5 files could not be loaded: Bass, Drums, Keys and 2 more` |
 | An export, a recording or the start of a take failed | `Export failed: …`, `Recording failed: …`                                               |
+| No microphone, with no take asked for                | `Microphone not available: …`                                                           |
 
-The three failures interrupt what is being read; everything else waits for a pause in it.
+The failures interrupt what is being read; everything else waits for a pause in it. Each failure is said, and of several undos in quick succession the last two.
 
 **"Playback ended" is said only for a play that had an end.** Under `WebAudioProvider` a plain Play has none: it rolls on past the last clip until Stop or Pause. A play has an end when it plays a selection, when it plays an annotation with continuous play off, or when the app gave it one (`play(start, duration)`). Under `MediaElementProvider` the end of the audio is an end too.
 
@@ -36,10 +37,11 @@ Under `MediaElementProvider`, which has no clips to edit, only the audio that lo
 - **What the focused control says itself**: mute, solo, volume, pan, loop, a selected track, a new track name. An undo or a redo of one is announced, because then the focus is on something else.
 - **Anything that changes all the time**: the position (`AudioPosition` is a `timer`, read when the user asks), "Loading…".
 - **A change that is no undo step**: `arrangement.setTracks()`, `addTrack()` without `{ undoable: true }`, a removal with `{ undoable: false }`. It is your app that decides what these mean to the user: say it with [`useAnnounce()`](#announce-something-of-your-own).
+- **What another arrangement does to playback.** A provider that is given another `arrangement` ends the play of the one before, and says nothing of it: a "Stopped" there would report something the user did not do. Say what was opened with `useAnnounce()`, in the same handler if you like; the live regions stay. A Pause or a Stop of the user from just before is still said.
 - **An edit made of several kinds of change**, such as a transaction that moves a clip and renames a track. Say what it was with `useAnnounce()`; its undo says `Undone: several changes`.
 - **A take that starts**, because the open microphone would record the words. Silence means that it records: a start that fails is always announced. For users with headphones, give `recordingStarted` a text (below).
 
-While a take records, no message of the library is said except a failure of the recording. What happened meanwhile is said after the microphone has stopped.
+While a take records, no message of the library is said except a failure of the recording. What happened meanwhile is said after the microphone has stopped, and so is a microphone that was unplugged (the take up to there is kept). A microphone change that is refused because a take is running is not announced: the take goes on, and `error` has the reason.
 
 ## Change, Translate or Silence a Message
 
@@ -128,6 +130,8 @@ editor.announcementText = {
 editor.announce('Mix saved');
 editor.announce('The mix could not be saved', { assertive: true });
 ```
+
+`microphoneFailed` is said here for a microphone that goes away during a take only: the page opens the microphone and hands the element a stream, so a refused permission is your page's to report, with `editor.announce(message, { assertive: true })`. `startRecording()` without a stream says `Recording failed: No microphone stream available`.
 
 Both are JavaScript only; there is no attribute. A `<daw-track>` or `<daw-clip>` your page appends or removes is no undo step, so only the audio that loads for it is announced; a user's edit (a drag, a key, a remove button, a dropped file) is.
 

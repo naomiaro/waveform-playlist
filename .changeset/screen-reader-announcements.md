@@ -12,6 +12,10 @@ One table for both, in core: `AnnouncementText`, with the English `DEFAULT_ANNOU
 
 A plain Play of a multitrack editor has no end, so "Playback ended" is said only after a play that was given one: a selection, an annotation with continuous play off, an app's `play()` with an end. Under `MediaElementProvider` the end of the audio is one too.
 
+A microphone error with no take asked for says "Microphone not available: …"; "Recording failed: …" is for a take that did not start or was lost. Another arrangement handed in during playback says nothing of the playback it ends.
+
+`<daw-editor>`: `startRecording()` without a stream now sends `daw-recording-error`, like the other refused starts, where it only warned.
+
 While a take records, nothing is said but a failure of the recording. Its start is silent, because the open microphone would record the words; an app can give `recordingStarted` a text.
 
 **A live region of your own for one of these is now read besides the announcement:** remove its `role="alert"` or `aria-live` and keep the text (upgrade guide).
@@ -22,4 +26,4 @@ Engine: a `subscribe` listener is told the undo step a change made, took back or
 
 Recording: `useIntegratedRecording` has its `error` announced by the provider that plays the arrangement.
 
-The peer range on `@waveform-playlist/core` is now `>=15.0.0-next.27 <16.0.0-0` in `@waveform-playlist/engine` and `@dawcore/components`, and on `@waveform-playlist/engine` `>=16.0.0-next.12 <17.0.0-0` in `@dawcore/components`.
+The peer range on `@waveform-playlist/core` is now `>=15.0.0-next.27 <16.0.0-0` in `@waveform-playlist/engine` and `@dawcore/components`, and on `@waveform-playlist/engine` `>=16.0.0-next.13 <17.0.0-0` in `@dawcore/components`.

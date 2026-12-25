@@ -899,7 +899,7 @@ Two elements with `aria-live` are in the page, hidden from sight, in a `<div dat
 **Find:** live regions of your own, and tests that look for one:
 
 ```bash
-grep -rnE "aria-live|role=\{?['\"](alert|status)|getByRole\(['\"](alert|status)" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules .
+grep -rnE "aria-live|role=|ByRole\(" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules . | grep -E "aria-live|alert|status"
 ```
 
 **Replace with:** the text without the live region, where the provider announces the same. Keep the live region for a message of `useRecording` or `useMicrophoneAccess` used by themselves, for `onPlayRefused` and `onAdapterError`, and for your app's own.

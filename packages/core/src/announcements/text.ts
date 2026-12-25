@@ -130,9 +130,9 @@ export interface AnnouncementText {
   /** A take that was asked for did not start, or was lost. Interrupts. */
   readonly recordingFailed: (failed: { readonly error: Error }) => string;
   /**
-   * The microphone could not be opened, or was lost, with no take asked for: a
-   * refused permission, for example. Interrupts. Said by React's
-   * `useIntegratedRecording`; `<daw-editor>` is given a stream and opens none.
+   * No microphone, with no take asked for: a refused permission, or one that was
+   * unplugged. Interrupts. Said by React's `useIntegratedRecording`;
+   * `<daw-editor>`, which is given a stream, says it for one that ends during a take.
    */
   readonly microphoneFailed: (failed: { readonly error: Error }) => string;
 }

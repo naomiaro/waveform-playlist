@@ -402,8 +402,14 @@ interface AnnouncementText {
   readonly loadFailed: (failed: { readonly names: readonly string[] }) => string;
   /** Interrupts. */
   readonly exportFailed: (failed: { readonly error: Error }) => string;
-  /** Interrupts. */
+  /** A take that was asked for did not start, or was lost. Interrupts. */
   readonly recordingFailed: (failed: { readonly error: Error }) => string;
+  /**
+   * No microphone, with no take asked for: a refused permission, or one that was
+   * unplugged. Interrupts. Said by React's `useIntegratedRecording`;
+   * `<daw-editor>`, which is given a stream, says it for one that ends during a take.
+   */
+  readonly microphoneFailed: (failed: { readonly error: Error }) => string;
 }
 
 /** The messages: every key of the table but the word for an unnamed track. */
@@ -413,11 +419,11 @@ const DEFAULT_ANNOUNCEMENT_TEXT: AnnouncementText; // the English messages (froz
 
 // For the two editors: createAnnouncer(options?: AnnouncerOptions): Announcer. It keeps the messages an editor's two
 // live regions draw (`regions: ValueSource<AnnouncementRegions>`), says one of the table (`say`), one of the app's
-// (`announce`), what the play state told (`playback`) and how an export ended (`followExport`), and is quiet while a
+// (`announce`), what the play state told (`playback`; `keepPlayback` holds on to a pause or stop not said yet) and how an export ended (`followExport`), and is quiet while a
 // take records (`hold`).
 ```
 
-Not announced: the start of playback, mute / solo / volume / pan / a new name (the focused control says them; their undo is announced), a change that is no undo step, an edit of several kinds, a take that starts.
+Not announced: the start of playback, mute / solo / volume / pan / a new name (the focused control says them; their undo is announced), a change that is no undo step, an edit of several kinds, a take that starts, the end of a play because another arrangement is played.
 
 ---
 
@@ -3369,7 +3375,8 @@ interface RecordingTake {
 //   takes through core's createAnnouncer(); returns the function that ends it.
 // announceFailure(arrangement, failure: ArrangementFailure): void — for a capture or a file loader: the editor that
 //   plays the arrangement announces it; nothing without one. ArrangementFailure =
-//   { what: 'recording'; error: Error } | { what: 'file'; name: string }
+//   { what: 'recording'; error: Error; trackId?: TrackId } | { what: 'microphone'; error: Error } |
+//   { what: 'file'; name: string }
 // callPastAdapter(arrangement: Pick<Arrangement, 'tracksVersion' | 'mixerVersion'>, call: () => void):
 //   AdapterFailure | null — runs one arrangement call. The arrangement throws a listener's error (the
 //   engine's, when its playout adapter throws) after the change is made: then it returns
