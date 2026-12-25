@@ -1,3 +1,4 @@
+import { focusAfterRemoval } from '../focusAfterRemoval';
 import { isComposingKey, keyBelongsToFocusedControl, matchesKeyBinding } from '../keyboard';
 import type { ShortcutBindings } from '../shortcutBindings';
 import type { AnnotationShortcutAction } from './shortcuts';
@@ -175,19 +176,11 @@ export function annotationFocusAfterChange(
   after: readonly string[],
   renamed: ReadonlyMap<string, string> = NO_RENAMES
 ): AnnotationFocusTarget | null {
-  const left = new Set(after);
-  if (left.has(focusedId)) return null;
+  if (after.includes(focusedId)) return null;
   const newId = renamed.get(focusedId);
   if (newId !== undefined) return { id: newId, removed: false };
   // Others renamed in the same change are found under their new ids.
   const order = before.map((id) => renamed.get(id) ?? id);
-  const index = before.indexOf(focusedId);
-  if (index < 0) return null;
-  for (let i = index + 1; i < order.length; i++) {
-    if (left.has(order[i])) return { id: order[i], removed: true };
-  }
-  for (let i = index - 1; i >= 0; i--) {
-    if (left.has(order[i])) return { id: order[i], removed: true };
-  }
-  return null;
+  const id = focusAfterRemoval(focusedId, order, after)[0];
+  return id === undefined ? null : { id, removed: true };
 }

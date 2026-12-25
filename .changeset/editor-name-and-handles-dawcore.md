@@ -10,4 +10,4 @@ The edge handles of an annotation's box are 24 px wide and as high as the box (#
 
 In forced colours a page's `::part()` colours no longer replace the system's on Mute, Solo, Record, the sliders and an unavailable button: they hid that Mute was pressed, and made an unavailable button look available. Outside forced colours nothing changes.
 
-The peer range on `@waveform-playlist/core` is `>=15.0.0-next.28 <16.0.0-0`, the first core with `annotationHandleWidth` and `DEFAULT_EDITOR_LABEL`.
+The peer range on `@waveform-playlist/core` is `>=15.0.0-next.29 <16.0.0-0`, the first core with `annotationHandleWidth` and `DEFAULT_EDITOR_LABEL`.

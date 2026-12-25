@@ -1354,6 +1354,26 @@ grep -rn "onDragEnd" src
 
 **Replace with:** remove a `focus()` call that was there for that only.
 
+## The focus moves to the next track when its track is removed, and to the button when a track menu closes
+
+**Packages:** `@waveform-playlist/browser` (`<WaveformTrackControls>`, `<TrackRemoveButton />`), `@waveform-playlist/ui-components` (`CloseButton`, `TrackMenu`).
+
+In v18 the keyboard focus fell to `<body>` in both cases. Now:
+
+- When a track is removed while something in its panel has the focus (the remove button, a button of your own, an Undo or a Redo), the focus goes to the same control of the next track, else of the previous one, else to the timeline. No track is selected by it, and a focus elsewhere on the page is left alone. See [Track Management](/docs/react/guides/track-management#a-remove-button-and-a-reorder-grip).
+- One press of Enter on `<TrackRemoveButton />` or `CloseButton` is one click, however long the key is held.
+- A track menu that closes on Escape or after a choice in it gives the focus back to its button. The settings dialog gives it back there too. A press outside the menu leaves it with what was pressed. An Enter held on the menu's button opens the menu once.
+
+`<daw-editor>` does the first two as well.
+
+**Find:** code that moves the focus itself after a removal or a choice in the menu:
+
+```bash
+grep -rnE "TrackRemoveButton|CloseButton|TrackMenu|removeTrack\(|\.focus\(" src
+```
+
+**Replace with:** remove a `focus()` call that was there for that only. One you keep has the last word when it runs after the render that removed the track (in an effect, for example).
+
 ## An edit the playout adapter throws on is reported through `onAdapterError`, and the library's own edits no longer throw it
 
 **Packages:** `@waveform-playlist/browser` (new prop `onAdapterError` of `WebAudioProvider`), `engine` (new event `adaptererror`), `recording`, `spectrogram`.
