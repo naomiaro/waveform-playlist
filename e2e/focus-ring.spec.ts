@@ -98,7 +98,9 @@ async function hideRings(page: Page, hide: boolean) {
     if (on && !existing) {
       const style = document.createElement('style');
       style.id = 'focus-ring-probe';
-      style.textContent = ':focus-visible { outline: none !important; }';
+      // In a layer an !important declaration wins over every one outside it: a
+      // toggle's ring in forced colours is !important itself.
+      style.textContent = '@layer probe { :focus-visible { outline: none !important; } }';
       parent.appendChild(style);
     }
     if (!on) existing?.remove();
