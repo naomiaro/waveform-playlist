@@ -7,7 +7,7 @@ import { html, css, nothing, unsafeCSS } from 'lit';
 import type { CSSResultGroup, PropertyValues } from 'lit';
 import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 import { TrackControlElement } from './track-control-element';
-import { UnavailablePresses } from '../controllers/unavailable-presses';
+import { ignoreUnavailablePresses } from '../interactions/unavailable-presses';
 import { themeVar } from '../styles/theme';
 import { TARGET_SIZE, TOGGLE_RING_OFFSET, UNAVAILABLE_PERCENT } from '../styles/track-button-look';
 import type { TrackControlState } from '../interactions/track-control-host';
@@ -138,7 +138,7 @@ export abstract class TrackButtonElement extends TrackControlElement {
 
   constructor() {
     super();
-    new UnavailablePresses(this, () => {
+    ignoreUnavailablePresses(this, () => {
       this.requestUpdate();
       this.performUpdate();
     });

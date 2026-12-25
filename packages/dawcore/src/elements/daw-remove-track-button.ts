@@ -35,7 +35,7 @@ export class DawRemoveTrackButtonElement extends TrackActionButtonElement {
   }
   /** Not while a take is on the track, which stays (maintainer, 2026-12-24). */
   protected _enabled(): boolean {
-    return !this._state!.hasTake;
+    return this._state!.mayRemove;
   }
   protected _act(): void {
     this._linkedHost!.removeTrack(this._linkedTrackId!);

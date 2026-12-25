@@ -15,7 +15,9 @@ interface HeldPress {
   readonly mayAct: boolean;
 }
 
-let held: HeldPress | null = null;
+/** The last press of Space and of Enter: another key tapped while one is held
+ *  ends nothing (Shift, or the shortcut that ends a take). */
+const presses = new Map<string, HeldPress>();
 /** A button's own listener and each shortcut list see the same event. */
 const followed = new WeakSet<object>();
 
@@ -26,7 +28,6 @@ export function isUnavailable(element: Element): boolean {
 
 /** Space or Enter presses this control: the browser's own, and `role="button"`. */
 function isPressed(element: Element, key: string): boolean {
-  if (key !== ' ' && key !== 'Enter') return false;
   const tag = element.tagName;
   if (tag === 'BUTTON' || tag === 'SUMMARY') return true;
   if (element.getAttribute?.('role') === 'button') return true;
@@ -46,19 +47,18 @@ export function followPress(
   event: Pick<KeyboardEvent, 'key' | 'repeat'>,
   focused: Element | undefined
 ): boolean {
+  const { key } = event;
+  if (key !== ' ' && key !== 'Enter') return false;
   if (!followed.has(event)) {
     followed.add(event);
     if (!event.repeat) {
-      held = { on: focused, mayAct: !focused || !isUnavailable(focused) };
+      presses.set(key, { on: focused, mayAct: !focused || !isUnavailable(focused) });
     }
   }
-  if (!focused || !isPressed(focused, event.key)) return false;
-  return !(held?.on === focused && held.mayAct);
+  if (!focused || !isPressed(focused, key)) return false;
+  const press = presses.get(key);
+  return !(press?.on === focused && press.mayAct);
 }
-
-/** How long after a pointer's release its click can come: a tap's waits until
- *  the browser knows that no second one follows. */
-const CLICK_AFTER_RELEASE_MS = 500;
 
 /**
  * Keeps a button that can be unavailable (`aria-disabled="true"`) from acting,
@@ -69,58 +69,70 @@ const CLICK_AFTER_RELEASE_MS = 500;
  * go on to remove its track. A click with no press before it (a screen
  * reader's, `button.click()`) counts as it comes.
  *
- * Returns a cleanup that takes the listeners off. They are on the button itself
+ * `button` is the button, or a custom element that draws one in its open shadow
+ * root: given that element in its constructor, the rule runs before every
+ * listener a page adds to it afterwards.
+ *
+ * Returns a cleanup that takes the listeners off. They are on `button` itself
  * and run before its others: a listener on an ancestor does not hear a stopped
  * click, except one of the capture phase. Space and Enter are stopped by
  * preventing the default of their `keydown`, which goes on to the shortcuts.
  */
 export function stopUnavailablePresses(button: Element): () => void {
-  /** The click of a pointer press that began while it was unavailable is
-   *  stopped up to this time (`event.timeStamp`). */
-  let refusedUntil = -Infinity;
-  let unfollow = (): void => {};
-  const forget = (): void => {
-    unfollow();
-    refusedUntil = -Infinity;
-  };
+  /** The button itself. Read at each event: the element may not have drawn it yet. */
+  const pressed = (): Element => button.shadowRoot?.querySelector('button') ?? button;
+  /** Follows the pointer press that began while it was unavailable, whose click is stopped. */
+  let refused: AbortController | null = null;
 
   const onPointerDown = (event: Event): void => {
-    forget();
+    refused?.abort();
+    refused = null;
     const view = button.ownerDocument.defaultView;
-    if (!isUnavailable(button) || !view) return;
-    refusedUntil = Infinity;
-    const { pointerId } = event as PointerEvent;
-    const onRelease = (release: Event): void => {
-      if ((release as PointerEvent).pointerId !== pointerId) return;
-      forget();
-      // Released elsewhere or cancelled, it clicks nothing here.
-      if (release.type === 'pointerup' && release.composedPath().includes(button)) {
-        refusedUntil = release.timeStamp + CLICK_AFTER_RELEASE_MS;
-      }
+    if (!view || !isUnavailable(pressed())) return;
+    const press = new AbortController();
+    refused = press;
+    const end = (): void => {
+      press.abort();
+      if (refused === press) refused = null;
     };
-    const released = ['pointerup', 'pointercancel'];
-    released.forEach((type) => view.addEventListener(type, onRelease, true));
-    unfollow = () => {
-      released.forEach((type) => view.removeEventListener(type, onRelease, true));
-      unfollow = () => {};
-    };
+    const { pointerId, pointerType } = event as PointerEvent;
+    const listen = { capture: true, signal: press.signal };
+    const isIts = (e: Event): boolean => (e as PointerEvent).pointerId === pointerId;
+    view.addEventListener('pointercancel', (e) => isIts(e) && end(), listen);
+    view.addEventListener(
+      'pointerup',
+      (e) => {
+        if (!isIts(e)) return;
+        // Released elsewhere, it clicks nothing here.
+        if (!e.composedPath().includes(button)) return end();
+        // A mouse clicks in the task of its release. A tap may click in a later
+        // one, at no set time, but before the next press of any pointer.
+        if (pointerType === 'mouse') setTimeout(end);
+        else view.addEventListener('pointerdown', end, listen);
+      },
+      listen
+    );
   };
   const onKeyDown = (event: Event): void => {
-    if (followPress(event as KeyboardEvent, button)) event.preventDefault();
+    if (followPress(event as KeyboardEvent, pressed())) event.preventDefault();
   };
   const onClick = (event: Event): void => {
-    // `detail` is 0 for a click no pointer made.
-    const isPointers = (event as MouseEvent).detail > 0;
-    const isRefused = isPointers && event.timeStamp <= refusedUntil;
-    if (isPointers) forget();
-    if (isRefused || isUnavailable(button)) event.stopImmediatePropagation();
+    // A key's, a script's and a screen reader's click has no `detail` and no pointer.
+    const { detail, pointerId } = event as PointerEvent;
+    const isRefused = refused !== null && detail > 0 && pointerId !== -1;
+    if (isRefused) {
+      refused?.abort();
+      refused = null;
+    }
+    if (isRefused || isUnavailable(pressed())) event.stopImmediatePropagation();
   };
 
   button.addEventListener('pointerdown', onPointerDown);
   button.addEventListener('keydown', onKeyDown);
   button.addEventListener('click', onClick, true);
   return () => {
-    forget();
+    refused?.abort();
+    refused = null;
     button.removeEventListener('pointerdown', onPointerDown);
     button.removeEventListener('keydown', onKeyDown);
     button.removeEventListener('click', onClick, true);

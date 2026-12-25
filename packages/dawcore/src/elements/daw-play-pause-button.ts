@@ -69,9 +69,6 @@ export class DawPlayPauseButtonElement extends DawTransportButton {
       );
       return;
     }
-    // Make sure the state listeners exist for a target found only now
-    // (a programmatic click that no render preceded).
-    this._transport.sync();
     // The target's own getters decide where it has them (a press does what
     // the target is ready for); a duck-typed target without them is read from
     // its events.

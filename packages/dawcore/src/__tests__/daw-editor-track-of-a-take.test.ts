@@ -142,6 +142,25 @@ describe('the Remove button', () => {
     await tick(2);
     expect(inner.getAttribute('aria-disabled')).not.toBe('true');
   });
+
+  it('is unavailable whenever removeTrack() would throw: a take on the own arrangement', async () => {
+    const s = await setup();
+    const take = addFakeTake(s.editor.arrangement, s.trackId);
+    // The app plays another one, which gets a track of the same id later.
+    const played = createArrangement();
+    s.editor.arrangement = played;
+    played.addTrack({ ...createTrack({ name: 'Other' }), id: s.trackId });
+    const button = document.createElement('daw-remove-track-button');
+    Object.assign(button, { trackId: s.trackId, editor: s.editor });
+    document.body.append(button);
+    await tick(2);
+    const inner = button.shadowRoot!.querySelector('button')!;
+    expect(() => s.editor.removeTrack(s.trackId)).toThrow(REFUSED);
+    expect(inner.getAttribute('aria-disabled')).toBe('true');
+    take.end();
+    await tick(2);
+    expect(inner.getAttribute('aria-disabled')).not.toBe('true');
+  });
 });
 
 describe('a <daw-track> the page takes out during the take', () => {

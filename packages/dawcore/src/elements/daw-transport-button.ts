@@ -8,7 +8,7 @@ import {
   warnNoTargetOnce,
   warnUnsupportedOnce,
 } from '../utils/transport-capability';
-import { UnavailablePresses } from '../controllers/unavailable-presses';
+import { ignoreUnavailablePresses } from '../interactions/unavailable-presses';
 import { setCustomState } from '../interactions/element-links';
 import { themeVar } from '../styles/theme';
 import {
@@ -66,9 +66,10 @@ export class DawTransportButton extends LitElement {
 
   constructor() {
     super();
-    new UnavailablePresses(this, () => {
+    ignoreUnavailablePresses(this, (press) => {
       this.requestUpdate();
       this.performUpdate();
+      this._explain(press);
     });
   }
 
@@ -85,9 +86,6 @@ export class DawTransportButton extends LitElement {
     this._capabilityListeners?.abort();
     this._capabilityListeners = new AbortController();
     const { signal } = this._capabilityListeners;
-    // An unsupported control explains itself on the first press of a
-    // pointer, before its click (which the control ignores) lands.
-    this.addEventListener('pointerdown', this._onCapabilityPointerDown, { signal });
     // A target that became resolvable since the last render should
     // re-evaluate before the click lands; focus does the same for a keyboard
     // user, who brings no pointer (#726).
@@ -111,7 +109,10 @@ export class DawTransportButton extends LitElement {
     this.requestUpdate();
   };
 
-  private _onCapabilityPointerDown = () => {
+  /** An unsupported control says so once, on the first press of any kind: its
+   *  click is stopped before a handler of the control hears it. */
+  private _explain(press: Event): void {
+    if (press.type === 'keydown' && ![' ', 'Enter'].includes((press as KeyboardEvent).key)) return;
     const target = this.target;
     if (!target) {
       // A control with requirements stays enabled when the target is missing
@@ -126,7 +127,7 @@ export class DawTransportButton extends LitElement {
     if (!this.targetSupported) {
       warnUnsupportedOnce(this, this._requiredMethods);
     }
-  };
+  }
 
   static styles: import('lit').CSSResultGroup = css`
     button {

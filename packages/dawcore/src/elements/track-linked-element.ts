@@ -444,7 +444,7 @@ export abstract class TrackLinkedElement extends LitElement {
       },
       name: el.name,
       recording: false,
-      hasTake: false,
+      mayRemove: true,
     };
   }
 

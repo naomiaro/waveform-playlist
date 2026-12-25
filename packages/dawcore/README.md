@@ -998,6 +998,38 @@ await editor.startRecording(stream, { overdub: true });
 
 A page that records under running playback pauses first (`editor.pause()`): the take then begins where the playhead rests. A page that seeks during a take stops the take first.
 
+### A press that began while a button was unavailable does nothing
+
+It holds for the transport buttons, the track buttons, and the remove and move buttons, for a mouse, a finger, Space and Enter.
+
+- **The press does nothing, also when the button is available before the release.** Before, one held Space on the unavailable remove button ended a take, which made the button available, and then removed the track.
+- **Its click stops at the element,** before a listener the page added to it, one of the capture phase included. Before, only `<daw-record-button>` stopped a click there. A script's `button.click()`, or a screen reader's click, counts as it comes: it does nothing on an unavailable button.
+- **The `keydown` of Space and Enter on an unavailable button has its default prevented** (`event.defaultPrevented`), and so have the repeats of a key held from before the button could act. Before, only a shortcut that took the key prevented it. The event still bubbles, and `<daw-keyboard-shortcuts>` still acts on it.
+
+**Find:** key listeners that leave a prevented event alone, and tests that hold a key or a pointer on one of these buttons:
+
+```bash
+grep -rnE --exclude-dir=node_modules "defaultPrevented" src
+```
+
+**Replace with:** in a listener of the page that acts on Space or Enter also over an unavailable button, a test of the button beside `defaultPrevented` (a page with `<daw-keyboard-shortcuts>` leaves the keys that element takes to it):
+
+```js
+// Before
+window.addEventListener('keydown', (event) => {
+  if (event.defaultPrevented || event.key !== ' ') return;
+  togglePlayback();
+});
+// After
+window.addEventListener('keydown', (event) => {
+  if (event.key !== ' ' || event.repeat) return;
+  const control = event.composedPath()[0];
+  const isUnavailable = control.getAttribute?.('aria-disabled') === 'true';
+  if (event.defaultPrevented && !isUnavailable) return;
+  togglePlayback();
+});
+```
+
 ### The track of a take cannot be removed, and a lost take carries its audio
 
 Before, removing the track of a running take left the take recording. At its end `daw-recording-complete` fired as always, and the audio was on no track. Now the track stays from the take's start until its clip is in:
@@ -1007,7 +1039,7 @@ Before, removing the track of a running take left the take recording. At its end
 - **An Undo, a Redo and an `abortTransaction()` can still take the track away.** The take goes on, and is saved when the track is back at its end. When it is not, `daw-recording-error` fires **in place of** `daw-recording-complete`, with the audio in `audioBuffer`, `start`, `duration` and `offset`. An arrangement that refuses the finished take sends the same fields, after `daw-recording-complete`.
 - **The message of such an error** is `The recording on "Vocals" could not be saved: the track is gone.`, or `… the track does not take it.` with the arrangement's error as `cause`. It was `Recording completed but the take could not be saved on track "<id>": …`.
 
-`arrangement.takeTrackIds` lists the tracks that stay. A `daw-recording-complete` listener that prevents the default, to keep the audio itself, removes the track in a microtask after the event (`queueMicrotask(() => editor.removeTrack(trackId))`): during the event the track is still the take's. `stopRecording()` also waits for a take that was stopped before and is still being saved.
+`arrangement.takeTrackIds` lists the tracks that stay. A `daw-recording-complete` listener that prevents the default, to keep the audio itself, removes the track in a microtask after the event (`queueMicrotask(() => editor.removeTrack(trackId))`): during the event the track is still the take's. `stopRecording()` also waits for a take that was stopped before and is still being saved. A take is saved once its peaks are made, with no time limit.
 
 **Find:**
 

@@ -4696,10 +4696,10 @@ const PlayPauseButton: React.FC<PlayPauseButtonProps>;
 // FastForwardButton is never unavailable.
 
 // @waveform-playlist/ui-components: core's stopUnavailablePresses as a callback ref. A click
-// while aria-disabled="true" stops at the button (stopImmediatePropagation), so neither onClick
-// nor a page's listener on a parent runs, and so does the click of a press that began then and
-// ended once the button was available. A listener a parent added for the capture phase still
-// sees the click (it runs before the button's own listener).
+// while aria-disabled="true" stops at the button (stopImmediatePropagation): neither onClick
+// nor a page's listener on a parent runs. So does the click of a press that began then and ended
+// once the button was available. A listener a parent added for the capture phase still sees the
+// click (it runs before the button's own listener).
 function stopUnavailableClicks(button: HTMLElement | null): (() => void) | undefined;
 // <button aria-disabled={off || undefined} ref={stopUnavailableClicks}>
 ```
@@ -5608,7 +5608,8 @@ function ignoreHeldEnter(
 ): void;
 /** Keeps a button that can be unavailable (`aria-disabled="true"`) from acting, as `disabled` would, while it keeps the
  * focus: a click stops at it while it is unavailable, and so does the click of a press (a pointer's, Space or Enter)
- * that began then and ends once it is available. Returns the cleanup. In React pass ui-components'
+ * that began then and ends once it is available. `button` may also be a custom element that draws one in its open
+ * shadow root. Prevents the default of the `keydown` of Space and Enter meanwhile. Returns the cleanup. In React pass ui-components'
  * `stopUnavailableClicks` as the button's `ref`. */
 function stopUnavailablePresses(button: Element): () => void;
 /** The largest whole number of pixels, as <canvas height> takes it. */

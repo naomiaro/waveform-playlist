@@ -2500,7 +2500,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** The listeners of the track-control elements linked to this editor. */
   private _controlListeners = new Set<() => void>();
   /**
-   * The arrangement subscription that drives them, held while any listens:
+   * The arrangement subscriptions that drive them, held while any listens:
    * also while the editor is out of the page (its own follower is off then),
    * so a change through one element is drawn by another.
    */
@@ -2516,7 +2516,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   private _followForControls(): void {
     if (this._stopControlFollow || this._controlListeners.size === 0) return;
-    this._stopControlFollow = this._arrangement.subscribe(() => this._notifyTrackControls());
+    // The own one too: a take on it can hold a track of the page while another is played.
+    const stops = [this._ownArrangement, ...(this._handedIn ? [this._handedIn] : [])].map(
+      (arrangement) => arrangement.subscribe(() => this._notifyTrackControls())
+    );
+    this._stopControlFollow = () => stops.forEach((stop) => stop());
   }
   private _unfollowForControls(): void {
     this._stopControlFollow?.();
@@ -2543,7 +2547,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       mix: this._mixOf(trackId),
       name: entered ? (entered.name ?? '') : this._waitingTrackName(trackId),
       recording: this._arrangement.recordingTrackIds.has(trackId),
-      hasTake: this._arrangement.takeTrackIds.has(trackId),
+      mayRemove: trackRemovalRefusal(this._holderOf(trackId), trackId) === null,
     };
   }
   /** The name a waiting track will enter with. */

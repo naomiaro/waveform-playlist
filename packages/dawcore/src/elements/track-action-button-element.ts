@@ -18,7 +18,7 @@ import { property } from 'lit/decorators.js';
 import { TrackLinkedElement } from './track-linked-element';
 import { FORCED_COLORS_QUERY, readableText } from '@waveform-playlist/core';
 import type { ResolvedTrackControlStrings } from './track-control-strings';
-import { UnavailablePresses } from '../controllers/unavailable-presses';
+import { ignoreUnavailablePresses } from '../interactions/unavailable-presses';
 import { themeVar } from '../styles/theme';
 import { CANCELABLE_TOUCH } from '../interactions/touch-hold';
 import {
@@ -137,7 +137,7 @@ export abstract class TrackActionButtonElement extends TrackLinkedElement {
 
   constructor() {
     super();
-    new UnavailablePresses(this, () => {
+    ignoreUnavailablePresses(this, () => {
       this.requestUpdate();
       this.performUpdate();
     });

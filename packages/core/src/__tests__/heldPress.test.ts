@@ -70,6 +70,43 @@ describe.each([' ', 'Enter'])('a held "%s"', (key) => {
     expect(down(button, key, true)).toBe(false);
   });
 
+  it('is still one press after another key was tapped', () => {
+    const otherKey = key === ' ' ? 'Enter' : ' ';
+    page([{ key: 'Escape', action: () => unavailable(false) }]);
+    unavailable(true);
+    expect(down(button, key)).toBe(false);
+    down(button, 'Escape');
+    down(button, 'Shift');
+    down(button, otherKey);
+    expect(down(button, key, true)).toBe(false);
+    // And one that began on the available button goes on.
+    expect(down(button, key)).toBe(true);
+    down(button, 'Shift');
+    down(other, otherKey);
+    expect(down(button, key, true)).toBe(true);
+  });
+
+  it('is judged as it began, also by a second shortcut list', () => {
+    page([{ key, action: () => unavailable(false) }]);
+    const first = off;
+    page([]);
+    const second = off;
+    off = () => (first(), second());
+    unavailable(true);
+    expect(down(button, key)).toBe(false);
+    expect(down(button, key, true)).toBe(false);
+  });
+
+  it('presses no element with role="button" either', () => {
+    page([]);
+    const own = document.createElement('div');
+    own.setAttribute('role', 'button');
+    document.body.append(own);
+    down(document.body, key);
+    expect(down(own, key, true)).toBe(false);
+    expect(down(own, key)).toBe(true);
+  });
+
   it('leaves a text field its repeats', () => {
     page([{ key, action: () => {} }]);
     down(document.body, key);
@@ -94,16 +131,19 @@ describe('stopUnavailablePresses, on a page with no shortcuts', () => {
   });
   afterEach(() => cleanup());
 
-  const pointer = (type: string, on: EventTarget = button, pointerId = 1) =>
+  const pointer = (
+    type: string,
+    on: EventTarget = button,
+    { pointerId = 1, pointerType = 'touch' } = {}
+  ) =>
     on.dispatchEvent(
-      Object.assign(new Event(type, { bubbles: true, composed: true }), { pointerId })
+      Object.assign(new Event(type, { bubbles: true, composed: true }), { pointerId, pointerType })
     );
   /** A click a pointer made: `detail` counts the clicks. */
-  const click = (detail = 1, after = 0) => {
-    const event = new MouseEvent('click', { bubbles: true, detail });
-    if (after) Object.defineProperty(event, 'timeStamp', { value: event.timeStamp + after });
-    button.dispatchEvent(event);
-  };
+  const click = (detail = 1, pointerId = 1) =>
+    button.dispatchEvent(
+      Object.assign(new MouseEvent('click', { bubbles: true, detail }), { pointerId })
+    );
 
   it.each([' ', 'Enter'])('a "%s" that began while the button was unavailable', (key) => {
     unavailable(true);
@@ -160,20 +200,112 @@ describe('stopUnavailablePresses, on a page with no shortcuts', () => {
     expect(clicks).toHaveLength(1);
   });
 
-  it('a release that made no click stops none that comes later', () => {
+  it('a tap clicks nothing however late its click comes', async () => {
     unavailable(true);
     pointer('pointerdown');
     unavailable(false);
     pointer('pointerup');
-    click(1, 10_000);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    click();
+    expect(clicks).toHaveLength(0);
+    click();
     expect(clicks).toHaveLength(1);
+  });
+
+  describe('a release that made no click stops no later one', () => {
+    it('of a mouse, whose click comes with its release', async () => {
+      const mouse = { pointerType: 'mouse' };
+      unavailable(true);
+      pointer('pointerdown', button, mouse);
+      unavailable(false);
+      pointer('pointerup', button, mouse);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      click();
+      expect(clicks).toHaveLength(1);
+    });
+
+    it('of a finger, once a pointer is pressed anywhere', () => {
+      unavailable(true);
+      pointer('pointerdown');
+      unavailable(false);
+      pointer('pointerup');
+      pointer('pointerdown', document.body, { pointerId: 2 });
+      click();
+      expect(clicks).toHaveLength(1);
+    });
+
+    it('that no pointer made', () => {
+      unavailable(true);
+      pointer('pointerdown');
+      unavailable(false);
+      pointer('pointerup');
+      click(1, -1);
+      expect(clicks).toHaveLength(1);
+    });
+  });
+
+  it('a mouse press does not end the refusal of the next one', async () => {
+    const mouse = { pointerType: 'mouse' };
+    unavailable(true);
+    pointer('pointerdown', button, mouse);
+    pointer('pointerup', button, mouse);
+    pointer('pointerdown', button, mouse);
+    unavailable(false);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    pointer('pointerup', button, mouse);
+    click();
+    expect(clicks).toHaveLength(0);
+  });
+
+  it('a press whose release was never heard stops nothing of the next one', () => {
+    unavailable(true);
+    pointer('pointerdown');
+    unavailable(false);
+    pointer('pointerdown', button, { pointerId: 2 });
+    pointer('pointerup', button, { pointerId: 2 });
+    click(1, 2);
+    expect(clicks).toHaveLength(1);
+  });
+
+  it('a page that keeps the release to itself changes nothing', () => {
+    const keep = (e: Event) => e.stopPropagation();
+    document.body.addEventListener('pointerup', keep);
+    unavailable(true);
+    pointer('pointerdown');
+    unavailable(false);
+    pointer('pointerup', document.body);
+    click();
+    document.body.removeEventListener('pointerup', keep);
+    expect(clicks).toHaveLength(1);
+  });
+
+  it('given a custom element, it stops the press of its button before a listener of the element', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const end = stopUnavailablePresses(host); // before it has drawn its button
+    const heard = vi.fn();
+    host.addEventListener('click', heard, true);
+    button = host.attachShadow({ mode: 'open' }).appendChild(document.createElement('button'));
+    unavailable(true);
+    host.click();
+    pointer('pointerdown');
+    expect(down(button, ' ')).toBe(false);
+    unavailable(false);
+    pointer('pointerup');
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, detail: 1 }));
+    expect(down(button, ' ', true)).toBe(false);
+    expect(heard).not.toHaveBeenCalled();
+    host.click();
+    expect(heard).toHaveBeenCalledTimes(1);
+    end();
   });
 
   it('the release of another finger does not end the press', () => {
     unavailable(true);
     pointer('pointerdown');
     unavailable(false);
-    pointer('pointerup', document.body, 2);
+    pointer('pointerup', document.body, { pointerId: 2 });
+    pointer('pointercancel', document.body, { pointerId: 2 });
     click();
     expect(clicks).toHaveLength(0);
   });
@@ -197,10 +329,13 @@ describe('stopUnavailablePresses, on a page with no shortcuts', () => {
 
   it('stops nothing after its cleanup, and leaves no listener on the window', () => {
     unavailable(true);
-    const removed = vi.spyOn(window, 'removeEventListener');
+    const added = vi.spyOn(window, 'addEventListener');
     pointer('pointerdown');
     cleanup();
-    expect(removed.mock.calls.map(([type]) => type)).toEqual(['pointerup', 'pointercancel']);
+    const signals = added.mock.calls.map(
+      ([, , options]) => (options as { signal: AbortSignal }).signal
+    );
+    expect(signals.map((signal) => signal.aborted)).toEqual([true, true]);
     expect(down(button, ' ')).toBe(true);
     button.click();
     expect(clicks).toHaveLength(1);

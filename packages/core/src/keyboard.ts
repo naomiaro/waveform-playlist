@@ -252,9 +252,7 @@ export function handleKeyboardEvent(
   shortcuts: KeyboardShortcut[],
   enabled: boolean
 ): void {
-  if (!isComposingKey(event) && followPress(event, elementPath(event)[0])) {
-    event.preventDefault();
-  }
+  if (followPress(event, elementPath(event)[0])) event.preventDefault();
 
   if (!enabled) return;
 
