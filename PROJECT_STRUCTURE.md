@@ -379,6 +379,7 @@ interface AudioClip {
   ├── providerInternals/                # What both providers are built from (internal; only the FrameData type is exported)
   │   ├── arrangementIdentity.ts        # WebAudioProvider: the key of its body per arrangement object (a new object remounts everything below), warned once in development
   │   ├── useEngineLifetime.ts          # WebAudioProvider: builds an engine on the arrangement (mount, a new createAdapter, zoomLevels), disposes it, attaches the decode context once per mount; the provider's sample rate
+  │   ├── usePeakSources.ts             # WebAudioProvider: the loaded tracks, the worker's peaks and the zoom limit they give, before the zoom and the view
   │   ├── useArrangementView.ts         # WebAudioProvider: what it publishes, derived from the arrangement: loaded tracks, peaks rows with placeholder records, duration, trackStates, canUndo/canRedo
   │   ├── useArrangementEditing.ts      # WebAudioProvider: mixer setters, reorder, undo and redo on the arrangement; the take's track (RecordingTrackContext)
   │   ├── useReadyOnce.ts               # WebAudioProvider: isReady, onReady and the ready event once per mount for each arrangement; Play refused before the first ready

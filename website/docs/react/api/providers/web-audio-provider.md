@@ -222,13 +222,13 @@ Draw and analyse every track as one channel. It is a provider option and not a v
 **Type:** `boolean`
 **Default:** `false`
 
-What happens to a clip's pre-computed peaks (`waveformData`) whose sample rate is not the view's. They are drawn scaled to the clip, at the time they belong to, and with this option off they stay. With it on, a worker generates peaks from the clip's audio once that has loaded, and these replace the scaled ones when they are ready: exact, at the cost of reading the whole audio. A clip without audio keeps its scaled peaks either way, peaks at the view's rate are never replaced, and a zoom level finer than the peaks reach is drawn from the audio with the option on or off. It can be changed while the provider is mounted. `<daw-editor>` has the same option as `regenerate-peaks`. See [Replacing Peaks Made at Another Sample Rate](/docs/react/guides/loading-audio#replacing-peaks-made-at-another-sample-rate).
+What happens to a clip's pre-computed peaks (`waveformData`) whose sample rate is not the view's. They are drawn scaled to the clip, at the time they belong to, and with this option off they stay. With it on, a worker generates peaks from the clip's audio once that has loaded, and these replace the scaled ones when they are ready: exact, at the cost of reading the whole audio. A clip without audio keeps its scaled peaks either way, peaks at the view's rate are never replaced, and a zoom level finer than the peaks reach is drawn from the audio with the option on or off, once peaks have been generated from it ([until then the zoom stops there](/docs/react/guides/loading-audio#the-zoom-stops-where-the-peaks-end)). It can be changed while the provider is mounted. `<daw-editor>` has the same option as `regenerate-peaks`. See [Replacing Peaks Made at Another Sample Rate](/docs/react/guides/loading-audio#replacing-peaks-made-at-another-sample-rate).
 
 #### `zoomLevels`
 
 **Type:** `number[]`
 
-Array of zoom levels in samples per pixel.
+Array of zoom levels in samples per pixel. Zooming in stops at the finest one that the peaks of every clip reach, also for the level the provider starts at ([The Zoom Stops Where the Peaks End](/docs/react/guides/loading-audio#the-zoom-stops-where-the-peaks-end)).
 
 #### `automaticScroll`
 

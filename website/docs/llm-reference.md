@@ -5366,6 +5366,14 @@ interface TakePeaksScale {
 }
 /** A whole samplesPerPixel of the view that needs no finer peaks than these: a zoom floor. */
 function finestZoomOfPeaks(peaksScale: number, viewRate: number, peaksRate: number): number;
+/** The finest zoom at which every clip has peaks to draw, 0 for no limit: both editors' zoom limit.
+ *  Per clip, the peaks it has (given, generated): the finer counts; over the clips, the coarsest. */
+function finestZoomOfClips(
+  clips: Iterable<
+    readonly ({ readonly scale: number; readonly sample_rate: number } | undefined)[]
+  >,
+  viewRate: number
+): number;
 
 /** How many channels a clip is drawn with, at every zoom and before its audio or peaks are
  *  there: 1 when the view, its audio or its own peaks are mono; else its audio's, else its peaks'. */
@@ -5375,6 +5383,8 @@ interface DrawnChannels {
   readonly peaksChannels?: number;
 }
 function drawnChannelCount(channels: DrawnChannels): number;
+/** A clip's rows, exactly `count`: its peaks' channels, an empty row for each one they do not have. */
+function drawnRows(count: number, peaks: readonly Peaks[] | undefined): Peaks[];
 
 /** The mono mix of a clip's channel peaks, in a new array of `bits`: per pixel the mean of the
  *  channels' mins and of their maxes (the fraction dropped). What both editors draw for a clip

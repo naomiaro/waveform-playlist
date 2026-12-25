@@ -1511,7 +1511,8 @@ As in the React editor, a clip is drawn from the peaks it is given, whatever the
 - A `peaks-src` file at another rate than the adapter's `AudioContext` is drawn scaled to its clips, while the audio loads and after. It was ignored with a warning, and nothing was drawn until the audio had loaded. The warning now says that the file is drawn scaled.
 - A `peaks-src` file that arrives after its clip's audio is drawn from too. The peaks of the audio were kept.
 - Peaks shorter than their clip fill only their own part of it.
-- At a zoom the peaks are too coarse for, the clip is drawn from its audio. A clip without audio stops the zoom at its peaks' scale.
+- At a zoom the peaks are too coarse for, the clip is drawn from its audio. A clip without audio stops the zoom at its peaks' scale. So does a clip with its own `waveformData` while its audio loads, until the peaks generated from it are ready, as a `peaks-src` file already did.
+- A `samples-per-pixel` finer than that moves out to the peaks' scale and stays there after loading; a `peaks-src` file did this too, with no message. It now logs the warning that a finer zoom set later logs. A page that opens zoomed in needs peaks at least that fine.
 
 **Find:** pages that name a peaks file, or give clips a `waveformData`:
 

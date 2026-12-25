@@ -97,11 +97,15 @@ export function useZoomControls({
   }));
   // The place outside render: two steps in one batch each start from the last.
   const placeRef = useRef(storedPlace);
+  // Read by a step, so that `zoomIn` and `zoomOut` stay the same functions when
+  // the limit changes.
+  const finestZoomRef = useRef(finestZoom);
   const place = withinLimit(storedPlace, zoomLevels, finestZoom);
 
   // The move the limit makes, stored before the paint. From the ref: a step
   // whose render has not come yet is moved too.
   useLayoutEffect(() => {
+    finestZoomRef.current = finestZoom;
     const from = placeRef.current;
     const moved = withinLimit(from, zoomLevels, finestZoom);
     if (moved === from) return;
@@ -126,16 +130,21 @@ export function useZoomControls({
       if (from === -1) return;
       const index = from + by;
       const next = zoomLevels[index];
-      if (next === undefined || (by === -1 && next < finestZoom)) return;
-      const nextPlace: ZoomPlace = { levels: zoomLevels, index, samplesPerPixel: next };
+      const finest = finestZoomRef.current;
+      if (next === undefined || (by === -1 && next < finest)) return;
+      const nextPlace = withinLimit(
+        { levels: zoomLevels, index, samplesPerPixel: next },
+        zoomLevels,
+        finest
+      );
       placeRef.current = nextPlace;
-      samplesPerPixelRef.current = next;
+      samplesPerPixelRef.current = nextPlace.samplesPerPixel;
       startTransition(() => {
         setPlace(nextPlace);
       });
-      engineRef.current?.setZoomLevel(next);
+      engineRef.current?.setZoomLevel(nextPlace.samplesPerPixel);
     },
-    [engineRef, samplesPerPixelRef, zoomLevels, finestZoom]
+    [engineRef, samplesPerPixelRef, zoomLevels]
   );
 
   const zoomIn = useCallback(() => step(-1), [step]);

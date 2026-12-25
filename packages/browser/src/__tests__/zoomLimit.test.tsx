@@ -223,6 +223,16 @@ describe('the zoom limit of peaks that have no audio beside them (#1262)', () =>
     expect(latest().zoom.samplesPerPixel).toBe(256);
   });
 
+  it('counts the other clips when the peaks of one cannot be read', async () => {
+    const unreadable = {} as unknown as AudioClip['waveformData'];
+    const clips = [
+      clip('a', { waveformData: unreadable }),
+      clip('b', { start: 2, waveformData: peaks(1024) }),
+    ];
+    await mount([track('t', clips)], 256);
+    expect(latest().zoom.samplesPerPixel).toBe(1024);
+  });
+
   it('goes to the coarsest level when no level reaches the peaks', async () => {
     await mount([track('t', [clip('a', { waveformData: peaks(4096) })])], 512);
     expect(latest().zoom).toEqual({ samplesPerPixel: 2048, canZoomIn: false, canZoomOut: false });

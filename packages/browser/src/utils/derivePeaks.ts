@@ -171,7 +171,6 @@ function extractFromGenerated(
 /** The peaks with a row per drawn channel (core's `drawnRows`), so that the
  *  height of a track does not follow what its clips are drawn from. */
 export function withDrawnRows(peaks: PeakData, channels: number): PeakData {
-  if (peaks.data.length === channels) return peaks;
   return { ...peaks, data: drawnRows(channels, peaks.data) };
 }
 
@@ -212,18 +211,16 @@ function computePeaks(inputs: PeakInputs): { peaks: PeakData; usesGenerated: boo
   const view = { samplesPerPixel, sampleRate: inputs.viewRate, mono, fitWidth: inputs.fitWidth };
   const { viewRate, regeneratePeaks } = inputs;
   const choice = { samplesPerPixel, viewRate, regeneratePeaks };
-  const cutOwn = () => waveformData && extractFromOwnWaveformData(inputs, waveformData, view);
+  const cutOwn = () => {
+    const cut = waveformData && extractFromOwnWaveformData(inputs, waveformData, view);
+    return cut && withDrawnRows(cut, inputs.fallbackChannels);
+  };
   // Peaks of its own give way to the worker's where those are wanted, once
   // there (`useWaveformDataCache` asks for them).
   const ownFirst =
     waveformData !== undefined && peaksToDraw(waveformData, generated, choice) === waveformData;
   const own = ownFirst ? cutOwn() : undefined;
-  if (own) {
-    return {
-      peaks: withDrawnRows(own, inputs.fallbackChannels),
-      usesGenerated: wantsGeneratedPeaks(waveformData, choice),
-    };
-  }
+  if (own) return { peaks: own, usesGenerated: wantsGeneratedPeaks(waveformData, choice) };
 
   const fromWorker = generated ? extractFromGenerated(inputs, generated, view) : undefined;
   const kept =
@@ -233,8 +230,7 @@ function computePeaks(inputs: PeakInputs): { peaks: PeakData; usesGenerated: boo
     peaksReachZoom(waveformData, samplesPerPixel, viewRate)
       ? cutOwn()
       : undefined;
-  const drawn = fromWorker ?? kept ?? emptyPeaks(inputs);
-  return { peaks: withDrawnRows(drawn, inputs.fallbackChannels), usesGenerated: true };
+  return { peaks: fromWorker ?? kept ?? emptyPeaks(inputs), usesGenerated: true };
 }
 
 function sameClipPeaks(

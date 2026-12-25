@@ -295,16 +295,26 @@ Scaled peaks are as fine as the file and can be off by a fraction of a pixel. Wh
 <daw-editor regenerate-peaks></daw-editor>
 ```
 
-|                                           | `regeneratePeaks` off (default)          | on                                                                          |
-| ----------------------------------------- | ---------------------------------------- | --------------------------------------------------------------------------- |
-| Peaks at another rate, the clip has audio | Drawn scaled                             | Drawn scaled until the peaks generated from the audio are ready, then those |
-| Peaks at another rate, no audio (yet)     | Drawn scaled                             | Drawn scaled                                                                |
-| Peaks at the context's rate               | Drawn from the file                      | Drawn from the file; nothing is generated for them                          |
-| A zoom finer than the peaks reach         | Drawn from the audio, once it has loaded | The same                                                                    |
+|                                           | `regeneratePeaks` off (default)                                                                                          | on                                                                          |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| Peaks at another rate, the clip has audio | Drawn scaled                                                                                                             | Drawn scaled until the peaks generated from the audio are ready, then those |
+| Peaks at another rate, no audio (yet)     | Drawn scaled                                                                                                             | Drawn scaled                                                                |
+| Peaks at the context's rate               | Drawn from the file                                                                                                      | Drawn from the file; nothing is generated for them                          |
+| A zoom finer than the peaks reach         | Drawn from the audio; until the peaks generated from it are ready, [the zoom stops](#the-zoom-stops-where-the-peaks-end) | The same                                                                    |
 
 If the generation fails, the scaled peaks stay. It can be switched while the editor is on the page. `MediaElementProvider` has no such option: it plays an `<audio>` element and never holds decoded audio to generate peaks from, and it draws its peaks at their own rate, so there is nothing to scale.
 
 Peaks that cover less than their clip fill only their own part of it, in both editors, and the rest of the clip is empty.
+
+### The Zoom Stops Where the Peaks End
+
+Peaks can be drawn coarser than they are in the file, not finer. In both editors the zoom therefore goes no finer than every clip has peaks for:
+
+- A clip that has only peaks limits the zoom for as long as it is there.
+- A clip whose audio is loading, or whose own peaks are still being generated from that audio, limits it until the generated peaks are ready.
+- A zoom that is already finer when such a clip arrives (the zoom the page starts at, a clip added or brought back by an undo) moves out to the limit, with a console warning. **It stays there when the limit goes:** a page that starts at 256 samples per pixel with a peaks file made with `-z 1024` is at 1024 after loading, and the user can then zoom in. For a page that opens zoomed in, make the peaks file at least that fine.
+
+`WebAudioProvider` stops at the finest of its `zoomLevels` that the peaks reach (the coarsest one when none does): `useZoom().canZoomIn` is false and `ZoomInButton` is unavailable there. `<daw-editor>` stops `samplesPerPixel` at the limit itself.
 
 ### Using Pre-computed Waveforms
 
@@ -367,7 +377,7 @@ At most two peaks files are fetched at once on the page; a call beyond that wait
 
 When `waveformData` is provided:
 
-1. The library uses BBC peaks instead of computing from audio, at every zoom level the file reaches. At a finer one `WebAudioProvider` draws peaks generated from the decoded audio, once that has loaded; until then the waveform is empty there
+1. The library uses BBC peaks instead of computing from audio, at every zoom level the file reaches. At a finer one it draws peaks generated from the decoded audio; until these are ready [the zoom stops](#the-zoom-stops-where-the-peaks-end) where the file ends
 2. Zoom is supported via `resample()` at different samples-per-pixel
 3. Clip trimming (offset/duration) is handled via `slice()`
 4. The slice is cut at the peaks' own sample rate, and scaled to the view when that rate differs from the provider's ([`regeneratePeaks`](#replacing-peaks-made-at-another-sample-rate) replaces scaled peaks)

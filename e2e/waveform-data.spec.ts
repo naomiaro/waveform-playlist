@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 
 // Area tags (e2e/areas.ts), named here where the line would not fit.
@@ -61,6 +63,67 @@ async function expectFourRowsOfFour(page: Page) {
     ).toHaveCount(1);
   }
 }
+
+/** One of the page's peaks files (one channel, 8 bit, 256 samples a peak), `by` times coarser. */
+function coarserPeaks(name: string, by: number): Buffer {
+  const file = readFileSync(
+    join(process.cwd(), 'website/static/media/audio/AlbertKader_Ubiquitous', name)
+  );
+  const version = file.readInt32LE(0);
+  const bins = file.readUInt32LE(16);
+  const from = version === 2 ? 24 : 20;
+  const length = Math.ceil(bins / by);
+  const coarse = Buffer.alloc(from + length * 2);
+  file.copy(coarse, 0, 0, from);
+  coarse.writeInt32LE(file.readInt32LE(12) * by, 12);
+  coarse.writeUInt32LE(length, 16);
+  for (let bin = 0; bin < bins; bin++) {
+    const at = from + Math.floor(bin / by) * 2;
+    coarse.writeInt8(Math.min(coarse.readInt8(at), file.readInt8(from + bin * 2)), at);
+    coarse.writeInt8(Math.max(coarse.readInt8(at + 1), file.readInt8(from + bin * 2 + 1)), at + 1);
+  }
+  return coarse;
+}
+
+test.describe('BBC Waveform Data Example: peaks coarser than the zoom (#1262)', TAGS, () => {
+  test('the zoom stops where the peaks end until those of the audio are ready', async ({
+    page,
+    baseURL,
+  }) => {
+    await page.route(PEAKS_FILES, (route) =>
+      route.fulfill({
+        contentType: 'application/octet-stream',
+        body: coarserPeaks(basename(new URL(route.request().url()).pathname), 8),
+      })
+    );
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**/media/audio/AlbertKader_Ubiquitous/*.opus', async (route) => {
+      await held;
+      await route.continue();
+    });
+    const moved: string[] = [];
+    page.on('console', (message) => {
+      if (message.text().includes('the finest zoom the peaks')) moved.push(message.text());
+    });
+
+    // The page starts at 1024 samples per pixel; these peaks reach 2048.
+    await page.goto(`${baseURL}/examples/waveform-data`);
+    const zoomIn = page.getByRole('button', { name: 'Zoom In' });
+    await expect(zoomIn).toHaveAttribute('aria-disabled', 'true');
+    await expect.poll(() => drawnPixels(page, 0)).toBeGreaterThan(0);
+    const { width } = await clipGeometry(page, 0);
+
+    release();
+    await expect(zoomIn).not.toHaveAttribute('aria-disabled', 'true', { timeout: 30000 });
+    // It stays where it was moved to.
+    expect((await clipGeometry(page, 0)).width).toBeCloseTo(width, -1);
+    await zoomIn.click();
+    await expect.poll(async () => (await clipGeometry(page, 0)).width / width).toBeGreaterThan(1.9);
+    await expect.poll(() => drawnPixels(page, 0)).toBeGreaterThan(0);
+    expect(moved).toHaveLength(1);
+  });
+});
 
 // #812: the tracks are added when every peaks request has settled, and the
 // playlist is ready once their audio has decoded.
