@@ -4143,12 +4143,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (adapterErrors.length > 0) {
       this._awaitedClips.get(clipDesc.clipId)?.reject(adapterErrors[0]);
     }
-    if (!clipIsMidi && clipDesc.peaksSrc) {
+    const src = clipSourceOf(clipDesc);
+    if (!clipIsMidi && src) {
       // No element and no take record names this file for a reconnect (#1316).
-      if (!isDomClip(clipDesc)) {
-        this._peaksFiles.remember(clipDesc.clipId, clipSourceOf(clipDesc), clipDesc.peaksSrc);
+      if (!isDomClip(clipDesc) && clipDesc.peaksSrc) {
+        this._peaksFiles.remember(clipDesc.clipId, src, clipDesc.peaksSrc);
       }
-      this._peaksFiles.request(clipDesc.clipId, clipDesc.peaksSrc);
+      this._peaksFiles.request({ id: clipDesc.clipId, src }, clipDesc.peaksSrc);
     }
   }
   /**
@@ -4810,8 +4811,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     );
     for (const clipDesc of built.descriptor.clips) {
       if (clipDesc.clipId && moved.movedIds.has(clipDesc.clipId)) continue; // loaded as it is
-      if (clipDesc.peaksSrc && clipDesc.clipId && clipSourceOf(clipDesc)) {
-        this._peaksFiles.request(clipDesc.clipId, clipDesc.peaksSrc);
+      const src = clipSourceOf(clipDesc);
+      if (clipDesc.clipId && src) {
+        this._peaksFiles.request({ id: clipDesc.clipId, src }, clipDesc.peaksSrc);
       }
     }
     return true;
@@ -4859,9 +4861,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     for (const track of this._arrangement.getTracks()) {
       for (const clip of track.clips) {
         if (!isLoadingClip(clip) || this._peaksFiles.hasPreview(clip.id)) continue;
-        if (this._peaksFiles.isAskedFor(clip.id)) continue;
+        if (this._peaksFiles.isAskedFor(clip)) continue;
         const peaksSrc = this._takenPeaksSrc(clip.id) ?? this._peaksFiles.rememberedSrc(clip);
-        if (peaksSrc) this._peaksFiles.request(clip.id, peaksSrc);
+        if (peaksSrc) this._peaksFiles.request(clip, peaksSrc);
       }
     }
     this._peaksFiles.requestOwed();
@@ -4895,7 +4897,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   /** A clip's peaks file did not come: its audio, there already, waited for it. */
   _peaksFileFailed(): void {
-    if (this._inPage) syncPeaksForChangedClips(this, this._loadedAudioTracks());
+    syncPeaksForChangedClips(this, this._loadedAudioTracks());
   }
   /** Without an adapter the rate is an assumed one, and the zoom may be fine at the real one. */
   _warnCoarsePeaks(
@@ -5495,7 +5497,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         const buffer = clip.audioBuffer;
         if (!buffer) continue;
         const source = peaksSourceOf(clip) ?? buffer;
-        const waveformData = this._peaksFiles.adopt(clip.id, source);
+        const waveformData = this._peaksFiles.adopt(clip, source);
         if (waveformData) this._peakPipeline.cacheWaveformData(buffer, waveformData);
       }
     }

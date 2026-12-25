@@ -101,7 +101,7 @@ async function withPreview(html = '') {
   const clipId: string = clipEl.clipId;
   // Fixture guard: the clip is loading, drawn from its file.
   expect(editor._peaksFiles.preview(clipId).data).toHaveLength(2);
-  expect(editor._peaksFiles.loadingData(clipId)).toBeDefined();
+  expect(editor._peaksFiles.loadingData({ id: clipId, src: '/a.wav' })).toBeDefined();
   return { editor, trackEl, clipEl, clipId, fetchPeaks };
 }
 
@@ -111,8 +111,8 @@ function holdsFile(editor: { _peaksFiles: unknown }, clipId: string) {
   const files = editor._peaksFiles as any;
   return {
     preview: files.hasPreview(clipId),
-    data: files.loadingData(clipId) !== undefined,
-    channels: files.loadingDrawnChannels(clipId, false),
+    data: files.loadingData({ id: clipId, src: '/a.wav' }) !== undefined,
+    channels: files.loadingDrawnChannels({ id: clipId, src: '/a.wav' }, false),
   };
 }
 
@@ -420,7 +420,7 @@ describe('<daw-editor>: a peaks file with `regenerate-peaks` (#1280, #1262)', ()
       editor.arrangement.undo();
       await editor.updateComplete;
       expect(editor.samplesPerPixel).toBe(zoom);
-      expect(editor._peaksFiles.loadingData(ids[1])!.scale).toBe(1024);
+      expect(editor._peaksFiles.loadingData({ id: ids[1], src: '/1.wav' })!.scale).toBe(1024);
       const row = editor.shadowRoot!.querySelector<HTMLElement>('.placeholder')!;
       const { peaks } = row.querySelector('daw-waveform')!;
       editor.arrangement.redo();
@@ -456,7 +456,7 @@ describe('<daw-editor>: a peaks file with `regenerate-peaks` (#1280, #1262)', ()
     editor.samplesPerPixel = 512;
     await editor.updateComplete;
     expect(editor._peaksFiles.hasPreview(id)).toBe(false);
-    expect(editor._peaksFiles.loadingData(id)!.scale).toBe(512);
+    expect(editor._peaksFiles.loadingData({ id, src: '/a.wav' })!.scale).toBe(512);
 
     editor.remove();
     editor.arrangement.undo();

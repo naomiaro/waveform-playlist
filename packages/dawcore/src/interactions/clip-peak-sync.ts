@@ -16,6 +16,8 @@ import type { PeaksFiles } from './peaks-files';
 
 /** Host interface for clip peak synchronization. */
 export interface ClipPeakSyncHost {
+  /** Whether it is in the page: out of it, nothing would end a worker it starts. */
+  readonly _inPage: boolean;
   /** The effective samplesPerPixel for rendering (tick-derived in beats mode). */
   readonly renderSamplesPerPixel: number;
   readonly effectiveSampleRate: number;
@@ -265,6 +267,8 @@ export function syncPeaksForChangedClips(
         host._peaksFiles.hold(audio);
         continue;
       }
+      // Out of the page the next connect's draw starts it.
+      if (!host._inPage) continue;
       const inProgress = jobs.get(clip.id);
       if (
         inProgress &&
