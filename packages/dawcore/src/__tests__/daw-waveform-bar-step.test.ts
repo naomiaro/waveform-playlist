@@ -147,13 +147,14 @@ describe('<daw-waveform> bars over segments', () => {
   async function drawnBars(
     segments: WaveformSegment[],
     length: number,
-    peaks = growingPeaks(length)
+    peaks = growingPeaks(length),
+    barWidth = 4
   ) {
     const wf = await mountWaveform((w) => {
       w.length = length;
       w.waveHeight = 64;
-      w.barWidth = 4;
-      w.barGap = 2;
+      w.barWidth = barWidth;
+      w.barGap = 6 - barWidth;
       w.visibleStart = 0;
       w.visibleEnd = 2000;
     });
@@ -185,6 +186,15 @@ describe('<daw-waveform> bars over segments', () => {
     // As with no segments, the peaks of the bar at 6 on both sides of 7.5 among them.
     const [whole] = await drawnBars([{ ...segments[0], peakEnd: 1010, pixelEnd: 1010 }], 1010);
     expect(first).toEqual(whole);
+  });
+
+  it('are drawn on both canvases where they cross from one to the next', async () => {
+    const whole = { peakStart: 0, peakEnd: 1010, pixelStart: 0, pixelEnd: 1010 };
+    const [first, second] = await drawnBars([whole], 1010, growingPeaks(1010), 5);
+    const last = first[first.length - 1];
+    expect(last.x).toBe(996);
+    expect(second.map(({ x }) => x)).toEqual([-4, 2, 8]);
+    expect(second[0]).toEqual({ ...last, x: -4 });
   });
 
   it('take in the peaks under the gap after them', async () => {

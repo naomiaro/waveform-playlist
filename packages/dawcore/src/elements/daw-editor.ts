@@ -1932,11 +1932,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * @internal The trim drag's peaks (`ClipPointerHost`): re-extract peaks for
    * a clip at new times (seconds) from cached WaveformData, the part of its
    * audio from its offset to its end in the source, counted from the start,
-   * the offset and the duration (#1064). Was the public `reextractClipPeaks`.
+   * the offset and the duration (#1064). `startTick` is the clip's, while its
+   * start has not moved. Was the public `reextractClipPeaks`.
    */
   _reextractClipPeaks(
     clipId: ClipId,
-    times: { start: number; offset: number; duration: number }
+    times: Pick<AudioClip, 'start' | 'offset' | 'duration' | 'startTick'>
   ): TempoPeaks | null {
     const source = this._clipSources.get(clipId);
     if (!source) return null;

@@ -1082,6 +1082,79 @@ describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => 
     expect(editor._reextractClipPeaks(clip.id, times).segments).toEqual(row.segments);
   });
 
+  // The clip starts between two ticks: its box and its bars begin at its whole tick,
+  // which the page's tempo puts at another time than its seconds.
+  it.each([
+    ['a move', '.clip-header', 'back', 1920],
+    ['a left trim', '[data-boundary-edge="left"]', 'back', 1920],
+    ['a right trim', '[data-boundary-edge="right"]', 'back', 1920],
+    [
+      'a right trim, at another tempo than the engine',
+      '[data-boundary-edge="right"]',
+      'back',
+      3000,
+    ],
+    ['a cancelled left trim', '[data-boundary-edge="left"]', 'cancel', 1920],
+    ['a cancelled right trim', '[data-boundary-edge="right"]', 'cancel', 1920],
+    ['a refused left trim', '[data-boundary-edge="left"]', 'refused', 1920],
+  ])('%s leaves the bars as they were', async (_name, handle, end, ticksPerSecond) => {
+    const audioBuffer = makeAudioBuffer(1, VIEW_RATE);
+    const samples = audioBuffer.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.sin(i * i) / 2;
+    const clip = createClipFromSeconds({ audioBuffer, start: 0.1003, offset: 0.2, duration: 0.5 });
+    const { editor } = await mountClips([clip]);
+    editor._peakPipeline._cache.set(audioBuffer, peaks({ scale: 128, seconds: 1, peak: () => 0 }));
+    Object.assign(editor, { interactiveClips: true, clipHeaders: true, bpm: 120 });
+    Object.assign(editor, { scaleMode: 'beats', ticksPerPixel: 1 });
+    editor.secondsToTicks = (s: number) => Math.round(s * ticksPerSecond);
+    editor.ticksToSeconds = (t: number) => t / ticksPerSecond;
+    await settled(editor);
+    const look = () => {
+      const { width, rows } = drawn(editor, clip.id);
+      return { width, length: rows[0].length, peaks: [...rows[0].peaks] };
+    };
+    const before = look();
+    expect(before.length).toBe(before.width);
+
+    const drag = editor._clipPointer;
+    const at = (clientX: number) => ({ clientX }) as PointerEvent;
+    expect(drag.tryHandle(editor.shadowRoot.querySelector(handle), at(100))).toBe(true);
+    drag.onPointerMove(at(110));
+    await settled(editor); // the drag selected the track: no render is left to come
+    drag.onPointerMove(at(120));
+    if (!handle.includes('header')) expect(look().peaks).not.toEqual(before.peaks);
+    if (end === 'back') {
+      drag.onPointerMove(at(100));
+      drag.onPointerUp(at(100));
+    } else if (end === 'cancel') {
+      drag.onPointerCancel(at(120));
+    } else {
+      vi.spyOn(editor._engine, 'trimClip').mockImplementation(() => {});
+      drag.onPointerUp(at(120));
+    }
+    await settled(editor);
+    expect(look()).toEqual(before);
+  });
+
+  it('a right trim under a changing tempo keeps the bars before the edge', async () => {
+    const audioBuffer = makeAudioBuffer(1, VIEW_RATE);
+    const samples = audioBuffer.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.sin(i * i) / 2;
+    const clip = createClipFromSeconds({ audioBuffer, start: 0.1003, duration: 0.5 });
+    const { editor } = await mountClips([clip]);
+    editor._peakPipeline._cache.set(audioBuffer, peaks({ scale: 128, seconds: 1, peak: () => 0 }));
+    editor.interactiveClips = true;
+    changingTempo(editor, 2, 1);
+    await settled(editor);
+    const bars = () => [...drawn(editor, clip.id).rows[0].peaks].slice(0, 2 * 900);
+    const before = bars();
+    const drag = editor._clipPointer;
+    const edge = editor.shadowRoot.querySelector('[data-boundary-edge="right"]');
+    drag.tryHandle(edge, { clientX: 100 } as PointerEvent);
+    drag.onPointerMove({ clientX: 80 } as PointerEvent);
+    expect(bars()).toEqual(before);
+  });
+
   it('under a changing tempo the bars are cut again only when something changes', async () => {
     const { clip } = spikes();
     const { editor } = await mountClips([clip]);
