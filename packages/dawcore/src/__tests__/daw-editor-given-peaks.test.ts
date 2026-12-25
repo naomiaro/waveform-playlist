@@ -1621,19 +1621,19 @@ describe('<daw-editor>: a peaks file still awaited (#1262)', () => {
     (regeneratePeaks) => {
       type Element = HTMLElement & { clipId: string; src: string; peaksSrc: string; start: number };
 
-      /** Take the clip's element out, change it, and put it into another track. */
+      /** Take the clip's element out, change it, and put it into another track, a new one or `track`. */
       async function moveElement(
         { editor, rest, decodeAnew }: Mounted,
-        change: (el: Element) => void = () => {}
+        change: (el: Element) => void = () => {},
+        track: HTMLElement = document.createElement('daw-track')
       ): Promise<Element> {
         const el: Element = editor.querySelector('daw-clip');
         el.remove();
         await rest();
         decodeAnew();
         change(el);
-        const track = document.createElement('daw-track');
         track.append(el);
-        editor.append(track);
+        if (!track.isConnected) editor.append(track);
         await rest();
         return el;
       }
@@ -1661,13 +1661,20 @@ describe('<daw-editor>: a peaks file still awaited (#1262)', () => {
         expect(jobs).toHaveLength(0);
       });
 
-      it('while it loads, with no file: it is drawn from its audio', async () => {
+      it.each([
+        ['a new track', false],
+        ['a track there already', true],
+      ])('in %s while it loads, with no file: it is drawn from its audio', async (_name, there) => {
         quiet();
         const mounted = await mountAwaiting({ regeneratePeaks });
         const { editor, jobs, open, rest } = mounted;
         const audio = mounted.holdDecode('/a.wav');
-        await moveElement(mounted);
-        const { clipId } = await moveElement(mounted, (el) => el.removeAttribute('peaks-src'));
+        const loading = await moveElement(mounted);
+        const { clipId } = await moveElement(
+          mounted,
+          (el) => el.removeAttribute('peaks-src'),
+          there ? loading.closest<HTMLElement>('daw-track')! : undefined
+        );
         audio.resolve();
         await rest();
         expect(open.has('/a.dat')).toBe(true); // the old audio's, not this one's

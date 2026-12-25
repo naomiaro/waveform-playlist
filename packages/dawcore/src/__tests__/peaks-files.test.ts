@@ -1,6 +1,8 @@
 // The editor's one owner of what it knows about its clips' peaks files: the
 // data, the channels at any rate, the preview drawn while a clip loads.
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import WaveformData from 'waveform-data';
 import type { ArrangementTrack, AudioClip, ClipTrack, LoadingClip } from '@waveform-playlist/core';
 import { PeaksFiles, type PeaksFilesHost } from '../interactions/peaks-files';
@@ -218,6 +220,22 @@ describe('PeaksFiles', () => {
       }
     );
 
+    it('still loading, with the same src: the half of its old audio is still owed the first file', async () => {
+      const audio = makeAudioBuffer(1, RATE);
+      const { host, files, clips, arrive, awaited } = held([
+        loaded('c', audio),
+        loaded('half', audio),
+      ]);
+      files.request(loading('c'), '/a.dat');
+      expect(awaited()).toEqual([audio]);
+      clips.splice(0, 1, loading('c'));
+      files.request(loading('c'), '/b.dat');
+      expect(awaited()).toEqual([audio]);
+      await arrive('/a.dat');
+      expect(host._peaksFileCountedLate.mock.calls).toEqual([[audio, FILES['/a.dat']]]);
+      expect(awaited()).toEqual([]);
+    });
+
     it('data that came before the audio is kept for it, not asked for again', async () => {
       const audio = makeAudioBuffer(1, RATE);
       const { host, files, clips, arrive, awaited } = held([loading('c'), loading('d')]);
@@ -229,6 +247,64 @@ describe('PeaksFiles', () => {
       files.requestOwed();
       expect(host._fetchPeaks).toHaveBeenCalledTimes(2);
       expect(files.adopt(loaded('c', audio), audio)).toBe(FILES['/a.dat']);
+    });
+  });
+
+  describe('audio nothing else holds', () => {
+    /** Collect what nothing holds, once the running job has ended. */
+    async function collectGarbage(): Promise<void> {
+      setFlagsFromString('--expose-gc');
+      const gc = runInNewContext('gc') as () => void;
+      for (let i = 0; i < 3; i++) {
+        await new Promise((resolve) => setTimeout(resolve));
+        gc();
+      }
+    }
+
+    /** A file owed to the audio of clip `c`, which `clips` holds; its audio is only watched. */
+    function owedToAudio(clips: Clip[]) {
+      const { host, files } = hostWith(clips, peaksFile(1));
+      let arrive!: () => void;
+      host._fetchPeaks.mockImplementation(
+        () => new Promise((resolve) => (arrive = () => resolve(peaksFile(1))))
+      );
+      const audio = new WeakRef(makeAudioBuffer(1, RATE));
+      clips.push(loaded('c', audio.deref()!));
+      files.request(loading('c'), '/a.dat');
+      expect(files.awaitedAudio([{ clips }] as unknown as ClipTrack[]).size).toBe(1);
+      return { host, files, audio, arrive: () => arrive() };
+    }
+
+    it('is not kept by its file, which is then owed to nothing', async () => {
+      const clips: Clip[] = [];
+      const { host, files, audio, arrive } = owedToAudio(clips);
+      const undoStep = clips.splice(0, 1, loading('other'));
+      await collectGarbage();
+      expect(audio.deref()).toBeDefined(); // an undo can ask for it
+      undoStep.length = 0;
+      await collectGarbage();
+      expect(audio.deref()).toBeUndefined();
+
+      const tracks = [{ clips }] as unknown as ClipTrack[];
+      expect(files.awaitedAudio(tracks).size).toBe(0);
+      arrive();
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(host._peaksFileCountedLate).not.toHaveBeenCalled();
+    });
+
+    it('its file is not asked for again, and is let go with the next request', async () => {
+      const clips: Clip[] = [];
+      const { host, files, audio } = owedToAudio(clips);
+      files.interrupt();
+      clips.splice(0, 1, loading('c'));
+      await collectGarbage();
+      expect(audio.deref()).toBeUndefined();
+
+      host._fetchPeaks.mockClear();
+      files.requestOwed();
+      expect(host._fetchPeaks).not.toHaveBeenCalled();
+      files.request(loading('other'), '');
+      expect(files['_owed']).toEqual([]);
     });
   });
 

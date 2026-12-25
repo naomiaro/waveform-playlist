@@ -18,7 +18,8 @@
  *
  * A file is owed from its request until it counts for the audio or has failed.
  * An interrupted fetch (a disconnect, a swap) is neither: the audio goes on
- * waiting, and the file is asked for again (`requestOwed`).
+ * waiting, and the file is asked for again (`requestOwed`). It does not keep
+ * the audio: once no clip and no undo step has it, the file is owed to nothing.
  */
 import {
   clipSourceSamples,
@@ -92,8 +93,12 @@ interface OwedFile {
   readonly peaksSrc: string;
   /** The clip that names it. */
   readonly clip: ClipLoad;
-  /** Its audio, once that is there: a clip of it can outlive the one that named the file. */
-  readonly audio?: AudioBuffer;
+  /**
+   * Its audio, once that is there: a clip of it can outlive the one that named
+   * the file. Held weakly: the clips in the tracks and in the undo steps keep
+   * it, and without them nothing can ask for the file.
+   */
+  readonly audio?: WeakRef<AudioBuffer>;
   /** Its latest request, until it is answered or interrupted. */
   readonly request?: symbol;
   /** Its data, when that came before the audio. */
@@ -139,7 +144,7 @@ export class PeaksFiles {
    */
   awaitedAudio(tracks: readonly ClipTrack[]): ReadonlySet<AudioBuffer> {
     this._bindAudio(tracks);
-    return new Set(this._owed.flatMap(({ audio }) => audio ?? []));
+    return new Set(this._owed.flatMap(({ audio }) => audio?.deref() ?? []));
   }
 
   /**
@@ -153,7 +158,7 @@ export class PeaksFiles {
       const owed = audio && this._owedToLoading(clip);
       if (!owed || owed.data) continue; // data that is there is for `adopt`
       const others = this._owedBesides(clip, audio);
-      this._owed = [...others, { ...owed, audio }];
+      this._owed = [...others, { ...owed, audio: new WeakRef(audio) }];
     }
   }
 
@@ -162,11 +167,16 @@ export class PeaksFiles {
     return this._owed.find((owed) => !owed.audio && isSameLoad(owed.clip, clip));
   }
 
-  /** The files owed without the one of this load, and the one this clip named for `audio`. */
+  /**
+   * The files owed without the one of this load, the one this clip named for
+   * `audio`, and those whose audio is gone.
+   */
   private _owedBesides(clip: ClipLoad, audio?: AudioBuffer): readonly OwedFile[] {
-    return this._owed.filter((owed) =>
-      owed.audio ? owed.audio !== audio || owed.clip.id !== clip.id : !isSameLoad(owed.clip, clip)
-    );
+    return this._owed.filter((owed) => {
+      if (!owed.audio) return !isSameLoad(owed.clip, clip);
+      const itsAudio = owed.audio.deref();
+      return itsAudio !== undefined && (itsAudio !== audio || owed.clip.id !== clip.id);
+    });
   }
 
   private _replaceOwed(owed: OwedFile, next?: OwedFile): void {
@@ -189,8 +199,10 @@ export class PeaksFiles {
     const clips = this._host._arrangement.getTracks().flatMap((track) => track.clips);
     for (const owed of this._owed) {
       if (owed.request || owed.data) continue;
+      const audio = owed.audio?.deref();
+      if (owed.audio && !audio) continue; // gone, with every clip of it
       const isNeeded = clips.some((clip) =>
-        owed.audio ? loadedAudio(clip) === owed.audio : isSameLoad(owed.clip, clip)
+        audio ? loadedAudio(clip) === audio : isSameLoad(owed.clip, clip)
       );
       if (isNeeded) this._fetch(owed);
     }
@@ -310,7 +322,8 @@ export class PeaksFiles {
     }
     if (owed.audio) {
       this._replaceOwed(owed);
-      this._host._peaksFileCountedLate(owed.audio, data);
+      const audio = owed.audio.deref();
+      if (audio) this._host._peaksFileCountedLate(audio, data);
       return;
     }
     // Owed until the audio is there: without its clip the data is not kept.
