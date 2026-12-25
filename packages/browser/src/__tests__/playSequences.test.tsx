@@ -245,6 +245,9 @@ const MEDIA_STEPS = [
   'advance',
   'enginePlay',
   'outsidePlay',
+  'outsideSeek',
+  'outsideLoad',
+  'outsideLoadPlay',
   'enginePause',
   'editAnnotation',
   'continuous',
@@ -281,6 +284,16 @@ async function createMediaElementPlayer() {
       void FakeAudio.last.play();
     },
     outsidePlay: () => void FakeAudio.last.play(),
+    outsideSeek: async ({ to }) => {
+      FakeAudio.last.currentTime = to as number;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      runFrame();
+    },
+    outsideLoad: () => FakeAudio.last.load(),
+    outsideLoadPlay: () => {
+      FakeAudio.last.src += '?';
+      void FakeAudio.last.play();
+    },
     enginePause: () => FakeAudio.last.pause(),
     replace: () => view.rerender(ui(String(++mounts))),
   };

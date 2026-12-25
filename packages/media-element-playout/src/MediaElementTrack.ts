@@ -214,6 +214,7 @@ export class MediaElementTrack {
     this.audioElement.addEventListener('pause', this.handlePause);
     this.audioElement.addEventListener('error', this.handleError);
     this.audioElement.addEventListener('ratechange', this.handleRateChange);
+    this.audioElement.addEventListener('emptied', this.handleEmptied);
   }
 
   private handleEnded = () => {
@@ -250,6 +251,12 @@ export class MediaElementTrack {
     // a play() has already followed finds the element playing.)
     if (this.audioElement.paused) this._cancelFades();
     this._emit('pause');
+  };
+
+  private handleEmptied = () => {
+    // A load stops the element with no `pause`. What was played since has its
+    // `play` event after this one, which schedules the fades again.
+    this._cancelFades();
   };
 
   private handleError = () => {
@@ -660,6 +667,7 @@ export class MediaElementTrack {
     this.audioElement.removeEventListener('pause', this.handlePause);
     this.audioElement.removeEventListener('error', this.handleError);
     this.audioElement.removeEventListener('ratechange', this.handleRateChange);
+    this.audioElement.removeEventListener('emptied', this.handleEmptied);
     this._listeners.clear();
     this._cancelFades();
     this.audioElement.pause();

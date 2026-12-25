@@ -70,36 +70,38 @@ function createModel() {
   const m = {
     mode: 'rest' as Mode,
     at: 0,
+    /** `at` is a time that was asked for or read, not one the clock has run to. */
+    isKnown: true,
     end: null as number | null,
     rate: 1,
     isSuspended: false,
     isStalled: false,
+    /** A load is on its way: the element takes a time as it is. */
+    isLoading: false,
     complete: 0,
   };
+  const be = (mode: Mode, at: number, end: number | null) =>
+    Object.assign(m, { mode, at, end, isKnown: m.isKnown || at !== m.at });
   // At its end an element plays from 0.
   const start = (from: number, end: number | null) =>
-    Object.assign(m, {
-      mode: m.isSuspended ? 'wait' : 'run',
-      at: from >= LENGTH && !m.isSuspended ? 0 : from,
-      end,
-    });
-  const rest = (at: number, end: number | null) => Object.assign(m, { mode: 'rest', at, end });
+    be(m.isSuspended ? 'wait' : 'run', from >= LENGTH && !m.isSuspended ? 0 : from, end);
+  const rest = (at: number, end: number | null) => be('rest', at, end);
   const complete = (at: number) => {
     rest(at, null);
     m.complete++;
   };
   const move = (to: number) => {
     m.at = to;
+    m.isKnown = true;
   };
   const outsidePlay = () => {
     if (m.at >= LENGTH) m.at = 0;
     start(m.at, m.end !== null && m.at < m.end ? m.end : null);
   };
-  const load = (isOther: boolean) => {
-    m.at = 0;
+  const load = () => {
     m.rate = 1;
-    if (isOther) m.end = null;
-    if (m.mode === 'run') m.mode = 'rest';
+    m.isLoading = true;
+    rest(0, null);
   };
   return { m, start, rest, complete, move, outsidePlay, load };
 }
@@ -134,7 +136,11 @@ const STEPS: Record<string, Step> = {
   },
   source: {
     real: (r) => void r.playout.setSource({ source: `own-${sources++}.mp3` }),
-    model: (o) => o.rest(0, null),
+    model: (o) => {
+      const { rate } = o.m;
+      o.load();
+      o.m.rate = rate;
+    },
   },
   // The page's, or a media key's.
   outsidePlay: {
@@ -151,7 +157,7 @@ const STEPS: Record<string, Step> = {
     // The page's time is known as the element took it.
     real: (r, t) => void (r.element.currentTime = t + 0.01),
     model: (o, t) => {
-      const to = FakeAudio.rounded(t + 0.01);
+      const to = o.m.isLoading ? t + 0.01 : FakeAudio.rounded(t + 0.01);
       // Within a millisecond it is the same place.
       if (Math.abs(to - o.m.at) > 0.001) o.move(to);
     },
@@ -160,10 +166,10 @@ const STEPS: Record<string, Step> = {
     real: (r, _t, u) => void (r.element.playbackRate = u),
     model: (o, _t, u) => void (o.m.rate = u),
   },
-  outsideLoad: { real: (r) => r.element.load(), model: (o) => o.load(false) },
+  outsideLoad: { real: (r) => r.element.load(), model: (o) => o.load() },
   outsideSource: {
     real: (r) => void (r.element.src = `page-${sources++}.mp3`),
-    model: (o) => o.load(true),
+    model: (o) => o.load(),
   },
   // The browser's.
   end: {
@@ -215,6 +221,10 @@ const TOGETHER = [
   ['source', 'outsidePlay'],
   ['outsideSource', 'outsidePlay'],
   ['outsideSource', 'outsideSeek'],
+  ['outsideLoad', 'outsidePlay'],
+  ['outsideLoad', 'playBounded'],
+  ['outsideSource', 'playBounded', 'pause'],
+  ['source', 'seek', 'outsidePlay'],
 ];
 
 const TIMES = [0, 1, 2.123456789, 3, 5, 8];
@@ -234,24 +244,46 @@ async function run(seed: number) {
   const names = Object.keys(STEPS);
 
   const advance = async (seconds: number) => {
+    if (seconds === 0) return;
     // Moved past the end of a bounded play, if it still runs when the task is over.
-    if (m.mode === 'run' && m.end !== null && m.at >= m.end) model.complete(m.at);
+    if (m.mode === 'run' && m.end !== null && m.at >= m.end) {
+      model.complete(m.at);
+      m.isKnown = false;
+    }
     await vi.advanceTimersByTimeAsync(seconds * 1000);
-    if (m.mode !== 'run' || m.isStalled) return;
+    m.isLoading = false;
+    if (m.mode !== 'run') return;
+    m.isKnown = false;
+    if (m.isStalled) return;
     m.at += seconds * m.rate;
     if (m.end === null || m.at + 0.01 * m.rate < m.end) return;
-    if (heard.complete > m.complete || m.at >= m.end + 0.01 * m.rate) model.complete(m.end);
+    // An element that was played on after its clock had settled back is behind.
+    const latest = m.end + 0.01 * m.rate + FakeAudio.settling;
+    if (heard.complete > m.complete || m.at >= latest) {
+      model.complete(m.end);
+      m.isKnown = false;
+      return;
+    }
+    // Too near its end for the model to say on which side it is.
+    m.at = playout.getCurrentTime();
   };
-  /** `isExact`: the audio is silent, so the time is the one it was asked for or was read at. */
-  const compare = (isExact: boolean) => {
-    const now = playout.getCurrentTime();
+  /** Whether it plays, which can be asked without the time being read. */
+  const comparePlays = () => {
     const where = `seed ${seed}: ${done.join(', ')}`;
     expect([playout.isPlaying, heard.complete], where).toEqual([m.mode !== 'rest', m.complete]);
+  };
+  /** A time that is known is the one to the last digit. Not read after every step: a pause reads it then. */
+  const compare = () => {
+    comparePlays();
+    const where = `seed ${seed}: ${done.join(', ')}`;
     expect(element.paused, where).toBe(m.mode !== 'run');
     expect(playout.playbackRate, where).toBe(m.rate);
-    if (isExact) expect(now, where).toBe(m.at);
+    if (random() < 0.4) return;
+    const now = playout.getCurrentTime();
+    if (m.isKnown) expect(now, where).toBe(m.at);
     else expect(Math.abs(now - m.at), `${where}: at ${now}, not ${m.at}`).toBeLessThan(0.3);
     m.at = now;
+    m.isKnown = m.mode !== 'run';
   };
 
   for (let i = 0; i < 25; i++) {
@@ -265,20 +297,18 @@ async function run(seed: number) {
       const wasResting = m.mode === 'rest';
       step.real(real, t, u);
       step.model(model, t, u);
-      if (name === 'outsidePlay' && wasResting && isRunning(m)) toldFrom = m.at;
+      if (name === 'outsidePlay' && wasResting && isRunning(m) && m.isKnown) toldFrom = m.at;
     }
-    const wasSilentBefore = isSilent(m);
     await advance(SETTLE);
     if (toldFrom !== null) {
       // An own play just before it has a `play` event too: the first tells.
       expect(heard.starts[0], `seed ${seed}: ${done.join(', ')}: told`).toBe(toldFrom);
     }
-    compare(wasSilentBefore);
+    compare();
     const wait = pick([0, 0, 0.4, 1.5]);
     done.push(`wait ${wait}`);
-    const wasSilent = isSilent(m);
     await advance(wait);
-    compare(wasSilent);
+    compare();
   }
   playout.dispose();
 }

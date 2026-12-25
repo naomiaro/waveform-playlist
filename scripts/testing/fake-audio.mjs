@@ -17,6 +17,7 @@ export class FakeAudio extends EventTarget {
   /** After a pause the clock settles this much back, with no event (WebKit: up to 0.2 s). */
   static settling = 0;
   duration = 120;
+  /** 0: nothing loaded. A load takes a task; an element that is made has loaded. */
   readyState = 4;
   seeking = false;
   /** Waits for data: the clock stands. */
@@ -57,8 +58,13 @@ export class FakeAudio extends EventTarget {
     return Math.min(this.duration, this._time + ((Date.now() - this._since) / 1000) * this._rate);
   }
   set currentTime(time) {
-    this._time = FakeAudio.rounded(time);
     this.ended = false;
+    // With nothing loaded it takes any time, and seeks there once it has loaded.
+    if (this.readyState === 0) {
+      this._time = time;
+      return;
+    }
+    this._time = FakeAudio.rounded(Math.max(0, Math.min(time, this.duration || Infinity)));
     this.seeking = true;
     this._run();
     const load = this._tasks;
@@ -73,7 +79,9 @@ export class FakeAudio extends EventTarget {
   /** The clock from here on: it stands during a seek. */
   _run() {
     this._since =
-      FakeAudio.isRunning && !this.paused && !this.isStalled && !this.seeking ? Date.now() : null;
+      FakeAudio.isRunning && this.readyState > 0 && !this.paused && !this.isStalled && !this.seeking
+        ? Date.now()
+        : null;
   }
   _settle() {
     this._time = this.currentTime;
@@ -133,9 +141,15 @@ export class FakeAudio extends EventTarget {
     this.seeking = false;
     this.error = null;
     this._time = 0;
+    this.readyState = 0;
     this._run();
     this._later('emptied');
     this.playbackRate = 1;
+    this._later('loadedmetadata', () => {
+      this.readyState = 4;
+      if (this._time !== 0) this.currentTime = this._time;
+      this._run();
+    });
   }
   /** The browser sends `pause` before `ended`. */
   end() {

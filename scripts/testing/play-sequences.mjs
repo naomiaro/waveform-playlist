@@ -20,7 +20,8 @@ function randomOf(seed) {
 
 /**
  * The steps, each with how often it comes. `only` keeps those a player has;
- * without it there is no `outsidePlay`, a media key on an audio element.
+ * without it there is none of what a page or a media key does to an audio
+ * element, `outside…`.
  */
 const STEPS = [
   [4, 'play', (r) => ({ from: r.chance(0.6) ? undefined : r.time() })],
@@ -37,6 +38,9 @@ const STEPS = [
   [1, 'refuse', () => ({})],
   [1, 'enginePlay', (r) => ({ from: r.time() })],
   [3, 'outsidePlay', () => ({})],
+  [2, 'outsideSeek', (r) => ({ to: r.time() })],
+  [1, 'outsideLoad', () => ({})],
+  [1, 'outsideLoadPlay', () => ({})],
   [1, 'enginePause', () => ({})],
   [1, 'engineStop', () => ({})],
   [1, 'throwNext', (r) => ({ on: r.pick(['play', 'seek', 'pause', 'stop']) })],
@@ -54,7 +58,7 @@ export function playSequence(seed, { length = 14, only } = {}) {
   const pick = (list) => list[Math.floor(random() * list.length)];
   const r = { pick, time: () => pick(TIMES), chance: (p) => random() < p };
   const kinds = STEPS.filter(([, name]) =>
-    only ? only.includes(name) : name !== 'outsidePlay'
+    only ? only.includes(name) : !name.startsWith('outside')
   ).flatMap((step) => Array(step[0]).fill(step));
   return Array.from({ length }, () => {
     const [, name, args] = pick(kinds);
@@ -169,6 +173,14 @@ export function createModelPlayer(
     });
   };
 
+  /** The page loads the element: what played or was paused is over. */
+  const loadedOutside = () => {
+    if (playback.getSnapshot().kind !== 'stopped') send({ type: 'audioChanged' });
+    else send({ type: 'seek', to: 0 });
+    isAudible = false;
+    position = 0;
+  };
+
   const steps = {
     play: ({ from }) => send({ type: 'play', from }),
     playRange: ({ from, end: to }) => send({ type: 'play', from, end: to }),
@@ -212,6 +224,16 @@ export function createModelPlayer(
     outsidePlay: () => {
       if (isAudible) return false;
       playedOutside(position);
+    },
+    outsideSeek: ({ to }) => {
+      position = to;
+      if (isAudible) playback.reached(position);
+      else send({ type: 'seek', to });
+    },
+    outsideLoad: loadedOutside,
+    outsideLoadPlay: () => {
+      loadedOutside();
+      playedOutside(0);
     },
     enginePause: () => {
       if (armed === 'pause') return false;

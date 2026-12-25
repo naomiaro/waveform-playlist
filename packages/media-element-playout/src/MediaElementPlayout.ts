@@ -55,7 +55,7 @@ export class MediaElementPlayout {
   private _masterVolume: number;
   private _playbackRate: number;
   private _preservesPitch: boolean;
-  // All of what follows is written by `_be()`. What the element does by
+  // The state, the place and the end are written by `_be()`. What the element does by
   // itself reaches it through the element's events (`_following`), a pause or
   // a play from outside included (a media key, or the page on an element).
   private _state: PlayoutState = 'resting';
@@ -70,8 +70,9 @@ export class MediaElementPlayout {
   // only while the element does.
   private _stopAt: number | null = null;
   private _stopTimer: ReturnType<typeof setTimeout> | undefined;
-  // The audio `_stopAt` is an end of.
-  private _src = '';
+  // The play was asked for with nothing loaded, so a load whose `emptied` is
+  // still to come was before it.
+  private _isPlayOfLoad = false;
   // The element was made for a URL, so it takes other audio.
   private _isOwnElement = false;
   // The listeners of `play` are hearing of a play from outside: for them the
@@ -143,7 +144,6 @@ export class MediaElementPlayout {
     for (const [name, follow] of this._following) {
       this.track.element.addEventListener(name, follow);
     }
-    this._src = this.track.element.src;
     this._isOwnElement = typeof options.source === 'string';
     this._be('resting', this.track.currentTime, null);
     // An element that was given while it plays.
@@ -171,7 +171,6 @@ export class MediaElementPlayout {
       // An element of the page's refuses other audio, with a warning, and does
       // what it did.
       if (this._isOwnElement) {
-        this._src = this.track.element.src;
         this._be('resting', 0, null);
       }
       return this.track;
@@ -229,7 +228,8 @@ export class MediaElementPlayout {
       return;
     }
 
-    const from = offset ?? 0;
+    const from = Math.max(0, offset ?? 0);
+    this._isPlayOfLoad = this.track.element.readyState === 0;
     this._be('waiting', from, duration === undefined ? null : from + duration);
     this.track.play(from);
   }
@@ -258,7 +258,7 @@ export class MediaElementPlayout {
         this.track!.pause();
         this.onPlaybackCompleteCallback?.();
       },
-      Math.min(LONGEST_TIMER_MS, Math.max(0, (left() / this._playbackRate) * 1000))
+      Math.min(LONGEST_TIMER_MS, Math.max(0, Math.ceil((left() / this._playbackRate) * 1000)))
     );
   }
 
@@ -292,7 +292,7 @@ export class MediaElementPlayout {
     }
     this._be('running', from, stopAt);
     this._isTelling = true;
-    // After every listener of this event.
+    // After the listeners of `on('play')`, which all run in this callback.
     queueMicrotask(() => (this._isTelling = false));
   }
 
@@ -307,17 +307,22 @@ export class MediaElementPlayout {
     ],
     // During a play it times the end again; one past the end stops it.
     ['seeking', () => this._be(this._state, this._here())],
-    // A load: of ours, or the page's.
+    ['loadedmetadata', () => (this._isPlayOfLoad = false)],
+    // A load, of ours or the page's (`load()`, another `src`). It ends what
+    // played or waited, and the browser sends no `pause` for it.
     [
       'emptied',
       () => {
-        const { element } = this.track!;
-        // The browser pauses the element without a `pause`.
-        if (this._state === 'running' && element.paused) element.dispatchEvent(new Event('pause'));
-        if (element.src === this._src) return this._be(this._state, this._here());
-        // Played again in the same task: a play of its own, whose `play` follows.
-        this._src = element.src;
-        this._be(this._state === 'waiting' ? 'waiting' : 'resting', this._here(), null);
+        const track = this.track!;
+        const isStopped = this._state === 'running' && track.element.paused;
+        const isPlayOfLoad = this._isPlayOfLoad && !isStopped;
+        this._isPlayOfLoad = false;
+        if (isPlayOfLoad) return;
+        // Read as it is: the place before the load says nothing of this one.
+        this._be('resting', track.currentTime, null);
+        // A start that waits for the AudioContext is dropped too. One that the
+        // page has made since the load goes on: its `play` follows.
+        if (track.element.paused) track.pause();
       },
     ],
   ];
@@ -356,16 +361,17 @@ export class MediaElementPlayout {
     if (!this.track) return;
     this.track.seekTo(time);
     // Where the element was held to its length, its `seeking` says.
-    this._be(this._state, time);
+    this._be(this._state, Math.max(0, time));
   }
 
   /**
    * Get current playback time: the element's, where it is silent or starts as
-   * it was asked for (an element may round that). In a `play` listener it is
-   * where the play started, also for one made on the element itself.
+   * it was asked for (an element may round that). In a listener of `on('play')`
+   * it is where the play started, also for one made on the element itself.
    */
   getCurrentTime(): number {
-    // Kept, so that a pause in the same task rests at the time a reader has.
+    // The one write outside `_be()`: a pause in the same task rests at the
+    // time a reader has.
     if (this._state === 'running' && !this._isTelling) this._at = this._here();
     return this._state === 'running' ? this._at : this._rest();
   }

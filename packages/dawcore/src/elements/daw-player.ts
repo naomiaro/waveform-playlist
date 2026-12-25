@@ -204,6 +204,7 @@ export class DawPlayerElement extends AnnouncingElement {
       this._engine.setMasterVolume(volume);
       this._engineDisposed = false;
       this._trackId = null;
+      this._isLoadOwn = false;
       rebuilt = true;
     }
     this._engine.on('loadedmetadata', this._onLoadedMetadata);
@@ -395,7 +396,15 @@ export class DawPlayerElement extends AnnouncingElement {
     this._metadataLoaded = false;
     this._readyDispatched = false;
     const isFirst = this._currentSrc === null;
+    const isNewElement = this._trackId === null;
     const track = this._engine.setSource({ source });
+    if (isNewElement) {
+      for (const [name, listener] of this._elementListeners) {
+        track.element.addEventListener(name, listener);
+      }
+    } else {
+      this._isLoadOwn = true;
+    }
     this._currentSrc = source;
     this._trackId = track.id;
     // The new track was built at the engine's rate; its element may have
@@ -528,6 +537,9 @@ export class DawPlayerElement extends AnnouncingElement {
     this._engine.off('ended', this._onEnded);
     this._engine.off('error', this._onError);
     this._engine.off('playrejected', this._onPlayRejected);
+    for (const [name, listener] of this._elementListeners) {
+      this.audioElement?.removeEventListener(name, listener);
+    }
     this._engine.dispose();
     this._engineDisposed = true;
     // The peaks fetch in flight is aborted; a reconnect fetches again.
@@ -596,6 +608,35 @@ export class DawPlayerElement extends AnnouncingElement {
   private _onPause = (): void => {
     if (!this._engine.isPlaying) this._playback.send({ type: 'enginePaused' });
   };
+
+  /** The next `emptied` is of a `src` handed to an audio element that was there. */
+  private _isLoadOwn = false;
+
+  // What the page does to `audioElement` itself. The engine hears of it first.
+  private readonly _elementListeners: readonly [string, () => void][] = [
+    ['seeking', () => this._playback.followPlace()],
+    [
+      // A load, `audioElement.load()` or another `src`, ends what played or was
+      // paused, as a new `src` of the player does (maintainer, 2026-12-25). One
+      // the page plays again in the same task goes on.
+      'emptied',
+      () => {
+        const isOwn = this._isLoadOwn;
+        this._isLoadOwn = false;
+        // Paused since the new `src` was set: that pause stands.
+        if (this._engine.isPlaying || (isOwn && !this.isPlaying)) return;
+        this._playback.audioLoaded();
+      },
+    ],
+    [
+      'ratechange',
+      () => {
+        const old = this._playbackRate;
+        this._playbackRate = this._engine.playbackRate;
+        this.requestUpdate('playbackRate', old);
+      },
+    ],
+  ];
 
   /** The browser refused a play (autoplay blocked), and says so a moment later. */
   private _onPlayRejected = (error: unknown): void => this._playback.refusedLate(error);

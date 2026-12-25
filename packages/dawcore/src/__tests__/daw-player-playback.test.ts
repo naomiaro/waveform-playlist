@@ -305,3 +305,190 @@ describe('<daw-player> on the shared play state', () => {
     expect(player.currentTime).toBe(0);
   });
 });
+
+// `mediaElementOutsidePlay.test.tsx` has the same rows for `MediaElementProvider`.
+describe('what the engine reports, in each state of the player', () => {
+  /** Stopped at 1, or a play from 3 that is at 5. */
+  const bring = async (phase: string) => {
+    const test = await mount();
+    const { player, events, playFrom } = test;
+    if (phase === 'stopped') player.seekTo(1);
+    else {
+      await playFrom(3, 5);
+      if (phase === 'paused') player.pause();
+    }
+    await events();
+    const look = () => [
+      player.isPlaying ? 'playing' : player.isPaused ? 'paused' : 'stopped',
+      player.currentTime,
+    ];
+    return { ...test, look };
+  };
+
+  it.each(['stopped', 'paused'])('a seek of the page while %s moves the cursor', async (phase) => {
+    const { player, events, look } = await bring(phase);
+    const times: number[] = [];
+    player.addEventListener('daw-timeupdate', (e) =>
+      times.push((e as CustomEvent<{ time: number }>).detail.time)
+    );
+    const seeks = vi.fn();
+    audio().addEventListener('seeking', seeks);
+    audio().currentTime = 7;
+    expect(await events()).toEqual([]);
+    expect([look(), times]).toEqual([[phase, 7], [7]]);
+    // The element is there: it is not told to seek once more.
+    expect(seeks).toHaveBeenCalledTimes(1);
+    player.play();
+    player.stop();
+    expect(look()).toEqual(['stopped', 7]);
+  });
+
+  it('a paused player that the page has moved returns there on Stop', async () => {
+    const { player, events, look } = await bring('paused');
+    audio().currentTime = 7;
+    await events();
+    player.stop();
+    expect(look()).toEqual(['stopped', 7]);
+  });
+
+  it('a seek of the page during a play does not make another play of it', async () => {
+    const { player, events, look } = await bring('playing');
+    audio().currentTime = 9;
+    expect(await events()).toEqual([]);
+    expect(look()).toEqual(['playing', 9]);
+    player.stop();
+    expect(look()).toEqual(['stopped', 3]);
+  });
+
+  it.each(['stopped', 'paused'])(
+    'the clock while %s, which may settle, moves nothing',
+    async (phase) => {
+      const { events, look } = await bring(phase);
+      const before = look();
+      audio()._time -= 0.2;
+      audio().emit('timeupdate');
+      expect([await events(), look()]).toEqual([[], before]);
+    }
+  );
+
+  it.each([
+    ['load()', 'playing', ['stop']],
+    ['load()', 'paused', ['stop']],
+    ['load()', 'stopped', []],
+    ['another src', 'playing', ['stop']],
+    ['another src', 'paused', ['stop']],
+  ])('%s of the page while %s: stopped at 0, and not said', async (how, phase, told) => {
+    const { player, events, look } = await bring(phase);
+    const said = vi.spyOn(player._announcements, 'playback');
+    const times = vi.fn();
+    player.addEventListener('daw-timeupdate', times);
+    if (how === 'load()') audio().load();
+    else audio().src = 'page.mp3';
+    expect(await events()).toEqual(told);
+    expect(look()).toEqual(['stopped', 0]);
+    // The playhead is drawn there, once.
+    expect(times).toHaveBeenCalledTimes(1);
+    expect(said.mock.calls.filter(([news]) => news.what !== 'seeked')).toEqual([]);
+    player.play();
+    expect(audio().currentTime).toBe(0);
+  });
+
+  it.each(['playing', 'paused'])(
+    'a load of the page while %s that it plays at once is another play',
+    async (phase) => {
+      const { player, events, look } = await bring(phase);
+      audio().src = 'page.mp3';
+      void audio().play();
+      expect(await events()).toEqual(['stop', 'play']);
+      expect(audio().paused).toBe(false);
+      player.stop();
+      expect(look()).toEqual(['stopped', 0]);
+      expect(audio().paused).toBe(true);
+    }
+  );
+
+  it('a src of the page that fails: daw-stop, then daw-error', async () => {
+    const { player, events } = await bring('playing');
+    audio().src = 'bad.mp3';
+    await tasks();
+    audio().emit('error');
+    expect(await events()).toEqual(['stop', 'error:load']);
+    expect([player.isPlaying, player.isPaused]).toEqual([false, false]);
+  });
+
+  it('a pause made in the task of a new src of the player stands', async () => {
+    const { player, events, look } = await bring('playing');
+    player.src = 'b.mp3';
+    player.play();
+    player.pause();
+    expect(await events()).toEqual(['stop', 'play', 'pause']);
+    expect(look()).toEqual(['paused', 0]);
+    // The load of the page after it is not that one.
+    audio().load();
+    expect(await events()).toEqual(['stop']);
+  });
+
+  it('the load of a page in the task of a new src ends the play of both', async () => {
+    const { player, events, look } = await bring('playing');
+    player.src = 'b.mp3';
+    player.play();
+    audio().load();
+    expect(await events()).toEqual(['stop', 'play', 'stop']);
+    expect(look()).toEqual(['stopped', 0]);
+  });
+
+  it.each([
+    ['paused', 5],
+    ['stopped', 1],
+  ])('an end reported while %s ends nothing', async (phase, time) => {
+    const { events, look } = await bring(phase);
+    audio().emit('ended');
+    expect([await events(), look()]).toEqual([[], [phase, time]]);
+  });
+
+  it('a refusal of a play that is paused already is not told', async () => {
+    const { player, events } = await bring('stopped');
+    FakeAudio.isRefusing = true;
+    player.play();
+    player.pause();
+    expect(await events()).toEqual(['play', 'pause']);
+  });
+
+  it.each(['playing', 'paused', 'stopped'])(
+    'the speed of the element is followed while %s',
+    async (phase) => {
+      const { player, events } = await bring(phase);
+      audio().playbackRate = 2;
+      await events();
+      expect(player.playbackRate).toBe(2);
+      audio().load();
+      await events();
+      expect(player.playbackRate).toBe(1);
+    }
+  );
+
+  it('an element it has let go of is not followed any more', async () => {
+    const { player, events } = await bring('playing');
+    const old = audio();
+    document.body.append(player);
+    player.seekTo(4);
+    player.play();
+    player.pause();
+    await events();
+    old.load();
+    expect(await events()).toEqual([]);
+    expect([player.isPaused, player.currentTime]).toEqual([true, 4]);
+  });
+
+  it('a move after a new src leaves nothing of its load to wait for', async () => {
+    const { player, events } = await bring('playing');
+    player.src = 'b.mp3';
+    await player.updateComplete;
+    document.body.append(player);
+    player.play();
+    player.pause();
+    await events();
+    audio().load();
+    expect(await events()).toEqual(['stop']);
+  });
+});

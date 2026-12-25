@@ -169,6 +169,34 @@ describe('a pause or a play made on the element', () => {
       expect([playout.isPlaying, audio().paused]).toEqual([false, true]);
     });
 
+    it('a load of the page ends the wait', async () => {
+      const { playout, events, answer } = suspended();
+      playout.play(undefined, 5);
+      await events();
+      audio().load();
+      await events();
+      expect([playout.isPlaying, playout.getCurrentTime()]).toEqual([false, 0]);
+      answer()!.resolve();
+      await events();
+      expect([playout.isPlaying, audio().paused]).toEqual([false, true]);
+    });
+
+    it('a play made past the end of the paused one waits without that end', async () => {
+      const { playout, events, answer, context } = suspended();
+      context.state = 'running';
+      playout.play(undefined, 1, 2);
+      await events();
+      playout.pause();
+      await events();
+      playout.seekTo(9);
+      context.state = 'suspended';
+      void audio().play();
+      await events();
+      answer()!.resolve();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(playout.isPlaying).toBe(true);
+    });
+
     it('a pause of the playout ends the wait', async () => {
       const { playout, events, answer } = suspended();
       void audio().play();
@@ -405,6 +433,14 @@ describe('a pause or a play made on the element', () => {
     expect(playout.getCurrentTime()).toBe(120);
   });
 
+  it('a pause rests where the audio is, though nobody has read the time', async () => {
+    const { playout } = setup();
+    playout.play(undefined, 1);
+    await vi.advanceTimersByTimeAsync(2_000);
+    playout.pause();
+    expect(playout.getCurrentTime()).toBeCloseTo(3, 2);
+  });
+
   it('a pause rests at the time a reader was just told', async () => {
     const { playout, events } = setup();
     playout.play(undefined, 2);
@@ -429,25 +465,21 @@ describe('a pause or a play made on the element', () => {
     expect(playout.isPlaying).toBe(true);
   });
 
-  it('the same audio loaded again keeps the end of a paused play, other audio does not', async () => {
+  it.each([
+    ['load()', () => audio().load()],
+    ['another src', () => void (audio().src = 'page.mp3')],
+  ])('%s of the page leaves no end of a paused play', async (_name, act) => {
     const { playout, events } = setup();
-    for (const [act, isKept] of [
-      [() => audio().load(), true],
-      [() => (audio().src = 'page.mp3'), false],
-      [() => audio().load(), true],
-    ] as const) {
-      playout.play(undefined, 1, 2);
-      await events();
-      playout.pause();
-      await events();
-      act();
-      await events();
-      void audio().play();
-      await vi.advanceTimersByTimeAsync(3_100);
-      expect(playout.isPlaying).toBe(!isKept);
-      playout.stop();
-      await events();
-    }
+    playout.play(undefined, 1, 2);
+    await events();
+    playout.pause();
+    await events();
+    act();
+    await events();
+    expect([playout.isPlaying, playout.getCurrentTime()]).toEqual([false, 0]);
+    void audio().play();
+    await vi.advanceTimersByTimeAsync(3_100);
+    expect(playout.isPlaying).toBe(true);
   });
 
   it('an end that the audio reaches first is told once', async () => {
@@ -480,19 +512,103 @@ describe('a pause or a play made on the element', () => {
     expect(timers.mock.calls.length).toBe(made);
   });
 
-  it('a load of the page, which the browser sends no pause for, is a pause', async () => {
+  // The browser sends no `pause` for one, and neither does the playout.
+  it('a load of the page ends the play, with no event of a pause', async () => {
     const { playout, events } = setup();
+    const heard = vi.fn();
+    audio().addEventListener('pause', heard);
     playout.play(undefined, 5);
     await events();
     audio().load();
-    expect(await events()).toEqual(['pause:false']);
-    expect(playout.getCurrentTime()).toBe(0);
-    // One of its own tells nothing more.
+    expect(await events()).toEqual([]);
+    expect([playout.isPlaying, playout.getCurrentTime()]).toEqual([false, 0]);
+    expect(heard).not.toHaveBeenCalled();
+    // Played again in the same task it is another play, from 0.
+    playout.play(undefined, 5, 2);
+    await events();
+    audio().load();
+    void audio().play();
+    expect(await events()).toEqual(['play:true']);
+    expect(playout.getCurrentTime()).toBeLessThan(0.1);
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(playout.isPlaying).toBe(true);
+  });
+
+  it('a play of its own in the task of a load of the page keeps its end', async () => {
+    const { playout, events } = setup();
     playout.play(undefined, 5);
     await events();
-    playout.setSource({ source: 'b.mp3' });
-    expect(await events()).toEqual([]);
+    audio().src = 'page.mp3';
+    playout.play(undefined, 1, 2);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(playout.isPlaying).toBe(true);
+    // That was the load the play was made for: a later one ends it.
+    audio().load();
+    await events();
+    expect(playout.isPlaying).toBe(false);
+    playout.play(undefined, 1, 2);
+    await vi.advanceTimersByTimeAsync(2_100);
+    expect([playout.isPlaying, Math.round(playout.getCurrentTime())]).toEqual([false, 3]);
   });
+
+  it('a play asked for before the first audio has loaded is ended by a later load', async () => {
+    const { playout, events } = setup();
+    audio().readyState = 0;
+    playout.play(undefined, 1, 2);
+    audio().readyState = 4;
+    audio().emit('loadedmetadata');
+    await events();
+    audio().load();
+    void audio().play();
+    await vi.advanceTimersByTimeAsync(5_000);
+    // The end went with the play it was of.
+    expect(playout.isPlaying).toBe(true);
+  });
+
+  it('a second load before the first has loaded ends the play too', async () => {
+    const { playout, events } = setup();
+    playout.setSource({ source: 'b.mp3' });
+    playout.play(undefined, 5, 2);
+    audio().load();
+    await events();
+    expect([playout.isPlaying, playout.getCurrentTime()]).toEqual([false, 0]);
+    // Also between the event of the first and its metadata, when the page plays on.
+    playout.play(undefined, 5);
+    playout.setSource({ source: 'c.mp3' });
+    playout.play(undefined, 5, 2);
+    const again = () => {
+      audio().load();
+      void audio().play();
+    };
+    audio().addEventListener('emptied', again, { once: true });
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(playout.isPlaying).toBe(true);
+  });
+
+  it('its timer takes whole milliseconds, so that it is not early', () => {
+    const { playout } = setup();
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    playout.setPlaybackRate(1.7);
+    playout.play(undefined, 1, 2);
+    const delays = timers.mock.calls.map(([, delay]) => delay ?? 0);
+    expect(delays).toContain(Math.ceil(2000 / 1.7));
+  });
+
+  it.each(['seekTo', 'play'] as const)(
+    '%s with a time below 0 is at 0, also before the audio has loaded',
+    async (how) => {
+      const { playout } = setup();
+      audio().readyState = 0;
+      if (how === 'seekTo') playout.seekTo(-3);
+      else {
+        playout.play(undefined, -3, 2);
+        playout.pause();
+      }
+      audio().readyState = 4;
+      expect(playout.getCurrentTime()).toBe(0);
+      expect(audio().currentTime).toBe(0);
+    }
+  );
 
   describe('an element of the page', () => {
     it('is followed from where it is, also when it plays already', async () => {
@@ -565,6 +681,37 @@ describe('a pause or a play made on the element', () => {
     const own = gain.calls;
     await events();
     expect(gain.calls).toBe(own);
+  });
+
+  it('a load of the page takes the fades off, and a play with it has those of the start', async () => {
+    const gains: ReturnType<typeof gainParam>[] = [];
+    const audioContext = {
+      state: 'running',
+      currentTime: 0,
+      destination: {},
+      createMediaElementSource: () => ({ connect() {}, disconnect() {} }),
+      createGain: () => {
+        const gain = gainParam();
+        gains.push(gain);
+        return { gain, connect() {}, disconnect() {} };
+      },
+    } as unknown as AudioContext;
+    const { playout, events } = setup({ audioContext, fadeIn: { duration: 10 } });
+    playout.play(undefined, 2);
+    await events();
+    let made = gains.length;
+    audio().load();
+    await events();
+    expect(gains.slice(made).map((gain) => gain.calls)).toEqual([0]);
+    playout.play(undefined, 2);
+    await events();
+    made = gains.length;
+    audio().load();
+    void audio().play();
+    await events();
+    // Not once more by the `play` event.
+    expect(gains.slice(made)).toHaveLength(1);
+    expect(gains[made].calls).toBeGreaterThan(0);
   });
 });
 

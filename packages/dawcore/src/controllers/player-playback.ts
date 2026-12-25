@@ -20,6 +20,13 @@ export interface PlayerPlaybackHost extends HTMLElement {
 export interface PlayerPlayback extends Playback<never> {
   /** Other audio, or none: what played ends, at 0, and a screen reader is not told so. */
   audioChanged(): void;
+  /** The page may have moved the audio element, which is silent: the cursor is where it is. */
+  followPlace(): void;
+  /**
+   * The page has loaded the audio element itself: what played or was paused
+   * ends as for a new `src`, and the element is left as the page has it.
+   */
+  audioLoaded(): void;
   /** The audio element refused the play that runs. It has warned of that itself. */
   refusedLate(error: unknown): void;
 }
@@ -42,9 +49,14 @@ function tellPage(host: PlayerPlaybackHost, news: PlayNews): void {
  */
 export function createPlayerPlayback(host: PlayerPlaybackHost): PlayerPlayback {
   let isAudioChanging = false;
+  let isLoadedByPage = false;
   let warnedRefusal: unknown = null;
 
-  const place = (at: number): void => host._engine.seekTo(at);
+  const move = (at: number): void => host._engine.seekTo(at);
+  const place = (at: number): void => {
+    // Not where the page has put the element itself: it is there.
+    if (host._engine.getCurrentTime() !== at) move(at);
+  };
 
   const playback = createPlayback<never>({
     now: () => ({
@@ -67,11 +79,15 @@ export function createPlayerPlayback(host: PlayerPlaybackHost): PlayerPlayback {
       }
       host._engine.play(undefined, from);
     },
-    move: place,
+    move,
     setEnd: () => {},
     pause: () => host._engine.pause(),
     // Not its `stop()`, which rewinds the element to 0.
     silence(at) {
+      if (isLoadedByPage) {
+        isLoadedByPage = false;
+        return;
+      }
       host._engine.pause();
       place(at);
     },
@@ -92,17 +108,32 @@ export function createPlayerPlayback(host: PlayerPlaybackHost): PlayerPlayback {
     },
   });
 
+  const audioChanged = (): void => {
+    // The stop is not the user's; one of the user's that is not said yet is.
+    host._announcements.keepPlayback();
+    isAudioChanging = true;
+    try {
+      playback.send({ type: 'audioChanged' });
+    } finally {
+      isAudioChanging = false;
+    }
+  };
+  const followPlace = (): void => {
+    const { kind, cursor } = playback.getSnapshot();
+    const at = host._engine.getCurrentTime();
+    if (kind !== 'playing' && at !== cursor) playback.send({ type: 'seek', to: at });
+  };
+
   return {
     ...playback,
-    audioChanged() {
-      // The stop is not the user's; one of the user's that is not said yet is.
-      host._announcements.keepPlayback();
-      isAudioChanging = true;
-      try {
-        playback.send({ type: 'audioChanged' });
-      } finally {
-        isAudioChanging = false;
+    audioChanged,
+    followPlace,
+    audioLoaded() {
+      if (playback.getSnapshot().kind !== 'stopped') {
+        isLoadedByPage = true;
+        audioChanged();
       }
+      followPlace();
     },
     refusedLate(error) {
       warnedRefusal = error;
