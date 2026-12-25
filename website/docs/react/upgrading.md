@@ -755,7 +755,7 @@ function ReserveShortcut() {
 }
 ```
 
-Core's two functions take the editor as a new first argument, so a call written for v18 must change. The editor is the provider's `usePlaybackRefs().currentTimeRef`, or a `<daw-editor>` element. With `null` nothing is registered, and nothing goes first. TypeScript reports each old call; in plain JavaScript an old call throws nothing and has no effect: the check is never asked, and `takenBeforeAnnotationKeys(event)` is `false`.
+Core's two functions take the editor as a new first argument, so a call written for v18 must change, and `takenBeforeAnnotationKeys` is now `takenByShortcutsFirst`. The editor is the provider's `usePlaybackRefs().currentTimeRef`, or a `<daw-editor>` element. With `null` nothing is registered, and nothing goes first. TypeScript reports each old call. In plain JavaScript an old `registerShortcutsFirst(takes)` throws nothing and has no effect: the check is never asked. The import of the old name fails.
 
 Also with one provider, three uses change:
 
@@ -783,11 +783,11 @@ useEffect(
   () => registerShortcutsFirst(currentTimeRef, (event) => event.key === 'F2'),
   [currentTimeRef]
 );
-const taken = takenBeforeAnnotationKeys(currentTimeRef, event);
+const taken = takenByShortcutsFirst(currentTimeRef, event);
 <AnnotationText
   annotations={annotations}
   store={store}
-  takesKeyFirst={(event) => takenBeforeAnnotationKeys(currentTimeRef, event)}
+  takesKeyFirst={(event) => takenByShortcutsFirst(currentTimeRef, event)}
 />;
 ```
 

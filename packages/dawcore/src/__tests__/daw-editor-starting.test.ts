@@ -1,6 +1,6 @@
 // #1341: a play that waits for the audio context can be seen and cancelled.
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
-import { takenBeforeAnnotationKeys } from '@waveform-playlist/core';
+import { takenByShortcutsFirst } from '@waveform-playlist/core';
 import { makeFakeAdapter, mountEditor, suspendAudio, tick } from './helpers/editor-harness';
 
 beforeAll(async () => {
@@ -75,10 +75,10 @@ describe('daw-editor: a play that waits for the audio context', () => {
     shortcuts.playback = true;
     editor.append(shortcuts);
     const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true });
-    expect(takenBeforeAnnotationKeys(editor, escape)).toBe(true);
+    expect(takenByShortcutsFirst(editor, escape)).toBe(true);
     document.body.dispatchEvent(escape);
     expect(editor.isStarting).toBe(false);
-    expect(takenBeforeAnnotationKeys(editor, escape)).toBe(false);
+    expect(takenByShortcutsFirst(editor, escape)).toBe(false);
     audio.resume();
     await tick();
     expect(adapter.play).not.toHaveBeenCalled();

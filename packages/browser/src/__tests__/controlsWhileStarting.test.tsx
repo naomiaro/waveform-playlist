@@ -8,7 +8,7 @@ import './jsdom-polyfills'; // must be first — sets globals the import graph n
 import { afterEach, describe, expect, it } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
-import { takenBeforeAnnotationKeys } from '@waveform-playlist/core';
+import { takenByShortcutsFirst } from '@waveform-playlist/core';
 import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
 import { recordingAdapter, renderWithArrangement } from './helpers/arrangementProvider';
 import { MediaElementProvider } from '../MediaElementProvider';
@@ -108,10 +108,7 @@ const press = (name: string) =>
   act(async () => void fireEvent.click(screen.getByRole('button', { name })));
 const key = (value: string) => act(async () => void fireEvent.keyDown(window, { key: value }));
 const goesFirst = (value: string) =>
-  takenBeforeAnnotationKeys(
-    probe.refs.currentTimeRef,
-    new KeyboardEvent('keydown', { key: value })
-  );
+  takenByShortcutsFirst(probe.refs.currentTimeRef, new KeyboardEvent('keydown', { key: value }));
 
 describe.each([
   ['WebAudioProvider', mountWebAudio],

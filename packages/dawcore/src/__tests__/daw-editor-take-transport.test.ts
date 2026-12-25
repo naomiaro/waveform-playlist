@@ -12,11 +12,7 @@ vi.mock('@waveform-playlist/worklets', async (importOriginal) => ({
   }),
 }));
 
-import {
-  createClipFromSeconds,
-  createTrack,
-  takenBeforeAnnotationKeys,
-} from '@waveform-playlist/core';
+import { createClipFromSeconds, createTrack, takenByShortcutsFirst } from '@waveform-playlist/core';
 import { createArrangement, takePosition, type Arrangement } from '@waveform-playlist/engine';
 import {
   makeAudioBuffer,
@@ -680,7 +676,7 @@ describe('Escape goes before the annotation keys', () => {
     s.editor.append(
       Object.assign(document.createElement('daw-keyboard-shortcuts'), { playback: true })
     );
-    const goesFirst = () => takenBeforeAnnotationKeys(s.editor, escape);
+    const goesFirst = () => takenByShortcutsFirst(s.editor, escape);
     expect(goesFirst()).toBe(false);
     await s.record(false);
     expect(goesFirst()).toBe(true);

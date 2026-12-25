@@ -911,7 +911,7 @@ export const useTrackUse = () => useSlot(TrackUseContext, 'useTrackUse', WEB_AUD
 export const useEditorControlsOptional = () => orNull(use(EditorControlsContext));
 /**
  * INTERNAL: the object that names this editor in core's shortcuts-first
- * registry (`registerShortcutsFirst`, `takenBeforeAnnotationKeys`; #1170), or
+ * registry (`registerShortcutsFirst`, `takenByShortcutsFirst`; #1170), or
  * `null` outside a provider: the nearest provider's `currentTimeRef`, which it
  * owns and keeps for its whole life. Never causes a render.
  */

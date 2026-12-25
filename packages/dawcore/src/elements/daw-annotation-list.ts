@@ -9,7 +9,7 @@ import {
   isComposingKey,
   isContextMenuClick,
   readableText,
-  takenBeforeAnnotationKeys,
+  takenByShortcutsFirst,
   ticksToBarBeat,
   DEFAULT_ANNOTATION_WIDGET_LABEL,
   FORCED_COLORS_QUERY,
@@ -539,7 +539,7 @@ export class DawAnnotationListElement extends LitElement {
     if (annotationRowKey(e, false) === 'enter') {
       if (!track.editable) return;
       // The list's editor is its track's, wherever the list is on the page.
-      if (takenBeforeAnnotationKeys(track.closest('daw-editor'), e)) return;
+      if (takenByShortcutsFirst(track.closest('daw-editor'), e)) return;
       e.preventDefault();
       e.stopPropagation();
       this._enterRow(a.id);

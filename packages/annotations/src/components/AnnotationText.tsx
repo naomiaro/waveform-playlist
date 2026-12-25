@@ -252,7 +252,7 @@ export interface AnnotationTextProps {
    * Asked before F2 enters a row: `true` leaves the key to a shortcut that
    * goes first. `<AnnotationList>` gives the check of its own provider (the
    * app's shortcuts, #1170); a list of your own can give
-   * `(event) => takenBeforeAnnotationKeys(editor, event)`, with core's function
+   * `(event) => takenByShortcutsFirst(editor, event)`, with core's function
    * and the provider's `currentTimeRef` as `editor`. Without it F2 always
    * enters the row.
    */

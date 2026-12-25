@@ -4150,7 +4150,7 @@ function annotationFocusAfterChange(
 // The registry is on globalThis under a versioned key, so two copies of core share it.
 type TakesKeyFirst = (event: KeyboardEvent) => boolean;
 function registerShortcutsFirst(editor: object | null, takes: TakesKeyFirst): () => void; // returns the unregister function
-function takenBeforeAnnotationKeys(editor: object | null, event: KeyboardEvent): boolean;
+function takenByShortcutsFirst(editor: object | null, event: KeyboardEvent): boolean;
 
 interface UsePlaybackShortcutsOptions {
   enabled?: boolean; // Default: true
