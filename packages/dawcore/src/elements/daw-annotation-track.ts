@@ -43,6 +43,7 @@ interface AnnotationHostEditor extends HTMLElement {
   readonly _playheadHeld: boolean;
   _annotationSecondsToTicks(seconds: number): number;
   _annotationTicksToSeconds(ticks: number): number;
+  readonly _hasAnnotationTempo: boolean;
   ppqn: number;
 }
 
@@ -318,6 +319,7 @@ export class DawAnnotationTrackElement extends LitElement {
       console.warn(
         '[dawcore] daw-annotation-track: tick-based boundary edits need a parent <daw-editor> for tempo conversion' +
           (editorNotDefinedYet(this) ? ' (it is not defined yet)' : '') +
+          (editor ? ' (its engine is gone, and the next one is not there yet)' : '') +
           ' — call ignored'
       );
       return;

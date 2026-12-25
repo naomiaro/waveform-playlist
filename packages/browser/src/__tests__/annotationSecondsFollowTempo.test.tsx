@@ -345,16 +345,57 @@ describe('WebAudioProvider: what a sweep costs and what it must not break', () =
     act(() => engine().setTempo(140));
     expectTimes(store, [[1.7, 2.2]]);
     expect(beforeChange).toHaveBeenCalledTimes(1);
-    // An edit of the app is kept, and is drawn once: the sweep's change is in the same render.
+    // An edit of the app is one change: the seconds are asked for again, and are the same.
     renders = [];
     const told = vi.fn();
     store.subscribe(told);
     act(() => store.update((list) => list.map((a) => ({ ...a, lines: ['edited'] }))));
     expect(shown[0].lines).toEqual(['edited']);
     expect(beforeChange).toHaveBeenCalledTimes(3);
-    expect(told).toHaveBeenCalledTimes(2);
+    expect(told).toHaveBeenCalledTimes(1);
     expect(renders).toHaveLength(1);
   });
+
+  const roundTime = (value: number) => Math.round(value * 10) / 10;
+  type Rule = (
+    next: readonly AnnotationData[],
+    current: readonly AnnotationData[]
+  ) => readonly AnnotationData[];
+  it.each<[string, Rule]>([
+    [
+      'rounds',
+      (next) => next.map((a) => ({ ...a, start: roundTime(a.start), end: roundTime(a.end) })),
+    ],
+    [
+      'refuses what changes the first one',
+      (next, current) => (next[0].start === current[0].start ? next : current),
+    ],
+    [
+      'keeps the first one',
+      (next, current) => next.map((a) => (a.id === current[0].id ? { ...current[0] } : a)),
+    ],
+  ])(
+    'an undo of the app has one step for each edit, under a rule that %s',
+    async (_, beforeChange) => {
+      const { store } = await mount({
+        list: [VERSE, inTicks('b', 5760, 6720)],
+        storeOptions: { beforeChange },
+      });
+      act(() => engine().setTempo(140));
+      const past: (readonly AnnotationData[])[] = [];
+      let last = store.getAnnotations();
+      store.subscribe(() => {
+        past.push(last);
+        last = store.getAnnotations();
+      });
+      for (const text of ['one', 'two']) {
+        act(() =>
+          store.update((list) => list.map((a) => (a.id === 'b' ? { ...a, lines: [text] } : a)))
+        );
+      }
+      expect(past.map((list) => list[1].lines[0])).toEqual(['b', 'one']);
+    }
+  );
 
   it('a lock of one annotation is asked again when it is off', async () => {
     let isLocked = true;

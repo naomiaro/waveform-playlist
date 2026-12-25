@@ -1,5 +1,6 @@
 import type { AnnotationData } from '../types';
 import { freezeAnnotations } from './devFreeze';
+import { isSameAnnotationList } from './sameList';
 import {
   annotationListProblem,
   annotationProblemMessage,
@@ -73,6 +74,11 @@ export interface AnnotationStoreOptions {
    * checked) and the current one, returns the list to store (which is put in
    * time order and checked too): `next` to accept, `current` to refuse,
    * or another list to adjust (e.g. clamp an edge so it does not overlap).
+   * A result with the same content as the current list changes nothing: the
+   * store keeps the array it has and tells nobody. The same: the same
+   * annotations in the same order, every field with the same value; an object
+   * or an array of your own in a field is the same only as the same object.
+   * Read from the options at each change.
    * Not called for the initial list. A throw from it reaches the caller of
    * `set` or `update`, and the store keeps its value.
    */
@@ -171,15 +177,16 @@ export function createAnnotationStore(
 ): Required<AnnotationStore> {
   let annotations = freezeAnnotations(prepare(initial));
   const listeners = new Set<{ listener: (change?: AnnotationStoreChange) => void }>();
-  const { beforeChange } = options;
 
   const commit = (proposed: readonly AnnotationData[], rename?: readonly [string, string]) => {
     if (proposed === annotations) return;
     let next = prepare(proposed);
+    const { beforeChange } = options;
     if (beforeChange) {
       const adjusted = beforeChange(next, annotations);
       if (adjusted === annotations) return;
       if (adjusted !== next) next = prepare(adjusted);
+      if (isSameAnnotationList(next, annotations)) return;
     }
     annotations = freezeAnnotations(next);
     const renamed =

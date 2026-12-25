@@ -28,6 +28,7 @@ function makeHost() {
     _secondsToTicks: (s: number) => Math.round(s * 960),
     _ticksToSeconds: (t: number) => t / 960,
     _annotationSecondsToTicks: (s: number) => Math.round(s * 960),
+    _hasAnnotationTempo: true,
     _annotationTicksToSeconds: (t: number) => t / 960,
     _annotationDragEnded: () => {},
   };

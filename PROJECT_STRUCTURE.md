@@ -104,6 +104,7 @@ waveform-playlist/
   - `holdFocus.ts` — `holdFocus(doc, isMoved)`: gives the focus back to an element that lost it by being moved in the DOM (a dragged clip or track in React, a track reorder in dawcore)
   - `focusAfterRemoval.ts` — where the focus goes when its item is removed: `focusAfterRemoval(focusedId, before, after)`, `createRowFocus(isDragged?)` (the rows of track controls of both editors), `ignoreHeldEnter(event)`
   - `annotations/bounds.ts` — `applyAnnotationBounds(current, changes)`, `AnnotationBoundsChange`: writes `start`/`end` by id, keeps everything else, returns `current` when nothing changes (what an edge drag's release writes)
+  - `annotations/sameList.ts` (not exported) — whether two lists certainly hold the same content; a store with a rule tells nobody then
   - `annotations/secondsSweep.ts` — `createAnnotationSecondsSweep(options)`: the seconds of tick-based annotations from their ticks at the tempo there is; `WebAudioProvider` and `<daw-editor>` run it
   - `annotations/lookup.ts` — `createAnnotationLookup()`, `AnnotationLookup`: per-frame lookups for a playback loop, `atTime` (the annotation the playhead is in: `start <= time < end`, the first in list order) and `byId`, cached against the array's identity. Both React providers and dawcore's annotation lane and list find the playing annotation with it
   - `annotations/playEnd.ts` — `annotationPlayEnd()`: where a running play of an annotation ends, the end the annotation has now; both React providers and `<daw-editor>` call it

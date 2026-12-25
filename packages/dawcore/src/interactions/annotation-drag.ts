@@ -37,6 +37,8 @@ export interface AnnotationDragHost {
   /** The conversions of tick-based annotations: the tempos that place the clips. */
   _annotationSecondsToTicks(seconds: number): number;
   _annotationTicksToSeconds(ticks: number): number;
+  /** False while no tempo says where a tick is: a tick-based edge is not dragged. */
+  readonly _hasAnnotationTempo: boolean;
   /** An edge drag on `track` ended: what it wrote is committed now (#1295). */
   _annotationDragEnded(track: DawAnnotationTrackElement): void;
 }
@@ -214,6 +216,7 @@ export class AnnotationDragHandler {
     const origin = trackOwner(track).list();
     const index = origin.findIndex((a) => a.id === annotationId);
     if (index === -1) return;
+    if (isTickBased(origin[index]) && !this._host._hasAnnotationTempo) return;
     const edge = boundary.getAttribute('data-edge') as 'start' | 'end';
     const captureEl = boundary;
 

@@ -86,6 +86,22 @@ describe('useCreateAnnotationStore', () => {
     expect(store!.getAnnotations().map((a) => a.id)).toEqual(['accepted']);
   });
 
+  it('without a rule an equal list is told, as in createAnnotationStore; with one it is not', () => {
+    let store: AnnotationStore | null = null;
+    const Probe: React.FC<{ options?: AnnotationStoreOptions }> = ({ options }) => {
+      store = useCreateAnnotationStore(() => [note('a')], options);
+      return null;
+    };
+    const { rerender } = render(<Probe />);
+    const told = vi.fn();
+    store!.subscribe(told);
+    store!.set([note('a')]);
+    expect(told).toHaveBeenCalledTimes(1);
+    rerender(<Probe options={{ beforeChange: (next) => next }} />);
+    store!.set([note('a')]);
+    expect(told).toHaveBeenCalledTimes(1);
+  });
+
   it('a throw from init reaches the nearest error boundary', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     class Boundary extends React.Component<{ children: React.ReactNode }, { error: Error | null }> {

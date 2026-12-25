@@ -115,7 +115,7 @@ annotationStore.getAnnotations()[0].start; // about 1.71
 ```
 
 - It is one change of the store for all of them, and none when nothing differs. Your subscribers are told, and `beforeChange` is asked, as for every change. A rule that returns `current` for it leaves the old seconds, and is asked again at the next change of the store or the tempo. A lock against the user's edits should let it through: the ids, the ticks and the text are the same, as in the [upgrade guide's sample](/docs/react/upgrading#tick-based-annotations-stay-on-their-beats-when-the-tempo-changes).
-- A rule that adjusts the seconds (rounds them, say) is asked once more after each change, and your subscribers are told once more. One that also changes the ticks on every call is stopped after 10 writes, with one warning.
+- A rule that adjusts the seconds (rounds them, say) is asked once more after each change, by each provider the store is given to; your subscribers are told only if the seconds differ. One that also changes the ticks on every call is stopped after 10 writes, with one warning.
 - While there is no engine, the seconds are the ones you gave.
 - An annotation whose ticks give a time the store refuses keeps its seconds, with one warning.
 - A change of the tempo ends an edge drag that is in progress, and the edges go back to where they were before it.
@@ -272,6 +272,8 @@ A subscriber that throws is reported with a console warning; the other subscribe
 - `current` refuses it: nothing changes and no subscriber is told;
 - another list adjusts it: that list is stored (and checked as any other list).
 
+When the result has the same content as the current list, nothing changes: the store keeps the array it has and tells nobody. So an undo you build from the notifications gets no empty step from a rule that rounds. The content is the same when the same annotations are in the same order and every field has the same value, your own fields included. An object or an array in a field of your own is the same only when it is the same object; the `lines` are compared by their text.
+
 It is not called for the initial list, nor when the proposed list is the current array itself (an `update` that returns `current`). Nor is it called for a list that fails the store's checks: those run first and throw (see [What the Store Refuses](#what-the-store-refuses)), so a rule cannot repair an invalid list.
 
 ```tsx
@@ -298,7 +300,7 @@ const annotationStore = useCreateAnnotationStore(() => initialAnnotations, {
 
 What the user sees when a change is refused or adjusted: an edge released where the rule refuses it goes back to where the store has it, a refused boundary key does nothing, and a text or id field whose edit was not stored shows the stored value again. With the built-in boxes (which use the provider's preview) the boxes show a dragged edge where the pointer is, and the rule applies once, on release. A row of boxes of your own that calls `useAnnotationDragHandlers` without `preview` writes every move with `update`, so the rule applies to each move.
 
-`useCreateAnnotationStore` follows `beforeChange`: the store calls the function passed on the most recent committed render, so a rule that reads your component's state sees its current value. `createAnnotationStore` keeps the function it was given.
+`useCreateAnnotationStore` follows `beforeChange`: the store calls the function passed on the most recent committed render, so a rule that reads your component's state sees its current value. `createAnnotationStore` reads `beforeChange` from the options object you gave it, at each change.
 
 Return `current` to refuse; do not throw. A throw from `beforeChange` reaches the caller of `set` or `update`, and the store keeps its value.
 

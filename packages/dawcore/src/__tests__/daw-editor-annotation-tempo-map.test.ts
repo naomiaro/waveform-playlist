@@ -3,7 +3,13 @@
 // tempos and the page gives no tick callbacks (#1099): the real native adapter.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
-import { makeAudioBuffer, mountEditor, stubPeakPipeline, tick } from './helpers/editor-harness';
+import {
+  makeAudioBuffer,
+  makeFakeAdapter,
+  mountEditor,
+  stubPeakPipeline,
+  tick,
+} from './helpers/editor-harness';
 import { native } from './helpers/native-adapter';
 
 beforeAll(async () => {
@@ -134,8 +140,8 @@ describe('tick-based annotations of <daw-editor> with several tempos and no tick
 });
 
 describe('tick-based annotations of <daw-editor> while it has no engine', () => {
-  async function takenOut(tempoAt = 960) {
-    const mounted = await mount({ tempoAt });
+  async function takenOut(tempoAt = 960, adapter: any = native()) {
+    const mounted = await mount({ tempoAt, adapter });
     const { editor, lane, a } = mounted;
     const events: string[] = [];
     editor.addEventListener('daw-annotation-update', () => events.push('update'));
@@ -172,11 +178,58 @@ describe('tick-based annotations of <daw-editor> while it has no engine', () => 
     expect(a()).toMatchObject({ start: 2, end: 3 });
   });
 
-  it('are given the seconds of the last tempos when they get other ticks', async () => {
-    const { lane, a } = await takenOut();
+  it('keep their seconds with other ticks, until the next engine', async () => {
+    const { editor, lane, a } = await takenOut();
     lane.querySelector('daw-annotation').endTick = 4800;
     await tick(2);
+    expect(a()).toMatchObject({ start: 3.5, end: 5.5, endTick: 4800 });
+    editor.adapter = native();
+    await tick(3);
     expect(a()).toMatchObject({ start: 3.5, end: 4.5 });
+  });
+
+  it('keep them too after an adapter that converts nothing', async () => {
+    const { editor, a } = await takenOut(0, makeFakeAdapter().adapter);
+    expect(a()).toMatchObject({ start: 4, end: 6 });
+    editor.bpm = 120;
+    await tick(2);
+    expect(a()).toMatchObject({ start: 4, end: 6 });
+    editor.adapter = makeFakeAdapter().adapter;
+    await tick(3);
+    expect(a()).toMatchObject({ start: 2, end: 3 });
+  });
+
+  it('are not edited, by key or by drag, and are again with the next engine', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { editor, lane, a } = await takenOut();
+    const before = a();
+    lane.activeAnnotationId = 'a';
+    warn.mockClear();
+    lane.moveEndBoundary(500);
+    expect(warn.mock.calls).toEqual([
+      [expect.stringContaining('its engine is gone, and the next one is not there yet')],
+    ]);
+    await editor.updateComplete;
+    dragEnd(editor, lane, 100);
+    expect(a()).toEqual(before);
+    editor.adapter = native();
+    await tick(3);
+    lane.moveEndBoundary(500);
+    expect(a()).toMatchObject({ endTick: 6240, end: 6 });
+  });
+
+  it('a drag that the end of the engine cuts off puts its edge back', async () => {
+    const { editor, lane, a } = await mount();
+    const before = a();
+    dragEnd(editor, lane, 100);
+    expect(a()).not.toEqual(before);
+    editor._disposeEngine();
+    expect(a()).toEqual(before);
+  });
+
+  it('the editor lets go of the adapter', async () => {
+    const { editor } = await takenOut();
+    expect(editor._engineAdapter).toBeNull();
   });
 
   it('follow the tick callbacks the page gives meanwhile', async () => {

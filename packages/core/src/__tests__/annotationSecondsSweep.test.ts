@@ -131,11 +131,11 @@ describe('createAnnotationSecondsSweep', () => {
     expect(times(store)).toEqual([[1.7, 2.1]]);
     expect(update).toHaveBeenCalledTimes(1);
     expect(told).toHaveBeenCalledTimes(1);
-    // A change of the app is one more question, and one more change.
+    // A change of the app is one more question. The same seconds again: nobody is told.
     store.update((list) => list.map((a) => ({ ...a, lines: ['other'] })));
     expect(store.getAnnotations()[0].lines).toEqual(['other']);
     expect(update).toHaveBeenCalledTimes(2);
-    expect(told).toHaveBeenCalledTimes(3);
+    expect(told).toHaveBeenCalledTimes(2);
     set(at(100));
     expect(times(store)).toEqual([[2.4, 3]]);
     expect(warn).not.toHaveBeenCalled();
@@ -196,6 +196,27 @@ describe('createAnnotationSecondsSweep', () => {
       store.update(edit);
     });
     set(at(60));
+    expect(times(store)[0]).toEqual([4, 5]);
+  });
+
+  it('also by a subscriber that is told before the sweep', () => {
+    let isLocked = true;
+    const store = createAnnotationStore([inTicks('a', 3840, 4800), inTicks('b', 4800, 5760)], {
+      beforeChange: (next, current) => (isLocked ? [current[0], next[1]] : next),
+    });
+    store.subscribe(() => {
+      if (!isLocked) return;
+      isLocked = false;
+      store.update((list) => list.map((a) => (a.id === 'b' ? { ...a, lines: ['edited'] } : a)));
+    });
+    const sweep = createAnnotationSecondsSweep({
+      annotations: store.getAnnotations,
+      update: store.update,
+      tempo: () => at(60),
+      warn: vi.fn(),
+    });
+    store.subscribe(sweep);
+    sweep();
     expect(times(store)[0]).toEqual([4, 5]);
   });
 
@@ -319,25 +340,107 @@ describe('createAnnotationSecondsSweep', () => {
     ]).toContainEqual(times(store)[0]);
   });
 
-  it('two sweeps of one store under a rule that rounds end, with no warning', () => {
-    const beforeChange = vi.fn((next: readonly AnnotationData[]) =>
-      next.map((a) => ({ ...a, start: Math.round(a.start * 10) / 10 }))
-    );
-    const { store, set, tempo, warn } = followed([inTicks('a', 3840, 4800)], { beforeChange });
-    const other = createAnnotationSecondsSweep({
+  describe.each([
+    ['no rule', undefined],
+    [
+      'a rule that rounds',
+      (next: readonly AnnotationData[]) =>
+        next.map((a) => ({
+          ...a,
+          start: Math.round(a.start * 10) / 10,
+          end: Math.round(a.end * 10) / 10,
+        })),
+    ],
+    [
+      'a lock of the first one',
+      (next: readonly AnnotationData[], current: readonly AnnotationData[]) => [
+        current[0],
+        ...next.slice(1),
+      ],
+    ],
+  ])('several sweeps of one store, under %s', (_, beforeChange) => {
+    function shared(bpms: number[]) {
+      const store = createAnnotationStore([inTicks('a', 3840, 4800), inTicks('b', 4800, 5760)], {
+        beforeChange,
+      });
+      const warn = vi.fn();
+      const sweeps = bpms.map((bpm) =>
+        createAnnotationSecondsSweep({
+          annotations: store.getAnnotations,
+          update: store.update,
+          tempo: () => at(bpm),
+          warn,
+        })
+      );
+      sweeps.forEach((sweep) => store.subscribe(sweep));
+      sweeps.forEach((sweep) => sweep());
+      const told = vi.fn();
+      store.subscribe(told);
+      return { store, told, warn };
+    }
+    const edit = (store: AnnotationStore) =>
+      store.update((list) => list.map((a) => (a.id === 'b' ? { ...a, lines: ['edited'] } : a)));
+
+    it.each([
+      [2, [60, 100]],
+      [3, [60, 100, 140]],
+      [5, [60, 80, 100, 140, 70]],
+    ])('%i at different tempos write once each after an edit', (count, bpms) => {
+      const { store, told, warn } = shared(bpms);
+      edit(store);
+      expect(told.mock.calls.length).toBeLessThanOrEqual(1 + count);
+      expect(store.getAnnotations()[1].lines).toEqual(['edited']);
+      expect(warn).not.toHaveBeenCalled();
+      // The seconds are those of the sweep that was asked last.
+      const seconds = at(bpms[count - 1])(4800);
+      expect(Math.abs(store.getAnnotations()[1].start - seconds)).toBeLessThan(0.06);
+    });
+
+    it.each([2, 3, 5])('%i at one tempo write no more than that', (count) => {
+      const { store, told, warn } = shared(Array.from({ length: count }, () => 70));
+      edit(store);
+      expect(told).toHaveBeenCalledTimes(1);
+      expect(warn).not.toHaveBeenCalled();
+    });
+  });
+
+  it("another store's sweep, asked while this one writes, does its work", () => {
+    const { set, told } = followed([inTicks('a', 3840, 4800)]);
+    const other = followed([inTicks('b', 3840, 4800)]);
+    told.mockImplementationOnce(() => other.set(at(60)));
+    set(at(100));
+    expect(times(other.store)).toEqual([[4, 5]]);
+  });
+
+  it('works again after a sweep whose write threw', () => {
+    let isBroken = true;
+    const { store, set } = followed([inTicks('a', 3840, 4800)], {
+      beforeChange: (next) => {
+        if (isBroken) throw new Error('rule');
+        return next;
+      },
+    });
+    expect(() => set(at(60))).toThrow('rule');
+    isBroken = false;
+    createAnnotationSecondsSweep({
       annotations: store.getAnnotations,
       update: store.update,
-      tempo: () => tempo.now,
-      warn,
+      tempo: () => at(60),
+      warn: vi.fn(),
+    })();
+    expect(times(store)).toEqual([[4, 5]]);
+  });
+
+  it('one that was right and that the rule moves along is not asked for in the same sweep', () => {
+    const { store, set, update } = followed([inTicks('zero', 0, 0), inTicks('a', 3840, 4800)], {
+      beforeChange: (next) => next.map((a) => ({ ...a, end: a.end + 0.01 })),
     });
-    store.subscribe(other);
-    set(at(140));
-    expect(beforeChange).toHaveBeenCalledTimes(2);
-    beforeChange.mockClear();
-    store.update((list) => list.map((a) => ({ ...a, lines: ['x'] })));
-    // The edit, then each sweep's question at the first one's write and at the edit.
-    expect(beforeChange).toHaveBeenCalledTimes(5);
-    expect(warn).not.toHaveBeenCalled();
+    set(at(60));
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(times(store)).toEqual([
+      [0, 0.01],
+      [4, 5.01],
+    ]);
   });
 
   it('can be asked again after an owner that threw', () => {

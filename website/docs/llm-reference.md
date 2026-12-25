@@ -1493,8 +1493,11 @@ interface AnnotationStoreOptions {
   /** The app's rule for every change: gets the proposed list (in time order,
    *  checked) and the current one, returns the list to store (put in time
    *  order and checked too): `next` to accept, `current` to refuse
-   *  (nobody is told), or another list to adjust. Not called for the initial
-   *  list. A throw from it reaches the caller of `set` / `update`, and the
+   *  (nobody is told), or another list to adjust. A result with the same
+   *  content as `current` keeps the store's array and tells nobody: the same
+   *  order, every own field `Object.is`-equal, `lines` by their text, another
+   *  nested object by reference. Read from `options` at each change. Not
+   *  called for the initial list. A throw from it reaches the caller of `set` / `update`, and the
    *  store keeps its value. */
   beforeChange?: (
     next: readonly AnnotationData[],

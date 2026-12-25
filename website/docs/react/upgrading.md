@@ -558,7 +558,7 @@ annotationStore.update((current) =>
 engine.setTempo(140);
 ```
 
-A `beforeChange` that locks tick-based annotations should let their new seconds through, or they no longer match the clips. The change is of the seconds alone when the ids, the ticks and the text are the same:
+A `beforeChange` that locks tick-based annotations should let their new seconds through, or they no longer match the clips. The change is of the seconds alone when the ids, the ticks and the text are the same. The sample compares no more than those, so a change of an annotation's `language`, or of a field of your own, passes the lock: compare those too if your app edits them.
 
 ```tsx
 const isSameButSeconds = (a: AnnotationData, b: AnnotationData | undefined) =>
@@ -577,6 +577,22 @@ const annotationStore = useCreateAnnotationStore(() => initialAnnotations, {
   },
 });
 ```
+
+## `beforeChange`: a result with the same content tells nobody
+
+**Packages:** `@waveform-playlist/core`, `browser`.
+
+When your `beforeChange` returns a list with the same content as the one the annotation store holds, the store keeps the array it has and calls no subscriber. In v18 every list but `current` itself was stored and told, also a copy: a rule that keeps a locked annotation by returning its old object, or that rounds a time back to what it was, gave a notification with nothing in it, and an undo built from the notifications an empty step.
+
+Every field counts, your own included, and the order. An object or an array in a field of your own is the same only when it is the same object; the `lines` are compared by their text. A store without a rule is as before.
+
+**Find:**
+
+```bash
+grep -rnw "beforeChange" src
+```
+
+**Replace with:** nothing, unless your app waits for a notification after every `set` or `update` under such a rule: read `getAnnotations()` after the call.
 
 ## A new engine keeps the tempos and the time signatures
 

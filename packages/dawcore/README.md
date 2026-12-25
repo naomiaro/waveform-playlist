@@ -1808,7 +1808,7 @@ An annotation with `start-tick` and `end-tick` now takes its `start` and `end` f
 
 With one tempo, or with both callbacks set, nothing changes. What else the editor draws and snaps without the callbacks (the playhead, the selection and the clip widths in beats mode, and a musical `snap-to` in time mode) still counts at `editor.bpm`: set the callbacks for a timeline with several tempos. In beats mode without them, the playhead is drawn outside the box of an annotation that plays: at the tempos above, at 672 px while the box is at 384 to 576 px (10 ticks per pixel).
 
-While the editor has no engine (moved in the page, its next adapter not set yet), the annotations keep the seconds they had.
+While the editor has no engine (moved in the page, its next adapter not set yet), tick-based annotations keep the seconds they had, also when their ticks or `editor.bpm` change, and their edges cannot be moved. The next engine gives them the seconds of their ticks. With both callbacks set, those convert all the time.
 
 **Find:**
 

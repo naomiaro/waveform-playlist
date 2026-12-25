@@ -31,17 +31,11 @@ const hasTicksOf = (a: AnnotationData, d: DerivedSeconds) =>
   a.startTick === d.startTick && a.endTick === d.endTick;
 const hasSecondsOf = (a: Seconds, s: Seconds) => a.start === s.start && a.end === s.end;
 
-/** Whether two lists hold the same values, in new objects or not. */
-function isSameList(a: readonly AnnotationData[], b: readonly AnnotationData[]): boolean {
-  return a.length === b.length && a.every((one, i) => isSameAnnotation(one, b[i]));
-}
-function isSameAnnotation(a: AnnotationData, b: AnnotationData): boolean {
-  const keys = Object.keys(a) as (keyof AnnotationData)[];
-  return keys.length === Object.keys(b).length && keys.every((key) => Object.is(a[key], b[key]));
-}
-
 /** The writes one sweep may make: past them, somebody answers each with another change. */
 const MAX_WRITES = 10;
+
+/** The lists the sweeps that write now write to, by the function that reads each. */
+let written: readonly (() => readonly AnnotationData[])[] = [];
 
 /**
  * Makes the sweep of one list of annotations: a function that derives the
@@ -60,6 +54,11 @@ const MAX_WRITES = 10;
  * sweeps. A sweep asked for while one writes is left to that one, which then
  * looks at everything again. Changes that answer every write end after
  * `MAX_WRITES`, with one warning.
+ *
+ * Several sweeps may follow one list (two players that share a store). One that
+ * is asked by the write of another leaves the list to that one, so a change
+ * costs at most one round of writes for each, one after the other. At different
+ * tempos the last one asked decides: one list cannot hold the seconds of both.
  */
 export function createAnnotationSecondsSweep({
   annotations,
@@ -70,8 +69,8 @@ export function createAnnotationSecondsSweep({
   let warned: ReadonlySet<string> = new Set();
   let hasWarnedOfWrites = false;
   let isRunning = false;
-  /** The list as the write in progress left it: at the first sweep its change asks for. */
-  let landed: readonly AnnotationData[] | null = null;
+  /** The sweeps asked for during the write in progress: one by its own change. */
+  let askedMeanwhile = 0;
 
   const warnOnce = (id: string, value: unknown) => {
     if (warned.has(id)) return;
@@ -131,19 +130,25 @@ export function createAnnotationSecondsSweep({
         }
         return;
       }
-      landed = null;
-      write(wrong);
+      askedMeanwhile = 0;
+      const outer = written;
+      written = [...outer, annotations];
+      try {
+        write(wrong);
+      } finally {
+        written = outer;
+      }
       // Edited by others since: what the owner answered may no longer be its answer.
-      const isEditedSince = landed !== null && !isSameList(landed, annotations());
-      answered = isEditedSince ? new Map() : new Map(derived.map((d) => [d.id, d]));
+      answered = askedMeanwhile > 1 ? new Map() : new Map(derived.map((d) => [d.id, d]));
     }
   };
 
   return () => {
     if (isRunning) {
-      landed ??= annotations();
+      askedMeanwhile++;
       return;
     }
+    if (written.some((read) => read() === annotations())) return;
     isRunning = true;
     try {
       run();

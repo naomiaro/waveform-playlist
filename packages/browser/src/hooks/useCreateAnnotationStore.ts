@@ -32,7 +32,10 @@ export function useCreateAnnotationStore(
 
   const [store] = useState(() =>
     createAnnotationStore(init?.(), {
-      beforeChange: (next, current) => (ruleRef.current ? ruleRef.current(next, current) : next),
+      // Read at each change: a store without a rule now has none, not one that accepts all.
+      get beforeChange() {
+        return ruleRef.current;
+      },
     })
   );
   return store;

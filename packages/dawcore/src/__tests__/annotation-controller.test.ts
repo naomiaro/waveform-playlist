@@ -18,6 +18,7 @@ function makeHost() {
     removeController: ReturnType<typeof vi.fn>;
     requestUpdate: ReturnType<typeof vi.fn>;
     updateComplete: Promise<boolean>;
+    _hasAnnotationTempo: boolean;
     _annotationTicksToSeconds: ReturnType<typeof vi.fn>;
     _annotationTrackDropped: ReturnType<typeof vi.fn>;
     _annotationsChanged: ReturnType<typeof vi.fn>;
@@ -31,6 +32,7 @@ function makeHost() {
     removeController: vi.fn(),
     requestUpdate: vi.fn(),
     updateComplete: Promise.resolve(true),
+    _hasAnnotationTempo: true,
     _annotationTicksToSeconds: vi.fn((t: number) => t / 960), // 60 BPM at ppqn 960 → 1 beat = 1 second
     _annotationTrackDropped: vi.fn(),
     _annotationsChanged: vi.fn(),
