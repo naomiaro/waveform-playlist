@@ -232,7 +232,7 @@
 
   <script type="module">
     import { Transport } from '@dawcore/transport';
-    import { SLIDER_TOUCH_ACTION, followSliderTouch } from '@waveform-playlist/core';
+    import { SLIDER_TOUCH_ACTION, followSliderTouch, ignoreHeldEnter } from '@waveform-playlist/core';
 
     const audioCtx = new AudioContext({ sampleRate: 48000 });
     const transport = new Transport(audioCtx, { tempo: 120, numerator: 4, denominator: 4 });
@@ -279,6 +279,7 @@
     // --- Count-In ---
     let countInEnabled = false;
 
+    countInBtn.addEventListener('keydown', ignoreHeldEnter);
     countInBtn.addEventListener('click', () => {
       countInEnabled = !countInEnabled;
       transport.setCountIn(countInEnabled);

@@ -94,9 +94,33 @@ interface AnnotationData {
 | No annotation ends before it starts (a start equal to its end is allowed).                                                                                                                                                                                                                                                       | Yes: a `TypeError`                                                         |
 | No two annotations overlap. They may touch: one's `end` equal to the next one's `start`.                                                                                                                                                                                                                                         | Yes: a `TypeError`                                                         |
 
-A tick-based list is judged on its ticks (the React editor draws and plays an annotation by its `start` and `end`, and a tempo change does not move them: when your app changes the tempo, write the new seconds to the store); a seconds-based list is judged on the clip-time grid, so annotations laid end to end in decimal seconds (an end of `0.1 + 0.2`, the next start `0.3`) touch. Order is not a rule: the store sorts each list it is given by start (by `startTick` in a tick-based list), and annotations that start together by their end, so a zero-length annotation comes before the one that starts where it is (the boundary math takes an annotation's neighbours from its place in the list); annotations equal in both keep the given order. An annotation may be shorter than the 0.1 s minimum of an edge drag (loaded that way).
+A tick-based list is judged on its ticks (the React editor draws and plays an annotation by its `start` and `end`, which follow the ticks: see [Tick-Based Annotations and the Tempo](#tick-based-annotations-and-the-tempo)); a seconds-based list is judged on the clip-time grid, so annotations laid end to end in decimal seconds (an end of `0.1 + 0.2`, the next start `0.3`) touch. Order is not a rule: the store sorts each list it is given by start (by `startTick` in a tick-based list), and annotations that start together by their end, so a zero-length annotation comes before the one that starts where it is (the boundary math takes an annotation's neighbours from its place in the list); annotations equal in both keep the given order. An annotation may be shorter than the 0.1 s minimum of an edge drag (loaded that way).
 
 The React editor edits seconds. A tick-based list is drawn from its seconds, but its times are not edited here: an edge drag, a boundary key and an action button that would change a tick-based annotation's times change nothing and write `[waveform-playlist] annotation "<id>" is tick-based: the React editor edits seconds-based annotations only. The change is refused.` (text and id edits work). `<daw-annotation-track>` edits tick-based lists.
+
+### Tick-Based Annotations and the Tempo
+
+An annotation with both `startTick` and `endTick` stays on its beats. Under `WebAudioProvider` its `start` and `end` are worked out from the ticks at the engine's tempo, tempos set at a tick included, and written to your store: when the tempo changes, when the store changes and when an engine is ready. `<daw-editor>` does the same.
+
+```tsx
+// Ticks count in the adapter's `ppqn`: 192 for the Tone.js adapter, unless you give it another.
+const annotationStore = useCreateAnnotationStore(() => [
+  // Quarter notes 4 to 5: 2 to 2.5 s at 120 bpm
+  { id: 'verse', start: 2, end: 2.5, startTick: 768, endTick: 960, lines: ['Verse'] },
+]);
+
+// Later, below the provider, with `playoutRef` from useEngineRefs():
+playoutRef.current?.setTempo(140);
+annotationStore.getAnnotations()[0].start; // about 1.71
+```
+
+- It is one change of the store for all of them, and none when nothing differs. Your subscribers are told, and `beforeChange` is asked, as for every change. A rule that returns `current` for it leaves the old seconds, and is asked again at the next change of the store or the tempo. A lock against the user's edits should let it through: the ids, the ticks and the text are the same, as in the [upgrade guide's sample](/docs/react/upgrading#tick-based-annotations-stay-on-their-beats-when-the-tempo-changes).
+- A rule that adjusts the seconds (rounds them, say) is asked once more after each change, by each provider the store is given to; your subscribers are told only if the seconds differ. One that also changes the ticks on every call is stopped after 10 writes, with one warning.
+- Give every provider that shares a store the same store object, not a copy or a wrapper of it. The providers know by the object that they share one: with two wrappers at different tempos, each corrects the other's seconds until the stop after 10 writes.
+- While there is no engine, the seconds are the ones you gave.
+- An annotation whose ticks give a time the store refuses keeps its seconds, with one warning.
+- A change of the tempo ends an edge drag that is in progress, and the edges go back to where they were before it.
+- A seconds-based annotation stays on its seconds. `MediaElementProvider` has no tempo, and leaves both kinds as they are.
 
 The library's own edits stop at a neighbour, or carry it with linked endpoints: an edge drag and the boundary keys. An edit of the library whose list would still break a rule (Escape putting an edge back where your app added an annotation during the drag, a drag move after your app moved the dragged annotation, an action button whose action makes two annotations overlap) changes nothing and writes a console warning that names the rule, in every build, once per drag:
 
@@ -243,11 +267,13 @@ A subscriber that throws is reported with a console warning; the other subscribe
 
 ### Your Rules for Every Change: `beforeChange`
 
-`beforeChange(next, current)` is called for every `set`, `update` and `rename`, the library's included (an edge release, a boundary key, a text or action-button edit in the list, and its id edit, which is a `rename`). A rule that refuses a rename refuses it whole; one that returns a list without the new id in place of the old is not reported as a rename: the selection is cleared if the list no longer holds the old id, and stays if it does. It gets the proposed list and the current one, and returns the list to store:
+`beforeChange(next, current)` is called for every `set`, `update` and `rename`, the library's included (an edge release, a boundary key, a text or action-button edit in the list, its id edit, which is a `rename`, and the seconds of [tick-based annotations](#tick-based-annotations-and-the-tempo) after a tempo change). A rule that refuses a rename refuses it whole; one that returns a list without the new id in place of the old is not reported as a rename: the selection is cleared if the list no longer holds the old id, and stays if it does. It gets the proposed list and the current one, and returns the list to store:
 
 - `next` stores the change;
 - `current` refuses it: nothing changes and no subscriber is told;
 - another list adjusts it: that list is stored (and checked as any other list).
+
+When you return another list and it has the same content as the current one, nothing changes: the store keeps the array it has and tells nobody. So an undo you build from the notifications gets no empty step from a rule that rounds, or that puts a locked annotation back. When you return `next` itself, the change is stored and told, as without a rule. The content is the same when the same annotations are in the same order and every field has the same value, your own fields included; the `lines` are compared by their text. An object or an array in a field of your own is compared by identity: to change one, replace it with a new one. The store does not see a change made inside it.
 
 It is not called for the initial list, nor when the proposed list is the current array itself (an `update` that returns `current`). Nor is it called for a list that fails the store's checks: those run first and throw (see [What the Store Refuses](#what-the-store-refuses)), so a rule cannot repair an invalid list.
 
@@ -309,7 +335,7 @@ The drag ends and writes nothing more, its preview cleared, when the dragged ann
 
 ### `annotationStore` Prop
 
-Both providers take the same prop, an `AnnotationStore`. The provider publishes what the store holds (`useAnnotations()`) and writes nothing back. Without it there are no annotations: `useAnnotations().annotations` is `[]`, the boxes and the list draw nothing, and the drag, the boundary keys and the list's edits have nothing to write to.
+Both providers take the same prop, an `AnnotationStore`. The provider publishes what the store holds (`useAnnotations()`) and keeps no copy; `WebAudioProvider` writes the seconds of [tick-based annotations](#tick-based-annotations-and-the-tempo) to it when the tempo changes. Without it there are no annotations: `useAnnotations().annotations` is `[]`, the boxes and the list draw nothing, and the drag, the boundary keys and the list's edits have nothing to write to.
 
 ### `annotationList` Prop
 
@@ -467,6 +493,7 @@ const annotationActions: AnnotationAction[] = [
   {
     text: '+',
     title: 'Move the end 10 ms later',
+    repeats: true, // a step: a held Enter goes on
     action: (annotation, index, annotations, opts) => {
       // Up to the next annotation's start; with linked endpoints, carrying
       // that start no further than the next annotation's end.
@@ -492,6 +519,8 @@ const annotationActions: AnnotationAction[] = [
 
 <AnnotationList actions={annotationActions} />;
 ```
+
+An Enter held on a button runs its action once, however long the key is held. Set `repeats: true` on an action that is a step, as `+` above: a held Enter then runs it again and again. Leave it out where a repeat would do harm (split, delete).
 
 An action has a `title` and either a `text` or a `class` (the class names of an icon, written with dots: `'fas.fa-trash'`). The types `AnnotationAction` and `RenderAnnotationItemProps` are exported by `@waveform-playlist/core`, which the browser package depends on.
 

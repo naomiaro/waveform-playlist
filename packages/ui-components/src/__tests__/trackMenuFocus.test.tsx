@@ -6,6 +6,7 @@ import './jsdom-polyfills';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { ThemeProvider } from 'styled-components';
+import { TimeInput } from '../components/TimeInput';
 import { TrackMenu, type TrackMenuItem } from '../components/TrackMenu';
 import { defaultTheme } from '../wfpl-theme';
 
@@ -53,6 +54,75 @@ describe('the focus when a track menu closes', () => {
     fireEvent.click(button);
     expect(isOpen()).toBe(false);
     expect(document.activeElement).toBe(button);
+  });
+
+  it('stays in a time input whose edit an Escape drops; the next Escape closes the menu', () => {
+    render(
+      <ThemeProvider theme={defaultTheme}>
+        <TrackMenu
+          items={[
+            { id: 't', content: <TimeInput id="t" label="Start" value={7} format="seconds" /> },
+          ]}
+        />
+      </ThemeProvider>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Track menu' }));
+    const field = screen.getByLabelText<HTMLInputElement>('Start');
+    field.focus();
+    fireEvent.change(field, { target: { value: 'soon' } });
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(screen.queryByLabelText('Start')).toBe(field);
+    expect(field.value).toBe('7');
+    expect(document.activeElement).toBe(field);
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(screen.queryByLabelText('Start')).toBeNull();
+  });
+
+  it.each([
+    ['after', false],
+    ['before', true],
+  ])(
+    'closes on an Escape that the app prevents on the document %s the menu gets it',
+    (_, capture) => {
+      // The app's Stop shortcut, there before the menu opens and so called first.
+      const stop = vi.fn((e: KeyboardEvent) => e.preventDefault());
+      document.addEventListener('keydown', stop, { capture });
+      try {
+        const { button, choice } = open();
+        fireEvent.keyDown(choice, { key: 'Escape' });
+        expect(stop).toHaveBeenCalledTimes(1);
+        expect(isOpen()).toBe(false);
+        expect(document.activeElement).toBe(button);
+      } finally {
+        document.removeEventListener('keydown', stop, { capture });
+      }
+    }
+  );
+
+  it('closes on that Escape also right after one that a field of the menu used', () => {
+    const stop = (e: KeyboardEvent) => e.preventDefault();
+    document.addEventListener('keydown', stop);
+    try {
+      render(
+        <ThemeProvider theme={defaultTheme}>
+          <TrackMenu
+            items={[
+              { id: 't', content: <TimeInput id="t" label="Start" value={7} format="seconds" /> },
+            ]}
+          />
+        </ThemeProvider>
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Track menu' }));
+      const field = screen.getByLabelText('Start');
+      fireEvent.change(field, { target: { value: 'soon' } });
+      fireEvent.keyDown(field, { key: 'Escape' });
+      expect(screen.queryByLabelText('Start')).toBe(field);
+      // From outside the menu, which the note of the last one must not reach.
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+      expect(screen.queryByLabelText('Start')).toBeNull();
+    } finally {
+      document.removeEventListener('keydown', stop);
+    }
   });
 
   it('goes to the button on Escape when a press on plain text left it nowhere', () => {

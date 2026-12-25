@@ -130,9 +130,13 @@ export const PlaybackRateSelect: React.FC<{ rates?: readonly number[]; className
 
 /**
  * Selection time inputs bound to the provider: its selection, and its time
- * format (the one `TimeFormatSelect` and `setTimeFormat()` set).
+ * format (the one `TimeFormatSelect` and `setTimeFormat()` set). `notATime` is
+ * shown and spoken for text that is not a time (English by default).
  */
-export const SelectionTimeInputs: React.FC<{ className?: string }> = ({ className }) => {
+export const SelectionTimeInputs: React.FC<{ className?: string; notATime?: string }> = ({
+  className,
+  notATime,
+}) => {
   const { selectionStart, selectionEnd } = useSelection();
   const { timeFormat } = useDisplaySettings();
   const { setSelection } = usePlaybackControls();
@@ -144,6 +148,7 @@ export const SelectionTimeInputs: React.FC<{ className?: string }> = ({ classNam
       onSelectionChange={setSelection}
       format={timeFormat}
       className={className}
+      notATime={notATime}
     />
   );
 };

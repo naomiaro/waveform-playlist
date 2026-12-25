@@ -63,6 +63,7 @@
 
   <script type="module">
     import { createToneAdapter } from '@waveform-playlist/playout';
+    import { ignoreHeldEnter } from '@waveform-playlist/core';
 
     const editor = document.getElementById('editor');
     editor.adapter = createToneAdapter({ ppqn: 960 });
@@ -98,6 +99,7 @@
       }
     }
 
+    document.getElementById('load-url').addEventListener('keydown', ignoreHeldEnter);
     document.getElementById('load-url').addEventListener('click', () => {
       loadMidi('/media/midi/RedHotChiliPeppers-Otherside.mid');
     });

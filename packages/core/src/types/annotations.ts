@@ -12,7 +12,8 @@ export interface AnnotationData {
   lines: string[];
   language?: string;
   /** Musical position (ticks). Authoritative when BOTH tick fields are set —
-   * start/end seconds are then a derived cache (clip startTick pattern). */
+   * start/end seconds are then a derived cache (clip startTick pattern), which
+   * follows the tempo in both editors (`createAnnotationSecondsSweep`). */
   startTick?: number;
   endTick?: number;
 }
@@ -52,6 +53,12 @@ export interface AnnotationAction {
     annotations: AnnotationData[],
     opts: AnnotationActionOptions
   ) => void;
+  /**
+   * An Enter held on the button runs the action again and again, for one that
+   * is a step (a little longer, a little shorter). Default `false`: one press
+   * runs it once, however long the key is held.
+   */
+  repeats?: boolean;
 }
 
 /**

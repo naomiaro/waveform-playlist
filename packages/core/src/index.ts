@@ -45,6 +45,7 @@ export {
 } from './annotations/listRules';
 export type { AnnotationProblem, AnnotationTimeField } from './annotations/listRules';
 export * from './annotations/bounds';
+export * from './annotations/secondsSweep';
 export * from './annotations/formatTime';
 export * from './annotations/lookup';
 export * from './annotations/resume';
@@ -100,6 +101,7 @@ export * from './trackControlText';
 export * from './trackButtonLook';
 export * from './clipBoundaryLook';
 export * from './selectedTrackLook';
+export { stopUnavailablePresses } from './heldPress';
 export * from './toggleInput';
 export * from './sliderTouch';
 export { holdFocus } from './holdFocus';

@@ -39,11 +39,22 @@ interface HeldTake {
 const EMPTY_TAKES: readonly RecordingTake[] = Object.freeze([]);
 const EMPTY_IDS: ReadonlySet<TrackId> = new Set();
 
-/** The takes of one arrangement, and the two lists derived from them. */
+/** The tracks of `held`: `previous` itself while they are the same ones. */
+function trackIdsOf(
+  held: readonly HeldTake[],
+  previous: ReadonlySet<TrackId>
+): ReadonlySet<TrackId> {
+  const ids = new Set(held.map(({ take }) => take.trackId));
+  if (ids.size === previous.size && [...ids].every((id) => previous.has(id))) return previous;
+  return ids.size > 0 ? ids : EMPTY_IDS;
+}
+
+/** The takes of one arrangement, and the lists derived from them. */
 export class Takes {
   private _held: readonly HeldTake[] = [];
   private _running: readonly RecordingTake[] = EMPTY_TAKES;
   private _trackIds: ReadonlySet<TrackId> = EMPTY_IDS;
+  private _heldTrackIds: ReadonlySet<TrackId> = EMPTY_IDS;
 
   /**
    * `changed`: a take was added, removed or changed its phase. `latencyNow`: of
@@ -82,6 +93,11 @@ export class Takes {
     return this._trackIds;
   }
 
+  /** The tracks of all the takes, one that starts or is being saved included. The same Set until it changes. */
+  get heldTrackIds(): ReadonlySet<TrackId> {
+    return this._heldTrackIds;
+  }
+
   add(take: RecordingTake): () => void {
     const isHeld = () => this._held.some((held) => held.take === take);
     if (isHeld()) throw new Error('[waveform-playlist] addTake: this take was added already.');
@@ -117,11 +133,13 @@ export class Takes {
       running.length === this._running.length && running.every((t, i) => t === this._running[i]);
     if (!sameTakes) this._running = running.length > 0 ? Object.freeze(running) : EMPTY_TAKES;
 
-    const ids = new Set(this._held.filter((h) => h.recorded).map((h) => h.take.trackId));
-    const sameIds =
-      ids.size === this._trackIds.size && [...ids].every((id) => this._trackIds.has(id));
-    if (!sameIds) this._trackIds = ids.size > 0 ? ids : EMPTY_IDS;
-    this._changed(trackId, !sameIds);
+    this._heldTrackIds = trackIdsOf(this._held, this._heldTrackIds);
+    const before = this._trackIds;
+    this._trackIds = trackIdsOf(
+      this._held.filter((h) => h.recorded),
+      before
+    );
+    this._changed(trackId, this._trackIds !== before);
   }
 }
 

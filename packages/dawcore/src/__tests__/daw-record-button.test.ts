@@ -103,6 +103,83 @@ describe('daw-record-button capability detection (#474 foundation)', () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
+  it('Space and Enter on it warn too: they make no click there', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const button = mount(() => {});
+    await nextFrame();
+    await button.updateComplete;
+    const press = (key: string) => {
+      const event = new KeyboardEvent('keydown', {
+        key,
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+      });
+      button.shadowRoot!.querySelector('button')!.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(press('Tab')).toBe(false);
+    expect(warn).not.toHaveBeenCalled();
+    expect(press(' ')).toBe(true);
+    expect(press('Enter')).toBe(true);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  describe('a press that began while it was unavailable', () => {
+    /** A target that says with no event when it can record: only a redraw reads it. */
+    async function silent() {
+      const target = { canPlay: false, startRecording: vi.fn(), stopRecording: () => {} };
+      let element!: HTMLElement;
+      const button = mount((el) => (element = Object.assign(el, target)));
+      const set = (canPlay: boolean) => Object.assign(element, { canPlay });
+      set(true);
+      await nextFrame();
+      await button.updateComplete;
+      const heard = vi.fn();
+      // The page's own, before every bubbling listener.
+      button.addEventListener('click', heard, { capture: true });
+      const inner = button.shadowRoot!.querySelector('button')!;
+      const send = (event: Event) => inner.dispatchEvent(event);
+      const init = { bubbles: true, composed: true, cancelable: true };
+      return {
+        set,
+        heard,
+        startRecording: target.startRecording,
+        pointer: (type: string) => {
+          const id = { pointerId: 1, pointerType: 'mouse' };
+          send(Object.assign(new Event(type, init), id));
+        },
+        click: () => send(new MouseEvent('click', { ...init, detail: 1 })),
+        key: (repeat: boolean) => send(new KeyboardEvent('keydown', { ...init, key: ' ', repeat })),
+      };
+    }
+
+    it('of a pointer: neither the button nor a capture listener of the page hears its click', async () => {
+      const s = await silent();
+      s.set(false);
+      s.pointer('pointerdown');
+      s.set(true);
+      s.pointer('pointerup');
+      s.click();
+      expect(s.heard).not.toHaveBeenCalled();
+      expect(s.startRecording).not.toHaveBeenCalled();
+      s.pointer('pointerdown');
+      s.pointer('pointerup');
+      s.click();
+      expect(s.heard).toHaveBeenCalledTimes(1);
+      expect(s.startRecording).toHaveBeenCalledTimes(1);
+    });
+
+    it('of Space', async () => {
+      const s = await silent();
+      s.set(false);
+      expect(s.key(false)).toBe(false);
+      s.set(true);
+      expect(s.key(true)).toBe(false);
+      expect(s.key(false)).toBe(true);
+    });
+  });
+
   it('warns once on first pointer interaction with an unsupported control', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const button = mount(() => {});

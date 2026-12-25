@@ -138,6 +138,26 @@ describe('AnnotationText with a store', () => {
   });
 });
 
+describe('AnnotationText: a held Enter on a control', () => {
+  it('presses it once, unless the action has `repeats`', () => {
+    const action = () => {};
+    const { getAllByTitle } = renderList(createAnnotationStore(list()), {
+      controls: [
+        { text: 'split', title: 'Split', action },
+        { text: '+', title: 'Longer', action, repeats: true },
+        { text: '-', title: 'Shorter', action, repeats: false },
+      ],
+    });
+    // `true`: not prevented, so the browser clicks.
+    const presses = (title: string, repeat: boolean) =>
+      fireEvent.keyDown(getAllByTitle(title)[0], { key: 'Enter', repeat });
+    for (const title of ['Split', 'Longer', 'Shorter']) expect(presses(title, false)).toBe(true);
+    expect(presses('Split', true)).toBe(false);
+    expect(presses('Longer', true)).toBe(true);
+    expect(presses('Shorter', true)).toBe(false);
+  });
+});
+
 describe('AnnotationText: a control whose list breaks a rule of a list (#960)', () => {
   it('changes nothing and warns, without throwing', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

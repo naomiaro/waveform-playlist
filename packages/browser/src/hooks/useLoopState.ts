@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useRef, type RefObject } from 'react';
-import { clipTimeSeconds, clipTimeUnits, constantTempo } from '@waveform-playlist/core';
+import { clipTimeSeconds, clipTimeUnits } from '@waveform-playlist/core';
 import type { Arrangement, EditorEngine, PlayoutAdapter } from '@waveform-playlist/engine';
+import { engineTempo } from '../providerInternals/engineTempo';
 
 export interface UseLoopStateProps {
   engineRef: RefObject<EditorEngine | null>;
@@ -25,18 +26,12 @@ export interface LoopControls {
 /** An end of the loop in quarter notes, which a tempo change leaves where it is. */
 type Beat = number;
 
-/** The tempo there is now, in quarter notes: the adapter's own conversions,
- *  else one bpm (the engine's rule for an adapter that has none). */
+/** The tempo there is now, in quarter notes. */
 function tempoOf(engine: EditorEngine, adapter: PlayoutAdapter | null) {
-  const { bpm, ppqn } = engine.getState();
-  const single = constantTempo(bpm, [4, 4], ppqn);
+  const { ppqn, secondsToTicks, ticksToSeconds } = engineTempo(engine, adapter);
   return {
-    toBeat: (seconds: number): Beat =>
-      (adapter?.secondsToTicksExact?.(seconds) ??
-        adapter?.secondsToTicks?.(seconds) ??
-        single.secondsToTicks(seconds)) / ppqn,
-    toSeconds: (beat: Beat): number =>
-      adapter?.ticksToSeconds?.(beat * ppqn) ?? single.ticksToSeconds(beat * ppqn),
+    toBeat: (seconds: number): Beat => secondsToTicks(seconds) / ppqn,
+    toSeconds: (beat: Beat): number => ticksToSeconds(beat * ppqn),
   };
 }
 

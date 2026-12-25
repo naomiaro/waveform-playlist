@@ -363,7 +363,7 @@ The annotation text list, under either provider. It is not a part of a root: ren
 | Prop                    | Type                                             | Default         | Description                                                                                                                                                                                                                                                                                                                                                          |
 | ----------------------- | ------------------------------------------------ | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `height`                | `number`                                         | -               | Height of the list in pixels. Without it the list is at most 200 px high                                                                                                                                                                                                                                                                                             |
-| `actions`               | `AnnotationAction[]`                             | -               | Buttons shown on each row while the provider's `editable` option is on. An action is called with the annotation, its index, the annotations and `{ linkEndpoints, continuousPlay }` as the provider has them. Pass an array that keeps its identity: a new one renders every row                                                                                     |
+| `actions`               | `AnnotationAction[]`                             | -               | Buttons shown on each row while the provider's `editable` option is on. An action is called with the annotation, its index, the annotations and `{ linkEndpoints, continuousPlay }` as the provider has them. A held Enter runs it once, unless the action has `repeats: true`. Pass an array that keeps its identity: a new one renders every row                   |
 | `scrollActivePosition`  | `ScrollLogicalPosition \| 'none'`                | `'center'`      | Where a row is put when the list scrolls to it: the selected row when the selection changes, the playing row when playback moves to it. `'none'`: the list follows neither                                                                                                                                                                                           |
 | `scrollActiveContainer` | `'nearest' \| 'all'`                             | `'nearest'`     | Which containers scroll: only the list, or the page too                                                                                                                                                                                                                                                                                                              |
 | `children`              | `(item: RenderAnnotationItemProps) => ReactNode` | -               | Draws a row in place of the default one. Called with `{ annotation, index, isActive, isPlaying, onClick, formatTime, fieldTabIndex }` (`isActive`: selected; `isPlaying`: the playhead is in it while playing; `fieldTabIndex`: the `tabIndex` for each button or field of the row). Define it outside the component or memoize it: a new function renders every row |
@@ -554,6 +554,16 @@ Stops playback and returns the cursor to where the last play started.
 - Available while a take runs: a press ends and saves the take and stops playback, and the cursor returns to where the take began
 - After a pause, Stop returns the cursor to where the paused play started, unless the cursor was moved while paused (a click, Rewind, a skip, `seekTo`): then Stop leaves it where it was moved. The same under both providers
 
+### ClearAllButton
+
+Stops playback and calls `onClearAll`, which removes the tracks.
+
+```tsx
+<ClearAllButton onClearAll={() => arrangement.setTracks([])} />
+```
+
+The `label` prop replaces the text, `Clear All`. The button is unavailable (`aria-disabled="true"`) while a take is on any track, until it is saved.
+
 ### RewindButton
 
 Moves the cursor to the start: `seekTo(0)`. During playback, playback goes on from there. Unavailable (`aria-disabled="true"`) while a take runs, as are the three buttons below: the playhead stays with the take.
@@ -732,13 +742,16 @@ Dropdown for selecting time display format.
 
 ### SelectionTimeInputs
 
-Either provider. Two text inputs for the start and the end of the selection; an edit sets the selection when the input loses focus (or on Enter). In the clock formats an edit may also be typed as `1.5` (seconds) or `1:30` (minutes and seconds); text that is not a time changes nothing, and the input shows the selection again. A start typed after the end (or an end before the start) makes the two times change places: the smaller is the start, and the cursor goes there.
+Either provider. Two text inputs for the start and the end of the selection; an edit sets the selection on Enter, with the focus staying in the input, and when the input loses focus. Escape puts the time back. In the clock formats an edit may also be typed as `1.5` (seconds) or `1:30` (minutes and seconds). Text that is not a time changes nothing: it stays, with a message that is shown and spoken, until it is changed or the selection is. A start typed after the end (or an end before the start) makes the two times change places: the smaller is the start, and the cursor goes there.
 
 ```tsx
 <SelectionTimeInputs />
+<SelectionTimeInputs notATime="Keine Zeitangabe. Zum Beispiel 00:01:23.500" />
 ```
 
-The times are shown and parsed in the provider's time format: the one `TimeFormatSelect` shows and `usePlaybackControls().setTimeFormat()` sets. No select has to be on the page. The controlled component of the same name in `@waveform-playlist/ui-components` takes the format as a prop: `selectionStart`, `selectionEnd`, `onSelectionChange`, `format` (default `hh:mm:ss.uuu`), `className`.
+`notATime` is the message. The default is English, with an example in the format shown: `Not a time. Write it like 00:01:23.500`. Its space under the input is always kept, so nothing moves when it appears; in a row, `align-items: baseline` keeps the inputs level with what is beside them.
+
+The times are shown and parsed in the provider's time format: the one `TimeFormatSelect` shows and `usePlaybackControls().setTimeFormat()` sets. No select has to be on the page. The controlled component of the same name in `@waveform-playlist/ui-components` takes the format as a prop: `selectionStart`, `selectionEnd`, `onSelectionChange`, `format` (default `hh:mm:ss.uuu`), `className`, `notATime`. `TimeInput`, from the same package, is one such input.
 
 ## Checkboxes
 
@@ -865,7 +878,7 @@ The track's menu: how the track is drawn (waveform, spectrogram, both) and its s
 
 ### TrackRemoveButton
 
-A close button at the top left corner of the track's slot (it positions itself; put it anywhere among the children). A click calls `onRemove`. It selects the track first, as a click on every control in the slot does, so nothing is selected once the track is gone. The keyboard focus then goes to the next track's remove button ([Track Management](/docs/react/guides/track-management#a-remove-button-and-a-reorder-grip)). One press of Enter removes one track, however long it is held.
+A close button at the top left corner of the track's slot (it positions itself; put it anywhere among the children). A click calls `onRemove`. It selects the track first, as a click on every control in the slot does, so nothing is selected once the track is gone. The keyboard focus then goes to the next track's remove button ([Track Management](/docs/react/guides/track-management#a-remove-button-and-a-reorder-grip)). One press of Enter removes one track, however long it is held. It is unavailable (`aria-disabled="true"`, focus kept) while a take is on the track, which [stays until the take is saved](/docs/react/guides/recording).
 
 | Prop       | Type                            | Description                                                                      |
 | ---------- | ------------------------------- | -------------------------------------------------------------------------------- |

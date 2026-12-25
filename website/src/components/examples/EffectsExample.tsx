@@ -4,7 +4,7 @@ import styled from 'styled-components';
 import { FileDropZone } from '../FileDropZone';
 
 import JSZip from 'jszip';
-import { audioTrack, type AudioTrackOptions } from '@waveform-playlist/core';
+import { audioTrack, ignoreHeldEnter, type AudioTrackOptions } from '@waveform-playlist/core';
 import {
   PlayPauseButton,
   StopButton,
@@ -53,6 +53,7 @@ import {
   Header,
   ButtonGroup,
   BaseControlButton,
+  stopUnavailableClicks,
 } from '@waveform-playlist/ui-components';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { EffectRack, TrackEffectControls } from '../effects';
@@ -120,10 +121,12 @@ const VisualizerCanvas = styled.canvas`
   border: 1px solid #2a2a2a;
 `;
 
+// Aligned on the text, not the centre: under the time inputs is the free space
+// of their message.
 const TimeControlsBar = styled.div`
   display: flex;
   gap: 1rem;
-  align-items: center;
+  align-items: baseline;
   justify-content: center;
   padding: 1rem;
   background: var(--ifm-background-surface-color, #f5f5f5);
@@ -183,9 +186,11 @@ const CheckboxLabel = styled.label`
   white-space: nowrap;
 `;
 
+// Beside the inputs, not standing on their line of text.
 const Separator = styled.div`
   width: 1px;
   height: 2rem;
+  align-self: flex-start;
   background: var(--ifm-color-emphasis-300, #ddd);
 `;
 
@@ -637,8 +642,10 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
 
           {exportMode === 'all' ? (
             <BaseControlButton
+              ref={stopUnavailableClicks}
               onClick={handleExportAllAsZip}
-              disabled={isExportingZip || contextTracks.length === 0}
+              onKeyDown={ignoreHeldEnter}
+              aria-disabled={isLoading || isExportingZip || contextTracks.length === 0 || undefined}
             >
               {isExportingZip ? `Exporting ${Math.round(zipProgress * 100)}%` : 'Export ZIP'}
             </BaseControlButton>
