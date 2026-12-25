@@ -19,6 +19,8 @@ import {
   type AnnotationStore,
   type AnnotationStoreOptions,
 } from '@waveform-playlist/core';
+import { EditorEngine, createArrangement } from '@waveform-playlist/engine';
+import { ArrangementContext } from '../contexts/providerContexts';
 import { ClipInteractionOptions, type SnapFunction } from '../contexts/ClipInteractionContext';
 import { useAnnotationDragHandlers } from '../hooks/useAnnotationDragHandlers';
 import { useAnnotationsWithPreview } from '../hooks/useAnnotationsWithPreview';
@@ -80,6 +82,78 @@ function setup(options: { preview?: boolean } = {}) {
 }
 
 const times = (list: readonly AnnotationData[]) => list.map((a) => [a.start, a.end]);
+
+describe('useAnnotationDragHandlers: a change of the tempo during a drag (#1099)', () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  function mount(hasPreview: boolean, options?: AnnotationStoreOptions) {
+    const preview = createValueSource<AnnotationData[] | null>(null);
+    const store = createAnnotationStore(initial(), options);
+    const arrangement = createArrangement();
+    const engine = new EditorEngine({ arrangement });
+    const { result } = renderHook(
+      () =>
+        useAnnotationDragHandlers({
+          store,
+          samplesPerPixel: SAMPLES_PER_PIXEL,
+          sampleRate: SAMPLE_RATE,
+          duration: 10,
+          linkEndpoints: true,
+          preview: hasPreview ? preview : undefined,
+        }),
+      {
+        wrapper: ({ children }) => (
+          <ArrangementContext value={arrangement}>{children}</ArrangementContext>
+        ),
+      }
+    );
+    const drag = (px: number) => act(() => result.current.onDragMove(moveEvent(0, 'end', px)));
+    act(() => result.current.onDragStart(startEvent(0, 'end')));
+    drag(30);
+    return {
+      engine,
+      drag,
+      end: () => act(() => result.current.onDragEnd(endEvent(false))),
+      drawn: () => times(preview.source.getSnapshot() ?? store.getAnnotations()),
+    };
+  }
+  const BEFORE = times(initial());
+
+  it.each([true, false])('cancels it, as in <daw-editor> (preview: %s)', (hasPreview) => {
+    const { engine, drag, end, drawn } = mount(hasPreview);
+    expect(drawn()[0]).toEqual([0, 1.3]);
+    act(() => engine.setTempo(90));
+    expect(drawn()).toEqual(BEFORE);
+    drag(50);
+    end();
+    expect(drawn()).toEqual(BEFORE);
+  });
+
+  it('an edit of the tracks is none: the drag goes on', () => {
+    const { engine, end, drawn } = mount(true);
+    act(() => engine.setTracks([]));
+    end();
+    expect(drawn()[0]).toEqual([0, 1.3]);
+  });
+
+  it("a rule of the app that throws does not reach the tempo's caller", () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let isBroken = false;
+    const { engine } = mount(false, {
+      beforeChange: (next) => {
+        if (isBroken) throw new Error('rule');
+        return next;
+      },
+    });
+    isBroken = true;
+    expect(() => act(() => engine.setTempo(90))).not.toThrow();
+    expect(engine.getState().bpm).toBe(90);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("useAnnotationDragHandlers: the view's snap (#1287)", () => {
   afterEach(() => cleanup());

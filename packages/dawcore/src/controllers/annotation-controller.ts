@@ -4,6 +4,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import {
   annotationBoxName,
   createAnnotationLookup,
+  createAnnotationSecondsSweep,
   readableText,
   DEFAULT_ANNOTATION_WIDGET_LABEL,
 } from '@waveform-playlist/core';
@@ -11,7 +12,6 @@ import type { AnnotationData, AnnotationLookup } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 import type { DawTimeUpdateDetail } from '../events';
 import { annotationLaneHeight } from '../utils/annotation-lane-height';
-import { derivedSeconds, withDerivedSeconds } from '../annotations/seconds-sweep';
 import { isGeneratedAnnotationId } from '../annotations/generated-id';
 import { trackOwner } from '../annotations/track-annotations';
 import { CANCELABLE_TOUCH } from '../interactions/touch-hold';
@@ -80,8 +80,8 @@ export class AnnotationController implements ReactiveController {
   private _removalObserver: MutationObserver | null = null;
   /** The store subscription of each registered track. */
   private _unsubscribers: ReadonlyMap<DawAnnotationTrackElement, () => void> = new Map();
-  /** Annotation ids per track whose unusable tick-to-seconds result was warned about. */
-  private _warnedUnusable = new WeakMap<DawAnnotationTrackElement, ReadonlySet<string>>();
+  /** The tempo sweep of each track (core's rule, the React editor's too). */
+  private _sweeps = new WeakMap<DawAnnotationTrackElement, () => void>();
   /** Playback-following highlight per track, separate from each track's
    *  `activeAnnotationId` (selection) so playback never disturbs selection.
    *  Driven by daw-timeupdate while the editor plays or is paused (#1084),
@@ -287,41 +287,27 @@ export class AnnotationController implements ReactiveController {
   /**
    * The tempo sweep: the seconds of every tick-based annotation, derived from
    * its ticks with the host's tempo, written to the track's store in one
-   * write when any differ. Its own write
-   * changes nothing on the next run, which ends the loop through the
-   * subscription. Runs on every store change, on registration, and when the
-   * editor's bpm, ppqn or tempo callbacks change.
+   * write when any differ (core's `createAnnotationSecondsSweep`). Runs on every
+   * store change, on registration, and when the editor's bpm, ppqn or tempo
+   * callbacks change.
    */
   deriveSecondsCaches(): void {
     for (const track of this._tracks) this._sweep(track);
   }
 
   private _sweep(track: DawAnnotationTrackElement): void {
-    const derived = derivedSeconds(
-      trackOwner(track).list(),
-      (ticks) => this._host._ticksToSeconds(ticks),
-      (id, value) => this._warnUnusable(track, id, value)
-    );
-    // The values are computed before the write: its callback reads only `current`.
-    // Not a user's edit: the page's waiting sets stay waiting for the end of the task.
-    if (derived.size > 0)
-      trackOwner(track).write((current) => withDerivedSeconds(current, derived), undefined, {
-        userEdit: false,
-      });
-  }
-
-  /** One warning per annotation: a result the store refuses leaves its seconds as they are. */
-  private _warnUnusable(track: DawAnnotationTrackElement, id: string, value: number): void {
-    const warned = this._warnedUnusable.get(track) ?? new Set<string>();
-    if (warned.has(id)) return;
-    this._warnedUnusable.set(track, new Set([...warned, id]));
-    console.warn(
-      '[dawcore] daw-annotation "' +
-        id +
-        '": tick-to-seconds gave ' +
-        String(value) +
-        ' — seconds left as they are'
-    );
+    const held = this._sweeps.get(track);
+    if (held) return held();
+    const owner = trackOwner(track);
+    const sweep = createAnnotationSecondsSweep({
+      annotations: () => owner.list(),
+      // Not a user's edit: the page's waiting sets stay waiting for the end of the task.
+      update: (fn) => void owner.write(fn, undefined, { userEdit: false }),
+      tempo: () => (ticks) => this._host._ticksToSeconds(ticks),
+      warn: (message) => console.warn('[dawcore] daw-' + message),
+    });
+    this._sweeps.set(track, sweep);
+    sweep();
   }
 
   /** Pixel geometry for one annotation box. Tick-based annotations in beats

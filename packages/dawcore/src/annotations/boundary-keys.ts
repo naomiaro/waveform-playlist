@@ -6,13 +6,13 @@
 import {
   ANNOTATION_LINK_THRESHOLD_TICKS,
   annotationMinDurationTicks,
+  applyAnnotationBounds,
   isTickBasedAnnotation as isTickBased,
   updateAnnotationBoundaries,
 } from '@waveform-playlist/core';
 import type { AnnotationData } from '@waveform-playlist/core';
 import { edgeChangedIds, mergeBoundaryEdges, tickSpaceData } from './boundary-merge';
 import type { EdgeConverters, EdgeUnit } from './boundary-merge';
-import { withSeconds } from './seconds-sweep';
 
 /** A store write: the next list from `current` alone (a flush runs before it, never inside). */
 type ListWrite = (current: readonly AnnotationData[]) => readonly AnnotationData[];
@@ -111,8 +111,8 @@ function secondsKeyWrite(key: BoundaryKey): ListWrite {
   if (key.convert) return mergeWrite(key, list, results, 'seconds', key.convert);
   // No editor, no tempo: the moved seconds alone (a tick stays as it is).
   const moved = new Set(edgeChangedIds(list, results));
-  const byId = new Map(results.filter((r) => moved.has(r.id)).map((r) => [r.id, r]));
-  return (current) => withSeconds(current, byId);
+  const changes = results.filter((r) => moved.has(r.id));
+  return (current) => applyAnnotationBounds(current, changes);
 }
 
 /**
