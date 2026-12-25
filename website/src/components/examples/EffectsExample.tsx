@@ -620,7 +620,7 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
               ref={stopUnavailableClicks}
               onClick={handleExportAllAsZip}
               onKeyDown={ignoreHeldEnter}
-              aria-disabled={isExportingZip || contextTracks.length === 0 || undefined}
+              aria-disabled={isLoading || isExportingZip || contextTracks.length === 0 || undefined}
             >
               {isExportingZip ? `Exporting ${Math.round(zipProgress * 100)}%` : 'Export ZIP'}
             </BaseControlButton>

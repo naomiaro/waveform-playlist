@@ -8,7 +8,13 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TestProvider } from './helpers/arrangementProvider';
-import { ClearAllButton, PlayPauseButton, SkipForwardButton } from '../components/PlaybackControls';
+import {
+  ClearAllButton,
+  LoopButton,
+  PlayPauseButton,
+  SetLoopRegionButton,
+  SkipForwardButton,
+} from '../components/PlaybackControls';
 import { ZoomInButton } from '../components/ZoomControls';
 
 afterEach(async () => {
@@ -23,6 +29,8 @@ describe('a held Enter', () => {
   it.each([
     ['PlayPauseButton', <PlayPauseButton />, false],
     ['ClearAllButton', <ClearAllButton onClearAll={() => {}} />, false],
+    ['LoopButton', <LoopButton />, false],
+    ['SetLoopRegionButton', <SetLoopRegionButton />, false],
     ['SkipForwardButton', <SkipForwardButton />, true],
     ['ZoomInButton', <ZoomInButton />, true],
   ])('on %s', async (_name, element, repeats) => {

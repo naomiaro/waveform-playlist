@@ -4388,6 +4388,8 @@ interface AnnotationAction {
     annotations: AnnotationData[],
     opts: AnnotationActionOptions
   ) => void;
+  /** A held Enter runs the action again and again, for a step. Default false: one press runs it once. */
+  repeats?: boolean;
 }
 // The list (AnnotationList, AnnotationText with a store) calls `action` with copies of the
 // store's list as it is at the click: a new array and a copy of each annotation with its

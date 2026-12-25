@@ -1,6 +1,7 @@
 /**
  * A held Enter presses a button once, on the web component pages, where a
- * repeat would do harm: Play/Pause, an export, an added or removed track.
+ * repeat would do harm: Play/Pause, an export, an added or removed track, a
+ * toggle.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -98,6 +99,18 @@ test.describe('a held Enter', { tag: ['@webcomponents', '@accessibility'] }, () 
       await expect.poll(tracks).toBe(before);
     });
   }
+
+  test('on <daw-mute-button> and <daw-solo-button> flips each once', async ({ page }) => {
+    await page.goto(`${DAWCORE_BASE}/mixer.html`);
+    for (const tag of ['daw-mute-button', 'daw-solo-button']) {
+      const button = page.locator(tag).first().getByRole('button');
+      await expect(button).not.toHaveAttribute('aria-disabled', 'true');
+      await expect(button).toHaveAttribute('aria-pressed', 'false');
+      await button.focus();
+      await holdEnter(page);
+      await expect(button).toHaveAttribute('aria-pressed', 'true');
+    }
+  });
 
   test('on <daw-play-pause-button> starts playback, and does not pause it again', async ({
     page,

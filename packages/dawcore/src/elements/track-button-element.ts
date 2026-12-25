@@ -1,11 +1,16 @@
 /**
  * The base of `<daw-mute-button>` and `<daw-solo-button>`: a toggle
  * `<button part="control" aria-pressed>` drawing its word, named by the
- * spoken-name order, with `:state(pressed)` on the host.
+ * spoken-name order, with `:state(pressed)` on the host. It flips once however
+ * long Enter is held.
  */
 import { html, css, nothing, unsafeCSS } from 'lit';
 import type { CSSResultGroup, PropertyValues } from 'lit';
-import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
+import {
+  FORCED_COLORS_QUERY,
+  FORCED_SYSTEM_COLORS,
+  ignoreHeldEnter,
+} from '@waveform-playlist/core';
 import { TrackControlElement } from './track-control-element';
 import { themeVar } from '../styles/theme';
 import { TARGET_SIZE, TOGGLE_RING_OFFSET, UNAVAILABLE_PERCENT } from '../styles/track-button-look';
@@ -123,6 +128,11 @@ export abstract class TrackButtonElement extends TrackControlElement {
       }
     }
   `;
+
+  constructor() {
+    super();
+    this.addEventListener('keydown', ignoreHeldEnter);
+  }
 
   /**
    * Unlinked, or blocked by the state: the inner button gets

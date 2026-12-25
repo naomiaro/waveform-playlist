@@ -1,6 +1,7 @@
 /**
  * A held Enter presses a button once, on the React pages, where a repeat would
- * do harm: Play/Pause, an export, a download.
+ * do harm: Play/Pause, an export, a download, a toggle, an annotation's action
+ * (unless it has `repeats`).
  */
 import { test, expect, type Page } from '@playwright/test';
 import { holdEnter } from './hold-enter';
@@ -27,6 +28,46 @@ test.describe('a held Enter', { tag: ['@react', '@accessibility'] }, () => {
     await expect(play).toBeFocused();
   });
 
+  test('on Mute and on Loop flips it once', async ({ page, baseURL }) => {
+    await page.goto(`${baseURL}/examples/multi-clip`);
+    const mute = page.getByRole('button', { name: /^Mute/ }).first();
+    await expect(mute).toHaveAttribute('aria-pressed', 'false');
+    await mute.focus();
+    // Four keydowns: a toggle that follows each ends where it began.
+    await holdEnter(page);
+    await expect(mute).toHaveAttribute('aria-pressed', 'true');
+
+    await page.getByRole('button', { name: 'Loop Off' }).focus();
+    await holdEnter(page);
+    await expect(page.getByRole('button', { name: 'Loop On' })).toBeFocused();
+  });
+
+  test(
+    "on an annotation's action runs it once, and again and again with `repeats`",
+    { tag: '@annotations' },
+    async ({ page, baseURL }) => {
+      await page.goto(`${baseURL}/examples/annotations`);
+      const cells = page
+        .getByRole('grid', { name: 'Annotations', exact: true })
+        .getByRole('gridcell');
+      const cell = cells.first();
+      await expect(cell).toBeVisible();
+      const count = await cells.count();
+      const times = cell.getByText(/^\d+:\d{2}\.\d{3} - /);
+      const end = async () => Number(((await times.textContent()) ?? '').split(':').pop());
+
+      const before = await end();
+      await cell.getByRole('button', { name: '−' }).focus();
+      await holdEnter(page);
+      // Four keydowns of 10 ms each.
+      await expect.poll(async () => Math.round((before - (await end())) * 1000)).toBe(40);
+
+      await cell.getByRole('button', { name: '✂' }).focus();
+      await holdEnter(page);
+      await expect(cells).toHaveCount(count + 1);
+    }
+  );
+
   test(
     'on Download JSON downloads one file',
     { tag: '@annotations' },
@@ -52,8 +93,6 @@ test.describe('a held Enter', { tag: ['@react', '@accessibility'] }, () => {
     async ({ page, baseURL }) => {
       test.setTimeout(90_000);
       await page.goto(`${baseURL}/examples/effects`);
-      // An export of tracks that are still loading fails.
-      await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30_000 });
       await page.getByRole('combobox', { name: 'What to export' }).selectOption('all');
       const button = page.getByRole('button', { name: 'Export ZIP' });
       await expect(button).not.toHaveAttribute('aria-disabled', 'true');
@@ -65,3 +104,27 @@ test.describe('a held Enter', { tag: ['@react', '@accessibility'] }, () => {
     }
   );
 });
+
+test(
+  'Export ZIP is unavailable until the tracks have loaded',
+  { tag: ['@react', '@effects', '@export', '@accessibility'] },
+  async ({ page, baseURL }) => {
+    let load = () => {};
+    const released = new Promise<void>((resolve) => (load = resolve));
+    await page.route('**/*.opus', async (route) => {
+      await released;
+      await route.continue();
+    });
+    await page.goto(`${baseURL}/examples/effects`);
+    await page.getByRole('combobox', { name: 'What to export' }).selectOption('all');
+    const button = page.getByRole('button', { name: 'Export ZIP' });
+    await expect(button).toHaveAttribute('aria-disabled', 'true');
+    await button.focus();
+    await page.keyboard.press('Enter');
+    load();
+    await expect(button).not.toHaveAttribute('aria-disabled', 'true', { timeout: 30_000 });
+    await expect(button).toBeFocused();
+    // The press before did nothing: it failed with "No clips to export".
+    await expect(page.locator('[data-export-status]')).toBeEmpty();
+  }
+);

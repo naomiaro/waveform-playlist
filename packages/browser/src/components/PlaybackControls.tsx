@@ -205,6 +205,7 @@ export const LoopButton: React.FC<{ className?: string }> = ({ className }) => {
   return (
     <BaseControlButton
       onClick={handleClick}
+      onKeyDown={ignoreHeldEnter}
       className={className}
       title={isLoopEnabled ? 'Disable loop' : 'Enable loop'}
     >
@@ -233,6 +234,7 @@ export const SetLoopRegionButton: React.FC<{ className?: string }> = ({ classNam
     <BaseControlButton
       ref={stopUnavailableClicks}
       onClick={handleClick}
+      onKeyDown={ignoreHeldEnter}
       aria-disabled={(!hasValidSelection && !hasLoopRegion) || undefined}
       className={className}
       title={

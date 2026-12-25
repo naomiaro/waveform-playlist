@@ -52,6 +52,12 @@ export interface AnnotationAction {
     annotations: AnnotationData[],
     opts: AnnotationActionOptions
   ) => void;
+  /**
+   * An Enter held on the button runs the action again and again, for one that
+   * is a step (a little longer, a little shorter). Default `false`: one press
+   * runs it once, however long the key is held.
+   */
+  repeats?: boolean;
 }
 
 /**

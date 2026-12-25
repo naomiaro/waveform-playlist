@@ -92,6 +92,24 @@ describe.each(KINDS)('<$tag> linking', ({ tag, field }) => {
     expect(inner(el).getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('flips once however long Enter is held: the repeats are prevented', async () => {
+    await kickEditor();
+    const el = await place(button(tag, { for: 'kick' }));
+    const enter = (repeat: boolean) =>
+      inner(el).dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          repeat,
+          bubbles: true,
+          composed: true,
+          cancelable: true,
+        })
+      );
+    // `false`: prevented, so the browser sends no click for it.
+    expect(enter(false)).toBe(true);
+    expect(enter(true)).toBe(false);
+  });
+
   it('links by trackId and editor', async () => {
     const editor = await kickEditor();
     const el = button(tag);

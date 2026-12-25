@@ -2,6 +2,7 @@ import styled from 'styled-components';
 import {
   FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
+  ignoreHeldEnter,
   MIN_TARGET_SIZE,
   TOGGLE_FOCUS_RING_OFFSET,
   UNAVAILABLE_TRACK_BUTTON_SHARE,
@@ -38,10 +39,14 @@ const dimmedChildren = (colour: string, share: number) => `
  * Supports variants: outline (default), danger (a pressed Mute: the theme's
  * `muteButtonColor`), info (a pressed Solo: `soloButtonColor`), both with
  * `pressedButtonTextColor`. Uses theme values for consistent styling.
+ *
+ * With `aria-pressed` it is a toggle, and flips once however long Enter is held.
  */
-export const Button = styled.button.attrs({
+export const Button = styled.button.attrs((props) => ({
   type: 'button',
-})<{ $variant?: 'outline' | 'danger' | 'info' }>`
+  // Capture: an attr named `onKeyDown` would replace the caller's own.
+  ...(props['aria-pressed'] != null && { onKeyDownCapture: ignoreHeldEnter }),
+}))<{ $variant?: 'outline' | 'danger' | 'info' }>`
   display: inline-block;
   font-family: ${(props) => props.theme.fontFamily};
   font-weight: 500;
