@@ -12,6 +12,8 @@
  */
 import { createContext, use } from 'react';
 import type {
+  AnnounceOptions,
+  Announcer,
   ClipTrack,
   AnnotationData,
   AnnotationShortcutMap,
@@ -591,6 +593,8 @@ export const EngineRefsContext = slot<EngineRefsContextValue>();
  * mount.
  */
 export const PlayoutAdapterContext = slot<PlayoutAdapterSource>();
+/** INTERNAL: the provider's announcer. An app announces through `useAnnounce`. */
+export const AnnouncerContext = slot<Announcer>();
 export const LoopContext = slot<LoopContextValue>();
 export const SelectedTrackIdContext = slot<SelectedTrackIdContextValue>();
 export const UndoRedoContext = slot<UndoRedoContextValue>();
@@ -720,6 +724,23 @@ export const useAnnotationOptions = () =>
  */
 export const usePlaybackControls = () =>
   useSlot(PlaybackControlsContext, 'usePlaybackControls', EITHER);
+
+/**
+ * A function that says a message to a screen reader through the provider's
+ * live regions: `announce('Mix saved')`. With `{ assertive: true }` it
+ * interrupts what is being read: for failures only. It keeps its identity.
+ */
+export const useAnnounce = (): ((message: string, options?: AnnounceOptions) => void) =>
+  useSlot(AnnouncerContext, 'useAnnounce', EITHER).announce;
+
+/**
+ * INTERNAL (not exported from the package): the provider's announcer, or null
+ * outside one: `useExportWav` works without a provider.
+ */
+export const useOptionalAnnouncer = (): Announcer | null => {
+  const announcer = use(AnnouncerContext);
+  return !announcer || announcer === BLOCKED ? null : announcer;
+};
 
 /**
  * `{ sampleRate, mono }`: what the provider was

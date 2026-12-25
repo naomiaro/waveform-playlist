@@ -125,7 +125,7 @@ export const AT_REST: Expected = {
     'starting (from stopped)': '–',
     'starting (from playing)': '–',
     'starting (from paused)': '–',
-    playing: 'stopped 2: silence 2, tell stopped',
+    playing: 'stopped 2: silence 2, tell stopped at its end',
     paused: '–',
   },
   enginePlayed: {
@@ -151,6 +151,14 @@ export const AT_REST: Expected = {
     'starting (from paused)': '–',
     playing: 'stopped 2: place 2, tell stopped',
     paused: 'stopped 2: place 2, tell stopped',
+  },
+  'engineStopped, at its end': {
+    stopped: '–',
+    'starting (from stopped)': '–',
+    'starting (from playing)': '–',
+    'starting (from paused)': '–',
+    playing: 'stopped 2: place 2, tell stopped at its end',
+    paused: 'stopped 2: place 2, tell stopped at its end',
   },
   annotationsChanged: {
     stopped: '–',
@@ -389,7 +397,7 @@ export const DURING_A_TAKE: Expected = {
     'starting (from stopped)': '–',
     'starting (from playing)': '–',
     'starting (from paused)': '–',
-    playing: 'stopped 2: silence 2, endTakes, tell stopped',
+    playing: 'stopped 2: silence 2, endTakes, tell stopped at its end',
     paused: '–',
   },
   enginePlayed: {
@@ -415,6 +423,14 @@ export const DURING_A_TAKE: Expected = {
     'starting (from paused)': '–',
     playing: 'stopped 2: place 2, endTakes, tell stopped',
     paused: 'stopped 2: place 2, endTakes, tell stopped',
+  },
+  'engineStopped, at its end': {
+    stopped: '–',
+    'starting (from stopped)': '–',
+    'starting (from playing)': '–',
+    'starting (from paused)': '–',
+    playing: 'stopped 2: place 2, endTakes, tell stopped at its end',
+    paused: 'stopped 2: place 2, endTakes, tell stopped at its end',
   },
   annotationsChanged: {
     stopped: '–',

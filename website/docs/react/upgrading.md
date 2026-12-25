@@ -982,6 +982,67 @@ grep -rnE "<(Waveform|WaveformEditor|MediaElementWaveform|WaveformFrame|Waveform
 </WebAudioProvider>
 ```
 
+## The providers announce what happened to a screen reader; remove live regions of your own for it
+
+**Packages:** `@waveform-playlist/browser`, `core`, `engine`, `recording`.
+
+`WebAudioProvider` and `MediaElementProvider` now hold two live regions and say what happened that is not where the focus is: an edit that is an undo step, an undo and a redo, audio that has loaded or could not be loaded, Pause, Stop, the end of a play that had an end, a finished or failed export, a recorded take and a recording that failed. A live region your app has for one of these is now read besides it.
+
+Two elements with `aria-live` are in the page, hidden from sight, in a `<div data-announcements>` where the provider is.
+
+**Find:** live regions of your own, and tests that look for one:
+
+```bash
+grep -rnE "aria-live|[rR]ole" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules . | grep -E "aria-live|alert|status"
+```
+
+**Replace with:** the text without the live region, where the provider announces the same. Keep the live region for a message of `useRecording` or `useMicrophoneAccess` used by themselves, for `onPlayRefused` and `onAdapterError`, and for your app's own.
+
+```tsx
+// Before: useIntegratedRecording's error, or ExportWavButton's onExportError
+{
+  error && <p role="alert">{error.message}</p>;
+}
+
+// After: shown here, announced by the provider
+{
+  error && <p>{error.message}</p>;
+}
+```
+
+To say it in another language, in other words or not at all, give the provider `announcementText`; for a message of your own use `useAnnounce()`:
+
+```tsx
+<WebAudioProvider
+  arrangement={arrangement}
+  createAdapter={createAdapter}
+  announcementText={{ exportFinished: () => 'Export fertig', paused: () => '' }}
+>
+```
+
+Every message: [Screen Reader Announcements](/docs/react/guides/screen-readers).
+
+## A take that captured nothing sets `error`; the message of a lost microphone is shorter
+
+**Package:** `@waveform-playlist/recording`.
+
+- A take that is stopped before any audio arrived sets the `error` of `useIntegratedRecording` and `useRecording` to `No audio data captured`. In v18 it was dropped with a console warning only, and `stopRecording()` of `useRecording` still resolves `null`. The next start clears it. When the microphone went away during that take, `error` says so instead.
+- The error of a microphone that is unplugged, or whose permission is revoked, is `The microphone was disconnected or its permission was revoked.`, and `startRecording()` with such a stream says `The microphone stream has ended (the device was disconnected or its permission revoked).` Both ended in `Request microphone access again.` in v18. The first is read out by a screen reader now, in the words `<daw-editor>` uses.
+
+**Find:**
+
+```bash
+grep -rnE "Request microphone access again|useIntegratedRecording|useRecording\b" src
+```
+
+**Replace with:** nothing where the code shows `error.message`. If the user should do something about a lost microphone, say it beside the button that does it:
+
+```tsx
+{
+  error && !stream && <p>Press "Enable microphone" to record again.</p>;
+}
+```
+
 ## The multitrack view is a group named `Audio editor`
 
 **Packages:** `@waveform-playlist/browser`, `ui-components`.

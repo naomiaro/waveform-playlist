@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createAnnotationLookup } from '@waveform-playlist/core';
+import { createAnnotationLookup, createAnnouncer } from '@waveform-playlist/core';
 import type { AnnotationData } from '@waveform-playlist/core';
 import { createProviderPlayback } from '../providerInternals/createProviderPlayback';
 import type { PlayerOfProvider } from '../providerInternals/createProviderPlayback';
@@ -53,6 +53,7 @@ function setup({ annotations = ANNOTATIONS, isReady = true } = {}) {
   const currentTimeRef = { current: 0 };
   const visualTimeRef = { current: 0 };
   const provided = createProviderPlayback({
+    announcer: createAnnouncer(),
     getAnnotations: () => annotations,
     annotationLookup: createAnnotationLookup<AnnotationData>(),
     continuousPlayRef: { current: false },

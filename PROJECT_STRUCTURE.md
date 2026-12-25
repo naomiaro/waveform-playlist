@@ -118,6 +118,7 @@ waveform-playlist/
   - `peakBars.ts` — the waveform bar drawing of both editors (ui-components' `Channel`, dawcore's `<daw-waveform>`; both piano rolls draw their notes through `addBarToPath`): `barStep` (the step from bar to bar: `barWidth + barGap` rounded up, at least 1), `aggregatePeaks`, `scalePeakByGain`, `calculateBarRects` (a bar over its peaks' real range), `addBarToPath` (a rounded rectangle, square without `ctx.roundRect`), `calculateFirstBarPosition`, `WaveformDrawMode`
   - `selectionPlay.ts` — `isSelectionPlay`, whether a play is the highlighted selection being played, and `storedSelection` / `newSelectionPlayEnd`, what a new selection stores and where a running play then ends, `selectionOrCursorPlay`, what the Play button and Space play, and `isClickRange`, whether a drag is too short to be a selection (both React providers and `<daw-editor>`)
   - `playback/` — the play state of a player (stopped, starting, playing, paused): `playTransition` (pure: what each event does) and `createPlayback` (its owner, over a `PlaybackPort`); both React providers and `<daw-editor>` run on it
+  - `announcements/` — what both editors say to a screen reader: the table of messages with the English texts (`text.ts`), when each is said and what takes its place (`announcer.ts`: `createAnnouncer`), times as words (`spokenTime.ts`)
   - `contextMenuClick.ts` — `isContextMenuClick`, a Mac's Ctrl+click, which plays no annotation in either editor
   - `peaksScale.ts` — `peaksScaleAtZoom` (the scale to cut peaks at when the audio is at another rate than the view), `fitPeaksToWidth` and `fitTakePeaks` (the cut fitted to a clip's or a running take's pixels), `finestZoomOfPeaks` (the finest zoom peaks of a scale can be drawn at), `peaksReachZoom`, `wantsGeneratedPeaks` and `peaksToDraw` (a clip's given peaks or those generated from its audio)
   - `drawnChannels.ts` — `drawnChannelCount`, how many channels a clip is drawn with (React's waveform and spectrogram)
@@ -210,6 +211,8 @@ interface AudioClip {
   - `arrangement/places.ts` — `ClipPlaces`: what the arrangement remembers of where its clips were placed (the ticks of clips that are still loading, the tick before a conversion to another ppqn, where each started before a tempo change, which an arriving clip is cut by)
   - `arrangement/validate.ts` — A track's clips are of its kind (a loading clip is an audio clip), unique track ids, unique clip ids within a track, clips that do not overlap, numbers that can be played (#985)
   - `arrangement/devFreeze.ts` — Freezes handed-out tracks outside production builds
+  - `arrangement/describeEdit.ts` — what one undo step changed (`ArrangementEdit`), read from the two states it lies between
+  - `arrangement/announce.ts` — `announceArrangement()`: an arrangement's edits, loads and takes, said through core's announcer, for both editors
   - `exportMidi.ts` — `prepareExportMidi`, `warnMidiLeftOut`: the MIDI tracks of an export, from the adapter's `prepareMidiRender` (both editors)
   - `adapterSync.ts` — `AdapterSync`: the adapter call for each arrangement change, and the projection that `getState().tracks` and the adapter are given (each track without its loading clips, with the current mix)
   - `heardPosition.ts` — `HeardPosition`: the position that is heard, for `getAudibleTime()` (latency, look-ahead, loop wraps)
@@ -396,6 +399,7 @@ interface AudioClip {
   │   ├── useAdapterSource.ts           # the adapter for the WAV export: the one in place, or of the engine being built
   │   ├── useNextPlayer.ts              # what a waiting play waits for: the engine or the media player in place, or the next one
   │   ├── useMergedTheme.ts             # the theme prop merged over defaultTheme
+  │   ├── useAnnouncer.tsx              # the announcer of a provider (core's) and the two live regions it draws
   │   ├── useRunningTake.ts             # WebAudioProvider: joins the arrangement's running takes to its playback
   │   ├── useTrimPreview.ts             # the clip trim preview source and the stable function that draws the previewed clip (internal contexts)
   │   ├── dragGuard.ts                  # WebAudioProvider: the drags in progress (a counter), during which undo and redo do nothing (internal DragGuardContext)
@@ -779,6 +783,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - `clip-peak-sync.ts` — Regenerates peaks after split/trim via `_syncPeaksForChangedClips`
   - `peaks-files.ts` — `PeaksFiles`, the one owner of what the editor knows about its clips' peaks files (`peaks-src`): the data and preview of a clip still loading, the file's channels by clip while it loads and by audio buffer after (read by `PeakPipeline` for the cut)
   - `abort.ts` — cancellation: `AbortError`s that name their cause, one `AbortController` per arrangement while it is played (`PlaySignals`; a swap aborts the waits of the one leaving), `untilAborted` (#848)
+  - `announcement-regions.ts` — the editor's two live regions, drawn from core's announcer apart from the editor's own render
   - `adapter-error-inbox.ts` — the errors the engine's `adaptererror` tells of, each sent once as `daw-error` (`operation: 'adapter'`), in order: where an edit of the editor's own flushes them, else in a microtask
   - `clip-rehome.ts` — A `<daw-clip>` the page moved into another `<daw-track>`: its clip moves there in one undo step (joining an app's open transaction, #995); a track of the other kind (#848) or a clip it would overlap (#859) refuses it
   - Move and trim preview in the view and call the engine once on release (#848: no transaction, nothing written during the drag)
@@ -941,9 +946,9 @@ The owning hook writes its state and ref, then calls the engine if there is one 
 
 **Context Splitting Architecture:**
 
-`packages/browser/src/contexts/providerContexts.ts` defines **30 contexts** (22 public and the eight internal `SelectedRowContext`, `PlaybackPhaseContext`, `AnnotationTabStopContext`, `TrimPreviewContext`, `TrimPreviewPeaksContext`, `RecordingTrackContext`, `DragGuardContext` and `TrackUseContext`), one per group of fields that change together, to optimize performance by isolating different update frequencies. Both providers render the same context objects for what they share; each provider puts a `BLOCKED` marker in the contexts it does not serve, so a hook reads the nearest provider or throws. Both also give the internal `SelectionDragContext` (`hooks/useSelectionDragTarget.ts`), which is not one of the 30.
+`packages/browser/src/contexts/providerContexts.ts` defines **32 contexts** (22 public and the ten internal `AnnouncerContext` (read through `useAnnounce()`), `SelectedRowContext`, `PlaybackPhaseContext`, `AnnotationTabStopContext`, `TrimPreviewContext`, `TrimPreviewPeaksContext`, `RecordingTrackContext`, `DragGuardContext`, `PlayoutAdapterContext` and `TrackUseContext`), one per group of fields that change together, to optimize performance by isolating different update frequencies. Both providers render the same context objects for what they share; each provider puts a `BLOCKED` marker in the contexts it does not serve, so a hook reads the nearest provider or throws. Both also give the internal `SelectionDragContext` (`hooks/useSelectionDragTarget.ts`), which is not one of the 32.
 
-Rendered by both `WebAudioProvider` and `MediaElementProvider` (11 public, plus the internal `SelectedRowContext`, `PlaybackPhaseContext` and `AnnotationTabStopContext`):
+Rendered by both `WebAudioProvider` and `MediaElementProvider` (11 public, plus the internal `AnnouncerContext`, `SelectedRowContext`, `PlaybackPhaseContext` and `AnnotationTabStopContext`):
 
 1. **IsPlayingContext** (`useIsPlaying()`) - Changes on play, pause and stop, and at the first ready (`canPlay`)
 
@@ -981,7 +986,7 @@ Rendered by both `WebAudioProvider` and `MediaElementProvider` (11 public, plus 
 
 11. **ZoomContext** (`useZoom()`) - Changes on a zoom (under the MediaElement provider: its `samplesPerPixel` prop)
 
-Rendered by `WebAudioProvider` only, blocked by `MediaElementProvider` (14, five of them internal):
+Rendered by `WebAudioProvider` only, blocked by `MediaElementProvider` (15, six of them internal):
 
 12. **ArrangementContext** (`useArrangement()`) - The arrangement the provider was given; never changes for a mount
 
@@ -1016,11 +1021,13 @@ Rendered by `WebAudioProvider` only, blocked by `MediaElementProvider` (14, five
 
 25. **TrackUseContext** (internal, not exported) - How the use of a control in a track's slot selects the track (`useSelectedTrack`'s `trackUse`); the value never changes
 
+26. **PlayoutAdapterContext** (internal, not exported) - The adapter of the running engine, for `useExportWav`; the value never changes
+
 Rendered by `MediaElementProvider` only, blocked by `WebAudioProvider` (2):
 
-26. **PlaybackRateContext** (`usePlaybackRate()`) - The playback speed and its setter
+27. **PlaybackRateContext** (`usePlaybackRate()`) - The playback speed and its setter
 
-27. **MediaElementTrackContext** (`useMediaElementTrack()`) - Duration, `isReady`, peaks (their clip carries the fades) and the player ref of the one track
+28. **MediaElementTrackContext** (`useMediaElementTrack()`) - Duration, `isReady`, peaks (their clip carries the fades) and the player ref of the one track
 
 **Key Files:**
 
@@ -1044,7 +1051,7 @@ Rendered by `MediaElementProvider` only, blocked by `WebAudioProvider` (2):
 
 ### Context Splitting for Performance (2025-01-21)
 
-The providers use **30 separate contexts** (28 served by `WebAudioProvider`, 16 by `MediaElementProvider`, 14 of them by both; eight of the 30 are internal), one per group of fields that change together, to optimize performance by isolating different update frequencies. This prevents unnecessary re-renders when frequently changing values (the selection during a drag, the cursor position on a seek, the active annotation during playback) update. Per-frame values never go through React state: they are read from refs and frame callbacks.
+The providers use **32 separate contexts** (30 served by `WebAudioProvider`, 17 by `MediaElementProvider`, 15 of them by both; ten of the 32 are internal), one per group of fields that change together, to optimize performance by isolating different update frequencies. This prevents unnecessary re-renders when frequently changing values (the selection during a drag, the cursor position on a seek, the active annotation during playback) update. Per-frame values never go through React state: they are read from refs and frame callbacks.
 
 **Architecture:**
 

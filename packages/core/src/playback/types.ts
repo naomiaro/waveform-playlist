@@ -88,7 +88,8 @@ export type PlayEvent<A> =
   /** The app plays, pauses or stops the engine itself (#1297), or the engine ended the play. */
   | { readonly type: 'enginePlayed'; readonly from: number }
   | { readonly type: 'enginePaused' }
-  | { readonly type: 'engineStopped' }
+  /** `atEnd`: the play came to the end it was given, and nobody stopped the engine. */
+  | { readonly type: 'engineStopped'; readonly atEnd?: true }
   /** The annotations are other ones now: the end of the one that plays may have moved. */
   | { readonly type: 'annotationsChanged' }
   /** `renamed` gives an annotation the name it has now. Sent before the change it came with. */
@@ -122,7 +123,9 @@ export interface PlayFailedEvent {
 
 /** What a player is told once its audio has been dealt with. */
 export type PlayNews =
-  | { readonly what: 'starting' | 'playing' | 'paused' | 'stopped' }
+  | { readonly what: 'starting' | 'playing' | 'paused' }
+  /** `atEnd`: the play came to the end it had, and was not stopped. A play without an end has none. */
+  | { readonly what: 'stopped'; readonly atEnd?: true }
   /** The cursor, or what plays or waits, went to `at`, in seconds. */
   | { readonly what: 'seeked'; readonly at: number }
   | { readonly what: 'refused'; readonly error: unknown; readonly during: PlayEventType };

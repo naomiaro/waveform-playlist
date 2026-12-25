@@ -1162,6 +1162,83 @@ describe('the playhead cannot be moved during a take', () => {
   });
 });
 
+// The first start of an editor loads the capture's module; a later one has nothing to load.
+describe('right after Record was pressed, in the same task', () => {
+  type Live = MediaStreamTrack & { readyState: string };
+  /** What came of a press, on the first start of the editor or on its second. */
+  async function pressed(which: 'first' | 'second', then: (s: Setup, mic: Live) => void) {
+    const s = await setup();
+    if (which === 'second') {
+      await s.record(false);
+      await s.editor.stopRecording();
+      expect(s.editor.isRecording).toBe(false);
+    }
+    s.seen.length = 0;
+    s.commands.length = 0;
+    const errors: string[] = [];
+    s.editor.addEventListener('daw-recording-error', (event) =>
+      errors.push(String((event as CustomEvent<DawRecordingErrorDetail>).detail.error))
+    );
+    const [track] = STREAM.getAudioTracks();
+    const mic = { ...track, readyState: 'live' } as Live;
+    s.editor.recordingStream = { getAudioTracks: () => [mic] } as unknown as MediaStream;
+    s.editor.selectedTrackId = s.trackId;
+    await frames(2);
+    s.recordButton().click();
+    const isStarting = s.editor.isRecording;
+    then(s, mic);
+    await frames(3);
+    return {
+      isStarting,
+      seen: s.seen,
+      errors,
+      commands: s.commands,
+      isRecording: s.editor.isRecording,
+      takes: s.editor.arrangement.takes.length,
+    };
+  }
+  const nothing = { isStarting: true, commands: [], isRecording: false, takes: 0 };
+  const records = {
+    isStarting: true,
+    seen: ['daw-recording-start'],
+    errors: [],
+    commands: ['start'],
+    isRecording: true,
+    takes: 1,
+  };
+  const cancelled = {
+    ...nothing,
+    seen: ['daw-recording-error'],
+    errors: ['Error: Recording start cancelled: stop requested before setup completed'],
+  };
+  const cases: [string, (s: Setup, mic: Live) => void, object][] = [
+    ['nothing more: it records', () => {}, records],
+    [
+      'the page stops the microphone: refused',
+      (_s, mic) => Object.assign(mic, { readyState: 'ended' }),
+      {
+        ...nothing,
+        seen: ['daw-recording-error'],
+        errors: [
+          'Error: The microphone changed or was disconnected while recording was starting. Start recording again.',
+        ],
+      },
+    ],
+    ['stopRecording(): cancelled', (s) => void s.editor.stopRecording(), cancelled],
+    ['the Stop button: cancelled', (s) => s.stopButton().click(), cancelled],
+    ['a second press: one take', (s) => s.recordButton().click(), records],
+    ['the track is removed', (s) => s.editor.removeTrack(s.trackId), records],
+  ];
+  it.each(
+    cases.flatMap(([name, then, result]) => [
+      [name, 'first', then, result] as const,
+      [name, 'second', then, result] as const,
+    ])
+  )('%s (the %s start)', async (_name, which, then, result) => {
+    expect(await pressed(which, then)).toEqual(result);
+  });
+});
+
 it('clips, annotation edges and the loop region are edited; the take and playback go on', async () => {
   const s = await setup();
   const { arrangement } = s.editor;
