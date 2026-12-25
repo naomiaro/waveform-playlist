@@ -40,10 +40,6 @@ function makeAudioBuffer(durationSec = 2, sampleRate = 48000): AudioBuffer {
   } as unknown as AudioBuffer;
 }
 
-function makePeakData() {
-  return { data: [new Int16Array(0)], length: 0, bits: 16 };
-}
-
 // Stubs the audio-decode + peak-generation paths so tests don't need a real
 // AudioContext. Mirrors what _loadTrack / _loadAndAppendClip would do.
 function stubAudioPipeline(editor: any) {
@@ -833,49 +829,6 @@ describe('peaks-src: the .dat preview and its fallbacks', () => {
       editor.remove();
     }
   });
-
-  it('a loaded clip raises _minSamplesPerPixel only after generatePeaks succeeds', async () => {
-    // No .dat here: a .dat preview raises the floor to its own scale as soon as
-    // it is drawn (#848), before any peaks are generated from the audio.
-    const { editor, pipeline } = await setupLoadingEditor();
-    pipeline.getCachedScale.mockReturnValue(512);
-    let releasePeaks!: (peaks: unknown) => void;
-    pipeline.generatePeaks.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          releasePeaks = resolve;
-        })
-    );
-    const trackId = await editor.addTrack({ name: 'T' });
-    const beforeFloor = editor._minSamplesPerPixel;
-    await editor.addClip(trackId, { src: '/a.opus' });
-    // The audio has loaded; its peaks are still being generated
-    expect(editor._minSamplesPerPixel).toBe(beforeFloor);
-    releasePeaks(makePeakData());
-    // After the peaks were generated, _minSamplesPerPixel was raised to their scale (512)
-    await vi.waitFor(() => expect(editor._minSamplesPerPixel).toBe(Math.max(beforeFloor, 512)));
-    editor.remove();
-  });
-
-  it('a loaded clip does NOT raise _minSamplesPerPixel when generatePeaks fails', async () => {
-    const { editor, pipeline } = await setupLoadingEditor();
-    pipeline.getCachedScale.mockReturnValue(512);
-    const trackId = await editor.addTrack({ name: 'T' });
-    const beforeFloor = editor._minSamplesPerPixel;
-
-    // Fail generatePeaks specifically
-    pipeline.generatePeaks.mockRejectedValue(new Error('worker crash'));
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-    await editor.addClip(trackId, { src: '/a.opus' });
-    await vi.waitFor(() =>
-      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('worker crash'))
-    );
-    // Floor is unchanged — no peaks survived, no zoom-floor stranded
-    expect(editor._minSamplesPerPixel).toBe(beforeFloor);
-    warnSpy.mockRestore();
-    editor.remove();
-  });
 });
 
 describe('Phase 3 refactor: per-clip load isolation', () => {
@@ -1305,36 +1258,6 @@ describe('seekTo error surfacing (audit wave 4)', () => {
   });
 });
 
-describe('zoom floor (audit wave 5)', () => {
-  it('worker-generated peaks raise the zoom floor to the cached base scale', async () => {
-    const { editor, pipeline } = await setupLoadingEditor();
-    pipeline.getCachedScale.mockReturnValue(128);
-    await editor.addTrack({ name: 'T', clips: [{ src: '/a.opus' }] });
-    await settle(editor);
-
-    // Worker peaks can only be extracted at >= their cached scale (128) —
-    // a finer zoom draws the waveform at a fraction of its clip container.
-    editor.samplesPerPixel = 32;
-    expect(editor.samplesPerPixel).toBe(128);
-    editor.remove();
-  });
-
-  it('a floor raised above the current samplesPerPixel re-clamps the live zoom', async () => {
-    const { editor, pipeline } = await setupLoadingEditor();
-    editor.samplesPerPixel = 64;
-    pipeline.getCachedScale.mockReturnValue(256);
-
-    await editor.addTrack({ name: 'T', clips: [{ src: '/a.opus' }] });
-    await settle(editor);
-
-    // The setter only clamps FUTURE sets — without re-clamping, layout keeps
-    // spp 64 while peaks clamp to 256: waveform at a quarter width,
-    // misaligned against ruler and playhead.
-    expect(editor.samplesPerPixel).toBe(256);
-    editor.remove();
-  });
-});
-
 describe('recording preview position parity (audit wave 5)', () => {
   it('beats mode positions the preview with the same tick math as finalized clips', async () => {
     const editor = setupEditor();
@@ -1360,26 +1283,6 @@ describe('recording preview position parity (audit wave 5)', () => {
     const { left, width } = editor._previewPosition(1, 96000);
     expect(left).toBe(Math.floor(48000 / editor._renderSpp));
     expect(width).toBe(Math.floor(96000 / editor._renderSpp));
-    editor.remove();
-  });
-});
-
-describe('zoom floor recompute (audit wave 5 review)', () => {
-  it('a floor recompute on track removal re-clamps the live zoom', async () => {
-    const { editor, pipeline } = await setupLoadingEditor();
-    editor.samplesPerPixel = 64;
-    pipeline.getMaxCachedScale.mockReturnValue(128);
-    const trackId = await editor.addTrack({ name: 'T', clips: [{ src: '/a.opus' }] });
-    await settle(editor);
-
-    editor.removeTrack(trackId);
-    await vi.waitFor(() => expect(editor._extras.has(trackId)).toBe(false));
-
-    // The recompute raised the floor above the live spp — without a
-    // re-clamp, layout stays at 64 while peaks clamp to 128: the exact
-    // half-width mismatch _raiseZoomFloor makes unrepresentable, reachable
-    // through the one floor-mutation path that bypassed it.
-    expect(editor.samplesPerPixel).toBe(128);
     editor.remove();
   });
 });

@@ -192,13 +192,13 @@ describe('<daw-editor>: a peaks file with `regenerate-peaks` (#1280, #1262)', ()
     expect(editor._peaksData.get(ids[0])!.data[0][1]).toBe(200);
   });
 
-  it('the peaks from the audio limit the zoom, the file of a clip still loading does not', async () => {
+  it('neither the peaks from the audio nor the file of a clip still loading limit the zoom', async () => {
     const { editor, decodes, ids } = await loadingFiles([1024, 1024]);
     editor.samplesPerPixel = 256;
     decodes[0].resolve();
     await vi.waitFor(() => expect(editor._peaksData.has(ids[0])).toBe(true));
     editor.samplesPerPixel = 1;
-    expect(editor.samplesPerPixel).toBe(SCALE);
+    expect(editor.samplesPerPixel).toBe(1);
   });
 
   /** Decode the first clip, whose file is at another rate than the context, holding
@@ -233,7 +233,7 @@ describe('<daw-editor>: a peaks file with `regenerate-peaks` (#1280, #1262)', ()
     expect(generate).toHaveBeenCalledTimes(1);
   });
 
-  it('limits the zoom when only the right half of a split survives', async () => {
+  it('draws from the audio when only the right half of a split survives', async () => {
     const { editor, id, generate, jobs } = await heldWorker();
     const buffer = editor._clipSources.get(id)!;
     const arrangement = editor.arrangement;
@@ -244,17 +244,15 @@ describe('<daw-editor>: a peaks file with `regenerate-peaks` (#1280, #1262)', ()
     await vi.waitFor(() =>
       expect(arrangement.getTracks()[0].clips.map((c) => c.id)).toEqual([right.id])
     );
-    expect(editor._peakPipeline.getCachedScale(buffer)).toBe(0);
     jobs[0]();
-    await vi.waitFor(() => expect(editor._peakPipeline.getCachedScale(buffer)).toBe(SCALE));
+    await vi.waitFor(() => expect(editor._peakPipeline.needsGeneration(buffer, SCALE)).toBe(false));
     expect(generate).toHaveBeenCalledTimes(1);
-    editor.samplesPerPixel = 1;
+    editor.samplesPerPixel = SCALE;
     await editor.updateComplete;
-    expect(editor.samplesPerPixel).toBe(SCALE);
     expect(editor._peaksData.get(right.id)!.data[0][1]).toBe(250);
   });
 
-  it('scans the floor at most once per shared worker result or cached trim edit', async () => {
+  it('the clips of one buffer share its job, also after a trim of each', async () => {
     const { editor, id, generate, jobs } = await heldWorker();
     const audioBuffer = editor._clipSources.get(id)! as AudioBuffer;
     const clips = Array.from({ length: 15 }, (_, i) =>
@@ -266,19 +264,12 @@ describe('<daw-editor>: a peaks file with `regenerate-peaks` (#1280, #1262)', ()
     await editor.updateComplete;
     expect(shared.every((key) => editor._peaksFiles.hasPreview(key))).toBe(true);
 
-    // Count only the completions, after the structural edit's own floor check.
-    const scans = vi.spyOn(editor._peakPipeline, 'getMaxCachedScale');
-    const lookups = vi.spyOn(editor._peakPipeline, 'getCachedScale');
     jobs[0]();
     await tick();
     expect(editor._peaksData.size).toBe(shared.length);
     expect(shared.some((key) => editor._peaksFiles.hasPreview(key))).toBe(false);
-    expect.soft(scans.mock.calls.length).toBeLessThanOrEqual(1);
-    expect.soft(lookups.mock.calls.length).toBeLessThanOrEqual(2 * shared.length);
 
     // Trimming every copy in one edit uses the same data already in the cache.
-    scans.mockClear();
-    lookups.mockClear();
     editor.arrangement.updateTrack(track.id, (t) => ({
       ...t,
       clips: t.clips.map((clip) => ({ ...clip, duration: 1 })),
@@ -286,10 +277,6 @@ describe('<daw-editor>: a peaks file with `regenerate-peaks` (#1280, #1262)', ()
     await tick();
     expect(editor._peaksData.get(clips[0].id)!.length).toBe(47);
     expect(generate).toHaveBeenCalledTimes(1);
-    expect.soft(scans.mock.calls.length).toBeLessThanOrEqual(1);
-    expect.soft(lookups.mock.calls.length).toBeLessThanOrEqual(2 * shared.length);
-    editor.samplesPerPixel = 1;
-    expect(editor.samplesPerPixel).toBe(SCALE);
   });
 
   it('draws the peaks of the audio even when there is no preview left to drop', async () => {

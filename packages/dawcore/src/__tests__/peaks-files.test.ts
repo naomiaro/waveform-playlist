@@ -48,6 +48,7 @@ function hostWith(clips: Clip[], file: WaveformData | Error) {
     ),
     _recomputeDuration: vi.fn(),
     _peaksFileCountedLate: vi.fn(),
+    _peaksFileFailed: vi.fn(),
     _warnCoarsePeaks: vi.fn(),
     requestUpdate: vi.fn(),
   } satisfies PeaksFilesHost;
@@ -104,6 +105,23 @@ describe('PeaksFiles', () => {
 
     expect(files.loadingData('c')!.channels).toBe(2);
     expect(files.loadingDrawnChannels(loading('c'), false)).toBe(2);
+  });
+
+  it('a file is coming until every request for the clip has settled, also a failed one', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { host, files } = hostWith([loading('c')], peaksFile(1));
+    let fail!: () => void;
+    host._fetchPeaks.mockImplementationOnce(
+      () => new Promise((_, reject) => (fail = () => reject(new Error('404'))))
+    );
+    const failing = files.request('c', '/a.dat');
+    await files.request('c', '/b.dat');
+    expect(files.isComing('c')).toBe(true);
+    expect(files.isComing('other')).toBe(false);
+    fail();
+    await failing;
+    expect(files.isComing('c')).toBe(false);
+    expect(host._peaksFileFailed).toHaveBeenCalledTimes(1);
   });
 
   it('the audio arriving takes the data over, once', async () => {

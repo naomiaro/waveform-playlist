@@ -51,6 +51,8 @@ export interface PeaksFilesHost {
    * peaks of every clip drawn from it are cut again with the rows they have.
    */
   _peaksFileCountedLate(buffer: AudioBuffer, waveformData: WaveformData): void;
+  /** A file did not come (failed, or its fetch was aborted): nothing waits for it now. */
+  _peaksFileFailed(): void;
   /** A clip is blank: its given peaks end before the zoom, with nothing else to come. */
   _warnCoarsePeaks(given: WaveformData, clipId: ClipId): void;
   requestUpdate(): void;
@@ -70,6 +72,8 @@ export class PeaksFiles {
   private readonly _host: PeaksFilesHost;
   /** The files of clips still loading, by clip id. */
   private _loading = new Map<string, WaveformData>();
+  /** How many fetches of a clip's file run, by clip id. */
+  private readonly _coming = new Map<string, number>();
   /** The `src` and `peaksSrc` of clips from `addClip()`, by clip id (`remember`). */
   private _remembered = new Map<string, { readonly src: unknown; readonly peaksSrc: string }>();
   /**
@@ -86,6 +90,11 @@ export class PeaksFiles {
   /** The preview drawn for a clip, undefined when it has none. */
   preview(clipId: ClipId): PeakData | undefined {
     return this._previews.get(clipId)?.peaks;
+  }
+
+  /** Whether a clip's file is on its way: whether it needs the worker is not known yet. */
+  isComing(clipId: ClipId): boolean {
+    return (this._coming.get(clipId) ?? 0) > 0;
   }
 
   hasPreview(clipId: ClipId): boolean {
@@ -164,8 +173,15 @@ export class PeaksFiles {
    * are cut again.
    */
   async request(clipId: ClipId, peaksSrc: string): Promise<void> {
+    this._coming.set(clipId, (this._coming.get(clipId) ?? 0) + 1);
     const waveformData = await this._resolve(peaksSrc);
-    if (!waveformData) return;
+    const left = (this._coming.get(clipId) ?? 1) - 1;
+    if (left > 0) this._coming.set(clipId, left);
+    else this._coming.delete(clipId);
+    if (!waveformData) {
+      this._host._peaksFileFailed();
+      return;
+    }
     const clip = this._host._arrangement
       .getTracks()
       .flatMap((t) => t.clips)

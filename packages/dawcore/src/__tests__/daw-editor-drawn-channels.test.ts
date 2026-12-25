@@ -454,7 +454,8 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
       const clipId = editor.querySelector('daw-clip').clipId;
       const audioArrives = async () => {
         heldAudio.resolve();
-        for (let i = 0; i < 50 && !editor._peaksData.has(clipId); i++) await tick();
+        for (let i = 0; i < 50 && !editor._clipSources.has(clipId); i++) await tick();
+        await tick(2);
       };
       if (order === 'file first') {
         resolveFile(file);
@@ -462,8 +463,8 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
         await audioArrives();
       } else {
         await audioArrives();
-        // Fixture guard: drawn with the audio's two channels before the file.
-        expect(editor._peaksData.get(clipId).data).toHaveLength(2);
+        // Fixture guard: the audio is there, and waits for its file (#1262).
+        expect(editor._peaksData.has(clipId)).toBe(false);
         resolveFile(file);
         await tick(2);
       }

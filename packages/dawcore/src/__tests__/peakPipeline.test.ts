@@ -238,133 +238,86 @@ describe('PeakPipeline', () => {
 
       expect(data.resample.mock.calls).toEqual([[{ scale: 1024 }], [{ scale: 512 }]]);
     });
-
-    it('one warning for several buffers names the finest zoom that all of them reach', () => {
-      const pipeline = new PeakPipeline(128, 16, () => 96000);
-      const [slow, fast] = [makeBuffer(), makeBuffer()];
-      generated(pipeline, slow, makeWaveformData(128)); // 48000 Hz: 256 spp
-      generated(pipeline, fast, { ...makeWaveformData(128), sample_rate: 96000 }); // 128 spp
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-      pipeline.reextractPeaks(
-        new Map([
-          ['a', slow],
-          ['b', fast],
-        ]),
-        64,
-        false
-      );
-
-      expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn.mock.calls[0][0]).toContain('(256 spp)');
-      warn.mockRestore();
-    });
-
-    it('gives the finest zoom in samples of the view, and draws at it without a warning', async () => {
-      const { pipeline, buf } = await cachedAt(() => 96000);
-      const clips = new Map([['c', buf]]);
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-      expect(pipeline.getCachedScale(buf)).toBe(256);
-      expect(pipeline.getMaxCachedScale(clips)).toBe(256);
-      pipeline.reextractPeaks(clips, 256, false);
-      expect(warn).not.toHaveBeenCalled();
-      pipeline.reextractPeaks(clips, 255, false);
-      expect(warn).toHaveBeenCalledTimes(1); // The finer whole scale is 127.
-      warn.mockClear();
-      pipeline.reextractPeaks(clips, 250, false);
-      expect(warn).toHaveBeenCalledTimes(1);
-      // Both numbers are zooms of the view, the one asked for and the finest.
-      expect(warn.mock.calls[0][0]).toContain('zoom 250 spp');
-      expect(warn.mock.calls[0][0]).toContain('(256 spp)');
-      await pipeline.generatePeaks(buf, 250, false);
-      expect(warn.mock.calls[1][0]).toContain('zoom 250 spp');
-      expect(warn.mock.calls[1][0]).toContain('(256 spp)');
-      warn.mockRestore();
-    });
   });
 
-  it('reextractPeaks clamps to cached scale when requested scale is finer', async () => {
-    const pipeline = new PeakPipeline();
-    const buf = makeBuffer();
+  /** A pipeline whose worker answers at the scale it is asked for, when told to. */
+  async function askedPipeline(viewRate?: number) {
+    const { createPeaksWorker } = await import('../workers/peaksWorker');
+    const scales: number[] = [];
+    const answers: Array<(scale?: number) => void> = [];
+    vi.mocked(createPeaksWorker).mockImplementationOnce(
+      () =>
+        ({
+          generate: ({ scale }: { scale: number }) => {
+            scales.push(scale);
+            return new Promise((resolve) =>
+              answers.push((at = scale) => resolve(makeWaveformData(at)))
+            );
+          },
+          isTerminated: () => false,
+          terminate: () => {},
+        }) as unknown as ReturnType<typeof createPeaksWorker>
+    );
+    return { pipeline: new PeakPipeline(128, 16, () => viewRate), scales, answers };
+  }
 
+  it.each([
+    [1024, 48000, 128],
+    [128, 48000, 128],
+    [127, 48000, 64],
+    [100, 48000, 64],
+    [3, 48000, 2],
+    [1, 48000, 1],
+    [0.5, 48000, 1],
+    [256, 96000, 128],
+    [255, 96000, 64],
+  ])('a zoom of %d at %d Hz asks the worker for scale %d', async (zoom, viewRate, scale) => {
+    const { pipeline, scales } = await askedPipeline(viewRate);
+    void pipeline.generatePeaks(makeBuffer(), zoom, false);
+    expect(scales).toEqual([scale]);
+  });
+
+  it('a finer zoom makes a new job once, and is blank until it is there', async () => {
+    const { pipeline, scales, answers } = await askedPipeline(48000);
+    const buf = makeBuffer();
+    const first = pipeline.generatePeaks(buf, 1024, false);
+    const finer = pipeline.generatePeaks(buf, 64, false);
+    expect(scales).toEqual([128]); // one job at a time
+    answers[0]();
+    await first;
+    expect(pipeline.needsGeneration(buf, 128)).toBe(false);
+    expect(pipeline.needsGeneration(buf, 64)).toBe(true);
+    expect(pipeline.reextractPeaks(new Map([['c', buf]]), 64, false).get('c')!.length).toBe(0);
+    await vi.waitFor(() => expect(scales).toEqual([128, 64]));
+    answers[1]();
+    expect((await finer).length).toBeGreaterThan(0);
+    expect(pipeline.needsGeneration(buf, 64)).toBe(false);
     await pipeline.generatePeaks(buf, 1024, false);
-    // Mock returns scale: 128. Requesting 64 (finer) should clamp to 128 and warn.
-    const clipBuffers = new Map([['clip-1', buf]]);
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const result = pipeline.reextractPeaks(clipBuffers, 64, false);
-    expect(result.size).toBe(1);
-    expect(warnSpy).toHaveBeenCalledWith(
-      expect.stringContaining('finer than the peaks generated from the audio')
+    expect(scales).toHaveLength(2);
+  });
+
+  it('given peaks that reach the zoom leave nothing to generate', () => {
+    const pipeline = new PeakPipeline(
+      128,
+      16,
+      () => 48000,
+      () => true
     );
-    warnSpy.mockRestore();
-  });
-
-  it('reextractPeaks logs single summary warning for multiple clamped clips', async () => {
-    const pipeline = new PeakPipeline();
-    const buf1 = makeBuffer();
-    const buf2 = makeBuffer(24000);
-
-    await pipeline.generatePeaks(buf1, 1024, false);
-    await pipeline.generatePeaks(buf2, 1024, false);
-
-    const clipBuffers = new Map([
-      ['clip-1', buf1],
-      ['clip-2', buf2],
-    ]);
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    pipeline.reextractPeaks(clipBuffers, 64, false);
-    // Should log exactly once with count, not once per clip
-    expect(warnSpy).toHaveBeenCalledTimes(1);
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('2 clip(s)'));
-    warnSpy.mockRestore();
-  });
-
-  it('generatePeaks clamps a zoom finer than both the file and the worker can reach', async () => {
-    const pipeline = new PeakPipeline(256, 16, undefined, () => true);
-    const buf = makeBuffer();
-
-    // Inject .dat-style cache at scale 256
-    pipeline.cacheWaveformData(buf, makeWaveformData(256));
-
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    // The mocked worker answers at 128: a zoom of 100 is drawn at that, with a warning.
-    const result = await pipeline.generatePeaks(buf, 100, false);
-    expect(result.data.length).toBeGreaterThan(0);
-    expect(warnSpy).toHaveBeenCalledWith(
-      expect.stringContaining('finer than the peaks generated from the audio')
-    );
-    warnSpy.mockRestore();
-  });
-
-  it('getMaxCachedScale returns coarsest scale from cached entries', () => {
-    const pipeline = new PeakPipeline();
-    const buf1 = makeBuffer();
-    const buf2 = makeBuffer(24000);
-
-    generated(pipeline, buf1, makeWaveformData(256));
-    generated(pipeline, buf2, makeWaveformData(512));
-
-    const clipBuffers = new Map([
-      ['clip-1', buf1],
-      ['clip-2', buf2],
-    ]);
-    expect(pipeline.getMaxCachedScale(clipBuffers)).toBe(512);
-  });
-
-  it('given peaks limit no zoom, alone or beside generated ones they stand in for', () => {
-    let regenerate = false;
-    const pipeline = new PeakPipeline(128, 16, undefined, () => regenerate);
     const buf = makeBuffer();
     pipeline.cacheWaveformData(buf, makeWaveformData(256));
-    expect(pipeline.getCachedScale(buf)).toBe(0);
-    generated(pipeline, buf, makeWaveformData(128));
-    expect(pipeline.getCachedScale(buf)).toBe(0);
-    regenerate = true;
-    expect(pipeline.getCachedScale(buf)).toBe(128);
-    // A file finer than the worker's peaks still reaches past them.
-    pipeline.cacheWaveformData(buf, makeWaveformData(64));
-    expect(pipeline.getCachedScale(buf)).toBe(64);
+    expect(pipeline.needsGeneration(buf, 256)).toBe(false);
+    expect(pipeline.needsGeneration(buf, 255)).toBe(true);
+  });
+
+  it('an answer coarser than asked is not asked for again', async () => {
+    const { pipeline, scales, answers } = await askedPipeline(48000);
+    const buf = makeBuffer();
+    const asked = pipeline.generatePeaks(buf, 32, false);
+    answers[0](128);
+    expect((await asked).length).toBe(0);
+    expect(pipeline.needsGeneration(buf, 32)).toBe(false);
+    await pipeline.generatePeaks(buf, 32, false);
+    expect(scales).toEqual([32]);
   });
 
   it('a source with no audio never wants the worker', () => {
@@ -387,13 +340,6 @@ describe('PeakPipeline', () => {
     const asked = pipeline.generatePeaks(buf, 256, false);
     regenerate = false;
     expect(await asked).toEqual({ length: 0, data: [], bits: 16 });
-  });
-
-  it('getMaxCachedScale returns 0 when nothing is cached', () => {
-    const pipeline = new PeakPipeline();
-    const buf = makeBuffer();
-    const clipBuffers = new Map([['clip-1', buf]]);
-    expect(pipeline.getMaxCachedScale(clipBuffers)).toBe(0);
   });
 
   it('cacheWaveformData skips the worker for a file at the base scale', async () => {

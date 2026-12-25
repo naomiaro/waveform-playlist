@@ -9,7 +9,7 @@
 
 New option `regeneratePeaks`, off by default, one setting for the whole editor: `<WebAudioProvider regeneratePeaks>` and `<daw-editor regenerate-peaks>`. Off, a clip with pre-computed peaks is drawn only from them, at every zoom, and nothing is generated from its audio: peaks at another sample rate than the context are drawn scaled, and at a zoom finer than the peaks reach the clip keeps its box and its lanes and is blank, with one console warning. On, peaks generated from the clip's audio replace those at another rate, and are drawn at the zooms that peaks at the context's rate do not reach. The earlier prereleases drew such a zoom from the audio without an option.
 
-Pre-computed peaks never limit or move the zoom, in either editor. `<daw-editor>` stopped the zoom at the scale of a `peaks-src` file.
+No clip's peaks limit or move the zoom, in either editor. `<daw-editor>` stopped the zoom at the scale of a `peaks-src` file, and at 128 samples per pixel for a clip drawn from its audio; it now generates finer peaks when a zoom needs them, and the clip is blank until they are ready. Audio that arrives before its `peaks-src` file waits for the file, and nothing is generated from it meanwhile.
 
 In both editors, peaks shorter than their clip fill only their own part of it. In the React editor, peaks at another rate than the context were stretched over the whole clip. A clip has as many lanes as its audio at every zoom, also with a peaks file of another channel count, and keeps them past the end of its peaks. Peaks at another rate are drawn nearer to their place: every sound was drawn about a pixel early.
 

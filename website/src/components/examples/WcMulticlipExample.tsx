@@ -80,9 +80,7 @@ export default function WcMulticlipExample() {
     const next = idx + direction;
     if (next < 0 || next >= ZOOM_LEVELS.length) return;
     editor.samplesPerPixel = ZOOM_LEVELS[next];
-    // Read back: the editor may clamp the value (finer than the peaks it
-    // generates from audio).
-    setZoom(editor.samplesPerPixel);
+    setZoom(ZOOM_LEVELS[next]);
   };
 
   return (

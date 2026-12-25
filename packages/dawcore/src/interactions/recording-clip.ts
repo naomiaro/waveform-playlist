@@ -34,9 +34,6 @@ export interface RecordingClipHost {
   _peaksData: Map<string, PeakData>;
   _clipSources: Map<string, PeaksSource>;
   _clipOffsets: Map<string, { offsetSamples: number; durationSamples: number }>;
-  /** Raise the editor zoom floor (recording worker-caches peaks at the
-   * pipeline base scale like any other load — the floor must cover them). */
-  _raiseZoomFloor(scale: number): void;
   _peakPipeline: PeakPipeline;
   /** A refused edit is rethrown; one the playout adapter threw on stands: `daw-error`, `operation: 'adapter'`. */
   _editPastAdapter(during: string, edit: () => void, arrangement?: Arrangement): void;
@@ -171,10 +168,6 @@ export function addRecordedClip(
       }
       return;
     }
-    // Once the take is in (a refused take raises nothing). The same floor policy as every loaded clip (_clipPeaksReady): the worker cached this
-    // buffer's WaveformData at the base scale — zooming finer than it
-    // would render the recorded waveform squeezed in its container.
-    if (isPlayed) host._raiseZoomFloor(host._peakPipeline.getCachedScale(trimmedBuf));
     // daw-recording-complete fires BEFORE the clip exists (it is
     // cancelable), so it cannot carry the id. This follow-up fires once
     // the clip is on its track (#659).

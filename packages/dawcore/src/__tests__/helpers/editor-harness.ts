@@ -362,10 +362,9 @@ export function stubDrawnChannels(audioBuffer: AudioBuffer, mono: boolean): numb
 export type PipelineStub = Record<
   | 'generatePeaks'
   | 'cacheWaveformData'
-  | 'hasOnlyGivenPeaks'
+  | 'hasPeaks'
+  | 'needsGeneration'
   | 'needsWorker'
-  | 'getMaxCachedScale'
-  | 'getCachedScale'
   | 'reextractPeaks'
   | 'getBaseScalePeaks'
   | 'failedAttempts'
@@ -382,10 +381,9 @@ function pipelineStubMethods(): PipelineStub {
       Promise.resolve(makePeakData(stubDrawnChannels(buffer, viewMono)))
     ),
     cacheWaveformData: vi.fn(),
-    hasOnlyGivenPeaks: vi.fn().mockReturnValue(false),
+    hasPeaks: vi.fn().mockReturnValue(false),
+    needsGeneration: vi.fn().mockReturnValue(false),
     needsWorker: vi.fn().mockReturnValue(true),
-    getMaxCachedScale: vi.fn().mockReturnValue(0),
-    getCachedScale: vi.fn().mockReturnValue(0),
     reextractPeaks: vi.fn().mockReturnValue(new Map()),
     getBaseScalePeaks: vi.fn().mockReturnValue(null),
     failedAttempts: vi.fn().mockReturnValue(0),

@@ -24,10 +24,10 @@ export interface ClipPeakSyncHost {
   _clipSources: Map<string, PeaksSource>;
   _clipOffsets: Map<string, PeakSlice>;
   _peaksData: Map<string, PeakData>;
-  readonly _peaksFiles: Pick<PeaksFiles, 'hasPreview' | 'setPreview'>;
+  readonly _peaksFiles: Pick<PeaksFiles, 'hasPreview' | 'isComing' | 'setPreview'>;
   _peakPipeline: PeakPipeline;
-  /** Told when a clip has its peaks (the zoom floor, a preview to drop). */
-  _clipPeaksReady?(clipId: ClipId, source: PeaksSource): void;
+  /** Told when a clip has its peaks (a preview to drop). */
+  _clipPeaksReady?(clipId: ClipId): void;
 }
 
 /** A generation of a clip's peaks that has not settled: its source and the part of it. */
@@ -101,12 +101,12 @@ function atCurrentScale(
   return cachedCut(host, clipId, job.source, job);
 }
 
-/** Forget the part so the next sync tries again. A clip drawn from given peaks
+/** Forget the part so the next sync tries again. A clip that has peaks to draw
  *  asks for another try anyway, and needs the part to cut them on a zoom. */
 function forgetPart(host: ClipPeakSyncHost, clipId: ClipId): void {
   if (host._peaksFiles.hasPreview(clipId)) return;
   const source = host._clipSources.get(clipId);
-  if (source && host._peakPipeline.hasOnlyGivenPeaks(source)) return;
+  if (source && host._peakPipeline.hasPeaks(source)) return;
   const offsets = new Map(host._clipOffsets);
   offsets.delete(clipId);
   host._clipOffsets = offsets;
@@ -135,6 +135,21 @@ function samePlace(a: PeakSlice, b: PeakSlice): boolean {
 function isMixedRate(source: PeaksSource, viewRate: number): boolean {
   const ownRate = ownPeaksOf(source)?.sample_rate;
   return sourceRateOf(source) !== viewRate || (ownRate !== undefined && ownRate !== viewRate);
+}
+
+/** The audio of clips whose peaks file is still on its way. The file counts for
+ *  every clip of the buffer, so each of them waits (a split's halves). */
+function buffersAwaitingFile(
+  host: ClipPeakSyncHost,
+  tracks: readonly ClipTrack[]
+): ReadonlySet<AudioBuffer> {
+  const awaited = new Set<AudioBuffer>();
+  for (const { clips } of tracks) {
+    for (const clip of clips) {
+      if (clip.audioBuffer && host._peaksFiles.isComing(clip.id)) awaited.add(clip.audioBuffer);
+    }
+  }
+  return awaited;
 }
 
 function runningOf(host: ClipPeakSyncHost): Map<string, PeaksJob> {
@@ -167,8 +182,8 @@ export function cancelPeaksInProgress(host: ClipPeakSyncHost): void {
  *
  * Called by `<daw-editor>`'s `_drawTracks`: on each structural change the
  * arrangement delivers, on a connect and on a swap; and when its view changes
- * which peaks are wanted (`regeneratePeaks`, the sample rate, a zoom that given
- * peaks do not reach).
+ * which peaks are wanted (`regeneratePeaks`, the sample rate, a zoom that the
+ * peaks there are do not reach).
  */
 export function syncPeaksForChangedClips(
   host: ClipPeakSyncHost,
@@ -178,6 +193,7 @@ export function syncPeaksForChangedClips(
   const currentClipIds = new Set<string>();
   const jobs = runningOf(host);
   const viewRate = host.effectiveSampleRate;
+  const awaited = buffersAwaitingFile(host, tracks);
 
   for (const track of tracks) {
     for (const clip of track.clips) {
@@ -214,8 +230,8 @@ export function syncPeaksForChangedClips(
       // other peaks are still being generated. The new part needs their result.
       const hasPreview = host._peaksFiles.hasPreview(clip.id);
       const needsWorker = host._peakPipeline.needsWorker(source, host.renderSamplesPerPixel);
-      const onlyGiven = host._peakPipeline.hasOnlyGivenPeaks(source);
-      if (!cutChanged && host._peaksData.has(clip.id) && !hasPreview && !onlyGiven) continue;
+      const waits = host._peakPipeline.needsGeneration(source, host.renderSamplesPerPixel);
+      if (!cutChanged && host._peaksData.has(clip.id) && !hasPreview && !waits) continue;
 
       // The caches name the clip's source and part now, also when its peaks
       // are being generated already (the clip came back by an undo after a
@@ -227,7 +243,7 @@ export function syncPeaksForChangedClips(
         // Nothing to wait for. A cut that failed was warned; the same source
         // and part would fail again, so only a change tries once more.
         if (!cutChanged) continue;
-        host._clipPeaksReady?.(clip.id, source);
+        host._clipPeaksReady?.(clip.id);
         const peaks = new Map(host._peaksData);
         const cut = cachedCut(host, clip.id, source, inSource);
         if (cut) peaks.set(clip.id, cut);
@@ -237,9 +253,10 @@ export function syncPeaksForChangedClips(
       }
       // Adoption keeps the loading cut of a file. A trim or split needs the
       // new slice now, including a split's new id, and so does a clip with
-      // peaks of its own. The worker continues below.
+      // peaks of its own, or generated ones too coarse for the zoom. The
+      // worker continues below.
       const adopting = !cachedSource && hasPreview && !ownPeaksOf(source);
-      const recut = cutChanged && !adopting && onlyGiven;
+      const recut = cutChanged && !adopting && waits;
       if (recut) {
         const peaks = cachedCut(host, clip.id, source, inSource);
         if (peaks) host._peaksFiles.setPreview(clip.id, peaks, source);
@@ -255,6 +272,9 @@ export function syncPeaksForChangedClips(
       if (host._peakPipeline.failedAttempts(source) >= MAX_PEAK_GENERATION_ATTEMPTS) {
         continue;
       }
+      // Its peaks file decides whether there is anything to generate.
+      const audio = audioOf(source);
+      if (audio && awaited.has(audio)) continue;
       const inProgress = jobs.get(clip.id);
       if (
         inProgress &&
@@ -298,8 +318,10 @@ export function syncPeaksForChangedClips(
               forgetPart(host, clip.id);
               throw new Error('no data to cut the peaks again at the current zoom');
             }
+            // Over before the view hears of it: zoomed in meanwhile, it asks again.
+            jobs.delete(clip.id);
             host._peaksData = new Map(host._peaksData).set(clip.id, peaks);
-            host._clipPeaksReady?.(clip.id, source);
+            host._clipPeaksReady?.(clip.id);
           },
           (err: unknown) => {
             // The next sync asks again, up to worklets' limit of attempts for

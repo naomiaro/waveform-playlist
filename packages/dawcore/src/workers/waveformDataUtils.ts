@@ -118,8 +118,7 @@ export interface CutView {
  * Cut a part of the data (in the data's own samples; all of it without one) for
  * a zoom of the view. At another rate than the view's the cut is made at the
  * nearest finer whole scale and fitted to the box (#1279). A zoom finer than
- * generated data gives the data's own scale: the zoom floor keeps the view from
- * staying there. Given data is not cut at such a zoom.
+ * the data gives the data's own scale; `PeakPipeline` cuts nothing at such a zoom.
  */
 export function cutPeaks(
   waveformData: WaveformData,

@@ -83,18 +83,23 @@ const quiet = () => vi.spyOn(console, 'warn').mockImplementation(() => {});
 
 /** A worker that answers when the test says so. */
 function heldWorker(editor: Editor) {
-  const jobs: Array<{ finish: (channels?: number) => void; fail: () => void }> = [];
+  const jobs: Array<{
+    scale: number;
+    finish: (channels?: number) => void;
+    fail: () => void;
+  }> = [];
   editor._peakPipeline._worker = {
     isTerminated: () => false,
     terminate: () => {},
-    generate: ({ sampleRate, length }: { sampleRate: number; length: number }) =>
+    generate: ({ sampleRate, length, scale }: Record<'sampleRate' | 'length' | 'scale', number>) =>
       new Promise((resolve, reject) =>
         jobs.push({
+          scale,
           finish: (channels = 1) =>
             resolve(
               peaks({
                 rate: sampleRate,
-                scale: 128,
+                scale,
                 seconds: length / sampleRate,
                 channels,
                 peak: () => GENERATED,
@@ -760,6 +765,63 @@ describe('<daw-editor>: given peaks on a clip that has audio (#1262)', () => {
   });
 });
 
+describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => {
+  const plain = () =>
+    createClipFromSeconds({ audioBuffer: makeAudioBuffer(2, VIEW_RATE), start: 0 });
+
+  it('is not limited: a finer zoom is blank until its own job is done', async () => {
+    const warn = quiet();
+    const clip = plain();
+    const { editor, jobs } = await mountClips([clip]);
+    jobs[0].finish();
+    await settled(editor);
+    expect(firstPeak(editor, clip.id)).toBe(GENERATED);
+    editor.samplesPerPixel = 100;
+    expect(editor.samplesPerPixel).toBe(100);
+    await settled(editor);
+    expectBlank(editor, clip.id);
+    expect(jobs.map((job) => job.scale)).toEqual([128, 64]);
+    jobs[1].finish();
+    await settled(editor);
+    expect(firstPeak(editor, clip.id)).toBe(GENERATED);
+    expectFull(editor, clip.id);
+    // Out and in again: that job serves both.
+    for (const zoom of [1024, 64]) {
+      editor.samplesPerPixel = zoom;
+      await settled(editor);
+      expectFull(editor, clip.id);
+    }
+    expect(jobs).toHaveLength(2);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('a zoom in while the first job runs makes the finer one after it', async () => {
+    const clip = plain();
+    const { editor, jobs } = await mountClips([clip]);
+    editor.samplesPerPixel = 32;
+    await settled(editor);
+    expect(jobs).toHaveLength(1);
+    jobs[0].finish();
+    await settled(editor);
+    expect(jobs.map((job) => job.scale)).toEqual([128, 32]);
+    jobs[1].finish();
+    await settled(editor);
+    expectFull(editor, clip.id);
+  });
+
+  it('beats mode is not limited either', async () => {
+    const clip = plain();
+    const { editor, jobs } = await mountClips([clip]);
+    jobs[0].finish();
+    await settled(editor);
+    editor.scaleMode = 'beats';
+    editor.ticksPerPixel = 2; // 50 samples per pixel at 120 bpm and 960 ppqn
+    await settled(editor);
+    expect(editor.renderSamplesPerPixel).toBe(50);
+    expect(jobs.map((job) => job.scale)).toEqual([128, 32]);
+  });
+});
+
 describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
   /** A track whose audio and `peaks-src` file arrive when the test says so. */
   async function mountLoading(
@@ -772,6 +834,7 @@ describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
     fake.setDecoded('/a.wav', audio);
     const decode = fake.holdDecode('/a.wav');
     let fileArrives!: () => void;
+    let fileFails!: () => void;
     let jobs!: ReturnType<typeof heldWorker>;
     const editor: Editor = await mountEditor({
       adapter: fake.adapter,
@@ -784,7 +847,10 @@ describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
         host.samplesPerPixel = samplesPerPixel;
         jobs = heldWorker(host);
         host._fetchPeaks = () =>
-          new Promise((resolve) => (fileArrives = () => resolve(track.file)));
+          new Promise((resolve, reject) => {
+            fileArrives = () => resolve(track.file);
+            fileFails = () => reject(new Error('404'));
+          });
       },
     });
     if (!track.file) {
@@ -805,7 +871,11 @@ describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
       fileArrives();
       await settled(editor);
     };
-    return { editor, clip, jobs, audioArrives, peaksArrive, id: clip().id as string };
+    const peaksFail = async () => {
+      fileFails();
+      await settled(editor);
+    };
+    return { editor, clip, jobs, audioArrives, peaksArrive, peaksFail, id: clip().id as string };
   }
 
   it.each([48000, 44100])('own peaks at %i Hz are drawn before and after', async (rate) => {
@@ -875,8 +945,8 @@ describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
           true
         );
 
-        // Without the option only the audio that came first asked for a job.
-        expect(jobs).toHaveLength(regeneratePeaks || order === 'audio first' ? 1 : 0);
+        // Without the option there is no job, whichever came first.
+        expect(jobs).toHaveLength(regeneratePeaks ? 1 : 0);
         jobs[0]?.finish(2);
         await settled(editor);
         expect(drawn(editor, id).rows).toHaveLength(1);
@@ -916,7 +986,7 @@ describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
   }
 
   it.each([false, true])(
-    'a file that arrives after the generated peaks is drawn as if it came first (regenerate-peaks %s)',
+    'audio that comes before its peaks file waits for it (regenerate-peaks %s)',
     async (regeneratePeaks) => {
       quiet();
       const { editor, id, jobs, audioArrives, peaksArrive } = await mountLoading(
@@ -924,38 +994,51 @@ describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
         { regeneratePeaks }
       );
       await audioArrives();
-      jobs[0].finish();
-      await settled(editor);
-      expect(firstPeak(editor, id)).toBe(GENERATED);
+      expect(jobs).toHaveLength(0);
+      expect(editor._peaksFiles.isComing(id)).toBe(true);
       await peaksArrive();
+      expect(editor._peaksFiles.isComing(id)).toBe(false);
       expect(firstPeak(editor, id)).toBe(3);
-      editor.samplesPerPixel = 128;
-      await settled(editor);
-      expect(editor.samplesPerPixel).toBe(128);
-      if (regeneratePeaks) expect(firstPeak(editor, id)).toBe(GENERATED);
-      else expectBlank(editor, id);
-      // The floor of the generated peaks goes with them.
+      expect(jobs).toHaveLength(0); // the file does at this zoom
       editor.samplesPerPixel = 64;
       await settled(editor);
-      expect(editor.samplesPerPixel).toBe(regeneratePeaks ? 128 : 64);
+      expect(editor.samplesPerPixel).toBe(64);
+      expectBlank(editor, id);
+      expect(jobs.map((job) => job.scale)).toEqual(regeneratePeaks ? [64] : []);
+      jobs[0]?.finish();
+      await settled(editor);
+      if (regeneratePeaks) expect(firstPeak(editor, id)).toBe(GENERATED);
+      else expectBlank(editor, id);
     }
   );
 
-  it('a file that arrives while the worker runs is drawn, and the zoom is free', async () => {
-    quiet();
-    const { editor, id, jobs, audioArrives, peaksArrive } = await mountLoading({
-      file: peaks({ scale: 512 }),
+  it('audio whose peaks file fails is drawn from the audio', async () => {
+    const warn = quiet();
+    const { editor, id, jobs, audioArrives, peaksFail } = await mountLoading({
+      file: peaks({ scale: 256 }),
     });
     await audioArrives();
-    await peaksArrive();
-    expect(firstPeak(editor, id)).toBe(1);
+    expect(jobs).toHaveLength(0);
+    await peaksFail();
+    expect(warn.mock.calls.some(([m]) => String(m).includes('Failed to load peaks'))).toBe(true);
+    expect(jobs).toHaveLength(1);
     jobs[0].finish();
     await settled(editor);
-    expect(firstPeak(editor, id)).toBe(1);
-    editor.samplesPerPixel = 32;
+    expect(firstPeak(editor, id)).toBe(GENERATED);
+  });
+
+  it('both halves of a split wait for the file of their audio', async () => {
+    quiet();
+    const { editor, id, jobs, audioArrives, peaksArrive } = await mountLoading({
+      file: peaks({ scale: 256 }),
+    });
+    await audioArrives();
+    editor.arrangement.splitClip(id, 1);
     await settled(editor);
-    expect(editor.samplesPerPixel).toBe(32);
-    expectBlank(editor, id);
+    expect(jobs).toHaveLength(0);
+    await peaksArrive();
+    expect(jobs).toHaveLength(0);
+    for (const clip of editor.arrangement.getTracks()[0].clips) expectFull(editor, clip.id);
   });
 
   it('own peaks fine enough for every zoom take the place of the preview', async () => {

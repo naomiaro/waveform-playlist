@@ -71,18 +71,22 @@ describe('<daw-editor>: a clip at another sample rate than the context (#1263)',
     expect(editor._peaksData.get(clip.id).length).toBe(BOX_PX);
   });
 
-  it('its peaks still fill the box after a zoom, and at the zoom floor', async () => {
+  it('its peaks still fill the box after a zoom, and finer than they are the clip is blank', async () => {
     const { editor, clip } = await mountMixedRate();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    for (const zoom of [512, 256, 1]) {
+    for (const zoom of [512, 256, 140]) {
       editor.samplesPerPixel = zoom;
       await editor.updateComplete;
       const width = parseInt(boxWidth(editor), 10);
       const { length } = editor._peaksData.get(clip.id);
       expect(length).toBe(width);
+      expect(editor.samplesPerPixel).toBe(zoom);
     }
-    expect(editor.samplesPerPixel).toBe(140); // scale 128 at 44.1 kHz, in 48 kHz samples
+    editor.samplesPerPixel = 139; // needs scale 127 of the 44.1 kHz buffer
+    await editor.updateComplete;
+    expect(editor.samplesPerPixel).toBe(139);
+    expect(editor._peaksData.get(clip.id).length).toBe(0);
   });
 
   it('moves the same audio across a pixel boundary and back (#1279)', async () => {
@@ -146,9 +150,6 @@ describe('<daw-editor>: a clip at another sample rate than the context (#1263)',
 
     expect(boxWidth(editor)).toBe('1875px');
     expect(editor._peaksData.get(clip.id).length).toBe(1875);
-    // The floor too: scale 128 at 44.1 kHz, in 96 kHz samples.
-    editor.samplesPerPixel = 1;
-    expect(editor.samplesPerPixel).toBe(279);
   });
 
   it('refits mixed-rate peaks when a new adapter changes only ppqn in beats mode (#1279)', async () => {
