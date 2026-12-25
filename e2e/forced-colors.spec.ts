@@ -697,3 +697,109 @@ test.describe('Forced colours: Record during a take', WEBCOMPONENTS_TAGS, () => 
     });
   }
 });
+
+/**
+ * An app's own colours (a class, a page's `::part()` rule) do not replace the
+ * system's: after an opt-out they would show, and on an unavailable button
+ * the browser would force them to the colours of an available one.
+ */
+test.describe('Forced colours: an app that colours the controls itself', () => {
+  /** The colours of the control at rest, then its ring while it has the focus. */
+  const lookOf = async (page: Page, control: Locator) => {
+    const read = () =>
+      control.evaluate((el) => {
+        (el as HTMLElement).style.transition = 'none';
+        const style = getComputedStyle(el);
+        const fill = [style.backgroundColor, style.backgroundImage];
+        // A slider has no text and no border.
+        return el.matches('[type="range"]') ? fill : [...fill, style.borderTopColor, style.color];
+      });
+    await page.mouse.move(0, 0);
+    await page.keyboard.press('Shift');
+    const rest = await read();
+    await control.focus();
+    const ring = await control.evaluate((el) => {
+      const { outlineColor, outlineStyle, outlineWidth, forcedColorAdjust } = getComputedStyle(
+        el
+      ) as CSSStyleDeclaration & { forcedColorAdjust: string };
+      // The ring of a control that does not opt out is the app's to draw.
+      return forcedColorAdjust === 'none' ? [outlineColor, outlineStyle, outlineWidth] : [];
+    });
+    await control.evaluate((el) => (el as HTMLElement).blur());
+    return { rest, ring };
+  };
+  const COLOURS =
+    'background: rgb(200, 30, 30); color: rgb(250, 240, 20); border-color: rgb(200, 30, 30);';
+  const RING = 'outline: 1px dotted rgb(200, 30, 30);';
+
+  test(
+    'React: Mute, an unavailable button, a select and the sliders',
+    REACT_TAGS,
+    async ({ page, baseURL }) => {
+      await forcedPage(page, 'light');
+      await page.goto(`${baseURL}/examples/beats-and-bars`);
+      const mute = page.getByRole('button', { name: 'Mute, Kick', exact: true });
+      await expect(mute).toBeVisible({ timeout: 60_000 });
+      await mute.click();
+      await expect(mute).toHaveAttribute('aria-pressed', 'true');
+      const stop = page.getByRole('button', { name: 'Stop', exact: true });
+      await expect(stop).toHaveAttribute('aria-disabled', 'true');
+      const controls = {
+        Mute: mute,
+        Stop: stop,
+        select: page.getByRole('combobox', { name: 'Scale', exact: true }),
+        'track slider': page.getByRole('slider', { name: 'Volume, Kick', exact: true }),
+        'master slider': page.getByRole('slider', { name: 'Master Volume' }),
+      };
+      const before: Record<string, unknown> = {};
+      for (const [name, control] of Object.entries(controls)) {
+        before[name] = await lookOf(page, control);
+        await control.evaluate((el) => el.classList.add('app-look'));
+      }
+      await page.addStyleTag({
+        content: `body .app-look.app-look.app-look { ${COLOURS} }
+        body .app-look.app-look.app-look:focus-visible { ${RING} }`,
+      });
+      for (const [name, control] of Object.entries(controls)) {
+        const after = await lookOf(page, control);
+        if (name === 'Stop') {
+          // Its word; the button's own background is forced with or without the class.
+          expect(after.rest.at(-1), name).toBe((before[name] as typeof after).rest.at(-1));
+          expect(rgbOf(after.rest.at(-1)!)).toBe(rgbOf(await systemColor(page, 'GrayText')));
+        } else expect(after, name).toEqual(before[name]);
+      }
+    }
+  );
+
+  test(
+    'dawcore: Mute, an unavailable button and a slider',
+    WEBCOMPONENTS_TAGS,
+    async ({ page }) => {
+      await forcedPage(page, 'light');
+      await page.goto(`${DAWCORE_BASE}/basic.html`);
+      const mute = page.locator('daw-editor daw-track-controls daw-mute-button button').first();
+      await expect(mute).toBeVisible({ timeout: 30_000 });
+      await expect(mute).not.toHaveAttribute('aria-disabled');
+      await mute.click();
+      await expect(mute).toHaveAttribute('aria-pressed', 'true');
+      const stop = page.locator('daw-stop-button button').first();
+      await expect(stop).toHaveAttribute('aria-disabled', 'true');
+      const slider = page.locator('daw-editor daw-volume-slider input').first();
+      const before = [await lookOf(page, mute), await lookOf(page, slider)];
+      const part = (states = '') =>
+        [
+          'daw-editor::part(track-controls-mute-control)',
+          'daw-editor::part(track-controls-volume-control)',
+          'daw-stop-button::part(button)',
+        ]
+          .map((selector) => selector + states)
+          .join(', ');
+      await page.addStyleTag({
+        content: `${part()} { ${COLOURS} } ${part(':focus-visible')} { ${RING} }`,
+      });
+      expect([await lookOf(page, mute), await lookOf(page, slider)]).toEqual(before);
+      const { rest } = await lookOf(page, stop);
+      expect(rgbOf(rest.at(-1)!)).toBe(rgbOf(await systemColor(page, 'GrayText')));
+    }
+  );
+});

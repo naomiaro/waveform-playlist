@@ -1116,6 +1116,18 @@ grep -rnE "<daw-editor|daw-record-button|data-recording|--daw-controls-mute-colo
 
 **Replace with:** `<daw-editor aria-label="Podcast">`, a name of its own for each editor of such a page. A page that sets `--daw-controls-mute-color` and wants Record in another colour sets `--daw-controls-record-color`. Read `aria-pressed` where you read `data-recording`.
 
+### In forced colours your own colours no longer replace the system's on the controls
+
+In forced colours (a high-contrast theme, `forced-colors: active`) some controls draw their state in system colours: a pressed Mute or Solo and Record during a take are a `Highlight` fill, an unavailable button has `GrayText` text, and the sliders draw themselves. A `::part()` rule of the page's won over that: its colours showed on a pressed Mute or Solo or a slider, and an unavailable button looked like an available one. The library's forced colours are now `!important`, the 2 px focus ring of those that draw one included, and a rule outside a shadow root does not win over such a one inside it, `!important` or not. Outside forced colours nothing changes: the page's rule wins as before. Content the page slots into an unavailable button stays the page's to colour.
+
+**Find:** CSS that colours the controls through their parts:
+
+```bash
+grep -rnE "forced-colors|::part\((button|control|track-controls-[a-z-]+-control)\)" --exclude-dir=node_modules .
+```
+
+**Replace with:** nothing. A rule of the page's own for these parts inside `@media (forced-colors: active)` has no effect on those colours: remove it.
+
 ### An annotation's edge handles are 24 px wide, and a click on one selects the annotation
 
 The pointer target at each end of an annotation's box is 24 px wide (WCAG 2.5.8) and as high as the box; it was 6 px and 2 px lower. In a box under 72 px wide the handles shrink so that 24 px stay between them, to 8 px at 40 px; under 40 px the part between them shrinks too, and under 16 px each handle is half the box. They draw nothing, as before. Since they lie over more of the box, a click on one that drags nothing selects and plays the annotation, as a click on the rest of the box does; it did nothing. The box is as wide as its annotation: its border made it 2 px wider, over the start of the next one.

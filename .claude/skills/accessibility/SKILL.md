@@ -143,7 +143,11 @@ The table has one row per line below. A line that does not apply says why.
   rule, so keep it in the stylesheet. On a control an app can give colours of
   its own (a class, `::part()`) the forced colours are `!important`: after the
   opt-out the app's rule shows, and no selector weight is safe from a longer
-  one (`BaseControlButton`, `<daw-record-button>`). Chromium does not force the `fill` of
+  one. The `GrayText` of an unavailable button too, which opts out of nothing:
+  the browser forces the app's colour to that of an available one. Not the
+  rules for the app's own content (`> *`, `::slotted()`). One test in each
+  editor's package holds this (`forcedColorsOutweighApp`,
+  `forced-colors-outweigh-page`): a new control goes into its list. Chromium does not force the `fill` of
   an SVG `path` (its computed `fill` keeps the author colour); a stylesheet
   rule wins over the `fill` attribute, so both editors' fade drawings set
   `fill: GrayText` with `fill-opacity` core's `FORCED_FADE_FILL_OPACITY`

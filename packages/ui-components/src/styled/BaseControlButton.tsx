@@ -115,8 +115,8 @@ export const BaseControlButton = styled.button`
 
     &:disabled,
     &[aria-disabled='true'] {
-      color: GrayText;
-      border-color: GrayText;
+      color: GrayText !important;
+      border-color: GrayText !important;
     }
 
     /* GrayText is the dimming here: the children's opacity is lifted. */

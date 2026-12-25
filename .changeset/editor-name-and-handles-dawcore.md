@@ -8,4 +8,6 @@
 
 The edge handles of an annotation's box are 24 px wide and as high as the box (#1111; they were 6 px), in a box of 72 px or more, and shrink in a shorter one, to 8 px at 40 px. A click on one that drags nothing selects and plays the annotation; it did nothing. The release of an edge drag that Escape cancelled no longer does. The box is as wide as its annotation: its border made it 2 px wider, over the start of the next one.
 
+In forced colours a page's `::part()` colours no longer replace the system's on Mute, Solo, Record, the sliders and an unavailable button: they hid that Mute was pressed, and made an unavailable button look available. Outside forced colours nothing changes.
+
 The peer range on `@waveform-playlist/core` is `>=15.0.0-next.28 <16.0.0-0`, the first core with `annotationHandleWidth` and `DEFAULT_EDITOR_LABEL`.
