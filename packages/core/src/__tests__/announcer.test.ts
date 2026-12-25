@@ -87,21 +87,38 @@ describe('createAnnouncer', () => {
     expect(said).toEqual(['Saved', 'Saved\u00a0', 'Saved', 'Opened', 'Saved']);
   });
 
-  it('never writes the same messages together twice in a row', () => {
+  // `_` is a no-break space.
+  it.each<[string, string[][], string[][]]>([
+    [
+      'the same messages together again',
+      [
+        ['One', 'Two'],
+        ['One', 'Two'],
+        ['One', 'Two'],
+      ],
+      [
+        ['One', 'Two'],
+        ['One', 'Two__'],
+        ['One', 'Two'],
+      ],
+    ],
+    ['the last of two, alone', [['One', 'Two'], ['Two']], [['One', 'Two'], ['Two_']]],
+    ['the first of two, alone: no repeat', [['One', 'Two'], ['One']], [['One', 'Two'], ['One']]],
+    [
+      'one message twice together, again',
+      [['Two'], ['Two', 'Two'], ['Two', 'Two']],
+      [['Two'], ['Two_', 'Two'], ['Two_', 'Two__']],
+    ],
+  ])('marks a repeat: %s', (_what, writes, expected) => {
     const announcer = setup();
-    const written = [1, 2, 3].map(() => {
-      announcer.announce('One');
-      announcer.announce('Two');
+    const written = writes.map((messages) => {
+      messages.forEach((message) => announcer.announce(message));
       wait();
       const said = texts(announcer);
       wait(ANNOUNCEMENT_LIFETIME);
-      return said;
+      return said.map((text) => text.replace(/\u00a0/g, '_'));
     });
-    expect(written).toEqual([
-      ['One', 'Two'],
-      ['One', 'Two\u00a0'],
-      ['One', 'Two'],
-    ]);
+    expect(written).toEqual(expected);
   });
 
   it('compares a message with what its own region had last', () => {

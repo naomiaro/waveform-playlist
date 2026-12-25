@@ -139,8 +139,9 @@ function withoutRepeats(texts: readonly string[], last: readonly string[]): read
   }, []);
   const isLastWrite =
     apart.length === last.length && apart.every((text, index) => text === last[index]);
+  // Two: the text before the last one can end in one already.
   return isLastWrite
-    ? apart.map((text, index) => (index === apart.length - 1 ? text + REPEATED : text))
+    ? apart.map((text, index) => (index === apart.length - 1 ? text + REPEATED + REPEATED : text))
     : apart;
 }
 
