@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
+import { createTrack } from '@waveform-playlist/core';
+import { createArrangement } from '@waveform-playlist/engine';
 import type { DawEditorElement } from '../elements/daw-editor';
 import type { DawTrackElement } from '../elements/daw-track';
 
@@ -185,5 +187,39 @@ describe('<daw-editor> per-track effects API (by trackId)', () => {
 
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('[waveform-playlist]'));
     expect(editor.trackEffects('ghost-track')).toHaveLength(0);
+  });
+});
+
+describe('an id the app makes shared after hand-in: one chain (COMPONENTS.md, "Keep the ids distinct")', () => {
+  /** An arrangement handed in, to which the app then gives a track of the page track's id. */
+  async function shared() {
+    const track = await appendTrack();
+    const id = track.trackId;
+    editor.addTrackEffect(id, 'native-gain');
+    const handed = createArrangement();
+    editor.arrangement = handed;
+    handed.addTrack({ ...createTrack({ name: 'App', clips: [] }), id });
+    await flush();
+    return { id, handed };
+  }
+
+  it('an effect given to the track played is on the page’s track after the swap back', async () => {
+    const { id } = await shared();
+    // The swap disposed the page track's own chain.
+    expect(editor.trackEffects(id)).toEqual([]);
+    editor.addTrackEffect(id, 'native-compressor');
+    editor.arrangement = null;
+    await flush();
+    expect(editor.trackEffects(id).map((e) => e.type)).toEqual(['native-compressor']);
+  });
+
+  it('removing the track played drops it', async () => {
+    const { id } = await shared();
+    editor.addTrackEffect(id, 'native-compressor');
+    editor.removeTrack(id);
+    editor.arrangement = null;
+    await flush();
+    expect(editor.arrangement!.getTracks().map((t) => t.id)).toEqual([id]);
+    expect(editor.trackEffects(id)).toEqual([]);
   });
 });

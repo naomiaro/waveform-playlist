@@ -91,8 +91,8 @@ export interface DawRecordingCompleteDetail {
 /** Follows `daw-recording-complete` once the take's clip is in the engine.
  *  NOT guaranteed after every complete — it is skipped when the consumer
  *  cancelled `daw-recording-complete`, when the arrangement refused the
- *  take (`daw-recording-error` fires instead), when the track was removed
- *  meanwhile, and on a disconnected editor (also not once it is back). A
+ *  take or an Undo took its track meanwhile (`daw-recording-error` fires
+ *  instead), and on a disconnected editor (also not once it is back). A
  *  take whose peaks fail is kept without a waveform, as any clip, and
  *  announced here when the editor is in the page.
  *  Don't await it without a fallback. */
@@ -102,7 +102,14 @@ export interface DawRecordingClipAddDetail {
   clipId: ClipId;
 }
 
-export interface DawRecordingErrorDetail {
+/**
+ * A take that did not start, or was not saved. The audio (`audioBuffer`,
+ * `start`, `duration`, `offset`, all four or none) is there when the take was
+ * recorded and is on no track: an Undo, a Redo or an abort took its track away
+ * and it was not back at the end, or the arrangement refused it.
+ */
+export interface DawRecordingErrorDetail
+  extends Partial<Omit<DawRecordingCompleteDetail, 'trackId'>> {
   /** The track of the take. `null`: the start was refused because no track is
    *  selected (and `startRecording()` named none). */
   trackId: TrackId | null;

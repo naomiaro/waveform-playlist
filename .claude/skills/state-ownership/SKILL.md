@@ -116,3 +116,10 @@ root `CLAUDE.md` and the skill `e2e-playwright`.
 - Putting a new field on an object without asking who owns the object.
 - Writing every pointer move of a drag into the owner.
 - Declaring a value derived when something writes it back.
+- An example or a guide that keeps an app copy of what the provider owns (the
+  selected track) and joins the two with effects: a key pressed right after a
+  focus moved acts on the old copy. Read `useSelectedTrackId()` under the
+  provider and write with `useEditorControls()`; move the code that needs them
+  below the provider. To test it, send the key from inside the page one
+  `setTimeout(0)` after the focus: Playwright's own key press is often too late
+  to hit the gap.

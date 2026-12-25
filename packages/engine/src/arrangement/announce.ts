@@ -251,7 +251,7 @@ function followLoads(arrangement: Arrangement, announcer: Announcer) {
 }
 
 /**
- * How long a take that is over is waited for: a take is on its track only once
+ * How long a take that was stopped is waited for: a take is on its track only once
  * its peaks are made, and until then nothing says whether it was saved.
  */
 export const TAKE_SAVE_WAIT = 3000;
@@ -263,7 +263,7 @@ interface FollowedTake {
   readonly hasRecorded: boolean;
   /** The clip it was saved as. */
   readonly saved: AudioClip | null;
-  /** Runs once it is over and not saved yet. */
+  /** Runs from its stop until it is said. */
   readonly waiting: ReturnType<typeof setTimeout> | null;
 }
 
@@ -299,6 +299,8 @@ function followTakes(arrangement: Arrangement, announcer: Announcer) {
   };
 
   const isRecording = (take: RecordingTake) => take.phase.getSnapshot() === 'recording';
+  /** One that has captured is over when its track plays again. */
+  const isOver = (take: RecordingTake) => !arrangement.recordingTrackIds.has(take.trackId);
 
   /** `take` as it is now, with what is said of the change. */
   const lookAt = (held: FollowedTake) => {
@@ -313,10 +315,13 @@ function followTakes(arrangement: Arrangement, announcer: Announcer) {
     }
     // Its start was cancelled or failed.
     if (!held.hasRecorded) return letGo(held);
-    // One that has captured is over when its track plays again.
-    if (held.waiting !== null || arrangement.recordingTrackIds.has(take.trackId)) return;
-    if (held.saved) return finish(held);
-    const waiting = setTimeout(() => finish(held), TAKE_SAVE_WAIT);
+    if (held.saved && isOver(take)) return finish(held);
+    if (held.waiting !== null) return;
+    // From the stop: it keeps its track until its clip is in, which can take long.
+    const waiting = setTimeout(() => {
+      const now = followed.find((other) => other.take === take);
+      if (now) finish(now);
+    }, TAKE_SAVE_WAIT);
     followed = followed.map((other) => (other === held ? { ...held, waiting } : other));
   };
 
@@ -354,7 +359,7 @@ function followTakes(arrangement: Arrangement, announcer: Announcer) {
       if (!held) return false;
       const withClip: FollowedTake = { ...held, saved: clip };
       followed = followed.map((other) => (other === held ? withClip : other));
-      if (held.waiting !== null) finish(withClip);
+      if (held.waiting !== null && isOver(held.take)) finish(withClip);
       return true;
     },
     /** That `lost` failed is said, and not also that it stopped. */

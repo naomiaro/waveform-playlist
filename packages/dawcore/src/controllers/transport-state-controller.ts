@@ -70,9 +70,8 @@ function readCaptured(
  * The target is resolved again before every render of the host (`hostUpdate`;
  * `DawTransportButton` renders one frame after it connects, on `pointerenter`
  * and on `focusin`: `<daw-transport for>` may resolve later, and the editor may
- * upgrade after the control, #573), and by a control's press (`sync()`), which
- * may come from a key with no render since a swap. A new target starts from its
- * own `isPlaying`, `isPaused` and `isRecording`. A
+ * upgrade after the control, #573; and before each event of a press). A new
+ * target starts from its own `isPlaying`, `isPaused` and `isRecording`. A
  * duck-typed target without `isPaused` cannot say it is paused: a reconnect of
  * the control keeps "paused", a swap reads such a target as stopped.
  */
@@ -111,10 +110,10 @@ export class TransportStateController implements ReactiveController {
     // Before the render, so what the target says goes into it rather than
     // asking for another render (a new target's `canPlay` is false before
     // its first ready). A target's `canPlay` can change with no event (a
-    // duck-typed target): a render, a pointerenter or a focus reads it again.
-    this.sync();
+    // duck-typed target): each render reads it again.
+    this._sync();
     this._readTakes();
-    this.refreshCanPlay();
+    this._refreshCanPlay();
   }
 
   hostDisconnected(): void {
@@ -123,8 +122,8 @@ export class TransportStateController implements ReactiveController {
     this._detach();
   }
 
-  /** Attach to the current target if it changed. Safe to call at any time. */
-  sync(): void {
+  /** Attach to the current target if it changed. */
+  private _sync(): void {
     const target = this._resolveTarget() as TransportTarget | null;
     if (!target) {
       this._detach();
@@ -220,8 +219,7 @@ export class TransportStateController implements ReactiveController {
     });
   }
 
-  /** Read the target's `canPlay` again: a control calls it before it decides a press. */
-  refreshCanPlay(): void {
+  private _refreshCanPlay(): void {
     if (this._target) this._set({ ...this._state, canPlay: readCanPlay(this._target) });
   }
 

@@ -418,6 +418,8 @@ function onAudio() {
 
 A take starts at rest and cannot be paused: `addTake()` throws while the arrangement plays (an overdub starts the take and then the playback), and what the engine alone does with it is to mute its track and hold its loop. In an editor (`WebAudioProvider`, `<daw-editor>`) whatever pauses or stops playback ends the take, a playback that fails included, the end of the last take stops the playback that runs with it, and the playhead cannot be moved while there is one. The engine's loop does not wrap while a take runs; `isLoopEnabled` and the region stay as they are, and the loop applies again afterwards. The engine's own `seek()` and `play(time)` are not refused: do not call them during a take. A take is not an undo step, and undo, redo, an aborted transaction, `setTracks()` and `clearHistory()` do not change the takes. It is not a record-arm.
 
+The track of a take stays until the function `addTake()` returned is called. `arrangement.takeTrackIds` holds those tracks, one whose take is only starting or is being saved included. `removeTrack()`, a `setTracks()` without the track and an `updateTrack()` that gives it another id throw and change nothing. An undo, a redo or an aborted transaction may take the track away: look for it when the take ends, and report the loss when it is not back.
+
 ### Undo & Redo
 
 ```typescript
@@ -694,7 +696,7 @@ try {
 }
 ```
 
-`takeRefusal(arrangement, trackId)` says why a recorded take cannot start on a track, or returns `null`: no track (`trackId` is `null` when none is selected), while the arrangement plays (a take starts at rest), before the first ready, a track the arrangement does not hold, a MIDI track, a track holding a clip whose audio is not loaded. Both editors refuse a start with it.
+`takeRefusal(arrangement, trackId)` says why a recorded take cannot start on a track, or returns `null`: no track (`trackId` is `null` when none is selected), while the arrangement plays (a take starts at rest), before the first ready, a track the arrangement does not hold, a MIDI track, a track holding a clip whose audio is not loaded. Both editors refuse a start with it. `trackRemovalRefusal(arrangement, trackId)` says why a track cannot be removed (a take is on it), or returns `null`. `takeNotSaved(trackName, refusal?)` makes the error of a take that is on no track: `The recording on "Vocals" could not be saved: the track is gone.`, or `… the track does not take it.` with `refusal` as its `cause`.
 
 #### How a source is loaded
 
@@ -818,7 +820,7 @@ The loop is not handed on: give it to the new engine with `setLoopRegion()`, in 
 
 The new engine sends the tracks it finds to its adapter once, in its constructor, with their mix. If that call throws, the constructor throws and the engine is no longer attached to the arrangement. After `dispose()`, the engine's track, clip, mixer, recording and history methods still change the arrangement, but call no adapter and emit no `statechange`, and `setTempo()` changes nothing (a `bpm` or an `atTick` that cannot be played still throws). It holds no adapter any more: `play()` does nothing, and `pause()`, `stop()` and `seek()` do not reach a kept adapter that the next engine plays on. Selection, loop, zoom, the playback position and the master volume belong to the engine and start from their defaults in the new one.
 
-An arrangement plays through one engine at a time. Building a second engine on an arrangement whose first engine has not been disposed logs a console warning. Two engines alive on one arrangement is unsupported, in particular with different `ppqn`: the second engine's time base replaces the first's, so ticks the first engine gives later are computed with the second engine's. The `arrangement` option accepts only an object made by `createArrangement()`; anything else throws. `isArrangement(value)` (exported) tells whether a value is one, the way the engine checks it. The engine recognises an arrangement by a versioned `Symbol.for` key, not by `instanceof`, so one made by another installed copy of `@waveform-playlist/engine` (an app and a library that pin different versions) is accepted when both copies use the same key version. The keys are `@waveform-playlist/engine/arrangement/time-base/v8`, `@waveform-playlist/engine/arrangement/attach-decode/v8` and `@waveform-playlist/engine/arrangement/playback/v8` (v1 until the mixer became undoable, v2 until `addTrack` took an `index`, v3 until `addTrack` became no undo step by default and `addClip` was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id, v6 until the arrangement held the running takes, v7 until a take's latency became one number): an engine and an arrangement from copies on either side of such a change refuse each other.
+An arrangement plays through one engine at a time. Building a second engine on an arrangement whose first engine has not been disposed logs a console warning. Two engines alive on one arrangement is unsupported, in particular with different `ppqn`: the second engine's time base replaces the first's, so ticks the first engine gives later are computed with the second engine's. The `arrangement` option accepts only an object made by `createArrangement()`; anything else throws. `isArrangement(value)` (exported) tells whether a value is one, the way the engine checks it. The engine recognises an arrangement by a versioned `Symbol.for` key, not by `instanceof`, so one made by another installed copy of `@waveform-playlist/engine` (an app and a library that pin different versions) is accepted when both copies use the same key version. The keys are `@waveform-playlist/engine/arrangement/time-base/v9`, `@waveform-playlist/engine/arrangement/attach-decode/v9` and `@waveform-playlist/engine/arrangement/playback/v9` (v1 until the mixer became undoable, v2 until `addTrack` took an `index`, v3 until `addTrack` became no undo step by default and `addClip` was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id, v6 until the arrangement held the running takes, v7 until a take's latency became one number, v8 until `takeTrackIds`): an engine and an arrangement from copies on either side of such a change refuse each other.
 
 ## Implementing a PlayoutAdapter
 
@@ -1455,6 +1457,7 @@ interface Arrangement {
   readonly takes: readonly RecordingTake[]; // starting or recording
   addTake(take: RecordingTake): () => void; // the returned function removes it
   readonly recordingTrackIds: ReadonlySet<TrackId>; // the tracks they record onto: play muted
+  readonly takeTrackIds: ReadonlySet<TrackId>; // the tracks of every added take: cannot be removed
 
   // history
   readonly undoLimit: number; // the undoLimit it was made with (default 100)
