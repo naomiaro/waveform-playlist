@@ -492,6 +492,24 @@ describe('announceArrangement: loads', () => {
     expect(said).toEqual(['! A could not be loaded', 'Redone: add track A']);
   });
 
+  it('says a failure from before it began, of a track that was undone, when a redo brings it back', async () => {
+    const { arrangement, announcer, loads, said, attachEngine, stop } = setup([]);
+    attachEngine();
+    arrangement.addTrack(loading('A'), { undoable: true });
+    await settle();
+    arrangement.undo();
+    stop();
+    loads.get('A.opus')!.reject(new Error('404'));
+    await settle();
+    said.length = 0;
+    announceArrangement(arrangement, announcer);
+    await settle();
+    expect(said).toEqual([]);
+    arrangement.redo();
+    await settle();
+    expect(said).toEqual(['! A could not be loaded', 'Redone: add track A']);
+  });
+
   it('says a failure once, however often its track comes back', async () => {
     const { arrangement, loads, said, attachEngine } = setup([]);
     attachEngine();

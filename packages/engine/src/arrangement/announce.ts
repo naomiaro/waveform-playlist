@@ -164,9 +164,6 @@ function followLoads(arrangement: Arrangement, announcer: Announcer) {
         .filter(([, state]) => state.status === 'failed')
         .map(([src]) => src)
     );
-  /** What failed before, or was said, is not news. */
-  let known: ReadonlySet<ClipSource> = failedNow();
-
   /** A file can be on several tracks. */
   const namesOf = (src: ClipSource): string[] => [
     ...new Set(
@@ -179,6 +176,11 @@ function followLoads(arrangement: Arrangement, announcer: Announcer) {
         )
     ),
   ];
+
+  /** What failed on a track before, or was said, is not news. */
+  let known: ReadonlySet<ClipSource> = new Set(
+    [...failedNow()].filter((src) => namesOf(src).length > 0)
+  );
 
   const isWaiting = (track: ArrangementTrack) => {
     const { sources } = arrangement.sources.getSnapshot();
