@@ -82,6 +82,7 @@
     "fade-drawing-ui-components",
     "fade-types-core",
     "fade-types-engine",
+    "failed-load-said-after-redo",
     "fit-mixed-rate-peaks",
     "focus-after-track-removal",
     "focus-ring-core",
