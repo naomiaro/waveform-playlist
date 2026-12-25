@@ -16,6 +16,8 @@ import type {
 } from './contexts/mediaElementContexts';
 import {
   fadeProblem,
+  isSelectionPlay,
+  selectionOrCursorPlay,
   shownTrackName,
   type AnnouncementText,
   type WaveformDataObject,
@@ -688,7 +690,19 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         playout.on('play', () => {
           if (cancelled || !playout.isPlaying) return;
           if (playback.getSnapshot().kind === 'playing') return;
-          playback.send({ type: 'enginePlayed', from: playout.getCurrentTime() });
+          const from = playout.getCurrentTime();
+          const { selectionStart, selectionEnd } = selectionRef.current;
+          // It stops at the selection's end, as the Play button's would from
+          // here. Outside the selection that one would start elsewhere: the
+          // audio is not moved, and plays on.
+          const { end } = selectionOrCursorPlay({
+            selectionStart,
+            selectionEnd,
+            cursor: from,
+            isLooping: false,
+          });
+          const isSelection = isSelectionPlay({ start: from, end, selectionStart, selectionEnd });
+          playback.send({ type: 'enginePlayed', from, end: isSelection ? end : undefined });
         });
 
         // The media element reports its position about four times a second,

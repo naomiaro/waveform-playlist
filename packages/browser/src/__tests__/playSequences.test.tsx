@@ -244,6 +244,7 @@ const MEDIA_STEPS = [
   'select',
   'advance',
   'enginePlay',
+  'outsidePlay',
   'enginePause',
   'editAnnotation',
   'continuous',
@@ -279,6 +280,7 @@ async function createMediaElementPlayer() {
       FakeAudio.last.currentTime = from as number;
       void FakeAudio.last.play();
     },
+    outsidePlay: () => void FakeAudio.last.play(),
     enginePause: () => FakeAudio.last.pause(),
     replace: () => view.rerender(ui(String(++mounts))),
   };
@@ -330,9 +332,15 @@ describe('the providers and the shared play state (#1341)', { timeout: 600_000 }
     const all = [];
     for (let seed = FIRST; seed < FIRST + RUNS; seed++) {
       const player = await provider.create();
-      const model = seenBy(createModelPlayer(createPlayback, { replaced: provider.replaced }), {
-        hasEnd: provider.only === undefined,
-      });
+      const model = seenBy(
+        createModelPlayer(createPlayback, {
+          replaced: provider.replaced,
+          endsAtSelection: provider.only !== undefined,
+        }),
+        {
+          hasEnd: provider.only === undefined,
+        }
+      );
       const sequence = playSequence(seed, { only: provider.only });
       const differences = await comparePlayers(sequence, model, player);
       all.push(...differences.map((difference) => ({ seed, ...difference })));

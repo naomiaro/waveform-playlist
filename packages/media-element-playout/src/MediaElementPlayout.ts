@@ -1,5 +1,10 @@
 import type { TrackId } from '@waveform-playlist/core';
-import { DEFAULT_SAMPLE_RATE, isPositiveFinite, shownValue } from '@waveform-playlist/core';
+import {
+  DEFAULT_SAMPLE_RATE,
+  isPositiveFinite,
+  needsResume,
+  shownValue,
+} from '@waveform-playlist/core';
 import {
   MediaElementTrack,
   onTrackStart,
@@ -96,6 +101,7 @@ export class MediaElementPlayout {
       this._releaseTrack();
     }
 
+    const { audioContext } = options;
     this.track = new MediaElementTrack({
       ...options,
       volume: this._masterVolume * (options.volume ?? 1),
@@ -129,10 +135,19 @@ export class MediaElementPlayout {
     // `_isPlaying` already, and one that does not was made from outside. After
     // its start, a bounded play is timed again when the element plays again.
     this.track.on('play', () => {
-      if (this.track?.element.paused) return;
+      const track = this.track;
+      if (!track || track.element.paused) return;
       if (!this._isPlaying) {
         this._isPlaying = true;
         this._started = true;
+        // Unheard until the context runs: it waits for that where it is, as a
+        // play of ours does, and is refused when the context is.
+        if (audioContext && needsResume(audioContext)) {
+          this._started = false;
+          const from = track.currentTime;
+          track.pause();
+          track.play(from);
+        }
       }
       if (this._started) this._retimeStop();
     });

@@ -18,7 +18,7 @@ function setup(options: { audioContext?: AudioContext; fadeIn?: { duration: numb
   }
   playout.addTrack({ source: 'a.mp3', ...options });
   const events = async () => {
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(1);
     const told = heard;
     heard = [];
     return told;
@@ -33,6 +33,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -100,6 +101,77 @@ describe('a pause or a play made on the element', () => {
     expect(await events()).toEqual(['pause:true']);
     resumed();
     expect(await events()).toEqual(['play:true']);
+  });
+
+  describe('while the AudioContext is suspended', () => {
+    function suspended() {
+      let answer: { resolve: () => void; reject: (error: unknown) => void } | null = null;
+      const audioContext = {
+        state: 'suspended',
+        currentTime: 0,
+        destination: {},
+        createMediaElementSource: () => ({ connect() {}, disconnect() {} }),
+        createGain: () => ({ gain: gainParam(), connect() {}, disconnect() {} }),
+        resume: () =>
+          new Promise<void>((resolve, reject) => {
+            answer = {
+              resolve: () => {
+                audioContext.state = 'running';
+                resolve();
+              },
+              reject,
+            };
+          }),
+      };
+      const test = setup({ audioContext: audioContext as unknown as AudioContext });
+      return { ...test, answer: () => answer, context: audioContext };
+    }
+
+    it('a play waits where it is until the context runs, as one of its own', async () => {
+      const { playout, events, answer } = suspended();
+      audio().currentTime = 5;
+      void audio().play();
+      // It does not run on unheard; the late event of that wait is no pause.
+      expect(await events()).toEqual(['play:true', 'pause:true']);
+      expect([playout.isPlaying, audio().paused]).toEqual([true, true]);
+      answer()!.resolve();
+      expect(await events()).toEqual(['play:true']);
+      expect([audio().paused, audio().currentTime]).toEqual([false, 5]);
+      audio().pause();
+      expect(await events()).toEqual(['pause:false']);
+    });
+
+    it('a play while the context runs is not started again, which would be heard', async () => {
+      const { events, answer, context } = suspended();
+      context.state = 'running';
+      void audio().play();
+      expect(await events()).toEqual(['play:true']);
+      expect([audio().paused, answer()]).toEqual([false, null]);
+    });
+
+    it('a play the context refuses is refused', async () => {
+      const { playout, events, answer } = suspended();
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const rejected = vi.fn();
+      playout.on('playrejected', rejected);
+      void audio().play();
+      await events();
+      const refusal = new Error('no');
+      answer()!.reject(refusal);
+      await events();
+      expect(rejected.mock.calls).toEqual([[refusal]]);
+      expect([playout.isPlaying, audio().paused]).toEqual([false, true]);
+    });
+
+    it('a pause of the playout ends the wait', async () => {
+      const { playout, events, answer } = suspended();
+      void audio().play();
+      await events();
+      playout.pause();
+      answer()!.resolve();
+      await events();
+      expect([playout.isPlaying, audio().paused]).toEqual([false, true]);
+    });
   });
 
   it('a bounded play played on from outside keeps its end', async () => {

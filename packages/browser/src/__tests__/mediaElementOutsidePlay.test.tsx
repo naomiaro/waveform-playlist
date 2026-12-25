@@ -117,6 +117,38 @@ it('a paused play of an annotation keeps its end', async () => {
   expect(audio().paused).toBe(true);
 });
 
+// As the Play button would, at that moment.
+it.each<[string, () => void, number | null]>([
+  ['stops at the end of the selection', () => {}, 6],
+  ['of a selection moved while paused', () => probe.controls.setSelection(4, 9), 9],
+  ['no longer has the end of one that was cleared', () => probe.controls.setSelection(4, 4), null],
+  ['has none past the selection', () => probe.controls.seekTo(7), null],
+])('a paused play of a selection, played on from outside: %s', async (_name, change, end) => {
+  act(() => probe.controls.setSelection(2, 6));
+  await act(async () => void probe.controls.play(2, 4));
+  await settle();
+  at(4);
+  audio().pause();
+  await settle();
+  act(change);
+  void audio().play();
+  await settle();
+  act(() => at((end ?? 30) - 0.1));
+  expect(probe.phase).toBe('playing');
+  act(() => at((end ?? 30) + 0.1));
+  expect(probe.phase).toBe(end === null ? 'playing' : 'stopped');
+  if (end !== null) expect(probe.refs.currentTimeRef.current).toBe(end === 9 ? 4 : 2);
+});
+
+it('a media key after the selection has played plays it again, to its end', async () => {
+  act(() => probe.controls.setSelection(2, 6));
+  void audio().play();
+  await settle();
+  expect(look()).toEqual(['playing', 2]);
+  act(() => at(6.1));
+  expect(look()).toEqual(['stopped', 2]);
+});
+
 it('the end of the audio is an end, not a pause', async () => {
   await act(async () => void probe.controls.play(3));
   await settle();

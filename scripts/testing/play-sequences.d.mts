@@ -42,7 +42,10 @@ export function playSequence(
 
 export function createModelPlayer(
   createPlayback: (port: PlaybackPort<string>) => Playback<string>,
-  options?: { readonly replaced?: 'playerGone' | 'playerReplaced' | 'playerSwapped' | 'audioChanged' }
+  options?: {
+    readonly replaced?: 'playerGone' | 'playerReplaced' | 'playerSwapped' | 'audioChanged';
+    readonly endsAtSelection?: boolean;
+  }
 ): ModelPlayer;
 
 export function comparePlayers(

@@ -148,6 +148,7 @@ const PLAYER_STEPS = [
   'seek',
   'advance',
   'enginePlay',
+  'outsidePlay',
   'enginePause',
   'replace',
 ];
@@ -184,6 +185,7 @@ async function createAudioPlayer() {
       FakeAudio.last.currentTime = from as number;
       void FakeAudio.last.play();
     },
+    outsidePlay: () => void FakeAudio.last.play(),
     enginePause: () => FakeAudio.last.pause(),
     // A move, and other audio.
     replace: () => {
