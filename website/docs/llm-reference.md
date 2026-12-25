@@ -4419,6 +4419,10 @@ function useTrackReorderHandle(): TrackReorderHandle;
 // - A click anywhere in a slot selects the track, and so does focus on a control in it, or a change
 //   of its value: every control, unavailable ones, TrackRemoveButton and your own included.
 //   stopPropagation() in a control's click handler does not prevent it. A choice in the open track menu selects too.
+// - When a track goes with the focus in its slot (or in its open track menu), the focus moves to the
+//   same control of the next track, else of the previous one, else to the timeline; no track is
+//   selected by it. A focus elsewhere is left alone.
+// - The track menu gives the focus back to its button when it closes on Escape or after a choice.
 // - Children that are false, 0 or '' draw empty panels; only null and undefined mean
 //   "the default panel". One reorder handle per panel.
 // - TrackRemoveButton places itself at the slot's top left, TrackReorderGrip at its right
@@ -4772,11 +4776,12 @@ and TrackReorderGrip draw them with the track's name):
 ### Custom playhead
 
 ```typescript
-// from @waveform-playlist/ui-components. The same six props under
+// from @waveform-playlist/ui-components. The same seven props under
 // WebAudioProvider and MediaElementProvider.
 interface PlayheadProps {
   position: number; // px from the left edge; valid while not playing
   color?: string; // theme.playheadColor
+  edgeColor?: string; // theme.playheadEdgeColor; unset or '': black or white, by color
   isPlaying: boolean;
   // Time to draw at, seconds; kept current per frame of playback and on a
   // seek, a pause, a stop and the end of playback. MediaElement: the same ref
@@ -5420,7 +5425,7 @@ const FORCED_SYSTEM_COLORS: {
   readonly rulerTick: 'CanvasText'; // every tier of the ruler's ticks, time or beats
   readonly gridLine: 'GrayText'; // the grid, both modes (<daw-grid>, SmartGrid): major lines solid, the others dashed, no stripes
   readonly fade: 'GrayText'; // a clip's fades (React's FadeOverlay, <daw-editor fades>): a see-through fill and a solid 1 px line along the curve
-  readonly playhead: 'Highlight'; // the line (and PlayheadWithMarker's marker)
+  readonly playhead: 'Highlight'; // the line, with no edge (and PlayheadWithMarker's marker)
   readonly selection: 'Highlight'; // a see-through fill with solid 2 px edges
   readonly loopRegion: 'Highlight'; // React's loop region: the same fill, dashed edges, solid triangles
   readonly sliderTrack: 'GrayText'; // a range input's track (the track controls' volume and pan, React's master volume)
@@ -5431,6 +5436,19 @@ const FORCED_SYSTEM_COLORS: {
   readonly clipBoundary: 'Highlight'; // a clip's trim handle under the pointer or dragged: its line (the handle opts out of forcing)
   readonly selectedTrack: 'Highlight'; // the mark of the selected track: its bar (FORCED_SELECTED_TRACK_BAR_WIDTH) and its lines
 };
+// The playhead line (playheadLook.ts), the same in both editors: 1 px of edge on each side, and
+// drawn on whole device pixels. Theme key playheadEdgeColor (optional), CSS property
+// --daw-playhead-edge-color: unset, black or white, whichever contrasts more with the line.
+const PLAYHEAD_EDGE_WIDTH = 1;
+/** Black or white by `color` (any CSS colour, var() included), as a CSS colour; keeps its alpha. */
+function playheadEdgeColor(color: string): string;
+/** The rules that draw the edge, to nest in the rule of a line of `color` (its ::before and ::after). */
+function playheadEdgeCss(color: string, edgeColor?: string): string;
+/** The nearest whole device pixel to `px`, in CSS px: for a drawing, not for a time. */
+function snapToDevicePixel(px: number, devicePixelRatio: number): number;
+/** `width` as a whole number of device pixels, 1 at least, in CSS px. */
+function snapWidthToDevicePixel(width: number, devicePixelRatio: number): number;
+
 /** The fill-opacity of a fade's FORCED_SYSTEM_COLORS.fade fill in forced colours, in both editors. */
 const FORCED_FADE_FILL_OPACITY = 0.3;
 
@@ -5688,6 +5706,40 @@ function followSliderTouch(input: HTMLInputElement, press: PointerEvent): void;
 /** Call it before elements are moved in the DOM (holdFocus.ts): the function it returns gives the
  * focus back to what had it in an element `isMoved` names, unless it is somewhere else by then. */
 function holdFocus(doc: Document, isMoved: (element: Element) => boolean): (() => void) | null;
+/** The ids that can take the focus when `focusedId` leaves a list (focusAfterRemoval.ts), the best first: the ones
+ * after it that are still there, then the ones before it, nearest first. Empty while it is still there. */
+function focusAfterRemoval(
+  focusedId: string,
+  before: readonly string[],
+  after: readonly string[]
+): readonly string[];
+/** The focus of a list of rows of controls, one row per item. Both editors use it for the track controls. */
+interface RowFocus {
+  /** At each `focusin` of a row (a `group` with an `aria-label`); `content`: what leaves the page with the item, when not the row. */
+  enter(id: string, row: Element, content?: Element): void;
+  /** Whether the focus is still where `enter` saw it, or was lost with the row's content or to a drag of the row. */
+  isHeld(): boolean;
+  /** After the rows were drawn: the focus of a removed item goes to the same control of the next row (the nearest one
+   * that row has), else to `fallback`; a key still down does nothing there. Nothing when the focus is elsewhere. */
+  move(
+    before: readonly string[],
+    after: readonly string[],
+    rowOf: (id: string) => Element | null | undefined,
+    fallback: HTMLElement | null | undefined
+  ): void;
+}
+/** `isDragged`: the row a drag is moving in the page now. The browser takes the focus out of it, and nobody has left it. */
+function createRowFocus(isDragged?: (id: string) => boolean): RowFocus;
+/** For the `keydown` of a button that removes something, or of a container of such buttons (a DOM listener or React's
+ * `onKeyDown`): one held Enter is one click. It acts on `<button>`, `<input>` of type `button`, `submit`, `reset` or
+ * `image`, and `role="button"`, also in an open shadow root; a repeat on anything else (a text field, a link) is left
+ * alone. A container cannot see into a closed shadow root: put the handler on the button there. */
+function ignoreHeldEnter(
+  event: Pick<KeyboardEvent, 'key' | 'repeat' | 'target' | 'preventDefault'> &
+    Partial<Pick<KeyboardEvent, 'composedPath'>> & {
+      readonly nativeEvent?: Partial<Pick<KeyboardEvent, 'composedPath'>>; // React's event
+    }
+): void;
 /** The largest whole number of pixels, as <canvas height> takes it. */
 const MAX_PIXELS = 2147483647;
 

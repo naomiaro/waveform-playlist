@@ -70,6 +70,7 @@ export * from './effects/registry';
 export * from './viewport';
 export * from './rootFontSize';
 export * from './forcedColors';
+export * from './playheadLook';
 export * from './gridStripes';
 export * from './gridDrawn';
 export * from './peakBars';
@@ -97,6 +98,9 @@ export * from './clipBoundaryLook';
 export * from './selectedTrackLook';
 export * from './toggleInput';
 export * from './sliderTouch';
-export * from './holdFocus';
+export { holdFocus } from './holdFocus';
+// Named: the comparison of two rows is read in this file alone.
+export { createRowFocus, focusAfterRemoval, ignoreHeldEnter } from './focusAfterRemoval';
+export type { RowFocus } from './focusAfterRemoval';
 export * from './timelineArea';
 export * from './workers';
