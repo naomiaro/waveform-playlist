@@ -207,6 +207,7 @@ export const PianoRollChannel: FunctionComponent<PianoRollChannelProps> = ({
 
   return (
     <Wrapper
+      aria-hidden="true"
       data-piano-roll=""
       $index={index}
       $cssWidth={length}

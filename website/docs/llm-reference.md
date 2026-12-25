@@ -2333,7 +2333,7 @@ interface ToneEffectsTransport {
 // On ToneAdapter (createToneAdapter() return type):
 //   readonly transport: ToneEffectsTransport;
 //   setSoundFontCache(cache: SoundFontCache | undefined): void;
-//   readonly soundFontCache?: SoundFontCache; // the one given last; the WAV export reads it
+//   prepareMidiRender(track): MidiRender | null; // the MIDI of an export (engine's PlayoutAdapter)
 //   outputLatency?: number | undefined; roundTripLatency?: number | undefined; // seconds, as the options; settable, undefined = not given
 //   readonly contextOutputLatency?: number; // the browser's figure (audioContext.outputLatency is undefined on Tone's default context)
 
@@ -2368,26 +2368,13 @@ class GivenLatencies implements LatencyOptions {
 function isLatency(value: unknown): value is number;
 function latencySamples(seconds: number, sampleRate: number): number; // whole samples, rounded down; 0 for a latency or rate that is not above 0
 
-/** How a MIDI track is voiced, for playback and for an offline render; null with no notes. */
-interface MidiTrackParts {
-  clips: MidiClipInfo[]; // clips with notes, placed relative to startTime
-  startTime: number; // seconds
-  endTime: number;
-  soundFont: {
-    soundFontCache: SoundFontCache;
-    programNumber: number;
-    isPercussion: boolean;
-  } | null; // null: the built-in synths
-}
-function midiTrackParts(
-  track: Pick<ClipTrack, 'id' | 'clips'>,
-  soundFontCache: SoundFontCache | undefined
-): MidiTrackParts | null;
-/** When the last note has faded out, in seconds on the timeline; 0 with no notes. */
-function midiRingEnd(
-  track: Pick<ClipTrack, 'id' | 'clips'>,
-  soundFontCache: SoundFontCache | undefined
-): number;
+/** The offline context of a WAV export (Tone's OfflineContext with a clock that a hidden tab does not
+ *  slow down), for @waveform-playlist/browser's renderer. renderAudio(seconds) runs it. */
+function createExportOfflineContext(
+  channels: number,
+  frames: number,
+  sampleRate: number
+): ExportOfflineContext;
 ```
 
 ```typescript
@@ -3116,6 +3103,19 @@ interface Arrangement {
 // arrangement held the running takes, v7 until a take's latency became one number: copies of different key versions
 // refuse each other).
 
+/** The MIDI of an export: PlayoutAdapter.prepareMidiRender?(track: PlayoutTrack): MidiRender | null, called once
+ *  per MIDI track when the export starts, for the voices that play it then. null: the track has no notes. Optional:
+ *  without it both editors' exports leave MIDI tracks out, with a warning. createToneAdapter()'s adapter has it. */
+interface MidiRender {
+  readonly endTime: number; // when the last note has faded out, seconds on the timeline
+  render(window: MidiRenderWindow): Promise<AudioBuffer>; // before effects, volume, pan and mute; 1 or 2 channels, at sampleRate
+}
+interface MidiRenderWindow {
+  readonly startTime: number; // seconds on the timeline
+  readonly duration: number; // seconds
+  readonly sampleRate: number;
+}
+
 interface EngineState {
   tracks: readonly ClipTrack[]; // Each track with its current mixer values (muted while a take records onto it) and without clips that are still loading. Shared, not a copy: never write to it. Frozen outside production builds
   tracksVersion: number; // Monotonic counter; increments on structural track changes only
@@ -3713,7 +3713,9 @@ interface UseExportWavReturn {
    *  it was created with). An export refused at once (no tracks or clips and no duration, unknown trackId) rejects and sets `error`
    *  without changing isExporting or progress. The mix leaves out every muted track, soloed or not.
    *  The file ends with the last clip or MIDI note, and with effects runs on until their tail is quiet,
-   *  at most 60 s; one track's file is as long as the mix's. options.duration is the length instead. */
+   *  at most 60 s; one track's file is as long as the mix's. options.duration is the length instead.
+   *  MIDI is rendered by the provider's adapter (PlayoutAdapter.prepareMidiRender), an engine being built waited
+   *  for; with none (outside WebAudioProvider too) it is left out, with a warning per track. */
   exportWav: (
     tracks: readonly ClipTrack[],
     trackStates: readonly (TrackState | undefined)[],
@@ -3999,9 +4001,13 @@ The view is composed. A part is drawn because it is rendered inside a root; ther
 ```
 
 ```typescript
-// The ready-made compositions take className only.
+// The ready-made compositions. What a view draws is no prop: compose the parts for that.
 interface WaveformProps {
   className?: string;
+  /** The spoken name of the view, a role="group". Default: 'Audio editor'. */
+  'aria-label'?: string;
+  /** The id of the element that names the view; it wins over aria-label. */
+  'aria-labelledby'?: string;
 }
 type WaveformEditorProps = WaveformProps;
 
@@ -4012,6 +4018,12 @@ interface MediaElementWaveformProps {
 // Roots. WaveformRoot: WebAudioProvider. MediaElementWaveformRoot: MediaElementProvider.
 interface WaveformRootProps {
   className?: string;
+  /** The spoken name of the view, a role="group" around the track controls and the timeline.
+   *  Default: 'Audio editor' (core's DEFAULT_EDITOR_LABEL). ui-components' WaveformFrame takes
+   *  the same two props, and is no group without them. */
+  'aria-label'?: string;
+  /** The id of the element that names the view; it wins over aria-label, which is used when the page has no such element. */
+  'aria-labelledby'?: string;
   /** The parts, and anything else to draw over the tracks. */
   children?: ReactNode;
 }
@@ -4558,7 +4570,9 @@ a playlist provider is; NOT exported by @waveform-playlist/browser since #770):
 MediaElementProvider only (from @waveform-playlist/browser/media-element):
          PlaybackRateSelect
 WebAudioProvider only (from @waveform-playlist/browser/web-audio):
-         LoopButton, SetLoopRegionButton, ZoomInButton, ZoomOutButton, MasterVolumeControl
+         LoopButton props { className?, children? } (a toggle: aria-pressed while looping is on; label
+           children, default 'Loop', the same in both states),
+         SetLoopRegionButton, ZoomInButton, ZoomOutButton, MasterVolumeControl
 WebAudioProvider only (from @waveform-playlist/browser/tone):
          ExportWavButton
            props { label?, exportingLabel?, filename?, trackId?, channels?, bitDepth?, effectsFunction?,
@@ -5313,6 +5327,17 @@ const DEFAULT_RECORDING_CLIP_NAME = 'Recording';
 const DEFAULT_RECORDING_PREVIEW_NAME = 'Recording…';
 function recordedClipName(clipName: unknown): string;
 function recordingPreviewName(clipName: unknown): string;
+
+// The name of a multitrack editor as a whole, a role="group" (editorLabel.ts, #481):
+// <WaveformRoot aria-label> and <daw-editor aria-label>.
+const DEFAULT_EDITOR_LABEL = 'Audio editor';
+
+// The edge handles of an annotation box in both editors (annotationHandles.ts, #1111).
+/** px: what a handle draws at the box's edge, and its width in a box of 16 to 40 px. */
+const ANNOTATION_HANDLE_STRIP_WIDTH = 8;
+/** The CSS width of the handle's pointer target: MIN_TARGET_SIZE in a box of 72 px or more, less
+ *  in a shorter one (24 px stay between the two down to 40 px), never past its middle. `box` is the box's width as a CSS length ('100%'). */
+function annotationHandleWidth(box?: string): string;
 
 // The timeline's scroll area in both editors (timelineArea.ts, #1122): ui-components'
 // WaveformFrame and <daw-editor>'s .scroll-area are a role="region" named by the page.

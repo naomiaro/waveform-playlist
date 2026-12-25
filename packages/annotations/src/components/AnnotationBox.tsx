@@ -1,6 +1,11 @@
-import React, { FunctionComponent } from 'react';
+import React, { FunctionComponent, useEffect, useRef } from 'react';
 import styled, { type DefaultTheme } from 'styled-components';
-import { isContextMenuClick, TOUCH_HOLD_ACTION } from '@waveform-playlist/core';
+import {
+  ANNOTATION_HANDLE_STRIP_WIDTH,
+  annotationHandleWidth,
+  isContextMenuClick,
+  TOUCH_HOLD_ACTION,
+} from '@waveform-playlist/core';
 import { defaultTheme } from '@waveform-playlist/ui-components';
 import { useDraggable } from '@dnd-kit/react';
 import { Feedback } from '@dnd-kit/dom';
@@ -113,20 +118,17 @@ interface ResizeHandleStyledProps {
 }
 
 // ResizeHandles sit inside their annotation's bounds so adjacent annotations'
-// handles never overlap — each handle is independently grabbable.
+// handles never overlap — each handle is independently grabbable. The element
+// is the pointer target, core's width (WCAG 2.5.8, #1111); what shows is the
+// strip at the box's edge (::before) and the grip in it (::after).
 const ResizeHandle = styled.div<ResizeHandleStyledProps>`
   position: absolute;
   top: 0;
   ${(props) => (props.$position === 'left' ? 'left: 0' : 'right: 0')};
-  width: 8px;
+  width: ${annotationHandleWidth()};
   height: 100%;
   cursor: ew-resize;
   z-index: 120;
-  background: ${(props) =>
-    props.$isDragging
-      ? props.theme?.annotationResizeHandleColor || defaultTheme.annotationResizeHandleColor
-      : 'transparent'};
-  border-radius: 4px;
   /* A finger drags it at once, or after a hold until which it may scroll. */
   touch-action: ${(props) => (props.$touchOptimized ? TOUCH_HOLD_ACTION : 'none')};
   pointer-events: auto;
@@ -134,9 +136,25 @@ const ResizeHandle = styled.div<ResizeHandleStyledProps>`
   &::before {
     content: '';
     position: absolute;
+    top: 0;
+    ${(props) => (props.$position === 'left' ? 'left: 0' : 'right: 0')};
+    width: min(${ANNOTATION_HANDLE_STRIP_WIDTH}px, 100%);
+    height: 100%;
+    background: ${(props) =>
+      props.$isDragging
+        ? props.theme?.annotationResizeHandleColor || defaultTheme.annotationResizeHandleColor
+        : 'transparent'};
+    border-radius: 4px;
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
     top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
+    ${(props) => (props.$position === 'left' ? 'left' : 'right')}: calc(
+      min(${ANNOTATION_HANDLE_STRIP_WIDTH}px, 100%) / 2 - 2px
+    );
+    transform: translateY(-50%);
     width: 4px;
     height: 60%;
     background: ${(props) =>
@@ -151,12 +169,12 @@ const ResizeHandle = styled.div<ResizeHandleStyledProps>`
       background 0.2s;
   }
 
-  &:hover {
+  &:hover::before {
     background: ${(props) =>
       props.theme?.annotationResizeHandleColor || defaultTheme.annotationResizeHandleColor};
   }
 
-  &:hover::before {
+  &:hover::after {
     opacity: 1;
     background: ${(props) =>
       props.theme?.annotationResizeHandleActiveColor ||
@@ -235,13 +253,30 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
     plugins: EDGE_HANDLE_PLUGINS,
   });
 
+  // Whether the last press became a drag of a handle: the click its release may
+  // give is then none on the box, wherever the pointer is by then.
+  const pressDraggedRef = useRef(false);
+  const isDragging = isLeftDragging || isRightDragging;
+  useEffect(() => {
+    if (isDragging) pressDraggedRef.current = true;
+  }, [isDragging]);
+  const startPress = () => {
+    // A second finger during a drag does not begin the press anew.
+    pressDraggedRef.current = isDragging;
+  };
+
   if (width <= 0) {
     return null;
   }
 
-  const handleHandleClick = (e: React.MouseEvent) => {
-    // Prevent clicks on resize handles from bubbling to annotation box
-    e.stopPropagation();
+  // The handles lie over the box: a press and a release on one is a click on
+  // the box (#1111), as in <daw-editor>. Pressed on one and released on the
+  // other, the click goes to the wrapper. A click on a handle does not bubble.
+  const handleClick = (e: React.MouseEvent) => {
+    if ((e.target as Element).closest('[data-edge]')) e.stopPropagation();
+    // A click with no pointer (assistive technology, `click()`) ends no drag.
+    if (pressDraggedRef.current && (e.nativeEvent as PointerEvent).pointerType !== '') return;
+    if (!isContextMenuClick(e)) onClick?.();
   };
 
   // A press on a handle focuses the box, as in <daw-editor>: the handle is
@@ -256,7 +291,7 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
   };
 
   return (
-    <Wrapper $left={startPosition} $width={width}>
+    <Wrapper $left={startPosition} $width={width} onPointerDown={startPress} onClick={handleClick}>
       <Box
         $color={color}
         $isActive={isActive}
@@ -267,9 +302,6 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
         aria-current={isPlaying ? 'true' : undefined}
         data-annotation-id={annotationId}
         tabIndex={tabIndex}
-        onClick={(e) => {
-          if (!isContextMenuClick(e)) onClick?.();
-        }}
       >
         {label && <Label>{label}</Label>}
       </Box>
@@ -282,7 +314,6 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
           $position="left"
           $isDragging={isLeftDragging}
           $touchOptimized={touchOptimized}
-          onClick={handleHandleClick}
         />
       )}
       {editable && (
@@ -294,7 +325,6 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
           $position="right"
           $isDragging={isRightDragging}
           $touchOptimized={touchOptimized}
-          onClick={handleHandleClick}
         />
       )}
     </Wrapper>

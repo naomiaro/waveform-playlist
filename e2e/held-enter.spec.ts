@@ -37,9 +37,11 @@ test.describe('a held Enter', { tag: ['@react', '@accessibility'] }, () => {
     await holdEnter(page);
     await expect(mute).toHaveAttribute('aria-pressed', 'true');
 
-    await page.getByRole('button', { name: 'Loop Off' }).focus();
+    const loop = page.getByRole('button', { name: 'Loop', exact: true });
+    await expect(loop).toHaveAttribute('aria-pressed', 'false');
+    await loop.focus();
     await holdEnter(page);
-    await expect(page.getByRole('button', { name: 'Loop On' })).toBeFocused();
+    await expect(loop).toHaveAttribute('aria-pressed', 'true');
   });
 
   test(

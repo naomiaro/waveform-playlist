@@ -39,7 +39,7 @@ import {
   useLoopOptional,
   useTrimPreviewOptional,
   useDragGuardOptional,
-  usePlayoutAdapterRef,
+  usePlayoutAdapterSource,
   useTrackUse,
   useTrimPreviewPeaksOptional,
 } from '../contexts/providerContexts';
@@ -636,10 +636,10 @@ describe('what only one provider has throws under the other', () => {
     expect(inner.values.guard).toBeNull();
   });
 
-  // The WAV export reads the SoundFont through it (#759).
-  it('the playout adapter ref is null under MediaElementProvider, also inside a WebAudio provider', () => {
-    const outer = makeReaders({ adapter: usePlayoutAdapterRef });
-    const inner = makeReaders({ adapter: usePlayoutAdapterRef });
+  // The WAV export asks the adapter for the MIDI (#759).
+  it('the playout adapter is null under MediaElementProvider, also inside a WebAudio provider', () => {
+    const outer = makeReaders({ adapter: usePlayoutAdapterSource });
+    const inner = makeReaders({ adapter: usePlayoutAdapterSource });
     render(
       webAudio(
         <>

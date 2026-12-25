@@ -140,7 +140,7 @@ describe('Record button', () => {
     cleanup(editor, transport);
   });
 
-  it('shows data-recording attribute when recording starts', async () => {
+  it('is pressed when recording starts', async () => {
     const { editor, transport, recordBtn } = createTransport();
     await new Promise((r) => setTimeout(r, 20));
 
@@ -148,7 +148,7 @@ describe('Record button', () => {
     await new Promise((r) => setTimeout(r, 20));
 
     const button = recordBtn.shadowRoot?.querySelector('button');
-    expect(button?.hasAttribute('data-recording')).toBe(true);
+    expect(button?.getAttribute('aria-pressed')).toBe('true');
 
     cleanup(editor, transport);
   });
@@ -167,7 +167,7 @@ describe('Record button', () => {
     cleanup(editor, transport);
   });
 
-  it('resets data-recording on recording complete', async () => {
+  it('is no longer pressed on recording complete', async () => {
     const { editor, transport, recordBtn } = createTransport();
     await new Promise((r) => setTimeout(r, 20));
 
@@ -177,12 +177,12 @@ describe('Record button', () => {
     await new Promise((r) => setTimeout(r, 20));
 
     const button = recordBtn.shadowRoot?.querySelector('button');
-    expect(button?.hasAttribute('data-recording')).toBe(false);
+    expect(button?.getAttribute('aria-pressed')).toBe('false');
 
     cleanup(editor, transport);
   });
 
-  it('resets data-recording on recording error', async () => {
+  it('is no longer pressed on recording error', async () => {
     const { editor, transport, recordBtn } = createTransport();
     await new Promise((r) => setTimeout(r, 20));
 
@@ -192,7 +192,7 @@ describe('Record button', () => {
     await new Promise((r) => setTimeout(r, 20));
 
     const button = recordBtn.shadowRoot?.querySelector('button');
-    expect(button?.hasAttribute('data-recording')).toBe(false);
+    expect(button?.getAttribute('aria-pressed')).toBe('false');
 
     cleanup(editor, transport);
   });
@@ -375,7 +375,11 @@ describe("the takes of the target's arrangement (#1294)", () => {
   function fakeArrangement() {
     const listeners = new Set<() => void>();
     let takes: unknown[] = [];
+    let recordingTrackIds: ReadonlySet<string> = new Set();
     return {
+      get recordingTrackIds() {
+        return recordingTrackIds;
+      },
       get takes() {
         return takes;
       },
@@ -383,8 +387,10 @@ describe("the takes of the target's arrangement (#1294)", () => {
         listeners.add(listener);
         return () => void listeners.delete(listener);
       },
-      set: (count: number) => {
+      /** That many takes, which have begun to capture or not yet. */
+      set: (count: number, captured = count > 0) => {
         takes = Array.from({ length: count }, () => ({}));
+        recordingTrackIds = new Set(captured ? ['t'] : []);
         listeners.forEach((listener) => listener());
       },
       listeners,
@@ -399,11 +405,12 @@ describe("the takes of the target's arrangement (#1294)", () => {
   };
 
   it('a recording error of another start leaves a running take on the buttons', async () => {
-    const { editor, toggleBtn, arrangement } = await mount();
+    const { editor, toggleBtn, recordBtn, arrangement } = await mount();
     arrangement.set(1);
     fireRecordingError(editor);
     await settle();
     expect(label(toggleBtn)).toBe('Stop');
+    expect(inner(recordBtn).getAttribute('aria-pressed')).toBe('true');
     arrangement.set(0);
     await settle();
     expect(label(toggleBtn)).toBe('Play');
@@ -440,21 +447,55 @@ describe("the takes of the target's arrangement (#1294)", () => {
 
   it('Record is unavailable during a take, starting or recording, and shows it', async () => {
     const { editor, recordBtn, arrangement } = await mount();
+    const pressed = () => inner(recordBtn).getAttribute('aria-pressed');
+    arrangement.set(1, false);
+    await settle();
+    expect(unavailable(inner(recordBtn))).toBe(true);
+    expect(pressed()).toBe('false');
     arrangement.set(1);
     await settle();
     expect(unavailable(inner(recordBtn))).toBe(true);
-    fireRecordingStart(editor);
-    await settle();
-    expect(unavailable(inner(recordBtn))).toBe(true);
-    expect(inner(recordBtn).hasAttribute('data-recording')).toBe(true);
+    expect(pressed()).toBe('true');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     inner(recordBtn).click();
     expect(editor.startRecording).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
-    fireRecordingComplete(editor);
+    // It is being saved: `takes` lists it no longer, `recordingTrackIds` does.
+    arrangement.set(0, true);
+    await settle();
+    expect(pressed()).toBe('true');
+    expect(unavailable(inner(recordBtn))).toBe(true);
     arrangement.set(0);
     await settle();
     expect(unavailable(inner(recordBtn))).toBe(false);
+    expect(pressed()).toBe('false');
+  });
+
+  it('Record put on a target without an arrangement that records shows the take', async () => {
+    const { editor, transport } = createTransport();
+    editor.isRecording = true;
+    const added = document.createElement('daw-record-button');
+    transport.append(added);
+    await settle();
+    expect(inner(added).getAttribute('aria-pressed')).toBe('true');
+    editor.isRecording = false;
+    fireRecordingComplete(editor);
+    await settle();
+    expect(inner(added).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('a button that renders while it is out of the page keeps what it saw of such a target', async () => {
+    const { editor, transport, recordBtn } = createTransport();
+    delete (editor as Partial<FakeTarget>).isRecording;
+    await settle();
+    fireRecordingStart(editor);
+    await settle();
+    recordBtn.remove();
+    recordBtn.requestUpdate();
+    await settle();
+    transport.append(recordBtn);
+    await settle();
+    expect(inner(recordBtn).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('while a play waits: Play/Pause is Pause, Stop is available, Record is not', async () => {
@@ -767,6 +808,52 @@ describe('a control whose target was swapped follows it without a render (#726 r
     await stopBtn.updateComplete;
     expect(unavailable(inner(stopBtn))).toBe(true);
     cleanup(a, b, transport);
+  });
+
+  it('a target without isPaused that leaves while paused, and comes back, is still paused', async () => {
+    const { editor, toggleBtn, stopBtn } = createTransport();
+    await settle();
+    fire(editor, 'daw-play');
+    fire(editor, 'daw-pause');
+    await settle();
+    expect(unavailable(inner(stopBtn))).toBe(false);
+    editor.remove();
+    [toggleBtn, stopBtn].forEach((button) => button.requestUpdate());
+    await settle();
+    document.body.prepend(editor);
+    [toggleBtn, stopBtn].forEach((button) => button.requestUpdate());
+    await settle();
+    expect(unavailable(inner(stopBtn))).toBe(false);
+  });
+
+  it('a target that leaves while a play waits is waited for no longer', async () => {
+    const { editor, toggleBtn, recordBtn } = createTransport();
+    await settle();
+    editor.isStarting = true;
+    editor.dispatchEvent(new CustomEvent('daw-starting'));
+    await settle();
+    expect(label(toggleBtn)).toBe('Pause');
+    expect(unavailable(inner(recordBtn))).toBe(true);
+    editor.remove();
+    [toggleBtn, recordBtn].forEach((button) => button.requestUpdate());
+    await settle();
+    expect(label(toggleBtn)).toBe('Play');
+    expect(unavailable(inner(recordBtn))).toBe(false);
+  });
+
+  it('a target that leaves before its first ready leaves buttons that say there is no target', async () => {
+    const { editor, toggleBtn, recordBtn } = createTransport();
+    Object.assign(editor, { canPlay: false });
+    await settle();
+    const buttons = [toggleBtn, recordBtn];
+    expect(buttons.map((button) => unavailable(inner(button)))).toEqual([true, true]);
+    editor.remove();
+    buttons.forEach((button) => button.requestUpdate());
+    await settle();
+    expect(buttons.map((button) => unavailable(inner(button)))).toEqual([false, false]);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    inner(recordBtn).click();
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 
   it('a reconnect of the control to the same target through a disconnect still keeps its pause', async () => {

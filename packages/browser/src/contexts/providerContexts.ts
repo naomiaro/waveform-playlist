@@ -575,13 +575,22 @@ export const SelectedRowContext = slot<SelectedTrackIdContextValue>();
 /** The arrangement the provider was given (#812). Never changes for a mount. */
 export const ArrangementContext = slot<Arrangement>();
 export const EditorControlsContext = slot<EditorControlsContextValue>();
+/** INTERNAL: what `PlayoutAdapterContext` holds. */
+export interface PlayoutAdapterSource {
+  /**
+   * The adapter in place; while an engine is being built, the one it brings.
+   * `null` when the build failed: none is coming.
+   */
+  next(): Promise<PlayoutAdapter | null>;
+}
 export const EngineRefsContext = slot<EngineRefsContextValue>();
 /**
  * INTERNAL (not exported from the package, #759): the playout adapter of the
- * current engine, `null` while there is none. The WAV export reads the
- * adapter's SoundFont through it. Never changes for a mount.
+ * current engine, `null` while there is none, and the end of the build that
+ * makes it. The WAV export asks the adapter for the MIDI. Never changes for a
+ * mount.
  */
-export const PlayoutAdapterContext = slot<{ readonly current: PlayoutAdapter | null }>();
+export const PlayoutAdapterContext = slot<PlayoutAdapterSource>();
 export const LoopContext = slot<LoopContextValue>();
 export const SelectedTrackIdContext = slot<SelectedTrackIdContextValue>();
 export const UndoRedoContext = slot<UndoRedoContextValue>();
@@ -819,12 +828,12 @@ export const useAudioEnd = (): number => {
 export const useUnderMediaElementProvider = (): boolean => use(EngineRefsContext) === BLOCKED;
 
 /**
- * INTERNAL (not exported from the package): the playout adapter's ref under
+ * INTERNAL (not exported from the package): the playout adapter under
  * `WebAudioProvider`, `null` outside it or inside a `MediaElementProvider`.
  */
-export const usePlayoutAdapterRef = (): { readonly current: PlayoutAdapter | null } | null => {
-  const ref = use(PlayoutAdapterContext);
-  return ref === BLOCKED ? null : ref;
+export const usePlayoutAdapterSource = (): PlayoutAdapterSource | null => {
+  const source = use(PlayoutAdapterContext);
+  return source === BLOCKED ? null : source;
 };
 
 /**

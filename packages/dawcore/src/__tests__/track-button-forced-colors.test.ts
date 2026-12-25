@@ -33,9 +33,10 @@ function forcedRules(cssText: string): { selector: string; declarations: string 
 }
 
 const PRESSED =
-  `forced-color-adjust: none; background: ${FORCED_SYSTEM_COLORS.pressedFill}; ` +
-  `border-color: ${FORCED_SYSTEM_COLORS.pressedFill}; color: ${FORCED_SYSTEM_COLORS.pressedText}`;
-const FOCUSED = `outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing}; outline-offset: 1px`;
+  `forced-color-adjust: none !important; background: ${FORCED_SYSTEM_COLORS.pressedFill} !important; ` +
+  `border-color: ${FORCED_SYSTEM_COLORS.pressedFill} !important; ` +
+  `color: ${FORCED_SYSTEM_COLORS.pressedText} !important`;
+const FOCUSED = `outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing} !important; outline-offset: 1px !important`;
 
 describe.each(['daw-mute-button', 'daw-solo-button'])('forced colours: %s', (tag) => {
   let cssText = '';
@@ -48,8 +49,7 @@ describe.each(['daw-mute-button', 'daw-solo-button'])('forced colours: %s', (tag
   it('a pressed button takes the pressed colours, also under the pointer', () => {
     const [pressed] = forcedRules(cssText);
     expect(pressed).toEqual({
-      selector:
-        "button[aria-pressed='true'], button[aria-pressed='true']:hover:not([aria-disabled='true'])",
+      selector: "button[aria-pressed='true']",
       declarations: PRESSED,
     });
   });

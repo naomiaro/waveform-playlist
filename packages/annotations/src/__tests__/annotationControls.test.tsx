@@ -330,6 +330,12 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
         (rule) => />\s*\*\s*\{/.test(rule) && /GrayText/.test(rule)
       );
       expect(forcedChildRule).toMatch(/opacity:\s*1\b/);
+      // In forced colours an app's class does not make it look available.
+      const css = [...document.querySelectorAll('style')].map((el) => el.textContent).join('');
+      const own = [...button.classList].map((name) => css.split(`.${name}[aria-disabled='true']{`));
+      expect(own.flat().map((rule) => rule.split('}')[0])).toContain(
+        'color:GrayText!important;border-color:GrayText!important;'
+      );
     });
 
     it('the download button: `title` replaces the tooltip, with and without annotations', async () => {
