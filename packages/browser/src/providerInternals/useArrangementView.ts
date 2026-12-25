@@ -19,28 +19,26 @@ import { isLoadingClip } from '@waveform-playlist/core';
 import type { ArrangementTrack, ClipTrack, TrackId } from '@waveform-playlist/core';
 import type { Arrangement, TrackMixerValues } from '@waveform-playlist/engine';
 import type { ClipPeaks, TrackClipPeaks, TrackState } from '../WebAudioProvider';
-import { useArrangementTracks } from '../hooks/useArrangementTracks';
-import { useWaveformDataCache } from '../hooks/useWaveformDataCache';
+import type { PeakSources } from './usePeakSources';
 import {
   derivePeaks,
   EMPTY_PEAKS_CACHE,
   type DerivePeaksOptions,
   type PeaksCache,
 } from '../utils/derivePeaks';
-import { EMPTY_LOADED_TRACKS, loadedTracks, type LoadedTracksCache } from '../utils/loadedTracks';
 import { placeholderPeaks } from '../utils/placeholderPeaks';
 import { sameItems } from '../utils/sameItems';
 import { timelineDuration } from '../utils/timelineDuration';
 
 export interface ArrangementViewOptions {
+  /** The arrangement's tracks and what their clips can be drawn from. */
+  sources: PeakSources;
   samplesPerPixel: number;
   /** The provider's sample rate: the rate the clips' timeline samples are derived at. */
   sampleRate: number;
   mono: boolean;
   /** The provider's `regeneratePeaks`. */
   regeneratePeaks: boolean;
-  /** The finest zoom level: the scale the worker generates peaks at. */
-  baseScale: number;
   /**
    * The rate placeholder records are built at, or `null` while the provider
    * does not know its real rate yet: then no placeholder record is built
@@ -199,9 +197,9 @@ export function useArrangementView(
   arrangement: Arrangement,
   options: ArrangementViewOptions
 ): ArrangementView {
-  const { samplesPerPixel, sampleRate, mono, regeneratePeaks, baseScale, placeholderSampleRate } =
+  const { sources, samplesPerPixel, sampleRate, mono, regeneratePeaks, placeholderSampleRate } =
     options;
-  const arrangementTracks = useArrangementTracks(arrangement);
+  const { arrangementTracks, tracks, getWaveformData, version } = sources;
   const mixer = useArrangementValue(arrangement, readMixer);
   const recordingTrackIds = useArrangementValue(arrangement, readRecordingTrackIds);
   const canUndo = useArrangementValue(arrangement, readCanUndo);
@@ -209,21 +207,6 @@ export function useArrangementView(
 
   // The caches below are projections of the arrangement, kept so that each
   // pass can hand back what did not change; nothing reads them as state.
-  const loadedCacheRef = useRef<LoadedTracksCache>(EMPTY_LOADED_TRACKS);
-  const tracks = useMemo(() => {
-    const next = loadedTracks(arrangementTracks, loadedCacheRef.current);
-    loadedCacheRef.current = next.cache;
-    return next.tracks;
-  }, [arrangementTracks]);
-
-  // Without the assumed rate before the first adapter: peaks made for it would
-  // be at another scale than the zoom levels once the real rate is known.
-  const { getWaveformData, version } = useWaveformDataCache(
-    tracks,
-    baseScale,
-    placeholderSampleRate ?? undefined,
-    regeneratePeaks
-  );
   const peaksOptions = useMemo<DerivePeaksOptions>(
     () => ({
       samplesPerPixel,

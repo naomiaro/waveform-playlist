@@ -18,6 +18,7 @@ import type WaveformData from 'waveform-data';
 import {
   clipSourceSamples,
   drawnChannelCount,
+  finestZoomOfClips,
   finestZoomOfPeaks,
   peaksReachZoom,
   peaksToDraw,
@@ -87,6 +88,13 @@ export class PeakPipeline {
       this._viewRate() ?? waveformData.sample_rate,
       waveformData.sample_rate
     );
+  }
+
+  /** The finest zoom each source has peaks for (core's `finestZoomOfClips`), 0 for no limit. */
+  private _finestZoomOf(sources: Iterable<PeaksSource>): number {
+    const peaks = [...sources].map((source) => [this._given(source), this._generated(source)]);
+    // Without a view rate each source's zoom counts its own samples: no scaling (0).
+    return finestZoomOfClips(peaks, this._viewRate() ?? 0);
   }
 
   /** The peaks file of a buffer's clips: the given peaks of each that has none of its own. */
@@ -315,10 +323,7 @@ export class PeakPipeline {
   /** The finest zoom of the view the source's peaks, given or generated, can
    *  render at, in samples at the view's rate: 0 when there are none yet. */
   getCachedScale(source: PeaksSource): number {
-    const zooms = [this._given(source), this._generated(source)].flatMap((data) =>
-      data ? [this._finestZoom(data)] : []
-    );
-    return zooms.length > 0 ? Math.min(...zooms) : 0;
+    return this._finestZoomOf([source]);
   }
 
   /**
@@ -326,11 +331,7 @@ export class PeakPipeline {
    * Returns 0 if none have peaks.
    */
   getMaxCachedScale(clipSources: ReadonlyMap<string, PeaksSource>): number {
-    let max = 0;
-    for (const source of clipSources.values()) {
-      max = Math.max(max, this.getCachedScale(source));
-    }
-    return max;
+    return this._finestZoomOf(clipSources.values());
   }
 
   /** Failed worker requests for this source's audio so far (worklets'

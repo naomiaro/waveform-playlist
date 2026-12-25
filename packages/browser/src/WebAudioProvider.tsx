@@ -44,6 +44,7 @@ import { useZoomAnchor } from './providerInternals/zoomAnchor';
 import { useTrimPreview } from './providerInternals/useTrimPreview';
 import { useEngineLifetime } from './providerInternals/useEngineLifetime';
 import { useArrangementView } from './providerInternals/useArrangementView';
+import { usePeakSources } from './providerInternals/usePeakSources';
 import { useReadyOnce } from './providerInternals/useReadyOnce';
 import { useArrangementEditing } from './providerInternals/useArrangementEditing';
 import { useRunningTake } from './providerInternals/useRunningTake';
@@ -471,10 +472,14 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   // Zoom, master volume, selection, loop and the selected track: each hook
   // owns its value, engine or not, and hands it to the engine there is (#826).
   const { timeFormat, setTimeFormat } = useTimeFormat();
+  const baseScale = useMemo(() => Math.min(...stableZoomLevels), [stableZoomLevels]);
+  const knownSampleRate = isSampleRateKnown ? sampleRate : null;
+  const sources = usePeakSources(arrangement, { regeneratePeaks, baseScale, knownSampleRate });
   const zoom = useZoomControls({
     engineRef,
     samplesPerPixelRef: zoomSamplesPerPixelRef,
     zoomLevels: stableZoomLevels,
+    finestZoom: sources.finestZoom,
   });
   const { samplesPerPixel } = zoom;
   const { masterVolume, setMasterVolume, masterVolumeRef } = useMasterVolume({
@@ -525,14 +530,13 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
 
   // Everything the provider publishes about the tracks, derived from the
   // arrangement during render and never written back (#812).
-  const baseScale = useMemo(() => Math.min(...stableZoomLevels), [stableZoomLevels]);
   const view = useArrangementView(arrangement, {
+    sources,
     samplesPerPixel,
     sampleRate,
     mono,
     regeneratePeaks,
-    baseScale,
-    placeholderSampleRate: isSampleRateKnown ? sampleRate : null,
+    placeholderSampleRate: knownSampleRate,
   });
   const { tracks, duration } = view;
   const { isReady, canPlay, refusePlayBeforeFirstReady } = useReadyOnce({

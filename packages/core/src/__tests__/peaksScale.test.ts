@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  finestZoomOfClips,
   finestZoomOfPeaks,
   fitPeaksToWidth,
   fitTakePeaks,
@@ -239,5 +240,26 @@ describe('finestZoomOfPeaks', () => {
         }
       }
     }
+  });
+});
+
+describe('finestZoomOfClips', () => {
+  const peaks = (scale: number, sample_rate = 48000) => ({ scale, sample_rate });
+
+  it('takes the finer peaks of a clip and the coarsest clip', () => {
+    expect(finestZoomOfClips([[peaks(1024), peaks(128)], [peaks(512)]], 48000)).toBe(512);
+    expect(finestZoomOfClips([[peaks(512)], [peaks(1024), peaks(128)]], 48000)).toBe(512);
+    expect(finestZoomOfClips([[peaks(1024), undefined]], 48000)).toBe(1024);
+  });
+
+  it('counts in samples of the view', () => {
+    expect(finestZoomOfClips([[peaks(128, 44100)]], 48000)).toBe(140);
+    // 512 at 96 kHz is 256 at 48 kHz: finer than 300 at the view's rate.
+    expect(finestZoomOfClips([[peaks(300), peaks(512, 96000)]], 48000)).toBe(256);
+  });
+
+  it('is 0, no limit, without peaks', () => {
+    expect(finestZoomOfClips([], 48000)).toBe(0);
+    expect(finestZoomOfClips([[], [undefined, undefined]], 48000)).toBe(0);
   });
 });

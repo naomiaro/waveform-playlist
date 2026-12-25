@@ -159,3 +159,26 @@ export function finestZoomOfPeaks(peaksScale: number, viewRate: number, peaksRat
   }
   return Math.ceil((peaksScale * viewRate) / peaksRate);
 }
+
+/**
+ * The finest zoom at which every clip has peaks to draw, the zoom limit of a
+ * view. `clips` holds, for each clip, the peaks it has: its given ones, and
+ * the ones generated from its audio once they are ready. The finer of a clip's
+ * peaks counts; over the clips, the coarsest. A clip with no peaks sets no
+ * limit. 0 is no limit.
+ */
+export function finestZoomOfClips(
+  clips: Iterable<
+    readonly ({ readonly scale: number; readonly sample_rate: number } | undefined)[]
+  >,
+  viewRate: number
+): number {
+  let limit = 0;
+  for (const peaksOfClip of clips) {
+    const zooms = peaksOfClip.flatMap((peaks) =>
+      peaks ? [finestZoomOfPeaks(peaks.scale, viewRate, peaks.sample_rate)] : []
+    );
+    if (zooms.length > 0) limit = Math.max(limit, Math.min(...zooms));
+  }
+  return limit;
+}

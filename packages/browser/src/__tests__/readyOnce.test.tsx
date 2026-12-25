@@ -25,6 +25,7 @@ import {
 } from '@waveform-playlist/engine';
 import { useReadyOnce } from '../providerInternals/useReadyOnce';
 import { useArrangementView } from '../providerInternals/useArrangementView';
+import { usePeakSources } from '../providerInternals/usePeakSources';
 import {
   adapterFactory,
   clip,
@@ -55,13 +56,19 @@ const Probe: React.FC<ReadyProps> = (props) => {
     onReadyRef.current = props.onReady;
     onErrorRef.current = props.onError;
   });
+  const knownSampleRate = lifetime.isSampleRateKnown ? lifetime.sampleRate : null;
+  const sources = usePeakSources(props.arrangement, {
+    regeneratePeaks: false,
+    baseScale: 256,
+    knownSampleRate,
+  });
   const view = useArrangementView(props.arrangement, {
+    sources,
     samplesPerPixel: 1024,
     sampleRate: lifetime.sampleRate,
     mono: false,
     regeneratePeaks: false,
-    baseScale: 256,
-    placeholderSampleRate: lifetime.isSampleRateKnown ? lifetime.sampleRate : null,
+    placeholderSampleRate: knownSampleRate,
   });
   const [announced] = useState(() => new WeakSet<Arrangement>());
   isReady = useReadyOnce({

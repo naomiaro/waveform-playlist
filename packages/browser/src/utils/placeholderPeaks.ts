@@ -21,7 +21,7 @@ import {
 import type { LoadingClip } from '@waveform-playlist/core';
 import type WaveformData from 'waveform-data';
 import type { ClipPeaks, TrackClipPeaks } from '../WebAudioProvider';
-import { extractFromOwnWaveformData } from './derivePeaks';
+import { extractFromOwnWaveformData, withDrawnRows } from './derivePeaks';
 
 export interface PlaceholderPeaksOptions {
   contextSampleRate: number;
@@ -47,7 +47,10 @@ function sameOptions(a: PlaceholderPeaksOptions, b: PlaceholderPeaksOptions): bo
   );
 }
 
-function usableWaveformData(clip: LoadingClip): WaveformData | undefined {
+/** A clip's own waveform data, when it can be read. */
+export function usableWaveformData(
+  clip: Pick<LoadingClip, 'waveformData'>
+): WaveformData | undefined {
   const data = clip.waveformData as WaveformData | undefined;
   if (!data) return undefined;
   return waveformDataSeconds(data) === undefined ? undefined : data;
@@ -83,11 +86,7 @@ function build(
       })
     : undefined;
   const channels = drawnChannelCount({ mono: options.mono, peaksChannels: wdata?.channels });
-  const peaks = drawn ?? {
-    length: 0,
-    data: Array.from({ length: channels }, () => new Int16Array(0)),
-    bits: 16 as const,
-  };
+  const peaks = withDrawnRows(drawn ?? { length: 0, data: [], bits: 16 }, channels);
 
   return {
     clipId: clip.id,

@@ -600,7 +600,7 @@ describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
   /** A track whose audio and `peaks-src` file arrive when the test says so. */
   async function mountLoading(
     track: { waveformData?: WaveformDataObject; file?: WaveformDataObject; duration?: number },
-    { regeneratePeaks = false, audioChannels = 1 } = {}
+    { regeneratePeaks = false, audioChannels = 1, samplesPerPixel = 1024 } = {}
   ) {
     stubFetch({ '/a.wav': 'ok' });
     const fake = makeFakeAdapter();
@@ -617,6 +617,7 @@ describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
       before: (e) => {
         const host = e as Editor;
         host.regeneratePeaks = regeneratePeaks;
+        host.samplesPerPixel = samplesPerPixel;
         jobs = heldWorker(host);
         host._fetchPeaks = () =>
           new Promise((resolve) => (fileArrives = () => resolve(track.file)));
@@ -713,6 +714,31 @@ describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
       });
     }
   }
+
+  it.each(['waveformData', 'file'] as const)(
+    'a zoom finer than its %s moves out while it loads and stays there when the worker is done',
+    async (given) => {
+      const warn = quiet();
+      const { editor, jobs, audioArrives, peaksArrive } = await mountLoading(
+        { [given]: peaks({ scale: 1024 }) },
+        { samplesPerPixel: 256 }
+      );
+      if (given === 'file') {
+        expect(editor.samplesPerPixel).toBe(256);
+        await peaksArrive();
+      }
+      expect(editor.samplesPerPixel).toBe(1024);
+      await audioArrives();
+      expect(editor.samplesPerPixel).toBe(1024);
+      jobs[0].finish();
+      await settled(editor);
+      expect(editor.samplesPerPixel).toBe(1024);
+      const moves = warn.mock.calls.filter(([text]) => String(text).includes('peak floor'));
+      expect(moves).toHaveLength(1);
+      editor.samplesPerPixel = 256;
+      expect(editor.samplesPerPixel).toBe(256);
+    }
+  );
 
   it('a file that arrives after the generated peaks is drawn as if it came first', async () => {
     quiet();

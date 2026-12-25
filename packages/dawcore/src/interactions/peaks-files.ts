@@ -16,12 +16,12 @@
 import {
   clipSourceSamples,
   drawnChannelCount,
-  finestZoomOfPeaks,
+  finestZoomOfClips,
   isLoadingClip,
   loadingClipSpan,
   sourceLabel,
 } from '@waveform-playlist/core';
-import type { AudioClip, LoadingClip, PeakData, Peaks, ClipId } from '@waveform-playlist/core';
+import type { AudioClip, LoadingClip, PeakData, ClipId } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 import type WaveformData from 'waveform-data';
 import { cutPeaks } from '../workers/waveformDataUtils';
@@ -61,14 +61,6 @@ interface Preview {
   readonly peaks: PeakData;
   readonly source?: PeaksSource;
   readonly cutFor?: LoadingClip;
-}
-
-/**
- * The rows of a clip drawn with `count` channels: its peaks' channels, an
- * empty row for each one not there yet.
- */
-export function drawnRows(count: number, peaks: readonly Peaks[] | undefined): Peaks[] {
-  return Array.from({ length: count }, (_, i) => peaks?.[i] ?? new Int16Array(0));
 }
 
 export class PeaksFiles {
@@ -157,13 +149,12 @@ export class PeaksFiles {
 
   /** The finest zoom every loading clip of the current arrangement can be drawn at. */
   loadingScale(): number {
-    let scale = 0;
-    for (const [, data] of this._activeFiles()) scale = Math.max(scale, this._finestZoom(data));
-    return scale;
+    const files = [...this._activeFiles()].map(([, data]) => [data]);
+    return finestZoomOfClips(files, this._host.effectiveSampleRate);
   }
 
   private _finestZoom(data: WaveformData): number {
-    return finestZoomOfPeaks(data.scale, this._host.effectiveSampleRate, data.sample_rate);
+    return finestZoomOfClips([[data]], this._host.effectiveSampleRate);
   }
 
   /** How many channels a clip still loading is drawn with (core's `drawnChannelCount`). */

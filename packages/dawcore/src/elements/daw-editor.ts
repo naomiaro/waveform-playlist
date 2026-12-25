@@ -94,12 +94,13 @@ import {
   DEFAULT_FADE_TYPE,
   isToggleInput,
   mixPeaksToMono,
+  drawnRows,
   createClipId,
   createTrackId,
 } from '@waveform-playlist/core';
 import { PeakPipeline, type PeakSlice } from '../workers/peakPipeline';
 import { audioOf, peaksSourceOf, sourceRateOf, type PeaksSource } from '../workers/peaksSource';
-import { drawnRows, PeaksFiles } from '../interactions/peaks-files';
+import { PeaksFiles } from '../interactions/peaks-files';
 import {
   DEFAULT_TIME_SIGNATURE,
   meterAtAdapterPpqn,
@@ -426,20 +427,30 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._minSamplesPerPixel > 0 && value < this._minSamplesPerPixel
         ? this._minSamplesPerPixel
         : value;
-    if (clamped !== value) {
-      console.warn(
-        '[dawcore] Zoom ' +
-          value +
-          ' spp clamped to the peak floor (' +
-          this._minSamplesPerPixel +
-          ' spp) — peaks for the loaded audio (worker-generated or pre-computed) ' +
-          'can only render at or above that scale'
-      );
-    }
+    if (clamped !== value) this._warnZoomClamped(value);
     this._samplesPerPixel = clamped;
     this.requestUpdate('samplesPerPixel', old);
   }
   private _samplesPerPixel = DEFAULT_SAMPLES_PER_PIXEL;
+  private _warnZoomClamped(zoom: number): void {
+    console.warn(
+      '[dawcore] Zoom ' +
+        zoom +
+        ' spp clamped to the peak floor (' +
+        this._minSamplesPerPixel +
+        ' spp) — peaks for the loaded audio (worker-generated or pre-computed) ' +
+        'can only render at or above that scale'
+    );
+  }
+
+  /** The live zoom moves out to a floor it is finer than, and stays there when
+   *  the floor goes (the React editor's rule too). */
+  private _moveZoomToFloor(): void {
+    const zoom = this._samplesPerPixel;
+    if (!(this._minSamplesPerPixel > 0 && zoom < this._minSamplesPerPixel)) return;
+    this._warnZoomClamped(zoom);
+    this.samplesPerPixel = this._minSamplesPerPixel;
+  }
 
   /** Raise the zoom floor and re-clamp the LIVE samplesPerPixel when it's
    * now below the floor. Peaks can only be extracted at >= the floor scale —
@@ -452,9 +463,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (scale > this._minSamplesPerPixel) {
       this._minSamplesPerPixel = scale;
     }
-    if (this._samplesPerPixel < this._minSamplesPerPixel) {
-      this.samplesPerPixel = this._minSamplesPerPixel; // setter warns + requestUpdate
-    }
+    this._moveZoomToFloor();
   }
 
   /** Reconcile the active buffers and loading files after a structural
@@ -465,9 +474,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._peaksFiles.loadingScale(),
       this._peakPipeline.getMaxCachedScale(this._clipSources)
     );
-    if (this._minSamplesPerPixel > 0 && this._samplesPerPixel < this._minSamplesPerPixel) {
-      this.samplesPerPixel = this._minSamplesPerPixel;
-    }
+    this._moveZoomToFloor();
   }
 
   private _timeFormat: TimeDisplayFormat = 'hh:mm:ss.sss';

@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import WaveformData from 'waveform-data';
 import type { ArrangementTrack } from '@waveform-playlist/core';
-import { drawnRows, PeaksFiles, type PeaksFilesHost } from '../interactions/peaks-files';
+import { PeaksFiles, type PeaksFilesHost } from '../interactions/peaks-files';
 import { makeAudioBuffer } from './helpers/editor-harness';
 
 afterEach(() => {
@@ -281,14 +281,5 @@ describe('PeaksFiles', () => {
     files.recut();
     expect(files.preview('c')).toBe(after);
     expect(host.requestUpdate).not.toHaveBeenCalled();
-  });
-});
-
-describe('drawnRows', () => {
-  it('gives a row per drawn channel, empty for one whose peaks are not there', () => {
-    const left = new Int16Array([1, 2]);
-    expect(drawnRows(2, [left])).toEqual([left, new Int16Array(0)]);
-    expect(drawnRows(1, [left, new Int16Array(4)])).toEqual([left]);
-    expect(drawnRows(2, undefined)).toEqual([new Int16Array(0), new Int16Array(0)]);
   });
 });

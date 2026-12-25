@@ -33,6 +33,7 @@ import {
   clipSourceSamples,
   clipTimelineSamples,
   drawnChannelCount,
+  drawnRows,
   fitPeaksToWidth,
   peaksReachZoom,
   peaksScaleAtZoom,
@@ -167,6 +168,13 @@ function extractFromGenerated(
   }
 }
 
+/** The peaks with a row per drawn channel (core's `drawnRows`), so that the
+ *  height of a track does not follow what its clips are drawn from. */
+export function withDrawnRows(peaks: PeakData, channels: number): PeakData {
+  if (peaks.data.length === channels) return peaks;
+  return { ...peaks, data: drawnRows(channels, peaks.data) };
+}
+
 function emptyPeaks(inputs: PeakInputs): PeakData {
   // MIDI clips: derive pixel width from the duration in view samples so the clip renders at
   // the correct width instead of zero-width. Audio clips keep the buffer's
@@ -210,7 +218,12 @@ function computePeaks(inputs: PeakInputs): { peaks: PeakData; usesGenerated: boo
   const ownFirst =
     waveformData !== undefined && peaksToDraw(waveformData, generated, choice) === waveformData;
   const own = ownFirst ? cutOwn() : undefined;
-  if (own) return { peaks: own, usesGenerated: wantsGeneratedPeaks(waveformData, choice) };
+  if (own) {
+    return {
+      peaks: withDrawnRows(own, inputs.fallbackChannels),
+      usesGenerated: wantsGeneratedPeaks(waveformData, choice),
+    };
+  }
 
   const fromWorker = generated ? extractFromGenerated(inputs, generated, view) : undefined;
   const kept =
@@ -220,7 +233,8 @@ function computePeaks(inputs: PeakInputs): { peaks: PeakData; usesGenerated: boo
     peaksReachZoom(waveformData, samplesPerPixel, viewRate)
       ? cutOwn()
       : undefined;
-  return { peaks: fromWorker ?? kept ?? emptyPeaks(inputs), usesGenerated: true };
+  const drawn = fromWorker ?? kept ?? emptyPeaks(inputs);
+  return { peaks: withDrawnRows(drawn, inputs.fallbackChannels), usesGenerated: true };
 }
 
 function sameClipPeaks(
