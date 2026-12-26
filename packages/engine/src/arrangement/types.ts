@@ -445,11 +445,11 @@ export interface Arrangement {
    */
   readonly canPlay: boolean;
   /**
-   * Every tempo and time signature that was set, whoever set it: this
-   * arrangement, the engine, the editor, or the app on the adapter's own
-   * transport. The same object until it changes; never written to. A list is
-   * empty while none was set, which is 120 bpm or 4/4 (core's `tempoOf`
-   * converts with it).
+   * Every tempo and time signature. The arrangement owns them: an engine and
+   * both editors read them here, and their own setters (`engine.setTempo()`,
+   * the editor's `bpm`) ask the arrangement. The same object until it changes;
+   * never written to. A list is empty while none was set, which is 120 bpm or
+   * 4/4 (core's `tempoOf` converts with it).
    *
    * The ticks are counted in the ppqn of the engine that plays the arrangement,
    * or of the last one that did, as the `startTick` of its clips is. Before the
@@ -462,15 +462,14 @@ export interface Arrangement {
    * An empty list is 120 bpm or 4/4. Not an undo step.
    *
    * While an engine plays the arrangement, its clips and its loop move with
-   * their beats at once. Without one the lists are kept, and the next engine
-   * plays them, over what its adapter was set to; the clips move then. Announced
-   * as `'recompute'` when something changes.
+   * their beats at once. Without one the clips move when the next engine plays.
+   * Announced as `'recompute'` when something is played differently.
    *
    * Throws, and changes nothing: a list that cannot be played (`RangeError`;
    * a list starts at tick 0 and its ticks increase, a time signature begins on
    * a bar line), a tempo that would move a clip to 2^22 s or past it
-   * (`RangeError`), and several tempos for an engine whose adapter has no
-   * `musicalTime` (the Tone.js adapter plays one tempo).
+   * (`RangeError`), and whatever the adapter of the engine that plays throws
+   * for lists it cannot play.
    */
   setMusicalTime(time: MusicalTime): void;
   /**

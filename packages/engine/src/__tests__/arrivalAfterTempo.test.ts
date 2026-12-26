@@ -9,9 +9,8 @@ import {
 } from '@waveform-playlist/core';
 import { createArrangement, attachDecodeContext, type Arrangement } from '../arrangement';
 import { EditorEngine } from '../EditorEngine';
-import { mapAdapter } from './helpers/mapAdapter';
+import { mapAdapter, playAt } from './helpers/mapAdapter';
 
-const single = (bpm: number) => ({ tempos: [{ tick: 0, bpm }], meters: [] });
 const context = async () => ({ sampleRate: 48000 }) as BaseAudioContext;
 const bufferOf = (duration: number) =>
   ({
@@ -47,7 +46,7 @@ function setUp(clips: (AudioClip | LoadingClip)[], seconds: Record<string, numbe
         arrive.set(id, () => resolve(bufferOf(seconds[id] ?? 9)));
       }),
   });
-  const engine = new EditorEngine({ adapter: mapAdapter(single(120)), arrangement });
+  const engine = playAt(arrangement, 120);
   arrangement.setTracks([{ ...createTrack({ name: 't', clips: [] }), id: 't', clips }]);
   const land = async (...ids: string[]) => {
     await turn();
@@ -108,17 +107,17 @@ const CHANGES: Change[] = [
     },
   ],
   [
-    'a new engine whose adapter has another tempo',
+    'another tempo set between two engines',
     (engine, arrangement) => {
       engine.dispose();
-      new EditorEngine({ adapter: mapAdapter(single(140)), arrangement });
+      playAt(arrangement, 140);
     },
   ],
   [
     'an engine that counts otherwise, and another tempo',
     (engine, arrangement) => {
       engine.dispose();
-      new EditorEngine({ adapter: mapAdapter({}, 192), arrangement, bpm: 150 });
+      new EditorEngine({ adapter: mapAdapter(192), arrangement, bpm: 150 });
     },
   ],
 ];
@@ -219,11 +218,11 @@ describe('a clip whose audio arrives after a tempo change', () => {
     const start = 187 / 1920; // tick 187 of 960, 37.4 of 192
     const { arrangement, engine, land } = setUp([loading('u', start), loading('v', 2)]);
     engine.dispose();
-    const coarse = new EditorEngine({ adapter: mapAdapter(single(120), 192), arrangement });
+    const coarse = playAt(arrangement, 120, 192);
     await land();
     expect(units(arrangement)[0].duration).toBeCloseTo(2 - start, 6); // cut: a clip of its own
     coarse.dispose();
-    new EditorEngine({ adapter: mapAdapter(single(100)), arrangement });
+    playAt(arrangement, 100);
     expect(units(arrangement)[0].start).toBeCloseTo((187 * 60) / 96000, 6);
   });
 
@@ -342,7 +341,7 @@ describe('a clip whose audio arrives after a tempo change', () => {
     await turn();
     detach();
     const direct = createArrangement({ loadSource: async () => bufferOf(9) });
-    const first = new EditorEngine({ adapter: mapAdapter(single(120)), arrangement: direct });
+    const first = playAt(direct, 120);
     direct.setTracks([{ ...createTrack({ name: 't', clips: [] }), id: 't', clips: twoUnknown() }]);
     first.setTempo(140);
     first.dispose();
@@ -361,7 +360,7 @@ describe('a clip whose audio arrives after a tempo change', () => {
         return bufferOf(9);
       },
     });
-    const engine = new EditorEngine({ adapter: mapAdapter(single(120)), arrangement });
+    const engine = playAt(arrangement, 120);
     arrangement.setTracks([
       { ...createTrack({ name: 't', clips: [] }), id: 't', clips: twoKnown() },
     ]);

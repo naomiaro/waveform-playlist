@@ -24,8 +24,6 @@ const SECOND = SAMPLE_RATE;
 function timeBase() {
   return {
     ppqn: 960,
-    secondsToTicks: (seconds: number) => Math.round(seconds * 1920),
-    ticksToSeconds: (tick: number) => tick / 1920,
   };
 }
 

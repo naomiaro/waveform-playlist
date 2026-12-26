@@ -32,6 +32,7 @@ import type {
   DecidedPanLaw,
   LoadingClip,
   MusicalTime,
+  SnapTempo,
   ValueSource,
   ClipId,
   TrackId,
@@ -110,12 +111,18 @@ import {
 } from './mixer';
 import type { Mixer, TrackMixerValues } from './mixer';
 import { ClipPlaces } from './places';
+import { checkedMusicalTime } from '../checkedMusicalTime';
 import {
+  NOTHING_SET,
+  conversionsOf,
+  countedIn,
   isSame,
-  musicalTimeOf,
+  isSameTempo,
+  keptWith,
+  metersLeftOut,
   playsSame,
-  requestMusicalTime,
-  type TempoHold,
+  timeIn,
+  type KeptTime,
 } from '../musicalTime';
 import { clipMapper, tickPreparer, type NewPlaces, type PlaceClip } from './ticks';
 import {
@@ -335,11 +342,13 @@ export class ArrangementImpl implements Arrangement {
   private _timeBase: ArrangementTimeBase | null;
   /** The ppqn the stored ticks are counted in. Null until an engine has attached. */
   private _tickPpqn: number | null;
-  /** The tempos and time signatures while no engine plays, and what plays them (../musicalTime.ts). */
-  tempoHold: TempoHold = {};
-  /** The last `musicalTime` that was read, and the one the last announcement had. */
-  private _readTime: MusicalTime = { tempos: [], meters: [] };
-  private _announcedTime: MusicalTime;
+  /** The tempos and time signatures, in the ticks they were given in (../musicalTime.ts). */
+  private _kept: KeptTime = NOTHING_SET;
+  /** `_kept` in the ticks of the engine that plays, or of the last one, and how it converts. */
+  private _time: MusicalTime = timeIn(NOTHING_SET, null);
+  private _tempo: SnapTempo = conversionsOf(this._time, null);
+  /** What the last announcement had. */
+  private _announcedTime: MusicalTime = this._time;
   private _subscribers: Set<(change: ArrangementChangeInfo) => void> = new Set();
   private _listeners: Set<ChangeListener> = new Set();
   private _pending: Array<{
@@ -371,9 +380,11 @@ export class ArrangementImpl implements Arrangement {
       () => this._onSourceSettled(),
       { timeout, stallTimeout }
     );
-    if (this._timeBase) this._sources.setEngineAttached(true);
-    if (options.musicalTime != null) requestMusicalTime(this, options.musicalTime);
-    this._announcedTime = this.musicalTime;
+    if (this._timeBase) {
+      this._sources.setEngineAttached(true);
+      this._keep(NOTHING_SET);
+    }
+    if (options.musicalTime != null) this.setMusicalTime(options.musicalTime);
     if (options.tracks) this.setTracks(options.tracks);
   }
 
@@ -540,15 +551,26 @@ export class ArrangementImpl implements Arrangement {
           'Dispose the first engine before building another.'
       );
     }
-    // Work everything out first: the engine's tempo map may throw, and then
+    const { ppqn } = timeBase;
+    const kept = countedIn(this._kept, ppqn);
+    const time = timeIn(kept, ppqn);
+    const tempo = conversionsOf(time, ppqn);
+    const problem = metersLeftOut(kept, ppqn);
+    if (problem !== null) {
+      console.warn(
+        '[waveform-playlist/engine] EditorEngine: the time signatures of the arrangement ' +
+          `cannot be counted at the adapter's ppqn ${ppqn} and are left out: ${problem}`
+      );
+    }
+    // Work everything out first, and tell the engine: it may throw, and then
     // nothing here has changed and the arrangement is not attached.
     const found: NewPlaces = { ticks: new Map(), clips: new Map() };
     const prepare = tickPreparer(
-      timeBase,
+      { ppqn, secondsToTicks: (seconds) => Math.round(tempo.secondsToTicks(seconds)) },
       this._tickPpqn,
       this._places,
       found,
-      this._placer(timeBase.ticksToSeconds)
+      this._placer(tempo.ticksToSeconds)
     );
     const tracks = prepare(this._tracks);
     const history = mapHistoryTracks(this._history, prepare);
@@ -561,7 +583,10 @@ export class ArrangementImpl implements Arrangement {
       state: withStateTracks(this._transaction.state, prepare(this._transaction.state.tracks)),
     };
 
+    timeBase.tellTime?.(time);
+
     const before = {
+      kept: this._kept,
       tracks: this._tracks,
       history: this._history,
       gesture: this._gesture,
@@ -573,18 +598,20 @@ export class ArrangementImpl implements Arrangement {
       ),
     };
     this._timeBase = timeBase;
-    this._tickPpqn = timeBase.ppqn;
+    this._tickPpqn = ppqn;
+    this._keep(kept, time);
     for (const [clip, { tick, placedOn }] of found.ticks) this._places.set(clip, tick, placedOn);
     this._tempoChanged(found.clips);
     this._history = history;
     this._gesture = gesture;
     this._transaction = transaction;
-    const announced = this._announced + (tracks === this._tracks ? 0 : 1);
+    const isChanged = tracks !== this._tracks || !playsSame(this._time, this._announcedTime);
+    const announced = this._announced + (isChanged ? 1 : 0);
     if (tracks !== this._tracks) {
       this._tracks = tracks;
       this._tracksVersion++;
-      this._emit({ type: 'recompute' });
     }
+    if (isChanged) this._emitRecompute();
     this._sources.setEngineAttached(true);
     return (isUndone = false) => {
       if (this._timeBase !== timeBase) return;
@@ -593,14 +620,17 @@ export class ArrangementImpl implements Arrangement {
       if (!isUndone || this._announced !== announced) return;
       for (const [clip, tick, placedOn] of before.ticks) this._places.set(clip, tick, placedOn);
       this._tickPpqn = before.ppqn;
+      this._keep(before.kept);
       this._tempoMoves = before.tempoMoves;
       this._history = before.history;
       this._gesture = before.gesture;
       this._transaction = before.transaction;
-      if (tracks === before.tracks) return;
-      this._tracks = before.tracks;
-      this._tracksVersion++;
-      this._emit({ type: 'recompute' });
+      if (!isChanged) return;
+      if (tracks !== before.tracks) {
+        this._tracks = before.tracks;
+        this._tracksVersion++;
+      }
+      this._emitRecompute();
     };
   }
 
@@ -1114,20 +1144,43 @@ export class ArrangementImpl implements Arrangement {
 
   /** See `Arrangement.musicalTime`. */
   get musicalTime(): MusicalTime {
-    const time = musicalTimeOf(this);
-    if (!isSame(time, this._readTime)) this._readTime = time;
-    return this._readTime;
+    return this._time;
   }
 
-  /** See `Arrangement.setMusicalTime`. */
-  setMusicalTime(time: MusicalTime): void {
-    requestMusicalTime(this, time);
-    this.announceMusicalTime();
+  /** Internal, for the engine: how `musicalTime` converts, in its ticks. Not rounded. */
+  get tempo(): SnapTempo {
+    return this._tempo;
   }
 
-  /** Internal, for the engine: tell the subscribers when `musicalTime` is another than they were told of. */
-  announceMusicalTime(): void {
-    if (!playsSame(this.musicalTime, this._announcedTime)) this._emitRecompute();
+  /**
+   * See `Arrangement.setMusicalTime`. `caller` names the call in an error. The
+   * engine that plays tells its adapter before anything here changes: one that
+   * throws stops the change.
+   */
+  setMusicalTime(asked: MusicalTime, caller = 'setMusicalTime'): void {
+    const ppqn = this._tickPpqn;
+    const kept = keptWith(this._kept, checkedMusicalTime(asked, ppqn), ppqn);
+    const time = timeIn(kept, ppqn);
+    if (isSame(time, this._time)) return;
+    const isMoving = this._timeBase !== null && !isSameTempo(time, this._time);
+    if (isMoving) {
+      const overLimit = this.startOverLimitWith(conversionsOf(time, ppqn).ticksToSeconds);
+      if (overLimit !== null) throw new RangeError(`[waveform-playlist] ${caller}: ${overLimit}`);
+    }
+    this._timeBase?.tellTime?.(time);
+    this._keep(kept, time);
+    if (isMoving) this._recomputeStarts();
+    try {
+      if (isMoving) this._timeBase?.followTempo?.();
+    } finally {
+      if (isMoving || !playsSame(time, this._announcedTime)) this._emitRecompute();
+    }
+  }
+
+  private _keep(kept: KeptTime, time = timeIn(kept, this._tickPpqn)): void {
+    this._kept = kept;
+    this._time = time;
+    this._tempo = conversionsOf(this._time, this._tickPpqn);
   }
 
   private _emitRecompute(): void {
@@ -1163,9 +1216,8 @@ export class ArrangementImpl implements Arrangement {
    * is no undo step, so what an undo, a redo or an abort goes back to is at the
    * tempo of now.
    */
-  recomputeStarts(): void {
-    if (!this._timeBase) return;
-    const place = this._placer(this._timeBase.ticksToSeconds);
+  private _recomputeStarts(): void {
+    const place = this._placer(this._tempo.ticksToSeconds);
     const moves = new Map<AudioClip | LoadingClip, AudioClip | LoadingClip>();
     const derive = clipMapper((clip) => {
       const tick = this._places.tickOf(clip);
@@ -1175,7 +1227,6 @@ export class ArrangementImpl implements Arrangement {
     this._mapStoredTracks(derive);
     this._tempoChanged(moves);
     this._tracksVersion++;
-    this._emitRecompute();
   }
 
   /** A clip with the times of its tick; the same clip when it is there. */
@@ -1185,9 +1236,9 @@ export class ArrangementImpl implements Arrangement {
       // The same grid time is the same start: a start an edit stored is a
       // grid value, which is seldom the double the tick gives.
       if (clipTimeUnits(times.start) === clipTimeUnits(clip.start ?? 0)) return clip;
-      // No clip is stored past the limit of clip times. `setTempo` refuses the
-      // tempo for a current clip (`startOverLimitWith`); one it does not check,
-      // in the history or with an adapter without a preview, keeps its start.
+      // No clip is stored past the limit of clip times. `setMusicalTime` refuses
+      // the tempo for a current clip (`startOverLimitWith`); one in the history,
+      // or one an engine finds when it attaches, keeps its start.
       if (clipTimeOverLimit(times) !== null) return clip;
       const next = isLoadingClip(clip)
         ? { ...clip, start: times.start }
@@ -1241,7 +1292,7 @@ export class ArrangementImpl implements Arrangement {
    */
   private _tickAt(start: number): number | undefined {
     if (!this._timeBase) return undefined;
-    return this._timeBase.secondsToTicks(start);
+    return Math.round(this._tempo.secondsToTicks(start));
   }
 
   /**

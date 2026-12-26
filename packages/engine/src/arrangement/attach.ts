@@ -16,7 +16,7 @@
  * the two version counters) and the internal `onChange(listener)` (with the
  * `ArrangementChange` and `ArrangementVersions` shapes and the
  * `removedTrackIds` of this version)
- * `recomputeStarts()`, `announceMusicalTime()`, `tempoHold` and `tickPpqn`. A change to any of that needs a
+ * `tempo` and `startOverLimitWith()`, and the `caller` of `setMusicalTime()`. A change to any of that needs a
  * new key, so that copies which do not agree refuse each other instead of
  * misreading each other.
  *
@@ -55,18 +55,16 @@
  * listener `removedTrackIds` as a third argument, and the `subscribe` info has
  * the field. The engine reads the first, the editors read the second.
  *
- * v12: the arrangement holds the tempos and time signatures between engines and
- * the engine that plays (`tempoHold`, `tickPpqn`), which the engine reads and
- * replaces, and `announceMusicalTime()` tells of them.
+ * v12: the arrangement owns the tempos and time signatures (`musicalTime`,
+ * `tempo`) and converts by itself: a time base has no conversions any more, it
+ * is told the time (`tellTime`), and `recomputeStarts()` is gone.
  *
  * Not a new key (#826): `subscribe` listeners are called with `{ type }`. The
  * engine does not call `subscribe`, and a listener that takes no argument
- * works with either copy. Nor that `recomputeStarts()` goes through the undo
- * steps too: it is called as before, and with an older arrangement only an undo
- * after a tempo change is as it was there.
+ * works with either copy.
  */
 
-import type { TrackId } from '@waveform-playlist/core';
+import type { MusicalTime, TrackId } from '@waveform-playlist/core';
 import type { PlaybackLatency } from './takeSkip';
 import type { RecordingTake } from './takes';
 import type { Arrangement } from './types';
@@ -124,12 +122,16 @@ export interface ArrangementFailurePoint {
   attach(listener: (failure: ArrangementFailure) => void): () => void;
 }
 
-/** How the arrangement converts time. The engine provides it from its adapter and tempo. */
+/** What an engine gives the arrangement it plays. */
 export interface ArrangementTimeBase {
-  /** The unit of the ticks this time base converts to and from: ticks per quarter note. */
+  /** The unit its ticks are counted in: ticks per quarter note. */
   ppqn: number;
-  secondsToTicks(seconds: number): number;
-  ticksToSeconds(tick: number): number;
+  /** Play at `time` from now on. Called when the engine attaches and before
+   *  `musicalTime` changes; when it throws, nothing has changed. */
+  tellTime?(time: MusicalTime): void;
+  /** The tempo has changed and the clips are on their beats: move what is not the
+   *  arrangement's (the loop). Called before the change is announced. */
+  followTempo?(): void;
   /** The engine's own playback; an editor around it says more (`attachPlayback`). */
   playback?: ArrangementPlayback;
 }

@@ -117,27 +117,7 @@ describe('an edit, a tempo change, and back', () => {
   });
 
   it('a tempo at a tick moves the clips after it only', () => {
-    let later = 120;
-    const adapter = {
-      audioContext: { sampleRate: 48000, currentTime: 0 },
-      ppqn: 960,
-      setTracks: () => undefined,
-      setMasterVolume: () => undefined,
-      setTrackVolume: () => undefined,
-      setTrackMute: () => undefined,
-      setTrackSolo: () => undefined,
-      setTrackPan: () => undefined,
-      getCurrentTime: () => 0,
-      isPlaying: () => false,
-      dispose: () => undefined,
-      setTempo: (bpm: number) => {
-        later = bpm;
-      },
-      secondsToTicks: (s: number) => Math.round(s <= 3 ? s * 1920 : 5760 + (s - 3) * later * 16),
-      ticksToSeconds: (t: number) =>
-        Math.min(t, 5760) / 1920 + Math.max(0, t - 5760) / (later * 16),
-    } as unknown as PlayoutAdapter;
-    const { arrangement, engine } = setUp(adapter);
+    const { arrangement, engine } = setUp();
     engine.moveClip('c', 2);
     engine.setTempo(60, 5760);
     engine.undo();

@@ -1,41 +1,31 @@
-// An adapter with a tempo map and `musicalTime`, as the native transport's:
-// jumps only (a gradual change is played as a jump, and handed on as it is).
+// An adapter that is told the tempos and time signatures, as the native transport's.
 import { vi } from 'vitest';
-import type { MusicalTime, TempoChange } from '@waveform-playlist/core';
+import { tempoOf, type MusicalTime } from '@waveform-playlist/core';
+import type { Arrangement } from '../../arrangement';
+import { EditorEngine } from '../../EditorEngine';
 import type { PlayoutAdapter } from '../../types';
 
-const DEFAULT_TEMPO: TempoChange = { tick: 0, bpm: 120 };
+export const single = (bpm: number): MusicalTime => ({ tempos: [{ tick: 0, bpm }], meters: [] });
 
 export interface MapAdapter extends PlayoutAdapter {
-  musicalTime: MusicalTime;
-  setTempo: (bpm: number, atTick?: number) => boolean;
-  ticksToSeconds: (tick: number) => number;
-  /** What reached it, in order. */
-  log: string[];
+  setMusicalTime(time: MusicalTime | null): void;
+  /** What it plays: the lists it was told last. */
+  readonly time: MusicalTime;
+  /** Where it plays a tick. */
+  ticksToSeconds(tick: number): number;
+  /** What reached it, in order: `time`, `let go`, `tracks <n>`. */
+  readonly log: string[];
 }
 
-/** `own`: what the app set on it before the engine got it. */
-export function mapAdapter(own: Partial<MusicalTime> = {}, ppqn = 960): MapAdapter {
+export function mapAdapter(ppqn = 960): MapAdapter {
   const log: string[] = [];
-  let time: MusicalTime = { tempos: [], meters: [], ...own };
-  const map = () => (time.tempos.length > 0 ? time.tempos : [DEFAULT_TEMPO]);
-  const at = (tempos: readonly TempoChange[], tick: number) =>
-    tempos.reduce((seconds, { tick: from, bpm }, i) => {
-      const to = Math.min(tick, tempos[i + 1]?.tick ?? Infinity);
-      return seconds + (Math.max(0, to - from) * 60) / (bpm * ppqn);
-    }, 0);
-  const ticksToSeconds = (tick: number) => at(map(), tick);
-  const secondsToTicksExact = (seconds: number) => {
-    const from =
-      [...map()].reverse().find(({ tick }) => ticksToSeconds(tick) <= seconds) ?? map()[0];
-    return from.tick + ((seconds - ticksToSeconds(from.tick)) * from.bpm * ppqn) / 60;
-  };
-  const adapter = {
+  let time: MusicalTime = { tempos: [], meters: [] };
+  return {
     audioContext: { sampleRate: 48000, currentTime: 0 } as unknown as AudioContext,
     ppqn,
     log,
     init: () => Promise.resolve(),
-    setTracks: (tracks: readonly unknown[]) => log.push(`tracks ${tracks.length}`),
+    setTracks: (tracks) => void log.push(`tracks ${tracks.length}`),
     play: () => undefined,
     pause: () => undefined,
     stop: () => undefined,
@@ -49,25 +39,29 @@ export function mapAdapter(own: Partial<MusicalTime> = {}, ppqn = 960): MapAdapt
     setTrackPan: () => undefined,
     setLoop: () => undefined,
     dispose: vi.fn(),
-    get musicalTime() {
+    setMusicalTime: (next) => {
+      log.push(next ? 'time' : 'let go');
+      if (next) time = next;
+    },
+    get time() {
       return time;
     },
-    set musicalTime(next: MusicalTime) {
-      log.push('musicalTime');
-      time = next;
-    },
-    setTempo: (bpm: number, atTick?: number) => {
-      log.push(`tempo ${bpm}`);
-      if (atTick === undefined && time.tempos.length > 1) return false;
-      const tick = atTick ?? 0;
-      const rest = map().filter((tempo) => tempo.tick !== tick);
-      const tempos = [...rest, { tick, bpm }].sort((a, b) => a.tick - b.tick);
-      time = { ...time, tempos };
-      return true;
-    },
-    ticksToSeconds,
-    secondsToTicks: (seconds: number) => Math.round(secondsToTicksExact(seconds)),
-    secondsToTicksExact,
+    ticksToSeconds: (tick) => tempoOf(time, ppqn).ticksToSeconds(tick),
   };
-  return adapter as unknown as MapAdapter;
+}
+
+/** `adapter`, but it throws when it is told `bpm`. */
+export function throwsAt(bpm: number, adapter = mapAdapter()): MapAdapter {
+  const { setMusicalTime } = adapter;
+  adapter.setMusicalTime = (time) => {
+    if (time?.tempos[0]?.bpm === bpm) throw new Error('no tempo');
+    setMusicalTime(time);
+  };
+  return adapter;
+}
+
+/** An engine on `arrangement`, which is at `bpm` by then. */
+export function playAt(arrangement: Arrangement, bpm: number, ppqn = 960): EditorEngine {
+  arrangement.setMusicalTime(single(bpm));
+  return new EditorEngine({ adapter: mapAdapter(ppqn), arrangement });
 }

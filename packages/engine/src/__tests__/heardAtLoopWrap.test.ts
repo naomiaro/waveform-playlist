@@ -375,8 +375,8 @@ describe('getAudibleTime() at a loop wrap', () => {
     engine.play(2.1);
     setPosition(2.4);
     context.currentTime += 0.3;
-    // It moves its loop and its position inside setTempo().
-    Object.assign(adapter, { setTempo: () => setPosition(1.8857) });
+    // It moves its loop and its position inside setMusicalTime().
+    Object.assign(adapter, { setMusicalTime: () => setPosition(1.8857) });
     engine.setTempo(140);
     expect(engine.getAudibleTime()).toBeCloseTo(2.37, 3);
     setPosition(1.9257);

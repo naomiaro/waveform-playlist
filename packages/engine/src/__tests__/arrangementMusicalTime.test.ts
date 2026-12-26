@@ -3,7 +3,7 @@
 // `@dawcore/transport`'s musical-time-owner.test.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClipFromSeconds, createTrack, type MusicalTime } from '@waveform-playlist/core';
-import { createArrangement, EditorEngine, type Arrangement, type PlayoutAdapter } from '../index';
+import { createArrangement, EditorEngine, type Arrangement } from '../index';
 import { mapAdapter } from './helpers/mapAdapter';
 
 const step = (tick: number, bpm: number) => ({ tick, bpm, interpolation: 'step' as const });
@@ -15,13 +15,6 @@ const clipAt = (start: number) =>
 const tracks = (...starts: number[]) => [createTrack({ name: 't', clips: starts.map(clipAt) })];
 const startsOf = (arrangement: Arrangement) =>
   arrangement.getTracks().flatMap((track) => track.clips.map((clip) => clip.start));
-
-/** An adapter without `musicalTime`: one tempo, as the Tone.js one. */
-function plainAdapter() {
-  const adapter = mapAdapter();
-  delete (adapter as Partial<PlayoutAdapter>).musicalTime;
-  return Object.assign(adapter, { setMeter: vi.fn() });
-}
 
 let warn: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
@@ -90,48 +83,18 @@ describe('arrangement.musicalTime without an engine', () => {
     const early = createArrangement({ musicalTime: offBar });
     const adapter = mapAdapter();
     new EditorEngine({ arrangement: early, adapter });
-    expect(adapter.musicalTime.meters).toEqual([]);
+    expect(adapter.time.meters).toEqual([]);
     expect(warn.mock.calls.flat().join(' ')).toContain('bar line');
   });
 });
 
 describe('the first engine', () => {
-  it('plays what the arrangement was given, over what the app set on its adapter', () => {
+  it('plays what the arrangement was given', () => {
     const arrangement = createArrangement({ tracks: tracks(1), musicalTime: TIME });
-    const adapter = mapAdapter({ tempos: [step(0, 90)] });
+    const adapter = mapAdapter();
     const engine = new EditorEngine({ arrangement, adapter });
-    expect(adapter.musicalTime).toEqual(TIME);
+    expect(adapter.time).toEqual(TIME);
     expect(engine.getState().bpm).toBe(120);
-  });
-
-  it('leaves a list the arrangement was not asked for to the adapter', () => {
-    const arrangement = createArrangement({ musicalTime: { tempos: [], meters: [THREE_FOUR] } });
-    const adapter = mapAdapter({ tempos: [step(0, 90)] });
-    new EditorEngine({ arrangement, adapter });
-    expect(arrangement.musicalTime).toEqual({ tempos: [step(0, 90)], meters: [THREE_FOUR] });
-  });
-
-  it('goes over the time signatures of the adapter too', () => {
-    const arrangement = createArrangement({ musicalTime: { tempos: [], meters: [THREE_FOUR] } });
-    const adapter = mapAdapter({ meters: [{ tick: 0, numerator: 7, denominator: 8 }] });
-    new EditorEngine({ arrangement, adapter });
-    expect(adapter.musicalTime.meters).toEqual([THREE_FOUR]);
-  });
-
-  it('has what was asked for; the engine after it leaves its adapter its own', () => {
-    const arrangement = createArrangement({ musicalTime: TIME });
-    new EditorEngine({ arrangement, adapter: mapAdapter() }).dispose();
-    const own = { tempos: [step(0, 90)], meters: [{ tick: 0, numerator: 7, denominator: 8 }] };
-    new EditorEngine({ arrangement, adapter: mapAdapter(own) });
-    expect(arrangement.musicalTime).toEqual(own);
-  });
-
-  it('tells the subscribers of a tempo the adapter brought', () => {
-    const arrangement = createArrangement();
-    const told = vi.fn();
-    arrangement.subscribe(told);
-    new EditorEngine({ arrangement, adapter: mapAdapter({ tempos: [step(0, 90)] }) });
-    expect(told).toHaveBeenCalledTimes(1);
   });
 
   it('that fails to start leaves what was asked for to the next one', () => {
@@ -142,9 +105,9 @@ describe('the first engine', () => {
     };
     expect(() => new EditorEngine({ arrangement, adapter: broken })).toThrow('no');
     expect(arrangement.musicalTime).toEqual(TIME);
-    const adapter = mapAdapter({ tempos: [step(0, 90)] });
+    const adapter = mapAdapter();
     new EditorEngine({ arrangement, adapter });
-    expect(adapter.musicalTime).toEqual(TIME);
+    expect(adapter.time).toEqual(TIME);
   });
 });
 
@@ -170,7 +133,7 @@ describe('setMusicalTime while an engine plays the arrangement', () => {
     const told = vi.fn();
     arrangement.subscribe(told);
     arrangement.setMusicalTime({ ...arrangement.musicalTime, meters: [THREE_FOUR] });
-    expect(adapter.log).toEqual(['musicalTime']);
+    expect(adapter.log).toEqual(['time']);
     expect(told).toHaveBeenCalledTimes(1);
   });
 
@@ -194,72 +157,8 @@ describe('setMusicalTime while an engine plays the arrangement', () => {
   });
 });
 
-describe('an adapter without musicalTime', () => {
-  it('plays one tempo and is told the first meter; the meters can be read', () => {
-    const arrangement = createArrangement({ tracks: tracks(2) });
-    const adapter = plainAdapter();
-    const engine = new EditorEngine({ arrangement, adapter });
-    arrangement.setMusicalTime({ tempos: [step(0, 60)], meters: [THREE_FOUR] });
-    expect(startsOf(arrangement)).toEqual([4]);
-    expect(engine.getState().bpm).toBe(60);
-    expect(adapter.setMeter).toHaveBeenLastCalledWith(3, 4);
-    expect(arrangement.musicalTime).toEqual({ tempos: [step(0, 60)], meters: [THREE_FOUR] });
-  });
-
-  it('refuses several tempos', () => {
-    const arrangement = createArrangement();
-    new EditorEngine({ arrangement, adapter: plainAdapter() });
-    expect(() => arrangement.setMusicalTime(TIME)).toThrow('one tempo');
-    expect(arrangement.musicalTime.tempos).toEqual([{ tick: 0, bpm: 120 }]);
-  });
-
-  it('refuses a tempo that puts a clip past the limit, or that the adapter refuses', () => {
-    const arrangement = createArrangement({ tracks: tracks(4_000_000) });
-    const adapter = plainAdapter();
-    new EditorEngine({ arrangement, adapter });
-    const slow = { tempos: [step(0, 60)], meters: [] };
-    expect(() => arrangement.setMusicalTime(slow)).toThrow(RangeError);
-    adapter.setTempo = () => false;
-    const fast = { tempos: [step(0, 240)], meters: [THREE_FOUR] };
-    expect(() => arrangement.setMusicalTime(fast)).toThrow('refused 240 bpm');
-    expect(arrangement.musicalTime).toEqual({ tempos: [{ tick: 0, bpm: 120 }], meters: [] });
-    expect(startsOf(arrangement)).toEqual([4_000_000]);
-  });
-
-  it('is told the bpm again when it was changed behind the engine', () => {
-    const arrangement = createArrangement({ tracks: tracks(2) });
-    const adapter = plainAdapter();
-    new EditorEngine({ arrangement, adapter });
-    adapter.setTempo(60); // nobody hears it
-    arrangement.setMusicalTime({ tempos: [step(0, 120)], meters: [] });
-    expect(adapter.ticksToSeconds(960)).toBe(0.5);
-  });
-
-  it('at the build, says that several are kept for the next adapter', () => {
-    const arrangement = createArrangement({ musicalTime: TIME });
-    const engine = new EditorEngine({ arrangement, adapter: plainAdapter() });
-    expect(warn.mock.calls.flat().join(' ')).toContain('one tempo');
-    expect(arrangement.musicalTime.tempos).toEqual([{ tick: 0, bpm: 120 }]);
-    engine.dispose();
-    const adapter = mapAdapter();
-    new EditorEngine({ arrangement, adapter });
-    expect(adapter.musicalTime).toEqual(TIME);
-  });
-
-  it('gets the one tempo that was asked for, over its own', () => {
-    const arrangement = createArrangement({
-      musicalTime: { tempos: [step(0, 60)], meters: [THREE_FOUR] },
-    });
-    const adapter = plainAdapter();
-    adapter.setTempo(90);
-    const engine = new EditorEngine({ arrangement, adapter });
-    expect(engine.getState().bpm).toBe(60);
-    expect(adapter.setMeter).toHaveBeenLastCalledWith(3, 4);
-  });
-});
-
 describe('between engines', () => {
-  it('has what the last one played, and what is set then goes over the next adapter', () => {
+  it('has what the last one played, and the next one plays what is set then', () => {
     const arrangement = createArrangement({ tracks: tracks(2) });
     const first = new EditorEngine({ arrangement, adapter: mapAdapter() });
     first.setTempo(60, 1920);
@@ -271,7 +170,7 @@ describe('between engines', () => {
     arrangement.setMusicalTime({ tempos: [step(0, 60)], meters: [] });
     // Its clips are on their beats again when something plays them.
     expect(startsOf(arrangement)).toEqual([3]);
-    new EditorEngine({ arrangement, adapter: mapAdapter({ tempos: [step(0, 90)] }) });
+    new EditorEngine({ arrangement, adapter: mapAdapter() });
     expect(startsOf(arrangement)).toEqual([4]);
   });
 
@@ -280,71 +179,37 @@ describe('between engines', () => {
       musicalTime: { tempos: [step(0, 120), step(1921, 60)], meters: [] },
     });
     new EditorEngine({ arrangement, adapter: mapAdapter() }).dispose();
-    new EditorEngine({ arrangement, adapter: mapAdapter({}, 192) }).dispose();
+    new EditorEngine({ arrangement, adapter: mapAdapter(192) }).dispose();
     expect(arrangement.musicalTime.tempos[1].tick).toBe(384);
     new EditorEngine({ arrangement, adapter: mapAdapter() });
     expect(arrangement.musicalTime.tempos[1].tick).toBe(1921);
   });
 });
 
-describe('a change on the adapter itself (onMusicalTimeChange)', () => {
-  function heardAdapter(own: Partial<MusicalTime> = {}) {
-    const adapter = mapAdapter(own);
-    let listener: (() => void) | null = null;
-    const set = adapter.setTempo;
-    return Object.assign(adapter, {
-      onMusicalTimeChange: vi.fn((next: (() => void) | null) => {
-        listener = next;
-      }),
-      /** As `transport.setTempo()` of the app. */
-      change: (bpm: number) => {
-        set(bpm, 0);
-        listener?.();
-      },
-    });
-  }
-
-  it('moves nothing of an arrangement that another engine plays by now', () => {
-    const arrangement = createArrangement({ tracks: tracks(2) });
-    const first = heardAdapter();
-    new EditorEngine({ arrangement, adapter: first });
-    const second = new EditorEngine({ arrangement, adapter: heardAdapter() });
-    const told = vi.fn();
-    arrangement.subscribe(told);
-    first.change(60);
-    expect(told).not.toHaveBeenCalled();
-    expect(second.getState().bpm).toBe(120);
+it('a change leaves the playhead at what is still heard when the adapter goes back into its loop', () => {
+  const context = { sampleRate: 48000, currentTime: 100 };
+  let position = 0;
+  const adapter = Object.assign(mapAdapter(), {
+    audioContext: context as unknown as AudioContext,
+    lookAhead: 0.1,
+    getCurrentTime: () => position,
+    isPlaying: () => true,
   });
-
-  it('is not listened to after dispose()', () => {
-    const adapter = heardAdapter();
-    const engine = new EditorEngine({ adapter });
-    engine.dispose({ keepAdapter: true });
-    expect(adapter.onMusicalTimeChange).toHaveBeenLastCalledWith(null);
-  });
-
-  it('leaves the playhead at what is still heard when the adapter goes back into its loop', () => {
-    const context = { sampleRate: 48000, currentTime: 100 };
-    let position = 0;
-    const adapter = Object.assign(heardAdapter(), {
-      audioContext: context as unknown as AudioContext,
-      lookAhead: 0.1,
-      getCurrentTime: () => position,
-      isPlaying: () => true,
-    });
-    const engine = new EditorEngine({ adapter });
-    engine.setLoopRegion(2, 4);
-    engine.setLoopEnabled(true);
-    engine.play(2);
-    position = 3.5;
-    context.currentTime += 1.5;
-    expect(engine.getAudibleTime()).toBeCloseTo(3.4, 9);
-    // The loop is 1.5 s to 3 s now, and the adapter goes on inside it.
+  const arrangement = createArrangement();
+  const engine = new EditorEngine({ adapter, arrangement });
+  engine.setLoopRegion(2, 4);
+  engine.setLoopEnabled(true);
+  engine.play(2);
+  position = 3.5;
+  context.currentTime += 1.5;
+  expect(engine.getAudibleTime()).toBeCloseTo(3.4, 9);
+  // The loop is 1.5 s to 3 s now, and the adapter goes on inside it.
+  adapter.setMusicalTime = () => {
     position = 2;
-    adapter.change(160);
-    expect(engine.getAudibleTime()).toBeCloseTo(3.4, 9);
-    context.currentTime += 0.2;
-    position = 2.2;
-    expect(engine.getAudibleTime()).toBeCloseTo(2.1, 9);
-  });
+  };
+  arrangement.setMusicalTime({ tempos: [step(0, 160)], meters: [] });
+  expect(engine.getAudibleTime()).toBeCloseTo(3.4, 9);
+  context.currentTime += 0.2;
+  position = 2.2;
+  expect(engine.getAudibleTime()).toBeCloseTo(2.1, 9);
 });
