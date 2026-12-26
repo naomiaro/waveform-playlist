@@ -163,6 +163,7 @@
 
   <script type="module">
     import { NativePlayoutAdapter } from '@dawcore/transport';
+    import { ignoreHeldEnter } from '@waveform-playlist/core';
     const editor = document.getElementById('editor');
     const audioCtx = new AudioContext({ sampleRate: 48000, latencyHint: 0 });
     const adapter = new NativePlayoutAdapter(audioCtx);
@@ -201,6 +202,20 @@
     function lastTrackId() {
       const ids = editor.engine?.getState().tracks.map((t) => t.id) ?? [];
       return ids[ids.length - 1] ?? null;
+    }
+
+    // A held Enter on a button that adds or removes presses it once.
+    for (const id of [
+      'add-track-src',
+      'add-track-multiclip',
+      'add-track-empty',
+      'remove-track-last',
+      'add-clip',
+      'remove-clip-first',
+      'dom-append-track',
+      'dom-append-clip',
+    ]) {
+      document.getElementById(id).addEventListener('keydown', ignoreHeldEnter);
     }
 
     // --- Tracks (imperative) ----------------------------------------------

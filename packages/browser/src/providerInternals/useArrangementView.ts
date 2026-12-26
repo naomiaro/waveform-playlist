@@ -37,8 +37,8 @@ export interface ArrangementViewOptions {
   /** The provider's sample rate: the rate the clips' timeline samples are derived at. */
   sampleRate: number;
   mono: boolean;
-  /** The finest zoom level: the scale the worker generates peaks at. */
-  baseScale: number;
+  /** The provider's `regeneratePeaks`. */
+  regeneratePeaks: boolean;
   /**
    * The rate placeholder records are built at, or `null` while the provider
    * does not know its real rate yet: then no placeholder record is built
@@ -92,6 +92,7 @@ interface RowInputs {
   loadedPeaks: PeaksCache;
   samplesPerPixel: number;
   mono: boolean;
+  regeneratePeaks: boolean;
   placeholderSampleRate: number | null;
 }
 
@@ -112,6 +113,7 @@ function rowFor(track: ArrangementTrack, index: number, inputs: RowInputs): Trac
       contextSampleRate: rate,
       samplesPerPixel: inputs.samplesPerPixel,
       mono: inputs.mono,
+      regeneratePeaks: inputs.regeneratePeaks,
     });
     if (record) row.push(record);
   }
@@ -197,7 +199,7 @@ export function useArrangementView(
   arrangement: Arrangement,
   options: ArrangementViewOptions
 ): ArrangementView {
-  const { samplesPerPixel, sampleRate, mono, baseScale, placeholderSampleRate } = options;
+  const { samplesPerPixel, sampleRate, mono, regeneratePeaks, placeholderSampleRate } = options;
   const arrangementTracks = useArrangementTracks(arrangement);
   const mixer = useArrangementValue(arrangement, readMixer);
   const recordingTrackIds = useArrangementValue(arrangement, readRecordingTrackIds);
@@ -215,14 +217,22 @@ export function useArrangementView(
 
   // Without the assumed rate before the first adapter: peaks made for it would
   // be at another scale than the zoom levels once the real rate is known.
-  const { getWaveformData, version } = useWaveformDataCache(
-    tracks,
-    baseScale,
-    placeholderSampleRate ?? undefined
-  );
+  const { getWaveformData, version } = useWaveformDataCache(tracks, {
+    samplesPerPixel,
+    viewRate: placeholderSampleRate ?? undefined,
+    regeneratePeaks,
+  });
+  const isRateKnown = placeholderSampleRate !== null;
   const peaksOptions = useMemo<DerivePeaksOptions>(
-    () => ({ samplesPerPixel, sampleRate, mono, getGeneratedWaveformData: getWaveformData }),
-    [samplesPerPixel, sampleRate, mono, getWaveformData]
+    () => ({
+      samplesPerPixel,
+      sampleRate,
+      isRateKnown,
+      mono,
+      regeneratePeaks,
+      getGeneratedWaveformData: getWaveformData,
+    }),
+    [samplesPerPixel, sampleRate, isRateKnown, mono, regeneratePeaks, getWaveformData]
   );
 
   const peaksCacheRef = useRef<PeaksCache>(EMPTY_PEAKS_CACHE);
@@ -235,11 +245,18 @@ export function useArrangementView(
 
   const rowsCacheRef = useRef<RowsCache>(EMPTY_ROWS);
   const peaksDataArray = useMemo(() => {
-    const inputs = { loadedPeaks, samplesPerPixel, mono, placeholderSampleRate };
+    const inputs = { loadedPeaks, samplesPerPixel, mono, regeneratePeaks, placeholderSampleRate };
     const next = deriveRows(arrangementTracks, inputs, rowsCacheRef.current);
     rowsCacheRef.current = next;
     return next.result;
-  }, [arrangementTracks, loadedPeaks, samplesPerPixel, mono, placeholderSampleRate]);
+  }, [
+    arrangementTracks,
+    loadedPeaks,
+    samplesPerPixel,
+    mono,
+    regeneratePeaks,
+    placeholderSampleRate,
+  ]);
 
   const duration = useMemo(() => timelineDuration(tracks), [tracks]);
 

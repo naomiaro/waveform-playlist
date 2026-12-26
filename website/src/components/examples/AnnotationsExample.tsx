@@ -2,7 +2,7 @@ import { sitePath } from '../../utils/sitePath';
 import React, { useCallback, useRef, useEffect } from 'react';
 import styled from 'styled-components';
 import { FileDropZone } from '../FileDropZone';
-import { audioTrack, createAnnotationId, keyBelongsToFocusedControl } from '@waveform-playlist/core';
+import { audioTrack, createAnnotationId, ignoreHeldEnter, keyBelongsToFocusedControl } from '@waveform-playlist/core';
 import {
   PlayPauseButton,
   StopButton,
@@ -61,6 +61,7 @@ const annotationActions = [
   {
     text: '−',
     title: 'Reduce annotation end by 0.010s',
+    repeats: true, // a step: a held Enter goes on
     action: (annotation: any, i: number, annotations: any[], opts: any) => {
       // Never past the annotation's own start: the store refuses an
       // annotation that ends before it starts.
@@ -78,6 +79,7 @@ const annotationActions = [
   {
     text: '+',
     title: 'Increase annotation end by 0.010s',
+    repeats: true, // a step: a held Enter goes on
     action: (annotation: any, i: number, annotations: any[], opts: any) => {
       // Annotations may touch but not overlap: the end stops at the next
       // annotation's start, or, with linked endpoints, carries that start
@@ -145,18 +147,22 @@ const ControlGroup = styled.div`
   align-items: center;
 `;
 
+// Beside the inputs, not standing on their line of text.
 const Separator = styled.div`
   width: 1px;
   height: 2rem;
+  align-self: flex-start;
   background: var(--ifm-color-emphasis-300, #ddd);
 `;
 
+// Aligned on the text, not the centre: under the time inputs is the free space
+// of their message.
 const TimeControlsBar = styled.div`
   display: flex;
   gap: 1rem;
-  align-items: center;
+  align-items: baseline;
   justify-content: center;
-  padding: 1rem;
+  padding: 1rem 1rem 0.5rem;
   background: var(--ifm-background-surface-color, #f5f5f5);
   border: 1px solid var(--ifm-color-emphasis-300, #ddd);
   border-radius: 0.25rem;
@@ -397,6 +403,7 @@ const AnnotationsAppContent: React.FC<AnnotationsAppContentProps> = ({
           <ControlGroup>
             <SuccessButton
               onClick={addAnnotationAtPlayhead}
+              onKeyDown={ignoreHeldEnter}
               title="Add annotation at playhead (A)"
             >
               + Add Annotation

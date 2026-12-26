@@ -1,12 +1,18 @@
 /**
  * The base of `<daw-mute-button>` and `<daw-solo-button>`: a toggle
  * `<button part="control" aria-pressed>` drawing its word, named by the
- * spoken-name order, with `:state(pressed)` on the host.
+ * spoken-name order, with `:state(pressed)` on the host. It flips once however
+ * long Enter is held.
  */
 import { html, css, nothing, unsafeCSS } from 'lit';
 import type { CSSResultGroup, PropertyValues } from 'lit';
-import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
+import {
+  FORCED_COLORS_QUERY,
+  FORCED_SYSTEM_COLORS,
+  ignoreHeldEnter,
+} from '@waveform-playlist/core';
 import { TrackControlElement } from './track-control-element';
+import { ignoreUnavailablePresses } from '../interactions/unavailable-presses';
 import { themeVar } from '../styles/theme';
 import { TARGET_SIZE, TOGGLE_RING_OFFSET, UNAVAILABLE_PERCENT } from '../styles/track-button-look';
 import type { TrackControlState } from '../interactions/track-control-host';
@@ -128,22 +134,25 @@ export abstract class TrackButtonElement extends TrackControlElement {
 
   /**
    * Unlinked, or blocked by the state: the inner button gets
-   * `aria-disabled="true"` and keeps focus (#726). Read again at click time,
-   * since a click can land before the redraw of a change.
+   * `aria-disabled="true"` and keeps focus (#726).
    */
   private get _unavailable(): boolean {
     const state = this._state;
     return !this._writable || state === null || this._blocked(state);
   }
 
-  private _onClick = (event: Event) => {
+  constructor() {
+    super();
+    ignoreUnavailablePresses(this, () => {
+      this.requestUpdate();
+      this.performUpdate();
+    });
+    this.addEventListener('keydown', ignoreHeldEnter, { capture: true });
+  }
+
+  private _onClick = () => {
     const state = this._state;
-    if (this._unavailable || !state) {
-      // As a disabled button's click, it reaches nothing.
-      event.stopPropagation();
-      return;
-    }
-    this._toggle(state);
+    if (state) this._toggle(state);
   };
 
   protected updated(changed: PropertyValues): void {

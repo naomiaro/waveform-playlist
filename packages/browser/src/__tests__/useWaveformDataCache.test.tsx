@@ -50,6 +50,12 @@ function mockWorker() {
   return { worker, jobs };
 }
 
+/** The length of the buffer of each job asked for. */
+const lengthsOf = (worker: ReturnType<typeof mockWorker>['worker']) =>
+  (worker.generate.mock.calls as unknown as [{ length: number }][]).map(([job]) => job.length);
+
+const VIEW = { samplesPerPixel: 256, viewRate: 48000 };
+
 afterEach(() => {
   vi.restoreAllMocks();
   vi.mocked(createPeaksWorker).mockReset();
@@ -67,7 +73,7 @@ describe('useWaveformDataCache', () => {
       ]),
     ];
 
-    const { result } = renderHook(() => useWaveformDataCache(tracks, 128));
+    const { result } = renderHook(() => useWaveformDataCache(tracks, VIEW));
     expect(worker.generate).toHaveBeenCalledTimes(1);
     expect(result.current.getWaveformData(buffer)).toBeUndefined();
     expect(result.current.version).toBe(0);
@@ -80,83 +86,98 @@ describe('useWaveformDataCache', () => {
     expect(result.current.version).toBe(1);
   });
 
-  it("makes the peaks at the scale the finest zoom needs in the buffer's samples (#1263)", () => {
-    const { worker } = mockWorker();
+  it('makes one set, of 128 samples a peak, for every zoom and rate', async () => {
+    const { worker, jobs } = mockWorker();
     const tracks = [
       makeTrack('t1', [
         { id: 'a', audioBuffer: makeBuffer(44100, 44100) },
         { id: 'b', audioBuffer: makeBuffer(48000, 48000) },
       ]),
     ];
-
-    renderHook(() => useWaveformDataCache(tracks, 256, 48000));
+    const { rerender } = renderHook((view) => useWaveformDataCache(tracks, view), {
+      initialProps: { samplesPerPixel: 1024, viewRate: 48000 },
+    });
+    await act(async () => jobs.forEach(({ resolve }) => resolve({ scale: 128 })));
+    for (const samplesPerPixel of [300, 37, 1, 0.5]) rerender({ samplesPerPixel, viewRate: 48000 });
+    rerender({ samplesPerPixel: 1, viewRate: 96000 });
 
     const scales = (worker.generate.mock.calls as unknown as [{ scale: number }][]).map(
       ([job]) => job.scale
     );
-    expect(scales).toEqual([235, 256]);
+    expect(scales).toEqual([128, 128]);
   });
 
-  it('makes them again when a finer scale is needed, also after a job asked for before', async () => {
-    const { worker, jobs } = mockWorker();
-    const tracks = [makeTrack('t1', [{ id: 'a', audioBuffer: makeBuffer() }])];
-    const { rerender } = renderHook(({ base, rate }) => useWaveformDataCache(tracks, base, rate), {
-      initialProps: { base: 256, rate: 48000 },
-    });
-    // Still running when the view turns out to be at another rate.
-    rerender({ base: 256, rate: 96000 });
-    expect(worker.generate).toHaveBeenCalledTimes(1);
-    await act(async () => jobs[0].resolve({ scale: 256 }));
-    expect(worker.generate).toHaveBeenCalledTimes(2);
-    expect(worker.generate).toHaveBeenLastCalledWith(expect.objectContaining({ scale: 128 }));
-    await act(async () => jobs[1].resolve({ scale: 128 }));
-
-    // A coarser need is met by what there is.
-    rerender({ base: 512, rate: 48000 });
-    expect(worker.generate).toHaveBeenCalledTimes(2);
+  /** Peaks of a clip's own that are 1 s long. */
+  const own = (scale: number, rate: number) => ({
+    scale,
+    sample_rate: rate,
+    duration: 1,
+    length: rate / scale,
+    channels: 1,
   });
 
-  it('makes them again when the rate changes after the job finished', async () => {
-    const { worker, jobs } = mockWorker();
-    const tracks = [makeTrack('t1', [{ id: 'a', audioBuffer: makeBuffer() }])];
-    const { rerender } = renderHook(({ rate }) => useWaveformDataCache(tracks, 256, rate), {
-      initialProps: { rate: 48000 },
-    });
-    await act(async () => jobs[0].resolve({ scale: 256 }));
-
-    rerender({ rate: 96000 });
-
-    expect(worker.generate).toHaveBeenCalledTimes(2);
-  });
-
-  it('asks once for a scale, whatever scale the worker answers with', async () => {
-    const { worker, jobs } = mockWorker();
-    const tracks = [makeTrack('t1', [{ id: 'a', audioBuffer: makeBuffer(44100, 44100) }])];
-    renderHook(() => useWaveformDataCache(tracks, 256, 48000));
-
-    await act(async () => jobs[0].resolve({ scale: 256 }));
-
-    expect(worker.generate).toHaveBeenCalledTimes(1);
-  });
-
-  it('makes peaks for a clip whose own are too coarse for the finest zoom, and for no other', () => {
+  it('generates none for a clip with peaks of its own, however coarse (#1262)', () => {
     const { worker } = mockWorker();
-    const own = (scale: number, rate: number) => ({ scale, sample_rate: rate });
     const tracks = [
       makeTrack('t1', [
-        // 256 samples at 48 kHz are 235 at 44.1 kHz: a file at 256 is too coarse.
         { id: 'a', audioBuffer: makeBuffer(1000), waveformData: own(256, 44100) },
-        { id: 'b', audioBuffer: makeBuffer(2000), waveformData: own(256, 48000) },
-        { id: 'c', audioBuffer: makeBuffer(3000), waveformData: own(512, 48000) },
+        { id: 'b', audioBuffer: makeBuffer(2000), waveformData: own(512, 48000) },
+        { id: 'c', audioBuffer: makeBuffer(3000) },
+        // Numbers that cannot be used are no peaks.
+        { id: 'd', audioBuffer: makeBuffer(4000), waveformData: own(256, NaN) },
+        { id: 'e', audioBuffer: makeBuffer(5000), waveformData: own(NaN, 48000) },
+        { id: 'f', audioBuffer: makeBuffer(6000), waveformData: null },
       ] as any),
     ];
 
-    renderHook(() => useWaveformDataCache(tracks, 256, 48000));
+    renderHook(() => useWaveformDataCache(tracks, VIEW));
 
-    const lengths = (worker.generate.mock.calls as unknown as [{ length: number }][]).map(
-      ([job]) => job.length
+    expect(lengthsOf(worker)).toEqual([3000, 4000, 5000, 6000]);
+  });
+
+  it('with regeneratePeaks for own peaks at another rate, once per buffer (#1262)', () => {
+    const { worker } = mockWorker();
+    const shared = makeBuffer(1000);
+    const tracks = [
+      makeTrack('t1', [
+        { id: 'a', audioBuffer: shared, waveformData: own(64, 44100) },
+        { id: 'b', audioBuffer: shared, waveformData: own(64, 44100) },
+        { id: 'c', audioBuffer: makeBuffer(2000), waveformData: own(64, 48000) },
+        { id: 'd', waveformData: own(64, 44100) },
+      ] as any),
+    ];
+    const { rerender } = renderHook(
+      ({ regeneratePeaks }) => useWaveformDataCache(tracks, { ...VIEW, regeneratePeaks }),
+      { initialProps: { regeneratePeaks: false } }
     );
-    expect(lengths).toEqual([1000, 3000]);
+    expect(worker.generate).not.toHaveBeenCalled();
+
+    for (const regeneratePeaks of [true, false, true]) rerender({ regeneratePeaks });
+    expect(lengthsOf(worker)).toEqual([1000]);
+  });
+
+  it('with regeneratePeaks at the zoom that own peaks do not reach, and not before (#1262)', () => {
+    const { worker } = mockWorker();
+    const waveformData = own(256, 48000);
+    const tracks = [makeTrack('t1', [{ id: 'a', audioBuffer: makeBuffer(), waveformData }] as any)];
+    const { rerender } = renderHook(
+      ({ samplesPerPixel }) =>
+        useWaveformDataCache(tracks, { samplesPerPixel, viewRate: 48000, regeneratePeaks: true }),
+      { initialProps: { samplesPerPixel: 1024 } }
+    );
+    rerender({ samplesPerPixel: 256 });
+    expect(worker.generate).not.toHaveBeenCalled();
+    rerender({ samplesPerPixel: 128 });
+    expect(worker.generate).toHaveBeenCalledTimes(1);
+    expect(worker.generate).toHaveBeenCalledWith(expect.objectContaining({ scale: 128 }));
+  });
+
+  it("without the view's rate own peaks are taken to be at it", () => {
+    const { worker } = mockWorker();
+    const waveformData = own(256, 44100);
+    const tracks = [makeTrack('t1', [{ id: 'a', audioBuffer: makeBuffer(), waveformData }] as any)];
+    renderHook(() => useWaveformDataCache(tracks, { samplesPerPixel: 256, regeneratePeaks: true }));
+    expect(worker.generate).not.toHaveBeenCalled();
   });
 
   it('does not set state or regenerate when tracks change over generated buffers', async () => {
@@ -167,7 +188,7 @@ describe('useWaveformDataCache', () => {
     const { result, rerender } = renderHook(
       ({ tracks }) => {
         renderCount++;
-        return useWaveformDataCache(tracks, 128);
+        return useWaveformDataCache(tracks, VIEW);
       },
       { initialProps: { tracks: [makeTrack('t1', [{ id: 'a', audioBuffer: buffer }])] } }
     );
@@ -198,7 +219,7 @@ describe('useWaveformDataCache', () => {
     const buffer = makeBuffer();
     const waveformData = { scale: 128 } as any;
 
-    const { result, rerender } = renderHook(({ tracks }) => useWaveformDataCache(tracks, 128), {
+    const { result, rerender } = renderHook(({ tracks }) => useWaveformDataCache(tracks, VIEW), {
       initialProps: { tracks: [makeTrack('t1', [{ id: 'a', audioBuffer: buffer }])] },
     });
     rerender({
@@ -218,7 +239,7 @@ describe('useWaveformDataCache', () => {
     const { worker, jobs } = mockWorker();
     const buffer = makeBuffer();
 
-    const { rerender } = renderHook(({ tracks }) => useWaveformDataCache(tracks, 128), {
+    const { rerender } = renderHook(({ tracks }) => useWaveformDataCache(tracks, VIEW), {
       initialProps: { tracks: [makeTrack('t1', [{ id: 'a', audioBuffer: buffer }])] },
     });
     await act(async () => {
@@ -240,7 +261,7 @@ describe('useWaveformDataCache', () => {
     const buffer = makeBuffer();
     const tracksOf = () => [makeTrack('t1', [{ id: 'a', audioBuffer: buffer }])];
 
-    const { rerender } = renderHook(({ tracks }) => useWaveformDataCache(tracks, 128), {
+    const { rerender } = renderHook(({ tracks }) => useWaveformDataCache(tracks, VIEW), {
       initialProps: { tracks: tracksOf() },
     });
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -264,7 +285,7 @@ describe('useWaveformDataCache', () => {
     const bad = makeBuffer();
     const good = makeBuffer();
 
-    const { rerender } = renderHook(({ tracks }) => useWaveformDataCache(tracks, 128), {
+    const { rerender } = renderHook(({ tracks }) => useWaveformDataCache(tracks, VIEW), {
       initialProps: { tracks: [makeTrack('t1', [{ id: 'a', audioBuffer: bad }])] },
     });
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -309,7 +330,7 @@ describe('useWaveformDataCache', () => {
     const waveformData = { scale: 128 } as any;
     const tracks = [makeTrack('t1', [{ id: 'a', audioBuffer: buffer }])];
 
-    const { result } = renderHook(() => useWaveformDataCache(tracks, 128), {
+    const { result } = renderHook(() => useWaveformDataCache(tracks, VIEW), {
       wrapper: React.StrictMode,
     });
     await act(async () => {});
@@ -336,7 +357,7 @@ describe('useWaveformDataCache', () => {
     const buffer = makeBuffer();
 
     const { unmount } = renderHook(() =>
-      useWaveformDataCache([makeTrack('t1', [{ id: 'a', audioBuffer: buffer }])], 128)
+      useWaveformDataCache([makeTrack('t1', [{ id: 'a', audioBuffer: buffer }])], VIEW)
     );
     unmount();
     expect(worker.terminate).toHaveBeenCalled();

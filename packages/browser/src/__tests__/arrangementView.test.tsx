@@ -41,7 +41,7 @@ const OPTIONS: ArrangementViewOptions = {
   samplesPerPixel: 1024,
   sampleRate: RATE,
   mono: false,
-  baseScale: 256,
+  regeneratePeaks: false,
   placeholderSampleRate: RATE,
 };
 
@@ -185,24 +185,18 @@ describe('useArrangementView', () => {
     expect(after.peaksCacheRef.current.clips.get('L')?.clipPeaks).toBe(row[1]);
   });
 
-  it('asks the worker for peaks fine enough for a buffer at another rate than the view (#1263)', () => {
-    generate.mockClear();
-    const arrangement = createArrangement({
-      tracks: [track('A', [{ ...clip('a1', 0, 1), audioBuffer: fakeBuffer(8, 44100) }])],
-    });
-    view(arrangement);
-    // 256 samples at 48 kHz are 235.2 at 44.1 kHz.
-    expect(generate).toHaveBeenCalledWith(expect.objectContaining({ scale: 235 }));
-  });
-
-  it('asks at the buffer’s own rate until the rate of the context is known', () => {
-    generate.mockClear();
-    const arrangement = createArrangement({
-      tracks: [track('A', [{ ...clip('a1', 0, 1), audioBuffer: fakeBuffer(8, 44100) }])],
-    });
-    view(arrangement, { ...OPTIONS, placeholderSampleRate: null });
-    expect(generate).toHaveBeenCalledWith(expect.objectContaining({ scale: 256 }));
-  });
+  it.each([RATE, null])(
+    'asks the worker for one scale, whatever the rate of the buffer and the view (%s)',
+    (placeholderSampleRate) => {
+      generate.mockClear();
+      const arrangement = createArrangement({
+        tracks: [track('A', [{ ...clip('a1', 0, 1), audioBuffer: fakeBuffer(8, 44100) }])],
+      });
+      view(arrangement, { ...OPTIONS, placeholderSampleRate });
+      expect(generate).toHaveBeenCalledTimes(1);
+      expect(generate).toHaveBeenCalledWith(expect.objectContaining({ scale: 128 }));
+    }
+  );
 
   it('a loading clip keeps the channels of its peaks file at a zoom the file does not reach', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -306,6 +300,31 @@ describe('useArrangementView', () => {
     expect(result.current.trackStates).not.toBe(states);
     expect(result.current.trackStates[0]).toBe(states[0]);
     expect(result.current.trackStates[1].name).toBe('Bass');
+  });
+
+  it('own peaks are not called too coarse for the zoom while the rate is not known', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const own = { ...clip('a1', 0), waveformData: waveformData(1) };
+    const arrangement = createArrangement({ tracks: [track('A', [own])] });
+    const finer = { ...OPTIONS, samplesPerPixel: 250 };
+    const { rerender } = view(arrangement, { ...finer, placeholderSampleRate: null });
+    expect(warn).not.toHaveBeenCalled();
+    rerender(finer);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('a loading clip whose peaks end before the zoom: one warning, when no peaks of its audio are to come', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const waiting = loading('L', { duration: 1, waveformData: waveformData(1) });
+    const arrangement = createArrangement({ tracks: [track('A', [waiting])] });
+    const finer = { ...OPTIONS, samplesPerPixel: 250 };
+    const { result, rerender } = view(arrangement, { ...finer, regeneratePeaks: true });
+    expect(result.current.peaksDataArray[0][0].peaks.data).toEqual([new Int16Array(0)]);
+    expect(warn).not.toHaveBeenCalled();
+    rerender(finer);
+    expect(warn.mock.calls.map(([text]) => String(text))).toEqual([
+      expect.stringContaining('is blank at zooms finer than 256'),
+    ]);
   });
 
   it('no placeholder record while the rate is not known; it appears, at the real rate, when it is', () => {

@@ -9,6 +9,7 @@ import {
   type SnapTo,
   type TickSnapGrid,
 } from '@waveform-playlist/core';
+import type { EdgeConverters } from '../annotations/boundary-merge';
 
 /** What the snap of a drag reads from the editor. */
 export interface SnapHost {
@@ -63,15 +64,15 @@ export function snapSecondsAt(host: SnapHost, seconds: number, tick?: number): n
 /**
  * A position in ticks, snapped with the editor's value: on the musical grid,
  * or, for a time value, at the snapped time of the tick, converted back
- * (with rounding tempo callbacks, a whole tick). Unchanged when the editor
- * does not snap.
+ * (with rounding tempo callbacks, a whole tick). `tempo` is the tempo the tick
+ * is at. Unchanged when the editor does not snap.
  */
-export function snapTickAt(host: SnapHost, tick: number): number {
+export function snapTickAt(host: SnapHost, tick: number, tempo: EdgeConverters): number {
   if (!isSnapping(host)) return tick;
   if (snapsInTicks(host.snapTo, host.scaleMode)) {
     return snapTick(tick, host.snapTo, tickGrid(host));
   }
   const rate = host.effectiveSampleRate;
-  const seconds = host._ticksToSeconds(tick);
-  return host._secondsToTicks(snapSample(seconds * rate, host.snapTo, sampleGrid(host)) / rate);
+  const seconds = tempo.ticksToSeconds(tick);
+  return tempo.secondsToTicks(snapSample(seconds * rate, host.snapTo, sampleGrid(host)) / rate);
 }

@@ -13,6 +13,59 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `spectrogram`, `ui-components` and `worklets` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic; `core` also loses `trackChannelCount`, `resolveRecordingOffsetSamples` and `audibleLatencySamples`, and `ui-components` the theme key `pianoRollSelectedNoteColor`). Upgrade all `@waveform-playlist/*` packages together.
 
+## Pre-computed peaks shorter than their clip fill only their own part
+
+**Package:** `@waveform-playlist/browser`.
+
+A clip's `waveformData` that covers less time than the clip, and is at another sample rate than the `AudioContext`, was stretched over the whole clip, so its sounds were drawn too late. It is now drawn at its own place and the rest of the clip is empty, as peaks at the context's rate already were.
+
+Peaks at another rate are still drawn scaled, and stay. The new `regeneratePeaks` prop of `WebAudioProvider`, off by default, replaces them with peaks generated from the clip's audio once these are ready.
+
+**Find:** clips given peaks from a file:
+
+```bash
+grep -rnE "waveformData|loadWaveformData" src
+```
+
+**Replace with:** nothing, when the peaks cover their clips. Generate a peaks file that ends early again, from the whole audio; for exact peaks at every rate:
+
+```tsx
+// Before
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
+
+// After
+<WebAudioProvider regeneratePeaks arrangement={arrangement} createAdapter={createAdapter}>
+```
+
+## A clip is blank at a zoom finer than its pre-computed peaks, unless `regeneratePeaks` is on
+
+**Package:** `@waveform-playlist/browser`.
+
+A clip with `waveformData` is drawn only from it, at every zoom, and nothing is generated from its audio. At a zoom finer than the peaks reach, the clip keeps its place and its lanes and is blank. v18 drew nothing there either, with a warning for each clip at each such zoom; the console now names the clip once. The prereleases of this version drew that zoom from the clip's audio: a page that relies on that turns on the new `regeneratePeaks` prop. The zoom is never limited or moved by a clip's peaks.
+
+A clip also keeps the lanes of its audio at every zoom. With a two-channel peaks file of six-channel audio it had two lanes; and a clip whose `offset` is past the end of its peaks had none.
+
+**Find:** peaks files, and the zoom levels the page offers (the default ones start at 256):
+
+```bash
+grep -rnE "samplesPerPixel=|zoomLevels=|waveformData|loadWaveformData" src
+```
+
+**Replace with:** nothing, when the peaks files are at least as fine as the finest zoom level. Otherwise make them finer (`audiowaveform -z 256`), leave the finer levels out, or draw those from the audio:
+
+```tsx
+// Before
+<WebAudioProvider zoomLevels={[128, 256, 512, 1024]} arrangement={arrangement} createAdapter={createAdapter}>
+
+// After
+<WebAudioProvider
+  regeneratePeaks
+  zoomLevels={[128, 256, 512, 1024]}
+  arrangement={arrangement}
+  createAdapter={createAdapter}
+>
+```
+
 ## A take cannot be paused: `pauseRecording`, `resumeRecording` and `isPaused` are removed
 
 **Packages:** `@waveform-playlist/recording`, `worklets`.
@@ -167,6 +220,38 @@ removeTake();
 ```
 
 An arrangement and an engine come from the same version of `@waveform-playlist/engine`: the arrangement's interface changed, so an engine of an earlier 16.0.0 prerelease refuses this one's arrangement.
+
+## The track of a take cannot be removed, and a lost take is handed to your app
+
+**Packages:** `@waveform-playlist/engine`, `browser`, `recording`, `ui-components`.
+
+In v18 a track removed during a take left the take recording, and its audio was lost at the end. Now the track stays from the take's start until its clip is on it:
+
+- **`arrangement.removeTrack()`, `arrangement.setTracks()` without the track, and an `arrangement.updateTrack()` that gives it another id throw,** and change nothing. `arrangement.takeTrackIds` lists the tracks that stay.
+- **`<TrackRemoveButton>` of that track and `<ClearAllButton>` are unavailable** (`aria-disabled="true"`, they keep the focus). ui-components' `CloseButton` takes `'aria-disabled'` for a remove button of your own.
+- **An Undo, a Redo and an aborted transaction can still take the track away.** The take goes on and is saved when the track is back at its end. When it is not, `error` is set, and the new `lostTake` holds the audio with its `start`, `duration` and `offset` in seconds. It is set too when the arrangement refuses the finished take.
+- **The messages changed:** `The recording on "Vocals" could not be saved: the track is gone.` (was `Recording completed but track "<id>" no longer exists. …`) and `… the track does not take it.` (was `Recording completed but the take could not be saved on track "<id>": …`; the reason is in the error's `cause`).
+
+**Find:**
+
+```bash
+grep -rnE "removeTrack|setTracks|updateTrack|ClearAllButton|Recording completed but" src
+```
+
+**Replace with:** nothing for an app that removes tracks through the two buttons, nor for an `updateTrack()` that keeps the track's id. Where your own code may remove the track of a take, end the take first:
+
+```tsx
+// Before
+const remove = (trackId: TrackId) => arrangement.removeTrack(trackId);
+
+// After
+const remove = async (trackId: TrackId) => {
+  if (arrangement.takeTrackIds.has(trackId)) await stopRecording();
+  arrangement.removeTrack(trackId);
+};
+```
+
+A test double of `Arrangement` needs the new field `takeTrackIds`.
 
 ## `useIntegratedRecording` returns where the take starts: drop your own `startSample`
 
@@ -334,7 +419,45 @@ grep -rnE "useIntegratedRecording|useRecordingProgress|progress\.(getSnapshot|su
   const secondsPerPair = samplesPerPixel / sampleRate;
   ```
 
-  The peaks have the new scale from the first audio that arrives after the zoom.
+  The peaks have the new scale from the first audio that arrives after the zoom. At 2 samples per pixel and closer a pair is one sample ([the next entry](#from-2-samples-per-pixel-on-the-waveform-is-a-line-through-the-samples)).
+
+## From 2 samples per pixel on, the waveform is a line through the samples
+
+**Packages:** `@waveform-playlist/browser`, `@waveform-playlist/ui-components`, `@waveform-playlist/recording`, `@waveform-playlist/core`.
+
+At 2 samples per pixel and closer a clip was drawn as bars, which had no height at 1. It is a line through the audio's samples now, and `barWidth`, `barGap` and `roundedBars` do nothing there. The peaks for it have a minimum/maximum pair for each sample, not for each pixel, and say so with a new field, `lineSamplesPerPixel`: how many pairs fill a pixel. That is on the `peaks` of a clip in `peaksDataArray` and on the `progress` of a take. `peaks.length` is still the width in pixels. Farther out the field is not set and the waveform is bars, a pair for each pixel. `data` can hold one pair more than the clip plays, the audio's next sample, where the line goes on to.
+
+No finer peaks are generated for a level below 128 now: the bars there are cut from the audio itself. Under `mono` bars average the channels' lowest and highest values, as before, and the line is the true mix of the channels.
+
+**Find:** code that draws the peaks itself, in an app with zoom levels of 2 or below:
+
+```bash
+grep -rnE "peaksDataArray|<(Smart)?Channel|useRecordingProgress|progress\.(getSnapshot|subscribe)" src
+```
+
+**Replace with:** hand the field on to `Channel` or `SmartChannel`; where you draw the peaks on your own canvas, use it as the number of pairs per pixel.
+
+```tsx
+// Before
+<SmartChannel index={0} data={peaks.data[0]} bits={peaks.bits} length={peaks.length} />
+
+// After
+<SmartChannel
+  index={0}
+  data={peaks.data[0]}
+  bits={peaks.bits}
+  length={peaks.length}
+  lineSamplesPerPixel={peaks.lineSamplesPerPixel}
+/>
+```
+
+```ts
+// Before: pair i is at pixel i
+const x = i;
+
+// After
+const x = i / (peaks.lineSamplesPerPixel ?? 1);
+```
 
 ## A recording's playback no longer carries on a paused play of an annotation
 
@@ -473,6 +596,73 @@ setLoopEnabled(true);
 ```
 
 For a loop that is set during a selection or an annotation there is nothing to replace.
+
+## Tick-based annotations stay on their beats when the tempo changes
+
+**Packages:** `@waveform-playlist/browser`, `core`.
+
+Under `WebAudioProvider`, the `start` and `end` of an annotation with both `startTick` and `endTick` now follow the engine's tempo, tempos set at a tick included, as in `<daw-editor>`. One on 2 to 2.6 s at 120 bpm is on about 1.71 to 2.23 s at 140 bpm: in your store, where it is drawn, and where a play of it ends. In v18 it stayed at 2 to 2.6 s until your app wrote other seconds. The seconds are also derived when an engine is ready and after each change of the store, so `start` and `end` that do not match the ticks at the tempo are replaced. The ticks count in the adapter's `ppqn` (192 for the Tone.js adapter, unless you give it another).
+
+The store's subscribers are told of the new seconds, and `beforeChange` is asked. A rule that refuses every change of an annotation leaves it on its old seconds, and is asked again at the next change of the store or the tempo.
+
+A change of the tempo also ends an annotation edge drag in progress, and the edges go back.
+
+Seconds-based annotations, and `MediaElementProvider`, are as before.
+
+**Find:**
+
+```bash
+grep -rnwE "startTick|endTick|setTempo|beforeChange" src
+```
+
+**Replace with:** code of yours that writes the new seconds after a tempo change goes:
+
+```tsx
+// Before
+engine.setTempo(140);
+annotationStore.update((current) =>
+  current.map((a) => ({ ...a, start: toSeconds(a.startTick), end: toSeconds(a.endTick) }))
+);
+
+// After
+engine.setTempo(140);
+```
+
+A `beforeChange` that locks tick-based annotations should let their new seconds through, or they no longer match the clips. The change is of the seconds alone when the ids, the ticks and the text are the same. The sample compares no more than those, so a change of an annotation's `language`, or of a field of your own, passes the lock: compare those too if your app edits them.
+
+```tsx
+const isSameButSeconds = (a: AnnotationData, b: AnnotationData | undefined) =>
+  a.id === b?.id &&
+  a.startTick != null &&
+  a.startTick === b.startTick &&
+  a.endTick != null &&
+  a.endTick === b.endTick &&
+  a.lines.join('\n') === b.lines.join('\n');
+
+const annotationStore = useCreateAnnotationStore(() => initialAnnotations, {
+  beforeChange: (next, current) => {
+    const isTempoChange =
+      next.length === current.length && next.every((a, i) => isSameButSeconds(a, current[i]));
+    return isLocked && !isTempoChange ? current : next;
+  },
+});
+```
+
+## `beforeChange`: a list adjusted back to what is held tells nobody
+
+**Packages:** `@waveform-playlist/core`, `browser`.
+
+When your `beforeChange` adjusts a change (it returns another list than `next`) and the result has the same content as the list the annotation store holds, the store keeps the array it has and calls no subscriber. In v18 every list but `current` itself was stored and told: a rule that keeps a locked annotation by returning its old object, or that rounds a time back to what it was, gave a notification with nothing in it, and an undo built from the notifications an empty step.
+
+A rule that returns `next` itself is as before, and so is a store without a rule. Every field counts, your own included, and the order; the `lines` are compared by their text. An object or an array in a field of your own is compared by identity: replace such an object to change it. A change made inside it is not seen, and under a rule that adjusts, nobody is told of it.
+
+**Find:**
+
+```bash
+grep -rnw "beforeChange" src
+```
+
+**Replace with:** nothing, unless your app waits for a notification after every `set` or `update` under such a rule (read `getAnnotations()` after the call), or changes an object in a field of its own in place (give the annotation a new object).
 
 ## A new engine keeps the tempos and the time signatures
 
@@ -654,6 +844,38 @@ In v18 an edge drag let go of a neighbour it had moved as soon as your app chang
 **Find:** `grep -rnE "useAnnotationDragHandlers|annotationStore" src`
 
 **Replace with:** nothing to change.
+
+## The time inputs keep the focus on Enter, and text that is not a time
+
+**Packages:** `@waveform-playlist/ui-components` (`TimeInput`, `SelectionTimeInputs`), `@waveform-playlist/browser` (`SelectionTimeInputs`).
+
+- **Enter** takes the time and the focus stays in the input; before, the input lost it. As before, that Enter does not submit a form around the input.
+- **Escape** puts back the time the input had; before, it did nothing. An Escape with nothing to put back is left to the page, for example to close a dialog.
+- **Text that is not a time** stays, with `aria-invalid` and a message after the input, until the user changes it, or the value or the format changes. Before, the old time came back and nothing said why.
+- **`onChange` and `onSelectionChange`** are no longer called for an edit that ends on the text that was shown, or on a time that `value` already is. Where `format` rounds, a `1` can stand for 1.4: typing the `1` again changes nothing now, and `1.0` sets exactly 1, as before.
+- The inputs have `autoComplete="off"` and `spellCheck={false}`: the browser offers no earlier times, and does not mark a time as misspelt.
+
+Each input is now in a `<span>` of its own, with its label and, under it, the space of the message. The space is always there, as high as the message needs, so that nothing on the page moves when it appears. In a row, use `align-items: baseline` instead of `center` to keep the inputs level with the buttons beside them.
+
+`className` stays on the input, and the `<span>` is the item of your flex or grid container. CSS for the input needs a change when it reaches it as a direct child (`.toolbar > input`), gives it a width in percent, or places it as an item (`flex: 1`, `align-self`, `order`, `grid-column`): put such rules on the `<span>`, for example `.toolbar > span`.
+
+Give the message your own words with the new prop `notATime`; the default is `Not a time. Write it like 00:01:23.500`, with the example in the format of the input.
+
+**Find:**
+
+```bash
+grep -rnwE "TimeInput|SelectionTimeInputs" src
+```
+
+**Replace with:** nothing, unless your app is translated, your CSS places the inputs, or your code or tests wait for the input to lose focus after Enter, or for the old text after a bad one:
+
+```tsx
+// Before
+<SelectionTimeInputs />
+
+// After
+<SelectionTimeInputs notATime={t('notATime')} />
+```
 
 ## Under `mono`, a take's live preview draws the mix of its channels
 
@@ -1661,6 +1883,33 @@ if (selected.includes(clip.id)) highlight(clip);
 // After: the list holds ids of both kinds
 const selected: string[] = [track.id];
 if (selected.includes(clip.id)) highlight(clip);
+```
+
+## A held Enter runs an annotation's action once
+
+**Packages:** `@waveform-playlist/annotations` (`AnnotationText`'s `controls`), `@waveform-playlist/browser` (`AnnotationList`'s `actions`), `@waveform-playlist/core` (the type).
+
+An Enter held on a button of a row pressed it again at every repeat of the key: holding it on a split button split the annotation again and again. Now one press runs the action once. An action that is a step, whose button people hold to go on, needs the new field `repeats: true`. The other buttons of the packages that did harm this way (Play/Pause, Mute, Solo, the loop buttons, the exports and downloads, Clear All) press once too, and need no change.
+
+**Find:** the actions of your lists. Look for the ones that move a time a little:
+
+```bash
+grep -rnwE 'AnnotationAction|AnnotationList|AnnotationText' src
+```
+
+**Replace with:**
+
+```ts
+// Before
+const longer: AnnotationAction = { text: '+', title: 'Longer', action: (a) => (a.end += 0.01) };
+
+// After: a held Enter goes on
+const longer: AnnotationAction = {
+  text: '+',
+  title: 'Longer',
+  action: (a) => (a.end += 0.01),
+  repeats: true,
+};
 ```
 
 ## From v17 to v18
@@ -3811,12 +4060,14 @@ A test that finds the buttons by name finds "Pause" only while playing and "Play
 
 A built-in button that is unavailable for now has `aria-disabled="true"` instead of `disabled`: `StopButton` while stopped, `SetLoopRegionButton` with no selection and no loop region, `ZoomInButton` / `ZoomOutButton` at their limit or with `disabled`, `ExportWavButton` while it exports or with no tracks, `DownloadAnnotationsButton` with `disabled` or with no annotations, and the move buttons of the reorder grip (`<TrackReorderGrip />`, and ui-components' `ReorderRail` with `upDisabled` / `downDisabled`) at the first and the last track. It keeps focus, a press does nothing, and its click stops at the button, as a disabled button's does (a listener a parent added for the capture phase still sees it). `Space` and `Enter` on it go to the keyboard shortcuts, so after clicking Stop, `Space` plays.
 
+A press (of a mouse, a finger, `Space` or `Enter`) that began while the button was unavailable does nothing, also when the button is available before the release: one held `Space` that stops a recording does not go on to remove its track. To do so the button prevents the default of the `keydown` of `Space` and `Enter` while it is unavailable, and of the repeats of such a press. The event still bubbles, but a listener of yours that ignores an event with `defaultPrevented` ignores these: let it look at the button too (`event.target.getAttribute('aria-disabled') === 'true'`).
+
 `StopButton` is now available while paused too; it is unavailable only while stopped. Before, it was disabled whenever playback was not running, so a paused playlist could not be stopped with it. A cursor move while paused (a click, Rewind, a skip, `seekTo`) moves where Stop returns the cursor: Stop then leaves it where it was moved, under both providers. Before (v16), `stop()` under `WebAudioProvider` after a pause (from code or the Escape shortcut: `StopButton` was disabled while paused) sent the cursor back to where the play began, after a click or a `seekTo` while paused too. Under `MediaElementProvider`, a pause is kept through a replacement of the player for the same audio (a new `name`, fade or `preservesPitch`); the replacement does not move where Stop returns (where the paused play began, or where the cursor was moved while paused), as an engine rebuild under `WebAudioProvider` does not.
 
-**Find:** styles and tests that look for the `disabled` state of these buttons:
+**Find:** styles and tests that look for the `disabled` state of these buttons, and key listeners that read `defaultPrevented`:
 
 ```bash
-grep -rnE ":disabled|toBeDisabled|toBeEnabled|\.disabled\b|\[disabled\]" src
+grep -rnE ":disabled|toBeDisabled|toBeEnabled|\.disabled\b|\[disabled\]|defaultPrevented" src
 ```
 
 **Replace with:** in CSS, `[aria-disabled='true']`; keep hover styles off it with `:not([aria-disabled='true'])`:
@@ -3838,7 +4089,7 @@ const MyStop = styled(StopButton)`
 
 In tests: Playwright's `toBeDisabled()` counts `aria-disabled`, but its `click()` waits for the button to become enabled, so a test that clicks an unavailable button on purpose passes `{ force: true }`. `toBeDisabled()` of `@testing-library/jest-dom` checks only `disabled`: assert `toHaveAttribute('aria-disabled', 'true')`. A test that expected Stop to be disabled after a pause now expects it available.
 
-A button of your own that uses `aria-disabled` can stop its clicks the same way with `stopUnavailableClicks` from `@waveform-playlist/ui-components`, as a ref: `<button aria-disabled={off || undefined} ref={stopUnavailableClicks}>`. React handles clicks at its root, so `event.stopPropagation()` in `onClick` does not stop a listener a page added to a parent element.
+A button of your own that uses `aria-disabled` can stop its presses the same way with `stopUnavailableClicks` from `@waveform-playlist/ui-components`, as a ref: `<button aria-disabled={off || undefined} ref={stopUnavailableClicks}>`. React handles clicks at its root, so `event.stopPropagation()` in `onClick` does not stop a listener a page added to a parent element. A press that began while the button was unavailable does nothing either.
 
 ## `createClipFromSeconds` without a `duration` plays the rest of the source after `offset`
 
@@ -8181,16 +8432,16 @@ A leftover import of a removed name fails the build (`useAudioTracks` is not exp
 
 **What replaces each returned field:**
 
-| Before                                          | After                                                                                                                                                                                                                                                                            |
-| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `useAudioTracks().tracks`                       | `useArrangementTracks(arrangement)`, or `useTimeline().tracks` below the provider                                                                                                                                                                                                |
-| `loading`                                       | `useArrangementSources(arrangement).isLoading` (the provider need not wait for it; Play works from the first ready)                                                                                                                                                              |
-| `loadedCount`, `totalCount`                     | `sources.size - pendingCount - failedCount`, `sources.size` of `useArrangementSources(arrangement)`                                                                                                                                                                              |
-| `error` (a string)                              | the `error` (an `Error`) of each `failed` entry in `useArrangementSources(arrangement).sources`; `arrangement.retry(src)` starts it again                                                                                                                                        |
-| `useDynamicTracks().addTracks(sources)`         | `arrangement.addTrack(audioTrack({ src }), { undoable: true })` for each source of a user's drop (inside `beginTransaction()` / `commitTransaction()` for one undo step), without the option for content your app loads; a `{ src, name }` source is `audioTrack({ src, name })` |
-| `removeTrack(trackId)`                          | `arrangement.removeTrack(trackId)`                                                                                                                                                                                                                                               |
-| `loadingCount`, `isLoading`                     | `pendingCount`, `isLoading` of `useArrangementSources(arrangement)`                                                                                                                                                                                                              |
-| `errors` (failed tracks, removed automatically) | the `failed` entries of `useArrangementSources(arrangement).sources`. A failed track is not removed for you: to take a dropped file out again, call `arrangement.removeTrack(id, { undoable: false })` from an effect over that value (not from inside `arrangement.subscribe`)  |
+| Before                                          | After                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useAudioTracks().tracks`                       | `useArrangementTracks(arrangement)`, or `useTimeline().tracks` below the provider                                                                                                                                                                                                                                                                                                                                                                        |
+| `loading`                                       | `useArrangementSources(arrangement).isLoading` (the provider need not wait for it; Play works from the first ready)                                                                                                                                                                                                                                                                                                                                      |
+| `loadedCount`, `totalCount`                     | `sources.size - pendingCount - failedCount`, `sources.size` of `useArrangementSources(arrangement)`                                                                                                                                                                                                                                                                                                                                                      |
+| `error` (a string)                              | the `error` (an `Error`) of each `failed` entry in `useArrangementSources(arrangement).sources`; `arrangement.retry(src)` starts it again                                                                                                                                                                                                                                                                                                                |
+| `useDynamicTracks().addTracks(sources)`         | `arrangement.addTrack(audioTrack({ src }), { undoable: true })` for each source of a user's drop (inside `beginTransaction()` / `commitTransaction()` for one undo step), without the option for content your app loads; a `{ src, name }` source is `audioTrack({ src, name })`                                                                                                                                                                         |
+| `removeTrack(trackId)`                          | `arrangement.removeTrack(trackId)`                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `loadingCount`, `isLoading`                     | `pendingCount`, `isLoading` of `useArrangementSources(arrangement)`                                                                                                                                                                                                                                                                                                                                                                                      |
+| `errors` (failed tracks, removed automatically) | the `failed` entries of `useArrangementSources(arrangement).sources`. A failed track is not removed for you: to take a dropped file out again, call `arrangement.removeTrack(id, { undoable: false })` from an effect over that value and `useArrangementTracks(arrangement)` (not from inside `arrangement.subscribe`). The effect needs both: a track that was undone before its file failed comes back through a Redo that leaves `sources` as it was |
 
 **A dropped file's track looks different while it loads.** `useDynamicTracks` added a placeholder track with `clips: []` and a name ending in `" (loading...)"`, and replaced it with the loaded track (same id). `arrangement.addTrack(audioTrack({ src: file }), { undoable: true })` adds the track at once with its plain name (the file name without its extension) and one clip that is still loading (`isLoadingClip(clip)` is true); when the file has decoded, that clip becomes a loaded clip of the same id, in place. Code that recognised a loading track by `clips.length === 0` or by the `" (loading...)"` suffix reads `isLoadingClip` or `useArrangementSources(arrangement)` instead.
 

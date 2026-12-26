@@ -1,46 +1,71 @@
 /**
- * Peak generation pipeline: AudioBuffer → web worker → WaveformData → PeakData.
+ * Peak generation pipeline: AudioBuffer → web worker → WaveformData → PeakData,
+ * and given peaks (a clip's own `waveformData`, or its peaks file) → PeakData,
+ * with no worker (#1262). Every call takes a clip's `PeaksSource`. Which of the
+ * two is drawn, and whether the worker is asked, is core's `peaksToDraw` and
+ * `wantsGeneratedPeaks`, the React editor's rule too.
  *
- * Manages worker lifecycle, WaveformData caching per AudioBuffer (WeakMap),
- * inflight dedup, and peak extraction via resample() for any zoom level
- * coarser than the base scale.
- *
- * The base scale determines the finest zoom level that can be rendered without
- * regenerating. Resampling only works to coarser (larger) scales. Set baseScale
- * to the finest zoom level the user might need.
+ * Manages worker lifecycle, WaveformData caching per AudioBuffer, inflight dedup,
+ * and the cut. A buffer needs one job: core's `cutAudioPeaks` (the React editor's
+ * too) gives the bars at every zoom from those peaks and the audio itself.
  */
 
 import type WaveformData from 'waveform-data';
 import {
+  GENERATED_PEAKS_SCALE,
+  audioBars,
+  audioSamples,
+  clipSourceSamples,
+  cutAudioPeaks,
   drawnChannelCount,
-  finestZoomOfPeaks,
-  fitPeaksToWidth,
-  peaksScaleAtZoom,
+  peaksReachZoom,
+  peaksToDraw,
+  sampleLineZoom,
+  wantsGeneratedPeaks,
 } from '@waveform-playlist/core';
-import type { AudioClip, PeakData } from '@waveform-playlist/core';
+import type { AudioClip, PeakData, PeaksView } from '@waveform-playlist/core';
 import { createPeaksWorker, type PeaksWorkerApi } from './peaksWorker';
-import { extractPeaks } from './waveformDataUtils';
+import type { WaveformSegment } from '../elements/daw-waveform';
+import { audioOf, ownPeaksOf, type PeaksSource } from './peaksSource';
+import { BLANK_PEAKS } from './coarsePeaks';
+import { sameValues, segmentPosition } from './segments';
+import { cutPeaks, exactZoomView, extractPeaks, withNext } from './waveformDataUtils';
 
-/** A slice in the buffer, with the position of its box when drawn on a timeline. */
+/**
+ * A slice in the source (`sourceRateOf`), with the clip's times when drawn on a
+ * timeline: the position of its box, and the slice at the rate of other data.
+ */
 export interface PeakSlice {
   offsetSamples: number;
   durationSamples: number;
-  timeline?: Pick<AudioClip, 'start' | 'duration' | 'startTick'>;
+  timeline?: Pick<AudioClip, 'start' | 'offset' | 'duration' | 'startTick'>;
+}
+
+/** The slice in the data's own samples, which own peaks can count at another rate than the audio. */
+function sliceIn(data: WaveformData, slice: Partial<PeakSlice> | undefined): Partial<PeakSlice> {
+  return slice?.timeline ? clipSourceSamples(slice.timeline, data.sample_rate) : (slice ?? {});
 }
 
 export class PeakPipeline {
   private _worker: PeaksWorkerApi | null = null;
+  /** The peaks the worker generated. */
   private _cache = new WeakMap<AudioBuffer, WaveformData>();
-  /** A file too coarse for the worker's finest zoom still serves the zooms it reaches. */
-  private _coarseFiles = new WeakMap<AudioBuffer, WaveformData>();
+  /** The peaks file of a buffer's clips, at any rate. */
+  private _files = new WeakMap<AudioBuffer, WaveformData>();
+  /** The last cut of `segmentPeaks`, by clip. */
+  private _segmentCuts = new WeakMap<
+    object,
+    {
+      key: readonly unknown[];
+      cut: { peaks: PeakData; segments?: WaveformSegment[] };
+    }
+  >();
   private _inflight = new WeakMap<AudioBuffer, Promise<WaveformData>>();
   private _failures = new WeakMap<AudioBuffer, number>();
   /** Workers this pipeline ended: what they were doing was cancelled, not failed. */
   private _ended = new WeakSet<PeaksWorkerApi>();
-  private _baseScale: number;
   private _bits: 8 | 16;
   private _viewRate: () => number | undefined;
-  private _fileChannelsOf: (audioBuffer: AudioBuffer) => number | undefined;
 
   /**
    * `viewRate` gives the rate the `samplesPerPixel` of the calls below counts
@@ -49,141 +74,184 @@ export class PeakPipeline {
    * `peaksScaleAtZoom`, the React editor's rule too). Without it, the zoom is
    * taken to be in the buffer's own samples.
    *
-   * `peaksFileChannels` gives the channels of the peaks file of a buffer's
-   * clips, at any rate, read at each call (the editor's `PeaksFiles` owns
-   * them); undefined when it has none.
+   * `regeneratePeaks` is the editor's option of that name, read at each call.
    *
    * `_clipWidth` gives the exact box the editor draws in time or beats mode.
+   *
+   * `_warnCoarse` is told of a clip that is blank because its given peaks end
+   * before the zoom, and has no generated ones to wait for.
+   *
+   * `_exactZoom` gives the zoom on the page before it was rounded up to whole
+   * samples (beats mode): the one the peaks are made fine enough for, and drawn at.
    */
   constructor(
-    baseScale = 128,
+    private readonly _scale = GENERATED_PEAKS_SCALE,
     bits: 8 | 16 = 16,
     viewRate: () => number | undefined = () => undefined,
-    peaksFileChannels: (audioBuffer: AudioBuffer) => number | undefined = () => undefined,
-    private readonly _clipWidth?: (clip: NonNullable<PeakSlice['timeline']>, spp: number) => number
+    private readonly _regeneratePeaks: () => boolean = () => false,
+    private readonly _clipWidth?: (clip: NonNullable<PeakSlice['timeline']>, spp: number) => number,
+    private readonly _warnCoarse?: (given: WaveformData, clipId: string, hasAudio: boolean) => void,
+    private readonly _exactZoom?: () => number
   ) {
-    this._baseScale = baseScale;
     this._bits = bits;
     this._viewRate = viewRate;
-    this._fileChannelsOf = peaksFileChannels;
   }
 
-  /** The scale to cut this data at for a zoom of the view. */
-  private _scaleAtZoom(waveformData: WaveformData, samplesPerPixel: number): number {
-    return peaksScaleAtZoom(
-      samplesPerPixel,
-      this._viewRate() ?? waveformData.sample_rate,
-      waveformData.sample_rate
-    );
+  /** The zoom to cut for. The page can be at another by now than the one asked for. */
+  private _zoomView(samplesPerPixel: number) {
+    return exactZoomView(samplesPerPixel, this._exactZoom?.());
   }
 
-  /** The finest zoom of the view this data can be drawn at. */
-  private _finestZoom(waveformData: WaveformData): number {
-    return finestZoomOfPeaks(
-      waveformData.scale,
-      this._viewRate() ?? waveformData.sample_rate,
-      waveformData.sample_rate
-    );
-  }
-
-  /** Only a file as fine as the worker's peaks can take their place at every zoom. */
+  /** The peaks file of a buffer's clips: the given peaks of each that has none of its own. */
   cacheWaveformData(audioBuffer: AudioBuffer, waveformData: WaveformData): void {
-    if (waveformData.scale > this._baseScale) {
-      this._coarseFiles.set(audioBuffer, waveformData);
-    } else {
-      this._coarseFiles.delete(audioBuffer);
-      this._cache.set(audioBuffer, waveformData);
-    }
+    this._files.set(audioBuffer, waveformData);
   }
 
-  /** A newly cut clip can use this file while its buffer still needs worker peaks. */
-  hasOnlyCoarseFile(audioBuffer: AudioBuffer): boolean {
-    return this._coarseFiles.has(audioBuffer) && !this._cache.has(audioBuffer);
+  /** The peaks the app gave for this source: the clip's own, else its file's. */
+  private _given(source: PeaksSource): WaveformData | undefined {
+    const audio = audioOf(source);
+    return ownPeaksOf(source) ?? (audio && this._files.get(audio));
   }
 
-  /** Without a zoom, give the finest peaks available (the floor and tempo segments). */
-  private _cached(audioBuffer: AudioBuffer, samplesPerPixel?: number): WaveformData | undefined {
-    const file = this._coarseFiles.get(audioBuffer);
-    if (
-      file &&
-      samplesPerPixel !== undefined &&
-      file.scale <= this._scaleAtZoom(file, samplesPerPixel)
-    ) {
-      return file;
-    }
-    return this._cache.get(audioBuffer) ?? file;
+  /** The generated peaks of a source's audio, when they are there. */
+  private _generated(source: PeaksSource): WaveformData | undefined {
+    const audio = audioOf(source);
+    return audio && this._cache.get(audio);
+  }
+
+  /** The view as core's rule takes it. Without a view rate the data's own counts. */
+  private _viewOf(data: WaveformData | undefined, samplesPerPixel: number): PeaksView {
+    return {
+      samplesPerPixel,
+      viewRate: this._viewRate() ?? data?.sample_rate ?? 0,
+      regeneratePeaks: this._regeneratePeaks(),
+    };
   }
 
   /**
-   * How many channels a clip of this buffer is drawn with (core's
+   * Whether this source's peaks come from the worker at a zoom: it has audio, and
+   * its given peaks do not do there (core's `wantsGeneratedPeaks`).
+   */
+  needsWorker(source: PeaksSource, samplesPerPixel: number): boolean {
+    if (!audioOf(source)) return false;
+    const given = this._given(source);
+    return wantsGeneratedPeaks(given, this._viewOf(given, samplesPerPixel));
+  }
+
+  /** Whether the worker still has peaks to generate for this source at a zoom. */
+  needsGeneration(source: PeaksSource, samplesPerPixel: number): boolean {
+    return this.needsWorker(source, samplesPerPixel) && !this._generated(source);
+  }
+
+  /** Whether the source has given peaks, or generated ones. */
+  hasPeaks(source: PeaksSource): boolean {
+    return (this._given(source) ?? this._generated(source)) !== undefined;
+  }
+
+  /** The data to cut for a zoom (core's `peaksToDraw`), when it reaches it. */
+  private _cached(source: PeaksSource, samplesPerPixel: number): WaveformData | undefined {
+    const given = this._given(source);
+    const generated = this._generated(source);
+    const data = peaksToDraw(given, generated, this._viewOf(given, samplesPerPixel));
+    if (!data || data === generated) return data;
+    const viewRate = this._viewRate() ?? data.sample_rate;
+    return peaksReachZoom(data, samplesPerPixel, viewRate) ? data : undefined;
+  }
+
+  /**
+   * The peaks of a source with no data to cut at this zoom: blank when those it
+   * has do not reach it, with a warning for given ones unless the worker's are to
+   * come; undefined when it has none.
+   */
+  private _blank(source: PeaksSource, clipId: string): PeakData | undefined {
+    const given = this._given(source);
+    if (!given) return this.hasPeaks(source) ? BLANK_PEAKS : undefined;
+    const hasAudio = audioOf(source) !== undefined;
+    if (!(this._regeneratePeaks() && hasAudio)) this._warnCoarse?.(given, clipId, hasAudio);
+    return BLANK_PEAKS;
+  }
+
+  /**
+   * How many channels a clip of this source is drawn with (core's
    * `drawnChannelCount`, the React editor's rule): one when the view is mono,
-   * or when the audio or its peaks file (at any rate, `peaksFileChannels`)
-   * has one; else the audio's. Known from the buffer alone, before its peaks
-   * are made. The peaks below are cut with that many channels: the mono mix
+   * or when the audio or its given peaks (its own, or its file's) have one;
+   * else the audio's, or without audio the peaks'. Known before any are
+   * generated, and the same after: generated peaks that replace given ones add or
+   * remove no row. The peaks below are cut with that many channels: the mono mix
    * when it is one.
    */
-  drawnChannels(audioBuffer: AudioBuffer, viewMono: boolean): number {
+  drawnChannels(source: PeaksSource, viewMono: boolean): number {
     return drawnChannelCount({
       mono: viewMono,
-      audioChannels: audioBuffer.numberOfChannels,
-      peaksChannels: this._fileChannelsOf(audioBuffer),
+      audioChannels: audioOf(source)?.numberOfChannels,
+      peaksChannels: this._given(source)?.channels,
     });
   }
 
-  /** Whether the peaks of this buffer are cut as the mono mix. */
-  private _cutsMono(audioBuffer: AudioBuffer, viewMono: boolean): boolean {
-    return this.drawnChannels(audioBuffer, viewMono) === 1;
+  /** Whether the peaks of this source are cut as the mono mix. */
+  private _cutsMono(source: PeaksSource, viewMono: boolean): boolean {
+    return this.drawnChannels(source, viewMono) === 1;
   }
 
-  /** Fit a mixed-rate cut to the box at the current view rate, also after a zoom or a trim. */
+  /** Cut for the current view (`cutPeaks`), also after a zoom or a trim. */
   private _extract(
-    audioBuffer: AudioBuffer,
+    source: PeaksSource,
     data: WaveformData,
-    scale: number,
     samplesPerPixel: number,
     viewMono: boolean,
     slice?: Partial<PeakSlice>
   ): PeakData {
-    const peaks = extractPeaks(
-      data,
-      scale,
-      this._cutsMono(audioBuffer, viewMono),
-      slice?.offsetSamples,
-      slice?.durationSamples
-    );
-    const rate = this._viewRate() ?? data.sample_rate;
-    // A zoom beyond the available peaks will be clamped when they land.
-    if (rate === data.sample_rate || samplesPerPixel < this._finestZoom(data)) return peaks;
-    if (slice?.timeline && this._clipWidth) {
-      return fitPeaksToWidth(peaks, this._clipWidth(slice.timeline, samplesPerPixel));
+    const { offsetSamples, durationSamples } = sliceIn(data, slice);
+    const viewRate = this._viewRate() ?? data.sample_rate;
+    const zoom = this._zoomView(samplesPerPixel);
+    const mono = this._cutsMono(source, viewMono);
+    const { exactSamplesPerPixel: exact = samplesPerPixel } = zoom;
+    const audio = data === this._generated(source) ? audioOf(source) : undefined;
+    const width = () => {
+      if (slice?.timeline && this._clipWidth) {
+        return this._clipWidth(slice.timeline, samplesPerPixel);
+      }
+      // A slice without a position includes its last partial pixel.
+      const samples = durationSamples ?? audio?.length ?? data.length * data.scale;
+      return Math.ceil((samples * viewRate) / (data.sample_rate * exact));
+    };
+    if (audio) {
+      return cutAudioPeaks(audio, data, {
+        samplesPerPixel: exact,
+        viewRate,
+        mono,
+        offsetSamples,
+        durationSamples,
+        width: width(),
+      });
     }
-    // A slice without a position includes its last partial pixel.
-    const samples = slice?.durationSamples ?? audioBuffer.length;
-    return fitPeaksToWidth(
-      peaks,
-      Math.ceil((samples * rate) / (data.sample_rate * samplesPerPixel))
-    );
+    return cutPeaks(data, { ...zoom, viewRate, mono, width }, offsetSamples, durationSamples);
   }
 
   /**
-   * Generate PeakData for a clip from its AudioBuffer.
+   * Generate PeakData for a clip from its source.
    * Uses cached WaveformData when available; otherwise generates via worker.
-   * Worker generates at baseScale (default 128); extractPeaks resamples to the requested zoom.
    * `viewMono` is the view's `mono`; the channels cut are `drawnChannels`'.
    */
   async generatePeaks(
-    audioBuffer: AudioBuffer,
+    source: PeaksSource,
     samplesPerPixel: number,
     viewMono: boolean,
     offsetSamples?: number,
     durationSamples?: number,
     timeline?: PeakSlice['timeline']
   ): Promise<PeakData> {
-    const made = await this._getWaveformData(audioBuffer);
-    const waveformData = this._cached(audioBuffer, samplesPerPixel) ?? made;
-    const effectiveScale = this._clampScale(waveformData, samplesPerPixel);
+    const audio = audioOf(source);
+    if (audio && this.needsWorker(source, samplesPerPixel)) {
+      await this._getWaveformData(audio);
+    }
+    const waveformData = this._cached(source, samplesPerPixel);
+    if (!waveformData) {
+      if (this.hasPeaks(source)) return BLANK_PEAKS;
+      throw new Error('the source has no peaks and no audio');
+    }
     try {
-      return this._extract(audioBuffer, waveformData, effectiveScale, samplesPerPixel, viewMono, {
+      return this._extract(source, waveformData, samplesPerPixel, viewMono, {
         offsetSamples,
         durationSamples,
         timeline,
@@ -196,130 +264,103 @@ export class PeakPipeline {
 
   /**
    * Re-extract peaks for all clips at a new zoom level using cached WaveformData.
-   * Returns a new Map of clipId → PeakData. Clips without cached data are skipped.
-   * When the requested scale is finer than cached data, peaks are clamped to the
-   * cached scale and a single summary warning is logged.
+   * Returns a new Map of clipId → PeakData. Clips without cached data are skipped;
+   * one whose given peaks do not reach the zoom is blank until the worker's are
+   * there (as in the React editor).
    */
   reextractPeaks(
-    clipBuffers: ReadonlyMap<string, AudioBuffer>,
+    clipSources: ReadonlyMap<string, PeaksSource>,
     samplesPerPixel: number,
     viewMono: boolean,
     clipOffsets?: ReadonlyMap<string, PeakSlice>
   ): Map<string, PeakData> {
     const result = new Map<string, PeakData>();
-    let clampedCount = 0;
-    let finestZoom = 0;
-    for (const [clipId, audioBuffer] of clipBuffers) {
-      const cached = this._cached(audioBuffer, samplesPerPixel);
-      if (cached) {
-        const effectiveScale = this._clampScale(cached, samplesPerPixel, false);
-        if (effectiveScale !== this._scaleAtZoom(cached, samplesPerPixel)) {
-          clampedCount++;
-          finestZoom = Math.max(finestZoom, this._finestZoom(cached));
-        }
+    for (const [clipId, source] of clipSources) {
+      const cached = this._cached(source, samplesPerPixel);
+      if (!cached) {
+        const blank = this._blank(source, clipId);
+        if (blank) result.set(clipId, blank);
+      } else {
         try {
           result.set(
             clipId,
-            this._extract(
-              audioBuffer,
-              cached,
-              effectiveScale,
-              samplesPerPixel,
-              viewMono,
-              clipOffsets?.get(clipId)
-            )
+            this._extract(source, cached, samplesPerPixel, viewMono, clipOffsets?.get(clipId))
           );
         } catch (err) {
           console.warn('[dawcore] reextractPeaks failed for clip ' + clipId + ': ' + String(err));
         }
       }
     }
-    if (clampedCount > 0) {
-      console.warn(
-        '[dawcore] Requested zoom ' +
-          samplesPerPixel +
-          ' spp is finer than pre-computed peaks (' +
-          finestZoom +
-          ' spp) — ' +
-          clampedCount +
-          ' clip(s) using available resolution'
-      );
-    }
     return result;
   }
 
   /**
-   * Clamp requested scale to cached WaveformData scale.
-   * WaveformData.resample() can only go coarser — if the requested zoom is
-   * finer than the cached data, use the cached scale. Set warn=true to log
-   * (default); reextractPeaks passes false and logs a single summary instead.
+   * The unit of the segments a clip under a changing tempo is drawn in, for
+   * `segmentPeaks`: samples per peak, and the rate they are counted at. One
+   * sample where the source is drawn from its audio. Null when there is nothing
+   * to draw.
    */
-  private _clampScale(waveformData: WaveformData, samplesPerPixel: number, warn = true): number {
-    const requestedScale = this._scaleAtZoom(waveformData, samplesPerPixel);
-    if (requestedScale < waveformData.scale) {
-      if (warn) {
-        console.warn(
-          '[dawcore] Requested zoom ' +
-            samplesPerPixel +
-            ' spp is finer than pre-computed peaks (' +
-            this._finestZoom(waveformData) +
-            ' spp) — using available resolution'
-        );
-      }
-      return waveformData.scale;
-    }
-    return requestedScale;
-  }
-
-  /**
-   * Extract peaks at the base scale from cached WaveformData.
-   * Returns null if no cached data exists for this buffer.
-   * Used by variable-tempo segments which handle stretching themselves.
-   */
-  getBaseScalePeaks(
-    audioBuffer: AudioBuffer,
-    viewMono: boolean,
-    offsetSamples?: number,
-    durationSamples?: number
-  ): { peaks: PeakData; scale: number } | null {
-    const cached = this._cached(audioBuffer);
+  segmentScale(
+    source: PeaksSource,
+    samplesPerPixel: number
+  ): { scale: number; rate: number } | null {
+    const cached = this._cached(source, samplesPerPixel);
     if (!cached) return null;
-    return {
-      peaks: extractPeaks(
-        cached,
-        cached.scale,
-        this._cutsMono(audioBuffer, viewMono),
-        offsetSamples,
-        durationSamples
-      ),
-      scale: cached.scale,
-    };
-  }
-
-  /** The finest zoom of the view the buffer's peaks can render at — 0 when not
-   *  cached: the scale of its cached WaveformData (baseScale for worker
-   *  generation, its own for injected .dat data), in samples at the view's rate. */
-  getCachedScale(audioBuffer: AudioBuffer): number {
-    const cached = this._cached(audioBuffer);
-    return cached ? this._finestZoom(cached) : 0;
+    const isGenerated = cached === this._generated(source);
+    return { scale: isGenerated ? 1 : cached.scale, rate: cached.sample_rate };
   }
 
   /**
-   * Return the coarsest (largest) `getCachedScale` of the given clip buffers.
-   * Returns 0 if none are cached.
+   * What to draw of a clip under a changing tempo, whose pixels are of different
+   * lengths. From its audio: exact bars, one per pixel, so without
+   * `segments`, and at the closest zooms its samples. From given
+   * peaks: those, for the drawing to stretch over the segments. Kept until the
+   * clip, the view or `tempo` (`TempoSteps.stamp`) is another one: the editor asks
+   * at each render, and `segments` is only called for a new cut.
    */
-  getMaxCachedScale(clipBuffers: ReadonlyMap<string, AudioBuffer>): number {
-    let max = 0;
-    for (const audioBuffer of clipBuffers.values()) {
-      max = Math.max(max, this.getCachedScale(audioBuffer));
+  segmentPeaks(
+    clip: Pick<AudioClip, 'start' | 'offset' | 'duration'>,
+    source: PeaksSource,
+    view: { samplesPerPixel: number; mono: boolean; width: number },
+    { tempo, segments: segmentsOf }: { tempo: object; segments: () => WaveformSegment[] }
+  ): { peaks: PeakData; segments?: WaveformSegment[] } | null {
+    const data = this._cached(source, view.samplesPerPixel);
+    if (!data) return null;
+    const { exactSamplesPerPixel: zoom = view.samplesPerPixel } = this._zoomView(
+      view.samplesPerPixel
+    );
+    const viewRate = this._viewRate() ?? data.sample_rate;
+    const mono = this._cutsMono(source, view.mono);
+    const key = [data, zoom, viewRate, mono, view.width, tempo];
+    const kept = this._segmentCuts.get(clip);
+    if (kept && sameValues(kept.key, key)) return kept.cut;
+    const segments = segmentsOf();
+    const part = { ...clipSourceSamples(clip, data.sample_rate), mono };
+    const audio = audioOf(source);
+    const isAudio = audio !== undefined && data === this._generated(source);
+    const isBars = isAudio && sampleLineZoom(1, zoom, viewRate, data.sample_rate) === undefined;
+    const { offsetSamples, durationSamples } = part;
+    let peaks: PeakData;
+    if (isBars) {
+      const inPart = segmentPosition(segments);
+      const sampleAt = (x: number) => offsetSamples + inPart(x);
+      peaks = audioBars(audio, data, { length: view.width, sampleAt, mono });
+    } else if (isAudio) {
+      peaks = audioSamples(audio, data, part);
+    } else {
+      const end = data.scale === 1 ? withNext(durationSamples) : durationSamples;
+      peaks = extractPeaks(data, data.scale, mono, offsetSamples, end);
     }
-    return max;
+    const cut = isBars ? { peaks } : { peaks, segments };
+    this._segmentCuts.set(clip, { key, cut });
+    return cut;
   }
 
-  /** Failed worker requests for this buffer so far (worklets'
+  /** Failed worker requests for this source's audio so far (worklets'
    *  `MAX_PEAK_GENERATION_ATTEMPTS` says when to stop asking). */
-  failedAttempts(audioBuffer: AudioBuffer): number {
-    return this._failures.get(audioBuffer) ?? 0;
+  failedAttempts(source: PeaksSource): number {
+    const audio = audioOf(source);
+    return (audio && this._failures.get(audio)) ?? 0;
   }
 
   /** Ends the worker. What it was making rejects with an `AbortError`, and a
@@ -333,6 +374,7 @@ export class PeakPipeline {
     this._inflight = new WeakMap();
   }
 
+  /** The buffer's generated peaks: those there are, else those of the job in progress, else of a new one. */
   private async _getWaveformData(audioBuffer: AudioBuffer): Promise<WaveformData> {
     const cached = this._cache.get(audioBuffer);
     if (cached) return cached;
@@ -346,7 +388,6 @@ export class PeakPipeline {
       this._worker = createPeaksWorker();
     }
 
-    // Generate at baseScale — the finest zoom we can resample from
     // .slice() channel buffers to avoid detaching the original AudioBuffer views
     const channels: ArrayBuffer[] = [];
     for (let c = 0; c < audioBuffer.numberOfChannels; c++) {
@@ -362,7 +403,7 @@ export class PeakPipeline {
         channels,
         length: audioBuffer.length,
         sampleRate: audioBuffer.sampleRate,
-        scale: this._baseScale,
+        scale: this._scale,
         bits: this._bits,
         splitChannels: true,
       })

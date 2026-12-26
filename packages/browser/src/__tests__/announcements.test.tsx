@@ -208,7 +208,7 @@ describe('useAnnounce and announcementText', () => {
     act(() => announce('Saved'));
     act(() => announce('Upload failed', { assertive: true }));
     await pause(400);
-    expect(said()).toEqual([['Saved', 'Saved'], ['Upload failed']]);
+    expect(said()).toEqual([['Saved', 'Saved\u00a0'], ['Upload failed']]);
     expect(announce).toBe(first);
   });
 

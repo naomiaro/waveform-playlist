@@ -46,9 +46,11 @@ interface EditorInternals {
 }
 
 function fakeSession(trackId: string, overrides: Record<string, unknown> = {}) {
+  const { latencySamples = 0, captureSampleRate = 48000 } = overrides as Record<string, number>;
   return {
     trackId,
     totalSamples: 48000, // 1s → 46 px at 1024 spp
+    latency: (latencySamples && latencySamples + 0.5) / captureSampleRate,
     latencySamples: 0,
     captureSampleRate: 48000,
     startSample: 0,
@@ -192,6 +194,128 @@ describe('daw-editor recording live-preview clip chrome', () => {
     const waveform = container.querySelector('daw-waveform') as unknown as { peaks: Int16Array };
     expect(container.style.width).toBe(`${Math.floor((seconds * 48000) / 1024)}px`);
     expect(waveform.peaks.length / 2).toBe(Math.ceil((seconds * 48000) / 1024));
+  });
+
+  it('is a line through the samples at the closest zooms, without those heard late', async () => {
+    await setup(false);
+    editor.samplesPerPixel = 2;
+    const take = (more: Record<string, unknown>) =>
+      stubSession(
+        fakeSession(trackId, {
+          totalSamples: 1000,
+          latencySamples: 101,
+          start: 0,
+          peaksScale: 1,
+          peaks: [new Int16Array(2 * 1000)],
+          ...more,
+        })
+      );
+    const drawn = async () => {
+      editor.requestUpdate();
+      await editor.updateComplete;
+      return editor.shadowRoot!.querySelector('.recording-preview daw-waveform') as unknown as {
+        peaks: Int16Array;
+        length: number;
+        lineSamplesPerPixel?: number;
+      };
+    };
+    take({});
+    let row = await drawn();
+    expect(row.lineSamplesPerPixel).toBe(2);
+    expect(row.peaks.length / 2).toBe(899);
+    expect(row.length).toBe(449);
+
+    take({ captureSampleRate: 44100 });
+    row = await drawn();
+    expect(row.lineSamplesPerPixel).toBeCloseTo(1.8375, 10);
+    expect(row.peaks.length / 2).toBe(899);
+
+    // Cut for a zoom farther out, until the next audio comes.
+    take({ peaksScale: 4, latencySamples: 0, peaks: [new Int16Array(2 * 250)] });
+    expect((await drawn()).lineSamplesPerPixel).toBeUndefined();
+  });
+
+  it('in beats mode the bars end with the take, not before', async () => {
+    await setup(false);
+    Object.assign(editor, { scaleMode: 'beats', bpm: 133, ticksPerPixel: 1 });
+    const count = Math.ceil(48000 / 23); // 22.556 samples per pixel, rounded up
+    stubSession(fakeSession(trackId, { start: 0, peaks: [new Int16Array(2 * count)] }));
+    const drawnSegments = async () => {
+      editor.requestUpdate();
+      await editor.updateComplete;
+      const row = editor.shadowRoot!.querySelector('.recording-preview daw-waveform');
+      return row as unknown as { length: number; segments?: { pixelEnd: number }[] };
+    };
+    const row = await drawnSegments();
+    expect(row.length).toBe(2128);
+    expect(row.segments).toHaveLength(1);
+    expect(Math.abs(row.segments![0].pixelEnd - row.length)).toBeLessThan(2);
+
+    // Without the bars of audio heard late.
+    stubSession(
+      fakeSession(trackId, { start: 0, latencySamples: 4800, peaks: [new Int16Array(2 * count)] })
+    );
+    const late = await drawnSegments();
+    expect(Math.abs(late.segments![0].pixelEnd - late.length)).toBeLessThan(3);
+
+    // A line has its own zoom, not whole either.
+    editor.ticksPerPixel = 0.08; // 1.80
+    stubSession(
+      fakeSession(trackId, { start: 0, peaksScale: 1, peaks: [new Int16Array(2 * 48000)] })
+    );
+    expect((await drawnSegments()).segments).toBeUndefined();
+
+    stubSession(fakeSession(trackId, { start: 0, peaks: [new Int16Array(2 * 480)] }));
+    editor.ticksPerPixel = 4;
+    editor.bpm = 120; // 100: whole
+    expect((await drawnSegments()).segments).toBeUndefined();
+  });
+
+  it('under a changing tempo the take is drawn where its clip will be', async () => {
+    await setup(false);
+    Object.assign(editor, { scaleMode: 'beats', bpm: 120, ticksPerPixel: 1 });
+    // 25 samples a pixel, then 12.5 from half a second on.
+    editor.secondsToTicks = (s: number) => (s < 0.5 ? s * 1920 : 960 + (s - 0.5) * 3840);
+    editor.ticksToSeconds = (t: number) => (t < 960 ? t / 1920 : 0.5 + (t - 960) / 3840);
+    const preview = async (session: Record<string, unknown>) => {
+      stubSession(fakeSession(trackId, { start: 0, ...session }));
+      editor.requestUpdate();
+      await editor.updateComplete;
+      return editor.shadowRoot!.querySelector('.recording-preview daw-waveform') as unknown as {
+        length: number;
+        peaks: Int16Array;
+        segments: { peakStart: number; peakEnd: number; pixelStart: number; pixelEnd: number }[];
+      };
+    };
+    const row = await preview({ peaksScale: 25, peaks: [new Int16Array(2 * 1920)] });
+    expect(row.length).toBe(2880);
+    const at = row.segments.find((segment) => segment.pixelStart === 960)!;
+    expect(at).toEqual({ peakStart: 960, peakEnd: 1000, pixelStart: 960, pixelEnd: 1040 });
+    expect(row.segments[row.segments.length - 1]).toMatchObject({ peakEnd: 1920, pixelEnd: 2880 });
+
+    // A take of another rate, with 0.1 s and 10 samples heard late.
+    const late = await preview({
+      captureSampleRate: 96000,
+      totalSamples: 96000,
+      latencySamples: 9610,
+      peaksScale: 50,
+      peaks: [new Int16Array(2 * 1920)],
+    });
+    expect(late.peaks.length / 2).toBe(1920 - 192);
+    expect(late.segments[0].peakStart).toBeCloseTo(0.2, 9);
+    expect(late.segments[late.segments.length - 1].peakEnd).toBeCloseTo(1728, 9);
+
+    // The tempo changes inside a step: it is cut there, for bars and for the line.
+    const change = 1003 / 1920;
+    editor.secondsToTicks = (s: number) => (s < change ? s * 1920 : 1003 + (s - change) * 3840);
+    editor.ticksToSeconds = (t: number) => (t < 1003 ? t / 1920 : change + (t - 1003) / 3840);
+    const starts = (row: Awaited<ReturnType<typeof preview>>, ticksPerPixel: number) =>
+      row.segments.map(({ pixelStart }) => Math.round(pixelStart * ticksPerPixel));
+    const bars = await preview({ peaksScale: 25, peaks: [new Int16Array(2 * 1920)] });
+    expect(starts(bars, 1)).toContain(1003);
+    editor.ticksPerPixel = 0.05;
+    const line = await preview({ peaksScale: 1, peaks: [new Int16Array(2 * 48000)] });
+    expect(starts(line, 0.05)).toContain(1003);
   });
 
   it('skips the latency of a take of another rate in pixels of the view', async () => {

@@ -11,9 +11,11 @@ import {
   withTake,
 } from '@waveform-playlist/core';
 import { peakGenerationFailureText } from '@waveform-playlist/worklets';
-import { announceFailure } from '@waveform-playlist/engine';
-import type { Arrangement, RecordingTake } from '@waveform-playlist/engine';
+import { announceFailure, takeNotSaved } from '@waveform-playlist/engine';
+import type { Arrangement } from '@waveform-playlist/engine';
+import type { SavedTake } from '../controllers/recording-controller';
 import type { PeakPipeline } from '../workers/peakPipeline';
+import type { PeaksSource } from '../workers/peaksSource';
 import type {
   DawClipErrorDetail,
   DawRecordingClipAddDetail,
@@ -32,11 +34,8 @@ export interface RecordingClipHost {
   /** The arrangement played now (#848). */
   readonly _arrangement: Arrangement;
   _peaksData: Map<string, PeakData>;
-  _clipBuffers: Map<string, AudioBuffer>;
+  _clipSources: Map<string, PeaksSource>;
   _clipOffsets: Map<string, { offsetSamples: number; durationSamples: number }>;
-  /** Raise the editor zoom floor (recording worker-caches peaks at the
-   * pipeline base scale like any other load — the floor must cover them). */
-  _raiseZoomFloor(scale: number): void;
   _peakPipeline: PeakPipeline;
   /** A refused edit is rethrown; one the playout adapter threw on stands: `daw-error`, `operation: 'adapter'`. */
   _editPastAdapter(during: string, edit: () => void, arrangement?: Arrangement): void;
@@ -55,12 +54,26 @@ export function addRecordedClip(
   /** Where in `buf` the take starts (the latency to skip), in seconds. */
   offset = 0,
   clipName?: string,
-  /** Where the take was started: it is saved there, also when the editor plays
-   *  another one since (#1294). */
-  arrangement: Arrangement = host._arrangement,
-  /** The take it is of, over by now. */
-  take?: RecordingTake
+  take?: SavedTake
 ): Promise<void> {
+  const arrangement = take?.arrangement ?? host._arrangement;
+  /** The take is on no track: said with its audio, so that a page can keep it. */
+  const reportLost = (refusal?: unknown): void => {
+    forgetClip(host, clip.id);
+    const error = takeNotSaved(take?.trackName ?? '', refusal);
+    console.warn('[dawcore] ' + error.message, ...(refusal === undefined ? [] : [refusal]));
+    take?.release();
+    // Also from an editor that left the page: a listener on it can keep the audio.
+    host.dispatchEvent(
+      new CustomEvent<DawRecordingErrorDetail>('daw-recording-error', {
+        bubbles: true,
+        composed: true,
+        detail: { trackId, error, audioBuffer: buf, start, duration, offset },
+      })
+    );
+    // By the editor, which can play another arrangement by now.
+    announceFailure(host._arrangement, { what: 'recording', error, take: take?.held });
+  };
   // The part of the buffer the take is, in the buffer's own samples.
   const { offsetSamples, durationSamples: durSamples } = clipSourceSamples(
     { start, offset, duration },
@@ -89,7 +102,7 @@ export function addRecordedClip(
     gain: 1,
     name: recordedClipName(clipName),
   });
-  host._clipBuffers = new Map(host._clipBuffers).set(clip.id, trimmedBuf);
+  host._clipSources = new Map(host._clipSources).set(clip.id, trimmedBuf);
   // Record the offsets like every other clip-insertion path — without this
   // entry the peak sync of the next structural change treats the clip as
   // uncached and re-runs the worker after EVERY recording.
@@ -100,13 +113,9 @@ export function addRecordedClip(
     const isPlayed = host._arrangement === arrangement;
     if (!isPlayed) forgetClip(host, clip.id);
     if (!arrangement.getTracks().some((t) => t.id === trackId)) {
-      // Track was removed during peak generation — clean up the orphaned
-      // buffer and never insert the peaks entry (this clip never reaches
-      // the engine, so nothing else would ever delete it).
-      const next = new Map(host._clipBuffers);
-      next.delete(clip.id);
-      host._clipBuffers = next;
-      host._clipOffsets.delete(clip.id);
+      // An Undo took the track during peak generation (nothing else can while
+      // the take is held).
+      reportLost();
       return;
     }
     if (pd && isPlayed) host._peaksData = new Map(host._peaksData).set(clip.id, pd);
@@ -119,7 +128,6 @@ export function addRecordedClip(
     // a grid unit of its peaks left) is reported with the change (#1067).
     // The tail of a split clip gets an id no clip of the arrangement holds
     // (#1119). Core's `withTake`, which React's recording hook calls too.
-    // A track removed meanwhile changes nothing, as before.
     try {
       const tracks = arrangement.getTracks();
       const current = tracks.find((t) => t.id === trackId);
@@ -132,6 +140,7 @@ export function addRecordedClip(
           () => arrangement.updateTrack(trackId, track, { removedClips }),
           arrangement
         );
+        take?.release();
         // The arrangement lists them as requested; the take reports them
         // itself, with what happened (#1067, maintainer's ruling 5).
         if (host.isConnected) {
@@ -150,35 +159,9 @@ export function addRecordedClip(
       // The arrangement refused the track with the take (its kind changed
       // during the take, say): the take is lost, and said so as a recording
       // error, not as a peaks failure.
-      forgetClip(host, clip.id);
-      const cause = refusal instanceof Error ? refusal : new Error(String(refusal));
-      const error = Object.assign(
-        new Error(
-          'Recording completed but the take could not be saved on track "' +
-            trackId +
-            '": ' +
-            cause.message
-        ),
-        { cause }
-      );
-      console.warn('[dawcore] ' + error.message);
-      // By the editor, which can play another arrangement by now.
-      announceFailure(host._arrangement, { what: 'recording', error, take });
-      if (host.isConnected) {
-        host.dispatchEvent(
-          new CustomEvent<DawRecordingErrorDetail>('daw-recording-error', {
-            bubbles: true,
-            composed: true,
-            detail: { trackId, error },
-          })
-        );
-      }
+      reportLost(refusal);
       return;
     }
-    // Once the take is in (a refused take raises nothing). The same floor policy as every loaded clip (_clipPeaksReady): the worker cached this
-    // buffer's WaveformData at the base scale — zooming finer than it
-    // would render the recorded waveform squeezed in its container.
-    if (isPlayed) host._raiseZoomFloor(host._peakPipeline.getCachedScale(trimmedBuf));
     // daw-recording-complete fires BEFORE the clip exists (it is
     // cancelable), so it cannot carry the id. This follow-up fires once
     // the clip is on its track (#659).
@@ -193,7 +176,7 @@ export function addRecordedClip(
     }
   };
   // Out of the page the editor draws nothing new, and a worker it started would
-  // not be ended: the peaks are made once it is back.
+  // not be ended: the peaks are generated once it is back.
   if (!host.isConnected) {
     enterTake(null);
     return Promise.resolve();
@@ -230,9 +213,9 @@ function droppedByTake(clipId: ClipId): Error {
 
 /** Drop the caches a recorded clip that never entered the arrangement left. */
 function forgetClip(host: RecordingClipHost, clipId: ClipId): void {
-  const next = new Map(host._clipBuffers);
+  const next = new Map(host._clipSources);
   next.delete(clipId);
-  host._clipBuffers = next;
+  host._clipSources = next;
   host._clipOffsets.delete(clipId);
   if (host._peaksData.has(clipId)) {
     const peaks = new Map(host._peaksData);

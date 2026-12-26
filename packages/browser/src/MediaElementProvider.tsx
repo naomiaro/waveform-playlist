@@ -21,6 +21,8 @@ import {
   fadeProblem,
   isSelectionPlay,
   selectionOrCursorPlay,
+  sampleLinePeaks,
+  sampleLineZoom,
   shownTrackName,
   type AnnouncementText,
   type WaveformDataObject,
@@ -444,21 +446,20 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   const trackPeaks = useMemo<{ peaks: PeakData; durationSamples: number } | null>(() => {
     try {
       const durationSamples = Math.ceil(trackWaveformData.duration * sampleRate);
+      const lineZoom = sampleLineZoom(dataSamplesPerPixel(trackWaveformData), samplesPerPixel);
       const extractedPeaks = extractPeaksFromWaveformData(
         trackWaveformData as WaveformData,
-        samplesPerPixel,
+        lineZoom ? 1 : samplesPerPixel,
         0, // channel index
         0, // offset
         durationSamples
       );
-      return {
-        peaks: {
-          length: extractedPeaks.length,
-          data: [extractedPeaks.data],
-          bits: extractedPeaks.bits,
-        } as PeakData,
-        durationSamples,
+      const peaks: PeakData = {
+        length: extractedPeaks.length,
+        data: [extractedPeaks.data],
+        bits: extractedPeaks.bits,
       };
+      return { peaks: lineZoom ? sampleLinePeaks(peaks, lineZoom) : peaks, durationSamples };
     } catch (err) {
       console.warn(
         '[waveform-playlist] Failed to extract peaks from waveform data: ' + String(err)

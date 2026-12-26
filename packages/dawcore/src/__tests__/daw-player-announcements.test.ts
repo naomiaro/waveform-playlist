@@ -99,7 +99,7 @@ describe('<daw-player> announcements', () => {
     await pause();
     await load('c.mp3');
     await pause();
-    expect(news()).toEqual([['Pause bei 3', 'Folge 1 loaded', 'Folge 1 loaded'], []]);
+    expect(news()).toEqual([['Pause bei 3', 'Folge 1 loaded', 'Folge 1 loaded\u00a0'], []]);
     const about = warn.mock.calls.filter(([m]: unknown[]) =>
       String(m).includes('announcementText.tracksLoaded')
     );
@@ -151,7 +151,8 @@ describe('<daw-player> announcements', () => {
     await pause();
     audio().emit('loadedmetadata');
     await pause();
-    expect(news()).toEqual([['Untitled loaded'], ['Untitled could not be loaded']]);
+    // Core ends a text that the region had last in a no-break space.
+    expect(news()).toEqual([['Untitled loaded\u00a0'], ['Untitled could not be loaded']]);
   });
 
   it('says nothing of the same audio that is loaded again', async () => {
@@ -250,7 +251,7 @@ describe('<daw-player> announcements', () => {
     await playTo(3);
     await load('b.mp3');
     await pause();
-    expect(news()).toEqual([['Untitled loaded'], []]);
+    expect(news()).toEqual([['Untitled loaded\u00a0'], []]);
   });
 
   it('says nothing of a stop that a refused play follows at once', async () => {
@@ -308,8 +309,10 @@ describe('<daw-player> announcements', () => {
       if (phase === 'stopped') player.stop();
       await load('b.mp3');
       await pause();
+      // A repeat only where nothing was said since the first audio loaded.
+      const loaded = 'Untitled loaded' + (phase === 'playing' ? '\u00a0' : '');
       expect(news()[0].slice(before)).toEqual(
-        phase === 'stopped' ? ['Stopped at 0 seconds', 'Untitled loaded'] : ['Untitled loaded']
+        phase === 'stopped' ? ['Stopped at 0 seconds', loaded] : [loaded]
       );
     }
   );

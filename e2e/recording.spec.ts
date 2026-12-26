@@ -585,4 +585,59 @@ test.describe('Recording example — the arrangement and a take', REACT_RECORDIN
     await expect(takeTrack).toHaveAttribute('aria-pressed', 'false');
     await expect(other).toHaveAttribute('aria-pressed', 'false');
   });
+
+  // The provider owns the selection, and the example keeps no copy of it: with
+  // a copy that effects brought up to date, R pressed right after the focus
+  // had moved recorded on the track selected before.
+  test('R records on the track selected at that moment, also right after the focus chose it', async ({
+    page,
+    baseURL,
+  }) => {
+    await openRecordingPage(page, baseURL);
+    await page.getByRole('button', { name: '+ New Track' }).click();
+    await page.getByRole('button', { name: '+ New Track' }).click();
+    const mutes = page.getByRole('button', { name: /^Mute, / });
+    await expect(mutes).toHaveCount(2);
+    await expect(page.getByRole('group', { name: 'Track 2', exact: true })).toHaveAttribute(
+      'aria-current',
+      'true'
+    );
+    // The key comes in the next task: sooner than Playwright can press it.
+    await mutes.first().evaluate(async (mute: HTMLElement) => {
+      mute.focus();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      mute.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'r', code: 'KeyR', bubbles: true, cancelable: true })
+      );
+    });
+    await expect(recordingButton(page)).toBeVisible({ timeout: 15000 });
+    await expect(mutes.first()).toBeDisabled();
+    await expect(mutes.nth(1)).toBeEnabled();
+    await stopTake(page);
+  });
+
+  test('Shift+R records on a new track, and R does once the selected track is removed', async ({
+    page,
+    baseURL,
+  }) => {
+    await openRecordingPage(page, baseURL);
+    await page.getByRole('button', { name: '+ New Track' }).click();
+    const mutes = page.getByRole('button', { name: /^Mute, / });
+    await expect(mutes).toHaveCount(1);
+    await page.keyboard.press('Shift+R');
+    await expect(recordingButton(page)).toBeVisible({ timeout: 15000 });
+    await expect(mutes).toHaveCount(2);
+    await expect(mutes.first()).toBeEnabled();
+    await expect(mutes.nth(1)).toBeDisabled();
+    await stopTake(page);
+
+    await page.getByRole('button', { name: 'Remove track Track 2' }).click();
+    await expect(mutes).toHaveCount(1);
+    await page.keyboard.press('r');
+    await expect(recordingButton(page)).toBeVisible({ timeout: 15000 });
+    await expect(mutes).toHaveCount(2);
+    await expect(mutes.first()).toBeEnabled();
+    await expect(mutes.nth(1)).toBeDisabled();
+    await stopTake(page);
+  });
 });

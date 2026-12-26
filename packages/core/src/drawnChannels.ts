@@ -1,3 +1,5 @@
+import type { Peaks } from './types';
+
 /** What decides how many channels a clip is drawn with. */
 export interface DrawnChannels {
   /** The view draws every clip mono. */
@@ -15,10 +17,20 @@ export interface DrawnChannels {
  * its own peaks'; one when neither is known. A drawing that follows only what
  * it is made from changes the height of the track where the source changes (a
  * mono peaks file of stereo audio, and the audio's own peaks at a finer zoom).
- * A file and audio with different counts above one are not evened out.
+ * `drawnRows` gives the peaks that many rows.
  */
 export function drawnChannelCount(channels: DrawnChannels): number {
   const { mono, audioChannels, peaksChannels } = channels;
   if (mono || audioChannels === 1 || peaksChannels === 1) return 1;
   return audioChannels ?? peaksChannels ?? 1;
+}
+
+/**
+ * The rows of a clip drawn with `count` channels (`drawnChannelCount`): its
+ * peaks' channels, an empty row for each one they do not have (peaks not there
+ * yet, a clip past the end of its peaks, a file with fewer channels than the
+ * audio), and none past `count`.
+ */
+export function drawnRows(count: number, peaks: readonly Peaks[] | undefined): Peaks[] {
+  return Array.from({ length: count }, (_, i) => peaks?.[i] ?? new Int16Array(0));
 }

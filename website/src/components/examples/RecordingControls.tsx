@@ -8,6 +8,7 @@
 import React from 'react';
 import styled, { css, keyframes } from 'styled-components';
 import type { MicrophoneDevice } from '@waveform-playlist/recording';
+import { ignoreHeldEnter } from '@waveform-playlist/core';
 import { BaseSelectSmall, stopUnavailableClicks } from '@waveform-playlist/ui-components';
 import { Record as RecordIcon } from '@phosphor-icons/react';
 
@@ -86,6 +87,7 @@ export const RecordButton: React.FC<RecordButtonProps> = ({
 }) => (
   <TransportButton
     onClick={onClick}
+    onKeyDown={ignoreHeldEnter}
     aria-disabled={unavailable || undefined}
     ref={stopUnavailableClicks}
     $active={isRecording}

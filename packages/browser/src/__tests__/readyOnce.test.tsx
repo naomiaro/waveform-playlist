@@ -59,7 +59,7 @@ const Probe: React.FC<ReadyProps> = (props) => {
     samplesPerPixel: 1024,
     sampleRate: lifetime.sampleRate,
     mono: false,
-    baseScale: 256,
+    regeneratePeaks: false,
     placeholderSampleRate: lifetime.isSampleRateKnown ? lifetime.sampleRate : null,
   });
   const [announced] = useState(() => new WeakSet<Arrangement>());

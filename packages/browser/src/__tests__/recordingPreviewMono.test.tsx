@@ -8,7 +8,10 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, act, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
 
-const drawn = vi.hoisted(() => ({ rows: [] as Int16Array[][] }));
+const drawn = vi.hoisted(() => ({
+  rows: [] as Int16Array[][],
+  last: undefined as { length: number; lineSamplesPerPixel?: number } | undefined,
+}));
 
 vi.mock('../components/ChannelWithProgress', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../components/ChannelWithProgress')>();
@@ -17,6 +20,7 @@ vi.mock('../components/ChannelWithProgress', async (importOriginal) => {
     ...actual,
     ChannelWithProgress: (props: React.ComponentProps<typeof actual.ChannelWithProgress>) => {
       drawn.rows.push([props.data as Int16Array]);
+      drawn.last = props;
       return createElement(actual.ChannelWithProgress, props);
     },
   };
@@ -82,7 +86,7 @@ function stereoTake(): RecordingProgress {
   };
 }
 
-async function drawTake(mono: boolean): Promise<Int16Array[]> {
+async function drawTake(mono: boolean, take = stereoTake(), zoom = SAMPLES_PER_PIXEL) {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'log').mockImplementation(() => {});
   const adapter = createFakeAdapter();
@@ -97,7 +101,7 @@ async function drawTake(mono: boolean): Promise<Int16Array[]> {
     volume: 1,
     pan: 0,
   };
-  const { source } = createValueSource(stereoTake());
+  const { source } = createValueSource(take);
   const recordingState = {
     isRecording: true,
     trackId: 't1',
@@ -109,7 +113,8 @@ async function drawTake(mono: boolean): Promise<Int16Array[]> {
     <TestProvider
       tracks={[track]}
       sampleRate={SAMPLE_RATE}
-      samplesPerPixel={SAMPLES_PER_PIXEL}
+      samplesPerPixel={zoom}
+      zoomLevels={[zoom]}
       createAdapter={() => adapter}
       mono={mono}
     >
@@ -140,6 +145,14 @@ describe('live recording preview under mono (#1281)', () => {
     expect([...new Set(last)]).toEqual([200]);
     // One row: no call drew either channel alone.
     expect(drawn.rows.some(([data]) => data[0] === 100 || data[0] === 300)).toBe(false);
+  });
+
+  it('at the closest zooms the mix is drawn as a line through its samples', async () => {
+    const samples = [new Int16Array(2000).fill(100), new Int16Array(2000).fill(300)];
+    const take = { duration: 1000 / SAMPLE_RATE, peaks: samples, lineSamplesPerPixel: 2 };
+    const [row] = await drawTake(true, take, 2);
+    expect(row).toHaveLength(2000);
+    expect(drawn.last).toMatchObject({ length: 500, lineSamplesPerPixel: 2 });
   });
 
   it('without mono the take draws both channels', async () => {

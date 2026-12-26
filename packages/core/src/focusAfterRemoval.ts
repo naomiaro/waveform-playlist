@@ -176,10 +176,11 @@ function isButton(element: Element): boolean {
 type ComposedPath = Partial<Pick<KeyboardEvent, 'composedPath'>>;
 
 /**
- * An Enter held on a button that removes something repeats its click: the
- * repeats are prevented, so one press removes one thing. For the `keydown`
- * handler of such a button, or of a container of them, as a DOM listener or
- * as React's `onKeyDown`.
+ * An Enter held on a button repeats its click: the repeats are prevented, so
+ * one press is one click. For a button whose repeat does harm: it adds,
+ * removes, exports, downloads, starts something or flips a toggle (a step, as
+ * a zoom, may repeat). It is the `keydown` handler of such a button, or of a
+ * container of them, as a DOM listener or as React's `onKeyDown`.
  *
  * It acts on a `<button>`, an `<input>` of type `button`, `submit`, `reset` or
  * `image`, and an element with `role="button"`, also in an open shadow root in

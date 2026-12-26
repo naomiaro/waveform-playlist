@@ -28,7 +28,7 @@ if (typeof globalThis.requestAnimationFrame === 'undefined') {
 
 const SAMPLE_RATE = 48000;
 
-function makeWaveformData(bins: number): WaveformData {
+function makeWaveformData(bins: number, sampleRate = SAMPLE_RATE): WaveformData {
   const data: number[] = [];
   for (let i = 0; i < bins; i++) {
     data.push(-(i % 100), i % 100);
@@ -36,7 +36,7 @@ function makeWaveformData(bins: number): WaveformData {
   return WaveformData.create({
     version: 2,
     channels: 1,
-    sample_rate: SAMPLE_RATE,
+    sample_rate: sampleRate,
     samples_per_pixel: 256,
     bits: 16,
     length: bins,
@@ -115,7 +115,7 @@ function latest(): Data {
   return renders[renders.length - 1];
 }
 
-function mount(initialTracks: ClipTrack[]) {
+function mount(initialTracks: ClipTrack[], regeneratePeaks?: boolean) {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'log').mockImplementation(() => {});
   renders = [];
@@ -123,13 +123,26 @@ function mount(initialTracks: ClipTrack[]) {
   const createAdapter = () => adapter;
   // The arrangement owns the tracks (#812): a change is one of its calls.
   const arrangement = testArrangement(initialTracks);
+  let regenerate = regeneratePeaks;
   const ui = () => (
-    <TestProvider arrangement={arrangement} sampleRate={SAMPLE_RATE} createAdapter={createAdapter}>
+    <TestProvider
+      arrangement={arrangement}
+      sampleRate={SAMPLE_RATE}
+      createAdapter={createAdapter}
+      regeneratePeaks={regenerate}
+    >
       <ProbeChild />
     </TestProvider>
   );
   const utils = render(ui());
-  return { arrangement, rerender: () => utils.rerender(ui()) };
+  return {
+    arrangement,
+    rerender: () => utils.rerender(ui()),
+    setRegeneratePeaks: (value: boolean) => {
+      regenerate = value;
+      utils.rerender(ui());
+    },
+  };
 }
 
 afterEach(async () => {
@@ -230,6 +243,7 @@ describe('peaks and duration are derived from tracks (#692)', () => {
     const audioBuffer = {
       length: SAMPLE_RATE * 2,
       duration: 2,
+      sampleRate: SAMPLE_RATE,
       numberOfChannels: 1,
       getChannelData: () => new Float32Array(SAMPLE_RATE * 2),
     } as unknown as AudioBuffer;
@@ -244,6 +258,48 @@ describe('peaks and duration are derived from tracks (#692)', () => {
 
     expect(latest().tracks).toBe(tracksBefore);
     expect(latest().peaksDataArray[0][0].peaks.length).toBeGreaterThan(0);
+  });
+
+  it('regeneratePeaks replaces scaled own peaks when the job finishes, with no blank render (#1262)', async () => {
+    let finishJob: (waveformData: WaveformData) => void = () => {};
+    const generate = vi.fn(() => new Promise<WaveformData>((resolve) => (finishJob = resolve)));
+    vi.mocked(createPeaksWorker).mockImplementation(() => ({
+      generate,
+      isTerminated: () => false,
+      terminate: () => {},
+    }));
+    const audioBuffer = {
+      length: SAMPLE_RATE * 2,
+      duration: 2,
+      sampleRate: SAMPLE_RATE,
+      numberOfChannels: 1,
+      getChannelData: () => new Float32Array(SAMPLE_RATE * 2),
+    } as unknown as AudioBuffer;
+    const own = WaveformData.create({
+      version: 2,
+      channels: 1,
+      sample_rate: 44100,
+      samples_per_pixel: 64,
+      bits: 16,
+      length: 1400,
+      data: new Array(2800).fill(5),
+    });
+    const { setRegeneratePeaks } = mount([
+      makeTrack('t1', [makeClip('a', { waveformData: own, audioBuffer })]),
+    ]);
+    await waitFor(() => expect(latest().isReady).toBe(true));
+    expect(generate).not.toHaveBeenCalled();
+    const scaled = latest().peaksDataArray[0][0].peaks;
+
+    await act(async () => setRegeneratePeaks(true));
+    expect(generate).toHaveBeenCalledTimes(1);
+    await act(async () => finishJob(makeWaveformData(400)));
+
+    const exact = latest().peaksDataArray[0][0].peaks;
+    expect(exact.data[0]).not.toEqual(scaled.data[0]);
+    const drawn = renders.flatMap((r) => r.peaksDataArray.flat());
+    expect(drawn.every((record) => record.peaks.length > 0)).toBe(true);
+    expect(new Set(drawn.map((record) => record.durationSamples)).size).toBe(1);
   });
 
   it('no longer exposes audioBuffers', async () => {

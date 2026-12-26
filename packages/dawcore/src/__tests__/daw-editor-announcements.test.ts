@@ -76,7 +76,7 @@ describe('<daw-editor> announcements', () => {
     editor.announce('Saved');
     editor.announce('Upload failed', { assertive: true });
     await pause(400);
-    expect(said(editor)).toEqual([['Saved', 'Saved'], ['Upload failed']]);
+    expect(said(editor)).toEqual([['Saved', 'Saved\u00a0'], ['Upload failed']]);
   });
 
   it('uses announcementText, silences with an empty text, and falls back with one warning', async () => {
@@ -287,7 +287,7 @@ describe('<daw-editor> announcements', () => {
     void editor.startRecording();
     await pause();
     const none = 'Recording failed: No microphone stream available';
-    expect(said(editor)).toEqual([[], [none, none]]);
+    expect(said(editor)).toEqual([[], [none, `${none}\u00a0`]]);
   });
 
   it('refuses a stream whose microphone has ended, and leaves nothing behind', async () => {

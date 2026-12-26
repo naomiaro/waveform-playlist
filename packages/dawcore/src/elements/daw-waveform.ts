@@ -1,20 +1,25 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import type { Peaks, Bits, BarRect } from '@waveform-playlist/core';
+import { repeat } from 'lit/directives/repeat.js';
+import type { Peaks, Bits, BarRect, SampleLine } from '@waveform-playlist/core';
 import {
   MAX_CANVAS_WIDTH,
   FORCED_SYSTEM_COLORS,
+  SAMPLE_LINE_STYLE,
   getVisibleChunkIndices,
   initialVisibleRange,
   addBarToPath,
+  addSampleLineToPath,
   aggregatePeaks,
   barStep,
   scalePeakByGain,
+  sampleLineZoom,
   calculateBarRects,
   DEFAULT_WAVE_HEIGHT,
   DEFAULT_BAR_WIDTH,
   DEFAULT_BAR_GAP,
 } from '@waveform-playlist/core';
+import { segmentPosition } from '../workers/segments';
 import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
 import { ForcedColorsController } from '../controllers/forced-colors-controller';
@@ -32,6 +37,12 @@ export interface WaveformSegment {
   pixelEnd: number;
 }
 
+/** Of a peak, by which the place of a pixel can be off. */
+const ROUNDING = 1e-6;
+
+/** Keyed: a canvas keeps its chunk, and so what is drawn on it, in a scroll. */
+const chunkKey = (index: number) => index;
+
 /** Layout/data properties that require a full redraw when changed. */
 const LAYOUT_PROPS = new Set([
   'length',
@@ -41,6 +52,7 @@ const LAYOUT_PROPS = new Set([
   'roundedBars',
   'segments',
   'gain',
+  'lineSamplesPerPixel',
   // Not a declared property: DevicePixelRatioController reports a change of
   // the ratio under this name. The canvases are resized, which clears them.
   'devicePixelRatio',
@@ -91,6 +103,29 @@ function groupDirtyByChunk(
   return dirtyByChunk;
 }
 
+/** The pixels of each canvas chunk that a line through changed samples crosses:
+ *  from the sample before each to the one after it, and the line's width. */
+function groupDirtyLineByChunk(
+  dirtySamples: Set<number>,
+  samplesPerPixel: number
+): Map<number, { start: number; end: number }> {
+  const byChunk = new Map<number, { start: number; end: number }>();
+  const { lineWidth } = SAMPLE_LINE_STYLE;
+  for (const sample of dirtySamples) {
+    const start = Math.max(0, (sample - 1) / samplesPerPixel - lineWidth);
+    const end = (sample + 1) / samplesPerPixel + lineWidth;
+    const last = Math.floor(end / MAX_CANVAS_WIDTH);
+    for (let chunk = Math.floor(start / MAX_CANVAS_WIDTH); chunk <= last; chunk++) {
+      const marked = byChunk.get(chunk);
+      byChunk.set(chunk, {
+        start: Math.min(marked?.start ?? start, start),
+        end: Math.max(marked?.end ?? end, end),
+      });
+    }
+  }
+  return byChunk;
+}
+
 @customElement('daw-waveform')
 export class DawWaveformElement extends LitElement {
   /** The device pixel ratio, followed: a change re-renders the canvases (#998). */
@@ -99,12 +134,25 @@ export class DawWaveformElement extends LitElement {
   private _forcedColors = new ForcedColorsController(this);
   private _peaks: Peaks = new Int16Array(0);
   private _dirtyPixels: Set<number> = new Set();
+  /** Every peak is to be drawn. A flag: a long clip zoomed in has millions (#1262). */
+  private _allDirty = false;
   private _drawScheduled = false;
   private _rafId = 0;
-  /** Chunk indices visible in the last draw pass — used to detect new chunks on scroll. */
-  private _drawnChunks: Set<number> = new Set();
+  /** The canvases drawn once. Each is of one chunk for as long as it lives (`render`). */
+  private _drawnCanvases = new WeakSet<HTMLCanvasElement>();
+  /** The colour of what is on the canvases. */
+  private _drawnColor = '';
 
+  /**
+   * Set again with the same array, it draws nothing: Lit sets it at every render
+   * of the editor, a scroll step too. An array changed in place is drawn with
+   * `updatePeaks`.
+   */
   set peaks(value: Peaks) {
+    if (value === this._peaks) {
+      this._scheduleDraw(); // the page can have changed the colour
+      return;
+    }
     this._peaks = value;
     this._markAllDirty();
     this.requestUpdate();
@@ -137,6 +185,11 @@ export class DawWaveformElement extends LitElement {
    *  Display-only — peaks are untouched, so changing it never regenerates
    *  them. The editor feeds it a clip's gain under `gain-scaled-waveforms`. */
   @property({ type: Number, attribute: false }) gain = 1;
+  /** `PeakData.lineSamplesPerPixel` of the peaks: each pair is one sample, and
+   *  this many fill a pixel. They are drawn as a line through the samples, and
+   *  the bar options do not apply. With `segments` each segment has a zoom of
+   *  its own, and those farther out are drawn as bars. Omitted: bars. */
+  @property({ type: Number, attribute: false }) lineSamplesPerPixel?: number;
   /** Visible viewport start in pixels (relative to timeline origin). */
   @property({ type: Number, attribute: false }) visibleStart = initialVisibleRange().visibleStart;
   /** Visible viewport end in pixels (relative to timeline origin). */
@@ -186,11 +239,25 @@ export class DawWaveformElement extends LitElement {
   }
 
   private _markAllDirty() {
-    const peakCount = Math.floor(this._peaks.length / 2);
-    for (let i = 0; i < peakCount; i++) {
-      this._dirtyPixels.add(i);
-    }
+    this._allDirty = true;
     this._scheduleDraw();
+  }
+
+  private get _canvases(): readonly HTMLCanvasElement[] {
+    return [...(this.shadowRoot?.querySelectorAll('canvas') ?? [])];
+  }
+
+  private get _isDirty(): boolean {
+    return (
+      this._allDirty ||
+      this._dirtyPixels.size > 0 ||
+      this._canvases.some((canvas) => !this._drawnCanvases.has(canvas))
+    );
+  }
+
+  private _clearDirty() {
+    this._allDirty = false;
+    this._dirtyPixels.clear();
   }
 
   private _scheduleDraw() {
@@ -203,14 +270,25 @@ export class DawWaveformElement extends LitElement {
     }
   }
 
+  /** The colour of the wave. In forced colours a canvas keeps its own colours: it
+   *  is drawn in a system colour, which resolves to the forced palette (#1140). */
+  private _waveColor(): string {
+    if (this._forcedColors.active) return FORCED_SYSTEM_COLORS.waveform;
+    const color = getComputedStyle(this).getPropertyValue('--daw-wave-color').trim();
+    return color || THEME_DEFAULTS['--daw-wave-color'];
+  }
+
   private _drawDirty() {
-    if (this._dirtyPixels.size === 0 || this.length === 0 || this._peaks.length === 0) {
-      this._dirtyPixels.clear();
+    const waveColor = this._waveColor();
+    // The chunks drawn before are never left in another colour than a new one.
+    if (this._drawnColor && waveColor !== this._drawnColor) this._allDirty = true;
+    if (!this._isDirty || this.length === 0) {
+      this._clearDirty();
       return;
     }
 
-    const canvases = this.shadowRoot?.querySelectorAll('canvas');
-    if (!canvases || canvases.length === 0) {
+    const canvases = this._canvases;
+    if (canvases.length === 0) {
       // Don't clear _dirtyPixels — canvases may appear after Lit renders.
       // connectedCallback or updated() will reschedule the draw.
       return;
@@ -219,34 +297,55 @@ export class DawWaveformElement extends LitElement {
     const step = barStep(this.barWidth, this.barGap);
     const halfHeight = this.waveHeight / 2;
     const bits = this.bits;
-    // In forced colours a canvas keeps its own colours: the bars are drawn in
-    // a system colour, which resolves to the forced palette (#1140).
-    const waveColor = this._forcedColors.active
-      ? FORCED_SYSTEM_COLORS.waveform
-      : getComputedStyle(this).getPropertyValue('--daw-wave-color').trim() ||
-        THEME_DEFAULTS['--daw-wave-color'];
-
-    this._drawnChunks.clear();
+    this._drawnColor = waveColor;
+    // The whole canvas also where there are no peaks: there may have been.
+    const isWhole = (canvas: HTMLCanvasElement) =>
+      this._allDirty || !this._drawnCanvases.has(canvas);
 
     if (this.segments) {
-      // Segment mode: full redraw per chunk (segments have variable SPP)
+      // Segment mode: a chunk is drawn whole (segments have variable SPP), and
+      // changed peaks can be in any.
       for (const canvas of canvases) {
         const chunkIdx = Number(canvas.dataset.index);
-        this._drawnChunks.add(chunkIdx);
+        if (this._dirtyPixels.size === 0 && !isWhole(canvas)) continue;
         this._drawSegments(canvas, chunkIdx, halfHeight, bits, waveColor);
+      }
+    } else if (this.lineSamplesPerPixel !== undefined) {
+      const dirtyByChunk = groupDirtyLineByChunk(this._dirtyPixels, this.lineSamplesPerPixel);
+      const samples = {
+        data: this._peaks,
+        bits,
+        samplesPerPixel: this.lineSamplesPerPixel,
+        halfHeight,
+        gain: this.gain,
+      };
+      for (const canvas of canvases) {
+        const chunkIdx = Number(canvas.dataset.index);
+        const chunkStart = chunkIdx * MAX_CANVAS_WIDTH;
+        const range = isWhole(canvas)
+          ? { start: chunkStart, end: chunkStart + MAX_CANVAS_WIDTH }
+          : dirtyByChunk.get(chunkIdx);
+        if (!range) continue;
+        this._drawRegion(canvas, chunkIdx, range.start, range.end, waveColor, (ctx, from, to) => {
+          const line = { ...samples, x: -chunkStart };
+          this._strokeLines(ctx, [line], from - chunkStart, to - chunkStart);
+        });
       }
     } else {
       const dirtyByChunk = groupDirtyByChunk(this._dirtyPixels, step, this.barWidth);
       for (const canvas of canvases) {
         const chunkIdx = Number(canvas.dataset.index);
-        this._drawnChunks.add(chunkIdx);
-        const range = dirtyByChunk.get(chunkIdx);
+        const chunkStart = chunkIdx * MAX_CANVAS_WIDTH;
+        const range = isWhole(canvas)
+          ? { min: chunkStart, max: chunkStart + MAX_CANVAS_WIDTH }
+          : dirtyByChunk.get(chunkIdx);
         if (!range) continue;
         this._drawChunk(canvas, chunkIdx, range, step, halfHeight, bits, waveColor);
       }
     }
 
-    this._dirtyPixels.clear();
+    for (const canvas of canvases) this._drawnCanvases.add(canvas);
+    this._clearDirty();
   }
 
   private _drawChunk(
@@ -258,14 +357,69 @@ export class DawWaveformElement extends LitElement {
     bits: Bits,
     waveColor: string
   ) {
+    const globalOffset = chunkIdx * MAX_CANVAS_WIDTH;
+    // range.min/max are global positions: bar-pixel-aligned from groupDirtyByChunk, or the whole canvas
+    const end = range.max + this.barWidth;
+    this._drawRegion(canvas, chunkIdx, range.min, end, waveColor, (ctx, regionStart, regionEnd) => {
+      // The first bar on the bar grid that reaches into the region.
+      const firstBar = Math.floor((regionStart - this.barWidth) / step) * step;
+
+      // Rounded bars batch into one path with a single fill per region draw.
+      const barRadius = this.roundedBars ? this.barWidth / 2 : null;
+      if (barRadius !== null) ctx.beginPath();
+
+      for (let bar = Math.max(0, firstBar); bar < regionEnd; bar += step) {
+        if (bar + this.barWidth <= regionStart) continue;
+        const source = aggregatePeaks(this._peaks, bits, bar, bar + step);
+        if (!source) continue;
+        const peak = scalePeakByGain(source, this.gain);
+        const rects = calculateBarRects(
+          bar - globalOffset,
+          this.barWidth,
+          halfHeight,
+          peak.min,
+          peak.max,
+          'normal'
+        );
+        this._drawBarRects(ctx, rects, barRadius);
+      }
+
+      if (barRadius !== null) ctx.fill();
+    });
+  }
+
+  /** Strokes lines through samples in the fill colour, as one path. */
+  private _strokeLines(
+    ctx: CanvasRenderingContext2D,
+    lines: readonly SampleLine[],
+    from: number,
+    to: number
+  ) {
+    ctx.beginPath();
+    for (const line of lines) addSampleLineToPath(ctx, line, from, to);
+    Object.assign(ctx, SAMPLE_LINE_STYLE, { strokeStyle: ctx.fillStyle });
+    ctx.stroke();
+  }
+
+  /**
+   * Clear a region of a chunk (global pixels) and draw it again: `draw` gets the
+   * region as widened to whole device pixels, and is clipped to it.
+   */
+  private _drawRegion(
+    canvas: HTMLCanvasElement,
+    chunkIdx: number,
+    start: number,
+    end: number,
+    waveColor: string,
+    draw: (ctx: CanvasRenderingContext2D, regionStart: number, regionEnd: number) => void
+  ) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
     const globalOffset = chunkIdx * MAX_CANVAS_WIDTH;
     const canvasWidth = Math.min(MAX_CANVAS_WIDTH, this.length - globalOffset);
-    // range.min/max are bar-pixel-aligned global positions from groupDirtyByChunk
-    const clearStart = Math.max(0, range.min - globalOffset);
-    const clearEnd = range.max - globalOffset + this.barWidth;
+    const clearStart = Math.max(0, start - globalOffset);
+    const clearEnd = end - globalOffset;
 
     // The region in device pixels, widened to whole pixels. At a fractional
     // ratio its edges fall inside a pixel: a clear there kept part of what was
@@ -286,32 +440,7 @@ export class DawWaveformElement extends LitElement {
     scaleToCanvas(ctx, canvas, canvasWidth, this.waveHeight);
     ctx.fillStyle = waveColor;
 
-    const regionStart = globalOffset + left / scaleX;
-    const regionEnd = globalOffset + right / scaleX;
-    // The first bar on the bar grid that reaches into the region.
-    const firstBar = Math.floor((regionStart - this.barWidth) / step) * step;
-
-    // Rounded bars batch into one path with a single fill per region draw.
-    const barRadius = this.roundedBars ? this.barWidth / 2 : null;
-    if (barRadius !== null) ctx.beginPath();
-
-    for (let bar = Math.max(0, firstBar); bar < regionEnd; bar += step) {
-      if (bar + this.barWidth <= regionStart) continue;
-      const source = aggregatePeaks(this._peaks, bits, bar, bar + step);
-      if (!source) continue;
-      const peak = scalePeakByGain(source, this.gain);
-      const rects = calculateBarRects(
-        bar - globalOffset,
-        this.barWidth,
-        halfHeight,
-        peak.min,
-        peak.max,
-        'normal'
-      );
-      this._drawBarRects(ctx, rects, barRadius);
-    }
-
-    if (barRadius !== null) ctx.fill();
+    draw(ctx, globalOffset + left / scaleX, globalOffset + right / scaleX);
     ctx.restore();
   }
 
@@ -338,6 +467,7 @@ export class DawWaveformElement extends LitElement {
     waveColor: string
   ) {
     if (!this.segments) return;
+    const segments = this.segments.filter((seg) => seg.pixelEnd > seg.pixelStart);
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -353,48 +483,66 @@ export class DawWaveformElement extends LitElement {
     const barRadius = this.roundedBars ? this.barWidth / 2 : null;
     if (barRadius !== null) ctx.beginPath();
 
-    for (const seg of this.segments) {
-      // Skip segments outside this chunk
-      if (seg.pixelEnd <= globalOffset || seg.pixelStart >= globalOffset + canvasWidth) continue;
+    const isSamples = this.lineSamplesPerPixel !== undefined;
+    const lines: SampleLine[] = [];
+    const zoomOf = (seg: WaveformSegment) =>
+      (seg.peakEnd - seg.peakStart) / (seg.pixelEnd - seg.pixelStart);
+    const isLine = (seg: WaveformSegment) =>
+      isSamples && sampleLineZoom(1, zoomOf(seg)) !== undefined;
 
-      const localStart = Math.max(0, seg.pixelStart - globalOffset);
-      const localEnd = Math.min(canvasWidth, seg.pixelEnd - globalOffset);
-      const segPixelWidth = seg.pixelEnd - seg.pixelStart;
-      const segPeakWidth = seg.peakEnd - seg.peakStart;
-      if (segPixelWidth <= 0 || segPeakWidth <= 0) continue;
-
-      // Per-segment peaks-per-pixel ratio
-      const peaksPerPixel = segPeakWidth / segPixelWidth;
-
-      for (let px = Math.floor(localStart); px < Math.ceil(localEnd); px += step) {
-        // Map this pixel to a peak index range
-        const pxInSeg = px + globalOffset - seg.pixelStart;
-        const peakPos = seg.peakStart + pxInSeg * peaksPerPixel;
-        const peakEnd = peakPos + step * peaksPerPixel;
-
-        const source = aggregatePeaks(this._peaks, bits, Math.floor(peakPos), Math.ceil(peakEnd));
-        if (!source) continue;
-        const peak = scalePeakByGain(source, this.gain);
-
-        const rects = calculateBarRects(
-          px,
-          this.barWidth,
+    if (isSamples) {
+      for (const seg of segments) {
+        if (seg.pixelEnd <= globalOffset || seg.pixelStart >= globalOffset + canvasWidth) continue;
+        if (!isLine(seg)) continue;
+        // Its line ends on the sample where the next segment's starts.
+        lines.push({
+          data: this._peaks,
+          bits,
+          x: seg.pixelStart - globalOffset,
+          samplesPerPixel: zoomOf(seg),
           halfHeight,
-          peak.min,
-          peak.max,
-          'normal'
-        );
-        this._drawBarRects(ctx, rects, barRadius);
+          gain: this.gain,
+          start: seg.peakStart,
+          end: seg.peakEnd,
+        });
       }
     }
 
+    // The bars stand on one grid from the start of the waveform, whatever segments
+    // and canvases they cross.
+    const positionAt = segmentPosition(segments);
+    const drawn = segments.length > 0 ? segments[segments.length - 1].pixelEnd : 0;
+    const end = Math.min(globalOffset + canvasWidth, drawn);
+    let at = 0;
+    for (let bar = Math.floor(globalOffset / step) * step; bar < end; bar += step) {
+      if (bar + this.barWidth <= globalOffset) continue;
+      while (at < segments.length - 1 && bar >= segments[at].pixelEnd) at++;
+      if (isLine(segments[at])) continue;
+      const from = Math.floor(positionAt(bar) + ROUNDING);
+      const to = Math.ceil(positionAt(bar + step) - ROUNDING);
+      const source = aggregatePeaks(this._peaks, bits, from, to);
+      if (!source) continue;
+      const peak = scalePeakByGain(source, this.gain);
+
+      const rects = calculateBarRects(
+        bar - globalOffset,
+        this.barWidth,
+        halfHeight,
+        peak.min,
+        peak.max,
+        'normal'
+      );
+      this._drawBarRects(ctx, rects, barRadius);
+    }
+
     if (barRadius !== null) ctx.fill();
+    if (lines.length > 0) this._strokeLines(ctx, lines, 0, canvasWidth);
   }
 
   connectedCallback() {
     super.connectedCallback();
     // Reschedule draw if dirty pixels survived a disconnect/reconnect cycle
-    if (this._dirtyPixels.size > 0) {
+    if (this._isDirty) {
       this._scheduleDraw();
     }
   }
@@ -418,7 +566,7 @@ export class DawWaveformElement extends LitElement {
         aria-hidden="true"
         style="width: ${this.length}px; height: ${this.waveHeight}px;"
       >
-        ${indices.map((i) => {
+        ${repeat(indices, chunkKey, (i) => {
           const width = Math.min(MAX_CANVAS_WIDTH, this.length - i * MAX_CANVAS_WIDTH);
           return html`
             <canvas
@@ -434,24 +582,6 @@ export class DawWaveformElement extends LitElement {
     `;
   }
 
-  /** Mark peaks dirty only for chunks that weren't drawn in the previous frame. */
-  private _markNewChunksDirty() {
-    const currentIndices = this._getVisibleChunkIndices();
-    const peakCount = Math.floor(this._peaks.length / 2);
-    for (const chunkIdx of currentIndices) {
-      if (!this._drawnChunks.has(chunkIdx)) {
-        const start = chunkIdx * MAX_CANVAS_WIDTH;
-        const end = Math.min(start + MAX_CANVAS_WIDTH, peakCount);
-        for (let i = start; i < end; i++) {
-          this._dirtyPixels.add(i);
-        }
-      }
-    }
-    if (this._dirtyPixels.size > 0) {
-      this._scheduleDraw();
-    }
-  }
-
   updated(changedProperties: Map<string, unknown>) {
     // Layout/data changes require full redraw of all peaks
     const needsFullDirty = [...changedProperties.keys()].some((key) => LAYOUT_PROPS.has(key));
@@ -459,13 +589,13 @@ export class DawWaveformElement extends LitElement {
       this._markAllDirty();
       return;
     }
-    // Viewport-only changes: only draw newly visible chunks, skip already-drawn ones
+    // Viewport-only changes: only the canvases of newly visible chunks are drawn
     if (
       changedProperties.has('visibleStart') ||
       changedProperties.has('visibleEnd') ||
       changedProperties.has('originX')
     ) {
-      this._markNewChunksDirty();
+      if (this._isDirty) this._scheduleDraw();
     }
   }
 }

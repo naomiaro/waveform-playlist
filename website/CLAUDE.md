@@ -143,7 +143,7 @@ const LazyExample = createLazyExample(() =>
 - **Theme `--daw-*` vars on the host element, not a wrapper** — dawcore's `theme.ts` sets defaults via `:host` on every element, which blocks ancestor inheritance. Set on `<daw-editor>` + `<daw-transport>` directly.
 - **Editor uses a locked dark palette in both site themes** — DAW convention + dawcore's `daw-track-controls` Shadow DOM hardcodes `rgba(255,255,255,0.06-0.12)` for M/S buttons + slider tracks (not exposed as vars). See `website/src/components/examples/wc-example.module.css` for the long-form rationale.
 - **WC examples must use `createLazyExample`** — `import '@dawcore/components'` registers custom elements at module-evaluation, which can't run during SSG.
-- **Pre-computed `.dat` peaks have base scale 256 spp** — zoom levels below that get rejected; read `editor.samplesPerPixel` back after assignment, don't mirror the intended value into React state.
+- **Pre-computed `.dat` peaks have base scale 256 spp** — at a finer zoom the clip is blank, or drawn from its audio with `regeneratePeaks` / `regenerate-peaks`. Nothing refuses the zoom.
 
 ## Sidebar & search plugin gotchas
 

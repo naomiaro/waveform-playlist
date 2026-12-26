@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { holdEnter } from './hold-enter';
 
 /**
  * Annotations example tests
@@ -536,9 +537,180 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
       for (const text of ['abc', '00:75:00', '-1', '']) {
         await startInput.fill(text);
         await startInput.press('Enter');
-        await expect(startInput).toHaveValue('00:00:01.500');
+        await expect(startInput).toHaveValue(text);
+        await expect(startInput).toHaveAttribute('aria-invalid', 'true');
         await expect(endInput).toHaveValue('00:00:03.250');
+        await startInput.press('Escape');
+        await expect(startInput).toHaveValue('00:00:01.500');
       }
+    });
+
+    test('Enter keeps the focus, and a text that is not a time stays with its message', async ({
+      page,
+    }) => {
+      const startInput = page.getByRole('textbox', { name: 'Start of audio selection' });
+      const endInput = page.getByRole('textbox', { name: 'End of audio selection' });
+      const message = page.getByRole('alert').filter({ hasText: 'Not a time' });
+
+      await endInput.fill('3');
+      await endInput.press('Enter');
+      await expect(endInput).toBeFocused();
+      await expect(endInput).toHaveValue('00:00:03.000');
+
+      await startInput.fill('soon');
+      await startInput.press('Tab');
+      await expect(endInput).toBeFocused();
+      await expect(startInput).toHaveValue('soon');
+      await expect(message).toHaveText('Not a time. Write it like 00:01:23.500');
+      await expect(startInput).toHaveAccessibleDescription(
+        'Not a time. Write it like 00:01:23.500'
+      );
+
+      await startInput.fill('1');
+      await expect(message).toHaveCount(0);
+      await startInput.press('Enter');
+      await expect(startInput).toBeFocused();
+      await expect(startInput).toHaveValue('00:00:01.000');
+    });
+
+    // A press takes the focus out of the input, which refuses the text: the
+    // message must not move the button before the release makes the click.
+    test('a button below or beside the input is clicked right after a text that is not a time', async ({
+      page,
+    }) => {
+      const startInput = page.getByRole('textbox', { name: 'Start of audio selection' });
+      const message = page.getByRole('alert').filter({ hasText: 'Not a time' });
+      // The input in its box, then one button beside it and one under both.
+      await startInput.evaluate((input) => {
+        const field = input.parentElement!;
+        field.dataset.testid = 'field';
+        const make = (name: string) => {
+          const button = document.createElement('button');
+          button.textContent = name;
+          button.addEventListener('click', () => (button.dataset.clicked = 'yes'));
+          return button;
+        };
+        field.after(make('Beside'));
+        input.closest('div')!.parentElement!.after(make('Below'));
+      });
+      const field = page.getByTestId('field');
+      const before = await field.boundingBox();
+
+      for (const name of ['Beside', 'Below']) {
+        const button = page.getByRole('button', { name, exact: true });
+        await button.scrollIntoViewIfNeeded();
+        await startInput.fill('soon');
+        const box = (await button.boundingBox())!;
+        // The top edge: the first to leave the pointer when the button moves down.
+        await page.mouse.move(box.x + box.width / 2, box.y + 2);
+        await page.mouse.down();
+        await expect(message).toHaveText('Not a time. Write it like 00:01:23.500');
+        await page.mouse.up();
+        await expect(button).toHaveAttribute('data-clicked', 'yes');
+        const during = (await field.boundingBox())!;
+        expect([during.width, during.height]).toEqual([before!.width, before!.height]);
+        await startInput.press('Escape');
+        await expect(message).toHaveCount(0);
+        const after = (await field.boundingBox())!;
+        expect([after.width, after.height]).toEqual([before!.width, before!.height]);
+      }
+    });
+
+    test('the message fits the space that is kept for it, on however many lines', async ({
+      page,
+    }) => {
+      const startInput = page.getByRole('textbox', { name: 'Start of audio selection' });
+      await startInput.fill('soon');
+      await startInput.press('Enter');
+      const message = startInput.locator('xpath=..').getByRole('alert');
+      const input = (await startInput.boundingBox())!;
+      const text = (await message.boundingBox())!;
+      const space = (await message.locator('..').boundingBox())!;
+      expect(text.width).toBeLessThanOrEqual(input.width);
+      expect(text.y).toBeGreaterThanOrEqual(input.y + input.height);
+      expect(space.height).toBeCloseTo(text.height, 0);
+      // Two lines here: a space of one line would be too low.
+      const fontSize = await message.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+      expect(text.height).toBeGreaterThan(2 * fontSize);
+
+      // The kept text itself is never drawn.
+      const reserved = message.locator('..');
+      expect(await reserved.evaluate((el) => getComputedStyle(el, '::before').visibility)).toBe(
+        'hidden'
+      );
+
+      // In a toolbar that does not wrap its text, the message still does.
+      await startInput.evaluate((el) => (el.closest('div')!.style.whiteSpace = 'nowrap'));
+      expect(await message.boundingBox()).toEqual(text);
+      expect(await reserved.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(
+        Math.ceil(input.width)
+      );
+
+      // A word wider than the input, as a translation can have, breaks.
+      const wide = await message.evaluate((el) => {
+        const word = 'Zeitangabe'.repeat(6);
+        el.textContent = word;
+        el.parentElement!.dataset.message = word;
+        return [el, el.parentElement!].map((box) => box.scrollWidth);
+      });
+      expect(Math.max(...wide)).toBeLessThanOrEqual(Math.ceil(input.width));
+      const kept = (await message.locator('..').boundingBox())!;
+      expect(kept.height).toBeCloseTo((await message.boundingBox())!.height, 0);
+      expect(kept.height).toBeGreaterThan(text.height);
+      expect((await startInput.boundingBox())!.width).toBe(input.width);
+    });
+
+    test('a held Enter sets the time and stays in the input; on the button beside it adds one annotation', async ({
+      page,
+    }) => {
+      const startInput = page.getByRole('textbox', { name: 'Start of audio selection' });
+      const endInput = page.getByRole('textbox', { name: 'End of audio selection' });
+      const rows = page
+        .getByRole('grid', { name: 'Annotations', exact: true })
+        .getByRole('gridcell');
+      // The annotations fill the audio: taking two out makes room for one.
+      for (let i = 0; i < 2; i++) await rows.nth(1).getByRole('button', { name: '🗑' }).click();
+      const before = await rows.count();
+      await endInput.fill('3');
+      await holdEnter(page);
+      await expect(endInput).toBeFocused();
+      await expect(endInput).toHaveValue('00:00:03.000');
+      expect(await rows.count()).toBe(before);
+
+      await startInput.fill('soon');
+      await page.getByRole('button', { name: '+ Add Annotation' }).focus();
+      await holdEnter(page);
+      await expect(rows).toHaveCount(before + 1);
+      await expect(startInput).toHaveValue('soon');
+    });
+
+    test('Enter in a selection input does not submit a form around it', async ({ page }) => {
+      const startInput = page.getByRole('textbox', { name: 'Start of audio selection' });
+      // The page has no form: put one around the group of the two inputs, with
+      // a plain input to show that Enter does submit this form.
+      await startInput.evaluate((input) => {
+        const group = input.closest('div')!;
+        const form = document.createElement('form');
+        form.dataset.submits = '0';
+        form.addEventListener('submit', (event) => {
+          event.preventDefault();
+          form.dataset.submits = String(Number(form.dataset.submits) + 1);
+        });
+        group.before(form);
+        form.append(group);
+        form.insertAdjacentHTML('beforeend', '<input aria-label="Plain"><button>Go</button>');
+      });
+      const form = page.locator('form[data-submits]');
+
+      await startInput.press('Enter');
+      await startInput.fill('soon');
+      await startInput.press('Enter');
+      await startInput.fill('0');
+      await holdEnter(page);
+      await expect(startInput).toHaveValue('00:00:00.000');
+      // One submit, from the plain input: the ones before would be counted too.
+      await page.getByRole('textbox', { name: 'Plain' }).press('Enter');
+      await expect(form).toHaveAttribute('data-submits', '1');
     });
 
     // #825: a start typed after the end was shown in order, and the cursor

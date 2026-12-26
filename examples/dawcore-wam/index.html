@@ -310,6 +310,7 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
   <script type="module">
     import { fetchWamLibrary, fetchWamDescriptor } from '@dawcore/wam';
     import { NativePlayoutAdapter } from '@dawcore/transport';
+    import { ignoreHeldEnter } from '@waveform-playlist/core';
 
     const MANIFEST_URL = 'https://www.webaudiomodules.com/community/plugins.json';
     // The community registry keeps entry paths relative to community/plugins/,
@@ -373,14 +374,9 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
 
     // A held Enter presses the button that has the focus again and again, and a
     // redraw hands the focus on: only the first keydown presses.
-    function ignoreHeldEnterOnButtons(event) {
-      if (event.repeat && event.key === 'Enter' && event.target instanceof HTMLButtonElement) {
-        event.preventDefault();
-      }
-    }
     // The controls too: their buttons add a plugin.
     for (const element of [racksEl, ...document.querySelectorAll('.controls')]) {
-      element.addEventListener('keydown', ignoreHeldEnterOnButtons);
+      element.addEventListener('keydown', ignoreHeldEnter);
     }
 
     const addUrlBtn = document.getElementById('add-url');
@@ -615,7 +611,7 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
 
     // --- Community library picker ---
     const libraryEl = document.getElementById('library');
-    libraryEl.addEventListener('keydown', ignoreHeldEnterOnButtons);
+    libraryEl.addEventListener('keydown', ignoreHeldEnter);
     document.getElementById('load-library').addEventListener('click', async () => {
       libraryEl.textContent = 'loading…';
       try {
@@ -834,7 +830,7 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
     // --- Offline export: render through all chains, download as WAV ---
     const exportBtn = document.getElementById('export');
     // A quick export is over before the next repeat of a held Enter
-    exportBtn.addEventListener('keydown', ignoreHeldEnterOnButtons);
+    exportBtn.addEventListener('keydown', ignoreHeldEnter);
     exportBtn.addEventListener('click', async () => {
       // aria-disabled, not disabled: the button keeps the focus
       if (exportBtn.ariaDisabled === 'true') return;

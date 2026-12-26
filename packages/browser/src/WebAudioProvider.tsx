@@ -44,6 +44,7 @@ import {
   useAnnotationState,
   type AnnotationListProp,
 } from './providerInternals/useAnnotationState';
+import { useAnnotationSeconds } from './providerInternals/useAnnotationSeconds';
 import { useFrameCallbacks } from './providerInternals/useFrameCallbacks';
 import { useScrollFollow } from './providerInternals/useScrollFollow';
 import { useMergedTheme } from './providerInternals/useMergedTheme';
@@ -189,9 +190,20 @@ export interface WebAudioProviderProps {
   arrangement: Arrangement;
   /**
    * Draw and analyse every track as one channel. A provider option, not a
-   * view option: the provider computes the peaks with it.
+   * view option: the provider computes the peaks with it. Bars average the
+   * channels' lowest and highest values; the line at the closest zooms is
+   * their true mix.
    */
   mono?: boolean;
+  /**
+   * Whether peaks are generated from the audio of a clip that was given some
+   * (its `waveformData`). Off (the default), the clip is drawn only from those:
+   * scaled to the clip when they are at another sample rate than the
+   * AudioContext, and blank at a zoom finer than they reach. On, generated ones
+   * replace peaks at another rate as soon as they are ready, and serve the zooms
+   * that peaks at the context's rate do not reach. Can be changed at any time.
+   */
+  regeneratePeaks?: boolean;
   /**
    * The zoom level the provider starts at, in samples per pixel (default
    * 1024). The initial value only: afterwards the provider owns the level,
@@ -214,8 +226,9 @@ export interface WebAudioProviderProps {
   /**
    * The owner of the annotations (#867): make it with
    * `useCreateAnnotationStore` and change the annotations with its methods.
-   * The provider publishes what it holds and writes nothing back. Without it
-   * there are no annotations.
+   * The provider publishes what it holds and keeps no copy; it writes one
+   * thing, the seconds of tick-based annotations at the engine's tempo
+   * (#1099). Without it there are no annotations.
    */
   annotationStore?: AnnotationStore;
   /**
@@ -327,6 +340,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   const {
     arrangement,
     mono = false,
+    regeneratePeaks = false,
     samplesPerPixel: samplesPerPixelProp,
     zoomLevels,
     automaticScroll = false,
@@ -545,6 +559,12 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     isLoopEnabledRef,
     seedLoop,
   } = useLoopState({ engineRef, adapterRef, arrangement });
+  const deriveAnnotationSeconds = useAnnotationSeconds({
+    annotationStore,
+    arrangement,
+    engineRef,
+    adapterRef,
+  });
   const {
     selectedTrackId,
     setSelectedTrackId: setSelectedTrackIdControl,
@@ -554,12 +574,11 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
 
   // Everything the provider publishes about the tracks, derived from the
   // arrangement during render and never written back (#812).
-  const baseScale = useMemo(() => Math.min(...stableZoomLevels), [stableZoomLevels]);
   const view = useArrangementView(arrangement, {
     samplesPerPixel,
     sampleRate,
     mono,
-    baseScale,
+    regeneratePeaks,
     placeholderSampleRate: isSampleRateKnown ? sampleRate : null,
   });
   const { tracks, duration } = view;
@@ -754,6 +773,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
         // A new engine is at 0: its own play starts at the cursor.
         const { cursor } = playback.getSnapshot();
         if (cursor !== 0) engine.seek(cursor);
+        deriveAnnotationSeconds(engine);
       },
       follow: (engine) => {
         // What the app does with the engine itself (#1297), and the engine's own

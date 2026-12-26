@@ -683,7 +683,7 @@ function LoadingStatus() {
 
 ## Annotation Store Hooks
 
-An `AnnotationStore` (type from `@waveform-playlist/core`) owns the annotations. Both providers take one as their `annotationStore` prop, publish what it holds and write nothing back; every change, the library's and yours, is a call to its `set(list)`, `update(fn)` or `rename(from, to)`. These hooks are in the core entry of `@waveform-playlist/browser`. The store itself, `beforeChange`, what it refuses and how to save the annotations are in the [Annotations guide](/docs/react/guides/annotations#the-annotation-store).
+An `AnnotationStore` (type from `@waveform-playlist/core`) owns the annotations. Both providers take one as their `annotationStore` prop, publish what it holds and keep no copy; every change, the library's and yours, is a call to its `set(list)`, `update(fn)` or `rename(from, to)`. These hooks are in the core entry of `@waveform-playlist/browser`. The store itself, `beforeChange`, what it refuses and how to save the annotations are in the [Annotations guide](/docs/react/guides/annotations#the-annotation-store).
 
 ### useCreateAnnotationStore
 
@@ -694,7 +694,8 @@ function useCreateAnnotationStore(
 ): AnnotationStore;
 
 interface AnnotationStoreOptions {
-  /** Returns the list to store: `next` to accept, `current` to refuse, another list to adjust. */
+  /** Returns the list to store: `next` to accept, `current` to refuse, another list to adjust.
+   *  An adjusted list with the same content as `current` changes nothing and tells nobody. */
   beforeChange?: (
     next: readonly AnnotationData[],
     current: readonly AnnotationData[]
@@ -1408,7 +1409,7 @@ function useIntegratedRecording(
 
 The hook keeps no copy of the tracks: it reads the arrangement when a take starts and when it ends. The take is placed at the playlist's cursor. At the end it is added to the track it was started on with one `arrangement.updateTrack()`, so a take, together with the clips it trims, removes or splits (punch-in), is one undo step.
 
-`startRecording()` resolves `false`, records nothing and sets `error` when no track is selected, before the playlist's first ready (`arrangement.canPlay`, `useIsPlaying().canPlay`), while the playlist plays (start the take, then `play()`), when the arrangement holds no track of the selected id, for a MIDI track, and for a track that holds a clip whose audio is not loaded (still loading, failed to load, or a clip that cannot be made from its audio); then, when no microphone is open (`No microphone stream available`) or the open one has ended. Each of the others starts with `Cannot start recording: ` and one about a track names it, for example `Cannot start recording: the selected track "t1" is not in the arrangement. Add it with arrangement.addTrack() first.` At the end of a take, a track that is gone (`Recording completed but track "t1" no longer exists. The recorded audio could not be saved.`) or one the arrangement refuses the take on (`Recording completed but the take could not be saved on track "t1": …`, with the arrangement's error as `cause`) sets `error` and keeps nothing.
+`startRecording()` resolves `false`, records nothing and sets `error` when no track is selected, before the playlist's first ready (`arrangement.canPlay`, `useIsPlaying().canPlay`), while the playlist plays (start the take, then `play()`), when the arrangement holds no track of the selected id, for a MIDI track, and for a track that holds a clip whose audio is not loaded (still loading, failed to load, or a clip that cannot be made from its audio); then, when no microphone is open (`No microphone stream available`) or the open one has ended. Each of the others starts with `Cannot start recording: ` and one about a track names it, for example `Cannot start recording: the selected track "t1" is not in the arrangement. Add it with arrangement.addTrack() first.` The track of a take cannot be removed until the take is saved. A take whose track an Undo, a Redo or an aborted transaction took away, and which is not back when the take ends, sets `error` (`The recording on "Vocals" could not be saved: the track is gone.`) and `lostTake`, which holds its audio; so does a take the arrangement refuses (`… the track does not take it.`, with the arrangement's error as `cause`).
 
 #### Options
 
@@ -1474,6 +1475,10 @@ interface UseIntegratedRecordingReturn {
 
   // Error handling
   error: Error | null;
+  // The last take that was recorded and is on no track, with its place in
+  // seconds: { trackId, audioBuffer, start, duration, offset }. Set together
+  // with error; null otherwise, and once the next take starts.
+  lostTake: LostTake | null;
 }
 ```
 
@@ -2171,7 +2176,7 @@ A recording's elapsed time and preview peaks as React state, at most `updateRate
 function useRecordingProgress(
   progress: RecordingProgressSource,
   options?: { updateRate?: number } // Default: 10 (updates per second)
-): RecordingProgress; // { duration: number; peaks: (Int8Array | Int16Array)[] }
+): RecordingProgress; // { duration: number; peaks: (Int8Array | Int16Array)[]; lineSamplesPerPixel?: number }
 ```
 
 ### useMicrophoneLevel
@@ -2211,6 +2216,7 @@ type MeterSource = ValueSource<MeterLevels>;
 interface RecordingProgress {
   duration: number; // Elapsed seconds
   peaks: (Int8Array | Int16Array)[]; // Per-channel preview peaks
+  lineSamplesPerPixel?: number; // Set at 2 samples per pixel and closer: how many of the pairs fill a pixel
 }
 type RecordingProgressSource = ValueSource<RecordingProgress>;
 ```

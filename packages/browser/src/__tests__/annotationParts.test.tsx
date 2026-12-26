@@ -1388,6 +1388,20 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
       act(() => probe.controls.setTimeFormat('hh:mm:ss.u'));
       expect(shown()).toEqual(['00:00:01.0', '00:00:02.0']);
     });
+
+    it('a text that is not a time stays, with the message of the app', async () => {
+      const { container } = await mount(kind, <SelectionTimeInputs notATime="Keine Zeit" />);
+      act(() => probe.controls.setSelection(1, 2));
+      const [start, end] = container.querySelectorAll('input');
+      fireEvent.change(start, { target: { value: 'soon' } });
+      fireEvent.keyDown(start, { key: 'Enter' });
+      expect([start.value, end.value]).toEqual(['soon', '00:00:02.000']);
+      const messages = [...container.querySelectorAll('[role="alert"]')];
+      expect(messages.map((message) => message.textContent)).toEqual(['Keine Zeit']);
+      // The next selection of the provider is shown, not hidden by the text.
+      act(() => probe.controls.setSelection(3, 4));
+      expect(start.value).toBe('00:00:03.000');
+    });
   }
 );
 
