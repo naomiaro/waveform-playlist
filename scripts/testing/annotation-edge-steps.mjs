@@ -102,10 +102,16 @@ export function withEngineSteps(drag, { isInTicks }) {
   };
 }
 
-const SNAPS = {
-  decisecond: { seconds: (at) => Math.round(at * 10) / 10 },
-  beat: { tick: (at) => Math.round(at / 960) * 960 },
-};
+/** The snap of the view, by core's functions: on a midpoint they decide the side. */
+function snapOf(core, snapTo) {
+  const { sampleRate, samplesPerPixel } = EDGE_VIEW;
+  const grid = { scaleMode: 'temporal', sampleRate, samplesPerPixel };
+  const beats = { meterEntries: [{ tick: 0, numerator: 4, denominator: 4 }], ppqn: 960 };
+  if (snapTo === 'decisecond') {
+    return { seconds: (at) => core.snapSample(at * sampleRate, snapTo, grid) / sampleRate };
+  }
+  return snapTo === 'beat' ? { tick: (at) => core.snapTick(at, snapTo, beats) } : undefined;
+}
 
 function tickOf(seconds) {
   return Math.round(seconds * 960);
@@ -198,7 +204,7 @@ export function createModelEditor(core, drag, { showsOnly, isInTicks = false, ha
       const moved = core.moveAnnotationEdgeDrag(record, stored(), {
         by: { seconds: (px * EDGE_VIEW.samplesPerPixel) / EDGE_VIEW.sampleRate },
         tempo: isInTicks ? tempo : null,
-        snap: SNAPS[drag.snapTo],
+        snap: snapOf(core, drag.snapTo),
         linkEndpoints: drag.linkEndpoints,
       });
       if (!moved) return;

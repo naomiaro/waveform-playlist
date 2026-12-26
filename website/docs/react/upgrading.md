@@ -650,6 +650,38 @@ setLoopEnabled(true);
 
 For a loop that is set during a selection or an annotation there is nothing to replace.
 
+## Tick-based annotations can be edited: a drag, a boundary key and an action button change their ticks
+
+**Packages:** `@waveform-playlist/browser`, `annotations`.
+
+Under `WebAudioProvider`, dragging an edge and the boundary keys (`[` `]` `{` `}`) now move the `startTick` and `endTick` of a tick-based annotation (one with both), as in `<daw-editor>`. In v18 they changed nothing and wrote a warning.
+
+An action button of the list may change `startTick` and `endTick` too, or turn a list from one kind into the other. One that changes only the seconds of a tick-based annotation is still refused, with a warning that names the ticks.
+
+Without a tempo, all of these are refused as in v18, with a new text: before the engine is ready, between two engines, and always under `MediaElementProvider`.
+
+If you render `AnnotationText` yourself with a `store` and `controls`, give it the new prop `hasTempo`, a function that says whether there is a tempo. Without it, a button cannot change the times of a tick-based annotation, as in v18. `AnnotationList` passes it. A list component of your own in `AnnotationIntegrationContext` gets it in its props.
+
+**Find:** tick-based annotations, their buttons, and code that waits for the old warning:
+
+```bash
+grep -rnE "startTick|endTick|AnnotationAction|edits seconds-based annotations only" src
+```
+
+**Replace with:** nothing, if the user may edit them. To keep a tick-based list as it is, turn editing off (the `editable` option), or refuse the change in the store's `beforeChange`. A button that changes the seconds changes the ticks instead:
+
+```tsx
+// Before
+action: (annotation) => {
+  annotation.end += 0.01;
+},
+
+// After, in a tick-based list
+action: (annotation) => {
+  annotation.endTick! += 48;
+},
+```
+
 ## Tick-based annotations stay on their beats when the tempo changes
 
 **Packages:** `@waveform-playlist/browser`, `core`.
@@ -657,6 +689,8 @@ For a loop that is set during a selection or an annotation there is nothing to r
 Under `WebAudioProvider`, the `start` and `end` of an annotation with both `startTick` and `endTick` now follow the engine's tempo, tempos set at a tick included, as in `<daw-editor>`. One on 2 to 2.6 s at 120 bpm is on about 1.71 to 2.23 s at 140 bpm: in your store, where it is drawn, and where a play of it ends. In v18 it stayed at 2 to 2.6 s until your app wrote other seconds. The seconds are also derived when an engine is ready and after each change of the store, so `start` and `end` that do not match the ticks at the tempo are replaced. The ticks count in the adapter's `ppqn` (192 for the Tone.js adapter, unless you give it another).
 
 The store's subscribers are told of the new seconds, and `beforeChange` is asked. A rule that refuses every change of an annotation leaves it on its old seconds, and is asked again at the next change of the store or the tempo.
+
+When your app writes only the seconds of a tick-based annotation, they are put back, with one warning per annotation: set `startTick` and `endTick`.
 
 A change of the tempo also ends an annotation edge drag in progress, and the edges go back.
 

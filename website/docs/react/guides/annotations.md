@@ -96,7 +96,7 @@ interface AnnotationData {
 
 A tick-based list is judged on its ticks (the React editor draws and plays an annotation by its `start` and `end`, which follow the ticks: see [Tick-Based Annotations and the Tempo](#tick-based-annotations-and-the-tempo)); a seconds-based list is judged on the clip-time grid, so annotations laid end to end in decimal seconds (an end of `0.1 + 0.2`, the next start `0.3`) touch. Order is not a rule: the store sorts each list it is given by start (by `startTick` in a tick-based list), and annotations that start together by their end, so a zero-length annotation comes before the one that starts where it is (the boundary math takes an annotation's neighbours from its place in the list); annotations equal in both keep the given order. An annotation may be shorter than the 0.1 s minimum of an edge drag (loaded that way).
 
-The React editor edits seconds. A tick-based list is drawn from its seconds, but its times are not edited here: an edge drag, a boundary key and an action button that would change a tick-based annotation's times change nothing and write `[waveform-playlist] annotation "<id>" is tick-based: the React editor edits seconds-based annotations only. The change is refused.` (text and id edits work). `<daw-annotation-track>` edits tick-based lists.
+A tick-based list is edited in ticks, a seconds-based one in seconds: an edge drag, a boundary key and an action button keep the kind of the list. Editing ticks needs a tempo: see [Editing a Tick-Based List](#editing-a-tick-based-list).
 
 ### Tick-Based Annotations and the Tempo
 
@@ -121,6 +121,24 @@ annotationStore.getAnnotations()[0].start; // about 1.71
 - An annotation whose ticks give a time the store refuses keeps its seconds, with one warning.
 - A change of the tempo ends an edge drag that is in progress, and the edges go back to where they were before it.
 - A seconds-based annotation stays on its seconds. `MediaElementProvider` has no tempo, and leaves both kinds as they are.
+- When your app changes only the seconds of a tick-based annotation, they are put back, with one warning per annotation. Set `startTick` and `endTick`.
+
+### Editing a Tick-Based List
+
+Under `WebAudioProvider`, dragging an edge and the boundary keys move `startTick` and `endTick`, as in `<daw-editor>`. An edge lands on a whole tick, and the seconds follow.
+
+- **The tempo is the engine's,** with every tempo set at a tick when the adapter has them (the native one); with Tone.js it is the one bpm.
+- **A boundary key** moves an edge by 10 ms at the tempo there, and by one tick at the least.
+- **An annotation is a 128th note long at the least** (in a seconds-based list, 0.1 s).
+- **A musical [`snap`](/docs/react/guides/beats-and-bars#snap-to-grid)** (`'beat'`, `'1/16'`) snaps to the beats of the list, also where the tempo changes. The meter is the `BeatsAndBarsProvider`'s. A time value (`'second'`), and a snap function of your own, work on the seconds: the edge lands on the tick nearest to that time.
+
+Without a tempo the change is refused: before the engine is ready, between two engines, and always under `MediaElementProvider`. Nothing changes, and the console says:
+
+```text
+[waveform-playlist] annotation "verse" is tick-based, and there is no tempo to move its ticks by: that needs a WebAudioProvider whose engine is ready. The change is refused.
+```
+
+Text and id edits, and adding or removing an annotation, work without a tempo. For buttons that change ticks, see [Action Buttons](#action-buttons).
 
 The library's own edits stop at a neighbour, or carry it with linked endpoints: an edge drag and the boundary keys. An edit of the library whose list would still break a rule (Escape putting an edge back where your app added an annotation during the drag, an action button whose action makes two annotations overlap) changes nothing and writes a console warning that names the rule, in every build, once per drag:
 
@@ -522,6 +540,29 @@ const annotationActions: AnnotationAction[] = [
 ];
 
 <AnnotationList actions={annotationActions} />;
+```
+
+In a [tick-based list](#editing-a-tick-based-list), change the ticks. The seconds follow them, so an action that changes only `start` or `end` is refused, with a warning. The `+` for such a list:
+
+```tsx
+const STEP = 48; // a 16th note at 192 ticks to a beat, the Tone.js adapter's `ppqn`
+
+const longer: AnnotationAction = {
+  text: '+',
+  title: 'Move the end a 16th note later',
+  repeats: true,
+  action: (annotation, index, annotations, opts) => {
+    const next = annotations[index + 1];
+    const room = !next
+      ? Infinity
+      : opts.linkEndpoints
+        ? next.endTick! - next.startTick!
+        : next.startTick! - annotation.endTick!;
+    const delta = Math.min(STEP, room);
+    annotation.endTick! += delta;
+    if (opts.linkEndpoints && next) next.startTick! += delta;
+  },
+};
 ```
 
 An Enter held on a button runs its action once, however long the key is held. Set `repeats: true` on an action that is a step, as `+` above: a held Enter then runs it again and again. Leave it out where a repeat would do harm (split, delete).

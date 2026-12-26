@@ -98,7 +98,7 @@ waveform-playlist/
   - `dBUtils.ts` — `dBToNormalized`, `normalizedToDb`, `gainToNormalized` (dB ↔ 0-1 conversions for VU meters)
   - `valueSource.ts` — `ValueSource<T>` (`subscribe` + `getSnapshot`), `createValueSource()`, `MeterLevels`/`MeterSource`, `RecordingProgress`/`RecordingProgressSource`, `silentMeterLevels()` (values that change ~60 times a second and are kept out of UI state)
   - `annotations/store.ts` — `createAnnotationStore(initial?, { beforeChange? })`, `AnnotationStore`, `AnnotationStoreOptions`: the one owner of the annotations, which both React providers take as `annotationStore` (#867). `set` / `update` apply before they return; every list is put in time order and validated (finite numeric `start`/`end` and ticks, unique ids, and the rules of `listRules.ts`; a `TypeError` otherwise); `beforeChange(next, current)` accepts, refuses or adjusts each change; `updateAnnotationsIfValid(store, fn)` is one `update` that returns the rule broken instead of throwing (the editors' own edits use it and warn). `annotations/devFreeze.ts` (not exported) freezes what it holds outside production builds
-  - `annotations/listRules.ts` — the rules a list of annotations follows (#960): every time in range (`isAnnotationTime`: from 0 to under the clip-time limit on the grid; a given tick 0 or more), one kind (`isTickBasedAnnotation`: both ticks), none ending before it starts, no overlap; a tick list judged on its ticks, a seconds list on the clip-time grid. `compareAnnotationOrder` (the store's order: start, then end, judged on ticks or the grid), `annotationEntryProblem`, `annotationListProblem` (internal: the store's), `annotationProblemMessage`, `changedTickBasedAnnotation` (the React editor's seconds-only check), `AnnotationProblem`, `AnnotationTimeField`. dawcore's `<daw-annotation-track>` judges its entries and requests with them.
+  - `annotations/listRules.ts` — the rules a list of annotations follows (#960): every time in range (`isAnnotationTime`: from 0 to under the clip-time limit on the grid; a given tick 0 or more), one kind (`isTickBasedAnnotation`: both ticks), none ending before it starts, no overlap; a tick list judged on its ticks, a seconds list on the clip-time grid. `compareAnnotationOrder` (the store's order: start, then end, judged on ticks or the grid), `annotationEntryProblem`, `annotationListProblem` (internal: the store's), `annotationProblemMessage`, `changedTickBasedAnnotation` and `changedDerivedSeconds` (what an action button of React's list may not change, without a tempo and with one), `AnnotationProblem`, `AnnotationTimeField`. dawcore's `<daw-annotation-track>` judges its entries and requests with them.
   - `mixerGesture.ts` — `createMixerGesture()`, `MixerGesture`: the gesture id of one mixer control, so that a fader drag is one undo step of the engine's mixer setters (#843). In core, not the engine, so dawcore's `<daw-editor>` can use it and keep its engine import lazy
   - `sliderTouch.ts` — `followSliderTouch(input, press)`, `SLIDER_TOUCH_ACTION`: a finger that scrolls from a range input leaves its value; every slider of both editors and of the WAM parameter panel uses it
   - `holdFocus.ts` — `holdFocus(doc, isMoved)`: gives the focus back to an element that lost it by being moved in the DOM (a dragged clip or track in React, a track reorder in dawcore)
@@ -406,7 +406,7 @@ interface AudioClip {
   │   ├── createProviderPlayback.ts     # a provider's playback over core's play state (#1341): the frame loop, the two time refs, the playing annotation's mark, the cursor a selection drag draws
   │   ├── usePausedAnnotationMark.ts    # while paused, the playing annotation is the one the cursor is in
   │   ├── usePlayback.ts                # usePlayback: reads the play state into React; usePlayer: gives it the provider's engine or media player
-  │   ├── useAdapterSource.ts           # the adapter for the WAV export: the one in place, or of the engine being built; tells an annotation edge drag that the engine leaves
+  │   ├── useAdapterSource.ts           # the adapter for the WAV export: the one in place, or of the engine being built; the tempo of the engine there is, and that it leaves, for the annotation edits
   │   ├── useNextPlayer.ts              # what a waiting play waits for: the engine or the media player in place, or the next one
   │   ├── useMergedTheme.ts             # the theme prop merged over defaultTheme
   │   ├── useAnnouncer.tsx              # the announcer of a provider (core's) and the two live regions it draws
@@ -440,7 +440,7 @@ interface AudioClip {
   │   ├── useSelectionDrag.ts           # The selection drag of both views; commits on release during playback
   │   ├── useSelectionDragTarget.ts     # What a drag at rest draws to, and how it is put back when it ends without a release (internal SelectionDragContext, both providers)
   │   ├── useSelectionState.ts          # Selection state (owned by the hook, handed to the engine)
-  │   ├── useSnapFunction.ts            # The snap function of a snap value (core's SnapTo), as ClipInteractionProvider builds it (exported)
+  │   ├── useSnapFunction.ts            # The snap function of a snap value (core's SnapTo), as ClipInteractionProvider builds it (exported); the snap of an annotation edge (internal)
   │   ├── useStoredAnnotations.ts       # The annotations of an AnnotationStore (useSyncExternalStore)
   │   ├── useTimeFormat.ts              # Time formatting
   │   ├── useTrackDynamicEffects.ts     # Per-track effects
@@ -787,7 +787,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - `controllers/editor-playback.ts` — the editor's play state: core's `createPlayback` over its engine, and the `daw-starting` / `daw-play` / `daw-pause` / `daw-stop` / `daw-seek` / `daw-error` events it sends
   - `controllers/player-playback.ts` — the same for `<daw-player>`, over its audio element: `daw-play` / `daw-pause` / `daw-stop` / `daw-ended` / `daw-error`
   - `ClipPointerHandler` (`interactions/clip-pointer-handler.ts`) — Move (header drag) and trim (boundary drag) with engine delegation
-  - `snap-position.ts` — the snap of every site (clip move and trim, selection, seek click, annotation edges) in both scale modes: `snapSecondsAt` / `snapTickAt` over core's `snapTickLine`, `snapTick` and `snapSample`, from the editor's `snapTo`
+  - `snap-position.ts` — the snap of every site (clip move and trim, selection, seek click, annotation edges) in both scale modes: `snapSecondsAt` / `tickSnapOf` over core's `snapTickLine`, `snapTick` and `snapSample`, from the editor's `snapTo`
   - `splitAtPlayhead` (`interactions/split-handler.ts`) — Split clip at current playhead position (S key)
   - `takenBeforeAnnotationKeys` (core's `shortcutsFirst.ts`) — each connected `<daw-keyboard-shortcuts>` registers a check there for the `<daw-editor>` it is in (a custom shortcut, or Stop while playing or recording), asked by the `<daw-annotation-track>`s of that editor and their `<daw-annotation-list>`s before they take a key
   - `clip-peak-sync.ts` — Regenerates peaks after split/trim via `_syncPeaksForChangedClips`

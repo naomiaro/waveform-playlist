@@ -1685,6 +1685,8 @@ function moveAnnotationEdgeDrag(
 interface AnnotationEdgeDragMove {
   by: { seconds: number; ticks?: number }; // the pointer from its press; ticks where the view is even in ticks
   tempo: AnnotationTempo | null;
+  // `seconds` is asked in a list in seconds, and through the tempo in a tick-based
+  // one without `tick`; `tick` in a tick-based one.
   snap?: { seconds?(at: number): number; tick?(at: number): number };
   linkEndpoints: boolean;
   duration?: number;
@@ -1717,9 +1719,16 @@ function annotationsBeforeEdgeDrag(
 ): readonly AnnotationData[];
 /** The id of an annotation whose times (start, end, startTick, endTick)
  *  differ between the lists while it is tick-based in either, matched by id
- *  (an addition or removal is not a change), or null. The React editor
- *  refuses such an edit: it edits seconds only. */
+ *  (an addition or removal is not a change), or null. The React annotation
+ *  list refuses an action button that makes such a change without a tempo. */
 function changedTickBasedAnnotation(
+  current: readonly AnnotationData[],
+  next: readonly AnnotationData[]
+): string | null;
+/** The id of a tick-based annotation whose seconds differ between the lists
+ *  while its ticks do not, or null. With a tempo the seconds follow the ticks,
+ *  so such a change would not last: an editor refuses it and names the ticks. */
+function changedDerivedSeconds(
   current: readonly AnnotationData[],
   next: readonly AnnotationData[]
 ): string | null;
@@ -2129,7 +2138,7 @@ function useStoredAnnotations(store: AnnotationStore): readonly AnnotationData[]
 ```
 
 - Validation, in every build: the initial list, `set`, `update`'s result and `beforeChange`'s result, each put in time order first. Every annotation needs finite numeric `start` and `end` (and finite ticks, when given), each time from 0 to less than 2^22 s on the clip-time grid (`isAnnotationTime`) and each given tick 0 or more; ids are unique; the list is all tick-based (both ticks) or all seconds-based; no annotation ends before it starts (equal is allowed); no two overlap (touching is fine). A tick-based list is judged on its ticks, a seconds-based one on the clip-time grid (an end of `0.1 + 0.2` touches a start of `0.3`). Otherwise a `TypeError` (`[waveform-playlist] Invalid annotations: ` and `annotation "<id>" needs numeric start and end (got <type> and <type>). …`, `two annotations have the id "<id>".`, `annotation "<id>" has a startTick or endTick that is not a number.`, or the sentence of `annotationProblemMessage`) and the store keeps its value.
-- The library's own edits that would break a rule (Escape or a preview release after the app added an annotation where the drag's bounds go, a boundary key, an `AnnotationList` action button) change nothing and warn, every build, once per drag: `[waveform-playlist] <annotationProblemMessage> The change is refused.` A drag move is computed over the current list. A carried neighbour the app moves during a drag is left where the app put it. The React editor edits seconds only: on a tick-based annotation the drag, the boundary keys and an action that changes its times are refused with `[waveform-playlist] annotation "<id>" is tick-based: the React editor edits seconds-based annotations only. The change is refused.` (text and id edits are not).
+- The library's own edits that would break a rule (Escape or a preview release after the app added an annotation where the drag's bounds go, a boundary key, an `AnnotationList` action button) change nothing and warn, every build, once per drag: `[waveform-playlist] <annotationProblemMessage> The change is refused.` A drag move is computed over the current list. A carried neighbour the app moves during a drag is left where the app put it. A tick-based list is edited in ticks under `WebAudioProvider`: the drag and the boundary keys move `startTick`/`endTick` at the engine's tempo (the adapter's conversions, else the engine's one bpm), and an action button may change them. A musical `snap` value snaps to the beats of the list, any other by the seconds. An action that changes only the seconds of a tick-based annotation is refused with `[waveform-playlist] annotation "<id>" is tick-based: its start and end follow its startTick and endTick; change those. The change is refused.` Without a tempo (no engine yet, or `MediaElementProvider`) the drag, the keys and an action that changes its times are refused with `[waveform-playlist] annotation "<id>" is tick-based, and there is no tempo to move its ticks by: that needs a WebAudioProvider whose engine is ready. The change is refused.` (text and id edits, additions and removals are not). Seconds an app writes to the store without their ticks are put back under `WebAudioProvider`, with one warning per annotation.
 - In a development build (`process.env.NODE_ENV` is not `'production'`, unset included; with no `process` at all nothing is frozen) the list, each annotation and its `lines` are frozen, including the objects passed in: an array write (`annotations.sort()`) throws in any code, a field assignment throws in strict code (every module). Copy first: `[...list].sort(…)`.
 - Subscribers are told synchronously after a change; one that throws is warned about and the others are still told.
 - Two `update`s in one tick both land, in either order, whoever makes them (an app write, a drag release, a boundary key, a list edit).
@@ -2210,6 +2219,13 @@ interface AnnotationTextProps {
   tabStopId?: string | null;
   /** Asked before F2 enters a row: true leaves the key to a shortcut that goes first. */
   takesKeyFirst?: TakesKeyFirst;
+  /**
+   * Whether there is a tempo, asked when an action button is pressed. While
+   * there is one, a button may change the ticks of a tick-based annotation,
+   * not its seconds alone. Without one, or without this function, it may not
+   * change its times. `AnnotationList` passes it.
+   */
+  hasTempo?: () => boolean;
 }
 // Removed (#867): onAnnotationUpdate. The id field refuses an empty id and an id another
 // annotation has (nothing written; the stored id is shown again).
@@ -2236,7 +2252,7 @@ interface AnnotationTextProps {
 //   AnnotationBoxesWrapperIntegrationProps: widgetProps?: { role: 'listbox';
 //     'aria-orientation': 'horizontal'; 'aria-label': string; onKeyDown; onFocus }, spread onto
 //     the element that holds the boxes.
-//   AnnotationTextIntegrationProps: gridProps, tabStopId and takesKeyFirst, as AnnotationTextProps above.
+//   AnnotationTextIntegrationProps: gridProps, tabStopId, takesKeyFirst and hasTempo, as AnnotationTextProps above.
 // AnnotationBox (annotations package) takes the same tabIndex (default -1),
 // accessibleName and touchOptimized (default false); its edge handles are out of the Tab order and the accessibility tree
 // (tabIndex -1, role="none", aria-hidden). AnnotationBoxesWrapper takes widgetProps. <AnnotationProvider> provides
