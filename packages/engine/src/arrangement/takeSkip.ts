@@ -33,8 +33,8 @@ const RESTS_BELOW_SECONDS = 1e-6;
 /** Added while the playback has not begun, so that audio which is still on its
  *  way when the take is stopped is skipped too. The stop waits 1.25 s at most. */
 const NOT_BEGUN_MARGIN_SECONDS = 2;
-/** A context's clock moves a block at a time, or several: it stands still long
- *  enough for two readings nearly always, and never in a clock without blocks. */
+/** How often the clock is read at most until two readings agree. It moves a block
+ *  or more at a time, so the second try nearly always does. */
 const CLOCK_READINGS = 10;
 
 /**
