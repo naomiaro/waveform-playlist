@@ -3448,7 +3448,7 @@ interface RecordingTake {
 //   begun it is more than was captured. `of`: the take given to addTake(), or a track id (the newest take on it; what
 //   plays now when there is none). 0 for a take without playback. Read it while the take runs, with each block of audio
 //   (a context that has just started reports an output latency of 0), and before the take is removed. For code that
-//   captures audio itself. A capture that begins after the playback counts against the latency; never below 0. Measured
+//   captures audio itself. A capture that begins after the playback counts against the lookAhead, all of it at most. Measured
 //   from the last takePosition() before the phase became 'recording'. On two audio contexts accurate to one block.
 // For the two editors: attachPlayback(arrangement, playback): () => void — says how the editor around the engine
 //   plays, its view's rate and zoom included; returns the detach function.

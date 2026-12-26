@@ -15,7 +15,7 @@ const LATE = 0.12; // the look-ahead and the output latency
  * An adapter on a clock of its own whose position rests for `rest` seconds
  * after each play (a count-in), and a take captured on `capture`.
  */
-async function overdub({ rest = 0, hasPlayEnd = true } = {}) {
+async function overdub({ rest = 0, hasPlayEnd = true, lookAhead = 0.1 } = {}) {
   const arrangement = createArrangement({
     tracks: [{ ...createTrack({ name: 'A', clips: [] }), id: 'A' }],
   });
@@ -27,7 +27,7 @@ async function overdub({ rest = 0, hasPlayEnd = true } = {}) {
   const adapter = {
     ...recordingAdapter(),
     audioContext: context as unknown as AudioContext,
-    lookAhead: 0.1,
+    lookAhead,
     play: (from: number) => void (playing = { from, at: context.currentTime + rest }),
     stop: () => void (playing = null),
     pause: () => void (playing = null),
@@ -249,8 +249,27 @@ describe('takeSkip: what was captured before the playback began', () => {
     expect(takeSkip(arrangement, take)).toBeCloseTo(LATE - 0.01, 9);
   });
 
-  it('is never below 0: a capture that begins later than the playback is heard skips nothing', async () => {
+  it('a position asked for while the take records does not place it again', async () => {
     const { arrangement, engine, remove, pass } = await overdub();
+    remove();
+    const { take, capture, begin } = startingTake();
+    arrangement.addTake(take);
+    takePosition(arrangement);
+    begin();
+    engine.play();
+    pass(0.3);
+    capture.currentTime += 0.3;
+    takePosition(arrangement);
+    expect(takeSkip(arrangement, take)).toBeCloseTo(LATE, 9);
+  });
+
+  // Without a look-ahead the sound can begin later than the position says
+  // (Firefox), so a position that is ahead of the capture proves nothing.
+  it.each([
+    [0.1, 0.02],
+    [0, 0.02],
+  ])('a late capture takes the look-ahead away at most: of %s s', async (lookAhead, left) => {
+    const { arrangement, engine, remove, pass } = await overdub({ lookAhead });
     remove();
     const { take, capture, begin } = startingTake();
     arrangement.addTake(take);
@@ -261,7 +280,7 @@ describe('takeSkip: what was captured before the playback began', () => {
     begin();
     pass(0.2);
     capture.currentTime += 0.2;
-    expect(takeSkip(arrangement, take)).toBe(0);
+    expect(takeSkip(arrangement, take)).toBeCloseTo(left, 9);
   });
 
   describe('a clock that moves between two readings', () => {
@@ -276,20 +295,21 @@ describe('takeSkip: what was captured before the playback began', () => {
       let reads = 0;
       Object.defineProperty(capture, 'currentTime', {
         get: () => {
-          const read = now;
+          // It has moved since the position was read.
           if (moves(++reads)) {
             now += step;
             context.currentTime += step;
           }
-          return read;
+          return now;
         },
       });
       return { ...all, reads: () => reads };
     }
 
     it('is read again until it stood still', async () => {
-      const { skipped } = await jumping(0.0087, (read) => read <= 3);
+      const { skipped, reads } = await jumping(0.0087, (read) => read <= 3);
       expect(skipped()).toBeCloseTo(0.016 + LATE, 9);
+      expect(reads()).toBe(4);
     });
 
     it('that never stands still: a bounded number of times, off by one step at most', async () => {
@@ -309,10 +329,9 @@ describe('takeSkip: what was captured before the playback began', () => {
       let reads = 0;
       Object.defineProperty(capture, 'currentTime', {
         get: () => {
-          const read = now;
           now += ++reads === 5 ? 0.0001 : 0.01;
           context.currentTime = currentTime + now - from;
-          return read;
+          return now;
         },
       });
       expect(Math.abs(skipped() - (0.016 + LATE))).toBeLessThan(0.00011);

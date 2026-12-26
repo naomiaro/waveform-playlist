@@ -55,9 +55,11 @@ const CLOCK_READINGS = 10;
  * each clock moves in blocks of its own, and the lead is then off by up to the
  * longer block (3 ms, or 10 with `latencyHint: 'playback'`). Known from the first
  * reading in which the position has moved; a seek or a tempo after it changes
- * nothing. Below 0 when the capture began later than that: less of the latency
- * is skipped, and none of it at most. A clip cannot start before its audio does,
- * so a capture that is later than the latency lies early by the rest.
+ * nothing. Below 0 when the capture began later than that, by the look-ahead at
+ * most: an adapter that has one has scheduled its sound for the position. Without
+ * one the sound can begin later than the position says (Firefox starts a source
+ * when the task that started it has ended, up to 40 ms late in our runs), so a
+ * position that is ahead of the capture proves nothing.
  */
 export class TakeSkip {
   private _latency = 0;
@@ -121,7 +123,7 @@ export class TakeSkip {
         if (!this._isLeadFinal) this._takeLead(now);
       });
     }
-    return Math.max(0, this._latency + this._lead);
+    return this._latency + this._lead;
   }
 
   private _takeLatency(now: PlaybackLatency): void {
@@ -139,7 +141,7 @@ export class TakeSkip {
     const played = reading.position - now.playedFrom;
     this._isLeadFinal = played >= RESTS_BELOW_SECONDS;
     this._lead = this._isLeadFinal
-      ? reading.captured - (played - (this._placedAfter ?? 0))
+      ? Math.max(-now.lookAhead, reading.captured - (played - (this._placedAfter ?? 0)))
       : reading.captured + NOT_BEGUN_MARGIN_SECONDS;
   }
 

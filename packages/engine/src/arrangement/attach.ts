@@ -248,7 +248,7 @@ export function playbackSamplesPerPixel(arrangement: Arrangement): number | null
  *
  * - what was captured before the playback began (`RecordingTake.captureStart`),
  *   a count-in included; a capture that began later than the playback counts
- *   against the latency;
+ *   against the look-ahead;
  * - how late the musician hears the playback: the adapter's `lookAhead`, and
  *   the round trip the app gave it, else its output latency, as the adapter had
  *   them when the playback began.
