@@ -35,6 +35,16 @@ export const SEQUENCE_TRACK_IDS: readonly string[];
 /** Sequences written out, which the random ones seldom reach. */
 export const FIXED_SELECTION_SEQUENCES: readonly (readonly SelectionStep[])[];
 
+/** An app that answers a change with another one; see `createAnswers`. */
+export interface SelectionAnswers {
+  /** Call `give` from inside the delivery of the next change. */
+  toNext(give: () => void): void;
+  forget(): void;
+}
+
+/** Call it before the editor is given the arrangement: its app is then told first. */
+export function createAnswers(arrangement: Arrangement): SelectionAnswers;
+
 export function selectionSequence(
   seed: number,
   options?: { readonly length?: number }
@@ -44,6 +54,7 @@ export function compareSelections(
   sequence: readonly SelectionStep[],
   options: {
     readonly arrangement: Arrangement;
+    readonly answers: SelectionAnswers;
     readonly makeTrack: (id: string) => ArrangementTrack;
     readonly editor: SelectionEditor;
   }

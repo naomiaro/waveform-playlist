@@ -958,7 +958,7 @@ grep -rnE --exclude-dir=node_modules "removeTrack\(|daw-track-remove|\.focus\(" 
 
 ### Install `@waveform-playlist/engine` 16
 
-`@dawcore/components` calls the engine's clip methods by clip id (`removeClip(clipId, options)`, `moveClip(clipId, delta)`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`), which engine 15 does not have: its peer range is `>=16.0.0-next.18 <17.0.0-0`, and engine 15 is outside it. The range starts at the first engine with `takeSkip`, which the editor imports; an earlier 16.0.0 prerelease does not have it. A page that calls these methods on `editor.arrangement` or `editor.engine` drops the track id too (the engine's upgrade entry is in the [React upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#the-clip-methods-take-a-clip-id-and-no-track-id)).
+`@dawcore/components` calls the engine's clip methods by clip id (`removeClip(clipId, options)`, `moveClip(clipId, delta)`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`), which engine 15 does not have: its peer range is `>=16.0.0-next.19 <17.0.0-0`, and engine 15 is outside it. The range starts at the first engine whose changes say which tracks they took away (`removedTrackIds`), by which the editor clears its selected track; it also has `takeSkip`, which the editor imports. An arrangement made by an earlier 16.0.0 prerelease is refused by the engine. A page that calls these methods on `editor.arrangement` or `editor.engine` drops the track id too (the engine's upgrade entry is in the [React upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#the-clip-methods-take-a-clip-id-and-no-track-id)).
 
 **Find:**
 
@@ -1734,6 +1734,8 @@ When the selected track was removed, taken away by an Undo, given a new id or dr
 An id whose track `setTracks()` dropped while the editor was in the document now stays through a disconnect, a move within the page and a new adapter, and its row is drawn selected when the track comes back. It was cleared by each of them. The React editor does the same in a hidden `<Activity>`.
 
 When such a track comes back through the arrangement's `addTrack()`, as another track that is given its id or by a Redo, `editor.engine` holds it as its selected track again, as in the React editor. Its `selectedTrackId` stayed `null` until the next selection.
+
+While the editor is in the document, an id whose track `setTracks()` dropped also stays when another track is changed or removed, through the arrangement or with `editor.removeTrack()`, and through an undo or a redo of such an edit. Each of them cleared it. It is cleared when a track of that id is back and is then removed, or when a page sets `editor.selectedTrackId = null`.
 
 A new value of a page's own input, or the click of a checkbox or a radio button, in a custom controls row selects the row's track once the event is over. It now does so also when its handler took the editor out of the document, as in the React editor; before, nothing was selected.
 
