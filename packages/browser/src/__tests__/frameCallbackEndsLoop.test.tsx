@@ -94,6 +94,7 @@ const WAVEFORM_DATA = WaveformData.create({
 function mountMediaElement(): Player {
   let time = 0;
   let start = 0;
+  let isPlaying = false;
   const playout = {
     addTrack() {},
     getTrack: () => undefined,
@@ -104,11 +105,16 @@ function mountMediaElement(): Player {
     off() {},
     play(_when?: number, offset?: number) {
       start = time = offset ?? 0;
+      isPlaying = true;
     },
-    pause() {},
+    pause() {
+      isPlaying = false;
+    },
     stop() {},
     seekTo(seconds: number) {
       time = seconds;
+      // A play that is moved is heard from there on.
+      if (isPlaying) start = seconds;
     },
     setPlaybackRate() {},
     getCurrentTime: () => time,
