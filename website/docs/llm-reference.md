@@ -1695,6 +1695,12 @@ function storedAnnotationEdgeDrag(
   drag: AnnotationEdgeDrag,
   held: readonly AnnotationData[]
 ): AnnotationEdgeDrag;
+/** The record after annotations got new ids (`renamed`, old to new, all at
+ *  once): the drag goes on with the same annotations. */
+function renamedAnnotationEdgeDrag(
+  drag: AnnotationEdgeDrag,
+  renamed: ReadonlyMap<string, string>
+): AnnotationEdgeDrag;
 /** `held` with the drag's moves: what is drawn, and what a release writes.
  *  Null when the drag is over: the dragged annotation is gone, or something
  *  else has changed its times. */

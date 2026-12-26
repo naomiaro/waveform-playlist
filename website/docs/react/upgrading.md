@@ -854,6 +854,8 @@ In v18 an edge drag let go of a neighbour it had moved as soon as your app chang
 
 - When your app sets the `end` of a neighbour whose `start` the drag carries, the `start` stays the drag's and the release lands. In v18 the release could be refused with a warning, because the two annotations overlapped. This holds for the built-in boxes too.
 - Without `preview`, Escape puts such a `start` back, and puts a neighbour your app had moved before the drag reached it back where your app put it. In v18 the first stayed where the drag had it, and the second went to where it was at the start of the drag.
+- When your app gives a neighbour the drag has moved a new id with the store's `rename`, the drag goes on with it. In v18 the release changed nothing in the built-in boxes (the edge went back to where it was), and without `preview` Escape left the neighbour's edge moved.
+- Without `preview`, a `rename` of the dragged annotation cancels the drag, and the edges go back, as with Escape. In v18 the drag ended with the edges moved. With `preview` they were back in v18 too.
 
 **Find:** `grep -rnE "useAnnotationDragHandlers|annotationStore" src`
 
