@@ -166,6 +166,53 @@ const beatTimes = (arrangement: Arrangement, adapter: NativePlayoutAdapter) =>
     .getTracks()[0]
     .clips.map((clip) => adapter.ticksToSeconds((clip as { startTick: number }).startTick));
 
+describe('NativePlayoutAdapter.onMusicalTimeChange', () => {
+  it('is told of every change, made on the adapter or on its transport', () => {
+    const adapter = make();
+    const told = vi.fn();
+    adapter.onMusicalTimeChange(told);
+    const { transport } = adapter;
+    const changes: Array<() => void> = [
+      () => adapter.setTempo(90),
+      () => transport.setTempo(60, 960 as Tick),
+      () => transport.removeTempo(960 as Tick),
+      () => transport.clearTempos(),
+      () => adapter.setMeter(3, 4),
+      () => transport.setMeter(7, 8, 2880 as Tick),
+      () => transport.removeMeter(2880 as Tick),
+      () => transport.clearMeters(),
+      () => (adapter.musicalTime = TIME),
+    ];
+    for (const change of changes) {
+      told.mockClear();
+      change();
+      expect(told, String(change)).toHaveBeenCalled();
+    }
+  });
+
+  it('has the new time already when it tells', () => {
+    const adapter = make();
+    const seen: MusicalTime[] = [];
+    adapter.onMusicalTimeChange(() => seen.push(adapter.musicalTime));
+    adapter.transport.setTempo(60);
+    expect(seen).toEqual([{ tempos: [{ tick: 0, bpm: 60, interpolation: 'step' }], meters: [] }]);
+  });
+
+  it('keeps one listener; null and dispose() take it away', () => {
+    const adapter = make();
+    const first = vi.fn();
+    const second = vi.fn();
+    adapter.onMusicalTimeChange(first);
+    adapter.onMusicalTimeChange(second);
+    adapter.transport.setTempo(60);
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
+    adapter.onMusicalTimeChange(null);
+    adapter.transport.setTempo(70);
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('a new engine on a new native adapter', () => {
   function rebuilt(options?: NativePlayoutAdapterOptions) {
     const { arrangement, adapter, engine } = played([0.5, 1.5, 2.5, 4]);

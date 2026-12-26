@@ -1,5 +1,6 @@
-import type { TrackId } from '@waveform-playlist/core';
+import type { SetTempoOptions, TrackId } from '@waveform-playlist/core';
 import {
+  TempoMap,
   isPositiveFinite,
   isValidTempo,
   meterProblem,
@@ -21,13 +22,11 @@ import type {
   SchedulerListenerError,
   ContextFrame,
 } from './types';
-import type { SetTempoOptions } from './timeline/tempo-map';
 import { Clock } from './core/clock';
 import { Scheduler, ListenerErrorLog } from './core/scheduler';
 import { assertValidLoopRange, assertLoopRangeSpansATick } from './core/loop-range';
 import { Timer, DEFAULT_TIMER_INTERVAL_MS } from './core/timer';
 import { SampleTimeline } from './timeline/sample-timeline';
-import { TempoMap } from './timeline/tempo-map';
 import { MeterMap } from './timeline/meter-map';
 import {
   quantizeTick as quantizeTickOnGrid,
@@ -468,7 +467,7 @@ export class Transport {
       return;
     }
     if (end !== undefined) {
-      const endTick = this._tempoMap.secondsToTicks(end);
+      const endTick = this.timeToTick(end);
       this._scheduler.rewindTo(endTick);
       this._clipPlayer.dropFrom(endTick);
       this._metronomePlayer.dropFrom(endTick);
@@ -581,7 +580,7 @@ export class Transport {
     this._scheduler.reset(seconds);
     // generate() finds the clips that start from here on; the ones that began
     // before are started mid-clip.
-    this._clipPlayer.onPositionJump(this._tempoMap.secondsToTicks(seconds));
+    this._clipPlayer.onPositionJump(this.timeToTick(seconds));
     this._scheduler.advance(this._clock.getTime());
     return seconds;
   }
@@ -599,9 +598,7 @@ export class Transport {
   /** Where a bounded play ends; undefined for one that goes on. */
   private _setEndTime(endTime: number | undefined): void {
     this._endTime = endTime;
-    this._scheduler.setPlayEnd(
-      endTime !== undefined ? this._tempoMap.secondsToTicks(endTime) : null
-    );
+    this._scheduler.setPlayEnd(endTime !== undefined ? this.timeToTick(endTime) : null);
     this._clipPlayer.setPlayEnd(endTime ?? null);
   }
 
@@ -624,7 +621,7 @@ export class Transport {
     }
     this._clipPlayer.restartTracks(
       new Set(trackIds),
-      this._tempoMap.secondsToTicks(this._position()),
+      this.timeToTick(this._position()),
       this._scheduler.scheduledTo
     );
   }
@@ -852,8 +849,8 @@ export class Transport {
    *  applied in seconds so the error names the caller's unit. */
   setLoopSeconds(enabled: boolean, startSec: number, endSec: number): void {
     assertValidLoopRange('Transport.setLoopSeconds', enabled, startSec, endSec, 'second');
-    const startTick = this._tempoMap.secondsToTicks(startSec);
-    const endTick = this._tempoMap.secondsToTicks(endSec);
+    const startTick = this.timeToTick(startSec);
+    const endTick = this.timeToTick(endSec);
     assertLoopRangeSpansATick(
       'Transport.setLoopSeconds',
       enabled,
@@ -1013,7 +1010,7 @@ export class Transport {
 
   /** Convert transport time (seconds) to an integer tick position, using the tempo map. */
   timeToTick(seconds: number): Tick {
-    return this._tempoMap.secondsToTicks(seconds);
+    return this._tempoMap.secondsToTicks(seconds) as Tick;
   }
 
   /** Convert transport time (seconds) to a fractional tick position — for
@@ -1296,7 +1293,7 @@ export class Transport {
     this._playing = true;
     this._setEndTime(endTime);
 
-    const playPositionTick = this._tempoMap.secondsToTicks(currentTime);
+    const playPositionTick = this.timeToTick(currentTime);
     const meter = this._meterMap.getMeter(playPositionTick);
     const totalBeats = meter.numerator * this._countInBars;
 
@@ -1394,7 +1391,7 @@ export class Transport {
     // A bounded play(start, end) is defined in seconds; its tick bound moves
     // with the tempo.
     if (this._endTime !== undefined) {
-      this._scheduler.setPlayEnd(next.secondsToTicks(this._endTime));
+      this._scheduler.setPlayEnd(next.secondsToTicks(this._endTime) as Tick);
     }
     this._followTempoChange();
   }

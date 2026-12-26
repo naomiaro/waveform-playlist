@@ -107,6 +107,14 @@ export interface PlayoutAdapter {
    * one tempo, with `setTempo(bpm)`, when there was only one.
    */
   musicalTime?: MusicalTime;
+  /**
+   * Take the one listener that is told after every change of `musicalTime`,
+   * whoever made it, with `musicalTime` and the conversions at the new time
+   * already; `null` takes it away. The engine sets it, and so hears a tempo the
+   * app sets on the adapter's own transport. Optional: without it only changes
+   * made through the engine or the arrangement reach them.
+   */
+  onMusicalTimeChange?(callback: (() => void) | null): void;
   /** Convert ticks to seconds using the adapter's tempo map. Accepts a
    *  fractional tick position (e.g. from secondsToTicksExact). */
   ticksToSeconds?(tick: number): number;

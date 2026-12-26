@@ -3,7 +3,7 @@ import { ClipPlayer } from '../audio/clip-player';
 import { DEFAULT_FADE_TYPE } from '@waveform-playlist/core';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
 import type { TrackNode } from '../audio/track-node';
-import { TempoMap } from '../timeline/tempo-map';
+import { TempoMap } from '@waveform-playlist/core';
 import type { Tick } from '../types';
 
 // At 120 BPM, 960 PPQN, 48kHz:
@@ -347,10 +347,10 @@ describe('ClipPlayer', () => {
     const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([makeTrack([clip])], new Map([['track-1', createMockTrackNode('track-1')]]));
 
-    player.onPositionJump(tempoMap.secondsToTicks(0.3));
+    player.onPositionJump(tempoMap.secondsToTicks(0.3) as Tick);
     expect(ctx.createBufferSource).not.toHaveBeenCalled();
 
-    player.onPositionJump(tempoMap.secondsToTicks(0.25));
+    player.onPositionJump(tempoMap.secondsToTicks(0.25) as Tick);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const source = (ctx.createBufferSource as any).mock.results[0].value;
     const [, offset, duration] = source.start.mock.calls[0];

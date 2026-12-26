@@ -1,6 +1,19 @@
-import { isValidPpqn, isValidTempo, shownValue } from '@waveform-playlist/core';
-import type { TempoChange, TempoInterpolation } from '@waveform-playlist/core';
-import type { Tick, TempoEntry } from '../types';
+import type { MusicalTime, TempoChange, TempoInterpolation } from './musicalTime';
+import type { SnapTempo } from './utils/snap';
+import { isValidPpqn, isValidTempo } from './utils/tempoMeterRules';
+import { shownValue } from './shownValue';
+
+/** A tempo of a `TempoMap`. */
+export interface TempoEntry {
+  /** Tick position where this tempo starts */
+  readonly tick: number;
+  /** Beats per minute */
+  readonly bpm: number;
+  /** How to arrive at this BPM from the previous entry */
+  readonly interpolation: TempoInterpolation;
+  /** Cached cumulative seconds up to this tick (for O(log n) lookup). Derived — do not set manually. */
+  readonly secondsAtTick: number;
+}
 
 const CURVE_EPSILON = 1e-15;
 /** |slope − 0.5| below this is treated as a linear ramp. The curve's exponent
@@ -181,7 +194,7 @@ export class TempoMap {
     if (typeof init === 'number') {
       TempoMap._validateBpm(init);
       this._entries = sealEntries([
-        { tick: 0 as Tick, bpm: init, interpolation: 'step', secondsAtTick: 0 },
+        { tick: 0, bpm: init, interpolation: 'step', secondsAtTick: 0 },
       ]);
     } else {
       if (token !== INTERNAL) {
@@ -221,7 +234,7 @@ export class TempoMap {
       }
       validateInterpolation(interpolation);
       return {
-        tick: tick as Tick,
+        tick: tick,
         bpm,
         // First entry is always 'step' — there's no previous entry to ramp from
         interpolation: i === 0 ? 'step' : freezeInterpolation(interpolation),
@@ -231,7 +244,7 @@ export class TempoMap {
     return base._derive(entries, 0);
   }
 
-  getTempo(atTick: Tick = 0 as Tick): number {
+  getTempo(atTick: number = 0): number {
     return this._getTempoAt(atTick);
   }
 
@@ -250,7 +263,7 @@ export class TempoMap {
   /** Return a new map with `bpm` at `atTick` (replacing an existing entry
    *  there). Tick 0 is always 'step'. Throws on an invalid BPM, curve slope
    *  or atTick (non-negative integer); this map is never modified. */
-  withTempo(bpm: number, atTick: Tick = 0 as Tick, options?: SetTempoOptions): TempoMap {
+  withTempo(bpm: number, atTick: number = 0, options?: SetTempoOptions): TempoMap {
     TempoMap._validateBpm(bpm);
     validateTick('atTick', atTick);
     const requested = options?.interpolation ?? 'step';
@@ -280,7 +293,7 @@ export class TempoMap {
   /** Return a new map without the entry at exactly `atTick`. The tick-0 entry
    *  is permanent (a map must always have a tempo), and a tick with no entry
    *  is a no-op — both return this same map. An invalid tick throws. */
-  withoutTempo(atTick: Tick): TempoMap {
+  withoutTempo(atTick: number): TempoMap {
     validateTick('atTick', atTick);
     if (atTick === 0) return this;
     const i = this._entries.findIndex((e) => e.tick === atTick);
@@ -328,16 +341,16 @@ export class TempoMap {
   }
 
   /** Tick position → seconds. Accepts a fractional position (e.g. the value
-   *  secondsToTicksExact returned) as well as an integer Tick. */
+   *  secondsToTicksExact returned) as well as an integer one. */
   ticksToSeconds(ticks: number): number {
     assertFiniteInput('ticks', ticks);
     return assertFiniteResult('ticks ' + ticks, this._ticksToSecondsInternal(ticks));
   }
 
-  /** Seconds → integer ticks, rounded once here at the `Tick` boundary.
+  /** Seconds → integer ticks, rounded once here.
    *  Use secondsToTicksExact() for sub-tick placement. */
-  secondsToTicks(seconds: number): Tick {
-    return Math.round(this.secondsToTicksExact(seconds)) as Tick;
+  secondsToTicks(seconds: number): number {
+    return Math.round(this.secondsToTicksExact(seconds));
   }
 
   /** Seconds → fractional tick position (unrounded). The integer producers
@@ -410,7 +423,7 @@ export class TempoMap {
   }
 
   /** Get the interpolated BPM at a tick position */
-  private _getTempoAt(atTick: Tick): number {
+  private _getTempoAt(atTick: number): number {
     const entryIndex = this._entryIndexAt(atTick);
     const entry = this._entries[entryIndex];
     const nextEntry = entryIndex < this._entries.length - 1 ? this._entries[entryIndex + 1] : null;
@@ -613,4 +626,21 @@ export class TempoMap {
     }
     return lo;
   }
+}
+
+const FOUR_FOUR = [{ tick: 0, numerator: 4, denominator: 4 }];
+
+/**
+ * The tempo of a `MusicalTime` whose ticks are counted in `ppqn`: between
+ * seconds and ticks, not rounded, and its meters. An empty list is 120 bpm or
+ * 4/4. Throws for tempos `TempoMap.fromTempos` refuses; the meters are not checked.
+ */
+export function tempoOf({ tempos, meters }: MusicalTime, ppqn: number): SnapTempo {
+  const map = tempos.length > 0 ? TempoMap.fromTempos(ppqn, tempos) : new TempoMap(ppqn);
+  return {
+    ppqn,
+    meterEntries: meters.length > 0 ? meters : FOUR_FOUR,
+    secondsToTicks: (seconds) => map.secondsToTicksExact(seconds),
+    ticksToSeconds: (tick) => map.ticksToSeconds(tick),
+  };
 }

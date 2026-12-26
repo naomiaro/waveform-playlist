@@ -6,7 +6,6 @@ export type {
   SchedulerEvent,
   SchedulerListener,
   TransportOptions,
-  TempoEntry,
   TransportPosition,
   MeterSignature,
   MeterEntry,
@@ -21,7 +20,6 @@ export { Clock, RENDER_QUANTUM_FRAMES } from './core/clock';
 export { Scheduler, type SchedulerOptions } from './core/scheduler';
 export { Timer, DEFAULT_TIMER_INTERVAL_MS, type TimerOptions } from './core/timer';
 export { SampleTimeline } from './timeline/sample-timeline';
-export { TempoMap, type SetTempoOptions, type TempoMapInternalToken } from './timeline/tempo-map';
 export { MeterMap } from './timeline/meter-map';
 export {
   quantizeTick,

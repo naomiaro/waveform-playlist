@@ -19,6 +19,7 @@ export class NativePlayoutAdapter implements PlayoutAdapter {
   private readonly _latencies: GivenLatencies;
 
   private _onPlaybackEnded: (() => void) | null = null;
+  private _onMusicalTimeChange: (() => void) | null = null;
 
   constructor(audioContext: AudioContext, options?: NativePlayoutAdapterOptions) {
     this._audioContext = audioContext;
@@ -30,6 +31,9 @@ export class NativePlayoutAdapter implements PlayoutAdapter {
     // issues, through this adapter OR directly on adapter.transport, is not
     // a completion and the engine must not treat it as one.
     this._transport.on('ended', () => this._onPlaybackEnded?.());
+    // Every change, also one the app makes on `adapter.transport`.
+    this._transport.on('tempochange', () => this._onMusicalTimeChange?.());
+    this._transport.on('meterchange', () => this._onMusicalTimeChange?.());
   }
 
   get audioContext(): AudioContext {
@@ -265,6 +269,12 @@ export class NativePlayoutAdapter implements PlayoutAdapter {
     this._transport.musicalTime = time;
   }
 
+  /** The engine hears here that the tempo or a time signature changed (engine
+   *  `PlayoutAdapter.onMusicalTimeChange`). */
+  onMusicalTimeChange(callback: (() => void) | null): void {
+    this._onMusicalTimeChange = callback;
+  }
+
   ticksToSeconds(tick: number): number {
     return this._transport.tickToTime(tick);
   }
@@ -292,6 +302,7 @@ export class NativePlayoutAdapter implements PlayoutAdapter {
 
   dispose(): void {
     this._onPlaybackEnded = null;
+    this._onMusicalTimeChange = null;
     this._transport.dispose();
   }
 }
