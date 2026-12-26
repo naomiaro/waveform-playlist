@@ -82,10 +82,12 @@ describe('SpectrogramChannel keeps the picture until the new one is drawn', () =
   });
 
   it('a chunk that has no canvas in the shorter clip is given back', () => {
-    const { trim, draw, live } = mount(at(0, 1500));
+    const { trim, draw, live, lefts } = mount(at(0, 1500));
     draw();
     expect(live.size).toBe(2);
-    trim(at(0, 900));
+    // The old second chunk is still shown under the new first one.
+    trim(at(900, 600));
+    expect(lefts()).toEqual([-900, 100, 0]);
     expect([...live]).toEqual(['clip-ch0-chunk0']);
   });
 

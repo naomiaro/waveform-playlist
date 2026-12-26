@@ -66,6 +66,7 @@ describe('SpectrogramOrchestrator.setClipPart', () => {
   it('a clip registered again is drawn whole from its new part', async () => {
     const { orch, mockPool } = await drawn();
     const part = { offsetSamples: 500, durationSamples: 9000 };
+    orch.setClipPart('c', { offsetSamples: 4000, durationSamples: 26000 });
     orch.registerClip({
       clipId: 'c',
       trackId: 't',
