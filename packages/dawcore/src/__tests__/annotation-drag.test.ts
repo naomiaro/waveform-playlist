@@ -1267,6 +1267,52 @@ describe('AnnotationDragHandler', () => {
       expect(t.times()).toEqual([a, [b[0], expect.closeTo(b[1]), b[2]], C]);
     });
 
+    it.each(['one task', 'two tasks'])(
+      'a carried neighbour replaced at other times (%s) keeps them through a move and the release',
+      async (when) => {
+        const t = await dragged(-50); // a 1-1.5, b 1.5-4
+        t.element('b').remove();
+        if (when === 'two tasks') await flush();
+        added(t.track, 'b', 8, 9);
+        expect(t.times()).toEqual([['a', 1, 1.5], C, ['b', 8, 9]]);
+        t.move(-60);
+        t.release();
+        expect(t.times()).toEqual([['a', 1, expect.closeTo(1.4)], C, ['b', 8, 9]]);
+      }
+    );
+
+    // The set waits while the list has no room for it, and the drag's end makes it.
+    it.each<[string, (a: HTMLElement) => void]>([
+      ['is removed', (a) => a.remove()],
+      ['gets another id', (a) => void (a.id = 'z')],
+      ['gets other times', (a) => void ((a as unknown as { end: number }).end = 1.9)],
+    ])('the dragged one %s and another takes the place it had', async (_, change) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const t = await dragged(50);
+      t.element('b').remove();
+      t.move(60); // a 1-2.6
+      change(t.element('a'));
+      t.element('c').start = 2.2;
+      await flush();
+      await flush();
+      expect(t.data('c')).toMatchObject({ start: 2.2, end: 7 });
+      expect(handler.isActive).toBe(false);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('the dragged one moves to another track with an end set in the same task', async () => {
+      const t = await dragged(50);
+      const other = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
+      document.body.appendChild(other);
+      const a = t.element('a');
+      a.end = 4.5; // over b, in the track it leaves
+      other.append(a);
+      await flush();
+      await flush();
+      expect(other.annotations.map((x) => [x.start, x.end])).toEqual([[1, 4.5]]);
+      expect(t.times()).toEqual([['b', 2, 4], C]);
+    });
+
     it('an element enters where the drag made room, and stays there', async () => {
       const t = await dragged(-50);
       t.track.linkEndpoints = false;

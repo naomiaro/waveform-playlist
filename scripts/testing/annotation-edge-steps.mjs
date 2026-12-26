@@ -29,7 +29,7 @@ export const EDGE_VIEW = { sampleRate: 48000, samplesPerPixel: 480 };
 /** What a run of many drags must have met. */
 export const EDGE_DRAG_EVENTS = [
   ...['neighbour', 'other', 'dragged', 'ticks', 'text', 'add'],
-  ...['removed', 'renamed', 'dragged renamed', 'dragged removed', 'cancel', 'release'],
+  ...['removed', 'again', 'renamed', 'dragged renamed', 'dragged removed', 'cancel', 'release'],
 ];
 
 function tickOf(seconds) {
@@ -57,7 +57,16 @@ export function edgeDragOf(seed) {
     if (kind < 0.86) return { do: 'set', what: 'dragged', id, ...times() };
     if (kind < 0.88) return { do: 'ticks', id };
     if (kind < 0.91) return { do: 'text', id, text: 't' + Math.round(random() * 100) };
-    if (kind < 0.93) return { do: 'remove', what: 'removed', id: pick(others) };
+    if (kind < 0.92) return { do: 'remove', what: 'removed', id: pick(others) };
+    if (kind < 0.94) {
+      // Replaced: at times that no pointer and no other step gives an edge.
+      const { start, end } = times();
+      const replaced = { id: pick([...NEIGHBOURS[id], ...others]) };
+      return [
+        { do: 'remove', what: 'removed', ...replaced },
+        { do: 'add', what: 'again', ...replaced, start: start + 0.005, end: end + 0.005 },
+      ];
+    }
     if (kind < 0.96) return { do: 'rename', what: 'renamed', id: pick(others), to: newId() };
     if (kind < 0.97) return { do: 'remove', what: 'dragged removed', id };
     if (kind < 0.98) return { do: 'rename', what: 'dragged renamed', id, to: newId() };
@@ -68,7 +77,7 @@ export function edgeDragOf(seed) {
     id,
     edge: pick(['start', 'end']),
     linkEndpoints: random() < 0.7,
-    steps: Array.from({ length: 3 + Math.floor(random() * 8) }, step),
+    steps: Array.from({ length: 3 + Math.floor(random() * 8) }, step).flat(),
     isCancelled: random() < 0.5,
   };
 }
@@ -186,7 +195,7 @@ export async function runEdgeDrag(core, drag, editor, options) {
     } else {
       const before = model.stored();
       const isInTicks = before.some((a) => a.startTick != null);
-      if (step.do !== 'add' && !before.some((a) => a.id === step.id)) continue;
+      if (before.some((a) => a.id === step.id) === (step.do === 'add')) continue;
       const isTimes = step.do === 'set' || step.do === 'add';
       if (isInTicks && (step.do === 'ticks' || (isTimes && !options.isInTicks))) continue;
       if (model.app(step) !== null) continue;

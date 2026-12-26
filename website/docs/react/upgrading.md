@@ -887,7 +887,7 @@ function KeepRange({ source, start, end }: { source: string; start: number; end:
 
 **Packages:** `@waveform-playlist/browser`.
 
-When your app changes `start`, `end`, `startTick` or `endTick` of the annotation whose edge is being dragged, the drag ends there. Your app's times stay, and a neighbour the drag had moved goes back to where it was, or stays when your app's times cover that place. In v18 the drag went on: the next move or the release wrote the drag's times over your app's, and without `preview` Escape wrote the times from the start of the drag. A change to another annotation or to a text does not end a drag, and neither does what the store's `beforeChange` makes of a move.
+When your app changes `start`, `end`, `startTick` or `endTick` of the annotation whose edge is being dragged, the drag ends there. Your app's times stay, and a neighbour the drag had moved goes back to where it was, or, without `preview`, stays where the drag had it when your app's times cover that place. (With `preview` the store still has the neighbour there, and refuses times over it with its `TypeError`, as in v18.) In v18 the drag went on: the next move or the release wrote the drag's times over your app's, and without `preview` Escape wrote the times from the start of the drag. A change to another annotation or to a text does not end a drag, and neither does what the store's `beforeChange` makes of a move.
 
 Under `WebAudioProvider` an engine that leaves during the drag (a new `createAdapter`, the provider unmounting) cancels it, and the edges go back, as with Escape. In v18 a new engine left the drag running, and without `preview` an unmount left the moves in the store.
 

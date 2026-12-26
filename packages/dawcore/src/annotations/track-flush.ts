@@ -49,8 +49,8 @@ const OBSERVED: MutationObserverInit = {
  * The moves of an edge drag that is not released. `without`: a list without them.
  * `onto`: `next`, a change of `from` (the store's list `held`, without them), with them on top again,
  * after the ids in `renamed` changed; `next` alone when they no longer fit. The drag
- * goes on from that list, unless `undo` is called. Without `onto` the page's changes
- * are made on the list as it is.
+ * goes on from that list, unless `undo` is called. Without `onto` the drag
+ * is over: the flush that takes the dragged annotation out takes the moves back too.
  */
 export interface Unreleased {
   without(list: readonly AnnotationData[]): readonly AnnotationData[];
@@ -185,7 +185,11 @@ export abstract class TrackFlush {
 
   private removeIds(ids: ReadonlySet<string>): void {
     const announce = [...ids].some((id) => this.selection.clearIf(id));
-    this.store.update((current) => current.filter((a) => !ids.has(a.id)));
+    // The moves of a drag that is over (no `onto`) go back with the annotation it was on.
+    const isOver = this.unreleased !== null && !this.unreleased.onto;
+    this.store.update((current) =>
+      (isOver ? this.withoutUnreleased(current) : current).filter((a) => !ids.has(a.id))
+    );
     noteChange();
     if (announce) this.selection.announce();
     this.idsChanged.emit({ renamed: new Map(), removed: ids });

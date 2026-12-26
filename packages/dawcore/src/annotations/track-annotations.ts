@@ -427,11 +427,10 @@ export class TrackAnnotations extends TrackFlush {
     { userEdit = true }: { userEdit?: boolean } = {}
   ): AnnotationProblem | null {
     this.flush();
-    // Before a user's edit every pending set is judged for good, also inside a flush
-    // (a drag cancelled by a removal or a rename) and on an element on its way into
-    // another track (a cancel in the release of a move): the edit lands last, as
-    // after an Escape. A write that is not an edit (the tempo sweep) lands over what
-    // the flush let in and leaves the rest waiting for the end of the task.
+    // Before a user's edit every pending set is judged for good: the edit lands last.
+    // A write that is not an edit (the tempo sweep, a drag that takes its moves back)
+    // lands over what the flush let in and leaves the rest waiting for the end of the
+    // task: a set may fit once this write, or the flush it is in, has made room.
     if (userEdit) this.applyPendingRequests('write');
     const problem = updateAnnotationsIfValid(this.store, fn);
     if (problem) onRefused(problem);

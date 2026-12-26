@@ -124,8 +124,8 @@ export function startAnnotationEdgeDrag(
  *
  * Null when the drag is over: the dragged annotation is gone, or the app has
  * changed its times (`start`, `end`, `startTick` or `endTick`; in a tick-based
- * list the ticks alone, whose seconds follow them). The list then stays as the
- * app wrote it. A change to a neighbour or to any other annotation does not
+ * list the ticks alone, whose seconds follow them). What is written then is
+ * `annotationsBeforeEdgeDrag`. A change to a neighbour or to any other annotation does not
  * end the drag.
  */
 export function annotationsDuringEdgeDrag(

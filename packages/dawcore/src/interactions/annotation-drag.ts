@@ -101,6 +101,7 @@ function ontoChange(
   const drag = {
     ...shown,
     before: refreshed(shown.before, annotationsBeforeEdgeDrag(shown, next)),
+    touched: refreshed(shown.touched, list),
     seen: refreshed(shown.seen, list),
   };
   return { list, drag };
@@ -292,31 +293,19 @@ export class AnnotationDragHandler {
   }
 
   /**
-   * The dragged annotation leaves, and the edges could not go back together
-   * with it (a neighbour belongs in its old place now). The neighbours go back
-   * once it has left, and in another track it has its times from before the
-   * drag. It leaves in this task, or not at all (a commit that throws). An
-   * annotation that takes its id in that flush is another one, so the record
-   * names none for that write.
+   * The dragged annotation leaves, and the edges could not go back while it is
+   * there (a neighbour belongs in its old place now). The flush that takes it
+   * out puts them back: it is made on the list without the moves, from which
+   * the annotation's times in another track come too. It leaves in this task,
+   * or not at all (a commit that throws).
    */
   private _restoreAfterRemoval(drag: DragState): void {
-    const owner = trackOwner(drag.track);
-    const without = (list: readonly AnnotationData[]) =>
-      annotationsBeforeEdgeDrag(drag.edges, list);
-    const offLeaving = owner.setUnreleased({ without });
-    const offIds = owner.onIdsChanged(({ renamed }) => {
-      const edges = renamedAnnotationEdgeDrag({ ...drag.edges, id: '' }, renamed);
-      stop();
-      owner.write(
-        (list) => annotationsBeforeEdgeDrag(edges, list),
-        (refused) => warnOncePerDrag(drag, refused)
-      );
-    });
-    const stop = () => {
-      offIds();
-      offLeaving();
-    };
-    queueMicrotask(stop);
+    const { edges } = drag;
+    queueMicrotask(
+      trackOwner(drag.track).setUnreleased({
+        without: (list) => annotationsBeforeEdgeDrag(edges, list),
+      })
+    );
   }
 
   /** Non-private (underscore convention) so tests can drive moves directly. */
@@ -470,7 +459,9 @@ export class AnnotationDragHandler {
     if (!restore) return;
     trackOwner(drag.track).write(
       (current) => annotationsBeforeEdgeDrag(drag.edges, current),
-      onRefused ?? ((refused) => warnOncePerDrag(drag, refused))
+      onRefused ?? ((refused) => warnOncePerDrag(drag, refused)),
+      // The page's sets that wait may fit once this has landed: not judged for good here.
+      { userEdit: false }
     );
   }
 

@@ -1126,10 +1126,92 @@ describe('useAnnotationDragHandlers', () => {
         expect(warn).not.toHaveBeenCalled();
       });
 
+      it('with a preview the store has the neighbour at its old place: it refuses times over it', () => {
+        const { store, preview } = dragged(true);
+        expect(() => store.update(put('a', { end: 1.1 }))).toThrow(TypeError);
+        expect(at(store)).toEqual([['a', 0, 1], ['b', 1, 2], c]);
+        expect(preview!.source.getSnapshot()).not.toBeNull();
+      });
+
+      it('without one it has the moves: a neighbour the dragged edge covers is not added back', () => {
+        const { store } = dragged(false);
+        const b = initial()[1];
+        act(() => store.update((l) => l.filter((x) => x.id !== 'b')));
+        expect(() => store.update((l) => [...l, b])).toThrow(TypeError);
+      });
+
       it.each(['store', 'unmount'])('another store, or an unmount (%s)', async (how) => {
         const { store, swap, unmount } = dragged(false);
         await act(async () => (how === 'store' ? swap(createAnnotationStore([])) : unmount()));
         expect(at(store)).toEqual([['a', 0, 1], ['b', 1, 2], c]);
+      });
+
+      // A pointer event between the commit and the effects that end the drag.
+      it.each(['move', 'release'])(
+        'another store, and a %s before the effects of that render',
+        async (event) => {
+          const store = createAnnotationStore(initial());
+          const second = createAnnotationStore(initial());
+          const { result, rerender } = renderHook(
+            ({ current }: { current: AnnotationStore }) => {
+              const handlers = useAnnotationDragHandlers({
+                store: current,
+                samplesPerPixel: SAMPLES_PER_PIXEL,
+                sampleRate: SAMPLE_RATE,
+                duration: 10,
+                linkEndpoints: true,
+              });
+              useLayoutEffect(() => {
+                if (current !== second) return;
+                if (event === 'move') handlers.onDragMove(moveEvent(0, 'end', 40));
+                else handlers.onDragEnd(endEvent(false));
+              });
+              return handlers;
+            },
+            { initialProps: { current: store } }
+          );
+          act(() => result.current.onDragStart(startEvent(0, 'end')));
+          act(() => result.current.onDragMove(moveEvent(0, 'end', 20)));
+          const told = vi.fn();
+          store.subscribe(told);
+          await act(async () => rerender({ current: second }));
+          expect(at(store)).toEqual([['a', 0, 1], ['b', 1, 2], c]);
+          expect(told).toHaveBeenCalledTimes(1);
+          expect(times(second.getAnnotations())).toEqual(times(initial()));
+        }
+      );
+
+      it('a view that goes away leaves the preview of a drag in another view alone', () => {
+        const { preview, store } = dragged(true);
+        const idle = mountWith(store, preview);
+        act(() => idle.unmount());
+        expect(preview!.source.getSnapshot()).not.toBeNull();
+      });
+
+      it('another preview: the first one is cleared, and the drag is over', () => {
+        const store = createAnnotationStore(initial());
+        const [first, second] = [0, 1].map(() => createValueSource<AnnotationData[] | null>(null));
+        const { result, rerender } = renderHook(
+          ({ preview }) =>
+            useAnnotationDragHandlers({
+              store,
+              samplesPerPixel: SAMPLES_PER_PIXEL,
+              sampleRate: SAMPLE_RATE,
+              duration: 10,
+              linkEndpoints: true,
+              preview,
+            }),
+          { initialProps: { preview: first } }
+        );
+        act(() => result.current.onDragStart(startEvent(0, 'end')));
+        act(() => result.current.onDragMove(moveEvent(0, 'end', 20)));
+        expect(first.source.getSnapshot()).not.toBeNull();
+        rerender({ preview: second });
+        expect(first.source.getSnapshot()).toBeNull();
+        act(() => result.current.onDragMove(moveEvent(0, 'end', 40)));
+        act(() => result.current.onDragEnd(endEvent(false)));
+        expect(second.source.getSnapshot()).toBeNull();
+        expect(times(store.getAnnotations())).toEqual(times(initial()));
       });
 
       it('a neighbour that gets the id of the removed one in the same task', async () => {

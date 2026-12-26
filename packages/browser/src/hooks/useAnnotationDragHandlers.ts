@@ -273,9 +273,15 @@ export function useAnnotationDragHandlers({
     return adapters.onLeaves(cancel);
   }, [adapters, cancel]);
 
-  // A drag that never ends (its component unmounts mid-drag) must not leave
-  // its preview on screen.
-  React.useEffect(() => abandon, [preview, abandon]);
+  // A drag that never ends (its component unmounts mid-drag, or gets another
+  // preview) must not leave its preview on screen.
+  React.useEffect(
+    () => () => {
+      if (dragRef.current) preview?.publish(null);
+      abandon();
+    },
+    [preview, abandon]
+  );
 
   const onDragStart = React.useCallback((event: DragStartEvent) => {
     const data = event.operation.source?.data as
@@ -353,12 +359,12 @@ export function useAnnotationDragHandlers({
   const onDragEnd = React.useCallback(
     (event: DragEndEvent) => {
       const drag = dragRef.current;
-      dragRef.current = null;
       if (!drag) return;
       if (drag.store !== storeRef.current) {
-        preview?.publish(null);
+        abandon();
         return;
       }
+      dragRef.current = null;
 
       if (!preview) {
         // The moves were written as they happened.
@@ -386,7 +392,7 @@ export function useAnnotationDragHandlers({
         }
       });
     },
-    [preview]
+    [preview, abandon]
   );
 
   return {
