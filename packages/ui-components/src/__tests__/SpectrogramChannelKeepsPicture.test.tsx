@@ -16,6 +16,9 @@ const at = (offsetPx: number, length: number) => ({
   durationSamples: length * 100,
 });
 
+let frames: FrameRequestCallback[] = [];
+const frame = () => act(() => frames.splice(0).forEach((callback) => callback(0)));
+
 function mount(first: ReturnType<typeof at>) {
   const registered: SpectrogramCanvasRegistration[] = [];
   const live = new Set<string>();
@@ -36,7 +39,13 @@ function mount(first: ReturnType<typeof at>) {
     trim: (part: ReturnType<typeof at>, more = {}) =>
       view.rerender(<SpectrogramChannel {...props} {...part} {...more} />),
     /** The worker has drawn every canvas it was given. */
-    draw: () => act(() => registered.splice(0).forEach((reg) => reg.onDrawn!())),
+    report: () => act(() => registered.splice(0).forEach((reg) => reg.onDrawn!())),
+    /** The same, and it is on the screen. */
+    draw() {
+      this.report();
+      frame();
+      frame();
+    },
     canvases: () => Array.from(view.container.querySelectorAll('canvas')),
     lefts: () =>
       Array.from(view.container.querySelectorAll('canvas')).map((c) => parseFloat(c.style.left)),
@@ -46,17 +55,23 @@ function mount(first: ReturnType<typeof at>) {
 describe('SpectrogramChannel keeps the picture until the new one is drawn', () => {
   beforeEach(() => {
     (HTMLCanvasElement.prototype as unknown as Prototype).transferControlToOffscreen = () => ({});
+    frames = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
+      frames.push(callback)
+    );
   });
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     delete (HTMLCanvasElement.prototype as unknown as Prototype).transferControlToOffscreen;
   });
 
   it('under the new canvas, in its place in the audio, and no longer the worker’s', () => {
-    const { trim, draw, canvases, lefts, registered, live } = mount(at(120, 600));
+    const page = mount(at(120, 600));
+    const { trim, canvases, lefts, registered, live } = page;
     const [old] = canvases();
-    draw();
+    page.draw();
     trim(at(150, 570));
     expect(canvases()).toHaveLength(2);
     expect(canvases()[0]).toBe(old);
@@ -64,26 +79,39 @@ describe('SpectrogramChannel keeps the picture until the new one is drawn', () =
     expect(registered).toHaveLength(1);
     expect(live.size).toBe(1);
     const [, fresh] = canvases();
-    draw();
+    page.draw();
     expect(canvases()).toEqual([fresh]);
   });
 
+  it('also after it is drawn, until the browser shows it', () => {
+    const page = mount(at(120, 600));
+    page.draw();
+    page.trim(at(150, 570));
+    page.report();
+    frame();
+    expect(page.lefts()).toEqual([-30, 0]);
+    frame();
+    expect(page.lefts()).toEqual([0]);
+  });
+
   it('a moving edge registers one picture at a time, and the latest part last', () => {
-    const { trim, draw, registered, lefts } = mount(at(120, 600));
-    draw();
+    const page = mount(at(120, 600));
+    const { trim, registered, lefts } = page;
+    page.draw();
     for (const px of [10, 20, 30, 40]) trim(at(120 - px, 600 + px));
     expect(registered.map((reg) => reg.offsetSamples)).toEqual([11000]);
     // Both are in their place: the edge is 40 px out, they start 40 and 30 px in.
     expect(lefts()).toEqual([40, 30]);
-    draw();
+    page.draw();
     expect(registered.map((reg) => reg.offsetSamples)).toEqual([8000]);
-    draw();
+    page.draw();
     expect(lefts()).toEqual([0]);
   });
 
   it('a chunk that has no canvas in the shorter clip is given back', () => {
-    const { trim, draw, live, lefts } = mount(at(0, 1500));
-    draw();
+    const page = mount(at(0, 1500));
+    const { trim, live, lefts } = page;
+    page.draw();
     expect(live.size).toBe(2);
     // The old second chunk is still shown under the new first one.
     trim(at(900, 600));
@@ -92,9 +120,10 @@ describe('SpectrogramChannel keeps the picture until the new one is drawn', () =
   });
 
   it('goes when the time is up, and the part that waits is registered then', () => {
-    vi.useFakeTimers();
-    const { trim, draw, registered, canvases } = mount(at(120, 600));
-    draw();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const page = mount(at(120, 600));
+    const { trim, registered, canvases } = page;
+    page.draw();
     trim(at(130, 590));
     trim(at(140, 580));
     act(() => vi.advanceTimersByTime(SPECTROGRAM_DRAW_LIMIT_MS - 1));

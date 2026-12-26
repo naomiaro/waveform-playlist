@@ -169,6 +169,24 @@ describe('<daw-editor>: the edge of a spectrogram clip is held', () => {
     expect(page.sent).toHaveLength(2);
   });
 
+  it('the old picture stays until the browser shows the new one', async () => {
+    const page = await mounted();
+    await page.drawn();
+    await page.hold('left', 30);
+    const frames: FrameRequestCallback[] = [];
+    const wait = vi
+      .spyOn(globalThis, 'requestAnimationFrame')
+      .mockImplementation((callback) => frames.push(callback));
+    page.sent[1].onDrawn.forEach((call) => call());
+    frames.shift()!(0);
+    await page.element().updateComplete;
+    expect(page.places()).toEqual([100, 130]);
+    frames.shift()!(0);
+    await page.element().updateComplete;
+    expect(page.places()).toEqual([130]);
+    wait.mockRestore();
+  });
+
   it('the right edge moves outward: the part that comes free is drawn', async () => {
     const page = await mounted();
     await page.drawn();

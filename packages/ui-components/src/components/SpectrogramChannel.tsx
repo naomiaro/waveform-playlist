@@ -267,7 +267,10 @@ export const SpectrogramChannel: FunctionComponent<SpectrogramChannelProps> = ({
           heightPx: waveHeight,
           ...(part.offset !== undefined ? { offsetSamples: part.offset } : {}),
           ...(part.duration !== undefined ? { durationSamples: part.duration } : {}),
-          onDrawn: () => setLayers((current) => current.drawn(layerId, canvasIdx)),
+          onDrawn: () =>
+            SpectrogramLayers.onScreen(() =>
+              setLayers((current) => current.drawn(layerId, canvasIdx))
+            ),
           ...(viewNumber !== undefined ? { viewNumber } : {}),
           ...(viewGetter ? { getScrollContainer: viewGetter } : {}),
         });

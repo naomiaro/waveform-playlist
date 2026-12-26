@@ -290,7 +290,8 @@ export class DawSpectrogramElement extends LitElement {
         heightPx: this.waveHeight,
         mono: this.mono,
         segments: top.part.segments,
-        onDrawn: () => this._setLayers((layers) => layers.drawn(top.id, i)),
+        onDrawn: () =>
+          SpectrogramLayers.onScreen(() => this._setLayers((layers) => layers.drawn(top.id, i))),
       });
       this._layers = this._layers!.registered(top.id, i);
       this._registeredCanvasIds.push(canvasId);

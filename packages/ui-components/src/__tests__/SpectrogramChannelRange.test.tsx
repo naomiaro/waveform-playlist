@@ -16,6 +16,7 @@ describe('SpectrogramChannel and the range of the audio it is drawn for', () => 
     (HTMLCanvasElement.prototype as unknown as Prototype).transferControlToOffscreen = () => ({});
   });
   afterEach(() => {
+    vi.restoreAllMocks();
     cleanup();
     delete (HTMLCanvasElement.prototype as unknown as Prototype).transferControlToOffscreen;
   });
@@ -73,6 +74,7 @@ describe('SpectrogramChannel and the range of the audio it is drawn for', () => 
       <SpectrogramChannel {...props} offsetSamples={4800} durationSamples={1_500_000} />
     );
     const before = Array.from(container.querySelectorAll('canvas'));
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => (callback(0), 0));
     const drawAll = () => act(() => registered.splice(0).forEach((reg) => reg.onDrawn!()));
     drawAll();
 

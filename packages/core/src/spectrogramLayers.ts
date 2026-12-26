@@ -61,6 +61,16 @@ export class SpectrogramLayers {
   /** The layer whose canvases the worker has; the layers under it only show. */
   readonly top: SpectrogramLayer;
 
+  /**
+   * Calls back once a picture that was reported as drawn is on the screen: the
+   * report can come a frame or two before the browser shows what the worker drew,
+   * and the old picture gone by then would leave a blank frame. In a hidden page
+   * no frame comes, and `SPECTROGRAM_DRAW_LIMIT_MS` ends the wait.
+   */
+  static onScreen(callback: () => void): void {
+    requestAnimationFrame(() => requestAnimationFrame(callback));
+  }
+
   constructor(
     /** The part the clip has now. */
     readonly part: SpectrogramPart,
