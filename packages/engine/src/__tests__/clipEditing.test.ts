@@ -37,6 +37,8 @@ function setup(
   const arrangement = createArrangement({ tracks: [track('Drums', clips)] });
   const previews: (ClipEdit | null)[] = [];
   const commits: ClipEdit[] = [];
+  /** What was asked to stay in view, and how many previews were drawn before. */
+  const followed: [part: string, delta: number, drawn: number][] = [];
   const history = { isHeld: false };
   const announcer = createAnnouncer();
   announceArrangement(arrangement, announcer);
@@ -52,6 +54,7 @@ function setup(
     arrangement: () => arrangement,
     view: (at) => (typeof view === 'function' ? view(at) : view),
     preview: (edit) => previews.push(edit),
+    follow: ({ part, delta }) => followed.push([part, delta, previews.length]),
     commit: (edit, run) => {
       commits.push(edit);
       run();
@@ -64,7 +67,7 @@ function setup(
     },
     announcer: () => announcer,
   });
-  return { arrangement, editing, previews, commits, history, said };
+  return { arrangement, editing, previews, commits, followed, history, said };
 }
 
 const held = (arrangement: Arrangement, id: string) =>
@@ -325,6 +328,36 @@ describe('a held key', () => {
     editing.keyDown({ key: 'M', code: '', repeat: false }, 'a', 'moveLater');
     editing.keyUp({ key: 'm', code: '' });
     expect(held(arrangement, 'a').start).toBe(4.125);
+  });
+});
+
+describe('what a held key asks to keep in view', () => {
+  it('is the clip at each step, before it is drawn, also at a limit, and at the release', () => {
+    const { editing, followed, previews } = setup([clip('a', 0.125, 1)]);
+    editing.keyDown(down('ArrowLeft'), 'a', 'moveEarlier');
+    editing.keyDown(down('ArrowLeft', true), 'a', 'moveEarlier');
+    expect(followed).toEqual([
+      ['move', -0.125, 0],
+      ['move', -0.125, 1],
+    ]);
+    editing.keyUp(down('ArrowLeft'));
+    expect(followed).toHaveLength(3);
+    expect(followed[2]).toEqual(['move', -0.125, 1]);
+    expect(previews).toHaveLength(2);
+  });
+
+  it('is the clip after a cancel, and nothing for a step at once', () => {
+    const { editing, followed } = setup([clip('a', 1, 1)]);
+    editing.keyDown(down(']'), 'a', 'trimStartLater');
+    editing.cancel();
+    expect(followed).toEqual([
+      ['left', 0.125, 0],
+      ['left', 0.125, 1],
+    ]);
+    editing.step('a', 'moveLater');
+    editing.setStart('a', 5);
+    editing.cancel();
+    expect(followed).toHaveLength(2);
   });
 });
 

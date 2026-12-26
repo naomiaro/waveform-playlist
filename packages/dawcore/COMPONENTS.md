@@ -415,6 +415,8 @@ Renders waveform data on canvas. Receives peak data as JS properties (not attrib
 
 Uses chunked rendering (1000px chunks) with virtual scrolling for performance. Only visible chunks are rendered. Dirty pixel tracking enables incremental updates without full redraws.
 
+`segments` (a property only, `readonly ClipSegment[]`, the type is `@waveform-playlist/core`'s) draws stretches of the waveform at zooms of their own, for a clip under a tempo that changes inside it: each says from where to where in the peaks it goes (`start`, `end`, counted in min/max pairs, fractions allowed) and which pixels it fills (`pixelStart`, `pixelEnd`). Unset, the waveform has one zoom.
+
 In forced colours (a high-contrast theme, `forced-colors: active`) the bars are drawn in the system text colour (`CanvasText`) and `--daw-wave-color` is not read; the waveforms are redrawn when forced colours turn on or off.
 
 ### `<daw-piano-roll>`
@@ -423,7 +425,9 @@ Renders MIDI notes on canvas — alternative to `<daw-waveform>` for clips on MI
 
 Same chunked rendering pattern as `<daw-waveform>` (1000px chunks, virtual scrolling). Auto-fits the pitch range to the actual notes (± 1 note for breathing room), maps velocity to opacity (0.3 → 1.0), and respects the `--daw-piano-roll-note-color`, `--daw-piano-roll-background` and `--daw-piano-roll-selected-background` CSS custom properties: on the selected track the background changes and the notes keep their colour. In forced colours every note is drawn in `CanvasText`, solid (the velocity is not shown), and the note colour is not read.
 
-Properties (set by `<daw-editor>`): `midiNotes`, `length`, `waveHeight`, `samplesPerPixel`, `sampleRate`, `clipOffsetSeconds`, `visibleStart`, `visibleEnd`, `originX`, `selected`.
+Properties (set by `<daw-editor>`): `midiNotes`, `length`, `waveHeight`, `samplesPerPixel`, `sampleRate`, `clipOffsetSeconds`, `segments`, `visibleStart`, `visibleEnd`, `originX`, `selected`.
+
+`segments` (`readonly ClipSegment[]`, from `@waveform-playlist/core`) is for a clip under a tempo that changes inside it: `start` and `end` are seconds from the clip's start, `pixelStart` and `pixelEnd` the pixels they fill. Each note goes where its segments put its start and its end, and `samplesPerPixel` and `sampleRate` are not read. Unset, the clip has one zoom. `<daw-spectrogram>` has the same property.
 
 ### `<daw-playhead>`
 

@@ -513,6 +513,89 @@ describe('the keys that move and trim', () => {
   });
 });
 
+describe('the view while a key moves or trims a clip', () => {
+  /** happy-dom lays nothing out: a view of 300 px, and each clip where its style has it. */
+  function layOut({ editor }: Mounted) {
+    const view = root(editor).querySelector<HTMLElement>('.scroll-area')!;
+    Object.defineProperty(view, 'clientWidth', { value: 300, configurable: true });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      const isClip = this.dataset.clipOption !== undefined;
+      const left = isClip ? parseFloat(this.style.left) - view.scrollLeft : 0;
+      return new DOMRect(left, 0, isClip ? parseFloat(this.style.width) : 0, 0);
+    });
+    return view;
+  }
+
+  it('scrolls with the clip once each step is drawn, and back to it after Escape', async () => {
+    const mounted = await setup();
+    const view = layOut(mounted);
+    await focus(mounted, 'c');
+    view.scrollLeft = 200;
+    // c is at 400 to 500 px, the last of the view.
+    down(mounted, 'ArrowRight', { shiftKey: true });
+    expect(view.scrollLeft).toBe(200);
+    await mounted.editor.updateComplete;
+    expect([option(mounted, 'c').style.left, view.scrollLeft]).toEqual(['401px', 201]);
+    down(mounted, 'ArrowRight', { shiftKey: true, repeat: true });
+    await mounted.editor.updateComplete;
+    expect(view.scrollLeft).toBe(202);
+    view.scrollLeft = 900;
+    down(mounted, 'Escape');
+    await mounted.editor.updateComplete;
+    expect([option(mounted, 'c').style.left, view.scrollLeft]).toEqual(['400px', 400]);
+  });
+
+  it('keeps the edge that is trimmed in view, and shows a clip at its limit', async () => {
+    const mounted = await setup();
+    const view = layOut(mounted);
+    await focus(mounted, 'b');
+    view.scrollLeft = 350;
+    down(mounted, ']');
+    await mounted.editor.updateComplete;
+    expect(view.scrollLeft).toBe(301);
+    down(mounted, 'Escape');
+    // Up to a, whose end is at 200 px, then no further.
+    down(mounted, 'ArrowLeft', { shiftKey: true, altKey: true });
+    for (let i = 0; i < 12; i++) {
+      down(mounted, 'ArrowLeft', { shiftKey: true, altKey: true, repeat: true });
+      await mounted.editor.updateComplete;
+    }
+    expect([option(mounted, 'b').style.left, view.scrollLeft]).toEqual(['200px', 200]);
+    view.scrollLeft = 700;
+    down(mounted, 'ArrowLeft', { shiftKey: true, altKey: true, repeat: true });
+    await mounted.editor.updateComplete;
+    expect(view.scrollLeft).toBe(200);
+    up(mounted, 'ArrowLeft', { shiftKey: true, altKey: true });
+  });
+
+  it('stays with the clip that got the focus when a held key is left', async () => {
+    const mounted = await setup();
+    const view = layOut(mounted);
+    await focus(mounted, 'c');
+    view.scrollLeft = 300;
+    down(mounted, 'ArrowRight', { shiftKey: true });
+    await mounted.editor.updateComplete;
+    view.scrollLeft = 0;
+    await focus(mounted, 'a');
+    expect(view.scrollLeft).toBe(0);
+  });
+
+  it('is drawn to the end of a clip that the key takes past the audio', async () => {
+    const mounted = await setup();
+    mounted.editor.snapTo = 'bar';
+    await focus(mounted, 'c');
+    down(mounted, 'ArrowRight', { shiftKey: true, altKey: true });
+    await mounted.editor.updateComplete;
+    const { left, width } = option(mounted, 'c').style;
+    const drawn = root(mounted.editor).querySelector<HTMLElement>('.timeline')!.style.width;
+    expect(parseFloat(left)).toBe(2400);
+    expect(parseFloat(drawn)).toBeGreaterThanOrEqual(parseFloat(left) + parseFloat(width));
+    up(mounted, 'ArrowRight', { shiftKey: true, altKey: true });
+  });
+});
+
 describe('a clip that is removed with the focus on it', () => {
   it.each(['Delete', 'Backspace'])('%s removes it, and the next one is chosen', async (key) => {
     const mounted = await setup();

@@ -99,6 +99,12 @@ export interface ClipEditingHost {
   /** Draw the clip where a held key has it; `null`: where the arrangement has it. */
   readonly preview: (edit: ClipEdit | null) => void;
   /**
+   * Keep the clip in view (core's `holdClipInView`). Called before each step
+   * of a held key is drawn, also one that could go no further, and before the
+   * clip is drawn where the key's release or its cancel leaves it.
+   */
+  readonly follow?: (edit: ClipEdit) => void;
+  /**
    * Make the edit by calling `run`, which changes the arrangement and throws
    * what the arrangement throws (`callPastAdapter`).
    */
@@ -246,6 +252,7 @@ export function createClipEditing(host: ClipEditingHost): ClipEditing {
   const release = () => {
     const last = letGo();
     if (!last) return;
+    host.follow?.(last.edit);
     try {
       if (last.edit.delta !== 0) make(last.arrangement, last.edit);
     } finally {
@@ -254,7 +261,10 @@ export function createClipEditing(host: ClipEditingHost): ClipEditing {
   };
 
   const cancel = () => {
-    if (letGo()) host.preview(null);
+    const last = letGo();
+    if (!last) return;
+    host.follow?.(last.edit);
+    host.preview(null);
   };
 
   /** The clip and what is to happen to it, with nothing done yet. */
@@ -287,6 +297,7 @@ export function createClipEditing(host: ClipEditingHost): ClipEditing {
     const isStopped = next === held.edit;
     if (isStopped && !held.isAtLimit) sayAtLimit(held.edit);
     held = { ...held, edit: next, isAtLimit: isStopped };
+    host.follow?.(next);
     if (!isStopped) host.preview(next);
   };
 

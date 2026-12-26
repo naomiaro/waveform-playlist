@@ -36,7 +36,6 @@ export { DawAnnotationListElement } from './elements/daw-annotation-list';
 export { DawClipElement } from './elements/daw-clip';
 export { DawTrackElement } from './elements/daw-track';
 export { DawWaveformElement } from './elements/daw-waveform';
-export type { WaveformSegment } from './elements/daw-waveform';
 export { DawPianoRollElement } from './elements/daw-piano-roll';
 export { DawPlayheadElement } from './elements/daw-playhead';
 export { DawTransportElement } from './elements/daw-transport';

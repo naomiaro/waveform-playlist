@@ -85,6 +85,47 @@ function sharedChecks(open: (page: Page, baseURL: string | undefined) => Promise
     await expect(clips(page)).toHaveCount(total);
   });
 
+  test('the timeline follows a clip that a held key moves, and back after Escape', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 900, height: 720 });
+    await clipOf(page, 'Kick', 0).focus();
+    await page.keyboard.press('End');
+    const clip = clipOf(page, 'Kick', 1);
+    await expect(clip).toBeFocused();
+    /** How far the timeline is scrolled, and what of the clip is past its edges. */
+    const place = () =>
+      clip.evaluate((box) => {
+        let view = box.parentElement!;
+        while (!/auto|scroll/.test(getComputedStyle(view).overflowX)) view = view.parentElement!;
+        const left = view.getBoundingClientRect().left + view.clientLeft;
+        const { left: from, right: to } = box.getBoundingClientRect();
+        const hidden = Math.max(0, left - from) + Math.max(0, to - left - view.clientWidth);
+        return { scrolled: view.scrollLeft, hidden: Math.floor(hidden), at: from };
+      });
+    const before = await place();
+    expect(before.hidden).toBe(0);
+
+    await page.keyboard.down('Shift');
+    await page.keyboard.down('Alt');
+    let mostHidden = 0;
+    for (let i = 0; i < 80; i++) {
+      await page.keyboard.down('ArrowRight');
+      mostHidden = Math.max(mostHidden, (await place()).hidden);
+    }
+    expect(mostHidden).toBe(0);
+    const far = await place();
+    expect(far.scrolled).toBeGreaterThan(before.scrolled + 300);
+
+    await page.keyboard.up('Alt');
+    await page.keyboard.up('Shift');
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await place()).hidden).toBe(0);
+    expect((await place()).scrolled).toBeLessThan(far.scrolled);
+    await page.keyboard.up('ArrowRight');
+    await expect(clip).toBeFocused();
+  });
+
   test('Space on a clip plays and pauses, and changes no clip', async ({ page }) => {
     const total = await clips(page).count();
     const playPause = page.getByRole('button', { name: /^(Play|Pause)$/ }).first();

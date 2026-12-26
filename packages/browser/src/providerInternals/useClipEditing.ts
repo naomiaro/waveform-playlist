@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { callPastAdapter, createClipEditing } from '@waveform-playlist/engine';
 import type { Announcer, ClipId } from '@waveform-playlist/core';
-import type { Arrangement, ClipEditing } from '@waveform-playlist/engine';
+import type { Arrangement, ClipEdit, ClipEditing } from '@waveform-playlist/engine';
 import type { SnapFunction } from '../contexts/ClipInteractionContext';
 import type { DragGuard } from './dragGuard';
 import type { TrimPreviewHandle } from './useTrimPreview';
@@ -32,6 +32,11 @@ export interface ClipEditingHandle {
   keyUp: ClipEditing['keyUp'];
   release(): void;
   cancel(): void;
+  /**
+   * Tells what a held key is about to draw (engine's `ClipEditingHost.follow`),
+   * so that a view can keep the clip in view. Returns the unsubscribe.
+   */
+  onFollow(listener: (edit: ClipEdit) => void): () => void;
   /** Removes the clip as an edit that Undo takes back. */
   remove(clipId: ClipId): void;
 }
@@ -56,6 +61,8 @@ export function useClipEditing(options: ClipEditingOptions): ClipEditingHandle {
     };
   }, []);
 
+  const [followers] = useState(() => new Set<(edit: ClipEdit) => void>());
+
   // Made once: none of the four changes for a mount (another arrangement is
   // another mount).
   const [editing] = useState(() =>
@@ -63,6 +70,7 @@ export function useClipEditing(options: ClipEditingOptions): ClipEditingHandle {
       arrangement: () => arrangement,
       view,
       preview: (edit) => preview.publish(edit),
+      follow: (edit) => followers.forEach((follow) => follow(edit)),
       commit: (_edit, run) => callPastAdapter(arrangement, run),
       begin: () => dragGuard.begin(),
       announcer: () => announcer,
@@ -84,12 +92,18 @@ export function useClipEditing(options: ClipEditingOptions): ClipEditingHandle {
       keyUp: (event) => editing.keyUp(event),
       release: () => editing.release(),
       cancel: () => editing.cancel(),
+      onFollow: (listener) => {
+        followers.add(listener);
+        return () => {
+          followers.delete(listener);
+        };
+      },
       remove: (clipId) => {
         editing.cancel();
         if (dragGuard.active) return;
         callPastAdapter(arrangement, () => arrangement.removeClip(clipId));
       },
     }),
-    [editing, dragGuard, arrangement]
+    [editing, followers, dragGuard, arrangement]
   );
 }

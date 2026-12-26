@@ -58,7 +58,7 @@ import {
   useWaveformRows,
 } from './waveformLayoutContext';
 import { useClipInteraction } from '../contexts/ClipInteractionContext';
-import { FocusAfterClipChange, useClipList, useClipOptionLabel } from './clipList';
+import { FocusAfterClipChange, FollowHeldClip, useClipList, useClipOptionLabel } from './clipList';
 import { usePreviewedClipPeaks } from '../hooks/useTrimPreviewView';
 import { ChannelWithProgress } from './ChannelWithProgress';
 import {
@@ -752,6 +752,7 @@ export const WaveformTracks: React.FC<WaveformTracksProps> = ({
         {...clipList.props}
       >
         <FocusAfterClipChange rows={clipList.rows} listRef={listRef} />
+        <FollowHeldClip listRef={listRef} />
         {gridDrawn && (
           <SmartGrid durationMs={displayDuration * 1000} width={width} height={layoutHeight} />
         )}

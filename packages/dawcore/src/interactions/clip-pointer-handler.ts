@@ -7,6 +7,7 @@ import {
 import type {
   ArrangementTrack,
   AudioClip,
+  ClipSegment,
   SnapTo,
   MeterEntry,
   ClipId,
@@ -15,7 +16,6 @@ import type {
 import { constrainClipDrag, trackClipSpans } from '@waveform-playlist/engine';
 import type { Arrangement, ClipSpan } from '@waveform-playlist/engine';
 import type {} from '../elements/daw-piano-roll';
-import type { WaveformSegment } from '../elements/daw-waveform';
 import type { DraggedClip } from './drag-watch';
 import { snapSecondsAt } from './snap-position';
 import { waitsForHold } from './touch-hold';
@@ -45,7 +45,7 @@ export interface ClipPeakSlice {
   data: ArrayLike<number>[];
   length: number;
   lineSamplesPerPixel?: number;
-  segments?: WaveformSegment[];
+  segments?: readonly ClipSegment[];
 }
 
 /** Host interface required by ClipPointerHandler. */
@@ -91,6 +91,10 @@ export interface ClipPointerHost {
     clipId: ClipId,
     times: Pick<AudioClip, 'start' | 'offset' | 'duration' | 'startTick'>
   ): ClipPeakSlice | null;
+  /** The stretches of even tempo of a clip at these times, for its notes; undefined where it has one tempo. */
+  _secondsSegments(
+    times: Pick<AudioClip, 'start' | 'duration' | 'startTick'>
+  ): readonly ClipSegment[] | undefined;
 }
 
 type DragMode = 'move' | 'trim-left' | 'trim-right';
@@ -340,11 +344,12 @@ export class ClipPointerHandler {
   }
 
   /** The notes of a trimmed MIDI clip: those of the part it plays. */
-  private _previewNotes(offset: number, width: number): void {
+  private _previewNotes(times: ClipPointerHandler['_originalTimes'], width: number): void {
     const roll = this._clipContainer?.querySelector('daw-piano-roll');
     if (!roll) return;
-    roll.clipOffsetSeconds = offset;
+    roll.clipOffsetSeconds = times.offset;
     roll.length = width;
+    roll.segments = this._host._secondsSegments(times);
   }
 
   /** The tracks changed under the drag: draw it again from the last pointer position. */
@@ -442,8 +447,8 @@ export class ClipPointerHandler {
             const newDuration = this._originalDuration - delta;
             const newStart = this._originalStart + delta;
             this._previewFades(newStart, newDuration);
-            this._previewNotes(newOffset, newWidth);
             const times = { start: newStart, offset: newOffset, duration: newDuration };
+            this._previewNotes({ ...times, startTick: undefined }, newWidth);
             if (this._updateWaveformPeaks(times)) {
               // Peaks updated — reset waveform positions to fill container
               const waveforms = this._clipContainer.querySelectorAll('daw-waveform');
@@ -466,8 +471,9 @@ export class ClipPointerHandler {
             // Re-extract peaks at new duration from cached WaveformData
             const newDuration = this._originalDuration + delta;
             this._previewFades(this._originalStart, newDuration);
-            this._previewNotes(this._originalOffset, newWidth);
-            this._updateWaveformPeaks({ ...this._originalTimes, duration: newDuration });
+            const times = { ...this._originalTimes, duration: newDuration };
+            this._previewNotes(times, newWidth);
+            this._updateWaveformPeaks(times);
           }
         }
       }
@@ -610,7 +616,7 @@ export class ClipPointerHandler {
         peaks: unknown;
         length: number;
         lineSamplesPerPixel?: number;
-        segments?: WaveformSegment[];
+        segments?: readonly ClipSegment[];
       };
       const channelPeaks = peakSlice.data[i];
       if (channelPeaks) {
@@ -633,7 +639,7 @@ export class ClipPointerHandler {
       this._clipContainer.style.left = this._originalLeft + 'px';
       this._clipContainer.style.width = this._originalWidth + 'px';
       restoreClipFades(this._clipContainer);
-      this._previewNotes(this._originalOffset, this._originalWidth);
+      this._previewNotes(this._originalTimes, this._originalWidth);
       // Restore waveform positions (shifted during left trim preview)
       const waveforms = this._clipContainer.querySelectorAll('daw-waveform');
       for (const wf of waveforms) {

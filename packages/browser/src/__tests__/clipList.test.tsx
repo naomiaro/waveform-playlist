@@ -18,6 +18,7 @@ import {
 import {
   useDragGuardOptional,
   useEditorControls,
+  usePlaybackControls,
   usePlaybackRefs,
   useSelectedClipId,
   useSelectedTrackId,
@@ -63,9 +64,11 @@ const tracks = (): ArrangementTrack[] => [
 let selected: { clipId: string | null; trackId: string | null };
 let editor: object;
 let controls: ReturnType<typeof useEditorControls>;
+let playback: ReturnType<typeof usePlaybackControls>;
 let dragGuard: ReturnType<typeof useDragGuardOptional>;
 const Probe: React.FC = () => {
   controls = useEditorControls();
+  playback = usePlaybackControls();
   dragGuard = useDragGuardOptional();
   editor = usePlaybackRefs().currentTimeRef;
   selected = {
@@ -86,7 +89,7 @@ async function mount({
   given?: ArrangementTrack[];
   interaction?: InteractionProps | null;
   view?: React.ReactElement;
-} & Pick<RenderWithArrangementOptions, 'createAdapter' | 'wrapper'> = {}) {
+} & Pick<RenderWithArrangementOptions, 'createAdapter' | 'wrapper' | 'automaticScroll'> = {}) {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
   const rendered = renderWithArrangement(given, {
@@ -418,6 +421,92 @@ describe('the keys that move and trim', () => {
     down('ArrowRight', { shiftKey: true });
     act(() => unmount());
     expect(times(arrangement, 'a')).toEqual([1, 1]);
+  });
+});
+
+describe('the view while a key moves or trims a clip', () => {
+  /** jsdom lays nothing out: a view of 300 px, and each clip where its style has it. */
+  function layOut() {
+    const view = document.querySelector<HTMLElement>('[data-scroll-container]')!;
+    Object.defineProperty(view, 'clientWidth', { value: 300, configurable: true });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      const isClip = this.dataset.clipOption !== undefined;
+      const left = isClip ? parseFloat(this.style.left) - view.scrollLeft : 0;
+      return new DOMRect(left, 0, isClip ? parseFloat(this.style.width) : 0, 0);
+    });
+    return view;
+  }
+
+  it('scrolls with the clip once each step is drawn, and back to it after Escape', async () => {
+    await mount();
+    const view = layOut();
+    focus('b');
+    view.scrollLeft = 200;
+    // b is at 400 to 500 px, the last of the view.
+    down('ArrowRight', { shiftKey: true });
+    expect([option('b').style.left, view.scrollLeft]).toEqual(['401px', 201]);
+    down('ArrowRight', { shiftKey: true, repeat: true });
+    expect(view.scrollLeft).toBe(202);
+    view.scrollLeft = 900;
+    down('Escape');
+    expect([option('b').style.left, view.scrollLeft]).toEqual(['400px', 400]);
+  });
+
+  it('keeps the edge that is trimmed in view, and shows a clip at its limit', async () => {
+    await mount();
+    const view = layOut();
+    focus('b');
+    view.scrollLeft = 450;
+    down('[');
+    expect(view.scrollLeft).toBe(399);
+    up('[');
+    // Two steps up to a, at 200 px, then no further.
+    act(() => controls.undo());
+    down('ArrowLeft', { shiftKey: true, altKey: true });
+    for (let i = 0; i < 30; i++) down('ArrowLeft', { shiftKey: true, altKey: true, repeat: true });
+    expect([option('b').style.left, view.scrollLeft]).toEqual(['200px', 200]);
+    view.scrollLeft = 700;
+    down('ArrowLeft', { shiftKey: true, altKey: true, repeat: true });
+    expect(view.scrollLeft).toBe(200);
+  });
+
+  it('stays with the clip that got the focus when a held key is left', async () => {
+    await mount();
+    const view = layOut();
+    focus('b');
+    view.scrollLeft = 300;
+    down('ArrowRight', { shiftKey: true });
+    view.scrollLeft = 0;
+    focus('a');
+    expect(view.scrollLeft).toBe(0);
+  });
+
+  it('is the clip’s and not the playhead’s, with automatic scroll on, until the release', async () => {
+    let frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((draw) => frames.push(draw));
+    const frame = () => {
+      const due = frames;
+      frames = [];
+      act(() => due.forEach((draw) => draw(performance.now())));
+    };
+    await mount({ automaticScroll: true });
+    const view = layOut();
+    await act(async () => void (await playback.play(1)));
+    frame();
+    // The playhead is at 100 px: centred, the view is at its start.
+    view.scrollLeft = 50;
+    frame();
+    expect(view.scrollLeft).toBe(0);
+    focus('b');
+    down('ArrowRight', { shiftKey: true });
+    expect(view.scrollLeft).toBe(201);
+    frame();
+    expect(view.scrollLeft).toBe(201);
+    act(() => void up('ArrowRight', { shiftKey: true }));
+    frame();
+    expect(view.scrollLeft).toBe(0);
   });
 });
 

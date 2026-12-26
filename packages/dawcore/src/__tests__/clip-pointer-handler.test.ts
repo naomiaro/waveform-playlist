@@ -89,6 +89,7 @@ function createMockHost(
       return true;
     }),
     _reextractClipPeaks: vi.fn().mockReturnValue(null),
+    _secondsSegments: () => undefined,
     _editPastAdapter: (_during: string, edit: () => void) => edit(),
     _pressClip: vi.fn(),
     events,
@@ -550,7 +551,7 @@ describe('ClipPointerHandler', () => {
       const container = makeClipContainer('clip-1');
       shadow.appendChild(container);
 
-      const segments = [{ peakStart: 0, peakEnd: 5, pixelStart: 0, pixelEnd: 10 }];
+      const segments = [{ start: 0, end: 5, pixelStart: 0, pixelEnd: 10 }];
       const mockPeaks = {
         data: [new Int16Array(10)],
         length: 10,

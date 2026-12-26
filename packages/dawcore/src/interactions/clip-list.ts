@@ -9,6 +9,7 @@ import {
   clipFocusAfterChange,
   clipStepOf,
   clipWidgetAction,
+  holdClipInView,
   takenByShortcutsFirst,
 } from '@waveform-playlist/core';
 import type {
@@ -56,6 +57,8 @@ export class ClipList {
   private readonly _host: ClipListHost;
   private _rows: readonly ClipListRow[] = [];
   private _edit: ClipEdit | null = null;
+  /** Scrolls to what a held key moved, once it is drawn. */
+  private _follow: (() => void) | null = null;
   private readonly _editing: ReturnType<typeof createClipEditing>;
 
   constructor(host: ClipListHost) {
@@ -65,6 +68,14 @@ export class ClipList {
       view: (at) => this._view(at),
       preview: (edit) => {
         this._edit = edit;
+        host.requestUpdate();
+      },
+      follow: ({ clipId, part }) => {
+        const timeline = host.shadowRoot?.querySelector<HTMLElement>('.scroll-area');
+        const box = this._boxOf(clipId);
+        // The focus went to another clip: the view is that one's now.
+        if (!timeline || !box || this._focusedClipId() !== clipId) return;
+        this._follow = holdClipInView(timeline, box, part);
         host.requestUpdate();
       },
       commit: (edit, run) => this._commit(edit, run),
@@ -171,6 +182,13 @@ export class ClipList {
       } else if (next !== focused || this._focusedClipId() !== next) this._focus(next);
       announce?.();
     };
+  }
+
+  /** Call it after each draw: the clip a held key moves stays in view. */
+  drawn(): void {
+    const follow = this._follow;
+    this._follow = null;
+    follow?.();
   }
 
   private _listedRows(): readonly ClipListRow[] {

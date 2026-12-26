@@ -1,4 +1,12 @@
-import { Component, use, useMemo, type RefObject } from 'react';
+import {
+  Component,
+  use,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  type RefObject,
+} from 'react';
 import {
   DEFAULT_CLIP_LIST_LABEL,
   DEFAULT_CLIP_SHORTCUTS,
@@ -8,6 +16,7 @@ import {
   clipStepOf,
   clipTabStop,
   clipWidgetAction,
+  holdClipInView,
   isMainButtonPress,
   readableText,
   remapBindings,
@@ -71,6 +80,14 @@ function focusClip(list: Element | null, clipId: ClipId): void {
   box?.focus({ preventScroll: true });
   // jsdom has none.
   box?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+}
+
+/** The clip's box that has the focus, when it is in `list`. */
+function focusedBox(list: Element | null): HTMLElement | null {
+  const focused = (list?.getRootNode() as Document | ShadowRoot | undefined)?.activeElement;
+  return list && focused && list.contains(focused)
+    ? focused.closest<HTMLElement>('[data-clip-option]')
+    : null;
 }
 
 /** The rows without the clips that are not drawn: one still loading whose length is not known. */
@@ -181,6 +198,34 @@ export function useClipOptionLabel(clipId: ClipId): string {
   return clipBoxName(name, start, duration === null ? null : start + duration);
 }
 
+/**
+ * Draws nothing. Scrolls the view with the clip a held key moves or trims, once
+ * the step is drawn (core's `holdClipInView`): the view whose clip has the focus.
+ */
+export function FollowHeldClip({ listRef }: { listRef: RefObject<HTMLElement | null> }) {
+  const editing = useClipListWiringOptional()?.editing;
+  const view = use(WaveformViewIdentityContext);
+  const pendingRef = useRef<(() => void) | null>(null);
+  const [, afterDraw] = useReducer((count: number) => count + 1, 0);
+  useLayoutEffect(
+    () =>
+      editing?.onFollow(({ clipId, part }) => {
+        const container = view?.getScrollContainer();
+        const box = focusedBox(listRef.current);
+        if (!container || !box || box.dataset.clipOption !== clipId) return;
+        pendingRef.current = holdClipInView(container, box, part);
+        afterDraw();
+      }),
+    [editing, view, listRef]
+  );
+  useLayoutEffect(() => {
+    const follow = pendingRef.current;
+    pendingRef.current = null;
+    follow?.();
+  });
+  return null;
+}
+
 interface FocusAfterClipChangeProps {
   rows: readonly ClipListRow[];
   listRef: RefObject<HTMLElement | null>;
@@ -199,9 +244,7 @@ export class FocusAfterClipChange extends Component<FocusAfterClipChangeProps> {
   static contextType = WaveformViewIdentityContext;
 
   private focusedClipId(): ClipId | null {
-    const list = this.props.listRef.current;
-    const focused = (list?.getRootNode() as Document | ShadowRoot | undefined)?.activeElement;
-    return list && focused && list.contains(focused) ? clipIdAt(focused) : null;
+    return focusedBox(this.props.listRef.current)?.dataset.clipOption || null;
   }
 
   getSnapshotBeforeUpdate(): ClipId | null {

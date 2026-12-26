@@ -44,6 +44,8 @@ export interface ProviderPlaybackParts {
   runFrameCallbacks: (data: FrameData) => void;
   isAutomaticScrollRef: React.RefObject<boolean>;
   getScrollContainers: () => readonly HTMLElement[];
+  /** A held key moves or trims a clip, and the view follows that clip. */
+  isClipHeld?: () => boolean;
   currentTimeRef: React.RefObject<number>;
   visualTimeRef: React.RefObject<number>;
   /** The provider's latest player; `null` until the provider has given one. */
@@ -166,7 +168,10 @@ export function createProviderPlayback(parts: ProviderPlaybackParts): ProviderPl
     if (playerIsAt(data.time, data.visualTime)) return;
     // Also on an empty timeline (a first take): the view is drawn ahead of the
     // playhead whatever the audio's length (#851).
-    if (parts.isAutomaticScrollRef.current) {
+    // Not while a held key moves a clip: two would write the scroll position in
+    // every frame, and the clip would be moved out of sight. From the key's
+    // release on the view is the playhead's again.
+    if (parts.isAutomaticScrollRef.current && !parts.isClipHeld?.()) {
       // The cached list: an index loop makes nothing per frame.
       const views = parts.getScrollContainers();
       for (let i = 0; i < views.length; i++) {

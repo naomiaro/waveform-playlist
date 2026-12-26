@@ -1,7 +1,7 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
-import type { Peaks, Bits, BarRect, SampleLine } from '@waveform-playlist/core';
+import type { Peaks, Bits, BarRect, ClipSegment, SampleLine } from '@waveform-playlist/core';
 import {
   MAX_CANVAS_WIDTH,
   FORCED_SYSTEM_COLORS,
@@ -14,28 +14,16 @@ import {
   barStep,
   scalePeakByGain,
   sampleLineZoom,
+  segmentPosition,
   calculateBarRects,
   DEFAULT_WAVE_HEIGHT,
   DEFAULT_BAR_WIDTH,
   DEFAULT_BAR_GAP,
 } from '@waveform-playlist/core';
-import { segmentPosition } from '../workers/segments';
 import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
 import { ForcedColorsController } from '../controllers/forced-colors-controller';
 import { THEME_DEFAULTS } from '../styles/theme';
-
-/** A segment mapping a peak-index range to a pixel range within the waveform. */
-export interface WaveformSegment {
-  /** Start position in the peaks array (fractional index). */
-  peakStart: number;
-  /** End position in the peaks array (fractional index). */
-  peakEnd: number;
-  /** Start pixel position within the waveform. */
-  pixelStart: number;
-  /** End pixel position within the waveform. */
-  pixelEnd: number;
-}
 
 /** Of a peak, by which the place of a pixel can be off. */
 const ROUNDING = 1e-6;
@@ -196,8 +184,9 @@ export class DawWaveformElement extends LitElement {
   @property({ type: Number, attribute: false }) visibleEnd = initialVisibleRange().visibleEnd;
   /** This element's left offset on the timeline (for viewport intersection). */
   @property({ type: Number, attribute: false }) originX = 0;
-  /** When set, draws per-segment with independent samples-per-pixel ratios. */
-  @property({ attribute: false }) segments?: WaveformSegment[];
+  /** The stretches of the clip, each drawn at a zoom of its own. Their positions
+   *  are counted in `peaks`, in pairs, and can be fractions. Omitted: one zoom. */
+  @property({ attribute: false }) segments?: readonly ClipSegment[];
 
   static styles = css`
     :host {
@@ -485,10 +474,8 @@ export class DawWaveformElement extends LitElement {
 
     const isSamples = this.lineSamplesPerPixel !== undefined;
     const lines: SampleLine[] = [];
-    const zoomOf = (seg: WaveformSegment) =>
-      (seg.peakEnd - seg.peakStart) / (seg.pixelEnd - seg.pixelStart);
-    const isLine = (seg: WaveformSegment) =>
-      isSamples && sampleLineZoom(1, zoomOf(seg)) !== undefined;
+    const zoomOf = (seg: ClipSegment) => (seg.end - seg.start) / (seg.pixelEnd - seg.pixelStart);
+    const isLine = (seg: ClipSegment) => isSamples && sampleLineZoom(1, zoomOf(seg)) !== undefined;
 
     if (isSamples) {
       for (const seg of segments) {
@@ -502,8 +489,8 @@ export class DawWaveformElement extends LitElement {
           samplesPerPixel: zoomOf(seg),
           halfHeight,
           gain: this.gain,
-          start: seg.peakStart,
-          end: seg.peakEnd,
+          start: seg.start,
+          end: seg.end,
         });
       }
     }

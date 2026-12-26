@@ -54,7 +54,7 @@ import { useEngineLifetime } from './providerInternals/useEngineLifetime';
 import { useArrangementView } from './providerInternals/useArrangementView';
 import { useReadyOnce } from './providerInternals/useReadyOnce';
 import { useArrangementEditing } from './providerInternals/useArrangementEditing';
-import { useClipEditing } from './providerInternals/useClipEditing';
+import { useClipEditing, type ClipEditingHandle } from './providerInternals/useClipEditing';
 import { useRunningTake } from './providerInternals/useRunningTake';
 import { AnnouncementRegions, useAnnouncer } from './providerInternals/useAnnouncer';
 import { usePlayback, usePlayer } from './providerInternals/usePlayback';
@@ -415,6 +415,9 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
 
   // Stopped, waiting to play, playing or paused, and where the cursor rests:
   // one owner (#1341). What it asks of the engine is `usePlayer`, below.
+  // Asked by the frame loop, which is made before the clips' editing.
+  const clipEditingRef = useRef<ClipEditingHandle | null>(null);
+  const isClipHeld = useCallback(() => (clipEditingRef.current?.heldClipId ?? null) !== null, []);
   const {
     playback,
     phase: playbackPhase,
@@ -433,6 +436,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     stop,
     seekTo,
   } = usePlayback({
+    isClipHeld,
     announcer,
     annotationStore,
     annotations,
@@ -621,6 +625,9 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     samplesPerPixel,
     sampleRate,
   });
+  useLayoutEffect(() => {
+    clipEditingRef.current = clipEditing;
+  }, [clipEditing]);
   const clipListWiring = useMemo<ClipListWiring>(
     () => ({ editing: clipEditing, lastSelectedClipIdRef }),
     [clipEditing, lastSelectedClipIdRef]
