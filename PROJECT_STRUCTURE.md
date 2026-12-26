@@ -210,8 +210,8 @@ interface AudioClip {
   - `arrangement/sources.ts` — `ArrangementSources`: which sources the states name, the one source loader, the switch of a loading clip to a loaded one, `ArrangementSourcesValue`
   - `arrangement/loadSource.ts` — `LoadSource`, `defaultLoadSource` (core's `fetchArrayBuffer` or a read, then decode; a fetch that receives no data for the stall limit fails)
   - `arrangement/resolveLoadingClip.ts` — A `LoadingClip` and its `AudioBuffer` become an `AudioClip`, or the reason they cannot
-  - `arrangement/attach.ts` — The three attach points under `Symbol.for` keys: `attachDecodeContext()`, the engine's time base, and the playback of an editor (`attachPlayback()`, `takePosition()`, `takeLatency()`, `playbackSampleRate()`, `playbackSamplesPerPixel()`)
-  - `arrangement/takeLatency.ts` — `TakeLatency`, `PlaybackLatency`: how late the playback a take runs with is heard, one value per take
+  - `arrangement/attach.ts` — The three attach points under `Symbol.for` keys: `attachDecodeContext()`, the engine's time base, and the playback of an editor (`attachPlayback()`, `takePosition()`, `takeSkip()`, `playbackSampleRate()`, `playbackSamplesPerPixel()`)
+  - `arrangement/takeSkip.ts` — `TakeSkip`, `PlaybackLatency`: how much of a take comes before its playback and how late that is heard, one value per take
   - `arrangement/mixer.ts` — `TrackMixerValues`; the mix as pure functions over a Map by track id
   - `arrangement/history.ts` — Undo/redo as pure functions over references to earlier states (each a tracks array and a mixer Map)
   - `arrangement/clipEdits.ts` — Move, trim and split as pure functions over a tracks array
@@ -671,7 +671,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - **Microphone selection** - Enumerate and switch between input devices, with hot-plug detection; the selected device is the one the open stream reports
   - **Recording-optimized constraints** - Default audio constraints prioritize raw quality and low latency
   - **Overdub recording** - Record over existing audio with latency compensation (the look-ahead of the adapter that plays, and the round trip or output latency)
-  - **Latency compensation** - Clip `offset` skips what engine's `takeLatency` says
+  - **Latency compensation** - Clip `offset` skips what engine's `takeSkip` says, a count-in included
 
 - **Hooks:**
   - `useIntegratedRecording` - Combined recording + track management (mic access, VU meter, clip creation)

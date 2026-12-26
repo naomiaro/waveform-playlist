@@ -92,6 +92,10 @@ export class EditorEngine {
   private _adapterLoops = false;
   /** The play that runs was given an end: it does not loop. */
   private _playHasEnd = false;
+  /** Where the adapter was last told to play from: a take reads from it when the playback began. */
+  private _playedFrom = 0;
+  /** What the adapter was told of the takes (`PlayoutAdapter.setRecording`). */
+  private _toldRecording = false;
   private _bpm: number;
   /** The one tempo the clips and the loop were last placed at; `null` when
    *  the adapter had several, or another one since. */
@@ -157,7 +161,8 @@ export class EditorEngine {
       playback: {
         isPlaying: () => this._isPlaying,
         position: () => this.getCurrentTime(),
-        latency: () => (this._isPlaying && this._adapter ? takeLatencyOf(this._adapter) : null),
+        latency: () =>
+          this._isPlaying && this._adapter ? takeLatencyOf(this._adapter, this._playedFrom) : null,
       },
     };
     if (options.arrangement) {
@@ -430,7 +435,12 @@ export class EditorEngine {
 
     if (this._adapter) {
       try {
-        if (restarting) this._adapter.stop();
+        if (restarting) {
+          // Read while the play it began with still runs.
+          this._arrangement.readTakeSkip();
+          this._adapter.stop();
+        }
+        this._tellRecording(this._adapter, this._arrangement.takes.length > 0);
         this._playAdapter(this._adapter, this._currentTime, endTime);
       } catch (err) {
         // Restore state so the engine isn't left with a moved playhead
@@ -446,7 +456,7 @@ export class EditorEngine {
 
     this._isPlaying = true;
     // Before anyone is told: a latency the app gives from here is for the next take.
-    this._arrangement.beginTakeLatency();
+    this._arrangement.beginTakeSkip();
     this._emit('play');
     this._emitStateChange();
   }
@@ -475,6 +485,7 @@ export class EditorEngine {
         }
         // An end the adapter has just reported was the old one's.
         this._playCount++;
+        this._arrangement.readTakeSkip();
         adapter.stop();
         this._playAdapter(adapter, position, end);
         return;
@@ -507,6 +518,7 @@ export class EditorEngine {
   private _playAdapter(adapter: PlayoutAdapter, position: number, endTime?: number): void {
     this._setAdapterLoop(adapter, position, endTime);
     this._heard.begin(position, this._contextTime(adapter));
+    this._playedFrom = position;
     adapter.play(position, endTime);
   }
 
@@ -575,9 +587,21 @@ export class EditorEngine {
     this._emitStateChange();
   }
 
+  /**
+   * Says whether a take runs, one that is still starting included: a transport
+   * that counts in for takes only does it for the play that follows. Only when
+   * it changes, so that a page which tells its adapter itself is not overruled
+   * while no take runs.
+   */
+  private _tellRecording(adapter: PlayoutAdapter, isRecording: boolean): void {
+    if (this._toldRecording === isRecording) return;
+    adapter.setRecording?.(isRecording);
+    this._toldRecording = isRecording;
+  }
+
   /** A take is saved after its playback, whose latency it has to skip. */
   private _endPlaying(): void {
-    this._arrangement.readTakeLatency();
+    this._arrangement.readTakeSkip();
     this._isPlaying = false;
   }
 
@@ -620,8 +644,10 @@ export class EditorEngine {
   }
 
   private _seekPlaying(adapter: PlayoutAdapter, position: number): void {
+    this._arrangement.readTakeSkip();
     this._setAdapterLoop(adapter, position);
     this._heard.begin(position, this._contextTime(adapter));
+    this._playedFrom = position;
     adapter.seek(position);
     // The native transport stops when it is moved during a count-in. (An
     // adapter without `setPlayEnd` is played again by the call of that which
@@ -958,7 +984,7 @@ export class EditorEngine {
       // The adapter outlives this engine: stop what it plays first.
       () => {
         if (options.keepAdapter && this._isPlaying) this.stop();
-        else this._arrangement.readTakeLatency();
+        else this._arrangement.readTakeSkip();
       },
       () => {
         this._listeners.clear();
@@ -971,6 +997,10 @@ export class EditorEngine {
         this._stopFollowingArrangement();
       },
       () => this._detachFromArrangement(),
+      // Nobody tells the adapter when the take ends.
+      () => {
+        if (this._adapter) this._tellRecording(this._adapter, false);
+      },
       () => this._detachDecodeContext?.(),
       () => {
         this._detachDecodeContext = null;
@@ -1086,11 +1116,13 @@ export class EditorEngine {
         this._adapterSync.sendMixerDiff(change.previousMixer);
         break;
       case 'recording': {
-        if (!change.muteChanged) break;
         // The stored mute, which the adapter sync sends as the mute the track
         // plays with. A recording id that is not a current track has nothing to send.
         const values = this._arrangement.getMixer().get(change.trackId);
-        if (values) this._adapterSync.sendMixerValues(change.trackId, { muted: values.muted });
+        if (change.muteChanged && values) {
+          this._adapterSync.sendMixerValues(change.trackId, { muted: values.muted });
+        }
+        if (this._adapter) this._tellRecording(this._adapter, this._arrangement.takes.length > 0);
         break;
       }
       case 'reorder': // not audible: adapter nodes are keyed by track id

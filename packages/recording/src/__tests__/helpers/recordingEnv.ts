@@ -48,7 +48,11 @@ export interface MockToneContext {
   resume: ReturnType<typeof vi.fn>;
   createMediaStreamSource: ReturnType<typeof vi.fn>;
   createAudioWorkletNode: ReturnType<typeof vi.fn>;
-  rawContext: { sampleRate: number; audioWorklet: { addModule: ReturnType<typeof vi.fn> } };
+  rawContext: {
+    sampleRate: number;
+    currentTime: number;
+    audioWorklet: { addModule: ReturnType<typeof vi.fn> };
+  };
 }
 
 /** The current fakes. `resetRecordingEnv()` replaces every one of them. */
@@ -79,6 +83,7 @@ export function resetRecordingEnv(sampleRate = DEFAULT_SAMPLE_RATE): void {
     ),
     rawContext: {
       sampleRate,
+      currentTime: 0,
       audioWorklet: { addModule: vi.fn(() => Promise.resolve()) },
     },
   };
@@ -166,11 +171,23 @@ export function createMockStream(id: string, deviceId = 'dev-a'): MediaStream {
   } as unknown as MediaStream;
 }
 
-/** The worklet sends `count` samples of one channel. Call inside `act`. */
-export function pushSamples(count: number): void {
+/**
+ * The worklet sends `count` samples of one channel, and says when the take's
+ * first one was captured, when `startTime` is given. Call inside `act`.
+ */
+export function pushSamples(count: number, startTime: number | null = null): void {
   env.recNode.port.onmessage!({
-    data: { channels: [new Float32Array(count).fill(0.2)], channelCount: 1 },
+    data: { channels: [new Float32Array(count).fill(0.2)], channelCount: 1, startTime },
   } as MessageEvent);
+}
+
+/**
+ * Waits until a take that ends by itself has ended. The stop drains its queue in
+ * four or more timers of 5 ms, one after the other: a single timer of 50 ms can
+ * fire before the last of them on a busy machine, more timers in a row cannot.
+ */
+export async function takeSettled(): Promise<void> {
+  for (let i = 0; i < 10; i++) await new Promise((resolve) => setTimeout(resolve, 5));
 }
 
 /** True when the recording worklet was told to start. */

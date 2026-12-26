@@ -4,17 +4,13 @@
  */
 
 import type { PeakData, ClipId, TrackId } from '@waveform-playlist/core';
-import {
-  clipSourceSamples,
-  createClipFromSeconds,
-  recordedClipName,
-  withTake,
-} from '@waveform-playlist/core';
+import { createClipFromSeconds, recordedClipName, withTake } from '@waveform-playlist/core';
 import { peakGenerationFailureText } from '@waveform-playlist/worklets';
 import { announceFailure, takeNotSaved } from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
 import type { SavedTake } from '../controllers/recording-controller';
-import type { PeakPipeline } from '../workers/peakPipeline';
+import type { PeakPipeline, PeakSlice } from '../workers/peakPipeline';
+import { peakSlice } from './clip-peak-sync';
 import type { PeaksSource } from '../workers/peaksSource';
 import type {
   DawClipErrorDetail,
@@ -35,7 +31,7 @@ export interface RecordingClipHost {
   readonly _arrangement: Arrangement;
   _peaksData: Map<string, PeakData>;
   _clipSources: Map<string, PeaksSource>;
-  _clipOffsets: Map<string, { offsetSamples: number; durationSamples: number }>;
+  _clipOffsets: Map<string, PeakSlice>;
   _peakPipeline: PeakPipeline;
   /** A refused edit is rethrown; one the playout adapter threw on stands: `daw-error`, `operation: 'adapter'`. */
   _editPastAdapter(during: string, edit: () => void, arrangement?: Arrangement): void;
@@ -51,7 +47,8 @@ export function addRecordedClip(
   start: number,
   /** How much of `buf` is the take, in seconds. */
   duration: number,
-  /** Where in `buf` the take starts (the latency to skip), in seconds. */
+  /** Where in `buf` the take starts, in seconds. What is before it (a count-in, the
+   *  latency) stays in the clip's audio: its left edge brings it back. */
   offset = 0,
   clipName?: string,
   take?: SavedTake
@@ -74,39 +71,21 @@ export function addRecordedClip(
     // By the editor, which can play another arrangement by now.
     announceFailure(host._arrangement, { what: 'recording', error, take: take?.held });
   };
-  // The part of the buffer the take is, in the buffer's own samples.
-  const { offsetSamples, durationSamples: durSamples } = clipSourceSamples(
-    { start, offset, duration },
-    buf.sampleRate
-  );
-  // Slice off latency samples so peaks and playback only cover the audible portion
-  let trimmedBuf = buf;
-  if (offsetSamples > 0 && offsetSamples < buf.length) {
-    const trimmed = new AudioBuffer({
-      numberOfChannels: buf.numberOfChannels,
-      length: durSamples,
-      sampleRate: buf.sampleRate,
-    });
-    for (let ch = 0; ch < buf.numberOfChannels; ch++) {
-      const source = buf.getChannelData(ch);
-      trimmed.copyToChannel(source.subarray(offsetSamples, offsetSamples + durSamples), ch);
-    }
-    trimmedBuf = trimmed;
-  }
-
   const clip = createClipFromSeconds({
-    audioBuffer: trimmedBuf,
+    audioBuffer: buf,
     start,
-    duration: durSamples / buf.sampleRate,
-    offset: 0, // offset already applied by slicing
+    duration,
+    offset,
     gain: 1,
     name: recordedClipName(clipName),
   });
-  host._clipSources = new Map(host._clipSources).set(clip.id, trimmedBuf);
+  // The part of the buffer that shows, in the buffer's own samples.
+  const slice = peakSlice(clip, buf.sampleRate);
+  host._clipSources = new Map(host._clipSources).set(clip.id, buf);
   // Record the offsets like every other clip-insertion path — without this
   // entry the peak sync of the next structural change treats the clip as
   // uncached and re-runs the worker after EVERY recording.
-  host._clipOffsets.set(clip.id, { offsetSamples: 0, durationSamples: durSamples });
+  host._clipOffsets.set(clip.id, slice);
   /** Puts the take in, with its peaks, or with none yet (the next sync makes them). */
   const enterTake = (pd: PeakData | null): void => {
     // The editor caches what it draws: a swap back makes the peaks.
@@ -182,7 +161,14 @@ export function addRecordedClip(
     return Promise.resolve();
   }
   return host._peakPipeline
-    .generatePeaks(trimmedBuf, host.renderSamplesPerPixel, host.mono)
+    .generatePeaks(
+      buf,
+      host.renderSamplesPerPixel,
+      host.mono,
+      slice.offsetSamples,
+      slice.durationSamples,
+      slice.timeline
+    )
     .then(enterTake, (err: unknown) => {
       // The take is kept without its peaks, as any clip whose peaks fail is
       // (#683; React keeps a take the same way): the next sync asks again, up
@@ -190,8 +176,7 @@ export function addRecordedClip(
       // warned (a track's load is kept too, #917).
       if (!(err instanceof Error && err.name === 'AbortError')) {
         console.warn(
-          '[dawcore] ' +
-            peakGenerationFailureText(host._peakPipeline.failedAttempts(trimmedBuf), err)
+          '[dawcore] ' + peakGenerationFailureText(host._peakPipeline.failedAttempts(buf), err)
         );
       }
       enterTake(null);

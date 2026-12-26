@@ -25,7 +25,7 @@ import {
   callPastAdapter,
   playbackSampleRate,
   playbackSamplesPerPixel,
-  takeLatency,
+  takeSkip,
   takeNotSaved,
   takePosition,
   takeRefusal,
@@ -269,10 +269,12 @@ export function useIntegratedRecording(
     stopRecording: stopRec,
     error: recError,
   } = useRecordingWithTakeEnded(stream, recordingOptions, {
-    onTakeAudio: () => {
-      // It has to be read while playback runs: saveTake comes after it.
+    onTakeAudio: (captureStart) => {
       const current = takeRef.current;
-      if (current) takeLatency(current.arrangement, current.take);
+      if (!current) return;
+      current.captureStart = captureStart;
+      // It has to be read while playback runs: saveTake comes after it.
+      takeSkip(current.arrangement, current.take);
     },
     viewSampleRate: () => {
       const current = takeRef.current;
@@ -449,15 +451,16 @@ export function useIntegratedRecording(
       // take more than a second): an edit made meanwhile is in its tracks.
       const target = arrangement.getTracks().find((t) => t.id === trackId);
 
-      // Latency compensation: that of the playback the take ran with, which the
-      // live preview (`WaveformRecordingPreview`) reads from the same place.
-      const skippedSamples = latencySamples(takeLatency(arrangement, take), buffer.sampleRate);
+      // What was captured before the playback began (a count-in), and how late
+      // the playback is heard: kept in the audio, before the clip's offset. The
+      // live preview (`WaveformRecordingPreview`) reads it from the same place.
+      const skippedSamples = latencySamples(takeSkip(arrangement, take), buffer.sampleRate);
 
-      // Guard: very short recordings (< latency compensation) would produce negative duration
+      // A take shorter than that, or stopped during its count-in, has nothing to show.
       const effectiveDuration = Math.max(0, buffer.length - skippedSamples);
       if (effectiveDuration === 0) {
         console.warn(
-          '[waveform-playlist] Recording too short for latency compensation — discarding'
+          '[waveform-playlist] The recording ended before anything played was heard — discarding'
         );
         setHookError(
           aboutTake(new Error('Recording was too short to save. Try recording for longer.'), take)

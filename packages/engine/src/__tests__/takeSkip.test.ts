@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTrack } from '@waveform-playlist/core';
-import { attachPlayback, createArrangement, takeLatency } from '../arrangement';
+import { attachPlayback, createArrangement, takeSkip } from '../arrangement';
 import { EditorEngine } from '../EditorEngine';
 import { fakeTake } from './helpers/fakeTake';
 import { recordingAdapter } from './helpers/recordingAdapter';
@@ -30,32 +30,32 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('takeLatency', () => {
+describe('takeSkip', () => {
   it('is the look-ahead and the output latency of the adapter that plays', async () => {
     const { arrangement, engine } = await playlist({ outputLatency: 0.02 }, 0.1);
     const { take } = fakeTake('A');
     arrangement.addTake(take);
     engine.play();
-    expect(takeLatency(arrangement, take)).toBe(HEARD);
+    expect(takeSkip(arrangement, take)).toBe(HEARD);
     // A preview knows the track its take is on.
-    expect(takeLatency(arrangement, 'A')).toBe(takeLatency(arrangement, take));
+    expect(takeSkip(arrangement, 'A')).toBe(takeSkip(arrangement, take));
   });
 
   it('is 0 for a take without playback, and for an arrangement nothing plays', async () => {
     const { arrangement } = await playlist({ outputLatency: 0.02 }, 0.1);
     const { take } = fakeTake('A');
-    expect(takeLatency(arrangement, 'A')).toBe(NONE);
+    expect(takeSkip(arrangement, 'A')).toBe(NONE);
     arrangement.addTake(take);
-    expect(takeLatency(arrangement, take)).toBe(NONE);
-    expect(takeLatency(createArrangement(), take)).toBe(NONE);
+    expect(takeSkip(arrangement, take)).toBe(NONE);
+    expect(takeSkip(createArrangement(), take)).toBe(NONE);
   });
 
   it('a track no take is on: what plays now', async () => {
     const { arrangement, engine } = await playlist({ outputLatency: 0.02 }, 0.1);
     engine.play();
-    expect(takeLatency(arrangement, 'A')).toBe(HEARD);
+    expect(takeSkip(arrangement, 'A')).toBe(HEARD);
     // A take that is not there has none.
-    expect(takeLatency(arrangement, fakeTake('A').take)).toBe(NONE);
+    expect(takeSkip(arrangement, fakeTake('A').take)).toBe(NONE);
   });
 
   it('an adapter without a look-ahead on a context without an output latency: 0', async () => {
@@ -63,7 +63,7 @@ describe('takeLatency', () => {
     const { take } = fakeTake('A');
     arrangement.addTake(take);
     engine.play();
-    expect(takeLatency(arrangement, take)).toBe(NONE);
+    expect(takeSkip(arrangement, take)).toBe(NONE);
   });
 
   it('takes an output latency the browser says late, and keeps it for the whole take', async () => {
@@ -72,18 +72,18 @@ describe('takeLatency', () => {
     const { take, publish } = fakeTake('A');
     const remove = arrangement.addTake(take);
     engine.play();
-    expect(takeLatency(arrangement, take)).toBe(0.1);
+    expect(takeSkip(arrangement, take)).toBe(0.1);
     context.outputLatency = 0.024;
-    const heard = takeLatency(arrangement, take);
+    const heard = takeSkip(arrangement, take);
     expect(heard).toBe(0.1 + 0.024);
     context.outputLatency = 0.2; // another output device
-    expect(takeLatency(arrangement, take)).toBe(heard);
+    expect(takeSkip(arrangement, take)).toBe(heard);
     // The take is saved after playback has stopped.
     engine.stop();
     publish('stopping');
-    expect(takeLatency(arrangement, take)).toBe(heard);
+    expect(takeSkip(arrangement, take)).toBe(heard);
     remove();
-    expect(takeLatency(arrangement, take)).toBe(NONE);
+    expect(takeSkip(arrangement, take)).toBe(NONE);
   });
 
   it('keeps the look-ahead of a context that says no output latency, once stopped', async () => {
@@ -91,9 +91,9 @@ describe('takeLatency', () => {
     const { take } = fakeTake('A');
     arrangement.addTake(take);
     engine.play();
-    takeLatency(arrangement, take);
+    takeSkip(arrangement, take);
     engine.stop();
-    expect(takeLatency(arrangement, take)).toBe(0.1);
+    expect(takeSkip(arrangement, take)).toBe(0.1);
   });
 
   it('what plays while the take is being saved is not its playback', async () => {
@@ -102,8 +102,8 @@ describe('takeLatency', () => {
     arrangement.addTake(take);
     publish('stopping');
     engine.play();
-    expect(takeLatency(arrangement, take)).toBe(NONE);
-    expect(takeLatency(arrangement, 'A')).toBe(NONE);
+    expect(takeSkip(arrangement, take)).toBe(NONE);
+    expect(takeSkip(arrangement, 'A')).toBe(NONE);
   });
 
   it('each take has its own, also while another is being saved', async () => {
@@ -115,9 +115,9 @@ describe('takeLatency', () => {
     first.publish('stopping');
     const second = fakeTake('A');
     arrangement.addTake(second.take);
-    expect(takeLatency(arrangement, first.take)).toBe(HEARD);
-    expect(takeLatency(arrangement, second.take)).toBe(NONE);
-    expect(takeLatency(arrangement, 'A')).toBe(NONE);
+    expect(takeSkip(arrangement, first.take)).toBe(HEARD);
+    expect(takeSkip(arrangement, second.take)).toBe(NONE);
+    expect(takeSkip(arrangement, 'A')).toBe(NONE);
   });
 
   it.each([
@@ -131,7 +131,7 @@ describe('takeLatency', () => {
     engine.play();
     end(engine);
     publish('stopping');
-    expect(takeLatency(arrangement, take)).toBe(HEARD);
+    expect(takeSkip(arrangement, take)).toBe(HEARD);
   });
 
   it.each([
@@ -156,13 +156,13 @@ describe('takeLatency', () => {
     arrangement.addTake(take);
     engine.play();
     // With each message of the capture; it warns once.
-    takeLatency(arrangement, take);
-    takeLatency(arrangement, take);
+    takeSkip(arrangement, take);
+    takeSkip(arrangement, take);
     const ended = vi.spyOn(adapter, method);
     end(engine);
     expect(ended).toHaveBeenCalledTimes(1);
     publish('stopping');
-    expect(takeLatency(arrangement, take)).toBe(NONE);
+    expect(takeSkip(arrangement, take)).toBe(NONE);
     expect(warn.mock.calls.filter((call) => call[1] === error)).toHaveLength(1);
   });
 
@@ -188,6 +188,6 @@ describe('takeLatency', () => {
     engine.play();
     publish('stopping');
     engine.stop();
-    expect(takeLatency(arrangement, take)).toBe(HEARD);
+    expect(takeSkip(arrangement, take)).toBe(HEARD);
   });
 });
