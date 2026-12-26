@@ -12,6 +12,6 @@ When the tracks are reordered, the focus stays on the control it is on in the co
 
 A MIDI clip on the selected track changes its background, to the new `--daw-piano-roll-selected-background` (default `#202832`), and its notes keep their colour (#1191): 9.52:1 against it. `--daw-piano-roll-selected-note-color` is removed.
 
-`--daw-clip-boundary-color` is `#ad6020` by default (the previous `next` builds: `#aa611e`), so that the mark, which takes it, is 3:1 against a selected row over a grid stripe as well as against the waveform bars; a trim handle's line and a fade's curve line are that colour too.
+`--daw-clip-boundary-color` is `#ad6020` by default, so that the mark, which takes it, is 3:1 against a selected row over a grid stripe as well as against the waveform bars; a trim handle's line and a fade's curve line are that colour too.
 
 The peer range on `@waveform-playlist/core` is now `>=15.0.0-next.13 <16.0.0-0`: the mark reads `SELECTED_TRACK_BAR_WIDTH`, `FORCED_SELECTED_TRACK_BAR_WIDTH`, `SELECTED_TRACK_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.selectedTrack`, and the editor tells a checkbox or a radio button in a track's controls with `isToggleInput`, which 15.0.0-next.12 and earlier do not have.
