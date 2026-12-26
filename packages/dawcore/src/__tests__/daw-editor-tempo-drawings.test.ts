@@ -149,6 +149,59 @@ describe('<daw-editor>: notes and a spectrogram under a changing tempo', () => {
     expect(registered).toHaveLength(1);
   });
 
+  it('follow a trim: by a held key for both, by the handle for the notes', async () => {
+    const { editor, notes, audio, roll, spectrogram, settled } = await mounted();
+    Object.assign(editor, { interactiveClips: true });
+    await settled();
+    const whole = spectrogram().segments;
+    /** What the arrangement's own clip gets at these times. */
+    const at = (start: number, duration: number) => editor._secondsSegments({ start, duration });
+    const box = (id: string) =>
+      editor.shadowRoot.querySelector(`[data-clip-option="${id}"]`) as HTMLElement;
+    const key = (id: string, type: string, name: string) =>
+      box(id).dispatchEvent(new KeyboardEvent(type, { key: name, code: name, bubbles: true }));
+    for (const { id } of [notes, audio]) {
+      box(id).focus();
+      key(id, 'keydown', ']');
+      await settled();
+      const step = editor._clips.edit.delta;
+      expect(step).toBeGreaterThan(0);
+      if (id === notes.id) expect(roll().segments).toEqual(at(step, 2 - step));
+      // Drawn whole while the key is held, and cut by its box.
+      else expect(spectrogram().segments).toEqual(whole);
+      key(id, 'keydown', 'Escape');
+      await settled();
+    }
+    expect(roll().segments).toEqual(whole);
+
+    const pointer = (type: string, clientX: number) =>
+      new PointerEvent(type, {
+        clientX,
+        pointerId: 1,
+        isPrimary: true,
+        bubbles: true,
+        composed: true,
+      });
+    const timeline = editor.shadowRoot.querySelector('.timeline') as HTMLElement;
+    timeline.setPointerCapture ??= () => {};
+    for (const [edge, by] of [
+      ['left', 24],
+      ['right', -24],
+    ] as const) {
+      const handle = box(notes.id).querySelector(`[data-boundary-edge=${edge}]`)!;
+      handle.dispatchEvent(pointer('pointerdown', 300));
+      timeline.dispatchEvent(pointer('pointermove', 300 + by));
+      const { start = 0, duration = 0 } = notes;
+      // 24 px are 96 ticks: 0.05 s at the start, 0.1 s at the end.
+      const expected =
+        edge === 'left' ? at(start + 0.05, duration - 0.05) : at(start, duration - 0.1);
+      expect(roll().segments).toEqual(expected);
+      expect(roll().segments).not.toEqual(whole);
+      timeline.dispatchEvent(pointer('pointercancel', 300 + by));
+      expect(roll().segments).toEqual(whole);
+    }
+  });
+
   it.each([
     ['in time mode', { scaleMode: 'temporal' }],
     ['with no tick callbacks', { secondsToTicks: undefined, ticksToSeconds: undefined }],

@@ -12,6 +12,7 @@ export type {
   AnnouncementText,
   ArrangementEditKind,
   ClipAnnouncement,
+  ClipLimitAnnouncement,
   PositionAnnouncement,
   RecordingAnnouncement,
   TrackAnnouncement,

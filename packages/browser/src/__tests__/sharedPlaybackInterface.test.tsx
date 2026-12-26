@@ -705,6 +705,7 @@ describe('the WebAudio provider splits its actions and refs', () => {
       'setLoopRegion',
       'setLoopRegionFromSelection',
       'setMasterVolume',
+      'setSelectedClipId',
       'setSelectedTrackId',
       'setTrackDragPreview',
       'setTrackMute',

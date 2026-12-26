@@ -113,7 +113,7 @@ describe('ClipBoundary colours', () => {
         <ClipHeader clipId="c1" name="Clip" dragHandleProps={{ handleRef: () => {} }} />
       </ThemeProvider>
     );
-    const header = screen.getByRole('button', { name: /Clip/ });
+    const header = screen.getByText('Clip');
     const zOf = (element: Element) =>
       Number(
         rulesOf(element, '')

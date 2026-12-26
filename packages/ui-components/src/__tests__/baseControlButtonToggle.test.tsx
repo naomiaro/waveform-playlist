@@ -60,11 +60,9 @@ describe('BaseControlButton as a toggle', () => {
     expect(all.get(`${OFF}:hover:not(:disabled):not([aria-disabled='true'])`)).toBe(
       `background:${word};color:${hover};`
     );
-    // On keeps the button's own fill, and the ring is outside it.
+    // On keeps the button's own fill. The ring is outside the fill of every button.
     expect([...all.keys()].filter((s) => /^&.*aria-pressed='true'/.test(s))).toEqual([]);
-    expect(all.get('&:where([aria-pressed]):focus-visible')).toBe(
-      `outline-offset:${TOGGLE_FOCUS_RING_OFFSET}px;`
-    );
+    expect(all.get('&:focus-visible')).toBe(`outline-offset:${TOGGLE_FOCUS_RING_OFFSET}px;`);
   });
 
   it('on differs from off in forced colours, and rings a focus outside its fill', () => {

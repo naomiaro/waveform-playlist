@@ -123,13 +123,14 @@ test.describe('Mobile Multi-Clip Example', { tag: '@react' }, () => {
   });
 
   test.describe('Clip Interactions', () => {
-    test('clip headers are buttons, with no keyboard drag described (#1112)', async ({ page }) => {
-      const header = page.locator('[data-clip-id]:not([data-boundary-edge])').first();
+    test('clips are options of a list, with no keyboard drag described (#1112, #1113)', async ({
+      page,
+    }) => {
+      const clip = page.getByRole('listbox', { name: 'Clips' }).getByRole('option').first();
 
-      await expect(header).toHaveAttribute('role', 'button');
-      await expect(header).toHaveAttribute('tabindex', '0');
-      await expect(header).not.toHaveAttribute('aria-roledescription');
-      await expect(header).not.toHaveAttribute('aria-describedby');
+      await expect(clip).toHaveAttribute('tabindex', '0');
+      await expect(clip).not.toHaveAttribute('aria-roledescription');
+      await expect(clip).not.toHaveAttribute('aria-describedby');
     });
 
     test('clip boundaries are for the pointer only (#1112)', async ({ page }) => {
@@ -168,16 +169,16 @@ test.describe('Mobile Multi-Clip Example', { tag: '@react' }, () => {
     // We use test.use() to configure touch support for this describe block
 
     test(
-      'the touch-sized header is a button and a Tab stop, the trim handle is pointer only (#1112)',
+      'the touch-sized header and trim handle are for the pointer only (#1112, #1113)',
       ACCESSIBILITY,
       async ({ page }) => {
         const header = page.locator('[data-clip-id]:not([data-boundary-edge])').first();
         const boundary = page.locator('[data-boundary-edge="left"]').first();
 
-        // The components write these; no keyboard sensor drags either part,
-        // so the trim handle is out of the Tab order and the tree (#1113).
-        await expect(header).toHaveAttribute('role', 'button');
-        await expect(header).toHaveAttribute('tabindex', '0');
+        // The components write these; no keyboard sensor drags either part, so
+        // both are out of the Tab order and the tree: the clip is the Tab stop.
+        await expect(header).toHaveAttribute('role', 'none');
+        await expect(header).toHaveAttribute('tabindex', '-1');
         await expect(boundary).toHaveAttribute('role', 'none');
         await expect(boundary).toHaveAttribute('tabindex', '-1');
       }

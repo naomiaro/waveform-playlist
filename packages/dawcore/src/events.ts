@@ -29,6 +29,12 @@ export interface DawTrackSelectDetail {
   trackId: TrackId;
 }
 
+/** `daw-clip-select`: a clip was selected, by the user or through `selectedClipId`. */
+export interface DawClipSelectDetail {
+  readonly trackId: TrackId;
+  readonly clipId: ClipId;
+}
+
 export interface DawTrackConnectedDetail {
   trackId: TrackId;
   element: DawTrackElement;
@@ -270,6 +276,7 @@ export interface DawEventMap {
   'daw-clip-update': CustomEvent<DawClipUpdateDetail>;
   'daw-clip-ready': CustomEvent<DawClipIdDetail>;
   'daw-clip-error': CustomEvent<DawClipErrorDetail>;
+  'daw-clip-select': CustomEvent<DawClipSelectDetail>;
   'daw-clip-move': CustomEvent<DawClipMoveDetail>;
   'daw-clip-trim': CustomEvent<DawClipTrimDetail>;
   'daw-clip-split': CustomEvent<DawClipSplitDetail>;

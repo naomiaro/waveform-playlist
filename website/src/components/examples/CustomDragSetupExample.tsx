@@ -5,7 +5,7 @@ import { DragDropProvider } from '@dnd-kit/react';
 import { Accessibility } from '@dnd-kit/dom';
 import type { Plugins } from '@dnd-kit/abstract';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
-import { createTrack, type ArrangementTrack, type LoadingClip } from '@waveform-playlist/core';
+import { createTrack, type ArrangementTrack, type ClipId, type LoadingClip } from '@waveform-playlist/core';
 import {
   ClipCollisionModifier,
   ClipInteractionOptions,
@@ -21,7 +21,6 @@ import {
   WebAudioProvider,
   useClipDragHandlers,
   useEditorControls,
-  useTimeline,
   useArrangement,
   useCreateArrangement,
   WaveformEditor,
@@ -118,14 +117,10 @@ interface ClipDragSetupProps {
 function ClipDragSetup({ touchOptimized, children }: ClipDragSetupProps) {
   const { samplesPerPixel } = useZoom();
   const { sampleRate } = useAudioSettings();
-  // The arrangement's tracks with their loaded clips, in the order of the
-  // rows: which track a drag starts on (the handlers read the arrangement
-  // themselves)
-  const { tracks } = useTimeline();
   // What a move collides with: the arrangement's tracks, clips still loading
   // included, as for the moveClip of the drop (#859)
   const arrangement = useArrangement();
-  const { setSelectedTrackId } = useEditorControls();
+  const { setSelectedClipId } = useEditorControls();
 
   // With touchOptimized, a touch has to hold for 250ms before a drag starts,
   // so a swipe still scrolls. Mouse and pen are unaffected.
@@ -137,12 +132,11 @@ function ClipDragSetup({ touchOptimized, children }: ClipDragSetupProps) {
     onDragEnd,
   } = useClipDragHandlers();
 
-  // Select the track of the clip that is being dragged.
+  // Select the clip that is being dragged, and its track with it: a finger's
+  // drag sends no press that would.
   const onDragStart: typeof handleDragStart = (event) => {
-    const trackIndex = event.operation?.source?.data?.trackIndex as number | undefined;
-    if (trackIndex !== undefined && tracks[trackIndex]) {
-      setSelectedTrackId(tracks[trackIndex].id);
-    }
+    const clipId = event.operation?.source?.data?.clipId as ClipId | undefined;
+    if (clipId) setSelectedClipId(clipId);
     handleDragStart(event);
   };
 

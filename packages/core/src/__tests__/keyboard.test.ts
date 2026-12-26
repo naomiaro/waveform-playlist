@@ -353,7 +353,7 @@ describe('handleKeyboardEvent', () => {
       });
 
       it('does not yield to an ARIA-role widget: only its own script knows its keys', () => {
-        // e.g. a dnd-kit drag handle: role="button", focusable, pointer-only.
+        // e.g. a drag handle of the app's: role="button", focusable, pointer-only.
         handleKeyboardEvent(keydownOn(make('role'), ' '), all, true);
         expect(action).toHaveBeenCalledTimes(1);
       });

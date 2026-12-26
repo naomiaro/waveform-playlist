@@ -647,6 +647,14 @@ describe('DEFAULT_ANNOUNCEMENT_TEXT', () => {
     [say.clipAdded({ ...clip, count: 2 }), '2 clips added'],
     [say.clipRemoved(clip), 'Kick removed'],
     [say.clipRemoved({ ...clip, count: 2 }), '2 clips removed'],
+    [
+      say.clipAtLimit({ clip: 'Kick', track: 'Drums', edit: 'clipMove' }),
+      'Kick cannot be moved further',
+    ],
+    [
+      say.clipAtLimit({ clip: 'Kick', track: 'Drums', edit: 'clipTrim' }),
+      'Kick cannot be trimmed further',
+    ],
     [say.trackAdded({ track: 'Drums', count: 1 }), 'Track Drums added'],
     [say.trackAdded({ track: 'Drums', count: 3 }), '3 tracks added'],
     [say.trackRemoved({ track: 'Drums', count: 1 }), 'Track Drums removed'],

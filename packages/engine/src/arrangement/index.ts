@@ -44,6 +44,14 @@ export {
   findClipOverlap,
 } from './validate';
 export type { ClipOverlap } from './validate';
+export { clipFacts, clipRows, createClipEditing } from './clipEditing';
+export type {
+  ClipEdit,
+  ClipEditing,
+  ClipEditingHost,
+  ClipFacts,
+  ClipStepView,
+} from './clipEditing';
 export type { LoadSource } from './loadSource';
 
 /**

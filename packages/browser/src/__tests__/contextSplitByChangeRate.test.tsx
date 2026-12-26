@@ -291,6 +291,7 @@ describe('each hook returns its own group of fields (#768)', () => {
         'reorderTrack',
         'setTrackDragPreview',
         'setSelectedTrackId',
+        'setSelectedClipId',
         'zoomIn',
         'zoomOut',
         'setMasterVolume',

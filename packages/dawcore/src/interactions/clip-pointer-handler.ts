@@ -15,8 +15,10 @@ import type {
 } from '@waveform-playlist/core';
 import { constrainClipDrag, trackClipSpans } from '@waveform-playlist/engine';
 import type { Arrangement, ClipSpan } from '@waveform-playlist/engine';
+import type {} from '../elements/daw-piano-roll';
 import type { DraggedClip } from './drag-watch';
 import { snapSecondsAt } from './snap-position';
+import { waitsForHold } from './touch-hold';
 import { previewClipFades, restoreClipFades } from './clip-fade-overlay';
 
 /** Snapshot of a clip's bounds for trim constraint computation, in seconds. */
@@ -69,8 +71,9 @@ export interface ClipPointerHost {
   readonly _secondsToTicks: (seconds: number) => number;
   readonly _ticksToSeconds: (ticks: number) => number;
   dispatchEvent(event: Event): boolean;
-  /** The editor's setter: selects the track and sends `daw-track-select` once. */
-  selectedTrackId: TrackId | null;
+  readonly touchOptimized: boolean;
+  /** Focuses and selects the clip whose header or trim handle is pressed (#1113). */
+  _pressClip(clipId: ClipId): void;
   /**
    * One engine edit of a drop. A refused edit is rethrown; one the playout
    * adapter threw on stands: the editor reports the error (`daw-error`,
@@ -88,11 +91,10 @@ export interface ClipPointerHost {
     clipId: ClipId,
     times: Pick<AudioClip, 'start' | 'offset' | 'duration' | 'startTick'>
   ): ClipPeakSlice | null;
-  /**
-   * Returns true if the clip is a MIDI clip (has midiNotes).
-   * Trim handles are inert for MIDI clips — note slicing is not yet implemented.
-   */
-  _isMidiClip(clipId: ClipId): boolean;
+  /** The stretches of even tempo of a clip at these times, for its notes; undefined where it has one tempo. */
+  _secondsSegments(
+    times: Pick<AudioClip, 'start' | 'duration' | 'startTick'>
+  ): readonly ClipSegment[] | undefined;
 }
 
 type DragMode = 'move' | 'trim-left' | 'trim-right';
@@ -231,11 +233,6 @@ export class ClipPointerHandler {
       const edge = boundary.dataset.boundaryEdge as 'left' | 'right';
       if (!clipId || !trackId || (edge !== 'left' && edge !== 'right')) return false;
 
-      // Trim is not supported for MIDI clips — note slicing is a follow-up PR.
-      // Consume the event: no trim drag starts, but prevent the click from
-      // falling through to the timeline seek handler.
-      if (this._host._isMidiClip(clipId)) return true;
-
       this._beginDrag(edge === 'left' ? 'trim-left' : 'trim-right', clipId, trackId, e);
       this._boundaryEl = boundary;
       // The press captures the pointer on the timeline, so the handle loses
@@ -265,7 +262,12 @@ export class ClipPointerHandler {
     this._isDragging = false;
 
     this._cumulativeDelta = 0;
+    // The browser moves no focus on this press: its default is prevented.
+    this._waitsForHold = waitsForHold(this._host, e);
+    if (!this._waitsForHold) this._host._pressClip(clipId);
   }
+  /** A finger's press that has not held yet: it may be the start of a scroll. */
+  private _waitsForHold = false;
 
   /**
    * The press has become a drag (the pointer passed the threshold): take the
@@ -341,6 +343,15 @@ export class ClipPointerHandler {
     }
   }
 
+  /** The notes of a trimmed MIDI clip: those of the part it plays. */
+  private _previewNotes(times: ClipPointerHandler['_originalTimes'], width: number): void {
+    const roll = this._clipContainer?.querySelector('daw-piano-roll');
+    if (!roll) return;
+    roll.clipOffsetSeconds = times.offset;
+    roll.length = width;
+    roll.segments = this._host._secondsSegments(times);
+  }
+
   /** The tracks changed under the drag: draw it again from the last pointer position. */
   private _onArrangementChange(): void {
     if (!this._isDragging || this._committing) return;
@@ -379,9 +390,9 @@ export class ClipPointerHandler {
     this._isDragging = true;
     // Apply .dragging class to boundary element for active drag styling
     this._boundaryEl?.classList.add('dragging');
-    // A drag of a clip selects its track as it starts, as a drag of the
-    // track's grip does (React's editor too). A listener may end the drag.
-    this._host.selectedTrackId = this._trackId;
+    // Selected as the drag starts, as a drag of a track's grip selects the
+    // track (React's editor too). A listener may end the drag.
+    this._host._pressClip(this._clipId);
   }
 
   /** Draw the drag `totalDeltaPx` from its start, constrained as the release will be. */
@@ -437,6 +448,7 @@ export class ClipPointerHandler {
             const newStart = this._originalStart + delta;
             this._previewFades(newStart, newDuration);
             const times = { start: newStart, offset: newOffset, duration: newDuration };
+            this._previewNotes({ ...times, startTick: undefined }, newWidth);
             if (this._updateWaveformPeaks(times)) {
               // Peaks updated — reset waveform positions to fill container
               const waveforms = this._clipContainer.querySelectorAll('daw-waveform');
@@ -459,7 +471,9 @@ export class ClipPointerHandler {
             // Re-extract peaks at new duration from cached WaveformData
             const newDuration = this._originalDuration + delta;
             this._previewFades(this._originalStart, newDuration);
-            this._updateWaveformPeaks({ ...this._originalTimes, duration: newDuration });
+            const times = { ...this._originalTimes, duration: newDuration };
+            this._previewNotes(times, newWidth);
+            this._updateWaveformPeaks(times);
           }
         }
       }
@@ -474,6 +488,8 @@ export class ClipPointerHandler {
       if (!this._isDragging || this._cumulativeDelta === 0) {
         // Restore original CSS if the drag didn't produce a delta
         this._restoreVisual();
+        // A finger's tap.
+        if (!this._isDragging && this._waitsForHold) this._host._pressClip(this._clipId);
         return;
       }
 
@@ -623,6 +639,7 @@ export class ClipPointerHandler {
       this._clipContainer.style.left = this._originalLeft + 'px';
       this._clipContainer.style.width = this._originalWidth + 'px';
       restoreClipFades(this._clipContainer);
+      this._previewNotes(this._originalTimes, this._originalWidth);
       // Restore waveform positions (shifted during left trim preview)
       const waveforms = this._clipContainer.querySelectorAll('daw-waveform');
       for (const wf of waveforms) {

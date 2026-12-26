@@ -73,10 +73,11 @@ export const DEFAULT_TRACK_CONTROL_TEXT: TrackControlText = Object.freeze({
  * A text an app gave, trimmed, or `undefined` when it gives nothing to read:
  * empty, or only whitespace, which a screen reader skips as a name (a blank
  * `aria-label` falls back to the element's content). The caller uses its
- * default instead, as both editors do for every text of the track controls.
+ * default instead, as both editors do for every text of the track controls. A
+ * value that is not a string (from plain JavaScript) gives nothing either.
  */
-export function readableText(text: string | undefined): string | undefined {
-  const trimmed = text?.trim();
+export function readableText(text: unknown): string | undefined {
+  const trimmed = typeof text === 'string' ? text.trim() : '';
   return trimmed ? trimmed : undefined;
 }
 
@@ -86,7 +87,7 @@ export function readableText(text: string | undefined): string | undefined {
  * a string).
  */
 export function shownTrackName(name: unknown, untitled: string): string {
-  return (typeof name === 'string' ? readableText(name) : undefined) ?? untitled;
+  return readableText(name) ?? untitled;
 }
 
 /**
@@ -96,10 +97,7 @@ export function shownTrackName(name: unknown, untitled: string): string {
  * JavaScript) not a string is no name.
  */
 export function shownClipName(clipName: unknown, trackName: unknown, untitled: string): string {
-  return (
-    (typeof clipName === 'string' ? readableText(clipName) : undefined) ??
-    shownTrackName(trackName, untitled)
-  );
+  return readableText(clipName) ?? shownTrackName(trackName, untitled);
 }
 
 /** The name a recorded take is saved with when the page names none, in both editors. */
@@ -115,10 +113,7 @@ export const DEFAULT_RECORDING_PREVIEW_NAME = 'Recording…';
  * or (from plain JavaScript) not a string is no name.
  */
 export function recordedClipName(clipName: unknown): string {
-  return (
-    (typeof clipName === 'string' ? readableText(clipName) : undefined) ??
-    DEFAULT_RECORDING_CLIP_NAME
-  );
+  return readableText(clipName) ?? DEFAULT_RECORDING_CLIP_NAME;
 }
 
 /**
@@ -128,10 +123,7 @@ export function recordedClipName(clipName: unknown): string {
  * whitespace or not a string is no name.
  */
 export function recordingPreviewName(clipName: unknown): string {
-  return (
-    (typeof clipName === 'string' ? readableText(clipName) : undefined) ??
-    DEFAULT_RECORDING_PREVIEW_NAME
-  );
+  return readableText(clipName) ?? DEFAULT_RECORDING_PREVIEW_NAME;
 }
 
 /**
