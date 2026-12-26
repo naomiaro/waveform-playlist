@@ -1,6 +1,6 @@
 // The arrangement owns the tempos and time signatures (`arrangement.musicalTime`)
-// while a real NativePlayoutAdapter plays them: whoever changes them, the
-// clips, the loop, the engine's bpm and the arrangement say the same.
+// while a real NativePlayoutAdapter plays them: whoever asks for a change, the
+// clips, the loop, the engine's bpm, the transport and the arrangement say the same.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   clipTimeUnits,
@@ -56,41 +56,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('a change on the transport itself', () => {
-  it('moves the clips, the loop and the bpm of the engine', () => {
-    const arrangement = createArrangement({ tracks: tracks([2]) });
-    const adapter = make();
-    const engine = new EditorEngine({ arrangement, adapter });
-    engine.setLoopRegion(1, 2);
-    const told = vi.fn();
-    arrangement.subscribe(told);
-    adapter.transport.setTempo(60);
-    expect(clipsOf(arrangement)[0].start).toBe(4);
-    expect(engine.getState()).toMatchObject({ bpm: 60, loopStart: 2, loopEnd: 4 });
-    expect(told).toHaveBeenCalledTimes(1);
-    adapter.transport.setMeter(3, 4);
-    expect(arrangement.musicalTime.meters).toEqual([{ tick: 0, numerator: 3, denominator: 4 }]);
-    expect(told).toHaveBeenCalledTimes(2);
-  });
-
-  it('is not heard any more after the engine let go of a kept adapter', () => {
-    const arrangement = createArrangement({ tracks: tracks([2]) });
-    const adapter = make();
-    new EditorEngine({ arrangement, adapter }).dispose({ keepAdapter: true });
-    adapter.transport.setTempo(60);
-    expect(clipsOf(arrangement)[0].start).toBe(2);
-    expect(arrangement.musicalTime.tempos).toEqual([]);
-  });
-
-  it('that puts a clip past the limit is made, and the clip keeps its start', () => {
-    const arrangement = createArrangement({ tracks: tracks([2, LIMIT - 10]) });
-    const adapter = make();
-    new EditorEngine({ arrangement, adapter });
-    adapter.transport.setTempo(60);
-    expect(clipsOf(arrangement).map((clip) => clip.start)).toEqual([4, LIMIT - 10]);
-  });
-});
-
 /** Deterministic, so a failure names its seed. */
 function random(seed: number) {
   let state = seed * 7919 + 1;
@@ -140,13 +105,11 @@ describe('random sequences', () => {
         set: () => arrangement.setMusicalTime(time()),
         bpm: () => engine?.setTempo(40 + pick(200)),
         bpmAt: () => engine?.setTempo(40 + pick(200), pick(8) * ppqn),
-        transportTempo: () => adapter.transport.setTempo(40 + pick(200), (pick(8) * ppqn) as Tick),
-        transportRemove: () =>
-          adapter.transport.removeTempo((arrangement.musicalTime.tempos[1]?.tick ?? ppqn) as Tick),
-        transportClear: () => adapter.transport.clearTempos(),
-        transportMeter: () => adapter.transport.setMeter(3 + pick(5), 4),
-        transportClearMeters: () => adapter.transport.clearMeters(),
-        transportAll: () => (adapter.musicalTime = time()),
+        clear: () => arrangement.setMusicalTime({ tempos: [], meters: [] }),
+        onTransport: () => {
+          expect(() => adapter.transport.setTempo(77)).toThrow(/setMusicalTime/);
+          expect(() => adapter.transport.setMeter(5, 4)).toThrow(/setMusicalTime/);
+        },
         move: () => arrangement.moveClip(clipsOf(arrangement)[2].id, pick(20) / 10),
         undo: () => arrangement.undo(),
         redo: () => arrangement.redo(),
@@ -171,9 +134,7 @@ describe('random sequences', () => {
           adapter = make(ppqn);
           if (pick(3) === 0) adapter.transport.setTempo(77);
           engine = new EditorEngine({ arrangement, adapter });
-          if (asked !== between && asked.tempos.length > 0) {
-            expect(engine.getState().bpm).toBe(asked.tempos[0].bpm);
-          }
+          expect(engine.getState().bpm).toBe(asked.tempos[0]?.bpm ?? 120);
           engine.setLoopRegion(1, 3);
           loop = [1, 3].map((s) => conversions().secondsToTicks(s));
         },
@@ -199,7 +160,14 @@ describe('random sequences', () => {
         }
         const now = arrangement.musicalTime;
         last = now;
-        expect(now, where).toEqual(adapter.musicalTime);
+        for (let beat = 0; beat < 60; beat += 7) {
+          const tick = (beat * ppqn) as Tick;
+          const at = conversions().ticksToSeconds(tick);
+          expect(adapter.transport.tickToTime(tick), where).toBeCloseTo(at, 8);
+          const meter = [...now.meters].reverse().find((m) => m.tick <= tick);
+          const { numerator, denominator } = meter ?? { numerator: 4, denominator: 4 };
+          expect(adapter.transport.getMeter(tick), where).toEqual({ numerator, denominator });
+        }
         expect(engine!.getState().bpm, where).toBe(now.tempos[0]?.bpm ?? 120);
         if (name !== 'swap') {
           expect(announced, where).toBeLessThanOrEqual(1);
@@ -222,6 +190,6 @@ describe('random sequences', () => {
       engine!.dispose();
     }
     expect(refused).toBeGreaterThan(20);
-    expect(seen.size).toBe(18);
+    expect(seen.size).toBe(14);
   });
 });

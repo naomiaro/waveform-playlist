@@ -62,8 +62,9 @@ vi.mock('tone', () => ({
 import { createToneAdapter, isToneAdapter } from '../TonePlayoutAdapter';
 import { TonePlayout } from '../TonePlayout';
 import { getGlobalAudioContext, getGlobalContext, isNativeGlobalContext } from '../audioContext';
-import type { ClipTrack, AudioClip, TrackKind } from '@waveform-playlist/core';
-import { EditorEngine, type PlayoutAdapter } from '@waveform-playlist/engine';
+import { tempoOf } from '@waveform-playlist/core';
+import type { ClipTrack, AudioClip, MusicalTime, TrackKind } from '@waveform-playlist/core';
+import { createArrangement, EditorEngine, type PlayoutAdapter } from '@waveform-playlist/engine';
 import type { SoundFontCache } from '../SoundFontCache';
 
 /** The cases count in samples at 44.1 kHz; a clip holds seconds. */
@@ -763,6 +764,86 @@ describe('createToneAdapter', () => {
       expect(engine.getState()).toMatchObject({ loopStart: start, loopEnd: end });
     });
 
+    it('several tempos: the clips and the loop are given to Tone.js in the seconds of their beats', () => {
+      const arrangement = createArrangement();
+      const engine = new EditorEngine({ adapter: createToneAdapter(), arrangement });
+      arrangement.setTracks([
+        makeTrack('t1', [
+          makeClip({ id: 'c1', startSample: 44100, durationSamples: 4410 }), // beat 2
+          makeClip({ id: 'c2', startSample: 44100 * 4, durationSamples: 4410 }), // beat 8
+        ]),
+      ]);
+      engine.setLoopRegion(1, 4);
+      const time: MusicalTime = {
+        tempos: [
+          { tick: 0, bpm: 120 },
+          { tick: 192 * 4, bpm: 60 },
+          { tick: 192 * 10, bpm: 90, interpolation: 'linear' },
+        ],
+        meters: [
+          { tick: 0, numerator: 4, denominator: 4 },
+          { tick: 192 * 8, numerator: 3, denominator: 4 },
+        ],
+      };
+      arrangement.setMusicalTime(time);
+      const { ticksToSeconds } = tempoOf(time, 192);
+      const { results } = vi.mocked(TonePlayout).mock;
+      const playout = vi.mocked(results[results.length - 1].value as TonePlayout);
+      const { track, clips } = playout.addTrack.mock.lastCall![0];
+      const starts = clips!.map((clip) => track.startTime + clip.startTime);
+      [1, ticksToSeconds(192 * 8)].forEach((at, i) => expect(starts[i]).toBeCloseTo(at, 8));
+      const [, start, end] = playout.setLoop.mock.lastCall!;
+      expect(start).toBeCloseTo(1, 8);
+      expect(end).toBeCloseTo(ticksToSeconds(192 * 8), 8);
+      expect(arrangement.musicalTime).toMatchObject(time);
+      engine.dispose();
+    });
+
+    it('random tempos: every clip and the loop are where the arrangement has them', () => {
+      let state = 5;
+      const pick = (below: number) => (state = (state * 48271) % 2147483647) % below;
+      for (let run = 0; run < 60; run++) {
+        const arrangement = createArrangement();
+        const engine = new EditorEngine({ adapter: createToneAdapter(), arrangement });
+        const { results } = vi.mocked(TonePlayout).mock;
+        const playout = vi.mocked(results[results.length - 1].value as TonePlayout);
+        const beats = [0, 1 + pick(8), 12 + pick(30)];
+        arrangement.setTracks([
+          makeTrack(
+            't1',
+            beats.map((beat, i) =>
+              makeClip({ id: `c${i}`, startSample: beat * 22050, durationSamples: 441 })
+            )
+          ),
+        ]);
+        engine.setLoopRegion(beats[1] / 2, beats[2] / 2);
+        for (let step = 0; step < 8; step++) {
+          let tick = 0;
+          const tempos = Array.from({ length: 1 + pick(5) }, (_, i) => ({
+            tick: i === 0 ? 0 : (tick += 1 + pick(2000)),
+            bpm: 40 + pick(200),
+            interpolation: (['step', 'linear', { type: 'curve', slope: 0.3 }] as const)[pick(3)],
+          }));
+          if (pick(3) > 0) arrangement.setMusicalTime({ tempos, meters: [] });
+          else if (pick(2) === 0) engine.setTempo(40 + pick(200), pick(3000));
+          else engine.play();
+          const { ticksToSeconds } = tempoOf(arrangement.musicalTime, 192);
+          const at = beats.map((beat) => ticksToSeconds(beat * 192));
+          const { track, clips } = playout.addTrack.mock.lastCall![0];
+          clips!.forEach((clip, i) =>
+            expect(track.startTime + clip.startTime, `run ${run}, step ${step}`).toBeCloseTo(
+              at[i],
+              7
+            )
+          );
+          const [, start, end] = playout.setLoop.mock.lastCall!;
+          expect(start, `run ${run}, step ${step}`).toBeCloseTo(at[1], 7);
+          expect(end, `run ${run}, step ${step}`).toBeCloseTo(at[2], 7);
+        }
+        engine.dispose();
+      }
+    });
+
     it('delegates to playout.setLoop', () => {
       const adapter = createToneAdapter();
       adapter.setTracks([
@@ -1036,70 +1117,6 @@ describe('createToneAdapter', () => {
         ([options]: [{ panLaw: string }]) => options.panLaw
       );
       expect(laws).toEqual(['mono', 'stereo']);
-    });
-  });
-
-  describe('tempo and meter', () => {
-    it('setTempo sets the BPM', () => {
-      const adapter = createToneAdapter();
-      adapter.setTempo!(120);
-      expect(adapter.ticksToSeconds!(192)).toBeCloseTo(0.5);
-    });
-
-    it('setTempo throws when atTick is provided', () => {
-      const adapter = createToneAdapter();
-      expect(() => adapter.setTempo!(140, 960)).toThrow('Multiple tempo changes not supported');
-    });
-
-    it('setMeter does not throw for single meter', () => {
-      const adapter = createToneAdapter();
-      adapter.setMeter!(3, 4);
-    });
-
-    it('setMeter throws when atTick is provided', () => {
-      const adapter = createToneAdapter();
-      expect(() => adapter.setMeter!(6, 8, 960)).toThrow('Multiple meter changes not supported');
-    });
-
-    it('ticksToSeconds converts using current BPM and ppqn', () => {
-      const adapter = createToneAdapter();
-      // Default: 120 BPM, 192 PPQ → 384 ticks = 2 beats = 1s
-      expect(adapter.ticksToSeconds!(384)).toBeCloseTo(1.0);
-    });
-
-    it('secondsToTicks converts using current BPM and ppqn, returning an integer tick', () => {
-      const adapter = createToneAdapter();
-      expect(adapter.secondsToTicks!(1.0)).toBe(384);
-      // 0.0005 s is 0.192 ticks: the integer contract rounds it, as the native adapter does
-      expect(adapter.secondsToTicks!(0.0005)).toBe(0);
-      expect(adapter.secondsToTicks!(0.002)).toBe(1); // 0.768 ticks
-    });
-
-    it('secondsToTicksExact returns the fractional tick position', () => {
-      const adapter = createToneAdapter();
-      // 120 BPM × 192 PPQN = 384 ticks/s → 0.0005 s is 0.192 ticks
-      expect(adapter.secondsToTicksExact!(0.0005)).toBeCloseTo(0.192, 10);
-    });
-
-    it('secondsToTicksExact follows tempo and ppqn changes', () => {
-      const adapter = createToneAdapter();
-      adapter.setTempo!(60);
-      expect(adapter.secondsToTicksExact!(0.0005)).toBeCloseTo(0.096, 10);
-      const fine = createToneAdapter({ ppqn: 960 });
-      expect(fine.secondsToTicksExact!(0.0005)).toBeCloseTo(0.96, 10);
-    });
-
-    it('ticksToSeconds reflects updated BPM', () => {
-      const adapter = createToneAdapter();
-      adapter.setTempo!(60);
-      // At 60 BPM, 192 PPQ: 192 ticks = 1 beat = 1s
-      expect(adapter.ticksToSeconds!(192)).toBeCloseTo(1.0);
-    });
-
-    it('accepts custom ppqn via options', () => {
-      const adapter = createToneAdapter({ ppqn: 960 });
-      // At 120 BPM, 960 PPQ: 960 ticks = 1 beat = 0.5s
-      expect(adapter.ticksToSeconds!(960)).toBeCloseTo(0.5);
     });
   });
 

@@ -117,33 +117,6 @@ describe('NativePlayoutAdapter', () => {
     expect(adapter.updateTrack).toBeDefined();
   });
 
-  it('previewTempo gives ticksToSeconds after a tempo change, and changes nothing', () => {
-    const adapter = new NativePlayoutAdapter(mockAudioContext());
-    const ppqn = adapter.ppqn;
-    const before = adapter.ticksToSeconds(ppqn * 8);
-    const at60 = adapter.previewTempo(60);
-    expect(at60(ppqn * 8)).toBeCloseTo(8, 12);
-    // A second tempo from bar 2 (tick 4 beats): the first 4 beats at 120.
-    const fromBeat4 = adapter.previewTempo(60, ppqn * 4);
-    expect(fromBeat4(ppqn * 8)).toBeCloseTo(2 + 4, 12);
-    expect(adapter.ticksToSeconds(ppqn * 8)).toBe(before);
-    expect(adapter.transport.getTempo()).toBe(120);
-  });
-
-  it('previewTempo without a tick, on a map of several tempos, is the map as it is', () => {
-    const adapter = new NativePlayoutAdapter(mockAudioContext());
-    const ppqn = adapter.ppqn;
-    adapter.setTempo(90, ppqn * 4);
-    const now = adapter.ticksToSeconds(ppqn * 8);
-    // setTempo(60) would be refused (#407), so nothing would move.
-    expect(adapter.previewTempo(60)(ppqn * 8)).toBe(now);
-  });
-
-  it('previewTempo throws as setTempo would for a bpm that is not usable', () => {
-    const adapter = new NativePlayoutAdapter(mockAudioContext());
-    expect(() => adapter.previewTempo(0)).toThrow();
-  });
-
   it('init resumes suspended AudioContext', async () => {
     const ctx = mockAudioContext();
     const adapter = new NativePlayoutAdapter(ctx);
@@ -369,10 +342,10 @@ describe('NativePlayoutAdapter', () => {
     const adapter = new NativePlayoutAdapter(ctx);
     const spy = vi.spyOn(adapter.transport, 'setLoopSeconds');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    adapter.setTempo(60);
+    adapter.transport.setTempo(60);
     adapter.setLoop(true, 0.5, 0.5004);
     expect(spy).toHaveBeenLastCalledWith(false, 0.5, 0.5004);
-    adapter.setTempo(120);
+    adapter.transport.setTempo(120);
     adapter.setLoop(true, 0.5, 0.5004);
     expect(spy).toHaveBeenLastCalledWith(true, 0.5, 0.5004);
     warn.mockRestore();
@@ -397,52 +370,6 @@ describe('NativePlayoutAdapter', () => {
     const adapter = new NativePlayoutAdapter(ctx);
     adapter.dispose();
     expect(adapter.isPlaying()).toBe(false);
-  });
-
-  // --- Tempo and conversion methods ---
-
-  it('setTempo delegates to transport', () => {
-    const ctx = mockAudioContext();
-    const adapter = new NativePlayoutAdapter(ctx);
-    const spy = vi.spyOn(adapter.transport, 'setTempo');
-    adapter.setTempo(140);
-    expect(spy).toHaveBeenCalledWith(140, undefined);
-  });
-
-  it('setTempo with atTick delegates to transport', () => {
-    const ctx = mockAudioContext();
-    const adapter = new NativePlayoutAdapter(ctx);
-    const spy = vi.spyOn(adapter.transport, 'setTempo');
-    adapter.setTempo(140, 960);
-    expect(spy).toHaveBeenCalledWith(140, 960);
-  });
-
-  it('ticksToSeconds delegates to transport', () => {
-    const ctx = mockAudioContext();
-    const adapter = new NativePlayoutAdapter(ctx);
-    // Default: 120 BPM, 960 PPQN. 960 ticks = 0.5 seconds
-    expect(adapter.ticksToSeconds(960)).toBeCloseTo(0.5);
-  });
-
-  it('secondsToTicks delegates to transport', () => {
-    const ctx = mockAudioContext();
-    const adapter = new NativePlayoutAdapter(ctx);
-    expect(adapter.secondsToTicks(0.5)).toBe(960);
-  });
-
-  it('secondsToTicksExact exposes the fractional position through the adapter', () => {
-    const ctx = mockAudioContext();
-    const adapter = new NativePlayoutAdapter(ctx);
-    expect(adapter.secondsToTicksExact(0.0005)).toBeCloseTo(0.96, 10);
-    expect(adapter.secondsToTicks(0.0005)).toBe(1);
-  });
-
-  it('setMeter delegates to transport', () => {
-    const ctx = mockAudioContext();
-    const adapter = new NativePlayoutAdapter(ctx);
-    const spy = vi.spyOn(adapter.transport, 'setMeter');
-    adapter.setMeter(3, 4);
-    expect(spy).toHaveBeenCalledWith(3, 4, undefined);
   });
 
   describe('onPlaybackEnded — bounded playback completion (#608 parity)', () => {
