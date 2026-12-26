@@ -97,6 +97,26 @@ function writeBack(drag: DragState): void {
 }
 
 /**
+ * The app has removed the dragged annotation: the neighbours the drag moved go
+ * back, as in `<daw-editor>`. In a microtask, before the next paint: a write
+ * inside the notification of the removal would reach the subscribers after
+ * this one before the removal does. Until then a new id is followed.
+ */
+function writeBackAfterRemoval(drag: DragState): void {
+  const unsubscribe = drag.store.subscribe((change) => {
+    if (change?.renamed) drag.edges = renamedAnnotationEdgeDrag(drag.edges, change.renamed);
+  });
+  queueMicrotask(() => {
+    unsubscribe();
+    try {
+      writeBack(drag);
+    } catch (error) {
+      console.warn('[waveform-playlist] Error putting back an annotation edge drag:', error);
+    }
+  });
+}
+
+/**
  * Stores one move of a drag without a preview; the drag goes on from what the
  * store holds then. The record is set before the write, which can bring a
  * rename (a subscriber's). A write that is refused, or a `beforeChange` that
@@ -124,7 +144,7 @@ function storeMove(
  * Provides drag handlers for use with @dnd-kit/react DragDropProvider.
  * Handles annotation boundary resizing with linked endpoints support.
  * A cancelled drag (Escape, a change of the tempo, an engine that leaves) puts
- * back every annotation it moved. A change of the dragged annotation's times by
+ * back every annotation it moved; so does the removal of the dragged one. A change of the dragged annotation's times by
  * the app ends the drag, and the list stays as the app wrote it.
  * The edge snaps with the view's `snap` (`ClipInteractionOptions`,
  * `ClipInteractionProvider`) above the caller, as in the built-in boxes.
@@ -189,9 +209,10 @@ export function useAnnotationDragHandlers({
 
   // The drag follows its store (#867). A change made elsewhere is drawn at
   // once under the drag's moves (maintainer, 2026-11-24). When the dragged
-  // annotation is removed (or the list cleared) or gets other times (#1099), or
-  // the provider is given another store, or the component unmounts, the drag
-  // ends and writes nothing. A new id of the dragged one cancels it, as in
+  // annotation gets other times (#1099), or the provider is given another
+  // store, or the component unmounts, the drag ends and writes nothing. When it
+  // is removed (or the list cleared), the drag ends and the neighbours it moved
+  // go back. A new id of the dragged one cancels it, as in
   // <daw-editor>; any other annotation is followed to its new id, and a removed
   // one is let go.
   React.useEffect(() => {
@@ -207,6 +228,12 @@ export function useAnnotationDragHandlers({
       }
       if (isDragged) {
         cancel();
+        return;
+      }
+      if (!store.getAnnotations().some((a) => a.id === drag.edges.id)) {
+        abandon();
+        // Of a drag with a preview nothing is stored: this changes nothing then.
+        writeBackAfterRemoval(drag);
         return;
       }
       if (drag.isWriting) return;

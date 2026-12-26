@@ -106,12 +106,12 @@ function startDrag(drag: EdgeDrag) {
   };
 }
 
-it('random edge drags with changes by the page go as core says, and end when it changes the times or the id', () => {
+it('random edge drags with changes by the page go as core says, and end when it changes the times or the id, or removes it', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   const met = new Map<string, number>();
   for (let seed = 1; seed <= 1000; seed++) {
     const drag = edgeDragOf(seed);
-    const run = runEdgeDrag(core, drag, startDrag(drag), { showsOnly: false });
+    const run = await runEdgeDrag(core, drag, startDrag(drag), { showsOnly: false });
     expect(run.difference).toBeNull();
     for (const event of run.met) met.set(event, (met.get(event) ?? 0) + 1);
     document.body.innerHTML = '';

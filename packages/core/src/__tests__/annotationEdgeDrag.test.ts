@@ -142,12 +142,20 @@ describe('the app changes the list during the drag', () => {
     ['its other edge', (l) => put(l, 'a', { start: 0.2 })],
     ['a lone tick of it', (l) => put(l, 'a', { startTick: 0 })],
     ['the list to ticks', (l) => l.map((a) => T(a.id, a.start * 96, a.end * 96))],
-    ['the list without it', (l) => l.filter((a) => a.id !== 'a')],
   ])('%s: the drag is over, and the list stays as the app wrote it', (_, change) => {
     const held = change(at.held);
     expect(annotationsDuringEdgeDrag(at.drag, held)).toBeNull();
     expect(move(at.drag, held, 0.6)).toBeNull();
     expect(annotationsBeforeEdgeDrag(at.drag, held)).toBe(held);
+  });
+
+  it('the list without it: the drag is over, and a cancel puts the neighbour back', () => {
+    const held = at.held.filter((a) => a.id !== 'a');
+    expect(annotationsDuringEdgeDrag(at.drag, held)).toBeNull();
+    expect(move(at.drag, held, 0.6)).toBeNull();
+    expect(annotationsBeforeEdgeDrag(at.drag, held)).toEqual([LIST[1], LIST[2]]);
+    const moved = put(held, 'b', { start: 1.7 });
+    expect(annotationsBeforeEdgeDrag(at.drag, moved)).toBe(moved);
   });
 
   it('also before the first move, and under a drag that is only shown', () => {

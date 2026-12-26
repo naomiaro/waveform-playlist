@@ -1708,7 +1708,9 @@ function annotationsDuringEdgeDrag(
   drag: AnnotationEdgeDrag,
   held: readonly AnnotationData[]
 ): readonly AnnotationData[] | null;
-/** `held` without the drag's moves: what a cancel writes. */
+/** `held` without the drag's moves: what a cancel writes. With the dragged
+ *  annotation gone, the neighbours it moved still go back; `held` itself when
+ *  something else has changed the times of the dragged annotation. */
 function annotationsBeforeEdgeDrag(
   drag: AnnotationEdgeDrag,
   held: readonly AnnotationData[]

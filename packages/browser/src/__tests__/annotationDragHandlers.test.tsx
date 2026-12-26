@@ -1093,18 +1093,101 @@ describe('useAnnotationDragHandlers', () => {
       expect(c.start).toBeGreaterThanOrEqual(b.end - 1e-9);
     });
 
-    it('the dragged annotation removed during the drag: the drag ends, and no neighbour is pushed', () => {
-      const store = createAnnotationStore(initial());
-      const { run } = mountWith(store);
-      run((h) => h.onDragStart(startEvent(0, 'end')));
-      run((h) => h.onDragMove(moveEvent(0, 'end', 20)));
-      act(() => {
-        store.update((c) => c.filter((a) => a.id !== 'a'));
+    describe('the app removes the dragged annotation, without a preview: the neighbour the drag moved goes back', () => {
+      const without = (id: string) => (list: readonly AnnotationData[]) =>
+        list.filter((a) => a.id !== id);
+      const byId = (store: AnnotationStore) =>
+        Object.fromEntries(store.getAnnotations().map((a) => [a.id, [a.start, a.end]]));
+      /** a's end and b's start are at 1.2. */
+      const dragged = (store = createAnnotationStore(initial())) => {
+        const view = mountWith(store);
+        view.run((h) => h.onDragStart(startEvent(0, 'end')));
+        view.run((h) => h.onDragMove(moveEvent(0, 'end', 20)));
+        return { store, ...view };
+      };
+      const [, b, c] = initial().map((a) => [a.start, a.end]);
+
+      it('in one write after the removal, which every subscriber is told of first; later moves do nothing', async () => {
+        const store = createAnnotationStore(initial());
+        const counted = { ...store, listening: 0 };
+        counted.subscribe = (listener) => {
+          counted.listening++;
+          const stop = store.subscribe(listener);
+          return () => {
+            counted.listening--;
+            stop();
+          };
+        };
+        const { run } = dragged(counted);
+        const seen: number[] = [];
+        store.subscribe(() => seen.push(store.getAnnotations()[0].start));
+        await act(async () => {
+          store.update(without('a'));
+          expect(seen).toEqual([expect.closeTo(1.2)]);
+        });
+        expect(seen).toEqual([expect.closeTo(1.2), b[0]]);
+        expect(counted.listening).toBe(1); // the hook's own
+        expect(byId(store)).toEqual({ b, c });
+        const after = store.getAnnotations();
+        run((h) => h.onDragMove(moveEvent(0, 'end', 60)));
+        run((h) => h.onDragEnd(endEvent(false)));
+        expect(store.getAnnotations()).toBe(after);
       });
-      const before = store.getAnnotations();
-      run((h) => h.onDragMove(moveEvent(0, 'end', 60)));
-      run((h) => h.onDragEnd(endEvent(false)));
-      expect(store.getAnnotations()).toBe(before);
+
+      it('no write when the drag moved none, or when the app moved that edge since', async () => {
+        const { store, run } = dragged();
+        run((h) => h.onDragMove(moveEvent(0, 'end', 0)));
+        const told = vi.fn();
+        store.subscribe(told);
+        await act(async () => store.update(without('a')));
+        expect(told).toHaveBeenCalledTimes(1);
+
+        const second = dragged();
+        second.store.subscribe(told);
+        await act(async () => {
+          second.store.update(without('a'));
+          second.store.update((l) => l.map((x) => (x.id === 'b' ? { ...x, start: 1.5 } : x)));
+        });
+        expect(told).toHaveBeenCalledTimes(3);
+        expect(byId(second.store)).toEqual({ b: [1.5, b[1]], c });
+      });
+
+      it('under the id the neighbour got in the same task', async () => {
+        const { store } = dragged();
+        await act(async () => {
+          store.update(without('a'));
+          store.rename!('b', 'z');
+        });
+        expect(byId(store)).toEqual({ z: b, c });
+      });
+
+      it('when a subscriber removes it inside the write of a move', async () => {
+        const store = createAnnotationStore(initial());
+        store.subscribe(() => store.update(without('a')));
+        dragged(store);
+        await act(async () => {});
+        expect(byId(store)).toEqual({ b, c });
+      });
+
+      it('a rule of the app that throws then: one warning, and the store keeps its list', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        let isLocked = false;
+        const { store } = dragged(
+          createAnnotationStore(initial(), {
+            beforeChange: (next) => {
+              if (isLocked) throw new Error('locked');
+              return next;
+            },
+          })
+        );
+        await act(async () => {
+          store.update(without('a'));
+          isLocked = true;
+        });
+        expect(byId(store).b[0]).toBeCloseTo(1.2);
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn.mock.calls[0][0]).toContain('Error putting back an annotation edge drag');
+      });
     });
 
     // The app renames in its own subscriber, inside the write of a move: told

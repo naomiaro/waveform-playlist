@@ -206,7 +206,10 @@ export class AnnotationDragHandler {
   private _watchList(drag: DragState): () => void {
     const owner = trackOwner(drag.track);
     const offRemove = owner.onBeforeRemove((ids) => {
-      if (this._drag === drag && ids.has(drag.edges.id)) this._restoreAndTeardown(drag);
+      if (this._drag !== drag || !ids.has(drag.edges.id)) return;
+      let isRefused = false;
+      this._restoreAndTeardown(drag, () => (isRefused = true));
+      if (isRefused) this._restoreAfterRemoval(drag);
     });
     const offIds = owner.onIdsChanged(({ renamed }) => {
       if (this._drag !== drag || renamed.size === 0) return;
@@ -227,6 +230,28 @@ export class AnnotationDragHandler {
       offEdited();
       offLeaving();
     };
+  }
+
+  /**
+   * The dragged annotation leaves, and its old place is taken (an annotation the
+   * page put there), so the edges could not go back together. Its neighbours go
+   * back once it has left, and in another track it has its times from before the
+   * drag. It leaves in this task, or not at all (a commit that throws).
+   */
+  private _restoreAfterRemoval(drag: DragState): void {
+    const owner = trackOwner(drag.track);
+    const before = (list: readonly AnnotationData[]) => annotationsBeforeEdgeDrag(drag.edges, list);
+    const offLeaving = owner.setUnreleased(before);
+    const offIds = owner.onIdsChanged(({ renamed }) => {
+      drag.edges = renamedAnnotationEdgeDrag(drag.edges, renamed);
+      stop();
+      owner.write(before, (refused) => warnOncePerDrag(drag, refused));
+    });
+    const stop = () => {
+      offIds();
+      offLeaving();
+    };
+    queueMicrotask(stop);
   }
 
   /** Non-private (underscore convention) so tests can drive moves directly. */
@@ -294,22 +319,22 @@ export class AnnotationDragHandler {
    * annotation the page added where an edge was) writes nothing and warns
    * (#960).
    */
-  private _restore(drag: DragState): void {
+  private _restore(
+    drag: DragState,
+    onRefused = (refused: AnnotationProblem) => warnOncePerDrag(drag, refused)
+  ): void {
     const { edges } = drag;
-    const problem = trackOwner(drag.track).write(
-      (current) => {
-        const back = moveAnnotationEdgeDrag(edges, current, {
-          by: { seconds: 0 },
-          tempo: this._tempo,
-          linkEndpoints: drag.track.linkEndpoints,
-        });
-        if (!back) return current;
-        // The drag may go on from here.
-        drag.edges = storedAnnotationEdgeDrag(back.drag, back.list);
-        return back.list;
-      },
-      (refused) => warnOncePerDrag(drag, refused)
-    );
+    const problem = trackOwner(drag.track).write((current) => {
+      const back = moveAnnotationEdgeDrag(edges, current, {
+        by: { seconds: 0 },
+        tempo: this._tempo,
+        linkEndpoints: drag.track.linkEndpoints,
+      });
+      if (!back) return current;
+      // The drag may go on from here.
+      drag.edges = storedAnnotationEdgeDrag(back.drag, back.list);
+      return back.list;
+    }, onRefused);
     if (problem) drag.edges = edges;
   }
 
@@ -370,12 +395,15 @@ export class AnnotationDragHandler {
    * so a flush inside the write cannot cancel it a second time. The page's
    * changes are read before that: the drag follows a new id only while it lasts.
    */
-  private _restoreAndTeardown(drag: DragState): void {
+  private _restoreAndTeardown(
+    drag: DragState,
+    onRefused?: (problem: AnnotationProblem) => void
+  ): void {
     trackOwner(drag.track).list();
     if (this._drag !== drag) return;
     const restore = drag.edges.touched.size > 0;
     this._teardown();
-    if (restore) this._restore(drag);
+    if (restore) this._restore(drag, onRefused);
   }
 
   private _dropListeners(drag: DragState): void {

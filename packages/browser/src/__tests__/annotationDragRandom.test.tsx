@@ -50,7 +50,7 @@ function startDrag(drag: EdgeDrag, { showsOnly }: { showsOnly: boolean }) {
         result.current.onDragMove({ operation, to: { x: px } } as unknown as DragMoveEvent)
       ),
     app: (step: Parameters<typeof applyAppStep>[1]) =>
-      act(() => {
+      act(async () => {
         if (step.do === 'rename') store.rename!(step.id, step.to!);
         else store.update((list) => applyAppStep(list, step));
       }),
@@ -62,13 +62,13 @@ function startDrag(drag: EdgeDrag, { showsOnly }: { showsOnly: boolean }) {
 }
 
 it.each([true, false])(
-  'random edge drags with changes by the app go as core says, and end when it changes the times or the id (preview: %s)',
-  (showsOnly) => {
+  'random edge drags with changes by the app go as core says, and end when it changes the times or the id, or removes it (preview: %s)',
+  async (showsOnly) => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const met = new Map<string, number>();
     for (let seed = 1; seed <= 1000; seed++) {
       const drag = edgeDragOf(seed);
-      const run = runEdgeDrag(core, drag, startDrag(drag, { showsOnly }), { showsOnly });
+      const run = await runEdgeDrag(core, drag, startDrag(drag, { showsOnly }), { showsOnly });
       expect(run.difference).toBeNull();
       for (const event of run.met) met.set(event, (met.get(event) ?? 0) + 1);
       cleanup();

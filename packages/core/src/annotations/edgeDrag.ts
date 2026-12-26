@@ -138,14 +138,16 @@ export function annotationsDuringEdgeDrag(
 /**
  * `held` without the drag's moves: what a cancel writes. An edge of a
  * neighbour that the app moved since stays where the app put it. `held` itself
- * when nothing differs, and when the drag is over
- * (`annotationsDuringEdgeDrag`): the list is the app's.
+ * when nothing differs, and when the app has changed the times of the dragged
+ * annotation (`annotationsDuringEdgeDrag`): the list is the app's. When the
+ * dragged annotation is gone, the neighbours the drag moved still go back.
  */
 export function annotationsBeforeEdgeDrag(
   drag: AnnotationEdgeDrag,
   held: readonly AnnotationData[]
 ): readonly AnnotationData[] {
-  return isOver(drag, held) ? held : overlay(drag, held, drag.before);
+  const isGone = !held.some((a) => a.id === drag.id);
+  return isGone || !isOver(drag, held) ? overlay(drag, held, drag.before) : held;
 }
 
 /** Where the pointer puts the edge, in the unit of the list. */

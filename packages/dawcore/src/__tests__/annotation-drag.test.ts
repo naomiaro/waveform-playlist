@@ -1124,6 +1124,81 @@ describe('AnnotationDragHandler', () => {
     }
   });
 
+  describe('the dragged element leaves, and the neighbour now belongs in its old place', () => {
+    /** a is at 1-2.2 (1-3 before the drag), b at 2.2-5: the page had put it at 2.5-5. */
+    const dragged = async () => {
+      const t = await trackWithLane(
+        '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +
+          '<daw-annotation id="b" start="4" end="5">B</daw-annotation>',
+        [['a', 'end']]
+      );
+      t.track.linkEndpoints = true;
+      const other = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
+      document.body.appendChild(other);
+      await flush();
+      handler.onPointerDown(fakePointer(t.boundary('a'), 300), t.track);
+      handler._onPointerMove(fakePointer(t.boundary('a'), 200));
+      t.element('b').start = 2.5;
+      expect(t.data('b')?.start).toBe(2.5);
+      handler._onPointerMove(fakePointer(t.boundary('a'), 270)); // carries b's start
+      handler._onPointerMove(fakePointer(t.boundary('a'), 220));
+      expect(t.data('b')?.start).toBeCloseTo(2.2);
+      const startOfB = t.data('b')!.start;
+      return { ...t, other, startOfB };
+    };
+
+    it.each([false, true])(
+      'the neighbour goes back once it has left, with no warning (to another track: %s)',
+      async (isMoved) => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const { other, startOfB, ...t } = await dragged();
+        const a = t.element('a');
+        if (isMoved) other.appendChild(a);
+        else a.remove();
+        expect(t.track.annotations).toEqual([{ id: 'b', start: 2.5, end: 5, lines: ['B'] }]);
+        expect(handler.isActive).toBe(false);
+        expect(other.annotations.map((x) => [x.start, x.end])).toEqual(isMoved ? [[1, 3]] : []);
+        expect(warn).not.toHaveBeenCalled();
+        // Nothing of the drag is left on the track: b moves with what the page sets.
+        t.element('b').start = startOfB;
+        expect(t.data('b')?.start).toBe(startOfB);
+        await flush();
+        other.replaceChildren(t.element('b'));
+        expect(other.annotations.map((x) => x.start)).toEqual([startOfB]);
+      }
+    );
+
+    it('under the id the neighbour got in the same task', async () => {
+      const t = await dragged();
+      t.element('b').id = 'z';
+      t.element('a').remove();
+      expect(t.track.annotations).toEqual([{ id: 'z', start: 2.5, end: 5, lines: ['B'] }]);
+    });
+
+    it('a removal that throws and does not come leaves nothing behind', async () => {
+      const { startOfB, ...t } = await dragged();
+      const { store } = trackOwner(t.track) as unknown as { store: AnnotationStore };
+      const update = store.update.bind(store);
+      const spy = vi.spyOn(store, 'update').mockImplementation((fn) =>
+        update((list) => {
+          const next = fn(list);
+          if (next.length < list.length) throw new Error('no');
+          return next;
+        })
+      );
+      const a = t.element('a');
+      a.remove();
+      expect(() => t.track.annotations).toThrow('no');
+      t.track.prepend(a);
+      spy.mockRestore();
+      await flush();
+      expect(t.data('b')?.start).toBe(startOfB);
+      a.remove();
+      await flush();
+      expect(t.track.annotations.map((x) => [x.id, x.start])).toEqual([['b', startOfB]]);
+    });
+  });
+
   it('an annotation that moves to another track after the drag keeps the edge the drag gave it', async () => {
     const t = await trackWithLane(
       '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +

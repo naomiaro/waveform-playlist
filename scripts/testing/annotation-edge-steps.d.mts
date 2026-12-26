@@ -25,8 +25,8 @@ export interface EdgeDrag {
 /** The editor under test, with the drag begun on it. */
 export interface EdgeDragEditor {
   move(px: number): void;
-  /** `next` is the list once the step is written. */
-  app(step: AppStep, next: List): void;
+  /** `next` is the list the step leaves. Awaited: an editor may put edges back just after it. */
+  app(step: AppStep, next: List): void | Promise<void>;
   end(isCancelled: boolean): void;
   stored(): List;
   shown(): List;
@@ -44,6 +44,7 @@ export type EdgeDragEvent =
   | 'removed'
   | 'renamed'
   | 'dragged renamed'
+  | 'dragged removed'
   | 'cancel'
   | 'release';
 
@@ -57,4 +58,4 @@ export function runEdgeDrag(
   drag: EdgeDrag,
   editor: EdgeDragEditor,
   options: { showsOnly: boolean }
-): { difference: string | null; met: EdgeDragEvent[] };
+): Promise<{ difference: string | null; met: EdgeDragEvent[] }>;

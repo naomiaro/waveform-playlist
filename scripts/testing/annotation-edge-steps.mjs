@@ -17,7 +17,7 @@ export const EDGE_VIEW = { sampleRate: 48000, samplesPerPixel: 480 };
 /** What a run of many drags must have met. */
 export const EDGE_DRAG_EVENTS = [
   ...['neighbour', 'other', 'dragged', 'ticks', 'text', 'add'],
-  ...['removed', 'renamed', 'dragged renamed', 'cancel', 'release'],
+  ...['removed', 'renamed', 'dragged renamed', 'dragged removed', 'cancel', 'release'],
 ];
 
 const NEIGHBOURS = { a: ['b'], b: ['a', 'c'], c: ['b', 'd'], d: ['c'] };
@@ -43,7 +43,8 @@ export function edgeDragOf(seed) {
     if (kind < 0.91) return { do: 'text', id, text: 't' + Math.round(random() * 100) };
     if (kind < 0.93) return { do: 'remove', what: 'removed', id: pick(others) };
     if (kind < 0.96) return { do: 'rename', what: 'renamed', id: pick(others), to: newId() };
-    if (kind < 0.965) return { do: 'rename', what: 'dragged renamed', id, to: newId() };
+    if (kind < 0.97) return { do: 'remove', what: 'dragged removed', id };
+    if (kind < 0.98) return { do: 'rename', what: 'dragged renamed', id, to: newId() };
     return { do: 'add', id: 'n' + Math.round(random() * 1e6), ...times() };
   };
   return {
@@ -102,7 +103,10 @@ export function createModelEditor(core, drag, { showsOnly }) {
         return null;
       }
       const problem = core.updateAnnotationsIfValid(store, (list) => applyAppStep(list, step));
-      if (record && core.annotationsDuringEdgeDrag(record, stored()) === null) record = null;
+      if (record && core.annotationsDuringEdgeDrag(record, stored()) === null) {
+        if (step.do === 'remove') this.end(true);
+        record = null;
+      }
       return problem;
     },
     end(isCancelled) {
@@ -135,10 +139,10 @@ const same = (a, b) => JSON.stringify(plain(a)) === JSON.stringify(plain(b));
  * text, or null; and what the drag met, for a test to see that every kind came.
  * A step of the app that the rules of a list refuse is left out for both. That
  * the drag ends is judged here from the step alone: it does when a step gives
- * the dragged annotation other times or a new id, and in no other case. A step
+ * the dragged annotation other times or a new id or removes it, and in no other case. A step
  * names an annotation by its first id; one on a removed annotation is left out.
  */
-export function runEdgeDrag(core, drag, editor, options) {
+export async function runEdgeDrag(core, drag, editor, options) {
   const model = createModelEditor(core, drag, options);
   const met = [];
   const ids = new Map(EDGE_LIST.map((a) => [a.id, a.id]));
@@ -169,13 +173,14 @@ export function runEdgeDrag(core, drag, editor, options) {
       if (step.do !== 'add' && !before.some((a) => a.id === step.id)) continue;
       if (isInTicks && (step.do === 'set' || step.do === 'add' || step.do === 'ticks')) continue;
       if (model.app(step) !== null) continue;
-      editor.app(step, model.stored());
+      await editor.app(step, model.stored());
       if (step.do === 'rename') ids.set(planned.id, step.to);
       const was = before.find((a) => a.id === step.id);
       const isNew = planned.id === drag.id && step.do !== 'text';
       const isChange =
         step.do === 'ticks' ||
         step.do === 'rename' ||
+        step.do === 'remove' ||
         was?.start !== step.start ||
         was?.end !== step.end;
       if (!hasEnded) met.push(step.what ?? step.do);
