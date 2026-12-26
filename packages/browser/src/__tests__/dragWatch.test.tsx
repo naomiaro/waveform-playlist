@@ -21,7 +21,7 @@ import { useDragDropManager } from '@dnd-kit/react';
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
 import { WaveformEditor } from '../components/Waveform';
 import { renderWithArrangement } from './helpers/arrangementProvider';
-import { useSelectedTrackId } from '../contexts/providerContexts';
+import { useEngineRefs, useSelectedTrackId } from '../contexts/providerContexts';
 import { clip, fakeBuffer, fakeLoads, flush, loading, track, RATE } from './helpers/engineHarness';
 import { dragChanged, dragSnapshot } from '../providerInternals/DragWatch';
 import { createArrangement } from '@waveform-playlist/engine';
@@ -34,8 +34,10 @@ if (typeof globalThis.requestAnimationFrame === 'undefined') {
 
 type Manager = NonNullable<ReturnType<typeof useDragDropManager>>;
 let manager: Manager | null = null;
+let engineRefs: ReturnType<typeof useEngineRefs> | null = null;
 const Probe: React.FC = () => {
   manager = useDragDropManager();
+  engineRefs = useEngineRefs();
   return null;
 };
 
@@ -150,6 +152,30 @@ describe('an outside change cancels a React drag (#848)', () => {
     });
     expect(dragging()).toBe(false);
     expect(trimClip).not.toHaveBeenCalled();
+  });
+
+  it('a tempo change during a trim stops it when it moves the clip, and not when it does not', async () => {
+    const at = (id: string, startTick: number) => ({
+      ...clip(id, startTick / 1920, 1),
+      startTick,
+    });
+    mount([track('A', [at('first', 0), at('later', 3840)])]);
+    await act(flush);
+    for (const [id, goesOn] of [
+      ['first', true],
+      ['later', false],
+    ] as const) {
+      await startDrag(draggableOf(id, 'right'));
+      await act(async () => {
+        engineRefs!.playoutRef.current!.setTempo(goesOn ? 60 : 90);
+        await flush();
+      });
+      expect(dragging()).toBe(goesOn);
+      await act(async () => {
+        manager!.actions.stop({ canceled: true });
+        await flush();
+      });
+    }
   });
 
   it('another clip loading does not stop a clip drag; the drop moves the clip', async () => {
