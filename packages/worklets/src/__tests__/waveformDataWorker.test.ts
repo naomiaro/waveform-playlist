@@ -1,5 +1,6 @@
 import { runInNewContext } from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cutAudioPeaks } from '@waveform-playlist/core';
 import { createWaveformDataWorker } from '../peaks/waveformDataWorker';
 import {
   MAX_PEAK_GENERATION_ATTEMPTS,
@@ -134,39 +135,81 @@ describe('createWaveformDataWorker', () => {
   });
 });
 
+/** Run the same Blob script the browser gets; the 16-bit values after the header. */
+async function runScript(data: Record<string, unknown>): Promise<number[]> {
+  const blobs: Blob[] = [];
+  vi.stubGlobal('URL', {
+    createObjectURL: (b: Blob) => (blobs.push(b), 'blob:peaks'),
+    revokeObjectURL: vi.fn(),
+  });
+  createWaveformDataWorker();
+  const self = { onmessage: vi.fn(), postMessage: vi.fn() };
+  runInNewContext(await blobs[0].text(), { self, ArrayBuffer });
+  self.onmessage({
+    data: { bits: 16, sample_rate: 48000, amplitude_scale: 1, split_channels: true, ...data },
+  });
+  // Header of 24 bytes, then per bin and channel a 16-bit min and max.
+  const view = new DataView(self.postMessage.mock.calls[0][0].buffer, 24);
+  return Array.from({ length: view.byteLength / 2 }, (_, i) => view.getInt16(2 * i, true));
+}
+
 describe('the worker script', () => {
   it('keeps both channels in the final partial bin of a 16-bit waveform', async () => {
-    // Run the same Blob script the browser gets.
-    const blobs: Blob[] = [];
-    vi.stubGlobal('URL', {
-      createObjectURL: (b: Blob) => (blobs.push(b), 'blob:peaks'),
-      revokeObjectURL: vi.fn(),
+    const values = await runScript({
+      channels: [
+        Float32Array.of(0, 0, 0, 0.25, 0.5).buffer,
+        Float32Array.of(0, 0, 0, -0.5, -1).buffer,
+      ],
+      length: 5,
+      scale: 3,
     });
-    createWaveformDataWorker();
-    const self = { onmessage: vi.fn(), postMessage: vi.fn() };
-    runInNewContext(await blobs[0].text(), { self, ArrayBuffer });
-    self.onmessage({
-      data: {
-        channels: [
-          Float32Array.of(0, 0, 0, 0.25, 0.5).buffer,
-          Float32Array.of(0, 0, 0, -0.5, -1).buffer,
-        ],
-        length: 5,
-        scale: 3,
-        bits: 16,
-        sample_rate: 48000,
-        amplitude_scale: 1,
-        split_channels: true,
-      },
-    });
-    // Header of 24 bytes, then per bin and channel a 16-bit min and max.
-    const view = new DataView(self.postMessage.mock.calls[0][0].buffer);
-    const bin1 = 24 + 2 * 2 * 2;
-    expect([view.getInt16(bin1, true), view.getInt16(bin1 + 2, true)]).toEqual([8191, 16383]);
-    expect([view.getInt16(bin1 + 4, true), view.getInt16(bin1 + 6, true)]).toEqual([
-      -32767, -16384,
-    ]);
+    expect(values.slice(4)).toEqual([8191, 16383, -32767, -16384]);
   });
+
+  it('gives a sample as the min and max of its own peak at a scale of 1, also over full scale', async () => {
+    const channel = Float32Array.of(0.5, 1.25, -1.25).buffer;
+    const pairs = [16383, 16383, 32767, 32767, -32768, -32768];
+    const mono = { channels: [channel], length: 3, scale: 1 };
+    expect(await runScript(mono)).toEqual(pairs);
+    const stereo = { ...mono, channels: [channel, channel] };
+    const both = [...pairs.slice(0, 2), ...pairs.slice(0, 4), ...pairs.slice(2), ...pairs.slice(4)];
+    expect(await runScript(stereo)).toEqual(both);
+    expect(await runScript({ ...stereo, split_channels: false })).toEqual(pairs);
+  });
+});
+
+describe("core's cut of the audio (`cutAudioPeaks`)", () => {
+  it.each([5, 100, 300])(
+    'gives what the worker makes at a scale of %d, from its peaks of 128 samples',
+    async (zoom) => {
+      const length = 5000;
+      let state = 1;
+      const samples = Float32Array.from({ length }, () => {
+        state = (state * 16807) % 2147483647;
+        return 1.2 * (state / 1073741823 - 1); // over full scale too
+      });
+      const job = { channels: [samples.slice().buffer], length };
+      const base = await runScript({ ...job, scale: 128 });
+      const generated = {
+        scale: 128,
+        bits: 16,
+        length: base.length / 2,
+        channel: () => ({
+          min_sample: (i: number) => base[2 * i],
+          max_sample: (i: number) => base[2 * i + 1],
+        }),
+      };
+      const audio = {
+        length,
+        sampleRate: 48000,
+        numberOfChannels: 1,
+        getChannelData: () => samples,
+      } as unknown as AudioBuffer;
+      const view = { samplesPerPixel: zoom, viewRate: 48000, mono: false };
+      const cut = cutAudioPeaks(audio, generated, view);
+      expect([...cut.data[0]]).toEqual(await runScript({ ...job, scale: zoom }));
+    }
+  );
 });
 
 describe('peakGenerationFailureText', () => {

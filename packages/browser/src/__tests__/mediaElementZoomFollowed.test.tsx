@@ -114,6 +114,32 @@ describe('MediaElementProvider follows its samplesPerPixel prop', () => {
     expect(drawnLength()).toBe(LENGTH);
   });
 
+  it('draws data of one sample per peak as a line at 2 samples per pixel', async () => {
+    const samples = WaveformData.create({
+      version: 2,
+      channels: 1,
+      sample_rate: 44100,
+      samples_per_pixel: 1,
+      bits: 8,
+      length: LENGTH,
+      data: new Array(LENGTH * 2).fill(10),
+    });
+    const track = { ...TRACK, waveformData: samples };
+    const at = (samplesPerPixel: number) => (
+      <MediaElementProvider track={track} samplesPerPixel={samplesPerPixel}>
+        <Probe />
+      </MediaElementProvider>
+    );
+    const view = render(at(2));
+    await waitFor(() => expect(engine.created).toBe(1));
+    const drawn = () => seen.track!.peaksDataArray[0][0].peaks;
+    expect(drawn()).toMatchObject({ length: LENGTH / 2, lineSamplesPerPixel: 2 });
+    expect(drawn().data[0]).toHaveLength(LENGTH * 2);
+    view.rerender(at(4));
+    expect(drawn().lineSamplesPerPixel).toBeUndefined();
+    expect(drawn().length).toBe(LENGTH / 4);
+  });
+
   it('leaving the prop out is 1024', async () => {
     render(ui({}));
     await waitFor(() => expect(engine.created).toBe(1));

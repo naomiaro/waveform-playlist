@@ -33,6 +33,86 @@ describe('generatePeaks', () => {
     expect(result[3]).toBe(0); // max is 0 (initialized, -0.7 < 0)
   });
 
+  it.each([8, 16] as const)('keeps samples over full scale at it, at %i bits', (bits) => {
+    const top = 2 ** (bits - 1) - 1;
+    const samples = new Float32Array([-1.2, 1.2, -1, 1]);
+    const each = [-top - 1, -top - 1, top, top, -top - 1, -top - 1, top, top];
+    expect([...generatePeaks(samples, 1, bits)]).toEqual(each);
+    expect([...appendPeaks(generatePeaks(samples, 1, bits), samples, 1, 4, bits)]).toEqual([
+      ...each,
+      ...each,
+    ]);
+    expect([...generatePeaks(samples, 4, bits)]).toEqual([-top - 1, top]);
+    const last = appendPeaks(generatePeaks(new Float32Array([0]), 4, bits), samples, 4, 1, bits);
+    expect([...last]).toEqual([-top - 1, top, 0, top]);
+  });
+
+  it('peaks that begin later than the audio begin with the samples given', () => {
+    const none = generatePeaks(new Float32Array(0), 4, 16);
+    expect([...appendPeaks(none, new Float32Array(5).fill(0.5), 4, 6, 16)]).toEqual([
+      0, 16384, 0, 16384,
+    ]);
+  });
+
+  it.each([300.5, 2.5, 7])('at %d samples per pixel no sample is left out', (zoom) => {
+    const samples = Float32Array.from({ length: 5000 }, (_, i) => (i % 2 ? 0.5 : -0.5));
+    const all = generatePeaks(samples, zoom, 16);
+    expect(all).toHaveLength(2 * Math.ceil(5000 / zoom));
+    expect(all.filter((value) => value === 0)).toHaveLength(0);
+    // The same when the audio comes in parts.
+    let peaks = generatePeaks(new Float32Array(0), zoom, 16);
+    for (let at = 0; at < 5000; at += 128) {
+      peaks = appendPeaks(peaks, samples.subarray(at, at + 128), zoom, at, 16);
+    }
+    expect([...peaks]).toEqual([...all]);
+  });
+
+  it('has every bar of a take at 33.3 samples per pixel', () => {
+    const block = new Float32Array(128).fill(0.5);
+    let peaks = generatePeaks(new Float32Array(0), 33.3, 16);
+    for (let at = 0; at < 480000; at += 128) peaks = appendPeaks(peaks, block, 33.3, at, 16);
+    expect(peaks.length / 2).toBe(Math.ceil(480000 / 33.3));
+    expect(peaks.filter((_, i) => i % 2 === 1).every((max) => max === 16384)).toBe(true);
+
+    // Peak 250 starts at sample 8325, and 8325 / 33.3 is more than 250.
+    const whole = new Float32Array(9000).fill(0.5);
+    const start = generatePeaks(whole.subarray(0, 8325), 33.3, 16);
+    const all = appendPeaks(start, whole.subarray(8325), 33.3, 8325, 16);
+    expect([...all]).toEqual([...generatePeaks(whole, 33.3, 16)]);
+  });
+
+  it('a peak that starts a hair below a whole sample starts at it', () => {
+    // 11520 * 2.3 is 26495.999999999996: sample 26495 is the last of the bar before.
+    const samples = new Float32Array(26624);
+    samples[26495] = 1;
+    let peaks = generatePeaks(new Float32Array(0), 2.3, 16);
+    for (let at = 0; at < samples.length; at += 128) {
+      peaks = appendPeaks(peaks, samples.subarray(at, at + 128), 2.3, at, 16);
+    }
+    const whole = generatePeaks(samples, 2.3, 16);
+    for (const cut of [peaks, whole]) {
+      expect(cut.findIndex((value) => value > 0)).toBe(2 * 11519 + 1);
+    }
+    expect([...peaks]).toEqual([...whole]);
+  });
+
+  it('audio in parts of any size gives the peaks of the whole, at any zoom', () => {
+    let state = 11;
+    const random = () => (state = (state * 16807) % 2147483647) / 2147483647;
+    for (let run = 0; run < 400; run++) {
+      const zoom = run % 2 ? 1 + Math.floor(random() * 5000) / 10 : 1 + random() * 500;
+      const samples = Float32Array.from({ length: 6000 }, () => random() * 2.2 - 1.1);
+      let peaks = generatePeaks(new Float32Array(0), zoom, 16);
+      for (let at = 0; at < samples.length; ) {
+        const size = 1 + Math.floor(random() * 700);
+        const block = samples.subarray(at, at + size);
+        peaks = appendPeaks(peaks, block, zoom, at, 16);
+        at += block.length;
+      }
+      expect([zoom, ...peaks]).toEqual([zoom, ...generatePeaks(samples, zoom, 16)]);
+    }
+  });
+
   it('returns Int8Array for 8-bit output', () => {
     const samples = new Float32Array([-0.5, 0.5, -0.25, 0.75]);
     const result = generatePeaks(samples, 4, 8);

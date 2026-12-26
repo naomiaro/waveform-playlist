@@ -14,7 +14,8 @@ import {
   microphoneRefusal,
   fitTakePeaks,
   generatePeaks,
-  peaksScaleAtZoom,
+  generatedPeaksScale,
+  sampleLineZoom,
   type RecordingProgress,
 } from '@waveform-playlist/core';
 import { getGlobalContext } from '@waveform-playlist/playout';
@@ -142,11 +143,17 @@ export function useRecordingWithTakeEnded(
   const ownerRef = useRef(owner);
   ownerRef.current = owner;
   const peaksRef = useRef<(Int8Array | Int16Array)[]>(progress.getSnapshot().peaks);
+  // `RecordingProgress.lineSamplesPerPixel` of those peaks.
+  const lineZoomRef = useRef<number | undefined>(undefined);
 
   const publishProgress = useCallback(() => {
     const current = progress.getSnapshot();
     if (current.duration === durationRef.current && current.peaks === peaksRef.current) return;
-    publishProgressValue({ duration: durationRef.current, peaks: peaksRef.current });
+    publishProgressValue({
+      duration: durationRef.current,
+      peaks: peaksRef.current,
+      ...(lineZoomRef.current && { lineSamplesPerPixel: lineZoomRef.current }),
+    });
   }, [progress, publishProgressValue]);
 
   // Starts a rAF loop that updates the duration from performance.now() and
@@ -261,6 +268,7 @@ export function useRecordingWithTakeEnded(
       totalSamplesRef.current = 0;
       durationRef.current = 0;
       peaksRef.current = Array.from({ length: streamChannelCount }, () => emptyPeaks(bits));
+      lineZoomRef.current = undefined;
       publishProgress();
       setAudioBuffer(null);
 
@@ -306,7 +314,7 @@ export function useRecordingWithTakeEnded(
             const previous = cutPeaks;
             const viewRate = ownerRef.current?.viewSampleRate() ?? peaksRate;
             const viewZoom = ownerRef.current?.viewSamplesPerPixel() ?? samplesPerPixel;
-            const scale = peaksScaleAtZoom(viewZoom, viewRate, peaksRate);
+            const scale = generatedPeaksScale(viewZoom, viewRate, peaksRate);
             // The view was zoomed, or its rate changed (an adapter swapped during
             // the take): the peaks so far were cut for the old one.
             const isRecut = peaksScale !== null && peaksScale !== scale;
@@ -322,13 +330,18 @@ export function useRecordingWithTakeEnded(
                     bits
                   )
             );
-            peaksRef.current = fitTakePeaks(cutPeaks, {
-              samples: totalSamplesRef.current,
-              bits,
-              samplesPerPixel: viewZoom,
-              viewRate,
-              peaksRate,
-            });
+            const lineZoom = sampleLineZoom(scale, viewZoom, viewRate, peaksRate);
+            lineZoomRef.current = lineZoom;
+            // A line has a point for each sample: nothing to fit to the pixels.
+            peaksRef.current = lineZoom
+              ? cutPeaks
+              : fitTakePeaks(cutPeaks, {
+                  samples: totalSamplesRef.current,
+                  bits,
+                  samplesPerPixel: viewZoom,
+                  viewRate,
+                  peaksRate,
+                });
           }
         }
 

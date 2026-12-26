@@ -33,12 +33,15 @@ import {
   clipPixelWidth,
   clipSourceSamples,
   clipTimelineSamples,
+  cutAudioPeaks,
   drawnChannelCount,
   drawnRows,
   fitPeaksToWidth,
   peaksReachZoom,
   peaksScaleAtZoom,
   peaksToDraw,
+  sampleLinePeaks,
+  sampleLineZoom,
   wantsGeneratedPeaks,
 } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack, PeakData, ClipId, TrackId } from '@waveform-playlist/core';
@@ -65,6 +68,8 @@ export interface DerivePeaksOptions {
 /** What a clip's typed arrays were computed from. */
 export interface PeakInputs {
   waveformData: WaveformData | undefined;
+  /** What `generated` was made from, and is cut with. */
+  audio: AudioBuffer | undefined;
   /** Compared only when it can be drawn (`usesGenerated`). */
   generated: WaveformData | undefined;
   /** The part of the source the clip plays, in samples at `sourceRate`. */
@@ -75,7 +80,7 @@ export interface PeakInputs {
   /** The clip on the timeline, in samples at `viewRate`. */
   startSample: number;
   durationSamples: number;
-  /** A move can change the width of a mixed-rate cut by one pixel. */
+  /** The box a cut must fit in (`isFitted`). A move can change its width by one pixel. */
   fitWidth: number | undefined;
   viewRate: number;
   /** The clip's times in seconds: what the slices are taken from. */
@@ -122,7 +127,8 @@ interface CutView {
 }
 
 /** Cut in the data's samples. At different rates a whole scale alone drifts
- *  from the ruler, so fit the cut to the view's pixels (#1279). */
+ *  from the ruler, so fit the cut to the view's pixels (#1279). At the closest
+ *  zooms it keeps each sample, for the line drawn through them. */
 export function extractClipPeaks(
   clip: Pick<AudioClip, 'start' | 'offset' | 'duration'>,
   waveformData: WaveformData,
@@ -130,18 +136,22 @@ export function extractClipPeaks(
 ): PeakData {
   const dataRate = waveformData.sample_rate;
   const { offsetSamples, durationSamples } = clipSourceSamples(clip, dataRate);
-  const scale = peaksScaleAtZoom(view.samplesPerPixel, view.sampleRate, dataRate);
+  const { samplesPerPixel, sampleRate } = view;
+  const lineZoom = sampleLineZoom(waveformData.scale, samplesPerPixel, sampleRate, dataRate);
+  const scale = lineZoom ? 1 : peaksScaleAtZoom(samplesPerPixel, sampleRate, dataRate);
   const peaks = extractPeaksFromWaveformDataFull(
     waveformData,
     scale,
     view.mono,
     offsetSamples,
-    durationSamples
+    // A line with the next sample: it ends on the way there.
+    lineZoom ? durationSamples + 1 : durationSamples
   );
-  if (dataRate === view.sampleRate) return peaks;
+  if (!lineZoom && dataRate === view.sampleRate) return peaks;
   const width =
     view.fitWidth ??
     Math.ceil(clipTimelineSamples(clip, view.sampleRate).durationSamples / view.samplesPerPixel);
+  if (lineZoom) return sampleLinePeaks(peaks, lineZoom, { played: durationSamples, width });
   return fitPeaksToWidth(peaks, width, durationSamples / scale);
 }
 
@@ -161,11 +171,13 @@ export function extractFromOwnWaveformData(
 
 function extractFromGenerated(
   clip: Pick<AudioClip, 'start' | 'offset' | 'duration'>,
+  audio: AudioBuffer,
   generated: WaveformData,
-  view: CutView
+  { samplesPerPixel, sampleRate: viewRate, mono, fitWidth: width }: CutView
 ): PeakData | undefined {
   try {
-    return extractClipPeaks(clip, generated, view);
+    const part = clipSourceSamples(clip, audio.sampleRate);
+    return cutAudioPeaks(audio, generated, { samplesPerPixel, viewRate, mono, width, ...part });
   } catch (err) {
     console.warn('[waveform-playlist] Failed to extract peaks from cache: ' + String(err));
     return undefined;
@@ -211,7 +223,7 @@ function sameInputs(a: PeakInputs, b: PeakInputs, usesGenerated: boolean): boole
 }
 
 function computePeaks(inputs: PeakInputs): { peaks: PeakData; usesGenerated: boolean } {
-  const { waveformData, generated, samplesPerPixel, mono } = inputs;
+  const { waveformData, audio, generated, samplesPerPixel, mono } = inputs;
   const view = { samplesPerPixel, sampleRate: inputs.viewRate, mono, fitWidth: inputs.fitWidth };
   const { viewRate, regeneratePeaks } = inputs;
   const choice = { samplesPerPixel, viewRate, regeneratePeaks };
@@ -223,7 +235,9 @@ function computePeaks(inputs: PeakInputs): { peaks: PeakData; usesGenerated: boo
   const usesGenerated = wantsGeneratedPeaks(waveformData, choice);
   const drawn = peaksToDraw(waveformData, generated, choice);
   const fromWorker =
-    drawn && drawn === generated ? extractFromGenerated(inputs, drawn, view) : undefined;
+    audio && generated && drawn === generated
+      ? extractFromGenerated(inputs, audio, generated, view)
+      : undefined;
   if (fromWorker) return { peaks: fromWorker, usesGenerated };
   // Own peaks, also when the worker's could not be cut; blank where neither reaches.
   const own = peaksToDraw(waveformData, undefined, choice) ? cutOwn() : undefined;
@@ -275,22 +289,24 @@ export function clipPeaksFor(
     audioChannels: clip.audioBuffer?.numberOfChannels,
     peaksChannels: waveformData?.channels,
   });
+  // Bars at a whole zoom of the view's own rate keep to the pixels of the audio.
+  const isFitted =
+    sourceRate !== viewRate ||
+    (waveformData !== undefined && waveformData.sample_rate !== viewRate) ||
+    !Number.isInteger(options.samplesPerPixel) ||
+    sampleLineZoom(1, options.samplesPerPixel) !== undefined;
   const inputs: PeakInputs = {
     waveformData,
+    audio: clip.audioBuffer,
     generated: clip.audioBuffer ? options.getGeneratedWaveformData(clip.audioBuffer) : undefined,
     offsetSamples: inSource.offsetSamples,
     sourceSamples: inSource.durationSamples,
     sourceRate,
     startSample: onTimeline.startSample,
     durationSamples: onTimeline.durationSamples,
-    fitWidth:
-      sourceRate !== viewRate || (waveformData && waveformData.sample_rate !== viewRate)
-        ? clipPixelWidth(
-            onTimeline.startSample,
-            onTimeline.durationSamples,
-            options.samplesPerPixel
-          )
-        : undefined,
+    fitWidth: isFitted
+      ? clipPixelWidth(onTimeline.startSample, onTimeline.durationSamples, options.samplesPerPixel)
+      : undefined,
     viewRate,
     start: clip.start,
     offset: clip.offset,

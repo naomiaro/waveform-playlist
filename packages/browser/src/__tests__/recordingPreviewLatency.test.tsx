@@ -14,14 +14,20 @@ import { addFakeTake } from './helpers/fakeTake';
 import { useArrangement, useEngineRefs, usePlaybackControls } from '../contexts/providerContexts';
 import type * as UiComponents from '@waveform-playlist/ui-components';
 
-const drawn = vi.hoisted(() => ({ durations: [] as number[] }));
+const drawn = vi.hoisted(() => ({ durations: [] as number[], peaks: 0 }));
+vi.mock('../components/ChannelWithProgress', () => ({
+  ChannelWithProgress: (props: { data: Int16Array }) => {
+    drawn.peaks = props.data.length / 2;
+    return null;
+  },
+}));
 vi.mock('@waveform-playlist/ui-components', async (importOriginal) => {
   const original = await importOriginal<typeof UiComponents>();
   return {
     ...original,
-    Clip: (props: { durationSamples: number }) => {
+    Clip: (props: { durationSamples: number; children?: React.ReactNode }) => {
       drawn.durations.push(props.durationSamples);
-      return null;
+      return props.children;
     },
   };
 });
@@ -67,18 +73,19 @@ const Probe: React.FC = () => {
   return null;
 };
 
-const progressAt = (duration: number): RecordingProgress => ({
+const barsAt = (duration: number): RecordingProgress => ({
   duration,
   peaks: [new Int16Array(200)],
 });
 
-async function mountTake() {
+async function mountTake(progressAt = barsAt, samplesPerPixel = 1024) {
   const { source, publish } = createValueSource(progressAt(1));
   render(
     <TestProvider
       tracks={[track]}
       sampleRate={RATE}
-      samplesPerPixel={1024}
+      samplesPerPixel={samplesPerPixel}
+      zoomLevels={[samplesPerPixel]}
       createAdapter={createAdapter}
     >
       <Probe />
@@ -163,4 +170,19 @@ it('useEngineRefs().getOutputLatency() is the engine’s: the browser’s, then 
   adapter.outputLatency = undefined;
   context.outputLatency = NaN;
   expect(refs.getOutputLatency()).toBe(0);
+});
+
+it("a line skips the samples its clip will, at the take's rate and not the view's", async () => {
+  const takeRate = 96000;
+  const lineSamplesPerPixel = (0.75 * takeRate) / RATE;
+  const samplesAt = (duration: number) => ({
+    duration,
+    peaks: [new Int16Array(2 * duration * takeRate)],
+    lineSamplesPerPixel,
+  });
+  const { skipped } = await mountTake(samplesAt, 0.75);
+  context.outputLatency = 0.000016; // 1.536 samples of the take, 0.768 of the view
+  await act(async () => void (await controls.play()));
+  skipped();
+  expect(2 * takeRate - drawn.peaks).toBe(9601);
 });

@@ -11,4 +11,4 @@ A use of a control in a custom controls row that selects once its event is over 
 
 A selected track whose entry ends before it has entered is not selected any more: refused by the arrangement, its `addTrack()` signal aborted, or the engine build failed.
 
-New in core: `selectedTrackAfterAbsence(selected, hadTrack, hasTrack)`, the rule both editors use. `@dawcore/components` needs core 15.0.0-next.38 for it.
+New in core: `selectedTrackAfterAbsence(selected, hadTrack, hasTrack)`, the rule both editors use. `@dawcore/components` needs core 15.0.0-next.39 for it.

@@ -331,9 +331,8 @@ The table has one row per line below. A line that does not apply says why.
   when it is the last text the region had, also when the region was empty in
   between (heard 2026-12-25; in Safari it does). Core's announcer ends a repeat
   in a no-break space; a component's own alert is a new element each time.
-- A caption panel read by screen capture shows no change when the same words
-  come twice in a row: say something else in between before calling a message
-  unspoken.
+- "Not spoken" after one silent step: skill `voiceover-checks` says how to
+  listen from a terminal and what else can look like silence.
 - Announcing the playhead every frame, or "Loading…".
 - A keyboard path offered as the answer to 2.5.7.
 - A literal English `aria-label`: skill `translatable-strings`. Changing an
