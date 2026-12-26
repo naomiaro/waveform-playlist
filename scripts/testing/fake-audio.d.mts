@@ -1,0 +1,44 @@
+/**
+ * An `<audio>` element as a browser runs it, for unit tests: `play`, `pause`,
+ * `seeking` and `seeked` arrive as tasks.
+ */
+export class FakeAudio extends EventTarget {
+  /** The element made last. */
+  static last: FakeAudio;
+  /** Every `play()` is refused (autoplay blocked). */
+  static isRefusing: boolean;
+  /** How far the clock has run when `play` arrives, in seconds (Chromium: about 0.06). */
+  static lag: number;
+  /** What the element makes of a time it is given (Chromium: whole microseconds). */
+  static rounded: (time: number) => number;
+  /** `seeking` arrives this much later: after a `play` of the same task, as in Firefox and WebKit. */
+  static seekingDelay: number;
+  /** The clock runs while it plays, by `Date.now()` (a fake timer's too). Without it a test moves it. */
+  static isRunning: boolean;
+  /** After a pause the clock settles this much back, with no event (WebKit: up to 0.2 s). */
+  static settling: number;
+  constructor(src?: string);
+  src: string;
+  duration: number;
+  currentTime: number;
+  paused: boolean;
+  seeking: boolean;
+  ended: boolean;
+  playbackRate: number;
+  volume: number;
+  muted: boolean;
+  preload: string;
+  error: unknown;
+  readyState: number;
+  /** The clock, without a seek. */
+  _time: number;
+  isStalled: boolean;
+  /** Waits for data, or goes on: the clock stands meanwhile. */
+  stall(isStalled: boolean): void;
+  emit(name: string): void;
+  play(): Promise<void>;
+  pause(): void;
+  load(): void;
+  /** Plays to its end: the browser sends `pause` before `ended`. */
+  end(): void;
+}

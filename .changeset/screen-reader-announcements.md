@@ -8,7 +8,7 @@
 
 Both editors tell a screen reader what happened that is not where the focus is (#1114, #482): an edit that is an undo step, an undo and a redo, audio that has loaded or could not be loaded, Pause, Stop, the end of a play that had an end, a finished or failed export, a recorded take and a recording that failed. Before, nothing said any of it.
 
-One table for both, in core: `AnnouncementText`, with the English `DEFAULT_ANNOUNCEMENT_TEXT`. An app replaces a message with the new `announcementText` prop of `WebAudioProvider` and `MediaElementProvider`, or `editor.announcementText`; `''` silences it. `useAnnounce()` and `editor.announce(message, { assertive? })` say a message of the app's own. `<daw-player>` does not announce anything yet.
+One table for both, in core: `AnnouncementText`, with the English `DEFAULT_ANNOUNCEMENT_TEXT`. An app replaces a message with the new `announcementText` prop of `WebAudioProvider` and `MediaElementProvider`, or `editor.announcementText`; `''` silences it. `useAnnounce()` and `editor.announce(message, { assertive? })` say a message of the app's own.
 
 A plain Play of a multitrack editor has no end, so "Playback ended" is said only after a play that was given one: a selection, an annotation with continuous play off, an app's `play()` with an end. Under `MediaElementProvider` the end of the audio is one too.
 

@@ -18,8 +18,10 @@ interface PlayerProbe extends HTMLElement {
   isPaused: boolean;
   duration: number;
   audioElement: HTMLAudioElement | null;
+  currentTime: number;
   play(): void;
   stop(): void;
+  seekTo(time: number): void;
 }
 
 type Seen = { seen: string[] };
@@ -51,7 +53,14 @@ async function recordEvents(page: Page) {
     const player = document.getElementById('player-scrubber') as PlayerProbe;
     const seen: string[] = [];
     (window as unknown as Seen).seen = seen;
-    for (const name of ['daw-play', 'daw-pause', 'daw-stop', 'daw-error', 'daw-ready']) {
+    for (const name of [
+      'daw-play',
+      'daw-pause',
+      'daw-stop',
+      'daw-ended',
+      'daw-error',
+      'daw-ready',
+    ]) {
       player.addEventListener(name, (e) => {
         const detail = (e as CustomEvent<{ operation?: string } | undefined>).detail;
         seen.push(detail?.operation ? `${name}:${detail.operation}` : name);
@@ -238,6 +247,76 @@ test.describe('dawcore <daw-player>', { tag: '@webcomponents' }, () => {
       'daw-error:load:MediaError',
       'daw-error:play:NotSupportedError',
     ]);
+  });
+
+  test('Stop and the end of the audio return the cursor to where the play began (#1341)', async ({
+    page,
+  }) => {
+    await playScrubber(page);
+    const player = page.locator('#player-scrubber');
+    const time = () => player.evaluate((el: PlayerProbe) => el.currentTime);
+    await player.evaluate((el: PlayerProbe) => el.seekTo(5));
+    await expect.poll(time).toBeGreaterThan(5.2);
+    await recordEvents(page);
+    await page.locator('#stop-scrubber').click();
+    expect(await time()).toBe(5);
+    await player.evaluate((el: PlayerProbe) => el.seekTo(el.duration - 0.5));
+    const origin = await time();
+    await page.locator('#play-scrubber').click();
+    await expect.poll(() => seenEvents(page)).toEqual(['daw-stop', 'daw-play', 'daw-ended']);
+    expect(await time()).toBeCloseTo(origin, 3);
+    // The element's late events of all this send nothing more.
+    await page.waitForTimeout(300);
+    expect(await seenEvents(page)).toEqual(['daw-stop', 'daw-play', 'daw-ended']);
+  });
+
+  test('follows a pause and a play made on the audio element (#1341)', async ({ page }) => {
+    await playScrubber(page);
+    await recordEvents(page);
+    const player = page.locator('#player-scrubber');
+    const look = () => player.evaluate((el: PlayerProbe) => [el.isPlaying, el.isPaused]);
+    await player.evaluate((el: PlayerProbe) => el.audioElement!.pause());
+    await expect.poll(look).toEqual([false, true]);
+    await player.evaluate((el: PlayerProbe) => void el.audioElement!.play());
+    await expect.poll(look).toEqual([true, false]);
+    await page.waitForTimeout(300);
+    expect(await seenEvents(page)).toEqual(['daw-pause', 'daw-play']);
+  });
+
+  test('a play and a stop in one task leave the player stopped (#1341)', async ({ page }) => {
+    await playScrubber(page);
+    await page.locator('#stop-scrubber').click();
+    await recordEvents(page);
+    const player = page.locator('#player-scrubber');
+    await player.evaluate((el: PlayerProbe) => {
+      el.play();
+      el.stop();
+    });
+    await page.waitForTimeout(500);
+    expect(await seenEvents(page)).toEqual(['daw-play', 'daw-stop']);
+    expect(
+      await player.evaluate((el: PlayerProbe) => [
+        el.isPlaying,
+        el.isPaused,
+        el.audioElement!.paused,
+      ])
+    ).toEqual([false, false, true]);
+  });
+
+  test('a play in the task of a new src plays that src (#1341)', async ({ page }) => {
+    await playScrubber(page);
+    await recordEvents(page);
+    const player = page.locator('#player-scrubber');
+    await player.evaluate((el: PlayerProbe) => {
+      const url = el.src;
+      el.src = url;
+      el.play();
+    });
+    await expect.poll(() => seenEvents(page)).toEqual(['daw-stop', 'daw-play', 'daw-ready']);
+    await expect
+      .poll(() => player.evaluate((el: PlayerProbe) => el.currentTime))
+      .toBeGreaterThan(0.2);
+    expect(await player.evaluate((el: PlayerProbe) => el.isPlaying)).toBe(true);
   });
 
   test('stop() while playing sends daw-stop and no daw-pause (#1124)', async ({ page }) => {

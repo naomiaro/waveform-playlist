@@ -18,7 +18,11 @@ export function randomOf(seed) {
   };
 }
 
-/** The steps, each with how often it comes. `only` keeps those a player has. */
+/**
+ * The steps, each with how often it comes. `only` keeps those a player has;
+ * without it there is none of what a page or a media key does to an audio
+ * element, `outside…`.
+ */
 const STEPS = [
   [4, 'play', (r) => ({ from: r.chance(0.6) ? undefined : r.time() })],
   [2, 'playRange', (r) => ({ from: r.time(), end: r.time() })],
@@ -33,6 +37,10 @@ const STEPS = [
   [4, 'answer', () => ({})],
   [1, 'refuse', () => ({})],
   [1, 'enginePlay', (r) => ({ from: r.time() })],
+  [3, 'outsidePlay', () => ({})],
+  [2, 'outsideSeek', (r) => ({ to: r.time() })],
+  [1, 'outsideLoad', () => ({})],
+  [1, 'outsideLoadPlay', () => ({})],
   [1, 'enginePause', () => ({})],
   [1, 'engineStop', () => ({})],
   [1, 'throwNext', (r) => ({ on: r.pick(['play', 'seek', 'pause', 'stop']) })],
@@ -49,9 +57,9 @@ export function playSequence(seed, { length = 14, only } = {}) {
   const random = randomOf(seed);
   const pick = (list) => list[Math.floor(random() * list.length)];
   const r = { pick, time: () => pick(TIMES), chance: (p) => random() < p };
-  const kinds = STEPS.filter(([, name]) => !only || only.includes(name)).flatMap((step) =>
-    Array(step[0]).fill(step)
-  );
+  const kinds = STEPS.filter(([, name]) =>
+    only ? only.includes(name) : !name.startsWith('outside')
+  ).flatMap((step) => Array(step[0]).fill(step));
   return Array.from({ length }, () => {
     const [, name, args] = pick(kinds);
     return { name, ...args(r) };
@@ -66,8 +74,13 @@ export const SEQUENCE_ANNOTATIONS = { a: { start: 2, end: 5 }, b: { start: 5, en
  * an audio context that answers when it is told to. `replaced` is the event a
  * new engine or element is for this player. `run()` returns false for a step
  * that is not possible now, which the real player must then skip too.
+ * `endsAtSelection`: a play made on the element stops at the end of the
+ * selection it starts in, as one of the Play button does.
  */
-export function createModelPlayer(createPlayback, { replaced = 'playerGone' } = {}) {
+export function createModelPlayer(
+  createPlayback,
+  { replaced = 'playerGone', endsAtSelection = false } = {}
+) {
   let position = 0;
   let isAudible = false;
   let end;
@@ -148,6 +161,26 @@ export function createModelPlayer(createPlayback, { replaced = 'playerGone' } = 
   const { send } = playback;
   const isActive = () => ['playing', 'starting'].includes(playback.getSnapshot().kind);
 
+  const playedOutside = (from) => {
+    isAudible = true;
+    position = from;
+    end = undefined;
+    const isInside = from >= selection.start && from < selection.end;
+    send({
+      type: 'enginePlayed',
+      from,
+      end: endsAtSelection && isInside ? selection.end : undefined,
+    });
+  };
+
+  /** The page loads the element: what played or was paused is over. */
+  const loadedOutside = () => {
+    if (playback.getSnapshot().kind !== 'stopped') send({ type: 'audioChanged' });
+    else send({ type: 'seek', to: 0 });
+    isAudible = false;
+    position = 0;
+  };
+
   const steps = {
     play: ({ from }) => send({ type: 'play', from }),
     playRange: ({ from, end: to }) => send({ type: 'play', from, end: to }),
@@ -186,10 +219,23 @@ export function createModelPlayer(createPlayback, { replaced = 'playerGone' } = 
     enginePlay: ({ from }) => {
       if (!isInitialised || isSuspended) return false;
       if (armed === 'play' || (armed === 'stop' && isAudible)) return false;
-      isAudible = true;
-      position = from;
-      end = undefined;
-      send({ type: 'enginePlayed', from });
+      playedOutside(from);
+    },
+    outsidePlay: () => {
+      if (isAudible) return false;
+      playedOutside(position);
+    },
+    outsideSeek: ({ to }) => {
+      const { cursor } = playback.getSnapshot();
+      position = to;
+      if (isAudible) playback.reached(position);
+      // One to where it is moves nothing: Stop returns to where the play began.
+      else if (to !== cursor) send({ type: 'seek', to });
+    },
+    outsideLoad: loadedOutside,
+    outsideLoadPlay: () => {
+      loadedOutside();
+      playedOutside(0);
     },
     enginePause: () => {
       if (armed === 'pause') return false;

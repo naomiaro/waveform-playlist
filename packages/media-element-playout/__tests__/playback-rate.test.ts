@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { MediaElementTrack } from '../src/MediaElementTrack';
 import { MediaElementPlayout } from '../src/MediaElementPlayout';
+import { FakeAudio } from '../../../scripts/testing/fake-audio.mjs';
 
 /**
  * Minimal MockAudioElement harness — same pattern as player-mode.test.ts.
@@ -200,9 +201,12 @@ describe('MediaElementPlayout passes the rate to its track and reports what play
   describe('a bounded play (play with a duration) and its stop', () => {
     beforeEach(() => {
       vi.useFakeTimers();
+      (globalThis as unknown as { Audio: unknown }).Audio = FakeAudio;
+      FakeAudio.isRunning = true;
     });
     afterEach(() => {
       vi.useRealTimers();
+      FakeAudio.isRunning = false;
     });
 
     function boundedSetup() {
@@ -210,7 +214,7 @@ describe('MediaElementPlayout passes the rate to its track and reports what play
       const track = playout.addTrack({ source: 'test.mp3' });
       const done = vi.fn();
       playout.setOnPlaybackComplete(done);
-      const element = track.element as unknown as MockAudioElement;
+      const element = track.element as unknown as FakeAudio;
       return { playout, done, element, track };
     }
 
@@ -257,7 +261,6 @@ describe('MediaElementPlayout passes the rate to its track and reports what play
       const { playout, done, element } = boundedSetup();
       playout.play(undefined, 1, 4); // stops at media 5
       vi.advanceTimersByTime(1_000);
-      element.currentTime = 2;
       playout.setPlaybackRate(2); // 3 media seconds left: 1.5 s
       vi.advanceTimersByTime(1_400);
       expect(done).not.toHaveBeenCalled();
@@ -294,7 +297,7 @@ describe('MediaElementPlayout passes the rate to its track and reports what play
       });
       const done = vi.fn();
       playout.setOnPlaybackComplete(done);
-      const element = track.element as unknown as MockAudioElement;
+      const element = track.element as unknown as FakeAudio;
       element.currentTime = 30; // where an earlier play left it
       playout.play(undefined, 5, 2);
       playout.setPlaybackRate(2);
@@ -340,7 +343,7 @@ describe('MediaElementPlayout passes the rate to its track and reports what play
       });
       const done = vi.fn();
       playout.setOnPlaybackComplete(done);
-      const element = track.element as unknown as MockAudioElement;
+      const element = track.element as unknown as FakeAudio;
       const resumed = async () => {
         resume();
         await Promise.resolve();
@@ -351,8 +354,8 @@ describe('MediaElementPlayout passes the rate to its track and reports what play
 
     it('a start that waits while the element still plays an earlier play is timed from the start', async () => {
       const { playout, done, element, resumed } = suspendedSetup();
-      element.paused = false; // an earlier play goes on
       element.currentTime = 30;
+      void element.play(); // an earlier play goes on
       playout.play(undefined, 5, 2);
       vi.advanceTimersByTime(10_000);
       expect(done).not.toHaveBeenCalled();
@@ -364,14 +367,13 @@ describe('MediaElementPlayout passes the rate to its track and reports what play
       expect(done).toHaveBeenCalledTimes(1);
     });
 
-    it('before a waiting start runs, an old play event and a rate change leave the stop alone', async () => {
+    it('before a waiting start runs, a play on the element and a rate change leave the stop alone', async () => {
       const { playout, done, element, resumed } = suspendedSetup();
       playout.play(undefined, 0, 1); // a first bounded play runs its start
       await resumed();
       playout.play(undefined, 5, 2); // the next one waits, the element still playing
-      element.currentTime = 30;
-      element.dispatchEvent(new Event('play')); // queued by the first play
-      element.dispatchEvent(new Event('seeked')); // likewise
+      void element.play();
+      element.dispatchEvent(new Event('seeked'));
       playout.setPlaybackRate(2);
       vi.advanceTimersByTime(10_000);
       expect(done).not.toHaveBeenCalled();
@@ -383,11 +385,10 @@ describe('MediaElementPlayout passes the rate to its track and reports what play
     });
 
     it('the pause event of a pause() that a play() followed keeps the new stop', () => {
-      const { playout, done, element } = boundedSetup();
+      const { playout, done } = boundedSetup();
       playout.play(undefined, 0, 4);
       playout.pause();
       playout.play(undefined, 0, 2);
-      element.dispatchEvent(new Event('pause')); // queued by the pause(); the element plays
       vi.advanceTimersByTime(2_100);
       expect(done).toHaveBeenCalledTimes(1);
     });
@@ -398,7 +399,6 @@ describe('MediaElementPlayout passes the rate to its track and reports what play
       await resumed();
       element.dispatchEvent(new Event('play'));
       vi.advanceTimersByTime(1_000);
-      element.currentTime = 1;
       playout.setPlaybackRate(2); // 3 media seconds left: 1.5 s
       vi.advanceTimersByTime(1_400);
       expect(done).not.toHaveBeenCalled();
@@ -410,9 +410,7 @@ describe('MediaElementPlayout passes the rate to its track and reports what play
       const { playout, done, element } = boundedSetup();
       playout.play(undefined, 0, 4);
       vi.advanceTimersByTime(1_000);
-      element.currentTime = 1;
-      element.paused = true;
-      element.dispatchEvent(new Event('pause'));
+      element.pause();
       vi.advanceTimersByTime(10_000);
       expect(done).not.toHaveBeenCalled();
       playout.setPlaybackRate(2); // while the page holds it paused
@@ -420,8 +418,7 @@ describe('MediaElementPlayout passes the rate to its track and reports what play
       element.dispatchEvent(new Event('seeked')); // the page seeks it, still paused
       vi.advanceTimersByTime(10_000);
       expect(done).not.toHaveBeenCalled();
-      element.paused = false;
-      element.dispatchEvent(new Event('play'));
+      void element.play();
       vi.advanceTimersByTime(2_900);
       expect(done).not.toHaveBeenCalled();
       vi.advanceTimersByTime(200);
@@ -436,8 +433,6 @@ describe('MediaElementPlayout passes the rate to its track and reports what play
       playout.play(undefined, 5, 2); // stops at media 7
       vi.advanceTimersByTime(500);
       playout.seekTo(to);
-      element.currentTime = to;
-      element.dispatchEvent(new Event('seeked'));
       if (before > 0) {
         vi.advanceTimersByTime(before);
         expect(done).not.toHaveBeenCalled();
@@ -455,13 +450,13 @@ describe('MediaElementPlayout passes the rate to its track and reports what play
       expect(playout.isPlaying).toBe(true);
     });
 
-    it('a rate the page sets on the element during it moves the stop too', () => {
+    it.each([0.5, 2])('a rate of %s the page sets during it moves the stop too', (rate) => {
       const { playout, done, element } = boundedSetup();
       playout.play(undefined, 0, 2);
-      element.playbackRate = 0.5;
-      element.dispatchEvent(new Event('ratechange'));
-      expect(playout.playbackRate).toBe(0.5);
-      vi.advanceTimersByTime(3_900);
+      element.playbackRate = rate;
+      vi.advanceTimersByTime(0);
+      expect(playout.playbackRate).toBe(rate);
+      vi.advanceTimersByTime(2_000 / rate - 100);
       expect(done).not.toHaveBeenCalled();
       vi.advanceTimersByTime(200);
       expect(done).toHaveBeenCalledTimes(1);
@@ -492,7 +487,6 @@ describe('MediaElementPlayout passes the rate to its track and reports what play
       const { playout, done, element } = boundedSetup();
       playout.play(undefined, 0, 4);
       vi.advanceTimersByTime(1_000);
-      element.currentTime = 1;
       playout.setPlaybackRate(0);
       vi.advanceTimersByTime(60_000);
       expect(done).not.toHaveBeenCalled();

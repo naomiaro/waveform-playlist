@@ -344,9 +344,9 @@ function onFailed<A>(state: PlayState<A>, event: PlayFailedEvent, now: PlayFacts
 }
 
 /**
- * The one rule of playback for `WebAudioProvider`, `MediaElementProvider` and
- * `<daw-editor>` (#1341): what each event does in each state, and what the
- * player is asked to do for it. Pure: everything it knows is in `state`,
+ * The one rule of playback for `WebAudioProvider`, `MediaElementProvider`,
+ * `<daw-editor>` and `<daw-player>` (#1341): what each event does in each
+ * state, and what the player is asked to do for it. Pure: everything it knows is in `state`,
  * `event` and `now`. The same `state` object comes back when nothing changes.
  */
 export function playTransition<A>(
@@ -403,10 +403,11 @@ export function playTransition<A>(
       return event.atEnd ? atItsEnd(next) : next;
     }
     case 'enginePlayed': {
-      const request = { from: event.from, end: undefined, annotation: null, mayResume: true };
+      const { from, end } = event;
+      const request = { from, end, annotation: null, mayResume: true };
       const play = planPlay(state, request, now);
       return [
-        { request: state.request + 1, cursor: event.from, kind: 'playing', play },
+        { request: state.request + 1, cursor: from, kind: 'playing', play },
         [
           ...(play.end === undefined ? [] : [{ do: 'setEnd', end: play.end } as const]),
           tell('playing'),

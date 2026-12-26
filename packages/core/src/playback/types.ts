@@ -86,7 +86,12 @@ export type PlayEvent<A> =
   /** The play has reached its end, or the audio has. */
   | { readonly type: 'ended' }
   /** The app plays, pauses or stops the engine itself (#1297), or the engine ended the play. */
-  | { readonly type: 'enginePlayed'; readonly from: number }
+  | {
+      readonly type: 'enginePlayed';
+      readonly from: number;
+      /** Where the play is to stop. Without one it has no end, or that of the paused annotation play it carries on. */
+      readonly end?: number;
+    }
   | { readonly type: 'enginePaused' }
   /** `atEnd`: the play came to the end it was given, and nobody stopped the engine. */
   | { readonly type: 'engineStopped'; readonly atEnd?: true }
