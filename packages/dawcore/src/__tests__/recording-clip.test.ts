@@ -47,7 +47,7 @@ function makeHost(overrides: Partial<RecordingClipHost> = {}): RecordingClipHost
 
 function heldTake(now: TakePhase = 'stopping') {
   const { source: phase } = createValueSource(now);
-  return { trackId: 't1', phase, stop: async () => {} };
+  return { trackId: 't1', phase, captureStart: () => null, stop: async () => {} };
 }
 
 /** The rate of the test buffers, and the rate the tests' sample counts are in. */
@@ -341,9 +341,18 @@ describe('addRecordedClip peak scale (audit wave 5)', () => {
       expect(host._peakPipeline.generatePeaks).toHaveBeenCalled();
     });
 
-    expect(host._peakPipeline.generatePeaks).toHaveBeenCalledWith(buf, 237, false);
+    expect(host._peakPipeline.generatePeaks).toHaveBeenCalledWith(buf, 237, false, 0, 96000, {
+      start: 1,
+      duration: 2,
+      offset: 0,
+      startTick: undefined,
+    });
     const [clipId] = [...host._clipSources.keys()];
-    expect(host._clipOffsets.get(clipId)).toEqual({ offsetSamples: 0, durationSamples: 96000 });
+    expect(host._clipOffsets.get(clipId)).toEqual({
+      offsetSamples: 0,
+      durationSamples: 96000,
+      timeline: { start: 1, duration: 2, offset: 0, startTick: undefined },
+    });
     await new Promise((r) => setTimeout(r, 0));
   });
 });
@@ -376,77 +385,49 @@ describe('addRecordedClip: a take in seconds', () => {
     expect(take).toMatchObject({ start: 4, duration: 2, offset: 0, sourceDuration: 2 });
     expect(take).not.toHaveProperty('sampleRate');
     // The cache of what the peaks cover is in the buffer's own samples.
-    expect(host._clipOffsets.get(take.id)).toEqual({ offsetSamples: 0, durationSamples: 88200 });
+    expect(host._clipOffsets.get(take.id)).toMatchObject({
+      offsetSamples: 0,
+      durationSamples: 88200,
+    });
   });
 
-  it("the latency to skip is cut from the buffer, in the buffer's samples", async () => {
+  it('what is skipped stays in the audio, before the offset, as in the React editor', async () => {
     const host = makeHost({ _arrangement: arrangementWith() });
     const buf = makeBuffer(44100, 44100);
-    const made: AudioBufferOptions[] = [];
-    vi.stubGlobal(
-      'AudioBuffer',
-      class {
-        length: number;
-        sampleRate: number;
-        numberOfChannels: number;
-        duration: number;
-        constructor(options: AudioBufferOptions) {
-          made.push(options);
-          this.length = options.length;
-          this.sampleRate = options.sampleRate;
-          this.numberOfChannels = options.numberOfChannels ?? 1;
-          this.duration = options.length / options.sampleRate;
-        }
-        copyToChannel() {}
-      }
-    );
-    try {
-      // 0.1 s of latency at 44100 is 4410 samples; 0.9 s is left.
-      addRecordedClip(host, 't1', buf, 1, 0.9, 0.1);
-      await vi.waitFor(() => expect(trackOf(host).clips).toHaveLength(1));
-    } finally {
-      vi.unstubAllGlobals();
-    }
-    expect(made).toEqual([{ numberOfChannels: 1, length: 39690, sampleRate: 44100 }]);
+    // 0.1 s of latency at 44100 is 4410 samples; 0.9 s is left.
+    addRecordedClip(host, 't1', buf, 1, 0.9, 0.1);
+    await vi.waitFor(() => expect(trackOf(host).clips).toHaveLength(1));
+
     const take = trackOf(host).clips[0] as AudioClip;
-    expect(take).toMatchObject({ start: 1, duration: 0.9, offset: 0, sourceDuration: 0.9 });
+    expect(take).toMatchObject({ start: 1, duration: 0.9, offset: 0.1, sourceDuration: 1 });
+    expect(take.audioBuffer).toBe(buf);
+    expect(host._clipSources.get(take.id)).toBe(buf);
+    // The peaks are those of the part that shows.
+    const part = { offsetSamples: 4410, durationSamples: 39690 };
+    expect(host._clipOffsets.get(take.id)).toMatchObject(part);
+    expect(vi.mocked(host._peakPipeline.generatePeaks).mock.lastCall!.slice(0, 5)).toEqual([
+      ...[buf, 1024, false],
+      ...[part.offsetSamples, part.durationSamples],
+    ]);
   });
 
   it("the take's part of the buffer ends where its end in the source is, counted from the parts (#1064)", async () => {
     const U = 282_240_000;
     const host = makeHost({ _arrangement: arrangementWith() });
     const buf = makeBuffer(96000);
-    const made: AudioBufferOptions[] = [];
-    vi.stubGlobal(
-      'AudioBuffer',
-      class {
-        length: number;
-        sampleRate: number;
-        numberOfChannels: number;
-        duration: number;
-        constructor(options: AudioBufferOptions) {
-          made.push(options);
-          this.length = options.length;
-          this.sampleRate = options.sampleRate;
-          this.numberOfChannels = options.numberOfChannels ?? 1;
-          this.duration = options.length / options.sampleRate;
-        }
-        copyToChannel() {}
-      }
-    );
-    try {
-      // From a start 0.45 of a unit past 1 s, an offset 0.3 of a unit past
-      // 0.5 s (sample 24,000) and a duration 0.1 of a unit past 94,082,939
-      // units: counted from the parts the end in the source is 235,202,940
-      // units, half a sample past sample 40,000 (5,880 units a sample), so
-      // sample 40,001. The unit of offset + duration, and the parts counted
-      // from a start of 0, are a unit less: sample 40,000.
-      addRecordedClip(host, 't1', buf, 1 + 0.45 / U, (94_082_939 + 0.1) / U, 0.5 + 0.3 / U);
-      await vi.waitFor(() => expect(trackOf(host).clips).toHaveLength(1));
-    } finally {
-      vi.unstubAllGlobals();
-    }
-    expect(made).toEqual([{ numberOfChannels: 1, length: 16_001, sampleRate: RATE }]);
+    // From a start 0.45 of a unit past 1 s, an offset 0.3 of a unit past
+    // 0.5 s (sample 24,000) and a duration 0.1 of a unit past 94,082,939
+    // units: counted from the parts the end in the source is 235,202,940
+    // units, half a sample past sample 40,000 (5,880 units a sample), so
+    // sample 40,001. The unit of offset + duration, and the parts counted
+    // from a start of 0, are a unit less: sample 40,000.
+    addRecordedClip(host, 't1', buf, 1 + 0.45 / U, (94_082_939 + 0.1) / U, 0.5 + 0.3 / U);
+    await vi.waitFor(() => expect(trackOf(host).clips).toHaveLength(1));
+    const { id } = trackOf(host).clips[0];
+    expect(host._clipOffsets.get(id)).toMatchObject({
+      offsetSamples: 24_000,
+      durationSamples: 16_001,
+    });
   });
 });
 
@@ -673,7 +654,10 @@ describe("a take whose peaks the editor's own disconnect cut off (#683)", () => 
     expect(take).toMatchObject({ name: 'Take 1' });
     // The next sync makes its peaks: the buffer and part are kept, the peaks are not there.
     expect(host._clipSources.get(take.id)).toBeDefined();
-    expect(host._clipOffsets.get(take.id)).toEqual({ offsetSamples: 0, durationSamples: 1024 });
+    expect(host._clipOffsets.get(take.id)).toMatchObject({
+      offsetSamples: 0,
+      durationSamples: 1024,
+    });
     expect(host._peaksData.has(take.id)).toBe(false);
     const types = vi.mocked(host.dispatchEvent).mock.calls.map((c) => (c[0] as Event).type);
     expect(types).toEqual(['daw-recording-clip-add']);

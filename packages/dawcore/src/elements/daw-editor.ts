@@ -6951,7 +6951,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _renderRecordingPreview(trackId: TrackId, chH: number) {
     const rs = this._recordingController.getSession(trackId);
     if (!rs) return '';
-    // Skip latency samples in the preview — they'll be sliced on finalization.
+    // What the clip will have before its offset (a count-in, the latency) is not drawn.
     // Position stays at the take's start (same as finalized clip).
     // Counted at the editor's rate: another than the take's once an adapter on
     // a context of another rate is set during it.

@@ -47,6 +47,9 @@
  *
  * v9: `takeTrackIds`, the tracks a take keeps, which the hosts read (`trackRemovalRefusal`).
  *
+ * v10: a take says when its capture began (`captureStart`) and a player's
+ * `latency` how far it has played, and the playback key has `skip` for `latency`.
+ *
  * Not a new key (#826): `subscribe` listeners are called with `{ type }`. The
  * engine does not call `subscribe`, and a listener that takes no argument
  * works with either copy. Nor that `recomputeStarts()` goes through the undo
@@ -55,19 +58,21 @@
  */
 
 import type { TrackId } from '@waveform-playlist/core';
-import type { PlaybackLatency } from './takeLatency';
+import type { PlaybackLatency } from './takeSkip';
 import type { RecordingTake } from './takes';
 import type { Arrangement } from './types';
 
 export const ARRANGEMENT_ATTACH_DECODE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/attach-decode/v9'
+  '@waveform-playlist/engine/arrangement/attach-decode/v10'
 );
 export const ARRANGEMENT_ATTACH_TIME_BASE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/time-base/v9'
+  '@waveform-playlist/engine/arrangement/time-base/v10'
 );
 /** Its own version: an arrangement without the point is played, and fails unannounced. */
 export const ARRANGEMENT_FAILURES = Symbol.for('@waveform-playlist/engine/arrangement/failures/v1');
-export const ARRANGEMENT_PLAYBACK = Symbol.for('@waveform-playlist/engine/arrangement/playback/v9');
+export const ARRANGEMENT_PLAYBACK = Symbol.for(
+  '@waveform-playlist/engine/arrangement/playback/v10'
+);
 
 /** What a player tells the arrangement it plays: a take starts at rest, at the position. */
 export interface ArrangementPlayback {
@@ -79,8 +84,8 @@ export interface ArrangementPlayback {
   sampleRate?(): number;
   /** Its zoom, in samples per pixel at that rate. Left out as `sampleRate`. */
   samplesPerPixel?(): number;
-  /** How late what it plays is heard; `null` while nothing plays. The engine
-   *  says it, from its adapter; left out by the editor around it. */
+  /** How late what it plays is heard, and how far it has played; `null` while
+   *  nothing plays. The engine says it, from its adapter; left out by the editor around it. */
   latency?(): PlaybackLatency | null;
 }
 
@@ -90,7 +95,7 @@ export interface ArrangementPlaybackPoint
   sampleRate(): number | null;
   samplesPerPixel(): number | null;
   /** Of a take, or of the newest one on a track (no take on it: of what plays now). */
-  latency(of: RecordingTake | TrackId): number;
+  skip(of: RecordingTake | TrackId): number;
   attach(playback: ArrangementPlayback): () => void;
 }
 
@@ -235,18 +240,26 @@ export function playbackSamplesPerPixel(arrangement: Arrangement): number | null
 }
 
 /**
- * For a capture and the preview of a take: how late the musician lands in it,
- * in seconds, to skip at its start (core's `latencySamples`). The adapter's
- * `lookAhead`, and the round trip the app gave it, else its output latency, as
- * the adapter had them when the playback began. 0 for a take without playback.
- * The same for the whole take once the browser's is known,
+ * For a capture and the preview of a take: how much to skip at its start, in
+ * seconds (core's `latencySamples` gives the samples), so that it lands where it
+ * was heard. Two parts:
+ *
+ * - what was captured before the playback began (`RecordingTake.captureStart`),
+ *   a count-in included;
+ * - how late the musician hears the playback: the adapter's `lookAhead`, and
+ *   the round trip the app gave it, else its output latency, as the adapter had
+ *   them when the playback began.
+ *
+ * While the playback has not begun (a count-in) it is more than was captured:
+ * there is nothing to show yet, and nothing to keep of a take stopped then. 0 for
+ * a take without playback. The same for the whole take once both are known,
  * so ask while it runs, with each message of the capture, and before the take
  * is removed.
  *
  * @param of The take given to `addTake()`, or, for a preview, the id of the
- *   track it is on: then the newest take there, or what plays now when there
- *   is none.
+ *   track it is on: then the newest take there, or the latency of what plays
+ *   now when there is none.
  */
-export function takeLatency(arrangement: Arrangement, of: RecordingTake | TrackId): number {
-  return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.latency(of) ?? 0;
+export function takeSkip(arrangement: Arrangement, of: RecordingTake | TrackId): number {
+  return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.skip(of) ?? 0;
 }

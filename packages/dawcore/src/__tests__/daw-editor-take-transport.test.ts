@@ -271,6 +271,7 @@ describe('the end of a take', () => {
     const remove = s.editor.arrangement.addTake({
       trackId: s.trackId,
       phase: { getSnapshot: () => 'recording', subscribe: () => () => {} },
+      captureStart: () => null,
       stop,
     });
     await frames(2);
@@ -290,6 +291,7 @@ describe('the end of a take', () => {
     s.editor.arrangement.addTake({
       trackId: s.trackId,
       phase: { getSnapshot: () => 'recording', subscribe: () => () => {} },
+      captureStart: () => null,
       stop: () => {
         throw new Error('no capture');
       },
@@ -520,6 +522,7 @@ describe('the start of a take', () => {
         s.editor.arrangement.addTake({
           trackId: s.trackId,
           phase: { getSnapshot: () => 'recording', subscribe: () => () => {} },
+          captureStart: () => null,
           stop: async () => {},
         })
       ).toThrow(errors[0].message);
@@ -665,6 +668,7 @@ describe('an arrangement the editor no longer plays', () => {
     const take = (trackId: string) => ({
       trackId,
       phase: { getSnapshot: () => 'recording' as const, subscribe: () => () => {} },
+      captureStart: () => null,
       stop: async () => {},
     });
     expect(() => s.editor.arrangement.addTake(take('b'))).toThrow(/the playlist is playing/);

@@ -63,7 +63,7 @@ import {
   type ArrangementPlaybackPoint,
 } from './attach';
 import { playingRefusal, trackLossRefusal, type TrackLoss } from './takeRefusal';
-import { playbackLatencySeconds, type PlaybackLatency } from './takeLatency';
+import { playbackLatencySeconds, type PlaybackLatency } from './takeSkip';
 import { Takes, type RecordingTake } from './takes';
 import type { ArrangementTimeBase, GetDecodeContext } from './attach';
 import { clipBounds, constrainTrim, moveClip, splitClip, trackOfClip, trimClip } from './clipEdits';
@@ -437,8 +437,8 @@ export class ArrangementImpl implements Arrangement {
     position: () => this._players()[0]?.position() ?? 0,
     sampleRate: () => this._players()[0]?.sampleRate?.() ?? null,
     samplesPerPixel: () => this._players()[0]?.samplesPerPixel?.() ?? null,
-    latency: (of) => {
-      const ofTake = this._takes.latencyOf(of);
+    skip: (of) => {
+      const ofTake = this._takes.skipOf(of);
       if (ofTake !== null || typeof of !== 'string') return ofTake ?? 0;
       const now = this._latencyNow();
       return now ? playbackLatencySeconds(now) : 0;
@@ -1048,13 +1048,13 @@ export class ArrangementImpl implements Arrangement {
    * For the engine, as its playback begins: the latency the app has given by
    * then is the takes'. The browser's figure is not read yet.
    */
-  beginTakeLatency(): void {
-    this._takes.beginLatency();
+  beginTakeSkip(): void {
+    this._takes.beginSkip();
   }
 
-  /** For the engine, before its playback stops: how late the takes heard it. */
-  readTakeLatency(): void {
-    this._takes.readLatency();
+  /** For the engine, before its playback stops or moves: what the takes skip of it. */
+  readTakeSkip(): void {
+    this._takes.readSkip();
   }
 
   /** The ids of the tracks a take is on, from its start until it is removed. The same Set until it changes; never written to. */

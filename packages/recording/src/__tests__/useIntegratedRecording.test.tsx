@@ -404,7 +404,7 @@ describe('useIntegratedRecording', () => {
       {
         isPlaying: () => false,
         position: () => 0,
-        latency: () => ({ lookAhead: 0, given: 256 / 48000, reported: () => 0 }),
+        latency: () => ({ lookAhead: 0, given: 256 / 48000, reported: () => 0, played: () => 1 }),
       }
     );
     const rendered = renderHook(() => useIntegratedRecording(arrangement, 'track-1'));

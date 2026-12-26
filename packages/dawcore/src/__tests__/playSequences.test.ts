@@ -61,6 +61,7 @@ async function createEditorPlayer() {
     const take: RecordingTake = {
       trackId,
       phase: phase.source,
+      captureStart: () => null,
       stop: async () => {
         phase.publish('stopping');
         remove();

@@ -19,6 +19,8 @@ export interface CurrentTake {
   /** Where on the timeline it began, in seconds: the place the preview is
    *  drawn at (`recordingStartSample`); set when the capture begins. */
   start: number;
+  /** When its first sample was captured, from the worklet's messages. */
+  captureStart: ReturnType<RecordingTake['captureStart']>;
   /** The one end of the take: a second stop returns it. */
   ended: Promise<void> | null;
   /** Takes it out of the arrangement. */
@@ -43,10 +45,16 @@ export function createCurrentTake(
     trackName,
     clipName,
     start: 0,
+    captureStart: null,
     ended: null,
     remove: () => {},
     publishPhase,
-    take: { trackId, phase, stop: () => stop(current) },
+    take: {
+      trackId,
+      phase,
+      captureStart: () => current.captureStart,
+      stop: () => stop(current),
+    },
   };
   return current;
 }

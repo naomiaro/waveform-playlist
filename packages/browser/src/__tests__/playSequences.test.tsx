@@ -215,6 +215,7 @@ async function createWebAudioPlayer() {
       remove = arrangement.addTake({
         trackId: 't',
         phase: phase.source,
+        captureStart: () => null,
         stop: async () => {
           phase.publish('stopping');
           remove();
