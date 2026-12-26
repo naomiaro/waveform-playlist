@@ -7,8 +7,8 @@
 
 const TIMES = [0, 1, 2, 3, 4, 5, 6, 8];
 
-/** mulberry32. */
-function randomOf(seed) {
+/** Random numbers from 0 to 1, the same for the same seed (mulberry32). */
+export function randomOf(seed) {
   let a = seed;
   return () => {
     a = (a + 0x6d2b79f5) | 0;

@@ -49,6 +49,7 @@ import {
   clipPixelWidth,
   fitTakePeaks,
   isPlayingOrStarting,
+  selectedTrackAfterAbsence,
   shownPhase,
   storedSelection,
   clipEndUnits,
@@ -2417,6 +2418,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   _setSelectedTrackId(trackId: TrackId | null) {
     this._selectionChoices++;
     this._selectedTrackId = trackId;
+    this._noteSelectionListed();
     this._handSelectionToEngine();
   }
   /**
@@ -2425,6 +2427,31 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * way to any later choice.
    */
   private _selectionChoices = 0;
+  /**
+   * Whether the selected id named a listed track when it was chosen, or at a
+   * later disconnect. Read at the next connect.
+   */
+  private _selectionWasListed = false;
+  private _noteSelectionListed(): void {
+    const id = this._selectedTrackId;
+    this._selectionWasListed = id !== null && this._listsTrack(id);
+  }
+  /**
+   * After a time in which nothing was heard of the arrangement: a selected
+   * track that went meanwhile is not selected any more, whatever took it away
+   * (core's `selectedTrackAfterAbsence`, as in React). False when nothing
+   * changed. There is no engine then, which would have to be told.
+   */
+  private _clearSelectionLostUnheard(): boolean {
+    const selected = this._selectedTrackId;
+    const next = selectedTrackAfterAbsence(selected, this._selectionWasListed, (id) =>
+      this._listsTrack(id)
+    );
+    if (next === selected) return false;
+    // Not `_setSelectedTrackId`: nobody chose this.
+    this._selectedTrackId = next;
+    return true;
+  }
   /** Give the engine the editor's selection when the arrangement holds that track. */
   private _handSelectionToEngine(): void {
     const engine = this._engine;
@@ -2454,7 +2481,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * The engine's rule, engine or not: the selection is cleared when its
    * track is no longer listed (a removal; an undo, a redo or an abort that
    * takes it away; a new id; a swap). Not called on `setTracks`: a host may
-   * empty the tracks and add them again (EditorEngine's own exception).
+   * empty the tracks and add them again (EditorEngine's own exception). What
+   * happens out of the page: `_clearSelectionLostUnheard`.
    */
   private _clearSelectionIfUnlisted(): void {
     const id = this._selectedTrackId;
@@ -2976,7 +3004,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * selected changes nothing; `null` clears it without an event; any other
    * id is refused with a warning. Not an undo step. Kept across a new
    * engine (an adapter set later, a reparent); cleared when its track is
-   * removed or an `editor.arrangement` swap plays one without it. A value
+   * removed or an `editor.arrangement` swap plays one without it, and when the
+   * editor comes back into the page and the track has gone meanwhile, also by
+   * the arrangement's `setTracks`, which keeps it in the page. A value
    * set before the element is defined goes through this setter once it is
    * (a Lit property, so no own copy shadows the accessor); an id no track
    * has by then is refused like any other.
@@ -2988,6 +3018,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   set selectedTrackId(trackId: TrackId | null) {
     if (trackId === this._selectedTrackId) {
       this._selectionChoices++;
+      // Chosen again once its track is back (`setTracks`). Without a track it
+      // is no new choice: such an id is refused below.
+      if (trackId !== null && this._listsTrack(trackId)) this._selectionWasListed = true;
       return;
     }
     if (trackId === null) {
@@ -3252,6 +3285,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._placeTracksMovedAway(missed);
     // The children already here, once those the page removed are gone (#981).
     this._registerPresentChildren();
+    // The controls were told of this connect above, before the clear.
+    if (this._clearSelectionLostUnheard()) this._notifyTrackControls();
     if (this._externalAdapter && !this._engine) this._buildEngineReporting();
   }
   /**
@@ -3277,6 +3312,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   disconnectedCallback() {
     super.disconnectedCallback();
     this._focusAfterRemoval.editorLeft(this);
+    // Refused, it heard nothing either: what was noted before that stands.
+    const wasHeard = !this._refused;
     // Out of the page it draws its tracks again, as a detached editor (#1226).
     if (this._refused) {
       this._refused = false;
@@ -3286,6 +3323,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // keep it alive and run its listeners (review of #919).
     this._unfollow();
     this._unfollow = () => {};
+    if (wasHeard) this._noteSelectionListed();
     // No hold on the arrangement outlives the connection (#1203): it may be
     // played by another editor meanwhile; a reconnect takes it again.
     this._releaseWaitingHold();
@@ -3319,8 +3357,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         new Error('<daw-editor> was disconnected before the track entered')
       );
     }
-    // Those tracks are gone: no delivery says so.
-    this._clearSelectionIfUnlisted();
     this._notifyTrackControls();
     // `_trackElements` is kept (#917): the build on a fresh adapter can run
     // before the children's deferred reconnect, and its descriptor reconcile
@@ -5196,6 +5232,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // engine build, a swap) is no longer on its way: the hold follows (#1203).
     if (outcome !== ENTERED) {
       this._queueHoldSync();
+      // It is listed no more, and no delivery says so.
+      if (trackId === this._selectedTrackId) this._clearSelectionIfUnlisted();
       // Not when the arrangement played keeps a track of that id (#966).
       if (!this._isEntered(trackId)) {
         this._rejectAwaitedClips((_, awaitedTrackId) => awaitedTrackId === trackId, outcome);
@@ -5649,9 +5687,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       // or by an engine of this one before a move) sends no `sources` change.
       this._announceFirstReady(builtOn);
     });
-    // The engine starts with no selection: give it the editor's, or clear
-    // one that names no listed track (the editor owns it, 2026-11-29).
-    this._clearSelectionIfUnlisted();
+    // The engine starts with no selection: give it the editor's (the editor
+    // owns it, 2026-11-29).
     this._handSelectionToEngine();
     return engine;
   }
@@ -7347,7 +7384,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const choice = ++this._selectionChoices;
     if (trackId === this._selectedTrackId) return;
     setTimeout(() => {
-      if (choice !== this._selectionChoices || !this.isConnected) return;
+      // Also when the editor has left the page meanwhile, as in React.
+      if (choice !== this._selectionChoices) return;
       // A handler that removed the track leaves nothing selected, as the
       // remove button does: the press selects, and the removal clears it.
       this.selectedTrackId = this._listsTrack(trackId) ? trackId : null;

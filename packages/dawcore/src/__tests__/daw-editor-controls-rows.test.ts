@@ -591,17 +591,26 @@ describe('<daw-editor> controls rows (#484)', () => {
       expect(editor.selectedTrackId).toBe(A);
     });
 
-    it.each(['track', 'editor'])('nothing is selected after the %s is removed', async (what) => {
-      const { editor, A, B, control, selected } = await withControl('range');
+    it('nothing is selected after the track is removed', async () => {
+      const { editor, A, control, selected } = await withControl('range');
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       input(control, '20');
-      if (what === 'track') editor.removeTrack(A);
-      else editor.remove();
+      editor.removeTrack(A);
       await afterTheEvent();
       expect(selected).toEqual([]);
-      // The removed track's press ends with nothing selected, as with the
-      // remove button; a removed editor is left as it was.
-      expect(editor.selectedTrackId).toBe(what === 'track' ? null : B);
+      // As with the remove button: the press ends with nothing selected.
+      expect(editor.selectedTrackId).toBeNull();
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('the track is selected also after the editor is removed, as in React (#1039)', async () => {
+      const { editor, A, control, selected } = await withControl('range');
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      input(control, '20');
+      editor.remove();
+      await afterTheEvent();
+      expect(selected).toEqual([A]);
+      expect(editor.selectedTrackId).toBe(A);
       expect(warn).not.toHaveBeenCalled();
     });
 
