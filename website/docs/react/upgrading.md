@@ -213,6 +213,7 @@ const phase = createValueSource<TakePhase>('starting');
 const removeTake = arrangement.addTake({
   trackId,
   phase: phase.source, // phase.publish('recording') once it captures, 'stopping' as it ends
+  captureStart: () => firstSample, // { context, time } of the first captured sample; null until it is known
   stop: stopAndSaveCapture, // returns a promise
 });
 // once the take is saved, or its start failed
@@ -314,11 +315,11 @@ const record = async () => {
 
 **Packages:** `@waveform-playlist/recording`, `browser`, `core`, `playout`.
 
-| Removed                                                                          | Instead                                                                                                                              |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| the `latencyOffset` option of `useIntegratedRecording()`                         | `roundTripLatency` of `useToneAdapter()`, or of the adapter you make                                                                 |
-| the `latencyOffset` of the preview's `recordingState` (`WaveformRecordingState`) | nothing: the preview reads what the clip reads                                                                                       |
-| `resolveRecordingOffsetSamples()` and `audibleLatencySamples()` of `core`        | `takeLatency(arrangement, take)` of `@waveform-playlist/engine` for the seconds, and `latencySamples(seconds, sampleRate)` of `core` |
+| Removed                                                                          | Instead                                                                                                                           |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| the `latencyOffset` option of `useIntegratedRecording()`                         | `roundTripLatency` of `useToneAdapter()`, or of the adapter you make                                                              |
+| the `latencyOffset` of the preview's `recordingState` (`WaveformRecordingState`) | nothing: the preview reads what the clip reads                                                                                    |
+| `resolveRecordingOffsetSamples()` and `audibleLatencySamples()` of `core`        | `takeSkip(arrangement, take)` of `@waveform-playlist/engine` for the seconds, and `latencySamples(seconds, sampleRate)` of `core` |
 
 `latencyOffset` replaced everything a take skips, the look-ahead of the adapter included. With Tone.js a measured round trip of 0.05 s skipped 0.05 s where 0.15 s is right, and the take landed 0.1 s late. `roundTripLatency` is the device's part alone, output and input together, and the look-ahead is added to it. There is a second value, `outputLatency`, for the output alone: the playhead waits for it. [Latency Compensation](/docs/react/guides/recording#latency-compensation) has both.
 
@@ -367,6 +368,25 @@ grep -rnw useIntegratedRecording src
 ```
 
 **Replace with:** nothing, unless you moved the recorded clips yourself to make up for the 0.1 s: remove that.
+
+## A take recorded with playback starts where the playback did, also after a count-in
+
+**Packages:** `@waveform-playlist/recording`, `@waveform-playlist/browser`, `@waveform-playlist/engine`, `@waveform-playlist/worklets`.
+
+A capture begins before the playback that runs with it. In v18 that time was in the clip, so the performance landed late by it: by some milliseconds (5 to 21 in our runs of a v19 prerelease, up to 85 with a slowed-down CPU), and by the whole bar with a count-in. Now the clip's `offset` skips it, in the live preview too, and the first beat of the playback is where the clip starts.
+
+- **The clip's `offset` is larger** by the time the capture was ahead, and its `duration` smaller. What is skipped stays in the clip's audio: drag its left edge to bring a count-in back.
+- **During a count-in the preview is empty.** It begins on the bar. A take that is stopped before the bar saves nothing and sets `error`.
+- **A count-in for recordings only works by itself.** With `setCountIn(true)` and the default mode, `'recording-only'`, the native transport counts in for every take that is recorded with playback, and for no other play. In v18 it never did unless your app called `setRecording(true)`.
+- **A capture of your own** gives its take a `captureStart()` and skips `takeSkip(arrangement, take)` ([Recording State](/docs/framework-agnostic/engine#volume)). **An adapter of your own** may have a `setRecording(recording)`, which the engine calls.
+
+**Find:**
+
+```bash
+grep -rnE "setCountIn|setRecording\(|useIntegratedRecording" src
+```
+
+**Replace with:** remove your own `setRecording()` calls around a take, and code that moves a recorded clip to make up for the count-in or for a few late milliseconds. An app that turned the count-in on and wants none for a take calls `setCountIn(false)`.
 
 ## With Tone.js, the playhead and the takes allow for the latency of the audio output
 

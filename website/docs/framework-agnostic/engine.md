@@ -386,6 +386,8 @@ const phase = createValueSource<TakePhase>('starting'); // phase.publish('record
 const take: RecordingTake = {
   trackId: 'vocals',
   phase: phase.source,
+  // When the first sample was captured, on the clock of the context that records; null until it is known
+  captureStart: () => capture.firstSample, // { context: audioContext, time: seconds }
   stop: () => capture.stopAndSave(), // a promise; publish 'stopping' first
 };
 const removeTake = arrangement.addTake(take);
@@ -404,15 +406,20 @@ function onCaptureBegins() {
 }
 ```
 
-The musician plays to what they hear, and playback is heard late: by the latency of the audio output and the adapter's `lookAhead`. Skip that much at the take's start, as both editors do, or the performance lands late. `takeLatency(arrangement, take)` returns how much, in seconds: the `lookAhead`, plus the round trip the app gave the adapter (`roundTripLatency`), else the output latency (`outputLatency` of the adapter, else what the browser reports). It is 0 for a take without playback. Read it while the take runs, with each block of audio you capture: a context that has just started reports a latency of 0. The first one above 0 stands for the rest of the take. What the app gave counts as the adapter had it when the playback began, and a change after that is for the next take. Read it before `removeTake()`: a take that was removed has none.
+The musician plays to what they hear, and playback is heard late: by the latency of the audio output and the adapter's `lookAhead`. The capture also begins before the playback: by a few milliseconds, or by a whole count-in. Skip both at the take's start, as both editors do, or the performance lands late. `takeSkip(arrangement, take)` returns how much, in seconds:
+
+- **The latency:** the `lookAhead`, plus the round trip the app gave the adapter (`roundTripLatency`), else the output latency (`outputLatency` of the adapter, else what the browser reports). The first reading above 0 stands for the rest of the take: a context that has just started reports 0. What the app gave counts as the adapter had it when the playback began, and a change after that is for the next take.
+- **What was captured before the playback began,** from the take's `captureStart()`. With `null` it counts as 0. While the playback has not begun, during a count-in, `takeSkip()` is more than was captured: nothing of the take is on the timeline yet.
+
+It is 0 for a take without playback. Read it while the take runs, with each block of audio you capture, and before `removeTake()`: a take that was removed has none. Keep the audio you skip in the clip, before its `offset`, so that a trim of its left edge brings it back.
 
 ```typescript
 import { latencySamples } from '@waveform-playlist/core';
-import { takeLatency } from '@waveform-playlist/engine';
+import { takeSkip } from '@waveform-playlist/engine';
 
 function onAudio() {
   // Samples of the recording to skip: the clip's `offset` is `skipped / sampleRate` seconds
-  capture.skipped = latencySamples(takeLatency(arrangement, take), sampleRate);
+  capture.skipped = latencySamples(takeSkip(arrangement, take), sampleRate);
 }
 ```
 
@@ -820,7 +827,7 @@ The loop is not handed on: give it to the new engine with `setLoopRegion()`, in 
 
 The new engine sends the tracks it finds to its adapter once, in its constructor, with their mix. If that call throws, the constructor throws and the engine is no longer attached to the arrangement. After `dispose()`, the engine's track, clip, mixer, recording and history methods still change the arrangement, but call no adapter and emit no `statechange`, and `setTempo()` changes nothing (a `bpm` or an `atTick` that cannot be played still throws). It holds no adapter any more: `play()` does nothing, and `pause()`, `stop()` and `seek()` do not reach a kept adapter that the next engine plays on. Selection, loop, zoom, the playback position and the master volume belong to the engine and start from their defaults in the new one.
 
-An arrangement plays through one engine at a time. Building a second engine on an arrangement whose first engine has not been disposed logs a console warning. Two engines alive on one arrangement is unsupported, in particular with different `ppqn`: the second engine's time base replaces the first's, so ticks the first engine gives later are computed with the second engine's. The `arrangement` option accepts only an object made by `createArrangement()`; anything else throws. `isArrangement(value)` (exported) tells whether a value is one, the way the engine checks it. The engine recognises an arrangement by a versioned `Symbol.for` key, not by `instanceof`, so one made by another installed copy of `@waveform-playlist/engine` (an app and a library that pin different versions) is accepted when both copies use the same key version. The keys are `@waveform-playlist/engine/arrangement/time-base/v9`, `@waveform-playlist/engine/arrangement/attach-decode/v9` and `@waveform-playlist/engine/arrangement/playback/v9` (v1 until the mixer became undoable, v2 until `addTrack` took an `index`, v3 until `addTrack` became no undo step by default and `addClip` was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id, v6 until the arrangement held the running takes, v7 until a take's latency became one number, v8 until `takeTrackIds`): an engine and an arrangement from copies on either side of such a change refuse each other.
+An arrangement plays through one engine at a time. Building a second engine on an arrangement whose first engine has not been disposed logs a console warning. Two engines alive on one arrangement is unsupported, in particular with different `ppqn`: the second engine's time base replaces the first's, so ticks the first engine gives later are computed with the second engine's. The `arrangement` option accepts only an object made by `createArrangement()`; anything else throws. `isArrangement(value)` (exported) tells whether a value is one, the way the engine checks it. The engine recognises an arrangement by a versioned `Symbol.for` key, not by `instanceof`, so one made by another installed copy of `@waveform-playlist/engine` (an app and a library that pin different versions) is accepted when both copies use the same key version. The keys are `@waveform-playlist/engine/arrangement/time-base/v10`, `@waveform-playlist/engine/arrangement/attach-decode/v10` and `@waveform-playlist/engine/arrangement/playback/v10` (v1 until the mixer became undoable, v2 until `addTrack` took an `index`, v3 until `addTrack` became no undo step by default and `addClip` was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id, v6 until the arrangement held the running takes, v7 until a take's latency became one number, v8 until `takeTrackIds`, v9 until a take told when its capture began): an engine and an arrangement from copies on either side of such a change refuse each other.
 
 ## Implementing a PlayoutAdapter
 
@@ -1493,6 +1500,8 @@ interface PlayoutAdapter {
   play(startTime: number, endTime?: number): void;
   /** Optional. Move the end of the play that runs, or take it away, with no restart and no count-in. */
   setPlayEnd?(endTime?: number): void;
+  /** Optional. Whether a take runs: true before the take's play, false once the last take has ended. For a count-in that is for recording only. */
+  setRecording?(recording: boolean): void;
   /** Optional. The callback for a play that reached its end by itself. */
   onPlaybackEnded?(callback: (() => void) | null): void;
   pause(): void;

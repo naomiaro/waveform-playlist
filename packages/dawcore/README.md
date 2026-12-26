@@ -229,7 +229,7 @@ adapter.transport.setMeter(3, 4);
 adapter.transport.setMetronomeEnabled(true);
 adapter.transport.setCountIn(true);
 adapter.transport.setCountInBars(1);
-adapter.transport.setCountInMode('always'); // for every Play; a seek during playback has none
+// For takes recorded with playback; setCountInMode('always') counts in for every Play (never for a seek)
 adapter.transport.on('countIn', ({ beat, totalBeats }) => {
   console.log('Count-in: ' + beat + '/' + totalBeats);
 });
@@ -416,7 +416,11 @@ A take cannot be paused. `pause()`, the Play/Pause button (its label is then "St
 
 ### Recording latency
 
-A take skips at its start what the playback that runs with it is heard late, so that the performance lies where it was played: the adapter's look-ahead (0.1 s with Tone.js, none with `NativePlayoutAdapter`) and the output latency the browser reports. A page that measured better values gives them to the adapter, in seconds, as options when it makes it or as properties at any time:
+A take skips at its start what was captured before the playback began (a few milliseconds, or a count-in) and what the playback is heard late, so that the performance lies where it was played: the adapter's look-ahead (0.1 s with Tone.js, none with `NativePlayoutAdapter`) and the output latency the browser reports. What is skipped stays in the clip's audio, before its `offset`: its left edge brings it back.
+
+With `adapter.setCountIn(true)` the native transport counts in for each take recorded with playback: the editor tells the adapter that a take runs. The playhead rests and the preview is empty until the bar, where the clip starts. A take stopped before the bar saves nothing and sends `daw-recording-error`.
+
+A page that measured better values gives them to the adapter, in seconds, as options when it makes it or as properties at any time:
 
 ```js
 const adapter = new NativePlayoutAdapter(ctx, { outputLatency: 0.18 }); // or createToneAdapter({ … })
@@ -950,7 +954,7 @@ grep -rnE --exclude-dir=node_modules "removeTrack\(|daw-track-remove|\.focus\(" 
 
 ### Install `@waveform-playlist/engine` 16
 
-`@dawcore/components` calls the engine's clip methods by clip id (`removeClip(clipId, options)`, `moveClip(clipId, delta)`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`), which engine 15 does not have: its peer range is `>=16.0.0-next.16 <17.0.0-0`, and engine 15 is outside it. The range starts at the first engine that keeps the track of a take (`trackRemovalRefusal`, `takeNotSaved`), which the editor imports; an earlier 16.0.0 prerelease does not have them. A page that calls these methods on `editor.arrangement` or `editor.engine` drops the track id too (the engine's upgrade entry is in the [React upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#the-clip-methods-take-a-clip-id-and-no-track-id)).
+`@dawcore/components` calls the engine's clip methods by clip id (`removeClip(clipId, options)`, `moveClip(clipId, delta)`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`), which engine 15 does not have: its peer range is `>=16.0.0-next.18 <17.0.0-0`, and engine 15 is outside it. The range starts at the first engine with `takeSkip`, which the editor imports; an earlier 16.0.0 prerelease does not have it. A page that calls these methods on `editor.arrangement` or `editor.engine` drops the track id too (the engine's upgrade entry is in the [React upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#the-clip-methods-take-a-clip-id-and-no-track-id)).
 
 **Find:**
 
@@ -1136,7 +1140,7 @@ await editor.startRecording(stream, { overdub: true });
 
 - Given as an option when the adapter is made, it needs `@dawcore/transport` 0.0.18-next.27 or `@waveform-playlist/playout` 15.0.0-next.26, or later: an earlier adapter ignores the option.
 - On the Tone.js adapter, subtract 0.1 from a value that had its look-ahead counted in: a `latencyOffset` of 0.15 is a `roundTripLatency` of 0.05.
-- `latencyOffset: 0` (compensation off) is `roundTripLatency = 0` on a `NativePlayoutAdapter`. On the Tone.js adapter a take still skips the look-ahead: to keep all of the audio, cancel `daw-recording-complete` and use its `audioBuffer`, which holds the skipped start too.
+- `latencyOffset: 0` (compensation off) is `roundTripLatency = 0` on a `NativePlayoutAdapter`. On the Tone.js adapter a take still skips the look-ahead. The skipped start stays in the clip's audio, before its `offset`, and in the `audioBuffer` of `daw-recording-complete`.
 - A take without playback skips nothing. A `latencyOffset` was cut from it too.
 
 ### A take skips the adapter's look-ahead too, and nothing without playback
@@ -1153,6 +1157,21 @@ grep -rnE --exclude-dir=node_modules "startRecording\(|daw-recording-clip-add" .
 ```
 
 **Replace with:** nothing, unless you made up for the 0.1 s yourself, by moving the clip: remove that.
+
+### A take starts where the playback did, also after a count-in, and keeps what it skips
+
+- **A count-in is no longer in the visible part of a take.** The clip landed late by the whole count-in: its first beat is now where the take began. The few milliseconds the capture is ahead without a count-in are skipped too, in the preview and in the clip.
+- **What a take skips stays in the clip's audio, before its `offset`.** Before, it was cut off, and the clip had `offset` 0. The left edge of the clip can be dragged out over it. `clip.offset` and `sourceDuration` of a recorded clip are larger by it.
+- **The count-in mode `'recording-only'`, the default, works by itself:** with `setCountIn(true)` the native transport counts in for a take recorded with playback, and for no other play. Before, it never did unless the page called `setRecording(true)`.
+- During a count-in the preview is empty. A take stopped before the bar sends `daw-recording-error` and saves nothing.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "setCountIn|setRecording\(|daw-recording-clip-add" .
+```
+
+**Replace with:** remove your own `setRecording()` calls around a take, and code that moves a recorded clip back. A page that turned the count-in on and wants none for a take calls `setCountIn(false)`.
 
 ### On the Tone.js adapter, the playhead and the takes allow for the latency of the audio output
 

@@ -554,7 +554,7 @@ startRecording({ clipName: t('Recording') });
 
 ## Latency Compensation
 
-A musician plays to what they hear, and playback is heard a little late: by the latency of the audio output (the sound card, or Bluetooth headphones), and by the look-ahead of the adapter that plays (0.1 s with Tone.js, none with a `NativePlayoutAdapter`). A take skips that much at its start, in the live preview and in the clip, so that the performance lies where it was played. The playhead waits for the same latency during playback. A take recorded without playback is kept whole.
+A musician plays to what they hear, and playback is heard a little late: by the latency of the audio output (the sound card, or Bluetooth headphones), and by the look-ahead of the adapter that plays (0.1 s with Tone.js, none with a `NativePlayoutAdapter`). The microphone is also open before the playback begins: a few milliseconds, or a whole count-in. A take skips both at its start, in the live preview and in the clip, so that the performance lies where it was played. What is skipped stays in the clip's audio, before its `offset`: drag the clip's left edge to bring it back. The playhead waits for the same latency during playback. A take recorded without playback is kept whole.
 
 By default the latency of the output is what the browser reports. That figure can be wrong for a device, and it leaves out the latency of the input. An app that measured better values gives them to the playlist's adapter, in seconds:
 
@@ -598,6 +598,20 @@ To read the latency in use, call `useEngineRefs().getOutputLatency()`, or read `
 :::tip Try it live
 The [recording example](/examples/recording) has a **Round trip (s)** input in its toolbar: enter the round trip you measured and record, or leave it empty for the latency the browser reports.
 :::
+
+### Count-In
+
+The native transport can count in before a take ([its README](https://github.com/naomiaro/waveform-playlist/tree/main/packages/transport#count-in)). It is off until you turn it on:
+
+```tsx
+const createAdapter = useCallback(() => {
+  const adapter = new NativePlayoutAdapter(audioContext);
+  adapter.setCountIn(true); // one bar, before each take recorded with playback
+  return adapter;
+}, [audioContext]);
+```
+
+The editor tells the adapter that a take runs, so the default mode, `'recording-only'`, counts in for a take and for no other play. The playhead rests during the count-in and the preview is empty; the clip starts on the bar, with the count-in hidden before its `offset`. A take stopped before the bar saves nothing and sets `error`. The Tone.js adapter has no count-in.
 
 ### Measuring the Latency
 
