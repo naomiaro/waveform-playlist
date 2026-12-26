@@ -3473,7 +3473,8 @@ interface RecordingTake {
 //   button or a typed time. ClipEditing = { heldClipId, keyDown(event, clipId, action), keyUp(event), release(),
 //   cancel(), step(clipId, action), setStart(clipId, seconds), setDuration(clipId, seconds) }: a held key is drawn
 //   and makes one edit when it is released. ClipEditingHost = { arrangement(), view(at): ClipStepView,
-//   preview(edit: ClipEdit | null), commit(edit: ClipEdit, run), begin?(): () => void, announcer?() }.
+//   preview(edit: ClipEdit | null), follow?(edit: ClipEdit), commit(edit: ClipEdit, run), begin?(): () => void,
+//   announcer?() }; follow: keep the clip in view (core's holdClipInView), called before what a held key did is drawn.
 //   ClipStepView = { pixel: number; snap?: (seconds: number) => number }, in seconds.
 //   ClipEdit = { trackId; clipId; part: 'move' | 'left' | 'right'; delta; start; duration; offset }, in seconds.
 //   clipRows(tracks): readonly ClipListRow[] and clipFacts(tracks, clipId, untitled): ClipFacts | null — the tracks as
@@ -6116,6 +6117,14 @@ interface ClipStep {
 }
 /** The step an action takes; null for one that moves nothing. */
 function clipStepOf(action: ClipShortcutAction): ClipStep | null;
+/** Keeps a clip a held key moves in view: call it before the step is drawn, and what it returns after. Scrolls at
+ * once, as far as it takes, to the whole clip; of one wider than the view to the edge that was in view; after a trim
+ * to the edge that moved. */
+function holdClipInView(
+  container: HTMLElement,
+  box: HTMLElement,
+  part: ClipStep['part']
+): () => void;
 /** Where one step takes a position: the next place `snap` (any function to the nearest place) gives that way,
  * or without one a `pixel` further. Never below 0. A place less than half a pixel away is skipped. */
 function nextSnapPosition(

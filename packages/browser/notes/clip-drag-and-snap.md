@@ -101,6 +101,8 @@ While clip interaction is enabled the tracks part is a `listbox` (`components/cl
 
 **A held key is a preview until its release**, through the trim preview a drag uses; the arrangement is written once. The spoken name of the option is read from the arrangement, not from the preview, or some screen readers read each step.
 
+**The view follows a held key's clip** (`FollowHeldClip` in `clipList.tsx`, core's `holdClipInView`): measured before the step is drawn, scrolled in the layout effect after, and only in the view whose clip has the focus. The frame loop leaves automatic scroll out while `heldClipId` is set: two writers of `scrollLeft` would move the clip out of sight in every frame. The arrow keys that choose a clip use `scrollIntoView` instead, which also scrolls the page.
+
 **The focus is on the clip's box**, never on the header or a trim handle: a press on one of them focuses the box, because dnd-kit prevents the press's default. When the focused clip leaves (Delete, an Undo, the app), `clipFocusAfterChange` names the next one; the panel's Remove clip keeps the focus on its button.
 
 **The focus ring is drawn twice**: the box's own outline is painted under the clip's contents (the header has a z-index), so `Clip` draws it again in an `::after` above them (`e2e/focus-ring.spec.ts`).

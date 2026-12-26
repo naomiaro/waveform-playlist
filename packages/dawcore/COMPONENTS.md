@@ -137,7 +137,7 @@ With `interactive-clips` the clips are one list (`role="listbox"`, a `group` per
 | Delete or Backspace           | Remove the clip; the focus goes to the next one            |
 | Escape, while an edit is held | Put the clip back                                          |
 
-A step is the next place `snap-to` gives, or one pixel with `snap-to="off"`. A held key repeats and is one undo step at its release. The limits are those of a drag; at one, a screen reader hears `clipAtLimit` of `announcementText`. The keys of a `<daw-keyboard-shortcuts>` in the editor that are the same go first (a custom shortcut, or Stop while playing or recording).
+A step is the next place `snap-to` gives, or one pixel with `snap-to="off"`. A held key repeats and is one undo step at its release. The timeline scrolls with the clip: the whole clip stays in view, of a clip wider than the view the edge that was in view, and after a trim the edge that moved. The limits are those of a drag; at one, a screen reader hears `clipAtLimit` of `announcementText`. The keys of a `<daw-keyboard-shortcuts>` in the editor that are the same go first (a custom shortcut, or Stop while playing or recording).
 
 `<daw-clip-controls>` is the same with buttons and two time fields, for the selected clip. It is one of the [transport elements](#daw-clip-controls): the page places it.
 

@@ -65,7 +65,7 @@ The clips are one list, and one stop of the `Tab` key: the selected clip, else t
 | `Delete` or `Backspace`       | Remove the clip; the focus goes to the next one               |
 | `Escape`                      | While an edit key is held: put the clip back where it was     |
 
-A step goes to the next place the `snap` of the `ClipInteractionProvider` gives, or without a snap one pixel. A key that is held repeats, and is one undo step when it is released. At a limit (another clip, the end of the audio, the start of the timeline) nothing changes, and a screen reader hears `Kick cannot be moved further`.
+A step goes to the next place the `snap` of the `ClipInteractionProvider` gives, or without a snap one pixel. A key that is held repeats, and is one undo step when it is released. The timeline scrolls with the clip: the whole clip stays in view, of a clip wider than the view the edge that was in view, and after a trim the edge that moved. Automatic scroll waits while the key is held. At a limit (another clip, the end of the audio, the start of the timeline) nothing changes, and a screen reader hears `Kick cannot be moved further`.
 
 `Space`, `S`, `Cmd/Ctrl+Z` and the other [shortcuts](./playback-controls.md#keyboard-shortcuts) of `<KeyboardShortcuts>` work on a focused clip as elsewhere. A shortcut of your own that uses one of the keys above goes first.
 
