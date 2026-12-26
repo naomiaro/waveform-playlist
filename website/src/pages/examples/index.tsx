@@ -121,6 +121,13 @@ const examples = [
     icon: <MetronomeIcon weight="light" aria-hidden="true" />,
   },
   {
+    title: 'Tone Transport',
+    description: 'Your loops. Our clips. One clock.',
+    path: 'tone-transport',
+    category: 'advanced',
+    icon: <PlugsConnectedIcon weight="light" aria-hidden="true" />,
+  },
+  {
     title: 'Annotations',
     description: 'Mark the drops. Remember the builds.',
     path: 'annotations',

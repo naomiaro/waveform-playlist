@@ -70,6 +70,7 @@ const REACT_ROUTES: readonly string[] = [
   '/examples/stem-tracks',
   '/examples/stereo',
   '/examples/styling',
+  '/examples/tone-transport',
   '/examples/wam-effects',
   '/examples/waveform-data',
   '/examples/wc-basic',
