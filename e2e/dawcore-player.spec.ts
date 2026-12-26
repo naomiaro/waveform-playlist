@@ -283,6 +283,41 @@ test.describe('dawcore <daw-player>', { tag: '@webcomponents' }, () => {
     expect(await seenEvents(page)).toEqual(['daw-pause', 'daw-play']);
   });
 
+  test("the example's buttons follow the player, also when the audio element pauses it", async ({
+    page,
+  }) => {
+    const unavailable = () =>
+      page.evaluate(() =>
+        ['play', 'pause', 'stop'].filter(
+          (action) =>
+            document.getElementById(`${action}-scrubber`)!.getAttribute('aria-disabled') === 'true'
+        )
+      );
+    await page.goto(`${BASE}/player.html`);
+    expect(await unavailable()).toEqual(['pause', 'stop']);
+    await playScrubber(page);
+    expect(await unavailable()).toEqual(['play']);
+    const player = page.locator('#player-scrubber');
+    // As a media key does.
+    await player.evaluate((el: PlayerProbe) => el.audioElement!.pause());
+    await expect.poll(unavailable).toEqual(['pause']);
+    await player.evaluate((el: PlayerProbe) => void el.audioElement!.play());
+    await expect.poll(unavailable).toEqual(['play']);
+    // A press on an unavailable button does nothing: a second play() would send `daw-play`.
+    await recordEvents(page);
+    await page.locator('#play-scrubber').click({ force: true });
+    await page.waitForTimeout(300);
+    expect(await seenEvents(page)).toEqual([]);
+    await page.locator('#stop-scrubber').click();
+    await expect.poll(unavailable).toEqual(['pause', 'stop']);
+    await expect(page.locator('#stop-scrubber')).toBeFocused();
+    // The end of the audio.
+    await player.evaluate((el: PlayerProbe) => el.seekTo(el.duration - 0.5));
+    await page.locator('#play-scrubber').click();
+    await expect.poll(() => seenEvents(page)).toEqual(['daw-stop', 'daw-play', 'daw-ended']);
+    expect(await unavailable()).toEqual(['pause', 'stop']);
+  });
+
   test('a play and a stop in one task leave the player stopped (#1341)', async ({ page }) => {
     await playScrubber(page);
     await page.locator('#stop-scrubber').click();
