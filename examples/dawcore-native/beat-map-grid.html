@@ -326,7 +326,7 @@
       const clipStartTick = Math.max(0, firstBeatTick - naturalFirstBeatTick);
 
       // Build tempo events — beatBpm from tick 0, per-beat BPMs from first beat
-      const tempoEvents = [{ tick: 0, bpm: beatBpm }];
+      const tempoEvents = firstBeatTick > 0 ? [{ tick: 0, bpm: beatBpm }] : [];
       let currentTick = firstBeatTick;
       for (let i = 0; i < beats.length - 1; i++) {
         const interval = beats[i + 1].time - beats[i].time;
