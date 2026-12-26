@@ -15,6 +15,7 @@ import {
   DEFAULT_ZOOM_LEVELS,
   constantTempo,
   isValidPpqn,
+  selectedTrackAfterAbsence,
   shownValue,
 } from '@waveform-playlist/core';
 import { HeardPosition } from './heardPosition';
@@ -37,7 +38,12 @@ import { AdapterSync } from './adapterSync';
 import { ArrangementImpl } from './arrangement/Arrangement';
 import type { ArrangementChange, ArrangementVersions } from './arrangement/Arrangement';
 import type { AddTrackOptions, ClipBounds, MixerChangeOptions } from './arrangement';
-import { attachDecodeContext, attachTimeBase, isArrangement } from './arrangement/attach';
+import {
+  attachDecodeContext,
+  attachTimeBase,
+  isArrangement,
+  OTHER_VERSION_REFUSED,
+} from './arrangement/attach';
 import {
   assertFiniteNumber,
   assertNonNegative,
@@ -200,8 +206,8 @@ export class EditorEngine {
       }
       setTempoPlayer(this._arrangement, this._tempoPlayer);
       this._adapterSync = new AdapterSync(this._arrangement, this._adapter);
-      this._stopFollowingArrangement = this._arrangement.onChange((change, at) =>
-        this._onArrangementChange(change, at)
+      this._stopFollowingArrangement = this._arrangement.onChange((change, at, removedTrackIds) =>
+        this._onArrangementChange(change, at, removedTrackIds)
       );
       try {
         this._adapterSync.sendInitialTracks();
@@ -1087,8 +1093,13 @@ export class EditorEngine {
    * a `'recording'` change must not fail the capture that made it, so for these
    * the `statechange` is still emitted.
    */
-  private _onArrangementChange(change: ArrangementChange, at: ArrangementVersions): void {
+  private _onArrangementChange(
+    change: ArrangementChange,
+    at: ArrangementVersions,
+    removedTrackIds: readonly TrackId[]
+  ): void {
     this._notePlacing();
+    this._clearSelectionIfGone(removedTrackIds);
     try {
       this._applyToAdapter(change, at);
     } catch (error) {
@@ -1129,12 +1140,6 @@ export class EditorEngine {
       case 'history':
         break;
       default:
-        // The selected track id is cleared when its track is removed, taken
-        // away by an undo, a redo or an abort, or given a new id. Not by
-        // `setTracks`: a host may empty the tracks and add them again.
-        if (change.type === 'remove' || change.type === 'restore' || change.type === 'update') {
-          this._clearSelectionIfGone();
-        }
         this._adapterSync.follow(change, at);
         // A track call does not carry the mix to every adapter (Tone's
         // updateTrack replaces clips only): the setters for what differs.
@@ -1142,12 +1147,20 @@ export class EditorEngine {
     }
   }
 
-  /** The selected track id names a track; when that track is gone, nothing is selected. */
-  private _clearSelectionIfGone(): void {
+  /**
+   * Clear the selected track id when a change took its track away: a removal,
+   * an undo, a redo or an abort, or a new id. Not when `setTracks` left the
+   * track out, which lists nothing: a host may empty the tracks and add them
+   * again. The id is then kept until a track of that id is back and goes.
+   */
+  private _clearSelectionIfGone(removedTrackIds: readonly TrackId[]): void {
     const selected = this._selectedTrackId;
-    if (selected !== null && !this._arrangement.getTracks().some((t) => t.id === selected)) {
-      this._selectedTrackId = null;
-    }
+    if (selected === null) return;
+    this._selectedTrackId = selectedTrackAfterAbsence(
+      selected,
+      removedTrackIds.includes(selected),
+      (id) => this._arrangement.getTracks().some((t) => t.id === id)
+    );
   }
 
   private _emit(event: string, ...args: unknown[]): void {
@@ -1214,6 +1227,6 @@ function asArrangementImpl(arrangement: unknown): ArrangementImpl {
   if (isArrangement(arrangement)) return arrangement as ArrangementImpl;
   throw new Error(
     '[waveform-playlist] EditorEngine: the `arrangement` option must be an arrangement ' +
-      'made by createArrangement().'
+      `made by createArrangement(). ${OTHER_VERSION_REFUSED}`
   );
 }
