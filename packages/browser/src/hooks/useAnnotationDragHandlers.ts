@@ -8,6 +8,7 @@ import {
   annotationsDuringEdgeDrag,
   DEFAULT_SAMPLE_RATE,
   moveAnnotationEdgeDrag,
+  renamedAnnotationEdgeDrag,
   startAnnotationEdgeDrag,
   storedAnnotationEdgeDrag,
   updateAnnotationsIfValid,
@@ -97,20 +98,23 @@ function writeBack(drag: DragState): void {
 
 /**
  * Stores one move of a drag without a preview; the drag goes on from what the
- * store holds then. A write that is refused, or a `beforeChange` that throws,
- * leaves the drag where it was.
+ * store holds then. The record is set before the write, which can bring a
+ * rename (a subscriber's). A write that is refused, or a `beforeChange` that
+ * throws, leaves the drag where it was.
  */
 function storeMove(
   drag: DragState,
   moved: { list: readonly AnnotationData[]; drag: AnnotationEdgeDrag }
 ): void {
+  const { edges } = drag;
+  let landed = false;
+  drag.edges = moved.drag;
   drag.isWriting = true;
   try {
-    if (writeDrag(drag, () => moved.list)) {
-      drag.edges = storedAnnotationEdgeDrag(moved.drag, drag.store.getAnnotations());
-    }
+    landed = writeDrag(drag, () => moved.list);
   } finally {
     drag.isWriting = false;
+    drag.edges = landed ? storedAnnotationEdgeDrag(drag.edges, drag.store.getAnnotations()) : edges;
   }
 }
 
@@ -187,12 +191,25 @@ export function useAnnotationDragHandlers({
   // once under the drag's moves (maintainer, 2026-11-24). When the dragged
   // annotation is removed (or the list cleared) or gets other times (#1099), or
   // the provider is given another store, or the component unmounts, the drag
-  // ends and writes nothing.
+  // ends and writes nothing. A new id of the dragged one cancels it, as in
+  // <daw-editor>; any other annotation is followed to its new id, and a removed
+  // one is let go.
   React.useEffect(() => {
     if (!store) return;
-    const unsubscribe = store.subscribe(() => {
+    const unsubscribe = store.subscribe((change) => {
       const drag = dragRef.current;
-      if (!drag || drag.store !== store || drag.isWriting) return;
+      if (!drag || drag.store !== store) return;
+      const renamed = change?.renamed;
+      const isDragged = renamed?.has(drag.edges.id);
+      if (renamed) drag.edges = renamedAnnotationEdgeDrag(drag.edges, renamed);
+      if (drag.isWriting) {
+        drag.edges = storedAnnotationEdgeDrag(drag.edges, store.getAnnotations());
+      }
+      if (isDragged) {
+        cancel();
+        return;
+      }
+      if (drag.isWriting) return;
       const list = annotationsDuringEdgeDrag(drag.edges, store.getAnnotations());
       if (!list) {
         abandon();
@@ -205,7 +222,7 @@ export function useAnnotationDragHandlers({
       unsubscribe();
       abandon();
     };
-  }, [store, abandon]);
+  }, [store, abandon, cancel]);
 
   // A change of the tempo cancels the drag, as in <daw-editor>: the times the
   // edge is dragged over are other ones now. (A rule of the app that throws

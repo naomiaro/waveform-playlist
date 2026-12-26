@@ -14,6 +14,12 @@ export const EDGE_LIST = [A('a', 1, 2), A('b', 2, 3), A('c', 4, 5), A('d', 5, 6)
 /** The zoom the steps count in: 100 px to a second. */
 export const EDGE_VIEW = { sampleRate: 48000, samplesPerPixel: 480 };
 
+/** What a run of many drags must have met. */
+export const EDGE_DRAG_EVENTS = [
+  ...['neighbour', 'other', 'dragged', 'ticks', 'text', 'add'],
+  ...['removed', 'renamed', 'dragged renamed', 'cancel', 'release'],
+];
+
 const NEIGHBOURS = { a: ['b'], b: ['a', 'c'], c: ['b', 'd'], d: ['c'] };
 
 /** One drag: what is dragged, the steps, and how it ends. */
@@ -26,6 +32,7 @@ export function edgeDragOf(seed) {
   };
   const id = pick(['a', 'b', 'c', 'd']);
   const others = ['a', 'b', 'c', 'd'].filter((o) => o !== id);
+  const newId = () => 'r' + Math.round(random() * 1e6);
   const step = () => {
     const kind = random();
     if (kind < 0.6) return { do: 'move', px: pick([0, 1, -1]) * Math.round(random() * 250) };
@@ -33,7 +40,10 @@ export function edgeDragOf(seed) {
     if (kind < 0.8) return { do: 'set', what: 'other', id: pick(others), ...times() };
     if (kind < 0.86) return { do: 'set', what: 'dragged', id, ...times() };
     if (kind < 0.88) return { do: 'ticks', id };
-    if (kind < 0.94) return { do: 'text', id, text: 't' + Math.round(random() * 100) };
+    if (kind < 0.91) return { do: 'text', id, text: 't' + Math.round(random() * 100) };
+    if (kind < 0.93) return { do: 'remove', what: 'removed', id: pick(others) };
+    if (kind < 0.96) return { do: 'rename', what: 'renamed', id: pick(others), to: newId() };
+    if (kind < 0.965) return { do: 'rename', what: 'dragged renamed', id, to: newId() };
     return { do: 'add', id: 'n' + Math.round(random() * 1e6), ...times() };
   };
   return {
@@ -46,9 +56,10 @@ export function edgeDragOf(seed) {
   };
 }
 
-/** The list a step of the app writes over `list`. */
+/** The list a step of the app writes over `list` (a rename is the store's own: `store.rename`). */
 export function applyAppStep(list, step) {
   const { id, start, end } = step;
+  if (step.do === 'remove') return list.filter((a) => a.id !== id);
   if (step.do === 'add') return [...list, A(id, start, end)];
   if (step.do === 'ticks') {
     return list.map((a) => ({ ...a, startTick: tickOf(a.start), endTick: tickOf(a.end) }));
@@ -83,6 +94,13 @@ export function createModelEditor(core, drag, { showsOnly }) {
     },
     /** Null when it was written; else the rule of a list that it breaks. */
     app(step) {
+      if (step.do === 'rename') {
+        store.rename(step.id, step.to);
+        const isDragged = record?.id === step.id;
+        record = record && core.renamedAnnotationEdgeDrag(record, new Map([[step.id, step.to]]));
+        if (isDragged) this.end(true);
+        return null;
+      }
       const problem = core.updateAnnotationsIfValid(store, (list) => applyAppStep(list, step));
       if (record && core.annotationsDuringEdgeDrag(record, stored()) === null) record = null;
       return problem;
@@ -117,11 +135,13 @@ const same = (a, b) => JSON.stringify(plain(a)) === JSON.stringify(plain(b));
  * text, or null; and what the drag met, for a test to see that every kind came.
  * A step of the app that the rules of a list refuse is left out for both. That
  * the drag ends is judged here from the step alone: it does when a step gives
- * the dragged annotation other times, and in no other case.
+ * the dragged annotation other times or a new id, and in no other case. A step
+ * names an annotation by its first id; one on a removed annotation is left out.
  */
 export function runEdgeDrag(core, drag, editor, options) {
   const model = createModelEditor(core, drag, options);
   const met = [];
+  const ids = new Map(EDGE_LIST.map((a) => [a.id, a.id]));
   let hasEnded = false;
   const differs = (at) => {
     const where = `seed ${drag.seed}, ${at}: `;
@@ -138,19 +158,26 @@ export function runEdgeDrag(core, drag, editor, options) {
     }
     return null;
   };
-  for (const [i, step] of drag.steps.entries()) {
+  for (const [i, planned] of drag.steps.entries()) {
+    const step = planned.id ? { ...planned, id: ids.get(planned.id) ?? planned.id } : planned;
     if (step.do === 'move') {
       editor.move(step.px);
       model.move(step.px);
     } else {
       const before = model.stored();
       const isInTicks = before.some((a) => a.startTick != null);
-      if (isInTicks && step.do !== 'text') continue;
+      if (step.do !== 'add' && !before.some((a) => a.id === step.id)) continue;
+      if (isInTicks && (step.do === 'set' || step.do === 'add' || step.do === 'ticks')) continue;
       if (model.app(step) !== null) continue;
       editor.app(step, model.stored());
-      const was = before.find((a) => a.id === drag.id);
-      const isNew = step.id === drag.id && step.do !== 'text';
-      const isChange = step.do === 'ticks' || was.start !== step.start || was.end !== step.end;
+      if (step.do === 'rename') ids.set(planned.id, step.to);
+      const was = before.find((a) => a.id === step.id);
+      const isNew = planned.id === drag.id && step.do !== 'text';
+      const isChange =
+        step.do === 'ticks' ||
+        step.do === 'rename' ||
+        was?.start !== step.start ||
+        was?.end !== step.end;
       if (!hasEnded) met.push(step.what ?? step.do);
       if (isNew && isChange) hasEnded = true;
     }

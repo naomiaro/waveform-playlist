@@ -231,3 +231,33 @@ export function storedAnnotationEdgeDrag(
 ): AnnotationEdgeDrag {
   return { ...drag, seen: byId(held.filter((a) => drag.touched.has(a.id))) };
 }
+
+/**
+ * The drag after annotations got new ids (`renamed`, old to new; all at once,
+ * so two may swap): it goes on with the same annotations. An id that one of
+ * them takes over is that one's from then on, but never the dragged one's: the
+ * drag of an annotation that lost its id to another is over.
+ */
+export function renamedAnnotationEdgeDrag(
+  drag: AnnotationEdgeDrag,
+  renamed: ReadonlyMap<string, string>
+): AnnotationEdgeDrag {
+  if (renamed.size === 0) return drag;
+  const id = renamed.get(drag.id) ?? drag.id;
+  const follow = (list: ById): ById => {
+    const stays = [...list.values()].filter((a) => !renamed.has(a.id));
+    const moves = [...list.values()].flatMap((a) => {
+      const to = renamed.get(a.id);
+      if (to === undefined || (to === id && a.id !== drag.id)) return [];
+      return [{ ...a, id: to }];
+    });
+    return byId([...stays, ...moves]);
+  };
+  return {
+    ...drag,
+    id,
+    before: follow(drag.before),
+    touched: follow(drag.touched),
+    seen: follow(drag.seen),
+  };
+}

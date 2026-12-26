@@ -8,6 +8,8 @@ import {
   CLIP_TIME_LIMIT_UNITS,
   clipTimeSeconds,
   DRAG_THRESHOLD,
+  type AnnotationData,
+  type AnnotationStore,
   type SnapTo,
 } from '@waveform-playlist/core';
 import { probeListeners } from './helpers/listener-probe';
@@ -904,7 +906,7 @@ describe('AnnotationDragHandler', () => {
     expect(t.data('b')).toMatchObject({ start: 3, end: 5 });
   });
 
-  it('a removal in the same task as a move cancels the drag before the move: the move is not written', async () => {
+  it('a removal in the same task as a move leaves the drag going: the move is written without it', async () => {
     const t = await trackWithLane(
       '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +
         '<daw-annotation id="b" start="4" end="5">B</daw-annotation>',
@@ -916,13 +918,17 @@ describe('AnnotationDragHandler', () => {
     t.element('b').remove();
     // No read in between: the move's own flush sees the removal.
     handler._onPointerMove(fakePointer(t.boundary('a'), 220));
-    expect(handler.isActive).toBe(false);
+    expect(handler.isActive).toBe(true);
+    expect(t.track.annotations).toEqual([{ id: 'a', start: 1, end: 2.2, lines: ['A'] }]);
+    handler._onPointerMove(fakePointer(t.boundary('a'), 480)); // past where b was
+    expect(t.data('a')?.end).toBeCloseTo(4.8);
+    handler.cancel();
     expect(t.track.annotations).toEqual([{ id: 'a', start: 1, end: 3, lines: ['A'] }]);
   });
 
-  it('new times for the dragged annotation stay whatever cancels the drag in that task: Escape, or a removal (#960, #1099)', async () => {
+  it('new times for the dragged annotation stay whatever cancels the drag in that task: Escape, or a new id (#960, #1099)', async () => {
     const results: Array<[number, number] | undefined> = [];
-    for (const how of ['escape', 'removal']) {
+    for (const how of ['escape', 'rename']) {
       const t = await trackWithLane(
         '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +
           '<daw-annotation id="b" start="4" end="5">B</daw-annotation>',
@@ -933,11 +939,11 @@ describe('AnnotationDragHandler', () => {
       t.element('a').start = 1.5;
       if (how === 'escape') handler.cancel();
       else {
-        t.element('b').remove();
+        t.element('a').id = 'z';
         handler._onPointerMove(fakePointer(t.boundary('a'), 220));
       }
       expect(handler.isActive).toBe(false);
-      const a = t.data('a');
+      const a = t.data('a') ?? t.data('z');
       results.push(a && [a.start, a.end]);
       document.body.innerHTML = '';
     }
@@ -947,7 +953,7 @@ describe('AnnotationDragHandler', () => {
     ]);
   });
 
-  it('a rename in the same task as a move cancels the drag before the move: the move is not written', async () => {
+  it('a rename in the same task as a move leaves the drag going, and the move is written', async () => {
     const t = await trackWithLane(
       '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +
         '<daw-annotation id="b" start="4" end="5">B</daw-annotation>',
@@ -957,9 +963,9 @@ describe('AnnotationDragHandler', () => {
     handler._onPointerMove(fakePointer(t.boundary('a'), 250));
     t.element('b').id = 'z';
     handler._onPointerMove(fakePointer(t.boundary('a'), 220));
-    expect(handler.isActive).toBe(false);
+    expect(handler.isActive).toBe(true);
     expect(t.track.annotations).toEqual([
-      { id: 'a', start: 1, end: 3, lines: ['A'] },
+      { id: 'a', start: 1, end: 2.2, lines: ['A'] },
       { id: 'z', start: 4, end: 5, lines: ['B'] },
     ]);
   });
@@ -1001,7 +1007,7 @@ describe('AnnotationDragHandler', () => {
     expect(t.data('z')).toMatchObject({ start: 1, end: 3 });
   });
 
-  it('a rename of a touched neighbour during a drag cancels it; its edge goes back', async () => {
+  it('a rename of a touched neighbour during a drag: the drag goes on with it, and a cancel puts its edge back', async () => {
     const t = await trackWithLane(
       '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +
         '<daw-annotation id="b" start="3" end="5">B</daw-annotation>',
@@ -1011,11 +1017,26 @@ describe('AnnotationDragHandler', () => {
     handler.onPointerDown(fakePointer(t.boundary('a'), 300), t.track);
     handler._onPointerMove(fakePointer(t.boundary('a'), 350)); // b's start carried to 3.5
     t.element('b').id = 'q';
-    expect(t.track.annotations).toEqual([
-      { id: 'a', start: 1, end: 3, lines: ['A'] },
-      { id: 'q', start: 3, end: 5, lines: ['B'] },
+    const edges = () => t.track.annotations.map((a) => [a.id, a.start, a.end]);
+    expect(edges()).toEqual([
+      ['a', 1, 3.5],
+      ['q', 3.5, 5],
     ]);
-    expect(handler.isActive).toBe(false);
+    expect(handler.isActive).toBe(true);
+    handler._onPointerMove(fakePointer(t.boundary('a'), 325));
+    expect(edges()).toEqual([
+      ['a', 1, 3.25],
+      ['q', 3.25, 5],
+    ]);
+    // The playing mark's list, asked for twice with a rename between.
+    const held = t.track.annotations;
+    expect(handler.committed(t.track, held)[1]).toMatchObject({ id: 'q', start: 3 });
+    t.element('q').id = 'r';
+    handler.cancel(); // no read since the rename
+    expect(edges()).toEqual([
+      ['a', 1, 3],
+      ['r', 3, 5],
+    ]);
   });
 
   it('an id-only swap during a drag cancels it and puts every edge back', async () => {
@@ -1042,7 +1063,7 @@ describe('AnnotationDragHandler', () => {
     expect(t.data('b')).toMatchObject({ start: 1, end: 3 });
   });
 
-  it('a touched neighbour moved to another track cancels the drag first; it arrives with its pre-drag edge', async () => {
+  it('a touched neighbour moved to another track arrives with its pre-drag edge, and the drag goes on without it', async () => {
     const t = await trackWithLane(
       '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +
         '<daw-annotation id="b" start="3" end="5">B</daw-annotation>',
@@ -1056,9 +1077,86 @@ describe('AnnotationDragHandler', () => {
     handler._onPointerMove(fakePointer(t.boundary('a'), 350)); // b's start carried to 3.5
     expect(t.data('b')?.start).toBeCloseTo(3.5);
     other.appendChild(t.element('b')); // taken over at once by the connected track
-    expect(handler.isActive).toBe(false);
-    expect(other.annotations).toEqual([{ id: 'b', start: 3, end: 5, lines: ['B'] }]);
+    expect(handler.isActive).toBe(true);
+    const arrived = [{ id: 'b', start: 3, end: 5, lines: ['B'] }];
+    expect(other.annotations).toEqual(arrived);
+    expect(t.data('a')?.end).toBeCloseTo(3.5);
+    handler._onPointerMove(fakePointer(t.boundary('a'), 450)); // past where b was
+    expect(t.data('a')?.end).toBeCloseTo(4.5);
+    handler.cancel();
+    expect(other.annotations).toEqual(arrived);
     expect(t.track.annotations).toEqual([{ id: 'a', start: 1, end: 3, lines: ['A'] }]);
+  });
+
+  it('a touched neighbour taken out, read, then put in another track arrives with its pre-drag edge; back in its own it is carried still', async () => {
+    for (const isElsewhere of [true, false]) {
+      const t = await trackWithLane(
+        '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +
+          '<daw-annotation id="b" start="3" end="5">B</daw-annotation>',
+        [['a', 'end']]
+      );
+      t.track.linkEndpoints = true;
+      const other = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
+      document.body.appendChild(other);
+      await flush();
+      handler.onPointerDown(fakePointer(t.boundary('a'), 300), t.track);
+      handler._onPointerMove(fakePointer(t.boundary('a'), 350));
+      const b = t.element('b');
+      b.remove();
+      expect(t.track.annotations).toHaveLength(1); // the read takes the removal in
+      const target = isElsewhere ? other : t.track;
+      target.appendChild(b);
+      b.end = 6; // a set while it waits lands on the values it enters with
+      expect(target.annotations.find((a) => a.id === 'b')).toMatchObject({
+        start: isElsewhere ? 3 : 3.5,
+        end: 6,
+      });
+      handler.cancel();
+      expect(target.annotations.find((a) => a.id === 'b')).toMatchObject({ start: 3, end: 6 });
+      document.body.innerHTML = '';
+    }
+  });
+
+  it('an annotation that moves to another track after the drag keeps the edge the drag gave it', async () => {
+    const t = await trackWithLane(
+      '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +
+        '<daw-annotation id="b" start="3" end="5">B</daw-annotation>',
+      [['a', 'end']]
+    );
+    t.track.linkEndpoints = true;
+    const other = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
+    document.body.appendChild(other);
+    await flush();
+    handler.onPointerDown(fakePointer(t.boundary('a'), 300), t.track);
+    handler._onPointerMove(fakePointer(t.boundary('a'), 350));
+    handler._onPointerUp(fakePointer(t.boundary('a'), 350));
+    other.appendChild(t.element('b'));
+    expect(other.annotations).toEqual([{ id: 'b', start: 3.5, end: 5, lines: ['B'] }]);
+  });
+
+  it('a write of the tempo sweep between a rename and its news does not end the drag: a cancel under the new id', async () => {
+    const t = await trackWithLane(
+      '<daw-annotation id="a" start-tick="960" end-tick="1920" start="1" end="2">A</daw-annotation>',
+      [['a', 'end']]
+    );
+    handler.onPointerDown(fakePointer(t.boundary('a'), 200), t.track);
+    handler._onPointerMove(fakePointer(t.boundary('a'), 250));
+    expect(t.data('a')?.endTick).toBe(2400);
+    const owner = trackOwner(t.track);
+    let isSwept = false;
+    const { store } = owner as unknown as { store: AnnotationStore };
+    const stop = store.subscribe(() => {
+      if (isSwept) return;
+      isSwept = true;
+      const sweep = (list: readonly AnnotationData[]) => list.map((a) => ({ ...a, start: 1.001 }));
+      owner.write(sweep, undefined, { userEdit: false });
+    });
+    t.element('a').id = 'z';
+    expect(t.track.annotations).toHaveLength(1);
+    stop();
+    expect(isSwept).toBe(true);
+    expect(handler.isActive).toBe(false);
+    expect(t.data('z')).toMatchObject({ startTick: 960, endTick: 1920 });
   });
 
   it('tick annotation drag edits ticks via beats-mode pixel math', async () => {

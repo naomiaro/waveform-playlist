@@ -23,7 +23,13 @@ import { Listeners, UpdateDispatcher } from './track-events';
 import { TrackFlush } from './track-flush';
 import type { IdsChange, Result } from './track-flush';
 import { changedDuringJudgement, registerJudgementPort, runJudgement } from './track-judgement';
-import { detachedBy, dropStashes, forgetStash, hostOwnerOfChild } from './track-registry';
+import {
+  changeStash,
+  detachedBy,
+  dropStashes,
+  forgetStash,
+  hostOwnerOfChild,
+} from './track-registry';
 import { hostOwners, keepStash, noteChange } from './track-registry';
 import { linkOwners, stashOf, stashValues, stashedElements, waitingStash } from './track-registry';
 
@@ -54,8 +60,7 @@ export function warnRefusedWrite(problem: AnnotationProblem): void {
 export function requestOnStash(el: Element, change: AnnotationRequest): void {
   const stash = stashOf(el);
   if (!stash) return;
-  const data = applyRequest(stash.carried.data, change);
-  keepStash(stash.owner, el, { ...stash.carried, data }, stash.text);
+  changeStash(el, stash, (data) => applyRequest(data, change));
 }
 
 /** Elements already warned that their seconds follow their ticks in an editor. */
@@ -178,7 +183,8 @@ export class TrackAnnotations extends TrackFlush {
 
   /**
    * Called, with the list, after a write of the store that is no flush of the markup: the
-   * page's sets on the elements, a boundary key, a drag's own move. A drag
+   * page's sets on the elements, a boundary key, a drag's own move. Not the
+   * tempo sweep: it changes no tick, and it can write before a rename is told. A drag
    * sees here that the times of its annotation were changed (#1099); an
    * element that left or was renamed is told by the two hooks above.
    */
@@ -253,9 +259,7 @@ export class TrackAnnotations extends TrackFlush {
     }
     const stash = waitingStash(el);
     if (stash?.owner === this) {
-      const values = stashValues(el, stash);
-      const data = applyRequest(values.data, change);
-      keepStash(this, el, { ...values, data }, el.textContent ?? '');
+      changeStash(el, stash, (data) => applyRequest(data, change));
     }
   }
 
@@ -414,7 +418,7 @@ export class TrackAnnotations extends TrackFlush {
     if (userEdit) this.applyPendingRequests('write');
     const problem = updateAnnotationsIfValid(this.store, fn);
     if (problem) onRefused(problem);
-    else this.edited.emit(this.store.getAnnotations());
+    else if (userEdit) this.edited.emit(this.store.getAnnotations());
     return problem;
   }
 

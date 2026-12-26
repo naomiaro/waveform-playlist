@@ -5,11 +5,13 @@ type List = readonly AnnotationData[];
 
 /** A change the app makes during a drag. */
 export interface AppStep {
-  readonly do: 'set' | 'ticks' | 'text' | 'add';
+  readonly do: 'set' | 'ticks' | 'text' | 'add' | 'remove' | 'rename';
   readonly id: string;
   readonly start?: number;
   readonly end?: number;
   readonly text?: string;
+  /** The new id of a rename. */
+  readonly to?: string;
 }
 
 export interface EdgeDrag {
@@ -39,9 +41,13 @@ export type EdgeDragEvent =
   | 'ticks'
   | 'text'
   | 'add'
+  | 'removed'
+  | 'renamed'
+  | 'dragged renamed'
   | 'cancel'
   | 'release';
 
+export const EDGE_DRAG_EVENTS: readonly EdgeDragEvent[];
 export const EDGE_LIST: List;
 export const EDGE_VIEW: { readonly sampleRate: number; readonly samplesPerPixel: number };
 export function edgeDragOf(seed: number): EdgeDrag;

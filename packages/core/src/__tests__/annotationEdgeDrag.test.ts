@@ -5,6 +5,7 @@ import {
   annotationsBeforeEdgeDrag,
   annotationsDuringEdgeDrag,
   moveAnnotationEdgeDrag,
+  renamedAnnotationEdgeDrag,
   startAnnotationEdgeDrag,
   storedAnnotationEdgeDrag,
   type AnnotationEdgeDrag,
@@ -201,6 +202,86 @@ it('the answer of a store rule to a move is no change by the app', () => {
     [1.75, 2],
   ]);
   expect(annotationsBeforeEdgeDrag(drag, held)).toEqual(LIST);
+});
+
+describe('annotations get new ids during the drag', () => {
+  const ids = (list: List, renamed: Record<string, string>): List =>
+    list.map((a) => ({ ...a, id: renamed[a.id] ?? a.id }));
+  /** a's end is at 1.5 and b's start with it; then `renamed`, in the list and in the drag. */
+  const after = (renamed: Record<string, string>) => {
+    const at = stored(begin(LIST), LIST, 0.5);
+    const map = new Map(Object.entries(renamed));
+    return { drag: renamedAnnotationEdgeDrag(at.drag, map), held: ids(at.held, renamed) };
+  };
+
+  it.each<[string, Record<string, string>]>([
+    ['a carried neighbour', { b: 'z' }],
+    ['the dragged one', { a: 'z' }],
+    ['one it has not moved', { c: 'z' }],
+    ['two in one change', { b: 'y', c: 'z' }],
+    ['a chain', { a: 'b', b: 'c', c: 'd' }],
+    ['a swap with the dragged one', { a: 'b', b: 'a' }],
+    ['a swap of two others', { b: 'c', c: 'b' }],
+  ])('%s: the drag goes on, and a cancel puts every edge back', (_, renamed) => {
+    const { drag, held } = after(renamed);
+    const further = stored(drag, held, 0.75);
+    expect(further.held).toEqual(ids([A('a', 0, 1.75), A('b', 1.75, 2), A('c', 3, 4)], renamed));
+    expect(annotationsBeforeEdgeDrag(drag, held)).toEqual(ids(LIST, renamed));
+    expect(annotationsBeforeEdgeDrag(further.drag, further.held)).toEqual(ids(LIST, renamed));
+  });
+
+  it('under a drag that is only shown, too', () => {
+    const shown = move(begin(LIST), LIST, 0.5)!.drag;
+    const drag = renamedAnnotationEdgeDrag(shown, new Map([['b', 'z']]));
+    expect(times(annotationsDuringEdgeDrag(drag, ids(LIST, { b: 'z' })))).toEqual([
+      [0, 1.5],
+      [1.5, 2],
+      [3, 4],
+    ]);
+  });
+
+  it("an edge the app had moved before the rename stays the app's", () => {
+    const at = stored(begin(LIST), LIST, 0.5);
+    const held = ids(put(at.held, 'b', { start: 1.6 }), { b: 'z' });
+    const drag = renamedAnnotationEdgeDrag(at.drag, new Map([['b', 'z']]));
+    expect(times(annotationsBeforeEdgeDrag(drag, held))?.[1]).toEqual([1.6, 2]);
+  });
+
+  it('to the id of one that is gone and that the drag still holds: it is the renamed one now', () => {
+    const at = stored(begin(LIST), LIST, 0.5);
+    const held = ids(
+      at.held.filter((a) => a.id !== 'c'),
+      { b: 'c' }
+    );
+    const drag = renamedAnnotationEdgeDrag(at.drag, new Map([['b', 'c']]));
+    expect(annotationsBeforeEdgeDrag(drag, held)).toEqual([LIST[0], { ...LIST[1], id: 'c' }]);
+  });
+
+  it('to the id of the dragged one, which is gone: the drag is over', () => {
+    const at = stored(begin(LIST), LIST, 0.5);
+    const held = ids(
+      at.held.filter((a) => a.id !== 'a'),
+      { b: 'a' }
+    );
+    const drag = renamedAnnotationEdgeDrag(at.drag, new Map([['b', 'a']]));
+    expect(annotationsDuringEdgeDrag(drag, held)).toBeNull();
+    expect(annotationsBeforeEdgeDrag(drag, held)).toBe(held);
+  });
+
+  it('none: the same drag', () => {
+    const drag = begin(LIST);
+    expect(renamedAnnotationEdgeDrag(drag, new Map())).toBe(drag);
+  });
+});
+
+it('a carried neighbour the app removes: the drag goes on without it, and nothing brings it back', () => {
+  const at = stored(begin(LIST), LIST, 0.5);
+  const held = at.held.filter((a) => a.id !== 'b');
+  expect(annotationsDuringEdgeDrag(at.drag, held)).toBe(held);
+  expect(annotationsBeforeEdgeDrag(at.drag, held)).toEqual([LIST[0], LIST[2]]);
+  const further = stored(at.drag, held, 1.9); // past where b was
+  expect(further.held).toEqual([A('a', 0, 2.9), LIST[2]]);
+  expect(annotationsBeforeEdgeDrag(further.drag, further.held)).toEqual([LIST[0], LIST[2]]);
 });
 
 describe('a drag in ticks', () => {

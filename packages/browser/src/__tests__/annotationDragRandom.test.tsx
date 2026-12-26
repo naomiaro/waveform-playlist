@@ -11,6 +11,7 @@ import * as core from '@waveform-playlist/core';
 import { useAnnotationDragHandlers } from '../hooks/useAnnotationDragHandlers';
 import {
   applyAppStep,
+  EDGE_DRAG_EVENTS,
   EDGE_LIST,
   EDGE_VIEW,
   edgeDragOf,
@@ -49,7 +50,10 @@ function startDrag(drag: EdgeDrag, { showsOnly }: { showsOnly: boolean }) {
         result.current.onDragMove({ operation, to: { x: px } } as unknown as DragMoveEvent)
       ),
     app: (step: Parameters<typeof applyAppStep>[1]) =>
-      act(() => store.update((list) => applyAppStep(list, step))),
+      act(() => {
+        if (step.do === 'rename') store.rename!(step.id, step.to!);
+        else store.update((list) => applyAppStep(list, step));
+      }),
     end: (canceled: boolean) =>
       act(() => result.current.onDragEnd({ canceled } as unknown as DragEndEvent)),
     stored: () => store.getAnnotations(),
@@ -58,7 +62,7 @@ function startDrag(drag: EdgeDrag, { showsOnly }: { showsOnly: boolean }) {
 }
 
 it.each([true, false])(
-  'random edge drags with changes by the app go as core says, and end when it changes the times (preview: %s)',
+  'random edge drags with changes by the app go as core says, and end when it changes the times or the id (preview: %s)',
   (showsOnly) => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const met = new Map<string, number>();
@@ -69,7 +73,7 @@ it.each([true, false])(
       for (const event of run.met) met.set(event, (met.get(event) ?? 0) + 1);
       cleanup();
     }
-    for (const event of ['neighbour', 'other', 'dragged', 'ticks', 'text', 'add', 'cancel']) {
+    for (const event of EDGE_DRAG_EVENTS) {
       expect(met.get(event), event).toBeGreaterThan(20);
     }
   }

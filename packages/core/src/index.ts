@@ -53,6 +53,7 @@ export {
   startAnnotationEdgeDrag,
   moveAnnotationEdgeDrag,
   storedAnnotationEdgeDrag,
+  renamedAnnotationEdgeDrag,
   annotationsDuringEdgeDrag,
   annotationsBeforeEdgeDrag,
 } from './annotations/edgeDrag';

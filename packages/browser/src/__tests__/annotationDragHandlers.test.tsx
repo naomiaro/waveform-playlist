@@ -1107,6 +1107,42 @@ describe('useAnnotationDragHandlers', () => {
       expect(store.getAnnotations()).toBe(before);
     });
 
+    // The app renames in its own subscriber, inside the write of a move: told
+    // before the hook, or after it.
+    describe.each([true, false])('a rename inside the write of a move (first: %s)', (isFirst) => {
+      const renamedDuringMove = (from: string, to: string) => {
+        const store = createAnnotationStore(initial());
+        const rename = () => {
+          if (store.getAnnotations().some((a) => a.id === from)) store.rename!(from, to);
+        };
+        if (isFirst) store.subscribe(rename);
+        const { run } = mountWith(store);
+        if (!isFirst) store.subscribe(rename);
+        run((h) => h.onDragStart(startEvent(0, 'end')));
+        run((h) => h.onDragMove(moveEvent(0, 'end', 20)));
+        return { store, run };
+      };
+
+      it('of a carried neighbour: the drag goes on with it, and Escape puts its edge back', () => {
+        const { store, run } = renamedDuringMove('b', 'z');
+        expect(times(store.getAnnotations())[1][0]).toBeCloseTo(1.2);
+        run((h) => h.onDragMove(moveEvent(0, 'end', 40)));
+        expect(times(store.getAnnotations())[1][0]).toBeCloseTo(1.4);
+        run((h) => h.onDragEnd(endEvent(true)));
+        expect(ids(store.getAnnotations())).toEqual(['a', 'z', 'c']);
+        expect(times(store.getAnnotations())).toEqual(times(initial()));
+      });
+
+      it('of the dragged one: the drag is cancelled, every edge back', () => {
+        const { store, run } = renamedDuringMove('a', 'z');
+        expect(ids(store.getAnnotations())).toEqual(['z', 'b', 'c']);
+        expect(times(store.getAnnotations())).toEqual(times(initial()));
+        run((h) => h.onDragMove(moveEvent(0, 'end', 40)));
+        run((h) => h.onDragEnd(endEvent(false)));
+        expect(times(store.getAnnotations())).toEqual(times(initial()));
+      });
+    });
+
     it('"clear all" during a drag clears the preview, and later annotations are drawn', () => {
       const store = createAnnotationStore(initial());
       const preview = createValueSource<AnnotationData[] | null>(null);

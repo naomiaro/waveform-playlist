@@ -4,6 +4,7 @@ import {
   isContextMenuClick,
   isPastDragThreshold,
   moveAnnotationEdgeDrag,
+  renamedAnnotationEdgeDrag,
   startAnnotationEdgeDrag,
   storedAnnotationEdgeDrag,
 } from '@waveform-playlist/core';
@@ -54,22 +55,15 @@ interface DragState {
   listeners: AbortController;
   /** The hold a finger's drag waits for; null for any other press. */
   hold: TouchHold | null;
-  /** Ends the track subscriptions (`onBeforeRemove`, `onIdsChanged`). */
+  /** Ends what `_watchList` began. */
   unsubscribe: () => void;
   pointerId: number;
   startClientX: number;
   moved: boolean;
-  /** The store's list at drag start: one of its ids leaving or renamed ends the drag. */
-  origin: readonly AnnotationData[];
   /** Core's record of the drag: the dragged edge, what it has moved, what a cancel puts back. */
   edges: AnnotationEdgeDrag;
   /** A refused write of this drag has warned: the drag warns once, not on every move. */
   warned: boolean;
-}
-
-/** True when `test` holds for an id of the store's list at drag start (the dragged id included). */
-function inOrigin(drag: DragState, test: (id: string) => boolean): boolean {
-  return drag.origin.some((a) => test(a.id));
 }
 
 /** The track's refusal warning, for the first refused write of `drag` only. */
@@ -77,34 +71,6 @@ function warnOncePerDrag(drag: DragState, problem: AnnotationProblem): void {
   if (drag.warned) return;
   drag.warned = true;
   warnRefusedWrite(problem);
-}
-
-function byId(list: readonly AnnotationData[]): ReadonlyMap<string, AnnotationData> {
-  return new Map(list.map((a) => [a.id, a]));
-}
-
-/**
- * The drag with the ids a flush's re-keys gave its annotations (old → new, a swap
- * included), so a cancel after the rename puts the edges back on the same
- * annotations. (A drag-start id another annotation is renamed to cannot be left
- * unmapped: its own annotation left first, and `onBeforeRemove` cancelled then.)
- */
-function rekeyed(drag: DragState, renamed: ReadonlyMap<string, string>): DragState {
-  if (renamed.size === 0) return drag;
-  const idOf = (id: string) => renamed.get(id) ?? id;
-  const follow = (list: Iterable<AnnotationData>) =>
-    [...list].map((a) => (renamed.has(a.id) ? { ...a, id: idOf(a.id) } : a));
-  return {
-    ...drag,
-    origin: follow(drag.origin),
-    edges: {
-      ...drag.edges,
-      id: idOf(drag.edges.id),
-      before: byId(follow(drag.edges.before.values())),
-      touched: byId(follow(drag.edges.touched.values())),
-      seen: byId(follow(drag.edges.seen.values())),
-    },
-  };
 }
 
 /**
@@ -162,9 +128,9 @@ export class AnnotationDragHandler {
 
     const annotationId = box.getAttribute('data-annotation-id') ?? '';
     // The store's list (flushed) at drag start: any annotation can be dragged.
-    const origin = trackOwner(track).list();
+    const list = trackOwner(track).list();
     const edge = boundary.getAttribute('data-edge') as AnnotationEdge;
-    const edges = startAnnotationEdgeDrag(origin, annotationId, edge);
+    const edges = startAnnotationEdgeDrag(list, annotationId, edge);
     if (!edges) return;
     if (edges.from.tick !== null && !this._host._hasAnnotationTempo) return;
     const captureEl = boundary;
@@ -181,7 +147,6 @@ export class AnnotationDragHandler {
       pointerId: e.pointerId,
       startClientX: e.clientX,
       moved: false,
-      origin,
       edges,
       warned: false,
     };
@@ -229,35 +194,38 @@ export class AnnotationDragHandler {
   };
 
   /**
-   * The drag is cancelled, every touched edge put back first, when an
-   * annotation of the store's list at drag start leaves the track (removed or moved away:
-   * synchronously, before the commit) or is renamed (after the
-   * flush that renamed it: the edges go back on the renamed annotations).
-   * It ends, and writes nothing, when anything but the drag changes the times
-   * of the dragged annotation (#1099): the list stays as it was written.
-   * Returns the unsubscribe.
+   * What the track tells the drag. The dragged annotation leaves (removed or
+   * moved away: told before the commit) or is renamed (told after the flush):
+   * the drag is cancelled, every touched edge put back. It gets other times by
+   * anything but the drag (#1099): the drag ends and writes nothing, the list
+   * stays as it was written. Any other annotation only: the drag goes on,
+   * without one that left, and with the new id of a renamed one. One that moves
+   * to another track takes its edges without the drag's moves there. Returns
+   * the unsubscribe.
    */
   private _watchList(drag: DragState): () => void {
     const owner = trackOwner(drag.track);
     const offRemove = owner.onBeforeRemove((ids) => {
-      if (this._drag === drag && inOrigin(drag, (id) => ids.has(id))) {
-        this._restoreAndTeardown(drag);
-      }
+      if (this._drag === drag && ids.has(drag.edges.id)) this._restoreAndTeardown(drag);
     });
-    const offIds = owner.onIdsChanged((change) => {
-      const changed = (id: string) => change.renamed.has(id) || change.removed.has(id);
-      if (this._drag === drag && inOrigin(drag, changed)) {
-        this._restoreAndTeardown(rekeyed(drag, change.renamed));
-      }
+    const offIds = owner.onIdsChanged(({ renamed }) => {
+      if (this._drag !== drag || renamed.size === 0) return;
+      const isDragged = renamed.has(drag.edges.id);
+      drag.edges = renamedAnnotationEdgeDrag(drag.edges, renamed);
+      // The same list reads differently now.
+      this._committed = null;
+      if (isDragged) this._restoreAndTeardown(drag);
     });
     const offEdited = owner.onEdited((list) => {
       if (this._drag !== drag) return;
       if (annotationsDuringEdgeDrag(drag.edges, list) === null) this._teardown();
     });
+    const offLeaving = owner.setUnreleased((list) => annotationsBeforeEdgeDrag(drag.edges, list));
     return () => {
       offRemove();
       offIds();
       offEdited();
+      offLeaving();
     };
   }
 
@@ -265,8 +233,8 @@ export class AnnotationDragHandler {
   _onPointerMove = (e: PointerEvent): void => {
     const drag = this._drag;
     if (!drag || e.pointerId !== drag.pointerId || drag.hold?.keepsStill(e)) return;
-    // Flush first: a removal or rename the page made since the last move
-    // cancels the drag here, and new times it set end it: this move must not be written then.
+    // Flush first: what the page did to the dragged annotation since the last
+    // move ends the drag here, and this move must not be written then.
     trackOwner(drag.track).list();
     if (this._drag !== drag) return;
     const deltaPx = e.clientX - drag.startClientX;
@@ -399,9 +367,12 @@ export class AnnotationDragHandler {
   /**
    * A cancelled drag must not commit: one write puts back the edge fields of
    * every touched annotation (`_restore`). The drag ends first,
-   * so a flush inside the write cannot cancel it a second time.
+   * so a flush inside the write cannot cancel it a second time. The page's
+   * changes are read before that: the drag follows a new id only while it lasts.
    */
   private _restoreAndTeardown(drag: DragState): void {
+    trackOwner(drag.track).list();
+    if (this._drag !== drag) return;
     const restore = drag.edges.touched.size > 0;
     this._teardown();
     if (restore) this._restore(drag);

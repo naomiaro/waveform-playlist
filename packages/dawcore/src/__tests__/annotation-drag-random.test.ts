@@ -9,6 +9,7 @@ import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track
 import { AnnotationDragHandler } from '../interactions/annotation-drag';
 import type { AnnotationDragHost } from '../interactions/annotation-drag';
 import {
+  EDGE_DRAG_EVENTS,
   EDGE_LIST,
   EDGE_VIEW,
   edgeDragOf,
@@ -86,6 +87,8 @@ function startDrag(drag: EdgeDrag) {
     app(step: AppStep, next: readonly core.AnnotationData[]) {
       const { id, start, end } = step;
       if (step.do === 'add') track.append(annotationElement(id, start!, end!, id));
+      else if (step.do === 'remove') element(id).remove();
+      else if (step.do === 'rename') element(id).id = step.to!;
       else if (step.do === 'text') element(id).textContent = step.text!;
       else {
         for (const a of step.do === 'ticks' ? next : next.filter((n) => n.id === id)) {
@@ -103,7 +106,7 @@ function startDrag(drag: EdgeDrag) {
   };
 }
 
-it('random edge drags with changes by the page go as core says, and end when it changes the times', () => {
+it('random edge drags with changes by the page go as core says, and end when it changes the times or the id', () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   const met = new Map<string, number>();
   for (let seed = 1; seed <= 1000; seed++) {
@@ -113,7 +116,7 @@ it('random edge drags with changes by the page go as core says, and end when it 
     for (const event of run.met) met.set(event, (met.get(event) ?? 0) + 1);
     document.body.innerHTML = '';
   }
-  for (const event of ['neighbour', 'other', 'dragged', 'ticks', 'text', 'add', 'cancel']) {
+  for (const event of EDGE_DRAG_EVENTS) {
     expect(met.get(event), event).toBeGreaterThan(20);
   }
 });

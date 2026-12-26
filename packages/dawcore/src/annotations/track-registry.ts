@@ -1,4 +1,5 @@
 /** Module-wide links between hosts, elements and their owners, and the removal stash. Internal. */
+import type { AnnotationData } from '@waveform-playlist/core';
 import type { Carried } from './reconcile';
 import type { AnnotationChild } from './track-records';
 import type { TrackAnnotations } from './track-annotations';
@@ -77,11 +78,33 @@ export function waitingStash(el: Element): StashEntry | undefined {
   return entry && hostOwnerOfChild(el) ? entry : undefined;
 }
 
-/** The stash's values, with the element's text applied when it changed since they were kept. */
+/** The stash with the element's text applied when it changed since the values were kept. */
+function withText(el: Element, { carried, text }: StashEntry): Carried {
+  if ((el.textContent ?? '') === text) return carried;
+  const { lines } = (el as AnnotationChild).declaredData();
+  return changed(carried, (data) => ({ ...data, lines }));
+}
+
+function changed(carried: Carried, change: (data: AnnotationData) => AnnotationData): Carried {
+  const { data, elsewhere } = carried;
+  return { ...carried, data: change(data), elsewhere: elsewhere && change(elsewhere) };
+}
+
+/** The stash's values: those for another track when the element is in one now. */
 export function stashValues(el: Element, entry: StashEntry): Carried {
-  if ((el.textContent ?? '') === entry.text) return entry.carried;
-  const lines = (el as AnnotationChild).declaredData().lines;
-  return { ...entry.carried, data: { ...entry.carried.data, lines } };
+  const carried = withText(el, entry);
+  const host = hostOwnerOfChild(el);
+  const isElsewhere = host !== undefined && host !== entry.owner;
+  return isElsewhere ? { ...carried, data: carried.elsewhere ?? carried.data } : carried;
+}
+
+/** A page set on an element that waits with a stash. */
+export function changeStash(
+  el: Element,
+  entry: StashEntry,
+  change: (data: AnnotationData) => AnnotationData
+): void {
+  keepStash(entry.owner, el, changed(withText(el, entry), change), el.textContent ?? '');
 }
 
 export function keepStash(owner: TrackAnnotations, el: Element, carried: Carried, text: string) {

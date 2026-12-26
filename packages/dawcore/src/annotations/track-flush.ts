@@ -58,6 +58,7 @@ export abstract class TrackFlush {
   protected waiting: AnnotationChild[] = [];
   /** Linked elements now children of another track, which decides the move. */
   protected moveOuts: AnnotationChild[] = [];
+  private withoutUnreleased = (list: readonly AnnotationData[]) => list;
   protected needsFlush = true;
   protected flushing = false;
   protected judging = false;
@@ -104,8 +105,8 @@ export abstract class TrackFlush {
   }
 
   /**
-   * Step 1 of a release, before any commit: a drag on the annotation cancels here,
-   * so the values returned are its pre-drag edges.
+   * Step 1 of a release, before any commit: a drag of the annotation cancels here.
+   * The values returned have no unreleased move of a drag (`peek`).
    */
   protected collectRelease(el: AnnotationChild): Carried | null {
     const id = this.links.idOf(el);
@@ -183,10 +184,25 @@ export abstract class TrackFlush {
     });
   }
 
-  /** The element's annotation with a text change not flushed yet (a text that differs
-   *  from the one last seen for it), for a move. */
+  /**
+   * A drag in progress gives here how the list is without its moves, which may still be
+   * cancelled: an annotation it carries takes those edges into another track (#1099).
+   * Returns the function that takes it back.
+   */
+  setUnreleased(without: (list: readonly AnnotationData[]) => readonly AnnotationData[]) {
+    this.withoutUnreleased = without;
+    return () => {
+      if (this.withoutUnreleased === without) this.withoutUnreleased = (list) => list;
+    };
+  }
+
+  /** The element's annotation for a move into another track: without an unreleased move
+   *  of a drag, with a text change not flushed yet (a text that differs from the one last
+   *  seen for it). */
   protected peek(el: AnnotationChild): AnnotationData | null {
-    const data = this.storedData(el);
+    const id = this.links.idOf(el);
+    const list = this.withoutUnreleased(this.store.getAnnotations());
+    const data = list.find((a) => a.id === id) ?? null;
     const lines = data ? this.links.changedLines(el) : null;
     return data && lines ? { ...data, lines } : data;
   }
@@ -414,10 +430,12 @@ export abstract class TrackFlush {
   /** The removal stash: a removal a read applies keeps the values until the judgement. */
   private stash(el: AnnotationChild, current: readonly AnnotationData[], text: TextPatches) {
     const id = this.links.idOf(el);
-    const data = current.find((a) => a.id === id);
+    const inList = (list: readonly AnnotationData[]) => list.find((a) => a.id === id);
+    const data = inList(current);
+    const elsewhere = inList(this.withoutUnreleased(current));
     const seen = text.patches.find((p) => p.el === el)?.text ?? this.links.lastSeen(el) ?? '';
     const wasSelected = this.selection.current === id;
-    if (data) keepStash(this.self, el, { data, wasSelected }, seen);
+    if (data) keepStash(this.self, el, { data, elsewhere, wasSelected }, seen);
   }
 
   /**
