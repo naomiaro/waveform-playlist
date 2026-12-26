@@ -144,6 +144,22 @@ describe('<daw-clip-controls>', () => {
     expect(field(panel, 'start').value).toBe('');
   });
 
+  it('does not do what a press began while it could not', async () => {
+    const { editor, panel } = await setup({ clip: null });
+    const later = button(panel, 'Move later');
+    const down = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+    later.focus();
+    later.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+    editor.show(KICK);
+    await panel.updateComplete;
+    const held = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, cancelable: true });
+    later.dispatchEvent(held);
+    expect(held.defaultPrevented).toBe(true);
+    later.click();
+    expect(editor._clipEditing.step).toHaveBeenCalledTimes(1);
+  });
+
   it('only removes a clip that is still loading', async () => {
     const { editor, panel } = await setup({ clip: { ...KICK, duration: null, editable: false } });
     expect(field(panel, 'start').value).toBe('0:04.000');
@@ -273,13 +289,28 @@ describe('a typed time', () => {
     expect(editor._clipEditing.setStart).not.toHaveBeenCalled();
   });
 
-  it('asks for nothing when the field is only passed through, or for the time it has', async () => {
+  it('asks for nothing when the field is only passed through, or shows what it did', async () => {
     const { editor, panel } = await setup({ clip: { ...KICK, start: 4.00042 } });
     await leave(panel, 'start');
+    await type(panel, 'start', '0:04.0');
+    await type(panel, 'start', '0:04.000');
+    // Nothing is typed any more: Escape is the page's.
+    expect((await press(panel, 'start', 'Escape')).defaultPrevented).toBe(false);
+    await press(panel, 'start', 'Enter');
+    expect(editor._clipEditing.setStart).not.toHaveBeenCalled();
+  });
+
+  it('is exact: a round one replaces a time that only shows as it', async () => {
+    const { editor, panel } = await setup({ clip: { ...KICK, start: 4.00042 } });
     await type(panel, 'start', '4');
     await press(panel, 'start', 'Enter');
     expect(field(panel, 'start').value).toBe('0:04.000');
-    expect(editor._clipEditing.setStart).not.toHaveBeenCalled();
+    expect(editor._clipEditing.setStart.mock.calls).toEqual([['kick', 4]]);
+  });
+
+  it('sends no form from a field that takes none either', async () => {
+    const { panel } = await setup({ clip: null });
+    expect((await press(panel, 'start', 'Enter')).defaultPrevented).toBe(true);
   });
 
   it('is put back by Escape', async () => {
@@ -295,22 +326,44 @@ describe('a typed time', () => {
 
   it('that cannot be read stays, with a word about it, until it is changed', async () => {
     const { editor, panel } = await setup();
-    const problem = root(panel).getElementById('start-problem') as HTMLElement;
-    expect(problem.getAttribute('role')).toBe('alert');
-    expect(problem.textContent).toBe('');
+    const alert = () => root(panel).querySelector('[role=alert]');
+    expect(alert()).toBeNull();
+    // Its space is there before it is, so that no button moves away from a press.
+    const space = field(panel, 'start').parentElement?.querySelector('[data-message]');
+    expect(space?.getAttribute('data-message')).toBe('Not a time. Write it like 1:23.500');
     await type(panel, 'start', 'soon');
     expect(field(panel, 'start').hasAttribute('aria-invalid')).toBe(false);
     await press(panel, 'start', 'Enter');
     expect(field(panel, 'start').value).toBe('soon');
     expect(field(panel, 'start').getAttribute('aria-invalid')).toBe('true');
     expect(field(panel, 'start').getAttribute('aria-describedby')).toBe('start-problem');
-    expect(problem.textContent).toBe('Not a time. Write it like 1:23.500');
+    expect(alert()?.textContent).toBe('Not a time. Write it like 1:23.500');
+    expect(alert()?.id).toBe('start-problem');
+    expect(alert()?.getAttribute('part')).toBe('problem');
+    expect(alert()?.parentElement).toBe(space);
     expect(field(panel, 'length').hasAttribute('aria-invalid')).toBe(false);
     await type(panel, 'start', '5');
     expect(field(panel, 'start').hasAttribute('aria-invalid')).toBe(false);
-    expect(problem.textContent).toBe('');
+    expect(alert()).toBeNull();
     await press(panel, 'start', 'Enter');
     expect(editor._clipEditing.setStart.mock.calls).toEqual([['kick', 5]]);
+  });
+
+  it('that cannot be read goes when the clip moves, and text being typed stays', async () => {
+    const { editor, panel } = await setup();
+    const move = async (start: number) => {
+      editor.show({ ...KICK, start });
+      await panel.updateComplete;
+    };
+    await type(panel, 'start', 'soon');
+    await move(6);
+    expect(field(panel, 'start').value).toBe('soon');
+    await press(panel, 'start', 'Enter');
+    await move(7);
+    expect(field(panel, 'start').value).toBe('0:07.000');
+    expect(root(panel).querySelector('[role=alert]')).toBeNull();
+    await move(6);
+    expect(field(panel, 'start').value).toBe('0:06.000');
   });
 
   it('is not taken from a word an input method is composing', async () => {

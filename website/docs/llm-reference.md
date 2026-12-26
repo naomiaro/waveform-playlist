@@ -6127,7 +6127,7 @@ const DEFAULT_CLIP_CONTROLS_TEXT: ClipControlsText; // Frozen.
 function clipControlsText(given?: Partial<ClipControlsText> | null): ClipControlsText;
 
 type TypedTime =
-  | { readonly kind: 'same' } // reads as the time the field shows
+  | { readonly kind: 'same' } // the text the field shows, or the time it has
   | { readonly kind: 'unreadable' }
   | { readonly kind: 'time'; readonly seconds: number };
 /** What the text of a field that shows `current` seconds asks for. */

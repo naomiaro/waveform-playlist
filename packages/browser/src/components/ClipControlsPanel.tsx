@@ -30,7 +30,8 @@ export interface ClipControlsPanelProps {
 const Panel = styled.div`
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  /* On the text: a field has the space of its message below it. */
+  align-items: baseline;
   gap: 0.5rem;
   padding: 0.5rem 0;
   color: ${(props) => props.theme.textColor};
@@ -46,13 +47,41 @@ const ClipName = styled.span`
 
 const Field = styled.span`
   display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   gap: 0.25rem;
+`;
+
+const InputAndMessage = styled.span`
+  display: inline-flex;
+  flex-direction: column;
 `;
 
 const TimeText = styled(BaseInput)`
   width: 8em;
+`;
+
+/**
+ * The space of the message, always as high as its text needs, as wide as the
+ * input: the focus leaves the field when a button is pressed, and a button that
+ * moved away then would miss its click. Generated content, not a hidden copy,
+ * which a search for the text would find.
+ */
+const MessageSpace = styled.span`
+  display: grid;
+  width: 0;
+  min-width: 100%;
+  font-size: ${(props) => props.theme.fontSizeSmall};
+  overflow-wrap: anywhere;
+
+  &::before {
+    content: attr(data-message);
+    visibility: hidden;
+  }
+
+  &::before,
+  & > * {
+    grid-area: 1 / 1;
+  }
 `;
 
 const STEPS: readonly ClipStepAction[] = [
@@ -79,7 +108,8 @@ interface TimeFieldProps {
 interface Draft {
   readonly clipId: ClipId;
   readonly text: string;
-  readonly isUnreadable: boolean;
+  /** The time of the field when the text was refused as no time; `null` while it is typed. */
+  readonly refusedAt: number | null;
 }
 
 /** A time that is typed: Enter and leaving the field hand it over, Escape puts it back. */
@@ -92,54 +122,75 @@ const TimeField: React.FC<TimeFieldProps> = ({
   onTime,
 }) => {
   const id = useId();
-  const [typed, setTyped] = useState<Draft | null>(null);
-  const draft = typed?.clipId === clipId ? typed : null;
+  const [draft, setDraft] = useState<Draft | null>(null);
+  // Refused text was meant for the time it was typed over; text that is being
+  // typed outlasts a change of it.
+  const isOver =
+    draft !== null &&
+    (readOnly ||
+      draft.clipId !== clipId ||
+      (draft.refusedAt !== null && draft.refusedAt !== seconds));
+  // Dropped, not only hidden: the clip or the time can come back. React starts
+  // this render again at once.
+  if (isOver) setDraft(null);
+  const isRefused = draft !== null && draft.refusedAt !== null;
   const shown = seconds === null ? '' : formatAnnotationTime(seconds);
 
   const handOver = () => {
     if (!draft || seconds === null) return;
     const time = readTypedTime(draft.text, seconds);
     if (time.kind === 'unreadable') {
-      setTyped({ ...draft, isUnreadable: true });
+      setDraft({ ...draft, refusedAt: seconds });
       return;
     }
-    setTyped(null);
+    setDraft(null);
     if (time.kind === 'time') onTime(draft.clipId, time.seconds);
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (isComposingKey(event.nativeEvent)) return;
     if (event.key === 'Enter') {
-      // The focus stays, and a form around the editor is not sent.
+      // The focus stays, and a form around the editor is not sent, also when
+      // the field is read-only.
       event.preventDefault();
       handOver();
     } else if (event.key === 'Escape' && draft) {
       event.preventDefault();
-      setTyped(null);
+      setDraft(null);
     }
   };
 
   return (
     <Field>
       <label htmlFor={id}>{label}</label>
-      <TimeText
-        id={id}
-        type="text"
-        autoComplete="off"
-        spellCheck={false}
-        value={draft?.text ?? shown}
-        readOnly={readOnly}
-        aria-invalid={draft?.isUnreadable || undefined}
-        aria-describedby={draft?.isUnreadable ? `${id}-problem` : undefined}
-        onChange={(event) => {
-          if (clipId !== null) setTyped({ clipId, text: event.target.value, isUnreadable: false });
-        }}
-        onBlur={handOver}
-        onKeyDown={handleKeyDown}
-      />
-      <span id={`${id}-problem`} role="alert">
-        {draft?.isUnreadable ? notATime : null}
-      </span>
+      <InputAndMessage>
+        <TimeText
+          id={id}
+          type="text"
+          autoComplete="off"
+          spellCheck={false}
+          value={draft?.text ?? shown}
+          readOnly={readOnly}
+          aria-invalid={isRefused || undefined}
+          aria-describedby={isRefused ? `${id}-problem` : undefined}
+          onChange={(event) => {
+            const text = event.target.value;
+            if (clipId === null) return;
+            setDraft(text === shown ? null : { clipId, text, refusedAt: null });
+          }}
+          onBlur={handOver}
+          onKeyDown={handleKeyDown}
+        />
+        {/* A new alert each time: in Chrome, VoiceOver does not say a text its
+            region had before, and its cursor stops at an empty one. */}
+        <MessageSpace data-message={notATime}>
+          {isRefused && (
+            <span id={`${id}-problem`} role="alert">
+              {notATime}
+            </span>
+          )}
+        </MessageSpace>
+      </InputAndMessage>
     </Field>
   );
 };

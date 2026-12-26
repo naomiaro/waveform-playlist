@@ -8,6 +8,7 @@ import {
   ignoreHeldEnter,
   isComposingKey,
   readTypedTime,
+  stopUnavailablePresses,
 } from '@waveform-playlist/core';
 import type { ClipId, ClipStepAction } from '@waveform-playlist/core';
 import type { ClipFacts } from '@waveform-playlist/engine';
@@ -32,8 +33,17 @@ type FieldName = 'start' | 'length';
 interface Draft {
   readonly clipId: ClipId;
   readonly text: string;
-  readonly isUnreadable: boolean;
+  /** The time of the field when the text was refused as no time; `null` while it is typed. */
+  readonly refusedAt: number | null;
 }
+
+const FIELDS: readonly FieldName[] = ['start', 'length'];
+
+const timeOf = (field: FieldName, clip: ClipFacts | null): number | null =>
+  (field === 'start' ? clip?.start : clip?.duration) ?? null;
+
+const shownTime = (seconds: number | null): string =>
+  seconds === null ? '' : formatAnnotationTime(seconds);
 
 /**
  * The panel that moves, trims and removes the selected clip without a drag
@@ -105,6 +115,29 @@ export class DawClipControlsElement extends LitElement {
 
   protected override willUpdate(changed: PropertyValues): void {
     if (changed.has('for') && this.isConnected) this._relink();
+    this._dropOldDrafts();
+  }
+
+  protected override firstUpdated(): void {
+    for (const button of this.renderRoot.querySelectorAll('button')) stopUnavailablePresses(button);
+  }
+
+  /**
+   * Text belongs to the clip it was typed for, and refused text to the time it
+   * was typed over; text that is being typed outlasts a change of that time.
+   * Dropped, not only hidden: the clip or the time can come back.
+   */
+  private _dropOldDrafts(): void {
+    const clip = this._host?._selectedClip() ?? null;
+    for (const field of FIELDS) {
+      const draft = this._drafts[field];
+      if (!draft) continue;
+      const isRefusedElsewhere =
+        draft.refusedAt !== null && draft.refusedAt !== timeOf(field, clip);
+      if (!clip?.editable || draft.clipId !== clip.clipId || isRefusedElsewhere) {
+        this._setDraft(field, undefined);
+      }
+    }
   }
 
   /** What the panel is linked to: the element with the id in `for`, else the editor around it. */
@@ -153,18 +186,20 @@ export class DawClipControlsElement extends LitElement {
   private _onInput(field: FieldName, event: Event): void {
     const clip = this._host?._selectedClip();
     if (!clip) return;
-    const { value } = event.target as HTMLInputElement;
-    this._setDraft(field, { clipId: clip.clipId, text: value, isUnreadable: false });
+    const text = (event.target as HTMLInputElement).value;
+    const isShown = text === shownTime(timeOf(field, clip));
+    this._setDraft(field, isShown ? undefined : { clipId: clip.clipId, text, refusedAt: null });
   }
 
   /** What was typed goes to the editor; text that is no time stays, with a word about it. */
   private _handOver(field: FieldName): void {
     const clip = this._host?._selectedClip() ?? null;
     const draft = this._draftOf(field, clip);
-    if (!clip || !draft) return;
-    const time = readTypedTime(draft.text, field === 'start' ? clip.start : (clip.duration ?? 0));
+    const seconds = timeOf(field, clip);
+    if (!clip || !draft || seconds === null) return;
+    const time = readTypedTime(draft.text, seconds);
     if (time.kind === 'unreadable') {
-      this._setDraft(field, { ...draft, isUnreadable: true });
+      this._setDraft(field, { ...draft, refusedAt: seconds });
       return;
     }
     this._setDraft(field, undefined);
@@ -177,7 +212,8 @@ export class DawClipControlsElement extends LitElement {
   private _onKeyDown(field: FieldName, event: KeyboardEvent): void {
     if (isComposingKey(event)) return;
     if (event.key === 'Enter') {
-      // The focus stays, and a form around the editor is not sent.
+      // The focus stays, and a form around the editor is not sent, also when
+      // the field is read-only.
       event.preventDefault();
       this._handOver(field);
     } else if (
@@ -195,29 +231,32 @@ export class DawClipControlsElement extends LitElement {
     label: string,
     notATime: string
   ): TemplateResult {
-    const seconds = (field === 'start' ? clip?.start : clip?.duration) ?? null;
     const draft = this._draftOf(field, clip);
-    const isUnreadable = draft?.isUnreadable === true;
-    const shown = seconds === null ? '' : formatAnnotationTime(seconds);
+    const isRefused = draft !== null && draft.refusedAt !== null;
+    // A new alert each time: in Chrome, VoiceOver does not say a text its region
+    // had before, and its cursor stops at an empty one.
+    const problem = isRefused
+      ? html`<span id=${`${field}-problem`} part="problem" role="alert">${notATime}</span>`
+      : nothing;
     return html`<span class="field">
       <label for=${field}>${label}</label>
-      <input
-        id=${field}
-        part="field"
-        type="text"
-        autocomplete="off"
-        spellcheck="false"
-        .value=${draft?.text ?? shown}
-        ?readonly=${!clip?.editable}
-        aria-invalid=${isUnreadable ? 'true' : nothing}
-        aria-describedby=${isUnreadable ? `${field}-problem` : nothing}
-        @input=${(event: Event) => this._onInput(field, event)}
-        @blur=${() => this._handOver(field)}
-        @keydown=${(event: KeyboardEvent) => this._onKeyDown(field, event)}
-      />
-      <span id=${`${field}-problem`} part="problem" role="alert"
-        >${isUnreadable ? notATime : nothing}</span
-      >
+      <span class="input-and-message">
+        <input
+          id=${field}
+          part="field"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          .value=${draft?.text ?? shownTime(timeOf(field, clip))}
+          ?readonly=${!clip?.editable}
+          aria-invalid=${isRefused ? 'true' : nothing}
+          aria-describedby=${isRefused ? `${field}-problem` : nothing}
+          @input=${(event: Event) => this._onInput(field, event)}
+          @blur=${() => this._handOver(field)}
+          @keydown=${(event: KeyboardEvent) => this._onKeyDown(field, event)}
+        />
+        <span class="message-space" data-message=${notATime}>${problem}</span>
+      </span>
     </span>`;
   }
 
@@ -227,10 +266,8 @@ export class DawClipControlsElement extends LitElement {
     isAvailable: boolean,
     press: (host: ClipControlsHost, clipId: ClipId) => void
   ): TemplateResult {
-    const onClick = (event: Event) => {
-      // An unavailable button's click reaches nothing, as a disabled one's.
-      if (!isAvailable) event.stopPropagation();
-      else if (this._host && clip) press(this._host, clip.clipId);
+    const onClick = () => {
+      if (this._host && clip) press(this._host, clip.clipId);
     };
     return html`<button
       part=${isAvailable ? 'button' : 'button unavailable'}
@@ -270,15 +307,41 @@ export class DawClipControlsElement extends LitElement {
     :host([hidden]) {
       display: none;
     }
+    /* On the text: a field has the space of its message below it. */
     .panel,
     .field {
       display: flex;
-      flex-wrap: wrap;
-      align-items: center;
+      align-items: baseline;
       gap: 8px;
+    }
+    .panel {
+      flex-wrap: wrap;
     }
     .field {
       gap: 4px;
+    }
+    .input-and-message {
+      display: flex;
+      flex-direction: column;
+    }
+    /* Always as high as the message needs, as wide as the input: the focus
+       leaves the field when a button is pressed, and a button that moved away
+       then would miss its click. Generated content, not a hidden copy, which a
+       search for the text would find. */
+    .message-space {
+      display: grid;
+      width: 0;
+      min-width: 100%;
+      font-size: 0.875em;
+      overflow-wrap: anywhere;
+    }
+    .message-space::before {
+      content: attr(data-message);
+      visibility: hidden;
+    }
+    .message-space::before,
+    .message-space > * {
+      grid-area: 1 / 1;
     }
     /* The whole name, on as many lines as it needs. */
     #name {

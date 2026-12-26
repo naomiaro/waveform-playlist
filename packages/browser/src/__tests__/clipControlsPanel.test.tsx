@@ -129,12 +129,27 @@ describe('a typed time', () => {
     expect(onLength.mock.calls).toEqual([['kick', 3]]);
   });
 
-  it('asks for nothing when the field is only passed through, or for the time it has', () => {
+  it('asks for nothing when the field is only passed through, or shows what it did', () => {
     const { onStart } = setup({ clip: { ...KICK, start: 4.00042 } });
     fireEvent.blur(field('Start'));
-    type('Start', '4');
+    type('Start', '0:04.0');
+    type('Start', '0:04.000');
+    // Nothing is typed any more: Escape is the page's.
+    expect(press('Start', 'Escape').defaultPrevented).toBe(false);
     press('Start', 'Enter');
     expect(onStart).not.toHaveBeenCalled();
+  });
+
+  it('is exact: a round one replaces a time that only shows as it', () => {
+    const { onStart } = setup({ clip: { ...KICK, start: 4.00042 } });
+    type('Start', '4');
+    press('Start', 'Enter');
+    expect(onStart.mock.calls).toEqual([['kick', 4]]);
+  });
+
+  it('sends no form from a field that takes none either', () => {
+    setup({ clip: null });
+    expect(press('Start', 'Enter').defaultPrevented).toBe(true);
   });
 
   it('is put back by Escape', () => {
@@ -150,21 +165,38 @@ describe('a typed time', () => {
 
   it('that cannot be read stays, with a word about it, until it is changed', () => {
     const { onStart } = setup();
-    const alerts = screen.getAllByRole('alert');
-    expect(alerts.map((alert) => alert.textContent)).toEqual(['', '']);
+    expect(screen.queryByRole('alert')).toBeNull();
+    // Its space is there before it is, so that no button moves away from a press.
+    const space = field('Start').parentElement?.querySelector('[data-message]');
+    expect(space?.getAttribute('data-message')).toBe('Not a time. Write it like 1:23.500');
     type('Start', 'soon');
     expect(field('Start').hasAttribute('aria-invalid')).toBe(false);
     press('Start', 'Enter');
     expect(field('Start').value).toBe('soon');
     expect(field('Start').getAttribute('aria-invalid')).toBe('true');
-    expect(alerts[0].textContent).toBe('Not a time. Write it like 1:23.500');
-    expect(field('Start').getAttribute('aria-describedby')).toBe(alerts[0].id);
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toBe('Not a time. Write it like 1:23.500');
+    expect(alert.parentElement).toBe(space);
+    expect(field('Start').getAttribute('aria-describedby')).toBe(alert.id);
     expect(field('Length').hasAttribute('aria-invalid')).toBe(false);
     type('Start', '5');
     expect(field('Start').hasAttribute('aria-invalid')).toBe(false);
-    expect(alerts[0].textContent).toBe('');
+    expect(screen.queryByRole('alert')).toBeNull();
     press('Start', 'Enter');
     expect(onStart.mock.calls).toEqual([['kick', 5]]);
+  });
+
+  it('that cannot be read goes when the clip moves, and text being typed stays', () => {
+    const { show } = setup();
+    type('Start', 'soon');
+    show({ clip: { ...KICK, start: 6 } });
+    expect(field('Start').value).toBe('soon');
+    press('Start', 'Enter');
+    show({ clip: { ...KICK, start: 7 } });
+    expect(field('Start').value).toBe('0:07.000');
+    expect(screen.queryByRole('alert')).toBeNull();
+    show({ clip: { ...KICK, start: 6 } });
+    expect(field('Start').value).toBe('0:06.000');
   });
 
   it('is not taken from a word an input method is composing', () => {

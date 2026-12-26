@@ -6,9 +6,13 @@ describe('readTypedTime', () => {
     expect(readTypedTime('1:02.5', 4)).toEqual({ kind: 'time', seconds: 62.5 });
   });
 
-  it('is nothing for the time the field shows, however it is written', () => {
+  it('is nothing for the text the field shows, and for the time it has', () => {
     expect(readTypedTime('0:04.123', 4.12345)).toEqual({ kind: 'same' });
-    expect(readTypedTime('4.123', 4.12345)).toEqual({ kind: 'same' });
+    expect(readTypedTime('4.12345', 4.12345)).toEqual({ kind: 'same' });
+  });
+
+  it('is exactly the time that was typed, also where the field shows the same', () => {
+    expect(readTypedTime('4.123', 4.12345)).toEqual({ kind: 'time', seconds: 4.123 });
   });
 
   it('is unreadable for text that is no time', () => {
