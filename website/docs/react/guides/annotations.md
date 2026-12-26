@@ -122,7 +122,7 @@ annotationStore.getAnnotations()[0].start; // about 1.71
 - A change of the tempo ends an edge drag that is in progress, and the edges go back to where they were before it.
 - A seconds-based annotation stays on its seconds. `MediaElementProvider` has no tempo, and leaves both kinds as they are.
 
-The library's own edits stop at a neighbour, or carry it with linked endpoints: an edge drag and the boundary keys. An edit of the library whose list would still break a rule (Escape putting an edge back where your app added an annotation during the drag, a drag move after your app moved the dragged annotation, an action button whose action makes two annotations overlap) changes nothing and writes a console warning that names the rule, in every build, once per drag:
+The library's own edits stop at a neighbour, or carry it with linked endpoints: an edge drag and the boundary keys. An edit of the library whose list would still break a rule (Escape putting an edge back where your app added an annotation during the drag, an action button whose action makes two annotations overlap) changes nothing and writes a console warning that names the rule, in every build, once per drag:
 
 ```text
 [waveform-playlist] annotations "x" (3–3.4) and "c" (3–4) overlap; annotations may touch but not overlap. The change is refused.
@@ -325,11 +325,13 @@ The id field of the annotation list writes nothing for a duplicate id and shows 
 
 While an edge is dragged, the boxes and the list show the store's current list with the drag's moves on top. A change made elsewhere during the drag (a live feed that adds annotations, a text edit, a `set`) is drawn at once, and each move of the pointer is worked out over that current list: a neighbour your app moved during the drag stops the edge, or is carried by it, from where it is now (Escape and the release leave it where your app put it), and with `linkEndpoints` on an edge dragged into a neighbour still carries it along (see [Linked Endpoints](#linked-endpoints)).
 
-The drag keeps the `start` and `end` of every annotation it has touched, the dragged one and each neighbour it moved, also one moved back to where it was. On release it writes those bounds, found by id in the store's list as it is then; nothing else is written, so an annotation added during the drag stays, and so does any other edit made elsewhere, except to the `start` and `end` of an annotation the drag has touched: those are the drag's.
+The drag keeps the `start` and `end` of every annotation it has touched, the dragged one and each neighbour it moved, also one moved back to where it was. On release it writes those bounds, found by id in the store's list as it is then; nothing else is written, so an annotation added during the drag stays, and so does any other edit made elsewhere.
 
-A write of the drag whose list would break a rule changes nothing and warns (see [What a List Must Be](#what-a-list-must-be)): Escape without `preview`, when your app added an annotation where an edge was, and a release with `preview`, when your app added an annotation under the drag's bounds after the last move. A move is worked out over the current list, so it breaks a rule only when your app moved the dragged annotation during the drag; a neighbour the drag carried and your app then moved is left where your app put it. A drag warns once, however many of its writes are refused.
+A write of the drag whose list would break a rule changes nothing and warns (see [What a List Must Be](#what-a-list-must-be)): Escape without `preview`, when your app added an annotation where an edge was, and a release with `preview`, when your app added an annotation under the drag's bounds after the last move. A move is worked out over the current list, so it keeps the rules; a neighbour the drag carried and your app then moved is left where your app put it. A drag warns once, however many of its writes are refused.
 
-The drag ends and writes nothing more, its preview cleared, when the dragged annotation is removed from the store (a "clear all" included), when the provider is given another store, or when the component that drags unmounts. Without `preview` the moves already written stay.
+**The drag ends when your app changes the times of the dragged annotation** (`start`, `end`, `startTick` or `endTick`), and the list stays as your app wrote it: no release or Escape writes over it. What `beforeChange` makes of a move is not such a change, and neither is one to another annotation or to a text.
+
+The drag also ends and writes nothing more, its preview cleared, when the dragged annotation is removed from the store (a "clear all" included), when the provider is given another store, or when the component that drags unmounts. Without `preview` the moves already written stay. Under `WebAudioProvider` a change of the tempo and an engine that leaves (a new `createAdapter`, the provider unmounting) cancel the drag instead, and the edges go back.
 
 ## Provider Configuration
 
@@ -748,7 +750,7 @@ function MyAnnotationBoxes({ duration }: { duration: number }) {
 }
 ```
 
-With `preview`, the release writes the bounds of every annotation the drag touched, by id (see [Changes During an Edge Drag](#changes-during-an-edge-drag)). Without `preview`, every pointer move writes all the touched bounds to the store. Escape cancels the drag and restores every annotation it touched: with `preview` nothing was written; without it each touched annotation's bounds from the start of the drag are written back. A drag that ends because its annotation was removed, the store changed or the component unmounted writes nothing more (without `preview`, the moves already written stay). Without a store the handlers do nothing.
+With `preview`, the release writes the bounds of every annotation the drag touched, by id (see [Changes During an Edge Drag](#changes-during-an-edge-drag)). Without `preview`, every pointer move writes all the touched bounds to the store. Escape cancels the drag and restores every annotation it touched: with `preview` nothing was written; without it each touched annotation's bounds from the start of the drag are written back. A drag that ends because its annotation was removed or given other times, the store changed or the component unmounted writes nothing more (without `preview`, the moves already written stay). Without a store the handlers do nothing.
 
 The handlers act on a draggable whose data is `{ annotationId, annotationIndex, edge: 'start' | 'end' }`; a drag with other data is ignored. The `AnnotationBox` of the annotations package registers its two edge handles that way.
 

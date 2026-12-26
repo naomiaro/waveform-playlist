@@ -832,6 +832,20 @@ function KeepRange({ source, start, end }: { source: string; start: number; end:
 }
 ```
 
+## An annotation edge drag ends when your app changes the times of the dragged annotation
+
+**Packages:** `@waveform-playlist/browser`.
+
+When your app changes `start`, `end`, `startTick` or `endTick` of the annotation whose edge is being dragged, the drag ends there and the store keeps your app's list. In v18 the drag went on: the next move or the release wrote the drag's times over your app's, and without `preview` Escape wrote the times from the start of the drag. A change to another annotation or to a text does not end a drag, and neither does what the store's `beforeChange` makes of a move.
+
+Under `WebAudioProvider` an engine that leaves during the drag (a new `createAdapter`, the provider unmounting) cancels it, and the edges go back, as with Escape. In v18 a new engine left the drag running, and without `preview` an unmount left the moves in the store.
+
+`<daw-editor>` does the same.
+
+**Find:** code that writes the times of annotations while the user may drag one (a live feed, a timer): `grep -rnE "annotationStore|useAnnotationDragHandlers" src`
+
+**Replace with:** nothing to change. To keep a drag going, leave the times of the dragged annotation alone until the release; to limit where an edge can go, use the store's `beforeChange`.
+
 ## `useAnnotationDragHandlers`: a neighbour your app changes during the drag
 
 **Packages:** `@waveform-playlist/browser`.

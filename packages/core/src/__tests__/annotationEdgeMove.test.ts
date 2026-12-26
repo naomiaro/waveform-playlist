@@ -201,6 +201,40 @@ describe('moveAnnotationEdge in a tick-based list (#1099)', () => {
     expect(ticks(moveAnnotationEnd(list, 0, 0.1, { tempo }))).toEqual([[480, 1488]]);
   });
 
+  it('counts the limits in ticks: a 128th note at least, a gap of one tick is no link, no last tick', () => {
+    const tempo = tempoOf(960, 120); // 1920 ticks per second
+    const list = [T('a', 0, 960, tempo), T('b', 961, 1920, tempo)];
+    expect(ticks(moveAnnotationStart(list, 0, 5, { tempo }))?.[0]).toEqual([930, 960]);
+    const pulled = moveAnnotationEnd(list, 0, -0.1, { tempo, linkEndpoints: true });
+    expect(ticks(pulled)).toEqual([
+      [0, 768],
+      [961, 1920],
+    ]);
+    const slow = { ...tempo, ppqn: 2 ** 20, ticksToSeconds: (t: number) => t / 2 ** 21 };
+    const far = { ...slow, secondsToTicks: (s: number) => s * 2 ** 21 };
+    const long = [T('a', 0, 2 ** 22, far)]; // more ticks than the seconds limit
+    expect(ticks(moveAnnotationEnd(long, 0, 1, { tempo: far }))).toEqual([[0, 3 * 2 ** 21]]);
+  });
+
+  it('links edges less than half a tick apart: a tick the app gave need not be whole', () => {
+    const tempo = tempoOf(24, 120);
+    const next = (startTick: number) =>
+      ticks(
+        moveAnnotationEnd([T('a', 0, 24, tempo), T('b', startTick, 48, tempo)], 0, -0.1, {
+          tempo,
+          linkEndpoints: true,
+        })
+      );
+    expect(next(24.4)).toEqual([
+      [0, 19],
+      [19, 48],
+    ]);
+    expect(next(24.6)).toEqual([
+      [0, 19],
+      [24.6, 48],
+    ]);
+  });
+
   it('stops at the last whole tick within `duration`', () => {
     const tempo = tempoOf(24, 120); // 48 ticks per second
     const list = [T('a', 0, 24, tempo)];

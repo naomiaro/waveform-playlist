@@ -307,8 +307,7 @@ export class AnnotationDragHandler {
     };
     const problem = trackOwner(drag.track).write(
       (current) => {
-        // The write's own flush can land a set of the page that ends the drag.
-        const moved = this._drag === drag ? moveAnnotationEdgeDrag(edges, current, move) : null;
+        const moved = moveAnnotationEdgeDrag(edges, current, move);
         if (!moved) return current;
         drag.edges = storedAnnotationEdgeDrag(moved.drag, moved.list);
         return moved.list;

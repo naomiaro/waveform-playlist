@@ -4,7 +4,7 @@
 // an unmount): the drag is cancelled, as `<daw-editor>` cancels it (#1099).
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, waitFor } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import React from 'react';
 import type { DragEndEvent, DragMoveEvent, DragStartEvent } from '@dnd-kit/abstract';
 import {
@@ -16,6 +16,7 @@ import {
 import type { EditorEngine } from '@waveform-playlist/engine';
 import { recordingAdapter, renderWithArrangement } from './helpers/arrangementProvider';
 import { useAnnotationDragHandlers } from '../hooks/useAnnotationDragHandlers';
+import { useAdapterSource } from '../providerInternals/useAdapterSource';
 import { useEngineRefs, usePlaybackControls } from '../contexts/providerContexts';
 
 const annotation = (id: string, start: number, end: number): AnnotationData => ({
@@ -149,4 +150,17 @@ it('a rule of the app that throws stops neither the disposal nor the next engine
   ]);
   await arrive();
   expect(engineRef.current).not.toBe(engine);
+});
+
+it('`onLeaves` calls each listener until it unsubscribes, one added twice too', () => {
+  const { result } = renderHook(() => useAdapterSource({ current: null }));
+  const { source, leaves } = result.current;
+  const listener = vi.fn();
+  const off = source.onLeaves(listener);
+  source.onLeaves(listener);
+  leaves();
+  expect(listener).toHaveBeenCalledTimes(2);
+  off();
+  leaves();
+  expect(listener).toHaveBeenCalledTimes(3);
 });

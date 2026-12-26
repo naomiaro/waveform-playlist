@@ -424,6 +424,8 @@ describe('useAnnotationDragHandlers', () => {
       const { run, storeChanges, preview } = setup({ preview: true });
 
       run((h) => h.onDragStart(startEvent(0, 'end')));
+      run((h) => h.onDragMove(moveEvent(0, 'end', 0)));
+      expect(preview.source.getSnapshot()).toBeNull();
       run((h) => h.onDragEnd(endEvent(false)));
 
       expect(storeChanges).not.toHaveBeenCalled();
@@ -486,6 +488,14 @@ describe('useAnnotationDragHandlers', () => {
       };
       return { run, store, preview };
     }
+
+    it("an end stops at the hook's `duration`", () => {
+      const { run, store } = setupStore({ list: [annotation('a', 0, 1)] });
+      run((h) => h.onDragStart(startEvent(0, 'end')));
+      run((h) => h.onDragMove(moveEvent(0, 'end', 5000)));
+      expect(store.getAnnotations()[0].end).toBe(10);
+    });
+
     const extra = annotation('x', 8, 9);
     const ids = (list: readonly AnnotationData[]) => list.map((a) => a.id);
 
@@ -741,8 +751,10 @@ describe('useAnnotationDragHandlers', () => {
         throws = true;
         expect(() => run((h) => h.onDragMove(moveEvent(0, 'end', 60)))).toThrow('no');
         throws = false;
-        // Not taken for the drag's own write: this ends the drag.
-        act(() => store.update((c) => c.map((a) => (a.id === 'a' ? { ...a, end: 1.1 } : a))));
+        // Not taken for the drag's own write: this ends the drag, though the end comes back.
+        for (const end of [1.1, 1.5]) {
+          act(() => store.update((c) => c.map((a) => (a.id === 'a' ? { ...a, end } : a))));
+        }
         const written = store.getAnnotations();
         run((h) => h.onDragMove(moveEvent(0, 'end', 70)));
         expect(store.getAnnotations()).toBe(written);

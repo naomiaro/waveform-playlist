@@ -123,6 +123,11 @@ describe('a drag in seconds', () => {
     expect(annotationsBeforeEdgeDrag(begin(LIST), LIST)).toBe(LIST);
   });
 
+  it('a move that changes nothing more forgets no earlier one: a cancel takes both edges back', () => {
+    const at = stored(begin(LIST), LIST, 0.5, 0.5);
+    expect(times(annotationsBeforeEdgeDrag(at.drag, at.held))).toEqual(times(LIST));
+  });
+
   it('there is no drag of an annotation that is not there', () => {
     expect(startAnnotationEdgeDrag(LIST, 'z', 'end')).toBeNull();
   });

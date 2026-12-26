@@ -604,6 +604,29 @@ describe('AnnotationDragHandler', () => {
       expect(t.data('a')).toMatchObject({ start: 1.1, end: 3.5 });
     });
 
+    it('beside a set in the same task that the rules refuse', async () => {
+      const t = await drag();
+      t.element('a').end = 3.2;
+      t.element('b').start = 6; // after its end: waits, and is refused at the end of the task
+      expect(t.data('a')).toMatchObject({ start: 1, end: 3.2 });
+      expect(handler.isActive).toBe(false);
+      t.element('b').start = 3.5;
+    });
+
+    it('a drag that ended listens to its track no more', async () => {
+      const t = await trackWithLane('<daw-annotation id="a" start="1" end="3">A</daw-annotation>', [
+        ['a', 'end'],
+      ]);
+      const off = vi.fn();
+      const on = vi.spyOn(trackOwner(t.track), 'onEdited').mockReturnValue(off);
+      handler.onPointerDown(fakePointer(t.boundary('a'), 300), t.track);
+      expect(on).toHaveBeenCalledTimes(1);
+      expect(off).not.toHaveBeenCalled();
+      handler.cancel();
+      expect(off).toHaveBeenCalledTimes(1);
+      on.mockRestore();
+    });
+
     it('a set the rules refuse is no change: the drag goes on', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const t = await drag();
