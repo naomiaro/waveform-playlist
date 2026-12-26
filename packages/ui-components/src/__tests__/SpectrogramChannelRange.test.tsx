@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { render, cleanup } from '@testing-library/react';
+import { render, cleanup, act } from '@testing-library/react';
 import type { SpectrogramCanvasRegistration } from '@waveform-playlist/core';
 import { SpectrogramChannel } from '../components/SpectrogramChannel';
 
@@ -73,7 +73,8 @@ describe('SpectrogramChannel and the range of the audio it is drawn for', () => 
       <SpectrogramChannel {...props} offsetSamples={4800} durationSamples={1_500_000} />
     );
     const before = Array.from(container.querySelectorAll('canvas'));
-    registered.length = 0;
+    const drawAll = () => act(() => registered.splice(0).forEach((reg) => reg.onDrawn!()));
+    drawAll();
 
     // A sub-pixel left trim: the offset and the duration change, the length does not.
     rerender(<SpectrogramChannel {...props} offsetSamples={5100} durationSamples={1_499_700} />);
@@ -81,6 +82,7 @@ describe('SpectrogramChannel and the range of the audio it is drawn for', () => 
       ['clip-ch0-chunk0', 5100, 1_499_700],
       ['clip-ch0-chunk1', 5100, 1_499_700],
     ]);
+    drawAll();
     // New canvases (the old ones were handed over) under the same ids, each
     // id released first (#803).
     const after = Array.from(container.querySelectorAll('canvas'));
@@ -92,12 +94,11 @@ describe('SpectrogramChannel and the range of the audio it is drawn for', () => 
     ]);
 
     // A right trim at the same length: only the duration changes.
-    registered.length = 0;
     rerender(<SpectrogramChannel {...props} offsetSamples={5100} durationSamples={1_499_900} />);
     expect(registered.map((r) => r.durationSamples)).toEqual([1_499_900, 1_499_900]);
 
     // The same range again registers nothing.
-    registered.length = 0;
+    drawAll();
     rerender(<SpectrogramChannel {...props} offsetSamples={5100} durationSamples={1_499_900} />);
     expect(registered).toHaveLength(0);
   });
