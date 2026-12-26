@@ -90,13 +90,7 @@ export class ToneTransportDemo {
 
   /** The outside parts of the whole song, to mix with the editor's export. */
   renderOutside(duration: number, sampleRate: number): Promise<AudioBuffer> {
-    return renderOutsideParts(
-      this._options.tone,
-      this._switches,
-      duration,
-      sampleRate,
-      this._song.beatsPerBar
-    );
+    return renderOutsideParts(this._options.tone, this._switches, duration, sampleRate, this._song);
   }
 
   dispose(): void {

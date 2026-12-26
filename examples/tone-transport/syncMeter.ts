@@ -5,8 +5,11 @@
 import type { OutsideParts, PartId, ToneModule } from './outsideParts';
 import type { Song } from './song';
 
-/** The largest distance the readout calls "in time", in ms. */
-export const IN_TIME_MS = 2;
+/**
+ * The largest distance the readout calls "in time", in ms, beyond one tick of
+ * Tone's Transport: its own Sequence puts some steps one tick late.
+ */
+export const IN_TIME_MS = 1;
 /** Events twice as fast as the song still fall on its hits: the positions have to agree too. */
 const IN_TIME_BEATS = 0.02;
 const MAX_KEPT_EVENTS = 5000;
@@ -159,7 +162,8 @@ export class SyncMeter {
       isInTime:
         worstMs === null
           ? null
-          : Math.max(worstMs, Math.abs(bellMs ?? 0)) <= IN_TIME_MS &&
+          : Math.max(worstMs, Math.abs(bellMs ?? 0)) <=
+              IN_TIME_MS + 60000 / (transport.bpm.value * transport.PPQ) &&
             Math.abs(beatsApart) <= IN_TIME_BEATS,
     };
   }

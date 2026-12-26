@@ -1,4 +1,5 @@
 /** The outside parts of the "Tone Transport" demo in a WAV file, with the editor's export. */
+import type { Song } from './song';
 import { createOutsideParts, type PartSwitches, type ToneModule } from './outsideParts';
 
 /** The outside parts alone, on the Transport of a `Tone.Offline()` render. */
@@ -7,11 +8,18 @@ export async function renderOutsideParts(
   switches: PartSwitches,
   duration: number,
   sampleRate: number,
-  timeSignature: number
+  song: Song
 ): Promise<AudioBuffer> {
   const rendered = await Tone.Offline(
     ({ transport }) => {
-      transport.timeSignature = timeSignature;
+      // An offline render has a Transport of its own, at 120 until it is told.
+      transport.timeSignature = song.beatsPerBar;
+      song.musicalTime.tempos.forEach(({ tick, bpm, interpolation }) => {
+        const time = song.secondsAt(tick);
+        // Our 'linear' is even in beats: in seconds that is Tone's exponential ramp.
+        if (interpolation === 'linear') transport.bpm.exponentialRampToValueAtTime(bpm, time);
+        else transport.bpm.setValueAtTime(bpm, time);
+      });
       createOutsideParts(Tone, switches);
       transport.start(0);
     },
