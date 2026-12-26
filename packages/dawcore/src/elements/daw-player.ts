@@ -623,6 +623,8 @@ export class DawPlayerElement extends AnnouncingElement {
       () => {
         const isOwn = this._isLoadOwn;
         this._isLoadOwn = false;
+        // Here too: a second load in the task drops the first one's `ratechange`.
+        this._playbackRate = this._engine.playbackRate;
         // Paused since the new `src` was set: that pause stands.
         if (this._engine.isPlaying || (isOwn && !this.isPlaying)) return;
         this._playback.audioLoaded();

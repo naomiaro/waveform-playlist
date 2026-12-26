@@ -538,6 +538,15 @@ describe('MediaElementTrack fades', () => {
     warn.mockRestore();
   });
 
+  it('a seek during a play has the fades of the place it is held to', () => {
+    const { track, param } = setup({ duration: 10, fadeIn: { duration: 2, type: 'linear' } });
+    track.play(5);
+    param.setValueAtTime.mockClear();
+    track.seekTo(-1);
+    expect(param.setValueAtTime.mock.calls).toEqual([[0, 100]]);
+    expect(param.linearRampToValueAtTime).toHaveBeenLastCalledWith(1, 102);
+  });
+
   it('a play moved while it waits for the context has the fades of its new place', async () => {
     const { track, param, audioContext } = setup({
       duration: 10,

@@ -80,6 +80,10 @@ function createModel() {
     isStalled: false,
     /** A load is on its way: the element takes a time as it is. */
     isLoading: false,
+    /** The play was asked for during it: the same audio loaded again does not end its wait. */
+    isPlayOfLoad: false,
+    /** A seek of the running play has asked for the suspended context. */
+    isAsked: false,
     complete: 0,
   };
   const be = (mode: Mode, at: number, end: number | null) =>
@@ -88,6 +92,10 @@ function createModel() {
   const start = (from: number, end: number | null) =>
     be(m.isSuspended ? 'wait' : 'run', from >= LENGTH && !m.isSuspended ? 0 : from, end);
   const rest = (at: number, end: number | null) => be('rest', at, end);
+  const ownStart = (from: number, end: number | null) => {
+    start(from, end);
+    m.isPlayOfLoad = m.isLoading;
+  };
   const complete = (at: number) => {
     rest(at, null);
     m.complete++;
@@ -97,16 +105,26 @@ function createModel() {
     m.isKnown = true;
     m.isRounded = false;
   };
+  const seek = (to: number) => {
+    move(to);
+    if (m.mode === 'run' && m.isSuspended) m.isAsked = true;
+  };
   const outsidePlay = () => {
     if (m.at >= LENGTH) m.at = 0;
     start(m.at, m.end !== null && m.at < m.end ? m.end : null);
   };
   const load = () => {
     m.rate = 1;
+    m.isPlayOfLoad = false;
+    // The element keeps a time given with nothing loaded.
+    rest(m.isLoading ? m.at : 0, null);
     m.isLoading = true;
-    rest(0, null);
   };
-  return { m, start, rest, complete, move, outsidePlay, load };
+  const loadAgain = () => {
+    if (m.mode === 'wait' && m.isPlayOfLoad) m.rate = 1;
+    else load();
+  };
+  return { m, start, ownStart, seek, loadAgain, rest, complete, move, outsidePlay, load };
 }
 
 type Real = ReturnType<typeof setup>;
@@ -124,15 +142,15 @@ let sources = 0;
 
 const STEPS: Record<string, Step> = {
   // The playout's.
-  play: { real: (r, t) => r.playout.play(0, t), model: (o, t) => o.start(t, null) },
+  play: { real: (r, t) => r.playout.play(0, t), model: (o, t) => o.ownStart(t, null) },
   playBounded: {
     real: (r, t, u) => r.playout.play(0, t, u),
-    model: (o, t, u) => o.start(t, t + u),
+    model: (o, t, u) => o.ownStart(t, t + u),
   },
   pause: { real: (r) => r.playout.pause(), model: (o) => o.rest(o.m.at, o.m.end) },
   stop: { real: (r) => r.playout.stop(), model: (o) => o.rest(0, null) },
-  resume: { real: (r) => r.playout.resume(), model: (o) => o.start(o.m.at, null) },
-  seek: { real: (r, t) => r.playout.seekTo(t), model: (o, t) => o.move(t) },
+  resume: { real: (r) => r.playout.resume(), model: (o) => o.ownStart(o.m.at, null) },
+  seek: { real: (r, t) => r.playout.seekTo(t), model: (o, t) => o.seek(t) },
   rate: {
     real: (r, _t, u) => r.playout.setPlaybackRate(u),
     model: (o, _t, u) => void (o.m.rate = u),
@@ -142,6 +160,7 @@ const STEPS: Record<string, Step> = {
     model: (o) => {
       const { rate } = o.m;
       o.load();
+      o.move(0);
       o.m.rate = rate;
     },
   },
@@ -171,7 +190,7 @@ const STEPS: Record<string, Step> = {
     real: (r, _t, u) => void (r.element.playbackRate = u),
     model: (o, _t, u) => void (o.m.rate = u),
   },
-  outsideLoad: { real: (r) => r.element.load(), model: (o) => o.load() },
+  outsideLoad: { real: (r) => r.element.load(), model: (o) => o.loadAgain() },
   outsideSource: {
     real: (r) => void (r.element.src = `page-${sources++}.mp3`),
     model: (o) => o.load(),
@@ -198,13 +217,15 @@ const STEPS: Record<string, Step> = {
     real: (r) => r.answer(false),
     model: (o) => {
       o.m.isSuspended = false;
+      o.m.isAsked = false;
       if (o.m.mode === 'wait') o.start(o.m.at, o.m.end);
     },
   },
   refuse: {
     real: (r) => r.answer(true),
     model: (o) => {
-      if (o.m.mode === 'wait') o.rest(o.m.at, null);
+      if (o.m.mode === 'wait' || (o.m.mode === 'run' && o.m.isAsked)) o.rest(o.m.at, null);
+      o.m.isAsked = false;
     },
   },
 };
@@ -230,6 +251,10 @@ const TOGETHER = [
   ['outsideLoad', 'playBounded'],
   ['outsideSource', 'playBounded', 'pause'],
   ['source', 'seek', 'outsidePlay'],
+  ['suspend', 'seek'],
+  ['suspend', 'seek', 'seek', 'refuse'],
+  ['rate', 'outsideSource', 'outsideLoad'],
+  ['outsideRate', 'outsideLoad', 'outsideLoad', 'playBounded'],
   ['outsideLoad', 'seek'],
   ['outsideLoad', 'play', 'outsideRate'],
   ['outsideSource', 'playBounded', 'outsideRate'],
@@ -267,6 +292,7 @@ async function run(seed: number) {
     }
     await vi.advanceTimersByTimeAsync(seconds * 1000);
     m.isLoading = false;
+    m.isPlayOfLoad = false;
     if (m.mode !== 'run') return;
     m.isKnown = false;
     if (m.isStalled) return;

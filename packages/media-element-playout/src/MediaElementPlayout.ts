@@ -16,17 +16,6 @@ import {
 const SAME_POSITION_SECONDS = 0.001;
 /** A longer `setTimeout` fires at once. */
 const LONGEST_TIMER_MS = 2 ** 31 - 1;
-/** What a default speed is multiplied by to tell a load by it: far too little to hear. */
-const MARKED_RATE = 1 + 2 ** -30;
-
-/** An element whose default speed is marked, and the default it had. */
-interface LoadMark {
-  readonly element: HTMLAudioElement;
-  readonly defaultPlaybackRate: number;
-  readonly marked: number;
-  /** A load was found by it. */
-  readonly isLoaded: boolean;
-}
 
 /**
  * `resting`: silent. `waiting`: a play that starts when the AudioContext has
@@ -81,11 +70,12 @@ export class MediaElementPlayout {
   // only while the element does.
   private _stopAt: number | null = null;
   private _stopTimer: ReturnType<typeof setTimeout> | undefined;
-  // The play was asked for with nothing loaded, so a load whose `emptied` is
-  // still to come was before it.
-  private _isPlayOfLoad = false;
-  // While it is one, or until the audio has loaded (`_watchLoads`).
-  private _loadMark: LoadMark | null = null;
+  // The `src` of a play that was asked for with nothing loaded: a load of it
+  // whose `emptied` is still to come was before the play.
+  private _srcOfPlay: string | null = null;
+  // The element came to its end as it played: its `pause` and `ended` are on
+  // their way, also when a listener has moved it since.
+  private _isAtEnd = false;
   // The element was made for a URL, so it takes other audio.
   private _isOwnElement = false;
   // The listeners of `play` are hearing of a play from outside: for them the
@@ -142,18 +132,19 @@ export class MediaElementPlayout {
       this.onPlaybackCompleteCallback?.();
     });
     // A play the browser refused.
-    this.track.on('playrejected', () => this._be('resting', this._at, null));
+    this.track.on('playrejected', () => this._be('resting', this.getCurrentTime(), null));
     onTrackStart(this.track, () => this._be('running'));
     // The element's events come as tasks after what it did, so what it does by
     // then is read from it: a late event of a call of ours agrees with
     // `_state` already, and one that does not was made from outside.
     this.track.on('play', () => this._followPlay(audioContext));
     this.track.on('pause', () => {
-      const { track } = this;
+      if (this._state !== 'running' || !this.track?.element.paused) return;
       // At its end the element pauses itself: `ended` follows.
-      if (this._state !== 'running' || !track?.element.paused || track.element.ended) return;
-      this._be('resting', this._here());
+      this._noteEnd();
+      if (!this._isAtEnd) this._be('resting', this._here());
     });
+    this.track.on('timeupdate', () => this._noteEnd());
     for (const [name, follow] of this._following) {
       this.track.element.addEventListener(name, follow);
     }
@@ -242,37 +233,10 @@ export class MediaElementPlayout {
     }
 
     const from = Math.max(0, offset ?? 0);
-    this._endWatch();
-    this._isPlayOfLoad = this.track.element.readyState === 0;
+    const { element } = this.track;
+    this._srcOfPlay = element.readyState === 0 ? element.src : null;
     this._be('waiting', from, duration === undefined ? null : from + duration);
     this.track.play(from);
-    if (this._isPlayOfLoad) this._watchLoads(this.track.element);
-  }
-
-  /**
-   * Tells a load made after a play that was asked for with nothing loaded.
-   * The element shows one trace of it, whether the play waits or runs, and
-   * when the page has played it again too: a load sets the speed to the
-   * default one. That is made a hair different meanwhile. A speed the page
-   * sets after the load hides it: any other speed is no sign of a load.
-   */
-  private _watchLoads(element: HTMLAudioElement): void {
-    const { defaultPlaybackRate } = element;
-    const marked = defaultPlaybackRate * MARKED_RATE;
-    this._loadMark = { element, defaultPlaybackRate, marked, isLoaded: false };
-    element.defaultPlaybackRate = marked;
-  }
-
-  /** Puts the default speed back, and says whether there was a load. */
-  private _endWatch(): boolean {
-    const mark = this._loadMark;
-    if (!mark) return false;
-    this._loadMark = null;
-    const { element, defaultPlaybackRate } = mark;
-    const isMarked = element.playbackRate === mark.marked;
-    element.defaultPlaybackRate = defaultPlaybackRate;
-    if (isMarked) element.playbackRate = defaultPlaybackRate;
-    return isMarked || mark.isLoaded;
   }
 
   /**
@@ -283,7 +247,7 @@ export class MediaElementPlayout {
     this._state = state;
     this._at = at;
     this._stopAt = stopAt;
-    if (state === 'resting') this._endWatch();
+    if (state !== 'running') this._isAtEnd = false;
     clearTimeout(this._stopTimer);
     // At a rate of 0 (paused in place) or below (backwards, where an element
     // takes it) the end is never reached: the next rate times it again.
@@ -302,6 +266,13 @@ export class MediaElementPlayout {
       },
       Math.min(LONGEST_TIMER_MS, Math.max(0, Math.ceil((left() / this._playbackRate) * 1000)))
     );
+  }
+
+  /** Before anything moves the element, which is not `ended` then. */
+  private _noteEnd(): void {
+    const element = this.track?.element;
+    if (this._state !== 'running' || !element) return;
+    this._isAtEnd = element.ended || (this._isAtEnd && element.paused);
   }
 
   /** Where the element says it is, or the place it was given (`_at`) if it is there. */
@@ -349,25 +320,20 @@ export class MediaElementPlayout {
     ],
     // During a play it times the end again; one past the end stops it.
     ['seeking', () => this._be(this._state, this._here())],
-    [
-      'loadedmetadata',
-      () => {
-        this._isPlayOfLoad = false;
-        this._endWatch();
-      },
-    ],
+    ['loadedmetadata', () => (this._srcOfPlay = null)],
     // A load, of ours or the page's (`load()`, another `src`). It ends what
     // played or waited, and the browser sends no `pause` for it.
     [
       'emptied',
       () => {
         const track = this.track!;
-        // A load silences an element that runs, whatever the speed is.
+        // The `ratechange` of a load is dropped by a second one.
+        this._playbackRate = track.playbackRate;
+        // Loaded since: that silences an element that runs, or it is other audio.
         const isSilenced = this._state === 'running' && track.element.paused;
-        const isLoadedSince = this._endWatch() || isSilenced;
-        const isPlayOfLoad = this._isPlayOfLoad && !isLoadedSince;
-        this._isPlayOfLoad = false;
-        if (isPlayOfLoad) return;
+        const isPlayOfLoad = this._srcOfPlay === track.element.src && !isSilenced;
+        this._srcOfPlay = null;
+        if (isPlayOfLoad) return this._be(this._state);
         // Read as it is: the place before the load says nothing of this one.
         this._be('resting', track.currentTime, null);
         // A start that waits for the AudioContext is dropped too. One that the
@@ -409,6 +375,7 @@ export class MediaElementPlayout {
    */
   seekTo(time: number): void {
     if (!this.track) return;
+    this._noteEnd();
     this.track.seekTo(time);
     // Where the element was held to its length, its `seeking` says.
     this._be(this._state, Math.max(0, time));
@@ -444,10 +411,6 @@ export class MediaElementPlayout {
    */
   setPlaybackRate(rate: number): void {
     if (this.track) {
-      const mark = this._loadMark;
-      if (mark && this.track.element.playbackRate === mark.marked) {
-        this._loadMark = { ...mark, isLoaded: true };
-      }
       this.track.setPlaybackRate(rate);
       this._playbackRate = this.track.playbackRate;
       return;

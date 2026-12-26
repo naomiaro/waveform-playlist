@@ -405,6 +405,9 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   // The app has loaded the audio element itself: what it does since is not ours to silence.
   const isLoadedByAppRef = useRef(false);
   const elementRef = useRef<HTMLAudioElement | undefined>(undefined);
+  // Silent by the app's hand, or at its end, with the event of that to come:
+  // what the element says of its place is no progress of the play.
+  const isSilent = useCallback(() => elementRef.current?.paused === true, []);
   // Moves the cursor of a silent player to where the app has put its audio element.
   const followPlaceRef = useRef(() => {});
   // The zoom level follows the prop (#828), no finer than the waveform data:
@@ -593,10 +596,9 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     // A media element reports the audible position: one time for logic and
     // for drawing.
     readFrame() {
-      // Silent by the app's hand, with the event of that to come: what the
-      // element says of its place is no progress of the play.
-      const isSilent = elementRef.current?.paused === true;
-      const time = isSilent ? currentTimeRef.current : (playoutRef.current?.getCurrentTime() ?? 0);
+      const time = isSilent()
+        ? currentTimeRef.current
+        : (playoutRef.current?.getCurrentTime() ?? 0);
       return { time, visualTime: time, sampleRate, samplesPerPixel: samplesPerPixelRef.current };
     },
     refused(error) {
@@ -743,7 +745,10 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         // paused, silently, as a new `track.source` does (maintainer,
         // 2026-12-25). One the app plays again in the same task goes on.
         element?.addEventListener('emptied', () => {
-          if (cancelled || playout.isPlaying) return;
+          if (cancelled) return;
+          // Here too: a second load in the task drops the first one's `ratechange`.
+          showPlayedRate(playout);
+          if (playout.isPlaying) return;
           if (playback.getSnapshot().kind !== 'stopped') {
             isLoadedByAppRef.current = true;
             audioChanged();
@@ -760,7 +765,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         // range or an annotation in a hidden tab (up to a quarter of a second
         // late); in a visible tab the animation loop sees the end first.
         playout.on('timeupdate', (time) => {
-          if (!cancelled) playerReports(time);
+          if (!cancelled && !isSilent()) playerReports(time);
         });
 
         // The audio played to its end. The cursor returns to where playback
@@ -870,6 +875,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     playerReports,
     playerRestsAt,
     showPlayedRate,
+    isSilent,
     nextPlayer,
     dropDragCursor,
   ]);

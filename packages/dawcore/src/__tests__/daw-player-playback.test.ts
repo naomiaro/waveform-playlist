@@ -434,6 +434,33 @@ describe('what the engine reports, in each state of the player', () => {
     expect([look(), audio().paused]).toEqual([['paused', 6], true]);
   });
 
+  it('a seek after a play of the player in the task of a load moves that play', async () => {
+    const { player, look } = await bring('playing');
+    audio().load();
+    player.play();
+    player.seekTo(6);
+    await tasks();
+    expect([look(), audio().paused]).toEqual([['playing', 6], false]);
+  });
+
+  it('a seek as the audio reaches its end is no pause', async () => {
+    const { player, events, look } = await bring('playing');
+    audio().addEventListener('timeupdate', () => player.seekTo(5), { once: true });
+    audio().end();
+    expect(await events()).toEqual(['ended']);
+    expect(look()).toEqual(['stopped', 5]);
+  });
+
+  it('two loads of the page in one task put the speed back too', async () => {
+    const { player } = await bring('stopped');
+    player.setPlaybackRate(2);
+    await tasks();
+    audio().src = 'page.mp3';
+    audio().load();
+    await tasks();
+    expect([audio().playbackRate, player.playbackRate]).toEqual([1, 1]);
+  });
+
   it('a src of the page that fails: daw-stop, then daw-error', async () => {
     const { player, events } = await bring('playing');
     audio().src = 'bad.mp3';

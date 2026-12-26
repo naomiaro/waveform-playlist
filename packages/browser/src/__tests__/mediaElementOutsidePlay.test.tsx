@@ -45,7 +45,8 @@ const settle = (ms = 0) =>
     await new Promise((resolve) => setTimeout(resolve, ms));
   });
 const [onError, onPlayRefused, onReady] = [vi.fn(), vi.fn(), vi.fn()];
-let rerender: (source: string) => void;
+let rerender: (source: string, context?: AudioContext) => void;
+let makePlayout: () => MediaElementPlayout;
 const look = () => [probe.phase, probe.refs.currentTimeRef.current];
 
 beforeEach(async () => {
@@ -57,10 +58,13 @@ beforeEach(async () => {
   vi.stubGlobal('Audio', FakeAudio);
   vi.spyOn(console, 'warn').mockImplementation(() => {}); // the made-up peaks
   const store = createAnnotationStore([ANNOTATION]);
-  const ui = (source: string) => (
+  makePlayout = () => new MediaElementPlayout();
+  const createPlayout = () => makePlayout();
+  const ui = (source: string, context?: AudioContext) => (
     <MediaElementProvider
       track={{ source, waveformData, name: 'A' }}
-      createPlayout={() => new MediaElementPlayout()}
+      createPlayout={createPlayout}
+      audioContext={context}
       annotationStore={store}
       onError={onError}
       onPlayRefused={onPlayRefused}
@@ -70,7 +74,7 @@ beforeEach(async () => {
     </MediaElementProvider>
   );
   const view = render(ui('a.mp3'));
-  rerender = (source) => view.rerender(ui(source));
+  rerender = (source, context) => view.rerender(ui(source, context));
   await settle(5);
 });
 afterEach(() => {
@@ -320,6 +324,107 @@ describe('what the player reports, in each state of the provider', () => {
     act(() => probe.controls.seekTo(6));
     await settle();
     expect([look(), audio().paused]).toEqual([['paused', 6], true]);
+  });
+
+  it('a seek after a play of the provider in the task of a load moves that play', async () => {
+    await bring('playing');
+    audio().load();
+    await act(async () => {
+      void probe.controls.play(2);
+      await Promise.resolve();
+      probe.controls.seekTo(6);
+    });
+    await settle(5);
+    expect([look(), audio().paused, audio().currentTime]).toEqual([['playing', 6], false, 6]);
+  });
+
+  it('a pause and a seek past the end of an annotation, on the element, is a pause there', async () => {
+    await act(async () => void probe.controls.playAnnotation(ANNOTATION));
+    await settle();
+    audio().pause();
+    audio().currentTime = 6.5;
+    // Browsers send it before the `pause`.
+    act(() => audio().emit('timeupdate'));
+    await settle(5);
+    expect(look()).toEqual(['paused', 6.5]);
+    expect(await said()).toContain('Paused at 6.5 seconds');
+  });
+
+  it('a seek as the audio reaches its end is no pause', async () => {
+    await bring('playing');
+    audio().addEventListener('timeupdate', () => probe.controls.seekTo(5), { once: true });
+    act(() => audio().end());
+    await settle(5);
+    expect(look()).toEqual(['stopped', 5]);
+    const text = await said();
+    expect(text).toContain('Playback ended');
+    expect(text).not.toContain('Paused');
+  });
+
+  it('two loads of the app in one task put the speed back too', async () => {
+    act(() => probe.rate.setPlaybackRate(2));
+    await settle();
+    audio().src = 'app.mp3';
+    audio().load();
+    await settle(5);
+    expect([audio().playbackRate, probe.rate.playbackRate]).toEqual([1, 1]);
+  });
+
+  it.each([
+    ['seekTo', () => probe.controls.seekTo(8)],
+    ['setSelection', () => probe.controls.setSelection(8, 9)],
+  ])('%s while the context has been suspended is heard, or refused', async (_name, move) => {
+    const node = () => ({ connect() {}, disconnect() {}, gain: { cancelScheduledValues() {} } });
+    const waits: { resolve: () => void; reject: (error: Error) => void }[] = [];
+    const context = {
+      state: 'running',
+      currentTime: 0,
+      destination: {},
+      createMediaElementSource: node,
+      createGain: () => ({
+        ...node(),
+        gain: { value: 1, cancelScheduledValues() {}, setValueAtTime() {} },
+      }),
+      resume: () => new Promise<void>((resolve, reject) => waits.push({ resolve, reject })),
+    };
+    rerender('a.mp3', context as unknown as AudioContext);
+    await settle(5);
+    await bring('playing');
+    context.state = 'suspended';
+    act(move);
+    expect(waits).toHaveLength(1);
+    waits[0].resolve();
+    await settle();
+    expect([look(), audio().paused]).toEqual([['playing', 8], false]);
+    act(move);
+    const refusal = new Error('no');
+    waits[1].reject(refusal);
+    await settle();
+    expect([look(), audio().paused]).toEqual([['stopped', 8], true]);
+    expect(onPlayRefused).toHaveBeenCalledExactlyOnceWith(refusal);
+  });
+
+  it('a player that gives no element is not taken for the silent one before it', async () => {
+    let frame: FrameRequestCallback = () => {};
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((next) => {
+      frame = next;
+      return 1;
+    });
+    makePlayout = () => {
+      const playout = new MediaElementPlayout();
+      const add = playout.addTrack.bind(playout);
+      playout.addTrack = ((options: Parameters<typeof add>[0]) => {
+        add(options);
+      }) as unknown as typeof playout.addTrack;
+      return playout;
+    };
+    rerender('b.mp3');
+    await settle(5);
+    await act(async () => void probe.controls.play(3, 3));
+    await settle();
+    audio().currentTime = 6.5;
+    act(() => frame(0));
+    expect(look()).toEqual(['stopped', 3]);
   });
 
   it('a frame between a load of the app and its event does not end the play at its end', async () => {

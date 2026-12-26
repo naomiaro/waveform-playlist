@@ -181,70 +181,136 @@ describe('a pause or a play made on the element', () => {
       expect([playout.isPlaying, audio().paused]).toEqual([false, true]);
     });
 
-    it.each([
-      ['load()', () => audio().load()],
-      ['another src', () => void (audio().src = 'page.mp3')],
-    ])('a later load ends the wait of a play with nothing loaded: %s', async (_name, load) => {
-      for (const isFirst of [true, false]) {
+    it.each([true, false])(
+      'another src ends the wait of a play with nothing loaded (the first audio: %s)',
+      async (isFirst) => {
         const { playout, events, answer } = suspended();
         // The first audio is still loading, or the page has loaded other.
         if (isFirst) audio().readyState = 0;
         else audio().load();
         playout.play(undefined, 3);
-        load();
-        const rate = audio().playbackRate;
+        audio().src = 'page.mp3';
+        audio().playbackRate = 1.5;
         await events();
-        expect(playout.isPlaying).toBe(false);
-        // The marker is gone, from the element and from what is told.
-        expect(audio().defaultPlaybackRate).toBe(1);
-        expect(audio().playbackRate).toBeCloseTo(rate, 5);
-        expect(playout.playbackRate).toBe(audio().playbackRate);
-        expect(Number.isInteger(audio().playbackRate * 2)).toBe(true);
+        expect([playout.isPlaying, playout.playbackRate]).toEqual([false, 1.5]);
         answer()!.resolve();
         await events();
         expect([playout.isPlaying, audio().paused]).toEqual([false, true]);
       }
-    });
-
-    it.each(['the context', 'a pause', 'the audio'])(
-      'a play with nothing loaded leaves the default speed as it was after %s',
-      async (how) => {
-        const { playout, events, answer } = suspended();
-        audio().defaultPlaybackRate = 2;
-        audio().readyState = 0;
-        playout.play(undefined, 3);
-        if (how === 'the context') answer()!.resolve();
-        else if (how === 'a pause') playout.pause();
-        await events();
-        if (how !== 'a pause') audio().emit('loadedmetadata');
-        expect(audio().defaultPlaybackRate).toBe(2);
-        expect(playout.isPlaying).toBe(how !== 'a pause');
-      }
     );
 
-    it('another play after a later load waits anew, and the default speed stays the element’s', async () => {
+    it('the same audio loaded again during that wait is played from there', async () => {
       const { playout, events, answer } = suspended();
       audio().load();
       playout.play(undefined, 3);
       audio().load();
-      playout.play(undefined, 5);
       await events();
       expect(playout.isPlaying).toBe(true);
       answer()!.resolve();
       await events();
       expect([playout.isPlaying, audio().paused]).toEqual([true, false]);
-      expect([audio().defaultPlaybackRate, audio().playbackRate]).toEqual([1, 1]);
-      // The page's own default is left alone from then on.
+      expect(audio().currentTime).toBeCloseTo(3, 1);
+    });
+
+    it('the default speed is the page’s, and a speed is no load', async () => {
+      const { playout, events, answer } = suspended();
+      audio().readyState = 0;
+      playout.play(undefined, 3);
+      expect(audio().defaultPlaybackRate).toBe(1);
       audio().defaultPlaybackRate = 1.5;
-      playout.pause();
+      audio().playbackRate = 1.5;
+      await events();
+      answer()!.resolve();
+      await events();
+      expect([playout.isPlaying, playout.playbackRate]).toEqual([true, 1.5]);
       expect(audio().defaultPlaybackRate).toBe(1.5);
     });
 
-    it('the default speed is not touched for audio that has loaded', () => {
-      const { playout } = suspended();
+    it('a seek of a running play asks for the context again, and does not start the element', async () => {
+      const { playout, events, answer, context } = suspended();
+      context.state = 'running';
       playout.play(undefined, 3);
-      expect(audio().defaultPlaybackRate).toBe(1);
+      await events();
+      context.state = 'suspended';
+      const start = vi.spyOn(audio(), 'play');
+      playout.seekTo(8);
+      expect(answer()).not.toBeNull();
+      expect([playout.isPlaying, audio().paused, audio().currentTime]).toEqual([true, false, 8]);
+      answer()!.resolve();
+      await events();
+      expect([playout.isPlaying, audio().paused]).toEqual([true, false]);
+      expect(start).not.toHaveBeenCalled();
     });
+
+    it('a seek of a running play that the context refuses ends it, once', async () => {
+      const { playout, events, answer, context } = suspended();
+      context.state = 'running';
+      playout.play(undefined, 3);
+      await events();
+      context.state = 'suspended';
+      const rejected = vi.fn();
+      playout.on('playrejected', rejected);
+      playout.seekTo(8);
+      const first = answer()!;
+      playout.seekTo(9);
+      first.reject(new Error('no'));
+      answer()!.reject(new Error('no'));
+      await events();
+      expect(rejected).toHaveBeenCalledTimes(1);
+      expect([playout.isPlaying, audio().paused, playout.getCurrentTime()]).toEqual([
+        false,
+        true,
+        9,
+      ]);
+    });
+
+    it('a refusal finds the element where its clock has run to', async () => {
+      const { playout, events, answer, context } = suspended();
+      context.state = 'running';
+      playout.play(undefined, 3);
+      await events();
+      context.state = 'suspended';
+      playout.seekTo(8);
+      // Unheard, as in Firefox and WebKit.
+      await vi.advanceTimersByTimeAsync(1_000);
+      answer()!.reject(new Error('no'));
+      await events();
+      expect(playout.getCurrentTime()).toBeCloseTo(9, 1);
+      expect(playout.getCurrentTime()).toBe(audio().currentTime);
+    });
+
+    it('a seek of a play that waits asks again, as another press; it starts once', async () => {
+      const { playout, events, answer } = suspended();
+      playout.play(undefined, 3);
+      const first = answer()!;
+      playout.seekTo(8);
+      expect(answer()).not.toBe(first);
+      const start = vi.spyOn(audio(), 'play');
+      // The first may stay pending: there was no user gesture.
+      answer()!.resolve();
+      await events();
+      expect(audio().paused).toBe(false);
+      expect(audio().currentTime).toBeCloseTo(8, 1);
+      first.resolve();
+      await events();
+      expect(start).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['at rest', 'paused by the page', 'stopped in the wait'])(
+      'a seek of an element that is silent asks for nothing: %s',
+      async (how) => {
+        const { playout, events, answer, context } = suspended();
+        if (how !== 'stopped in the wait') context.state = 'running';
+        if (how !== 'at rest') playout.play(undefined, 3);
+        if (how === 'stopped in the wait') playout.stop();
+        await events();
+        context.state = 'suspended';
+        const before = answer();
+        if (how === 'paused by the page') audio().pause();
+        playout.seekTo(8);
+        expect(answer()).toBe(before);
+      }
+    );
 
     it.each([false, true])(
       'the page’s own play of audio it set before the first had loaded is another play (waited first: %s)',
@@ -267,7 +333,6 @@ describe('a pause or a play made on the element', () => {
         expect([isPlaying, from]).toEqual([[false], [0]]);
         await vi.advanceTimersByTimeAsync(6_000);
         expect(playout.isPlaying).toBe(true);
-        expect(audio().defaultPlaybackRate).toBe(1);
       }
     );
 
@@ -289,7 +354,6 @@ describe('a pause or a play made on the element', () => {
         audio().playbackRate = 2;
         await events();
         expect([isPlaying, playout.isPlaying, playout.playbackRate]).toEqual([[true], true, 2]);
-        expect(audio().defaultPlaybackRate).toBe(1);
         // With its end.
         await vi.advanceTimersByTimeAsync(1_000);
         expect(playout.isPlaying).toBe(isWaiting);
@@ -309,26 +373,13 @@ describe('a pause or a play made on the element', () => {
       }
     });
 
-    it('a speed set by the playout in the wait is not taken for a load, nor hides one', async () => {
+    it('a speed set by the playout in the wait is no load', async () => {
       const { playout, events } = suspended();
       audio().load();
       playout.play(undefined, 3);
       playout.setPlaybackRate(2);
       await events();
       expect([playout.isPlaying, playout.playbackRate]).toEqual([true, 2]);
-      audio().load();
-      playout.play(undefined, 3);
-      audio().load();
-      playout.setPlaybackRate(1.5);
-      await events();
-      expect([playout.isPlaying, playout.playbackRate]).toEqual([false, 1.5]);
-      // Also when it is the speed there was.
-      audio().load();
-      playout.play(undefined, 3);
-      audio().load();
-      playout.setPlaybackRate(1);
-      await events();
-      expect([playout.isPlaying, playout.playbackRate]).toEqual([false, 1]);
     });
 
     it('a play made past the end of the paused one waits without that end', async () => {
@@ -721,7 +772,8 @@ describe('a pause or a play made on the element', () => {
     playout.play(undefined, 5, 2);
     audio().load();
     await events();
-    expect([playout.isPlaying, playout.getCurrentTime()]).toEqual([false, 0]);
+    // The browser keeps a time given with nothing loaded.
+    expect([playout.isPlaying, playout.getCurrentTime()]).toEqual([false, 5]);
     // Also between the event of the first and its metadata, when the page plays on.
     playout.play(undefined, 5);
     playout.setSource({ source: 'c.mp3' });
@@ -734,6 +786,76 @@ describe('a pause or a play made on the element', () => {
     await vi.advanceTimersByTimeAsync(9_000);
     expect(playout.isPlaying).toBe(true);
   });
+
+  it('the speed after two loads in one task is the one the element plays at', async () => {
+    const { playout, events } = setup();
+    playout.setPlaybackRate(2);
+    await events();
+    audio().src = 'page.mp3';
+    audio().load();
+    await events();
+    expect([audio().playbackRate, playout.playbackRate]).toEqual([1, 1]);
+    // A play made for the load is timed at that speed.
+    playout.setPlaybackRate(2);
+    await events();
+    audio().src = 'other.mp3';
+    audio().load();
+    playout.play(undefined, 3, 2);
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect([playout.isPlaying, playout.playbackRate]).toEqual([true, 1]);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(playout.isPlaying).toBe(false);
+  });
+
+  it('the pause of an end that no `timeupdate` told of is that end', async () => {
+    const { playout, events } = setup();
+    playout.play(undefined, 3);
+    await events();
+    Object.assign(audio(), { paused: true, ended: true });
+    audio().emit('pause');
+    expect(await events()).toEqual(['pause:true']);
+  });
+
+  it('an element that plays on after a seek at its end is paused as any', async () => {
+    const { playout, events } = setup();
+    playout.play(undefined, 3);
+    await events();
+    audio().ended = true;
+    audio().emit('timeupdate');
+    audio().currentTime = 5;
+    await events();
+    audio().emit('timeupdate');
+    audio().pause();
+    expect(await events()).toEqual(['pause:false']);
+  });
+
+  it.each(['in a listener of its end', 'before its events'])(
+    'a seek at the end of the audio is no pause: %s',
+    async (when) => {
+      const { playout, events } = setup();
+      playout.play(undefined, 3);
+      await events();
+      if (when === 'before its events') {
+        audio().paused = true;
+        audio().ended = true;
+        playout.seekTo(5);
+        audio().emit('pause');
+        audio().emit('ended');
+      } else {
+        const seek = () => void (audio().currentTime = 5);
+        audio().addEventListener('timeupdate', seek, { once: true });
+        audio().end();
+      }
+      // It still counts as playing in the `pause`, as at any end.
+      expect(await events()).toEqual(['pause:true', 'ended:false']);
+      expect(playout.isPlaying).toBe(false);
+      // The next play is paused as any.
+      playout.play(undefined, 1);
+      await events();
+      audio().pause();
+      expect(await events()).toEqual(['pause:false']);
+    }
+  );
 
   it('its timer takes whole milliseconds, so that it is not early', () => {
     const { playout } = setup();

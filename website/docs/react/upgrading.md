@@ -840,7 +840,7 @@ The two providers and `<daw-editor>` now run on one play state (#1341). What an 
 grep -rnE "(play|pause|stop|seekTo|setSelection)\(|onPlayRefused|currentTime|mediaSession" src
 ```
 
-**Replace with:** nothing for most apps. Move a `catch` around `stop()` or `pause()` to `onPlayRefused`; under `MediaElementProvider` also one around `seekTo()` or `setSelection()`. A component that took `currentTime` for the place of the last pause, stop or seek keeps that place itself.
+**Replace with:** nothing for most apps. Move a `catch` around `stop()` or `pause()` to `onPlayRefused`. Under `MediaElementProvider` a `seekTo()` or a `setSelection()` starts no play: only one made while a play waits, or while the context of the `audioContext` prop is suspended, can be followed by a refusal there. A component that took `currentTime` for the place of the last pause, stop or seek keeps that place itself.
 
 ## The clip methods take a clip id, and no track id
 

@@ -134,14 +134,17 @@ export class FakeAudio extends EventTarget {
       }, 20);
     }
   }
-  /** To 0 and silent, with `emptied` and neither a `seeking` nor a `pause`. */
+  /**
+   * To 0 and silent, with `emptied` and neither a `seeking` nor a `pause`. A time
+   * given while nothing was loaded is kept.
+   */
   load() {
     this._tasks++;
     this.paused = true;
     this.ended = false;
     this.seeking = false;
     this.error = null;
-    this._time = 0;
+    if (this.readyState > 0) this._time = 0;
     this.readyState = 0;
     this._run();
     this._later('emptied');
@@ -152,12 +155,13 @@ export class FakeAudio extends EventTarget {
       this._run();
     });
   }
-  /** The browser sends `pause` before `ended`. */
+  /** It is silent and at its end before it says so: `timeupdate`, `pause` and `ended`. */
   end() {
     this.paused = true;
     this._time = this.duration;
     this._run();
     this.ended = true;
+    this.emit('timeupdate');
     this.emit('pause');
     this.emit('ended');
   }

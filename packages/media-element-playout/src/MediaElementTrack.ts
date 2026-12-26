@@ -120,6 +120,8 @@ export class MediaElementTrack {
   // came in meanwhile: a Stop pressed while it waited must not be followed
   // by sound.
   private _startGeneration = 0;
+  // The start that waits for it.
+  private _waitingStart: (() => void) | null = null;
   private _volume: number;
   private onStopCallback?: () => void;
   private onTimeUpdateCallback?: (time: number) => void;
@@ -257,6 +259,8 @@ export class MediaElementTrack {
     // A load stops the element with no `pause`. What was played since has its
     // `play` event after this one, which schedules the fades again.
     this._cancelFades();
+    // Two loads in one task: the second drops the `ratechange` of the first.
+    this.followRate();
   };
 
   private handleError = () => {
@@ -335,7 +339,7 @@ export class MediaElementTrack {
    * (fades depend on audioContext.currentTime being non-zero).
    */
   play(offset: number = 0): void {
-    const generation = ++this._startGeneration;
+    this._nextGeneration();
     this.audioElement.currentTime = offset;
     let at = () => offset;
     const startPlayback = () => {
@@ -360,23 +364,38 @@ export class MediaElementTrack {
       // The element stands where the play will start, and may be moved there.
       this.audioElement.pause();
       at = () => this.audioElement.currentTime;
-      this._audioContext
-        .resume()
-        .then(() => {
-          // Paused, stopped, reloaded, disposed or played again while waiting.
-          if (generation !== this._startGeneration) return;
-          startPlayback();
-        })
-        .catch((err) => {
-          if (generation !== this._startGeneration) return;
-          console.warn(
-            '[waveform-playlist] MediaElementTrack: AudioContext.resume() failed: ' + String(err)
-          );
-          this._emit('playrejected', err);
-        });
+      this._waitingStart = startPlayback;
+      this._resumeContext(this._audioContext);
     } else {
       startPlayback();
     }
+  }
+
+  private _nextGeneration(): void {
+    this._startGeneration++;
+    this._waitingStart = null;
+  }
+
+  /** For the start that waits, or the element that plays: a refusal ends either. */
+  private _resumeContext(context: AudioContext): void {
+    const generation = this._startGeneration;
+    context
+      .resume()
+      .then(() => {
+        // Paused, stopped, reloaded, disposed or played again while waiting.
+        if (generation !== this._startGeneration) return;
+        const start = this._waitingStart;
+        this._waitingStart = null;
+        start?.();
+      })
+      .catch((err) => {
+        if (generation !== this._startGeneration) return;
+        console.warn(
+          '[waveform-playlist] MediaElementTrack: AudioContext.resume() failed: ' + String(err)
+        );
+        this.pause();
+        this._emit('playrejected', err);
+      });
   }
 
   /**
@@ -410,7 +429,7 @@ export class MediaElementTrack {
       );
       return;
     }
-    this._startGeneration++;
+    this._nextGeneration();
     this._cancelFades();
     this.audioElement.pause();
     this.audioElement.src = source;
@@ -429,7 +448,7 @@ export class MediaElementTrack {
    * Pause playback
    */
   pause(): void {
-    this._startGeneration++;
+    this._nextGeneration();
     this._cancelFades();
     this.audioElement.pause();
   }
@@ -438,7 +457,7 @@ export class MediaElementTrack {
    * Stop playback and reset to beginning
    */
   stop(): void {
-    this._startGeneration++;
+    this._nextGeneration();
     this._cancelFades();
     this.audioElement.pause();
     this.audioElement.currentTime = 0;
@@ -447,12 +466,16 @@ export class MediaElementTrack {
   /**
    * Seek to a specific time, held to the length once that is known; the
    * element keeps a time set before it. During a play the fades are those of
-   * the new place.
+   * the new place, and an AudioContext that was suspended meanwhile is asked
+   * for again, as by a press of Play: also for a play that waits for it.
    */
   seekTo(time: number): void {
     const at = Math.max(0, Math.min(time, this.duration || Infinity));
     this.audioElement.currentTime = at;
     if (this._fadesScheduled) this._scheduleFades(at);
+    const context = this._audioContext;
+    const isPlay = this._waitingStart !== null || !this.audioElement.paused;
+    if (isPlay && context && needsResume(context)) this._resumeContext(context);
   }
 
   /**
@@ -662,7 +685,7 @@ export class MediaElementTrack {
    * Clean up resources
    */
   dispose(): void {
-    this._startGeneration++;
+    this._nextGeneration();
     this.audioElement.removeEventListener('ended', this.handleEnded);
     this.audioElement.removeEventListener('timeupdate', this.handleTimeUpdate);
     this.audioElement.removeEventListener('loadedmetadata', this.handleLoadedMetadata);
