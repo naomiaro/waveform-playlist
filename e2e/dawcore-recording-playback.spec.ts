@@ -17,6 +17,9 @@ interface Clip {
   offset: number;
   audioBuffer: AudioBuffer;
 }
+interface CountInAdapter {
+  setCountIn(enabled: boolean): void;
+}
 interface EditorProbe extends HTMLElement {
   currentTime: number;
   isPlaying: boolean;
@@ -144,7 +147,7 @@ test.describe(
         expect(clips[0].start).toBe(0);
         // It ran up to the press.
         expect(clips[0].duration).toBeGreaterThan(time - 0.25);
-        expectInStep(clips[0].check, clips[0].duration, { isPlayedAfter: false });
+        expectInStep(clips[0].check, clips[0].duration);
         await page.waitForTimeout(500);
         expect(await read(page)).toMatchObject({ time: 0, playing: false, recording: false });
       });
@@ -181,7 +184,7 @@ test.describe(
       await page.locator('daw-stop-button button').click();
       const [clip] = await savedTake(page);
       expect(Math.abs(clip.start - time)).toBeLessThan(0.01);
-      expectInStep(clip.check, clip.duration, { isPlayedAfter: false });
+      expectInStep(clip.check, clip.duration);
       expect((await read(page)).time).toBeCloseTo(time, 2);
     });
 
@@ -223,7 +226,7 @@ test.describe(
         expect(saved.clip.start).toBe(0);
         expect(saved.clip.duration).toBeGreaterThan(saved.before + 0.3);
         // The audio of the busy time is in the take too.
-        expectInStep(saved.clip.check, saved.before, { isPlayedAfter: false });
+        expectInStep(saved.clip.check, saved.before);
       });
     }
 
@@ -246,7 +249,35 @@ test.describe(
       const [clip] = await savedTake(page);
       expect((await read(page)).time).toBeCloseTo(2, 2);
       expect(Math.abs(clip.start - 2)).toBeLessThan(0.01);
-      expectInStep(clip.check, clip.duration, { isPlayedAfter: false });
+      expectInStep(clip.check, clip.duration);
+    });
+
+    test('a count-in only for takes: the clip starts on the bar, the count-in is hidden in it', async ({
+      page,
+    }) => {
+      await openWithMicrophone(page);
+      await page.evaluate(() => {
+        const editor = document.querySelector('daw-editor') as unknown as EditorProbe;
+        (editor.adapter as CountInAdapter).setCountIn(true);
+        editor.seekTo(2);
+      });
+      await record(page, 2);
+      await page.keyboard.press('Escape');
+      const [clip] = await savedTake(page);
+      expect(clip.start).toBe(2);
+      expectInStep(clip.check, clip.duration);
+      const offset = await page.evaluate(() => {
+        const editor = document.querySelector('daw-editor') as unknown as EditorProbe;
+        return editor.arrangement.getTracks()[0].clips[0].offset;
+      });
+      // A bar of 4/4 at 120.
+      expect(offset).toBeGreaterThan(2);
+      expect(offset).toBeLessThan(2.5);
+
+      // A play without a take has none: the playhead moves at once.
+      await page.locator('daw-play-pause-button button').click();
+      await page.waitForTimeout(700);
+      expect((await read(page)).time).toBeGreaterThan(2.2);
     });
 
     test('the playhead waits for the output latency of the app, a take skips its round trip', async ({
@@ -286,7 +317,12 @@ test.describe(
       await giveLatencies(0.4);
       await record(page);
       expect(await behind()).toBeCloseTo(0.4, 1);
-      expect(await takeOffset()).toBeCloseTo(0.4, 3);
+      // And the time the capture was ahead of the playback.
+      const skips = (latency: number, offset: number) => {
+        expect(offset).toBeGreaterThan(latency - 0.001);
+        expect(offset).toBeLessThan(latency + 0.1);
+      };
+      skips(0.4, await takeOffset());
 
       await expect.poll(async () => (await read(page)).recording).toBe(false);
       await giveLatencies(0.4, 0.25);
@@ -295,7 +331,7 @@ test.describe(
       // Changed during the take: the playhead follows, the take keeps its own.
       await giveLatencies(0.1, 0.05);
       expect(await behind()).toBeCloseTo(0.1, 1);
-      expect(await takeOffset()).toBeCloseTo(0.25, 3);
+      skips(0.25, await takeOffset());
     });
   }
 );
