@@ -54,23 +54,23 @@ function mapping(segments: readonly ClipSegment[], given: Ends, wanted: Ends) {
 }
 
 /**
- * The pixel of a position in a clip, in the unit of its segments. Made once for a
- * list of segments, and asked for any number of positions, in any order.
- *
- * A position before the first segment gives the pixel where that one starts, and
- * one after the last the pixel where that one ends. A segment of no length
- * (`start` equal to `end`) holds no position: where it is, the pixel is the one
- * where the next segment starts, and at the end of the list the one where it ends
- * itself. An empty list gives 0.
+ * The pixel of a position in a clip: the way back of `segmentPosition`, with the
+ * same answers outside the segments, for a segment of no length and for an empty
+ * list. For `placeNotes`; not exported from the package.
  */
 export function segmentPixel(segments: readonly ClipSegment[]): (position: number) => number {
   return mapping(segments, POSITIONS, PIXELS);
 }
 
 /**
- * The position in a clip where a pixel of it starts, in the unit of its segments:
- * the way back of `segmentPixel`, with the same answers outside the segments, for
- * a segment of no pixels and for an empty list.
+ * The position in a clip where a pixel of it starts, in the unit of its segments.
+ * Made once for a list of segments, and asked for any number of pixels, in any order.
+ *
+ * A pixel before the first segment gives the position where that one starts, and
+ * one after the last the position where that one ends. A segment of no pixels
+ * (`pixelStart` equal to `pixelEnd`) holds none: where it is, the position is the
+ * one where the next segment starts, and at the end of the list the one where it
+ * ends itself. An empty list gives 0.
  */
 export function segmentPosition(segments: readonly ClipSegment[]): (pixel: number) => number {
   return mapping(segments, PIXELS, POSITIONS);

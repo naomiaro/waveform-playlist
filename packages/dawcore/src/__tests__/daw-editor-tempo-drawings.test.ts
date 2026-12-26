@@ -1,12 +1,13 @@
 // The notes and the spectrogram of a clip under a changing tempo: <daw-editor>
 // gives both the segments its waveform is cut in, counted in seconds.
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createClipFromSeconds, createTrack, segmentPixel } from '@waveform-playlist/core';
+import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
 import type { AudioClip, ClipSegment } from '@waveform-playlist/core';
 import type { CanvasRegistration } from '@dawcore/spectrogram';
 import { SpectrogramController } from '../controllers/spectrogram-controller';
 import type { DawPianoRollElement } from '../elements/daw-piano-roll';
 import type { DawSpectrogramElement } from '../elements/daw-spectrogram';
+import { segmentPixel } from './helpers/segment-pixel';
 import {
   makeAudioBuffer,
   makeFakeAdapter,

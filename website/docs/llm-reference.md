@@ -5735,10 +5735,8 @@ interface ClipSegment {
   readonly pixelStart: number; // of the clip; can be a fraction
   readonly pixelEnd: number;
 }
-/** The pixel of a position. Outside the segments the nearest end; at a segment of no length the
- *  start of the next one; 0 for an empty list. */
-function segmentPixel(segments: readonly ClipSegment[]): (position: number) => number;
-/** The position a pixel starts at: the way back, with the same rules. */
+/** The position a pixel starts at. Outside the segments the nearest end; at a segment of no pixels
+ *  the start of the next one; 0 for an empty list. */
 function segmentPosition(segments: readonly ClipSegment[]): (pixel: number) => number;
 /** The notes of a MIDI clip on the pixels `from` to `to` of it (noteBoxes.ts), in both editors'
  *  piano rolls. `x` counts from `from`; `width` is at least 2. `segments` are in seconds. */

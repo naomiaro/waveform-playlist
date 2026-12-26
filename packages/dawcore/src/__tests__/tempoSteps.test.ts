@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { segmentPixel } from '@waveform-playlist/core';
+import { segmentPixel } from './helpers/segment-pixel';
 import { segmentsBetween, TempoSteps } from '../workers/tempoSteps';
 
 const RATE = 48000;
