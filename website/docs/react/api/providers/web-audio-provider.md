@@ -427,6 +427,14 @@ interface SelectedTrackIdContextValue {
 }
 ```
 
+### Selected clip (useSelectedClipId)
+
+```typescript
+interface SelectedClipIdContextValue {
+  selectedClipId: ClipId | null; // a clip of the selected track
+}
+```
+
 ### Undo and redo (useUndoRedo)
 
 ```typescript
@@ -512,6 +520,7 @@ interface EditorControlsContextValue {
   /** Internal wiring for ClipInteractionProvider. */
   setTrackDragPreview: Dispatch<SetStateAction<TrackDragPreview | null>>;
   setSelectedTrackId: (trackId: TrackId | null) => void;
+  setSelectedClipId: (clipId: ClipId | null) => void; // and its track; null leaves the track
   zoomIn: () => void;
   zoomOut: () => void;
   /** Finite and 0 or more (above 1 boosts). A non-number or a non-finite value throws a TypeError, a negative one a RangeError, before anything changes. */

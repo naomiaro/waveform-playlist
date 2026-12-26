@@ -894,6 +894,9 @@ interface EditorControlsContextValue {
   setTrackDragPreview: React.Dispatch<React.SetStateAction<TrackDragPreview | null>>;
 
   setSelectedTrackId: (trackId: TrackId | null) => void;
+  /** Selects a clip, and its track with it; null selects none and leaves the track. A clip still
+   *  loading can be selected; an id that no track holds is ignored, with a development warning. */
+  setSelectedClipId: (clipId: ClipId | null) => void;
 
   // Zoom
   zoomIn: () => void;
@@ -1038,6 +1041,15 @@ interface LoopContextValue {
 /** The track selected for editing operations (#768). */
 interface SelectedTrackIdContextValue {
   selectedTrackId: TrackId | null;
+}
+```
+
+### useSelectedClipId()
+
+```typescript
+/** The selected clip, a clip of the selected track (#1113). */
+interface SelectedClipIdContextValue {
+  selectedClipId: ClipId | null;
 }
 ```
 
@@ -3591,6 +3603,15 @@ interface UpdateTrackOptions {
 // selects it and fires 'daw-track-select'; the same id changes nothing; null
 // clears it (no event); another id is refused with a warning.
 
+// editor.selectedClipId: ClipId | null — writable. An id editor.tracks lists selects the clip and its track and
+// fires 'daw-clip-select' ({ trackId, clipId }); null selects none (no event) and leaves the track; another id is
+// ignored with a warning.
+// editor.clipShortcuts: ClipShortcutMap | null — keys of a focused clip in place of core's DEFAULT_CLIP_SHORTCUTS.
+// editor.clipLabel (clip-label): the spoken name of the list of clips, 'Clips'.
+// editor.clipControlsText: Partial<ClipControlsText> | undefined — the words of a <daw-clip-controls>.
+// <daw-clip-controls for="editor-id"> (DawClipControlsElement): the clip panel; without `for`, the editor around it.
+// Parts: name, field, button, unavailable, problem. All of these act while interactive-clips is on.
+
 // editor.trackControlStrings: Partial<DawTrackControlStrings> | undefined — English for each
 // key left out. A new object redraws every control; a mutation in place does not.
 // A function that throws or returns no string falls back to English (one warning); one that
@@ -4580,6 +4601,15 @@ interface WaveformTracksProps {
    *  switch a per-clip part on; `WaveformGrid`: the timeline grid under the rows.
    *  Nothing else is rendered from here. */
   children?: ReactNode;
+  /** The spoken name of the list of clips (a listbox, there while clips can be dragged). Default 'Clips'. */
+  clipLabel?: string;
+}
+
+// '@waveform-playlist/browser/web-audio': the panel that moves, trims and removes the selected clip without a
+// drag. <WaveformEditor> draws it below the tracks while clips can be dragged; place it yourself in a view of
+// your own, under the same ClipInteractionProvider (its snap is the step of a button).
+interface ClipControlsProps {
+  text?: Partial<ClipControlsText>; // core's; English for each word left out or blank
 }
 // WaveformClipHeaders, WaveformFades, WaveformGrid: no props. Children of WaveformTracks only.
 // WaveformGrid: the timeline grid under the rows (no ready-made composition has it; <daw-editor grid>
@@ -4996,6 +5026,7 @@ import { ClipInteractionProvider } from '@waveform-playlist/browser/web-audio';
 interface ClipInteractionProviderProps {
   snap?: SnapTo | SnapFunction | null; // Snapping of clip moves and trims, drawn selections, seek clicks and annotation edges (SnapTo from @waveform-playlist/core). Left out or null: inherited from a ClipInteractionOptions/ClipInteractionProvider above ('off' at the top)
   touchOptimized?: boolean; // 250ms delay activation for touch input AND wider (24px) clip trim handles on every clip below. Left out: inherited from a ClipInteractionOptions/ClipInteractionProvider above (false at the top)
+  shortcuts?: ClipShortcutMap | null; // keys of a focused clip in place of core's DEFAULT_CLIP_SHORTCUTS, one binding per action; left out or null: inherited
   children: React.ReactNode;
 }
 ```
@@ -5018,11 +5049,12 @@ interface ClipInteractionOptionsProps {
   enabled?: boolean; // Clips below can be dragged and trimmed (WebAudioProvider: a MediaElementProvider's track is not edited). Left out: inherited (false at the top)
   touchOptimized?: boolean; // 24px trim handles instead of 8px; annotation edges wait for a 250 ms hold; a swipe on a clip header, a trim handle, an annotation edge or a track grip may scroll. Clips and grips wait for the hold only with the sensors of the DragDropProvider above. Left out: inherited (false at the top)
   snap?: SnapTo | SnapFunction | null; // Snapping, as on ClipInteractionProvider; drawn selections, seek clicks and annotation edges read it without `enabled` too. Left out or null: inherited ('off' at the top)
+  shortcuts?: ClipShortcutMap | null; // keys of a focused clip in place of core's DEFAULT_CLIP_SHORTCUTS, one binding per action; left out or null: inherited
   children: React.ReactNode;
 }
 ```
 
-The one source of the three clip interaction options. Each clip reads `enabled` and `touchOptimized` from this context, annotation boxes read `touchOptimized` and `snap`, the track grip `touchOptimized`, the selection drag and the click that seeks `snap`, and a `ClipInteractionProvider` below reads `touchOptimized` and `snap` for the ones it is not given. Use it with your own `DragDropProvider` (`<ClipInteractionOptions enabled><WaveformEditor /></ClipInteractionOptions>`; without `enabled`, clips show no trim handles and their headers do not drag), or nested inside a `ClipInteractionProvider` to change one option for part of the tree (`<ClipInteractionOptions touchOptimized={false}>` keeps 8px handles under a touch-optimized provider). It configures no sensors for clips and track grips: with your own `DragDropProvider` pair `touchOptimized` with `useDragSensors({ touchOptimized: true })` (with other sensors a finger may drag a clip or a grip at once), and `snap` with the snap of your modifier and trim handler (else clips snap and selections do not).
+The one source of the clip interaction options. Each clip reads `enabled` and `touchOptimized` from this context, annotation boxes read `touchOptimized` and `snap`, the track grip `touchOptimized`, the selection drag and the click that seeks `snap`, and a `ClipInteractionProvider` below reads `touchOptimized` and `snap` for the ones it is not given. Use it with your own `DragDropProvider` (`<ClipInteractionOptions enabled><WaveformEditor /></ClipInteractionOptions>`; without `enabled`, clips show no trim handles and their headers do not drag), or nested inside a `ClipInteractionProvider` to change one option for part of the tree (`<ClipInteractionOptions touchOptimized={false}>` keeps 8px handles under a touch-optimized provider). It configures no sensors for clips and track grips: with your own `DragDropProvider` pair `touchOptimized` with `useDragSensors({ touchOptimized: true })` (with other sensors a finger may drag a clip or a grip at once), and `snap` with the snap of your modifier and trim handler (else clips snap and selections do not).
 
 #### `useClipInteractionEnabled()`
 
@@ -5229,6 +5261,7 @@ Each line is an element 1 CSS pixel wide (a 0-wide element with a 1 px left bord
 // without one gets defaultTheme's (light) value: a custom dark theme sets both
 interface WaveformTheme {
   // …
+  selectedClipIndicatorColor?: string; // the mark of the selected clip, a line around it; left out: selectedTrackIndicatorColor
   selectedTrackIndicatorColor?: string; // the mark: a bar on the track's controls, a line above and below the track; 'transparent' for none (not in forced colours). Light '#00357a', dark '#c4530f'
   pianoRollNoteColor: string; // the notes, selected or not. Light '#276565', dark '#ffb15e'
   pianoRollBackgroundColor: string; // a MIDI clip and its row. Light '#f4f4f8', dark '#0d0d14'

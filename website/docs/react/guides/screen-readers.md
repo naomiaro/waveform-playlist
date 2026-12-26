@@ -14,6 +14,7 @@ A pause, an undo or a finished export changes something the user's focus is not 
 | What happened                                        | The English message                                                                     |
 | ---------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | A clip was moved, trimmed, split, added or removed   | `Kick moved to 4.5 seconds`, `Kick trimmed, 1 second to 3 seconds`                      |
+| A key or a button of a clip can go no further        | `Kick cannot be moved further`                                                          |
 | A track was added, removed or moved                  | `Track Bass removed`, `Track Bass moved to position 2 of 4`                             |
 | Undo, redo                                           | `Undone: move clip Kick`, `Redone: volume, Bass`                                        |
 | Everything that was loading has loaded               | `Bass loaded`, `4 tracks loaded`                                                        |
