@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { segmentPixel } from '@waveform-playlist/core';
 import { segmentsBetween, TempoSteps } from '../workers/tempoSteps';
 
 const RATE = 48000;
@@ -211,25 +212,79 @@ describe('TempoSteps over a tempo that glides', () => {
 
 describe('segmentsBetween', () => {
   it('leaves out what is all before or after the audio', () => {
-    const points = [-3, -1, 3, 7, 9].map((peak) => ({ pixel: peak + 3, peak }));
-    expect(segmentsBetween(points, 5)).toEqual([
-      { peakStart: 0, peakEnd: 3, pixelStart: 3, pixelEnd: 6 },
-      { peakStart: 3, peakEnd: 5, pixelStart: 6, pixelEnd: 8 },
-    ]);
+    const points = [-3, -1, 3, 7, 9].map((position) => ({ pixel: position + 3, position }));
+    expect(segmentsBetween(points, 5)).toEqual([{ start: 0, end: 5, pixelStart: 3, pixelEnd: 8 }]);
   });
 
   it('starts and ends where the audio does', () => {
     const points = [
-      { pixel: 0, peak: -1 },
-      { pixel: 2, peak: 3 },
-      { pixel: 4, peak: 7 },
-      { pixel: 8, peak: 15 },
-      { pixel: 9, peak: 17 },
+      { pixel: 0, position: -1 },
+      { pixel: 2, position: 3 },
+      { pixel: 6, position: 7 },
+      { pixel: 10, position: 15 },
+      { pixel: 11, position: 17 },
     ];
     expect(segmentsBetween(points, 9)).toEqual([
-      { peakStart: 0, peakEnd: 3, pixelStart: 0.5, pixelEnd: 2 },
-      { peakStart: 3, peakEnd: 7, pixelStart: 2, pixelEnd: 4 },
-      { peakStart: 7, peakEnd: 9, pixelStart: 4, pixelEnd: 5 },
+      { start: 0, end: 3, pixelStart: 0.5, pixelEnd: 2 },
+      { start: 3, end: 7, pixelStart: 2, pixelEnd: 6 },
+      { start: 7, end: 9, pixelStart: 6, pixelEnd: 7 },
+    ]);
+  });
+
+  /** The points of stretches: how many steps of 0.1 long, at how many pixels a step. */
+  const pointsOf = (...stretches: [steps: number, pixels: number][]) => {
+    const points = [{ pixel: 0, position: 0 }];
+    for (const [steps, pixels] of stretches) {
+      for (let i = 0; i < steps; i++) {
+        const last = points[points.length - 1];
+        points.push({ pixel: last.pixel + pixels, position: last.position + 0.1 });
+      }
+    }
+    return points;
+  };
+
+  it('is one stretch from one tempo change to the next, however many steps lie between', () => {
+    const segments = segmentsBetween(pointsOf([500, 7.3], [1, 7.4], [500, 7.3]), 1000);
+    expect(segments.map(({ pixelStart }) => Math.round(pixelStart * 10))).toEqual([
+      0, 36500, 36574,
+    ]);
+    expect(segments[2].end).toBeCloseTo(100.1, 9);
+    for (let i = 1; i < segments.length; i++) {
+      expect(segments[i].start).toBe(segments[i - 1].end);
+      expect(segments[i].pixelStart).toBe(segments[i - 1].pixelEnd);
+    }
+  });
+
+  it.each([
+    ['falls', 1e-6],
+    ['rises', -1e-6],
+  ])('moves no point by joining steps whose tempo %s a hair each', (_name, hair) => {
+    // Each step is that many pixels longer than the one before: 1000 of them are not one line.
+    const points = [{ pixel: 0, position: 0 }];
+    for (let i = 1; i <= 1000; i++) {
+      points.push({ pixel: points[i - 1].pixel + 1 + i * hair, position: i });
+    }
+    const segments = segmentsBetween(points, 1000);
+    const pixelAt = segmentPixel(segments);
+    for (const { pixel, position } of points) {
+      expect(Math.abs(pixelAt(position) - pixel)).toBeLessThan(1.1e-5);
+    }
+    expect(segments.length).toBeLessThan(500);
+  });
+
+  it.each([
+    ['pixels', { pixel: 1, position: 2 }],
+    ['length', { pixel: 2, position: 1 }],
+  ])('does not join over a step of no %s, also where the line would go on', (_name, after) => {
+    const points = [
+      { pixel: 0, position: 0 },
+      { pixel: 1, position: 1 },
+      after,
+      { pixel: 3, position: 3 },
+    ];
+    expect(segmentsBetween(points, 3)).toEqual([
+      { start: 0, end: 1, pixelStart: 0, pixelEnd: 1 },
+      { start: after.position, end: 3, pixelStart: after.pixel, pixelEnd: 3 },
     ]);
   });
 });

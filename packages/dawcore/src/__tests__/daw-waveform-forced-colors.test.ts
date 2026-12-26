@@ -107,7 +107,7 @@ describe('DawWaveformElement in forced colours', () => {
     const { ctx, fills } = recordingCtx();
     await mountWaveform((w) => {
       w.length = 4;
-      w.segments = [{ peakStart: 0, peakEnd: 4, pixelStart: 0, pixelEnd: 4 }];
+      w.segments = [{ start: 0, end: 4, pixelStart: 0, pixelEnd: 4 }];
     }, ctx);
     expect(fills.length).toBeGreaterThan(0);
     for (const fill of fills) expect(fill.fillStyle).toBe('CanvasText');

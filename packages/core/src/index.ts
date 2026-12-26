@@ -78,6 +78,7 @@ export * from './gridStripes';
 export * from './gridDrawn';
 export * from './peakBars';
 export * from './sampleLine';
+export * from './clipSegments';
 export * from './audioPeaks';
 export * from './peaksScale';
 export * from './drawnChannels';

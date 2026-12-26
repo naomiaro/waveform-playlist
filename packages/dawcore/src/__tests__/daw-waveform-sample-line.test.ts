@@ -188,9 +188,9 @@ describe('<daw-waveform> at the closest zooms', () => {
       w.gain = 0.5;
       w.lineSamplesPerPixel = 1;
       w.segments = [
-        { peakStart: 0, peakEnd: 4, pixelStart: 0, pixelEnd: 4 },
-        { peakStart: 4, peakEnd: 8, pixelStart: 4, pixelEnd: 12 },
-        { peakStart: 8, peakEnd: 20, pixelStart: 12, pixelEnd: 14 },
+        { start: 0, end: 4, pixelStart: 0, pixelEnd: 4 },
+        { start: 4, end: 8, pixelStart: 4, pixelEnd: 12 },
+        { start: 8, end: 20, pixelStart: 12, pixelEnd: 14 },
       ];
     });
     const starts = drawn[0].calls.flatMap(([op], i) => (op === 'moveTo' ? [i] : []));

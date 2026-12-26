@@ -21,14 +21,14 @@ import {
   peaksReachZoom,
   peaksToDraw,
   sampleLineZoom,
+  segmentPosition,
   wantsGeneratedPeaks,
 } from '@waveform-playlist/core';
-import type { AudioClip, PeakData, PeaksView } from '@waveform-playlist/core';
+import type { AudioClip, ClipSegment, PeakData, PeaksView } from '@waveform-playlist/core';
 import { createPeaksWorker, type PeaksWorkerApi } from './peaksWorker';
-import type { WaveformSegment } from '../elements/daw-waveform';
 import { audioOf, ownPeaksOf, type PeaksSource } from './peaksSource';
 import { BLANK_PEAKS } from './coarsePeaks';
-import { sameValues, segmentPosition } from './segments';
+import { sameValues } from './segments';
 import { cutPeaks, exactZoomView, extractPeaks, withNext } from './waveformDataUtils';
 
 /**
@@ -57,7 +57,7 @@ export class PeakPipeline {
     object,
     {
       key: readonly unknown[];
-      cut: { peaks: PeakData; segments?: WaveformSegment[] };
+      cut: { peaks: PeakData; segments?: ClipSegment[] };
     }
   >();
   private _inflight = new WeakMap<AudioBuffer, Promise<WaveformData>>();
@@ -322,8 +322,8 @@ export class PeakPipeline {
     clip: Pick<AudioClip, 'start' | 'offset' | 'duration'>,
     source: PeaksSource,
     view: { samplesPerPixel: number; mono: boolean; width: number },
-    { tempo, segments: segmentsOf }: { tempo: object; segments: () => WaveformSegment[] }
-  ): { peaks: PeakData; segments?: WaveformSegment[] } | null {
+    { tempo, segments: segmentsOf }: { tempo: object; segments: () => ClipSegment[] }
+  ): { peaks: PeakData; segments?: ClipSegment[] } | null {
     const data = this._cached(source, view.samplesPerPixel);
     if (!data) return null;
     const { exactSamplesPerPixel: zoom = view.samplesPerPixel } = this._zoomView(

@@ -1,13 +1,14 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { PropertyValues } from 'lit';
-import type { MidiNoteData } from '@waveform-playlist/core';
+import type { ClipSegment, MidiNoteData } from '@waveform-playlist/core';
 import {
   MAX_CANVAS_WIDTH,
   FORCED_SYSTEM_COLORS,
   addBarToPath,
   getVisibleChunkIndices,
   initialVisibleRange,
+  segmentPixel,
   DEFAULT_WAVE_HEIGHT,
   DEFAULT_SAMPLE_RATE,
   DEFAULT_SAMPLES_PER_PIXEL,
@@ -18,6 +19,7 @@ import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-co
 import { ForcedColorsController } from '../controllers/forced-colors-controller';
 import { ATTRIBUTE_TEXT, drawnNumber } from '../utils/html-numbers';
 import { CANVAS_THEME_DEFAULTS, themeVar } from '../styles/theme';
+import { segmentsChanged } from '../workers/segments';
 import type { DrawnNumberSpec } from '../utils/html-numbers';
 
 /** Drawn numbers (#980): an invalid value draws the default, with a warning. */
@@ -42,6 +44,7 @@ const LAYOUT_PROPS = new Set([
   'sampleRate',
   'clipOffsetSeconds',
   'midiNotes',
+  'segments',
 ]);
 
 @customElement('daw-piano-roll')
@@ -75,6 +78,11 @@ export class DawPianoRollElement extends LitElement {
   }
   private _sampleRate = DEFAULT_SAMPLE_RATE;
   @property({ type: Number, attribute: false }) clipOffsetSeconds = 0;
+  /** The stretches of the clip, each drawn at a zoom of its own: under a tempo
+   *  that changes inside it, a second is wider in one than in another. Their
+   *  positions are seconds from the clip's start. Omitted: one zoom, of
+   *  `samplesPerPixel` and `sampleRate`. A list with the same values draws nothing new. */
+  @property({ attribute: false, hasChanged: segmentsChanged }) segments?: readonly ClipSegment[];
   /** Visible viewport start in pixels (relative to timeline origin). */
   @property({ type: Number, attribute: false }) visibleStart = initialVisibleRange().visibleStart;
   /** Visible viewport end in pixels (relative to timeline origin). */
@@ -162,6 +170,23 @@ export class DawPianoRollElement extends LitElement {
     );
   }
 
+  /** The notes of the part the clip plays, and the pixels of the clip they fill. */
+  private _placedNotes(): { note: MidiNoteData; left: number; width: number }[] {
+    const { segments, midiNotes, clipOffsetSeconds } = this;
+    const pixelsPerSecond = this.sampleRate / this.samplesPerPixel;
+    const pixelAt = segments && segmentPixel(segments);
+    const clipEnd = segments ? (segments[segments.length - 1]?.end ?? 0) : Infinity;
+    return midiNotes.flatMap((note) => {
+      const start = note.time - clipOffsetSeconds;
+      const end = start + note.duration;
+      // By time: a note is at least 2 pixels wide, also one that ends before the clip.
+      if (end <= 0 || start >= clipEnd) return [];
+      const left = pixelAt ? pixelAt(start) : start * pixelsPerSecond;
+      const width = pixelAt ? pixelAt(end) - left : note.duration * pixelsPerSecond;
+      return [{ note, left, width: Math.max(2, width) }];
+    });
+  }
+
   private _draw() {
     if (!this.shadowRoot) return;
     const canvases = this.shadowRoot.querySelectorAll('canvas');
@@ -170,7 +195,7 @@ export class DawPianoRollElement extends LitElement {
     const { minMidi, maxMidi } = this._getPitchRange();
     const noteRange = maxMidi - minMidi + 1;
     const noteHeight = Math.max(2, this.waveHeight / noteRange);
-    const pixelsPerSecond = this.sampleRate / this.samplesPerPixel;
+    const notes = this._placedNotes();
     const color = this._getNoteColor();
     // Velocity is shown as opacity, but not in forced colours, where a faded
     // note would fall under 3:1 against the forced page colour.
@@ -195,17 +220,10 @@ export class DawPianoRollElement extends LitElement {
       ctx.imageSmoothingEnabled = false;
       scaleToCanvas(ctx, canvas as HTMLCanvasElement, canvasWidth, this.waveHeight);
 
-      const chunkStartTime = (chunkPixelStart * this.samplesPerPixel) / this.sampleRate;
-      const chunkEndTime =
-        ((chunkPixelStart + canvasWidth) * this.samplesPerPixel) / this.sampleRate;
+      for (const { note, left, width } of notes) {
+        const x = left - chunkPixelStart;
+        if (x + width <= 0 || x >= canvasWidth) continue;
 
-      for (const note of this.midiNotes) {
-        const noteStart = note.time - this.clipOffsetSeconds;
-        const noteEnd = noteStart + note.duration;
-        if (noteEnd <= chunkStartTime || noteStart >= chunkEndTime) continue;
-
-        const x = noteStart * pixelsPerSecond - chunkPixelStart;
-        const w = Math.max(2, note.duration * pixelsPerSecond);
         const y = ((maxMidi - note.midi) / noteRange) * this.waveHeight;
 
         const alpha = forced ? 1 : 0.3 + note.velocity * 0.7;
@@ -214,7 +232,7 @@ export class DawPianoRollElement extends LitElement {
 
         // Square corners where the canvas has no roundRect.
         ctx.beginPath();
-        addBarToPath(ctx, { x, y, width: w, height: noteHeight }, 1);
+        addBarToPath(ctx, { x, y, width, height: noteHeight }, 1);
         ctx.fill();
       }
       ctx.globalAlpha = 1;
