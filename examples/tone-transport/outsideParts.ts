@@ -5,16 +5,29 @@
 import type * as ToneNs from 'tone';
 
 export type ToneModule = typeof ToneNs;
-export type PartId = 'loop' | 'sequence' | 'bell' | 'delay';
+export type PartId = 'loop' | 'sequence' | 'bell' | 'ticks' | 'delay';
 export type PartSwitches = Readonly<Record<PartId, boolean>>;
 
-export const PARTS: ReadonlyArray<{ readonly id: PartId; readonly label: string }> = [
+/** The beat of the part in ticks, from 0: in bar 2, also in 3/4 and 6/8. */
+export const TICKS_BEAT = 5;
+
+/** `ppqn` is the adapter's: the part in ticks counts the ticks of a clip's `startTick`. */
+export const partList = (
+  ppqn: number
+): ReadonlyArray<{ readonly id: PartId; readonly label: string }> => [
   { id: 'loop', label: 'Hi-hat: Tone.Loop "4n"' },
   { id: 'sequence', label: 'Melody: Tone.Sequence "8n"' },
   { id: 'bell', label: 'Bell: Transport.schedule "2:0:0"' },
+  { id: 'ticks', label: `Block: Transport.schedule "${TICKS_BEAT * ppqn}i"` },
   { id: 'delay', label: 'Echo on the melody: delay "8n"' },
 ];
-export const ALL_ON: PartSwitches = { loop: true, sequence: true, bell: true, delay: true };
+export const ALL_ON: PartSwitches = {
+  loop: true,
+  sequence: true,
+  bell: true,
+  ticks: true,
+  delay: true,
+};
 
 const MELODY = ['A4', 'C5', 'E5', 'C5', 'D5', 'E5', 'G5', 'E5'];
 const ECHO_LEVEL = 0.4;
@@ -33,6 +46,7 @@ export interface OutsideParts {
 export function createOutsideParts(
   Tone: ToneModule,
   initial: PartSwitches,
+  ppqn: number,
   onEvent?: OutsideEventListener
 ): OutsideParts {
   const transport = Tone.getTransport();
@@ -59,6 +73,11 @@ export function createOutsideParts(
     envelope: { attack: 0.002, decay: 1.2, sustain: 0, release: 0.3 },
     volume: -2,
   }).connect(output);
+  const block = new Tone.Synth({
+    oscillator: { type: 'square' },
+    envelope: { attack: 0.001, decay: 0.05, sustain: 0, release: 0.02 },
+    volume: -6,
+  }).connect(output);
 
   const loop = new Tone.Loop((time) => {
     if (!switches.loop) return;
@@ -82,6 +101,15 @@ export function createOutsideParts(
     bell.triggerAttackRelease('A5', 1, time);
   }, '2:0:0');
 
+  const ticksId = transport.schedule(
+    (time) => {
+      if (!switches.ticks) return;
+      onEvent?.('ticks', time);
+      block.triggerAttackRelease('E6', '32n', time);
+    },
+    `${TICKS_BEAT * ppqn}i`
+  );
+
   return {
     setSwitches(next) {
       switches = next;
@@ -90,9 +118,10 @@ export function createOutsideParts(
     delaySeconds: () => Number(delay.delayTime.value),
     dispose() {
       transport.clear(bellId);
+      transport.clear(ticksId);
       loop.dispose();
       sequence.dispose();
-      [hat, filter, lead, bell, delay, output].forEach((node) => node.dispose());
+      [hat, filter, lead, bell, block, delay, output].forEach((node) => node.dispose());
     },
   };
 }

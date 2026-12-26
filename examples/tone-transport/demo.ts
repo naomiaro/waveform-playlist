@@ -38,7 +38,7 @@ export class ToneTransportDemo {
     this._switches = switches;
     this._song = createSong(choice, ppqn);
     this._meter = new SyncMeter(tone, player, this._song);
-    this._parts = createOutsideParts(tone, switches, this._meter.onEvent);
+    this._parts = createOutsideParts(tone, switches, ppqn, this._meter.onEvent);
     tone.getTransport().on('start', this._onStart);
     window.toneTransportDemo = {
       read: () => this.read(),
@@ -73,7 +73,8 @@ export class ToneTransportDemo {
     // A tempo alone leaves them where they are, as in an app.
     if (!isSameBars) {
       this._parts.dispose();
-      this._parts = createOutsideParts(this._options.tone, this._switches, this._meter.onEvent);
+      const { tone, ppqn } = this._options;
+      this._parts = createOutsideParts(tone, this._switches, ppqn, this._meter.onEvent);
     }
   }
 
@@ -98,6 +99,21 @@ export class ToneTransportDemo {
   }
 }
 
+export const PPQNS = [192, 480, 960] as const;
+
+/** The page's `?ppqn=`; Tone's own 192 for any other value. */
+export function ppqnOfPage(): number {
+  const asked = Number(new URLSearchParams(window.location.search).get('ppqn'));
+  return PPQNS.find((ppqn) => ppqn === asked) ?? PPQNS[0];
+}
+
+/** An adapter keeps its ppqn: another one needs a new page. */
+export function loadWithPpqn(ppqn: string): void {
+  const url = new URL(window.location.href);
+  url.searchParams.set('ppqn', ppqn);
+  window.location.assign(url);
+}
+
 /** The readout's lines, in words. */
 export function readoutText(readout: SyncReadout): ReadonlyArray<readonly [string, string]> {
   const ms = (value: number | null) => (value === null ? 'none yet' : `${value.toFixed(2)} ms`);
@@ -108,6 +124,7 @@ export function readoutText(readout: SyncReadout): ReadonlyArray<readonly [strin
     ['Tempo here: song / Tone', `${readout.songBpm.toFixed(1)} / ${readout.toneBpm.toFixed(1)}`],
     ['Furthest outside event from a hit', ms(readout.worstMs)],
     ['Bell, from the start of bar 3', ms(readout.bellMs)],
+    ['Part in ticks, from beat 6', ms(readout.ticksMs)],
     [
       'Echo / the song’s eighth',
       `${(readout.echoSeconds * 1000).toFixed(0)} / ${(readout.songEighthSeconds * 1000).toFixed(0)} ms`,

@@ -2,6 +2,9 @@
 import type { Song } from './song';
 import { createOutsideParts, type PartSwitches, type ToneModule } from './outsideParts';
 
+/** Seconds, more than one block. */
+const LOOK_AHEAD = 0.01;
+
 /** The outside parts alone, on the Transport of a `Tone.Offline()` render. */
 export async function renderOutsideParts(
   Tone: ToneModule,
@@ -11,8 +14,14 @@ export async function renderOutsideParts(
   song: Song
 ): Promise<AudioBuffer> {
   const rendered = await Tone.Offline(
-    ({ transport }) => {
+    (context) => {
+      // Without a lookahead Tone calls an event when its 128-sample block has
+      // passed, and starts the sound up to 2.7 ms late.
+      context.lookAhead = LOOK_AHEAD;
       // An offline render has a Transport of its own, at 120 until it is told.
+      const { transport } = context;
+      // The ticks of the page's Transport, which the adapter has set.
+      transport.PPQ = song.ppqn;
       transport.timeSignature = song.beatsPerBar;
       song.musicalTime.tempos.forEach(({ tick, bpm, interpolation }) => {
         const time = song.secondsAt(tick);
@@ -20,7 +29,7 @@ export async function renderOutsideParts(
         if (interpolation === 'linear') transport.bpm.exponentialRampToValueAtTime(bpm, time);
         else transport.bpm.setValueAtTime(bpm, time);
       });
-      createOutsideParts(Tone, switches);
+      createOutsideParts(Tone, switches, song.ppqn);
       transport.start(0);
     },
     duration,

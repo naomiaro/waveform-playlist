@@ -97,9 +97,9 @@
 <main>
   <h1>dawcore + Tone.js — your own parts on Tone's Transport</h1>
   <p>
-    The clicks, the kick and the bass are clips of the editor. The hi-hat, the melody, the bell and
-    the echo are not: this page schedules them on <code>Tone.getTransport()</code> itself, in Tone's
-    notation. The readout says how far apart the two are.
+    The clicks, the kick and the bass are clips of the editor. The hi-hat, the melody, the bell, the
+    block and the echo are not: this page schedules them on <code>Tone.getTransport()</code> itself,
+    in Tone's notation. The readout says how far apart the two are.
   </p>
 
   <script type="module">import '@dawcore/components';</script>
@@ -113,6 +113,7 @@
     <label>Tempos <select id="preset"></select></label>
     <label>Tempo at the start <input id="bpm" type="number" step="1" /></label>
     <label>Meter <select id="meter"></select></label>
+    <label>Ticks per quarter note (loads the page again) <select id="ppqn"></select></label>
     <button type="button" id="export">Export WAV</button>
   </div>
   <fieldset id="parts"><legend>Outside the editor</legend></fieldset>
@@ -132,14 +133,16 @@
     import * as Tone from 'tone';
     import { createArrangement } from '@waveform-playlist/engine';
     import { createToneAdapter } from '@waveform-playlist/playout';
-    import { ToneTransportDemo, readoutText, verdictText } from '../tone-transport/demo.ts';
-    import { ALL_ON, PARTS } from '../tone-transport/outsideParts.ts';
+    import {
+      PPQNS, ToneTransportDemo, loadWithPpqn, ppqnOfPage, readoutText, verdictText,
+    } from '../tone-transport/demo.ts';
+    import { ALL_ON, partList } from '../tone-transport/outsideParts.ts';
     import { downloadFile, mixToWav } from '../tone-transport/exportWav.ts';
     import {
       BPM_LIMITS, METERS, PRESETS, buildTracks, createSong, presetBpm,
     } from '../tone-transport/song.ts';
 
-    const PPQN = 960;
+    const PPQN = ppqnOfPage();
     const byId = (id) => document.getElementById(id);
     const editor = byId('editor');
     let choice = { preset: 'one', meter: '4/4', bpm: presetBpm('one') };
@@ -188,6 +191,9 @@
     const option = (value, label) => new Option(label, value);
     byId('preset').append(...PRESETS.map(({ id, label }) => option(id, label)));
     byId('meter').append(...METERS.map((meter) => option(meter, meter)));
+    byId('ppqn').append(...PPQNS.map((ppqn) => option(ppqn, String(ppqn))));
+    byId('ppqn').value = String(PPQN);
+    byId('ppqn').addEventListener('change', ({ target }) => loadWithPpqn(target.value));
     byId('bpm').value = String(choice.bpm);
     byId('bpm').min = String(BPM_LIMITS.min);
     byId('bpm').max = String(BPM_LIMITS.max);
@@ -203,7 +209,7 @@
       isLooping = !isLooping;
       followLoop();
     });
-    for (const { id, label } of PARTS) {
+    for (const { id, label } of partList(PPQN)) {
       const box = Object.assign(document.createElement('input'), { type: 'checkbox', checked: true });
       box.dataset.part = id;
       box.addEventListener('change', () => {

@@ -2,7 +2,7 @@
  * Whether what is scheduled on Tone's Transport is on the song's beats:
  * measured from the times Tone gives the callbacks, not from the ear.
  */
-import type { OutsideParts, PartId, ToneModule } from './outsideParts';
+import { TICKS_BEAT, type OutsideParts, type PartId, type ToneModule } from './outsideParts';
 import type { Song } from './song';
 
 /**
@@ -47,6 +47,8 @@ export interface SyncReadout {
   readonly worstMsByPart: Readonly<Partial<Record<PartId, number>>>;
   /** From bar 3 of the song to the bell; `null`: it did not ring. */
   readonly bellMs: number | null;
+  /** From its beat to the part scheduled in ticks. */
+  readonly ticksMs: number | null;
   readonly echoSeconds: number;
   readonly songEighthSeconds: number;
   readonly isInTime: boolean | null;
@@ -119,6 +121,16 @@ export class SyncMeter {
     return seconds;
   }
 
+  /** Of a part with one place in the song: its furthest event from there, in ms. */
+  private _worstFrom(id: PartId, place: number): number | null {
+    const events = this._events.filter(({ part }) => part === id);
+    if (events.length === 0) return null;
+    return events.reduce((max, { songSeconds }) => {
+      const from = (songSeconds - place) * 1000;
+      return Math.abs(from) > Math.abs(max) ? from : max;
+    }, 0);
+  }
+
   read(parts: OutsideParts | null): SyncReadout {
     const { ppqn, beatsPerBar, tickAt, secondsAt } = this._song;
     const transport = this._tone.getTransport();
@@ -135,16 +147,13 @@ export class SyncMeter {
         worst(this._events.filter((event) => event.part === part)),
       ])
     );
-    const bells = this._events.filter(({ part }) => part === 'bell');
-    const bellAt = secondsAt(2 * beatsPerBar * ppqn);
-    const bellMs =
-      bells.length > 0
-        ? bells.reduce((max, { songSeconds }) => {
-            const from = (songSeconds - bellAt) * 1000;
-            return Math.abs(from) > Math.abs(max) ? from : max;
-          }, 0)
-        : null;
-    const beatsApart = toneBeats - songBeats;
+    const bellMs = this._worstFrom('bell', secondsAt(2 * beatsPerBar * ppqn));
+    const ticksMs = this._worstFrom('ticks', secondsAt(TICKS_BEAT * ppqn));
+    const loop = this._player.loop();
+    const loopBeats = loop ? (tickAt(loop.end) - tickAt(loop.start)) / ppqn : 0;
+    // At a loop's end Tone's position goes back with its next update, up to 50 ms on.
+    const isBeforeWrap = loop !== null && Math.abs(toneBeats - songBeats - loopBeats) < 0.2;
+    const beatsApart = toneBeats - songBeats - (isBeforeWrap ? loopBeats : 0);
     const worstMs = this._events.length > 0 ? worst(this._events) : null;
     return {
       isPlaying: clock !== null,
@@ -157,12 +166,13 @@ export class SyncMeter {
       worstMs,
       worstMsByPart: byPart,
       bellMs,
+      ticksMs,
       echoSeconds: parts?.delaySeconds() ?? 0,
       songEighthSeconds: eighth,
       isInTime:
         worstMs === null
           ? null
-          : Math.max(worstMs, Math.abs(bellMs ?? 0)) <=
+          : Math.max(worstMs, Math.abs(bellMs ?? 0), Math.abs(ticksMs ?? 0)) <=
               IN_TIME_MS + 60000 / (transport.bpm.value * transport.PPQ) &&
             Math.abs(beatsApart) <= IN_TIME_BEATS,
     };

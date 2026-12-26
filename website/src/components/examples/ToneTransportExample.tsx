@@ -44,11 +44,14 @@ import {
 } from '@waveform-playlist/ui-components';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import {
+  PPQNS,
   ToneTransportDemo,
+  loadWithPpqn,
+  ppqnOfPage,
   readoutText,
   verdictText,
 } from '../../../../examples/tone-transport/demo';
-import { ALL_ON, PARTS, type PartId } from '../../../../examples/tone-transport/outsideParts';
+import { ALL_ON, partList, type PartId } from '../../../../examples/tone-transport/outsideParts';
 import { downloadFile, mixToWav } from '../../../../examples/tone-transport/exportWav';
 import {
   BPM_LIMITS,
@@ -63,8 +66,8 @@ import {
 } from '../../../../examples/tone-transport/song';
 import type { SyncReadout } from '../../../../examples/tone-transport/syncMeter';
 
-/** The Tone.js adapter's own. */
-const PPQN = 192;
+/** The page is client-only: its address is there when this module loads. */
+const PPQN = ppqnOfPage();
 const FIRST_CHOICE: SongChoice = { preset: 'one', meter: '4/4', bpm: presetBpm('one') };
 
 const Controls = styled.div`
@@ -330,6 +333,16 @@ function DemoControls({ children }: { children: React.ReactNode }) {
             ))}
           </BaseSelectSmall>
         </InlineLabel>
+        <InlineLabel>
+          Ticks per quarter note (loads the page again){' '}
+          <BaseSelectSmall value={PPQN} onChange={(e) => loadWithPpqn(e.target.value)}>
+            {PPQNS.map((ppqn) => (
+              <option key={ppqn} value={ppqn}>
+                {ppqn}
+              </option>
+            ))}
+          </BaseSelectSmall>
+        </InlineLabel>
         <BaseButton
           type="button"
           aria-disabled={isExporting || undefined}
@@ -342,7 +355,7 @@ function DemoControls({ children }: { children: React.ReactNode }) {
       </Controls>
       <Parts>
         <legend>Outside the editor</legend>
-        {PARTS.map(({ id, label }) => (
+        {partList(PPQN).map(({ id, label }) => (
           <InlineLabel key={id}>
             <BaseCheckbox
               type="checkbox"
@@ -368,7 +381,7 @@ export function ToneTransportExample() {
   const arrangement = useCreateArrangement(() => buildTracks(firstSong), {
     musicalTime: firstSong.musicalTime,
   });
-  const createAdapter = useToneAdapter();
+  const createAdapter = useToneAdapter({ ppqn: PPQN });
 
   return (
     <WebAudioProvider

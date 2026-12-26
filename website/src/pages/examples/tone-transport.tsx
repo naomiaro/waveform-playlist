@@ -29,7 +29,7 @@ export default function ToneTransportPage(): React.ReactElement {
         <h1>Tone Transport Example</h1>
         <p>
           The clicks, the kick and the bass are clips of the editor. The hi-hat, the melody, the
-          bell and the echo are not: this page schedules them on <code>Tone.getTransport()</code>{' '}
+          bell, the block and the echo are not: this page schedules them on <code>Tone.getTransport()</code>{' '}
           itself, in Tone's notation. The readout says how far apart the two are, from the times
           Tone gives the callbacks.
         </p>
