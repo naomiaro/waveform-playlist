@@ -1,6 +1,11 @@
 /** Pure list helpers of `TrackAnnotations`. Internal. */
-import { annotationEntryProblem } from '@waveform-playlist/core';
+import { annotationEntryProblem, updateAnnotationsIfValid } from '@waveform-playlist/core';
 import type { AnnotationData, AnnotationProblem } from '@waveform-playlist/core';
+
+/** The rule of a list that `list` breaks, or null: core's check of a write, with no store. */
+export function listProblem(list: readonly AnnotationData[]): AnnotationProblem | null {
+  return updateAnnotationsIfValid({ update: (fn) => void fn([]) }, () => list);
+}
 
 /** An annotation's lines from its text: trimmed and split at newlines; `['']` for no text. */
 export function textToLines(text: string): string[] {

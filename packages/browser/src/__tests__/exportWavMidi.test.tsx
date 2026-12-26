@@ -170,6 +170,7 @@ function exportUnder(value: PlayoutAdapterSource | typeof BLOCKED) {
 
 const sourceOf = (adapter: Partial<PlayoutAdapter> | null): PlayoutAdapterSource => ({
   next: async () => adapter as PlayoutAdapter | null,
+  onLeaves: () => () => {},
 });
 
 /**
@@ -400,7 +401,7 @@ describe('exportWav renders MIDI tracks (#759)', () => {
     const adapter = midiAdapter();
     let arrive!: (adapter: PlayoutAdapter) => void;
     const next = () => new Promise<PlayoutAdapter>((resolve) => (arrive = resolve));
-    const { result } = exportUnder({ next });
+    const { result } = exportUnder({ ...sourceOf(null), next });
     let done = false;
     await act(async () => {
       const file = result.current.exportWav([midiTrack('M')], [], { autoDownload: false });
@@ -415,7 +416,9 @@ describe('exportWav renders MIDI tracks (#759)', () => {
 
   it('does not wait for an engine without a MIDI track', async () => {
     const next = vi.fn(() => new Promise<never>(() => {}));
-    await run(exportUnder({ next }), [audioTrack('A', { audioBuffer: {} as AudioBuffer })]);
+    await run(exportUnder({ ...sourceOf(null), next }), [
+      audioTrack('A', { audioBuffer: {} as AudioBuffer }),
+    ]);
     expect(next).not.toHaveBeenCalled();
   });
 

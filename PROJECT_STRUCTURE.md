@@ -103,7 +103,8 @@ waveform-playlist/
   - `sliderTouch.ts` — `followSliderTouch(input, press)`, `SLIDER_TOUCH_ACTION`: a finger that scrolls from a range input leaves its value; every slider of both editors and of the WAM parameter panel uses it
   - `holdFocus.ts` — `holdFocus(doc, isMoved)`: gives the focus back to an element that lost it by being moved in the DOM (a dragged clip or track in React, a track reorder in dawcore)
   - `focusAfterRemoval.ts` — where the focus goes when its item is removed: `focusAfterRemoval(focusedId, before, after)`, `createRowFocus(isDragged?)` (the rows of track controls of both editors), `ignoreHeldEnter(event)`
-  - `annotations/bounds.ts` — `applyAnnotationBounds(current, changes)`, `AnnotationBoundsChange`: writes `start`/`end` by id, keeps everything else, returns `current` when nothing changes (what an edge drag's release writes)
+  - `annotations/bounds.ts` — `applyAnnotationBounds(current, changes)`, `AnnotationBoundsChange`: writes `start`/`end` by id, keeps everything else, returns `current` when nothing changes (what the tempo sweep writes)
+  - `annotations/edgeMove.ts`, `edgeDrag.ts`, `edgeTypes.ts`, `edgeMerge.ts` (internal) — how a boundary key (`moveAnnotationEdge`) and an edge drag (`moveAnnotationEdgeDrag` and the functions of its record, `AnnotationEdgeDrag`) move an annotation's edge, in seconds or ticks; browser's hooks and dawcore's track and drag handler run them
   - `annotations/sameList.ts` (not exported) — whether two lists hold the same content; when a rule adjusted a change back to that, the store tells nobody
   - `annotations/secondsSweep.ts` — `createAnnotationSecondsSweep(options)`: the seconds of tick-based annotations from their ticks at the tempo there is; `WebAudioProvider` and `<daw-editor>` run it
   - `annotations/lookup.ts` — `createAnnotationLookup()`, `AnnotationLookup`: per-frame lookups for a playback loop, `atTime` (the annotation the playhead is in: `start <= time < end`, the first in list order) and `byId`, cached against the array's identity. Both React providers and dawcore's annotation lane and list find the playing annotation with it
@@ -405,7 +406,7 @@ interface AudioClip {
   │   ├── createProviderPlayback.ts     # a provider's playback over core's play state (#1341): the frame loop, the two time refs, the playing annotation's mark, the cursor a selection drag draws
   │   ├── usePausedAnnotationMark.ts    # while paused, the playing annotation is the one the cursor is in
   │   ├── usePlayback.ts                # usePlayback: reads the play state into React; usePlayer: gives it the provider's engine or media player
-  │   ├── useAdapterSource.ts           # the adapter for the WAV export: the one in place, or of the engine being built
+  │   ├── useAdapterSource.ts           # the adapter for the WAV export: the one in place, or of the engine being built; tells an annotation edge drag that the engine leaves
   │   ├── useNextPlayer.ts              # what a waiting play waits for: the engine or the media player in place, or the next one
   │   ├── useMergedTheme.ts             # the theme prop merged over defaultTheme
   │   ├── useAnnouncer.tsx              # the announcer of a provider (core's) and the two live regions it draws
@@ -481,7 +482,6 @@ interface AudioClip {
   │   ├── ClipCollisionModifier.ts      # Prevents overlapping clips during drag
   │   └── SnapToGridModifier.ts         # Snap-to-grid of clip moves, by a snap function
   ├── utils/                            # Pure helpers (among them:)
-  │   ├── annotationBoundaryKeys.ts     # What the [ ] { } keys do to an annotation list (moveAnnotationStart / moveAnnotationEnd)
   │   ├── stableTemplate.ts             # Keeps the controls part's children while a new render hands it equal ones
   │   ├── derivePeaks.ts                # Peaks per clip, derived during render
   │   ├── placeholderPeaks.ts           # The drawing record (isPlaceholder) of a clip that is still loading
@@ -807,7 +807,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
 - **Annotations (`src/annotations/`, #983):** `<daw-annotation-track>` owns its annotations in a core `AnnotationStore`; the `<daw-annotation>` children are the page's declaration and the library writes none of their attributes or text. Internal (not exported)
   - `track-annotations.ts` — `TrackAnnotations`, the owner one track makes for its life: the store, a life-long `MutationObserver` on the track, the read-only `view` behind `track.annotationStore`, requests from the elements, the selection and the `daw-annotation-update` dispatch; `track-flush.ts` (the flush: one `store.update` from the observer's records and the waiting entries, and the take-over of a move), `track-judgement.ts` (the end-of-task judgement: what is still refused is detached and warned about), `track-events.ts`, `track-links.ts` (element to annotation id), `track-registry.ts` (module-wide host/element/owner links and the removal stash), `track-records.ts`, `track-selection.ts`, `track-patch.ts`
   - `reconcile.ts`, `reconcile-stable.ts`, `rekeys.ts` — the flush's pure step: removals, then re-keys until stable, then entries and moves in DOM order, judged on the final list; `changed-ids.ts` (the values that changed since the last dispatch), `parsing.ts` (a child the HTML parser may still be filling), `generated-id.ts`
-  - `boundary-keys.ts`, `boundary-merge.ts` — the library's edits as one store write each: the boundary methods and keys, and the drag's merge of edges into the current list (tick space and seconds space). The tempo sweep that derives the seconds of tick-based annotations is core's (`controllers/annotation-controller.ts` runs it; `interactions/annotation-drag.ts` is the edge drag)
+  - `editor-tempo.ts` — the tempo of the host editor, for core's edge rule (the boundary methods and keys). The tempo sweep that derives the seconds of tick-based annotations is core's (`controllers/annotation-controller.ts` runs it; `interactions/annotation-drag.ts` is the edge drag)
 - **Effects Chain (`src/effects/`):**
   - `effects-chain-controller.ts` — `EffectsChainController`, an ordered effect chain wired between owned input/output gain nodes; chain operations (add/remove/move/bypass) are kind-agnostic (`'native' | 'wam'`)
   - `effect-registry.ts` — the `native-*` built-in effects (BaseAudioContext nodes), registered on import through the shared registry in `@waveform-playlist/core` (`packages/core/src/effects/registry.ts`: `registerEffect` / `getEffectDefinitions` / `prepareEffect` / `createEffectInstance`, also used by the React effects hooks)
