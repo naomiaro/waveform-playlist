@@ -42,6 +42,8 @@ interface Playhead {
 }
 
 interface TimedMicrophone {
+  /** Loads the tap on the context a take will record with, so that it has the take's first sample. */
+  prepare(context: AudioContext): Promise<void>;
   followPlayhead(read: () => Playhead): void;
   stopFollowing(): void;
   check(clip: TakeClip): TakeCheck;
@@ -86,17 +88,19 @@ function installTimedMicrophone() {
     source.connect(node);
     taps.push(tap);
   };
+  const loadTap = (on: AudioContext) => {
+    const loaded = tapModules.get(on);
+    if (loaded) return loaded;
+    const url = URL.createObjectURL(new Blob([TAP], { type: 'text/javascript' }));
+    const added = { ready: false, loading: on.audioWorklet.addModule(url) };
+    added.loading = added.loading.then(() => void (added.ready = true));
+    tapModules.set(on, added);
+    return added;
+  };
   const createSource = AudioContext.prototype.createMediaStreamSource;
   AudioContext.prototype.createMediaStreamSource = function (stream) {
     const source = createSource.call(this, stream);
-    let tapModule = tapModules.get(this);
-    if (!tapModule) {
-      const url = URL.createObjectURL(new Blob([TAP], { type: 'text/javascript' }));
-      const added = { ready: false, loading: this.audioWorklet.addModule(url) };
-      added.loading = added.loading.then(() => void (added.ready = true));
-      tapModule = added;
-      tapModules.set(this, tapModule);
-    }
+    const tapModule = loadTap(this);
     // At once when it can: the source of a take is made as the take starts.
     if (tapModule.ready) addTap(source);
     else void tapModule.loading.then(() => addTap(source));
@@ -129,6 +133,7 @@ function installTimedMicrophone() {
     ] as MediaDeviceInfo[];
 
   window.__mic = {
+    prepare: (on) => loadTap(on).loading,
     followPlayhead(read) {
       following = setInterval(() => {
         const now = read();

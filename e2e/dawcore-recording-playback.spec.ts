@@ -29,7 +29,7 @@ interface EditorProbe extends HTMLElement {
   selectedTrackId: string | null;
   addTrack(config: { name: string }): Promise<string>;
   engine: { pause(): void; getCurrentTime(): number; getAudibleTime(): number };
-  adapter: object;
+  adapter: { audioContext: AudioContext };
   startRecording(stream: MediaStream, options: { overdub: boolean }): Promise<void>;
   arrangement: { getTracks(): { clips: Clip[] }[] };
   seekTo(time: number): void;
@@ -61,6 +61,7 @@ async function openWithMicrophone(page: Page) {
       played: editor.engine.getCurrentTime(),
       heard: editor.engine.getAudibleTime(),
     }));
+    return window.__mic.prepare(editor.adapter.audioContext);
   });
 }
 
@@ -258,7 +259,7 @@ test.describe(
       await openWithMicrophone(page);
       await page.evaluate(() => {
         const editor = document.querySelector('daw-editor') as unknown as EditorProbe;
-        (editor.adapter as CountInAdapter).setCountIn(true);
+        (editor.adapter as unknown as CountInAdapter).setCountIn(true);
         editor.seekTo(2);
       });
       await record(page, 2);
