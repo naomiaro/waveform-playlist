@@ -654,8 +654,8 @@ export class DawEditorElement
   @property({ attribute: 'clip-label' }) clipLabel = '';
   /**
    * Keys of the clip list in place of the defaults (core's
-   * `DEFAULT_CLIP_SHORTCUTS`); an action set to `null` has no key. They act on
-   * the clip that has the focus.
+   * `DEFAULT_CLIP_SHORTCUTS`): one binding per action, and an action left out
+   * keeps its own. They act on the clip that has the focus.
    */
   @property({ attribute: false, noAccessor: true })
   get clipShortcuts(): ClipShortcutMap | null {
