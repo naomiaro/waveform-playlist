@@ -9,9 +9,9 @@ React edits tick-based annotation lists in ticks (#1099). Under `WebAudioProvide
 
 An action button of the annotation list may change `startTick` and `endTick`, or the kind of the list. One that changes only the seconds of a tick-based annotation is refused, with a warning that names the ticks. `AnnotationTextProps` and `AnnotationTextIntegrationProps` have the new optional prop `hasTempo`, which `AnnotationList` passes; an `AnnotationText` without it refuses every change of a tick-based annotation's times, as before.
 
-Seconds that an app writes to the store without their ticks are put back under `WebAudioProvider`, now with one warning for each annotation.
+Seconds that an app writes to the store without their ticks are put back under `WebAudioProvider`, now with one warning for each annotation, also for several in one change.
 
-A snapped annotation edge in React is exactly on the grid line, as in `<daw-editor>`. It was on the nearest sample.
+A snapped annotation edge in React is exactly on the grid line, as in `<daw-editor>`. It was on the nearest sample. With a musical `snap`, an edge in a tick-based list goes to the beats of the engine. Clips, the selection and a seek still go to those of the `BeatsAndBarsProvider`'s `bpm`, so the two differ where the engine has another tempo or several.
 
 `<daw-editor>` warns when the edge of a tick-based annotation is pressed while the editor has no engine. The press did nothing without a word.
 

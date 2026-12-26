@@ -116,7 +116,7 @@ const createAdapter = useToneAdapter();
 
 A value that is not a `SnapTo` (a leftover boolean `snap` from plain JavaScript, for one) does not snap, and development builds warn. Each warning is printed once for the page.
 
-The same value snaps a selection drawn on the timeline, a click that seeks and the dragged edge of an annotation. For a view whose clips do not drag, or under `MediaElementProvider`, give it with `<ClipInteractionOptions snap="beat">` around the view (`import { ClipInteractionOptions } from '@waveform-playlist/browser'`).
+The same value snaps a selection drawn on the timeline, a click that seeks and the dragged edge of an annotation. A musical value counts the beats of the `BeatsAndBarsProvider`'s `bpm`, except for an edge in a [tick-based annotation list](/docs/react/guides/annotations#editing-a-tick-based-list), which goes to the beats of the engine: give the provider the engine's tempo, or the two differ. With several tempos in the engine they differ after the first change. For a view whose clips do not drag, or under `MediaElementProvider`, give it with `<ClipInteractionOptions snap="beat">` around the view (`import { ClipInteractionOptions } from '@waveform-playlist/browser'`).
 
 `snap` can also be a function, your own snap for all of these: it gets an absolute timeline position in samples and returns the snapped one; keep the function's identity stable (`useCallback`, `useMemo`). Left out, `snap` is inherited from a `ClipInteractionOptions` or `ClipInteractionProvider` above (`'off'` at the top), so a nested provider that must not snap says `snap="off"`.
 
