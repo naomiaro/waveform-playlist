@@ -460,7 +460,9 @@ A change needs no new adapter and does not interrupt playback. A take keeps the 
 </script>
 ```
 
-Click the waveform to seek. Omit `peaks-src` for a scrubber-only fallback (no waveform, still playable). See `examples/dawcore-native/player.html` for a runnable demo with both modes.
+Click the waveform to seek. Stop, and the end of the audio, return the cursor to where the play began, or to where a seek moved it since; `seekTo(0)` after `stop()` goes to the start. A pause or a play made on the audio element, by a media key or by the page through `audioElement`, counts as one of the player: `isPlaying`, `isPaused`, the events and the playhead follow it. A `load()` or a new `src` that the page gives `audioElement` itself ends what played or was paused, as a new `src` of the player does. Omit `peaks-src` for a scrubber-only fallback (no waveform, still playable). See `examples/dawcore-native/player.html` for a runnable demo with both modes.
+
+The player tells a screen reader that its audio loaded or could not be loaded, and of Pause, Stop and the end of playback. The messages about the audio use the player's `name` (`<daw-player name="Episode 12">`), or `Untitled` without one; `player.announcementText` translates or silences each message ([Screen Reader Announcements](https://naomiaro.github.io/waveform-playlist/docs/react/guides/screen-readers)).
 
 ## Keyboard Shortcuts
 
@@ -708,17 +710,17 @@ Formatted playback-time readout. Must be inside a `<daw-transport for="editor-id
 
 Standalone single-track player — see [Single-Track Player](#single-track-player). No `adapter`/`AudioContext`/`EditorEngine`; wraps `@waveform-playlist/media-element-playout`.
 
-Attributes: `src`, `peaks-src`, `wave-height` (default `100`), `timescale`, `mono`, `bar-width` (default `1`), `bar-gap` (default `0`), `rounded-bars`, `playback-rate` (default `1`; any finite number goes to the audio element, which decides which rates play, and the property reads the rate that plays; text that is no number plays at `1`). An invalid number draws the default, with a warning ([Number Attributes](./COMPONENTS.md#number-attributes)).
+Attributes: `src`, `name` (what a screen reader hears the audio called), `peaks-src`, `wave-height` (default `100`), `timescale`, `mono`, `bar-width` (default `1`), `bar-gap` (default `0`), `rounded-bars`, `playback-rate` (default `1`; any finite number goes to the audio element, which decides which rates play, and the property reads the rate that plays; text that is no number plays at `1`). An invalid number draws the default, with a warning ([Number Attributes](./COMPONENTS.md#number-attributes)).
 
-Properties: `isPlaying`, `isPaused` (a play was paused and not stopped since), `duration`, `currentTime` (get/set), `volume` (get/set), `audioElement` (underlying `HTMLAudioElement | null`).
+Properties: `isPlaying`, `isPaused` (a play was paused and not stopped since), `duration`, `currentTime` (get/set), `volume` (get/set), `audioElement` (underlying `HTMLAudioElement | null`), `announcementText` (the words a screen reader is told, core's `Partial<AnnouncementText>`).
 
-Methods: `play()`, `pause()`, `stop()`, `seekTo(time)`, `setPlaybackRate(rate)`, `setVolume(volume)`.
+Methods: `play()`, `pause()`, `stop()`, `seekTo(time)`, `setPlaybackRate(rate)`, `setVolume(volume)`, `announce(message, options?)` (says a message of your own to a screen reader; `{ assertive: true }` interrupts: for failures only).
 
-Events: `daw-ready`, `daw-play`, `daw-pause`, `daw-stop`, `daw-timeupdate` (`{ time }`), `daw-ended`, `daw-error` (`{ operation, error }`). A player given a new `src`, removed or moved while playing or paused sends `daw-stop` and is stopped after it.
+Events: `daw-ready`, `daw-play`, `daw-pause`, `daw-stop`, `daw-timeupdate` (`{ time }`), `daw-ended`, `daw-error` (`{ operation, error }`). A player given a new `src`, removed or moved while playing or paused sends `daw-stop` and is stopped after it; so does one whose `audioElement` the page loads itself (`load()`, another `src`).
 
 An emptied `src` (`player.src = ''`, or `setAttribute('src', '')`) after a `src` was set is a new `src` with no audio, as `<audio src="">` is: a play running or paused ends (one `daw-stop`, the playhead at 0), and the audio element fails to load it, reported as any `src` that fails to load: a warning `[dawcore] <daw-player> failed to load src: …` and `daw-error` with `{ operation: 'load', error }` (a `MediaError` of code 4); `daw-ready` does not fire, `duration` is 0 (a click on the waveform seeks nothing, and the ruler no longer shows the old audio's length: it draws as before any audio's metadata), and the waveform stays while `peaks-src` does. An empty `src` set again loads again and fails again, as on `<audio>`. Removing the `src` attribute (and `src = null` or `undefined` from script, which look the same to the element) changes nothing, as on `<audio>`: the audio plays on, or stays paused, and nothing is sent or loaded until a new `src` is set; a move of the player (which stops it, as any move) loads the same audio again, as an `<audio>` keeps its source. A `src` that failed to load is not loaded or reported again after a move, as on `<audio>`; a `play()` then sends `daw-error` with `{ operation: 'play', error }` (a `NotSupportedError`), as the audio element refuses a play of a failed source. Setting `src` again, to the same value too (`setAttribute('src', url)` or `player.src = url`), starts a new load, as on `<audio>`: a play running or paused ends (one `daw-stop`), and the source loads again (`daw-ready`, or `daw-error` with `operation: 'load'` if it fails again). A player whose first `src` is empty (`<daw-player src="">`, or `src = ''` on a player that never loaded) reports it the same way (`daw-error` with `operation: 'load'`), as `<audio src="">` fires `error`; a `play()` then sends `daw-error` with `operation: 'play'` (the audio element refuses it with a `NotSupportedError`). An empty `src` that was reported is not loaded again by a move; one moved before its error arrived is loaded once on the moved player and reported then, as an `<audio>` still fires its `error`. A player given no `src` at all loads nothing and reports nothing. A `src` set while the player is out of the page, an empty one too, is loaded when it is put back (and an empty one reported then), also when the attribute is removed in a later task before then, as an `<audio>` keeps its current source. A `src` set and removed in the same task is seen as the removal alone: the player keeps its source (and plays on), where an `<audio>` would stop and empty.
 
-A play the browser refuses (no source, or autoplay blocked) is reported as `daw-error` with `{ operation: 'play', error }`, the browser's error, as React's `MediaElementProvider` calls `onPlayRefused`; a paused play it was to resume ends first (one `daw-stop`). A play cancelled by a pause or a stop before it started is not reported. `stop()` sends `daw-stop` only: the audio element's late `pause` event sends no `daw-pause`.
+A play the browser refuses (no source, or autoplay blocked) is reported as `daw-error` with `{ operation: 'play', error }`, the browser's error, as React's `MediaElementProvider` calls `onPlayRefused`; the `daw-play` of that play is followed by one `daw-stop` first, and the cursor stays where it was to start. A `src` that failed to load sends `daw-error` alone. A play cancelled by a pause or a stop before it started is not reported. `stop()` sends `daw-stop` only: the audio element's late `pause` event sends no `daw-pause`.
 
 ## Events
 
@@ -1220,6 +1222,52 @@ editor.announce('Mix saved');
 ```
 
 Every message, and what is left silent: [Screen Reader Announcements](https://naomiaro.github.io/waveform-playlist/docs/react/guides/screen-readers).
+
+### `<daw-player>`: Stop and the end go back to where the play began
+
+`<daw-player>` now plays by the rules of `<daw-editor>` and of React's `MediaElementProvider`:
+
+- **Stop, and the end of the audio, put the cursor back where the play began,** or where a seek since moved it. Before, `stop()` went to 0, and the end left the cursor at the end of the audio.
+- **`stop()` while nothing plays or is paused does nothing:** no `daw-stop`, and the cursor stays. Before, it sent `daw-stop` and went to 0.
+- **The end of the audio sends `daw-ended` alone.** Before, a `daw-pause` came first.
+- **`daw-play` and `daw-pause` come during the call of `play()` and `pause()`,** where they followed a moment later, and one `daw-timeupdate` with the time the player rests at comes before `daw-pause`, `daw-stop` and `daw-ended`. So a `play()` and a `stop()` in one task send `daw-play`, `daw-stop`, and `isPaused` is `false` after them (it was `true`).
+- **A play the browser refuses sends `daw-play`, `daw-stop`, then `daw-error`** (`operation: 'play'`), and rests where it was to start. Before, only a refused resume had the `daw-stop`. A play of a `src` that failed to load still sends `daw-error` alone.
+- **A `src` that fails while it plays ends the play:** `daw-stop`, then `daw-error` (`operation: 'load'`), with the cursor where it was. Before, `isPlaying` stayed `true`.
+- **`play()` in the same task as a new `src` plays that `src`,** as on `<audio>`. Before, it played the old audio, which the new `src` then stopped, or, with none, only warned.
+- **`play()` during playback is a new play from there:** it sends another `daw-play`, and a Stop returns to that place. Before, it sent nothing, and the audio played on.
+- **A pause or a play made on the audio element** (a media key, or `player.audioElement.pause()`) is the player's: `daw-pause` or `daw-play`, with `isPlaying` and `isPaused` right. Before, such a pause sent `daw-pause` and left `isPlaying` `true`.
+- **A `load()` or a new `src` the page gives the audio element itself** while playing or paused ends the play, as a new `src` of the player does: one `daw-stop`, no `daw-pause`, `isPlaying` and `isPaused` `false`, the cursor at 0, and a screen reader is not told. Before, no event came and `isPlaying` stayed `true`. A `currentTime` set on the element at rest moves the playhead and sends a `daw-timeupdate`, and `playbackRate` reads the speed the element plays at (a `load()` puts it back to 1).
+- **`seekTo()` before the audio has loaded is kept,** where it went to 0; before the player is in the page too, for its first `src`. One with a time that is no number is ignored with a console warning. Before, it threw a `TypeError`.
+
+**Find:** `stop()` called or handed over, `isPaused`, and listeners of the player's events:
+
+```bash
+grep -rnE --exclude-dir=node_modules "\.stop([^[:alnum:]]|$)|isPaused|daw-(play|pause|stop|ended|error)([^-[:alnum:]]|$)" .
+```
+
+**Replace with:** to go to the start, call `seekTo(0)` after `stop()`. After the end of audio that was played from a later point, a "play again" button does the same before `play()`. A `daw-pause` listener that also ran at the end moves that work to `daw-ended`.
+
+```js
+player.stop();
+player.seekTo(0);
+```
+
+### `<daw-player>` announces its audio, Pause, Stop and the end to a screen reader
+
+`<daw-player>` now says through live regions of its own that its audio loaded or could not be loaded, and of Pause, Stop and the end of playback. A live region your page fills from the player's events for one of these is read besides it.
+
+**Find:** the live regions, and of them those in a page with a `<daw-player>`:
+
+```bash
+grep -rnE --exclude-dir=node_modules "aria-?[lL]ive|role.{1,6}(alert|status)" .
+```
+
+**Replace with:** the text without the live region. Give the player a `name` (`<daw-player name="Episode 12">` says `Episode 12 loaded`; without one it says `Untitled loaded`). `announcementText` changes, translates or silences (`''`) any message, and `announce()` says one of your own:
+
+```js
+player.announcementText = { stopped: () => '' };
+player.announce('Bookmark saved');
+```
 
 ### `startRecording()` without a stream sends `daw-recording-error`
 
@@ -2305,7 +2353,7 @@ Check each match that is a `<daw-player>`.
 
 ### `<daw-player>` reports a refused play with `daw-error`, `operation: 'play'`
 
-When the browser refuses a play (`play()` with no source, after an emptied `src`; autoplay blocked, with no user gesture), `<daw-player>` sends `daw-error` with `{ operation: 'play', error }`, `error` being the browser's error (`NotSupportedError`, `NotAllowedError`). A paused play that the refused `play()` was to resume ends first: one `daw-stop`, and `isPaused` becomes `false`; the playhead stays where it was. The console warning `[waveform-playlist] MediaElementTrack: play() failed: …` stays. A play cancelled by a pause or a stop before it started (`AbortError`) is not reported. React's `MediaElementProvider` ends the play the same way and calls `onPlayRefused`.
+When the browser refuses a play (`play()` with no source, after an emptied `src`; autoplay blocked, with no user gesture), `<daw-player>` sends `daw-error` with `{ operation: 'play', error }`, `error` being the browser's error (`NotSupportedError`, `NotAllowedError`). It comes after the `daw-play` of that play and one `daw-stop`; `isPlaying` and `isPaused` are `false` then, and the playhead stays where the play was to start. A play of a `src` that failed to load sends `daw-error` alone. The console warning `[waveform-playlist] MediaElementTrack: play() failed: …` stays. A play cancelled by a pause or a stop before it started (`AbortError`) is not reported. React's `MediaElementProvider` ends the play the same way and calls `onPlayRefused`.
 
 Before: nothing was sent; only the console warning said the play had failed, and a refused resume left the player paused.
 

@@ -165,6 +165,24 @@ describe('the end of a play', () => {
   });
 });
 
+describe('a play made on the player, to the end of the selection', () => {
+  const paused = { kind: 'paused', cursor: 3 };
+  const plain = { origin: 2, end: undefined, annotation: null, isSelection: false };
+  it.each<[string, object, Partial<PlayFacts<string>> & { readonly end?: number }]>([
+    ['a plain play', plain, {}],
+    ["the selection's play", { ...plain, end: 6, isSelection: true }, {}],
+    ["an annotation's play", ofAnnotation, {}],
+    ["an annotation's play, its range the selection's", ofAnnotation, { end: 5 }],
+    ["an annotation's play, continuous play on", ofAnnotation, { isContinuous: () => true }],
+  ])('carries %s on as the Play button does', (_name, play, { end = 6, ...given }) => {
+    const now = withA({ selection: { start: 2, end }, ...given });
+    const from = state({ ...paused, play });
+    const [pressed] = run(from, { type: 'toggle' }, now);
+    expect(run(from, { type: 'enginePlayed', from: 3, end }, now)[0]).toEqual(pressed);
+    expect(pressed).toMatchObject({ play: { origin: 2, end, isSelection: true } });
+  });
+});
+
 describe('times', () => {
   it('that are not finite change nothing', () => {
     const events: readonly PlayEvent<string>[] = [
