@@ -161,7 +161,7 @@ A page that let the user press Record while listening stops or pauses first (`pa
 
 What the playlist does during a take, in both editors:
 
-- **Space, the Play/Pause button, `pause()`, Stop, Escape, `stop()` and `stopRecording()` do one thing:** the take ends and is saved, and the playback that runs with it stops. A play that reaches its own end, and an app that pauses or stops the engine itself, end the take too. In v18 the take recorded on, and `stopRecording()` left playback running.
+- **Space, the Play/Pause button, `pause()`, Stop, Escape, `stop()` and `stopRecording()` do one thing:** the take ends and is saved, and the playback that runs with it stops. A play that reaches its own end, and an app that pauses or stops the engine itself, end the take too. In v18 the take recorded on, and `stopRecording()` left playback running. Escape goes before the annotation keys during a take: it ends the take, and a selected annotation stays selected.
 - **A playback that fails ends the take too,** and it is saved: the audio engine refuses the `play()` of an overdub or breaks, or an engine built during the take fails. The error goes to `onPlayRefused`, or to `onError` for a failed build. In v18 the take recorded on alone, with the playhead standing still. A take recorded without playback goes on.
 - **`<PlayPauseButton>` is labelled "Stop" during a take** (the new `stopLabel` prop).
 - **The playhead cannot be moved.** A click or a drag on the timeline, `seekTo()`, `setSelection()`, `playAnnotation()`, the `0` key and `play(time)` with a time other than the cursor's do nothing. `<RewindButton>`, `<FastForwardButton>` and the skip buttons are unavailable (`aria-disabled="true"`). A loop does not wrap; it stays switched on and applies again after the take. In v18 the playback moved and the rest of the take landed at the wrong time.
@@ -705,7 +705,7 @@ grep -rnw "beforeChange" src
 
 The same goes for `new EditorEngine({ adapter, arrangement })` on an arrangement another engine has played. An adapter your app gives tempos or time signatures of its own (`new NativePlayoutAdapter(audioContext, { tempo: 100 })`) keeps those, and the clips move to their beats there.
 
-A `bpm` you give the engine now moves the clips to their beats at it, those whose audio is still loading too, and the adapter gets it. In v18 the clips stayed where they were drawn, and the adapter was not told. A timeline with several tempos refuses a `bpm`, as it refuses `setTempo(bpm)`.
+A `bpm` you give the engine now moves the clips to their beats at it, those whose audio is still loading too, and the adapter gets it. A clip whose audio arrives after a tempo change is as long as it would have been without it: it is not cut for an overlap that only the tempo made. In v18 the clips stayed where they were drawn, and the adapter was not told. A timeline with several tempos refuses a `bpm`, as it refuses `setTempo(bpm)`.
 
 An adapter that throws on the tempos while an engine is built now stops the build: `new EditorEngine()` throws, and `WebAudioProvider` calls `onError` and stays in its loading state until a new `createAdapter` builds an engine. The arrangement keeps its tempos for that one.
 
@@ -761,7 +761,7 @@ import type { TempoInterpolation } from '@waveform-playlist/core';
 
 **Package:** `@waveform-playlist/playout`.
 
-The optional peer range on the engine admits 16 only; it admitted 14 and 15. Engine 15 does not read what the adapter now offers: the `outputLatency` and `roundTripLatency` you give `createToneAdapter()`, the end of a running play that moves, and the MIDI tracks of an export. They were ignored without a word.
+The optional peer range on the engine admits 16 only; it admitted 14 and 15. Engine 15 does not read what the adapter now offers: the `outputLatency` and `roundTripLatency` you give `createToneAdapter()`, the end of a running play that moves, and the MIDI tracks of an export. It ignores them without a word.
 
 **Find:** an app that installs the engine itself (`@waveform-playlist/browser` brings its own):
 
@@ -9309,7 +9309,7 @@ A function update reads the store's list at the moment of the call: two updates 
 
 Both hooks take `store: AnnotationStore | undefined` in place of `annotations` and `onAnnotationsChange`. They read the annotations from the store and write their changes to it:
 
-- **The drag** keeps the `start` and `end` of every annotation it has touched (the dragged one and the neighbours it moved, also one moved back to where it was). Each move is worked out over the store's current list with those bounds on top, so a neighbour your app moved during the drag stops the edge, or is carried by it, from where it is now. With `preview`, the moves are published to the preview (the store's current list with the drag's bounds on top, so a change made elsewhere is drawn at once) and only the release writes: the touched bounds, by id, onto the store's list as it is then; an annotation added during the drag stays, and so does any other edit made elsewhere, except to the `start` and `end` of an annotation the drag has touched: those are the drag's, and Escape writes nothing. Without `preview`, every move writes all the touched bounds, and Escape writes each touched annotation's bounds from the start of the drag back, by id.
+- **The drag** keeps the `start` and `end` of every annotation it has touched (the dragged one and the neighbours it moved, also one moved back to where it was). Each move is worked out over the store's current list with those bounds on top, so a neighbour your app moved during the drag stops the edge, or is carried by it, from where it is now. With `preview`, the moves are published to the preview (the store's current list with the drag's bounds on top, so a change made elsewhere is drawn at once) and only the release writes: the touched bounds, by id, onto the store's list as it is then; an annotation added during the drag stays, and so does any other edit made elsewhere, except to the `start` and `end` of the dragged annotation: those are the drag's, and Escape writes nothing. A neighbour the drag had moved and your app then moved stays where your app put it. Without `preview`, every move writes all the touched bounds, and Escape writes each touched annotation's bounds from the start of the drag back, by id.
 - **The drag ends** and writes nothing more (its preview cleared) when the dragged annotation is removed from the store (a "clear all" included), when the provider is given another store, or when the component unmounts. Without `preview` the moves already written stay.
 - **The boundary keys** (`[`, `]`, `Shift+[`, `Shift+]`) find the active annotation by id in the store's list when the key is pressed. A key at a limit (a start at 0, an end at the end of the audio, an annotation at its shortest) changes nothing and tells no subscriber.
 - **Without a store** (`store: undefined`) both hooks do nothing: there are no annotations to drag, select or move.
