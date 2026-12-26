@@ -180,9 +180,9 @@
     function choose(change) {
       choice = { ...choice, ...change };
       byId('bpm').value = String(choice.bpm);
-      const refusal = demo.setChoice(choice);
+      demo.setChoice(choice);
       followLoop();
-      say(refusal ? `The engine keeps its tempo: ${refusal}` : '');
+      say('');
     }
 
     const option = (value, label) => new Option(label, value);

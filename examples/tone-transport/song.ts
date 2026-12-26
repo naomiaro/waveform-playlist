@@ -193,18 +193,8 @@ export interface SongTarget {
   setTracks(tracks: readonly ArrangementTrack[]): void;
 }
 
-/**
- * Gives the arrangement the song. An engine that plays one tempo refuses
- * several: the clips are then still where the song's tempos put them, and the
- * answer is why.
- */
-export function applySong(target: SongTarget, song: Song): string | null {
-  let refusal: string | null = null;
-  try {
-    target.setMusicalTime(song.musicalTime);
-  } catch (err) {
-    refusal = err instanceof Error ? err.message : String(err);
-  }
+/** Gives the arrangement the song. */
+export function applySong(target: SongTarget, song: Song): void {
+  target.setMusicalTime(song.musicalTime);
   target.setTracks(buildTracks(song));
-  return refusal;
 }

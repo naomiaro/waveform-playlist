@@ -243,9 +243,9 @@ function DemoControls({ children }: { children: React.ReactNode }) {
     const next = { ...choice, ...change };
     setChoice(next);
     setBpmText(String(next.bpm));
-    const refusal = demo.setChoice(next);
+    demo.setChoice(next);
     followLoop(isLooping);
-    setMessage(refusal ? `The engine keeps its tempo: ${refusal}` : '');
+    setMessage('');
   };
 
   const commitBpm = () => {

@@ -63,20 +63,18 @@ export class ToneTransportDemo {
     };
   }
 
-  /** Answers why the engine did not take the tempos, or `null`. */
-  setChoice(choice: SongChoice): string | null {
+  setChoice(choice: SongChoice): void {
     const isSameBars = choice.meter === this._choice.meter && choice.preset === this._choice.preset;
     this._choice = choice;
     this._song = createSong(choice, this._options.ppqn);
     this._meter.setSong(this._song);
-    const refusal = applySong(this._options.arrangement, this._song);
+    applySong(this._options.arrangement, this._song);
     // "2:0:0" and the parts' first ticks are read by Tone when a part is made.
     // A tempo alone leaves them where they are, as in an app.
     if (!isSameBars) {
       this._parts.dispose();
       this._parts = createOutsideParts(this._options.tone, this._switches, this._meter.onEvent);
     }
-    return refusal;
   }
 
   setSwitches(switches: PartSwitches): void {
