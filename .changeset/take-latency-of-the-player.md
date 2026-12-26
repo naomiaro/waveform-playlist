@@ -5,7 +5,7 @@
 '@dawcore/components': patch
 ---
 
-A take skips what the playback that runs with it is heard late, in both editors and in the preview and the clip alike (#1294): the output latency of the playlist's adapter plus the adapter's `lookAhead`. It is read once per take, as soon as the browser reports it, so the preview and the clip agree.
+A take skips what the playback that runs with it is heard late, in both editors and in the preview and the clip alike (#1294): the output latency of the playlist's adapter (or the `roundTripLatency` your app gave it) plus the adapter's `lookAhead`. It is read once per take, as soon as the browser reports it, so the preview and the clip agree.
 
 React with an adapter that is not Tone.js (a `NativePlayoutAdapter`): the clip skipped the latency of Tone's context and its 0.1 s look-ahead, so a performance landed 0.1 s too early, and the preview did not agree with it. `<daw-editor>` with the Tone.js adapter: the 0.1 s look-ahead was not skipped, so a performance landed 0.1 s too late.
 

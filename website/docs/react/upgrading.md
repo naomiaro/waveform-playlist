@@ -11,7 +11,7 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 ## From v18 to v19
 
-The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `spectrogram`, `ui-components` and `worklets` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic; `core` also loses `trackChannelCount`, `resolveRecordingOffsetSamples` and `audibleLatencySamples`, and `ui-components` the theme key `pianoRollSelectedNoteColor`). Upgrade all `@waveform-playlist/*` packages together.
+The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `spectrogram`, `ui-components` and `worklets` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic; `browser` also loses `useRecordingSession`, `setRecordingActive` and `setCurrentTime`; `recording` its functions to pause a take; `core` `trackChannelCount`, `resolveRecordingOffsetSamples` and `audibleLatencySamples`; and `ui-components` the theme key `pianoRollSelectedNoteColor`). Upgrade all `@waveform-playlist/*` packages together.
 
 ## Pre-computed peaks shorter than their clip fill only their own part
 
@@ -41,7 +41,7 @@ grep -rnE "waveformData|loadWaveformData" src
 
 **Package:** `@waveform-playlist/browser`.
 
-A clip with `waveformData` is drawn only from it, at every zoom, and nothing is generated from its audio. At a zoom finer than the peaks reach, the clip keeps its place and its lanes and is blank. v18 drew nothing there either, with a warning for each clip at each such zoom; the console now names the clip once. The prereleases of this version drew that zoom from the clip's audio: a page that relies on that turns on the new `regeneratePeaks` prop. The zoom is never limited or moved by a clip's peaks.
+A clip with `waveformData` is drawn only from it, at every zoom, and nothing is generated from its audio. At a zoom finer than the peaks reach, the clip keeps its place and its lanes and is blank. v18 drew nothing there either, with a warning for each clip at each such zoom; the console now names the clip once. To draw that zoom from the clip's audio, turn on the new `regeneratePeaks` prop. The zoom is never limited or moved by a clip's peaks.
 
 A clip also keeps the lanes of its audio at every zoom. With a two-channel peaks file of six-channel audio it had two lanes; and a clip whose `offset` is past the end of its peaks had none.
 
@@ -219,7 +219,7 @@ const removeTake = arrangement.addTake({
 removeTake();
 ```
 
-An arrangement and an engine come from the same version of `@waveform-playlist/engine`: the arrangement's interface changed, so an engine of an earlier 16.0.0 prerelease refuses this one's arrangement.
+An arrangement and an engine come from the same version of `@waveform-playlist/engine`: the arrangement's interface changed, so engine 15 refuses an arrangement made by engine 16, and engine 16 one made by engine 15.
 
 ## The track of a take cannot be removed, and a lost take is handed to your app
 
@@ -242,16 +242,49 @@ grep -rnE "removeTrack|setTracks|updateTrack|ClearAllButton|Recording completed 
 
 ```tsx
 // Before
-const remove = (trackId: TrackId) => arrangement.removeTrack(trackId);
+const remove = (trackId: string) => arrangement.removeTrack(trackId);
 
 // After
-const remove = async (trackId: TrackId) => {
+const remove = async (trackId: string) => {
   if (arrangement.takeTrackIds.has(trackId)) await stopRecording();
   arrangement.removeTrack(trackId);
 };
 ```
 
-A test double of `Arrangement` needs the new field `takeTrackIds`.
+A test double of `Arrangement` needs the new members `takes`, `addTake()` and `takeTrackIds`.
+
+## A press that began while a button was unavailable does nothing
+
+**Packages:** `@waveform-playlist/browser`, `ui-components`, `annotations`, `core`.
+
+A press (of a mouse, a finger, `Space` or `Enter`) that began while the button was unavailable does nothing, also when the button is available before the release: one held `Space` that stops a recording does not go on to remove its track. To do so the button prevents the default of the `keydown` of `Space` and `Enter` while it is unavailable, and of the repeats of such a press. The event still bubbles, but a listener of yours that ignores an event with `defaultPrevented` ignores these: let it look at the button too (`event.target.getAttribute('aria-disabled') === 'true'`).
+
+In v18 such a button stopped only the click. It holds for the library's buttons that carry `aria-disabled` and for a button of your own with `stopUnavailableClicks`.
+
+**Find:** key listeners that leave a prevented event alone, and tests that hold a key or a pointer on one of these buttons:
+
+```bash
+grep -rn "defaultPrevented" src
+```
+
+**Replace with:** in a listener that acts on `Space` or `Enter` also over an unavailable button, a test of the button beside `defaultPrevented`:
+
+```ts
+// Before
+window.addEventListener('keydown', (event) => {
+  if (event.defaultPrevented || event.key !== 'Enter') return;
+  openDetails();
+});
+
+// After
+window.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' || event.repeat) return;
+  const isUnavailable =
+    event.target instanceof Element && event.target.getAttribute('aria-disabled') === 'true';
+  if (event.defaultPrevented && !isUnavailable) return;
+  openDetails();
+});
+```
 
 ## `useIntegratedRecording` returns where the take starts: drop your own `startSample`
 
@@ -722,6 +755,24 @@ import type { TempoInterpolation } from '@dawcore/transport';
 
 // After
 import type { TempoInterpolation } from '@waveform-playlist/core';
+```
+
+## `@waveform-playlist/playout` needs `@waveform-playlist/engine` 16
+
+**Package:** `@waveform-playlist/playout`.
+
+The optional peer range on the engine admits 16 only; it admitted 14 and 15. Engine 15 does not read what the adapter now offers: the `outputLatency` and `roundTripLatency` you give `createToneAdapter()`, the end of a running play that moves, and the MIDI tracks of an export. They were ignored without a word.
+
+**Find:** an app that installs the engine itself (`@waveform-playlist/browser` brings its own):
+
+```bash
+grep -rn --include=package.json --exclude-dir=node_modules '"@waveform-playlist/engine"' .
+```
+
+**Replace with:** the same install for both:
+
+```bash
+npm install @waveform-playlist/playout@^15.0.0 @waveform-playlist/engine@^16.0.0
 ```
 
 ## An undo after a tempo change brings clips back to their beats
@@ -1439,6 +1490,7 @@ A file made by `exportWav()` or `<ExportWavButton>` ended 0.1 s after the last c
 - **Tone's `Reverb` is in every export** through the functions of `useDynamicEffects()` and `useTrackDynamicEffects()`. It makes its impulse response asynchronously, and the export of a short project started without it, so the file had no reverb. An `effectsFunction` of your own still has to wait for it: `await reverb.ready`.
 - `ExportResult.duration` is the length of `audioBuffer`, the tail included.
 - **Tracks without any clip** reject with `No clips to export`. Before, the file was 0.1 s of silence. `<ExportWavButton>` is available while the first clips load, so a press then goes to `onExportError`. With a `duration` they are exported, as silence.
+- **The type `WamEffectInstance`** (`@waveform-playlist/browser/tone`) has the new member `captureForExport()`, which gives the plugin with the settings it has now. `createWamEffectInstance()` sets it; code that builds the object itself adds it.
 
 **Find:** code that works out an exported file's length from the timeline:
 
@@ -1582,6 +1634,51 @@ grep -rnE "WaveformClipHeaders|CLIP_HEADER_HEIGHT|hasClipHeaders|showHeader" src
 ```
 
 **Replace with:** nothing to take the new height. In a height of your own (a container as high as the rows) use the constant, or 24 for 22. For rows as high as before, take 2 px from `waveHeight`.
+
+## The built-in themes have new colours, and a trim handle draws a solid line
+
+**Packages:** `@waveform-playlist/ui-components`, `browser`.
+
+A clip's trim handle was a see-through white, invisible on `defaultTheme`. It draws a solid line now, 2 px under the pointer and 4 px while dragged, in the new optional theme key `clipBoundaryColor`. The colours below changed so that this line, and a slider's track, are 3:1 against what is next to them (the piano roll's are in the next entry):
+
+| Key                                 | Theme          | v18                      | Now                      |
+| ----------------------------------- | -------------- | ------------------------ | ------------------------ |
+| `selectedWaveFillColor`             | `defaultTheme` | `#00b4d8`                | `#00a1c1`                |
+| `sliderTrackColor`                  | `defaultTheme` | `#ddd`                   | `#767676`                |
+| `waveOutlineColor`                  | `darkTheme`    | `#c49a6c`                | `#ffb15e`                |
+| `waveFillColor`                     | `darkTheme`    | `#1a1612`                | `#000000`                |
+| `waveProgressColor`                 | `darkTheme`    | `rgba(100, 70, 40, 0.6)` | `rgba(100, 70, 40, 0.4)` |
+| `selectedWaveOutlineColor`          | `darkTheme`    | `#e8c090`                | `#ffdca8`                |
+| `selectedWaveFillColor`             | `darkTheme`    | `#241c14`                | `#000000`                |
+| `selectedTrackBackground`           | `darkTheme`    | `#e8c090`                | `#ffdca8`                |
+| `clipHeaderBackgroundColor`         | `darkTheme`    | `rgba(20, 16, 12, 0.85)` | `#14100c`                |
+| `selectedClipHeaderBackgroundColor` | `darkTheme`    | `#3a2c20`                | `#24180e`                |
+| `sliderTrackColor`                  | `darkTheme`    | `#555`                   | `#808080`                |
+
+A pressed Mute and Solo and the remove button take their colours from the new optional keys `muteButtonColor`, `soloButtonColor`, `pressedButtonTextColor` and `removeButtonHoverColor`. In `darkTheme` a pressed Mute is `#d08070` and a pressed Solo `#63c75f`, both with dark text; they were `#dc3545` and `#128293` with white text, which a theme without the keys keeps.
+
+**Find:** the themes, and screenshots that hold these colours:
+
+```bash
+grep -rnE "darkTheme|defaultTheme|WaveformTheme|theme=" src
+```
+
+**Replace with:** nothing, to take the new colours; to keep an old one, set its key to the v18 value. A dark theme of your own that does not start from `darkTheme` sets `clipBoundaryColor`, or the line is `defaultTheme`'s black: a colour 3:1 against both the waveform's colours ([Theming](/docs/react/guides/theming)).
+
+```ts
+// Before
+const theme: Partial<WaveformTheme> = {
+  waveOutlineColor: '#101418',
+  waveFillColor: '#cfe3f7',
+};
+
+// After
+const theme: Partial<WaveformTheme> = {
+  waveOutlineColor: '#101418',
+  waveFillColor: '#cfe3f7',
+  clipBoundaryColor: '#3f78b5',
+};
+```
 
 ## A selected MIDI clip changes its background, not its notes: `pianoRollSelectedNoteColor` is removed
 
@@ -1742,6 +1839,8 @@ The library's own edits no longer throw the adapter's error:
 - a recorded take is saved and `useIntegratedRecording()`'s `error` stays `null`. It said that the take could not be saved, while the take was on its track.
 
 An `arrangement` method your app calls itself still throws the error, after `onAdapterError`. A change the arrangement refuses still throws, with no `onAdapterError`, from the mixer setters too.
+
+The exported type `EngineEvents` has the new member `adaptererror: (error: unknown) => void`. Listening with `engine.on()` needs no change; code that builds a value of the whole type adds it.
 
 **Find:** a `try` around one of those hook functions, or a `window` error handler, that was there for the adapter's error:
 
@@ -4059,14 +4158,12 @@ A test that finds the buttons by name finds "Pause" only while playing and "Play
 
 A built-in button that is unavailable for now has `aria-disabled="true"` instead of `disabled`: `StopButton` while stopped, `SetLoopRegionButton` with no selection and no loop region, `ZoomInButton` / `ZoomOutButton` at their limit or with `disabled`, `ExportWavButton` while it exports or with no tracks, `DownloadAnnotationsButton` with `disabled` or with no annotations, and the move buttons of the reorder grip (`<TrackReorderGrip />`, and ui-components' `ReorderRail` with `upDisabled` / `downDisabled`) at the first and the last track. It keeps focus, a press does nothing, and its click stops at the button, as a disabled button's does (a listener a parent added for the capture phase still sees it). `Space` and `Enter` on it go to the keyboard shortcuts, so after clicking Stop, `Space` plays.
 
-A press (of a mouse, a finger, `Space` or `Enter`) that began while the button was unavailable does nothing, also when the button is available before the release: one held `Space` that stops a recording does not go on to remove its track. To do so the button prevents the default of the `keydown` of `Space` and `Enter` while it is unavailable, and of the repeats of such a press. The event still bubbles, but a listener of yours that ignores an event with `defaultPrevented` ignores these: let it look at the button too (`event.target.getAttribute('aria-disabled') === 'true'`).
-
 `StopButton` is now available while paused too; it is unavailable only while stopped. Before, it was disabled whenever playback was not running, so a paused playlist could not be stopped with it. A cursor move while paused (a click, Rewind, a skip, `seekTo`) moves where Stop returns the cursor: Stop then leaves it where it was moved, under both providers. Before (v16), `stop()` under `WebAudioProvider` after a pause (from code or the Escape shortcut: `StopButton` was disabled while paused) sent the cursor back to where the play began, after a click or a `seekTo` while paused too. Under `MediaElementProvider`, a pause is kept through a replacement of the player for the same audio (a new `name`, fade or `preservesPitch`); the replacement does not move where Stop returns (where the paused play began, or where the cursor was moved while paused), as an engine rebuild under `WebAudioProvider` does not.
 
-**Find:** styles and tests that look for the `disabled` state of these buttons, and key listeners that read `defaultPrevented`:
+**Find:** styles and tests that look for the `disabled` state of these buttons:
 
 ```bash
-grep -rnE ":disabled|toBeDisabled|toBeEnabled|\.disabled\b|\[disabled\]|defaultPrevented" src
+grep -rnE ":disabled|toBeDisabled|toBeEnabled|\.disabled\b|\[disabled\]" src
 ```
 
 **Replace with:** in CSS, `[aria-disabled='true']`; keep hover styles off it with `:not([aria-disabled='true'])`:
@@ -4088,7 +4185,7 @@ const MyStop = styled(StopButton)`
 
 In tests: Playwright's `toBeDisabled()` counts `aria-disabled`, but its `click()` waits for the button to become enabled, so a test that clicks an unavailable button on purpose passes `{ force: true }`. `toBeDisabled()` of `@testing-library/jest-dom` checks only `disabled`: assert `toHaveAttribute('aria-disabled', 'true')`. A test that expected Stop to be disabled after a pause now expects it available.
 
-A button of your own that uses `aria-disabled` can stop its presses the same way with `stopUnavailableClicks` from `@waveform-playlist/ui-components`, as a ref: `<button aria-disabled={off || undefined} ref={stopUnavailableClicks}>`. React handles clicks at its root, so `event.stopPropagation()` in `onClick` does not stop a listener a page added to a parent element. A press that began while the button was unavailable does nothing either.
+A button of your own that uses `aria-disabled` can stop its clicks the same way with `stopUnavailableClicks` from `@waveform-playlist/ui-components`, as a ref: `<button aria-disabled={off || undefined} ref={stopUnavailableClicks}>`. React handles clicks at its root, so `event.stopPropagation()` in `onClick` does not stop a listener a page added to a parent element.
 
 ## `createClipFromSeconds` without a `duration` plays the rest of the source after `offset`
 
@@ -5397,7 +5494,7 @@ Under either provider: `PlayPauseButton`, `StopButton`, `RewindButton`, `FastFor
 ### Behaviour
 
 - **`StopButton` works under both providers, and is unavailable only while stopped.** Before: no library Stop button worked under `MediaElementProvider`, and the hand-built Stop on the MediaElement example pages was always enabled. Now: it is available while playing and while paused, and unavailable (`aria-disabled="true"`) while stopped (see [the `aria-disabled` entry](#unavailable-buttons-use-aria-disabled-and-stop-is-available-while-paused)). After Pause the cursor stays at the pause point until Stop, which returns it to where playback started, or leaves it where a move while paused put it.
-- **`RewindButton`, `FastForwardButton`, `SkipBackwardButton` and `SkipForwardButton` call only `seekTo`.** Before: each called `setCurrentTime(t)` and then, when playing, `play(t)`; Fast Forward and Skip Forward read `duration` from `useTimeline()` to clamp. Now: `seekTo(0)`, `seekTo(end of the audio)` (`useTimeline().duration` under `WebAudioProvider`, the track's `duration` under `MediaElementProvider`) and `seekTo(currentTimeRef.current ± skipAmount)`. `seekTo` holds the time at 0 or later (under `MediaElementProvider` also at the length of the audio; see the next item for `WebAudioProvider`) and, during playback, playback goes on from the new position.
+- **`RewindButton`, `FastForwardButton`, `SkipBackwardButton` and `SkipForwardButton` call only `seekTo`.** Before: each called `setCurrentTime(t)` and then, when playing, `play(t)`; Fast Forward and Skip Forward read `duration` from `useTimeline()` to clamp. Now: `seekTo(0)`, `seekTo(end of the audio)` (`useTimeline().duration` under `WebAudioProvider`, the track's `duration` under `MediaElementProvider`) and `seekTo(currentTimeRef.current ± skipAmount)`. `seekTo` holds the time at 0 or later (under `MediaElementProvider` also at the length of the audio; see the next item for `WebAudioProvider`) and, during playback, restarts playback at the new position.
 - **The `0` shortcut is `seekTo(0)`.** Before: `rewindToStart` of `usePlaybackShortcuts()` (the `0` key of the hook and of `<KeyboardShortcuts playback>`) called `setCurrentTime(0)` and then, when playing, `play(0)`. Now: it calls `seekTo(0)`, as `RewindButton` does.
 - **`seekTo` under `WebAudioProvider` keeps a position past the end of the audio.** Before: `seekTo(t)` clamped `t` to 0…the length of the timeline. `SkipBackwardButton` did not go through it: it called `setCurrentTime(Math.max(0, currentTimeRef.current - skipAmount))`, and `setCurrentTime` does not clamp. Now: the timeline has no end (see [the multitrack timeline has no end](#the-multitrack-timeline-has-no-end-indefiniteplayback-and-fillviewport-are-removed)), so any finite `t` from 0 on is kept, past the end of the audio included, and a `t` that is not a finite number (`NaN`, `Infinity`, `-Infinity`, or `undefined` from plain JavaScript) changes nothing. So `seekTo` called from your code can put the cursor past the end, and Skip Backward from a position past the end lands `skipAmount` earlier (from 30 s over 10 s of audio, at 25 s with the default 5). `SkipForwardButton` changes too: before, it stopped at the end of the audio (`Math.min(duration, …)`); now each press moves the cursor on by `skipAmount`, past the end. `FastForwardButton` goes to the end of the audio and is never disabled.
 - **`seekTo` under `WebAudioProvider` during playback, while the engine is being rebuilt.** Before: the cursor moved, and `play` was not called because there was no engine. Now: `seekTo` calls `play(t)` whenever playback is running, and `play` re-points the play that is waiting for the rebuilt engine to the new position. The re-pointed play is open-ended: if the waiting play was a selection or another range, its end is dropped, as for any `seekTo` during playback.
@@ -8620,7 +8717,7 @@ A track whose clips overlap is refused like the tracks above: `createArrangement
 
 Clips that touch (one ends at the time where the next starts, compared on the clip-time grid) are accepted. A clip still loading counts where its length is known (a `duration`, or `waveformData`), and a clip of unknown length counts at its start: no other clip may start where it starts or cover that point. Before, overlapping clips were accepted, played on top of each other, and a move of 0 pixels next to one could commit a negative start.
 
-Moves and trims stop at a clip still loading, as they stop at a loaded one. When the audio of a clip of unknown length arrives and runs into the next clip, the clip ends where the next one starts, with a warning (`its audio ran into clip "…" and was cut where it starts`); after a tempo change, where the next one started before it, so the clip is as long as if its audio had been there. A clip still loading whose `offset` is at or past the end of its audio is removed when the audio arrives, with a warning, and not as an undo step; before, it stayed loading and its source showed as failed (`clip "<id>": offset is at or past the end of the audio`). To tell the user, read the change that removed it: `arrangement.subscribe((change) => change.removedClips?.filter((c) => c.cause === 'noAudioLeft').forEach(({ trackId, clipId }) => …))`. A take does not start on a track that holds a clip still loading; when an Undo during the take brings one back, the take trims, removes or splits it in seconds where its length is known; one of unknown length that starts under the take is removed when the next clip starts at or before the take's end (it starts at the take's end otherwise), and one that starts before the take is kept and cut where the next clip (at the latest, the take) starts when its audio arrives. A part after the take that its peaks leave with less than one grid unit (1/282,240,000 s) of audio is removed with the take and listed in that change's `removedClips` with `cause: 'requested'`, under its own id (`<id>-carve-<take's end in grid units>` when the part before the take is kept).
+Moves and trims stop at a clip still loading, as they stop at a loaded one. When the audio of a clip of unknown length arrives and runs into the next clip, the clip ends where the next one starts, with a warning (`its audio ran into clip "…" and was cut where it starts`). A clip still loading whose `offset` is at or past the end of its audio is removed when the audio arrives, with a warning, and not as an undo step; before, it stayed loading and its source showed as failed (`clip "<id>": offset is at or past the end of the audio`). To tell the user, read the change that removed it: `arrangement.subscribe((change) => change.removedClips?.filter((c) => c.cause === 'noAudioLeft').forEach(({ trackId, clipId }) => …))`. A take does not start on a track that holds a clip still loading; when an Undo during the take brings one back, the take trims, removes or splits it in seconds where its length is known; one of unknown length that starts under the take is removed when the next clip starts at or before the take's end (it starts at the take's end otherwise), and one that starts before the take is kept and cut where the next clip (at the latest, the take) starts when its audio arrives. A part after the take that its peaks leave with less than one grid unit (1/282,240,000 s) of audio is removed with the take and listed in that change's `removedClips` with `cause: 'requested'`, under its own id (`<id>-carve-<take's end in grid units>` when the part before the take is kept).
 
 Clips that touch in seconds touch in samples wherever a sample count is derived (`clipTimelineSamples`, `clipSourceSamples`: each end is rounded from its own time). Before, a duration was rounded by itself, and about one boundary in eight between back-to-back clips overlapped by one sample.
 
@@ -9212,7 +9309,7 @@ A function update reads the store's list at the moment of the call: two updates 
 
 Both hooks take `store: AnnotationStore | undefined` in place of `annotations` and `onAnnotationsChange`. They read the annotations from the store and write their changes to it:
 
-- **The drag** keeps the `start` and `end` of every annotation it has touched (the dragged one and the neighbours it moved, also one moved back to where it was). Each move is worked out over the store's current list with those bounds on top, so a neighbour your app moved during the drag stops the edge, or is carried by it, from where it is now. With `preview`, the moves are published to the preview (the store's current list with the drag's bounds on top, so a change made elsewhere is drawn at once) and only the release writes: the touched bounds, by id, onto the store's list as it is then; an annotation added during the drag stays, and so does any other edit made elsewhere, except to the `start` and `end` of the dragged annotation: those are the drag's, and Escape writes nothing. A neighbour the drag had moved and your app then moved stays where your app put it. Without `preview`, every move writes all the touched bounds, and Escape writes each touched annotation's bounds from the start of the drag back, by id.
+- **The drag** keeps the `start` and `end` of every annotation it has touched (the dragged one and the neighbours it moved, also one moved back to where it was). Each move is worked out over the store's current list with those bounds on top, so a neighbour your app moved during the drag stops the edge, or is carried by it, from where it is now. With `preview`, the moves are published to the preview (the store's current list with the drag's bounds on top, so a change made elsewhere is drawn at once) and only the release writes: the touched bounds, by id, onto the store's list as it is then; an annotation added during the drag stays, and so does any other edit made elsewhere, except to the `start` and `end` of an annotation the drag has touched: those are the drag's, and Escape writes nothing. Without `preview`, every move writes all the touched bounds, and Escape writes each touched annotation's bounds from the start of the drag back, by id.
 - **The drag ends** and writes nothing more (its preview cleared) when the dragged annotation is removed from the store (a "clear all" included), when the provider is given another store, or when the component unmounts. Without `preview` the moves already written stay.
 - **The boundary keys** (`[`, `]`, `Shift+[`, `Shift+]`) find the active annotation by id in the store's list when the key is pressed. A key at a limit (a start at 0, an end at the end of the audio, an annotation at its shortest) changes nothing and tells no subscriber.
 - **Without a store** (`store: undefined`) both hooks do nothing: there are no annotations to drag, select or move.

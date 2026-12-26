@@ -936,6 +936,8 @@ npm install @dawcore/transport@^0.0.18
 npm install @waveform-playlist/playout@^15.0.0
 ```
 
+A page that builds on the transport's own `ClipPlayer`: its constructor takes no `SampleTimeline`, and `setLoop()` and `setLoopSamples()` are gone, with nothing to call in their place (`Transport` stops the clips at a wrap).
+
 ### Focus moves to the next track when the track that has it is removed
 
 Removing a track while one of its controls had the keyboard focus left the focus on `<body>`. It now goes to the same control of the next track, else of the previous one, else to the timeline ([Focus after a removal](./COMPONENTS.md#focus-after-a-removal)); an Undo that takes the track out does the same. One press of Enter on `<daw-remove-track-button>` is one click, however long the key is held.
@@ -959,6 +961,20 @@ grep -n '"@waveform-playlist/engine"' package.json
 ```
 
 **Replace with:** `npm install @waveform-playlist/engine@16`.
+
+### `@waveform-playlist/worklets` is installed with the editor, and a take whose peaks fail is kept (#683)
+
+`@waveform-playlist/worklets` is a dependency of `@dawcore/components` (it holds the peaks worker as well as the recording processor), no longer an optional peer. A page that installed it for recording needs to do nothing; it may remove it from its own dependencies.
+
+A recorded take whose peaks cannot be made is kept on its track with no waveform and one console warning, as any clip whose peaks fail. `daw-recording-clip-add` follows it when the editor is in the page, and `daw-error` with `operation: 'recording-peaks'` is no longer sent.
+
+**Find:**
+
+```bash
+grep -rn "recording-peaks" --exclude-dir=node_modules .
+```
+
+**Replace with:** a `daw-error` handler for `'recording-peaks'` can go; a take that was reported there is now on its track.
 
 ### A take cannot be paused, starts only at rest, and ends with playback
 
@@ -1480,7 +1496,7 @@ const wave = getComputedStyle(editor).getPropertyValue('--daw-wave-color').trim(
 
 ### The trim handles, the waveform, the piano-roll notes and the slider tracks have new default colours
 
-A clip's trim handle drew see-through white under the pointer (1.65:1 against the default bars, 2.17:1 while dragged). It now draws a solid line of the new `--daw-clip-boundary-color` (default `#ad6020`, a burnt orange) on the clip's edge, 2 px wide under the pointer and 4 px while dragged (core's `CLIP_BOUNDARY_LINE_WIDTH` and `CLIP_BOUNDARY_DRAG_LINE_WIDTH`), and nothing beside it, the same as the React editor's handle. In forced colours it is a `Highlight` line. So that one line is 3:1 against everything a clip draws under it, the bars and notes are a brighter incandescent amber: `--daw-wave-color` is `#ffc47a` (was `#c49a6c`; the bars are 10.2:1 against the track background, were 6.2:1), and `--daw-piano-roll-note-color` is `#ffc47a` (was `#2a7070`; 10.9:1 against the piano-roll background, was 3.0:1). `--daw-piano-roll-selected-note-color` is removed (see the next entry). `--daw-ruler-color` keeps `#c49a6c`. A track slider's track, `--daw-controls-slider-track`, is `rgba(255, 255, 255, 0.36)` (was `0.12`): 3.3:1 against the controls background, was 1.4:1, and 3.5:1 against the thumb.
+A clip's trim handle drew see-through white under the pointer (1.65:1 against the default bars, 2.17:1 while dragged). It now draws a solid line of the new `--daw-clip-boundary-color` (default `#ad6020`, a burnt orange) on the clip's edge, 2 px wide under the pointer and 4 px while dragged (core's `CLIP_BOUNDARY_LINE_WIDTH` and `CLIP_BOUNDARY_DRAG_LINE_WIDTH`), and nothing beside it, the same as the React editor's handle. In forced colours it is a `Highlight` line. So that one line is 3:1 against everything a clip draws under it, the bars and notes are a brighter incandescent amber: `--daw-wave-color` is `#ffc47a` (was `#c49a6c`; the bars are 10.2:1 against the track background, were 6.2:1), and `--daw-piano-roll-note-color` is `#ffc47a` (was `#2a7070`; 10.9:1 against the piano-roll background, was 3.0:1). `--daw-piano-roll-selected-note-color` is removed ([a selected MIDI clip changes its background](#the-selected-track-has-a-mark-its-controls-are-a-named-group-and-a-selected-midi-clip-changes-its-background)). `--daw-ruler-color` keeps `#c49a6c`. A track slider's track, `--daw-controls-slider-track`, is `rgba(255, 255, 255, 0.36)` (was `0.12`): 3.3:1 against the controls background, was 1.4:1, and 3.5:1 against the thumb.
 
 **Find:** a page that relies on the default wave, note or slider-track colours, or styles `.clip-boundary` (it is in the editor's shadow root, which a page stylesheet does not reach):
 
@@ -2436,7 +2452,7 @@ grep -n '"@waveform-playlist/engine"' package.json
 
 ### `play()` does nothing before the first ready: `canPlay` and `daw-ready` on `<daw-editor>`
 
-`<daw-editor>` has a first ready, as the React `WebAudioProvider` has. It is the arrangement's own (engine's `arrangement.canPlay`, which the React provider reads too): the first time an engine is built, no source is pending and no track is on its way. The editor waits for `<daw-track>` elements in it that have not registered yet, tracks `addTrack()`, `loadFiles()` or a drop queued, and the tracks of a `loadMidi()` in progress. A `<daw-track>` whose element is not defined is not counted (`@dawcore/components` defines `<daw-track>` before `<daw-editor>`, so the order of the import and the markup does not matter); a `<daw-clip>` added to a track that has already entered is an edit: the editor does not hold for it before it registers (its audio is then a source, waited for like any other while the first ready has not come). It fires `daw-ready` then, and the new read-only `canPlay` becomes `true`. Each editor fires it once for each arrangement it plays, as the React provider calls `onReady` once per mount for each: also, once its engine is built, for an arrangement another editor made ready. A swap of `editor.arrangement` fires the new `daw-arrangement-change` once it is done. An arrangement swapped in has its own first ready: `canPlay` is `false` while it loads, until its `daw-ready` (already `true` when it has nothing to load, with `daw-ready` right after); one swapped back in after this editor fired `daw-ready` for it is ready at once, with no second `daw-ready`. Before the first ready, `play()` does nothing and queues nothing, also from Space, `togglePlayPause()` and an annotation's play: before, it played whatever had loaded. A development build warns once per arrangement (`[dawcore] play() was called before the editor was ready and did nothing`). With neither an adapter nor an engine, `play()` still fires `daw-error` with the missing-adapter error. `<daw-play-pause-button>` is unavailable (`aria-disabled="true"`, `:state(unavailable)`) until it, except during a take (a press ends and saves the take), becomes available at `daw-ready`, and follows a swap through `daw-arrangement-change`.
+`<daw-editor>` has a first ready, as the React `WebAudioProvider` has. It is the arrangement's own (engine's `arrangement.canPlay`, which the React provider reads too): the first time an engine is built, no source is pending and no track is on its way. The editor waits for `<daw-track>` elements in it that have not registered yet, tracks `addTrack()`, `loadFiles()` or a drop queued, and the tracks of a `loadMidi()` in progress. A `<daw-track>` whose element is not defined is not counted (`@dawcore/components` defines `<daw-track>` before `<daw-editor>`, so the order of the import and the markup does not matter); a `<daw-clip>` added to a track that has already entered is an edit: the editor does not hold for it before it registers (its audio is then a source, waited for like any other while the first ready has not come). It fires `daw-ready` then, and the new read-only `canPlay` becomes `true`. Each editor fires it once for each arrangement it plays, as the React provider calls `onReady` once per mount for each: also, once its engine is built, for an arrangement another editor made ready. A swap of `editor.arrangement` fires the new `daw-arrangement-change` once it is done. An arrangement swapped in has its own first ready: `canPlay` is `false` while it loads, until its `daw-ready` (already `true` when it has nothing to load, with `daw-ready` right after); one swapped back in after this editor fired `daw-ready` for it is ready at once, with no second `daw-ready`. Before the first ready, `play()` does nothing and queues nothing, also from Space, `togglePlayPause()` and an annotation's play: before, it played whatever had loaded. A development build warns once per arrangement (`[dawcore] play() was called before the editor was ready and did nothing`). With neither an adapter nor an engine, `play()` still fires `daw-error` with the missing-adapter error. `<daw-play-pause-button>` is unavailable (`aria-disabled="true"`, `:state(unavailable)`) until it, except during a take (a press pauses or resumes the take), becomes available at `daw-ready`, and follows a swap through `daw-arrangement-change`.
 
 **Find:** a `play()` made while tracks load (at page load, or right after adding tracks to a new editor), and tests that click Play before the audio has loaded:
 
@@ -2459,7 +2475,7 @@ A Playwright test that clicks the inner button (`daw-play-pause-button button`, 
 
 ### `startRecording()` waits for the first ready, and refuses what the React hook refuses
 
-`startRecording()` before the first ready is refused with a `daw-recording-error` (`Cannot start recording: the playlist is not ready yet. …`); before, the take started, and an overdub played the tracks that had loaded. `<daw-record-button>` is unavailable (`aria-disabled="true"`, `:state(unavailable)`) until then. The editor now refuses a start with engine's `takeRefusal`, the rule of React's `useIntegratedRecording`, so it also refuses a track the arrangement does not hold and a track holding a clip whose audio is still loading or failed (before, the take started), each with a `daw-recording-error`. The message for a MIDI track is now `Cannot start recording: "<name>" is a MIDI track. Select or create an audio track first.` (before, `Cannot record onto MIDI track "<name>": a recording is audio. Select or create an audio track first.`).
+`startRecording()` before the first ready is refused with a `daw-recording-error` (`Cannot start recording: the playlist is not ready yet. …`); before, the take started, and an overdub played the tracks that had loaded. `<daw-record-button>` is unavailable (`aria-disabled="true"`, `:state(unavailable)`) until then, except during a take. The editor now refuses a start with engine's `takeRefusal`, the rule of React's `useIntegratedRecording`, so it also refuses a track the arrangement does not hold and a track holding a clip whose audio is still loading or failed (before, the take started), each with a `daw-recording-error`. The message for a MIDI track is now `Cannot start recording: "<name>" is a MIDI track. Select or create an audio track first.` (before, `Cannot record onto MIDI track "<name>": a recording is audio. Select or create an audio track first.`).
 
 **Find:** a `startRecording()` made at page load, and code that matches the old MIDI message:
 
@@ -3232,20 +3248,6 @@ grep -rn "clipName" --exclude-dir=node_modules .
 
 **Replace with:** nothing to change unless a blank name was meant to hide the preview's header; give the take the name to show instead.
 
-### `@waveform-playlist/worklets` is installed with the editor, and a take whose peaks fail is kept (#683)
-
-`@waveform-playlist/worklets` is a dependency of `@dawcore/components` (it holds the peaks worker as well as the recording processor), no longer an optional peer. A page that installed it for recording needs to do nothing; it may remove it from its own dependencies.
-
-A recorded take whose peaks cannot be made is kept on its track with no waveform and one console warning, as any clip whose peaks fail. `daw-recording-clip-add` follows it when the editor is in the page, and `daw-error` with `operation: 'recording-peaks'` is no longer sent.
-
-**Find:**
-
-```bash
-grep -rn "recording-peaks" --exclude-dir=node_modules .
-```
-
-**Replace with:** a `daw-error` handler for `'recording-peaks'` can go; a take that was reported there is now on its track.
-
 ### From 0.0.38 to 0.0.39
 
 The changes between 0.0.38 and 0.0.39. Do the renames of the first entry before the others (the rest of this part uses the new names), then install the new peers.
@@ -3316,7 +3318,7 @@ npm install @dawcore/midi@0.0.6
 
 ### Play and Pause are one button, `<daw-play-pause-button>`; unavailable controls use `aria-disabled` (#726)
 
-- **`<daw-play-button>` and `<daw-pause-button>` are removed.** `<daw-play-pause-button>` is one button whose label names what a press does: "Play" while stopped or paused, "Pause" while playing (no `aria-pressed`). Supply your own words in the named slots `play` and `pause`. During a recording it reads "Stop" (slot `stop`), and a press ends and saves the take. The class exports `DawPlayButtonElement` and `DawPauseButtonElement` are replaced by `DawPlayPauseButtonElement`.
+- **`<daw-play-button>` and `<daw-pause-button>` are removed.** `<daw-play-pause-button>` is one button whose label names what a press does: "Play" while stopped or paused, "Pause" while playing (no `aria-pressed`). Supply your own words in the named slots `play` and `pause`. During a recording a press pauses or resumes the take, and a paused take shows "Play". The class exports `DawPlayButtonElement` and `DawPauseButtonElement` are replaced by `DawPlayPauseButtonElement`.
 - **Focus stays on it:** after a click, Space or Enter presses it again and toggles playback. In 0.0.38 `<daw-play-button>` kept focus too: without `<daw-keyboard-shortcuts>` Space pressed Play again, and with it the shortcut took Space and paused.
 - **`<daw-stop-button>` is available while paused** (and during a recording); it is unavailable only while stopped. Before, it was never unavailable.
 - **A cursor move while paused moves where `<daw-editor>`'s Stop returns the cursor:** after a click on the timeline, the rewind shortcut or `seekTo()` while paused, `editor.stop()` leaves the cursor where it was moved. Before, it went back to where the play began. `<daw-player>`'s Stop still goes to the start.
@@ -3477,7 +3479,7 @@ grep -rnE "customShortcuts|playbackShortcuts|splittingShortcuts|undoShortcuts|an
 
 While the editor is playing, the Stop key of `<daw-keyboard-shortcuts playback>` is matched before the annotation keys: Escape with an annotation selected now stops playback and keeps the selection, where it deselected and left playback running. Not playing (stopped or paused), Escape deselects as before, and with nothing selected it is Stop's. Find: `grep -rnE --exclude-dir=node_modules "keyboard-controls|keyboardControls" .`, on pages that also have `<daw-keyboard-shortcuts playback>`. React's `<KeyboardShortcuts playback annotations>` does the same: the Escape that stops keeps the selected annotation, and the next one deselects it.
 
-A remap that puts two actions on one key runs one, the first in this order (custom shortcuts, Stop while playing or recording, an annotation key, playback, splitting, undo); React's `<KeyboardShortcuts>` now uses the same order. When the first annotation action on a key does not apply (a boundary key on a track that is not `editable`), the track leaves the key to the presets and tries no second annotation action.
+A remap that puts two actions on one key runs one, the first in this order (custom shortcuts, Stop while playing, an annotation key, playback, splitting, undo); React's `<KeyboardShortcuts>` now uses the same order. When the first annotation action on a key does not apply (a boundary key on a track that is not `editable`), the track leaves the key to the presets and tries no second annotation action.
 
 The types `KeyBinding`, `PlaybackShortcutMap`, `SplittingShortcutMap` and `UndoShortcutMap` are exported from `@waveform-playlist/core` and no longer from `@dawcore/components` (`KeyBinding` was the same type declared twice, #807; React's `<KeyboardShortcuts>` takes the same maps): change the import. `DEFAULT_ANNOTATION_SHORTCUTS` (`@waveform-playlist/core`) is frozen and typed read-only: code that changed it in place no longer changes it: an assignment throws in strict code (every module) and is silently ignored in a classic script; `push` and the like throw in both. Pass `annotationShortcuts` instead.
 
@@ -3508,7 +3510,7 @@ grep -rnE "daw-(clip|track)-error" src
 
 ### One take records at a time (#1050)
 
-Until now `editor.startRecording(stream, { trackId })` on a second track, while a take was running on another, started a second take. `stopRecording()` takes no track id and acted on the first take only, so the second could not be stopped on its own. Now the second call warns (`A take is running on track "…"; recording on track "…" was not started. …`) and starts nothing; the running take is not touched. The refusal is a console warning only: the promise resolves and no event fires, so check `editor.isRecording` before the call when the page needs to know. A call made while the first take is still starting is refused the same way.
+Until now `editor.startRecording(stream, { trackId })` on a second track, while a take was running on another, started a second take. `stopRecording()`, `pauseRecording()` and `resumeRecording()` take no track id and acted on the first take only, so the second could not be stopped or paused on its own. Now the second call warns (`A take is running on track "…"; recording on track "…" was not started. …`) and starts nothing; the running take is not touched. The refusal is a console warning only: the promise resolves and no event fires, so check `editor.isRecording` before the call when the page needs to know. A call made while the first take is still starting is refused the same way.
 
 **Find:** calls of `startRecording` that can run while a take is in progress.
 

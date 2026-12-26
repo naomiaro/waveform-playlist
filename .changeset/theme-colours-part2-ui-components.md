@@ -2,7 +2,7 @@
 '@waveform-playlist/ui-components': minor
 ---
 
-The pressed Mute and Solo, the remove-track button, the track sliders and a clip's trim handles take their colours from the theme, and the built-in themes are rebalanced so the trim handle can be seen (#818, fixes #1253). Minor from 16.0.0: every new key is optional in `WaveformTheme`.
+The pressed Mute and Solo, the remove-track button, the track sliders and a clip's trim handles take their colours from the theme, and the built-in themes are rebalanced so the trim handle can be seen (#818, fixes #1253). Every new key is optional in `WaveformTheme`.
 
 New optional theme keys, set in `defaultTheme` (light) and `darkTheme`; a theme without one gets `defaultTheme`'s value:
 
