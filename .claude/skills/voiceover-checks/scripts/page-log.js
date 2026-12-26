@@ -1,7 +1,7 @@
 // Runs in the page, before its own scripts. Reports what is written to a live region or an alert,
 // through shadow roots, as window.voWrote(text). As ARIA has it, an atomic region (a status, an
 // alert) is reported whole at each change, another one by what was added. Not seen: text in a shadow
-// root inside a live region.
+// root inside a live region. Reported twice: an alert that arrives inside another added element.
 (() => {
   const LIVE =
     '[aria-live="polite"], [aria-live="assertive"], [role="status"], [role="alert"], [role="log"], output';
