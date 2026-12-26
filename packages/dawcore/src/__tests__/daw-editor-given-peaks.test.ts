@@ -1156,6 +1156,26 @@ describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => 
     expect(bars()).toEqual(before);
   });
 
+  it('a left trim under a changing tempo draws the waveform as wide as its box', async () => {
+    const { clip: whole } = spikes();
+    const { audioBuffer } = whole;
+    const clip = createClipFromSeconds({ audioBuffer, start: 0.1003, duration: 0.5 });
+    const { editor } = await mountClips([clip]);
+    editor._peakPipeline._cache.set(audioBuffer, spikePeaks());
+    editor.interactiveClips = true;
+    changingTempo(editor, 2, 1);
+    await settled(editor);
+    const before = drawn(editor, clip.id).width;
+    const drag = editor._clipPointer;
+    const edge = editor.shadowRoot.querySelector('[data-boundary-edge="left"]');
+    drag.tryHandle(edge, { clientX: 100 } as PointerEvent);
+    drag.onPointerMove({ clientX: 120 } as PointerEvent);
+    const { width, rows } = drawn(editor, clip.id);
+    expect(width).toBe(before - 20);
+    // The preview starts from the seconds: the two can round to other pixels.
+    expect(Math.abs(rows[0].length - width)).toBeLessThanOrEqual(1);
+  });
+
   it('under a changing tempo the bars are cut again only when something changes', async () => {
     const { clip } = spikes();
     const { editor } = await mountClips([clip]);
