@@ -193,7 +193,7 @@ describe('SpectrogramChannel keeps the picture until the new one is drawn', () =
   it.each([
     ['outward', -2],
     ['inward', 2],
-  ])('a long drag %s keeps the canvases of one old picture', (_what, step) => {
+  ])('a long drag %s keeps the canvases of two old pictures at most', (_what, step) => {
     const page = mount(at(2000, 6000));
     const chunks = page.canvases().length;
     page.draw();
@@ -205,7 +205,7 @@ describe('SpectrogramChannel keeps the picture until the new one is drawn', () =
       frame();
       frame();
     }
-    expect(most).toBeLessThanOrEqual(2 * (chunks + 1));
+    expect(most).toBeLessThanOrEqual(3 * chunks);
   });
 
   it.each([

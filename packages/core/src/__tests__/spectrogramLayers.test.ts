@@ -188,6 +188,24 @@ describe('SpectrogramLayers', () => {
     expect(layers.isWaiting).toBe(false);
   });
 
+  it('a chunk on its way takes the place of an older one that covers it', () => {
+    // Inward: each new chunk lies on drawn ones of the picture before.
+    const both = [0, 1].reduce(
+      (l, chunk) => l.registered(1, chunk),
+      draw(start(0, 1500), 0, 1).show(part(0, 1490))
+    );
+    const next = both.show(part(0, 1480)).drawn(1, 0);
+    expect(shown(next)).toEqual([
+      [0, 0, [1]],
+      [0, 0, [0, 1]],
+      [0, 0, [0, 1]],
+    ]);
+    expect(shown(next.drawn(1, 1))).toEqual([
+      [0, 0, [0, 1]],
+      [0, 0, [0, 1]],
+    ]);
+  });
+
   it('a drawn picture counts as on the screen after two frames', () => {
     const frames: FrameRequestCallback[] = [];
     vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>

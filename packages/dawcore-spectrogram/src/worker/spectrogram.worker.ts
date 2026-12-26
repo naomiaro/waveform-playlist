@@ -34,24 +34,30 @@ const canvasRegistry = new Map<string, RegisteredCanvas>();
  * them, until the ones that replace them are drawn (core's `SpectrogramLayers`). In
  * Firefox a canvas on the page goes blank when its OffscreenCanvas is collected here.
  */
-const releasedCanvases = new Map<string, readonly OffscreenCanvas[]>();
+const releasedCanvases = new Map<
+  string,
+  { canvases: readonly OffscreenCanvas[]; timer: ReturnType<typeof setTimeout> }
+>();
 /** The page shows two pictures under the new one: the last, and one that is not covered yet. */
 const RELEASED_KEPT = 2;
-/** Twice the time the page waits for a picture (core's `SPECTROGRAM_DRAW_LIMIT_MS`). */
+/** From the last release under the id: twice core's `SPECTROGRAM_DRAW_LIMIT_MS`. */
 const RELEASED_KEPT_MS = 3000;
 
 function releaseCanvas(canvasId: string): void {
   const registered = canvasRegistry.get(canvasId);
   if (!registered) return;
   canvasRegistry.delete(canvasId);
-  const { canvas } = registered;
-  const before = releasedCanvases.get(canvasId) ?? [];
-  releasedCanvases.set(canvasId, [canvas, ...before].slice(0, RELEASED_KEPT));
-  setTimeout(() => {
-    const kept = (releasedCanvases.get(canvasId) ?? []).filter((other) => other !== canvas);
-    if (kept.length > 0) releasedCanvases.set(canvasId, kept);
-    else releasedCanvases.delete(canvasId);
-  }, RELEASED_KEPT_MS);
+  const before = releasedCanvases.get(canvasId);
+  clearTimeout(before?.timer);
+  releasedCanvases.set(canvasId, {
+    canvases: [registered.canvas, ...(before?.canvases ?? [])].slice(0, RELEASED_KEPT),
+    // Without the canvases in its closure, or it would hold them itself.
+    timer: setTimeout(forgetReleased, RELEASED_KEPT_MS, canvasId),
+  });
+}
+
+function forgetReleased(canvasId: string): void {
+  releasedCanvases.delete(canvasId);
 }
 
 /**

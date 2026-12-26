@@ -410,7 +410,7 @@ describe('<daw-editor>: the edge of a spectrogram clip is held', () => {
   it.each([
     ['outward', -1],
     ['inward', 1],
-  ])('a long drag %s keeps the canvases of one old picture', async (_what, step) => {
+  ])('a long drag %s keeps the canvases of two old pictures at most', async (_what, step) => {
     const page = await mounted({ long: 45 });
     await page.drawn();
     const chunks = page.places().length;
@@ -424,7 +424,7 @@ describe('<daw-editor>: the edge of a spectrogram clip is held', () => {
       await page.settled();
     }
     expect(page.sent.length).toBeGreaterThan(20);
-    expect(most).toBeLessThanOrEqual(2 * chunks + 1);
+    expect(most).toBeLessThanOrEqual(3 * chunks);
   });
 
   it('another zoom keeps nothing', async () => {

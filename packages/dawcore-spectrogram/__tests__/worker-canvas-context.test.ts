@@ -1,3 +1,5 @@
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -226,6 +228,32 @@ describe('spectrogram worker: one context per canvas', () => {
     vi.stubGlobal('requestAnimationFrame', undefined);
     draw(['a'], { reportsShown: true });
     expect(posted[posted.length - 1].type).toBe('shown');
+  });
+
+  // The page can still show it, and Firefox blanks it when it is collected here.
+  it('holds a released canvas for a while, the last two of an id', async () => {
+    setFlagsFromString('--expose-gc');
+    const collect = runInNewContext('gc') as () => void;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { WeakRef } = globalThis as unknown as {
+      WeakRef: new (target: object) => { deref(): object | undefined };
+    };
+    const refs = [1, 2, 3].map(() => {
+      const { canvas } = makeCanvas();
+      register('a', canvas);
+      return new WeakRef(canvas);
+    });
+    unregister('a');
+    const held = async () => {
+      // A WeakRef holds its target until the end of the task that read it.
+      await new Promise((resolve) => setImmediate(resolve));
+      collect();
+      return refs.map((ref) => ref.deref() !== undefined);
+    };
+    expect(await held()).toEqual([false, true, true]);
+    vi.advanceTimersByTime(3000);
+    expect(await held()).toEqual([false, false, false]);
+    vi.useRealTimers();
   });
 
   it('draws nothing on a released canvas', () => {
