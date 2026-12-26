@@ -126,8 +126,20 @@
   cursor: pointer;
 }
 
-.playerControls button:hover {
+.playerControls button:hover:not([aria-disabled='true']) {
   background: var(--ifm-color-emphasis-200);
+}
+
+.playerControls button[aria-disabled='true'] {
+  color: var(--ifm-color-emphasis-600);
+  border-style: dashed;
+  cursor: not-allowed;
+}
+
+@media (forced-colors: active) {
+  .playerControls button[aria-disabled='true'] {
+    color: GrayText;
+  }
 }
 
 .playerControls code {
