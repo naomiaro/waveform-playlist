@@ -123,10 +123,15 @@ import { warnCoarsePeaks } from '../workers/coarsePeaks';
 import { PeaksFiles } from '../interactions/peaks-files';
 import {
   DEFAULT_TIME_SIGNATURE,
+  isMeterSet,
   meterAtAdapterPpqn,
   meterPpqnProblem,
   readMeterEntries,
   readTimeSignature,
+  sameMeters,
+  shownMeter,
+  type PageMeter,
+  type ShownMeter,
   type TimeSignature,
 } from '../utils/editor-meter';
 import type { DawTrackElement } from './daw-track';
@@ -970,7 +975,8 @@ export class DawEditorElement
       );
       return false;
     }
-    const meter = meterPpqnProblem(value, this._timeSignature, this._meterEntryList);
+    const { timeSignature, meterEntries } = this._pageMeter;
+    const meter = meterPpqnProblem(value, timeSignature ?? DEFAULT_TIME_SIGNATURE, meterEntries);
     if (meter !== null) {
       console.warn('[dawcore] daw-editor: ppqn ' + shownValue(value) + ' ignored: ' + meter);
       return false;
@@ -982,7 +988,13 @@ export class DawEditorElement
     if (value !== old) this._sweepAnnotationTimes();
     return true;
   }
-  /** The meter when `meterEntries` is not set: a whole numerator from 1 to 32
+  /** The time signature the timeline starts with: the arrangement's
+   *  (`arrangement.musicalTime`), whoever set it, and while the page's
+   *  `meterEntries` are in use the one the page set beside them. Setting it
+   *  asks the arrangement for it; while `meterEntries` are set it waits for
+   *  them to be cleared. Several time signatures that the page did not set stay,
+   *  with a warning: set `meterEntries` to replace those. What the page set is
+   *  given to each engine the editor builds, as `bpm` is. A whole numerator from 1 to 32
    *  over a power of 2 up to 32 whose beat is a whole number of ticks at
    *  `ppqn` (core's `meterProblem`). Anything else is ignored with a warning
    *  and the meter stays as it was; `null` and `undefined` set 4/4. The
@@ -999,12 +1011,16 @@ export class DawEditorElement
       );
       return;
     }
-    const old = this._timeSignature;
-    this._timeSignature = read.value;
-    this.requestUpdate('timeSignature', old);
+    this._askForMeter({
+      ...this._pageMeter,
+      timeSignature: given == null ? null : read.value,
+    });
   }
+  /** What is in use, last heard from the arrangement: see the getter. */
   private _timeSignature: TimeSignature = DEFAULT_TIME_SIGNATURE;
-  /** Meter changes: the first at tick 0, ticks increasing, each on a bar line
+  /** The time signatures of the timeline when there are several, or the page
+   *  set a list; else `undefined`. Setting it asks the arrangement for them.
+   *  The first at tick 0, ticks increasing, each on a bar line
    *  of the meter before it, each meter as `timeSignature` takes it (core's
    *  `meterEntriesProblem`). A list that breaks a rule is ignored with a
    *  warning and the old one is kept; `null`, `undefined` and an empty list
@@ -1019,11 +1035,82 @@ export class DawEditorElement
       console.warn('[dawcore] daw-editor: meterEntries ignored: ' + read.problem);
       return;
     }
-    const old = this._meterEntryList;
-    this._meterEntryList = read.value;
-    this.requestUpdate('meterEntries', old);
+    this._askForMeter({ ...this._pageMeter, meterEntries: read.value }, true);
   }
   private _meterEntryList: readonly MeterEntry[] | undefined = undefined;
+  /** The meter the page set last, for the engines still to be built, as
+   *  `_pageBpm`; not a meter in use. */
+  private _pageMeter: PageMeter = {};
+  /** The page asks for a meter: the arrangement gets it while an engine plays it. */
+  private _askForMeter(next: PageMeter, replacesAny = false): void {
+    const before = this._pageMeter;
+    this._pageMeter = next;
+    if (!this._engine) {
+      this._showMeter(shownMeter(next, undefined));
+      return;
+    }
+    const isOwn = sameMeters(before.meterEntries, this._arrangement.musicalTime.meters);
+    if (!this._givePageMeter(replacesAny || isOwn)) this._pageMeter = before;
+    this._adapterErrors.flush();
+  }
+  /** Asks the arrangement for the page's meter; false when it keeps its own,
+   *  or the adapter refused it. `replacesAny`: also several time signatures. */
+  private _givePageMeter(replacesAny = false): boolean {
+    const { timeSignature, meterEntries } = this._pageMeter;
+    const arrangement = this._arrangement;
+    const time = arrangement.musicalTime;
+    const [numerator, denominator] = timeSignature ?? DEFAULT_TIME_SIGNATURE;
+    const ignored = (problem: string) =>
+      console.warn(
+        '[dawcore] daw-editor: ' +
+          (meterEntries
+            ? 'meterEntries'
+            : 'timeSignature ' + shownValue([numerator, denominator])) +
+          ' ignored: ' +
+          problem
+      );
+    if (!meterEntries && time.meters.length > 1 && !replacesAny) {
+      ignored(
+        'the timeline has ' +
+          time.meters.length +
+          ' time signatures. Set meterEntries to replace them'
+      );
+      return false;
+    }
+    const meters = meterEntries ?? [{ tick: 0, numerator, denominator }];
+    try {
+      this._hearAdapter(arrangement, 'the time signature changed', () =>
+        arrangement.setMusicalTime({ ...time, meters })
+      );
+    } catch (error) {
+      ignored(String(error));
+      return false;
+    }
+    // Also when only what the page set beside the list is another.
+    this._followMusicalTime();
+    return true;
+  }
+  /** The tempo and the meter are the arrangement's: the engine says the tempo
+   *  while there is one, and what the page set waits for an engine. */
+  private _followMusicalTime(): void {
+    const { tempos, meters } = this._arrangement.musicalTime;
+    if (!this._engine && this._pageBpm === null && tempos.length > 0) {
+      this._hearTempo(tempos[0].bpm);
+    }
+    const isWaiting = !this._engine && isMeterSet(this._pageMeter);
+    this._showMeter(shownMeter(this._pageMeter, isWaiting ? undefined : meters));
+  }
+  private _showMeter({ timeSignature, meterEntries }: ShownMeter): void {
+    const old = { timeSignature: this._timeSignature, meterEntries: this._meterEntryList };
+    if (shownValue(timeSignature) !== shownValue(old.timeSignature)) {
+      this._timeSignature = timeSignature;
+      this.requestUpdate('timeSignature', old.timeSignature);
+    }
+    if (!sameMeters(meterEntries, old.meterEntries)) {
+      this._meterEntryList = meterEntries;
+      this.requestUpdate('meterEntries', old.meterEntries);
+    }
+  }
   /** MeterEntries for grid/ruler: explicit meterEntries if set, otherwise derived from timeSignature. */
   get _meterEntries(): readonly MeterEntry[] {
     if (this._meterEntryList !== undefined) return this._meterEntryList;
@@ -1262,7 +1349,10 @@ export class DawEditorElement
       if (reachesAdapterTracks) this._handSelectionToEngine();
       // A tempo was set, at the start or at a tick. (An engine that is being
       // built moves the clips too: `_buildEngine` sweeps when it has the tempo.)
-      if (info.type === 'recompute') this._sweepAnnotationTimes();
+      if (info.type === 'recompute') {
+        this._followMusicalTime();
+        this._sweepAnnotationTimes();
+      }
       this._watchDrags();
       if (arrangement.tracksVersion === tracksVersion) return;
       tracksVersion = arrangement.tracksVersion;
@@ -1275,6 +1365,7 @@ export class DawEditorElement
       stopPlayback();
       stopAnnouncing();
     };
+    this._followMusicalTime();
   }
   /**
    * The first take begins, or the last one ends (#1294). It begins where the
@@ -5738,19 +5829,21 @@ export class DawEditorElement
    *  goes through `_acceptPpqn`, which then accepts it (not the setter, which
    *  would mark the value as the page's). */
   private _takeAdapterPpqn(ppqn: number): void {
-    const meter = meterAtAdapterPpqn(ppqn, this._timeSignature, this._meterEntryList);
+    const page = this._pageMeter;
+    const meter = meterAtAdapterPpqn(
+      ppqn,
+      page.timeSignature ?? DEFAULT_TIME_SIGNATURE,
+      page.meterEntries
+    );
     for (const line of meter.dropped) {
       console.warn("[dawcore] the adapter's ppqn " + String(ppqn) + ': ' + line);
     }
-    if (meter.meterEntries !== this._meterEntryList) {
-      const old = this._meterEntryList;
-      this._meterEntryList = meter.meterEntries;
-      this.requestUpdate('meterEntries', old);
-    }
-    if (meter.timeSignature !== this._timeSignature) {
-      const old = this._timeSignature;
-      this._timeSignature = meter.timeSignature;
-      this.requestUpdate('timeSignature', old);
+    if (meter.dropped.length > 0) {
+      this._pageMeter = {
+        timeSignature: page.timeSignature && meter.timeSignature,
+        meterEntries: meter.meterEntries,
+      };
+      this._showMeter(shownMeter(this._pageMeter, undefined));
     }
     this._acceptPpqn(ppqn);
   }
@@ -5758,22 +5851,16 @@ export class DawEditorElement
   private _restoreMeter(asSet: {
     readonly ppqn: number;
     readonly isPpqnSetByPage: boolean;
-    readonly timeSignature: TimeSignature;
-    readonly meterEntries: DawEditorElement['_meterEntryList'];
+    readonly pageMeter: PageMeter;
+    readonly shown: ShownMeter;
   }): void {
-    const old = {
-      ppqn: this._ppqn,
-      timeSignature: this._timeSignature,
-      meterEntries: this._meterEntryList,
-    };
+    const oldPpqn = this._ppqn;
     this._ppqn = asSet.ppqn;
     this._ppqnSetByPage = asSet.isPpqnSetByPage;
-    this._timeSignature = asSet.timeSignature;
-    this._meterEntryList = asSet.meterEntries;
-    this.requestUpdate('ppqn', old.ppqn);
-    this.requestUpdate('timeSignature', old.timeSignature);
-    this.requestUpdate('meterEntries', old.meterEntries);
-    if (old.ppqn !== asSet.ppqn) this._sweepAnnotationTimes();
+    this._pageMeter = asSet.pageMeter;
+    this._showMeter(asSet.shown);
+    this.requestUpdate('ppqn', oldPpqn);
+    if (oldPpqn !== asSet.ppqn) this._sweepAnnotationTimes();
   }
 
   private _buildEngine(): EditorEngine {
@@ -5784,8 +5871,8 @@ export class DawEditorElement
     const asSet = {
       ppqn: this._ppqn,
       isPpqnSetByPage: this._ppqnSetByPage,
-      timeSignature: this._timeSignature,
-      meterEntries: this._meterEntryList,
+      pageMeter: this._pageMeter,
+      shown: { timeSignature: this._timeSignature, meterEntries: this._meterEntryList },
     };
 
     // The engine is given a bpm the page set, and gives it to the adapter: not
@@ -5876,6 +5963,8 @@ export class DawEditorElement
       this._bpm = engine.getState().bpm;
       this.requestUpdate('bpm', old);
     }
+    if (isMeterSet(this._pageMeter) && !this._givePageMeter()) this._pageMeter = {};
+    this._followMusicalTime();
     this._sweepAnnotationTimes();
     // A new engine (a swap, a fresh adapter) plays the selection of the editor:
     // under a drag at rest the one it drew over, until the release sets another.

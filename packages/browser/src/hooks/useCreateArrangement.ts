@@ -1,9 +1,14 @@
 import { useState } from 'react';
 import { createArrangement } from '@waveform-playlist/engine';
 import type { Arrangement, LoadSource } from '@waveform-playlist/engine';
-import type { ArrangementTrack } from '@waveform-playlist/core';
+import type { ArrangementTrack, MusicalTime } from '@waveform-playlist/core';
 
 export interface UseCreateArrangementOptions {
+  /**
+   * The first tempos and time signatures. Change them later with
+   * `arrangement.setMusicalTime()`. Default: none set, 120 bpm and 4/4.
+   */
+  musicalTime?: MusicalTime;
   /** How a clip's source is fetched and decoded. Nothing is fetched until a decode context is attached. */
   loadSource?: LoadSource;
   /** How many undo steps the arrangement keeps. */
@@ -23,9 +28,10 @@ export interface UseCreateArrangementOptions {
  *
  * `init` and `options` are read once, on the first render; a later render
  * with other values changes nothing. An initializer that throws (a track
- * with a wrong kind, a duplicate track id, two clips with one id) or a limit
- * that is neither `undefined` nor `null` and is not a number above 0 throws
- * out of the render, to the nearest error boundary.
+ * with a wrong kind, a duplicate track id, two clips with one id), a
+ * `musicalTime` that cannot be played, or a limit that is neither `undefined`
+ * nor `null` and is not a number above 0 throws out of the render, to the
+ * nearest error boundary.
  *
  * Under StrictMode React calls the initializer twice and keeps one result;
  * neither arrangement fetches anything, because none has a decode context.
@@ -39,6 +45,7 @@ export function useCreateArrangement(
   const [arrangement] = useState(() =>
     createArrangement({
       tracks: init?.(),
+      musicalTime: options?.musicalTime,
       loadSource: options?.loadSource,
       undoLimit: options?.undoLimit,
       sourceTimeout: options?.sourceTimeout,

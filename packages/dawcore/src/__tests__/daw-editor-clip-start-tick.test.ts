@@ -3,10 +3,9 @@
 // with the old tick the native transport played the clip at its old place, the
 // beats view drew it there, and the next tempo change put its start back.
 import { describe, it, expect, vi, beforeAll, afterEach, type Mock } from 'vitest';
-import type { AudioClip } from '@waveform-playlist/core';
-import { isLoadingClip } from '@waveform-playlist/core';
+import { isLoadingClip, TempoMap, type AudioClip } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
-import { ClipPlayer, TempoMap, type Tick } from '@dawcore/transport';
+import { ClipPlayer, type Tick } from '@dawcore/transport';
 import {
   makeFakeAdapter,
   mountEditor,

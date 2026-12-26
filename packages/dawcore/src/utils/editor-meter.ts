@@ -11,6 +11,49 @@ export type TimeSignature = readonly [number, number];
 
 export const DEFAULT_TIME_SIGNATURE: TimeSignature = Object.freeze([4, 4] as const);
 
+/** The meter the page has set; a part that is not there (or `null`) is not set. */
+export interface PageMeter {
+  readonly timeSignature?: TimeSignature | null;
+  readonly meterEntries?: readonly MeterEntry[];
+}
+
+/** What `timeSignature` and `meterEntries` read. */
+export interface ShownMeter {
+  readonly timeSignature: TimeSignature;
+  readonly meterEntries: readonly MeterEntry[] | undefined;
+}
+
+export const isMeterSet = (page: PageMeter): boolean => !!page.timeSignature || !!page.meterEntries;
+
+export function sameMeters(
+  a: readonly MeterEntry[] | undefined,
+  b: readonly MeterEntry[] | undefined
+): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  return a.every(
+    ({ tick, numerator, denominator }, i) =>
+      tick === b[i].tick && numerator === b[i].numerator && denominator === b[i].denominator
+  );
+}
+
+/** `inUse`: the arrangement's meters, or `undefined` while the page's wait for an engine. */
+export function shownMeter(page: PageMeter, inUse: readonly MeterEntry[] | undefined): ShownMeter {
+  if (!inUse || (page.meterEntries && sameMeters(page.meterEntries, inUse))) {
+    return {
+      timeSignature: page.timeSignature ?? DEFAULT_TIME_SIGNATURE,
+      meterEntries: page.meterEntries,
+    };
+  }
+  const [first] = inUse;
+  return {
+    timeSignature: first
+      ? Object.freeze([first.numerator, first.denominator] as const)
+      : DEFAULT_TIME_SIGNATURE,
+    meterEntries: inUse.length > 1 ? inUse : undefined,
+  };
+}
+
 /** A value read from the page: the value to keep, or why it is refused. */
 export type MeterRead<T> = { value: T } | { problem: string };
 

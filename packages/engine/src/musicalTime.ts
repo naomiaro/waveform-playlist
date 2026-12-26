@@ -72,6 +72,7 @@ export interface TempoHost {
   tempoHold: TempoHold;
   /** The ppqn its clips' ticks are counted in; `null` before the first engine. */
   readonly tickPpqn: number | null;
+  readonly musicalTime: MusicalTime;
 }
 
 function hold(host: TempoHost, part: TempoHold): void {
@@ -445,8 +446,15 @@ export function requestMusicalTime(arrangement: TempoHost, passed: MusicalTime):
     player.setMusicalTime(time);
     return;
   }
+  // A list that is passed as it was read is not asked for:
+  // `{ ...arrangement.musicalTime, meters }` asks for the meters alone.
+  const { asked } = arrangement.tempoHold;
+  const had = arrangement.musicalTime;
+  const isAsked = (name: 'tempos' | 'meters') =>
+    time[name].length > 0 && (!!asked?.[name] || passed[name] !== had[name]);
+  const next = { tempos: isAsked('tempos'), meters: isAsked('meters') };
   keepAsked(arrangement, time, ppqn);
-  hold(arrangement, { asked: { tempos: time.tempos.length > 0, meters: time.meters.length > 0 } });
+  hold(arrangement, { asked: next });
 }
 
 function metersIn(ppqn: number, kept: KeptTime['meters']): MusicalTime['meters'] {

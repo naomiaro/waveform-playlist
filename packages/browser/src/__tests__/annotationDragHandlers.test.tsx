@@ -115,6 +115,7 @@ describe('useAnnotationDragHandlers: a change of the tempo during a drag (#1099)
     drag(30);
     return {
       store,
+      arrangement,
       engine,
       drag,
       end: () => act(() => result.current.onDragEnd(endEvent(false))),
@@ -130,6 +131,15 @@ describe('useAnnotationDragHandlers: a change of the tempo during a drag (#1099)
     expect(drawn()).toEqual(BEFORE);
     drag(50);
     end();
+    expect(drawn()).toEqual(BEFORE);
+  });
+
+  it.each([
+    ['a tempo', { tempos: [{ tick: 0, bpm: 90 }], meters: [] }],
+    ['a time signature', { tempos: [], meters: [{ tick: 0, numerator: 3, denominator: 4 }] }],
+  ])('%s set on the arrangement cancels it too', (_name, time) => {
+    const { arrangement, drawn } = mount(true);
+    act(() => arrangement.setMusicalTime(time));
     expect(drawn()).toEqual(BEFORE);
   });
 
