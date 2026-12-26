@@ -3459,7 +3459,7 @@ interface Arrangement {
 // plus the src of a loaded clip that carries BOTH src and audioBuffer (its buffer is used; nothing is fetched).
 // A loaded clip with src and no audioBuffer is not fetched and not in `sources` (it never gets audio from the arrangement). A source no state names any more is dropped
 // (its load aborted); named again, it is fetched again.
-// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v11'),
+// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v12'),
 // not by instanceof, so an arrangement made by another installed copy of the package is accepted when both use the same
 // key version (v1 until the mixer became undoable, v2 until addTrack took an index, v3 until addTrack became no undo step by default and addClip
 // was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id, v6 until the
@@ -6600,7 +6600,7 @@ function tempoOf(time: MusicalTime, ppqn: number): SnapTempo;
 
 /** The tempos of a timeline, immutable: an edit returns a new map. From core (it was in @dawcore/transport). */
 class TempoMap {
-  constructor(ppqn: number, bpm?: number); // default 120
+  constructor(ppqn?: number, bpm?: number); // defaults 960 and 120
   static fromTempos(ppqn: number, tempos: readonly TempoChange[]): TempoMap; // throws for a list that is not one
   readonly entries: readonly TempoEntry[]; // in tick order, frozen
   readonly entryCount: number;
@@ -6611,6 +6611,8 @@ class TempoMap {
   ticksToSeconds(ticks: number): number;
   secondsToTicks(seconds: number): number; // a whole tick
   secondsToTicksExact(seconds: number): number;
+  beatsToSeconds(beats: number): number;
+  secondsToBeats(seconds: number): number;
 }
 interface TempoEntry {
   readonly tick: number;
