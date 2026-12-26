@@ -1370,7 +1370,7 @@ A page with `interactive-clips` gives its users the panel too: a drag needs anot
 **Find:** tests that count Tab stops or read the tree of the editor, code that listens to a clip move or trim, and listeners for the keys above:
 
 ```bash
-grep -rnE --exclude-dir=node_modules "interactive-clips|interactiveClips|daw-clip-move|daw-clip-trim|\.clip-(header|boundary)|\.tab\(|keyboard\.press\(|[kK]ey[dD]own" .
+grep -rnE --exclude-dir=node_modules "interactive-clips|interactiveClips|daw-clip-move|daw-clip-trim|\.clip-(header|boundary)|\.tab\(|\.keyboard\(|keyboard\.press\(|[kK]ey[dD]own" .
 ```
 
 **Replace with:** `<daw-clip-controls for="editor-id"></daw-clip-controls>` beside each editor with `interactive-clips`, and one more Tab stop in a test. A key of your own that is one of the clip keys still goes first when the editor's `<daw-keyboard-shortcuts>` has it. Else a key the clip uses does not reach a listener on your page. A listener in the capture phase gets it first, before `defaultPrevented` is set: let it leave alone a key whose target is a clip (`event.composedPath()[0].matches?.('[role="option"]')`).

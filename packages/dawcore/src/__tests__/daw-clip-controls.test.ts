@@ -413,6 +413,44 @@ describe('a typed time', () => {
     }
   );
 
+  const CLAPS: ClipFacts = { ...KICK, clipId: 'claps', name: 'Claps', start: 20 };
+
+  // The press on another clip, or the app, selects that clip as it takes the focus.
+  it('goes to its own clip, at once, when the focus goes to another one', async () => {
+    const { editor, panel } = await setup();
+    await type(panel, 'start', '9');
+    field(panel, 'start').dispatchEvent(new FocusEvent('blur', { relatedTarget: editor }));
+    expect(editor._clipEditing.setStart.mock.calls).toEqual([['kick', 9]]);
+    editor.show(CLAPS);
+    await panel.updateComplete;
+    expect(editor._clipEditing.setStart).toHaveBeenCalledTimes(1);
+    expect(field(panel, 'start').value).toBe('0:20.000');
+  });
+
+  it.each([true, false])(
+    'goes to its own clip when the focus goes nowhere and another is selected (a draw is due: %s)',
+    async (isDrawDue) => {
+      const { editor, panel } = await setup();
+      await type(panel, 'start', '9');
+      if (isDrawDue) panel.requestUpdate();
+      field(panel, 'start').dispatchEvent(new FocusEvent('blur'));
+      editor.show(CLAPS);
+      await settled();
+      expect(editor._clipEditing.setStart.mock.calls).toEqual([['kick', 9]]);
+      expect(field(panel, 'start').value).toBe('0:20.000');
+    }
+  );
+
+  it('is dropped when the focus goes elsewhere from a panel that was hidden', async () => {
+    const { editor, panel } = await setup();
+    await type(panel, 'start', '9');
+    field(panel, 'start').checkVisibility = () => false;
+    field(panel, 'start').dispatchEvent(new FocusEvent('blur', { relatedTarget: editor }));
+    await settled();
+    expect(editor._clipEditing.setStart).not.toHaveBeenCalled();
+    expect(field(panel, 'start').value).toBe('0:04.000');
+  });
+
   it('is dropped when the focus leaves because the panel was hidden', async () => {
     const { editor, panel } = await setup();
     await type(panel, 'start', '9');

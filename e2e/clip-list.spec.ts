@@ -162,6 +162,29 @@ function sharedChecks(open: (page: Page, baseURL: string | undefined) => Promise
     expect(await seconds(field(page, 'Start'))).toBeLessThan(6.1);
   });
 
+  for (const way of ['its header', 'its trim handle', 'the app'] as const) {
+    test(`a typed time goes to its own clip when another takes the focus: ${way}`, async ({
+      page,
+    }) => {
+      await clipOf(page, 'HiHat', 0).focus();
+      await page.keyboard.press('ArrowLeft');
+      await field(page, 'Start').fill('5');
+      const other = clipOf(page, 'Kick', 0);
+      if (way === 'the app') await other.evaluate((clip) => (clip as HTMLElement).focus());
+      else {
+        await other.scrollIntoViewIfNeeded();
+        const box = (await other.boundingBox())!;
+        const handle = (await other.locator('[data-boundary-edge="right"]').boundingBox())!;
+        await (way === 'its header'
+          ? page.mouse.click(box.x + box.width / 2, box.y + 8)
+          : page.mouse.click(handle.x + handle.width / 2, box.y + box.height * 0.7));
+      }
+      await expect(other).toHaveAttribute('aria-selected', 'true');
+      await expect(clipOf(page, 'HiHat', 0)).toHaveAccessibleName(/0:05\.000–0:17\.000/);
+      await expect(field(page, 'Start')).toHaveValue('0:00.000');
+    });
+  }
+
   test('Space on a clip plays and pauses, and changes no clip', async ({ page }) => {
     const total = await clips(page).count();
     const playPause = page.getByRole('button', { name: /^(Play|Pause)$/ }).first();
@@ -199,12 +222,13 @@ function sharedChecks(open: (page: Page, baseURL: string | undefined) => Promise
     await clipOf(page, 'HiHat', 0).focus();
     await page.keyboard.press('ArrowLeft');
     await field(page, 'Start').fill('soon');
-    /** In the panel: the click can scroll the page. */
-    const placeOfRemove = async () => {
-      const outer = (await panel(page).boundingBox())!;
-      const box = (await button(page, 'Remove clip').boundingBox())!;
-      return [box.x - outer.x, box.y - outer.y, outer.height].map(Math.round);
-    };
+    /** In the panel, read in one go: the click can scroll the page. */
+    const placeOfRemove = () =>
+      button(page, 'Remove clip').evaluate((element) => {
+        const outer = element.closest('[role="group"]')!.getBoundingClientRect();
+        const box = element.getBoundingClientRect();
+        return [box.x - outer.x, box.y - outer.y, outer.height].map(Math.round);
+      });
     const before = await placeOfRemove();
     // Leaving the field gives the message; this step leaves the start as it is,
     // and with it the text that was typed over that start.

@@ -1146,6 +1146,48 @@ describe('<daw-clip-controls> of the editor', () => {
     expect(times(mounted, 'a')).toEqual([1.01, 1]);
   });
 
+  describe('a typed time, left for another clip', () => {
+    async function typed() {
+      const given = await withPanel();
+      const { mounted, panel, inPanel } = given;
+      mounted.editor.selectedClipId = idOf(mounted, 'a');
+      await panel.updateComplete;
+      const input = inPanel('#start') as HTMLInputElement;
+      input.focus();
+      input.value = '1.5';
+      input.dispatchEvent(new Event('input'));
+      await panel.updateComplete;
+      return { ...given, input };
+    }
+
+    it('moves the clip it was typed for, one undo step before the edit of the other', async () => {
+      const { mounted, input } = await typed();
+      input.dispatchEvent(new FocusEvent('blur', { relatedTarget: mounted.editor }));
+      option(mounted, 'c').focus();
+      mounted.arrangement.moveClip(idOf(mounted, 'c'), 1);
+      await tick();
+      expect(chosen(mounted)).toBe('c');
+      expect([times(mounted, 'a')[0], times(mounted, 'c')[0]]).toEqual([1.5, 5]);
+      mounted.editor.undo();
+      expect([times(mounted, 'a')[0], times(mounted, 'c')[0]]).toEqual([1.5, 4]);
+      mounted.editor.undo();
+      expect(times(mounted, 'a')[0]).toBe(1);
+      expect(mounted.arrangement.canUndo).toBe(false);
+    });
+
+    it('does nothing when that clip is gone in the same task', async () => {
+      const { mounted, input } = await typed();
+      const before = [times(mounted, 'b'), times(mounted, 'c')];
+      input.dispatchEvent(new FocusEvent('blur'));
+      mounted.arrangement.removeClip(idOf(mounted, 'a'));
+      await tick();
+      expect([times(mounted, 'b'), times(mounted, 'c')]).toEqual(before);
+      mounted.editor.undo();
+      expect(times(mounted, 'a')).toEqual([1, 1]);
+      expect(mounted.arrangement.canUndo).toBe(false);
+    });
+  });
+
   it('removes the clip, keeps the focus and has no clip then', async () => {
     const { mounted, panel, clickOn, button } = await withPanel();
     mounted.editor.selectedClipId = idOf(mounted, 'a');

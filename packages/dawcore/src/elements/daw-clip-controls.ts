@@ -201,9 +201,11 @@ export class DawClipControlsElement extends LitElement {
   }
 
   /** What was typed goes to the editor; text that is no time stays, with a word about it. */
-  private _handOver(field: FieldName): void {
-    const clip = this._host?._selectedClip() ?? null;
-    const draft = this._draftOf(field, clip);
+  private _handOver(
+    field: FieldName,
+    clip = this._host?._selectedClip() ?? null,
+    draft = this._draftOf(field, clip)
+  ): void {
     const seconds = timeOf(field, clip);
     if (!clip || !draft || seconds === null) return;
     const time = readTypedTime(draft.text, seconds);
@@ -219,17 +221,25 @@ export class DawClipControlsElement extends LitElement {
   }
 
   /**
-   * The field was left: its time is handed over. Not when the panel is hidden
-   * or leaves the page with the text in it, of which only some browsers tell the
-   * field: the text is dropped. A microtask later, since Chromium does so before
-   * the panel is out.
+   * The field was left: its time is handed over, to the clip it was typed for,
+   * also when the focus goes to another clip and selects that one. Not when the
+   * panel is hidden or leaves the page with the text in it, of which only some
+   * browsers tell the field: the text is dropped. Chromium does so before the
+   * panel is out, so a blur that names no element waits for a microtask.
    */
-  private _onBlur(field: FieldName, event: Event): void {
+  private _onBlur(field: FieldName, event: FocusEvent): void {
     const input = event.target as Element;
-    queueMicrotask(() => {
-      if (isElementShown(input)) this._handOver(field);
-      else this._setDraft(field, undefined);
-    });
+    const clip = this._host?._selectedClip() ?? null;
+    const draft = this._draftOf(field, clip);
+    if (!draft) return;
+    const connection = this._connection;
+    const leave = () => {
+      if (this._connection === connection && isElementShown(input)) {
+        this._handOver(field, clip, draft);
+      } else this._setDraft(field, undefined);
+    };
+    if (event.relatedTarget) leave();
+    else queueMicrotask(leave);
   }
 
   private _onKeyDown(field: FieldName, event: KeyboardEvent): void {
@@ -275,7 +285,7 @@ export class DawClipControlsElement extends LitElement {
           aria-invalid=${isRefused ? 'true' : nothing}
           aria-describedby=${isRefused ? `${field}-problem` : nothing}
           @input=${(event: Event) => this._onInput(field, event)}
-          @blur=${(event: Event) => this._onBlur(field, event)}
+          @blur=${(event: FocusEvent) => this._onBlur(field, event)}
           @keydown=${(event: KeyboardEvent) => this._onKeyDown(field, event)}
         />
         <span class="message-space" data-message=${notATime}>${problem}</span>
