@@ -1315,7 +1315,7 @@ describe('AnnotationDragHandler', () => {
       store.subscribe(told);
       t.track.append(document.createElement('daw-annotation'), t.element('b'));
       t.track.lastElementChild!.previousElementSibling!.remove();
-      t.track.annotations;
+      expect(t.times()).toHaveLength(3);
       t.element('c').start = 1.5;
       await flush();
       await flush();
