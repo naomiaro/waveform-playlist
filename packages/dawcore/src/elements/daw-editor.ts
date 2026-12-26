@@ -105,7 +105,7 @@ import {
 } from '@waveform-playlist/core';
 import { PeakPipeline, type PeakSlice } from '../workers/peakPipeline';
 import { audioOf, peaksSourceOf, sourceRateOf, type PeaksSource } from '../workers/peaksSource';
-import { sameValues } from '../workers/segments';
+import { KeptByClip } from '../workers/keptByClip';
 import { segmentsBetween, TempoSteps } from '../workers/tempoSteps';
 import { warnCoarsePeaks } from '../workers/coarsePeaks';
 import { PeaksFiles } from '../interactions/peaks-files';
@@ -7447,10 +7447,7 @@ export class DawEditorElement
   }
 
   /** The last segments of `_secondsSegments`, by clip. */
-  private readonly _keptSegments = new WeakMap<
-    AudioClip,
-    { key: readonly unknown[]; segments: ClipSegment[] }
-  >();
+  private readonly _keptSegments = new KeptByClip<ClipSegment[]>();
 
   /**
    * The segments of a clip counted in seconds from its start, for its notes and its
@@ -7460,11 +7457,16 @@ export class DawEditorElement
   private _secondsSegments(clip: AudioClip): readonly ClipSegment[] | undefined {
     if (!this._hasTempoSegments) return undefined;
     const key = [this._tempoSteps.stamp, this.ticksPerPixel];
-    const kept = this._keptSegments.get(clip);
-    if (kept && sameValues(kept.key, key)) return kept.segments;
-    const segments = this._segmentsOf(clip, (seconds) => seconds, clip.duration);
-    this._keptSegments.set(clip, { key, segments });
-    return segments;
+    return this._keptSegments.get(clip, key, () =>
+      this._segmentsOf(clip, (seconds) => seconds, clip.duration)
+    );
+  }
+
+  /** Lets go of what was kept to draw clips that are gone. */
+  private _keepDrawingsOf(tracks: readonly { track: ClipTrack }[]): void {
+    const ids = new Set(tracks.flatMap(({ track }) => track.clips.map((clip) => clip.id)));
+    this._keptSegments.keepOnly(ids);
+    this._peakPipeline.keepOnly(ids);
   }
 
   /**
@@ -7474,7 +7476,8 @@ export class DawEditorElement
    * is nothing to cut.
    */
   private _tempoPeaks(
-    clip: Pick<AudioClip, 'start' | 'offset' | 'duration' | 'startTick'>,
+    clip: Pick<AudioClip, 'start' | 'offset' | 'duration' | 'startTick'> &
+      Partial<Pick<AudioClip, 'id'>>,
     source: PeaksSource
   ): TempoPeaks | undefined {
     if (!this._hasTempoSegments) return undefined;
@@ -7542,6 +7545,7 @@ export class DawEditorElement
         trackHeight: this.waveHeight * numChannels + (this.clipHeaders ? this.clipHeaderHeight : 0),
       };
     });
+    this._keepDrawingsOf(orderedTracks);
 
     const showRuler = this._showRuler;
 

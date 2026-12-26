@@ -5740,6 +5740,19 @@ interface ClipSegment {
 function segmentPixel(segments: readonly ClipSegment[]): (position: number) => number;
 /** The position a pixel starts at: the way back, with the same rules. */
 function segmentPosition(segments: readonly ClipSegment[]): (pixel: number) => number;
+/** The notes of a MIDI clip on the pixels `from` to `to` of it (noteBoxes.ts), in both editors'
+ *  piano rolls. `x` counts from `from`; `width` is at least 2. `segments` are in seconds. */
+function placeNotes(
+  notes: readonly MidiNoteData[],
+  view: {
+    readonly clipOffsetSeconds: number;
+    readonly pixelsPerSecond: number; // where there are no `segments`
+    readonly segments?: readonly ClipSegment[];
+  }
+): (
+  from: number,
+  to: number
+) => { readonly note: MidiNoteData; readonly x: number; readonly width: number }[];
 
 // The peaks to draw of a clip's audio (audioPeaks.ts), in both editors. Generated once per
 // AudioBuffer, a peak for each 128 samples; the cut reads the audio's own samples as well.

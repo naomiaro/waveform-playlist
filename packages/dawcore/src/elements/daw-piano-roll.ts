@@ -8,7 +8,7 @@ import {
   addBarToPath,
   getVisibleChunkIndices,
   initialVisibleRange,
-  segmentPixel,
+  placeNotes,
   DEFAULT_WAVE_HEIGHT,
   DEFAULT_SAMPLE_RATE,
   DEFAULT_SAMPLES_PER_PIXEL,
@@ -170,23 +170,6 @@ export class DawPianoRollElement extends LitElement {
     );
   }
 
-  /** The notes of the part the clip plays, and the pixels of the clip they fill. */
-  private _placedNotes(): { note: MidiNoteData; left: number; width: number }[] {
-    const { segments, midiNotes, clipOffsetSeconds } = this;
-    const pixelsPerSecond = this.sampleRate / this.samplesPerPixel;
-    const pixelAt = segments && segmentPixel(segments);
-    const clipEnd = segments ? (segments[segments.length - 1]?.end ?? 0) : Infinity;
-    return midiNotes.flatMap((note) => {
-      const start = note.time - clipOffsetSeconds;
-      const end = start + note.duration;
-      // By time: a note is at least 2 pixels wide, also one that ends before the clip.
-      if (end <= 0 || start >= clipEnd) return [];
-      const left = pixelAt ? pixelAt(start) : start * pixelsPerSecond;
-      const width = pixelAt ? pixelAt(end) - left : note.duration * pixelsPerSecond;
-      return [{ note, left, width: Math.max(2, width) }];
-    });
-  }
-
   private _draw() {
     if (!this.shadowRoot) return;
     const canvases = this.shadowRoot.querySelectorAll('canvas');
@@ -195,7 +178,11 @@ export class DawPianoRollElement extends LitElement {
     const { minMidi, maxMidi } = this._getPitchRange();
     const noteRange = maxMidi - minMidi + 1;
     const noteHeight = Math.max(2, this.waveHeight / noteRange);
-    const notes = this._placedNotes();
+    const notesIn = placeNotes(this.midiNotes, {
+      clipOffsetSeconds: this.clipOffsetSeconds,
+      pixelsPerSecond: this.sampleRate / this.samplesPerPixel,
+      segments: this.segments,
+    });
     const color = this._getNoteColor();
     // Velocity is shown as opacity, but not in forced colours, where a faded
     // note would fall under 3:1 against the forced page colour.
@@ -220,10 +207,8 @@ export class DawPianoRollElement extends LitElement {
       ctx.imageSmoothingEnabled = false;
       scaleToCanvas(ctx, canvas as HTMLCanvasElement, canvasWidth, this.waveHeight);
 
-      for (const { note, left, width } of notes) {
-        const x = left - chunkPixelStart;
-        if (x + width <= 0 || x >= canvasWidth) continue;
-
+      const notes = notesIn(chunkPixelStart, chunkPixelStart + canvasWidth);
+      for (const { note, x, width } of notes) {
         const y = ((maxMidi - note.midi) / noteRange) * this.waveHeight;
 
         const alpha = forced ? 1 : 0.3 + note.velocity * 0.7;

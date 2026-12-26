@@ -113,6 +113,22 @@ describe('<daw-editor>: notes and a spectrogram under a changing tempo', () => {
     }
   });
 
+  it('keep one list for a clip that was edited, and none for one that is gone', async () => {
+    const { editor, notes, audio, settled } = await mounted({ start: 1 });
+    expect(editor._keptSegments.size).toBe(2);
+    for (const delta of [0.3, 0.7, 1.1]) {
+      editor.arrangement.moveClip(notes.id, delta);
+      await settled();
+    }
+    // The undo history holds the clip as it was before each move.
+    expect(editor._keptSegments.size).toBe(2);
+    editor._peakPipeline.keepOnly.mockClear();
+    editor.arrangement.removeClip(notes.id);
+    await settled();
+    expect(editor._keptSegments.size).toBe(1);
+    expect(editor._peakPipeline.keepOnly).toHaveBeenLastCalledWith(new Set([audio.id]));
+  });
+
   it('make no new canvases for a move at one tempo', async () => {
     const { editor, audio, registered, spectrogram, settled } = await mounted({ start: 1 });
     registered.length = 0;

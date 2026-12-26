@@ -88,6 +88,15 @@ describe('<daw-piano-roll>.segments', () => {
     expect(await drawnNotes({ segments: [] })).toEqual([[]]);
   });
 
+  it('draws a note the clip cuts past its edge, so that its corners are not in it', async () => {
+    const midiNotes = [note(0.5, 1), note(2.5, 2)];
+    const [notes] = await drawnNotes({ midiNotes, segments: SEGMENTS, clipOffsetSeconds: 1 });
+    expect(notes).toEqual([
+      [-50, 100],
+      [125, 100],
+    ]);
+  });
+
   it('draws a note that crosses from one canvas to the next on both, however short', async () => {
     const segments = [{ start: 0, end: 20, pixelStart: 0, pixelEnd: 2000 }];
     for (const midiNotes of [[note(9.5, 1)], [note(9.99, 0.001)]]) {
@@ -110,8 +119,14 @@ describe('<daw-piano-roll>.segments', () => {
     // A clip that moves at one tempo: the same but for the last digits.
     const alike = SEGMENTS.map((s) => ({ ...s, end: s.end + 1e-14, pixelEnd: s.pixelEnd - 1e-11 }));
     expect(await drawnNotes({ segments: alike })).toEqual([]);
-    for (const field of ['end', 'pixelEnd'] as const) {
-      const others = [SEGMENTS[0], { ...SEGMENTS[1], [field]: SEGMENTS[1][field] + 0.01 }];
+    const changed = [
+      ...(['end', 'pixelEnd'] as const).map((field) => [1, field] as const),
+      ...(['start', 'pixelStart'] as const).map((field) => [0, field] as const),
+    ];
+    for (const [index, field] of changed) {
+      const others = SEGMENTS.map((segment, i) =>
+        i === index ? { ...segment, [field]: segment[field] + 0.01 } : segment
+      );
       expect(await drawnNotes({ segments: others })).toHaveLength(1);
       expect(await drawnNotes({ segments: SEGMENTS })).toHaveLength(1);
     }
