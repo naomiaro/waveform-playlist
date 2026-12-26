@@ -257,6 +257,15 @@ describe('annotations get new ids during the drag', () => {
     expect(annotationsBeforeEdgeDrag(drag, held)).toEqual([LIST[0], { ...LIST[1], id: 'c' }]);
   });
 
+  it('one the app adds under the old id is a new one: the drag does not move it', () => {
+    const { drag, held } = after({ b: 'z' });
+    const list = [...held, A('b', 5, 6)];
+    expect(annotationsDuringEdgeDrag(drag, list)).toBe(list);
+    expect(drag.touched.has('b') || drag.before.has('b')).toBe(false);
+    const back = annotationsBeforeEdgeDrag(drag, put(list, 'b', { start: 1.5, end: 2 }));
+    expect(back[3]).toEqual(A('b', 1.5, 2));
+  });
+
   it('to the id of the dragged one, which is gone: the drag is over', () => {
     const at = stored(begin(LIST), LIST, 0.5);
     const held = ids(

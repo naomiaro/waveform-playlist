@@ -1031,7 +1031,14 @@ describe('AnnotationDragHandler', () => {
     // The playing mark's list, asked for twice with a rename between.
     const held = t.track.annotations;
     expect(handler.committed(t.track, held)[1]).toMatchObject({ id: 'q', start: 3 });
-    t.element('q').id = 'r';
+    // One who asks inside the commit of a rename does not fix the answer.
+    const { store } = trackOwner(t.track) as unknown as { store: AnnotationStore };
+    const stop = store.subscribe(() => void handler.committed(t.track, store.getAnnotations()));
+    t.element('q').id = 'p';
+    const named = trackOwner(t.track).list();
+    expect(handler.committed(t.track, named)[1]).toMatchObject({ id: 'p', start: 3 });
+    stop();
+    t.element('p').id = 'r';
     handler.cancel(); // no read since the rename
     expect(edges()).toEqual([
       ['a', 1, 3],

@@ -192,7 +192,7 @@ export abstract class TrackFlush {
   setUnreleased(without: (list: readonly AnnotationData[]) => readonly AnnotationData[]) {
     this.withoutUnreleased = without;
     return () => {
-      if (this.withoutUnreleased === without) this.withoutUnreleased = (list) => list;
+      this.withoutUnreleased = (list) => list;
     };
   }
 
