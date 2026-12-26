@@ -1,4 +1,11 @@
-import type { LatencyOptions, PanLaw, PlayoutTrack, Track, TrackId } from '@waveform-playlist/core';
+import type {
+  LatencyOptions,
+  MusicalTime,
+  PanLaw,
+  PlayoutTrack,
+  Track,
+  TrackId,
+} from '@waveform-playlist/core';
 import { GivenLatencies, ppqnProblem, trackPanLaw, trackKind } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import { TonePlayout } from './TonePlayout';
@@ -6,6 +13,7 @@ import type { EffectsFunction } from './TonePlayout';
 import type { ClipInfo, ToneTrack, TrackEffectsFunction } from './ToneTrack';
 import { midiTrackParts } from './midiTrackParts';
 import { prepareMidiRender } from './midiRender';
+import { songTempo } from './songTempo';
 import type { SoundFontCache } from './SoundFontCache';
 import { now } from 'tone';
 import {
@@ -31,7 +39,12 @@ export interface ToneAdapterOptions extends LatencyOptions {
   soundFontCache?: SoundFontCache;
   /** Ticks (pulses) per quarter note: a whole number from 1 to 2^53 - 1.
    *  Defaults to 192 (Tone.js native); `null` is read as not given. Any other
-   *  value throws, as the native `Transport` constructor does. */
+   *  value throws, as the native `Transport` constructor does.
+   *
+   *  A given one is also the `PPQ` of `Tone.getTransport()`, so that `"480i"` in
+   *  your own Tone.js parts counts the ticks of a clip's `startTick`. Tone does
+   *  not convert what it has: with parts on the Transport already, or another
+   *  adapter in use, its PPQ stays and a warning says so. */
   ppqn?: number;
 }
 
@@ -95,6 +108,7 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
   // Without this, TonePlayout's Volume is created on Tone's default context,
   // which is replaced by getGlobalContext() later — causing cross-context errors.
   getGlobalContext();
+  if (options?.ppqn != null) songTempo().countIn(_ppqn);
 
   let _playoutGeneration = 1;
   let playout: TonePlayout | null = new TonePlayout({ effects: options?.effects });
@@ -111,6 +125,7 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
   let _loopEnd = 0;
   let _audioInitialized = false;
   let _pendingInit: Promise<void> | null = null;
+  let _musicalTime: MusicalTime | null = null;
   let _soundFontCache = options?.soundFontCache;
   // Snapshot of the adapter's tracks, kept fresh by setTracks/addTrack/
   // updateTrack/removeTrack and the per-track control setters. Used by
@@ -240,6 +255,7 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
       });
     }
 
+    if (_musicalTime) songTempo().setMusicalTime(playout, _musicalTime, _ppqn);
     for (const track of tracks) {
       addTrackToPlayout(playout, track);
     }
@@ -529,6 +545,13 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
 
     get ppqn(): number {
       return _ppqn;
+    },
+
+    setMusicalTime(time: MusicalTime | null): void {
+      _musicalTime = time;
+      if (!playout) return;
+      if (time) songTempo().setMusicalTime(playout, time, _ppqn);
+      else songTempo().letGo(playout);
     },
 
     // --- Cross-context worklet support ---

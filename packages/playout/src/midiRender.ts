@@ -10,6 +10,7 @@ import {
 import { MidiToneTrack, synthVoices } from './MidiToneTrack';
 import { SoundFontToneTrack } from './SoundFontToneTrack';
 import type { SoundFontCache } from './SoundFontCache';
+import { songTempo } from './songTempo';
 import {
   midiRingEnd,
   midiTrackParts,
@@ -109,6 +110,7 @@ function startTransport({ transport, sampleRate }: ExportOfflineContext, seconds
   const early = (2 * EARLY_SAMPLES) / sampleRate;
   const ticksPerSecond = transport.toTicks(1);
   const position = Math.max(0, Math.ceil((seconds + early) * ticksPerSecond) / ticksPerSecond);
+  songTempo().follow(-early, seconds);
   transport.start(position - seconds - early, position);
 }
 

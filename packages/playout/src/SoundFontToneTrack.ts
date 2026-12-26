@@ -184,10 +184,10 @@ export class SoundFontToneTrack implements PlayableTrack {
         clipInfo,
         this.track.startTime + clipInfo.startTime,
         ({ midi, duration, velocity, channel }, time) => {
-          // Contain failures: nothing in Tone.js catches a throw from a Part
-          // callback (ToneEvent._tick → Transport._processTick → Clock._loop
-          // are all unguarded) — an escape aborts every other same-tick event
-          // across ALL tracks. Same guard as startMidClipSources below.
+          // Contain failures: nothing in Tone.js catches a throw from an event's
+          // callback (Transport._processTick → Clock._loop are unguarded) — an
+          // escape aborts every other same-tick event across ALL tracks. Same
+          // guard as startMidClipSources below.
           try {
             this.triggerNote(midi, duration, time, velocity, channel);
           } catch (err) {
@@ -392,13 +392,13 @@ export class SoundFontToneTrack implements PlayableTrack {
 
     this.stopAllSources();
 
-    // Dispose Parts
+    // Take the notes off the Transport
     this.scheduledClips.forEach(({ notes }, index) => {
       try {
-        notes.part.dispose();
+        notes.dispose();
       } catch (err) {
         console.warn(
-          `[waveform-playlist] Error disposing Part ${index} on SoundFont track "${this.id}":` +
+          `[waveform-playlist] Error clearing the notes of clip ${index} on SoundFont track "${this.id}":` +
             ' ' +
             String(err)
         );

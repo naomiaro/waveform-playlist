@@ -5,8 +5,7 @@
  * its buffer: `offset` (seconds into the notes) to `offset + duration`. A
  * split gives both halves the whole list, each with its own window, so every
  * reader of the notes keeps to the window. This is the rule the scheduled
- * notes (the `Part` events of `MidiToneTrack` and `SoundFontToneTrack`)
- * already follow; a note that starts before the window or ends after it is
+ * notes (`midiPart.ts`) already follow; a note that starts before the window or ends after it is
  * cut to it.
  *
  * @returns `start` in seconds from the clip's start on the timeline and the

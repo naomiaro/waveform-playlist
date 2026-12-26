@@ -17,15 +17,6 @@ const mockNoiseTriggerAttackRelease = vi.fn();
 const mockNoiseConnect = vi.fn();
 const mockNoiseDispose = vi.fn();
 
-const mockPartStart = vi.fn();
-const mockPartDispose = vi.fn();
-const mockPartInstances: Array<{
-  callback: (...args: unknown[]) => void;
-  events: unknown[];
-  start: typeof mockPartStart;
-  dispose: typeof mockPartDispose;
-}> = [];
-
 const mockVolumeChain = vi.fn();
 const mockVolumeConnect = vi.fn();
 const mockVolumeDispose = vi.fn();
@@ -55,8 +46,8 @@ vi.mock('@waveform-playlist/core', async (importOriginal) => ({
   createPanStage: vi.fn(() => mockPanStage),
 }));
 
+vi.mock('../songTempo', async () => (await import('./helpers/fakeSong')).fakeSongTempo);
 vi.mock('tone', () => ({
-  getTransport: () => ({ state: 'started', toTicks: (seconds: number) => seconds * 384 }),
   // Tone's connect(src, dst) helper — used for the native → Tone edge.
   connect: vi.fn((src: { connect: (dst: unknown) => void }, dst: unknown) => src.connect(dst)),
   PolySynth: vi.fn().mockImplementation(function (voice: unknown, options: unknown) {
@@ -94,19 +85,6 @@ vi.mock('tone', () => ({
       dispose: mockNoiseDispose,
     };
   }),
-  Part: vi.fn().mockImplementation(function (
-    callback: (...args: unknown[]) => void,
-    events: unknown[]
-  ) {
-    const instance = {
-      callback,
-      events,
-      start: mockPartStart.mockReturnThis(),
-      dispose: mockPartDispose,
-    };
-    mockPartInstances.push(instance);
-    return instance;
-  }),
   Volume: vi.fn().mockImplementation(function () {
     return {
       chain: mockVolumeChain,
@@ -138,6 +116,7 @@ vi.mock('tone', () => ({
 }));
 
 import { getContext } from 'tone';
+import { song } from './helpers/fakeSong';
 import { MidiToneTrack, synthReleaseSeconds } from '../MidiToneTrack';
 import type { MidiClipInfo, MidiToneTrackOptions } from '../MidiToneTrack';
 import type { Track } from '@waveform-playlist/core';
@@ -180,7 +159,7 @@ function createTrack(options?: Partial<MidiToneTrackOptions>): MidiToneTrack {
 describe('MidiToneTrack', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockPartInstances.length = 0;
+    song.reset();
     mockMuteGainGain.value = 1;
     polySynthCallCount = 0;
     polySynthCtorArgs.length = 0;
@@ -230,41 +209,15 @@ describe('MidiToneTrack', () => {
       expect(synthReleaseSeconds(38, 9)).toBe(0.05); // snare
     });
 
-    it('creates a Part for each clip', () => {
+    it('places an event on the Transport for each note', () => {
       createTrack({
         clips: [makeMidiClip(), makeMidiClip({ startTime: 2 })],
-        track: makeTrack(),
+        track: makeTrack({ startTime: 1 }),
       });
 
-      expect(mockPartInstances).toHaveLength(2);
-      expect(mockPartStart).toHaveBeenCalledTimes(2);
-    });
-
-    it('schedules note events in the Part', () => {
-      createTrack();
-
-      expect(mockPartInstances).toHaveLength(1);
-      const partEvents = mockPartInstances[0].events;
-      expect(partEvents).toHaveLength(3);
-
-      // First note: C4 at time 0
-      expect(partEvents[0]).toMatchObject({
-        time: 0,
-        note: 'C4',
-        duration: 0.5,
-        velocity: 0.8,
-      });
-    });
-
-    it('offsets note times by track.startTime + clip.startTime', () => {
-      createTrack({
-        clips: [makeMidiClip({ startTime: 1.0 })],
-        track: makeTrack({ startTime: 2.0 }),
-      });
-
-      const partEvents = mockPartInstances[0].events;
-      // First note at time 0 + track.startTime(2.0) + clip.startTime(1.0) = 3.0
-      expect(partEvents[0]).toMatchObject({ time: 3.0 });
+      expect(song.events.map(({ seconds }) => seconds)).toEqual([1, 1.5, 2, 3, 3.5, 4]);
+      song.events[4].callback(7);
+      expect(mockTriggerAttackRelease.mock.calls).toEqual([['E4', 0.5, 7, 0.6]]);
     });
 
     it('connects to destination when no effects provided', () => {
@@ -309,12 +262,10 @@ describe('MidiToneTrack', () => {
         track: makeTrack(),
       });
 
-      const partEvents = mockPartInstances[0].events;
       // Note at time 0 (ends at 0.5) is before offset 0.8 — excluded
       // Note at time 1.0 is within [0.8, 1.8] — included
       // Note at time 2.0 is after offset + duration (1.8) — excluded
-      expect(partEvents).toHaveLength(1);
-      expect(partEvents[0]).toMatchObject({ note: 'E4' });
+      expect(song.events.map(({ seconds }) => Number(seconds.toFixed(9)))).toEqual([0.2]);
     });
   });
 
@@ -412,15 +363,14 @@ describe('MidiToneTrack', () => {
         clips: [makeMidiClip()], // notes at 0, 0.5 and 1 s
         track: makeTrack(),
       });
-      const { callback, events } = mockPartInstances[mockPartInstances.length - 1];
       track.setScheduleGuardOffset(0.5);
       mockTriggerAttackRelease.mockClear();
       track.startMidClipSources(0.5, 3);
       expect(mockTriggerAttackRelease).toHaveBeenCalledTimes(1);
       expect(mockTriggerAttackRelease).toHaveBeenLastCalledWith('E4', 0.5, 3, 0.6);
-      callback(3, events[1]);
+      song.events[1].callback(3);
       expect(mockTriggerAttackRelease).toHaveBeenCalledTimes(1);
-      callback(3.5, events[2]);
+      song.events[2].callback(3.5);
       expect(mockTriggerAttackRelease).toHaveBeenCalledTimes(2);
     });
   });
@@ -432,21 +382,12 @@ describe('MidiToneTrack', () => {
       expect(mockReleaseAll).toHaveBeenCalled();
     });
 
-    it('disposes all Parts', () => {
-      createTrack({
-        clips: [makeMidiClip(), makeMidiClip({ startTime: 2 })],
-        track: makeTrack(),
-      });
-
-      const track = new MidiToneTrack({
-        clips: [makeMidiClip()],
-        track: makeTrack(),
-      });
-      // Clear mocks from constructor calls, then dispose
-      mockPartDispose.mockClear();
+    it('takes its notes off the Transport, and leaves those of others', () => {
+      createTrack();
+      const others = [...song.events];
+      const track = createTrack({ clips: [makeMidiClip(), makeMidiClip({ startTime: 2 })] });
       track.dispose();
-
-      expect(mockPartDispose).toHaveBeenCalled();
+      expect(song.events).toEqual(others);
     });
 
     it('disposes all synths and audio nodes', () => {
@@ -497,18 +438,7 @@ describe('MidiToneTrack', () => {
         track: makeTrack(),
       });
 
-      // Trigger all notes via the Part callback
-      const part = mockPartInstances[0];
-      for (const event of part.events as Array<{
-        time: number;
-        note: string;
-        midi: number;
-        duration: number;
-        velocity: number;
-        channel?: number;
-      }>) {
-        part.callback(event.time, event);
-      }
+      song.events.forEach(({ seconds, callback }) => callback(seconds));
 
       // Channel 0 note → melodic synth
       expect(mockTriggerAttackRelease).toHaveBeenCalledWith(

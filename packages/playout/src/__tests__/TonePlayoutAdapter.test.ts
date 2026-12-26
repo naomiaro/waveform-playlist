@@ -52,6 +52,7 @@ vi.mock('../TonePlayout', () => {
 });
 
 // Mock Tone.js now() function
+vi.mock('../songTempo', async () => (await import('./helpers/fakeSong')).fakeSongTempo);
 vi.mock('tone', () => ({
   now: vi.fn().mockReturnValue(0.1),
   OfflineContext: class {},

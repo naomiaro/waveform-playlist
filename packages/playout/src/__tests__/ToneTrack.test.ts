@@ -1,15 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Mock Tone.js
-const mockTransport = {
-  schedule: vi.fn().mockReturnValue(1),
-  clear: vi.fn(),
-  seconds: 0,
-  state: 'stopped' as string,
-  toTicks: (seconds: number) => seconds * 384,
-  getSecondsAtTime: () => mockTransport.seconds,
-};
-
 const mockGainNode = {
   gain: {
     value: 1,
@@ -78,6 +69,7 @@ const mockPanStage = {
   setPanLaw: vi.fn(),
   dispose: vi.fn(),
 };
+vi.mock('../songTempo', async () => (await import('./helpers/fakeSong')).fakeSongTempo);
 vi.mock('tone', () => ({
   // Tone's connect(src, dst) helper — used for the native → Tone edge.
   connect: vi.fn((src: { connect: (dst: unknown) => void }, dst: unknown) => src.connect(dst)),
@@ -89,7 +81,6 @@ vi.mock('tone', () => ({
   Gain: vi.fn(function (arg: unknown) {
     return typeof arg === 'object' ? mockInputGain : mockMuteGain;
   }),
-  getTransport: vi.fn(() => mockTransport),
   getContext: vi.fn(() => mockContext),
   getDestination: vi.fn(() => ({})),
   ToneAudioNode: class {},
@@ -102,10 +93,11 @@ vi.mock('@waveform-playlist/core', async (importOriginal) => ({
   createPanStage: vi.fn(() => mockPanStage),
 }));
 
+import { song } from './helpers/fakeSong';
 import { ToneTrack } from '../ToneTrack';
 import type { ClipInfo } from '../ToneTrack';
 import { createPanStage, DEFAULT_FADE_TYPE } from '@waveform-playlist/core'; // mocked above
-import { Gain, getTransport, Volume } from 'tone'; // mocked above
+import { Gain, Volume } from 'tone'; // mocked above
 import type { Track } from '@waveform-playlist/core';
 
 function makeBuffer(length = 48000): AudioBuffer {
@@ -139,32 +131,9 @@ function makeTrack(id = 't1'): Track {
 describe('ToneTrack', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockTransport.seconds = 0;
-    mockTransport.state = 'stopped';
+    song.reset();
     mockContext.currentTime = 0;
     mockContext.lookAhead = 0.1;
-  });
-
-  it("a clip's event asks the Transport it is on, not the page's current one", () => {
-    // An offline render has a Transport of its own, and the page's is current
-    // again while it runs.
-    new ToneTrack({ clips: [makeClipInfo({ startTime: 1 })], track: makeTrack() });
-    const fire = mockTransport.schedule.mock.lastCall![0] as (time: number) => void;
-    const { createBufferSource } = mockContext.rawContext;
-    const other = { ...mockTransport, state: 'started' };
-    vi.mocked(getTransport).mockReturnValue(other as unknown as ReturnType<typeof getTransport>);
-    try {
-      fire(1);
-      expect(createBufferSource).not.toHaveBeenCalled();
-      mockTransport.state = 'started';
-      other.state = 'stopped';
-      fire(1);
-      expect(createBufferSource).toHaveBeenCalledTimes(1);
-    } finally {
-      vi.mocked(getTransport).mockImplementation(
-        () => mockTransport as unknown as ReturnType<typeof getTransport>
-      );
-    }
   });
 
   describe('replaceClips', () => {
@@ -177,15 +146,15 @@ describe('ToneTrack', () => {
       });
 
       // 2 clips scheduled
-      expect(mockTransport.schedule).toHaveBeenCalledTimes(2);
-      mockTransport.clear.mockClear();
+      expect(song.schedule).toHaveBeenCalledTimes(2);
+      song.clear.mockClear();
 
       // Replace with same clips — nothing should change
       track.replaceClips([clip1, clip2]);
 
-      expect(mockTransport.clear).not.toHaveBeenCalled();
+      expect(song.clear).not.toHaveBeenCalled();
       // No new schedules (2 kept, 0 added)
-      expect(mockTransport.schedule).toHaveBeenCalledTimes(2);
+      expect(song.schedule).toHaveBeenCalledTimes(2);
     });
 
     it('removes changed clips and adds new ones', () => {
@@ -196,16 +165,16 @@ describe('ToneTrack', () => {
         track: makeTrack(),
       });
 
-      expect(mockTransport.schedule).toHaveBeenCalledTimes(2);
-      mockTransport.schedule.mockClear();
+      expect(song.schedule).toHaveBeenCalledTimes(2);
+      song.schedule.mockClear();
 
       // Replace clip2 with a trimmed version (different duration)
       const clip2Trimmed = makeClipInfo({ startTime: 1, duration: 0.5, buffer: clip2.buffer });
       track.replaceClips([clip1, clip2Trimmed]);
 
       // clip1 kept (no clear), clip2 cleared + new one scheduled
-      expect(mockTransport.clear).toHaveBeenCalledTimes(1);
-      expect(mockTransport.schedule).toHaveBeenCalledTimes(1);
+      expect(song.clear).toHaveBeenCalledTimes(1);
+      expect(song.schedule).toHaveBeenCalledTimes(1);
     });
 
     it('removes clips not in the new list', () => {
@@ -216,13 +185,13 @@ describe('ToneTrack', () => {
         track: makeTrack(),
       });
 
-      mockTransport.clear.mockClear();
+      song.clear.mockClear();
 
       // Replace with only clip1
       track.replaceClips([clip1]);
 
       // clip2 should be cleared
-      expect(mockTransport.clear).toHaveBeenCalledTimes(1);
+      expect(song.clear).toHaveBeenCalledTimes(1);
     });
 
     it('starts mid-clip source for new clip during playback', () => {
@@ -232,19 +201,18 @@ describe('ToneTrack', () => {
         track: makeTrack(),
       });
 
-      mockTransport.schedule.mockClear();
+      song.schedule.mockClear();
 
       // Simulate mid-playback
-      mockTransport.state = 'started';
-      mockTransport.seconds = 1.0; // Transport at 1s
-      mockContext.currentTime = 5.0; // AudioContext time
+      song.position = 1; // Transport at 1s
+      song.at = 5; // AudioContext time
 
       // Replace with a different clip that spans position 1.0
       const newClip = makeClipInfo({ startTime: 0, duration: 2, offset: 0.1 });
       track.replaceClips([newClip]);
 
       // Should schedule new clip + start a mid-clip source
-      expect(mockTransport.schedule).toHaveBeenCalledTimes(1);
+      expect(song.schedule).toHaveBeenCalledTimes(1);
       const createBufferSource = mockContext.rawContext.createBufferSource;
       expect(createBufferSource).toHaveBeenCalled();
     });
@@ -256,15 +224,13 @@ describe('ToneTrack', () => {
         track: makeTrack(),
       });
 
-      mockTransport.schedule.mockClear();
+      song.schedule.mockClear();
       mockContext.rawContext.createBufferSource.mockClear();
 
       // Simulate mid-playback: Transport at 1.0s, lookAhead 0.1s
       // Audible position = 1.0 - 0.1 = 0.9s
-      mockTransport.state = 'started';
-      mockTransport.seconds = 1.0;
-      mockContext.currentTime = 5.0;
-      mockContext.lookAhead = 0.1;
+      song.position = 1;
+      song.at = 5;
 
       // Replace with a modified clip
       const newClip = makeClipInfo({ startTime: 0, duration: 2, offset: 0.05 });
@@ -293,7 +259,6 @@ describe('ToneTrack', () => {
       });
 
       mockContext.rawContext.createBufferSource.mockClear();
-      mockTransport.state = 'stopped';
 
       const newClip = makeClipInfo({ startTime: 0, duration: 1.5 });
       track.replaceClips([newClip]);
@@ -313,16 +278,16 @@ describe('ToneTrack', () => {
         track: makeTrack(),
       });
 
-      mockTransport.clear.mockClear();
-      mockTransport.schedule.mockClear();
+      song.clear.mockClear();
+      song.schedule.mockClear();
 
       // Replace with same timing but different buffer — should NOT match
       const clip2 = makeClipInfo({ buffer: buf2, startTime: 0, duration: 1 });
       track.replaceClips([clip2]);
 
       // Old clip cleared, new clip scheduled
-      expect(mockTransport.clear).toHaveBeenCalledTimes(1);
-      expect(mockTransport.schedule).toHaveBeenCalledTimes(1);
+      expect(song.clear).toHaveBeenCalledTimes(1);
+      expect(song.schedule).toHaveBeenCalledTimes(1);
     });
 
     it('reschedules all clips when newStartTime changes', () => {
@@ -335,9 +300,9 @@ describe('ToneTrack', () => {
       });
 
       // 2 clips scheduled initially
-      expect(mockTransport.schedule).toHaveBeenCalledTimes(2);
-      mockTransport.schedule.mockClear();
-      mockTransport.clear.mockClear();
+      expect(song.schedule).toHaveBeenCalledTimes(2);
+      song.schedule.mockClear();
+      song.clear.mockClear();
 
       // Move clip1 left: track.startTime shifts from 0 to -1
       // clip1 relative startTime stays 0, clip2 becomes 3
@@ -351,8 +316,8 @@ describe('ToneTrack', () => {
       );
 
       // Both old clips cleared, both new clips scheduled
-      expect(mockTransport.clear).toHaveBeenCalledTimes(2);
-      expect(mockTransport.schedule).toHaveBeenCalledTimes(2);
+      expect(song.clear).toHaveBeenCalledTimes(2);
+      expect(song.schedule).toHaveBeenCalledTimes(2);
     });
 
     it('does not force reschedule when newStartTime is the same', () => {
@@ -364,8 +329,8 @@ describe('ToneTrack', () => {
         track: makeTrack(),
       });
 
-      mockTransport.schedule.mockClear();
-      mockTransport.clear.mockClear();
+      song.schedule.mockClear();
+      song.clear.mockClear();
 
       // Same startTime, same clips — nothing should change
       track.replaceClips(
@@ -376,8 +341,8 @@ describe('ToneTrack', () => {
         0 // same as initial track.startTime
       );
 
-      expect(mockTransport.clear).not.toHaveBeenCalled();
-      expect(mockTransport.schedule).not.toHaveBeenCalled();
+      expect(song.clear).not.toHaveBeenCalled();
+      expect(song.schedule).not.toHaveBeenCalled();
     });
 
     it('reschedules only changed clips when newStartTime is undefined', () => {
@@ -389,8 +354,8 @@ describe('ToneTrack', () => {
         track: makeTrack(),
       });
 
-      mockTransport.schedule.mockClear();
-      mockTransport.clear.mockClear();
+      song.schedule.mockClear();
+      song.clear.mockClear();
 
       // No newStartTime, clip2 changed duration — only clip2 rescheduled
       track.replaceClips([
@@ -398,8 +363,8 @@ describe('ToneTrack', () => {
         makeClipInfo({ buffer: buf, startTime: 2, duration: 0.5 }),
       ]);
 
-      expect(mockTransport.clear).toHaveBeenCalledTimes(1);
-      expect(mockTransport.schedule).toHaveBeenCalledTimes(1);
+      expect(song.clear).toHaveBeenCalledTimes(1);
+      expect(song.schedule).toHaveBeenCalledTimes(1);
     });
 
     it('schedules clips at correct absolute time after startTime change', () => {
@@ -413,14 +378,14 @@ describe('ToneTrack', () => {
       });
 
       // Initial schedule at absolute time 5 + 0 = 5
-      expect(mockTransport.schedule).toHaveBeenLastCalledWith(expect.any(Function), 5);
-      mockTransport.schedule.mockClear();
+      expect(song.schedule).toHaveBeenLastCalledWith(5, expect.any(Function));
+      song.schedule.mockClear();
 
       // Move: startTime changes from 5 to 3, clip relStart stays 0
       track.replaceClips([makeClipInfo({ buffer: buf, startTime: 0, duration: 1 })], 3);
 
       // New schedule at absolute time 3 + 0 = 3
-      expect(mockTransport.schedule).toHaveBeenCalledWith(expect.any(Function), 3);
+      expect(song.schedule).toHaveBeenCalledWith(3, expect.any(Function));
     });
   });
 
@@ -431,13 +396,13 @@ describe('ToneTrack', () => {
         track: makeTrack(),
       });
 
-      mockTransport.schedule.mockClear();
+      song.schedule.mockClear();
       const clip = makeClipInfo({ startTime: 0.5, duration: 1 });
       track.addClip(clip);
 
-      expect(mockTransport.schedule).toHaveBeenCalledTimes(1);
+      expect(song.schedule).toHaveBeenCalledTimes(1);
       // Absolute time = track.startTime (0) + clip.startTime (0.5) = 0.5
-      expect(mockTransport.schedule).toHaveBeenCalledWith(expect.any(Function), 0.5);
+      expect(song.schedule).toHaveBeenCalledWith(0.5, expect.any(Function));
     });
   });
 
@@ -449,10 +414,10 @@ describe('ToneTrack', () => {
         track: makeTrack(),
       });
 
-      mockTransport.clear.mockClear();
+      song.clear.mockClear();
       track.removeScheduledClip(0);
 
-      expect(mockTransport.clear).toHaveBeenCalledTimes(1);
+      expect(song.clear).toHaveBeenCalledTimes(1);
     });
 
     it('is a no-op for out-of-bounds index', () => {
@@ -463,7 +428,7 @@ describe('ToneTrack', () => {
 
       // Should not throw
       track.removeScheduledClip(5);
-      expect(mockTransport.clear).not.toHaveBeenCalled();
+      expect(song.clear).not.toHaveBeenCalled();
     });
   });
 
@@ -697,8 +662,7 @@ describe('ToneTrack', () => {
 
     it('schedules the rest of the fade-in for a clip added during playback', () => {
       const track = new ToneTrack({ clips: [], track: makeTrack() });
-      mockTransport.state = 'started';
-      mockTransport.seconds = 1.0;
+      song.position = 1;
 
       track.replaceClips([
         makeClipInfo({
