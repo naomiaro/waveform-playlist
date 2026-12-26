@@ -263,8 +263,8 @@ describe('takeSkip: what was captured before the playback began', () => {
     expect(takeSkip(arrangement, take)).toBeCloseTo(LATE, 9);
   });
 
-  // Without a look-ahead the sound can begin later than the position says
-  // (Firefox), so a position that is ahead of the capture proves nothing.
+  // Without a look-ahead a position ahead of the capture can mean a late sound
+  // (Firefox) or a late capture (WebKit), and the clocks do not say which.
   it.each([
     [0.1, 0.02],
     [0, 0.02],

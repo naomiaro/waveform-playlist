@@ -57,9 +57,10 @@ const CLOCK_READINGS = 10;
  * reading in which the position has moved; a seek or a tempo after it changes
  * nothing. Below 0 when the capture began later than that, by the look-ahead at
  * most: an adapter that has one has scheduled its sound for the position. Without
- * one the sound can begin later than the position says (Firefox starts a source
- * when the task that started it has ended, up to 40 ms late in our runs), so a
- * position that is ahead of the capture proves nothing.
+ * one the clocks do not say which was late. The sound, in Firefox: it starts a
+ * source when the task that started it has ended, up to 40 ms late in our runs.
+ * Or the capture, in WebKit: it begins a block or more after a sound that is on
+ * time.
  */
 export class TakeSkip {
   private _latency = 0;

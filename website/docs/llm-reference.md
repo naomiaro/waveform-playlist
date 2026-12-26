@@ -5733,6 +5733,35 @@ interface SampleLine {
   readonly end?: number;
 }
 
+// A clip whose pixels are of different lengths (clipSegments.ts): <daw-editor> under a tempo that
+// changes inside it. `segments` of <daw-waveform> (positions counted in its peaks, in min/max pairs),
+// of <daw-piano-roll> and <daw-spectrogram> (seconds from the clip's start), and of
+// @dawcore/spectrogram's CanvasRegistration and PaddedFftRangeParams (seconds).
+
+/** In order, each starting where the one before it ends. */
+interface ClipSegment {
+  readonly start: number; // position in the clip, in the unit of the property that takes it
+  readonly end: number;
+  readonly pixelStart: number; // of the clip; can be a fraction
+  readonly pixelEnd: number;
+}
+/** The position a pixel starts at. Outside the segments the nearest end; at a segment of no pixels
+ *  the start of the next one; 0 for an empty list. */
+function segmentPosition(segments: readonly ClipSegment[]): (pixel: number) => number;
+/** The notes of a MIDI clip on the pixels `from` to `to` of it (noteBoxes.ts), in both editors'
+ *  piano rolls. `x` counts from `from`; `width` is at least 2. `segments` are in seconds. */
+function placeNotes(
+  notes: readonly MidiNoteData[],
+  view: {
+    readonly clipOffsetSeconds: number;
+    readonly pixelsPerSecond: number; // where there are no `segments`
+    readonly segments?: readonly ClipSegment[];
+  }
+): (
+  from: number,
+  to: number
+) => { readonly note: MidiNoteData; readonly x: number; readonly width: number }[];
+
 // The peaks to draw of a clip's audio (audioPeaks.ts), in both editors. Generated once per
 // AudioBuffer, a peak for each 128 samples; the cut reads the audio's own samples as well.
 

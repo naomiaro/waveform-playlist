@@ -118,6 +118,7 @@
     "new-audio-clears-selection",
     "new-selection-and-annotation-click-dawcore",
     "new-selection-while-starting-browser",
+    "notes-follow-tempo",
     "one-play-state",
     "parse-clock-time",
     "pause-during-count-in",

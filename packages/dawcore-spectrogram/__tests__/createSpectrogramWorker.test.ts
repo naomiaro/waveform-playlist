@@ -194,6 +194,7 @@ describe('createSpectrogramWorker', () => {
         rangeDb: 80,
         channelIndex: 0,
         contextSampleRate: 48000,
+        columnSamples: [new Float64Array([1, 5])],
       });
 
       const msg = mockWorker.messages[0] as { id: string; type: string };
@@ -201,6 +202,7 @@ describe('createSpectrogramWorker', () => {
         type: 'render-chunks',
         samplesPerPixel: 1024,
         contextSampleRate: 48000,
+        columnSamples: [new Float64Array([1, 5])],
       });
 
       respond(mockWorker.worker, { id: msg.id, type: 'done' });
