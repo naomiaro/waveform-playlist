@@ -7,6 +7,7 @@ import type {
   AnnotationData,
   ArrangementTrack,
   AudioClip,
+  ClipSegment,
   ClipTrack,
   Fade,
   FadeType,
@@ -104,6 +105,7 @@ import {
 } from '@waveform-playlist/core';
 import { PeakPipeline, type PeakSlice } from '../workers/peakPipeline';
 import { audioOf, peaksSourceOf, sourceRateOf, type PeaksSource } from '../workers/peaksSource';
+import { KeptByClip } from '../workers/keptByClip';
 import { segmentsBetween, TempoSteps } from '../workers/tempoSteps';
 import { warnCoarsePeaks } from '../workers/coarsePeaks';
 import { PeaksFiles } from '../interactions/peaks-files';
@@ -118,7 +120,6 @@ import {
 import type { DawTrackElement } from './daw-track';
 import type { DawClipElement } from './daw-clip';
 import type { DawPlayheadElement } from './daw-playhead';
-import type { WaveformSegment } from './daw-waveform';
 // Register the visual child elements this editor's template always renders.
 // The shadow template emits <daw-playhead>/<daw-waveform>/<daw-ruler> directly,
 // so the editor must guarantee they're defined. Without these side-effect
@@ -424,7 +425,7 @@ const TRACK_CONTROLS_EXPORTPARTS = TRACK_CONTROLS_PARTS.map(
 ).join(', ');
 
 /** What a clip under a changing tempo is drawn from (`_tempoPeaks`). */
-type TempoPeaks = PeakData & { segments?: WaveformSegment[] };
+type TempoPeaks = PeakData & { segments?: ClipSegment[] };
 
 /** Drawn over the selected track's controls row and timeline row. */
 const SELECTED_MARK = html`<div class="selected-mark" aria-hidden="true"></div>`;
@@ -707,6 +708,7 @@ export class DawEditorElement
     widthPx: number;
     heightPx: number;
     mono?: boolean;
+    segments?: readonly ClipSegment[];
   }): void {
     this._ensureSpectrogramController().registerCanvas(reg);
   }
@@ -6931,21 +6933,21 @@ export class DawEditorElement
 
   /** The steps of a running take under a changing tempo, where its clip will be,
    *  in its peaks without the `skipped` first ones. */
-  private _takeSegments(rs: ReadonlyRecordingSession, skipped: number): WaveformSegment[] {
+  private _takeSegments(rs: ReadonlyRecordingSession, skipped: number): ClipSegment[] {
     const { captureSampleRate: rate, peaksScale: scale, latencySamples: late } = rs;
     const played = { start: rs.start, offset: 0, duration: (rs.totalSamples - late) / rate };
     const partOfPeak = late / scale - skipped;
     return this._tempoSegments(played, { rate, scale }).map((segment) => ({
       ...segment,
-      peakStart: segment.peakStart + partOfPeak,
-      peakEnd: segment.peakEnd + partOfPeak,
+      start: segment.start + partOfPeak,
+      end: segment.end + partOfPeak,
     }));
   }
 
   private _renderRecordingPreview(trackId: TrackId, chH: number) {
     const rs = this._recordingController.getSession(trackId);
     if (!rs) return '';
-    // Skip latency samples in the preview — they'll be sliced on finalization.
+    // What the clip will have before its offset (a count-in, the latency) is not drawn.
     // Position stays at the take's start (same as finalized clip).
     // Counted at the editor's rate: another than the take's once an adapter on
     // a context of another rate is set during it.
@@ -6978,11 +6980,11 @@ export class DawEditorElement
     // Beats mode's box is at the zoom before it was rounded up for the bars.
     const bars = Math.floor((peaks[0]?.length ?? 0) / 2) - skippedPeaks;
     const stretch = renderSpp / this._exactSpp;
-    let segments: WaveformSegment[] | undefined;
+    let segments: ClipSegment[] | undefined;
     if (tempo) {
       segments = this._takeSegments(rs, skippedPeaks);
     } else if (!lineZoom && stretch !== 1) {
-      segments = [{ peakStart: 0, peakEnd: bars, pixelStart: 0, pixelEnd: bars * stretch }];
+      segments = [{ start: 0, end: bars, pixelStart: 0, pixelEnd: bars * stretch }];
     }
     const { left, width: w } = this._previewPosition(rs.start, audibleSamples);
     // Same container + header chrome as finalized clips so the take reads as
@@ -7450,19 +7452,52 @@ export class DawEditorElement
     return { startTick, start, endTick: this._secondsToTicks(start + clip.duration) };
   }
 
-  /** Which pixels of a clip under a changing tempo fill which peaks of the part it
-   *  plays: a segment for each stretch of even tempo. */
-  private _tempoSegments(
-    clip: Pick<AudioClip, 'start' | 'offset' | 'duration' | 'startTick'>,
-    { rate, scale }: { rate: number; scale: number }
-  ): WaveformSegment[] {
-    const { offsetSamples, durationSamples } = clipSourceSamples(clip, rate);
+  /** The stretches of even tempo of a clip under a changing one, and the pixels each
+   *  fills. `positionAt` gives the unit: it is asked for seconds from the clip's start. */
+  private _segmentsOf(
+    clip: Pick<AudioClip, 'start' | 'duration' | 'startTick'>,
+    positionAt: (seconds: number) => number,
+    length: number
+  ): ClipSegment[] {
     const { startTick, start, endTick } = this._playedTicks(clip);
     const points = this._tempoSteps.edges(startTick, endTick).map(({ tick, seconds }) => ({
       pixel: (tick - startTick) / this.ticksPerPixel,
-      peak: ((seconds - start + clip.offset) * rate - offsetSamples) / scale,
+      position: positionAt(seconds - start),
     }));
-    return segmentsBetween(points, durationSamples / scale);
+    return segmentsBetween(points, length);
+  }
+
+  /** The segments of a clip, counted in the peaks of the part it plays. */
+  private _tempoSegments(
+    clip: Pick<AudioClip, 'start' | 'offset' | 'duration' | 'startTick'>,
+    { rate, scale }: { rate: number; scale: number }
+  ): ClipSegment[] {
+    const { offsetSamples, durationSamples } = clipSourceSamples(clip, rate);
+    const peakAt = (seconds: number) => ((seconds + clip.offset) * rate - offsetSamples) / scale;
+    return this._segmentsOf(clip, peakAt, durationSamples / scale);
+  }
+
+  /** The last segments of `_secondsSegments`, by clip. */
+  private readonly _keptSegments = new KeptByClip<ClipSegment[]>();
+
+  /**
+   * The segments of a clip counted in seconds from its start, for its notes and its
+   * spectrogram: the same list until the clip, the zoom or the tempo is another one.
+   * Undefined where one zoom does for the whole clip.
+   */
+  private _secondsSegments(clip: AudioClip): readonly ClipSegment[] | undefined {
+    if (!this._hasTempoSegments) return undefined;
+    const key = [this._tempoSteps.stamp, this.ticksPerPixel];
+    return this._keptSegments.get(clip, key, () =>
+      this._segmentsOf(clip, (seconds) => seconds, clip.duration)
+    );
+  }
+
+  /** Lets go of what was kept to draw clips that are gone. */
+  private _keepDrawingsOf(tracks: readonly { track: ClipTrack }[]): void {
+    const ids = new Set(tracks.flatMap(({ track }) => track.clips.map((clip) => clip.id)));
+    this._keptSegments.keepOnly(ids);
+    this._peakPipeline.keepOnly(ids);
   }
 
   /**
@@ -7472,7 +7507,8 @@ export class DawEditorElement
    * is nothing to cut.
    */
   private _tempoPeaks(
-    clip: Pick<AudioClip, 'start' | 'offset' | 'duration' | 'startTick'>,
+    clip: Pick<AudioClip, 'start' | 'offset' | 'duration' | 'startTick'> &
+      Partial<Pick<AudioClip, 'id'>>,
     source: PeaksSource
   ): TempoPeaks | undefined {
     if (!this._hasTempoSegments) return undefined;
@@ -7540,6 +7576,7 @@ export class DawEditorElement
         trackHeight: this.waveHeight * numChannels + (this.clipHeaders ? this.clipHeaderHeight : 0),
       };
     });
+    this._keepDrawingsOf(orderedTracks);
 
     const showRuler = this._showRuler;
 
@@ -7694,6 +7731,7 @@ export class DawEditorElement
                               .samplesPerPixel=${this._exactSpp}
                               .sampleRate=${this.effectiveSampleRate}
                               .clipOffsetSeconds=${clip.offset ?? 0}
+                              .segments=${this._secondsSegments(clip)}
                               .visibleStart=${this._viewport.visibleStart}
                               .visibleEnd=${this._viewport.visibleEnd}
                               .originX=${clipLeft}
@@ -7714,6 +7752,7 @@ export class DawEditorElement
                                     .samplesPerPixel=${this._exactSpp}
                                     .sampleRate=${this.effectiveSampleRate}
                                     .clipOffsetSeconds=${clip.offset ?? 0}
+                                    .segments=${this._secondsSegments(clip)}
                                     .originX=${clipLeft}
                                   ></daw-spectrogram>`
                               )

@@ -2,7 +2,7 @@
 // whose clips are on beats of that tempo. These adapters have no `musicalTime`:
 // only one tempo for the whole timeline is carried over to them.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createArrangement, takeLatency, type Arrangement } from '../arrangement';
+import { createArrangement, takeSkip, type Arrangement } from '../arrangement';
 import { EditorEngine } from '../EditorEngine';
 import { fakeTake } from './helpers/fakeTake';
 import type { EditorEngineOptions, PlayoutAdapter } from '../types';
@@ -118,7 +118,7 @@ describe('a new engine on an arrangement', () => {
     engine.play(1);
     expect(bpm()).toBe(140);
     expect(engine.getAudibleTime()).toBeCloseTo(1.7, 9);
-    expect(takeLatency(arrangement, take)).toBeCloseTo(0.35, 9);
+    expect(takeSkip(arrangement, take)).toBeCloseTo(0.35, 9);
   });
 
   it('starts at 120 on an arrangement of its own, and on one no engine has played', () => {

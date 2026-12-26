@@ -124,6 +124,8 @@ waveform-playlist/
   - `contextMenuClick.ts` — `isContextMenuClick`, a Mac's Ctrl+click, which plays no annotation in either editor
   - `peaksScale.ts` — `peaksScaleAtZoom` (the scale to cut peaks at when the audio is at another rate than the view), `fitPeaksToWidth` and `fitTakePeaks` (the cut fitted to a clip's or a running take's pixels), `finestZoomOfPeaks` (the finest zoom peaks of a scale can be drawn at), `peaksReachZoom`, `wantsGeneratedPeaks` and `peaksToDraw` (a clip's given peaks or those generated from its audio)
   - `sampleLine.ts` — the line through the samples that both editors draw at the closest zooms: `sampleLineZoom` (where), `generatedPeaksScale` and `sampleLinePeaks` (its peaks), `addSampleLineToPath` and `SAMPLE_LINE_STYLE` (its path)
+  - `clipSegments.ts` — `ClipSegment` and `segmentPosition` (`segmentPixel`, the way back, is internal): a clip whose pixels are of different lengths (dawcore under a tempo that changes inside it), and the way from a pixel to its position
+  - `noteBoxes.ts` — `placeNotes`: which notes a canvas of a piano roll draws, and where, for both editors
   - `audioPeaks.ts` — `cutAudioPeaks`: the exact bars (or, at the closest zooms, the samples) of a clip drawn from its audio, from generated peaks of 128 samples each and the audio's samples at the edges of a pixel; `audioBars` and `audioSamples` are its two halves
   - `drawnChannels.ts` — `drawnChannelCount`, how many channels a clip is drawn with (React's waveform and spectrogram)
   - `monoMix.ts` — `mixPeaksToMono`, the mono mix of a clip's channel peaks, which every view draws for a clip drawn with one channel
@@ -207,8 +209,8 @@ interface AudioClip {
   - `arrangement/sources.ts` — `ArrangementSources`: which sources the states name, the one source loader, the switch of a loading clip to a loaded one, `ArrangementSourcesValue`
   - `arrangement/loadSource.ts` — `LoadSource`, `defaultLoadSource` (core's `fetchArrayBuffer` or a read, then decode; a fetch that receives no data for the stall limit fails)
   - `arrangement/resolveLoadingClip.ts` — A `LoadingClip` and its `AudioBuffer` become an `AudioClip`, or the reason they cannot
-  - `arrangement/attach.ts` — The three attach points under `Symbol.for` keys: `attachDecodeContext()`, the engine's time base, and the playback of an editor (`attachPlayback()`, `takePosition()`, `takeLatency()`, `playbackSampleRate()`, `playbackSamplesPerPixel()`)
-  - `arrangement/takeLatency.ts` — `TakeLatency`, `PlaybackLatency`: how late the playback a take runs with is heard, one value per take
+  - `arrangement/attach.ts` — The three attach points under `Symbol.for` keys: `attachDecodeContext()`, the engine's time base, and the playback of an editor (`attachPlayback()`, `takePosition()`, `takeSkip()`, `playbackSampleRate()`, `playbackSamplesPerPixel()`)
+  - `arrangement/takeSkip.ts` — `TakeSkip`, `PlaybackLatency`: how much of a take comes before its playback and how late that is heard, one value per take
   - `arrangement/mixer.ts` — `TrackMixerValues`; the mix as pure functions over a Map by track id
   - `arrangement/history.ts` — Undo/redo as pure functions over references to earlier states (each a tracks array and a mixer Map)
   - `arrangement/clipEdits.ts` — Move, trim and split as pure functions over a tracks array
@@ -668,7 +670,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - **Microphone selection** - Enumerate and switch between input devices, with hot-plug detection; the selected device is the one the open stream reports
   - **Recording-optimized constraints** - Default audio constraints prioritize raw quality and low latency
   - **Overdub recording** - Record over existing audio with latency compensation (the look-ahead of the adapter that plays, and the round trip or output latency)
-  - **Latency compensation** - Clip `offset` skips what engine's `takeLatency` says
+  - **Latency compensation** - Clip `offset` skips what engine's `takeSkip` says, a count-in included
 
 - **Hooks:**
   - `useIntegratedRecording` - Combined recording + track management (mic access, VU meter, clip creation)
@@ -832,7 +834,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
 - **Subpath exports:** root (computation + worker + orchestrator class), `./worker/spectrogram.worker` (Worker URL target), `./orchestrator` (ESM-only — orchestrator + pure helpers without the computation/worker graph)
 - **`SpectrogramOrchestrator`:** Owns the worker pool, per-clip/per-canvas registries, viewport state, and a three-tier render dispatch (viewport → buffer/overscan → remaining via `requestIdleCallback`). Extends `EventTarget`, dispatches `viewport-ready` once per `(generation, trackId)`. Used by `<daw-spectrogram>` + `SpectrogramController` in `@dawcore/components`; the React `SpectrogramProvider` uses the lower-level worker pool directly and keeps its own tier pipeline (candidate for future consolidation).
 - **Worker pool (`createSpectrogramWorkerPool`):** one-channel-per-worker invariant (the FFT cache key is channel-agnostic per worker); grows lazily when audio has more channels than pre-spawned workers. Canvases are routed by channel parsed from the canvas ID (`clipId-ch{N}-chunk{M}`) via `@waveform-playlist/core`'s `parseSpectrogramCanvasId`.
-- **Shared FFT-range math (#560):** `computePaddedFftRange` (`computation/fftSampleRange.ts`) is the padded-by-`fftSize` sample range for a chunk group, single-sourced and shared with the React Provider's `computeChunkSampleRange` so the two spectrogram pipelines can't drift on FFT window sizing. A clip whose buffer is at another rate than the context is read at its own rate (`computation/bufferSamplesPerPixel.ts`, also the worker's pixel-to-frame mapping).
+- **Shared FFT-range math (#560):** `computePaddedFftRange` (`computation/fftSampleRange.ts`) is the padded-by-`fftSize` sample range for a chunk group, single-sourced and shared with the React Provider's `computeChunkSampleRange` so the two spectrogram pipelines can't drift on FFT window sizing. A clip whose buffer is at another rate than the context is read at its own rate (`computation/bufferSamplesPerPixel.ts`, also the worker's pixel-to-frame mapping). A clip under a changing tempo comes with `segments` (core's `ClipSegment`, in seconds): `computation/segmentSamples.ts` gives the sample at each pixel for the range and for the `columnSamples` the orchestrator sends to the worker, which cannot import core.
 - **Dependencies:** `@waveform-playlist/core`, `fft.js`
 - **Location:** `packages/dawcore-spectrogram/`
 

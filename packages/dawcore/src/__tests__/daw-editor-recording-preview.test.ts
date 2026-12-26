@@ -284,14 +284,14 @@ describe('daw-editor recording live-preview clip chrome', () => {
       return editor.shadowRoot!.querySelector('.recording-preview daw-waveform') as unknown as {
         length: number;
         peaks: Int16Array;
-        segments: { peakStart: number; peakEnd: number; pixelStart: number; pixelEnd: number }[];
+        segments: { start: number; end: number; pixelStart: number; pixelEnd: number }[];
       };
     };
     const row = await preview({ peaksScale: 25, peaks: [new Int16Array(2 * 1920)] });
     expect(row.length).toBe(2880);
     const at = row.segments.find((segment) => segment.pixelStart === 960)!;
-    expect(at).toEqual({ peakStart: 960, peakEnd: 1000, pixelStart: 960, pixelEnd: 1040 });
-    expect(row.segments[row.segments.length - 1]).toMatchObject({ peakEnd: 1920, pixelEnd: 2880 });
+    expect(at).toEqual({ start: 960, end: 1920, pixelStart: 960, pixelEnd: 2880 });
+    expect(row.segments[row.segments.length - 1]).toMatchObject({ end: 1920, pixelEnd: 2880 });
 
     // A take of another rate, with 0.1 s and 10 samples heard late.
     const late = await preview({
@@ -302,8 +302,8 @@ describe('daw-editor recording live-preview clip chrome', () => {
       peaks: [new Int16Array(2 * 1920)],
     });
     expect(late.peaks.length / 2).toBe(1920 - 192);
-    expect(late.segments[0].peakStart).toBeCloseTo(0.2, 9);
-    expect(late.segments[late.segments.length - 1].peakEnd).toBeCloseTo(1728, 9);
+    expect(late.segments[0].start).toBeCloseTo(0.2, 9);
+    expect(late.segments[late.segments.length - 1].end).toBeCloseTo(1728, 9);
 
     // The tempo changes inside a step: it is cut there, for bars and for the line.
     const change = 1003 / 1920;

@@ -429,7 +429,7 @@ describe('an arrangement made by another copy of the package', () => {
   // interface reached by name changed again; #1233 to v6 (the clip methods
   // take a clip id and no track id); #1294 to v7 (`takes` and `addTake`);
   // the latency of a take as one number to v8; `takeTrackIds` to v9;
-  // the `removedTrackIds` of a change to v11.
+  // the start of a take's capture to v10; the `removedTrackIds` of a change to v11.
   it('the key strings end in /v11', () => {
     expect(ARRANGEMENT_ATTACH_DECODE.description).toBe(
       '@waveform-playlist/engine/arrangement/attach-decode/v11'

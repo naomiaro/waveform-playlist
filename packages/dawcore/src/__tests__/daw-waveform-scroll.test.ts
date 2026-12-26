@@ -92,7 +92,7 @@ describe('<daw-waveform> when the editor renders again', () => {
   });
 
   it('draws a new chunk of peaks stretched over segments, which are fewer than the pixels', async () => {
-    const segments = [{ peakStart: 0, peakEnd: 1200, pixelStart: 0, pixelEnd: 12000 }];
+    const segments = [{ start: 0, end: 1200, pixelStart: 0, pixelEnd: 12000 }];
     const few = peaks.slice(0, 2400);
     const el = await mounted({ segments, peaks: few });
     expect(await chunksDrawn(el, { peaks: few })).toEqual([]);

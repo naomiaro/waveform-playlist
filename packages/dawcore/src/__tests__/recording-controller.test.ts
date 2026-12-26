@@ -1164,7 +1164,12 @@ describe('RecordingController', () => {
     const saved = controller.stopRecording();
     // The page's own capture, with nothing playing.
     const phase = createValueSource<TakePhase>('recording').source;
-    host._arrangement.addTake({ trackId: 'track-1', phase, stop: async () => {} });
+    host._arrangement.addTake({
+      trackId: 'track-1',
+      phase,
+      captureStart: () => null,
+      stop: async () => {},
+    });
     await saved;
     expect(host._addRecordedClip.mock.lastCall![4]).toBe(0.12);
   });
@@ -1565,6 +1570,36 @@ describe('RecordingController', () => {
     expect([...waveform.setPeaksQuiet.mock.lastCall![0]]).toEqual([4, 5, 6, 7, 8, 9]);
     expect(waveform.updatePeaks).toHaveBeenLastCalledWith(1, 3);
     expect(host.requestUpdate).toHaveBeenCalledTimes(1); // a pixel wider
+  });
+
+  it('the drawn waveform is empty during a count-in, and gets all of the take from its bar on', async () => {
+    holdTakes(host);
+    const { appendPeaks } = await import('@waveform-playlist/core');
+    const samples = (count: number) => Int16Array.from({ length: count * 2 }, (_, i) => i);
+    host.audioContext.currentTime = 20;
+    const controller = new RecordingController(host);
+    await controller.startRecording(createMockStream(), { trackId: 'track-1' });
+    const engine = playHeardLate(host, 0, 1100 / 48000);
+    const adapterPosition = vi.fn(() => 0);
+    (engine as any)._adapter.getCurrentTime = adapterPosition;
+    const waveform = addPreviewWaveform();
+    const arrives = (blocks: number, total: number) => {
+      vi.mocked(appendPeaks).mockReturnValueOnce(samples(total));
+      host.audioContext.currentTime = 20 + (total * 1024) / 48000;
+      const channels = [new Float32Array(blocks * 1024)];
+      mockWorkletNode.port.onmessage({ data: { channels, startTime: 20 } } as MessageEvent);
+    };
+    host.requestUpdate.mockClear();
+    arrives(2, 2);
+    arrives(1, 3);
+    expect([...(waveform.peaks as Int16Array)]).toEqual([]);
+    expect(host.requestUpdate).not.toHaveBeenCalled();
+    // The count-in was two blocks long; the third, and a little of the next, is the latency.
+    adapterPosition.mockReturnValue((3 * 1024) / 48000);
+    arrives(2, 5);
+    expect([...(waveform.peaks as Int16Array)]).toEqual([6, 7, 8, 9]);
+    expect(host.requestUpdate).toHaveBeenCalledTimes(1);
+    expect(waveform.updatePeaks).not.toHaveBeenCalled();
   });
 
   it('asks for a render when the browser knows the latency: the preview gets narrower', async () => {

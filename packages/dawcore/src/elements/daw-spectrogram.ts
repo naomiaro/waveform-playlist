@@ -1,4 +1,4 @@
-import type { ClipId, TrackId } from '@waveform-playlist/core';
+import type { ClipId, ClipSegment, TrackId } from '@waveform-playlist/core';
 import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { PropertyValues } from 'lit';
@@ -17,6 +17,7 @@ import {
 } from '@waveform-playlist/core';
 import { canvasPixels } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
+import { segmentsChanged } from '../workers/segments';
 
 interface SpectrogramHost extends HTMLElement {
   _spectrogramRegisterCanvas?: (reg: {
@@ -30,6 +31,7 @@ interface SpectrogramHost extends HTMLElement {
     widthPx: number;
     heightPx: number;
     mono?: boolean;
+    segments?: readonly ClipSegment[];
   }) => void;
   _spectrogramUnregisterCanvas?: (canvasId: string) => void;
 }
@@ -91,6 +93,11 @@ export class DawSpectrogramElement extends LitElement {
 
   @property({ type: Number, attribute: false }) clipOffsetSeconds = 0;
   @property({ type: Number, attribute: false }) originX = 0;
+  /** The stretches of the clip, each drawn at a zoom of its own: under a tempo
+   *  that changes inside it, a second is wider in one than in another. Their
+   *  positions are seconds from the clip's start. Omitted: one zoom, the
+   *  editor's. Other values register new canvases; a list with the same does not. */
+  @property({ attribute: false, hasChanged: segmentsChanged }) segments?: readonly ClipSegment[];
 
   static styles = css`
     :host {
@@ -135,8 +142,9 @@ export class DawSpectrogramElement extends LitElement {
       changed.has('samplesPerPixel') ||
       changed.has('clipId') ||
       changed.has('channelIndex') ||
-      // The orchestrator reads mono at registration (new canvases: an OffscreenCanvas transfers once).
+      // The orchestrator reads mono and the segments at registration (new canvases: an OffscreenCanvas transfers once).
       changed.has('mono') ||
+      changed.has('segments') ||
       // Reported by DevicePixelRatioController: canvases at the new ratio.
       changed.has('devicePixelRatio');
     if (layoutChanged) {
@@ -219,6 +227,7 @@ export class DawSpectrogramElement extends LitElement {
         widthPx: parseFloat(canvas.style.width),
         heightPx: this.waveHeight,
         mono: this.mono,
+        segments: this.segments,
       });
       this._registeredCanvasIds.push(canvasId);
       this._registeredHost = editor;

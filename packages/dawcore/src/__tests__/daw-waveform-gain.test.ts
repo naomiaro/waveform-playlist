@@ -146,7 +146,7 @@ describe('<daw-waveform> gain', () => {
     const wf = await mountWaveform((w) => {
       w.length = 2;
       w.gain = 2;
-      w.segments = [{ peakStart: 0, peakEnd: 2, pixelStart: 0, pixelEnd: 2 }];
+      w.segments = [{ start: 0, end: 2, pixelStart: 0, pixelEnd: 2 }];
     });
     const ctx = drawInto(wf);
 

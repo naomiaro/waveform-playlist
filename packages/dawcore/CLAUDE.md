@@ -78,7 +78,7 @@ Read before writing or changing a test in `src/__tests__` (after the skill `unit
 
 - A handler, controller or helper the editor builds for itself, and the host or engine type it is built with, stay internal: using one means rebuilding the editor's private wiring (`splitAtPlayhead`, `ClipPointerHandler`, `PlaybackAnimationController`, `RecordingController`, `SpectrogramController` and their host and contract types).
 - A helper, constant or class that no doc names for consumers is internal, also when it passes the test (`DawTransportButton`, the `transport-capability` helpers, the time-display helpers, `isDomClip`).
-- A type of a public property, method or event stays exported, documented or not (`ClipDescriptor` for `editor.tracks`, `WaveformSegment` for `<daw-waveform>.segments`).
+- A type of a public property, method or event stays exported, documented or not (`ClipDescriptor` for `editor.tracks`); one that is another package's stays there (core's `ClipSegment` for `segments`).
 - A new export says in its PR which consumer it is for; check the built `dist/index.d.ts` after changing the list.
 - After making a name internal, count its readers in `src` outside its own file and tests (`git grep -l -w <name> -- packages/<pkg>/src | grep -v __tests__`): one with none left is unused code, removed in the same PR.
 - `/** @internal */` strips nothing here (no `stripInternal`): a public getter typed with an internal class keeps the class's declaration in `dist/index.d.ts`, unexported.

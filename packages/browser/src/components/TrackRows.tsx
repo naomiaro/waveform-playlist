@@ -33,7 +33,7 @@ import {
   type TrackKind,
   type SpectrogramConfig,
 } from '@waveform-playlist/core';
-import { takeLatency } from '@waveform-playlist/engine';
+import { takeSkip } from '@waveform-playlist/engine';
 import { type ClipPeaks, type TrackClipPeaks } from '../WebAudioProvider';
 import {
   useArrangement,
@@ -219,12 +219,12 @@ interface RecordingPreviewClipProps {
 /**
  * The live preview of the take being recorded into a track.
  *
- * Strips leading-silence peaks so the visible preview matches audible content.
- * The recorder runs at real time, but the user's first reaction lands
- * the playback's latency into the buffer (they hadn't heard the backing
- * track yet). Without this, the playhead, which shows the audible time, would
- * be behind the right edge of the recorded waveform. The clip skips the same:
- * `useIntegratedRecording` and `<daw-editor>` read engine's `takeLatency` too.
+ * Leaves out what the take skips at its start: what was captured before the
+ * playback began (a count-in, during which it draws nothing), and the latency
+ * of the playback, which the user heard that much later. Without this, the
+ * playhead, which shows the audible time, would be behind the right edge of
+ * the recorded waveform. The clip skips the same:
+ * `useIntegratedRecording` and `<daw-editor>` read engine's `takeSkip` too.
  */
 const RecordingPreviewClip: React.FC<RecordingPreviewClipProps> = ({
   recordingState,
@@ -251,13 +251,13 @@ const RecordingPreviewClip: React.FC<RecordingPreviewClipProps> = ({
   const progress = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const durationSamples = Math.floor(progress.duration * sampleRate);
 
-  const latency = takeLatency(arrangement, trackId);
-  const skippedSamples = latencySamples(latency, sampleRate);
+  const skipped = takeSkip(arrangement, trackId);
+  const skippedSamples = latencySamples(skipped, sampleRate);
   // Pairs per pixel: one, or as many samples as a line has there.
   const { lineSamplesPerPixel } = progress;
   // A line's are the take's own samples, which the clip skips the same number of.
   const skippedPeaks = lineSamplesPerPixel
-    ? latencySamples(latency, Math.round((sampleRate * lineSamplesPerPixel) / samplesPerPixel))
+    ? latencySamples(skipped, Math.round((sampleRate * lineSamplesPerPixel) / samplesPerPixel))
     : Math.floor(skippedSamples / samplesPerPixel);
   const skipPeakElements = skippedPeaks * 2; // each is a min/max pair
   const previewDuration = Math.max(0, durationSamples - skippedSamples);
@@ -266,14 +266,10 @@ const RecordingPreviewClip: React.FC<RecordingPreviewClipProps> = ({
     mono && progress.peaks.length > 1
       ? [mixPeaksToMono(progress.peaks, recordingState.bits)]
       : progress.peaks;
-  const previewChannels = shownPeaks.map((channelPeaks) =>
-    skipPeakElements > 0 && skipPeakElements < channelPeaks.length
-      ? channelPeaks.subarray(skipPeakElements)
-      : channelPeaks
-  );
+  const previewChannels = shownPeaks.map((channelPeaks) => channelPeaks.subarray(skipPeakElements));
 
-  // Nothing to draw until the first peaks arrive.
-  if (!(progress.peaks[0]?.length > 0)) return null;
+  // Nothing to draw until the first peaks arrive that are not skipped.
+  if (!(previewChannels[0]?.length > 0)) return null;
 
   return (
     <Clip

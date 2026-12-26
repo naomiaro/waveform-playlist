@@ -5,7 +5,7 @@
  * through the arrangement. Outside the history, like the take's mute.
  */
 import type { ValueSource, TrackId } from '@waveform-playlist/core';
-import { TakeLatency, type PlaybackLatency } from './takeLatency';
+import { TakeSkip, type PlaybackLatency } from './takeSkip';
 
 /**
  * - `'starting'`: asked for, not capturing yet (a permission, a worklet).
@@ -22,6 +22,17 @@ export interface RecordingTake {
   /** Written by the capture only. */
   readonly phase: ValueSource<TakePhase>;
   /**
+   * When its first sample was captured, in seconds on the clock of the audio
+   * context that captures; `null` before that. A capture knows it from its
+   * worklet (`currentFrame`). What was captured before the playback began is
+   * skipped by it (`takeSkip`); without it (`null` for the whole take) the
+   * clip lands late by that much.
+   */
+  captureStart(): {
+    readonly context: Pick<BaseAudioContext, 'currentTime'>;
+    readonly time: number;
+  } | null;
+  /**
    * End the take and save it; while `'starting'`, cancel the start. Resolves
    * when that is done; a second call returns the same promise.
    */
@@ -32,8 +43,8 @@ interface HeldTake {
   readonly take: RecordingTake;
   /** It has captured: its track plays muted until it is removed. */
   readonly recorded: boolean;
-  /** How late the playback it runs with is heard. */
-  readonly latency: TakeLatency;
+  /** What its preview and its clip skip. */
+  readonly skip: TakeSkip;
 }
 
 const EMPTY_TAKES: readonly RecordingTake[] = Object.freeze([]);
@@ -71,21 +82,28 @@ export class Takes {
   }
 
   /** Of a take, or of the newest one on a track, one that is being saved included. */
-  latencyOf(of: RecordingTake | TrackId): number | null {
+  skipOf(of: RecordingTake | TrackId): number | null {
     const own = this._held.filter(
       ({ take }) => (typeof of === 'string' ? take.trackId : take) === of
     );
-    return own.length > 0 ? own[own.length - 1].latency.get() : null;
+    return own.length > 0 ? own[own.length - 1].skip.get() : null;
+  }
+
+  /** Where a capture that begins now lies: the last one asked for is where a take that starts is placed. */
+  place(position: number): void {
+    for (const { take, skip } of this._held) {
+      if (take.phase.getSnapshot() === 'starting') skip.place(position);
+    }
   }
 
   /** Playback has begun: what the app has given is the takes', asked for or not. */
-  beginLatency(): void {
-    for (const { latency } of this._held) latency.begin();
+  beginSkip(): void {
+    for (const { skip } of this._held) skip.begin();
   }
 
-  /** Playback is about to stop: a take reads its latency, asked for or not. */
-  readLatency(): void {
-    for (const { latency } of this._held) latency.get();
+  /** Playback is about to stop or to move: a take reads what it skips, asked for or not. */
+  readSkip(): void {
+    for (const { skip } of this._held) skip.get();
   }
 
   /** The tracks of the takes that have captured. The same Set until it changes. */
@@ -101,15 +119,16 @@ export class Takes {
   add(take: RecordingTake): () => void {
     const isHeld = () => this._held.some((held) => held.take === take);
     if (isHeld()) throw new Error('[waveform-playlist] addTake: this take was added already.');
-    const latency = new TakeLatency(this._latencyNow);
+    const skip = new TakeSkip(this._latencyNow, () => take.captureStart());
     this._held = [
       ...this._held,
-      { take, recorded: take.phase.getSnapshot() === 'recording', latency },
+      { take, recorded: take.phase.getSnapshot() === 'recording', skip },
     ];
     const unsubscribe = take.phase.subscribe((phase) => {
       if (!isHeld()) return;
-      if (phase === 'stopping') latency.end();
+      if (phase === 'stopping') skip.end();
       if (phase === 'recording') {
+        skip.capturing();
         this._held = this._held.map((held) =>
           held.take === take && !held.recorded ? { ...held, recorded: true } : held
         );

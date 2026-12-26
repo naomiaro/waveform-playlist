@@ -11,6 +11,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 interface ProcessorMessage {
   channels: Float32Array[];
   channelCount: number;
+  startTime: number | null;
   done?: boolean;
 }
 
@@ -32,6 +33,7 @@ const messages: ProcessorMessage[] = [];
 
 // Mock AudioWorklet globals before importing the worklet
 vi.stubGlobal('sampleRate', 44100);
+vi.stubGlobal('currentFrame', 0);
 vi.stubGlobal(
   'AudioWorkletProcessor',
   class {
@@ -74,6 +76,48 @@ function stereoInput(length: number, leftVal = 0.1, rightVal = 0.9): Float32Arra
 describe('RecordingProcessor', () => {
   beforeEach(() => {
     messages.length = 0;
+  });
+
+  describe('startTime: when the first sample was captured', () => {
+    /** Blocks from `frame` on, each at its place on the context's clock. */
+    function run(proc: MockProcessor, frame: number, blocks: number): number {
+      for (let i = 0; i < blocks; i++, frame += 128) {
+        vi.stubGlobal('currentFrame', frame);
+        proc.process(monoInput(128), [], {});
+      }
+      return frame;
+    }
+
+    it.each([48000, 44100])('is the same in every message, at %s Hz', (rate) => {
+      const proc = createProcessor(rate, 1);
+      run(proc, 12800, 30);
+      proc.port.onmessage!({ data: { command: 'stop' } });
+      expect(messages.length).toBeGreaterThan(4);
+      for (const { startTime } of messages) expect(startTime).toBeCloseTo(12800 / rate, 12);
+    });
+
+    it('follows the later frames: the first blocks of a context can carry a frame that is off', () => {
+      const proc = createProcessor(48000, 1);
+      run(proc, 12800 - 1024, 5);
+      run(proc, 12800 + 5 * 128, 1);
+      expect(messages[0].startTime).toBeCloseTo(12800 / 48000, 12);
+    });
+
+    it('is that of the take which runs, and null while nothing was captured', () => {
+      const proc = createProcessor(48000, 1);
+      proc.port.onmessage!({ data: { command: 'stop' } });
+      expect(messages[0].startTime).toBeNull();
+      proc.port.onmessage!({ data: { command: 'start', channelCount: 1 } });
+      run(proc, 4800, 6);
+      proc.port.onmessage!({ data: { command: 'stop' } });
+      proc.port.onmessage!({ data: { command: 'start', channelCount: 1 } });
+      run(proc, 96000, 6);
+      expect(messages[1].startTime).toBeCloseTo(0.1, 12);
+      expect(messages[3].startTime).toBeCloseTo(2, 12);
+      proc.port.onmessage!({ data: { command: 'start', channelCount: 1 } });
+      proc.port.onmessage!({ data: { command: 'stop' } });
+      expect(messages[4].startTime).toBeNull();
+    });
   });
 
   describe('buffer boundary crossing', () => {

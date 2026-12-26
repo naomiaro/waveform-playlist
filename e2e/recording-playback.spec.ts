@@ -162,7 +162,7 @@ test.describe('A take and playback (#1294)', { tag: ['@react', '@recording'] }, 
       expect(clips[0].start).toBe(0);
       // It ran up to the press.
       expect(clips[0].duration).toBeGreaterThan(time - 0.4);
-      expectInStep(clips[0].check, clips[0].duration, { isPlayedAfter: true });
+      expectInStep(clips[0].check, clips[0].duration);
       await expect.poll(() => position(page)).toBe(0);
       await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
     });
@@ -190,7 +190,7 @@ test.describe('A take and playback (#1294)', { tag: ['@react', '@recording'] }, 
     await stopButtons(page).last().click();
     const [clip] = await savedTake(page);
     expect(Math.abs(clip.start - start)).toBeLessThan(0.01);
-    expectInStep(clip.check, clip.duration, { isPlayedAfter: true });
+    expectInStep(clip.check, clip.duration);
     await expect.poll(() => position(page)).toBeCloseTo(start, 2);
   });
 
@@ -245,7 +245,7 @@ test.describe('A take and playback (#1294)', { tag: ['@react', '@recording'] }, 
     const [clip] = await savedTake(page);
     await expect.poll(() => position(page)).toBeCloseTo(start, 2);
     expect(Math.abs(clip.start - start)).toBeLessThan(0.01);
-    expectInStep(clip.check, clip.duration, { isPlayedAfter: true });
+    expectInStep(clip.check, clip.duration);
     await expect(rewind).not.toHaveAttribute('aria-disabled', 'true');
   });
 
@@ -265,9 +265,13 @@ test.describe('A take and playback (#1294)', { tag: ['@react', '@recording'] }, 
     expect(reported).toBeGreaterThan(0.102);
     expect(reported).toBeLessThan(0.28);
 
-    await page.getByRole('spinbutton', { name: /Round.trip/ }).fill('0.2');
+    await page.getByRole('spinbutton', { name: /Round.trip/ }).fill('0.5');
     await record(page, 0);
     await stopButtons(page).last().click();
-    await expect.poll(async () => (await offsets()).at(-1)).toBeCloseTo(0.3, 3);
+    await expect.poll(async () => (await offsets()).length).toBeGreaterThan(1);
+    // The look-ahead, the round trip, and the time the capture was ahead of the playback.
+    const given = (await offsets()).at(-1)!;
+    expect(given).toBeGreaterThan(0.599);
+    expect(given).toBeLessThan(0.7);
   });
 });

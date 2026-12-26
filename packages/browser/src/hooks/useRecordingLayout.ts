@@ -33,7 +33,9 @@ export interface RecordingLayout {
 export function useRecordingLayout(
   progress: RecordingProgressSource | undefined,
   startSample: number,
-  sampleRate: number
+  sampleRate: number,
+  /** What the take skips at its start, in seconds (engine's `takeSkip`); a stable function. */
+  skippedSeconds: () => number
 ): RecordingLayout {
   // Called as a method (not detached), so a source written as a class works.
   const subscribe = useCallback(
@@ -48,9 +50,12 @@ export function useRecordingLayout(
   const getDisplayEnd = useCallback(
     () =>
       progress && sampleRate > 0
-        ? recordingDisplayEnd(startSample / sampleRate + progress.getSnapshot().duration)
+        ? recordingDisplayEnd(
+            startSample / sampleRate +
+              Math.max(0, progress.getSnapshot().duration - skippedSeconds())
+          )
         : 0,
-    [progress, startSample, sampleRate]
+    [progress, startSample, sampleRate, skippedSeconds]
   );
 
   const channelCount = useSyncExternalStore(subscribe, getChannelCount, getChannelCount);

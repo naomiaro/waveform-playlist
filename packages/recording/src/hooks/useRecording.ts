@@ -18,6 +18,7 @@ import {
   sampleLineZoom,
   type RecordingProgress,
 } from '@waveform-playlist/core';
+import type { RecordingTake } from '@waveform-playlist/engine';
 import { getGlobalContext } from '@waveform-playlist/playout';
 import { addRecordingWorkletModule } from '@waveform-playlist/worklets';
 
@@ -42,8 +43,9 @@ export interface TakeOwner {
   onTakeEnding: () => void;
   /** The take ended with nothing to save, and why. Before it is handed over as `null`. */
   onTakeLost: (error: Error) => void;
-  /** Audio of the running take has arrived, with every message. */
-  onTakeAudio: () => void;
+  /** Audio of the running take has arrived, with every message, and when its
+   *  first sample was captured. */
+  onTakeAudio: (captureStart: ReturnType<RecordingTake['captureStart']>) => void;
   /** The rate the view that draws the take counts samples at, and its zoom;
    *  `null` when nothing says one. Asked with each message: both can change
    *  during a take. */
@@ -280,8 +282,9 @@ export function useRecordingWithTakeEnded(
 
       // Listen for audio data from worklet
       workletNode.port.onmessage = (event: MessageEvent) => {
-        const { channels, done } = event.data as {
+        const { channels, startTime, done } = event.data as {
           channels: Float32Array[];
+          startTime?: number | null;
           done?: boolean;
         };
 
@@ -308,7 +311,9 @@ export function useRecordingWithTakeEnded(
           // final clip (which is shorter due to latency compensation).
           // Chunks are already pushed above so no audio is lost.
           if (stopAckResolveRef.current === null) {
-            ownerRef.current?.onTakeAudio();
+            ownerRef.current?.onTakeAudio(
+              startTime == null ? null : { context: context.rawContext, time: startTime }
+            );
             // A new outer array per message (one entry per channel); the
             // duration loop publishes it on the next frame.
             const previous = cutPeaks;

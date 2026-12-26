@@ -675,6 +675,7 @@ test.describe('Forced colours: Record during a take', WEBCOMPONENTS_TAGS, () => 
           const release = editor.arrangement.addTake({
             trackId: 'take',
             phase,
+            captureStart: () => null,
             stop: async () => {},
           });
           window.addEventListener('end-take', release, { once: true });

@@ -9,6 +9,52 @@ import { computePaddedFftRange } from '../src/computation/fftSampleRange';
 //   paddedStart = max(offset, startSample - fftSize)
 //   paddedEnd   = min(offset + duration, endSample + fftSize)
 
+describe('computePaddedFftRange over segments', () => {
+  // 10 s over the first 1000 px, then 10 s over 3000.
+  const segments = [
+    { start: 0, end: 10, pixelStart: 0, pixelEnd: 1000 },
+    { start: 10, end: 20, pixelStart: 1000, pixelEnd: 4000 },
+  ];
+  const clip = {
+    fftSize: 100,
+    offsetSamples: 5000,
+    durationSamples: 20_000,
+    samplesPerPixel: 7, // not read
+    segments,
+  };
+
+  it('covers the seconds its chunks show, at the rate of the audio', () => {
+    const chunks = [
+      { chunkIndex: 1, widthPx: 1000 },
+      { chunkIndex: 2, widthPx: 500 },
+    ];
+    // 10 s to 15 s, at 1000 samples a second.
+    const range = { paddedStart: 14_900, paddedEnd: 20_100 };
+    const rates = [
+      { bufferSampleRate: 1000, contextSampleRate: 48000 },
+      { bufferSampleRate: 1000 },
+      { contextSampleRate: 1000 },
+    ];
+    for (const rate of rates) {
+      expect(computePaddedFftRange({ ...clip, chunks, ...rate })).toEqual(range);
+    }
+  });
+
+  it('stays inside the part the clip plays', () => {
+    const chunks = [0, 1, 2, 3].map((chunkIndex) => ({ chunkIndex, widthPx: 1000 }));
+    const rate = { bufferSampleRate: 1000 };
+    expect(computePaddedFftRange({ ...clip, chunks, ...rate })).toEqual({
+      paddedStart: 5000,
+      paddedEnd: 25_000,
+    });
+  });
+
+  it('refuses segments with no rate to count their seconds at', () => {
+    const chunks = [{ chunkIndex: 0, widthPx: 1000 }];
+    expect(() => computePaddedFftRange({ ...clip, chunks })).toThrow(/bufferSampleRate/);
+  });
+});
+
 describe('computePaddedFftRange', () => {
   it('single full chunk from clip start, padded both sides', () => {
     expect(
