@@ -17,7 +17,6 @@ import {
 import { MediaElementProvider } from '../MediaElementProvider';
 import { AnnotationList } from '../components/AnnotationList';
 import { PlayoutAdapterContext, BLOCKED } from '../contexts/providerContexts';
-import { useAnnotationDragHandlers } from '../hooks/useAnnotationDragHandlers';
 import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
 import { inTicks, mapAdapter, mountDragBench } from './helpers/annotationDragBench';
 import { recordingAdapter } from './helpers/arrangementProvider';

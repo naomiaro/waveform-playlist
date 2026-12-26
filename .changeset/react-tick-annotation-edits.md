@@ -15,4 +15,4 @@ A snapped annotation edge in React is exactly on the grid line, as in `<daw-edit
 
 `<daw-editor>` warns when the edge of a tick-based annotation is pressed while the editor has no engine. The press did nothing without a word.
 
-New in core: `changedDerivedSeconds`. The `snap.seconds` of `moveAnnotationEdgeDrag` is also asked in a tick-based list, through the tempo, when there is no `snap.tick`.
+New in core: `changedDerivedSeconds`. The `snap.seconds` of `moveAnnotationEdgeDrag` is also asked in a tick-based list, through the tempo, when there is no `snap.tick`. `@dawcore/components` needs core 15.0.0-next.45 for it.
