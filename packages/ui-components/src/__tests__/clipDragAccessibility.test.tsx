@@ -5,10 +5,9 @@
 // instructions, and nothing may be a button without a name:
 // - the container is never dnd-kit's activator (it held the header and the
 //   trim handles, and was a nameless `role="button"`);
-// - the trim handles are for the pointer only: out of the Tab order and out
-//   of the accessibility tree, whatever drag provider the clip is under;
-// - the header is a button and the clip's Tab stop, without `aria-pressed`
-//   (which made it a toggle) and without dnd-kit's role description.
+// - the header and the trim handles are for the pointer only: no role and no
+//   Tab stop, whatever drag provider the clip is under (the box is the clip's
+//   option, `clipOption.test.tsx`; #1113).
 //
 // dnd-kit's Accessibility plugin writes its attributes a frame after the
 // elements register, and only where the attribute is missing. The tests
@@ -65,9 +64,17 @@ function parts(root: ParentNode, id: string) {
   };
 }
 
+/** A draggable of the provider the clip is under, all left to dnd-kit. */
+const Control: React.FC<{ id?: string }> = ({ id = 'control' }) => {
+  const { ref } = useDraggable({ id });
+  return <div ref={ref} data-control={id} />;
+};
+const control = (root: ParentNode, id = 'control') =>
+  root.querySelector(`[data-control="${id}"]`) as HTMLElement;
+
 /** The plugin has written its description to the control: its other writes are done too. */
-async function pluginHasRun(control: HTMLElement) {
-  await waitFor(() => expect(control.getAttribute('aria-describedby')).toMatch(/^dnd-kit/));
+async function pluginHasRun(element: HTMLElement) {
+  await waitFor(() => expect(element.getAttribute('aria-describedby')).toMatch(/^dnd-kit/));
 }
 
 const DND_KIT_ATTRIBUTES = [
@@ -84,67 +91,81 @@ function expectNoActivatorAttributes(element: HTMLElement) {
   }
 }
 
+function expectPointerOnly(part: HTMLElement) {
+  expect(part.getAttribute('tabindex')).toBe('-1');
+  expect(part.getAttribute('role')).toBe('none');
+  expect(part.getAttribute('aria-roledescription')).toBe('');
+  expect(part.getAttribute('aria-describedby')).toBe('');
+  expect(part.hasAttribute('aria-pressed')).toBe(false);
+}
+
 function expectPointerOnlyHandle(handle: HTMLElement) {
-  expect(handle.getAttribute('tabindex')).toBe('-1');
-  expect(handle.getAttribute('role')).toBe('none');
+  expectPointerOnly(handle);
   expect(handle.getAttribute('aria-hidden')).toBe('true');
-  expect(handle.getAttribute('aria-roledescription')).toBe('');
-  expect(handle.getAttribute('aria-describedby')).toBe('');
 }
 
 describe('a clip under a drag provider that keeps dnd-kit’s Accessibility plugin', () => {
-  it('the trim handles stay out of the Tab order and the accessibility tree', async () => {
+  it('the header and the trim handles get no role and no Tab stop from it', async () => {
     const view = render(
-      <DragDropProvider manager={new DragDropManager()}>{clip({ id: 'a' })}</DragDropProvider>
+      <DragDropProvider manager={new DragDropManager()}>
+        {clip({ id: 'a' })}
+        <Control />
+      </DragDropProvider>
     );
     const { header, handles } = parts(view.container, 'a');
-    await pluginHasRun(header!);
+    await pluginHasRun(control(view.container));
+    expectPointerOnly(header!);
     expect(handles).toHaveLength(2);
     handles.forEach(expectPointerOnlyHandle);
   });
 
   it('the container of a clip with a header is not an activator', async () => {
     const view = render(
-      <DragDropProvider manager={new DragDropManager()}>{clip({ id: 'a' })}</DragDropProvider>
+      <DragDropProvider manager={new DragDropManager()}>
+        {clip({ id: 'a' })}
+        <Control />
+      </DragDropProvider>
     );
-    const { container, header } = parts(view.container, 'a');
-    await pluginHasRun(header!);
+    const { container } = parts(view.container, 'a');
+    await pluginHasRun(control(view.container));
     expectNoActivatorAttributes(container!);
   });
 
   it('the container of a clip without a header is not an activator', async () => {
     const view = render(
       <DragDropProvider manager={new DragDropManager()}>
-        {clip({ id: 'control' })}
+        <Control />
         {clip({ id: 'bare', showHeader: false })}
       </DragDropProvider>
     );
-    await pluginHasRun(parts(view.container, 'control').header!);
+    await pluginHasRun(control(view.container));
     const containers = [...view.container.querySelectorAll('[data-clip-container]')];
-    expect(containers).toHaveLength(2);
-    expectNoActivatorAttributes(containers[1] as HTMLElement);
+    expect(containers).toHaveLength(1);
+    expectNoActivatorAttributes(containers[0] as HTMLElement);
   });
 
   it('the container of a clip that was a placeholder is not left an activator when it loads', async () => {
     const manager = new DragDropManager();
     const view = render(
       <DragDropProvider manager={manager}>
-        {clip({ id: 'control' })}
+        <Control />
         {clip({ id: 'a', isPlaceholder: true })}
       </DragDropProvider>
     );
-    await pluginHasRun(parts(view.container, 'control').header!);
-    const loading = view.container.querySelectorAll('[data-clip-container]')[1] as HTMLElement;
+    await pluginHasRun(control(view.container));
+    const loading = view.container.querySelector('[data-clip-container]') as HTMLElement;
     expectNoActivatorAttributes(loading);
 
     view.rerender(
       <DragDropProvider manager={manager}>
-        {clip({ id: 'control' })}
+        <Control />
         {clip({ id: 'a' })}
+        <Control id="late" />
       </DragDropProvider>
     );
-    const { container, header } = parts(view.container, 'a');
-    await pluginHasRun(header!);
+    const { container } = parts(view.container, 'a');
+    // Mounted with the change: the plugin has run after it.
+    await pluginHasRun(control(view.container, 'late'));
     expect(container).toBe(loading);
     expectNoActivatorAttributes(container!);
   });
@@ -168,33 +189,29 @@ describe('a clip under a drag provider that keeps dnd-kit’s Accessibility plug
         {extra}
       </DragDropProvider>
     );
-    const view = render(tree(false));
-    const { container, header } = parts(view.container, 'a');
-    await pluginHasRun(header!);
+    const view = render(tree(false, <Control />));
+    const { container } = parts(view.container, 'a');
+    await pluginHasRun(control(view.container));
 
-    // A clip mounted with the change: the plugin has run after it once its
+    // A draggable mounted with the change: the plugin has run after it once its
     // description is there.
-    view.rerender(tree(true, clip({ id: 'control' })));
-    await pluginHasRun(parts(view.container, 'control').header!);
+    view.rerender(tree(true, <Control key="late" id="late" />));
+    await pluginHasRun(control(view.container, 'late'));
     expect(view.container.querySelector('[data-clip-id="a"]')).toBeNull();
     expectNoActivatorAttributes(container!);
   });
 });
 
 describe('a clip under a drag provider without the Accessibility plugin', () => {
-  it('the header is a button and a Tab stop, not a toggle, with no role description', async () => {
+  it('the header and the handles are for the pointer only', async () => {
     const view = render(
       <DragDropProvider plugins={withoutAccessibility}>{clip({ id: 'a' })}</DragDropProvider>
     );
     const { header, handles } = parts(view.container, 'a');
-    expect(header!.getAttribute('role')).toBe('button');
-    expect(header!.getAttribute('tabindex')).toBe('0');
     expect(header!.textContent).toBe('Clip a');
     // A frame for anything that would write late.
     await new Promise((resolve) => requestAnimationFrame(resolve));
-    expect(header!.hasAttribute('aria-pressed')).toBe(false);
-    expect(header!.hasAttribute('aria-roledescription')).toBe(false);
-    expect(header!.hasAttribute('aria-describedby')).toBe(false);
+    expectPointerOnly(header!);
     handles.forEach(expectPointerOnlyHandle);
   });
 
@@ -229,15 +246,8 @@ describe('a clip with no drag provider above it (#1112)', () => {
     );
     await pluginHasRun(view.container.querySelector('[data-control]') as HTMLElement);
     const { container, header, handles } = parts(view.container, 'a');
-    for (const name of [
-      'aria-roledescription',
-      'aria-describedby',
-      'aria-pressed',
-      'aria-grabbed',
-    ]) {
-      expect(header!.hasAttribute(name), `${name} on the header`).toBe(false);
-    }
-    expect(header!.getAttribute('role')).toBe('button');
+    expectPointerOnly(header!);
+    expect(header!.hasAttribute('aria-grabbed')).toBe(false);
     handles.forEach((handle) => expect(handle.hasAttribute('aria-grabbed')).toBe(false));
     expectNoActivatorAttributes(container!);
     const containers = view.container.querySelectorAll('[data-clip-container]');

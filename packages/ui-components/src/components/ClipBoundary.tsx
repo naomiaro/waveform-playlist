@@ -11,6 +11,7 @@ import {
   TOUCH_HOLD_ACTION,
 } from '@waveform-playlist/core';
 import { defaultTheme, type WaveformTheme } from '../wfpl-theme';
+import { POINTER_ONLY, focusClipBox } from './pointerOnlyPart';
 
 /** The width of a trim handle in pixels: core's, as `<daw-editor>`'s. */
 export const CLIP_BOUNDARY_WIDTH = CLIP_BOUNDARY_HANDLE_WIDTH;
@@ -89,30 +90,6 @@ const BoundaryContainer = styled.div<BoundaryContainerProps>`
   }
 `;
 
-/**
- * A trim handle is for the pointer only until trimming has a keyboard way
- * (#1113): out of the Tab order and out of the accessibility tree (#1112).
- * Written before dnd-kit reads the element: its Accessibility plugin adds a
- * button role, a Tab stop, a role description and keyboard instructions
- * only where the attribute is missing, and it is on under a drag provider
- * that keeps dnd-kit's default plugins (an app's own, or none at all).
- */
-const POINTER_ONLY = {
-  tabIndex: -1,
-  role: 'none',
-  'aria-hidden': true,
-  'aria-roledescription': '',
-  'aria-describedby': '',
-} as const;
-
-/**
- * A press leaves focus where it was, as on `<daw-editor>`'s handles: the
- * handle is out of the accessibility tree, and focus on it would be lost to
- * a screen reader. dnd-kit starts its drag from `pointerdown`, which this
- * does not touch.
- */
-const keepFocus = (e: React.MouseEvent<HTMLDivElement>) => e.preventDefault();
-
 interface BoundaryDragHandleProps {
   ref: (element: Element | null) => void;
   isDragging?: boolean;
@@ -156,7 +133,8 @@ export const ClipBoundary: FunctionComponent<ClipBoundaryProps> = ({
     <BoundaryContainer
       ref={boundaryRef}
       {...POINTER_ONLY}
-      onMouseDown={keepFocus}
+      aria-hidden={true}
+      onMouseDown={focusClipBox}
       data-clip-id={clipId}
       data-boundary-edge={edge}
       $edge={edge}

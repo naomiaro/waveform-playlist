@@ -8,14 +8,18 @@ import { ClipBoundary } from './ClipBoundary';
 import { FadeOverlay } from './FadeOverlay';
 import {
   DEFAULT_SAMPLE_RATE,
+  FORCED_COLORS_QUERY,
+  FORCED_SYSTEM_COLORS,
+  SELECTED_TRACK_LINE_WIDTH,
   clipFadePixelWidths,
   clipPixelWidth,
   type Fade,
 } from '@waveform-playlist/core';
+import { ClipIsOptionContext } from '../contexts/ClipIsOptionContext';
 import { ClipViewportOriginProvider } from '../contexts/ClipViewportOrigin';
 import { useProviderGatedDragRefs } from '../hooks/useProviderGatedDragRefs';
 import { useFocusKeptThroughDrag } from '../hooks/useFocusKeptThroughDrag';
-import type { WaveformTheme } from '../wfpl-theme';
+import { defaultTheme, type WaveformTheme } from '../wfpl-theme';
 
 /** The opacity of a placeholder clip when the theme sets no `placeholderClipOpacity`. */
 const DEFAULT_PLACEHOLDER_CLIP_OPACITY = 0.5;
@@ -105,6 +109,37 @@ const ClipContainer = styled.div.attrs<ClipContainerProps>((props) => ({
       : ''}
 `;
 
+/** The width of the selected clip's line in forced colours, where a thin one is lost. */
+const FORCED_MARK_WIDTH = SELECTED_TRACK_LINE_WIDTH * 2;
+
+/** The mark's colour: its own key, else the selected track's mark. */
+const markColour = (theme: Partial<WaveformTheme> | undefined): string | undefined =>
+  theme?.selectedClipIndicatorColor ||
+  theme?.selectedTrackIndicatorColor ||
+  defaultTheme.selectedTrackIndicatorColor;
+
+/**
+ * The mark of the selected clip: a line around it, inside its box and inside the
+ * selected track's lines, which the box touches at the top and the bottom. Over
+ * the header (z-index 110) and the trim handles (111).
+ */
+const SelectedClipMark = styled.div.attrs({
+  'aria-hidden': true,
+  'data-selected-clip-mark': '',
+})`
+  position: absolute;
+  inset: ${SELECTED_TRACK_LINE_WIDTH}px 0;
+  z-index: 112;
+  box-sizing: border-box;
+  pointer-events: none;
+  border: ${SELECTED_TRACK_LINE_WIDTH}px solid ${(props) => markColour(props.theme)};
+
+  @media ${FORCED_COLORS_QUERY} {
+    forced-color-adjust: none;
+    border: ${FORCED_MARK_WIDTH}px solid ${FORCED_SYSTEM_COLORS.selectedTrack};
+  }
+`;
+
 /**
  * The channels (the body). A placeholder dims only this part: the header is
  * text, and dimmed with the body it falls under 4.5:1 (#1110).
@@ -172,6 +207,24 @@ export interface ClipProps {
    *  says. Default false. */
   isPlaceholder?: boolean;
   /**
+   * Makes the clip's box an option of the list of clips (#1113): what the
+   * keyboard and a screen reader reach, with a mark while it is selected. The
+   * row around it then has to be a `role="group"` in a `role="listbox"`, and
+   * the list handles the keys: `<WaveformTracks>` does both, a view built from
+   * `Clip`s by hand has to. The box carries `data-clip-option` (the clip's id).
+   * Without it the clip has no role, no name and no Tab stop.
+   */
+  option?: {
+    /** The box's `id`, one of the page. */
+    readonly id: string;
+    /** The spoken name: core's `clipBoxName`. */
+    readonly label: string;
+    /** The clip is the selected one (`isSelected` is about its track). */
+    readonly isSelected: boolean;
+    /** 0 on the list's one Tab stop (core's `clipTabStop`), else -1. */
+    readonly tabIndex: 0 | -1;
+  };
+  /**
    * Background of the whole clip box, header and body. Without it the clip
    * has none and shows what is behind it (the track). The browser package
    * sets it while the timeline grid is drawn, so a clip stays solid over the
@@ -210,6 +263,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
   gain = 1,
   touchOptimized = false,
   isPlaceholder = false,
+  option,
   backgroundColor,
 }) => {
   // Calculate horizontal position based on start sample
@@ -297,7 +351,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
     },
     [dragRef]
   );
-  // The press that moves a clip focuses its header; the drop leaves it there.
+  // The press that moves a clip focuses its box; the drop leaves it there.
   useFocusKeptThroughDrag(containerRef, isDragSource);
 
   // Elevate z-index during drag (below controls z-index: 999, above other clips)
@@ -314,17 +368,27 @@ export const Clip: FunctionComponent<ClipProps> = ({
       data-clip-container="true"
       data-clip-placeholder={isPlaceholder ? 'true' : undefined}
       data-track-id={trackId}
+      {...(option && {
+        role: 'option',
+        id: option.id,
+        'aria-label': option.label,
+        'aria-selected': option.isSelected,
+        tabIndex: option.tabIndex,
+        'data-clip-option': clipId,
+      })}
       onMouseDown={onMouseDown}
     >
       {showHeader && (
-        <ClipHeader
-          clipId={clipId}
-          name={name}
-          isSelected={isSelected}
-          disableDrag={headerDragDisabled}
-          dragHandleProps={enableDrag ? { handleRef: gate(handleRef) } : undefined}
-          touchOptimized={touchOptimized}
-        />
+        <ClipIsOptionContext value={option !== undefined}>
+          <ClipHeader
+            clipId={clipId}
+            name={name}
+            isSelected={isSelected}
+            disableDrag={headerDragDisabled}
+            dragHandleProps={enableDrag ? { handleRef: gate(handleRef) } : undefined}
+            touchOptimized={touchOptimized}
+          />
+        </ClipIsOptionContext>
       )}
       <ClipViewportOriginProvider originX={left}>
         <ChannelsWrapper $isPlaceholder={isPlaceholder}>
@@ -375,6 +439,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
           />
         </>
       )}
+      {option?.isSelected && <SelectedClipMark />}
     </ClipContainer>
   );
 };
