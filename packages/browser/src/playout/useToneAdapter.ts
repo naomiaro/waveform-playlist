@@ -32,6 +32,13 @@ export interface UseToneAdapterOptions {
    *  existing context's rate and which Tone.js 15.1.22 ignores (warning when
    *  the rates differ). Read when an adapter is made. */
   sampleRate?: number;
+  /** Ticks per quarter note, a whole number from 1; 192 when not given, as in
+   *  Tone.js. A given one is also the `PPQ` of `Tone.getTransport()`, so that
+   *  `"480i"` in your own Tone.js parts counts the ticks of a clip's
+   *  `startTick`. Tone.js does not convert parts it has: make them once the
+   *  provider is ready. With some on its Transport already its PPQ stays, with a
+   *  warning. Read when an adapter is made. */
+  ppqn?: number | undefined;
   /** Output latency in seconds, when you know it better than the browser: the
    *  playhead waits for it, and a take skips it when `roundTripLatency` is not
    *  given. A change reaches the running adapter: no new engine, and playback
@@ -65,16 +72,18 @@ interface MadeAdapter {
  * the hook: a new SoundFont cache is told to the adapter made last.
  */
 export function useToneAdapter(options: UseToneAdapterOptions = {}): CreateAdapter {
-  const { effects, trackEffects, soundFontCache, sampleRate } = options;
+  const { effects, trackEffects, soundFontCache, sampleRate, ppqn } = options;
   const { outputLatency, roundTripLatency } = options;
   // The latest committed values, read when they are needed.
   const trackEffectsRef = useRef(trackEffects);
   const sampleRateRef = useRef(sampleRate);
+  const ppqnRef = useRef(ppqn);
   const soundFontCacheRef = useRef(soundFontCache);
   const latenciesRef = useRef({ outputLatency, roundTripLatency });
   useLayoutEffect(() => {
     trackEffectsRef.current = trackEffects;
     sampleRateRef.current = sampleRate;
+    ppqnRef.current = ppqn;
   });
   const madeRef = useRef<MadeAdapter | null>(null);
 
@@ -115,6 +124,7 @@ export function useToneAdapter(options: UseToneAdapterOptions = {}): CreateAdapt
       trackEffects: resolveTrackEffects,
       soundFontCache: cache,
       ...latenciesRef.current,
+      ppqn: ppqnRef.current,
     });
     // A cache that changed while the adapter was being made was told to the
     // adapter made before (or to none): this one gets it now. If that throws,
