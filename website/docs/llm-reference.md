@@ -5418,6 +5418,10 @@ export {
   clipAudioChanges,
 } from '@dawcore/spectrogram';
 export { SpectrogramOrchestrator } from '@dawcore/spectrogram/orchestrator';
+// orchestrator.setClipPart(clipId, { offsetSamples, durationSamples }): the part of the clip's audio
+// that canvases registered from now on are drawn from (a trim); the audio is not sent again, and a
+// registered canvas keeps its part. CanvasRegistration has an optional `onDrawn`, called once the
+// canvas is drawn for the first time.
 export {
   SpectrogramProvider,
   spectrogramMenuItems,
@@ -5446,13 +5450,16 @@ export type { SpectrogramIntegration } from '@waveform-playlist/browser/web-audi
 // SpectrogramCanvasRegistration (what a spectrogram canvas registers with) is declared once,
 // in @waveform-playlist/core; browser and ui-components do not export it:
 //   { canvasId, canvas, clipId, channelIndex, chunkIndex, widthPx, heightPx,
-//     offsetSamples?, durationSamples?, viewNumber?, getScrollContainer? }
+//     offsetSamples?, durationSamples?, viewNumber?, getScrollContainer?, onDrawn? }
 // offsetSamples / durationSamples: the range of the audio the canvas is drawn for, in samples of
 // the clip's own buffer (ClipPeaks.offsetSamples / sourceSamples at ClipPeaks.sampleRate; the view
 // draws a trim being dragged before the tracks have it); SpectrogramProvider draws a clip for
 // the range its canvases registered with, and for the clip's own when they are omitted.
 // SpectrogramChannel (ui-components) takes them as optional props of the same names (SmartChannel:
-// spectrogramOffsetSamples, spectrogramDurationSamples) and mounts new canvases when they change.
+// spectrogramOffsetSamples, spectrogramDurationSamples) and mounts new canvases when they change;
+// the old ones stay under them, unregistered, until the new ones are drawn.
+// onDrawn: () => void, called by SpectrogramProvider once the canvas is drawn for the first time. An
+// integration that never calls it keeps the old picture for up to a second at each step of a trim.
 // viewNumber / getScrollContainer: the provider's number for the canvas's view
 // (usePlaybackControls().getViewNumber) and a getter for that view's scrolling element. The
 // library's views pass both for every canvas, also with one view, so their canvas ids end

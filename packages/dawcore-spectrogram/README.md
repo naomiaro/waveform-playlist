@@ -41,6 +41,14 @@ orchestrator.setViewport(/* visible range */);
 orchestrator.addEventListener('viewport-ready', (e) => console.log(e));
 ```
 
+To draw another part of a clip (a trim), tell the orchestrator with `setClipPart` and register new canvases. The audio is not sent to the workers again, and canvases registered before keep the part they were made for. `onDrawn` of a registration is called once its canvas has been drawn for the first time, for example to take an old one away:
+
+```typescript
+orchestrator.setClipPart('clip-1', { offsetSamples: 24000, durationSamples: 96000 });
+orchestrator.unregisterCanvas(canvasId);
+orchestrator.registerCanvas({ ...registration, canvas: newCanvas, onDrawn: () => old.remove() });
+```
+
 The orchestrator renders in three tiers (visible viewport first, then a 25% overscan buffer, then the rest during idle time), aborts stale work when the viewport, config, or color map changes, and groups contiguous chunks so non-adjacent regions never trigger one oversized FFT.
 
 ## Entry Points

@@ -6,6 +6,7 @@ export * from './musicalTime';
 export * from './clipTimeHelpers';
 export * from './trackKind';
 export * from './spectrogramCanvasId';
+export * from './spectrogramLayers';
 // Named, not `export *`: `fades.ts` also holds what `clipFades.ts` shares with it.
 export {
   linearCurve,

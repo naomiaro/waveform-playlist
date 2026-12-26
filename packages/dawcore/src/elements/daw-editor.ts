@@ -107,6 +107,7 @@ import { PeakPipeline, type PeakSlice } from '../workers/peakPipeline';
 import { audioOf, peaksSourceOf, sourceRateOf, type PeaksSource } from '../workers/peaksSource';
 import { KeptByClip } from '../workers/keptByClip';
 import { segmentsBetween, TempoSteps } from '../workers/tempoSteps';
+import type { TempoEdge } from '../workers/tempoSteps';
 import { warnCoarsePeaks } from '../workers/coarsePeaks';
 import { PeaksFiles } from '../interactions/peaks-files';
 import {
@@ -205,7 +206,11 @@ import {
   peakSlice,
   syncPeaksForChangedClips,
 } from '../interactions/clip-peak-sync';
-import { spectrogramPart, type SpectrogramPart } from '../interactions/spectrogram-parts';
+import {
+  isSameAudio,
+  spectrogramPart,
+  type SpectrogramPart,
+} from '../interactions/spectrogram-parts';
 import {
   buildArrangementTrack,
   buildLoadingClip,
@@ -709,8 +714,17 @@ export class DawEditorElement
     heightPx: number;
     mono?: boolean;
     segments?: readonly ClipSegment[];
+    onDrawn?: () => void;
   }): void {
-    this._ensureSpectrogramController().registerCanvas(reg);
+    const controller = this._ensureSpectrogramController();
+    // While the clip's edge is held, the part the drag shows.
+    const part = this._spectrogramParts.get(reg.clipId);
+    if (part) {
+      const held = this._clipPointer.trimmedTimes(reg.clipId);
+      const shown = held ? spectrogramPart(part, part.buffer, part.trackId, held) : part;
+      controller.setClipPart(reg.clipId, shown);
+    }
+    controller.registerCanvas(reg);
   }
 
   /** Called by <daw-spectrogram> on chunk unmount / element disconnect. */
@@ -724,7 +738,8 @@ export class DawEditorElement
    * clip on a track that does not draw a spectrogram, or without audio) is
    * compared with the last look by `@dawcore/spectrogram`'s
    * `clipAudioChanges`. A part that changed in any way (new audio, a move to
-   * another track, a trim, a split) is registered again; a clip that moved off
+   * another track) is registered again, one that is only another part of the
+   * same audio (a trim, a split) is told as that; a clip that moved off
    * a spectrogram track, lost its audio or left has its audio released. The
    * record of a part is the same object while nothing in it changes, so the
    * identity compare sees only real changes. Called on each structural change
@@ -746,14 +761,18 @@ export class DawEditorElement
         );
       }
     }
-    const { added, replaced, dropped, removed } = clipAudioChanges(this._spectrogramParts, parts);
+    const previous = this._spectrogramParts;
+    const { added, replaced, dropped, removed } = clipAudioChanges(previous, parts);
     this._spectrogramParts = parts;
     // The controller releases only what it registered, once.
     for (const clipId of [...dropped, ...removed]) {
       this._spectrogramController?.unregisterClipAudio(clipId);
     }
     for (const clipId of [...added, ...replaced]) {
-      this._registerSpectrogramPart(clipId, parts.get(clipId)!);
+      const [before, part] = [previous.get(clipId), parts.get(clipId)!];
+      if (before && isSameAudio(before, part))
+        this._spectrogramController?.setClipPart(clipId, part);
+      else this._registerSpectrogramPart(clipId, part);
     }
   }
   /**
@@ -3390,6 +3409,8 @@ export class DawEditorElement
     // children's reconnect finds their descriptors and enters nothing again.
   }
   willUpdate(changedProperties: Map<string, unknown>) {
+    // Before the clips are drawn at another tempo or zoom: its cancel puts back what was drawn.
+    if (this._clipPointer.isOutdated) this._pointer.cancelClipDrag();
     const givenTimelineLabel: unknown = this.timelineLabel;
     if (
       changedProperties.has('timelineLabel') &&
@@ -7450,6 +7471,14 @@ export class DawEditorElement
     return { startTick, start, endTick: this._secondsToTicks(start + clip.duration) };
   }
 
+  /** @internal The times of the ticks under a clip (`ClipPointerHost`). */
+  _tempoUnder(clip: Pick<AudioClip, 'start' | 'duration' | 'startTick'>): readonly TempoEdge[] {
+    if (this.scaleMode !== 'beats') return [];
+    const { startTick, endTick } = this._playedTicks(clip);
+    if (this._hasTempoSegments) return this._tempoSteps.edges(startTick, endTick);
+    return [startTick, endTick].map((tick) => ({ tick, seconds: this._ticksToSeconds(tick) }));
+  }
+
   /** The stretches of even tempo of a clip under a changing one, and the pixels each
    *  fills. `positionAt` gives the unit: it is asked for seconds from the clip's start. */
   private _segmentsOf(
@@ -7489,6 +7518,20 @@ export class DawEditorElement
     return this._keptSegments.get(clip, key, () =>
       this._segmentsOf(clip, (seconds) => seconds, clip.duration)
     );
+  }
+
+  /** @internal The segments of a clip whose edge is held, at the times it is drawn. */
+  _segmentsAt(
+    times: Pick<AudioClip, 'start' | 'offset' | 'duration' | 'startTick'>
+  ): readonly ClipSegment[] | undefined {
+    if (!this._hasTempoSegments) return undefined;
+    return this._segmentsOf(times, (seconds) => seconds, times.duration);
+  }
+
+  /** Those the trim gave the clip's spectrogram, kept through a render while the edge is held. */
+  private _heldSegments(clipId: ClipId): readonly ClipSegment[] | undefined {
+    const times = this._clipPointer.trimmedTimes(clipId);
+    return times ? this._segmentsAt(times) : undefined;
   }
 
   /** Lets go of what was kept to draw clips that are gone. */
@@ -7750,7 +7793,8 @@ export class DawEditorElement
                                     .samplesPerPixel=${this._exactSpp}
                                     .sampleRate=${this.effectiveSampleRate}
                                     .clipOffsetSeconds=${clip.offset ?? 0}
-                                    .segments=${this._secondsSegments(clip)}
+                                    .segments=${this._heldSegments(clip.id) ??
+                                    this._secondsSegments(clip)}
                                     .originX=${clipLeft}
                                   ></daw-spectrogram>`
                               )

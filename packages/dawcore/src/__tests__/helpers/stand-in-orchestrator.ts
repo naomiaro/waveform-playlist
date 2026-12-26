@@ -39,6 +39,11 @@ export function withStandInOrchestrator<M extends object>(
       record.held.set(reg.clipId, reg);
       record.registered.push(reg.clipId);
     }
+    setClipPart(clipId: string, part: Pick<ClipRegistration, 'offsetSamples' | 'durationSamples'>) {
+      const reg = record.held.get(clipId);
+      if (reg) record.held.set(clipId, { ...reg, ...part });
+      else record.unknown.push(clipId);
+    }
     unregisterClip(clipId: string) {
       this.own.delete(clipId);
       if (!record.held.delete(clipId)) {

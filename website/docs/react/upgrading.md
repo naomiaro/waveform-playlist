@@ -2031,6 +2031,29 @@ const longer: AnnotationAction = {
 };
 ```
 
+## A trimmed spectrogram keeps its picture until the new one is drawn; a zoom cancels a clip drag
+
+**Packages:** `@waveform-playlist/browser`, `core`, `spectrogram`, `ui-components`.
+
+- A spectrogram clip went blank for a moment at each move of a held edge. Now the picture stays, in its place in the audio, until the new one is drawn. For this `SpectrogramCanvasRegistration` has a new optional field, `onDrawn`, which `SpectrogramProvider` calls once the canvas is drawn for the first time. While a clip is trimmed, `SpectrogramChannel` therefore has the canvases of two pictures in it, the old one without a registration.
+- A zoom while a clip is moved or trimmed by the pointer cancels the drag, as Escape does: nothing is stored, and there is no undo step. Before, the clip jumped, and the release stored something else than what was shown.
+
+**Find:** a spectrogram integration of your own (a value for `SpectrogramIntegrationContext`, or an `onCanvasRegister` for `SpectrogramChannel`):
+
+```bash
+grep -rnE "registerSpectrogramCanvas|onCanvasRegister" src
+```
+
+**Replace with:** the same, and call `onDrawn` when the canvas is drawn. Without the call everything is still drawn, but during a trim the old picture is held for up to a second at each step:
+
+```tsx
+// Before
+registerSpectrogramCanvas: ({ canvasId, canvas }) => draw(canvasId, canvas),
+
+// After
+registerSpectrogramCanvas: ({ canvasId, canvas, onDrawn }) => draw(canvasId, canvas).then(onDrawn),
+```
+
 ## From v17 to v18
 
 The changes in v18.0.0. They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `ui-components` and `webaudio-peaks`; upgrade all `@waveform-playlist/*` packages together, to the versions of v18: `annotations` 15, `browser` 18, `core` 14, `engine` 15, `media-element-playout` 14, `playout` 14, `recording` 15, `spectrogram` 16, `ui-components` 16 and `webaudio-peaks` 13 (`worklets` stays 13). `spectrogram` 16 has no breaking change of its own: its major is its peer on `browser` 18.

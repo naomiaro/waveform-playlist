@@ -1,0 +1,140 @@
+// `onDrawn` on a canvas registration: called once, when the worker has first
+// drawn that canvas.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { CanvasRegistration } from '../src/orchestrator/SpectrogramOrchestrator';
+import { makeOrchestratorWithMockPool } from './helpers/orchestratorTestUtils';
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+const canvas = (more: Partial<CanvasRegistration> = {}): CanvasRegistration => ({
+  canvasId: 'one',
+  canvas: {} as OffscreenCanvas,
+  clipId: 'c',
+  trackId: 't',
+  channelIndex: 0,
+  chunkIndex: 0,
+  globalPixelOffset: 0,
+  widthPx: 100,
+  heightPx: 50,
+  ...more,
+});
+
+function setup() {
+  const { orch, mockPool } = makeOrchestratorWithMockPool({ fftSize: 256 });
+  orch.registerClip({
+    clipId: 'c',
+    trackId: 't',
+    channelData: [new Float32Array(48000)],
+    sampleRate: 48000,
+    offsetSamples: 0,
+    durationSamples: 48000,
+  });
+  orch.setViewport({
+    visibleStartPx: 0,
+    visibleEndPx: 500,
+    bufferStartPx: 0,
+    bufferEndPx: 500,
+    samplesPerPixel: 100,
+  });
+  /** The draws the worker was asked for, each finished by the test. */
+  const draws: Array<{ ids: string[]; finish: () => void }> = [];
+  mockPool.renderChunks.mockImplementation(
+    ({ canvasIds }: { canvasIds: string[] }) =>
+      new Promise<void>((resolve) => draws.push({ ids: canvasIds, finish: resolve }))
+  );
+  return { orch, mockPool, draws };
+}
+
+describe('SpectrogramOrchestrator: onDrawn', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('is called when the draw is done, and not again for a later one', async () => {
+    const { orch, draws } = setup();
+    const onDrawn = vi.fn();
+    orch.registerCanvas(canvas({ onDrawn }));
+    await settle();
+    expect(draws).toHaveLength(1);
+    expect(onDrawn).not.toHaveBeenCalled();
+    draws[0].finish();
+    await settle();
+    expect(onDrawn).toHaveBeenCalledTimes(1);
+
+    orch.setColorMap('magma');
+    await settle();
+    draws[1].finish();
+    await settle();
+    expect(onDrawn).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not called for a canvas unregistered before the draw was done', async () => {
+    const { orch, draws } = setup();
+    const onDrawn = vi.fn();
+    orch.registerCanvas(canvas({ onDrawn }));
+    await settle();
+    orch.unregisterCanvas('one');
+    draws[0].finish();
+    await settle();
+    expect(onDrawn).not.toHaveBeenCalled();
+  });
+
+  it('is not called when the draw failed', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { orch, mockPool } = setup();
+    mockPool.renderChunks.mockRejectedValue(new Error('no'));
+    const onDrawn = vi.fn();
+    orch.registerCanvas(canvas({ onDrawn }));
+    await settle();
+    expect(mockPool.renderChunks).toHaveBeenCalled();
+    expect(onDrawn).not.toHaveBeenCalled();
+  });
+
+  it('a canvas registered under the same id is not drawn with the part of the old one', async () => {
+    const { orch, mockPool, draws } = setup();
+    let computed = () => {};
+    mockPool.computeFFT.mockImplementationOnce(
+      () => new Promise((resolve) => (computed = () => resolve({ cacheKey: 'old' })))
+    );
+    const [first, second] = [vi.fn(), vi.fn()];
+    orch.registerCanvas(canvas({ onDrawn: first }));
+    await settle();
+    // Replaced while the old one's FFT runs: the worker would draw the new
+    // canvas, which has the id now, with the old part.
+    orch.unregisterCanvas('one');
+    orch.setClipPart('c', { offsetSamples: 4000, durationSamples: 44000 });
+    orch.registerCanvas(canvas({ onDrawn: second }));
+    computed();
+    await settle();
+    expect(mockPool.renderChunks.mock.calls.map(([{ cacheKey }]) => cacheKey)).toEqual(['k']);
+    draws[0].finish();
+    await settle();
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it('one that throws stops neither the other canvases nor the draw', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { orch, draws } = setup();
+    const errors = vi.fn();
+    orch.addEventListener('viewport-error', errors);
+    const onDrawn = vi.fn();
+    orch.registerCanvas(
+      canvas({
+        widthPx: 1000,
+        onDrawn: () => {
+          throw new Error('the page');
+        },
+      })
+    );
+    orch.registerCanvas(
+      canvas({ canvasId: 'two', chunkIndex: 1, globalPixelOffset: 1000, onDrawn })
+    );
+    await settle();
+    for (let i = 0; i < draws.length || i < 2; i++) {
+      draws[i]?.finish();
+      await settle();
+    }
+    expect(onDrawn).toHaveBeenCalledTimes(1);
+    expect(errors).not.toHaveBeenCalled();
+    expect(warn.mock.calls.flat().join()).toContain('onDrawn');
+  });
+});

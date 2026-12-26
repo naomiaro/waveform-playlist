@@ -19,6 +19,8 @@ const fake = vi.hoisted(() => ({
   },
   computeFFT: [] as Array<{ offsetSamples: number; durationSamples: number }>,
   renderChunks: [] as Array<{ canvasIds: string[] }>,
+  /** Holds each draw until the test lets it go. */
+  holdDraw: null as null | (() => Promise<void>),
   registerCanvas: [] as string[],
   scrollContainers: [] as HTMLElement[],
   view: { mono: false, sampleRate: 48000 },
@@ -53,6 +55,7 @@ vi.mock('@dawcore/spectrogram', async (importOriginal) => {
         },
         async renderChunks(params: { canvasIds: string[] }) {
           fake.renderChunks.push({ canvasIds: params.canvasIds });
+          await fake.holdDraw?.();
         },
         terminate() {},
       };
@@ -332,5 +335,80 @@ describe('SpectrogramProvider renders the range a canvas registered with (#812)'
       // The second chunk went with the undone range: it is not drawn again.
       expect(drawnIds()).toEqual(['c1-ch0-chunk0']);
     });
+  });
+});
+
+describe('SpectrogramProvider calls onDrawn', () => {
+  /** A stereo clip, and the draws the worker was asked for. */
+  async function mountHeld() {
+    const track = makeTrack({});
+    const stereo = {
+      numberOfChannels: 2,
+      sampleRate: SAMPLE_RATE,
+      getChannelData: () => new Float32Array(SAMPLE_RATE * 4),
+    } as unknown as AudioBuffer;
+    await mount({ ...track, clips: [{ ...track.clips[0], audioBuffer: stereo } as AudioClip] });
+    resetCalls();
+    const held: Array<() => void> = [];
+    fake.holdDraw = () => new Promise((resolve) => held.push(resolve));
+    return { finish: () => act(async () => held.shift()!()) };
+  }
+  const channel = (channelIndex: number, extra: Partial<SpectrogramCanvasRegistration>) =>
+    registration({ canvasId: `c1-ch${channelIndex}-chunk0`, channelIndex, ...extra });
+  afterEach(() => {
+    fake.holdDraw = null;
+  });
+
+  it('once, for both channels of a clip together, when both are drawn', async () => {
+    const { finish } = await mountHeld();
+    const drawn: string[] = [];
+    await act(async () => {
+      fake.integration!.registerSpectrogramCanvas(channel(0, { onDrawn: () => drawn.push('0') }));
+      fake.integration!.registerSpectrogramCanvas(channel(1, { onDrawn: () => drawn.push('1') }));
+    });
+    // Channel by channel. One called alone would let its view register the next
+    // part, which ends the pass before the other channel is drawn.
+    await finish();
+    expect(drawn).toEqual([]);
+    await finish();
+    expect(drawn).toEqual(['0', '1']);
+
+    fake.holdDraw = null;
+    await register(registration({ canvasId: 'c1-ch0-chunk1', chunkIndex: 1 }));
+    expect(fake.renderChunks.length).toBeGreaterThan(2);
+    expect(drawn).toEqual(['0', '1']);
+  });
+
+  it('not for a canvas released before its draw was done, nor for the next one of its id', async () => {
+    const { finish } = await mountHeld();
+    const [first, second] = [vi.fn(), vi.fn()];
+    await register(channel(0, { onDrawn: first }));
+    await act(async () => {
+      fake.integration!.unregisterSpectrogramCanvas('c1-ch0-chunk0');
+      fake.integration!.registerSpectrogramCanvas(channel(0, { onDrawn: second }));
+    });
+    await finish(); // the draw of the first
+    expect(first).not.toHaveBeenCalled();
+    expect(second).not.toHaveBeenCalled();
+    await finish();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it('one that throws leaves the others and the pass alone', async () => {
+    const { finish } = await mountHeld();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const other = vi.fn();
+    const fail = () => {
+      throw new Error('the view');
+    };
+    await act(async () => {
+      fake.integration!.registerSpectrogramCanvas(channel(0, { onDrawn: fail }));
+      fake.integration!.registerSpectrogramCanvas(channel(1, { onDrawn: other }));
+    });
+    await finish();
+    await finish();
+    expect(other).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls.flat().join()).toContain('onDrawn');
+    warn.mockRestore();
   });
 });

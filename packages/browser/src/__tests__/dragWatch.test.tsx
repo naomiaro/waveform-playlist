@@ -17,11 +17,16 @@ vi.mock('../workers/peaksWorker', () => ({
 
 import { act, cleanup } from '@testing-library/react';
 import React from 'react';
-import { useDragDropManager } from '@dnd-kit/react';
+import { useDragDropManager, useDraggable } from '@dnd-kit/react';
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
 import { WaveformEditor } from '../components/Waveform';
 import { renderWithArrangement } from './helpers/arrangementProvider';
-import { useSelectedTrackId } from '../contexts/providerContexts';
+import {
+  useEditorControls,
+  useEngineRefs,
+  useSelectedTrackId,
+  useZoom,
+} from '../contexts/providerContexts';
 import { clip, fakeBuffer, fakeLoads, flush, loading, track, RATE } from './helpers/engineHarness';
 import { dragChanged, dragSnapshot } from '../providerInternals/DragWatch';
 import { createArrangement } from '@waveform-playlist/engine';
@@ -34,8 +39,12 @@ if (typeof globalThis.requestAnimationFrame === 'undefined') {
 
 type Manager = NonNullable<ReturnType<typeof useDragDropManager>>;
 let manager: Manager | null = null;
+let engineRefs: ReturnType<typeof useEngineRefs> | null = null;
+let zoom: ReturnType<typeof useEditorControls> & ReturnType<typeof useZoom>;
 const Probe: React.FC = () => {
   manager = useDragDropManager();
+  engineRefs = useEngineRefs();
+  zoom = { ...useEditorControls(), ...useZoom() };
   return null;
 };
 
@@ -150,6 +159,103 @@ describe('an outside change cancels a React drag (#848)', () => {
     });
     expect(dragging()).toBe(false);
     expect(trimClip).not.toHaveBeenCalled();
+  });
+
+  it('a tempo change during a trim stops it when it moves the clip, and not when it does not', async () => {
+    const at = (id: string, startTick: number) => ({
+      ...clip(id, startTick / 1920, 1),
+      startTick,
+    });
+    mount([track('A', [at('first', 0), at('later', 3840)])]);
+    await act(flush);
+    for (const [id, goesOn] of [
+      ['first', true],
+      ['later', false],
+    ] as const) {
+      await startDrag(draggableOf(id, 'right'));
+      await act(async () => {
+        engineRefs!.playoutRef.current!.setTempo(goesOn ? 60 : 90);
+        await flush();
+      });
+      expect(dragging()).toBe(goesOn);
+      await act(async () => {
+        manager!.actions.stop({ canceled: true });
+        await flush();
+      });
+    }
+  });
+
+  it.each([
+    ['a trim of the left edge', 'left'],
+    ['a trim of the right edge', 'right'],
+    ['a move', undefined],
+  ] as const)('a zoom during %s stops it: nothing is stored, no undo step', async (_what, edge) => {
+    const view = mount([track('A', [clip('c', 2, 1)])]);
+    await act(flush);
+    const trimClip = vi.spyOn(view.arrangement, 'trimClip');
+    const moveClip = vi.spyOn(view.arrangement, 'moveClip');
+    const boxWidth = () =>
+      parseFloat(getComputedStyle(view.container.querySelector('[data-clip-container]')!).width);
+    const width = boxWidth();
+    const levels = zoom.samplesPerPixel;
+    await startDrag(draggableOf('c', edge));
+    await act(async () => {
+      manager!.actions.move({ to: { x: edge === 'left' ? 310 : 290, y: 10 } });
+      await flush();
+    });
+    if (edge) expect(boxWidth()).toBeLessThan(width);
+    await act(async () => {
+      zoom.zoomOut();
+      await flush();
+    });
+    expect(dragging()).toBe(false);
+    expect(boxWidth()).toBeCloseTo((width * levels) / zoom.samplesPerPixel, -0.5);
+    await moveAndDrop(250);
+    expect(trimClip).not.toHaveBeenCalled();
+    expect(moveClip).not.toHaveBeenCalled();
+    expect(view.arrangement.canUndo).toBe(false);
+  });
+
+  it('a zoom during a track reorder leaves it', async () => {
+    const Grip: React.FC = () => {
+      const { ref } = useDraggable({ id: 'grip', data: { kind: 'track-reorder', trackId: 'A' } });
+      return <div ref={ref} />;
+    };
+    renderWithArrangement([track('A', [clip('c', 2, 1)]), track('B', [clip('d', 0, 1)])], {
+      children: (
+        <ClipInteractionProvider>
+          <Probe />
+          <Grip />
+        </ClipInteractionProvider>
+      ),
+    });
+    await act(flush);
+    await startDrag('grip');
+    await act(async () => {
+      zoom.zoomOut();
+      await flush();
+    });
+    expect(dragging()).toBe(true);
+    await act(async () => {
+      manager!.actions.stop({ canceled: true });
+      await flush();
+    });
+  });
+
+  it('a zoom that is at its end already leaves the trim', async () => {
+    mount([track('A', [clip('c', 2, 1)])]);
+    await act(flush);
+    for (let i = 0; i < 20; i++) act(() => zoom.zoomOut());
+    await startDrag(draggableOf('c', 'right'));
+    await act(async () => {
+      zoom.zoomOut();
+      await flush();
+    });
+    expect(dragging()).toBe(true);
+    await act(async () => {
+      manager!.actions.stop({ canceled: true });
+      await flush();
+    });
   });
 
   it('another clip loading does not stop a clip drag; the drop moves the clip', async () => {

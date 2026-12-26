@@ -1,7 +1,6 @@
 import type { ClipId, ClipSegment, TrackId } from '@waveform-playlist/core';
 import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import type { PropertyValues } from 'lit';
 // The orchestrator's clip-relative sample math assumes chunk k starts at
 // clip pixel k * MAX_CANVAS_WIDTH — the constant must be the shared one,
 // not a local copy that can drift (#554 layout contract).
@@ -14,6 +13,8 @@ import {
   DEFAULT_SAMPLE_RATE,
   POSITIVE_RULE,
   numberUnder,
+  SpectrogramLayers,
+  SPECTROGRAM_DRAW_LIMIT_MS,
 } from '@waveform-playlist/core';
 import { canvasPixels } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
@@ -32,6 +33,7 @@ interface SpectrogramHost extends HTMLElement {
     heightPx: number;
     mono?: boolean;
     segments?: readonly ClipSegment[];
+    onDrawn?: () => void;
   }) => void;
   _spectrogramUnregisterCanvas?: (canvasId: string) => void;
 }
@@ -103,6 +105,8 @@ export class DawSpectrogramElement extends LitElement {
     :host {
       display: block;
       position: relative;
+      /* A picture that stays while a trimmed clip is drawn anew can be the longer one. */
+      overflow: hidden;
       background: var(--daw-spectrogram-background, #000);
     }
     canvas {
@@ -114,12 +118,21 @@ export class DawSpectrogramElement extends LitElement {
     }
   `;
 
-  private _canvases: HTMLCanvasElement[] = [];
+  /** The picture there is, and the one that stays under it until it is drawn. */
+  private _layers: SpectrogramLayers | null = null;
+  /** What `_canvases` was made from. */
+  private _laidOut: SpectrogramLayers | null = null;
+  /** The canvases shown, by layer and chunk. */
+  private _canvases: ReadonlyMap<string, HTMLCanvasElement> = new Map();
   private _registeredCanvasIds: string[] = [];
+  /** The layer the registered canvases are of. */
+  private _registeredLayer: number | null = null;
   /** The editor the canvases in `_registeredCanvasIds` went to (#1004). */
   private _registeredHost: SpectrogramHost | null = null;
-  /** Removed while its canvases were registered: they belong to the worker now, so put back, the element needs new ones. */
-  private _canvasesSpent = false;
+  /** How often it was removed while its canvases were registered: they belong to
+   *  the worker now, so put back, the element needs new ones. */
+  private _removals = 0;
+  private _limit: { layer: number; timer: ReturnType<typeof setTimeout> } | null = null;
   private _warnedNoHost = false;
 
   /**
@@ -135,54 +148,101 @@ export class DawSpectrogramElement extends LitElement {
     return host.closest('daw-editor') as SpectrogramHost | null;
   }
 
-  willUpdate(changed: PropertyValues): void {
-    const layoutChanged =
-      changed.has('length') ||
-      changed.has('waveHeight') ||
-      changed.has('samplesPerPixel') ||
-      changed.has('clipId') ||
-      changed.has('channelIndex') ||
-      // The orchestrator reads mono and the segments at registration (new canvases: an OffscreenCanvas transfers once).
-      changed.has('mono') ||
-      changed.has('segments') ||
-      // Reported by DevicePixelRatioController: canvases at the new ratio.
-      changed.has('devicePixelRatio');
-    if (layoutChanged) {
-      this._rebuildChunks();
+  willUpdate(): void {
+    const part = this._part();
+    const layers = this._layers?.show(part) ?? new SpectrogramLayers(part);
+    this._layers = layers;
+    if (layers === this._laidOut) return;
+    this._laidOut = layers;
+    const { shown } = layers;
+    // Another zoom, height or channel: nothing of the registered canvases stays.
+    if (!shown.some(({ layer }) => layer.id === this._registeredLayer)) {
+      this._unregisterAllCanvases();
     }
+    this._canvases = new Map(
+      shown.flatMap(({ layer, left, chunks }) =>
+        chunks.map((chunk) => {
+          const key = `${layer.id}-${chunk}`;
+          const canvas = this._canvases.get(key) ?? this._makeCanvas(chunk, layer.part.length);
+          canvas.style.left = left + chunk * MAX_CANVAS_WIDTH + 'px';
+          return [key, canvas] as const;
+        })
+      )
+    );
   }
 
-  private _rebuildChunks(): void {
-    this._unregisterAllCanvases();
-    this._canvases = [];
-    this._canvasesSpent = false;
-
-    if (this.length <= 0) return;
-
-    const chunkCount = Math.ceil(this.length / MAX_CANVAS_WIDTH);
-    for (let i = 0; i < chunkCount; i++) {
-      const widthPx = Math.min(MAX_CANVAS_WIDTH, this.length - i * MAX_CANVAS_WIDTH);
-      const canvas = document.createElement('canvas');
-      canvas.setAttribute('aria-hidden', 'true');
-      canvas.style.left = i * MAX_CANVAS_WIDTH + 'px';
-      canvas.style.width = widthPx + 'px';
-      const dpr = this._dpr.value;
-      canvas.width = canvasPixels(widthPx, dpr);
-      canvas.height = canvasPixels(this.waveHeight, dpr);
-      this._canvases.push(canvas);
-    }
+  /** What the clip's picture is of now. The orchestrator reads mono and the segments at registration. */
+  private _part(): SpectrogramLayers['part'] {
+    const { length, segments } = this;
+    return {
+      length,
+      segments,
+      offset: this.clipOffsetSeconds,
+      duration: segments?.length
+        ? segments[segments.length - 1].end
+        : (length * this.samplesPerPixel) / this.sampleRate,
+      picture: [
+        this._removals,
+        this.channelIndex,
+        this.mono,
+        this.waveHeight,
+        this.samplesPerPixel,
+        this._dpr.value,
+        this.clipId,
+      ].join('-'),
+    };
   }
 
-  protected updated(_changed: PropertyValues): void {
-    if (this._registeredCanvasIds.length === 0 && this._canvases.length > 0) {
+  private _makeCanvas(chunk: number, length: number): HTMLCanvasElement {
+    const widthPx = Math.min(MAX_CANVAS_WIDTH, length - chunk * MAX_CANVAS_WIDTH);
+    const canvas = document.createElement('canvas');
+    canvas.setAttribute('aria-hidden', 'true');
+    canvas.style.width = widthPx + 'px';
+    const dpr = this._dpr.value;
+    canvas.width = canvasPixels(widthPx, dpr);
+    canvas.height = canvasPixels(this.waveHeight, dpr);
+    return canvas;
+  }
+
+  protected updated(): void {
+    this._watchLimit();
+    if (this._layers && this._layers.top.id !== this._registeredLayer) {
       requestAnimationFrame(() => this._registerCanvases());
     }
+  }
+
+  /** Lets go of the old picture when the new one is not drawn in time. */
+  private _watchLimit(): void {
+    const layer = this._layers?.isWaiting && this.isConnected ? this._layers.top.id : null;
+    if (this._limit?.layer === layer) return;
+    if (this._limit) clearTimeout(this._limit.timer);
+    this._limit =
+      layer === null
+        ? null
+        : {
+            layer,
+            timer: setTimeout(
+              () => this._setLayers((layers) => layers.expired(layer)),
+              SPECTROGRAM_DRAW_LIMIT_MS
+            ),
+          };
+  }
+
+  private _setLayers(change: (layers: SpectrogramLayers) => SpectrogramLayers): void {
+    if (!this._layers) return;
+    const next = change(this._layers);
+    if (next === this._layers) return;
+    this._layers = next;
+    this.requestUpdate();
   }
 
   private _registerCanvases(): void {
     // A frame that fires while the element is removed (it registers when put
     // back), or a second frame queued before the first registered the canvases.
-    if (!this.isConnected || this._registeredCanvasIds.length > 0) return;
+    const top = this._layers?.top;
+    if (!this.isConnected || !top || top.id === this._registeredLayer) return;
+    // Those of the picture that stays for now: the worker is done with them.
+    this._unregisterAllCanvases();
     const editor = this._findHostEditor();
     if (!editor || typeof editor._spectrogramRegisterCanvas !== 'function') {
       if (!this._warnedNoHost) {
@@ -197,8 +257,10 @@ export class DawSpectrogramElement extends LitElement {
       return;
     }
 
-    for (let i = 0; i < this._canvases.length; i++) {
-      const canvas = this._canvases[i];
+    this._registeredLayer = top.id;
+    for (let i = 0; i * MAX_CANVAS_WIDTH < top.part.length; i++) {
+      const canvas = this._canvases.get(`${top.id}-${i}`);
+      if (!canvas) continue;
       const canvasId = buildSpectrogramCanvasId({
         clipId: this.clipId,
         channelIndex: this.channelIndex,
@@ -227,8 +289,11 @@ export class DawSpectrogramElement extends LitElement {
         widthPx: parseFloat(canvas.style.width),
         heightPx: this.waveHeight,
         mono: this.mono,
-        segments: this.segments,
+        segments: top.part.segments,
+        onDrawn: () =>
+          SpectrogramLayers.onScreen(() => this._setLayers((layers) => layers.drawn(top.id, i))),
       });
+      this._layers = this._layers!.registered(top.id, i);
       this._registeredCanvasIds.push(canvasId);
       this._registeredHost = editor;
     }
@@ -245,27 +310,28 @@ export class DawSpectrogramElement extends LitElement {
     }
     this._registeredCanvasIds = [];
     this._registeredHost = null;
+    this._registeredLayer = null;
   }
 
   connectedCallback(): void {
     super.connectedCallback();
     // Put back after a removal (a keyed `repeat` moving an item). Canvases
-    // that were transferred are the worker's now, so make new ones; then
-    // updated() queues the frame that registers them (none are registered
-    // here: the removal unregistered them, and a frame does not register a
-    // removed element's).
-    if (this._canvasesSpent) this._rebuildChunks();
+    // that were transferred are the worker's now, so the update makes new ones
+    // (`_removals`) and queues the frame that registers them (none are
+    // registered here: the removal unregistered them, and a frame does not
+    // register a removed element's).
     this.requestUpdate();
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
-    if (this._registeredCanvasIds.length > 0) this._canvasesSpent = true;
+    if (this._registeredCanvasIds.length > 0) this._removals += 1;
     this._unregisterAllCanvases();
+    this._watchLimit();
   }
 
   render() {
-    return html`${this._canvases.map((c) => c)}`;
+    return html`${[...this._canvases.values()]}`;
   }
 }
 

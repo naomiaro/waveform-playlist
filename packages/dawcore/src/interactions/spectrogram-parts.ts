@@ -15,6 +15,10 @@ export interface SpectrogramPart {
   readonly durationSamples: number;
 }
 
+/** Whether two parts are of the same audio on the same track. */
+export const isSameAudio = (a: SpectrogramPart, b: SpectrogramPart): boolean =>
+  a.buffer === b.buffer && a.trackId === b.trackId;
+
 /**
  * The part of `clip` on `trackId`: `previous` itself when nothing in it
  * changed, else a new record. `clipAudioChanges` compares by identity, so it
