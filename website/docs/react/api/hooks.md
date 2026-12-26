@@ -337,7 +337,7 @@ The options are provider state. Each starts from its field of the provider's `an
 
 `WebAudioProvider` only. The loop region, in seconds, which is separate from the selection. The value changes on a loop change.
 
-The loop stays on its beats: a tempo change (`arrangement.setMusicalTime()`, `playoutRef.current.setTempo(140)`, or one on the native adapter's own transport) moves `loopStart` and `loopEnd`, as it moves the clips. A loop set on the engine itself is not followed; use `setLoopRegion` of `useEditorControls()`.
+The loop stays on its beats: a tempo change (`arrangement.setMusicalTime()` or `playoutRef.current.setTempo(140)`) moves `loopStart` and `loopEnd`, as it moves the clips. A loop set on the engine itself is not followed; use `setLoopRegion` of `useEditorControls()`.
 
 ```typescript
 function useLoop(): LoopContextValue;

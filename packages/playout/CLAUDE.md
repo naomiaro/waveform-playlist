@@ -16,9 +16,11 @@
 
 **Testing:** `src/__tests__/TonePlayoutAdapter.test.ts` — mocks `TonePlayout` to avoid AudioContext. `packages/core/src/__tests__/clipTimeHelpers.test.ts`.
 
-## Tempo/Meter Support (Single-Value Only)
+## Tempos and Time Signatures
 
-`TonePlayoutAdapter` implements `setTempo`, `setMeter`, `ticksToSeconds`, `secondsToTicks` with single-tempo/meter semantics. Throws `Error('Multiple tempo changes not supported by TonePlayoutAdapter')` if `atTick` is provided. `ppqn` configurable via `ToneAdapterOptions` (default 192, Tone.js native; `null` reads as not given); a ppqn core's `ppqnProblem` refuses (not a whole number from 1 to 2^53 - 1) throws before anything is built, with the native `Transport`'s rule and error text (`[waveform-playlist] createToneAdapter: ppqn must be …`), so both shipped adapters refuse the same input the same way (maintainer, 2026-12-07). `audioContext` getter returns `getGlobalAudioContext()`.
+The adapter plays every tempo and ramp of the arrangement and knows none of them: clips, notes and the loop reach it in seconds, and again when a tempo moves them, so it has no `setMusicalTime` and no conversions. Pinned with a real engine in `TonePlayoutAdapter.test.ts` (several tempos, and random edits against the arrangement) and on real Tone.js in `e2e/dawcore-tempos.spec.ts` (clips, notes, loop, bounded play, seek, export, beside the native transport). Tone's own `getTransport().bpm` is not set and does not follow: what an app schedules on it in beats plays at that value.
+
+`ppqn` configurable via `ToneAdapterOptions` (default 192, Tone.js native; `null` reads as not given); a ppqn core's `ppqnProblem` refuses (not a whole number from 1 to 2^53 - 1) throws before anything is built, with the native `Transport`'s rule and error text (`[waveform-playlist] createToneAdapter: ppqn must be …`), so both shipped adapters refuse the same input the same way (maintainer, 2026-12-07). `audioContext` getter returns `getGlobalAudioContext()`.
 
 ## Correctness Invariants
 

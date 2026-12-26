@@ -104,7 +104,7 @@ adapter.transport.setCountIn(true);
 
 ### Tone.js (effects, MIDI synths)
 
-Uses Tone.js for audio processing. Single tempo/meter only. **Required for MIDI playback** — the native adapter has no MIDI synth, so MIDI clips render as piano-roll but play silently on it.
+Uses Tone.js for audio processing. Plays several tempos and ramps, as the native adapter; Tone's own `getTransport().bpm` does not follow them. **Required for MIDI playback** — the native adapter has no MIDI synth, so MIDI clips render as piano-roll but play silently on it.
 
 ```bash
 npm install @waveform-playlist/playout tone
@@ -224,8 +224,6 @@ Transport-specific APIs are on the `NativePlayoutAdapter` reference:
 
 ```javascript
 // Transport-specific APIs are on the NativePlayoutAdapter
-adapter.transport.setTempo(140); // the clips, the loop and `editor.bpm` follow; the next adapter gets the page's `bpm`, if it set one
-adapter.transport.setMeter(3, 4);
 adapter.transport.setMetronomeEnabled(true);
 adapter.transport.setCountIn(true);
 adapter.transport.setCountInBars(1);
@@ -235,6 +233,8 @@ adapter.transport.on('countIn', ({ beat, totalBeats }) => {
 });
 adapter.transport.connectTrackEffects('track-id', reverbNode, reverbNode);
 ```
+
+Tempos and time signatures are not among them. The arrangement owns them: set `editor.bpm`, `editor.timeSignature` and `editor.meterEntries`, or every tempo and time signature in one call with `editor.arrangement.setMusicalTime({ tempos, meters })`. While the editor has its engine, `adapter.transport.setTempo()`, `setMeter()` and the methods that remove one throw an error that says so.
 
 ## Effects
 
@@ -940,7 +940,7 @@ label.textContent = trackId.slice(-8);
 
 ### Install `@dawcore/transport` 0.0.18, or `@waveform-playlist/playout` 15 for the Tone.js adapter
 
-`@dawcore/components` now needs `@dawcore/transport` 0.0.18 (its peer range is `>=0.0.18-next.33 <0.0.19-0`; it admitted 0.0.16 and 0.0.17). A transport pins the core it was built with, and the native adapter plays a clip's fades with that core: 0.0.17 and earlier pin core 14 or earlier and play a fade with no type linear, while the editor's `exportAudio()` (core 15) renders it logarithmic (the entry above). A page on the Tone.js adapter (`createToneAdapter()` from `@waveform-playlist/playout`) needs playout 15 for the same reason: playout 14 pins core 14. The range starts at the first transport that hands its tempos and time signatures to the next engine (`musicalTime`). The `outputLatency` and `roundTripLatency` options ([Recording latency](#recording-latency)) are in the transport from 0.0.18-next.27 and in playout from 15.0.0-next.26; an earlier one ignores them.
+`@dawcore/components` now needs `@dawcore/transport` 0.0.18 (its peer range is `>=0.0.18-next.33 <0.0.19-0`; it admitted 0.0.16 and 0.0.17). A transport pins the core it was built with, and the native adapter plays a clip's fades with that core: 0.0.17 and earlier pin core 14 or earlier and play a fade with no type linear, while the editor's `exportAudio()` (core 15) renders it logarithmic (the entry above). A page on the Tone.js adapter (`createToneAdapter()` from `@waveform-playlist/playout`) needs playout 15 for the same reason: playout 14 pins core 14. The range starts at the first transport an engine can tell its tempos and time signatures (`setMusicalTime`). The `outputLatency` and `roundTripLatency` options ([Recording latency](#recording-latency)) are in the transport from 0.0.18-next.27 and in playout from 15.0.0-next.26; an earlier one ignores them.
 
 **Find:**
 
@@ -2092,47 +2092,31 @@ grep -rnE "daw-annotation|playActive" src
 
 **Replace with:** nothing to change. To play a range whatever happens to the annotation: `editor.play(annotation.start, annotation.end)`.
 
-### An editor keeps its tempos and time signatures, and `bpm` is the tempo its clips play at
+### The tempos and time signatures belong to the arrangement
 
-An editor that is taken out of the page and inserted again with a new adapter has every tempo and time signature it had, also those set on `adapter.transport`; tick-based annotations are on their beats too. Before, the new adapter had only the editor's `bpm`, and 4/4.
+`editor.arrangement.musicalTime` is every tempo and time signature, with or without an adapter, and `editor.arrangement.setMusicalTime({ tempos, meters })` replaces them. `bpm`, `timeSignature` and `meterEntries` of the editor are requests to it, and read what is in use. The adapter is told what to play and is asked for nothing.
 
-- **Without `bpm`** the editor takes the tempo of what it plays: the adapter's own (`new NativePlayoutAdapter(audioContext, { tempo: 100 })`), else the arrangement's, also after a swap (`editor.arrangement = …`). `editor.bpm` says which. Before, it set 120 on the adapter.
-- **With `bpm`** the clips move to their beats at it, those whose audio is still loading too. A clip whose audio arrives after a tempo change is as long as it would have been without it: it is not cut for an overlap that only the tempo made. An arrangement made at 140 bpm in an editor with `bpm="100"` is drawn and played at 100. Before, it was drawn at 140 and the native adapter played it at 100. When the timeline has several tempos the `bpm` is refused, with a warning, and nothing is lost: `editor.bpm` is then the tempo in use (the first of them), and the attribute keeps the page's text. Before, `editor.bpm` was the number asked for. The `bpm` is given to each new engine, until one refuses it: a tempo set with `editor.engine.setTempo(80)` gives way to it at the next insert, so set `editor.bpm = 80` to keep it. Until then `editor.bpm` is 80 too; before, it did not follow the engine.
-- **An adapter that throws on a tempo while the editor starts** (on the `bpm`, or on the tempos it is handed) is an error: one `daw-error` with `operation: 'engine'`, and no engine. `ready()` rejects and nothing plays. The tracks and their tempos stay. Set another `adapter`, or call `editor.ready()` to try the same one again; a `bpm` of the page is given to it then.
-- A swap also gives the adapter the time signatures of the arrangement swapped in, if an engine has played that one before. Before, those of the one before it stayed.
-
-The React provider keeps them in the same way. It needs `@waveform-playlist/engine` 16.0.0-next.14 and, for the native adapter, `@dawcore/transport` 0.0.18-next.33, or later, which the peer ranges ask for.
-
-**Find:**
-
-```bash
-grep -rnE "daw-editor|\.arrangement *=|setTempo|setMeter|NativePlayoutAdapter\(" src
-```
-
-**Replace with:** a page that counts on 120 bpm says so: `<daw-editor bpm="120">` (refused, as above, while there are several tempos). To give an editor the tempos of another song, replace them; `setTempo(bpm)` is refused while there is more than one:
-
-```javascript
-editor.arrangement.setMusicalTime({ tempos: [{ tick: 0, bpm: 100 }], meters: [] });
-```
-
-### The tempos and time signatures belong to the arrangement, and the editor draws the ones that play
-
-`editor.arrangement.musicalTime` is every tempo and time signature, with or without an adapter, and `editor.arrangement.setMusicalTime({ tempos, meters })` replaces them. `bpm`, `timeSignature` and `meterEntries` of the editor are requests to it, and read what is in use.
-
-- **A tempo set on `adapter.transport`** moves the clips, the loop and the tick-based annotations, and `editor.bpm` reads it. Before, the transport played the clips at their new places while the editor drew them at the old ones.
-- **`timeSignature` and `meterEntries` reach the adapter.** The metronome and the count-in of the native transport count in the meter the ruler shows. Before, they were drawn only, and the page set the meter on the transport as well.
-- **A time signature set elsewhere is drawn:** on `adapter.transport.setMeter()`, or on an arrangement the page swaps in. Before, the ruler, the grid and the snap stayed at the editor's.
+- **`adapter.transport.setTempo()`, `removeTempo()`, `clearTempos()`, `setMeter()`, `removeMeter()` and `clearMeters()` throw** while the editor plays the adapter. Before, the transport played the clips at their new places while the editor drew them at the old ones.
+- **What the page set on an adapter before the editor took it is replaced,** with a warning when it differs: `new NativePlayoutAdapter(audioContext, { tempo: 100 })` plays at the arrangement's tempo, 120 when it has none. Before, an editor without a `bpm` set 120 on the adapter, and one with it the `bpm`.
+- **The Tone.js adapter plays several tempos and ramps.** Before, a tempo at a tick threw.
+- **An editor that is inserted again, also with a new adapter, has every tempo and time signature it had.** Before, the new adapter had only the editor's `bpm`, and 4/4.
+- **`bpm` moves the clips to their beats at it,** those whose audio is still loading too. An arrangement made at 140 bpm in an editor with `bpm="100"` is drawn and played at 100; before, it was drawn at 140 and the native adapter played it at 100. Without `bpm` the editor takes the arrangement's tempo, also after a swap (`editor.arrangement = …`).
+- **`editor.bpm` is the tempo in use** (the first, when there are several); the attribute keeps the page's text. Several tempos refuse a `bpm`, with a warning. Before, it was the number asked for, and did not follow `editor.engine.setTempo()`. A page's `bpm` is given to each new engine, until one refuses it: to keep a tempo over an insert, set `editor.bpm`.
+- **`timeSignature` and `meterEntries` reach the adapter.** The metronome and the count-in of the native transport count in the meter the ruler shows. Before, they were drawn only, and the page set the meter on the transport as well. The time signatures of an arrangement the page swaps in are drawn.
 - `timeSignature` does not replace several time signatures that the page did not set itself: it warns and is dropped, as a `bpm` is for several tempos. `meterEntries = null` clears any list.
-- What the page set is given to each new adapter, as its `bpm` is.
+- **An adapter that throws on a tempo while the editor starts** is an error: one `daw-error` with `operation: 'engine'`, and no engine. `ready()` rejects and nothing plays. The tracks and their tempos stay. Set another `adapter`, or call `editor.ready()` to try the same one again.
+- With both `secondsToTicks` and `ticksToSeconds` set, `bpm` is drawn only, on every adapter: set the tempos that play with `setMusicalTime()`.
 - An annotation edge that is held while the time signature changes goes back, as it does when the tempo changes.
 
+An adapter of your own needs none of `setTempo`, `setMeter`, `ticksToSeconds`, `secondsToTicks`, `secondsToTicksExact` and `previewTempo` any more; one that uses the tempo itself has the optional `setMusicalTime(time)` ([React's upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading) has the replacement of each).
+
 **Find:**
 
 ```bash
-grep -rnE --exclude-dir=node_modules "transport\.(setTempo|clearTempos|setMeter|clearMeters)|timeSignature|meterEntries" .
+grep -rnE --exclude-dir=node_modules "daw-editor|\.arrangement *=|setTempo|clearTempos|setMeter|clearMeters|timeSignature|meterEntries|NativePlayoutAdapter\(" .
 ```
 
-**Replace with:** set each once. A page that set the meter on the editor and on the transport drops one of the two, and several tempos go into one call:
+**Replace with:** set each once, on the editor or its arrangement. A page that counts on 120 bpm over an arrangement of another tempo says so: `<daw-editor bpm="120">`. Several tempos go into one call:
 
 ```javascript
 // Before
@@ -2154,7 +2138,7 @@ editor.arrangement.setMusicalTime({
 
 ### Tick-based annotations are where the clips are when the timeline has several tempos
 
-An annotation with `start-tick` and `end-tick` now takes its `start` and `end` from the tempos of the adapter the engine plays through, as the clips do, when the page sets no `secondsToTicks` / `ticksToSeconds`. After `editor.engine.setTempo(60, 960)` on a `NativePlayoutAdapter` at 120 bpm, one on ticks 3840 to 5760 is at 3.5 to 5.5 s, where a clip on tick 3840 is. Before, the editor counted every tick at `editor.bpm`, the first tempo: the annotation stayed at 2 to 3 s, in its lane in time mode, in the list and when it was played. An edge drag and the boundary keys use the same tempos, so the edge stays under the pointer. The React editor does the same.
+An annotation with `start-tick` and `end-tick` now takes its `start` and `end` from the tempos of the arrangement, as the clips do, when the page sets no `secondsToTicks` / `ticksToSeconds`. After `editor.engine.setTempo(60, 960)` at 120 bpm, one on ticks 3840 to 5760 is at 3.5 to 5.5 s, where a clip on tick 3840 is. Before, the editor counted every tick at `editor.bpm`, the first tempo: the annotation stayed at 2 to 3 s, in its lane in time mode, in the list and when it was played. An edge drag and the boundary keys use the same tempos, so the edge stays under the pointer. The React editor does the same.
 
 With one tempo, or with both callbacks set, nothing changes. What else the editor draws and snaps without the callbacks (the playhead, the selection and the clip widths in beats mode, and a musical `snap-to` in time mode) still counts at `editor.bpm`: set the callbacks for a timeline with several tempos. In beats mode without them, the playhead is drawn outside the box of an annotation that plays: at the tempos above, at 672 px while the box is at 384 to 576 px (10 ticks per pixel).
 

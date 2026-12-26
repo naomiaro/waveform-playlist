@@ -227,7 +227,7 @@ interface AudioClip {
   - `adapterSync.ts` — `AdapterSync`: the adapter call for each arrangement change, and the projection that `getState().tracks` and the adapter are given (each track without its loading clips, with the current mix)
   - `heardPosition.ts` — `HeardPosition`: the position that is heard, for `getAudibleTime()` (latency, look-ahead, loop wraps)
   - `loopRegion.ts` — `LoopRegion`: the loop in ticks, and its seconds after a tempo change
-  - `musicalTime.ts` — the tempos and time signatures of an arrangement: read from the adapter that plays, kept between two engines, handed to the next adapter
+  - `musicalTime.ts` — the tempos and time signatures of an arrangement: each list in the ticks it was given in, counted in those of the engine that plays
   - `checkedMusicalTime.ts` — what `setMusicalTime()` and the `musicalTime` option refuse
   - `latency.ts` — Which latency counts: the app's on the adapter, else the browser's; a take's round trip
   - `EditorEngine.ts` — Transport, selection, loop, zoom + events; follows its arrangement by subscription and hands each change to its `AdapterSync`

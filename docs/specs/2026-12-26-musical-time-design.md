@@ -18,7 +18,7 @@ These decide the choices that the two parts below still put as questions.
 
 ## Strictly one owner: the design of the first pull request, second version
 
-Status: **not built**. It waits for an answer to the two choices at the end. It replaces "One place", "The engine hears" and choice 2's custom adapter below, and the way #1340 kept the lists of an adapter.
+Status: **built** (with one difference, "Tone.js" below). It replaces "One place", "The engine hears" and choice 2's custom adapter below, and the way #1340 kept the lists of an adapter.
 
 ### Rulings (maintainer, 2026-12-26)
 
@@ -79,9 +79,11 @@ A list keeps the ticks and the ppqn it was given in, and is counted in another p
 
 ### Tone.js
 
-One function in the adapter takes the lists and makes its conversions; everything else there goes on in seconds. The next pull request changes that function.
+The adapter needs no list: clips, notes and the loop reach it in seconds and are sent again when a tempo moves them. So it has no `setMusicalTime()` in this pull request; a list that nothing reads would be unused code.
 
-RUN, headless Chromium, tone 15.1.22, a page that wraps the adapter as it is and gives it core's `tempoOf`: 120 then 60 bpm, and a glide from 120 to 60. Times are what an audio worklet heard, from the first sound.
+**For the next pull request (events in the song's ticks on Tone's Transport):** it adds `setMusicalTime(time)` to the adapter, keeps the list there and converts with core's `tempoOf(time, ppqn).secondsToTicks()`, which is not rounded. The call comes before the clips and the loop are sent at their new seconds. The engine need not hand ticks as well: a clip that is sent carries its `startTick`, in the engine's ppqn, and a note's time is seconds from its clip.
+
+RUN, headless Chromium, tone 15.1.22: 120 then 60 bpm, and a glide from 120 to 60. Times are what an audio worklet heard, from the first sound. `e2e/dawcore-tempos.spec.ts` runs these cases at twice the tempo, with a seek while playing and the exported file, also with tone 15.5.89 (`next`).
 
 | Case                       | Tone.js                                   | Native transport | Expected |
 | -------------------------- | ----------------------------------------- | ---------------- | -------- |
@@ -92,12 +94,10 @@ RUN, headless Chromium, tone 15.1.22, a page that wraps the adapter as it is and
 | loop over the tempo change | 0, 0.5, 1.5, 2, 3, 3.5, 4.5, 5            | the same         | the same |
 | play from beat 3 to beat 5 | two sounds, then stopped                  | the same         | the same |
 
-Not run yet: export, a seek while playing, and `tone@next`.
+### Answers (maintainer, 2026-12-26)
 
-### Choices
-
-1. **The name of the one entry.** a: `setMusicalTime?(time: MusicalTime | null)`, a method like `setTracks`, `setLoop` and `setRecording`; `null` when the engine lets go (recommended). b: keep the property `musicalTime?`, which only `dev` has, and let the engine write it, `undefined` when it lets go.
-2. **The members in the table above go**, six of them from the stable release.
+1. The entry is a method, `setMusicalTime?(time: MusicalTime | null)`.
+2. The members in the table above go, from the interface and both adapters.
 
 ## Even bars only where they are asked for
 
