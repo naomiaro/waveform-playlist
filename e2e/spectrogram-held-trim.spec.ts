@@ -196,6 +196,21 @@ for (const editor of EDITORS) {
       await expectDrawn(page, CLIP.offset - 0.5, end);
     });
 
+    test('a held key: the part that comes free is drawn, and the release keeps it', async ({
+      page,
+    }) => {
+      const end = CLIP.offset + CLIP.duration;
+      await open(page, editor);
+      await expectDrawn(page, CLIP.offset, end);
+      await page.locator('[role="option"]').first().focus();
+      await page.keyboard.down('Alt'); // ten steps, of a pixel each without a snap
+      for (let i = 0; i < 6; i++) await page.keyboard.down('[');
+      await expectDrawn(page, CLIP.offset - 0.5, end);
+      await page.keyboard.up('[');
+      await page.keyboard.up('Alt');
+      await expectDrawn(page, CLIP.offset - 0.5, end);
+    });
+
     test('the right edge: Escape brings back the clip as it was', async ({ page }) => {
       const end = CLIP.offset + CLIP.duration;
       await open(page, editor);
