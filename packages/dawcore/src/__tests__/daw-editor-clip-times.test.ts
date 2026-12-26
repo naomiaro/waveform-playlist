@@ -43,7 +43,7 @@ function makeMockAdapter() {
     ppqn: 960,
     setTracks: vi.fn(),
     updateTrack: vi.fn(),
-    setTempo: vi.fn(),
+    setMusicalTime: vi.fn(),
     setTrackVolume: vi.fn(),
     setTrackPan: vi.fn(),
     setTrackMute: vi.fn(),
@@ -259,7 +259,8 @@ describe('a MIDI clip at the limit of clip times (#1066)', () => {
     editor.bpm = 29;
     expect(editor.bpm).toBe(120);
     expect(clipsOf(editor)[0].start).toBe(before);
-    expect(adapter.setTempo.mock.calls.filter((call: unknown[]) => call[0] === 29)).toEqual([]);
+    const told = adapter.setMusicalTime.mock.calls.map(([time]) => time?.tempos[0]?.bpm);
+    expect(told).not.toContain(29);
     editor.bpm = 60;
     expect(editor.bpm).toBe(60);
     expect(clipsOf(editor)[0].start).toBe(before * 2);

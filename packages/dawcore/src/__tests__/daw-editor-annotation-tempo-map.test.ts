@@ -130,12 +130,14 @@ describe('tick-based annotations of <daw-editor> with several tempos and no tick
     expect(a()).toMatchObject({ start: 2, end: 3 });
   });
 
-  it("read the adapter's exact tick, and its whole one when it has no other", async () => {
+  it('read the exact tick, also with an adapter that is not told the tempo', async () => {
     const { editor } = await mount();
     expect(editor._annotationSecondsToTicks(3.5005)).toBeCloseTo(3840.48, 6);
-    const whole = Object.assign(native(), { secondsToTicksExact: undefined });
-    const { editor: other } = await mount({ adapter: whole });
-    expect(other._annotationSecondsToTicks(3.5005)).toBe(3840);
+    const adapter = makeFakeAdapter().adapter as any;
+    delete adapter.setMusicalTime;
+    const { editor: other, a } = await mount({ adapter });
+    expect(other._annotationSecondsToTicks(3.5005)).toBeCloseTo(3840.48, 6);
+    expect(a()).toMatchObject({ start: 3.5, end: 5.5 });
   });
 });
 
@@ -236,8 +238,8 @@ describe('tick-based annotations of <daw-editor> while it has no engine', () => 
     editor.adapter = next;
     await tick(3);
     expect(a()).toMatchObject({
-      start: next.ticksToSeconds!(3840),
-      end: next.ticksToSeconds!(5760),
+      start: next.transport.tickToTime(3840 as never),
+      end: next.transport.tickToTime(5760 as never),
     });
   });
 
@@ -298,11 +300,6 @@ describe('tick-based annotations of <daw-editor> while it has no engine', () => 
     expect(a()).not.toEqual(before);
     editor._disposeEngine();
     expect(a()).toEqual(before);
-  });
-
-  it('the editor lets go of the adapter', async () => {
-    const { editor } = await takenOut();
-    expect(editor._engineAdapter).toBeNull();
   });
 
   it('follow the tick callbacks the page gives meanwhile', async () => {

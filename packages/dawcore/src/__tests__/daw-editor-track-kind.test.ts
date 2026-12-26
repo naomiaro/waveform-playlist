@@ -55,7 +55,7 @@ function makeMockAdapter() {
     ppqn: 960,
     setTracks: vi.fn(),
     updateTrack: vi.fn(),
-    setTempo: vi.fn(),
+    setMusicalTime: vi.fn(),
     setTrackVolume: vi.fn(),
     setTrackPan: vi.fn(),
     setTrackMute: vi.fn(),

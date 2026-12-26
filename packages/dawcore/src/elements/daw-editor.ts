@@ -16,6 +16,8 @@ import type {
   PeakData,
   SnapTo,
   MeterEntry,
+  MusicalTime,
+  SnapTempo,
   SpectrogramConfig,
   StoredSelection,
   ColorMapValue,
@@ -58,6 +60,7 @@ import {
   fitTakePeaks,
   isPlayingOrStarting,
   selectedTrackAfterAbsence,
+  tempoOf,
   shownPhase,
   storedSelection,
   clipEndUnits,
@@ -862,14 +865,14 @@ export class DawEditorElement
    *  "96bpm" or "12o"), as `<input type=range>` does; anything else is ignored
    *  with a warning, and the tempo stays as it was (#980: a tempo change moves
    *  the clips). So is a tempo at which a clip would start or end at 2^22 s
-   *  or later, or one the adapter refuses because the timeline has several.
+   *  or later, or one that would replace the several tempos of the timeline.
    *  Removing the attribute sets 120.
    *  Read, it is the tempo in use: the engine's, also after a refusal. Without
    *  an engine it is the one asked for, else the last one there was; with both
    *  tick callbacks it is the number the page gave (#407).
    *  A bpm the page set is given to each engine the editor builds, until one
-   *  refuses it; the clips move to their beats at it. Without one, the build takes the tempo the
-   *  engine starts with: the adapter's own, else the arrangement's, else 120. */
+   *  refuses it; the clips move to their beats at it. Without one the
+   *  arrangement's tempo is played, 120 when it has none. */
   @property({ noAccessor: true, converter: ATTRIBUTE_TEXT })
   get bpm(): number {
     const engine = this._hasTickCallbacks ? null : this._engine;
@@ -880,11 +883,11 @@ export class DawEditorElement
     const engine = this._engine;
     const value = requestedNumber(given, BPM);
     if (value == null) return;
-    // Forward to engine (which forwards to adapter's Transport) — unless the
-    // consumer provided tick callbacks, in which case the external tempo map
-    // is authoritative and bpm is display/grid-only (#407). A tempo the engine
-    // refuses changed nothing there; one the playout adapter threw on while it
-    // was sent the tracks again stands.
+    // Ask the arrangement for it, through the engine — unless the consumer
+    // provided tick callbacks, in which case the external tempo map is
+    // authoritative and bpm is display/grid-only (#407). A tempo that is
+    // refused changed nothing; one the playout adapter threw on while it was
+    // sent the tracks again stands.
     if (engine && !this._hasTickCallbacks) {
       try {
         this._hearAdapter(this._arrangement, 'the tempo changed', () => engine.setTempo(value));
@@ -1674,8 +1677,6 @@ export class DawEditorElement
   private _isTakeBeginning = false;
   /** @internal */
   _engineContext: AudioContext | null = null;
-  /** The adapter the engine plays through, also when another was set over it. */
-  private _engineAdapter: PlayoutAdapter | null = null;
   /** The editor had an engine, and has no other yet. */
   private _isBetweenEngines = false;
   @property({ attribute: false })
@@ -2556,36 +2557,38 @@ export class DawEditorElement
   }
   /**
    * The conversions of tick-based annotations (#1099): the page's callbacks,
-   * else those of the adapter the engine plays through, which place the clips
-   * (its tempo map, with several tempos), else one bpm. While there is no
+   * else the arrangement's tempos, which place the clips, else one bpm. While there is no
    * `_hasAnnotationTempo` that bpm serves only an annotation that has no
    * seconds yet. The rest of the editor draws and snaps by `_secondsToTicks` /
    * `_ticksToSeconds`, which know one bpm without callbacks.
    */
   _annotationSecondsToTicks(seconds: number): number {
-    const adapter = this._tempoAdapter;
-    return (
-      adapter?.secondsToTicksExact?.(seconds) ??
-      adapter?.secondsToTicks?.(seconds) ??
-      this._secondsToTicks(seconds)
-    );
+    return this._playedTempo?.secondsToTicks(seconds) ?? this._secondsToTicks(seconds);
   }
   _annotationTicksToSeconds(ticks: number): number {
-    return this._tempoAdapter?.ticksToSeconds?.(ticks) ?? this._ticksToSeconds(ticks);
+    return this._playedTempo?.ticksToSeconds(ticks) ?? this._ticksToSeconds(ticks);
   }
   /**
    * There is a tempo for tick-based annotations. None between two engines, unless
-   * the page gives both tick callbacks: the tempos of the last engine went with its
-   * adapter, and `bpm` can say another. The seconds there are stay then, and
-   * the ticks are not edited, until the next engine (React's rule).
+   * the page gives both tick callbacks: `bpm` and `ppqn` can say another than the
+   * next engine plays. The seconds there are stay then, and the ticks are not
+   * edited, until the next engine (React's rule).
    */
   get _hasAnnotationTempo(): boolean {
     return !this._isBetweenEngines || this._hasTickCallbacks;
   }
-  /** The adapter that says the tempo: none while the page gives a callback. */
-  private get _tempoAdapter(): PlayoutAdapter | null {
-    return this.secondsToTicks || this.ticksToSeconds ? null : this._engineAdapter;
+  /** The arrangement's tempo in the ticks of the engine that plays it: none
+   *  without an engine, or while the page gives a callback. */
+  private get _playedTempo(): SnapTempo | null {
+    if (this.secondsToTicks || this.ticksToSeconds || !this._engine) return null;
+    const time = this._arrangement.musicalTime;
+    if (this._tempoRead?.time !== time) {
+      this._tempoRead = { time, tempo: tempoOf(time, this._ppqn) };
+    }
+    return this._tempoRead.tempo;
   }
+  /** Read for every annotation of a sweep: a long list of tempos is prepared once. */
+  private _tempoRead: { readonly time: MusicalTime; readonly tempo: SnapTempo } | null = null;
   /**
    * The playhead's time the drawn width was last asked to reach: the playing
    * time on every frame, the resting cursor after a stop, a pause or a seek
@@ -5878,19 +5881,9 @@ export class DawEditorElement
       shown: { timeSignature: this._timeSignature, meterEntries: this._meterEntryList },
     };
 
-    // The engine is given a bpm the page set, and gives it to the adapter: not
-    // with tick callbacks, whose tempo map is the one that counts (#407).
-    // An adapter that converts nothing has no such map: its clips are counted at the bpm.
-    const hasTempoMap = this._hasTickCallbacks && !!adapter.ticksToSeconds;
-    const bpm = hasTempoMap ? undefined : (this._pageBpm ?? undefined);
-    if (bpm !== undefined && bpm !== 120 && !adapter.setTempo) {
-      console.warn(
-        '[dawcore] Adapter does not implement setTempo. ' +
-          'Initial BPM ' +
-          bpm +
-          ' will not be applied — clips may use wrong tempo.'
-      );
-    }
+    // The engine asks the arrangement for a bpm the page set: not with tick
+    // callbacks, whose tempo map is the one that counts (#407).
+    const bpm = this._hasTickCallbacks ? undefined : (this._pageBpm ?? undefined);
 
     // Try to set the editor's desired PPQN on the adapter, then sync back.
     // Adapter is the source of truth — it may ignore the request.
@@ -5958,7 +5951,6 @@ export class DawEditorElement
     engine.on('adaptererror', (error) => this._adapterErrors.heard(error));
     this._engine = engine;
     this._engineContext = adapter.audioContext;
-    this._engineAdapter = adapter;
     this._isBetweenEngines = false;
     // Shown under tick callbacks too, when the page gave no number to show.
     if (this._pageBpm === null) {
@@ -6068,7 +6060,6 @@ export class DawEditorElement
     // and one that threw does not stop a later build (#934).
     this._engine = null;
     this._engineContext = null;
-    this._engineAdapter = null;
     if (engine) this._isBetweenEngines = true;
     const failures: unknown[] = [];
     const attempt = (step: () => void) => {

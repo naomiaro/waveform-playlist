@@ -1008,7 +1008,7 @@ describe('<daw-editor>: a tempo change while the adapter throws (#1237)', () => 
     const { editor, fake } = await setup();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const events = record(editor);
-    (fake.adapter.setTempo as Mock).mockImplementation(() => {
+    (fake.adapter.setMusicalTime as Mock).mockImplementation(() => {
       throw new Error('refused');
     });
     const tempo = editor as unknown as { bpm: number };
