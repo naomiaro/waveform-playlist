@@ -179,8 +179,11 @@ describe('between engines', () => {
       musicalTime: { tempos: [step(0, 120), step(1921, 60)], meters: [] },
     });
     new EditorEngine({ arrangement, adapter: mapAdapter() }).dispose();
+    const changes: string[] = [];
+    arrangement.subscribe(({ type }) => changes.push(type));
     new EditorEngine({ arrangement, adapter: mapAdapter(192) }).dispose();
     expect(arrangement.musicalTime.tempos[1].tick).toBe(384);
+    expect(changes).toEqual(['recompute']);
     new EditorEngine({ arrangement, adapter: mapAdapter() });
     expect(arrangement.musicalTime.tempos[1].tick).toBe(1921);
   });

@@ -201,6 +201,14 @@ describe('an engine that lets go', () => {
     expect(adapter.log).toContain('let go');
   });
 
+  it('is not told again after its end, when a newer one cannot be built', () => {
+    const adapter = throwsAt(100);
+    const first = new EditorEngine({ adapter, bpm: 90 });
+    first.dispose({ keepAdapter: true });
+    expect(() => new EditorEngine({ adapter, bpm: 100 })).toThrow();
+    expect(adapter.log.pop()).toBe('let go');
+  });
+
   it('a newer one that could not be built gives the adapter back', () => {
     const adapter = throwsAt(100);
     const arrangement = createArrangement({ musicalTime: TIME });
@@ -258,6 +266,14 @@ describe('engine.setTempo()', () => {
     engine.setTempo(100, 0);
     expect(engine.getState().bpm).toBe(100);
     expect(arrangement.musicalTime.tempos).toHaveLength(3);
+  });
+
+  it('at a tick keeps how the other tempos are reached', () => {
+    const arrangement = createArrangement({ musicalTime: TIME });
+    const engine = new EditorEngine({ arrangement });
+    engine.setTempo(100, 960);
+    const [first, , last] = TIME.tempos;
+    expect(arrangement.musicalTime.tempos).toMatchObject([first, { tick: 960, bpm: 100 }, last]);
   });
 
   it('that changes nothing tells nobody', () => {

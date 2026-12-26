@@ -347,8 +347,6 @@ export class ArrangementImpl implements Arrangement {
   /** `_kept` in the ticks of the engine that plays, or of the last one, and how it converts. */
   private _time: MusicalTime = timeIn(NOTHING_SET, null);
   private _tempo: SnapTempo = conversionsOf(this._time, null);
-  /** What the last announcement had. */
-  private _announcedTime: MusicalTime = this._time;
   private _subscribers: Set<(change: ArrangementChangeInfo) => void> = new Set();
   private _listeners: Set<ChangeListener> = new Set();
   private _pending: Array<{
@@ -597,6 +595,7 @@ export class ArrangementImpl implements Arrangement {
         (clip) => [clip, this._places.tickOf(clip), this._places.placedOn(clip)] as const
       ),
     };
+    const isChanged = tracks !== this._tracks || !playsSame(time, this._time);
     this._timeBase = timeBase;
     this._tickPpqn = ppqn;
     this._keep(kept, time);
@@ -605,13 +604,12 @@ export class ArrangementImpl implements Arrangement {
     this._history = history;
     this._gesture = gesture;
     this._transaction = transaction;
-    const isChanged = tracks !== this._tracks || !playsSame(this._time, this._announcedTime);
     const announced = this._announced + (isChanged ? 1 : 0);
     if (tracks !== this._tracks) {
       this._tracks = tracks;
       this._tracksVersion++;
     }
-    if (isChanged) this._emitRecompute();
+    if (isChanged) this._emit({ type: 'recompute' });
     this._sources.setEngineAttached(true);
     return (isUndone = false) => {
       if (this._timeBase !== timeBase) return;
@@ -630,7 +628,7 @@ export class ArrangementImpl implements Arrangement {
         this._tracks = before.tracks;
         this._tracksVersion++;
       }
-      this._emitRecompute();
+      this._emit({ type: 'recompute' });
     };
   }
 
@@ -1167,13 +1165,14 @@ export class ArrangementImpl implements Arrangement {
       const overLimit = this.startOverLimitWith(conversionsOf(time, ppqn).ticksToSeconds);
       if (overLimit !== null) throw new RangeError(`[waveform-playlist] ${caller}: ${overLimit}`);
     }
+    const isHeard = !playsSame(time, this._time);
     this._timeBase?.tellTime?.(time);
     this._keep(kept, time);
     if (isMoving) this._recomputeStarts();
     try {
       if (isMoving) this._timeBase?.followTempo?.();
     } finally {
-      if (isMoving || !playsSame(time, this._announcedTime)) this._emitRecompute();
+      if (isHeard) this._emit({ type: 'recompute' });
     }
   }
 
@@ -1181,11 +1180,6 @@ export class ArrangementImpl implements Arrangement {
     this._kept = kept;
     this._time = time;
     this._tempo = conversionsOf(this._time, this._tickPpqn);
-  }
-
-  private _emitRecompute(): void {
-    this._announcedTime = this.musicalTime;
-    this._emit({ type: 'recompute' });
   }
 
   /**
