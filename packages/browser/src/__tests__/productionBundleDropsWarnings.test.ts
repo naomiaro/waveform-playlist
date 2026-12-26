@@ -39,6 +39,8 @@ const WARNINGS = [
   'untitledTrack> must be a string: ',
   'emptyTracksHeight> must be whole pixels from 0 to',
   'timelineLabel> must be a string: ',
+  // clipList
+  'clipLabel> must be a string: ',
   // waveformParts
   '<WaveformTimescale> is drawn among the tracks',
   '<WaveformTimescale height> must be whole pixels from 1 to ',
@@ -66,6 +68,8 @@ const WARNINGS = [
   '" is blank at zooms finer than ',
   'or set regeneratePeaks to draw closer zooms',
   'It has no audio to draw them from: give it finer peaks',
+  // useSelectedTrack
+  'setSelectedClipId: no track holds clip "',
   // useSnapFunction
   'is not a snap value',
   'needs a BeatsAndBarsProvider',
@@ -99,8 +103,8 @@ const UI_COMPONENTS_ENTRIES = [join(pkgRoot, '../ui-components/src/index.tsx')];
 const DAWCORE_WARNINGS = [
   // <daw-editor> play() before the first ready
   'play() was called before the editor was ready',
-  // <daw-editor> timelineLabel that is not a string
-  '<daw-editor> timelineLabel must be a string: ',
+  // <daw-editor> timelineLabel and clipLabel that are not a string
+  ' must be a string: ',
   // coarsePeaks: a clip blank at a zoom, with audio and without
   '" is blank at zooms finer than ',
   'or set regenerate-peaks to draw closer zooms',

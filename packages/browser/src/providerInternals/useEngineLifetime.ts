@@ -293,6 +293,7 @@ export function useEngineLifetime(options: UseEngineLifetimeOptions): EngineLife
     const engine = engineRef.current;
     if (!engine) return;
     waiting.leaves(true);
+    adapters.leaves();
     try {
       latest.current.onEngineLeaves();
     } finally {
@@ -313,7 +314,7 @@ export function useEngineLifetime(options: UseEngineLifetimeOptions): EngineLife
     } catch (error) {
       console.warn('[waveform-playlist] Error disposing the engine: ' + String(error));
     }
-  }, [waiting]);
+  }, [waiting, adapters]);
 
   useEffect(() => {
     const run: BuildRun = { cancelled: false };

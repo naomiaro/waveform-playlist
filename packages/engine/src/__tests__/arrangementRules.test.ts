@@ -691,7 +691,7 @@ describe('what a subscriber is told', () => {
       [{ type: 'add' }, undefined],
       [{ type: 'update' }, 'clipMove'],
       [{ type: 'mixer' }, 'volume'],
-      [{ type: 'remove' }, 'trackRemove'],
+      [{ type: 'remove', removedTrackIds: ['B'] }, 'trackRemove'],
       [{ type: 'restore' }, 'trackRemove'],
       [{ type: 'set' }, undefined],
     ]);

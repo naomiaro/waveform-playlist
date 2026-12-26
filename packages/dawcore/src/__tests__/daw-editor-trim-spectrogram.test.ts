@@ -142,6 +142,14 @@ async function mounted({ tempo = false, two = false, long = false } = {}) {
       timeline.dispatchEvent(pointer('pointerup', 500 + px));
       await settled();
     },
+    /** With Alt an edit is ten steps, of a pixel each without a snap. */
+    async key(type: 'keydown' | 'keyup', key: string, init: KeyboardEventInit = {}) {
+      const option = editor.shadowRoot.querySelector('[role=option]') as HTMLElement;
+      if (type === 'keydown' && !init.repeat) option.focus();
+      const event = { key, altKey: key !== 'Escape', bubbles: true, composed: true, ...init };
+      option.dispatchEvent(new KeyboardEvent(type, event));
+      await settled();
+    },
     async cancel() {
       timeline.dispatchEvent(pointer('pointercancel', 500));
       await settled();
@@ -224,6 +232,40 @@ describe('<daw-editor>: the edge of a spectrogram clip is held', () => {
     await page.drawn();
     expect(page.places()).toEqual([130]);
     expect(partOf(page.sent[page.sent.length - 1])).toEqual([1.3, 1.7, 170]);
+  });
+
+  it.each([
+    [']', [1.1, 1.9, 190], [1.2, 1.8, 180], [100, 110], [110, 120]],
+    ['[', [0.9, 2.1, 210], [0.8, 2.2, 220], [100, 90], [90, 80]],
+    ['}', [1, 2.1, 210], [1, 2.2, 220], [100, 100], [100, 100]],
+    ['{', [1, 1.9, 190], [1, 1.8, 180], [100, 100], [100, 100]],
+  ])('a held key (%s) draws as the pointer does', async (key, first, second, before, after) => {
+    const page = await mounted();
+    await page.drawn();
+    await page.key('keydown', key);
+    expect(partOf(page.sent[1])).toEqual(first);
+    expect(page.places()).toEqual(before);
+    await page.drawn();
+    await page.key('keydown', key, { repeat: true });
+    expect(partOf(page.sent[2])).toEqual(second);
+    expect(page.places()).toEqual(after);
+    await page.drawn();
+    await page.key('keyup', key);
+    expect(page.editor.arrangement.getTracks()[0].clips[0].offset).toBeCloseTo(second[0], 9);
+    expect(page.audio).toHaveBeenCalledTimes(1);
+    expect(partOf(page.sent[page.sent.length - 1])).toEqual(second);
+    expect(page.places()).toEqual([after[1]]);
+  });
+
+  it('Escape on a held key goes back to the clip as it was', async () => {
+    const page = await mounted();
+    await page.drawn();
+    await page.key('keydown', ']');
+    await page.drawn();
+    await page.key('keydown', 'Escape');
+    await page.drawn();
+    expect(partOf(page.sent[page.sent.length - 1])).toEqual([1, 2, 200]);
+    expect(page.places()).toEqual([100]);
   });
 
   it('new audio while the edge is held is drawn from the held part', async () => {

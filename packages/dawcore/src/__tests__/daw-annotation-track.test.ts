@@ -349,14 +349,14 @@ describe('<daw-annotation-track>', () => {
     editor.appendChild(track2);
     await flush();
     track2.activeAnnotationId = 'first';
-    track2.moveEndBoundary(10); // 1.01 s is 24.24 ticks: the pair stays on tick 24
+    track2.moveEndBoundary(10); // 0.24 ticks: one tick at the least (#1099)
     const [first, tick] = track2.annotations;
-    expect([first.endTick, tick.startTick]).toEqual([24, 24]);
+    expect([first.endTick, tick.startTick]).toEqual([25, 25]);
     expect(first.end).toBe(tick.start);
-    track2.moveEndBoundary(30); // 1.03 s is 24.72 ticks: tick 25
+    track2.moveEndBoundary(70); // 1.68 ticks: tick 27
     const [first2, tick2] = track2.annotations;
-    expect([first2.endTick, tick2.startTick]).toEqual([25, 25]);
-    expect(tick2.start).toBe(25 / 24);
+    expect([first2.endTick, tick2.startTick]).toEqual([27, 27]);
+    expect(tick2.start).toBe(27 / 24);
     expect(first2.end).toBe(tick2.start);
     expect(track2.querySelector('#tick')!.getAttribute('start-tick')).toBe('24');
     editor.remove();

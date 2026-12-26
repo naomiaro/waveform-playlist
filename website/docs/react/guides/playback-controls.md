@@ -458,7 +458,7 @@ Space, Escape and 0 come with `playback`; S and the undo keys with the props nam
 
 Another key for a built-in action goes in `playbackShortcuts`, `splittingShortcuts` or `undoShortcuts`, one binding per action (the annotation keys are remapped with the provider's `annotationList.shortcuts`): `<KeyboardShortcuts playback playbackShortcuts={{ playPause: { key: 'p' } }} />` plays on P and no longer on Space. An `undoShortcuts` binding that names neither Ctrl nor Cmd runs with either (and redo with Shift).
 
-A key press runs one action, the first match in this order: your shortcuts, playback, splitting, undo. The annotation keys are not here: they belong to `<WaveformAnnotationBoxes />` and `<AnnotationList />` and act only while focus is in one of them. While `<KeyboardShortcuts>` is mounted, your shortcuts and (with `playback`) Stop while playing or recording go before them.
+A key press runs one action, the first match in this order: your shortcuts, playback, splitting, undo. The keys of a focused [clip](./editing-clips.md#keyboard) are not here: they act only while a clip has the focus. Nor are the annotation keys: they belong to `<WaveformAnnotationBoxes />` and `<AnnotationList />` and act only while focus is in one of them. While `<KeyboardShortcuts>` is mounted, your shortcuts and (with `playback`) Stop while playing or recording go before both.
 
 With several providers on a page, the shortcuts of each act on the whole window, but they go before the annotation keys of their own provider only. While one editor plays and focus is on a selected annotation of another, Escape deselects that annotation and the playing editor goes on; the next Escape stops it.
 

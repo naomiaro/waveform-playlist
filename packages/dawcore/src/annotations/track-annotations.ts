@@ -17,13 +17,20 @@ import type { AnnotationData, AnnotationProblem, AnnotationStore } from '@wavefo
 import type { Carried } from './reconcile';
 import { mayStillBeParsing } from './parsing';
 import type { AnnotationChild } from './track-records';
-import { applyRequest, applyRequests, applyRequestsInTurn, frozenList } from './track-patch';
+import { applyRequest, applyRequests, applyRequestsInTurn } from './track-patch';
+import { frozenList, listProblem } from './track-patch';
 import type { AnnotationRequest, PendingRequest } from './track-patch';
-import { UpdateDispatcher } from './track-events';
+import { Listeners, UpdateDispatcher } from './track-events';
 import { TrackFlush } from './track-flush';
 import type { IdsChange, Result } from './track-flush';
 import { changedDuringJudgement, registerJudgementPort, runJudgement } from './track-judgement';
-import { detachedBy, dropStashes, forgetStash, hostOwnerOfChild } from './track-registry';
+import {
+  changeStash,
+  detachedBy,
+  dropStashes,
+  forgetStash,
+  hostOwnerOfChild,
+} from './track-registry';
 import { hostOwners, keepStash, noteChange } from './track-registry';
 import { linkOwners, stashOf, stashValues, stashedElements, waitingStash } from './track-registry';
 
@@ -54,8 +61,7 @@ export function warnRefusedWrite(problem: AnnotationProblem): void {
 export function requestOnStash(el: Element, change: AnnotationRequest): void {
   const stash = stashOf(el);
   if (!stash) return;
-  const data = applyRequest(stash.carried.data, change);
-  keepStash(stash.owner, el, { ...stash.carried, data }, stash.text);
+  changeStash(el, stash, (data) => applyRequest(data, change));
 }
 
 /** Elements already warned that their seconds follow their ticks in an editor. */
@@ -79,6 +85,8 @@ export class TrackAnnotations extends TrackFlush {
   private viewList: readonly AnnotationData[] = [];
   /** The page's number sets on live elements since the last flush, merged per element. */
   private readonly pendingRequests = new Map<Element, AnnotationRequest>();
+
+  private readonly edited = new Listeners<readonly AnnotationData[]>();
 
   /** The page's view, a frozen array of frozen items, the same until a change.
    *  Its listener gets no argument: the store's `{ renamed }` is always empty
@@ -174,6 +182,17 @@ export class TrackAnnotations extends TrackFlush {
     return this.idsChanged.add(listener);
   }
 
+  /**
+   * Called, with the list, after a write of the store that is no flush of the markup: the
+   * page's sets on the elements, a boundary key, a drag's own move. Not the
+   * tempo sweep: it changes no tick, and it can write before a rename is told. A drag
+   * sees here that the times of its annotation were changed (#1099); an
+   * element that left or was renamed is told by the two hooks above.
+   */
+  onEdited(listener: (list: readonly AnnotationData[]) => void): () => void {
+    return this.edited.add(listener);
+  }
+
   get selectedId(): string | null {
     this.flush();
     return this.selection.current;
@@ -241,9 +260,7 @@ export class TrackAnnotations extends TrackFlush {
     }
     const stash = waitingStash(el);
     if (stash?.owner === this) {
-      const values = stashValues(el, stash);
-      const data = applyRequest(values.data, change);
-      keepStash(this, el, { ...values, data }, el.textContent ?? '');
+      changeStash(el, stash, (data) => applyRequest(data, change));
     }
   }
 
@@ -311,14 +328,24 @@ export class TrackAnnotations extends TrackFlush {
     final: boolean,
     wait: (id: string) => void
   ): void {
+    const judge = (list: readonly AnnotationData[], asked: readonly PendingRequest[]) => {
+      const whole = applyRequests(list, asked);
+      return listProblem(whole) ? applyRequestsInTurn(list, asked) : { next: whole, refused: [] };
+    };
     const current = this.store.getAnnotations();
-    const whole = applyRequests(current, requests);
-    if (whole === current) return;
-    if (updateAnnotationsIfValid(this.store, () => whole) === null) {
-      noteChange();
-      return;
+    const landed = judge(current, requests);
+    let { refused } = landed;
+    let isChanged = this.commitRequests(landed.next, current);
+    // What fits only without a drag's unreleased moves is the page's all the same.
+    const unmoved = refused.length > 0 ? this.unmoved() : null;
+    if (unmoved && this.unreleased?.onto) {
+      const without = judge(unmoved, requests);
+      if (without.next !== unmoved) {
+        const { list } = this.unreleased.onto(this.store.getAnnotations(), unmoved, without.next);
+        if (this.commitRequests(list, this.store.getAnnotations())) isChanged = true;
+      }
+      refused = without.refused;
     }
-    const { next, refused } = applyRequestsInTurn(current, requests);
     for (const { id, problem } of refused) {
       if (!final) wait(id);
       else {
@@ -331,7 +358,17 @@ export class TrackAnnotations extends TrackFlush {
         );
       }
     }
-    if (next !== current && updateAnnotationsIfValid(this.store, () => next) === null) noteChange();
+    // Last: a listener (a drag that ends) writes the store itself.
+    if (isChanged) this.edited.emit(this.store.getAnnotations());
+  }
+
+  private commitRequests(
+    next: readonly AnnotationData[],
+    current: readonly AnnotationData[]
+  ): boolean {
+    if (next === current || updateAnnotationsIfValid(this.store, () => next) !== null) return false;
+    noteChange();
+    return true;
   }
 
   /**
@@ -390,14 +427,14 @@ export class TrackAnnotations extends TrackFlush {
     { userEdit = true }: { userEdit?: boolean } = {}
   ): AnnotationProblem | null {
     this.flush();
-    // Before a user's edit every pending set is judged for good, also inside a flush
-    // (a drag cancelled by a removal or a rename) and on an element on its way into
-    // another track (a cancel in the release of a move): the edit lands last, as
-    // after an Escape. A write that is not an edit (the tempo sweep) lands over what
-    // the flush let in and leaves the rest waiting for the end of the task.
+    // Before a user's edit every pending set is judged for good: the edit lands last.
+    // A write that is not an edit (the tempo sweep, a drag that takes its moves back)
+    // lands over what the flush let in and leaves the rest waiting for the end of the
+    // task: a set may fit once this write, or the flush it is in, has made room.
     if (userEdit) this.applyPendingRequests('write');
     const problem = updateAnnotationsIfValid(this.store, fn);
     if (problem) onRefused(problem);
+    else if (userEdit) this.edited.emit(this.store.getAnnotations());
     return problem;
   }
 

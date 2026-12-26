@@ -12,6 +12,12 @@ describe('isElementShown', () => {
     expect(isElementShown(element)).toBe(false);
   });
 
+  it('is false outside the page where the browser cannot say either', () => {
+    const element = document.createElement('div');
+    Object.assign(element, { checkVisibility: undefined });
+    expect(isElementShown(element)).toBe(false);
+  });
+
   it('asks the browser about its styles, visibility too, and is true where it cannot say', () => {
     const element = document.body.appendChild(document.createElement('div'));
     const checkVisibility = vi.fn(() => false);

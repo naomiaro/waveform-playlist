@@ -359,6 +359,8 @@ interface Arrangement {
   // 'restoreMix' | 'load' | 'mixer' | 'recording' | 'recompute' | 'history'; and removedClips:
   // cause 'noAudioLeft', clips the change took out because nothing of their audio was left (#859);
   // cause 'requested', on an 'update', the clips its caller listed in updateTrack's removedClips option (#1067);
+  // removedTrackIds: the ids of the tracks a 'remove', an 'update' (a new id) or a 'restore' took away,
+  // absent when none and on every other type, a 'set' included;
   // and edit: the undo step the change made, took back or made again, absent for one that is no step
   subscribe(
     listener: (change: {
@@ -368,6 +370,7 @@ interface Arrangement {
         readonly clipId: ClipId;
         readonly cause: 'noAudioLeft' | 'requested';
       }[];
+      readonly removedTrackIds?: readonly TrackId[];
       readonly edit?: ArrangementEdit; // { kind, step: 'made' | 'undone' | 'redone', track?, clip?, count }
     }) => void
   ): () => void;

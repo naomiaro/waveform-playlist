@@ -250,9 +250,7 @@ export function useResolvedViewOptions(): ResolvedViewOptions {
       // No `process` (no bundler): a production page.
     }
   }
-  const untitledTrack =
-    (typeof givenUntitled === 'string' ? readableText(givenUntitled) : undefined) ??
-    DEFAULT_TRACK_CONTROL_TEXT.untitledTrack;
+  const untitledTrack = readableText(givenUntitled) ?? DEFAULT_TRACK_CONTROL_TEXT.untitledTrack;
 
   const givenTimelineLabel: unknown = options.timelineLabel;
   if (givenTimelineLabel != null && typeof givenTimelineLabel !== 'string') {

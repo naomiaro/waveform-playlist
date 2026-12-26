@@ -4,12 +4,14 @@ import type { PlayoutAdapterSource } from '../contexts/providerContexts';
 import { deferred, type Deferred } from '../utils/deferred';
 
 export interface AdapterSource {
-  /** What `PlayoutAdapterContext` gives to the WAV export. */
+  /** What `PlayoutAdapterContext` gives to the WAV export and to an annotation edge drag. */
   readonly source: PlayoutAdapterSource;
   /** An engine is being built, or may be. */
   isExpected(): void;
   /** `adapterRef` holds the adapter of the new engine, or null: none is coming. */
   settled(): void;
+  /** The engine in place is about to be disposed. */
+  leaves(): void;
   /**
    * The effects of the editor were cleaned up. A wait ends when no other build
    * follows at once: StrictMode runs the effects again, an unmount does not.
@@ -30,6 +32,7 @@ export function useAdapterSource(
   // Which `isExpected()` was the last.
   const expectedRef = useRef(0);
   const waitRef = useRef<Deferred<PlayoutAdapter | null> | null>(null);
+  const leavesRef = useRef<ReadonlySet<{ listener: () => void }>>(new Set());
   return useMemo(() => {
     const settled = () => {
       isComingRef.current = false;
@@ -44,12 +47,29 @@ export function useAdapterSource(
           waitRef.current ??= deferred<PlayoutAdapter | null>();
           return waitRef.current.promise;
         },
+        onLeaves(listener) {
+          const entry = { listener };
+          leavesRef.current = new Set([...leavesRef.current, entry]);
+          return () => {
+            leavesRef.current = new Set([...leavesRef.current].filter((e) => e !== entry));
+          };
+        },
       },
       isExpected() {
         isComingRef.current = true;
         expectedRef.current += 1;
       },
       settled,
+      leaves() {
+        for (const { listener } of leavesRef.current) {
+          // It runs in an effect cleanup, before the disposal: neither may be stopped.
+          try {
+            listener();
+          } catch (error) {
+            console.warn('[waveform-playlist] Error as the engine was leaving:', error);
+          }
+        }
+      },
       left() {
         const expected = expectedRef.current;
         queueMicrotask(() => {

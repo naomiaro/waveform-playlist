@@ -46,6 +46,7 @@ import {
   useTrackReorderPreview,
   useLoop,
   useSelectedTrackId,
+  useSelectedClipId,
   useUndoRedo,
   useTrack, // inside <WaveformTrackControls> only
   useTrackReorderHandle, // inside <WaveformTrackControls> only
@@ -123,6 +124,7 @@ These hooks read the nearest playlist provider. Each one returns a group of fiel
 | [`useTrackReorderPreview()`](#usetrackreorderpreview) | `trackDragPreview`                                                                                        | every drag-over of a track reorder                                                                                                                    |
 | [`useLoop()`](#useloop)                               | `isLoopEnabled`, `loopStart`, `loopEnd`                                                                   | a loop change                                                                                                                                         |
 | [`useSelectedTrackId()`](#useselectedtrackid)         | `selectedTrackId`                                                                                         | another track being selected                                                                                                                          |
+| [`useSelectedClipId()`](#useselectedclipid)           | `selectedClipId`                                                                                          | another clip being selected                                                                                                                           |
 | [`useUndoRedo()`](#useundoredo)                       | `canUndo`, `canRedo`                                                                                      | after an edit                                                                                                                                         |
 
 **`MediaElementProvider` only:**
@@ -356,6 +358,18 @@ function useSelectedTrackId(): SelectedTrackIdContextValue;
 
 interface SelectedTrackIdContextValue {
   selectedTrackId: TrackId | null;
+}
+```
+
+### useSelectedClipId
+
+`WebAudioProvider` only. The selected clip, always a clip of the selected track: the one the clip panel edits ([Editing Clips](/docs/react/guides/editing-clips)). The value changes when another clip is selected. Select one with `useEditorControls().setSelectedClipId`.
+
+```typescript
+function useSelectedClipId(): SelectedClipIdContextValue;
+
+interface SelectedClipIdContextValue {
+  selectedClipId: ClipId | null;
 }
 ```
 
@@ -1084,6 +1098,9 @@ interface EditorControlsContextValue {
   setTrackDragPreview: Dispatch<SetStateAction<TrackDragPreview | null>>;
 
   setSelectedTrackId: (trackId: TrackId | null) => void;
+  /** Selects a clip, and its track with it; `null` selects none and leaves the
+   *  track. An id that no track holds is ignored, with a development warning. */
+  setSelectedClipId: (clipId: ClipId | null) => void;
 
   // Zoom
   zoomIn: () => void;
@@ -1670,7 +1687,10 @@ function useAnnotationDragHandlers(options: {
 
 Pass `preview: annotationPreview` (from `usePlaybackControls()`) to keep the drag out of the store until it ends: each move is published to the preview, which the built-in annotation boxes and list follow, and the store is written once, on release. The drag keeps the `start` and `end` of every annotation it has touched (the dragged one and the neighbours it moved, also one moved back to where it was), and works out each move over the store's current list with those bounds on top, so a neighbour moved elsewhere during the drag stops the edge, or is carried by it, from where it is now. The release writes the touched bounds, by id, onto the store's list as it is then: an annotation added during the drag stays, and so does any other edit made elsewhere, also a `start` or `end` your app gave a neighbour the drag had moved; the `start` and `end` of the dragged annotation are the drag's. During the drag the preview shows the store's current list with the drag's bounds on top, so a change made elsewhere is drawn at once. Without `preview`, every move writes all the touched bounds, which re-renders whatever reads the annotations for each one. Without a store the handlers do nothing.
 
-The drag ends and writes nothing more, its preview cleared, when the dragged annotation is removed from the store (a "clear all" included), when the `store` option becomes another store, or when the component unmounts. Without `preview` the moves already written stay.
+The drag ends, its preview cleared, when your app gives the dragged annotation other times, removes it (a "clear all" included) or gives it a new id with the store's `rename`, when the `store` option becomes another store, when the component unmounts, and, under `WebAudioProvider`, when the tempo changes or the engine leaves. What your app wrote stays, and what the drag had moved goes back: with `preview` nothing was written, and without it the hook writes the store once more, just after your app's change. Your app's writes during the drag are checked against what the store holds:
+
+- Without `preview` the moves are in the store: a `set` or `update` of your app that overlaps them throws the store's `TypeError` in your call, for example when it adds back a neighbour that the dragged edge now covers. Times for the dragged annotation that cover the place a neighbour had before the drag are accepted, and that neighbour then stays where the drag had it.
+- With `preview` the store has every annotation where it was before the drag: adding that neighbour back does not throw, and times that cover its place do.
 
 Pressing Escape cancels the drag and puts back every annotation it touched, carried neighbours included: with `preview` nothing was written; without it each touched annotation's bounds from the start of the drag are written back.
 

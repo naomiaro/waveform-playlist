@@ -43,6 +43,7 @@ export default function MultiClipExamplePage(): React.ReactElement {
             <li>Drag clips to reposition on timeline</li>
             <li>Real-time collision detection</li>
             <li>Trim clips by dragging boundaries</li>
+            <li>Move, trim and remove the selected clip with the panel below the tracks</li>
             <li>Visual clip headers with clip names</li>
           </ul>
 
@@ -52,6 +53,10 @@ export default function MultiClipExamplePage(): React.ReactElement {
             <li><code>Escape</code> - Stop</li>
             <li><code>0</code> - Rewind to start</li>
             <li><code>S</code> - Split clip at playhead (select a track first)</li>
+            <li><code>Tab</code> to a clip, then the arrow keys - Select another clip</li>
+            <li><code>Shift+Left/Right</code> - Move the clip</li>
+            <li><code>[</code> <code>]</code> and <code>{'{'}</code> <code>{'}'}</code> - Trim its start, its end</li>
+            <li><code>Delete</code> - Remove the clip</li>
             <li><code>Cmd/Ctrl+Z</code> - Undo</li>
             <li><code>Cmd/Ctrl+Shift+Z</code> - Redo</li>
           </ul>

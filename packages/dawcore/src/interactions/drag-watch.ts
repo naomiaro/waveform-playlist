@@ -9,7 +9,7 @@
  * edit elsewhere let the drag go on; its release applies to the arrangement
  * as it is then.
  */
-import type { ClipId, TrackId } from '@waveform-playlist/core';
+import type { AudioClip, ClipId, TrackId } from '@waveform-playlist/core';
 import { isLoadingClip } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 import { EVEN_SECONDS } from '../workers/tempoSteps';
@@ -54,6 +54,31 @@ export function tempoChanged(
   secondsAt: (tick: number) => number
 ): boolean {
   return edges.some(({ tick, seconds }) => !(Math.abs(secondsAt(tick) - seconds) <= EVEN_SECONDS));
+}
+
+/** What the box of a clip is measured by. */
+export interface ClipBoxHost {
+  readonly scaleMode: 'temporal' | 'beats';
+  readonly ticksPerPixel: number;
+  readonly renderSamplesPerPixel: number;
+  _ticksToSeconds(ticks: number): number;
+  /** The times of the ticks under a clip in beats mode, from its start to its end
+   *  and where the tempo can change between; none in time mode. */
+  _tempoUnder(clip: Pick<AudioClip, 'start' | 'duration' | 'startTick'>): readonly TempoEdge[];
+}
+
+/** What a pixel of the timeline is now. */
+const zoomOf = ({ scaleMode, ticksPerPixel, renderSamplesPerPixel }: ClipBoxHost): string =>
+  `${scaleMode} ${scaleMode === 'beats' ? ticksPerPixel : renderSamplesPerPixel}`;
+
+/** A question to ask later: is the clip's box another one now, by the zoom or by the tempo under it? */
+export function watchClipBox(
+  host: ClipBoxHost,
+  clip: Pick<AudioClip, 'start' | 'duration' | 'startTick'>
+): () => boolean {
+  const zoom = zoomOf(host);
+  const tempo = host._tempoUnder(clip);
+  return () => zoomOf(host) !== zoom || tempoChanged(tempo, (tick) => host._ticksToSeconds(tick));
 }
 
 /** True when the dragged track is gone or the order of the tracks is not the one the drag started with. */

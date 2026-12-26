@@ -64,7 +64,7 @@ The theme stays on the providers: it is not an option of one view, the controls 
 
 ## Track Selection Styling
 
-**Theme Properties:** `selectedTrackIndicatorColor` (the mark), `selectedWaveOutlineColor`, `selectedTrackBackground`, `selectedTrackControlsBackground`, `selectedClipHeaderBackgroundColor`, `pianoRollSelectedBackgroundColor`
+**Theme Properties:** `selectedTrackIndicatorColor` (the mark), `selectedClipIndicatorColor` (the selected clip's line; optional, the track's mark without it), `selectedWaveOutlineColor`, `selectedTrackBackground`, `selectedTrackControlsBackground`, `selectedClipHeaderBackgroundColor`, `pianoRollSelectedBackgroundColor`
 
 **Pattern:** `isSelected` prop flows: Waveform → Track → Clip → ClipHeader and SmartChannel. These parts show the selection by their background colours, which are under 3:1 against the unselected ones; what makes it visible is the mark browser draws over the track (`SelectedTrackMark`, from core's `selectedTrackLook.ts`), so a background is never the only sign of a state. `Track`'s optional `selectedBackgroundColor` replaces `theme.selectedTrackBackground` for a selected row (browser passes `gridSelectedTrackBackground` while the grid is drawn, and without the grid `pianoRollSelectedBackgroundColor` for a MIDI row); `Clip`'s optional `backgroundColor` fills the whole clip box (browser sets it while the grid is drawn, so clips stay solid over the lines).
 
