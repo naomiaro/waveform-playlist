@@ -96,7 +96,7 @@ transport.setMetronomeClickSounds(accentBuffer, normalBuffer);
 ```typescript
 transport.setCountIn(true);
 transport.setCountInBars(1); // 1–8 bars, default 1
-transport.setCountInMode('always'); // 'always' | 'recording-only' (default)
+transport.setCountInMode('always'); // 'always' | 'recording-only' (default: only while setRecording(true))
 
 // Beat-by-beat events for UI countdown
 transport.on('countIn', ({ beat, totalBeats }) => {
@@ -109,6 +109,8 @@ transport.on('countInEnd', () => {
 
 transport.play(); // Plays count-in clicks, then starts playback
 ```
+
+In the mode `'recording-only'` a `play()` counts in only after `setRecording(true)`. Both editors (`WebAudioProvider` and `<daw-editor>`) call it for each take through the adapter, so an app only turns the count-in on.
 
 A count-in belongs to a `play()`. `seek()`, `setPlayEnd()`, a loop wrap and a change of the tracks during playback go on without one. A `seek()` during the count-in cancels it and stops the transport at the new position; `setPlayEnd()` during it lets it go on.
 
@@ -304,7 +306,7 @@ new Transport(audioContext: AudioContext, options?: TransportOptions)
 - `setCountIn(enabled)` — enable/disable count-in
 - `setCountInBars(bars)` — number of bars (1–8, default 1)
 - `setCountInMode(mode)` — `'recording-only'` (default) or `'always'`
-- `setRecording(recording)` — consumer signals recording state (for `'recording-only'` mode)
+- `setRecording(recording)` — says that a take runs (for `'recording-only'` mode); the editors do it
 - `isCountingIn()` — whether count-in is active
 
 **Effects:**

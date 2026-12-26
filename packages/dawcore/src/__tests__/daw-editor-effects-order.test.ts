@@ -324,7 +324,7 @@ describe('the effects chains are connected again', () => {
     arrangement.reorderTrack('b', 0);
     arrangement.clearHistory();
     const { source: phase } = createValueSource<TakePhase>('recording');
-    arrangement.addTake({ trackId: 'a', phase, stop: async () => {} })();
+    arrangement.addTake({ trackId: 'a', phase, captureStart: () => null, stop: async () => {} })();
     expect(connectTrackEffects).not.toHaveBeenCalled();
   });
 });

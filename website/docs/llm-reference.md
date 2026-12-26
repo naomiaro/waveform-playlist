@@ -3041,7 +3041,7 @@ import {
   trackRemovalRefusal,
   takeNotSaved,
   takePosition,
-  takeLatency,
+  takeSkip,
   callPastAdapter,
 } from '@waveform-playlist/engine';
 import type {
@@ -3341,12 +3341,12 @@ interface Arrangement {
 // plus the src of a loaded clip that carries BOTH src and audioBuffer (its buffer is used; nothing is fetched).
 // A loaded clip with src and no audioBuffer is not fetched and not in `sources` (it never gets audio from the arrangement). A source no state names any more is dropped
 // (its load aborted); named again, it is fetched again.
-// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v9'),
+// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v10'),
 // not by instanceof, so an arrangement made by another installed copy of the package is accepted when both use the same
 // key version (v1 until the mixer became undoable, v2 until addTrack took an index, v3 until addTrack became no undo step by default and addClip
 // was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id, v6 until the
-// arrangement held the running takes, v7 until a take's latency became one number: copies of different key versions
-// refuse each other).
+// arrangement held the running takes, v7 until a take's latency became one number, v8 until takeTrackIds,
+// v9 until a take told when its capture began: copies of different key versions refuse each other).
 
 /** The MIDI of an export: PlayoutAdapter.prepareMidiRender?(track: PlayoutTrack): MidiRender | null, called once
  *  per MIDI track when the export starts, for the voices that play it then. null: the track has no notes. Optional:
@@ -3392,6 +3392,11 @@ type TakePhase = 'starting' | 'recording' | 'stopping';
 interface RecordingTake {
   readonly trackId: TrackId;
   readonly phase: ValueSource<TakePhase>; // core's; written by the capture only
+  /** When its first sample was captured, on the clock of `context` (the one that records); null until that is known. */
+  captureStart(): {
+    readonly context: Pick<BaseAudioContext, 'currentTime'>;
+    readonly time: number;
+  } | null;
   stop(): Promise<void>; // end and save it; while 'starting', cancel the start; a second call returns the same promise
 }
 
@@ -3406,6 +3411,8 @@ interface RecordingTake {
 //   runs, or none (undefined); at or before the position it ends the play; nothing while nothing plays. Neither
 //   sends 'stop' or 'play' (a play that ends does), and neither plays a count-in (a seek during one starts it again).
 //   PlayoutAdapter.setPlayEnd?(endTime?) is optional: without it the engine stops the adapter and plays it again.
+// PlayoutAdapter.setRecording?(recording) is optional: the engine calls it with true before the play of a take and
+//   with false once the last take has ended, for a count-in that is for recording only (NativePlayoutAdapter has it).
 // Position: getCurrentTime() (raw: the one to give to play() and seek(); while nothing plays the engine's own,
 //   where the next play() begins, wherever the adapter's transport is), getAudibleTime() (what is heard: while
 //   playing, less the look-ahead and the output latency), outputLatency (readonly, seconds: the adapter's own
@@ -3434,12 +3441,15 @@ interface RecordingTake {
 //   with `refusal` as `cause`.
 // takePosition(arrangement: Arrangement): number — where a take that begins to capture now lies, in
 //   seconds: the playback position, or the cursor; 0 with no player. For code that captures audio itself.
-// takeLatency(arrangement: Arrangement, of: RecordingTake | TrackId): number — how late, in seconds, the musician
-//   lands in the take: what to skip at its start (core's latencySamples(seconds, sampleRate) gives the samples). The
-//   adapter's lookAhead plus its roundTripLatency, else the output latency (EditorEngine.outputLatency). `of`: the take given to addTake(), or a track id (the newest take on it; what plays now
-//   when there is none). 0 for a take without playback. Read it while the take runs, with each block of audio (a
-//   context that has just started reports an output latency of 0), and before the take is removed. For code that
-//   captures audio itself.
+// takeSkip(arrangement: Arrangement, of: RecordingTake | TrackId): number — how much of the take, in seconds, to skip
+//   at its start (core's latencySamples(seconds, sampleRate) gives the samples): what was captured before the playback
+//   began (from the take's captureStart(); a count-in is in it), plus how late the playback is heard: the adapter's
+//   lookAhead plus its roundTripLatency, else the output latency (EditorEngine.outputLatency). Until the playback has
+//   begun it is more than was captured. `of`: the take given to addTake(), or a track id (the newest take on it; what
+//   plays now when there is none). 0 for a take without playback. Read it while the take runs, with each block of audio
+//   (a context that has just started reports an output latency of 0), and before the take is removed. For code that
+//   captures audio itself. A capture that begins after the playback counts against the lookAhead, all of it at most. Measured
+//   from the last takePosition() before the phase became 'recording'. On two audio contexts accurate to one block.
 // For the two editors: attachPlayback(arrangement, playback): () => void — says how the editor around the engine
 //   plays, its view's rate and zoom included; returns the detach function.
 //   playbackSampleRate(arrangement): number | null and playbackSamplesPerPixel(arrangement): number | null —

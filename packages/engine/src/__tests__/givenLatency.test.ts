@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createTrack } from '@waveform-playlist/core';
-import { createArrangement, takeLatency } from '../arrangement';
+import { createArrangement, takeSkip } from '../arrangement';
 import { EditorEngine } from '../EditorEngine';
 import type { PlayoutAdapter } from '../types';
 import { fakeTake } from './helpers/fakeTake';
@@ -33,7 +33,7 @@ async function playing(given: Latencies = {}, context: { outputLatency?: number 
   const { take } = fakeTake('A');
   arrangement.addTake(take);
   engine.play(0);
-  return { arrangement, engine, adapter, take, skipped: () => takeLatency(arrangement, take) };
+  return { arrangement, engine, adapter, take, skipped: () => takeSkip(arrangement, take) };
 }
 
 describe('EditorEngine.outputLatency', () => {
@@ -80,7 +80,7 @@ describe('EditorEngine.outputLatency', () => {
   });
 });
 
-describe('takeLatency', () => {
+describe('takeSkip', () => {
   it.each<[string, Latencies, number]>([
     ['nothing given: the look-ahead and the browser’s figure', {}, 0.12],
     ['an output latency corrects the take too', { outputLatency: 0.2 }, 0.3],
@@ -111,7 +111,7 @@ describe('takeLatency', () => {
     const next = fakeTake('A').take;
     arrangement.addTake(next);
     engine.play(0);
-    expect(takeLatency(arrangement, next)).toBeCloseTo(0.4, 9);
+    expect(takeSkip(arrangement, next)).toBeCloseTo(0.4, 9);
   });
 
   // The browser says 0 or nothing at first: nothing is known yet, and the app
@@ -189,7 +189,7 @@ describe('takeLatency', () => {
     arrangement.addTake(take);
     publish('stopping');
     engine.play(0);
-    expect(takeLatency(arrangement, take)).toBe(0);
+    expect(takeSkip(arrangement, take)).toBe(0);
   });
 
   it('a second play during a take does not give it another value', async () => {
@@ -220,6 +220,6 @@ describe('takeLatency', () => {
     engine.stop();
     const { take } = fakeTake('A');
     arrangement.addTake(take);
-    expect(takeLatency(arrangement, take)).toBe(0);
+    expect(takeSkip(arrangement, take)).toBe(0);
   });
 });

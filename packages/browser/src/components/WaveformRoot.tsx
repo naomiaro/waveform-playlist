@@ -8,6 +8,7 @@ import {
   useTrackReorderPreview,
   useEditorControls,
   useAnnotationEdgeEnd,
+  useArrangement,
 } from '../contexts/providerContexts';
 import {
   applyTrackOrderPreview,
@@ -23,6 +24,7 @@ import {
   type RenderMode,
   type SpectrogramConfig,
 } from '@waveform-playlist/core';
+import { takeSkip } from '@waveform-playlist/engine';
 import { SpectrogramIntegrationContext } from '../SpectrogramIntegrationContext';
 import { trackRenderMode } from '../utils/trackRenderMode';
 import { placeholdersEnd } from '../utils/placeholderPeaks';
@@ -137,12 +139,18 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({
   // rarely, read through selectors. `recordingState` itself is usually a new
   // object literal on every render of the consumer.
   const recordingProgress = recordingState?.isRecording ? recordingState.progress : undefined;
+  const recordingTrackId = recordingState?.isRecording ? recordingState.trackId : null;
+  const arrangement = useArrangement();
+  const skippedSeconds = useCallback(
+    () => (recordingTrackId === null ? 0 : takeSkip(arrangement, recordingTrackId)),
+    [arrangement, recordingTrackId]
+  );
   const recordingLayout = useRecordingLayout(
     recordingProgress,
     recordingState?.startSample ?? 0,
-    sampleRate
+    sampleRate,
+    skippedSeconds
   );
-  const recordingTrackId = recordingState?.isRecording ? recordingState.trackId : null;
   // A trim dragged past the end of the audio: its end, in 10-second steps (#812).
   const trimPreviewEnd = useTrimPreviewExtent(duration);
   const recordingChannelCount = recordingProgress ? (mono ? 1 : recordingLayout.channelCount) : 0;
