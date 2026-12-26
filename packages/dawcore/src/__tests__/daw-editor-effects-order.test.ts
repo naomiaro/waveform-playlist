@@ -32,29 +32,41 @@ const plain = (id: string): ArrangementTrack => ({
   id,
 });
 
+const withClip = (id: string): ArrangementTrack => ({
+  ...audioTrack({ name: id, audioBuffer: makeAudioBuffer(2, 48000) }),
+  id,
+});
+
 /**
  * An adapter with effects hooks that forgets them where the real ones do: with
- * every track built again. `connected()` lists the tracks whose chain is in
- * the signal now.
+ * every track built again. `likeTone`: it builds no track without clips, and
+ * throws when one it did not build is connected. `connected()` lists the tracks
+ * whose chain is in the signal now.
  */
-function effectsAdapter({ throwsOnUnknown = false, onlySetTracks = false } = {}) {
+function effectsAdapter({ likeTone = false, onlySetTracks = false } = {}) {
   const adapter = makeFakeAdapter().adapter as ReturnType<typeof makeFakeAdapter>['adapter'] &
-    Record<'setTracks' | 'addTrack' | 'removeTrack', Mock>;
+    Record<'setTracks' | 'addTrack' | 'removeTrack' | 'updateTrack', Mock>;
   let built = new Map<string, { chain: unknown }>();
-  const build = (id: string) => built.set(id, { chain: null });
+  const build = ({ id, clips }: PlayoutTrack) => {
+    if (likeTone && clips.length === 0) built.delete(id);
+    else built.set(id, { chain: null });
+  };
   adapter.setTracks.mockImplementation((tracks: readonly PlayoutTrack[]) => {
     built = new Map();
-    for (const { id } of tracks) build(id);
+    tracks.forEach(build);
   });
-  adapter.addTrack.mockImplementation((track: PlayoutTrack) => void build(track.id));
+  adapter.addTrack.mockImplementation(build);
   adapter.removeTrack.mockImplementation((id: string) => void built.delete(id));
+  if (likeTone) {
+    adapter.updateTrack.mockImplementation((_id: string, track: PlayoutTrack) => build(track));
+  }
   if (onlySetTracks) {
     Object.assign(adapter, { addTrack: undefined, removeTrack: undefined, updateTrack: undefined });
   }
   const connectTrackEffects = vi.fn((id: string, input: unknown) => {
     const track = built.get(id);
     if (track) track.chain = input;
-    else if (throwsOnUnknown) throw new Error('unknown track ' + id);
+    else if (likeTone) throw new Error('unknown track ' + id);
   });
   const node = () => ({ gain: { value: 1 }, connect: vi.fn(), disconnect: vi.fn() });
   Object.assign(adapter.audioContext, { createGain: node, destination: node() });
@@ -71,6 +83,12 @@ function effectsAdapter({ throwsOnUnknown = false, onlySetTracks = false } = {})
   return { adapter, connected, connectTrackEffects };
 }
 
+/** The warnings about effects that are not connected (there is no Worker here, which warns too). */
+function effectsWarnings() {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  return () => warn.mock.calls.map(String).filter((text) => text.includes('are not connected'));
+}
+
 async function editorOf(
   arrangement: Arrangement,
   {
@@ -78,7 +96,7 @@ async function editorOf(
     ...options
   }: {
     effectsOn?: string[];
-    throwsOnUnknown?: boolean;
+    likeTone?: boolean;
     onlySetTracks?: boolean;
   } = {}
 ) {
@@ -208,27 +226,78 @@ describe('the effects chains are connected again', () => {
     expect(connected()).toEqual(['a']);
   });
 
-  it('when the arrangement played is swapped for one with a track of that id', async () => {
-    const { editor, connected, adapter } = await editorOf(createArrangement({ tracks: tracks() }));
-    adapter.setTracks.mockClear();
-    editor.arrangement = createArrangement({ tracks: [plain('a'), plain('z')] });
-    expect(adapter.setTracks).toHaveBeenCalled();
+  it('once, when the arrangement played is swapped for one with a track of that id', async () => {
+    const unconnected = effectsWarnings();
+    const { editor, connected, connectTrackEffects } = await editorOf(
+      createArrangement({ tracks: [withClip('a'), withClip('b')] }),
+      { likeTone: true }
+    );
+    connectTrackEffects.mockClear();
+    // A clip without ticks: the engine's attach counts them, which is a change
+    // of the tracks before the adapter was sent any.
+    editor.arrangement = createArrangement({ tracks: [withClip('a'), withClip('z')] });
     expect(connected()).toEqual(['a']);
+    expect(connectTrackEffects).toHaveBeenCalledTimes(1);
+    expect(unconnected()).toEqual([]);
   });
 
-  it('on every other track when one is not in the adapter', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const arrangement = createArrangement({ tracks: tracks() });
-    const { connected } = await editorOf(arrangement, {
-      effectsOn: ['a', 'b'],
-      throwsOnUnknown: true,
-    });
-    arrangement.setTracks([plain('b')]);
+  it('on the other tracks when the one of a swapped arrangement has no clips', async () => {
+    const unconnected = effectsWarnings();
+    const { editor, connected } = await editorOf(
+      createArrangement({ tracks: [withClip('a'), withClip('b')] }),
+      { effectsOn: ['a', 'b'], likeTone: true }
+    );
+    const onError = vi.fn();
+    editor.addEventListener('daw-error', onError);
+    editor.arrangement = createArrangement({ tracks: [plain('a'), withClip('b')] });
+    expect(onError).not.toHaveBeenCalled();
     expect(connected()).toEqual(['b']);
-    expect(String(warn.mock.calls[0])).toContain('unknown track a');
-    arrangement.setTracks(tracks());
-    expect(connected()).toEqual(['a', 'b']);
+    expect(unconnected()).toHaveLength(1);
   });
+
+  it('on every other track while one has no clips, with one warning each time it has none', async () => {
+    const unconnected = effectsWarnings();
+    const arrangement = createArrangement({ tracks: [withClip('a'), withClip('b')] });
+    const { editor, connected } = await editorOf(arrangement, {
+      effectsOn: ['a', 'b'],
+      likeTone: true,
+    });
+    arrangement.updateTrack('a', plain('a'));
+    arrangement.setTracks([...arrangement.getTracks(), plain('c')]);
+    arrangement.setTracks([...arrangement.getTracks(), plain('d')]);
+    expect(connected()).toEqual(['b']);
+    expect(unconnected()).toHaveLength(1);
+    expect(unconnected()[0]).toContain('track "a"');
+    arrangement.updateTrack('a', withClip('a'));
+    expect(connected().sort()).toEqual(['a', 'b']);
+    arrangement.updateTrack('a', plain('a'));
+    expect(unconnected()).toHaveLength(2);
+    // Another track with this id, and a chain of its own.
+    editor.removeTrack('a');
+    arrangement.addTrack(withClip('a'));
+    editor.addTrackEffect('a', 'native-gain');
+    arrangement.updateTrack('a', plain('a'));
+    expect(unconnected()).toHaveLength(3);
+  });
+
+  it.each([false, true])(
+    'when an Undo brings the track back, with nothing said while it is gone (like Tone: %s)',
+    async (likeTone) => {
+      const unconnected = effectsWarnings();
+      const arrangement = createArrangement({ tracks: [withClip('a'), withClip('b')] });
+      const { connected, connectTrackEffects } = await editorOf(arrangement, { likeTone });
+      connectTrackEffects.mockClear();
+      arrangement.removeTrack('a');
+      arrangement.addTrack(withClip('c'));
+      arrangement.removeTrack('b');
+      expect(connectTrackEffects).not.toHaveBeenCalled();
+      expect(unconnected()).toEqual([]);
+      arrangement.undo();
+      arrangement.undo();
+      arrangement.undo();
+      expect(connected()).toEqual(['a']);
+    }
+  );
 
   it('not for a change that builds no track of the adapter again', async () => {
     const arrangement = createArrangement({ tracks: tracks() });

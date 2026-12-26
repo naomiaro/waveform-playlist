@@ -435,9 +435,11 @@ const SELECTED_MARK = html`<div class="selected-mark" aria-hidden="true"></div>`
 /**
  * The changes of an arrangement for which the engine gives its adapter tracks,
  * so an adapter may build its audio nodes again (engine's `TracksChange`); for
- * the others it calls the mix setters, or nothing. By name, not by
- * `tracksVersion`: that is the arrangement's own, and while a change is
- * delivered it can be past what the adapter has.
+ * the others it calls the mix setters, or nothing (an adapter without
+ * `setTrackPanLaw` is sent the track again; one without `updateTrack` too,
+ * every track: its chains then wait for the next change of the tracks). By
+ * name, not by `tracksVersion`: that is the arrangement's own, and while a
+ * change is delivered it can be past what the adapter has.
  */
 const REACHES_ADAPTER_TRACKS: Record<ArrangementChangeInfo['type'], boolean> = {
   set: true,
@@ -1178,9 +1180,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const stopTracks = arrangement.subscribe((info) => {
       // The engine has brought its adapter in step with this change before
       // subscribers are told, also when the adapter threw (#1254). First: a
-      // page may hear of the change below.
+      // page may hear of the change below. Not while an engine is being built
+      // (its attach can change the tracks before the adapter was sent any):
+      // `_buildEngine` connects them.
       const reachesAdapterTracks = REACHES_ADAPTER_TRACKS[info.type];
-      if (reachesAdapterTracks) this._effectsManager?.rewireTrackChains();
+      if (reachesAdapterTracks && this._engine) this._rewireTrackChains();
       const holds = arrangement.takes.length > 0;
       if (holds !== held) {
         held = holds;
@@ -4819,6 +4823,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     };
   }
   // --- Entering the arrangement (#848) ---
+  private _rewireTrackChains(): void {
+    this._effectsManager?.rewireTrackChains(
+      new Set(this._arrangement.getTracks().map((t) => t.id))
+    );
+  }
   private _isEntered(trackId: TrackId): boolean {
     return this._arrangement.getTracks().some((t) => t.id === trackId);
   }
@@ -5700,7 +5709,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._onEngineState(engine.getState());
     // It sent the adapter every track: the nodes of a track that stays (a swap
     // of the arrangement on the same adapter) are new.
-    this._effectsManager?.rewireTrackChains();
+    this._rewireTrackChains();
     this._flushTrackEntries();
     // The engine's attach checks for the first ready in a microtask. An
     // editor connects before its children, and the `<daw-track>` children of
