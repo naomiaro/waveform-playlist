@@ -227,7 +227,8 @@ interface AudioClip {
   - `adapterSync.ts` — `AdapterSync`: the adapter call for each arrangement change, and the projection that `getState().tracks` and the adapter are given (each track without its loading clips, with the current mix)
   - `heardPosition.ts` — `HeardPosition`: the position that is heard, for `getAudibleTime()` (latency, look-ahead, loop wraps)
   - `loopRegion.ts` — `LoopRegion`: the loop in ticks, and its seconds after a tempo change
-  - `musicalTime.ts` — `handOverMusicalTime()`, `releaseMusicalTime()`: the tempos and time signatures of an arrangement, for the adapter of the next engine on it
+  - `musicalTime.ts` — the tempos and time signatures of an arrangement: read from the adapter that plays, kept between two engines, handed to the next adapter
+  - `checkedMusicalTime.ts` — what `setMusicalTime()` and the `musicalTime` option refuse
   - `latency.ts` — Which latency counts: the app's on the adapter, else the browser's; a take's round trip
   - `EditorEngine.ts` — Transport, selection, loop, zoom + events; follows its arrangement by subscription and hands each change to its `AdapterSync`
 - **Build:** tsup (not vite) — `pnpm typecheck && tsup`. Outputs ESM + CJS + DTS.
@@ -824,7 +825,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
 #### `@dawcore/transport`
 
 - **Purpose:** Native Web Audio transport — replaces Tone.js Transport/scheduling without Tone.js. Tone.js remains available only for effects (consumer-side, optional).
-- **Architecture:** Layered — core (clock/scheduler/timer) → timeline (samples/ticks/tempo: `TempoMap`, `MeterMap`, branded `Tick`/`Sample` types) → audio (track nodes, `ClipPlayer`, metronome) → transport (orchestrator) → adapter (`NativePlayoutAdapter`, the `PlayoutAdapter` bridge for `EditorEngine`)
+- **Architecture:** Layered — core (clock/scheduler/timer) → timeline (samples/ticks/meters: `MeterMap`; core's `TempoMap`; branded `Tick`/`Sample` types) → audio (track nodes, `ClipPlayer`, metronome) → transport (orchestrator) → adapter (`NativePlayoutAdapter`, the `PlayoutAdapter` bridge for `EditorEngine`)
 - **Scheduler:** Sliding-window event generation driven by a Web Worker `setTimeout` tick (25 ms; keeps its cadence in a hidden tab) with ~200ms lookahead; integer-tick loop boundaries (no float drift at loop wrap)
 - **Effects insertion hooks:** `connectTrackEffects(trackId, input, output)` inserts any AudioNode chain (native, WAM, Tone.js) on a track as a pre-fader insert (clips → chain → volume → pan → mute); `connectMasterOutput(node)` / `disconnectMasterOutput()` do the same between the master gain and `audioContext.destination`. The transport has zero knowledge of plugin types.
 - **Events:** `seek(time)` emits a `seek` event (`{ seconds }`) — consumed by the WAM transport bridge among others
@@ -1058,7 +1059,7 @@ Rendered by `MediaElementProvider` only, blocked by `WebAudioProvider` (2):
 - `packages/engine/src/adapterSync.ts` - Keeps the adapter in step with the arrangement
 - `packages/engine/src/heardPosition.ts` - Where a play is heard: latency, look-ahead and loop wraps
 - `packages/engine/src/loopRegion.ts` - The loop region, which stays on its beats
-- `packages/engine/src/musicalTime.ts` - The tempos and time signatures a new engine starts with
+- `packages/engine/src/musicalTime.ts` - The tempos and time signatures of an arrangement (`arrangement.musicalTime`), with and without an engine
 - `packages/engine/src/latency.ts` - Which latency counts: the app's on the adapter, else the browser's; a take's round trip
 - `packages/engine/src/operations/` - Pure clip/timeline/viewport operations
 - `packages/ui-components/src/components/WaveformFrame.tsx` - UI container

@@ -110,11 +110,11 @@ A clip's `startTick` is counted in an engine's `ppqn`. When an engine attaches, 
 
 A `setTempo` places every clip that has a tick on the tick grid of the engine it is called on, swap or no swap, in every undo and redo state and in the base of an open transaction too. An undo after a tempo change therefore brings a clip back to its beat, not to its old seconds (a clip that would pass the limit of clip times there keeps its old seconds). Going to a coarser `ppqn` rounds: a clip on tick 7 of 960 is on tick 1 of 192, and on tick 7 again when an engine at 960 takes over. While the coarser engine plays, a tempo change puts a clip on the nearest tick there is, up to half a tick from its beat (measured: up to 1.0 ms at 192 `ppqn`, 2.5 ms at 100, at 121 bpm). The engine at the first `ppqn` puts it back, to within half a tick of its own.
 
-A new engine keeps the tempos and the time signatures of the arrangement. When an engine is disposed they are read from its adapter (`musicalTime`), also those the app set on the adapter's own transport, and the adapter of the next engine gets them before it gets the tracks, with the ticks converted to its `ppqn`. The clips, also those whose audio is still loading, are then played where their `start` is, and `setTempo()` with the same tempo changes nothing and emits no `statechange`. When the app changed the tempos on the adapter itself (`transport.clearTempos()`), the next `setTempo()` moves the clips and the loop to them, also one with the tempo there is.
+A new engine keeps the tempos and the time signatures of the arrangement. When an engine is disposed they are read from its adapter (`musicalTime`), also those the app set on the adapter's own transport, and the adapter of the next engine gets them before it gets the tracks, with the ticks converted to its `ppqn`. The clips, also those whose audio is still loading, are then played where their `start` is, and `setTempo()` with the same tempo changes nothing and emits no `statechange`. On an adapter without `onMusicalTimeChange`, a tempo the app changes on the adapter itself is not heard: the next `setTempo()` moves the clips and the loop to it, also one with the tempo there is.
 
-- An adapter that comes with tempos or time signatures of its own (`new NativePlayoutAdapter(audioContext, { tempo: 100 })`, or set on it before the engine is built) keeps those, and gets only the other of the two. A default that was set (`tempo: 120`) counts. The clips move to their beats at its tempo.
+- An adapter that comes with tempos or time signatures of its own (`new NativePlayoutAdapter(audioContext, { tempo: 100 })`, or set on it before the engine is built) keeps those, and gets only the other of the two. A default that was set (`tempo: 120`) counts. The clips move to their beats at its tempo. Lists your app gave the arrangement itself (`musicalTime`, or `setMusicalTime()` while no engine played it) go over the ones of the adapter.
 - An adapter that is kept (`engine.dispose({ keepAdapter: true })`) and not changed since gets both from the next arrangement, if an engine has played that one before; else it keeps what it has. After an engine that failed to start on it, an adapter gets what that start had given it replaced in the same way; what you had set on it yourself stays. If you change the adapter after that start, it keeps both lists as they are then.
-- To give the arrangement other tempos when it has several, clear them first: `setTempo(bpm)` is refused on more than one, on a new engine as on the old one. `adapter.transport.clearTempos()` does it on the native transport.
+- To give the arrangement other tempos when it has several, use `arrangement.setMusicalTime()`: `setTempo(bpm)` is refused on more than one, on a new engine as on the old one.
 - An adapter without `musicalTime` (the Tone.js one, which has one tempo) gets the tempo when there is only one. After several it starts at 120, and the clips are drawn and played at their beats there; an adapter with `musicalTime` after it gets them all again, unless `setTempo()` was called meanwhile. A `bpm` given to the engine in between does not replace them. An adapter whose `musicalTime` is not such an object is used as one without it, with a warning. One that is kept for the next arrangement gets that one's tempo in the same way. It also starts at 120 when it refuses the tempo (`setTempo()` returns `false`).
 - Time signatures that cannot be counted in the new `ppqn` (a beat or a bar line between two ticks) are left out, with a warning, and are there again with the next adapter that can count them.
 
@@ -429,6 +429,8 @@ interface Arrangement {
   readonly sources: ValueSource<ArrangementSourcesValue>;
   retry(src: ClipSource): void; // start a source whose load failed again
   readonly canPlay: boolean; // the first ready has happened (#1203)
+  readonly musicalTime: MusicalTime; // every tempo and time signature that was set, whoever set it; ticks of the engine that plays, or did last
+  setMusicalTime(time: MusicalTime): void; // replaces both lists; an empty one is 120 bpm or 4/4. No undo step. Throws for what cannot be played
   holdFirstReady(): () => void; // keep the first ready back; call the result to let it go
 }
 
@@ -528,6 +530,8 @@ interface PlayoutAdapter {
   // when none was set. Setting it replaces both lists, or throws and changes nothing. The engine gives it
   // to the adapter of the next engine on the arrangement; without it, one tempo is handed on (setTempo).
   musicalTime?: MusicalTime;
+  // Takes the one listener told after every change of musicalTime, whoever made it; null takes it away.
+  onMusicalTimeChange?(callback: (() => void) | null): void;
 
   dispose(): void;
 

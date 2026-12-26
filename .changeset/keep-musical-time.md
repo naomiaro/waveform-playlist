@@ -28,7 +28,7 @@ At one tempo, counting in another `ppqn` moves no clip; with several, a clip goe
 
 `engine.getState().bpm` is the tempo at the start of the timeline. A tempo set at a later tick changed it, and `setTempo()` with that same bpm then did nothing.
 
-After a new engine, `setTempo(bpm)` is refused while there are several tempos, as it was on the engine before: call `clearTempos()` on the transport before you set those of another song.
+After a new engine, `setTempo(bpm)` is refused while there are several tempos, as it was on the engine before: give the arrangement those of another song with `arrangement.setMusicalTime()`.
 
 In `<daw-editor>`, tick-based annotations follow a tempo that is set at a tick, and a new adapter.
 

@@ -302,9 +302,9 @@ engine.setLoopRegion(start: number, end: number): void;
 engine.setLoopEnabled(enabled: boolean): void;
 ```
 
-The loop stays on its beats: a tempo change (`setTempo`) moves `loopStart` and `loopEnd` as it moves the clips. A loop from 2 to 2.6 s at 120 bpm is from about 1.71 to 2.23 s at 140 bpm, and goes back to 2 to 2.6 s at 120 bpm. The new times come in the same `statechange` as the new `bpm` and the clips.
+The loop stays on its beats: a tempo change moves `loopStart` and `loopEnd` as it moves the clips. A loop from 2 to 2.6 s at 120 bpm is from about 1.71 to 2.23 s at 140 bpm, and goes back to 2 to 2.6 s at 120 bpm. The new times come in the same `statechange` as the new `bpm` and the clips.
 
-A tempo that is set on the adapter's own transport (`adapter.transport.setTempo()`) is not seen by the engine: the `loopStart`, `loopEnd` and clip times it reports stay as they are until the next tempo change made with `engine.setTempo()`, or a new engine on the arrangement.
+It does so for every tempo change: `engine.setTempo()`, `arrangement.setMusicalTime()`, or one on the adapter's own transport (`adapter.transport.setTempo()`), which an adapter with `onMusicalTimeChange` tells the engine of, as the native one does.
 
 To keep a loop on its seconds, switch it off for the change and set it again. With the loop on, the native transport takes a position past the moved loop's end back into it, and setting the loop again afterwards does not undo that:
 
@@ -811,11 +811,39 @@ A clip's `startTick` is counted in an engine's `ppqn`. When an engine attaches, 
 
 A `setTempo` places every clip that has a tick on the tick grid of the engine it is called on, swap or no swap, in every undo and redo state and in the base of an open transaction too. An undo after a tempo change therefore brings a clip back to its beat, not to its old seconds (a clip that would pass the limit of clip times there keeps its old seconds). Going to a coarser `ppqn` rounds: a clip on tick 7 of 960 is on tick 1 of 192, and on tick 7 again when an engine at 960 takes over. While the coarser engine plays, a tempo change puts a clip on the nearest tick there is, up to half a tick from its beat (measured: up to 1.0 ms at 192 `ppqn`, 2.5 ms at 100, at 121 bpm). The engine at the first `ppqn` puts it back, to within half a tick of its own.
 
-A new engine keeps the tempos and the time signatures of the arrangement. When an engine is disposed they are read from its adapter (`musicalTime`), also those the app set on the adapter's own transport, and the adapter of the next engine gets them before it gets the tracks, with the ticks converted to its `ppqn`. The clips, also those whose audio is still loading, are then played where their `start` is, and `setTempo()` with the same tempo changes nothing and emits no `statechange`. When the app changed the tempos on the adapter itself (`transport.clearTempos()`), the next `setTempo()` moves the clips and the loop to them, also one with the tempo there is.
+The tempos and time signatures belong to the arrangement: `arrangement.musicalTime` reads them, before the first engine, while one plays and between two. They are ticks, as a clip's `startTick`:
 
-- An adapter that comes with tempos or time signatures of its own (`new NativePlayoutAdapter(audioContext, { tempo: 100 })`, or set on it before the engine is built) keeps those, and gets only the other of the two. A default that was set (`tempo: 120`) counts. The clips move to their beats at its tempo.
+```typescript
+const arrangement = createArrangement({
+  tracks,
+  musicalTime: {
+    tempos: [
+      { tick: 0, bpm: 120 },
+      { tick: 3840, bpm: 90, interpolation: 'linear' }, // a ramp from 120 to 90
+    ],
+    meters: [{ tick: 0, numerator: 3, denominator: 4 }],
+  },
+});
+
+// Later: one list is replaced, the other stays
+arrangement.setMusicalTime({
+  ...arrangement.musicalTime,
+  meters: [{ tick: 0, numerator: 7, denominator: 8 }],
+});
+```
+
+- An empty list means that none was set: 120 bpm, 4/4. Core's `tempoOf(arrangement.musicalTime, ppqn)` converts between seconds and ticks with it.
+- While an engine plays the arrangement, `setMusicalTime()` moves the clips and the loop with their beats at once. Without one the lists are kept, the clips keep their seconds, and the next engine plays the lists and moves the clips to their beats. What you set without an engine goes over what the adapter of the next engine was set to.
+- It is no undo step. Each change that is heard or drawn elsewhere is announced to `subscribe()` as `'recompute'`, whoever made it: `setMusicalTime()`, `engine.setTempo()`, or your app on the adapter's own transport (`adapter.transport.setTempo()`, on an adapter with `onMusicalTimeChange`).
+- It throws, and changes nothing, for a list that cannot be played (a `RangeError`: a list starts at tick 0, its ticks increase, a time signature begins on a bar line), for a tempo that would move a clip to 2^22 s or past it, and for several tempos on an engine whose adapter has no `musicalTime` (Tone.js plays one). Such an adapter is told the first time signature (`setMeter`), and all of them can be read from the arrangement.
+- A change made on the transport itself has happened already, so it is not refused: a clip it would move past the limit keeps its start.
+- Set many tempos with one `setMusicalTime()`: a loop of `transport.setTempo(bpm, tick)` moves every clip each time.
+
+A new engine keeps the tempos and the time signatures of the arrangement. When an engine is disposed they are read from its adapter (`musicalTime`), also those the app set on the adapter's own transport, and the adapter of the next engine gets them before it gets the tracks, with the ticks converted to its `ppqn`. The clips, also those whose audio is still loading, are then played where their `start` is, and `setTempo()` with the same tempo changes nothing and emits no `statechange`. On an adapter without `onMusicalTimeChange`, a tempo the app changes on the adapter itself is not heard: the next `setTempo()` moves the clips and the loop to it, also one with the tempo there is.
+
+- An adapter that comes with tempos or time signatures of its own (`new NativePlayoutAdapter(audioContext, { tempo: 100 })`, or set on it before the engine is built) keeps those, and gets only the other of the two. A default that was set (`tempo: 120`) counts. The clips move to their beats at its tempo. Lists your app gave the arrangement itself (`musicalTime`, or `setMusicalTime()` while no engine played it) go over the ones of the adapter.
 - An adapter that is kept (`engine.dispose({ keepAdapter: true })`) and not changed since gets both from the next arrangement, if an engine has played that one before; else it keeps what it has. After an engine that failed to start on it, an adapter gets what that start had given it replaced in the same way; what you had set on it yourself stays. If you change the adapter after that start, it keeps both lists as they are then.
-- To give the arrangement other tempos when it has several, clear them first: `setTempo(bpm)` is refused on more than one, on a new engine as on the old one. `adapter.transport.clearTempos()` does it on the native transport.
+- To give the arrangement other tempos when it has several, use `arrangement.setMusicalTime()`: `setTempo(bpm)` is refused on more than one, on a new engine as on the old one.
 - An adapter without `musicalTime` (the Tone.js one, which has one tempo) gets the tempo when there is only one. After several it starts at 120, and the clips are drawn and played at their beats there; an adapter with `musicalTime` after it gets them all again, unless `setTempo()` was called meanwhile. A `bpm` given to the engine in between does not replace them. An adapter whose `musicalTime` is not such an object is used as one without it, with a warning. One that is kept for the next arrangement gets that one's tempo in the same way. It also starts at 120 when it refuses the tempo (`setTempo()` returns `false`).
 - Time signatures that cannot be counted in the new `ppqn` (a beat or a bar line between two ticks) are left out, with a warning, and are there again with the next adapter that can count them.
 
@@ -1283,6 +1311,7 @@ function createArrangement(options?: CreateArrangementOptions): Arrangement;
 
 interface CreateArrangementOptions {
   tracks?: readonly ArrangementTrack[]; // the first tracks; not an undo step
+  musicalTime?: MusicalTime; // the first tempos and time signatures. Default: none set, 120 bpm and 4/4
   undoLimit?: number; // default 100
   loadSource?: LoadSource; // default: defaultLoadSource
   sourceTimeout?: number; // ms; the total time of one load. Default: no limit (Infinity)
@@ -1365,7 +1394,7 @@ type ArrangementChangeType =
   | 'load' // audio arrived: loading clips became loaded clips (or were removed: removedClips)
   | 'mixer' // one of the mixer setters changed a volume, mute, solo, pan or pan law
   | 'recording' // a take was added or removed (`takes`), or it began to record or is stopping
-  | 'recompute' // every track was gone through again: clip positions after a tempo change, or clip ticks and positions when an engine attached
+  | 'recompute' // musicalTime is another, with clips moved to their beats; or an engine gave clips their ticks and positions
   | 'history'; // only what can be undone or redone changed
 
 interface ArrangementChangeInfo {
@@ -1489,6 +1518,8 @@ interface Arrangement {
   readonly sources: ValueSource<ArrangementSourcesValue>;
   retry(src: ClipSource): void;
   readonly canPlay: boolean; // the first ready has happened (#1203)
+  readonly musicalTime: MusicalTime; // every tempo and time signature that was set, whoever set it; ticks of the engine that plays, or did last
+  setMusicalTime(time: MusicalTime): void; // replaces both lists; an empty one is 120 bpm or 4/4. No undo step. Throws for what cannot be played
   holdFirstReady(): () => void; // keep the first ready back; call the result to let it go
 }
 ```
@@ -1529,6 +1560,9 @@ interface PlayoutAdapter {
    *  was set (120 bpm, 4/4). Setting it replaces both lists, or throws and changes nothing. The engine
    *  gives it to the adapter of the next engine on the arrangement. */
   musicalTime?: MusicalTime; // from core: { tempos: TempoChange[]; meters: MeterEntry[] }, all readonly
+  /** Optional. Takes the one listener that is told after every change of `musicalTime`, whoever made it;
+   *  `null` takes it away. With it the engine follows a tempo set on the adapter's own transport. */
+  onMusicalTimeChange?(callback: (() => void) | null): void;
   dispose(): void;
 
   // Optional, in seconds. How far ahead of its context's clock the position runs (Tone.js 0.1)

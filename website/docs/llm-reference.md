@@ -1448,6 +1448,7 @@ function useCreateArrangement(
 ): Arrangement;
 
 interface UseCreateArrangementOptions {
+  musicalTime?: MusicalTime; // the first tempos and time signatures; later: arrangement.setMusicalTime(). Default: 120 bpm, 4/4
   loadSource?: LoadSource; // how a clip's source is fetched and decoded
   undoLimit?: number; // how many undo steps the arrangement keeps (default 100)
   sourceTimeout?: number; // ms; the total time one load may take. Default: no limit (Infinity)
@@ -3191,6 +3192,7 @@ function createArrangement(options?: CreateArrangementOptions): Arrangement;
 
 interface CreateArrangementOptions {
   tracks?: readonly ArrangementTrack[]; // The first tracks. Not an undo step
+  musicalTime?: MusicalTime; // The first tempos and time signatures. Default: none set (120 bpm, 4/4)
   undoLimit?: number; // Maximum number of undo steps (default 100)
   loadSource?: LoadSource; // How a clip's source becomes an AudioBuffer. Default: defaultLoadSource
   // The two limits on a load, in milliseconds. Infinity: no limit; undefined or null: the default; any other
@@ -3438,6 +3440,16 @@ interface Arrangement {
   // 'failed' is a load that failed (no track changes) or a clip in the CURRENT tracks that could not be made from its audio
   // (it stays a LoadingClip; error.message is 'clip "<id>": <reason>'; other clips of the source are still loaded; a clip only an undo or redo state holds does not count)
   retry(src: ClipSource): void; // Start a source whose LOAD failed again. Does nothing for any other source, also one shown as failed because a clip could not be made
+  /** Every tempo and time signature that was set, whoever set it (this, the engine, <daw-editor>, the app on
+   *  the adapter's transport). Same object until it changes. Ticks of the engine that plays, or of the last one;
+   *  before the first engine they are taken as that engine's. */
+  readonly musicalTime: MusicalTime;
+  /** Replaces both lists; one passed as it was read stays: { ...arrangement.musicalTime, meters }. An empty list
+   *  is 120 bpm or 4/4. Not an undo step; announced as 'recompute'. With an engine the clips and the loop move with
+   *  their beats at once, without one when the next engine plays them. Throws and changes nothing: RangeError for a
+   *  list that cannot be played or a clip moved to 2^22 s or past it; Error for several tempos on an adapter
+   *  without musicalTime (Tone.js). */
+  setMusicalTime(time: MusicalTime): void;
   readonly canPlay: boolean; // sources' canPlay (#1203): a press of Play would play; both editors read it, and a take waits for it
   holdFirstReady(): () => void; // Keep the first ready back until the returned function is called (tracks on their way:
   // a project being fetched). Holds add up; a second call of the function does nothing; after the first ready it does nothing
@@ -6580,6 +6592,34 @@ interface TempoChange {
 interface MusicalTime {
   readonly tempos: readonly TempoChange[];
   readonly meters: readonly Readonly<MeterEntry>[];
+}
+
+/** Converts with `time`, whose ticks are counted in `ppqn`: seconds and ticks, not rounded, and the meters. An
+ *  empty list is 120 bpm or 4/4. Throws for tempos TempoMap.fromTempos refuses; the meters are not checked. */
+function tempoOf(time: MusicalTime, ppqn: number): SnapTempo;
+
+/** The tempos of a timeline, immutable: an edit returns a new map. From core (it was in @dawcore/transport). */
+class TempoMap {
+  constructor(ppqn: number, bpm?: number); // default 120
+  static fromTempos(ppqn: number, tempos: readonly TempoChange[]): TempoMap; // throws for a list that is not one
+  readonly entries: readonly TempoEntry[]; // in tick order, frozen
+  readonly entryCount: number;
+  getTempo(atTick?: number): number;
+  withTempo(bpm: number, atTick?: number, options?: SetTempoOptions): TempoMap;
+  withoutTempo(atTick: number): TempoMap; // the one at tick 0 stays
+  withoutTempos(): TempoMap; // only the one at tick 0
+  ticksToSeconds(ticks: number): number;
+  secondsToTicks(seconds: number): number; // a whole tick
+  secondsToTicksExact(seconds: number): number;
+}
+interface TempoEntry {
+  readonly tick: number;
+  readonly bpm: number;
+  readonly interpolation: TempoInterpolation;
+  readonly secondsAtTick: number;
+}
+interface SetTempoOptions {
+  interpolation?: TempoInterpolation;
 }
 
 /** One meter segment that reaches into a tick range, from {@link meterSegmentsInRange}. */

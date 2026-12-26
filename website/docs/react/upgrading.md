@@ -739,10 +739,10 @@ grep -rnE "setTempo|new EditorEngine|setMeter|getState\(\)\.bpm" src
 
 **Replace with:** code of yours that sets the same tempos and time signatures again on each new engine can go. It can also stay, but with several tempos its `setTempo(bpm)` without a tick is refused with a warning each time (`setTempo(bpm, 0)` is not). These need a change:
 
-- Code that counts on 120 bpm sets it: `engine.setTempo(120)`. A timeline with several tempos refuses that: clear them first, as in the last point.
+- Code that counts on 120 bpm sets it: `engine.setTempo(120)`. A timeline with several tempos refuses that: replace them, as in the last point.
 - Code that waits for the `statechange` of setting the tempo again reads `engine.getState().bpm` instead: a tempo the engine has already changes nothing and emits none (unless your app changed the tempos on the adapter itself since).
 - Code that calls `adapter.setTempo(bpm)` only because a `bpm` given to the engine did not reach the adapter goes.
-- Code that sets the tempos of another song on a new engine clears the ones there are first. `setTempo(bpm)` without a tick is refused, with a warning, on a transport that has more than one:
+- Code that sets the tempos of another song on a new engine replaces them with `arrangement.setMusicalTime()`. `setTempo(bpm)` without a tick is refused, with a warning, on a transport that has more than one:
 
 ```ts
 // Before: the new engine had none
@@ -750,9 +750,70 @@ engine.setTempo(100);
 engine.setTempo(80, 7680);
 
 // After
-adapter.transport.clearTempos(); // a NativePlayoutAdapter
-engine.setTempo(100);
-engine.setTempo(80, 7680);
+arrangement.setMusicalTime({
+  ...arrangement.musicalTime,
+  tempos: [
+    { tick: 0, bpm: 100 },
+    { tick: 7680, bpm: 80 },
+  ],
+});
+```
+
+## The arrangement owns the tempo and the time signature, and a change on the transport moves the clips
+
+**Packages:** `@waveform-playlist/engine`, `browser`, `@dawcore/transport`.
+
+`arrangement.musicalTime` is every tempo and time signature, with or without an engine, and `arrangement.setMusicalTime({ tempos, meters })` replaces them. `useCreateArrangement` and `createArrangement` take them as the option `musicalTime`.
+
+A tempo your app sets on the native transport itself (`adapter.transport.setTempo()`, `clearTempos()`) now moves the clips, the loop and the annotations that count in ticks, and `engine.getState().bpm` follows. In v18 the transport played the clips at their new places while the editor drew them at the old ones, until the next `engine.setTempo()`. The change is announced to `arrangement.subscribe()` as `'recompute'`, and so is a change of the time signature.
+
+An audio adapter of your own that has `musicalTime` tells the engine of such a change with the new optional method `onMusicalTimeChange(callback)`. Without it nothing changes for your adapter.
+
+**Find:**
+
+```bash
+grep -rnE "transport\.(setTempo|removeTempo|clearTempos)|engine\.setTempo" src
+```
+
+**Replace with:** a second call that only made the engine follow goes. Several tempos are set in one call, which moves the clips once:
+
+```ts
+// Before
+adapter.transport.clearTempos();
+adapter.transport.setTempo(100, 0);
+adapter.transport.setTempo(80, 7680);
+engine.setTempo(100, 0); // for the clips
+
+// After
+arrangement.setMusicalTime({
+  ...arrangement.musicalTime,
+  tempos: [
+    { tick: 0, bpm: 100 },
+    { tick: 7680, bpm: 80 },
+  ],
+});
+```
+
+## `TempoMap` is imported from core
+
+**Packages:** `@waveform-playlist/core`, `@dawcore/transport`.
+
+`TempoMap` and the types `TempoEntry`, `SetTempoOptions` and `TempoMapInternalToken` moved to `@waveform-playlist/core`. `@dawcore/transport` does not export them any more. The ticks of core's `TempoMap` are plain numbers: where your code needs the transport's `Tick`, write `as Tick`, or use the transport's own `timeToTick()`.
+
+**Find:**
+
+```bash
+grep -rnwE "TempoMap|TempoEntry|SetTempoOptions|TempoMapInternalToken" src
+```
+
+**Replace with:**
+
+```ts
+// Before
+import { TempoMap, type SetTempoOptions } from '@dawcore/transport';
+
+// After
+import { TempoMap, type SetTempoOptions } from '@waveform-playlist/core';
 ```
 
 ## `TempoInterpolation` is imported from core

@@ -337,7 +337,7 @@ The options are provider state. Each starts from its field of the provider's `an
 
 `WebAudioProvider` only. The loop region, in seconds, which is separate from the selection. The value changes on a loop change.
 
-The loop stays on its beats: a tempo change on the engine (`playoutRef.current.setTempo(140)`) moves `loopStart` and `loopEnd`, as it moves the clips. A loop set on the engine itself is not followed; use `setLoopRegion` of `useEditorControls()`. Nor is a tempo set on the adapter's own transport: the times of the loop and the clips are then not updated.
+The loop stays on its beats: a tempo change (`arrangement.setMusicalTime()`, `playoutRef.current.setTempo(140)`, or one on the native adapter's own transport) moves `loopStart` and `loopEnd`, as it moves the clips. A loop set on the engine itself is not followed; use `setLoopRegion` of `useEditorControls()`.
 
 ```typescript
 function useLoop(): LoopContextValue;
@@ -573,6 +573,7 @@ function useCreateArrangement(
 ): Arrangement;
 
 interface UseCreateArrangementOptions {
+  musicalTime?: MusicalTime; // the first tempos and time signatures (from core). Default: 120 bpm, 4/4
   loadSource?: LoadSource; // how a clip's source is fetched and decoded
   undoLimit?: number; // how many undo steps the arrangement keeps (default 100)
   sourceTimeout?: number; // ms; the total time one load may take. Default: no limit (Infinity)

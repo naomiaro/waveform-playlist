@@ -286,7 +286,7 @@ new Transport(audioContext: AudioContext, options?: TransportOptions)
 - `setTempo(bpm, atTick?, options?)` / `getTempo(atTick?: Tick)` — options: `{ interpolation: 'step' | 'linear' | { type: 'curve', slope } }`. Returns `boolean`: a defaulted `atTick` is the single-BPM convenience path and is refused (with a warning) when the tempo map has more than one entry — pass an explicit `atTick` to modify a tempo curve.
 - `removeTempo(atTick: Tick)` — remove the tempo entry at a tick (the tick-0 entry cannot be removed)
 - `clearTempos()` — remove all tempo entries
-- `tempoMap` (getter) — the current `TempoMap`. It is an immutable value: every edit that changes the map swaps in a new one, so a reference you hold keeps converting with the tempo it had. `TempoMap` itself exposes `withTempo(bpm, atTick?, options?)`, `withoutTempo(atTick)`, `withoutTempos()` (each returns a new map) and `entries` (frozen, tick-ordered, with cumulative `secondsAtTick`).
+- `tempoMap` (getter) — the current `TempoMap` (`@waveform-playlist/core`). It is an immutable value: every edit that changes the map swaps in a new one, so a reference you hold keeps converting with the tempo it had. `TempoMap` itself exposes `withTempo(bpm, atTick?, options?)`, `withoutTempo(atTick)`, `withoutTempos()` (each returns a new map) and `entries` (frozen, tick-ordered, with cumulative `secondsAtTick`).
 - `setMeter(numerator, denominator, atTick?: Tick)` / `getMeter(atTick?: Tick)` — the numerator a whole number from 1 to 32, the denominator a power of 2 up to 32 whose beat is a whole number of ticks at the ppqn, and `atTick` on a bar line of the meter there (`barToTick(bar)` gives one); anything else throws and changes nothing. Later meter changes keep their bar numbers: their ticks follow
 - `musicalTime` (get and set, also on `NativePlayoutAdapter`) — every tempo and time signature that was set, as plain data (`MusicalTime` from `@waveform-playlist/core`: `{ tempos: [{ tick, bpm, interpolation }], meters: [{ tick, numerator, denominator }] }`); a list is empty when none was set. Setting it replaces both lists, an empty one with 120 bpm or 4/4, or throws and changes nothing. A new `EditorEngine` gives its adapter the one the engine before it left
 - `removeMeter(atTick: Tick)` / `clearMeters()` — after a removal the later changes keep their bar numbers too
@@ -353,7 +353,7 @@ new NativePlayoutAdapter(audioContext: AudioContext, options?: NativePlayoutAdap
 
 ### Advanced (Low-Level Building Blocks)
 
-For consumers assembling a custom scheduler or embedding transport internals elsewhere, the layers underneath `Transport` are also exported: `Clock`, `Scheduler`, `Timer`, `SampleTimeline`, `TempoMap`, `MeterMap`, `MasterNode`, `TrackNode`, `ClipPlayer`, `MetronomePlayer`. See [`src/index.ts`](https://github.com/naomiaro/waveform-playlist/blob/main/packages/transport/src/index.ts) for the full export list — most consumers only need `Transport` and `NativePlayoutAdapter`.
+For consumers assembling a custom scheduler or embedding transport internals elsewhere, the layers underneath `Transport` are also exported: `Clock`, `Scheduler`, `Timer`, `SampleTimeline`, `MeterMap`, `MasterNode`, `TrackNode`, `ClipPlayer`, `MetronomePlayer`. See [`src/index.ts`](https://github.com/naomiaro/waveform-playlist/blob/main/packages/transport/src/index.ts) for the full export list — most consumers only need `Transport` and `NativePlayoutAdapter`.
 
 ## Examples
 

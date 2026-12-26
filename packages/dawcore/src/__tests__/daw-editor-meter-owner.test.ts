@@ -99,8 +99,10 @@ describe('a meter the page sets', () => {
     editor.timeSignature = [3, 4];
     expect(adapter.musicalTime.meters).toEqual(CHANGING);
     expect(String(warn.mock.calls[0][0])).toMatch(/timeSignature \[3, 4\] ignored: .*meterEntries/);
-    // Nor on the next engine: it was refused.
+    // Nor asked of the next engine: it was refused.
+    warn.mockClear();
     const next = await reinsert(editor);
+    expect(warn).not.toHaveBeenCalled();
     expect(next.musicalTime.meters).toEqual(CHANGING);
     expect(editor.timeSignature).toEqual([4, 4]);
     editor.meterEntries = THREE_FOUR;

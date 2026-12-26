@@ -224,7 +224,7 @@ Transport-specific APIs are on the `NativePlayoutAdapter` reference:
 
 ```javascript
 // Transport-specific APIs are on the NativePlayoutAdapter
-adapter.transport.setTempo(140); // the editor does not see it, nor does `editor.bpm`: `editor.bpm = 140` moves the clips and the loop too
+adapter.transport.setTempo(140); // the clips, the loop and `editor.bpm` follow; the next adapter gets the page's `bpm`, if it set one
 adapter.transport.setMeter(3, 4);
 adapter.transport.setMetronomeEnabled(true);
 adapter.transport.setCountIn(true);
@@ -594,7 +594,7 @@ An invalid number attribute draws its default or is ignored, with a warning; the
 
 The editor is a `role="group"` named `Audio editor`: `<daw-editor aria-label="Podcast">` names it yourself (each editor on a page its own), and a `role` you write wins too. Neither appears on the element while you set none.
 
-JS properties: `adapter` (required `PlayoutAdapter`), `arrangement` (the arrangement the editor plays: its own, whose content the `<daw-track>` elements in it declare, or one the app hands in with `editor.arrangement = createArrangement({ tracks })`, played alone until `null`; the adapter is kept across the swap, and a running take ends and is saved into the arrangement it was started on), `recordingStream`, `bpm`, `ppqn` (when the engine is built, the `ppqn` of the adapter it is built with replaces it if that one is valid, with a warning when that replaces a value the page set, also at a later build if earlier adapters kept it; while an engine exists, another value is ignored with a warning), `timeSignature` (a meter of core's rule, `meterProblem`; anything else is ignored with a warning, `null` sets 4/4), `meterEntries` (meter changes from tick 0, increasing, each on a bar line of the one before, core's `meterEntriesProblem`; anything else is ignored with a warning, `null` or `[]` clears them; a `ppqn` the meter cannot use is ignored too; a meter is checked at the `ppqn` the editor has when it is set, so set a `ppqn` equal to the adapter's first (setting the adapter first works only on an editor already in the document); the adapter's `ppqn` clears a list it cannot use and turns a time signature it cannot use into 4/4), `secondsToTicks` / `ticksToSeconds` (variable-tempo callbacks), `spectrogramConfig`, `spectrogramColorMap`, `selectedTrackId` (writable: an id `editor.tracks` lists selects it and fires `daw-track-select`; `null` clears it; the editor keeps it across a new adapter or a reparent), `selectedClipId` (writable too: it selects the clip's track and fires `daw-clip-select`), `clipShortcuts` and `clipControlsText` (the keys of a focused clip and the words of `<daw-clip-controls>`), `trackControlStrings` (every word the track controls draw or speak; see [Track control elements](#track-control-elements)), `announcementText` (`Partial<AnnouncementText>` of `@waveform-playlist/core`: the words announced to a screen reader, English for each message left out, `''` for silence; [every message](https://naomiaro.github.io/waveform-playlist/docs/react/guides/screen-readers)). Read-only: `engine`, `audioContext` (from the adapter), `tracks`, `selection`, `currentTime`, `canUndo` / `canRedo`, `canPlay` (a `play()` would play: the arrangement's `canPlay`, `false` until the first ready of the arrangement played, when `daw-ready` fires), `isPlaying`, `isStarting` (a play was asked for and waits for the audio context; `daw-starting` was sent, and `pause()` and `stop()` cancel it), `isPaused` (a play was paused and not stopped since), `isRecording` (a take is starting or recording).
+JS properties: `adapter` (required `PlayoutAdapter`), `arrangement` (the arrangement the editor plays: its own, whose content the `<daw-track>` elements in it declare, or one the app hands in with `editor.arrangement = createArrangement({ tracks })`, played alone until `null`; the adapter is kept across the swap, and a running take ends and is saved into the arrangement it was started on), `recordingStream`, `bpm`, `ppqn` (when the engine is built, the `ppqn` of the adapter it is built with replaces it if that one is valid, with a warning when that replaces a value the page set, also at a later build if earlier adapters kept it; while an engine exists, another value is ignored with a warning), `timeSignature` (a meter of core's rule, `meterProblem`; anything else is ignored with a warning, `null` sets 4/4; it reads the one in use at the start of the timeline, and does not replace several that the page did not set), `meterEntries` (it reads the ones in use when there are several, whoever set them; meter changes from tick 0, increasing, each on a bar line of the one before, core's `meterEntriesProblem`; anything else is ignored with a warning, `null` or `[]` clears them; a `ppqn` the meter cannot use is ignored too; a meter is checked at the `ppqn` the editor has when it is set, so set a `ppqn` equal to the adapter's first (setting the adapter first works only on an editor already in the document); the adapter's `ppqn` clears a list it cannot use and turns a time signature it cannot use into 4/4), `secondsToTicks` / `ticksToSeconds` (variable-tempo callbacks), `spectrogramConfig`, `spectrogramColorMap`, `selectedTrackId` (writable: an id `editor.tracks` lists selects it and fires `daw-track-select`; `null` clears it; the editor keeps it across a new adapter or a reparent), `selectedClipId` (writable too: it selects the clip's track and fires `daw-clip-select`), `clipShortcuts` and `clipControlsText` (the keys of a focused clip and the words of `<daw-clip-controls>`), `trackControlStrings` (every word the track controls draw or speak; see [Track control elements](#track-control-elements)), `announcementText` (`Partial<AnnouncementText>` of `@waveform-playlist/core`: the words announced to a screen reader, English for each message left out, `''` for silence; [every message](https://naomiaro.github.io/waveform-playlist/docs/react/guides/screen-readers)). Read-only: `engine`, `audioContext` (from the adapter), `tracks`, `selection`, `currentTime`, `canUndo` / `canRedo`, `canPlay` (a `play()` would play: the arrangement's `canPlay`, `false` until the first ready of the arrangement played, when `daw-ready` fires), `isPlaying`, `isStarting` (a play was asked for and waits for the audio context; `daw-starting` was sent, and `pause()` and `stop()` cancel it), `isPaused` (a play was paused and not stopped since), `isRecording` (a take is starting or recording).
 
 Methods:
 
@@ -2109,12 +2109,47 @@ The React provider keeps them in the same way. It needs `@waveform-playlist/engi
 grep -rnE "daw-editor|\.arrangement *=|setTempo|setMeter|NativePlayoutAdapter\(" src
 ```
 
-**Replace with:** a page that counts on 120 bpm says so: `<daw-editor bpm="120">` (refused, as above, while there are several tempos). To give an editor the tempos of another song, clear the ones there are first; `setTempo(bpm)` is refused while there is more than one:
+**Replace with:** a page that counts on 120 bpm says so: `<daw-editor bpm="120">` (refused, as above, while there are several tempos). To give an editor the tempos of another song, replace them; `setTempo(bpm)` is refused while there is more than one:
 
 ```javascript
+editor.arrangement.setMusicalTime({ tempos: [{ tick: 0, bpm: 100 }], meters: [] });
+```
+
+### The tempos and time signatures belong to the arrangement, and the editor draws the ones that play
+
+`editor.arrangement.musicalTime` is every tempo and time signature, with or without an adapter, and `editor.arrangement.setMusicalTime({ tempos, meters })` replaces them. `bpm`, `timeSignature` and `meterEntries` of the editor are requests to it, and read what is in use.
+
+- **A tempo set on `adapter.transport`** moves the clips, the loop and the tick-based annotations, and `editor.bpm` reads it. Before, the transport played the clips at their new places while the editor drew them at the old ones.
+- **`timeSignature` and `meterEntries` reach the adapter.** The metronome and the count-in of the native transport count in the meter the ruler shows. Before, they were drawn only, and the page set the meter on the transport as well.
+- **A time signature set elsewhere is drawn:** on `adapter.transport.setMeter()`, or on an arrangement the page swaps in. Before, the ruler, the grid and the snap stayed at the editor's.
+- `timeSignature` does not replace several time signatures that the page did not set itself: it warns and is dropped, as a `bpm` is for several tempos. `meterEntries = null` clears any list.
+- What the page set is given to each new adapter, as its `bpm` is.
+- An annotation edge that is held while the time signature changes goes back, as it does when the tempo changes.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "transport\.(setTempo|clearTempos|setMeter|clearMeters)|timeSignature|meterEntries" .
+```
+
+**Replace with:** set each once. A page that set the meter on the editor and on the transport drops one of the two, and several tempos go into one call:
+
+```javascript
+// Before
 adapter.transport.clearTempos();
-adapter.transport.clearMeters();
-editor.bpm = 100;
+adapter.transport.setTempo(100, 0);
+adapter.transport.setTempo(80, 7680);
+adapter.transport.setMeter(3, 4);
+editor.timeSignature = [3, 4];
+
+// After
+editor.arrangement.setMusicalTime({
+  tempos: [
+    { tick: 0, bpm: 100 },
+    { tick: 7680, bpm: 80 },
+  ],
+  meters: [{ tick: 0, numerator: 3, denominator: 4 }],
+});
 ```
 
 ### Tick-based annotations are where the clips are when the timeline has several tempos

@@ -85,6 +85,8 @@ Drives the scheduler from a **Web Worker `setTimeout` loop** (default 25 ms, `DE
 
 `Transport.musicalTime` (and `NativePlayoutAdapter`'s, for the engine) is core's `MusicalTime`: the entries of both maps as plain data, without the derived `secondsAtTick` / `barAtTick`. A list is `[]` until something is set (an option, `setTempo`, `clearTempos`, `setMeter`, `clearMeters`; `_isTempoSet`, `_isMeterSet`), also when what is set is the default: a new engine fills only the empty list, so a page's `{ tempo: 120 }` has to count. A new method that edits a map sets its flag. The setter validates both lists before it changes anything (`TempoMap.fromTempos`, one pass; `MeterMap.replaceMeters`, in place, since the metronome holds the map), then goes through `_replaceTempoMap` as every tempo change does. `musical-time.test.ts`.
 
+**`onMusicalTimeChange(callback)`:** the adapter hands `tempochange` and `meterchange` on to the one listener, the engine's, so every change is heard, also one the app makes on `adapter.transport`. `musicalTime = …` sends both events after both maps are replaced; the engine compares what it reads and follows once.
+
 ## Tempo Automation
 
 `TempoInterpolation` type (core's; not re-exported): `'step'` (instant, default), `'linear'` (exact logarithmic integral, exponential inverse), `{ type: 'curve', slope }` (Möbius-Ease, slope 0-1 exclusive, exact closed-form integral AND inverse — see below). `Transport.setTempo(bpm, atTick, { interpolation })` / `TempoMap.withTempo(...)` third param is optional. First entry is always `'step'` (no previous to ramp from). `_derive`/`_segmentSeconds` account for interpolation type per segment when building the successor map.
@@ -107,6 +109,8 @@ Drives the scheduler from a **Web Worker `setTimeout` loop** (default 25 ms, `DE
 SampleTimeline converts between samples, seconds, and ticks (via TempoMap). The Scheduler works in integer ticks — seconds from the Clock are converted at the top of `advance()`. MetronomePlayer receives ticks directly; ClipPlayer converts them to seconds via TempoMap.
 
 ### TempoMap Is an Immutable Value
+
+It is core's (`packages/core/src/tempoMap.ts`), with plain numbers as ticks and not re-exported here; the transport brands a tick where it hands one out (`timeToTick`).
 
 `TempoMap` never mutates: `withTempo(bpm, atTick, options)`, `withoutTempo(atTick)` and `withoutTempos()` return a NEW map (there are no `setTempo`/`removeTempo`/`clearTempos` mutators on the map). `entries` is a frozen, tick-ordered snapshot with cumulative `secondsAtTick`; `_derive` recomputes the cache from the edit point into a fresh sealed array, reusing the untouched prefix entries by reference. Curve `interpolation` objects are COPIED and frozen (a caller mutating its own options object cannot change the map). `atTick` is validated (non-negative integer) like BPM. The entries constructor form needs a module-private token (`INTERNAL`) — `new TempoMap(ppqn, [])` from outside throws. `withoutTempo` of tick 0 or of an absent tick returns the same map. Pattern after SoundCraft's `TempoMap` (a plain `Clone` value the engine owns).
 
@@ -240,7 +244,7 @@ Thin bridge to `EditorEngine`. Implements all `PlayoutAdapter` methods (required
 - **Scheduler lookahead ≠ perceptible latency** — The 200ms lookahead is scheduling headroom only. `source.start(when)` uses precise `AudioContext.currentTime` values, so audio plays at the exact right time. Recording latency compensation only needs the device's latency (the adapter's `roundTripLatency` or `outputLatency` when the app gave one, else the context's), not that plus the lookahead.
 - **Safari AudioContext Warmup** — `audioContext.resume()` resolves but Safari's audio thread may not be ready to output samples. `NativePlayoutAdapter.init()` waits for `currentTime` to advance past `outputLatency` (fallback 20ms) before returning, with a 2s timeout and `state === 'closed'` guard to prevent infinite hang. Without this, clips scheduled at time 0 have audible start delay on Safari.
 - **onPositionJump Strict Less-Than** — `ClipPlayer.onPositionJump` uses strict `<` (not `<=`) for clip start boundary: `clipStartSample < newSample`. Clips starting exactly AT the position are handled by `generate()`, not `onPositionJump`. Using `<=` causes double-scheduling (both produce the same clip).
-- **Offline math repros via tsx** — `npx tsx` can import timeline classes straight from source (`import { TempoMap } from '.../packages/transport/src/timeline/tempo-map.ts'`) for fast tempo/alignment math verification in Node, no browser or AudioContext needed (TempoMap/MeterMap are pure).
+- **Offline math repros via tsx** — `npx tsx` can import timeline classes straight from source (`import { TempoMap } from '.../packages/core/src/tempoMap.ts'`) for fast tempo/alignment math verification in Node, no browser or AudioContext needed (TempoMap/MeterMap are pure).
 
 ## Critical Gotchas
 
