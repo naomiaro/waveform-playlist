@@ -104,7 +104,7 @@ adapter.transport.setCountIn(true);
 
 ### Tone.js (effects, MIDI synths)
 
-Uses Tone.js for audio processing. Plays several tempos and ramps, as the native adapter; Tone's own `getTransport().bpm` does not follow them. **Required for MIDI playback** — the native adapter has no MIDI synth, so MIDI clips render as piano-roll but play silently on it.
+Uses Tone.js for audio processing. Plays several tempos and ramps, as the native adapter, and Tone's own Transport runs at them: [your own Tone.js parts beside the clips](https://naomiaro.github.io/waveform-playlist/next/docs/framework-agnostic/engine#your-own-tonejs-parts-beside-the-clips). **Required for MIDI playback** — the native adapter has no MIDI synth, so MIDI clips render as piano-roll but play silently on it.
 
 ```bash
 npm install @waveform-playlist/playout tone
@@ -2099,6 +2099,8 @@ grep -rnE "daw-annotation|playActive" src
 - **`adapter.transport.setTempo()`, `removeTempo()`, `clearTempos()`, `setMeter()`, `removeMeter()` and `clearMeters()` throw** while the editor plays the adapter. Before, the transport played the clips at their new places while the editor drew them at the old ones.
 - **What the page set on an adapter before the editor took it is replaced,** with a warning when it differs: `new NativePlayoutAdapter(audioContext, { tempo: 100 })` plays at the arrangement's tempo, 120 when it has none. Before, an editor without a `bpm` set 120 on the adapter, and one with it the `bpm`.
 - **The Tone.js adapter plays several tempos and ramps.** Before, a tempo at a tick threw.
+- **On the Tone.js adapter, `Tone.getTransport()` runs at the arrangement's tempos and first time signature,** so what the page schedules on it in beats is on the beats of the clips. Before, it stayed at 120 bpm. A `bpm` the page writes there is put back, with a warning; `createToneAdapter({ ppqn: 960 })` sets its `PPQ` too, when nothing is on it yet ([Your own Tone.js parts beside the clips](https://naomiaro.github.io/waveform-playlist/next/docs/framework-agnostic/engine#your-own-tonejs-parts-beside-the-clips)).
+- **On the Tone.js adapter, a play with an end is heard to its end.** It stopped up to 0.1 s early.
 - **An editor that is inserted again, also with a new adapter, has every tempo and time signature it had.** Before, the new adapter had only the editor's `bpm`, and 4/4.
 - **`bpm` moves the clips to their beats at it,** those whose audio is still loading too. An arrangement made at 140 bpm in an editor with `bpm="100"` is drawn and played at 100; before, it was drawn at 140 and the native adapter played it at 100. Without `bpm` the editor takes the arrangement's tempo, also after a swap (`editor.arrangement = …`).
 - **`editor.bpm` is the tempo in use** (the first, when there are several); the attribute keeps the page's text. Several tempos refuse a `bpm`, with a warning. Before, it was the number asked for, and did not follow `editor.engine.setTempo()`. A page's `bpm` is given to each new engine, until one refuses it: to keep a tempo over an insert, set `editor.bpm`.

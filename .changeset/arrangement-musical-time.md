@@ -9,7 +9,7 @@
 
 The arrangement owns the tempos and time signatures, and nothing else keeps them. `arrangement.musicalTime` reads them, before the first engine, while one plays and between two, and `arrangement.setMusicalTime({ tempos, meters })` replaces them; the clips and the loop move with their beats. `createArrangement` and `useCreateArrangement` take them as the option `musicalTime`. It is no undo step. `engine.setTempo()` and the `bpm`, `timeSignature` and `meterEntries` of `<daw-editor>` ask the arrangement.
 
-**The Tone.js adapter plays several tempos and ramps:** clips, MIDI notes, the loop, bounded plays and the exported file, as the native transport does. It threw for a tempo at a tick. Tone's own `getTransport().bpm` does not follow the arrangement.
+**The Tone.js adapter plays several tempos and ramps:** clips, MIDI notes, the loop, bounded plays and the exported file, as the native transport does. It threw for a tempo at a tick.
 
 **Breaking: a native transport that an engine plays refuses tempos and time signatures of its own.** `transport.setTempo()`, `removeTempo()`, `clearTempos()`, `setMeter()`, `removeMeter()` and `clearMeters()` throw an error that names `arrangement.setMusicalTime()`. The clips stayed where they were drawn, while the transport played them elsewhere. What was set on an adapter before an engine takes it (`new NativePlayoutAdapter(audioContext, { tempo: 100 })`) is replaced by the arrangement's, with a warning when it differs. A transport without an engine is as before.
 

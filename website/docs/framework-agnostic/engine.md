@@ -851,13 +851,42 @@ Both adapters play several tempos and ramps: clips, MIDI notes, the loop, bounde
 
 **On the native transport, set nothing on the transport itself while an engine plays it.** `adapter.transport.setTempo()`, `removeTempo()`, `clearTempos()`, `setMeter()`, `removeMeter()` and `clearMeters()` then throw an error that names `arrangement.setMusicalTime()`. What your app set on the transport before the engine was built (`new NativePlayoutAdapter(audioContext, { tempo: 100 })` too) is replaced by what the arrangement has, 120 bpm and 4/4 when it has none, with a warning when that differs. A transport without an engine is yours, and after `engine.dispose({ keepAdapter: true })` it is again, at the tempos it last played.
 
-**On the Tone.js adapter, Tone's own tempo does not follow.** The adapter plays the arrangement's tempos, but `getTransport().bpm` keeps the value it has (120 unless your app sets it). What your app itself schedules on Tone's transport in beats (`'4n'`, a synced `Tone.Loop`) plays at that value, not at the arrangement's tempos.
+**On the Tone.js adapter, Tone's own Transport runs at the arrangement's tempos** while an engine plays the adapter, so that what your app schedules on it in beats is on the beats of the clips: [Your own Tone.js parts beside the clips](#your-own-tonejs-parts-beside-the-clips).
 
 A new engine plays the tempos and time signatures the arrangement has: its adapter is told them before it gets the tracks, with the ticks in its `ppqn`. A clip that is off its beat there is moved to it, one whose audio is still loading too.
 
 - Time signatures that cannot be counted in the new `ppqn` (a beat or a bar line between two ticks) are left out, with a warning, and are there again with the next engine that can count them.
 - A `bpm` that is given to the engine is set as `setTempo(bpm)` sets it: an arrangement made at 140 bpm and given to an engine with `bpm: 100` is drawn and played at 100. When the arrangement has several tempos, or when a clip would pass the limit of clip times, it is not set, with a warning.
 - An adapter that throws on the tempos, or on the `bpm`, stops the build: the constructor throws, the engine is not attached to the arrangement, and the tempos stay with the arrangement for the next adapter. Dispose the adapter yourself, or build with it again.
+
+### Your own Tone.js parts beside the clips
+
+With the Tone.js adapter, your app can schedule on `Tone.getTransport()` itself, in Tone's notation, and play, pause, seek, loop and change the tempo through the engine or the editor. `"4n"` is a quarter note of the song, `"2:0:0"` the start of its third bar, under one tempo, several, or a glide. The [Tone Transport example](https://naomiaro.github.io/waveform-playlist/next/examples/tone-transport) does it, with a readout of how far each event is from the clips.
+
+```typescript
+import * as Tone from 'tone';
+import { createToneAdapter } from '@waveform-playlist/playout';
+
+// First the adapter: it gives Tone its audio context, and with it a new Transport.
+const adapter = createToneAdapter({ ppqn: 960 });
+
+const hat = new Tone.NoiseSynth().toDestination();
+new Tone.Loop((time) => hat.triggerAttackRelease('32n', time), '4n').start(0);
+Tone.getTransport().schedule((time) => hat.triggerAttackRelease('8n', time), '2:0:0');
+Tone.getTransport().schedule((time) => hat.triggerAttackRelease('8n', time), '4800i'); // beat 6
+```
+
+- **Create the adapter before your parts.** A part made before it is on another Transport, which nobody starts. In React, make them once the provider is ready (`useIsPlaying().canPlay`), since `useToneAdapter` makes the adapter.
+- **Give the adapter a `ppqn` to count in ticks.** It is also the `PPQ` of Tone's Transport, so `"960i"` counts the ticks of a clip's `startTick`. Without one Tone has its own 192. Do not set `Tone.getTransport().PPQ` yourself: Tone keeps its parts in ticks and does not convert them, so the ones you have would play at the wrong speed. For the same reason an adapter leaves the PPQ as it is, with a warning, when something is on the Transport already or the PPQ would be above 15360. The clips are on their beats all the same. Tone calls back on every tick: about 1 ms of work for each second of play at 192 (at 120 bpm), 2 ms at 480 and 4 ms at 960.
+- **Change the tempo with `arrangement.setMusicalTime()`,** not with `Tone.getTransport().bpm`. A `bpm` your app writes is put back to the song's tempo, with a warning that names the call. Tone has it for about 50 ms, and your parts are back on the beat within half a second more; the clips do not move. The same half second follows a tempo change while the song plays.
+- **Prefer `Tone.Loop` and `Transport.schedule()` where a fraction of a tick counts.** `Tone.Part` and `Tone.Sequence` round their events to whole ticks: at 90 bpm and 192 ticks a step can be 3.5 ms off. With 480 ticks or more an eighth and a sixteenth note are whole ticks.
+- **A time in beats that Tone turns into seconds stays in seconds.** `new Tone.FeedbackDelay('8n')` is as long as an eighth note was when it was made. To have it follow the tempo, sync it once it is made: `Tone.getTransport().syncSignal(delay.delayTime)`.
+- **Tone has one time signature.** It is the arrangement's first; `"2:0:0"` is counted in it when the part is made, so make such parts again after a new time signature.
+- **At the end of a bounded play** (`play(start, end)`, an annotation), events of your own from the end on are not called. When the end is moved in the last tenth of a second, one within 50 ms after it can be.
+- **A loop that begins or ends between two ticks** goes round on the clips' time. Your events just after the wrap can be a tick off.
+- **An export renders the arrangement alone.** Render your own parts with `Tone.Offline()`, whose Transport has its own PPQ and 120 bpm until you set them, and mix the two. Give it a look-ahead (`context.lookAhead = 0.01`), or its sounds begin up to 2.7 ms late.
+
+When no engine plays the adapter (`engine.dispose({ keepAdapter: true })`), the Transport is yours, at the last tempo it had. Two engines on one page share it: the one that plays has its tempos there.
 
 ## Implementing a PlayoutAdapter
 

@@ -46,6 +46,11 @@ interface UseToneAdapterOptions {
    *  adapter is made (keeps an existing context's rate; Tone.js 15.1.22 ignores
    *  it, warning when the rates differ). Read when an adapter is made. */
   sampleRate?: number;
+  /** Ticks per quarter note: a whole number from 1, 192 when not given. A given one is also
+   *  Tone.getTransport().PPQ, so "480i" in your own Tone.js parts counts the ticks of a clip's
+   *  startTick (make the parts once the provider is ready: with some on the Transport already
+   *  its PPQ stays, with a warning). Read when an adapter is made. */
+  ppqn?: number | undefined;
   /** Output latency in seconds, when you know it better than the browser: the playhead waits
    *  for it, and a take skips it when roundTripLatency is not given. A change reaches the
    *  running adapter: no new engine, playback goes on. undefined: what the browser reports. */

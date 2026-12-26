@@ -1064,6 +1064,7 @@ Rendered by `MediaElementProvider` only, blocked by `WebAudioProvider` (2):
 - `packages/engine/src/operations/` - Pure clip/timeline/viewport operations
 - `packages/ui-components/src/components/WaveformFrame.tsx` - UI container
 - `packages/playout/src/TonePlayout.ts` - Audio playback
+- `packages/playout/src/songTempo.ts` - Runs Tone's Transport at the song's tempos: where the song is, its events, loop and end
 
 ## State Management
 

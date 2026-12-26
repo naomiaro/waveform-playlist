@@ -56,7 +56,7 @@ const selectTrack = useCallback((index: number) => {
 
 **Do NOT add new rAF loops for visual playback updates.** Register a frame callback instead. Use `visualTime` for DOM positioning, `time` for state/logic.
 
-**Loop handling:** Looping is handled natively by Tone.js Transport (`Transport.loop`/`loopStart`/`loopEnd`). The animation loop does NOT detect loop boundaries — `Transport.seconds` auto-wraps, so `getPlaybackTime()` returns the correct position. Selection/annotation playback disables Transport loop; `stop()` disables it before stopping.
+**Loop handling:** The adapter goes round the loop. The animation loop does NOT detect loop boundaries: `getPlaybackTime()` returns the position in the loop. Selection/annotation playback disables Transport loop; `stop()` disables it before stopping.
 
 **AudioContext Init Pattern:** the `WeakSet` `initialised` in `WebAudioProvider.tsx` holds the engines whose `init()` has finished (AudioContext resume, via `Tone.start()` on the Tone path), and `facts().isReady` reads it. Only the first play of an engine awaits its `init()`; later plays skip it while the audio context runs, with no microtask between. This keeps the stop→play path fully synchronous after first play, preventing audio layering race conditions.
 

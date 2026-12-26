@@ -726,7 +726,7 @@ grep -rnw "beforeChange" src
 - **A new engine keeps them.** `WebAudioProvider` builds a new engine when `createAdapter` or the content of `zoomLevels` changes (new master `effects`, for example). In v18 it was back at 120 bpm and 4/4 until your app set them again, and with the native transport the clips were then heard at the wrong time.
 - **A native transport that an engine plays refuses your changes.** `transport.setTempo()`, `removeTempo()`, `clearTempos()`, `setMeter()`, `removeMeter()` and `clearMeters()` throw. In v18 the transport played the clips at their new places while the editor drew them at the old ones. A transport without an engine is as before.
 - **What you set on an adapter before its engine is replaced** by what the arrangement has, 120 bpm and 4/4 when it has none, with a warning when that differs: `new NativePlayoutAdapter(audioContext, { tempo: 100 })`, or `transport.setMeter()` in `createAdapter`.
-- **The Tone.js adapter plays several tempos and ramps**, as the native transport does. In v18 it had one tempo, and `engine.setTempo(60, 3840)` threw an `Error`. Tone's own `getTransport().bpm` does not follow, as before.
+- **The Tone.js adapter plays several tempos and ramps**, as the native transport does. In v18 it had one tempo, and `engine.setTempo(60, 3840)` threw an `Error`. Tone's own Transport runs at them too ([its own entry](#tonejss-transport-runs-at-the-tempos-of-the-arrangement)).
 - **A `bpm` you give the engine moves the clips** to their beats at it. In v18 they stayed where they were drawn, and the adapter was not told.
 - **`engine.setTempo(bpm)` without a tick is ignored on a timeline with several tempos,** with a warning. A tick that is not a whole number throws a `RangeError`.
 - `engine.getState().bpm` is the tempo at the start of the timeline. In v18 it was the last one set, also after `setTempo(60, 3840)`.
@@ -759,6 +759,37 @@ arrangement.setMusicalTime({
 ```
 
 To replace one list and keep the other: `arrangement.setMusicalTime({ ...arrangement.musicalTime, tempos })`. Code that sets the same tempos again on each new engine goes. Code that counts on 120 bpm after a new engine sets it.
+
+## Tone.js's Transport runs at the tempos of the arrangement
+
+**Packages:** `@waveform-playlist/playout`, `browser`.
+
+While an engine plays the Tone.js adapter, `Tone.getTransport()` has the arrangement's tempos and its first time signature. What your app schedules on it in beats (`"4n"`, `"2:0:0"`, a `Tone.Loop`) is on the beats of the clips, through a seek, a loop and a tempo change. In v18 the Transport stayed at 120 bpm, or at the `bpm` your app gave it. What follows from that:
+
+- **A `bpm` your app writes is put back,** with a warning that names `arrangement.setMusicalTime()`. In v18 it changed your own parts, and moved the clips off their times. The first adapter replaces the one you set before it.
+- **`Transport.timeSignature` is the arrangement's,** 4/4 when it has none.
+- **`createToneAdapter({ ppqn: 960 })` sets `Transport.PPQ`** when nothing is on the Transport yet, so `"192i"`, a quarter note until now, is a fifth of one. Without the option the PPQ stays 192. `useToneAdapter` takes `ppqn` too.
+- **A bounded play is heard to its end.** It stopped up to 0.1 s early.
+- `Transport.position` and `Transport.ticks` are the song's. `Transport.seconds` is not, under several tempos: read `engine.getCurrentTime()`.
+
+**Find:**
+
+```bash
+grep -rnE "getTransport\(\)|Tone\.Transport|\.bpm\b|\.PPQ|timeSignature|[0-9]i['\"]|createToneAdapter\(" src
+```
+
+**Replace with:** a tempo goes to the arrangement, and a compensation for the Transport's 120 bpm goes away:
+
+```ts
+// Before
+Tone.getTransport().bpm.value = 90;
+engine.setTempo(90);
+
+// After
+arrangement.setMusicalTime({ tempos: [{ tick: 0, bpm: 90 }], meters: [] });
+```
+
+Make your parts after the adapter, and count ticks in its `ppqn`: [Your own Tone.js parts beside the clips](/docs/framework-agnostic/engine#your-own-tonejs-parts-beside-the-clips).
 
 ## A `PlayoutAdapter` is told the tempo and is not asked for it
 
