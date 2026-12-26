@@ -4,9 +4,10 @@
 # The command listen.sh runs for a pass in Safari: serves the page with the
 # steps in it (safari-proxy.mjs), opens it in a window of its own, waits for the
 # end of the steps and closes that window. Example address: http://localhost:5173/basic.html
+# A page that says nothing for 60 s ends the pass: no step may pause longer.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
-[ $# -eq 3 ] || { sed -n '2,6p' "$0"; exit 2; }
+[ $# -eq 3 ] || { sed -n '2,7p' "$0"; exit 2; }
 [[ $1 =~ ^http://localhost:([0-9]+)(/[^?#]*)$ ]] || { echo "not http://localhost:<port>/<path>: $1"; exit 2; }
 SERVER=${BASH_REMATCH[1]}; SITE=http://localhost:$2; PAGE=$SITE${BASH_REMATCH[2]}?vo
 SILENCE=60 # seconds without a line from the page: it cannot finish
@@ -34,7 +35,12 @@ from_the_page() { grep -cE '"kind":"(step|focus|wrote|done)"' "$VO_LOG"; }
 node "$HERE/safari-proxy.mjs" "$SERVER" "$2" "$3" & PROXY=$!
 finish() {
   trap - EXIT; trap '' TERM INT
-  in_our_window 'close candidate' 'return ""' > /dev/null
+  # Never a tab of the owner's, should there be one in the same window.
+  in_our_window 'if (count of tabs of candidate) is 1 then
+              close candidate
+            else
+              close current tab of candidate
+            end if' 'return ""' > /dev/null
   kill $PROXY 2> /dev/null
 }
 trap finish EXIT

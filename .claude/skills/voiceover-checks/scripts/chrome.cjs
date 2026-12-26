@@ -53,6 +53,7 @@ async function voKey(page, code) {
     encoding: 'utf8',
     timeout: 10000,
   }).trim();
+  fs.writeFileSync(process.env.VO_OWN, '');
   if (answer !== 'pressed') throw new Error(`another window is in front: ${answer}`);
 }
 

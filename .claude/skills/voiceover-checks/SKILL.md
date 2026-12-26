@@ -37,7 +37,7 @@ Every command runs from the repository's root (`@playwright/test` is found from 
 
 2. Try them until it exits with 0: `node steps.cjs --headless`.
 3. Listen, in the background: `bash $V/listen.sh <empty folder> node steps.cjs`. It does not start when the Mac is in use, a microphone is on or VoiceOver is on already. It stops within seconds when someone touches the Mac, and after 9 minutes. To stop it yourself use TERM or Ctrl-C, never `kill -9`. A touch in the 2 s after a system key of yours is not seen, so do not send such keys without a pause.
-4. Read: `python3 $V/heard.py <folder>`. No `HEARD` line at all: look at one of the pictures. If the panel is elsewhere, listen again with `REGION=x,y,width,height`.
+4. Read: `python3 $V/heard.py <folder>`. No `HEARD` line with text: look at one of the pictures. If the panel is elsewhere, listen again with `REGION=x,y,width,height`.
 5. Check that `pgrep -x VoiceOver` prints nothing, and tell the owner that the Mac is free.
 
 **Safari** runs the steps itself, from the page:

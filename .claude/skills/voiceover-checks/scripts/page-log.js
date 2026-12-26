@@ -1,6 +1,7 @@
 // Runs in the page, before its own scripts. Reports what is written to a live region or an alert,
 // through shadow roots, as window.voWrote(text). As ARIA has it, an atomic region (a status, an
-// alert) is reported whole at each change, another one by what was added.
+// alert) is reported whole at each change, another one by what was added. Not seen: text in a shadow
+// root inside a live region.
 (() => {
   const LIVE =
     '[aria-live="polite"], [aria-live="assertive"], [role="status"], [role="alert"], [role="log"], output';
@@ -24,8 +25,11 @@
           record.type === 'characterData' ? [record.target] : [...record.addedNodes]
         )
         .filter((node) => node.isConnected && textOf(node));
-      if (added.length)
-        report(isAtomic(region) ? [textOf(region)] : [...new Set(added)].map(textOf));
+      if (!added.length) return;
+      const isInside = (node) => added.some((other) => other !== node && other.contains(node));
+      const isRegion = (node) => node instanceof Element && node.matches(LIVE);
+      const pieces = [...new Set(added)].filter((node) => !isInside(node) && !isRegion(node));
+      report(isAtomic(region) ? [textOf(region)] : pieces.map(textOf));
     }).observe(region, { childList: true, characterData: true, subtree: true });
   };
   const watchRoot = (root, isNew) => {

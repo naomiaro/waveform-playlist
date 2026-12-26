@@ -49,7 +49,12 @@ function press(code) {
   if address does not start with "${SITE}/" then return "another Safari window is in front"
   tell application "System Events" to key code ${code}
   return "pressed"`;
-  return execFileSync('osascript', ['-e', script], { encoding: 'utf8', timeout: 10000 }).trim();
+  const answer = execFileSync('osascript', ['-e', script], {
+    encoding: 'utf8',
+    timeout: 10000,
+  }).trim();
+  fs.writeFileSync(VO_OWN, '');
+  return answer;
 }
 
 function log(line) {

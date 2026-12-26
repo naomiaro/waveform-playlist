@@ -20,8 +20,8 @@ OUT=$(cd "$1" && pwd); shift
 [ -z "$(ls -A "$OUT")" ] || { echo "not empty: $OUT"; exit 2; }
 REGION=${REGION:-80,770,680,170}; QUIET=${QUIET:-60}; LIMIT=${LIMIT:-540}
 export VO_LOG=$OUT/log.jsonl VO_OWN=$OUT/own
-LOCK=${TMPDIR:-/tmp}/voiceover-checks.lock
-STARTED=; WATCHER=
+LOCK=/tmp/voiceover-checks.lock # one for all sessions, whatever their TMPDIR
+STARTED=; WATCHER=; AWAKE=; COMMAND=
 trap '' PIPE # a closed output must not end the script before it has cleaned up
 
 now() { perl -MTime::HiRes=time -e 'printf "%d", time * 1000'; }
@@ -31,6 +31,9 @@ is_on() { pgrep -x VoiceOver > /dev/null; }
 toggle() {
   touch "$VO_OWN"
   perl -e 'alarm 15; exec @ARGV' osascript -e 'tell application "System Events" to key code 96 using command down'
+  local code=$?
+  touch "$VO_OWN" # the key can land seconds after the first touch
+  return $code
 }
 # wait_until <half seconds> <command>...: false when the time is up
 wait_until() {
@@ -46,8 +49,9 @@ turn_off() {
     echo 'VoiceOver has not come up, but it still may: check pgrep -x VoiceOver'; return; }
   # The person who came back may have pressed Command-F5 already.
   if grep -q '"kind":"PERSON"' "$VO_LOG" 2> /dev/null; then wait_until 8 is_off; fi
+  # A second press only when the first one was surely lost: pressed too early it turns it on again.
   for _ in 1 2; do
-    if is_on; then toggle; wait_until 20 is_off; fi
+    if is_on; then toggle; wait_until 60 is_off; fi
   done
   is_on && echo 'VOICEOVER IS STILL ON: Command-F5 turns it off' || echo 'VoiceOver is off'
 }
@@ -55,47 +59,52 @@ finish() {
   trap - EXIT; trap '' INT TERM HUP
   local job children=
   [ -z "$WATCHER" ] || kill "$WATCHER" 2> /dev/null
-  for job in $(cat "$OUT/jobs" 2> /dev/null); do
+  for job in $COMMAND $(cat "$OUT/jobs" 2> /dev/null); do
     children="$children $(pgrep -P "$job")"
     kill "$job" 2> /dev/null
   done
   [ -z "$STARTED" ] || turn_off
   # The command has had time to close its window: now what it left.
-  for job in $(cat "$OUT/jobs" 2> /dev/null); do wait_until 8 ended "$job" || kill -9 "$job" 2> /dev/null; done
+  for job in $COMMAND $(cat "$OUT/jobs" 2> /dev/null); do wait_until 8 ended "$job" || kill -9 "$job" 2> /dev/null; done
   for job in $children; do kill "$job" 2> /dev/null; done
+  [ -z "$AWAKE" ] || kill "$AWAKE" 2> /dev/null # last: the Mac must not go to sleep with VoiceOver on
   rm -rf "$LOCK"
 }
+
+# Leaves the folder empty, for the next try.
+refuse() { echo "$1 Not started."; rm -f "$OUT/caption-text" "$OUT/idle-seconds"; exit 3; }
 
 for tool in caption-text idle-seconds; do swiftc -O -o "$OUT/$tool" "$HERE/$tool.swift" || exit 2; done
 screencapture -x -t jpg -R"$REGION" "$OUT/test.jpg" || { echo 'no Screen Recording permission for this terminal'; exit 2; }
 rm "$OUT/test.jpg"
 
-if [ -d "$LOCK" ] && ended "$(cat "$LOCK/pid" 2> /dev/null || echo 0)"; then rm -rf "$LOCK"; fi
-mkdir "$LOCK" 2> /dev/null || { echo 'another listen.sh is running. Not started.'; exit 3; }
+if [ -f "$LOCK/pid" ] && ! ps -o command= -p "$(cat "$LOCK/pid")" | grep -q 'listen\.sh'; then rm -rf "$LOCK"; fi
+mkdir "$LOCK" 2> /dev/null || refuse "another listen.sh is running (if not, remove $LOCK)."
 echo $$ > "$LOCK/pid"
 trap finish EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 
-is_on && { echo 'VoiceOver is on already: it is the user'\''s. Not started.'; exit 3; }
+is_on && refuse 'VoiceOver is on already: it is the user'\''s.'
 idle=$("$OUT/idle-seconds")
-[ "$idle" -ge "$QUIET" ] || { echo "the Mac was used $idle s ago. Not started."; exit 3; }
-ioreg -n Root -d1 | grep -q '"IOConsoleLocked" = Yes' && { echo 'the screen is locked. Not started.'; exit 3; }
-pmset -g assertions | grep -q 'audio-in' && { echo 'a microphone is in use (a call?). Not started.'; exit 3; }
+[ "$idle" -ge "$QUIET" ] || refuse "the Mac was used $idle s ago."
+ioreg -n Root -d1 | grep -q '"IOConsoleLocked" = Yes' && refuse 'the screen is locked.'
+pmset -g assertions | grep -q 'audio-in' && refuse 'a microphone is in use (a call?).'
 
 END=$(($(date +%s) + LIMIT))
 running() { kill -0 $$ 2> /dev/null; }
 # The last touch of the Mac is a person's when it came later than our own last key.
 person_is_back() {
   local idle; idle=$("$OUT/idle-seconds")
-  [ "$idle" -lt 4 ] && [ $(($(date +%s) - idle)) -gt $(($(stat -f %m "$VO_OWN") + 2)) ]
+  [ "$idle" -lt 4 ] && [ $(($(date +%s) - idle)) -gt $(($(stat -f %m "$VO_OWN") + 1)) ]
 }
 stop() { note "$1" "$2"; kill -TERM $$; echo "$2: stopping"; }
 # Ends with the script, which stops it. If the script is gone without that (kill -9), cleans up in its place.
 watch() {
   while running && sleep 1; do
     if [ "$(date +%s)" -gt "$END" ]; then stop LIMIT "time limit ($LIMIT s)"; break; fi
-    if person_is_back; then stop PERSON 'someone used the Mac'; break; fi
+    # Twice: a key of ours may have landed just before its second touch.
+    if person_is_back && sleep 1 && person_is_back; then stop PERSON 'someone used the Mac'; break; fi
   done
   while running; do sleep 1; done
   if [ "$(cat "$LOCK/pid")" = $$ ]; then finish; fi
@@ -116,7 +125,7 @@ take_pictures() {
 in_background() { "$@" & echo $! >> "$OUT/jobs"; }
 
 touch "$VO_OWN"
-in_background caffeinate -di
+caffeinate -di & AWAKE=$!
 STARTED=starting
 watch 2> /dev/null & WATCHER=$!
 toggle || exit 3
