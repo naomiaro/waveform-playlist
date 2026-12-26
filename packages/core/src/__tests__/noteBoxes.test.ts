@@ -76,6 +76,26 @@ describe('placeNotes', () => {
     expect(boxes([note(0.51, 0.5)], view)).toEqual([[-49, 50]]);
   });
 
+  it('takes that tempo from the nearest segment that has a length', () => {
+    const [first, last] = SEGMENTS;
+    // Pixels and no length, at both ends: a zoom of its own would be infinite.
+    const segments = [
+      { start: 0, end: 0, pixelStart: 0, pixelEnd: 1 },
+      { ...first, pixelStart: 1, pixelEnd: 101 },
+      { ...last, pixelStart: 101, pixelEnd: 151 },
+      { start: 2, end: 2, pixelStart: 151, pixelEnd: 152 },
+    ];
+    const view = { segments, clipOffsetSeconds: 1 };
+    expect(boxes([note(0.5, 1)], view)).toEqual([[-50, 101]]);
+    expect(boxes([note(2.5, 2)], view)).toEqual([[126, 101]]);
+  });
+
+  it('stops at the edges when no segment has a length', () => {
+    const none = (pixelEnd: number) => [{ start: 1, end: 1, pixelStart: 0, pixelEnd }];
+    expect(boxes([note(0.5, 2)], { segments: none(3) })).toEqual([[0, 3]]);
+    expect(boxes([note(0.5, 2)], { segments: none(0) })).toEqual([[0, 2]]);
+  });
+
   it('is the same with one segment as with one zoom', () => {
     const notes = [note(0.5, 1), note(1.3, 0.004), note(2.7, 3)];
     const segments = [{ start: 0, end: 2, pixelStart: 0, pixelEnd: 200 }];

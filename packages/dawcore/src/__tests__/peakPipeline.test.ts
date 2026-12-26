@@ -481,6 +481,26 @@ describe('PeakPipeline', () => {
       const peaks = await pipeline.generatePeaks(buf, 1024, false);
       expect(peaks.data.map((ch) => ch[1])).toEqual([100, 300]);
     });
+
+    it('under a changing tempo, is cut again for a mono view and for another zoom', () => {
+      const buf = buffer(2);
+      const pipeline = new PeakPipeline();
+      pipeline.cacheWaveformData(buf, file(2));
+      const clip = createClipFromSeconds({ audioBuffer: buf, start: 0 });
+      const tempo = {};
+      const segments = vi.fn(() => [{ start: 0, end: 375, pixelStart: 0, pixelEnd: 47 }]);
+      const cut = (view: { samplesPerPixel?: number; mono?: boolean }) =>
+        pipeline.segmentPeaks(
+          clip,
+          buf,
+          { samplesPerPixel: 1024, mono: false, width: 47, ...view },
+          { tempo, segments }
+        )!;
+      expect(cut({}).peaks.data.map((ch) => ch[1])).toEqual([100, 300]);
+      expect(cut({ mono: true }).peaks.data.map((ch) => ch[1])).toEqual([200]);
+      expect(cut({ mono: true, samplesPerPixel: 2048 }).peaks.data).toHaveLength(1);
+      expect(segments).toHaveBeenCalledTimes(3);
+    });
   });
 
   it('keeps the last cut of a clip under a changing tempo, and none of a clip that is gone', async () => {

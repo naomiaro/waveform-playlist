@@ -25,16 +25,21 @@ interface PlacedNote {
   readonly width: number;
 }
 
-/** `segmentPixel`, going on past both ends at the zoom of the segment there. */
+/** Pixels per second of a segment that has a length; 0 without one. */
+const zoomOf = (segment: ClipSegment | undefined): number =>
+  segment ? (segment.pixelEnd - segment.pixelStart) / (segment.end - segment.start) : 0;
+
+/** `segmentPixel`, going on past both ends at the zoom of the nearest segment with a length. */
 function pixelPastEnds(segments: readonly ClipSegment[]): (seconds: number) => number {
   const inside = segmentPixel(segments);
   const first = segments[0];
   const last = segments[segments.length - 1];
-  const zoomOf = (segment: ClipSegment) =>
-    (segment.pixelEnd - segment.pixelStart) / (segment.end - segment.start) || 0;
+  const withLength = segments.filter(({ start, end }) => end > start);
+  const zoomBefore = zoomOf(withLength[0]);
+  const zoomAfter = zoomOf(withLength[withLength.length - 1]);
   return (seconds) => {
-    if (seconds < first.start) return first.pixelStart + (seconds - first.start) * zoomOf(first);
-    if (seconds > last.end) return last.pixelEnd + (seconds - last.end) * zoomOf(last);
+    if (seconds < first.start) return first.pixelStart + (seconds - first.start) * zoomBefore;
+    if (seconds > last.end) return last.pixelEnd + (seconds - last.end) * zoomAfter;
     return inside(seconds);
   };
 }
