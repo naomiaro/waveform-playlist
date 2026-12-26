@@ -30,7 +30,8 @@ export async function renderOutsideParts(
         else transport.bpm.setValueAtTime(bpm, time);
       });
       createOutsideParts(Tone, switches, song.ppqn);
-      transport.start(0);
+      // The file is longer than the song by the time its last notes ring.
+      transport.start(0).stop(song.duration);
     },
     duration,
     2,
