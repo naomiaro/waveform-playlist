@@ -280,36 +280,43 @@ export function useAnnotationDragHandlers({
   // preview) must not leave its preview on screen.
   React.useEffect(() => abandon, [preview, abandon]);
 
-  const onDragStart = React.useCallback((event: DragStartEvent) => {
-    const data = event.operation.source?.data as
-      | {
-          annotationId: string;
-          annotationIndex: number;
-          edge: AnnotationEdge;
-        }
-      | undefined;
+  const onDragStart = React.useCallback(
+    (event: DragStartEvent) => {
+      // One with no end before this start: its moves go back before the list is read.
+      cancel();
+      const data = event.operation.source?.data as
+        | {
+            annotationId: string;
+            annotationIndex: number;
+            edge: AnnotationEdge;
+          }
+        | undefined;
 
-    const owner = storeRef.current;
-    if (!owner || !data) {
-      dragRef.current = null;
-      return;
-    }
-    const annotation =
-      data.annotationIndex === undefined ? undefined : owner.getAnnotations()[data.annotationIndex];
-    const edges = annotation
-      ? startAnnotationEdgeDrag(owner.getAnnotations(), annotation.id, data.edge)
-      : null;
-    if (edges && edges.from.tick !== null) {
-      // The React editor edits seconds; a tick-based annotation's seconds
-      // are a cache of its ticks, so its edges are not dragged (#960).
-      warnTickBased(edges.id);
-      dragRef.current = null;
-      return;
-    }
-    dragRef.current = edges
-      ? { store: owner, preview: previewRef.current, edges, isWriting: false, warned: false }
-      : null;
-  }, []);
+      const owner = storeRef.current;
+      if (!owner || !data) {
+        dragRef.current = null;
+        return;
+      }
+      const annotation =
+        data.annotationIndex === undefined
+          ? undefined
+          : owner.getAnnotations()[data.annotationIndex];
+      const edges = annotation
+        ? startAnnotationEdgeDrag(owner.getAnnotations(), annotation.id, data.edge)
+        : null;
+      if (edges && edges.from.tick !== null) {
+        // The React editor edits seconds; a tick-based annotation's seconds
+        // are a cache of its ticks, so its edges are not dragged (#960).
+        warnTickBased(edges.id);
+        dragRef.current = null;
+        return;
+      }
+      dragRef.current = edges
+        ? { store: owner, preview: previewRef.current, edges, isWriting: false, warned: false }
+        : null;
+    },
+    [cancel]
+  );
 
   const onDragMove = React.useCallback(
     (event: DragMoveEvent) => {

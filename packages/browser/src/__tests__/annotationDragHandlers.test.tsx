@@ -1181,6 +1181,25 @@ describe('useAnnotationDragHandlers', () => {
         }
       );
 
+      // dnd-kit starts no drag before the last one has ended; an app that calls
+      // the handlers itself can.
+      it.each([true, false])(
+        'a second start with no end before it (preview: %s): the first drag goes back, the second runs',
+        async (hasPreview) => {
+          const { store, run, preview } = dragged(hasPreview);
+          await act(async () => run((h) => h.onDragStart(startEvent(0, 'end'))));
+          expect(preview?.source.getSnapshot() ?? null).toBeNull();
+          expect(at(store)).toEqual([['a', 0, 1], ['b', 1, 2], c]);
+          run((h) => h.onDragMove(moveEvent(0, 'end', 30)));
+          run((h) => h.onDragEnd(endEvent(false)));
+          expect(at(store)).toEqual([
+            ['a', 0, expect.closeTo(1.3)],
+            ['b', expect.closeTo(1.3), 2],
+            c,
+          ]);
+        }
+      );
+
       it('a view that goes away leaves the preview of a drag in another view alone', () => {
         const { preview, store } = dragged(true);
         const idle = mountWith(store, preview);
@@ -1245,6 +1264,15 @@ describe('useAnnotationDragHandlers', () => {
           act(() => result.current.onDragMove(moveEvent(0, 'end', 40)));
           act(() => result.current.onDragEnd(endEvent(false)));
           isOver();
+          // The next drag is the new preview's and the new store's, its release too.
+          const current = isOtherStore ? second : store;
+          act(() => result.current.onDragStart(startEvent(0, 'end')));
+          act(() => result.current.onDragMove(moveEvent(0, 'end', 30)));
+          const shownNow = previewOf(to)?.source.getSnapshot() ?? current.getAnnotations();
+          expect(shownNow[0].end).toBeCloseTo(1.3);
+          act(() => result.current.onDragEnd(endEvent(false)));
+          expect(current.getAnnotations()[0].end).toBeCloseTo(1.3);
+          expect(previewOf(to)?.source.getSnapshot() ?? null).toBeNull();
         }
       );
 
