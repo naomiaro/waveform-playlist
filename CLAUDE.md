@@ -128,6 +128,7 @@ Task-specific notes live in project skills (`.claude/skills/<name>/SKILL.md`), l
 | `unit-testing`         | writing or debugging a vitest test                                                                                   |
 | `mutation-testing`     | checking that new tests can fail                                                                                     |
 | `e2e-playwright`       | writing, running or debugging a Playwright spec                                                                      |
+| `voiceover-checks`     | finding out what VoiceOver really says on a Mac                                                                      |
 | `browser-probes`       | measuring a page from a script or an MCP browser                                                                     |
 | `web-component-design` | designing or changing a dawcore element: attributes, properties, children, lifecycle, cancellation; writing Lit code |
 | `review-rounds`        | briefing a review, audit or documentation agent                                                                      |
