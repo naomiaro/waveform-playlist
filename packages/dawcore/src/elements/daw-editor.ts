@@ -153,6 +153,7 @@ import {
   EditorEngine,
   takeRefusal,
   trackRemovalRefusal,
+  isClipInPlace,
 } from '@waveform-playlist/engine';
 import type {
   Arrangement,
@@ -243,7 +244,7 @@ import {
 import { LoadAnnouncer } from '../interactions/load-announcer';
 import { clipSeconds, loadedTrack, mixOf } from '../interactions/arrangement-view';
 import { normalizeHandedIn, swapArrangement } from '../interactions/arrangement-swap';
-import { clipDragChanged, trackDragChanged } from '../interactions/drag-watch';
+import { trackDragChanged } from '../interactions/drag-watch';
 import {
   moveClipToTrack,
   trackHoldingClip,
@@ -1349,7 +1350,7 @@ export class DawEditorElement
    */
   private _watchDrags(): void {
     const clip = this._clipPointer.draggedClip;
-    if (clip && clipDragChanged(this._arrangement, clip)) this._pointer.cancelClipDrag();
+    if (clip && !isClipInPlace(this._arrangement.getTracks(), clip)) this._pointer.cancelClipDrag();
     const track = this._trackReorderDrag.draggedTrack;
     if (track && trackDragChanged(this._arrangement, track)) this._trackReorderDrag.cancel();
   }

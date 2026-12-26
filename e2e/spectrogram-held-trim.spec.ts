@@ -50,19 +50,27 @@ async function open(page: Page, editor: Editor, times = CLIP, numberOfChannels =
     async ({ editor, src, samplesPerPixel, times, bursts, numberOfChannels }) => {
       const rate = 48000;
       const length = times.sourceDuration * rate;
-      const audioBuffer = new AudioBuffer({ numberOfChannels, sampleRate: rate, length });
-      for (let channel = 0; channel < numberOfChannels; channel++) {
-        const data = audioBuffer.getChannelData(channel);
-        for (const second of bursts) {
-          for (let i = 0; i < rate / 20; i++) data[second * rate + i] = Math.random() * 1.6 - 0.8;
+      /** The bursts `later` seconds after where they are at first. */
+      const audioWith = (later: number) => {
+        const audioBuffer = new AudioBuffer({ numberOfChannels, sampleRate: rate, length });
+        for (let channel = 0; channel < numberOfChannels; channel++) {
+          const data = audioBuffer.getChannelData(channel);
+          for (const second of bursts) {
+            const at = Math.round((second + later) * rate);
+            for (let i = 0; i < rate / 20; i++) data[at + i] = Math.random() * 1.6 - 0.8;
+          }
         }
-      }
+        return audioBuffer;
+      };
+      const audioBuffer = audioWith(0);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let arrangement: any;
       const clip = { id: 'c', name: 'c', gain: 1, ...times, audioBuffer };
       const config = { fftSize: 64, hopSize: 16 };
       let root: Document | ShadowRoot = document;
       if (editor === 'react') {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (window as any).mountClip({ clip, samplesPerPixel, config });
+        arrangement = (window as any).mountClip({ clip, samplesPerPixel, config });
       } else {
         const { NativePlayoutAdapter } = await import(
           /* @vite-ignore */ `${src}/transport/src/index.ts`
@@ -78,12 +86,21 @@ async function open(page: Page, editor: Editor, times = CLIP, numberOfChannels =
         const api = element as any;
         await api.ready();
         const mix = { muted: false, soloed: false, volume: 1, pan: 0 };
-        api.arrangement.addTrack({ id: 't', name: 't', clips: [clip], ...mix });
+        arrangement = api.arrangement;
+        arrangement.addTrack({ id: 't', name: 't', clips: [clip], ...mix });
         await api.updateTrack('t', { renderMode: 'spectrogram', spectrogramConfig: config });
         root = element.shadowRoot!;
         const zoomOut = () => (element.samplesPerPixel = 2 * samplesPerPixel);
         Object.assign(window, { zoomOut });
       }
+      const giveAudio = (later: number) => {
+        const audioBuffer = audioWith(later);
+        arrangement.updateTrack('t', (track: { clips: object[] }) => ({
+          ...track,
+          clips: track.clips.map((held) => ({ ...held, audioBuffer })),
+        }));
+      };
+      Object.assign(window, { giveAudio });
       /** The canvases of each channel. */
       const channelsOf = (box: HTMLElement) => {
         const elements = [...box.querySelectorAll('daw-spectrogram')];
@@ -165,16 +182,19 @@ async function open(page: Page, editor: Editor, times = CLIP, numberOfChannels =
 const shoot = (page: Page) =>
   page.evaluate(() => (window as unknown as { shoot(): Shot | null }).shoot());
 
-/** The clip is drawn from `from` to `to` (seconds of the audio), every burst in its place. */
-async function expectDrawn(page: Page, from: number, to: number, zoom = 1) {
+/**
+ * The clip is drawn from `from` to `to` (seconds of the audio), every burst in its
+ * place, `later` seconds after where they are at first.
+ */
+async function expectDrawn(page: Page, from: number, to: number, zoom = 1, later = 0) {
   await expect(async () => {
     const shot = (await shoot(page))!;
     expect(shot.blank).toBe(0);
     expect(shot.left).toBeCloseTo(pixel(from, zoom), 0);
     expect(shot.width).toBeCloseTo(pixel(to, zoom) - pixel(from, zoom), 0);
-    const inside = BURSTS.filter((second) => second >= from && second < to).map((s) =>
-      pixel(s, zoom)
-    );
+    const inside = BURSTS.map((second) => second + later)
+      .filter((second) => second >= from && second < to)
+      .map((s) => pixel(s, zoom));
     expect(shot.bursts).toHaveLength(inside.length);
     shot.bursts.forEach((at, i) => expect(Math.abs(at - inside[i])).toBeLessThan(1.5));
   }).toPass({ timeout: 15_000 });
@@ -270,6 +290,30 @@ for (const editor of EDITORS) {
       await page.keyboard.up('Alt');
       await expectDrawn(page, CLIP.offset - 0.5, end);
     });
+
+    for (const by of ['pointer', 'key'] as const) {
+      test(`other audio for the clip while the ${by} holds its edge is drawn at once`, async ({
+        page,
+      }) => {
+        const [from, end] = [CLIP.offset - 0.5, CLIP.offset + CLIP.duration];
+        await open(page, editor);
+        await expectDrawn(page, CLIP.offset, end);
+        if (by === 'pointer') await hold(page, 'left', -60);
+        else {
+          await page.locator('[role="option"]').first().focus();
+          await page.keyboard.down('Alt');
+          for (let i = 0; i < 6; i++) await page.keyboard.down('[');
+        }
+        await expectDrawn(page, from, end);
+        await page.evaluate(() =>
+          (window as unknown as { giveAudio(later: number): void }).giveAudio(0.4)
+        );
+        await expectDrawn(page, from, end, 1, 0.4);
+        if (by === 'pointer') await page.mouse.up();
+        else await page.keyboard.up('[');
+        await expectDrawn(page, from, end, 1, 0.4);
+      });
+    }
 
     for (const edge of ['left', 'right'] as const) {
       for (const by of ['pointer', 'key'] as const) {

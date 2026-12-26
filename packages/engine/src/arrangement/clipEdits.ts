@@ -14,6 +14,7 @@ import type {
 } from '@waveform-playlist/core';
 import {
   clipDurationUnits,
+  clipEndUnits,
   clipTimeSeconds,
   clipTimeUnits,
   isLoadingClip,
@@ -70,6 +71,30 @@ function loadedClip(
   const track = trackOfClip(tracks, clipId);
   const clip = track?.clips.find((c) => c.id === clipId);
   return track && clip && !isLoadingClip(clip) ? { track, clip } : undefined;
+}
+
+/**
+ * Whether `tracks` still hold a clip that is being moved or trimmed where it
+ * was when the hold began: on that track, loaded, with the same start, end and
+ * offset on the clip-time grid. The one rule of both editors, for the pointer
+ * and for a key: a hold goes on through a change that leaves it true (a name, a
+ * gain, other audio) and ends with one that does not.
+ */
+export function isClipInPlace(
+  tracks: Tracks,
+  held: { readonly trackId: TrackId; readonly clipId: ClipId } & Pick<
+    AudioClip,
+    'start' | 'duration' | 'offset'
+  >
+): boolean {
+  const found = loadedClip(tracks, held.clipId);
+  return (
+    found !== undefined &&
+    found.track.id === held.trackId &&
+    clipTimeUnits(found.clip.start) === clipTimeUnits(held.start) &&
+    clipEndUnits(found.clip) === clipEndUnits(held) &&
+    clipTimeUnits(found.clip.offset) === clipTimeUnits(held.offset)
+  );
 }
 
 /** The clip, or null with a warning naming the operation that asked. */

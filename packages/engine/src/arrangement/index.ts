@@ -45,6 +45,7 @@ export {
 } from './validate';
 export type { ClipOverlap } from './validate';
 export { clipFacts, clipRows, createClipEditing } from './clipEditing';
+export { isClipInPlace } from './clipEdits';
 export type {
   ClipEdit,
   ClipEditing,

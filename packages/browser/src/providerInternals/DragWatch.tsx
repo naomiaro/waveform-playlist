@@ -20,6 +20,7 @@ import React from 'react';
 import { useDragDropManager, useDragDropMonitor } from '@dnd-kit/react';
 import type { DragStartEvent } from '@dnd-kit/abstract';
 import { isLoadingClip } from '@waveform-playlist/core';
+import { isClipInPlace } from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
 import { useArrangement, useZoom } from '../contexts/providerContexts';
 import { trackOfDragData } from '../utils/clipDragData';
@@ -70,8 +71,8 @@ export function dragSnapshot(
 
 /**
  * True when the arrangement no longer holds what the drag started from: the
- * clip is gone, still loading or at other bounds; the track is gone or the
- * order of the tracks is another.
+ * clip is not in its place (engine's `isClipInPlace`, a held key's rule too);
+ * the track is gone or the order of the tracks is another.
  */
 export function dragChanged(arrangement: Arrangement, snapshot: DragSnapshot): boolean {
   const tracks = arrangement.getTracks();
@@ -80,15 +81,7 @@ export function dragChanged(arrangement: Arrangement, snapshot: DragSnapshot): b
     if (!ids.includes(snapshot.trackId) || ids.length !== snapshot.order.length) return true;
     return ids.some((id, i) => id !== snapshot.order[i]);
   }
-  const clip = tracks
-    .find((t) => t.id === snapshot.trackId)
-    ?.clips.find((c) => c.id === snapshot.clipId);
-  if (!clip || isLoadingClip(clip)) return true;
-  return (
-    clip.start !== snapshot.start ||
-    clip.duration !== snapshot.duration ||
-    clip.offset !== snapshot.offset
-  );
+  return !isClipInPlace(tracks, snapshot);
 }
 
 /** Cancels the drag in progress when a change to the arrangement or the zoom touched it. */

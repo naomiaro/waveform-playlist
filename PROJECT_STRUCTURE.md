@@ -223,7 +223,7 @@ interface AudioClip {
   - `arrangement/devFreeze.ts` — Freezes handed-out tracks outside production builds
   - `arrangement/describeEdit.ts` — what one undo step changed (`ArrangementEdit`), read from the two states it lies between
   - `arrangement/announce.ts` — `announceArrangement()`: an arrangement's edits, loads and takes, said through core's announcer, for both editors
-  - `arrangement/clipEditing.ts` — `createClipEditing()`: moving and trimming a clip by a key, a button or a typed time, for both editors; `clipRows()` and `clipFacts()`, the tracks as the list and the panel of clips read them
+  - `arrangement/clipEditing.ts` — `createClipEditing()`: moving and trimming a clip by a key, a button or a typed time, for both editors; `clipRows()` and `clipFacts()`, the tracks as the list and the panel of clips read them; `isClipInPlace()` (in `clipEdits.ts`), whether a change leaves a held clip where it was, for a key and for the pointer
   - `exportMidi.ts` — `prepareExportMidi`, `warnMidiLeftOut`: the MIDI tracks of an export, from the adapter's `prepareMidiRender` (both editors)
   - `adapterSync.ts` — `AdapterSync`: the adapter call for each arrangement change, and the projection that `getState().tracks` and the adapter are given (each track without its loading clips, with the current mix)
   - `heardPosition.ts` — `HeardPosition`: the position that is heard, for `getAudibleTime()` (latency, look-ahead, loop wraps)

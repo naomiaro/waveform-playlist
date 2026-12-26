@@ -3575,6 +3575,9 @@ interface RecordingTake {
 //   ClipEdit = { trackId; clipId; part: 'move' | 'left' | 'right'; delta; start; duration; offset }, in seconds.
 //   clipRows(tracks): readonly ClipListRow[] and clipFacts(tracks, clipId, untitled): ClipFacts | null — the tracks as
 //   core's clip list reads them, and one clip: { trackId; clipId; name; start; duration: number | null; editable }.
+//   isClipInPlace(tracks: readonly ArrangementTrack[], held: { trackId; clipId; start; duration; offset }): boolean —
+//   whether that track still holds the clip, loaded, with the same times: a change to the tracks that leaves it true
+//   lets a drag or a held key go on, any other cancels it.
 // announceFailure(arrangement, failure: ArrangementFailure): void — for a capture or a file loader: the editor that
 //   plays the arrangement announces it; nothing without one. ArrangementFailure =
 //   { what: 'recording'; error: Error; take?: RecordingTake } | { what: 'microphone'; error: Error } |

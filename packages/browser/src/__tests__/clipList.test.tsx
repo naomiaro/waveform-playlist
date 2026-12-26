@@ -10,6 +10,7 @@ import { act, cleanup, fireEvent } from '@testing-library/react';
 import React, { Activity } from 'react';
 import type { ArrangementTrack, AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { registerShortcutsFirst } from '@waveform-playlist/core';
+import type { Arrangement } from '@waveform-playlist/engine';
 import {
   adapterFactory,
   renderWithArrangement,
@@ -24,6 +25,7 @@ import {
   useSelectedClipId,
   useSelectedTrackId,
 } from '../contexts/providerContexts';
+import { fakeBuffer } from './helpers/engineHarness';
 import { WaveformEditor } from '../components/Waveform';
 import { WaveformRoot } from '../components/WaveformRoot';
 import { WaveformTracks } from '../components/TrackRows';
@@ -360,6 +362,107 @@ describe('the keys that move and trim', () => {
     up('ArrowRight', { shiftKey: true });
     expect(times(arrangement, 'a')).toEqual([1, 1]);
     expect(press('Escape')).toBe(true);
+  });
+
+  describe('go on when the app changes the held clip in its place', () => {
+    const change = (arrangement: Arrangement, fields: Partial<AudioClip>) =>
+      act(() =>
+        arrangement.updateTrack('one', (t) => ({
+          ...t,
+          clips: t.clips.map((c) => (c.id === 'a' ? ({ ...c, ...fields } as AudioClip) : c)),
+        }))
+      );
+    const held = (arrangement: Arrangement) =>
+      arrangement.getTracks()[0].clips.find(({ id }) => id === 'a') as AudioClip;
+    const audio = (seconds: number) => ({
+      audioBuffer: fakeBuffer(seconds),
+      sourceDuration: seconds,
+    });
+    const HOLDS = [
+      ['a move', 'ArrowRight', { shiftKey: true }, ['102px', '100px'], [1.02, 1]],
+      ['a trim of the end', '}', { shiftKey: true }, ['100px', '102px'], [1, 1.02]],
+    ] as const;
+    const CHANGES = [
+      ['its name', () => ({ name: 'other' })],
+      ['its gain', () => ({ gain: 0.5 })],
+      ['its audio', () => audio(3)],
+      ['shorter audio', () => audio(2.5)],
+    ] as const;
+    const box = () => [option('a').style.left, option('a').style.width];
+
+    for (const [what, fieldsOf] of CHANGES) {
+      it.each(HOLDS)(`${what}: %s`, async (_what, key, init, drawn, moved) => {
+        const { arrangement } = await mount();
+        const old = held(arrangement);
+        const fields = fieldsOf();
+        const oldFields = Object.fromEntries(
+          Object.keys(fields).map((name) => [name, old[name as keyof AudioClip]])
+        );
+        focus('a');
+        down(key, init);
+        change(arrangement, fields);
+        down(key, { ...init, repeat: true });
+        expect(box()).toEqual(drawn);
+        act(() => void up(key, init));
+        const expectClip = (values: Partial<AudioClip>, at: readonly number[]) => {
+          const now = held(arrangement);
+          const names = Object.keys(values) as (keyof AudioClip)[];
+          expect(names.map((name) => now[name])).toEqual(names.map((name) => values[name]));
+          expect(times(arrangement, 'a')).toEqual(at);
+        };
+        expectClip(fields, moved);
+        // The app's change is a step of its own, and stays when the edit goes.
+        act(() => controls.undo());
+        expectClip(fields, [1, 1]);
+        act(() => controls.undo());
+        expectClip(oldFields, [1, 1]);
+        expect(arrangement.canUndo).toBe(false);
+        act(() => controls.redo());
+        expectClip(fields, [1, 1]);
+        act(() => controls.redo());
+        expectClip(fields, moved);
+      });
+
+      it.each(HOLDS)(`${what}, and Escape: %s`, async (_what, key, init) => {
+        const { arrangement } = await mount();
+        focus('a');
+        down(key, init);
+        const fields = fieldsOf();
+        change(arrangement, fields);
+        press('Escape');
+        up(key, init);
+        expect(box()).toEqual(['100px', '100px']);
+        expect(held(arrangement)).toMatchObject(fields);
+        expect(times(arrangement, 'a')).toEqual([1, 1]);
+      });
+    }
+
+    it('shorter audio, or a neighbour that comes closer, shortens what is held at once', async () => {
+      const { arrangement } = await mount();
+      focus('a');
+      const larger = { shiftKey: true, altKey: true };
+      for (let i = 0; i < 8; i++) down('}', { ...larger, repeat: i > 0 });
+      expect(box()).toEqual(['100px', '180px']);
+      change(arrangement, audio(2.5));
+      expect(box()).toEqual(['100px', '150px']);
+      act(() => void arrangement.moveClip('b', -1.7));
+      expect(box()).toEqual(['100px', '130px']);
+      act(() => void up('}', larger));
+      expect(times(arrangement, 'a')).toEqual([1, 1.3]);
+    });
+
+    it('a setTracks() with the clip in its place: the edit is the one undo step', async () => {
+      const { arrangement } = await mount();
+      act(() => void arrangement.moveClip('c', 1));
+      focus('a');
+      down('ArrowRight', { shiftKey: true });
+      act(() => arrangement.setTracks(tracks()));
+      act(() => void up('ArrowRight', { shiftKey: true }));
+      expect(times(arrangement, 'a')).toEqual([1.01, 1]);
+      act(() => controls.undo());
+      expect(times(arrangement, 'a')).toEqual([1, 1]);
+      expect(arrangement.canUndo).toBe(false);
+    });
   });
 
   it.each([

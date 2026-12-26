@@ -7,6 +7,7 @@ import {
   clipRows,
   createArrangement,
   createClipEditing,
+  isClipInPlace,
 } from '../index';
 import type { Arrangement, ClipEdit, ClipStepView } from '../index';
 import { sampleClip } from './helpers/samples';
@@ -281,6 +282,100 @@ describe('a held key', () => {
     expect(editing.heldClipId).toBeNull();
   });
 
+  /** The app gives a clip other fields: an undo step of its own. */
+  const change = (arrangement: Arrangement, id: string, fields: Partial<AudioClip>) =>
+    arrangement.updateTrack('Drums', (t) => ({
+      ...t,
+      clips: t.clips.map((c) => (c.id === id ? ({ ...c, ...fields } as AudioClip) : c)),
+    }));
+
+  it.each<[string, ClipShortcutAction, Partial<ReturnType<typeof times>>]>([
+    ['move', 'moveLater', { start: 4.25 }],
+    ['trim of the start', 'trimStartLater', { start: 4.25, duration: 1.75, offset: 0.25 }],
+    ['trim of the end', 'trimEndLater', { duration: 2.25 }],
+  ])('goes on when its clip changes in its place: a %s', (_what, action, moved) => {
+    const { arrangement, editing } = setup([clip('a', 4, 2)]);
+    editing.keyDown(down('k'), 'a', action);
+    change(arrangement, 'a', { name: 'renamed', gain: 0.5 });
+    editing.keyDown(down('k', true), 'a', action);
+    editing.keyUp(down('k'));
+    const place = { start: 4, duration: 2, offset: 0 };
+    const state = () => ({ ...times(arrangement, 'a'), name: held(arrangement, 'a').name });
+    expect(state()).toEqual({ ...place, ...moved, name: 'renamed' });
+    expect(held(arrangement, 'a').gain).toBe(0.5);
+    // The app's change and the edit are a step each.
+    arrangement.undo();
+    expect(state()).toEqual({ ...place, name: 'renamed' });
+    arrangement.undo();
+    expect(state()).toEqual({ ...place, name: 'a' });
+    expect(arrangement.canUndo).toBe(false);
+    arrangement.redo();
+    expect(state()).toEqual({ ...place, name: 'renamed' });
+    arrangement.redo();
+    expect(state()).toEqual({ ...place, ...moved, name: 'renamed' });
+  });
+
+  it('puts the changed clip back in its place after a cancel', () => {
+    const { arrangement, editing, commits } = setup([clip('a', 4, 2)]);
+    editing.keyDown(down('ArrowRight'), 'a', 'moveLater');
+    change(arrangement, 'a', { name: 'renamed' });
+    editing.cancel();
+    expect(commits).toEqual([]);
+    expect(held(arrangement, 'a')).toMatchObject({ name: 'renamed', start: 4 });
+  });
+
+  it('goes only as far as shorter audio lets it, at once and without a repeat', () => {
+    const { arrangement, editing, previews, commits, followed } = setup([clip('a', 4, 2)]);
+    editing.keyDown(down(']'), 'a', 'trimEndLater');
+    for (let i = 0; i < 7; i++) editing.keyDown(down(']', true), 'a', 'trimEndLater');
+    expect(previews[previews.length - 1]).toMatchObject({ delta: 1, duration: 3 });
+    const drawn = previews.length;
+    change(arrangement, 'a', { sourceDuration: 2.5 });
+    expect(previews).toHaveLength(drawn + 1);
+    expect(previews[drawn]).toMatchObject({ delta: 0.5, duration: 2.5 });
+    expect(followed[followed.length - 1]).toEqual(['right', 0.5, drawn]);
+    editing.keyUp(down(']'));
+    expect(times(arrangement, 'a')).toEqual({ start: 4, duration: 2.5, offset: 0 });
+    // What the editor tells the page.
+    expect(commits).toMatchObject([{ part: 'right', delta: 0.5 }]);
+  });
+
+  it('goes only as far as a neighbour that came closer lets it, and is drawn anew only then', () => {
+    const { arrangement, editing, previews } = setup([clip('a', 4, 1), clip('b', 8, 1)]);
+    editing.keyDown(down('ArrowRight'), 'a', 'moveLater');
+    for (let i = 0; i < 7; i++) editing.keyDown(down('ArrowRight', true), 'a', 'moveLater');
+    const drawn = previews.length;
+    arrangement.moveClip('b', -1);
+    expect(previews).toHaveLength(drawn);
+    arrangement.moveClip('b', -1.5);
+    expect(previews).toHaveLength(drawn + 1);
+    expect(previews[drawn]).toMatchObject({ delta: 0.5, start: 4.5 });
+  });
+
+  it('goes on after a setTracks() with its clip in its place: the edit is the one step', () => {
+    const { arrangement, editing } = setup([clip('a', 4, 2)]);
+    arrangement.moveClip('a', 1);
+    editing.keyDown(down('ArrowRight'), 'a', 'moveLater');
+    arrangement.setTracks([track('Drums', [clip('a', 5, 2)])]);
+    expect(editing.heldClipId).toBe('a');
+    editing.keyUp(down('ArrowRight'));
+    expect(times(arrangement, 'a').start).toBe(5.125);
+    arrangement.undo();
+    expect(times(arrangement, 'a').start).toBe(5);
+    expect(arrangement.canUndo).toBe(false);
+  });
+
+  it.each([
+    ['at another place', [track('Drums', [clip('a', 5, 2)])]],
+    ['on another track', [track('Bass', [clip('a', 4, 2)])]],
+    ['under another id', [track('Drums', [clip('x', 4, 2)])]],
+  ])('is let go after a setTracks() with its clip %s', (_where, tracks) => {
+    const { arrangement, editing } = setup([clip('a', 4, 2)]);
+    editing.keyDown(down('ArrowRight'), 'a', 'moveLater');
+    arrangement.setTracks(tracks);
+    expect(editing.heldClipId).toBeNull();
+  });
+
   it('is made before a press of a button, which is a step of its own', () => {
     const { arrangement, editing, commits } = setup([clip('a', 4, 2)]);
     editing.keyDown(down('ArrowRight'), 'a', 'moveLater');
@@ -437,5 +532,33 @@ describe('the list', () => {
     });
     expect(clipFacts(tracks, 'unknown', 'Untitled')).toMatchObject({ start: 6, duration: null });
     expect(clipFacts(tracks, 'gone', 'Untitled')).toBeNull();
+  });
+});
+
+describe('isClipInPlace', () => {
+  const place = { trackId: 'Drums', clipId: 'a', start: 4, duration: 2, offset: 1 };
+  const inPlace = (given: ArrangementTrack['clips'][number], id = 'Drums') =>
+    isClipInPlace([track('Other', []), track(id, [given])], place);
+
+  it('asks for the clip, its track and its three times, and nothing else', () => {
+    const there = clip('a', 4, 2, 1);
+    expect(inPlace(there)).toBe(true);
+    expect(inPlace({ ...there, name: 'x', gain: 0, sourceDuration: 5 })).toBe(true);
+    expect(inPlace(there, 'Bass')).toBe(false);
+    expect(inPlace(clip('b', 4, 2, 1))).toBe(false);
+    expect(inPlace(clip('a', 4.5, 2, 1))).toBe(false);
+    expect(inPlace(clip('a', 4, 2.5, 1))).toBe(false);
+    expect(inPlace(clip('a', 4, 2, 1.5))).toBe(false);
+  });
+
+  it('compares on the clip-time grid', () => {
+    expect(inPlace({ ...clip('a', 4, 2, 1), start: 4 + 1e-12, offset: 1 - 1e-12 })).toBe(true);
+    expect(inPlace({ ...clip('a', 4, 2, 1), start: 4 + 1e-8 })).toBe(false);
+  });
+
+  it('is false for a clip that is loading', () => {
+    expect(inPlace({ id: 'a', src: '/a.wav', start: 4, duration: 2, offset: 1 } as never)).toBe(
+      false
+    );
   });
 });
