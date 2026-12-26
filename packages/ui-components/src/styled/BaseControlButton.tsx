@@ -68,8 +68,8 @@ export const BaseControlButton = styled.button.attrs(toggleKeyDown)`
     color: ${hoverFill};
   }
 
-  /* A toggle's ring outside its fill, as Mute's and Solo's. */
-  &:where([aria-pressed]):focus-visible {
+  /* Outside the fill, on which the ring hardly shows, as Mute's and Solo's. */
+  &:focus-visible {
     outline-offset: ${TOGGLE_FOCUS_RING_OFFSET}px;
   }
 
