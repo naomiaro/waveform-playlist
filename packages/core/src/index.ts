@@ -50,6 +50,7 @@ export * from './annotations/formatTime';
 export * from './annotations/lookup';
 export * from './annotations/resume';
 export * from './annotations/playEnd';
+export * from './clips';
 export * from './dragThreshold';
 export * from './mainButton';
 export * from './timelinePointer';

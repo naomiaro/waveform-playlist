@@ -48,6 +48,14 @@ export interface ClipAnnouncement {
   readonly count: number;
 }
 
+/** A clip that could not be moved or trimmed any further. */
+export interface ClipLimitAnnouncement {
+  /** The clip's name; its track's for a clip without one. */
+  readonly clip: string;
+  readonly track: string;
+  readonly edit: 'clipMove' | 'clipTrim';
+}
+
 export interface TrackAnnouncement {
   readonly track: string;
   /** How many tracks the edit added or removed; `track` is the first one. */
@@ -98,6 +106,12 @@ export interface AnnouncementText {
   readonly clipSplit: (clip: ClipAnnouncement) => string;
   readonly clipAdded: (clip: ClipAnnouncement) => string;
   readonly clipRemoved: (clip: ClipAnnouncement) => string;
+  /**
+   * A key, a button or a typed time asked for a move or a trim, and the clip
+   * did not change: a neighbour, the start of the timeline or the end of its
+   * audio is in the way.
+   */
+  readonly clipAtLimit: (clip: ClipLimitAnnouncement) => string;
   readonly trackAdded: (track: TrackAnnouncement) => string;
   readonly trackRemoved: (track: TrackAnnouncement) => string;
   readonly trackMoved: (track: TrackMoveAnnouncement) => string;
@@ -211,6 +225,8 @@ export const DEFAULT_ANNOUNCEMENT_TEXT: AnnouncementText = Object.freeze<Announc
       ? `${added.count} clips added`
       : `${added.clip === added.track ? 'Clip' : added.clip} added to ${added.track}`,
   clipRemoved: (removed) => `${clipsOr(removed)} removed`,
+  clipAtLimit: ({ clip, edit }) =>
+    `${clip} cannot be ${edit === 'clipMove' ? 'moved' : 'trimmed'} further`,
   trackAdded: ({ track, count }) => (count > 1 ? `${count} tracks added` : `Track ${track} added`),
   trackRemoved: ({ track, count }) =>
     count > 1 ? `${count} tracks removed` : `Track ${track} removed`,

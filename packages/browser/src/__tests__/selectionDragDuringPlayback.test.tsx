@@ -188,8 +188,8 @@ describe('while stopped the selection follows the pointer', () => {
 
     await release(90);
     expect(setSelection.mock.calls).toEqual([[1.8, 4]]);
-    // Where the press was, not the release, and before the selection.
-    expect(onRelease.mock.calls).toEqual([[{ offsetY: 17 }]]);
+    // Where the press was, not the release, and before the selection. A range is no click.
+    expect(onRelease.mock.calls).toEqual([[{ offsetY: 17, clickedTime: null }]]);
     expect(onRelease.mock.invocationCallOrder[0]).toBeLessThan(
       setSelection.mock.invocationCallOrder[0]
     );
@@ -691,7 +691,7 @@ describe("a press on the ruler is the timeline's, on no track (#1257)", () => {
     await release(100);
     await press(100, 50);
     await release(100);
-    expect(onRelease.mock.calls).toEqual([[{ offsetY: 30 }]]);
+    expect(onRelease.mock.calls).toEqual([[{ offsetY: 30, clickedTime: 2 }]]);
   });
 
   it('is snapped as a press on the tracks is', async () => {

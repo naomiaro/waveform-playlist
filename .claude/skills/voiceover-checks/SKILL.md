@@ -12,7 +12,7 @@ AppleScript's `last phrase` needs "Allow VoiceOver to be controlled with AppleSc
 ## Before you start
 
 - **The owner of the Mac has said yes to this session, and is away from it.** VoiceOver talks aloud and takes over the keyboard. A yes to an earlier session is not one to this one.
-- **One session at a time.** Nothing else may open a window meanwhile: VoiceOver reads the window in front. A dev server that starts meanwhile can open a tab: `docusaurus start` needs `--no-open`, a Vite example `BROWSER=none` (`pnpm test` has both). Tell your other agents. The owner's open browsers can stay open; headless ones do not disturb.
+- **One session at a time.** Nothing else may open a window meanwhile: VoiceOver reads the window in front. A dev server that starts meanwhile can open a tab: `docusaurus start` needs `--no-open`, a Vite example `BROWSER=none` (`pnpm test` has both). VoiceOver also reads the pages of headless browsers on the same Mac, and their names and messages then stand in your captions: no headless browser, no e2e run and no `--headless` trial of the steps while a session runs. Before a pass, check that no process has `ms-playwright` in its path (`ps -axo pid,command | grep '[m]s-playwright'` prints nothing). Tell your other agents. The owner's open browsers can stay open.
 - The terminal has the Screen Recording and Accessibility permissions, for Safari also Automation of Safari, and `swiftc` is installed. If something is missing, say which: do not switch on a permission or a setting yourself.
 
 ## A pass
@@ -35,7 +35,7 @@ Every command runs from the repository's root (`@playwright/test` is found from 
    ]);
    ```
 
-2. Try them until it exits with 0: `node steps.cjs --headless`.
+2. Try them, before the listening and never beside it, until it exits with 0: `node steps.cjs --headless`.
 3. Listen, in the background: `bash $V/listen.sh <empty folder> node steps.cjs`. It does not start when the Mac is in use, a microphone is on or VoiceOver is on already. It stops within seconds when someone touches the Mac, and after 9 minutes. To stop it yourself use TERM or Ctrl-C, never `kill -9`. A touch in the 2 s after a system key of yours is not seen, so do not send such keys without a pause.
 4. Read: `python3 $V/heard.py <folder>`. No `HEARD` line with text: look at one of the pictures. If the panel is elsewhere, listen again with `REGION=x,y,width,height`.
 5. Check that `pgrep -x VoiceOver` prints nothing, and tell the owner that the Mac is free.
@@ -55,16 +55,17 @@ await voStep('press it: "Saved"', () => voPress(36), { writes: 'Saved' });
 
 ## When is a message "not spoken"?
 
-Silence in the captions has four other causes. Rule out each before you write "not spoken":
+Silence in the captions has five other causes. Rule out each before you write "not spoken":
 
-| Cause                                                                         | How to tell                                                                         |
-| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| The same words were the last caption: a repeat changes nothing in the picture | Let another caption come in between (move the focus)                                |
-| The page did not write the message                                            | No `wrote` line                                                                     |
-| The page did not have the focus                                               | A `front` line with another app or another pid; in Safari also `(PAGE NOT FOCUSED)` |
-| VoiceOver was still saying something else, or was cut off                     | A longer pause before and after the step                                            |
+| Cause                                                                         | How to tell                                                                           |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| The same words were the last caption: a repeat changes nothing in the picture | Let another caption come in between (move the focus)                                  |
+| The page did not write the message                                            | No `wrote` line                                                                       |
+| The page did not have the focus                                               | A `front` line with another app or another pid; in Safari also `(PAGE NOT FOCUSED)`   |
+| VoiceOver was still saying something else, or was cut off                     | A longer pause before and after the step                                              |
+| The Mac was too busy to take pictures, so what was said has no caption        | A `GAP` line at the step: over 2.5 s with no picture, where a few a second are normal |
 
-Then add a control: straight after the silent step, a message with new words in the same region. If that one is not heard either, the result is "not known". Do all of it three times, and compare with the other browser. For a repeated message, one round is the message, the message again, then the control: the control has to come last, since after it the message is no repeat.
+Then add a control: straight after the silent step, a message with new words in the same region. If that one is not heard either, the result is "not known". So it is for a step in a `GAP`: pause builds and test runs, and repeat the pass. Do all of it three times, and compare with the other browser. For a repeated message, one round is the message, the message again, then the control: the control has to come last, since after it the message is no repeat.
 
 Report per step: expected, heard, browser and its version. Say that the captions show the words, not the sound.
 

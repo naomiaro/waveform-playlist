@@ -20,6 +20,7 @@ import type {
   AnnotationStore,
   DecidedPanLaw,
   TrackId,
+  ClipId,
 } from '@waveform-playlist/core';
 import type {
   Arrangement,
@@ -38,6 +39,7 @@ import type { FrameData } from '../providerInternals/useFrameCallbacks';
 import type { TrackDragPreview } from '../utils/trackOrderPreview';
 import type { TrimPreviewHandle, TrimPreviewPeaksValue } from '../providerInternals/useTrimPreview';
 import type { DragGuard } from '../providerInternals/dragGuard';
+import type { ClipEditingHandle } from '../providerInternals/useClipEditing';
 import type { TrackUse } from '../hooks/useSelectedTrack';
 import type { TrackClipPeaks, TrackState } from '../WebAudioProvider';
 
@@ -409,6 +411,13 @@ export interface EditorControlsContextValue {
 
   setSelectedTrackId: (trackId: TrackId | null) => void;
 
+  /**
+   * Select a clip, and its track with it; `null` selects none and leaves the
+   * track (#1113). A clip still loading can be selected; an id that no track
+   * holds is ignored, with a development warning.
+   */
+  setSelectedClipId: (clipId: ClipId | null) => void;
+
   // Zoom
   zoomIn: () => void;
   zoomOut: () => void;
@@ -475,6 +484,11 @@ export interface LoopContextValue {
 /** The track selected for editing operations (#768). */
 export interface SelectedTrackIdContextValue {
   selectedTrackId: TrackId | null;
+}
+
+/** The selected clip, a clip of the selected track (#1113). */
+export interface SelectedClipIdContextValue {
+  selectedClipId: ClipId | null;
 }
 
 /** Whether undo and redo are available (#768). Changes after an edit. */
@@ -597,6 +611,7 @@ export const PlayoutAdapterContext = slot<PlayoutAdapterSource>();
 export const AnnouncerContext = slot<Announcer>();
 export const LoopContext = slot<LoopContextValue>();
 export const SelectedTrackIdContext = slot<SelectedTrackIdContextValue>();
+export const SelectedClipIdContext = slot<SelectedClipIdContextValue>();
 export const UndoRedoContext = slot<UndoRedoContextValue>();
 export const TimelineContext = slot<TimelineContextValue>();
 export const MixerContext = slot<MixerContextValue>();
@@ -622,6 +637,16 @@ export const DragGuardContext = slot<DragGuard>();
  * in a track's slot selects the track. Never changes for a mount.
  */
 export const TrackUseContext = slot<TrackUse>();
+/**
+ * INTERNAL (#1113; not exported from the package): what the list of clips and
+ * the clip panel edit with, and the clip selected last, for the list's Tab
+ * stop. Never changes for a mount.
+ */
+export interface ClipListWiring {
+  readonly editing: ClipEditingHandle;
+  readonly lastSelectedClipIdRef: React.RefObject<ClipId | null>;
+}
+export const ClipListContext = slot<ClipListWiring>();
 /**
  * INTERNAL (#723; not exported from the package): where the annotation
  * widgets' Tab stop goes when nothing is selected: the annotation selected
@@ -788,6 +813,13 @@ export const useSelectedTrackId = () =>
   useSlot(SelectedTrackIdContext, 'useSelectedTrackId', WEB_AUDIO);
 
 /**
+ * `{ selectedClipId }`: the clip the keys and the clip panel edit (#1113), or
+ * `null`. Re-renders when another clip is selected.
+ */
+export const useSelectedClipId = () =>
+  useSlot(SelectedClipIdContext, 'useSelectedClipId', WEB_AUDIO);
+
+/**
  * INTERNAL (not exported from the package): `{ selectedTrackId }` for the row
  * the view draws as selected, under either provider. Consumers use
  * `useSelectedTrackId()`, which only the multitrack provider serves.
@@ -916,6 +948,11 @@ export const useZoomOptional = () => orNull(use(ZoomContext));
  */
 export const useTrimPreviewOptional = () => orNull(use(TrimPreviewContext));
 export const useTrimPreviewPeaksOptional = () => orNull(use(TrimPreviewPeaksContext));
+/** The arrangement, the selected clip and the clip editing; null where clips are not edited. */
+export const useArrangementOptional = () => orNull(use(ArrangementContext));
+export const useSelectedClipIdOptional = () => orNull(use(SelectedClipIdContext));
+export const useClipListWiringOptional = () => orNull(use(ClipListContext));
+export const useClipListWiring = () => useSlot(ClipListContext, '<ClipControls>', WEB_AUDIO);
 /** The provider's drag guard; null outside a `WebAudioProvider`. */
 export const useDragGuardOptional = () => orNull(use(DragGuardContext));
 /** INTERNAL (not exported from the package): for the slots of the controls column. */
@@ -929,7 +966,7 @@ export const useTrackUse = () => useSlot(TrackUseContext, 'useTrackUse', WEB_AUD
 export const useEditorControlsOptional = () => orNull(use(EditorControlsContext));
 /**
  * INTERNAL: the object that names this editor in core's shortcuts-first
- * registry (`registerShortcutsFirst`, `takenBeforeAnnotationKeys`; #1170), or
+ * registry (`registerShortcutsFirst`, `takenByShortcutsFirst`; #1170), or
  * `null` outside a provider: the nearest provider's `currentTimeRef`, which it
  * owns and keeps for its whole life. Never causes a render.
  */

@@ -18,7 +18,7 @@ import {
   bindShortcuts,
   matchesKeyBinding,
   remapBindings,
-  takenBeforeAnnotationKeys,
+  takenByShortcutsFirst,
   updateAnnotationsIfValid,
 } from '@waveform-playlist/core';
 import type {
@@ -530,7 +530,7 @@ export function useAnnotationKeyboardControls({
     (event: React.KeyboardEvent<HTMLElement> | KeyboardEvent) => {
       const native = 'nativeEvent' in event ? event.nativeEvent : event;
       if (native.key === 'Escape' && native.defaultPrevented) return;
-      if (takenBeforeAnnotationKeys(editor, native)) return;
+      if (takenByShortcutsFirst(editor, native)) return;
       if (reservedBindings.some((binding) => matchesKeyBinding(native, binding))) return;
       // The key acts from the item it was pressed on, as in dawcore: that is
       // the Tab stop, except for a box focused by a press on its edge handle.

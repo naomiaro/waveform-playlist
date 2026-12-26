@@ -26,11 +26,15 @@ export default function WcMulticlipPage(): React.ReactElement {
           <ul>
             <li><kbd>Space</kbd> — play/pause</li>
             <li><kbd>Esc</kbd> — stop</li>
-            <li><kbd>S</kbd> — split selected clip at playhead</li>
+            <li><kbd>S</kbd> — split the selected track's clip at the playhead</li>
+            <li><kbd>Tab</kbd> to a clip, then the arrow keys — select another clip</li>
+            <li><kbd>Shift+Left/Right</kbd> — move the clip</li>
+            <li><kbd>[</kbd> <kbd>]</kbd> and <kbd>{'{'}</kbd> <kbd>{'}'}</kbd> — trim its start, its end</li>
+            <li><kbd>Delete</kbd> — remove the clip</li>
             <li><kbd>Cmd/Ctrl+Z</kbd> / <kbd>Cmd/Ctrl+Shift+Z</kbd> — undo/redo</li>
           </ul>
           <p>
-            Shortcuts are provided by the <code>&lt;daw-keyboard-shortcuts&gt;</code>{' '}
+            The keys of a focused clip are the editor's own. The others are provided by the <code>&lt;daw-keyboard-shortcuts&gt;</code>{' '}
             element. Same pattern as React's <code>&lt;KeyboardShortcuts /&gt;</code>{' '}
             component but framework-agnostic.
           </p>

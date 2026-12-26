@@ -38,6 +38,8 @@ export interface PointerHandlerHost {
   setSelection(start: number, end: number): void;
   _dragOver: boolean;
   _setSelectedTrackId(trackId: TrackId | null): void;
+  /** A click at `seconds` in the track's row (`null`: below the rows): selects the clip there. */
+  _selectClipAt(trackId: TrackId | null, seconds: number): void;
   /** The editor's `seekTo()` without its checks: moves the cursor and what
    *  plays, and sends `daw-seek`. */
   _seek(time: number): void;
@@ -76,6 +78,8 @@ export class PointerHandler {
   /** The press, from the top of the timeline: its row is selected at the release. */
   private _pressOffsetY = 0;
   private _dragStartTime = 0;
+  /** The time of the press as it is, not snapped. */
+  private _pressTime = 0;
   private _timeline: HTMLElement | null = null;
   // Cached from onPointerDown to avoid forced layout reflows at 60fps during drag
   private _timelineRect: DOMRect | null = null;
@@ -295,6 +299,7 @@ export class PointerHandler {
     this._pressClientX = e.clientX;
     this._pressOffsetY = e.clientY - this._timelineRect.top;
     this._dragStartTime = this._timeAt(e);
+    this._pressTime = this._pxToSeconds(this._pxFromPointer(e));
     this._isDragging = false;
     this._activePointerId = e.pointerId;
     const seekPointerId = e.pointerId;
@@ -436,7 +441,7 @@ export class PointerHandler {
     if (!this._timeline || e.pointerId !== this._activePointerId) return;
     if (this._host._playheadHeld) {
       // Nothing is sought, and what was drawn before the take began goes back.
-      if (!this._isDragging) this._selectPressedRow();
+      if (!this._isDragging) this._selectPressedRow(true);
       this._onPointerCancel(e);
       return;
     }
@@ -448,7 +453,7 @@ export class PointerHandler {
       // A range too short to be a selection is a click where it was pressed,
       // as in the React editor.
       if (range && !isClickRange(range)) {
-        this._selectPressedRow();
+        this._selectPressedRow(false);
         this._host.setSelection(range.start, range.end);
       } else {
         this._handleSeekClick();
@@ -499,7 +504,7 @@ export class PointerHandler {
     h._selectionStartTime = 0;
     h._selectionEndTime = 0;
 
-    this._selectPressedRow();
+    this._selectPressedRow(true);
 
     h._engine?.setSelection(0, 0);
     h._seek(this._dragStartTime);
@@ -508,17 +513,20 @@ export class PointerHandler {
 
   /**
    * The release of a click or a selection drag selects the track whose row
-   * was pressed; a cancelled press selects none, as in the React editor.
+   * was pressed; a cancelled press selects none, as in the React editor. A
+   * click selects the clip there too, or clears the selected one beside the
+   * clips (#1113); not one on the ruler, which is on no track.
    */
-  private _selectPressedRow() {
+  private _selectPressedRow(isClick: boolean) {
     if (!this._timeline) return;
     const y = this._timeline.getBoundingClientRect().top + this._pressOffsetY;
-    for (const row of this._timeline.querySelectorAll<HTMLElement>('.track-row')) {
+    const pressed = [...this._timeline.querySelectorAll<HTMLElement>('.track-row')].find((row) => {
       const rect = row.getBoundingClientRect();
-      if (y < rect.top || y >= rect.bottom) continue;
-      if (row.dataset.trackId) this._selectTrack(row.dataset.trackId);
-      return;
-    }
+      return rect.top <= y && y < rect.bottom;
+    });
+    const trackId = pressed?.dataset.trackId ?? null;
+    if (trackId !== null) this._selectTrack(trackId);
+    if (isClick && this._pressOffsetY >= 0) this._host._selectClipAt(trackId, this._pressTime);
   }
 
   private _selectTrack(trackId: TrackId) {

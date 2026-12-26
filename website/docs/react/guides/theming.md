@@ -238,6 +238,10 @@ const theme = {
 
 For a screen reader, a track's controls are a group named after the track, and the selected track's group has `aria-current="true"`.
 
+## The Selected Clip
+
+While clips can be edited, the [selected clip](./editing-clips.md#select-a-clip) has a mark, a line 2 px wide around it in `selectedClipIndicatorColor`. The key is optional: without it the mark is `selectedTrackIndicatorColor`, and what is said of that colour above holds for this one. `transparent` turns the mark off, except in forced colours. The focus ring of a focused clip is drawn inside the mark.
+
 ## Focus Ring
 
 The controls (buttons, sliders, selects, inputs) and the annotation boxes show the browser's own focus ring, as `<daw-editor>`'s do: no theme key colours it. A button that cannot act for now (`aria-disabled`, which keeps it in the Tab order) is dimmed through its colours, not an `opacity`, so its ring stays at full strength; an element you pass into it as children (an icon) is dimmed by an opacity of its own. Mute and Solo, pressed or not, draw the ring 2 px outside the button (core's `TOGGLE_FOCUS_RING_OFFSET`), where it borders the track's controls rather than the pressed or hovered fill; the track's sliders, remove button, menu button and reorder buttons draw it inside the control, where the edge of the panel does not cut it. In forced colours the sliders and the select, which draw themselves in system colours, ring a focus in `Highlight`. `inputFocusBorder` is the border colour of a focused text input or select, drawn as well as the ring, and the `accent-color` of the checkboxes. To restyle the ring, write a `:focus-visible` rule of your own, with an `outline` (forced colours keep an outline and drop a `box-shadow`) at least 3:1 against what is next to it (WCAG 1.4.11).
@@ -409,6 +413,8 @@ interface WaveformTheme {
   selectedTrackBackground: string;
   /** The mark of the selected track: a bar on its controls, and a line above and below the track. */
   selectedTrackIndicatorColor?: string;
+  /** The mark of the selected clip, a line around it. Default: `selectedTrackIndicatorColor`. */
+  selectedClipIndicatorColor?: string;
 
   // Timeline grid (every key optional; `transparent` turns that part off)
   /** Major grid lines (bars, or the major unit of the time grid). */
@@ -705,6 +711,7 @@ When the user's system shows pages in forced colours (a high-contrast theme; the
 | Trim handles    | A `Highlight` line on the clip's edge, 2 px under the pointer, 4 px while dragged                                                                                                                                                                                                           | `clipBoundaryColor`                                                                                                                               |
 | Track buttons   | A pressed Mute or Solo is a `Highlight` fill under its word in `HighlightText`. An unavailable button (`aria-disabled`) has `GrayText` text and border; a pressed Mute that is unavailable (while a take records onto its track) is a `GrayText` fill and border under its word in `Canvas` | `muteButtonColor`, `soloButtonColor`, `pressedButtonTextColor`                                                                                    |
 | Selected track  | The bar at the start of its controls, 6 px wide, and the lines above and below the track, in `Highlight`. The tints disappear                                                                                                                                                               | `selectedTrackIndicatorColor`                                                                                                                     |
+| Selected clip   | A line around it, 4 px wide, in `Highlight`                                                                                                                                                                                                                                                 |
 | Focus ring      | The browser's ring in its forced colour; on the Volume, Pan and master volume sliders, on a select and on a pressed Mute or Solo (1 px outside its fill), a 2 px `Highlight` outline                                                                                                        | —                                                                                                                                                 |
 
 The colours that tell the state of a button, a slider or a select are `!important`, so a class of your own that colours a control does not hide its state there. What tells no state, such as a slider's border, stays yours.

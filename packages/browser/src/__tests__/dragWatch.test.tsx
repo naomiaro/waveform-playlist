@@ -21,7 +21,7 @@ import { useDragDropManager } from '@dnd-kit/react';
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
 import { WaveformEditor } from '../components/Waveform';
 import { renderWithArrangement } from './helpers/arrangementProvider';
-import { useSelectedTrackId } from '../contexts/providerContexts';
+import { useSelectedClipId, useSelectedTrackId } from '../contexts/providerContexts';
 import { clip, fakeBuffer, fakeLoads, flush, loading, track, RATE } from './helpers/engineHarness';
 import { dragChanged, dragSnapshot } from '../providerInternals/DragWatch';
 import { createArrangement } from '@waveform-playlist/engine';
@@ -241,11 +241,13 @@ describe("dragSnapshot finds the clip's track by the id in the data", () => {
   });
 });
 
-// The track a clip drag selects is the same one.
-describe('a clip drag selects the track its data names (#934)', () => {
+// The clip a drag selects (#1113), and its track, are the same ones.
+describe('a clip drag selects the clip and the track its data names (#934)', () => {
   let selected: string | null = null;
+  let selectedClip: string | null = null;
   const Selected: React.FC = () => {
     selected = useSelectedTrackId().selectedTrackId;
+    selectedClip = useSelectedClipId().selectedClipId;
     return null;
   };
 
@@ -266,5 +268,6 @@ describe('a clip drag selects the track its data names (#934)', () => {
     draggable.data = { ...draggable.data, trackIndex: 0 };
     await startDrag('clip/upper/x');
     expect(selected).toBe('upper');
+    expect(selectedClip).toBe('x');
   });
 });

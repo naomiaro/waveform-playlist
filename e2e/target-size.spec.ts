@@ -14,8 +14,9 @@
  *
  * The clip header, which moves the clip, is as high, and a row with headers is
  * that much higher, its controls too. So are an annotation box's edge
- * handles, in a box with room for them (core's `annotationHandleWidth`). Not
- * covered: the clip trim handles, which are still smaller.
+ * handles, in a box with room for them (core's `annotationHandleWidth`). A
+ * clip's trim handles are 8 px for a mouse: the panel's buttons do the same
+ * (`clip-list.spec.ts` measures them), which 2.5.8 accepts.
  */
 import { test, expect, type Locator, type Page } from '@playwright/test';
 

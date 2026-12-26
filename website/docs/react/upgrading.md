@@ -975,7 +975,7 @@ function ReserveShortcut() {
 }
 ```
 
-Core's two functions take the editor as a new first argument, so a call written for v18 must change. The editor is the provider's `usePlaybackRefs().currentTimeRef`, or a `<daw-editor>` element. With `null` nothing is registered, and nothing goes first. TypeScript reports each old call; in plain JavaScript an old call throws nothing and has no effect: the check is never asked, and `takenBeforeAnnotationKeys(event)` is `false`.
+Core's two functions take the editor as a new first argument, so a call written for v18 must change, and `takenBeforeAnnotationKeys` is now `takenByShortcutsFirst`. The editor is the provider's `usePlaybackRefs().currentTimeRef`, or a `<daw-editor>` element. With `null` nothing is registered, and nothing goes first. TypeScript reports each old call. In plain JavaScript an old `registerShortcutsFirst(takes)` throws nothing and has no effect: the check is never asked. The import of the old name fails.
 
 Also with one provider, three uses change:
 
@@ -1003,11 +1003,11 @@ useEffect(
   () => registerShortcutsFirst(currentTimeRef, (event) => event.key === 'F2'),
   [currentTimeRef]
 );
-const taken = takenBeforeAnnotationKeys(currentTimeRef, event);
+const taken = takenByShortcutsFirst(currentTimeRef, event);
 <AnnotationText
   annotations={annotations}
   store={store}
-  takesKeyFirst={(event) => takenBeforeAnnotationKeys(currentTimeRef, event)}
+  takesKeyFirst={(event) => takenByShortcutsFirst(currentTimeRef, event)}
 />;
 ```
 
@@ -1340,18 +1340,52 @@ grep -rnE "\bAnnotationBox\b|data-edge|annotation-boundary-(start|end)" --includ
 
 **Replace with:** nothing, unless your `onClick` does more than select: it now also runs for a click on an edge.
 
-## Clip parts carry no dnd-kit attributes: the header is a button, the trim handles are for the pointer only
+## Clips are a list with a selected clip: the header is no longer a button
+
+**Packages:** `@waveform-playlist/browser`, `ui-components`.
+
+While clips can be dragged (`ClipInteractionProvider`, or `ClipInteractionOptions enabled`), the clips of a view are one list for the keyboard and for a screen reader (#1113): the tracks area is a `listbox` named `Clips`, each track a `group`, each clip an `option` named after the clip and its times. In v18 each clip's header was a button that did nothing, and a clip could be moved and trimmed only by a drag. The [Editing Clips guide](/docs/react/guides/editing-clips) has the keys and the panel. What your app can observe:
+
+- **One Tab stop for all the clips**, on the clip's box (`[data-clip-option]`), not one on each header. The arrow keys go from clip to clip. A press on a header or a trim handle gives the focus to the clip's box.
+- **A click on a clip selects the clip** and its track, and draws a line around it in the new theme key `selectedClipIndicatorColor` (left out: `selectedTrackIndicatorColor`; `transparent` for none). `useSelectedClipId()` reads it, `useEditorControls().setSelectedClipId` sets it.
+- **`<WaveformEditor>` draws the panel `<ClipControls />` below the tracks** while clips can be dragged. A view of your own places it.
+- **Keys that act on a focused clip:** the arrows, Home, End, `[` `]` `{` `}`, Delete, Backspace, and Escape while an edit key is held. They do not reach a listener of your page that ignores a `defaultPrevented` event. `additionalShortcuts` of `<KeyboardShortcuts>` go first; `shortcuts` on `ClipInteractionProvider` gives an action another key.
+- **ui-components' `ClipHeader` has no role and no Tab stop.** A view you build on ui-components' `Clip` directly passes the new `option` prop (`{ label, isSelected, tabIndex }`) and handles the focus and the keys, or takes `<WaveformTracks>`, which does.
+- **The header's text starts 10 px from the clip's edge** (it was 8 px), and the library's buttons have an edge in forced colours.
+
+**Find:** tests and CSS that find a clip by its button or count Tab stops, a panel of your own for the clip, and listeners for the keys above:
+
+```bash
+grep -rnE "WaveformEditor|ClipHeader|data-clip-id|data-clip-container|getBy(Role|AllRole)\(.button|keyboard\.press\(.(Shift\+)?Tab" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.css' --exclude-dir=node_modules .
+```
+
+**Replace with:** `getByRole('option', { name: /^Kick/ })` for the clip, and one Tab stop for all clips. To keep `<WaveformEditor>`'s view without the panel, write its composition yourself; your view then needs another way to move and trim that is not a drag:
+
+```tsx
+// Before: a view of your own, with a drag as the only way to edit
+<ClipInteractionProvider snap="auto">
+  <WaveformRoot>…</WaveformRoot>
+</ClipInteractionProvider>
+
+// After
+<ClipInteractionProvider snap="auto">
+  <WaveformRoot>…</WaveformRoot>
+  <ClipControls />
+</ClipInteractionProvider>
+```
+
+## Clip parts carry no dnd-kit attributes, and the trim handles are for the pointer only
 
 **Packages:** `@waveform-playlist/browser`, `ui-components`.
 
 `ClipInteractionProvider` and `<WaveformAnnotationBoxes>` leave dnd-kit's `Accessibility` plugin out of their drag providers, the clip parts and the track reorder grip register with dnd-kit only under a `DragDropProvider` (with none, they registered with dnd-kit's default manager, which keeps every plugin), and the clip parts write their own attributes (#1112). No sensor drags with the keyboard, and the plugin described keyboard dragging on every part.
 
-| Part                                         | Before                                                                                                                                                                                                                                        | Now                                                                                                                        |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| A clip's draggable header (`[data-clip-id]`) | `role="button"`, `tabindex="0"`, `aria-roledescription="draggable"`, `aria-pressed="false"`, `aria-grabbed`, `aria-disabled="false"`, `aria-describedby` (instructions)                                                                       | `role="button"`, `tabindex="0"`; nothing else. Still the clip's Tab stop                                                   |
-| A trim handle (`[data-boundary-edge]`)       | a Tab stop and a nameless `button`, with the same dnd-kit attributes; a press focused it                                                                                                                                                      | `tabindex="-1"`, `role="none"`, `aria-hidden="true"`, empty `aria-roledescription` and `aria-describedby`; focus stays put |
-| The clip container (`[data-clip-container]`) | `tabindex="-1"`; and `role="button"`, `aria-disabled="true"`, `aria-roledescription="draggable"`, … when its header did not drag (clip interaction off), it had no header, or it was drawn while loading; a press on such a header focused it | no role, no `tabindex` and no dnd-kit attribute; a press on a header that does not drag is the timeline's (below)          |
-| The track reorder grip                       | `aria-roledescription="draggable"`, `aria-pressed`, `aria-grabbed`, `aria-describedby`                                                                                                                                                        | a native `button` named `Drag to reorder track <name>`, with none of them                                                  |
+| Part                                         | Before                                                                                                                                                                                                                                        | Now                                                                                                                                                                           |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A clip's draggable header (`[data-clip-id]`) | `role="button"`, `tabindex="0"`, `aria-roledescription="draggable"`, `aria-pressed="false"`, `aria-grabbed`, `aria-disabled="false"`, `aria-describedby` (instructions)                                                                       | `role="none"`, `tabindex="-1"`, `aria-hidden="true"`, empty `aria-roledescription` and `aria-describedby`: for the pointer only. The clip's box is what has the focus (above) |
+| A trim handle (`[data-boundary-edge]`)       | a Tab stop and a nameless `button`, with the same dnd-kit attributes; a press focused it                                                                                                                                                      | the same as the header                                                                                                                                                        |
+| The clip container (`[data-clip-container]`) | `tabindex="-1"`; and `role="button"`, `aria-disabled="true"`, `aria-roledescription="draggable"`, … when its header did not drag (clip interaction off), it had no header, or it was drawn while loading; a press on such a header focused it | an `option` while clips can be dragged (above); else no role, no `tabindex` and no dnd-kit attribute. A press on a header that does not drag is the timeline's (below)        |
+| The track reorder grip                       | `aria-roledescription="draggable"`, `aria-pressed`, `aria-grabbed`, `aria-describedby`                                                                                                                                                        | a native `button` named `Drag to reorder track <name>`, with none of them                                                                                                     |
 
 A clip header that does not drag is part of the timeline, as on `<daw-editor>`. With clip interaction off, or on a clip still loading, a click on it moves the playhead and selects the track, a drag from it draws a selection, and focus goes to the timeline, as for a press on the clip body; it did none of these and focused the clip, because the check for "this press starts a drag" read dnd-kit's attributes, which the clip's container had in those cases. On the take being recorded, a click on its header moves the playhead and selects the track, and focus goes to the timeline; it reached no handler and focused the clip. A custom view on ui-components' `WaveformFrame` gets this through its `onTracksMouseDown` and `onTracksClick`: a press that starts on such a header reaches them, with the tracks area as `currentTarget`.
 
@@ -1361,7 +1395,7 @@ A clip header that does not drag is part of the timeline, as on `<daw-editor>`. 
 grep -rnE "aria-roledescription|aria-grabbed|aria-pressed|aria-describedby|DragDropProvider|role=.button.|keyboard\.press\(.(Shift\+)?Tab.\)|\.tab\(|getAllByRole\(.button." --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.mjs' --include='*.cjs' --include='*.css' --include='*.scss' --include='*.html' --exclude-dir=node_modules .
 ```
 
-**Replace with:** the data attributes (`[data-clip-id]:not([data-boundary-edge])` for the draggable header, `[data-boundary-edge]` for a trim handle, `[data-clip-container]`), and in a test that counts Tab stops, one stop per clip (the header) instead of three. With your own `DragDropProvider`, leave the plugin out as the [custom drag setup guide](/docs/react/guides/custom-drag-setup) does; it otherwise still puts its attributes on the header:
+**Replace with:** the data attributes (`[data-clip-id]:not([data-boundary-edge])` for the draggable header, `[data-boundary-edge]` for a trim handle, `[data-clip-container]`), and in a test that counts Tab stops, one stop for all the clips instead of three for each. With your own `DragDropProvider`, leave the plugin out as the [custom drag setup guide](/docs/react/guides/custom-drag-setup) does; it otherwise still puts its attributes on the parts:
 
 ```tsx
 import { Accessibility } from '@dnd-kit/dom';
@@ -1795,7 +1829,7 @@ import { SLIDER_TOUCH_ACTION, followSliderTouch } from '@waveform-playlist/core'
 
 **Packages:** `@waveform-playlist/ui-components` (`Clip`), `browser`.
 
-A press on a clip's header or on a track's reorder grip can give it the focus. In v18 the focus was on `<body>` after the drop, or after an Escape that cancelled the drag: always for a clip, and for a track once it had been dragged past another one. It now stays on the header or the grip, unless your app moved it during the drag.
+A press on a clip's header or on a track's reorder grip can give it the focus. In v18 the focus was on `<body>` after the drop, or after an Escape that cancelled the drag: always for a clip, and for a track once it had been dragged past another one. It now stays on the clip or the grip, unless your app moved it during the drag.
 
 **Find:** code that puts the focus back after a drag:
 

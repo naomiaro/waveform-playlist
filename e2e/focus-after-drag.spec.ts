@@ -5,9 +5,8 @@ const DAWCORE_BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 /**
  * Where the focus is after a drag (#1256): on what had it when the drag began,
  * never lost to <body>. In React dnd-kit moves the dragged element in the DOM,
- * which takes the focus out of it. Whether a press on a clip header takes the
- * focus at all is another matter (#1113): it does in React, and not in
- * <daw-editor>, whose header cannot have it.
+ * which takes the focus out of it. A press on a clip, its header or a trim
+ * handle, puts the focus on that clip in both editors (#1113).
  */
 
 /** Presses `handle` and moves the pointer by `dx`, `dy`, slowly enough for dnd-kit. */
@@ -34,29 +33,28 @@ test.describe('The focus after a drag in React', { tag: ['@react', '@accessibili
     /** The last clip: room to its right. During a drag dnd-kit's copy of it comes after it. */
     const clip = (page: Page) =>
       page.locator('[data-clip-container]:not([data-dnd-placeholder])').last();
-    const header = (page: Page) => clip(page).getByRole('button');
+    const header = (page: Page) => clip(page).locator('[data-clip-id]:not([data-boundary-edge])');
     const left = (page: Page) => clip(page).evaluate((el) => parseFloat(el.style.left));
 
     for (const end of ['dropped', 'cancelled with Escape']) {
-      test(`stays on the header of a clip that is ${end}`, async ({ page }) => {
+      test(`stays on a clip that is ${end}`, async ({ page }) => {
         const start = await left(page);
         await dragBy(page, header(page), 40);
-        await expect(header(page)).toBeFocused();
+        await expect(clip(page)).toBeFocused();
         if (end !== 'dropped') await page.keyboard.press('Escape');
         await page.mouse.up();
         await expect(page.locator('[data-dnd-placeholder]')).toHaveCount(0);
         await expect.poll(() => left(page)).toBe(end === 'dropped' ? start + 40 : start);
-        await expect(header(page)).toBeFocused();
+        await expect(clip(page)).toBeFocused();
       });
     }
 
-    test('a trim leaves it where it was', async ({ page }) => {
-      const play = page.getByRole('button', { name: 'Play', exact: true });
-      await play.focus();
+    test('a trim leaves it on the clip', async ({ page }) => {
+      await page.getByRole('button', { name: 'Play', exact: true }).focus();
       await dragBy(page, clip(page).locator('[data-boundary-edge="right"]'), -30);
       await page.mouse.up();
       await page.waitForTimeout(300);
-      await expect(play).toBeFocused();
+      await expect(clip(page)).toBeFocused();
     });
   });
 
@@ -87,7 +85,7 @@ test.describe(
   'The focus after a drag in <daw-editor>',
   { tag: ['@webcomponents', '@accessibility'] },
   () => {
-    test('a clip move leaves it where it was', async ({ page }) => {
+    test('a clip move leaves it on the clip', async ({ page }) => {
       await page.goto(`${DAWCORE_BASE}/multiclip.html`);
       const header = page.locator('daw-editor .clip-header').last();
       await expect(header).toBeVisible({ timeout: 30000 });
@@ -99,11 +97,10 @@ test.describe(
         };
         return editor.canPlay && !editor.arrangement.sources.getSnapshot().isLoading;
       });
-      const slider = page.getByRole('slider', { name: 'Pan, Kick' });
-      await slider.focus();
+      await page.getByRole('slider', { name: 'Pan, Kick' }).focus();
       await dragBy(page, header, 30);
       await page.mouse.up();
-      await expect(slider).toBeFocused();
+      await expect(page.getByRole('option').last()).toBeFocused();
     });
   }
 );

@@ -350,6 +350,7 @@ fades                Boolean   false    Draw each clip's fades: a see-through fi
 interactive-clips    Boolean   false    Enable clip move / trim by pointer (a split is splitAtPlayhead(), not gated by this)
 touch-optimized      Boolean   false    A finger holds 250 ms, then moves more than 3 px, before it drags a clip, a trim handle, an annotation's edge or a grip (a swipe scrolls); 24 px trim handles
 timeline-label       String    Timeline The spoken name of the scroll area, a role="region" that is a Tab stop while its content overflows it, tabindex -1 otherwise (core's timelineTabIndex; #1122)
+clip-label           String    Clips    The spoken name of the list of clips (role="listbox"), there with interactive-clips
 track-reordering     Boolean   false    Enable the grips and move buttons (the strip's, and every <daw-track-grip> / <daw-move-track-button> linked to this editor)
 file-drop            Boolean   false    Accept dropped audio files (MIDI: #492)
 time-format          String    hh:mm:ss.sss  The starting time display format ('hh:mm:ss.sss' | 'hh:mm:ss' | 'seconds'); editor.timeFormat is live and never writes it
@@ -383,6 +384,9 @@ editor.currentTime: number           // Current playback time
 editor.duration: number              // Total duration
 editor.selection: {start, end} | null // Selection range; null when there is none (start and end both 0)
 editor.selectedTrackId: TrackId|null  // Selected track; writable (an id editor.tracks lists selects it and fires daw-track-select; null clears it, no event; another id is refused with a warning). The editor owns it across engines
+editor.selectedClipId: ClipId|null  // Selected clip, of the selected track; writable (selects its track too, fires daw-clip-select; null clears it, no event; another id is ignored with a warning)
+editor.clipShortcuts: ClipShortcutMap|null  // Keys of a focused clip in place of core's DEFAULT_CLIP_SHORTCUTS
+editor.clipControlsText: Partial<ClipControlsText>  // The words of <daw-clip-controls>; English for each one left out
 editor.trackControlStrings: Partial<DawTrackControlStrings>  // Every word the track controls draw or speak; English for each key left out
 editor.effects: EffectState[]        // Read-only. Master effects chain (see Effects section for shape)
 editor.spectrogramConfig: SpectrogramConfig | null  // Global spectrogram defaults (null = built-in defaults)
@@ -491,6 +495,7 @@ editor.loadFiles(files: File[] | FileList, options?: EditorCallOptions): Promise
 'daw-time-format-change'; // editor.timeFormat changed: detail: {format}
 'daw-selection'; // Selection changed (setSelection(), the release of a selection drag): detail: {start, end}; a running play has started again over it
 'daw-track-select'; // Track selected: detail: {trackId}
+'daw-clip-select'; // Clip selected (a click, the focus, selectedClipId set; not a clear): detail: {trackId, clipId}
 'daw-error'; // An operation failed: detail: {operation, error} — operation is 'engine' (the engine could not be built), 'play', 'seek', 'file-drop', 'adapter' (the playout adapter threw on a change the arrangement made: a track entered, a `<daw-clip>` the page moved into another track moved there, a split, a clip move or trim the user dropped, `updateTrack()` or a `<daw-track>` property set that reaches the adapter (the mix; a rename only when the adapter threw on the last track change sent to it), `addClip()`, `updateClip()` or a `<daw-clip>` set, a `<daw-track src>` change, a track's or a clip's removal, `undo()` or `redo()`, a recording's take or its mute, a tempo change, audio that arrived after its clip was added, a call the page makes on the arrangement; one for each change, in order; the change stands, a method returns normally and only `addTrack()`, `addClip()` and `loadMidi()` reject, when the adapter threw as the track or clip entered), 'keyboard-shortcut' or 'annotation-shortcut' (from a <daw-annotation-track>); the last two also carry key
 'daw-tracks-change'; // Tracks mutated: detail: {tracks} — not implemented (#468); today editor.arrangement.subscribe(listener) runs after every change (an edit, undo, redo)
 'daw-zoom'; // Zoom changed: detail: {samplesPerPixel} — not implemented (#462)
@@ -515,8 +520,8 @@ editor.loadFiles(files: File[] | FileList, options?: EditorCallOptions): Promise
 'daw-clip-ready'; // Clip finished loading: detail: {trackId, clipId}
 'daw-clip-error'; // Clip failed to load, was refused, or a change to it was (the other kind, it would overlap a clip of its track: #859, a time at the clip-time limit: #1066, an audio clip run past its audio: #1093), or was removed by the arrangement when its audio arrived (nothing of it left after its offset; its <daw-clip> stays), or was the part of a clip still loading that a take dropped (less than a grid unit of its peaks left after the take: #1067): detail: {trackId, clipId, error}
 // Clip edits the user made (notifications, sent after the arrangement changed)
-'daw-clip-move'; // A clip drag was released and moved the clip: detail: {trackId, clipId, delta} — the delta applied, in seconds
-'daw-clip-trim'; // A boundary drag was released with a non-zero delta: detail: {trackId, clipId, boundary: 'left' | 'right', delta} (seconds)
+'daw-clip-move'; // A clip drag, a clip key or <daw-clip-controls> moved the clip: detail: {trackId, clipId, delta} — the delta applied, in seconds
+'daw-clip-trim'; // The same three, for a trim with a non-zero delta: detail: {trackId, clipId, boundary: 'left' | 'right', delta} (seconds)
 'daw-clip-split'; // splitAtPlayhead() split a clip: detail: {trackId, originalClipId, leftClipId, rightClipId}
 // From the data elements (bubbling, composed; the editor listens to all but daw-clip-update)
 'daw-track-connected'; // A <daw-track> connected or was moved: detail: {trackId, element}
@@ -691,7 +696,7 @@ annotationTrack.moveEndBoundary(deltaMs: number): void
 
 **Navigation with no active selection:** `selectNext()` with no `activeAnnotationId` selects the FIRST annotation (not the second); `selectPrevious()` with no selection selects the LAST annotation. Both wrap normally (last→first, first→last) once a selection exists. The keys of the widgets move from the focused annotation instead (core's `annotationIndexAfter`): with nothing selected, `ArrowDown` or `ArrowUp` selects the focused annotation itself (the first box or row unless focus was moved), as the first arrow key does in a native listbox with nothing selected.
 
-**The keys belong to the widgets (#723):** the track listens for no key. Its lane in the editor and each `<daw-annotation-list>` of it handle a key pressed on one of their boxes or cells and hand it to the track, which runs core's `annotationWidgetAction` for the annotation that has focus. A key pressed elsewhere is not an annotation key. Before taking a key the track asks core's registry for the checks of the `<daw-keyboard-shortcuts>` in its own editor (`takenBeforeAnnotationKeys`, #1170) whether one takes it first: a custom shortcut on the combination, or the Stop key of the `playback` preset while its editor is playing (so the first Escape of a playing editor stops it). A key it takes is prevented and stopped (the widget is in the shadow tree, below `<daw-keyboard-shortcuts>`' `document` listener). Keys it does not take (those, `Escape` with no selection, boundary keys when not `editable` or nothing selected) go on to `<daw-keyboard-shortcuts>`.
+**The keys belong to the widgets (#723):** the track listens for no key. Its lane in the editor and each `<daw-annotation-list>` of it handle a key pressed on one of their boxes or cells and hand it to the track, which runs core's `annotationWidgetAction` for the annotation that has focus. A key pressed elsewhere is not an annotation key. Before taking a key the track asks core's registry for the checks of the `<daw-keyboard-shortcuts>` in its own editor (`takenByShortcutsFirst`, #1170) whether one takes it first: a custom shortcut on the combination, or the Stop key of the `playback` preset while its editor is playing (so the first Escape of a playing editor stops it). A key it takes is prevented and stopped (the widget is in the shadow tree, below `<daw-keyboard-shortcuts>`' `document` listener). Keys it does not take (those, `Escape` with no selection, boundary keys when not `editable` or nothing selected) go on to `<daw-keyboard-shortcuts>`.
 
 **Beats-mode variable-tempo limitation (seconds-based annotations only):** a **seconds-based** annotation (no `start-tick`/`end-tick`) positions its lane box with `left = floor(start_seconds * sampleRate / spp)` — using the same `spp` (`_renderSpp`) the beats grid uses. Clip positions in beats mode instead derive pixels from `startTick / ticksPerPixel` directly. Under a **fixed** tempo the two mappings agree, but under **variable tempo** (consumer-supplied `secondsToTicks`/`ticksToSeconds` callbacks with tempo changes), a seconds-based annotation's box drifts out of alignment with the tick-positioned clips and grid. A **tick-based** annotation (both `start-tick` and `end-tick` set) does not have this limitation: its lane box uses the same clip-identical tick math as clips (`round(tick / ticksPerPixel)`), so it stays pixel-exact under variable tempo. Give drifting annotations first-class tick positions (`start-tick`/`end-tick`) to eliminate the limitation.
 
@@ -882,6 +887,7 @@ daw-editor {
   --daw-track-border: rgba(255, 255, 255, 0.05); /* the line under each track's row */
   --daw-selected-track-background: rgba(99, 199, 95, 0.08); /* the selected track's row */
   --daw-selected-track-indicator-color: #ad6020; /* its mark: a bar and two lines; default --daw-clip-boundary-color */
+  --daw-selected-clip-indicator-color: #ad6020; /* the line around the selected clip; default --daw-selected-track-indicator-color */
   --daw-controls-width: 180px; /* Track-controls column width */
   --daw-clip-header-background: rgba(0, 0, 0, 0.4);
   --daw-clip-header-text: #e0d4c8;

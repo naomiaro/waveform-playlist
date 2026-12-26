@@ -53,7 +53,7 @@ export const TracksLayout = styled.div.attrs<{ $height: number }>((props) => ({
 /**
  * The stacking of the selected track's mark: above the clips (10), below the
  * selection (60) and the playhead (100). What can have focus at the edge of a
- * slot or a row goes above it, or the mark covers its focus ring.
+ * slot goes above it, or the mark covers its focus ring (a clip's ring is inside its box).
  */
 export const SELECTED_TRACK_MARK_Z_INDEX = 20;
 
@@ -66,11 +66,6 @@ export const SELECTED_TRACK_MARK_Z_INDEX = 20;
  * stacking context, so clip z-indexes keep competing globally as before.
  * Transition only while a track drag is active (+trailing window) so
  * unrelated layout changes stay instant.
- *
- * A clip is a stacking context, so a ring in it cannot rise over the row's
- * mark by itself: the clip whose header shows a focus is raised. The ring is at
- * the top, so the raised clip is cut above the mark's bottom line, which stays
- * whole (the negative insets leave the ring its room outside the clip).
  */
 export const TrackRowPositioner = styled.div.attrs<PositionedRowProps>((props) => ({
   style: { top: `${props.$top}px` },
@@ -81,13 +76,6 @@ export const TrackRowPositioner = styled.div.attrs<PositionedRowProps>((props) =
   ${(props) => props.$animate && 'transition: top 150ms ease;'}
   @media (prefers-reduced-motion: reduce) {
     transition: none;
-  }
-
-  [data-clip-container]:has(:focus-visible) {
-    z-index: ${SELECTED_TRACK_MARK_Z_INDEX + 1};
-  }
-  &:has(> [data-selected-track-mark]) [data-clip-container]:has(:focus-visible) {
-    clip-path: inset(-6px -6px ${SELECTED_TRACK_LINE_WIDTH}px);
   }
 `;
 

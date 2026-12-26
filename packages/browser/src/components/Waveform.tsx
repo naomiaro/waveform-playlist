@@ -12,6 +12,8 @@ import {
 } from './waveformParts';
 import { WaveformAnnotationBoxes } from './WaveformAnnotationBoxes';
 import { AnnotationList } from './AnnotationList';
+import { ClipControls } from './ClipControls';
+import { useClipInteractionEnabled } from '../contexts/ClipInteractionContext';
 
 /**
  * The props of the two ready-made multitrack views: `className`,
@@ -51,13 +53,19 @@ const ANNOTATION_BOXES = <WaveformAnnotationBoxes />;
 // Draws nothing while there are no annotations.
 const ANNOTATION_LIST = <AnnotationList />;
 
+/** The clip panel of `WaveformEditor`: there while clips can be dragged. */
+const EditorClipControls: React.FC = () => (useClipInteractionEnabled() ? <ClipControls /> : null);
+const CLIP_CONTROLS = <EditorClipControls />;
+
 interface CompositionProps extends WaveformProps {
   tracks: React.ReactElement;
+  clipControls?: React.ReactElement;
 }
 
 /** Not a component: called by the two below, so neither gains a layer. */
 function composeWaveform({
   tracks,
+  clipControls,
   className,
   'aria-label': ariaLabel,
   'aria-labelledby': ariaLabelledby,
@@ -73,6 +81,7 @@ function composeWaveform({
         {SELECTION}
         {PLAYHEAD}
       </WaveformRoot>
+      {clipControls}
       {ANNOTATION_LIST}
     </>
   );
@@ -111,8 +120,14 @@ export const Waveform: React.FC<WaveformProps> = (props) =>
  * `Waveform` with clip headers and fade curves: `<WaveformTracks>` holds
  * `<WaveformClipHeaders />` and `<WaveformFades />`. Inside a
  * `ClipInteractionProvider` the header is what a clip is dragged by, and the
- * trim handles come with it. It draws no timeline grid: for one, write this
- * composition with `<WaveformGrid />` beside the two markers.
+ * trim handles come with it, and `<ClipControls />` is below the tracks, which
+ * moves, trims and removes the selected clip without a drag (#1113). It draws no
+ * timeline grid: for one, write this composition with `<WaveformGrid />` beside
+ * the two markers.
  */
 export const WaveformEditor: React.FC<WaveformEditorProps> = (props) =>
-  composeWaveform({ ...props, tracks: TRACKS_WITH_HEADERS_AND_FADES });
+  composeWaveform({
+    ...props,
+    tracks: TRACKS_WITH_HEADERS_AND_FADES,
+    clipControls: CLIP_CONTROLS,
+  });

@@ -1,10 +1,11 @@
-import type { TrackId } from '@waveform-playlist/core';
+import type { ClipId, TrackId } from '@waveform-playlist/core';
 import React, {
   createContext,
   useCallback,
   use,
   useId,
   useMemo,
+  useRef,
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
@@ -28,6 +29,7 @@ import {
   recordingPreviewName,
   latencySamples,
   shownClipName,
+  shownTrackName,
   type Peaks,
   type RenderMode,
   type TrackKind,
@@ -37,6 +39,7 @@ import { takeLatency } from '@waveform-playlist/engine';
 import { type ClipPeaks, type TrackClipPeaks } from '../WebAudioProvider';
 import {
   useArrangement,
+  useArrangementOptional,
   useAudioSettings,
   useZoom,
   useSelectedRow,
@@ -55,6 +58,7 @@ import {
   useWaveformRows,
 } from './waveformLayoutContext';
 import { useClipInteraction } from '../contexts/ClipInteractionContext';
+import { FocusAfterClipChange, FollowHeldClip, useClipList, useClipOptionLabel } from './clipList';
 import { usePreviewedClipPeaks } from '../hooks/useTrimPreviewView';
 import { ChannelWithProgress } from './ChannelWithProgress';
 import {
@@ -99,6 +103,11 @@ interface ClipViewProps extends RowDisplayOptions {
   renderMode: RenderMode;
   /** The clip box's own background, set while the grid is drawn. */
   backgroundColor: string | undefined;
+  /** The clips are a keyboard list (#1113), and this is an option of it. */
+  isOption: boolean;
+  /** This clip is the selected one; `isSelected` is about its track. */
+  isSelectedClip: boolean;
+  isTabStop: boolean;
 }
 
 /**
@@ -124,6 +133,9 @@ const ClipView = React.memo(function ClipView({
   sampleRate,
   showClipHeaders,
   backgroundColor,
+  isOption,
+  isSelectedClip,
+  isTabStop,
 }: ClipViewProps) {
   // Always present: a clip is only ever rendered by the tracks part.
   const { gainScaledWaveforms, showFades, registerSpectrogramCanvas, unregisterSpectrogramCanvas } =
@@ -136,6 +148,7 @@ const ClipView = React.memo(function ClipView({
   // The one source of both options (#690): set by `ClipInteractionProvider`
   // or `ClipInteractionOptions` above, never passed down as props.
   const { enabled: interactiveClips, touchOptimized } = useClipInteraction();
+  const optionLabel = useClipOptionLabel(committedClip.clipId);
   const clip = usePreviewedClipPeaks(committedClip, trackId);
   const peaksData = clip.peaks;
   const width = peaksData.length;
@@ -166,6 +179,11 @@ const ClipView = React.memo(function ClipView({
       sampleRate={sampleRate}
       showFades={showFades}
       touchOptimized={touchOptimized}
+      option={
+        isOption
+          ? { label: optionLabel, isSelected: isSelectedClip, tabIndex: isTabStop ? 0 : -1 }
+          : undefined
+      }
       backgroundColor={backgroundColor}
     >
       {drawsBody && <ClipPlaceholderBody isSelected={isSelected} />}
@@ -331,6 +349,11 @@ interface TrackRowProps extends RowDisplayOptions {
   frequencyScaleFn: FrequencyScaleFn | undefined;
   /** The grid is drawn under the rows: the row is transparent so its lines show. */
   gridDrawn: boolean;
+  /** The track's spoken name while its clips are options of the list; else undefined. */
+  clipGroupLabel: string | undefined;
+  /** The selected clip and the list's Tab stop, when they are on this track. */
+  selectedClipId: ClipId | null;
+  tabStopClipId: ClipId | null;
 }
 
 /**
@@ -362,7 +385,15 @@ const TrackRow = React.memo(function TrackRow({
   sampleRate,
   showClipHeaders,
   gridDrawn,
+  clipGroupLabel,
+  selectedClipId,
+  tabStopClipId,
 }: TrackRowProps) {
+  const isClipGroup = clipGroupLabel !== undefined;
+  // A list is read in the order of the page, which is then the timeline's. The
+  // index stays the clip's own: a drag names the clip by it.
+  const clips = trackClipPeaks.map((clip, clipIndex) => ({ clip, clipIndex }));
+  if (isClipGroup) clips.sort((a, b) => a.clip.startSample - b.clip.startSample);
   const theme = useTheme() as WaveformTheme;
   const rowColor =
     kind === 'midi'
@@ -397,6 +428,8 @@ const TrackRow = React.memo(function TrackRow({
       data-track-kind={kind}
       data-selected={isSelected ? 'true' : undefined}
       data-track-drag-source={isDragSource ? 'true' : undefined}
+      role={isClipGroup ? 'group' : undefined}
+      aria-label={clipGroupLabel}
     >
       <TrackComponent
         numChannels={numChannels}
@@ -420,7 +453,7 @@ const TrackRow = React.memo(function TrackRow({
             hasClipHeaders={showClipHeaders}
           />
         )}
-        {trackClipPeaks.map((clip, clipIndex) => (
+        {clips.map(({ clip, clipIndex }) => (
           <ClipView
             key={clip.clipId}
             clip={clip}
@@ -433,6 +466,9 @@ const TrackRow = React.memo(function TrackRow({
             sampleRate={sampleRate}
             showClipHeaders={showClipHeaders}
             backgroundColor={clipBackgroundColor}
+            isOption={isClipGroup}
+            isSelectedClip={clip.clipId === selectedClipId}
+            isTabStop={clip.clipId === tabStopClipId}
           />
         ))}
         {recordingState?.isRecording && (
@@ -584,6 +620,12 @@ export interface WaveformTracksProps {
   /** Draw each clip's waveform scaled by its gain. */
   gainScaled?: boolean;
   /**
+   * The spoken name of the list of clips (#1113), which is there while clips can
+   * be dragged. Default: `Clips` (core's `DEFAULT_CLIP_LIST_LABEL`); an empty or
+   * blank text keeps it.
+   */
+  clipLabel?: string;
+  /**
    * `WaveformClipHeaders`, `WaveformFades`, `WaveformRecordingPreview`: markers that
    * switch a per-clip part on; `WaveformGrid`: the timeline grid under the rows.
    * Nothing else is rendered from here.
@@ -608,7 +650,11 @@ export interface WaveformTracksProps {
  * rows below are memoized and get primitives, stable callbacks and the
  * identity-stable pieces of the peaks.
  */
-export const WaveformTracks: React.FC<WaveformTracksProps> = ({ gainScaled = false, children }) => {
+export const WaveformTracks: React.FC<WaveformTracksProps> = ({
+  gainScaled = false,
+  clipLabel,
+  children,
+}) => {
   const rows = useWaveformRows('The tracks');
   const { tracksFullWidth: width, displayDuration } = useWaveformExtent('The tracks');
   const { selectedTrackId } = useSelectedRow();
@@ -672,6 +718,11 @@ export const WaveformTracks: React.FC<WaveformTracksProps> = ({ gainScaled = fal
       // No `process` (no bundler): a production page.
     }
   }
+  const clipList = useClipList(peaksDataArray, clipLabel);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const untitledTrack = use(UntitledTrackContext);
+  const listedTracks = useArrangementOptional()?.getTracks();
+
   // Time mode without a BeatsAndBarsProvider: the grid follows the time ruler.
   const gridDrawn = isGridDrawn({
     requested: scanned.showGrid && !underMediaElement,
@@ -694,7 +745,14 @@ export const WaveformTracks: React.FC<WaveformTracksProps> = ({ gainScaled = fal
 
   return (
     <ClipDisplayContext value={clipDisplay}>
-      <TracksLayout $height={layoutHeight} data-waveform-tracks="">
+      <TracksLayout
+        ref={listRef}
+        $height={layoutHeight}
+        data-waveform-tracks=""
+        {...clipList.props}
+      >
+        <FocusAfterClipChange rows={clipList.rows} listRef={listRef} />
+        <FollowHeldClip listRef={listRef} />
         {gridDrawn && (
           <SmartGrid durationMs={displayDuration * 1000} width={width} height={layoutHeight} />
         )}
@@ -706,6 +764,14 @@ export const WaveformTracks: React.FC<WaveformTracksProps> = ({ gainScaled = fal
             recordingState?.isRecording === true && recordingState.trackId === track.id;
           const recordingChannels = isRecordingTrack ? recordingChannelCount : 0;
           const helpers = spectrogramHelpersById.get(track.id);
+          const listed = clipList.rows.find((row) => row.trackId === track.id)?.clips ?? [];
+          // A track with no clip in the list has nothing to group.
+          const clipGroupLabel =
+            listed.length > 0
+              ? shownTrackName(listedTracks?.find(({ id }) => id === track.id)?.name, untitledTrack)
+              : undefined;
+          const ifListed = (clipId: ClipId | null) =>
+            listed.some(({ id }) => id === clipId) ? clipId : null;
 
           return (
             <TrackRow
@@ -731,6 +797,9 @@ export const WaveformTracks: React.FC<WaveformTracksProps> = ({ gainScaled = fal
               sampleRate={sampleRate}
               showClipHeaders={rows.showClipHeaders}
               gridDrawn={gridDrawn}
+              clipGroupLabel={clipGroupLabel}
+              selectedClipId={ifListed(clipList.selectedClipId)}
+              tabStopClipId={ifListed(clipList.tabStopClipId)}
             />
           );
         })}

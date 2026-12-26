@@ -81,6 +81,12 @@ export interface WaveformTheme {
    * `transparent` turns the mark off, except in forced colours.
    */
   selectedTrackIndicatorColor?: string;
+  /**
+   * The mark of the selected clip, a line around it. Default:
+   * `selectedTrackIndicatorColor`; the same pairs hold. `transparent` turns the
+   * mark off, except in forced colours.
+   */
+  selectedClipIndicatorColor?: string;
 
   // Timeline grid (every key optional; `transparent` turns that part off)
   /** Major grid lines (bars, or the major unit of the time grid). */

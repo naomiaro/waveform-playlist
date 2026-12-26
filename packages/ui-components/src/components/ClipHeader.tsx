@@ -1,8 +1,10 @@
 import type { ClipId } from '@waveform-playlist/core';
-import React, { FunctionComponent } from 'react';
+import React, { FunctionComponent, use } from 'react';
 import styled from 'styled-components';
 import { DEFAULT_CLIP_HEADER_HEIGHT, TOUCH_HOLD_ACTION } from '@waveform-playlist/core';
+import { ClipIsOptionContext } from '../contexts/ClipIsOptionContext';
 import { TIMELINE_PART_ATTRIBUTE } from '../utils/timelinePart';
+import { POINTER_ONLY, focusClipBox } from './pointerOnlyPart';
 
 /** Height of the clip header in pixels, its line included: core's, as `<daw-editor>`'s default. */
 export const CLIP_HEADER_HEIGHT = DEFAULT_CLIP_HEADER_HEIGHT;
@@ -24,7 +26,8 @@ const HeaderContainer = styled.div<HeaderContainerProps>`
   border-bottom: 1px solid ${(props) => props.theme.clipHeaderBorderColor};
   display: flex;
   align-items: center;
-  padding: 0 8px;
+  /* The clip's focus ring reaches 9 px into it in forced colours. */
+  padding: 0 10px;
   cursor: ${(props) => (props.$interactive ? 'grab' : 'default')};
   user-select: none;
   z-index: 110;
@@ -109,7 +112,9 @@ export interface ClipHeaderProps {
  * ClipHeader component - Draggable title bar for audio clips
  *
  * Renders at the top of each clip (above all channels).
- * Drag the header to move the clip along the timeline.
+ * Drag the header to move the clip along the timeline. It is for the pointer
+ * only: no role and no Tab stop of its own; a press focuses the clip's box when
+ * that is an option.
  * Shows the name it is given (the browser package passes the clip's name,
  * else its track's, else the untitled word).
  *
@@ -126,6 +131,7 @@ export const ClipHeader: FunctionComponent<ClipHeaderProps> = ({
   dragHandleProps,
   touchOptimized = false,
 }) => {
+  const isInOption = use(ClipIsOptionContext);
   // Use purely presentational version when drag is disabled or no drag handle props
   if (disableDrag || !dragHandleProps) {
     return <ClipHeaderPresentational name={name} isSelected={isSelected} />;
@@ -136,12 +142,9 @@ export const ClipHeader: FunctionComponent<ClipHeaderProps> = ({
   return (
     <HeaderContainer
       ref={handleRef}
-      // The clip's Tab stop, named by its text. Written here, not left to
-      // dnd-kit: its Accessibility plugin, which the library's drag providers
-      // leave out, also made the header a toggle (`aria-pressed`) and
-      // described keyboard dragging, which no sensor supports (#1112).
-      role="button"
-      tabIndex={0}
+      {...POINTER_ONLY}
+      aria-hidden={isInOption || undefined}
+      onMouseDown={focusClipBox}
       data-clip-id={clipId}
       $interactive={true}
       $touchOptimized={touchOptimized}

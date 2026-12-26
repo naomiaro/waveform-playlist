@@ -10,9 +10,10 @@ import type { Plugins } from '@dnd-kit/abstract';
  * no handle, a clip without a header, became a nameless button. Its live
  * region announced a pointer drag in English with internal draggable ids
  * ("Picked up draggable item clip/…"), text an app cannot supply. The parts
- * write the attributes they need themselves: the clip header is a button and
- * a Tab stop, the trim and annotation edge handles are out of the Tab order
- * and of the accessibility tree, the reorder grip is a native button.
+ * write the attributes they need themselves: the clip header and the trim and
+ * annotation edge handles are out of the Tab order and of the accessibility
+ * tree (the keyboard reaches the clip's or the annotation's box), the reorder
+ * grip is a native button.
  */
 export const withoutAccessibilityPlugin = (defaults: Plugins): Plugins =>
   defaults.filter((plugin) => plugin !== Accessibility);

@@ -328,6 +328,13 @@ interface ClipAnnouncement {
   readonly count: number;
 }
 
+/** A clip that could not be moved or trimmed any further. */
+interface ClipLimitAnnouncement {
+  readonly clip: string;
+  readonly track: string;
+  readonly edit: 'clipMove' | 'clipTrim';
+}
+
 interface TrackAnnouncement {
   readonly track: string;
   /** How many tracks the edit added or removed; `track` is the first one. */
@@ -378,6 +385,8 @@ interface AnnouncementText {
   readonly clipSplit: (clip: ClipAnnouncement) => string;
   readonly clipAdded: (clip: ClipAnnouncement) => string;
   readonly clipRemoved: (clip: ClipAnnouncement) => string;
+  /** A key, a button or a typed time asked for more than the clip can move or be trimmed, and nothing changed. */
+  readonly clipAtLimit: (clip: ClipLimitAnnouncement) => string;
   readonly trackAdded: (track: TrackAnnouncement) => string;
   readonly trackRemoved: (track: TrackAnnouncement) => string;
   readonly trackMoved: (track: TrackMoveAnnouncement) => string;
@@ -885,6 +894,9 @@ interface EditorControlsContextValue {
   setTrackDragPreview: React.Dispatch<React.SetStateAction<TrackDragPreview | null>>;
 
   setSelectedTrackId: (trackId: TrackId | null) => void;
+  /** Selects a clip, and its track with it; null selects none and leaves the track. A clip still
+   *  loading can be selected; an id that no track holds is ignored, with a development warning. */
+  setSelectedClipId: (clipId: ClipId | null) => void;
 
   // Zoom
   zoomIn: () => void;
@@ -1029,6 +1041,15 @@ interface LoopContextValue {
 /** The track selected for editing operations (#768). */
 interface SelectedTrackIdContextValue {
   selectedTrackId: TrackId | null;
+}
+```
+
+### useSelectedClipId()
+
+```typescript
+/** The selected clip, a clip of the selected track (#1113). */
+interface SelectedClipIdContextValue {
+  selectedClipId: ClipId | null;
 }
 ```
 
@@ -3448,6 +3469,16 @@ interface RecordingTake {
 //   `takes` that still run.
 //   announceArrangement(arrangement, announcer: Announcer): () => void — says the arrangement's edits, loads and
 //   takes through core's createAnnouncer(); returns the function that ends it.
+// For the two editors: createClipEditing(host: ClipEditingHost): ClipEditing — moves and trims a clip by a key, a
+//   button or a typed time. ClipEditing = { heldClipId, keyDown(event, clipId, action), keyUp(event), release(),
+//   cancel(), step(clipId, action), setStart(clipId, seconds), setDuration(clipId, seconds) }: a held key is drawn
+//   and makes one edit when it is released. ClipEditingHost = { arrangement(), view(at): ClipStepView,
+//   preview(edit: ClipEdit | null), follow?(edit: ClipEdit), commit(edit: ClipEdit, run), begin?(): () => void,
+//   announcer?() }; follow: keep the clip in view (core's holdClipInView), called before what a held key did is drawn.
+//   ClipStepView = { pixel: number; snap?: (seconds: number) => number }, in seconds.
+//   ClipEdit = { trackId; clipId; part: 'move' | 'left' | 'right'; delta; start; duration; offset }, in seconds.
+//   clipRows(tracks): readonly ClipListRow[] and clipFacts(tracks, clipId, untitled): ClipFacts | null — the tracks as
+//   core's clip list reads them, and one clip: { trackId; clipId; name; start; duration: number | null; editable }.
 // announceFailure(arrangement, failure: ArrangementFailure): void — for a capture or a file loader: the editor that
 //   plays the arrangement announces it; nothing without one. ArrangementFailure =
 //   { what: 'recording'; error: Error; take?: RecordingTake } | { what: 'microphone'; error: Error } |
@@ -3572,6 +3603,15 @@ interface UpdateTrackOptions {
 // editor.selectedTrackId: TrackId | null — writable. An id editor.tracks lists
 // selects it and fires 'daw-track-select'; the same id changes nothing; null
 // clears it (no event); another id is refused with a warning.
+
+// editor.selectedClipId: ClipId | null — writable. An id editor.tracks lists selects the clip and its track and
+// fires 'daw-clip-select' ({ trackId, clipId }); null selects none (no event) and leaves the track; another id is
+// ignored with a warning.
+// editor.clipShortcuts: ClipShortcutMap | null — keys of a focused clip in place of core's DEFAULT_CLIP_SHORTCUTS.
+// editor.clipLabel (clip-label): the spoken name of the list of clips, 'Clips'.
+// editor.clipControlsText: Partial<ClipControlsText> | undefined — the words of a <daw-clip-controls>.
+// <daw-clip-controls for="editor-id"> (DawClipControlsElement): the clip panel; without `for`, the editor around it.
+// Parts: name, field, button, unavailable, problem. All of these act while interactive-clips is on.
 
 // editor.trackControlStrings: Partial<DawTrackControlStrings> | undefined — English for each
 // key left out. A new object redraws every control; a mutation in place does not.
@@ -4216,7 +4256,7 @@ function annotationFocusAfterChange(
 // The registry is on globalThis under a versioned key, so two copies of core share it.
 type TakesKeyFirst = (event: KeyboardEvent) => boolean;
 function registerShortcutsFirst(editor: object | null, takes: TakesKeyFirst): () => void; // returns the unregister function
-function takenBeforeAnnotationKeys(editor: object | null, event: KeyboardEvent): boolean;
+function takenByShortcutsFirst(editor: object | null, event: KeyboardEvent): boolean;
 
 interface UsePlaybackShortcutsOptions {
   enabled?: boolean; // Default: true
@@ -4562,6 +4602,15 @@ interface WaveformTracksProps {
    *  switch a per-clip part on; `WaveformGrid`: the timeline grid under the rows.
    *  Nothing else is rendered from here. */
   children?: ReactNode;
+  /** The spoken name of the list of clips (a listbox, there while clips can be dragged). Default 'Clips'. */
+  clipLabel?: string;
+}
+
+// '@waveform-playlist/browser/web-audio': the panel that moves, trims and removes the selected clip without a
+// drag. <WaveformEditor> draws it below the tracks while clips can be dragged; place it yourself in a view of
+// your own, under the same ClipInteractionProvider (its snap is the step of a button).
+interface ClipControlsProps {
+  text?: Partial<ClipControlsText>; // core's; English for each word left out or blank
 }
 // WaveformClipHeaders, WaveformFades, WaveformGrid: no props. Children of WaveformTracks only.
 // WaveformGrid: the timeline grid under the rows (no ready-made composition has it; <daw-editor grid>
@@ -4978,6 +5027,7 @@ import { ClipInteractionProvider } from '@waveform-playlist/browser/web-audio';
 interface ClipInteractionProviderProps {
   snap?: SnapTo | SnapFunction | null; // Snapping of clip moves and trims, drawn selections, seek clicks and annotation edges (SnapTo from @waveform-playlist/core). Left out or null: inherited from a ClipInteractionOptions/ClipInteractionProvider above ('off' at the top)
   touchOptimized?: boolean; // 250ms delay activation for touch input AND wider (24px) clip trim handles on every clip below. Left out: inherited from a ClipInteractionOptions/ClipInteractionProvider above (false at the top)
+  shortcuts?: ClipShortcutMap | null; // keys of a focused clip in place of core's DEFAULT_CLIP_SHORTCUTS, one binding per action; left out or null: inherited
   children: React.ReactNode;
 }
 ```
@@ -5000,11 +5050,12 @@ interface ClipInteractionOptionsProps {
   enabled?: boolean; // Clips below can be dragged and trimmed (WebAudioProvider: a MediaElementProvider's track is not edited). Left out: inherited (false at the top)
   touchOptimized?: boolean; // 24px trim handles instead of 8px; annotation edges wait for a 250 ms hold; a swipe on a clip header, a trim handle, an annotation edge or a track grip may scroll. Clips and grips wait for the hold only with the sensors of the DragDropProvider above. Left out: inherited (false at the top)
   snap?: SnapTo | SnapFunction | null; // Snapping, as on ClipInteractionProvider; drawn selections, seek clicks and annotation edges read it without `enabled` too. Left out or null: inherited ('off' at the top)
+  shortcuts?: ClipShortcutMap | null; // keys of a focused clip in place of core's DEFAULT_CLIP_SHORTCUTS, one binding per action; left out or null: inherited
   children: React.ReactNode;
 }
 ```
 
-The one source of the three clip interaction options. Each clip reads `enabled` and `touchOptimized` from this context, annotation boxes read `touchOptimized` and `snap`, the track grip `touchOptimized`, the selection drag and the click that seeks `snap`, and a `ClipInteractionProvider` below reads `touchOptimized` and `snap` for the ones it is not given. Use it with your own `DragDropProvider` (`<ClipInteractionOptions enabled><WaveformEditor /></ClipInteractionOptions>`; without `enabled`, clips show no trim handles and their headers do not drag), or nested inside a `ClipInteractionProvider` to change one option for part of the tree (`<ClipInteractionOptions touchOptimized={false}>` keeps 8px handles under a touch-optimized provider). It configures no sensors for clips and track grips: with your own `DragDropProvider` pair `touchOptimized` with `useDragSensors({ touchOptimized: true })` (with other sensors a finger may drag a clip or a grip at once), and `snap` with the snap of your modifier and trim handler (else clips snap and selections do not).
+The one source of the clip interaction options. Each clip reads `enabled` and `touchOptimized` from this context, annotation boxes read `touchOptimized` and `snap`, the track grip `touchOptimized`, the selection drag and the click that seeks `snap`, and a `ClipInteractionProvider` below reads `touchOptimized` and `snap` for the ones it is not given. Use it with your own `DragDropProvider` (`<ClipInteractionOptions enabled><WaveformEditor /></ClipInteractionOptions>`; without `enabled`, clips show no trim handles and their headers do not drag), or nested inside a `ClipInteractionProvider` to change one option for part of the tree (`<ClipInteractionOptions touchOptimized={false}>` keeps 8px handles under a touch-optimized provider). It configures no sensors for clips and track grips: with your own `DragDropProvider` pair `touchOptimized` with `useDragSensors({ touchOptimized: true })` (with other sensors a finger may drag a clip or a grip at once), and `snap` with the snap of your modifier and trim handler (else clips snap and selections do not).
 
 #### `useClipInteractionEnabled()`
 
@@ -5211,6 +5262,7 @@ Each line is an element 1 CSS pixel wide (a 0-wide element with a 1 px left bord
 // without one gets defaultTheme's (light) value: a custom dark theme sets both
 interface WaveformTheme {
   // …
+  selectedClipIndicatorColor?: string; // the mark of the selected clip, a line around it; left out: selectedTrackIndicatorColor
   selectedTrackIndicatorColor?: string; // the mark: a bar on the track's controls, a line above and below the track; 'transparent' for none (not in forced colours). Light '#00357a', dark '#c4530f'
   pianoRollNoteColor: string; // the notes, selected or not. Light '#276565', dark '#ffb15e'
   pianoRollBackgroundColor: string; // a MIDI clip and its row. Light '#f4f4f8', dark '#0d0d14'
@@ -6026,6 +6078,134 @@ function ignoreHeldEnter(
       readonly nativeEvent?: Partial<Pick<KeyboardEvent, 'composedPath'>>; // React's event
     }
 ): void;
+/** The rules of the list of clips and of the panel that edits the selected clip, for the two editors (clips/). */
+type ClipStepAction =
+  | 'moveEarlier'
+  | 'moveLater'
+  | 'trimStartEarlier'
+  | 'trimStartLater' // [ and ]
+  | 'trimEndEarlier'
+  | 'trimEndLater'; // { and }
+/** The same with Alt: ten steps. */
+type ClipLargeStepAction =
+  | 'moveFarEarlier'
+  | 'moveFarLater'
+  | 'trimStartFarEarlier'
+  | 'trimStartFarLater'
+  | 'trimEndFarEarlier'
+  | 'trimEndFarLater';
+type ClipNavigationAction =
+  | 'previousClip'
+  | 'nextClip'
+  | 'previousTrack'
+  | 'nextTrack'
+  | 'firstClip'
+  | 'lastClip';
+type ClipShortcutAction =
+  | ClipNavigationAction
+  | ClipStepAction
+  | ClipLargeStepAction
+  | 'removeClip' // Delete, Backspace
+  | 'cancelEdit'; // Escape, while a step key is held
+type ClipShortcutMap = { [Action in ClipShortcutAction]?: KeyBinding };
+const DEFAULT_CLIP_SHORTCUTS: ShortcutBindings<ClipShortcutAction>; // Frozen.
+
+interface ClipStep {
+  readonly part: 'move' | 'left' | 'right';
+  readonly direction: -1 | 1;
+  readonly count: number; // 1, or 10 for the larger step
+}
+/** The step an action takes; null for one that moves nothing. */
+function clipStepOf(action: ClipShortcutAction): ClipStep | null;
+/** Keeps a clip a held key moves in view: call it before the step is drawn, and what it returns after. Scrolls at
+ * once, as far as it takes, to the whole clip; of one wider than the view to the edge that was in view; after a trim
+ * to the edge that moved. */
+function holdClipInView(
+  container: HTMLElement,
+  box: HTMLElement,
+  part: ClipStep['part']
+): () => void;
+/** Where one step takes a position: the next place `snap` (any function to the nearest place) gives that way,
+ * or without one a `pixel` further. Never below 0. A place less than half a pixel away is skipped. */
+function nextSnapPosition(
+  position: number,
+  direction: -1 | 1,
+  pixel: number,
+  snap?: (position: number) => number
+): number;
+
+interface ClipListItem {
+  readonly id: ClipId;
+  readonly start: number; // seconds
+  readonly end: number; // its start, while its length is not known
+}
+interface ClipListRow {
+  readonly trackId: TrackId;
+  readonly clips: readonly ClipListItem[]; // in the order of the timeline
+}
+interface ClipWidgetState {
+  readonly editable: boolean; // its audio is there
+  readonly editing: boolean; // a held key is moving or trimming it
+}
+/** The action a key press on a focused clip means, or null: it goes on to the shortcuts. */
+function clipWidgetAction(
+  event: KeyboardEvent,
+  bindings: ShortcutBindings<ClipShortcutAction>,
+  state: ClipWidgetState
+): ClipShortcutAction | null;
+/** The clip a navigation action goes to: next and previous wrap on the track, up and down go to the nearest clip of
+ * the next track that has any. null for another action. */
+function clipAfter(
+  action: ClipShortcutAction,
+  rows: readonly ClipListRow[],
+  clipId: ClipId
+): ClipId | null;
+/** The list's one Tab stop: the selected clip, else the last selected, else the first. */
+function clipTabStop(
+  rows: readonly ClipListRow[],
+  selectedId: ClipId | null,
+  lastSelectedId: ClipId | null
+): ClipId | null;
+/** The clip that has the focus after a change: itself while it is there, else the next one of its track, else the
+ * previous one, else the nearest of another track. */
+function clipFocusAfterChange(
+  clipId: ClipId,
+  before: readonly ClipListRow[],
+  after: readonly ClipListRow[]
+): ClipId | null;
+const DEFAULT_CLIP_LIST_LABEL = 'Clips';
+/** 'Kick 0:04.000–0:12.000'; the start alone when `end` is null. */
+function clipBoxName(name: string, start: number, end: number | null): string;
+
+/** The words of the panel; every member is a string. */
+interface ClipControlsText {
+  readonly label: string; // 'Selected clip'
+  readonly noClip: string; // 'No clip selected'
+  readonly untitledTrack: string; // 'Untitled'
+  readonly start: string; // 'Start'
+  readonly length: string; // 'Length'
+  readonly notATime: string; // 'Not a time. Write it like 1:23.500'
+  readonly moveEarlier: string; // 'Move earlier'
+  readonly moveLater: string;
+  readonly trimStartEarlier: string; // 'Trim start earlier'
+  readonly trimStartLater: string;
+  readonly trimEndEarlier: string;
+  readonly trimEndLater: string;
+  readonly removeClip: string; // 'Remove clip'
+}
+const DEFAULT_CLIP_CONTROLS_TEXT: ClipControlsText; // Frozen.
+/** The given words over the English ones; a blank one is English. */
+function clipControlsText(given?: Partial<ClipControlsText> | null): ClipControlsText;
+
+type TypedTime =
+  | { readonly kind: 'same' } // the text the field shows, or the time it has
+  | { readonly kind: 'unreadable' }
+  | { readonly kind: 'time'; readonly seconds: number };
+/** What the text of a field that shows `current` seconds asks for. */
+function readTypedTime(text: string, current: number): TypedTime;
+/** The seconds of 's', 'm:s' or 'h:m:s'; null for other text. */
+function parseClockTime(text: string): number | null;
+
 /** Keeps a button that can be unavailable (`aria-disabled="true"`) from acting, as `disabled` would, while it keeps the
  * focus: a click stops at it while it is unavailable, and so does the click of a press (a pointer's, Space or Enter)
  * that began then and ends once it is available. `button` may also be a custom element that draws one in its open
