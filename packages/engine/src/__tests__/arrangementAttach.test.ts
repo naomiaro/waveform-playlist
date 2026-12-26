@@ -449,8 +449,16 @@ describe('an arrangement made by another copy of the package', () => {
       [Symbol.for('@waveform-playlist/engine/arrangement/time-base/v10')]: () => () => {},
       [Symbol.for('@waveform-playlist/engine/arrangement/attach-decode/v10')]: () => () => {},
     };
-    expect(() => new EditorEngine({ arrangement: v10 as unknown as Arrangement })).toThrow(
-      /the `arrangement` option must be an arrangement made by createArrangement\(\)/
+    const arrangement = v10 as unknown as Arrangement;
+    // Its app did call createArrangement(): the error names the other cause.
+    const otherVersion =
+      'made by createArrangement(). One made by another installed version of ' +
+      '@waveform-playlist/engine is refused too: `npm ls @waveform-playlist/engine` lists them.';
+    expect(() => new EditorEngine({ arrangement })).toThrow(
+      `the \`arrangement\` option must be an arrangement ${otherVersion}`
+    );
+    expect(() => attachDecodeContext(arrangement, async () => context('one'))).toThrow(
+      `the first argument must be an arrangement ${otherVersion}`
     );
   });
 

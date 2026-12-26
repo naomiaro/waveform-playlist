@@ -38,7 +38,12 @@ import { AdapterSync } from './adapterSync';
 import { ArrangementImpl } from './arrangement/Arrangement';
 import type { ArrangementChange, ArrangementVersions } from './arrangement/Arrangement';
 import type { AddTrackOptions, ClipBounds, MixerChangeOptions } from './arrangement';
-import { attachDecodeContext, attachTimeBase, isArrangement } from './arrangement/attach';
+import {
+  attachDecodeContext,
+  attachTimeBase,
+  isArrangement,
+  OTHER_VERSION_REFUSED,
+} from './arrangement/attach';
 import {
   assertFiniteNumber,
   assertNonNegative,
@@ -1222,6 +1227,6 @@ function asArrangementImpl(arrangement: unknown): ArrangementImpl {
   if (isArrangement(arrangement)) return arrangement as ArrangementImpl;
   throw new Error(
     '[waveform-playlist] EditorEngine: the `arrangement` option must be an arrangement ' +
-      'made by createArrangement().'
+      `made by createArrangement(). ${OTHER_VERSION_REFUSED}`
   );
 }

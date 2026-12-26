@@ -143,6 +143,15 @@ function attachPoints(value: unknown): AttachPoints {
   return (typeof value === 'object' && value !== null ? value : {}) as AttachPoints;
 }
 
+/**
+ * For the errors that refuse an arrangement: its app may have called
+ * `createArrangement()`, of a copy with other keys. dawcore's
+ * `arrangement-swap.ts` has the same sentence; its test compares the two.
+ */
+export const OTHER_VERSION_REFUSED =
+  'One made by another installed version of @waveform-playlist/engine is refused too: ' +
+  '`npm ls @waveform-playlist/engine` lists them.';
+
 /** True for an arrangement made by `createArrangement()`, of this copy of the package or another. */
 export function isArrangement(value: unknown): boolean {
   return typeof attachPoints(value)[ARRANGEMENT_ATTACH_TIME_BASE] === 'function';
@@ -169,7 +178,7 @@ export function attachDecodeContext(
   if (typeof attach !== 'function') {
     throw new Error(
       '[waveform-playlist] attachDecodeContext: the first argument must be an arrangement ' +
-        'made by createArrangement().'
+        `made by createArrangement(). ${OTHER_VERSION_REFUSED}`
     );
   }
   return attach.call(arrangement, getContext);
