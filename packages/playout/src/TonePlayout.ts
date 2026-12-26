@@ -224,7 +224,11 @@ export class TonePlayout {
         loop: this._loop,
         end: duration === undefined ? undefined : seconds + duration,
         onPass: (passTime, passSeconds) => this.startPass(passTime, passSeconds),
-        onEnd: () => this.reportCompletion(),
+        onStop: (stopTime) => eachTrack((track) => track.stopAllSources(stopTime)),
+        onEnd: () => {
+          this._restingAt = this._song.position();
+          this.reportCompletion();
+        },
       });
       eachTrack((track) => {
         track.prepareFades(time, seconds);
@@ -269,7 +273,7 @@ export class TonePlayout {
 
   /**
    * Moves the end of the play that runs (`undefined`: it has none). The sources
-   * play on untouched. An end at or before the position is reported now.
+   * play on untouched. An end that is already heard is reported now.
    */
   setPlayEnd(endTime?: number): void {
     this._song.setEnd(this, endTime);

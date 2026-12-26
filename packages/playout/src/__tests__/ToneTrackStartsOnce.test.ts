@@ -49,7 +49,8 @@ function play(track: ToneTrack, from: number): number {
     track.setScheduleGuardOffset(place);
     track.startMidClipSources(place, at);
   };
-  const start = { time, seconds: from, loop: null, onPass: startAt, onEnd: () => {} };
+  const ends = { onStop: () => {}, onEnd: () => {} };
+  const start = { time, seconds: from, loop: null, onPass: startAt, ...ends };
   songTempo().start(track, start);
   startAt(time, from);
   return time - from;

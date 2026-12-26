@@ -6,6 +6,13 @@ type Transport = ReturnType<typeof getTransport>;
 
 /** How far ahead of Tone's clock its tempos are written, in seconds. */
 const WRITTEN_AHEAD = 2;
+
+/**
+ * How long before the end of a bounded play Tone is told to pause there, in
+ * seconds: more than one of its updates, so that nothing fires at the end.
+ */
+const PAUSED_AHEAD = 0.1;
+
 /**
  * Two places this close are one, in seconds: a clip's time is on a grid of its
  * own (core's `clipTimeUnits`), some nanoseconds from the same beat in seconds.
@@ -61,6 +68,9 @@ export interface SongLoop {
 export interface SongPlayer {
   /** The song goes on from `seconds` at `time`, up to the lookahead from now. */
   onPass(time: number, seconds: number): void;
+  /** What sounds is to stop at `time`, up to the lookahead from now: a bounded play ends then. */
+  onStop(time: number): void;
+  /** The end is heard. The play is over: the Transport is paused and rests there. */
   onEnd(): void;
 }
 
@@ -121,6 +131,10 @@ export class SongTempo {
   private loop: SongLoop | null = null;
   private wrapTime = Infinity;
   private end: number | undefined;
+  /** The context time at which Tone is told to pause, for `end`. */
+  private pausesAt: number | null = null;
+  /** The context time at which the sources are told to stop, for `end`. */
+  private stopsAt: number | null = null;
   /** Up to this place of the pass the events are started here, not by Tone. */
   private startedUntil = -Infinity;
   private resting = 0;
@@ -283,6 +297,7 @@ export class SongTempo {
   private fire(event: SongEvent, placed: PlacedEvent, toneTime: number): void {
     // Tone processes its ticks up to 50 ms late: a Transport that has been
     // paused or stopped still fires the events of the ticks before that.
+    // What is before the pause at the end of a bounded play, `comeToEnd` fires.
     if (this.transport.state !== 'started') return;
     if (!this.pass) {
       // An app started the Transport itself.
@@ -320,17 +335,19 @@ export class SongTempo {
   // --- Play ------------------------------------------------------------------
 
   /** Starts the Transport for `owner`. What `isLeftToTone` refuses is the caller's to start. */
-  start(owner: object, { time, seconds, loop, end, onPass, onEnd }: SongPlay): void {
+  start(owner: object, { time, seconds, loop, end, onPass, onStop, onEnd }: SongPlay): void {
     this.hold(owner);
     this.placeEvents();
-    this.player = { owner, onPass, onEnd };
+    this.player = { owner, onPass, onStop, onEnd };
     // From a loop's end on, a play goes on after it, as in the engine.
     const isAtLoopEnd = loop !== null && Math.abs(loop.end - seconds) < SAME_PLACE;
     this.loop = isAtLoopEnd ? null : this.usableLoop(loop);
     this.end = end;
+    this.stopsAt = null;
     this.passes = [];
     this.beginPass(time, seconds);
     this.jump(time, seconds);
+    this.pauseAtEnd();
     this.listen();
   }
 
@@ -348,6 +365,8 @@ export class SongTempo {
     this.passes = [];
     this.wrapTime = Infinity;
     this.end = undefined;
+    this.pausesAt = null;
+    this.stopsAt = null;
     this.resting = seconds;
     this.writeRest();
   }
@@ -378,9 +397,61 @@ export class SongTempo {
   }
 
   setEnd(owner: object, end: number | undefined): void {
-    if (!this.isPlayedBy(owner)) return;
+    if (!this.isPlayedBy(owner) || end === this.end) return;
+    const { end: before, stopsAt } = this;
     this.end = end;
-    if (this.now() >= this.endTime) this.player?.onEnd();
+    this.stopsAt = null;
+    if (before !== undefined && stopsAt !== null && this.endTime > stopsAt) {
+      // The sources end there: others join them, gapless while that is not heard yet.
+      const time = Math.max(stopsAt, this.transport.context.currentTime);
+      const seconds = before + time - stopsAt;
+      this.beginPass(time, seconds);
+      this.player?.onPass(time, seconds);
+      this.continueFrom(time);
+    } else if (this.pausesAt !== null) {
+      this.continueFrom(this.finishTicks());
+    }
+    this.comeToEnd();
+  }
+
+  /** Tone was told to pause at an end that is no more. */
+  private continueFrom(time: number): void {
+    const now = this.now();
+    if (now < this.endTime) this.jump(time, this.positionAt(time));
+    this.fireUntil(this.positionAt(Math.min(now, this.endTime)));
+  }
+
+  /** Whether Tone is paused by `pauseAtEnd`, and by nobody else. */
+  private get isPausedAtEnd(): boolean {
+    return this.pausesAt !== null && this.transport.state === 'paused';
+  }
+
+  /** Has Tone pause at the end of a bounded play once that is near. */
+  private pauseAtEnd(): void {
+    const { endTime } = this;
+    if (this.pausesAt !== null || endTime - this.now() > PAUSED_AHEAD) return;
+    this.pausesAt = endTime;
+    this.transport.pause(endTime);
+  }
+
+  /** What there is to do for the end by now; whether all is scheduled up to it. */
+  private comeToEnd(): boolean {
+    const { player, end, endTime } = this;
+    if (!player || end === undefined) return false;
+    this.pauseAtEnd();
+    if (this.now() < endTime) return false;
+    const { currentTime } = this.transport.context;
+    if (this.stopsAt === null) {
+      this.fireUntil(end);
+      this.stopsAt = endTime;
+      player.onStop(Math.max(endTime, currentTime));
+    }
+    if (currentTime >= endTime) {
+      if (this.transport.state === 'started') this.transport.pause();
+      this.rest(player.owner, end);
+      player.onEnd();
+    }
+    return true;
   }
 
   /** The place the Transport schedules at, the lookahead ahead of what is heard. */
@@ -394,7 +465,7 @@ export class SongTempo {
   /** What is scheduled and not over: one stretch for each pass; none at rest. */
   stretches(): RunningStretch[] {
     const now = this.now();
-    const lookAhead = (this.transport.context as { lookAhead?: number }).lookAhead ?? 0;
+    const { lookAhead } = this;
     const heard = now - lookAhead;
     if (!this.pass) {
       if (this.transport.state !== 'started') return [];
@@ -403,6 +474,7 @@ export class SongTempo {
     }
     this.passWraps(now);
     return this.passes
+      .map((pass) => ({ ...pass, until: pass.until ?? this.stopsAt ?? undefined }))
       .filter(({ until }) => until === undefined || until > heard)
       .map(({ time: began, seconds, until }) => {
         const time = Math.max(began, heard);
@@ -421,6 +493,11 @@ export class SongTempo {
     return this.transport.now();
   }
 
+  /** How far `now()` is ahead of what is heard. */
+  private get lookAhead(): number {
+    return (this.transport.context as { lookAhead?: number }).lookAhead ?? 0;
+  }
+
   /** The context time of a place, in the pass that is scheduled. */
   private timeOf(seconds: number): number {
     const { pass } = this;
@@ -432,8 +509,11 @@ export class SongTempo {
   }
 
   private positionAt(time: number): number {
-    const { pass, loop, wrapTime } = this;
+    const { pass, loop, wrapTime, end } = this;
     if (!pass) return this.resting;
+    // What is heard then is the end.
+    if (end !== undefined && time > this.endTime)
+      return Math.min(end + this.lookAhead, end + time - this.endTime);
     if (loop && time >= wrapTime) {
       return loop.start + ((time - wrapTime) % (loop.end - loop.start));
     }
@@ -485,6 +565,7 @@ export class SongTempo {
     const early = isOnTick ? 0 : Math.min(time, seconds - this.map.secondsAt(tick));
     // Always: a Transport that is to stop at this very time would stay stopped.
     transport.stop(time - early);
+    this.pausesAt = null;
     this.write({ time: time - early, seconds: seconds - early });
     this.applyLoop();
     this.atOneTempo(() => transport.start(time - early, `${tick}i`));
@@ -496,6 +577,7 @@ export class SongTempo {
   /** Brings Tone to the song's tick: in a short stretch at another tempo, or with a jump. */
   private resync(): void {
     const now = this.finishTicks();
+    if (now >= this.endTime) return;
     this.passWraps(now);
     const seconds = this.positionAt(now);
     const tick = this.transport.getTicksAtTime(now);
@@ -513,6 +595,7 @@ export class SongTempo {
       this.jump(now, seconds);
     }
     this.fireUntil(step?.until ?? seconds);
+    this.pauseAtEnd();
   }
 
   /** Tone at a loop's end: a wrap of the song, unless an app's tempo brought it there early. */
@@ -645,17 +728,15 @@ export class SongTempo {
   private readonly update = (): void => {
     const now = this.now();
     if (this.pass) {
-      if (this.transport.state !== 'started' && now >= this.passes[0].time) {
+      const isRunning = this.transport.state === 'started' || this.isPausedAtEnd;
+      if (!isRunning && now >= this.passes[0].time) {
         // An app has stopped or paused it: the song is where it was then.
         const { owner } = this.player ?? {};
         if (owner) this.rest(owner, this.positionAt(now));
         return;
       }
       this.passWraps(now);
-      if (now >= this.endTime) {
-        this.player?.onEnd();
-        return;
-      }
+      if (this.comeToEnd()) return;
     }
     if (!this.pass && !this.isHeld) return;
     if (this.transport.PPQ !== this.map.tonePpq) {

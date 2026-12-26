@@ -19,7 +19,7 @@ beforeEach(async () => {
   page = await newPage();
 });
 
-const player = { onPass: () => {}, onEnd: () => {} };
+const player = { onPass: () => {}, onStop: () => {}, onEnd: () => {} };
 /** A play of the song, and the context time its 0 is heard at. */
 function play(from = 0, loop: { start: number; end: number } | null = null): number {
   const time = page.transport.now();
