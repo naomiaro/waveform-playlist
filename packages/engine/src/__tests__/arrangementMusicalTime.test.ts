@@ -339,12 +339,12 @@ describe('a change on the adapter itself (onMusicalTimeChange)', () => {
     position = 3.5;
     context.currentTime += 1.5;
     expect(engine.getAudibleTime()).toBeCloseTo(3.4, 9);
-    // The loop is 1 s to 2 s now, and the adapter goes on inside it.
-    position = 1.5;
-    adapter.change(240);
+    // The loop is 1.5 s to 3 s now, and the adapter goes on inside it.
+    position = 2;
+    adapter.change(160);
     expect(engine.getAudibleTime()).toBeCloseTo(3.4, 9);
     context.currentTime += 0.2;
-    position = 1.7;
-    expect(engine.getAudibleTime()).toBeCloseTo(1.6, 9);
+    position = 2.2;
+    expect(engine.getAudibleTime()).toBeCloseTo(2.1, 9);
   });
 });
