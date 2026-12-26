@@ -1143,9 +1143,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     });
     const stopAnnouncing = announceArrangement(arrangement, this._announcements);
     let tracksVersion = arrangement.tracksVersion;
-    // The tracks the engine was last given the selection for: once for each
-    // version, not at every frame of a mixer drag.
-    let handedAt = tracksVersion;
     let held = arrangement.takes.length > 0;
     const stopTracks = arrangement.subscribe((info) => {
       const holds = arrangement.takes.length > 0;
@@ -1157,24 +1154,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       if (info.type === 'remove' || info.type === 'restore' || info.type === 'update') {
         this._clearSelectionIfUnlisted();
       }
+      // setTracks keeps the selection (the engine's rule); a track it brings
+      // back is the engine's selection again (an entry meanwhile gave it null).
+      if (info.type === 'set') this._handSelectionToEngine();
       // A tempo was set, at the start or at a tick. (An engine that is being
       // built moves the clips too: `_buildEngine` sweeps when it has the tempo.)
       if (info.type === 'recompute') this._sweepAnnotationTimes();
       this._watchDrags();
-      // setTracks keeps the selection (the engine's rule), and the engine holds
-      // none while its track is gone: the track is the engine's selection again
-      // when it is back, by another setTracks, an addTrack, a new id or a redo.
-      // Only once the engine's own statechange for these tracks has come: an app
-      // that subscribed first may have answered this change with another, which
-      // the adapter does not have yet. The statechange of a selectTrack() now
-      // would rewire the effects before the adapter rebuilds its nodes for it.
-      if (
-        handedAt !== arrangement.tracksVersion &&
-        this._lastTracksVersion === arrangement.tracksVersion
-      ) {
-        handedAt = arrangement.tracksVersion;
-        this._handSelectionToEngine();
-      }
       if (arrangement.tracksVersion === tracksVersion) return;
       tracksVersion = arrangement.tracksVersion;
       this._refreshLinkStates();
@@ -2478,15 +2464,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * track is no longer listed (a removal; an undo, a redo or an abort that
    * takes it away; a new id; a swap). Not called on `setTracks`: a host may
    * empty the tracks and add them again (EditorEngine's own exception). What
-   * happens out of the page: `_clearSelectionLostUnheard`. The engine is not
-   * told here: it held none for a waiting track, and for one that was in the
-   * arrangement the delivery hands the selection over (`_follow`).
+   * happens out of the page: `_clearSelectionLostUnheard`.
    */
   private _clearSelectionIfUnlisted(): void {
     const id = this._selectedTrackId;
     if (id === null || this._listsTrack(id)) return;
     // Not `_setSelectedTrackId`: nobody chose this.
     this._selectedTrackId = null;
+    this._handSelectionToEngine();
   }
   /**
    * Every track: those in the arrangement, in its order, then those still

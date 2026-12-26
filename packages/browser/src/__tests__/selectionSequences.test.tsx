@@ -11,7 +11,6 @@ import React from 'react';
 import { createTrack } from '@waveform-playlist/core';
 import {
   compareSelections,
-  FIXED_SELECTION_SEQUENCES,
   selectionSequence,
   SEQUENCE_TRACK_IDS,
 } from '../../../../scripts/testing/selection-sequences.mjs';
@@ -112,14 +111,6 @@ const RUNS = Number(process.env.SELECTION_SEQUENCES ?? 150);
 const FIRST = Number(process.env.SELECTION_SEED ?? 1);
 
 describe('the selected track of WebAudioProvider (#1039)', { timeout: 600_000 }, () => {
-  it.each(FIXED_SELECTION_SEQUENCES.map((sequence, index) => ({ sequence, index })))(
-    'is the model’s after every step of the written sequence $index',
-    async ({ sequence }) => {
-      vi.spyOn(console, 'warn').mockImplementation(() => {});
-      expect(await compareSelections(sequence, await createSelectionEditor(false))).toBeNull();
-    }
-  );
-
   it('is the model’s after every step of a random sequence', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const differences = [];

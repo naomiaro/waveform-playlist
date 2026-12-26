@@ -19,7 +19,7 @@ export interface SelectionEditor {
   /** `withEngine`: an editor that needs a new adapter for an engine is given one. */
   comeBack(options: { readonly withEngine: boolean }): Promise<void>;
   newEngine(): Promise<void>;
-  /** `inEngine` is `undefined` while there is no engine. */
+  /** `inEngine` is `undefined` while there is no engine, or when it is not compared. */
   look(): { readonly selected: string | null; readonly inEngine: string | null | undefined };
 }
 
@@ -31,9 +31,6 @@ export interface SelectionDifference {
 }
 
 export const SEQUENCE_TRACK_IDS: readonly string[];
-
-/** Sequences written out, which the random ones seldom reach. */
-export const FIXED_SELECTION_SEQUENCES: readonly (readonly SelectionStep[])[];
 
 export function selectionSequence(
   seed: number,

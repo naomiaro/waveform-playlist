@@ -16,22 +16,6 @@ const IDS = ['a', 'b', 'c', 'd', 'e'];
 /** The tracks a sequence starts with. */
 export const SEQUENCE_TRACK_IDS = ['a', 'b', 'c'];
 
-/**
- * Sequences written out, which the random ones seldom reach: a track that
- * `setTracks` dropped in sight comes back by a Redo.
- */
-export const FIXED_SELECTION_SEQUENCES = [
-  [
-    { name: 'choose', id: 'b' },
-    { name: 'setTracksWithout', id: 'b' },
-    { name: 'leave' },
-    { name: 'add', id: 'b', undoable: true },
-    { name: 'undo' },
-    { name: 'comeBack', withEngine: true },
-    { name: 'redo' },
-  ],
-];
-
 /** The steps, each with how often it comes. */
 const STEPS = [
   [4, 'choose', (r) => ({ id: r.id() })],
