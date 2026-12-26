@@ -157,6 +157,7 @@
     "slider-touch-dawcore",
     "slider-touch-ui-components",
     "spectrogram-abort-goes-on",
+    "spectrogram-canvas-context",
     "spectrogram-mixed-rate-range",
     "spectrogram-reconnect-dawcore",
     "spectrogram-retry-dropped",

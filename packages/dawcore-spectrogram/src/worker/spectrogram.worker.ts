@@ -21,7 +21,29 @@ import { bufferSamplesPerPixel } from '../computation/bufferSamplesPerPixel';
 import { pixelColumnToFrame, pixelRowToBin, sampleToFrame } from '../computation/renderGeometry';
 
 // --- Canvas registry ---
-const canvasRegistry = new Map<string, OffscreenCanvas>();
+interface RegisteredCanvas {
+  readonly canvas: OffscreenCanvas;
+  /** Null until the first draw has got it. */
+  readonly context: OffscreenCanvasRenderingContext2D | null;
+}
+
+const canvasRegistry = new Map<string, RegisteredCanvas>();
+
+/**
+ * The canvas's 2d context, asked for once and kept in its registry entry, so
+ * that it goes when the canvas is released or its id registered again. Firefox
+ * 159 throws on the second `getContext('2d')` of a transferred canvas ("Cannot
+ * update created context to different thread").
+ */
+function contextOf(
+  canvasId: string,
+  { canvas, context }: RegisteredCanvas
+): OffscreenCanvasRenderingContext2D | null {
+  if (context) return context;
+  const created = canvas.getContext('2d');
+  if (created) canvasRegistry.set(canvasId, { canvas, context: created });
+  return created;
+}
 
 // --- Audio data registry ---
 // Pre-transferred audio data keyed by clipId, avoiding re-transfer on compute-fft.
@@ -453,13 +475,14 @@ function renderSpectrogramToCanvas(specData: SpectrogramData, job: RenderJob): v
 
   for (let chunkIdx = 0; chunkIdx < canvasIds.length; chunkIdx++) {
     const canvasId = canvasIds[chunkIdx];
-    const offscreen = canvasRegistry.get(canvasId);
-    if (!offscreen) {
+    const registered = canvasRegistry.get(canvasId);
+    if (!registered) {
       console.warn(`[spectrogram-worker] Canvas "${canvasId}" not found in registry`);
       if (!globalPixelOffsets) accumulatedOffset += canvasWidths[chunkIdx];
       continue;
     }
 
+    const offscreen = registered.canvas;
     const canvasWidth = canvasWidths[chunkIdx];
     const globalPixelOffset = globalPixelOffsets ? globalPixelOffsets[chunkIdx] : accumulatedOffset;
 
@@ -468,7 +491,7 @@ function renderSpectrogramToCanvas(specData: SpectrogramData, job: RenderJob): v
     offscreen.width = Math.round(canvasWidth * devicePixelRatio);
     offscreen.height = Math.round(canvasHeight * devicePixelRatio);
 
-    const ctx = offscreen.getContext('2d');
+    const ctx = contextOf(canvasId, registered);
     if (!ctx) {
       console.warn(`[spectrogram-worker] getContext('2d') returned null for canvas "${canvasId}"`);
       if (!globalPixelOffsets) accumulatedOffset += canvasWidth;
@@ -696,7 +719,7 @@ self.onmessage = (e: MessageEvent<WorkerMessage>) => {
   // Register canvas
   if (msg.type === 'register-canvas') {
     try {
-      canvasRegistry.set(msg.canvasId, msg.canvas);
+      canvasRegistry.set(msg.canvasId, { canvas: msg.canvas, context: null });
     } catch (err) {
       console.warn(
         '[spectrogram-worker] register-canvas failed: ' +
