@@ -26,7 +26,8 @@ const HeaderContainer = styled.div<HeaderContainerProps>`
   border-bottom: 1px solid ${(props) => props.theme.clipHeaderBorderColor};
   display: flex;
   align-items: center;
-  padding: 0 8px;
+  /* The clip's focus ring reaches 9 px into it in forced colours. */
+  padding: 0 10px;
   cursor: ${(props) => (props.$interactive ? 'grab' : 'default')};
   user-select: none;
   z-index: 110;

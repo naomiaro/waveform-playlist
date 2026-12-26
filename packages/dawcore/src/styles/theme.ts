@@ -193,7 +193,8 @@ export const clipStyles = css`
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     display: flex;
     align-items: center;
-    padding: 0 6px;
+    /* The clip's focus ring reaches 9 px into it in forced colours. */
+    padding: 0 10px;
     user-select: none;
     -webkit-user-drag: none;
   }

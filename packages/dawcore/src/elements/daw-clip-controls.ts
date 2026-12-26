@@ -289,14 +289,16 @@ export class DawClipControlsElement extends LitElement {
       <span id="name" part="name">${clip?.name ?? text.noClip}</span>
       ${this._field('start', clip, text.start, text.notATime)}
       ${this._field('length', clip, text.length, text.notATime)}
-      ${STEPS.map((action) =>
-        this._button(text[action], clip, isEditable, (host, clipId) =>
-          host._clipEditing.step(clipId, action)
-        )
-      )}
-      ${this._button(text.removeClip, clip, clip !== null, (host, clipId) =>
-        host._removeClipAsEdit(clipId)
-      )}
+      <div class="buttons">
+        ${STEPS.map((action) =>
+          this._button(text[action], clip, isEditable, (host, clipId) =>
+            host._clipEditing.step(clipId, action)
+          )
+        )}
+        ${this._button(text.removeClip, clip, clip !== null, (host, clipId) =>
+          host._removeClipAsEdit(clipId)
+        )}
+      </div>
     </div>`;
   }
 
@@ -309,13 +311,23 @@ export class DawClipControlsElement extends LitElement {
     }
     /* On the text: a field has the space of its message below it. */
     .panel,
+    .buttons,
     .field {
       display: flex;
       align-items: baseline;
       gap: 8px;
     }
-    .panel {
+    .panel,
+    .buttons {
       flex-wrap: wrap;
+    }
+    .panel {
+      padding: 8px 0;
+    }
+    /* Beside the fields while a few buttons fit there: a second line of them is
+       then next to the space of the fields' messages, not below it. */
+    .buttons {
+      flex: 1 1 24rem;
     }
     .field {
       gap: 4px;

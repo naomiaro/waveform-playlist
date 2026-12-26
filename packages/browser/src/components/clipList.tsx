@@ -197,7 +197,6 @@ interface FocusAfterClipChangeProps {
  */
 export class FocusAfterClipChange extends Component<FocusAfterClipChangeProps> {
   static contextType = WaveformViewIdentityContext;
-  declare context: React.ContextType<typeof WaveformViewIdentityContext>;
 
   private focusedClipId(): ClipId | null {
     const list = this.props.listRef.current;
@@ -216,8 +215,11 @@ export class FocusAfterClipChange extends Component<FocusAfterClipChangeProps> {
   ): void {
     if (focused === null) return;
     const next = clipFocusAfterChange(focused, previous.rows, this.props.rows);
-    if (next === null) this.context?.getScrollContainer()?.focus({ preventScroll: true });
-    else if (this.focusedClipId() !== next) focusClip(this.props.listRef.current, next);
+    if (next === null) {
+      // Not a declared field: the website's compiler refuses `declare` there.
+      const view = this.context as React.ContextType<typeof WaveformViewIdentityContext>;
+      view?.getScrollContainer()?.focus({ preventScroll: true });
+    } else if (this.focusedClipId() !== next) focusClip(this.props.listRef.current, next);
   }
 
   render() {

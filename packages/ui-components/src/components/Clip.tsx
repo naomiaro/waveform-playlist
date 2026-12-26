@@ -124,6 +124,18 @@ const ClipContainer = styled.div.attrs<ClipContainerProps>((props) => ({
     @media ${FORCED_COLORS_QUERY} {
       outline-offset: ${ringOffset(FORCED_MARK_WIDTH + 1)}px;
     }
+
+    /* The same ring once more, over the header, the channels and the trim
+       handles: a browser may draw the box's own outline under them. */
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: 113;
+      pointer-events: none;
+      outline: inherit;
+      outline-offset: inherit;
+    }
   }
 `;
 

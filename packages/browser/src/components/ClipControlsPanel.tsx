@@ -45,6 +45,18 @@ const ClipName = styled.span`
   font-weight: 600;
 `;
 
+/**
+ * Beside the fields while a few buttons fit there: a second line of them is then
+ * next to the space of the fields' messages, not below it.
+ */
+const Buttons = styled.div`
+  display: flex;
+  flex: 1 1 24rem;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+`;
+
 const Field = styled.span`
   display: inline-flex;
   align-items: baseline;
@@ -249,8 +261,10 @@ export const ClipControlsPanel: React.FC<ClipControlsPanelProps> = ({
       <ClipName id={`${id}-name`}>{clip?.name ?? words.noClip}</ClipName>
       {field(words.start, clip?.start ?? null, onStart)}
       {field(words.length, clip?.duration ?? null, onLength)}
-      {STEPS.map((action) => button(action, isEditable, (selected) => onStep(selected, action)))}
-      {button('removeClip', clip !== null, onRemove)}
+      <Buttons>
+        {STEPS.map((action) => button(action, isEditable, (selected) => onStep(selected, action)))}
+        {button('removeClip', clip !== null, onRemove)}
+      </Buttons>
     </Panel>
   );
 };

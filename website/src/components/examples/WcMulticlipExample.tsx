@@ -111,6 +111,7 @@ export default function WcMulticlipExample() {
           </daw-track>
         ))}
       </daw-editor>
+      <daw-clip-controls for="wc-multiclip-editor" />
       <daw-transport for="wc-multiclip-editor" class={styles.transport}>
         <daw-play-pause-button />
         <daw-stop-button />

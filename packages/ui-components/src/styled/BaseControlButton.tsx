@@ -102,6 +102,10 @@ export const BaseControlButton = styled.button.attrs(toggleKeyDown)`
   /* Forced colours replace the dimmed colours: GrayText, as a disabled
      native control is drawn. */
   @media ${FORCED_COLORS_QUERY} {
+    /* The fill and the frame are gone there: an edge, in the button's size. */
+    border: 1px solid ButtonText;
+    padding: calc(0.5rem - 1px) calc(1rem - 1px);
+
     /* A toggle that is on opts out, or it looks like one that is off (#493).
        The opt-out would let an app's own colours for that state through,
        from a selector of any weight: hence the !important, here and below. */

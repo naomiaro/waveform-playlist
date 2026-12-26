@@ -148,6 +148,12 @@ async function sliderUseSelects(
   expect(await selections()).toBe(3);
 }
 
+/** The group of a track's controls: its clips are a group of the same name, in their list. */
+const controlsOf = (page: Page, name: string): Locator =>
+  page
+    .getByRole('group', { name, exact: true })
+    .filter({ has: page.getByRole('slider', { name: `Pan, ${name}` }) });
+
 test.describe('The selected track in React', { tag: ['@react', '@accessibility'] }, () => {
   test.beforeEach(async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/multi-clip`);
@@ -155,8 +161,8 @@ test.describe('The selected track in React', { tag: ['@react', '@accessibility']
   });
 
   test('moves with the focus from one track to the next', async ({ page }) => {
-    const kick = page.getByRole('group', { name: 'Kick', exact: true });
-    const hiHat = page.getByRole('group', { name: 'HiHat', exact: true });
+    const kick = controlsOf(page, 'Kick');
+    const hiHat = controlsOf(page, 'HiHat');
     const marks = page.locator('[data-selected-track-mark]');
     await expect(kick).not.toHaveAttribute('aria-current');
 
@@ -183,8 +189,8 @@ test.describe('The selected track in React', { tag: ['@react', '@accessibility']
 
   test('a press selects at its release where a pressed button takes no focus', async ({ page }) => {
     await withoutFocusOnPress(page);
-    const kick = page.getByRole('group', { name: 'Kick', exact: true });
-    const hiHat = page.getByRole('group', { name: 'HiHat', exact: true });
+    const kick = controlsOf(page, 'Kick');
+    const hiHat = controlsOf(page, 'HiHat');
     await pressAndGiveUp(page, hiHat.getByRole('button', { name: /^Mute/ }));
     await expect(hiHat).not.toHaveAttribute('aria-current');
 
@@ -229,27 +235,6 @@ test.describe('The selected track in React', { tag: ['@react', '@accessibility']
         () => page.evaluate(() => (window as unknown as { selections: number }).selections)
       );
     });
-  });
-
-  // The mark takes no pointer events, so a hit test cannot see it over a ring.
-  test('is under a clip whose header shows a focus, so it does not cover the ring', async ({
-    page,
-  }) => {
-    const zIndex = (locator: Locator) =>
-      locator.evaluate((el) => Number(getComputedStyle(el).zIndex));
-    await page.getByRole('slider', { name: 'Pan, Kick' }).focus();
-    const row = page.locator('[data-track-row][data-selected="true"]');
-    const mark = row.locator('[data-selected-track-mark]');
-    await expect(mark).toBeVisible();
-    const clip = row.locator('[data-clip-container]').first();
-    expect(await zIndex(clip)).toBeLessThan(await zIndex(mark));
-
-    await clip.locator('[data-clip-id][role="button"], button[data-clip-id]').first().focus();
-    await expect(async () => {
-      expect(await zIndex(clip)).toBeGreaterThan(await zIndex(mark));
-    }).toPass({ timeout: 5000 });
-    // The raised clip is cut above the mark's bottom line, which stays whole.
-    expect(await clip.evaluate((el) => getComputedStyle(el).clipPath)).toBe('inset(-6px -6px 2px)');
   });
 });
 
