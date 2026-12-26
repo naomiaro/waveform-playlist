@@ -66,7 +66,14 @@ function createModel(arrangement) {
     hadTrack = id !== null;
   };
   arrangement.subscribe(({ type }) => {
-    if (isInSight && ['remove', 'restore', 'update'].includes(type) && isGone()) selected = null;
+    if (!isInSight || selected === null) return;
+    const listed = has(selected);
+    if (['remove', 'restore', 'update'].includes(type) && hadTrack && !listed) {
+      selected = null;
+      hadTrack = false;
+      return;
+    }
+    hadTrack = listed;
   });
   return {
     has,

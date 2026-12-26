@@ -1152,8 +1152,21 @@ export class DawEditorElement
         this._onTakesChange(holds);
       }
       if (info.removedClips) this._reportRemovedClips(info.removedClips);
-      if (info.type === 'remove' || info.type === 'restore' || info.type === 'update') {
-        this._clearSelectionIfUnlisted();
+      const selected = this._selectedTrackId;
+      if (selected !== null) {
+        const listed = this._listsTrack(selected);
+        // Only a change that took a listed track away clears the id; an id
+        // already dropped by `setTracks` stays until it returns and is taken
+        // away (or the editor leaves the page and returns).
+        if (
+          (info.type === 'remove' || info.type === 'restore' || info.type === 'update') &&
+          this._selectionWasListed &&
+          !listed
+        ) {
+          this._clearSelectionIfUnlisted();
+        } else {
+          this._selectionWasListed = listed;
+        }
       }
       // setTracks keeps the selection (the engine's rule); a track it brings
       // back is the engine's selection again (an entry meanwhile gave it null).
@@ -2473,6 +2486,7 @@ export class DawEditorElement
     if (id === null || this._listsTrack(id)) return;
     // Not `_setSelectedTrackId`: nobody chose this.
     this._selectedTrackId = null;
+    this._selectionWasListed = false;
     this._handSelectionToEngine();
   }
   /**

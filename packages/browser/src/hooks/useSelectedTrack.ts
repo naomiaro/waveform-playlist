@@ -110,19 +110,28 @@ export function useSelectedTrack({
     // A reveal: the track may have gone while nothing was heard.
     const shown = selectedTrackIdRef.current;
     if (selectedTrackAfterAbsence(shown, hadTrackRef.current, hasTrack) !== shown) write(null);
+    else hadTrackRef.current = shown !== null && hasTrack(shown);
 
     const unsubscribe = arrangement.subscribe((change) => {
+      const selected = selectedTrackIdRef.current;
+      if (selected === null) return;
+      const listed = hasTrack(selected);
       // The engine's rule (`_onArrangementChange`): a removal, an undo, a
       // redo or an abort, and a track given a new id. Not `setTracks`: a
-      // host may empty the tracks and add them again. An arrangement made
-      // by an older copy of the engine package says nothing about the
-      // change: then every change is looked at.
+      // host may empty the tracks and add them again. Only a change that
+      // took a listed track away clears the id: an id that never named a
+      // track, or was already dropped by `setTracks`, stays until a track of
+      // that id is back and taken away (or the provider is hidden and
+      // revealed). An arrangement made by an older copy of the engine
+      // package says nothing about the change: then every change is looked at.
       const type: string | undefined = change?.type;
       const mayTakeTrackAway =
         type === undefined || type === 'remove' || type === 'restore' || type === 'update';
-      if (!mayTakeTrackAway) return;
-      const selected = selectedTrackIdRef.current;
-      if (selected !== null && !hasTrack(selected)) write(null);
+      if (mayTakeTrackAway && hadTrackRef.current && !listed) {
+        write(null);
+        return;
+      }
+      hadTrackRef.current = listed;
     });
     return () => {
       unsubscribe();

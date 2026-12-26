@@ -114,11 +114,13 @@ const generateInstanceId = (): string => {
 /**
  * Create an effect instance from a definition with initial parameter values.
  *
- * Chorus, tremolo, auto panner and auto filter are returned with their LFO
- * started. Do not call `start()` on the node (`instance.input`) again: a
- * second start at the same audio time throws in Tone.js, and that is what a
- * call right after this one is (also while the context is suspended, and in
- * an offline render).
+ * Chorus, tremolo, auto panner and auto filter have their LFO started here:
+ * immediately when the context is running or offline, or once a suspended
+ * live context transitions to running (so Tone does not log its suspended
+ * context warning before the first user action). Do not call `start()` on the
+ * node (`instance.input`) again: a second start at the same audio time throws
+ * in Tone.js, and that is what a call right after this one is (also while the
+ * context is suspended, and in an offline render).
  */
 export function createToneEffectInstance(
   definition: EffectDefinition,
@@ -150,23 +152,65 @@ export function createToneEffectInstance(
 
   // Create the effect instance
   const effect = new Constructor(options);
+  let stopWaitingForContext: (() => void) | undefined;
   if (EFFECTS_WITH_A_STOPPED_LFO.has(definition.id)) {
-    try {
-      (effect as ToneAudioNode & { start: () => unknown }).start();
-    } catch (err) {
-      // Nobody else holds the node yet: without this it would stay built,
-      // with whichever LFO did start still running. The start's error is the
-      // one to report, also when the dispose fails too.
+    const ctx = effect.context as
+      | {
+          isOffline?: boolean;
+          state?: AudioContextState;
+          immediate?: () => number;
+          on?: (event: 'statechange', listener: (state: AudioContextState) => void) => void;
+          off?: (event: 'statechange', listener: (state: AudioContextState) => void) => void;
+        }
+      | undefined;
+    if (
+      ctx &&
+      !ctx.isOffline &&
+      ctx.state === 'suspended' &&
+      typeof ctx.on === 'function' &&
+      typeof ctx.off === 'function'
+    ) {
+      // Tone's start() logs 'The AudioContext is "suspended"' once per LFO when
+      // called before a live context first runs (#1039). Wait until it runs,
+      // matching Tone 15.5's own self-starts.
+      const onStateChange = (state: AudioContextState) => {
+        if (state !== 'running') return;
+        stopWaitingForContext?.();
+        try {
+          const started = effect as ToneAudioNode & { start: (time?: number) => unknown };
+          if (typeof ctx.immediate === 'function') started.start(ctx.immediate());
+          else started.start();
+        } catch (err) {
+          console.warn(
+            `[waveform-playlist] Error starting effect "${definition.id}" when the AudioContext resumed: ${
+              err instanceof Error ? err.message : String(err)
+            }`
+          );
+        }
+      };
+      ctx.on('statechange', onStateChange);
+      stopWaitingForContext = () => {
+        ctx.off?.('statechange', onStateChange);
+        stopWaitingForContext = undefined;
+      };
+    } else {
       try {
-        effect.dispose();
-      } catch (disposeError) {
-        console.warn(
-          `[waveform-playlist] Error disposing effect "${definition.id}" after its start failed: ${
-            disposeError instanceof Error ? disposeError.message : String(disposeError)
-          }`
-        );
+        (effect as ToneAudioNode & { start: () => unknown }).start();
+      } catch (err) {
+        // Nobody else holds the node yet: without this it would stay built,
+        // with whichever LFO did start still running. The start's error is the
+        // one to report, also when the dispose fails too.
+        try {
+          effect.dispose();
+        } catch (disposeError) {
+          console.warn(
+            `[waveform-playlist] Error disposing effect "${definition.id}" after its start failed: ${
+              disposeError instanceof Error ? disposeError.message : String(disposeError)
+            }`
+          );
+        }
+        throw err;
       }
-      throw err;
     }
   }
   const instanceId = generateInstanceId();
@@ -183,6 +227,7 @@ export function createToneEffectInstance(
     instanceId,
 
     dispose() {
+      stopWaitingForContext?.();
       try {
         effect.disconnect();
         effect.dispose();

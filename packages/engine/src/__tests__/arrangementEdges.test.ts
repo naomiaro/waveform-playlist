@@ -611,6 +611,33 @@ describe('a track that is given a new id', () => {
     engine.updateTrack('A', track('A', []));
     expect(engine.getState().selectedTrackId).toBe('A');
   });
+
+  it('through the engine: a selected id that never named a track survives updates and removals of other tracks', () => {
+    const engine = new EditorEngine({ sampleRate: SAMPLE_RATE });
+    engine.setTracks(fixture());
+    engine.selectTrack('ghost');
+    engine.updateTrack('A', track('A', []));
+    engine.removeTrack('B');
+    engine.undo();
+    expect(engine.getState().selectedTrackId).toBe('ghost');
+  });
+
+  it('through the engine: after setTracks drops the selected track, updating or removing another track keeps it', () => {
+    const engine = new EditorEngine({ sampleRate: SAMPLE_RATE });
+    engine.setTracks(fixture());
+    engine.selectTrack('A');
+    engine.setTracks([track('B', [])]);
+    engine.updateTrack('B', track('B', []));
+    expect(engine.getState().selectedTrackId).toBe('A');
+    engine.removeTrack('B');
+    expect(engine.getState().selectedTrackId).toBe('A');
+    engine.undo();
+    expect(engine.getState().selectedTrackId).toBe('A');
+    // Once it returns, removing it clears the selection.
+    engine.setTracks(fixture());
+    engine.removeTrack('A');
+    expect(engine.getState().selectedTrackId).toBeNull();
+  });
 });
 
 describe('a transaction that ends where it began', () => {

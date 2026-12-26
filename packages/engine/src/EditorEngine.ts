@@ -1101,7 +1101,7 @@ export class EditorEngine {
         // away by an undo, a redo or an abort, or given a new id. Not by
         // `setTracks`: a host may empty the tracks and add them again.
         if (change.type === 'remove' || change.type === 'restore' || change.type === 'update') {
-          this._clearSelectionIfGone();
+          this._clearSelectionIfGone(change);
         }
         this._adapterSync.follow(change, at);
         // A track call does not carry the mix to every adapter (Tone's
@@ -1110,10 +1110,21 @@ export class EditorEngine {
     }
   }
 
-  /** The selected track id names a track; when that track is gone, nothing is selected. */
-  private _clearSelectionIfGone(): void {
+  /**
+   * Clear the selected track id when this change took its track away. An id
+   * that never named a track, or was already dropped by `setTracks`, stays
+   * until a track of that id is back and taken away.
+   */
+  private _clearSelectionIfGone(
+    change: Extract<ArrangementChange, { type: 'remove' | 'restore' | 'update' }>
+  ): void {
     const selected = this._selectedTrackId;
-    if (selected !== null && !this._arrangement.getTracks().some((t) => t.id === selected)) {
+    if (selected === null) return;
+    const tookItAway =
+      change.type === 'restore'
+        ? change.previous.some((t) => t.id === selected)
+        : change.trackId === selected;
+    if (tookItAway && !this._arrangement.getTracks().some((t) => t.id === selected)) {
       this._selectedTrackId = null;
     }
   }

@@ -754,6 +754,34 @@ describe('calls made while the engine is being rebuilt (#826)', () => {
       await reveal();
       expect(selectedInProviderAndEngine()).toEqual(['track-b', 'track-b']);
     });
+
+    it('an id that never named a track survives updates and removals of other tracks', async () => {
+      const arrangement = testArrangement([makeTrack('track-a'), makeTrack('track-b')]);
+      await mountInActivity(arrangement);
+      act(() => probe.setSelectedTrackId('ghost'));
+      act(() => {
+        arrangement.updateTrack('track-a', makeTrack('track-a'));
+        arrangement.removeTrack('track-b');
+        arrangement.undo();
+      });
+      expect(selectedInProviderAndEngine()).toEqual(['ghost', 'ghost']);
+    });
+
+    it('after setTracks drops the selected track, updating or removing another track keeps it', async () => {
+      const arrangement = testArrangement([makeTrack('track-a'), makeTrack('track-b')]);
+      await mountInActivity(arrangement);
+      act(() => probe.setSelectedTrackId('track-a'));
+      act(() => {
+        arrangement.setTracks([makeTrack('track-b')]);
+        arrangement.updateTrack('track-b', makeTrack('track-b'));
+      });
+      expect(selectedInProviderAndEngine()).toEqual(['track-a', 'track-a']);
+      act(() => arrangement.removeTrack('track-b'));
+      expect(selectedInProviderAndEngine()).toEqual(['track-a', 'track-a']);
+      act(() => arrangement.setTracks([makeTrack('track-a'), makeTrack('track-b')]));
+      act(() => arrangement.removeTrack('track-a'));
+      expect(selectedInProviderAndEngine()).toEqual([null, null]);
+    });
   });
 
   it('a play queued behind the rebuild plays the range the highlight shows', async () => {
