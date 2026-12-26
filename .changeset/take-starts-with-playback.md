@@ -13,7 +13,7 @@ What a take skips stays in its clip's audio, before the `offset`: a trim of the 
 
 The native transport's count-in mode `'recording-only'`, its default, works for the takes of both editors with no call by the app: the engine tells its adapter that a take runs, through the optional `PlayoutAdapter.setRecording(recording)`. The count-in stays off until an app turns it on. The end of a take sends `false`, also to an adapter the app had set by hand.
 
-Engine: `takeLatency()` of the earlier prereleases is `takeSkip()`, and includes the time before the playback; `RecordingTake` has a required `captureStart()`. An arrangement and an engine of an earlier prerelease refuse each other (the attach keys are at `/v10`).
+Engine: a take that code of yours adds has a required `captureStart()`, and `takeSkip()` includes the time before the playback; a capture that begins after the playback skips less.
 
 Worklets: each message of the `recording-processor` carries `startTime`, when its first sample was captured, in seconds on the context's clock.
 
