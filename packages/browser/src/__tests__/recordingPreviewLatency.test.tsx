@@ -7,7 +7,7 @@ import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import React from 'react';
 import { createValueSource, type ClipTrack, type RecordingProgress } from '@waveform-playlist/core';
-import type { Arrangement } from '@waveform-playlist/engine';
+import type { Arrangement, RecordingTake } from '@waveform-playlist/engine';
 import { ComposedWaveform } from './testCompositions';
 import { recordingAdapter, TestProvider } from './helpers/arrangementProvider';
 import { addFakeTake } from './helpers/fakeTake';
@@ -44,7 +44,11 @@ vi.stubGlobal(
 );
 
 let context: { outputLatency: number };
-let adapter: { outputLatency?: number; roundTripLatency?: number };
+let adapter: {
+  outputLatency?: number;
+  roundTripLatency?: number;
+  setTime(seconds: number): void;
+};
 const createAdapter = () => {
   const made = { ...recordingAdapter(RATE), lookAhead: 0.1 };
   context = made.audioContext as unknown as typeof context;
@@ -73,12 +77,22 @@ const Probe: React.FC = () => {
   return null;
 };
 
+/** As many peaks as the zoom has pixels for the take. */
+const barsOf = (duration: number): RecordingProgress => ({
+  duration,
+  peaks: [new Int16Array(2 * Math.floor((duration * RATE) / 1024))],
+});
+
 const barsAt = (duration: number): RecordingProgress => ({
   duration,
   peaks: [new Int16Array(200)],
 });
 
-async function mountTake(progressAt = barsAt, samplesPerPixel = 1024) {
+async function mountTake(
+  progressAt = barsAt,
+  samplesPerPixel = 1024,
+  captureStart?: RecordingTake['captureStart']
+) {
   const { source, publish } = createValueSource(progressAt(1));
   render(
     <TestProvider
@@ -101,7 +115,7 @@ async function mountTake(progressAt = barsAt, samplesPerPixel = 1024) {
     </TestProvider>
   );
   await waitFor(() => expect(arrangement.canPlay).toBe(true));
-  await act(async () => void addFakeTake(arrangement, 't1'));
+  await act(async () => void addFakeTake(arrangement, 't1', 'recording', captureStart));
   let seconds = 1;
   /** The length drawn once the take is a second longer, less than its whole length by this. */
   const skipped = () => {
@@ -109,12 +123,48 @@ async function mountTake(progressAt = barsAt, samplesPerPixel = 1024) {
     act(() => publish(progressAt(seconds)));
     return seconds * RATE - drawn.durations[drawn.durations.length - 1];
   };
-  return { skipped };
+  const show = (duration: number) => act(() => publish(progressAt(duration)));
+  return { skipped, show };
 }
 
 afterEach(async () => {
   await act(async () => cleanup());
   drawn.durations = [];
+});
+
+it('draws nothing during a count-in, and then the take from its bar on', async () => {
+  const capture = { currentTime: 10 };
+  const { show } = await mountTake(barsOf, 1024, () => ({ context: capture, time: 10 }));
+  await act(async () => void (await controls.play()));
+  drawn.durations = [];
+  for (const seconds of [0.5, 1, 1.9]) {
+    capture.currentTime = 10 + seconds;
+    // The hook counts from the call, a little before the first sample.
+    show(seconds + 0.03);
+  }
+  expect(drawn.durations).toEqual([]);
+  // The count-in was 2 s long, and 0.5 s have played.
+  adapter.setTime(0.5);
+  capture.currentTime = 12.5;
+  show(2.5);
+  expect(drawn.durations).toEqual([0.5 * RATE - 4800]);
+  expect(drawn.peaks).toBe(Math.floor((2.5 * RATE) / 1024) - Math.floor((2.1 * RATE) / 1024));
+});
+
+it('the timeline grows with what is drawn of the take, not with its count-in', async () => {
+  const capture = { currentTime: 0 };
+  const { show } = await mountTake(barsOf, 1024, () => ({ context: capture, time: 0 }));
+  const width = () =>
+    Math.max(...[...document.querySelectorAll('div')].map((el) => parseFloat(el.style.width) || 0));
+  await act(async () => void (await controls.play()));
+  const before = width();
+  capture.currentTime = 100;
+  show(100);
+  expect(width()).toBe(before);
+  adapter.setTime(100);
+  capture.currentTime = 200;
+  show(200);
+  expect(width()).toBeGreaterThan(before);
 });
 
 it('a take without playback is drawn whole', async () => {

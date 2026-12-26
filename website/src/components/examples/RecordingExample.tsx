@@ -17,7 +17,7 @@ import styled from 'styled-components';
 import { Theme, Button, Text } from '@radix-ui/themes';
 import '@radix-ui/themes/styles.css';
 import { audioTrack, createTrack, ignoreHeldEnter } from '@waveform-playlist/core';
-import type { Arrangement } from '@waveform-playlist/engine';
+import { takeSkip, type Arrangement } from '@waveform-playlist/engine';
 import {
   AudioPosition,
   PlayPauseButton,
@@ -350,14 +350,16 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
   // (it changes every animation frame), so this follows it with a
   // subscription and writes scrollLeft directly instead of re-rendering.
   useEffect(() => {
-    if (recordingStartSample === null || !isAutomaticScroll) return;
+    if (recordingStartSample === null || recordingTrackId === null || !isAutomaticScroll) return;
 
     const bufferZone = 100;
 
     // Every view under the provider. The track controls are beside the
     // scrolling element, not in it: its clientWidth is the timeline's.
     const follow = ({ duration }: { duration: number }) => {
-      const recordingEndSample = recordingStartSample + Math.floor(duration * sampleRate);
+      // The preview shows what the clip will: without the latency and a count-in
+      const shown = Math.max(0, duration - takeSkip(arrangement, recordingTrackId));
+      const recordingEndSample = recordingStartSample + Math.floor(shown * sampleRate);
       const recordingEndPixel = Math.floor(recordingEndSample / samplesPerPixel);
 
       for (const scrollContainer of getScrollContainers()) {
@@ -371,7 +373,7 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
 
     follow(recordingProgress.getSnapshot());
     return recordingProgress.subscribe(follow);
-  }, [isAutomaticScroll, recordingProgress, recordingStartSample, sampleRate, samplesPerPixel, getScrollContainers]);
+  }, [arrangement, isAutomaticScroll, recordingProgress, recordingTrackId, recordingStartSample, sampleRate, samplesPerPixel, getScrollContainers]);
 
   // Handle dropped/selected audio files: one track per file, named after the
   // file without its extension; the arrangement loads each one

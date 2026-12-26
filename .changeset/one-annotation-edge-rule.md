@@ -12,4 +12,4 @@ An edge drag goes on when another annotation gets a new id or is removed, a neig
 
 React, under `WebAudioProvider`: an engine that leaves during an edge drag (a new `createAdapter`, the provider unmounting) cancels the drag and the edges go back, as in `<daw-editor>`.
 
-New in core, the rule both editors use for the keys and the drag: `moveAnnotationEdge`, `startAnnotationEdgeDrag`, `moveAnnotationEdgeDrag`, `storedAnnotationEdgeDrag`, `renamedAnnotationEdgeDrag`, `annotationsDuringEdgeDrag` and `annotationsBeforeEdgeDrag`, with the types `AnnotationTempo`, `AnnotationEdge`, `AnnotationEdgeMove`, `AnnotationEdgeDrag` and `AnnotationEdgeDragMove`. `@dawcore/components` needs core 15.0.0-next.42 for it.
+New in core, the rule both editors use for the keys and the drag: `moveAnnotationEdge`, `startAnnotationEdgeDrag`, `moveAnnotationEdgeDrag`, `storedAnnotationEdgeDrag`, `renamedAnnotationEdgeDrag`, `annotationsDuringEdgeDrag` and `annotationsBeforeEdgeDrag`, with the types `AnnotationTempo`, `AnnotationEdge`, `AnnotationEdgeMove`, `AnnotationEdgeDrag` and `AnnotationEdgeDragMove`. `@dawcore/components` needs core 15.0.0-next.43 for it.

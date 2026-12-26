@@ -27,7 +27,7 @@ export {
   isArrangement,
   playbackSampleRate,
   playbackSamplesPerPixel,
-  takeLatency,
+  takeSkip,
   takePosition,
 } from './attach';
 export type { ArrangementFailure, ArrangementPlayback } from './attach';

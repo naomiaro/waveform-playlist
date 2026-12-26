@@ -10,7 +10,7 @@ import {
   type attachPlayback,
 } from '@waveform-playlist/engine';
 
-const TIME_BASE_KEY = Symbol.for('@waveform-playlist/engine/arrangement/time-base/v9');
+const TIME_BASE_KEY = Symbol.for('@waveform-playlist/engine/arrangement/time-base/v10');
 
 export function attachedArrangement(
   options?: Parameters<typeof createArrangement>[0],
