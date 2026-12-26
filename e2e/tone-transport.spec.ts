@@ -19,7 +19,7 @@ const PAGE_FILE = 'dawcore-tone/tone-transport.html';
 /** A `Tone.Sequence` keeps its steps on whole ticks: at 480 an eighth is one. */
 const PPQN = 480;
 
-async function openDawcorePage(page: Page, ppqn: number) {
+async function openDawcorePage(page: Page, search: string) {
   const scripts: string[] = [];
   const html = readFileSync(path.join(EXAMPLES, PAGE_FILE), 'utf8').replace(
     /<script type="module">([\s\S]*?)<\/script>/g,
@@ -32,14 +32,12 @@ async function openDawcorePage(page: Page, ppqn: number) {
   await openBundleProbe(page, DAWCORE_BASE, scripts.join('\n'), {
     html,
     resolveDir: path.join(EXAMPLES, 'dawcore-tone'),
-    search: `?ppqn=${ppqn}`,
+    search,
   });
 }
 
-async function openReactPage(page: Page, ppqn: number) {
-  await page.goto(
-    `${process.env.BASE_PATH ?? '/waveform-playlist'}/examples/tone-transport?ppqn=${ppqn}`
-  );
+async function openReactPage(page: Page, search: string, baseURL: string | undefined) {
+  await page.goto(`${baseURL}/examples/tone-transport${search}`);
 }
 
 const isReady = (page: Page) => page.waitForFunction(() => window.toneTransportDemo !== undefined);
@@ -91,8 +89,8 @@ const SURFACES = [
 
 for (const { name, open, tag } of SURFACES) {
   test.describe(`${name}: an app's own parts on the Transport of Tone.js`, { tag }, () => {
-    test.beforeEach(async ({ page }) => {
-      await open(page, PPQN);
+    test.beforeEach(async ({ page, baseURL }) => {
+      await open(page, `?ppqn=${PPQN}`, baseURL);
       await isReady(page);
     });
 
