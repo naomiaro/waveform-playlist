@@ -16,4 +16,4 @@ In `<daw-editor>`, `timeSignature` and `meterEntries` reach the adapter, so the 
 
 New in core: `tempoOf(musicalTime, ppqn)`, which converts between seconds and ticks.
 
-**Breaking:** `TempoMap` and the types `TempoEntry`, `SetTempoOptions` and `TempoMapInternalToken` moved from `@dawcore/transport` to `@waveform-playlist/core`, where ticks are plain numbers. `@dawcore/transport` does not export them any more.
+**Breaking:** `TempoMap` and the types `TempoEntry` and `SetTempoOptions` moved from `@dawcore/transport` to `@waveform-playlist/core`, where ticks are plain numbers. `@dawcore/transport` does not export them any more.

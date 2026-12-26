@@ -798,12 +798,12 @@ arrangement.setMusicalTime({
 
 **Packages:** `@waveform-playlist/core`, `@dawcore/transport`.
 
-`TempoMap` and the types `TempoEntry`, `SetTempoOptions` and `TempoMapInternalToken` moved to `@waveform-playlist/core`. `@dawcore/transport` does not export them any more. The ticks of core's `TempoMap` are plain numbers: where your code needs the transport's `Tick`, write `as Tick`, or use the transport's own `timeToTick()`.
+`TempoMap` and the types `TempoEntry` and `SetTempoOptions` moved to `@waveform-playlist/core`. `@dawcore/transport` does not export them any more, and `TempoMapInternalToken`, which no public call takes, is gone. The ticks of core's `TempoMap` are plain numbers: where your code needs the transport's `Tick`, write `as Tick`, or use the transport's own `timeToTick()`.
 
 **Find:**
 
 ```bash
-grep -rnwE "TempoMap|TempoEntry|SetTempoOptions|TempoMapInternalToken" src
+grep -rnwE "TempoMap|TempoEntry|SetTempoOptions" src
 ```
 
 **Replace with:**

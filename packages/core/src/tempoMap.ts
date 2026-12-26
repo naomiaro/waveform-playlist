@@ -107,11 +107,9 @@ export interface SetTempoOptions {
  *  withTempo/withoutTempo (via _derive). A caller without the token gets a
  *  thrown error instead of a map built from unvalidated, unsealed entries. */
 const INTERNAL: unique symbol = Symbol('TempoMap.internal');
-/** The type of the module-private constructor token. Exported so the
- *  constructor overload can name it in the published declarations; no value
- *  of this type exists outside this module, so the overload is unusable
- *  (not just guarded at runtime) from anywhere else. */
-export type TempoMapInternalToken = typeof INTERNAL;
+/** The type of the module-private constructor token. No value of it exists
+ *  outside this module, so the overload is unusable from anywhere else. */
+type TempoMapInternalToken = typeof INTERNAL;
 
 function freezeInterpolation(interpolation: TempoInterpolation): TempoInterpolation {
   return typeof interpolation === 'object'
