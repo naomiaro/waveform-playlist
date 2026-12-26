@@ -28,6 +28,7 @@ describe('changedDerivedSeconds (#1099)', () => {
     ['its start tick', { startTick: 480 }],
     ['its end tick', { endTick: 480 }],
     ['a tick and its seconds', { endTick: 480, end: 0.5 }],
+    ['its start tick and its seconds', { startTick: 480, start: 0.5 }],
     ['its text', { lines: ['x'] }],
     ['its ticks to none', { startTick: undefined, endTick: undefined, end: 2 }],
   ])('null when %s changed', (_, change) => {

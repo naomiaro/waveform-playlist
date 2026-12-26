@@ -216,8 +216,8 @@ const TIME_FIELDS = ['start', 'end', 'startTick', 'endTick'] as const;
  * The id of an annotation whose times (`start`, `end`, `startTick`,
  * `endTick`) differ between `current` and `next` while it is tick-based in
  * either, or null. Matched by id; an annotation added or removed is not a
- * change of times. An editor that edits seconds only (the React one) refuses
- * such a change: a tick-based annotation's seconds follow its ticks.
+ * change of times. React's annotation list refuses an action button that makes
+ * such a change while there is no tempo to keep ticks and seconds together.
  */
 export function changedTickBasedAnnotation(
   current: readonly AnnotationData[],

@@ -152,6 +152,11 @@ describe('the tempo and the snap of an edge drag', () => {
     expect(end).toBeCloseTo(at, 9);
   });
 
+  it("'smart' snaps to the smallest step the beats ruler draws, in the engine's ppqn", async () => {
+    // A beat is 100 px wide: a quarter of a beat, 240 of its 960 ticks.
+    expect(await dragged({ snap: 'smart' }, 15)).toEqual([2160, 2.25]);
+  });
+
   it("goes through the app's own function, which counts in samples", async () => {
     const snap = vi.fn((sample: number) => Math.round(sample / 24000) * 24000);
     expect(await dragged({ tempos, snap }, 42)).toEqual([2160, 3.5]);

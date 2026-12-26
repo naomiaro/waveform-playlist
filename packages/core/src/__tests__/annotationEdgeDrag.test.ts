@@ -400,6 +400,14 @@ describe('a drag in ticks', () => {
     expect(ticks(both?.list)?.[0]).toEqual([0, 132]);
   });
 
+  it('snaps the tick a pointer in ticks is at', () => {
+    const tick = vi.fn(() => 132);
+    const by = { seconds: 5, ticks: 24 };
+    const moved = move(begin(list), list, 5, { ...inTicks, by, snap: { seconds: () => 9, tick } });
+    expect(tick).toHaveBeenCalledWith(list[0].endTick! + 24);
+    expect(moved?.list[0].endTick).toBe(132);
+  });
+
   it('snaps by the seconds a pointer in ticks is at', () => {
     const seconds = vi.fn((at: number) => at);
     move(begin(list), list, 5, { ...inTicks, by: { seconds: 5, ticks: 24 }, snap: { seconds } });
