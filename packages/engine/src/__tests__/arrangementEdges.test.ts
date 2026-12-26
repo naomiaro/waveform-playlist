@@ -665,6 +665,15 @@ describe('the selected track of an engine whose app answers a change with anothe
     expect(engine.getState().selectedTrackId).toBeNull();
   });
 
+  it('a change answered by its removal and its return: kept', () => {
+    const { arrangement, engine } = answered((own) => {
+      own.removeTrack('A');
+      own.addTrack(track('A', []));
+    });
+    arrangement.setTrackVolume('B', 0.5);
+    expect(engine.getState().selectedTrackId).toBe('A');
+  });
+
   it('a removal of another track, answered by a setTracks without it: kept', () => {
     const { arrangement, engine } = answered((own) => own.setTracks([track('B', [])]));
     arrangement.removeTrack('C');
