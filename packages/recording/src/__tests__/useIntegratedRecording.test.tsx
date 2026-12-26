@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { attachedArrangement } from './helpers/attachedArrangement';
 import type { Arrangement } from '@waveform-playlist/engine';
 import type { ArrangementTrack, AudioClip } from '@waveform-playlist/core';
-import { env, pushSamples, resetRecordingEnv } from './helpers/recordingEnv';
+import { env, pushSamples, resetRecordingEnv, takeSettled } from './helpers/recordingEnv';
 
 vi.mock(
   '@waveform-playlist/playout',
@@ -231,7 +231,7 @@ describe('useIntegratedRecording', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     await act(async () => {
       onEnded.forEach((listener) => listener());
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await takeSettled();
     });
 
     expect(result.current.isRecording).toBe(false);

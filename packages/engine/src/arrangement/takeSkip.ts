@@ -53,7 +53,7 @@ const CLOCK_READINGS = 10;
  * placed. How long the capture has run less how far the playback has moved from
  * there, both read at one moment, so that they can be on two audio contexts:
  * each clock moves in blocks of its own, and the lead is then off by up to the
- * longer block (3 ms, or 10 with `latencyHint: 'playback'`). Known from the first
+ * longer block (up to about 10 ms in our runs). Known from the first
  * reading in which the position has moved; a seek or a tempo after it changes
  * nothing. Below 0 when the capture began later than that, by the look-ahead at
  * most: an adapter that has one has scheduled its sound for the position. Without

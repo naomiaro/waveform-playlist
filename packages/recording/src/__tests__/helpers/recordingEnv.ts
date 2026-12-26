@@ -181,6 +181,15 @@ export function pushSamples(count: number, startTime: number | null = null): voi
   } as MessageEvent);
 }
 
+/**
+ * Waits until a take that ends by itself has ended. The stop drains its queue in
+ * four or more timers of 5 ms, one after the other: a single timer of 50 ms can
+ * fire before the last of them on a busy machine, more timers in a row cannot.
+ */
+export async function takeSettled(): Promise<void> {
+  for (let i = 0; i < 10; i++) await new Promise((resolve) => setTimeout(resolve, 5));
+}
+
 /** True when the recording worklet was told to start. */
 export function recordingWorkletStarted(): boolean {
   return env.recNode.port.postMessage.mock.calls.some(
