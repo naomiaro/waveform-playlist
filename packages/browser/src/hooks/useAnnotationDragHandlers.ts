@@ -59,6 +59,8 @@ interface UseAnnotationDragHandlersOptions {
 interface DragState {
   /** The store the drag began on: a drag ends when the provider's store changes. */
   store: AnnotationStore;
+  /** The preview it began with, which shows it; without one its moves go into the store. */
+  preview: AnnotationPreviewHandle | undefined;
   /** Core's record of the drag: the dragged edge, what it has moved, what Escape puts back. */
   edges: AnnotationEdgeDrag;
   /**
@@ -198,8 +200,9 @@ export function useAnnotationDragHandlers({
 
   /** End the drag and clear its preview; what it has written stays. */
   const release = React.useCallback(() => {
+    const drag = dragRef.current;
     dragRef.current = null;
-    previewRef.current?.publish(null);
+    drag?.preview?.publish(null);
   }, []);
 
   /** End the drag by a change that stands; what the drag wrote goes back. */
@@ -215,8 +218,8 @@ export function useAnnotationDragHandlers({
     const drag = dragRef.current;
     if (!drag) return;
     release();
-    // The preview is gone; without one the moves are in the store.
-    if (!previewRef.current) writeBack(drag);
+    // Of a drag with a preview nothing is stored, and this changes nothing.
+    writeBack(drag);
   }, [release]);
 
   // The drag follows its store (#867). A change made elsewhere is drawn at
@@ -246,7 +249,7 @@ export function useAnnotationDragHandlers({
         abandon();
         return;
       }
-      const shown = previewRef.current;
+      const shown = drag.preview;
       if (shown && shown.source.getSnapshot() !== null) shown.publish(list as AnnotationData[]);
     });
     return () => {
@@ -275,13 +278,7 @@ export function useAnnotationDragHandlers({
 
   // A drag that never ends (its component unmounts mid-drag, or gets another
   // preview) must not leave its preview on screen.
-  React.useEffect(
-    () => () => {
-      if (dragRef.current) preview?.publish(null);
-      abandon();
-    },
-    [preview, abandon]
-  );
+  React.useEffect(() => abandon, [preview, abandon]);
 
   const onDragStart = React.useCallback((event: DragStartEvent) => {
     const data = event.operation.source?.data as
@@ -309,7 +306,9 @@ export function useAnnotationDragHandlers({
       dragRef.current = null;
       return;
     }
-    dragRef.current = edges ? { store: owner, edges, isWriting: false, warned: false } : null;
+    dragRef.current = edges
+      ? { store: owner, preview: previewRef.current, edges, isWriting: false, warned: false }
+      : null;
   }, []);
 
   const onDragMove = React.useCallback(
@@ -346,14 +345,14 @@ export function useAnnotationDragHandlers({
         abandon();
         return;
       }
-      if (!preview) {
+      if (!drag.preview) {
         storeMove(drag, moved);
         return;
       }
       drag.edges = moved.drag;
-      preview.publish(moved.list as AnnotationData[]);
+      drag.preview.publish(moved.list as AnnotationData[]);
     },
-    [samplesPerPixel, sampleRate, duration, linkEndpoints, preview, abandon, snapPosition]
+    [samplesPerPixel, sampleRate, duration, linkEndpoints, abandon, snapPosition]
   );
 
   const onDragEnd = React.useCallback(
@@ -366,6 +365,7 @@ export function useAnnotationDragHandlers({
       }
       dragRef.current = null;
 
+      const { preview } = drag;
       if (!preview) {
         // The moves were written as they happened.
         if (event.canceled) writeBack(drag);
@@ -392,7 +392,7 @@ export function useAnnotationDragHandlers({
         }
       });
     },
-    [preview, abandon]
+    [abandon]
   );
 
   return {

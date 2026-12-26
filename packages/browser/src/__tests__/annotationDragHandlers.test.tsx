@@ -1188,31 +1188,65 @@ describe('useAnnotationDragHandlers', () => {
         expect(preview!.source.getSnapshot()).not.toBeNull();
       });
 
-      it('another preview: the first one is cleared, and the drag is over', () => {
-        const store = createAnnotationStore(initial());
-        const [first, second] = [0, 1].map(() => createValueSource<AnnotationData[] | null>(null));
-        const { result, rerender } = renderHook(
-          ({ preview }) =>
-            useAnnotationDragHandlers({
-              store,
-              samplesPerPixel: SAMPLES_PER_PIXEL,
-              sampleRate: SAMPLE_RATE,
-              duration: 10,
-              linkEndpoints: true,
-              preview,
-            }),
-          { initialProps: { preview: first } }
-        );
-        act(() => result.current.onDragStart(startEvent(0, 'end')));
-        act(() => result.current.onDragMove(moveEvent(0, 'end', 20)));
-        expect(first.source.getSnapshot()).not.toBeNull();
-        rerender({ preview: second });
-        expect(first.source.getSnapshot()).toBeNull();
-        act(() => result.current.onDragMove(moveEvent(0, 'end', 40)));
-        act(() => result.current.onDragEnd(endEvent(false)));
-        expect(second.source.getSnapshot()).toBeNull();
-        expect(times(store.getAnnotations())).toEqual(times(initial()));
-      });
+      // What the hook is given in one render during a drag, and when the drag
+      // hears of it: from the effects, or from an event that comes before them.
+      it.each<[string, string, string, boolean, string]>([
+        ['p1', 'p2', 'the same store', false, 'the effects'],
+        ['p1', 'none', 'the same store', false, 'the effects'],
+        ['none', 'p1', 'the same store', false, 'the effects'],
+        ['p1', 'p1', 'another store', true, 'the effects'],
+        ['p1', 'p2', 'another store', true, 'the effects'],
+        ['p1', 'p2', 'another store', true, 'a move'],
+        ['p1', 'p2', 'another store', true, 'a release'],
+        ['p1', 'none', 'another store', true, 'the effects'],
+        ['none', 'p1', 'another store', true, 'the effects'],
+      ])(
+        'preview %s, then %s and %s: the drag is over, no preview shows it, its moves go back',
+        async (from, to, _, isOtherStore, noticedBy) => {
+          const previews = {
+            p1: createValueSource<AnnotationData[] | null>(null),
+            p2: createValueSource<AnnotationData[] | null>(null),
+            none: undefined,
+          };
+          const previewOf = (name: string) => previews[name as keyof typeof previews];
+          const store = createAnnotationStore(initial());
+          const second = createAnnotationStore(initial());
+          const { result, rerender } = renderHook(
+            ({ isSwapped }: { isSwapped: boolean }) => {
+              const handlers = useAnnotationDragHandlers({
+                store: isSwapped && isOtherStore ? second : store,
+                samplesPerPixel: SAMPLES_PER_PIXEL,
+                sampleRate: SAMPLE_RATE,
+                duration: 10,
+                linkEndpoints: true,
+                preview: previewOf(isSwapped ? to : from),
+              });
+              useLayoutEffect(() => {
+                if (!isSwapped) return;
+                if (noticedBy === 'a move') handlers.onDragMove(moveEvent(0, 'end', 40));
+                if (noticedBy === 'a release') handlers.onDragEnd(endEvent(false));
+              });
+              return handlers;
+            },
+            { initialProps: { isSwapped: false } }
+          );
+          act(() => result.current.onDragStart(startEvent(0, 'end')));
+          act(() => result.current.onDragMove(moveEvent(0, 'end', 20)));
+          const shown = previewOf(from)?.source.getSnapshot() ?? store.getAnnotations();
+          expect(shown[0].end).toBeCloseTo(1.2);
+          await act(async () => rerender({ isSwapped: true }));
+          const isOver = () => {
+            expect(previews.p1.source.getSnapshot()).toBeNull();
+            expect(previews.p2.source.getSnapshot()).toBeNull();
+            expect(times(store.getAnnotations())).toEqual(times(initial()));
+            expect(times(second.getAnnotations())).toEqual(times(initial()));
+          };
+          isOver();
+          act(() => result.current.onDragMove(moveEvent(0, 'end', 40)));
+          act(() => result.current.onDragEnd(endEvent(false)));
+          isOver();
+        }
+      );
 
       it('a neighbour that gets the id of the removed one in the same task', async () => {
         const { store } = dragged(false);
