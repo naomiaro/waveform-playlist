@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { DragDropProvider } from '@dnd-kit/react';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
 import type { Modifiers } from '@dnd-kit/abstract';
-import type { SnapTo, TrackId } from '@waveform-playlist/core';
+import type { ClipId, ClipShortcutMap, SnapTo, TrackId } from '@waveform-playlist/core';
 
 import {
   useArrangement,
@@ -52,12 +52,19 @@ export interface ClipInteractionProviderProps {
    *  a `ClipInteractionOptions` or `ClipInteractionProvider` above (false at
    *  the top). */
   touchOptimized?: boolean;
+  /**
+   * Keys of a focused clip in place of the defaults (core's
+   * `DEFAULT_CLIP_SHORTCUTS`): one binding per action, and an action left out
+   * keeps its own. Left out or `null`: inherited (the defaults at the top).
+   */
+  shortcuts?: ClipShortcutMap | null;
   children: React.ReactNode;
 }
 
 export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = ({
   snap: snapProp,
   touchOptimized: touchOptimizedProp,
+  shortcuts,
   children,
 }) => {
   // One value for the sensors and for the handles (which `ClipInteractionOptions`
@@ -68,7 +75,8 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
   const { sampleRate } = useAudioSettings();
   const { samplesPerPixel } = useZoom();
   const { tracks } = useTimeline();
-  const { setSelectedTrackId, reorderTrack, setTrackDragPreview } = useEditorControls();
+  const { setSelectedTrackId, setSelectedClipId, reorderTrack, setTrackDragPreview } =
+    useEditorControls();
 
   // The one snap function: the move modifier and the trim snap both use it.
   // `undefined` when the snap is off or there is no grid.
@@ -108,11 +116,11 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
   // A drag cut short by unmount may not get its dragend.
   React.useEffect(() => endReorderGuard, [endReorderGuard]);
 
-  // Wrap onDragStart to auto-select track
+  // A drag selects its clip, or its track: a finger's drag sends no press that would.
   const onDragStart = React.useCallback(
     (event: Parameters<typeof handleDragStart>[0]) => {
       const data = event.operation?.source?.data as
-        | { kind?: string; trackId?: TrackId; trackIndex?: number }
+        | { kind?: string; clipId?: ClipId; trackId?: TrackId; trackIndex?: number }
         | undefined;
       if (data?.kind === 'track-reorder') {
         endReorderGuard();
@@ -121,12 +129,12 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
         return; // clip handler guards also skip this kind
       }
       const track = data ? trackOfDragData(tracksRef.current, data) : undefined;
-      if (track) {
-        setSelectedTrackId(track.id);
-      }
+      const clip = track?.clips.find(({ id }) => id === data?.clipId);
+      if (clip) setSelectedClipId(clip.id);
+      else if (track) setSelectedTrackId(track.id);
       handleDragStart(event);
     },
-    [handleDragStart, setSelectedTrackId, dragGuard, endReorderGuard]
+    [handleDragStart, setSelectedTrackId, setSelectedClipId, dragGuard, endReorderGuard]
   );
 
   // Publish the live track-reorder preview. dnd-kit fires dragover on every
@@ -196,7 +204,12 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
   }, [snapFn, getTracks, samplesPerPixel, sampleRate]);
 
   return (
-    <ClipInteractionOptions enabled touchOptimized={touchOptimized} snap={snap}>
+    <ClipInteractionOptions
+      enabled
+      touchOptimized={touchOptimized}
+      snap={snap}
+      shortcuts={shortcuts}
+    >
       <DragDropProvider
         sensors={sensors}
         plugins={withoutAccessibilityPlugin}

@@ -66,6 +66,8 @@ const WARNINGS = [
   '" is blank at zooms finer than ',
   'or set regeneratePeaks to draw closer zooms',
   'It has no audio to draw them from: give it finer peaks',
+  // useSelectedTrack
+  'setSelectedClipId: no track holds clip "',
   // useSnapFunction
   'is not a snap value',
   'needs a BeatsAndBarsProvider',

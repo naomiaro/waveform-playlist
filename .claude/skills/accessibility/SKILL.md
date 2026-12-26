@@ -28,11 +28,9 @@ the behaviour belongs to. If the behaviour you would change is written there
 as a decision, the finding is **a question to the maintainer**, not a defect
 and not a fix. Put it as: the decision (file and line), the source that argues
 against it (its URL, with the criterion), and what a user
-experiences. Example: `keyBelongsToFocusedControl` leaves `role="button"`
-divs (dnd-kit clip headers) out on purpose, so Space on a focused clip header
-plays (`packages/browser/notes/selection-and-shortcuts.md`); the APG button
-pattern says Space activates a button. That goes to the maintainer as a
-question. A decision recorded in an open issue body counts too: #726 decided
+experiences. Example: Space on a focused clip plays
+(`packages/browser/notes/selection-and-shortcuts.md`); the APG listbox pattern
+gives Space to selection. That goes to the maintainer as a question. A decision recorded in an open issue body counts too: #726 decided
 how the transport buttons hold focus.
 
 ## Rules for this editor

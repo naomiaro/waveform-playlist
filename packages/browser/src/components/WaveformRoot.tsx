@@ -1,7 +1,9 @@
 import React, { use, useLayoutEffect, useState, useMemo, type ReactNode, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { CLIP_HEADER_HEIGHT } from '@waveform-playlist/ui-components';
+import { useClipInteractionEnabled } from '../contexts/ClipInteractionContext';
 import {
+  useArrangement,
   useAudioSettings,
   useZoom,
   useTimeline,
@@ -23,6 +25,7 @@ import {
   type RenderMode,
   type SpectrogramConfig,
 } from '@waveform-playlist/core';
+import { clipRows } from '@waveform-playlist/engine';
 import { SpectrogramIntegrationContext } from '../SpectrogramIntegrationContext';
 import { trackRenderMode } from '../utils/trackRenderMode';
 import { placeholdersEnd } from '../utils/placeholderPeaks';
@@ -90,7 +93,9 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({
   'aria-labelledby': ariaLabelledby,
   children,
 }) => {
-  const { setSelectedTrackId } = useEditorControls();
+  const { setSelectedTrackId, setSelectedClipId } = useEditorControls();
+  const arrangement = useArrangement();
+  const isClipSelectable = useClipInteractionEnabled();
   const { sampleRate, mono } = useAudioSettings();
   const viewOptions = useResolvedViewOptions();
   const { waveHeight } = viewOptions;
@@ -286,7 +291,7 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({
     waveformState: isReady ? 'ready' : 'loading',
     controlsWidth: parts.controlsWidth,
     onScrollContainer: setScrollContainerElement,
-    onRelease: ({ offsetY }) => {
+    onRelease: ({ offsetY, clickedTime }) => {
       // The pressed row, from the layout the rows are positioned with.
       const clickedTrackId = trackIdAtOffset(
         displayOrderIds,
@@ -297,6 +302,15 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({
       if (clickedTrackId !== null) {
         setSelectedTrackId(clickedTrackId);
       }
+      if (clickedTime === null || !isClipSelectable) return;
+      // A click on a clip's body selects it, one beside the clips none (#1113).
+      const row = clipRows(arrangement.getTracks()).find(
+        ({ trackId }) => trackId === clickedTrackId
+      );
+      const pressed = row?.clips.find(
+        ({ start, end }) => start <= clickedTime && clickedTime < end
+      );
+      setSelectedClipId(pressed?.id ?? null);
     },
   });
 

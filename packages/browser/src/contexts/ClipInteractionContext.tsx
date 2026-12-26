@@ -1,5 +1,5 @@
 import React, { createContext, use, useMemo } from 'react';
-import type { SnapTo } from '@waveform-playlist/core';
+import type { ClipShortcutMap, SnapTo } from '@waveform-playlist/core';
 
 /** A snap: an absolute timeline position in samples in, the snapped position out. */
 export type SnapFunction = (samplePosition: number) => number;
@@ -30,12 +30,15 @@ export interface ClipInteractionContextValue {
    * a drag setup of your own. The resolved value.
    */
   snap: SnapTo | SnapFunction;
+  /** The keys of a focused clip that replace the defaults; `null`: none does. */
+  shortcuts: ClipShortcutMap | null;
 }
 
 const NO_CLIP_INTERACTION: ClipInteractionContextValue = {
   enabled: false,
   touchOptimized: false,
   snap: 'off',
+  shortcuts: null,
 };
 
 const ClipInteractionContext = createContext<ClipInteractionContextValue>(NO_CLIP_INTERACTION);
@@ -74,6 +77,12 @@ export interface ClipInteractionOptionsProps {
    * inherited (`'off'` at the top).
    */
   snap?: SnapTo | SnapFunction | null;
+  /**
+   * Keys of a focused clip in place of the defaults (core's
+   * `DEFAULT_CLIP_SHORTCUTS`): one binding per action, and an action left out
+   * keeps its own. Left out or `null`: inherited (the defaults at the top).
+   */
+  shortcuts?: ClipShortcutMap | null;
   children: React.ReactNode;
 }
 
@@ -94,6 +103,7 @@ export const ClipInteractionOptions: React.FC<ClipInteractionOptionsProps> = ({
   enabled: enabledProp,
   touchOptimized: touchOptimizedProp,
   snap: snapProp,
+  shortcuts: shortcutsProp,
   children,
 }) => {
   const inherited = use(ClipInteractionContext);
@@ -102,7 +112,11 @@ export const ClipInteractionOptions: React.FC<ClipInteractionOptionsProps> = ({
   // The resolved options in, one object out: the value changes only when one
   // of them does, however often the parent renders.
   const snap = snapProp ?? inherited.snap;
-  const value = useMemo(() => ({ enabled, touchOptimized, snap }), [enabled, touchOptimized, snap]);
+  const shortcuts = shortcutsProp ?? inherited.shortcuts;
+  const value = useMemo(
+    () => ({ enabled, touchOptimized, snap, shortcuts }),
+    [enabled, touchOptimized, snap, shortcuts]
+  );
   return <ClipInteractionContext value={value}>{children}</ClipInteractionContext>;
 };
 

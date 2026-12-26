@@ -51,10 +51,11 @@ export interface UseSelectionDragOptions {
   /**
    * Called when a press on the tracks is released, a click or a drag, before
    * its result is set, with the press' offset from the top of the pressed
-   * element. Not called for a press on the ruler, which is on no track, nor
-   * for one that ends without a release.
+   * element, and for a click the time under it, not snapped (`null` for a
+   * drag). Not called for a press on the ruler, which is on no track, nor for
+   * one that ends without a release.
    */
-  onRelease?: (press: { offsetY: number }) => void;
+  onRelease?: (press: { offsetY: number; clickedTime: number | null }) => void;
 }
 
 export interface SelectionDrag {
@@ -171,6 +172,8 @@ export function useSelectionDrag({
   // pointer was: in the window, and from the top of the tracks (null: on the
   // ruler).
   const pressTimeRef = useRef(0);
+  // The time under the press as it is: which clip was pressed.
+  const pressedTimeRef = useRef(0);
   const pressClientXRef = useRef(0);
   const pressOffsetYRef = useRef<number | null>(null);
   // The press has moved past the threshold: a drag from then on, also when the
@@ -193,6 +196,10 @@ export function useSelectionDrag({
   }, [target]);
   // The view leaves the page under the drag.
   useEffect(() => putBack, [putBack]);
+
+  /** The time under the pointer, not snapped, inside the element's ends. */
+  const exactTimeAt = (element: HTMLDivElement, clientX: number): number =>
+    ((clampedOffsetX(element, clientX) ?? 0) * samplesPerPixel) / sampleRate;
 
   /** The snapped time under the pointer, inside the element's ends. */
   const timeAt = (element: HTMLDivElement | null, clientX: number): number | null => {
@@ -223,6 +230,7 @@ export function useSelectionDrag({
     // A drag whose end never reached the page is over.
     putBack();
     pressTimeRef.current = time;
+    pressedTimeRef.current = exactTimeAt(event.currentTarget, event.clientX);
     pressClientXRef.current = event.clientX;
     pressOffsetYRef.current =
       on === 'tracks' ? event.clientY - event.currentTarget.getBoundingClientRect().top : null;
@@ -283,19 +291,20 @@ export function useSelectionDrag({
     }
     if (isHeld) putBack();
     drawnRef.current = false;
-    if (pressOffsetYRef.current !== null) onRelease?.({ offsetY: pressOffsetYRef.current });
+    const range = rangeTo(endTime);
+    // With the automatic scroll of a play a press is a seek, however far it went.
+    const isSeek = isPlaying && automaticScrollRef.current;
+    const isClick = isSeek || !followsPointer(event) || isClickRange(range);
+    if (pressOffsetYRef.current !== null) {
+      const clickedTime = isClick ? pressedTimeRef.current : null;
+      onRelease?.({ offsetY: pressOffsetYRef.current, clickedTime });
+    }
     if (isHeld) return;
 
     // Where the press landed: what a click seeks to.
     const pressTime = pressTimeRef.current;
 
-    if (isPlaying && automaticScrollRef.current) {
-      setSelection(pressTime, pressTime);
-      return;
-    }
-
-    const range = rangeTo(endTime);
-    if (!followsPointer(event) || isClickRange(range)) setSelection(pressTime, pressTime);
+    if (isClick) setSelection(pressTime, pressTime);
     else setSelection(range.start, range.end);
   };
 

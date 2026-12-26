@@ -88,6 +88,16 @@ interface ClipContainerProps {
   readonly $backgroundColor?: string;
 }
 
+/** The width of the selected clip's line in forced colours, where a thin one is lost. */
+const FORCED_MARK_WIDTH = SELECTED_TRACK_LINE_WIDTH * 2;
+/** The width of the browser's focus ring. */
+const RING_WIDTH = 2;
+/**
+ * The focus ring of a clip in its list goes inside its mark (`SelectedClipMark`),
+ * where neither the row's edge nor the selected track's lines cut or cover it.
+ */
+const ringOffset = (markWidth: number) => -(SELECTED_TRACK_LINE_WIDTH + markWidth + RING_WIDTH);
+
 const ClipContainer = styled.div.attrs<ClipContainerProps>((props) => ({
   style: {
     left: `${props.$left}px`,
@@ -107,10 +117,15 @@ const ClipContainer = styled.div.attrs<ClipContainerProps>((props) => ({
           background: ${props.$backgroundColor};
         `
       : ''}
-`;
 
-/** The width of the selected clip's line in forced colours, where a thin one is lost. */
-const FORCED_MARK_WIDTH = SELECTED_TRACK_LINE_WIDTH * 2;
+  &:focus-visible {
+    outline-offset: ${ringOffset(SELECTED_TRACK_LINE_WIDTH)}px;
+
+    @media ${FORCED_COLORS_QUERY} {
+      outline-offset: ${ringOffset(FORCED_MARK_WIDTH + 1)}px;
+    }
+  }
+`;
 
 /** The mark's colour: its own key, else the selected track's mark. */
 const markColour = (theme: Partial<WaveformTheme> | undefined): string | undefined =>
@@ -215,8 +230,6 @@ export interface ClipProps {
    * Without it the clip has no role, no name and no Tab stop.
    */
   option?: {
-    /** The box's `id`, one of the page. */
-    readonly id: string;
     /** The spoken name: core's `clipBoxName`. */
     readonly label: string;
     /** The clip is the selected one (`isSelected` is about its track). */
@@ -370,7 +383,6 @@ export const Clip: FunctionComponent<ClipProps> = ({
       data-track-id={trackId}
       {...(option && {
         role: 'option',
-        id: option.id,
         'aria-label': option.label,
         'aria-selected': option.isSelected,
         tabIndex: option.tabIndex,

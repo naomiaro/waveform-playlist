@@ -17,7 +17,6 @@ afterEach(cleanup);
 type ClipOption = NonNullable<ClipProps['option']>;
 
 const OPTION: ClipOption = {
-  id: 'list-a',
   label: 'Kick 0:00.000–0:01.000',
   isSelected: false,
   tabIndex: -1,
@@ -54,7 +53,6 @@ describe('a clip that is an option', () => {
   it('has the role, the name, the state and the Tab stop on its box', () => {
     const { box } = mount({ ...OPTION, isSelected: true, tabIndex: 0 });
     expect(box.getAttribute('role')).toBe('option');
-    expect(box.id).toBe('list-a');
     expect(box.getAttribute('aria-label')).toBe('Kick 0:00.000–0:01.000');
     expect(box.getAttribute('aria-selected')).toBe('true');
     expect(box.tabIndex).toBe(0);

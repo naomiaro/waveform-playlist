@@ -1,0 +1,95 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { callPastAdapter, createClipEditing } from '@waveform-playlist/engine';
+import type { Announcer, ClipId } from '@waveform-playlist/core';
+import type { Arrangement, ClipEditing } from '@waveform-playlist/engine';
+import type { SnapFunction } from '../contexts/ClipInteractionContext';
+import type { DragGuard } from './dragGuard';
+import type { TrimPreviewHandle } from './useTrimPreview';
+
+export interface ClipEditingOptions {
+  arrangement: Arrangement;
+  preview: TrimPreviewHandle;
+  dragGuard: DragGuard;
+  announcer: Announcer;
+  samplesPerPixel: number;
+  sampleRate: number;
+}
+
+/**
+ * The provider's clip editing without a drag (#1113): one for the list's keys
+ * and the panel, so a press in the panel ends a held key. The same object for
+ * the life of the provider.
+ */
+export interface ClipEditingHandle {
+  /** The clip whose move or trim is held by a key, or `null`. */
+  readonly heldClipId: ClipId | null;
+  /**
+   * The editing with the caller's snap, for the steps it asks for: the snap
+   * is an option of the tree the caller is in (`ClipInteractionOptions`), not of
+   * the provider. `null` while a clip or a track is dragged: one edit at a time.
+   */
+  begin(snap: SnapFunction | undefined): ClipEditing | null;
+  keyUp: ClipEditing['keyUp'];
+  release(): void;
+  cancel(): void;
+  /** Removes the clip as an edit that Undo takes back. */
+  remove(clipId: ClipId): void;
+}
+
+export function useClipEditing(options: ClipEditingOptions): ClipEditingHandle {
+  const { arrangement, preview, dragGuard, announcer } = options;
+  // Read when a step is made: a zoom between two repeats counts for the next.
+  const viewRef = useRef(options);
+  useLayoutEffect(() => {
+    viewRef.current = options;
+  });
+  const snapRef = useRef<SnapFunction | undefined>(undefined);
+  const view = useCallback(() => {
+    const { samplesPerPixel, sampleRate } = viewRef.current;
+    const snap = snapRef.current;
+    return {
+      pixel: samplesPerPixel / sampleRate,
+      // The view's snap works in its samples, as a drag gives them to it.
+      ...(snap && {
+        snap: (seconds: number) => snap(Math.round(seconds * sampleRate)) / sampleRate,
+      }),
+    };
+  }, []);
+
+  // Made once: none of the four changes for a mount (another arrangement is
+  // another mount).
+  const [editing] = useState(() =>
+    createClipEditing({
+      arrangement: () => arrangement,
+      view,
+      preview: (edit) => preview.publish(edit),
+      commit: (_edit, run) => callPastAdapter(arrangement, run),
+      begin: () => dragGuard.begin(),
+      announcer: () => announcer,
+    })
+  );
+  // Unmounted or hidden while a key is held: nothing hears it come up.
+  useEffect(() => () => editing.cancel(), [editing]);
+
+  return useMemo<ClipEditingHandle>(
+    () => ({
+      get heldClipId() {
+        return editing.heldClipId;
+      },
+      begin: (snap) => {
+        if (dragGuard.active && editing.heldClipId === null) return null;
+        snapRef.current = snap;
+        return editing;
+      },
+      keyUp: (event) => editing.keyUp(event),
+      release: () => editing.release(),
+      cancel: () => editing.cancel(),
+      remove: (clipId) => {
+        editing.cancel();
+        if (dragGuard.active) return;
+        callPastAdapter(arrangement, () => arrangement.removeClip(clipId));
+      },
+    }),
+    [editing, dragGuard, arrangement]
+  );
+}
