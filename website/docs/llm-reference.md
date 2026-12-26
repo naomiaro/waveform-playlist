@@ -275,7 +275,8 @@ interface MediaElementProviderProps {
   announcementText?: Partial<AnnouncementText>; // what a screen reader is told; the same prop as on WebAudioProvider
   /** Supply a custom MediaElementPlayout — skips dynamic import of @waveform-playlist/media-element-playout.
    *  It must implement on() and emit 'loadedmetadata' (without it isReady never turns true).
-   *  The provider also listens for 'timeupdate', 'error' and 'playrejected'. */
+   *  The provider also listens for 'timeupdate', 'error' and 'playrejected', and for 'play' and
+   *  'pause', at which isPlaying says what a media key or the page did to the element. */
   createPlayout?: () => MediaElementPlayout;
 }
 // Not provider props (#689): waveHeight, barWidth, barGap, roundedBars, progressBarWidth.
@@ -287,7 +288,7 @@ interface MediaElementProviderProps {
 
 ## Announcements
 
-_From `@waveform-playlist/core`; the props are `announcementText` on both providers, `editor.announcementText` on `<daw-editor>`._ What both editors say to a screen reader. The guide: [Screen Reader Announcements](/docs/react/guides/screen-readers).
+_From `@waveform-playlist/core`; the props are `announcementText` on both providers, the property `announcementText` on `<daw-editor>` and `<daw-player>`._ What both editors say to a screen reader. The guide: [Screen Reader Announcements](/docs/react/guides/screen-readers).
 
 ```typescript
 /**
@@ -391,8 +392,8 @@ interface AnnouncementText {
    * A play came to the end it had; the cursor is back at `position`. Not a
    * plain Play of a multitrack editor, which has no end and goes on until Stop
    * or Pause: one of a selection, of an annotation without continuous play, or
-   * of an app that gave it an end. Under `MediaElementProvider` also the end of
-   * the audio.
+   * of an app that gave it an end. Under `MediaElementProvider` and in
+   * `<daw-player>` also the end of the audio.
    */
   readonly playbackEnded: (at: PositionAnnouncement) => string;
   readonly exportFinished: () => string;
@@ -1959,7 +1960,12 @@ type PlayEvent<A> =
   /** The play has reached its end, or the audio has. */
   | { readonly type: 'ended' }
   /** The app plays, pauses or stops the engine itself (#1297), or the engine ended the play. */
-  | { readonly type: 'enginePlayed'; readonly from: number }
+  | {
+      readonly type: 'enginePlayed';
+      readonly from: number;
+      /** Where the play is to stop. Without one it has no end, or that of the paused annotation play it carries on. */
+      readonly end?: number;
+    }
   | { readonly type: 'enginePaused' }
   /** `atEnd`: it ended the play it was given an end for; nobody stopped it. */
   | { readonly type: 'engineStopped'; readonly atEnd?: true }
@@ -3561,6 +3567,7 @@ interface UpdateTrackOptions {
 
 // editor.announcementText: Partial<AnnouncementText> | undefined — the words announced to a screen reader (see
 // "Announcements"). editor.announce(message, options?: AnnounceOptions): void — a message of your own.
+// <daw-player> has both too; its `name` attribute (property `name: string`) is what the audio is called, untitledTrack without one.
 
 // editor.selectedTrackId: TrackId | null — writable. An id editor.tracks lists
 // selects it and fires 'daw-track-select'; the same id changes nothing; null

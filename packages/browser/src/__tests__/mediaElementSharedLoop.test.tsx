@@ -486,11 +486,15 @@ describe('MediaElement selection lives in the provider', () => {
     expect(probe.animation.isPlaying).toBe(true);
 
     // The press changes nothing: playback is still the play from 100.
+    playout.seekTo.mockClear();
+    playout.play.mockClear();
     await press(overlay, 250);
-    expect(playout.play).toHaveBeenLastCalledWith(undefined, seconds(100));
-    // The release makes the range the selection, and it is played.
+    expect(playout.seekTo).not.toHaveBeenCalled();
+    expect(playout.play).not.toHaveBeenCalled();
+    // The release makes the range the selection, and playback moves there.
     await release(300);
-    expect(playout.play).toHaveBeenLastCalledWith(undefined, seconds(250));
+    expect(playout.seekTo).toHaveBeenCalledExactlyOnceWith(seconds(250));
+    expect(playout.play).not.toHaveBeenCalled();
     expect(selections()).toHaveLength(1);
     await act(async () => probe.controls.stop());
   });

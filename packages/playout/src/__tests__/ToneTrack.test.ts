@@ -814,6 +814,60 @@ describe('ToneTrack', () => {
       expect(param.linearRampToValueAtTime.mock.calls).toEqual([[1, 13]]);
     });
 
+    // Firefox: a value curve that has begun outlives cancelScheduledValues(),
+    // and its param refuses every other value until the end of it.
+    it('fades that cannot be cancelled are taken off with their gain node', () => {
+      type Node = { gain: { isInCurve: boolean; value: number }; disconnect: () => void };
+      const nodes: Node[] = [];
+      vi.mocked(mockContext.rawContext.createGain).mockImplementation(() => {
+        const add = () => {
+          if (gain.isInCurve) throw new DOMException("Can't add events during a curve event");
+        };
+        const gain = {
+          isInCurve: false,
+          value: 1,
+          cancelScheduledValues: vi.fn(),
+          setValueAtTime: vi.fn(add),
+          linearRampToValueAtTime: vi.fn(add),
+          exponentialRampToValueAtTime: vi.fn(add),
+          setValueCurveAtTime: vi.fn(() => {
+            add();
+            gain.isInCurve = true;
+          }),
+        };
+        const node = { gain, connect: vi.fn(), disconnect: vi.fn() };
+        nodes.push(node);
+        return node;
+      });
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const track = new ToneTrack({
+        clips: [makeClipInfo({ duration: 10, fadeIn: { duration: 5, type: 'sCurve' }, gain: 0.5 })],
+        track: makeTrack(),
+      });
+      track.prepareFades(10, 0);
+      track.cancelFades();
+      expect(nodes).toHaveLength(2);
+      expect(nodes[1].gain).toMatchObject({ isInCurve: false, value: 0.5 });
+      expect(nodes[0].disconnect).toHaveBeenCalled();
+      // Nothing is on the new one.
+      track.cancelFades();
+      expect(nodes).toHaveLength(2);
+      // What sounds keeps its node until it has ended.
+      track.prepareFades(12, 0);
+      track.setScheduleGuardOffset(0);
+      track.startMidClipSources(0, 12);
+      track.cancelFades();
+      expect(nodes).toHaveLength(3);
+      expect(nodes[1].disconnect).not.toHaveBeenCalled();
+      const source = vi.mocked(mockContext.rawContext.createBufferSource).mock.results.slice(-1)[0]
+        .value as { onended: () => void };
+      source.onended();
+      expect(nodes[1].disconnect).toHaveBeenCalled();
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+      vi.mocked(mockContext.rawContext.createGain).mockImplementation(() => ({ ...mockGainNode }));
+    });
+
     it('clears the earlier envelope first, and skips a clip that has already ended', () => {
       const track = new ToneTrack({
         clips: [makeClipInfo({ duration: 1, fadeIn: { duration: 0.5, type: 'linear' } })],

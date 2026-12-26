@@ -77,6 +77,8 @@ export interface ProviderPlayback {
   annotationsRenamed(renamed: NonNullable<AnnotationStoreChange['renamed']>): void;
   /** The player says where it is, outside the frame loop: a page in the background draws no frames. */
   playerReports(time: number): void;
+  /** The player is silent at `time`, where an app may have put it itself: the cursor goes there. */
+  playerRestsAt(time: number): void;
 }
 
 /**
@@ -308,6 +310,11 @@ export function createProviderPlayback(parts: ProviderPlaybackParts): ProviderPl
       if (playback.getSnapshot().kind !== 'playing') return;
       writeTimes(time);
       playerIsAt(time, time);
+    },
+    playerRestsAt(time) {
+      const { kind, cursor } = playback.getSnapshot();
+      const isAtRest = kind === 'stopped' || kind === 'paused';
+      if (isAtRest && time !== cursor) playback.send({ type: 'seek', to: time });
     },
   };
 }

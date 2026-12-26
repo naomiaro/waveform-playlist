@@ -299,7 +299,9 @@ export function scheduleClipFades(param: AudioParam, schedule: ClipFadeSchedule)
  * `scheduleClipFades` for a clip on a LIVE context (a player, not an offline
  * render), on a gain param that may have an earlier start's envelope on it.
  *
- * - What is scheduled on the param is cancelled first.
+ * - What is scheduled on the param is cancelled first. In Firefox a value curve
+ *   that has begun cannot be (it plays on, and the param refuses every other
+ *   value until its end): schedule a clip again on a new gain node.
  * - `now` is the context's `currentTime`: a start already past starts now.
  * - A schedule the browser refuses is made once more from a clean param with
  *   the clock read again (in Chromium `currentTime` advances within one

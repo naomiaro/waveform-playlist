@@ -41,8 +41,8 @@ function logAnnouncements() {
   const look = () => {
     frame++;
     const roots: (Document | ShadowRoot)[] = [document];
-    document.querySelectorAll('daw-editor').forEach((editor) => {
-      if (editor.shadowRoot) roots.push(editor.shadowRoot);
+    document.querySelectorAll('daw-editor, daw-player').forEach((element) => {
+      if (element.shadowRoot) roots.push(element.shadowRoot);
     });
     for (const root of roots) {
       root
@@ -341,3 +341,52 @@ test(
     await expect(page.locator('[data-announcements]')).toHaveCount(1);
   }
 );
+
+/** The players of one track that streams: several on each page, the first is used. */
+const PLAYERS = [
+  {
+    name: 'MediaElementProvider',
+    tag: ['@react', '@media-element', '@accessibility'],
+    url: (docs?: string) => `${docs}/examples/media-element`,
+    loaded: ['Bass loaded', 'Kick loaded'],
+    region: '[data-announcements]',
+  },
+  {
+    name: '<daw-player>',
+    tag: ['@webcomponents', '@accessibility'],
+    url: () => `${DAWCORE}/player.html`,
+    loaded: ['Loop loaded', 'Sonnet loaded'],
+    region: 'daw-player .announcements',
+  },
+];
+
+for (const { name, tag, url, loaded, region } of PLAYERS) {
+  test(
+    `${name}: the audio, a pause and a stop are said, a play is not`,
+    { tag },
+    async ({ page, baseURL }) => {
+      await page.addInitScript(logAnnouncements);
+      await page.goto(url(baseURL));
+      const players = page.locator(region);
+      await expect
+        .poll(async () => (await announced(page)).length, { timeout: 30_000 })
+        .toBeGreaterThan(1);
+      // Once for each player on the page, in a region that was there before.
+      await expect.poll(async () => (await announced(page)).length).toBe(await players.count());
+      expect([...new Set(await announced(page))].sort()).toEqual([...loaded].sort());
+      const [entry] = await page.evaluate(() => window.__announced);
+      expect(entry.frame).toBeGreaterThan(entry.regionFrame);
+
+      await forget(page);
+      await page.getByRole('button', { name: 'Play', exact: true }).first().click();
+      await page.waitForTimeout(1500);
+      expect(await announced(page)).toEqual([]);
+      await page.getByRole('button', { name: 'Pause', exact: true }).first().click();
+      const paused = expect.stringMatching(/^Paused at [\d.]+ seconds?$/);
+      await expect.poll(() => announced(page)).toEqual([paused]);
+      await expect.poll(() => accessibleTexts(page)).toEqual(expect.arrayContaining([paused]));
+      await page.getByRole('button', { name: 'Stop', exact: true }).first().click();
+      await expect.poll(() => announced(page)).toEqual([paused, 'Stopped at 0 seconds']);
+    }
+  );
+}

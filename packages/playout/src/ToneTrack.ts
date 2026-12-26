@@ -74,6 +74,7 @@ interface ScheduledClip {
   // Native GainNode with the clip's gain and fade envelope, of the pass that is
   // being scheduled. A pass that is still heard keeps its own (endPass()).
   fadeGainNode: GainNode;
+  hasFades: boolean; // An envelope was scheduled on that node
   sources: ActiveSources;
   scheduleId: number; // Transport.schedule() event ID
   tick: number; // The tick that event is at
@@ -256,6 +257,7 @@ export class ToneTrack {
     const scheduled: ScheduledClip = {
       clipInfo,
       fadeGainNode: this.createFadeGain(clipInfo),
+      hasFades: false,
       sources: new ActiveSources(),
       scheduleId: transport.schedule((audioContextTime: number) => {
         if (!scheduled.leftToEvent || !mayStartFrom(transport)) return;
@@ -416,7 +418,12 @@ export class ToneTrack {
   private endPass(scheduled: ScheduledClip, when: number): void {
     if (scheduled.sources.size === 0) return;
     scheduled.sources.stop(when, this.id);
+    this.renewFadeGain(scheduled);
+  }
+
+  private renewFadeGain(scheduled: ScheduledClip): void {
     scheduled.fadeGainNode = this.createFadeGain(scheduled.clipInfo);
+    scheduled.hasFades = false;
   }
 
   /** Compare two clips by reference (buffer), timing, and fade properties */
@@ -456,6 +463,7 @@ export class ToneTrack {
    */
   private scheduleFades(scheduled: ScheduledClip, startTime: number, elapsed: number = 0): void {
     const { clipInfo, fadeGainNode } = scheduled;
+    scheduled.hasFades = true;
     scheduleLiveClipFades(
       fadeGainNode.gain,
       getContext(),
@@ -490,14 +498,18 @@ export class ToneTrack {
   }
 
   /**
-   * Cancel all scheduled fade automation and reset to nominal gain.
-   * Called on pause/stop to prevent stale fade envelopes.
+   * Take the fades off: each clip gets a clean gain node at its own gain.
+   * Not `cancelScheduledValues()`: in Firefox a value curve that has begun
+   * plays on through it, and the param refuses every other value until the end
+   * of the curve (`NotSupportedError`; run in Firefox 159). What still sounds
+   * keeps the old node, which goes when that has ended.
    */
   cancelFades(): void {
-    this.scheduledClips.forEach(({ fadeGainNode, clipInfo }) => {
-      const audioParam = fadeGainNode.gain;
-      audioParam.cancelScheduledValues(0);
-      audioParam.setValueAtTime(clipInfo.gain, 0);
+    this.scheduledClips.forEach((scheduled) => {
+      if (!scheduled.hasFades) return;
+      const { fadeGainNode, sources } = scheduled;
+      this.renewFadeGain(scheduled);
+      if (sources.size === 0) fadeGainNode.disconnect();
     });
   }
 
