@@ -66,6 +66,10 @@ Per-render-group sample range only, padded by `fftSize` on both sides. Avoids OO
 
 The padded range math is single-sourced in `computePaddedFftRange` (`computation/fftSampleRange.ts`), shared with the React `computeChunkSampleRange` so the two pipelines can't drift. Canvas-ID parsing (`parseChannelFromCanvasId`) delegates to `parseSpectrogramCanvasId` in `@waveform-playlist/core`.
 
+## Segments: a Clip Whose Pixels Are of Different Lengths
+
+`CanvasRegistration.segments` (core's `ClipSegment`, in seconds from the clip's start) is read at registration, as `mono` is: other segments need new registrations. `computePaddedFftRange` takes them too, with the rate of the audio; without a rate it throws. The worker cannot import core at run time (no bundler resolves it there), so the orchestrator computes the file sample of each pixel column (`computation/segmentSamples.ts`) and sends them as `columnSamples`; the worker then reads neither `samplesPerPixel` nor `globalPixelOffsets` to place a column. The React provider sends none: its axis is time.
+
 ## Pixel Coordinate Conventions
 
 Two pixel spaces coexist — mixing them shifts the displayed audio by the clip's timeline position:

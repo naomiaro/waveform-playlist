@@ -132,7 +132,7 @@ async function mountClips(
 type Row = {
   length: number;
   peaks: PeakData['data'][number];
-  segments?: Array<{ peakStart: number; peakEnd: number; pixelStart: number }>;
+  segments?: Array<{ start: number; end: number; pixelStart: number }>;
 };
 
 /** What is on the page for a clip: its box and its waveforms, one per row. */
@@ -421,8 +421,8 @@ describe('<daw-editor>: a clip with only its own waveformData (#1262)', () => {
     await settled(editor);
     const [row] = drawn(editor, clip.id).rows;
     expect(row.peaks).toHaveLength(345 * 2);
-    expect(row.segments![0].peakStart).toBe(0);
-    expect(row.segments![row.segments!.length - 1].peakEnd).toBeCloseTo((2 * 44100) / 256, 0);
+    expect(row.segments![0].start).toBe(0);
+    expect(row.segments![row.segments!.length - 1].end).toBeCloseTo((2 * 44100) / 256, 0);
 
     quiet();
     editor.ticksPerPixel = 4; // 100 samples per pixel
@@ -947,7 +947,7 @@ describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => 
     await settled(editor);
     const [row] = drawn(editor, clip.id).rows;
     const edges = row.segments!.map(({ pixelStart }) => Math.round(pixelStart * ticksPerPixel));
-    expect(edges).toEqual(expect.arrayContaining([960, 1003, 1040]));
+    expect(edges).toEqual([0, 1003]);
   });
 
   it('the last bars are exact where the page gives whole ticks', async () => {
@@ -1339,7 +1339,7 @@ describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => 
     editor.ticksPerPixel = 0.05;
     await settled(editor);
     expect(line().zoom).toBeCloseTo(1.25, 10);
-    expect(line().row.segments![line().row.segments!.length - 1].peakEnd).toBe(samples);
+    expect(line().row.segments![line().row.segments!.length - 1].end).toBe(samples);
   });
 
   it('coarser peaks are bars in every segment of a variable tempo', async () => {

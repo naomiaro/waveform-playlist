@@ -1,6 +1,6 @@
 /** Where the tempo of the timeline changes, for drawing clips over it. */
 
-import type { WaveformSegment } from '../elements/daw-waveform';
+import type { ClipSegment } from '@waveform-playlist/core';
 import { sameValues } from './segments';
 
 export interface TempoEdge {
@@ -130,31 +130,66 @@ export class TempoSteps {
   }
 }
 
-/** A place in the audio (in its peaks, from the start of the part) and its pixel. */
-export interface PeakPoint {
+/** A place in a clip, in any unit, from the start of the part it plays, and its pixel. */
+export interface ClipPoint {
   pixel: number;
-  peak: number;
+  position: number;
+}
+
+/** How far joining steps into one segment may move a point between them. */
+const JOINED_PIXELS = 1e-5;
+
+/**
+ * Steps of one tempo as one segment. It goes on for as long as it passes every
+ * point on its way, so what each step may be off does not add up.
+ */
+function joined(steps: readonly ClipSegment[]): ClipSegment[] {
+  const segments: ClipSegment[] = [];
+  // The zooms, in pixels per unit, that pass every point of the last segment.
+  let lowest = -Infinity;
+  let highest = Infinity;
+  for (const step of steps) {
+    const last = segments[segments.length - 1];
+    const isNext = last?.end === step.start && last.pixelEnd === step.pixelStart;
+    const { start, pixelStart } = isNext ? last : step;
+    let length = step.end - start;
+    let zoom = (step.pixelEnd - pixelStart) / length;
+    if (isNext && zoom >= lowest && zoom <= highest) {
+      segments[segments.length - 1] = { ...step, start, pixelStart };
+    } else {
+      segments.push(step);
+      length = step.end - step.start;
+      zoom = (step.pixelEnd - step.pixelStart) / length;
+      lowest = -Infinity;
+      highest = Infinity;
+    }
+    lowest = Math.max(lowest, zoom - JOINED_PIXELS / length);
+    highest = Math.min(highest, zoom + JOINED_PIXELS / length);
+  }
+  return segments;
 }
 
 /**
- * The stretches between points, without what lies before the first of `peaks` or
- * after the last: a tick is rarely where the audio of a clip starts or ends.
+ * The segments between points, one for each stretch of even tempo, without what
+ * lies before the first position or after `length`: a tick is rarely where the
+ * audio of a clip starts or ends.
  */
-export function segmentsBetween(points: readonly PeakPoint[], peaks: number): WaveformSegment[] {
-  const segments: WaveformSegment[] = [];
+export function segmentsBetween(points: readonly ClipPoint[], length: number): ClipSegment[] {
+  const steps: ClipSegment[] = [];
   for (let i = 1; i < points.length; i++) {
     const [a, b] = [points[i - 1], points[i]];
-    if (!(b.peak > 0 && a.peak < peaks && b.peak > a.peak && b.pixel > a.pixel)) continue;
-    const peakStart = Math.max(0, a.peak);
-    const peakEnd = Math.min(peaks, b.peak);
-    const pixelOf = (peak: number) =>
-      a.pixel + ((peak - a.peak) / (b.peak - a.peak)) * (b.pixel - a.pixel);
-    segments.push({
-      peakStart,
-      peakEnd,
-      pixelStart: peakStart === a.peak ? a.pixel : pixelOf(peakStart),
-      pixelEnd: peakEnd === b.peak ? b.pixel : pixelOf(peakEnd),
+    const isEmpty = !(b.position > a.position && b.pixel > a.pixel);
+    if (isEmpty || !(b.position > 0 && a.position < length)) continue;
+    const start = Math.max(0, a.position);
+    const end = Math.min(length, b.position);
+    const pixelOf = (position: number) =>
+      a.pixel + ((position - a.position) / (b.position - a.position)) * (b.pixel - a.pixel);
+    steps.push({
+      start,
+      end,
+      pixelStart: start === a.position ? a.pixel : pixelOf(start),
+      pixelEnd: end === b.position ? b.pixel : pixelOf(end),
     });
   }
-  return segments;
+  return joined(steps);
 }

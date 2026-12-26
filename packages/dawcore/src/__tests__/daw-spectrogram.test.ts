@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
+import { DEFAULT_WAVE_HEIGHT, type ClipSegment } from '@waveform-playlist/core';
 import '../elements/daw-spectrogram';
 import type { DawSpectrogramElement } from '../elements/daw-spectrogram';
 
@@ -125,6 +125,51 @@ describe('<daw-spectrogram>', () => {
     rafCallbacks.splice(0).forEach((cb) => cb(0));
     expect(registrations).toHaveLength(2);
     expect(registrations.every((reg) => reg.mono === true)).toBe(true);
+
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('registers its canvases with the segments, and again when those change', async () => {
+    const frames: Array<(time: number) => void> = [];
+    vi.stubGlobal(
+      'requestAnimationFrame',
+      vi.fn((frame: (time: number) => void) => frames.push(frame))
+    );
+    vi.spyOn(HTMLCanvasElement.prototype, 'transferControlToOffscreen').mockImplementation(
+      () => ({}) as OffscreenCanvas
+    );
+    const registrations: Array<{ segments?: readonly ClipSegment[] }> = [];
+    const editor = Object.assign(document.createElement('daw-editor'), {
+      _spectrogramRegisterCanvas: (reg: { segments?: readonly ClipSegment[] }) =>
+        registrations.push(reg),
+      _spectrogramUnregisterCanvas: vi.fn(),
+    });
+    document.body.appendChild(editor);
+    const el = Object.assign(document.createElement('daw-spectrogram'), {
+      clipId: 'c1',
+      length: 1500,
+    });
+    editor.attachShadow({ mode: 'open' }).appendChild(el);
+    /** The segments of each canvas registered since the last look. */
+    const registered = async () => {
+      await el.updateComplete;
+      frames.splice(0).forEach((frame) => frame(0));
+      return registrations.splice(0).map(({ segments }) => segments);
+    };
+    expect(await registered()).toEqual([undefined, undefined]);
+
+    const segments: ClipSegment[] = [
+      { start: 0, end: 1, pixelStart: 0, pixelEnd: 500 },
+      { start: 1, end: 2, pixelStart: 500, pixelEnd: 1500 },
+    ];
+    el.segments = segments;
+    expect(await registered()).toEqual([segments, segments]);
+    // As a clip that moves at one tempo has them.
+    el.segments = segments.map((s) => ({ ...s, end: s.end + 1e-14 }));
+    expect(await registered()).toEqual([]);
+    el.segments = [segments[0], { ...segments[1], end: 1.9 }];
+    expect(await registered()).toHaveLength(2);
 
     vi.unstubAllGlobals();
     vi.restoreAllMocks();

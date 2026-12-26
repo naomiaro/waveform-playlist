@@ -70,6 +70,72 @@ describe('SpectrogramOrchestrator — clip-relative sample ranges (#554)', () =>
     expect(renderParams.globalPixelOffsets).toEqual([0, 1000]);
   });
 
+  it('a clip under a changing tempo is drawn from the samples its segments say', async () => {
+    // 4 s from sample 4000 on: 1 s over 500 px, then 3 s over 1200.
+    const segments = [
+      { start: 0, end: 1, pixelStart: 0, pixelEnd: 500 },
+      { start: 1, end: 4, pixelStart: 500, pixelEnd: 1700 },
+    ];
+    orch.registerClip({
+      clipId: 'c1',
+      trackId: 't1',
+      channelData: [new Float32Array(1)],
+      sampleRate: 1000,
+      durationSamples: 4000,
+      offsetSamples: 4000,
+    });
+    [1000, 700].forEach((widthPx, chunkIndex) => {
+      orch.registerCanvas({
+        canvasId: 'c1-ch0-chunk' + chunkIndex,
+        canvas: { width: widthPx, height: 100 } as unknown as OffscreenCanvas,
+        clipId: 'c1',
+        trackId: 't1',
+        channelIndex: 0,
+        chunkIndex,
+        globalPixelOffset: 5000 + chunkIndex * 1000,
+        widthPx,
+        heightPx: 100,
+        segments,
+      });
+    });
+    const range = { visibleEndPx: 7000, bufferStartPx: 5000, bufferEndPx: 7000 };
+    orch.setViewport({ visibleStartPx: 5000, ...range, samplesPerPixel: 10, sampleRate: 48000 });
+    await new Promise((r) => setTimeout(r, 10));
+
+    expect(mockPool.computeFFT.mock.calls[0][0].sampleRange).toEqual({ start: 4000, end: 8000 });
+    const { columnSamples } = mockPool.renderChunks.mock.calls[0][0];
+    expect(columnSamples.map((samples: Float64Array) => samples.length)).toEqual([1000, 700]);
+    const [first, second] = columnSamples;
+    expect([0, 250, 500, 900].map((x) => first[x])).toEqual([4000, 4500, 5000, 6000]);
+    expect([0, 300, 699].map((x) => second[x])).toEqual([6250, 7000, 7997.5]);
+  });
+
+  it('a clip with no segments sends no samples', async () => {
+    orch.registerClip({
+      clipId: 'c1',
+      trackId: 't1',
+      channelData: [new Float32Array(1)],
+      sampleRate: 1000,
+      durationSamples: 4000,
+      offsetSamples: 0,
+    });
+    orch.registerCanvas({
+      canvasId: 'c1-ch0-chunk0',
+      canvas: { width: 400, height: 100 } as unknown as OffscreenCanvas,
+      clipId: 'c1',
+      trackId: 't1',
+      channelIndex: 0,
+      chunkIndex: 0,
+      globalPixelOffset: 0,
+      widthPx: 400,
+      heightPx: 100,
+    });
+    const range = { visibleEndPx: 1000, bufferStartPx: 0, bufferEndPx: 1000 };
+    orch.setViewport({ visibleStartPx: 0, ...range, samplesPerPixel: 10 });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(mockPool.renderChunks.mock.calls[0][0].columnSamples).toBeUndefined();
+  });
+
   it("a clip at another rate than the viewport's gets both rates converted or sent on (#1263)", async () => {
     orch.registerClip({
       clipId: 'c1',
