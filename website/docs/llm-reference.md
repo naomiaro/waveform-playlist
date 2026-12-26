@@ -3216,7 +3216,7 @@ interface Arrangement {
   getTracks(): readonly ArrangementTrack[]; // Loaded clips (AudioClip) and clips still loading (LoadingClip; isLoadingClip). The same array until the tracks change. A track's mixer fields are the values it entered with
   getMixer(): ReadonlyMap<TrackId, TrackMixerValues>; // Current volume, mute, solo, pan by track id (the stored mute: the take's track's is not forced). The same Map until a value changes, an entry is added or dropped, or an undo, a redo or an abort brings back another state's
   subscribe(listener: (change: ArrangementChangeInfo) => void): () => void; // Once per change (tracks, mix or history), in order, with the kind of change; returns the function that stops it
-  // ArrangementChangeInfo = { readonly type: ArrangementChangeType; readonly removedClips?: readonly ArrangementRemovedClip[]; readonly edit?: ArrangementEdit }
+  // ArrangementChangeInfo = { readonly type: ArrangementChangeType; readonly removedClips?: readonly ArrangementRemovedClip[]; readonly removedTrackIds?: readonly TrackId[]; readonly edit?: ArrangementEdit }
   // ArrangementEdit = { readonly kind: ArrangementEditKind; readonly step: 'made' | 'undone' | 'redone'; readonly track?: ArrangementTrack; readonly clip?: AudioClip | LoadingClip; readonly trackIds?: readonly TrackId[]; readonly count: number }
   //   edit: the undo step this change made, took back or made again (kind, track and clip name the edit itself in all
   //   three; the first of `count`). trackIds: all of them, for 'trackAdd' and 'trackRemove'. Absent for a change that is no step, inside an open transaction (its commit has it)
@@ -3229,6 +3229,11 @@ interface Arrangement {
   //   updateTrack's removedClips option, part of that undo step; absent when none; a clip your code removes without
   //   listing it there never is. `<daw-editor>` reports the `'noAudioLeft'` entries as `daw-clip-error`; a take of its
   //   own reports the tails it dropped, with its own message; ids an app requests fire nothing.
+  //   removedTrackIds: the ids this change took away (no track has them right after it): on a 'remove' the track's, on
+  //   an 'update' that gave the track a new id the old one, on a 'restore' (undo, redo, abort) every track the state it
+  //   brought back does not hold. Absent when none, and on every other type, also on a 'set' that left tracks out
+  //   (compare getTracks()). When a subscriber told earlier answered with another change, getTracks() says whether a
+  //   track of such an id is back.
   // ArrangementChangeType = 'set' | 'add' | 'remove' | 'update' | 'reorder' | 'restore' | 'restoreMix' | 'load' | 'mixer' | 'recording' | 'recompute' | 'history'
   readonly tracksVersion: number; // Counts changes to the tracks
   readonly mixerVersion: number; // Counts the changes of the current mix: the four mixer setters, an undo/redo/abort that brings back other values, the start or end of a take's mute on a current track (not entries added or dropped)
@@ -5942,10 +5947,11 @@ const CLIP_BOUNDARY_TOUCH_HANDLE_WIDTH = 24; // px, with touchOptimized / touch-
 const SELECTED_TRACK_BAR_WIDTH = 4; // px, the bar at the start of the track's controls
 const FORCED_SELECTED_TRACK_BAR_WIDTH = 6; // px, the bar in forced colours
 const SELECTED_TRACK_LINE_WIDTH = 2; // px, the lines along the top and the bottom of the track
-/** The selected track id of an editor shown again after it could not hear its arrangement (a React
- * provider in a hidden <Activity>, a <daw-editor> out of the page): null when its track went
- * meanwhile, else the id. hadTrack: whether the id named a track when the absence began, or when it
- * was chosen during it; an id that named none is kept (selectedTrackAbsence.ts). */
+/** Which track is still selected: null when the id had a track and has none now, else the id; an id
+ * that had none is kept (selectedTrackAbsence.ts). After an absence in which the editor could not
+ * hear its arrangement (a React provider in a hidden <Activity>, a <daw-editor> out of the page)
+ * hadTrack is whether the id named a track when the absence began, or when it was chosen during it;
+ * after a change of the arrangement, whether the change's removedTrackIds lists the id. */
 function selectedTrackAfterAbsence(
   selected: TrackId | null,
   hadTrack: boolean,
@@ -6649,7 +6655,8 @@ effectDefinitions: EffectDefinition[];
 effectCategories: { id: EffectCategory; name: string }[];
 getEffectDefinition(id: string): EffectDefinition | undefined;
 getEffectsByCategory(category: EffectCategory): EffectDefinition[];
-// chorus, tremolo, autoPanner and autoFilter are returned with their LFO started: do not call start() on instance.input
+// chorus, tremolo, autoPanner and autoFilter have their LFO started for you, on a suspended live context once it runs:
+// do not call start() on instance.input
 createToneEffectInstance(
   definition: EffectDefinition,
   initialParams?: Record<string, number | string | boolean>

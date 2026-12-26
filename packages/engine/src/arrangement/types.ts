@@ -196,6 +196,18 @@ export interface ArrangementChangeInfo {
    */
   readonly removedClips?: readonly ArrangementRemovedClip[];
   /**
+   * The ids this change took away: no track has them right after it. On a
+   * `'remove'`, the track's; on an `'update'` that gave the track a new id,
+   * the old one; on a `'restore'` (an undo, a redo or an abort), every track
+   * the state it brought back does not hold. Absent when there are none, and
+   * on every other type: also on a `'set'`, whatever `setTracks` left out,
+   * since an app may empty the tracks and add them again (compare
+   * `getTracks()` for those). A subscriber that is told late, because one
+   * before it answered with another change, still gets this change's own ids:
+   * `getTracks()` says whether a track of such an id is back.
+   */
+  readonly removedTrackIds?: readonly TrackId[];
+  /**
    * The undo step this change made, took back or made again. Absent for a
    * change that is no step (`undoable: false`, `setTracks`, audio that
    * arrived, a tempo change), for a change inside an open transaction (its

@@ -384,6 +384,24 @@ describe('a selected track that goes while the editor is out of the page (#1039)
     expect([editor.selectedTrackId, engineSelection(editor)]).toEqual([null, null]);
   });
 
+  it.each<[string, (editor: Editor) => unknown]>([
+    ['editor.removeTrack()', (editor) => editor.removeTrack('c')],
+    [
+      'the removal of an added track',
+      async (editor) => editor.removeTrack(await editor.addTrack(midi('N'))),
+    ],
+  ])('after setTracks drops the selected track, %s keeps it', async (_name, remove) => {
+    const { editor, arrangement } = await playing('a', 'b', 'c');
+    editor.selectedTrackId = 'b';
+    arrangement.setTracks([plain('a'), plain('c')]);
+    await remove(editor);
+    expect(editor.selectedTrackId).toBe('b');
+    arrangement.addTrack(plain('b'));
+    expect([editor.selectedTrackId, engineSelection(editor)]).toEqual(['b', 'b']);
+    editor.removeTrack('b');
+    expect([editor.selectedTrackId, engineSelection(editor)]).toEqual([null, null]);
+  });
+
   it('chosen again once it is back, then removed: nothing is selected', async () => {
     const { editor, arrangement } = await playing('a', 'b');
     editor.selectedTrackId = 'b';

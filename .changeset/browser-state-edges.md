@@ -1,10 +1,14 @@
 ---
+'@waveform-playlist/engine': minor
 '@waveform-playlist/browser': patch
-'@waveform-playlist/engine': patch
+'@waveform-playlist/core': patch
 '@dawcore/components': patch
 ---
 
-Fixes two remaining state edges from #1039:
+A selected track that `setTracks()` dropped stays selected when another track is changed or removed, until it is back: in `EditorEngine`, `WebAudioProvider` and `<daw-editor>`. Any later removal, undo, redo or `updateTrack()` cleared it. In the engine and the React editor an id that never named a track is kept in the same way.
 
-- A selected track id that never named a track is no longer cleared by an update, removal, or restore of another track, and after `setTracks()` drops the selected track an update or removal of another track keeps it until it returns (in `EditorEngine`, `WebAudioProvider`, and `<daw-editor>`).
-- `createToneEffectInstance()` defers starting the LFO of chorus, tremolo, auto panner, and auto filter until a suspended live `AudioContext` transitions to `running`, avoiding Tone's suspended-context warning before the first user action.
+The React editor's engine keeps the selected track when an app that is told of its removal first brings it back at once. The editor kept it, and the engine held none.
+
+What `arrangement.subscribe()` hands its listener has a new optional field, `removedTrackIds`: the ids of the tracks a removal, an undo, a redo, an abort or a new id took away. `setTracks()` lists none. The engine and both editors clear the selected track by it. The peer range of `@waveform-playlist/engine` on core is now `>=15.0.0-next.39 <16.0.0-0`, and `@dawcore/components` needs engine 16.0.0-next.18.
+
+The Tone.js effects chorus, tremolo, auto panner and auto filter wait for a suspended `AudioContext` to run before they start to modulate, so that adding one before the first click no longer logs Tone's warning that the context is suspended. Phaser, vibrato, auto wah and freeverb still log it with Tone.js 15.1.22.

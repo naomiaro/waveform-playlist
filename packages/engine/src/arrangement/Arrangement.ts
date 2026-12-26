@@ -217,7 +217,11 @@ export interface ArrangementVersions {
   switched?: readonly ArrangementTrack[];
 }
 
-type ChangeListener = (change: ArrangementChange, at: ArrangementVersions) => void;
+type ChangeListener = (
+  change: ArrangementChange,
+  at: ArrangementVersions,
+  removedTrackIds: readonly TrackId[]
+) => void;
 
 /**
  * The source length, in seconds, the arrangement stores on a clip it takes:
@@ -327,6 +331,7 @@ export class ArrangementImpl implements Arrangement {
     change: ArrangementChange;
     at: ArrangementVersions;
     removed: readonly ArrangementRemovedClip[];
+    removedTrackIds: readonly TrackId[];
     edit: ArrangementEdit | undefined;
   }> = [];
   /** The clips passes removed from the current tracks since the last announcement (#859). */
@@ -1735,6 +1740,16 @@ export class ArrangementImpl implements Arrangement {
     }
   }
 
+  /** `removedTrackIds` of a change that was just made: see `ArrangementChangeInfo`. */
+  private _removedTrackIds(change: ArrangementChange): TrackId[] {
+    if (change.type !== 'restore' && change.type !== 'remove' && change.type !== 'update') {
+      return [];
+    }
+    const before = change.type === 'restore' ? change.previous.map((t) => t.id) : [change.trackId];
+    const now = new Set(this._tracks.map((t) => t.id));
+    return before.filter((id) => !now.has(id));
+  }
+
   /**
    * Announce a change. Called after the state has changed. When a listener
    * makes a change of its own, that change waits here until the one being
@@ -1766,7 +1781,8 @@ export class ArrangementImpl implements Arrangement {
     // The removals of the passes since the last announcement are this change's.
     const removed = this._removedNow;
     this._removedNow = [];
-    this._pending.push({ change, at, removed: Object.freeze(removed), edit });
+    const removedTrackIds = Object.freeze(this._removedTrackIds(change));
+    this._pending.push({ change, at, removed: Object.freeze(removed), removedTrackIds, edit });
     if (this._delivering) return;
 
     this._delivering = true;
@@ -1776,7 +1792,7 @@ export class ArrangementImpl implements Arrangement {
       for (let next = this._pending.shift(); next; next = this._pending.shift()) {
         for (const listener of [...this._listeners]) {
           try {
-            listener(next.change, next.at);
+            listener(next.change, next.at, next.removedTrackIds);
           } catch (error) {
             if (!failed) {
               failed = true;
@@ -1786,11 +1802,12 @@ export class ArrangementImpl implements Arrangement {
         }
         // The engine has brought its adapter in step; now everyone else,
         // told the kind of change and nothing of the engine's payload (one
-        // object for all of them, frozen with its list and each entry of it, so
+        // object for all of them, frozen with its lists and their entries, so
         // that none can change it for the next).
         const info: ArrangementChangeInfo = Object.freeze({
           type: next.change.type,
           ...(next.removed.length > 0 ? { removedClips: next.removed } : {}),
+          ...(next.removedTrackIds.length > 0 ? { removedTrackIds: next.removedTrackIds } : {}),
           ...(next.edit ? { edit: next.edit } : {}),
         });
         for (const subscriber of [...this._subscribers]) {

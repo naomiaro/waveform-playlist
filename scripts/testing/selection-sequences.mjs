@@ -30,6 +30,46 @@ export const FIXED_SELECTION_SEQUENCES = [
     { name: 'comeBack', withEngine: true },
     { name: 'redo' },
   ],
+  // An app that answers a change by taking the selected track away (#1376).
+  ...[
+    { name: 'add', id: 'd' },
+    { name: 'setTracksWithout', id: 'c' },
+    { name: 'volume', id: 'a' },
+    { name: 'reorder', id: 'a' },
+    { name: 'remove', id: 'c' },
+  ].flatMap((change) =>
+    [
+      { name: 'remove', id: 'b' },
+      { name: 'rename', id: 'b', to: 'e' },
+      // Not a removal: `setTracks` keeps the selection.
+      { name: 'setTracksWithout', id: 'b' },
+    ].map((answer) => [
+      { name: 'choose', id: 'b' },
+      { name: 'answered', change, answer },
+    ])
+  ),
+  // The answer brings the selected track back.
+  [
+    { name: 'choose', id: 'b' },
+    { name: 'answered', change: { name: 'remove', id: 'b' }, answer: { name: 'add', id: 'b' } },
+  ],
+  [
+    { name: 'choose', id: 'b' },
+    { name: 'answered', change: { name: 'rename', id: 'b', to: 'e' }, answer: { name: 'undo' } },
+  ],
+];
+
+/** The changes of the tracks, which can also be the answer to another one. */
+const EDITS = [
+  [2, 'remove', (r) => ({ id: r.id(), undoable: r.chance(0.5) })],
+  [2, 'add', (r) => ({ id: r.id(), undoable: r.chance(0.5) })],
+  [1, 'undo', () => ({})],
+  [1, 'redo', () => ({})],
+  [1, 'rename', (r) => ({ id: r.id(), to: r.id() })],
+  [2, 'setTracksWithout', (r) => ({ id: r.id() })],
+  [1, 'setTracksBack', () => ({})],
+  [1, 'volume', (r) => ({ id: r.id() })],
+  [1, 'reorder', (r) => ({ id: r.id() })],
 ];
 
 /** The steps, each with how often it comes. */
@@ -39,13 +79,8 @@ const STEPS = [
   [1, 'chooseNone', () => ({})],
   [2, 'chooseAfterEvent', (r) => ({ id: r.id() })],
   [1, 'eventEnds', () => ({})],
-  [2, 'remove', (r) => ({ id: r.id(), undoable: r.chance(0.5) })],
-  [2, 'add', (r) => ({ id: r.id(), undoable: r.chance(0.5) })],
-  [1, 'undo', () => ({})],
-  [1, 'redo', () => ({})],
-  [1, 'rename', (r) => ({ id: r.id(), to: r.id() })],
-  [2, 'setTracksWithout', (r) => ({ id: r.id() })],
-  [1, 'setTracksBack', () => ({})],
+  ...EDITS,
+  [5, 'answered', (r) => ({ change: r.edit(), answer: r.edit() })],
   [2, 'leave', () => ({})],
   [3, 'comeBack', (r) => ({ withEngine: r.chance(0.7) })],
   [1, 'newEngine', () => ({})],
@@ -55,18 +90,42 @@ const STEPS = [
 export function selectionSequence(seed, { length = 40 } = {}) {
   const random = randomOf(seed);
   const pick = (list) => list[Math.floor(random() * list.length)];
-  const r = { id: () => pick(IDS), chance: (p) => random() < p };
-  const kinds = STEPS.flatMap((step) => Array(step[0]).fill(step));
-  return Array.from({ length }, () => {
-    const [, name, args] = pick(kinds);
+  const oneOf = (steps) => {
+    const [, name, args] = pick(steps.flatMap((step) => Array(step[0]).fill(step)));
     return { name, ...args(r) };
+  };
+  const r = { id: () => pick(IDS), chance: (p) => random() < p, edit: () => oneOf(EDITS) };
+  return Array.from({ length }, () => oneOf(STEPS));
+}
+
+/**
+ * An app that answers a change of the tracks with another one. Call it before
+ * the editor is given the arrangement: an app that subscribes first is told
+ * first, and its answer is then in the arrangement when the editor hears of
+ * the change it answers.
+ */
+export function createAnswers(arrangement) {
+  let answer = null;
+  arrangement.subscribe(() => {
+    const now = answer;
+    answer = null;
+    now?.();
   });
+  return {
+    toNext: (give) => {
+      answer = give;
+    },
+    forget: () => {
+      answer = null;
+    },
+  };
 }
 
 /**
  * Which track is selected, by the rule alone. In sight, a removal, an undo, a
- * redo or a new id clears a selected track that is gone, and `setTracks` does
- * not. Back in sight, an id that named a track when the editor left, or when
+ * redo or a new id that takes the selected track away clears it, and
+ * `setTracks` does not; nor does a change of another track, or one whose
+ * answer brought the track back. Back in sight, an id that named a track when the editor left, or when
  * it was chosen after that, and names none now is cleared.
  */
 function createModel(arrangement) {
@@ -81,19 +140,13 @@ function createModel(arrangement) {
     selected = id;
     hadTrack = id !== null;
   };
-  arrangement.subscribe(({ type }) => {
-    if (!isInSight || selected === null) return;
-    const listed = has(selected);
-    if (['remove', 'restore', 'update'].includes(type) && hadTrack && !listed) {
-      selected = null;
-      hadTrack = false;
-      return;
-    }
-    hadTrack = listed;
-  });
   return {
     has,
     choose,
+    /** An edit is over that took these tracks away, its answer included. */
+    tookAway: (ids) => {
+      if (isInSight && ids.includes(selected) && isGone()) selected = null;
+    },
     selected: () => selected,
     isInSight: () => isInSight,
     // The editors differ: React takes the id as one with no track.
@@ -128,10 +181,67 @@ const stepText = ({ name, ...args }) =>
  * difference from the model, or null. A step that is not possible now is left
  * out.
  */
-export async function compareSelections(sequence, { arrangement, makeTrack, editor }) {
+export async function compareSelections(sequence, { arrangement, answers, makeTrack, editor }) {
   const model = createModel(arrangement);
   const { has } = model;
   let replaced = null;
+  const ids = () => arrangement.getTracks().map((track) => track.id);
+  /**
+   * The edits: each returns false when it is not possible now, else what
+   * makes it. `keeps`: the selection stays, whatever it takes away.
+   */
+  const edits = {
+    remove: ({ id, undoable }) =>
+      has(id) && { make: () => arrangement.removeTrack(id, { undoable }) },
+    add: ({ id, undoable }) =>
+      !has(id) && { make: () => arrangement.addTrack(makeTrack(id), { undoable }) },
+    undo: () => arrangement.canUndo && { make: () => arrangement.undo() },
+    redo: () => arrangement.canRedo && { make: () => arrangement.redo() },
+    rename: ({ id, to }) =>
+      has(id) && !has(to) && { make: () => arrangement.updateTrack(id, makeTrack(to)) },
+    setTracksWithout: ({ id }) => {
+      replaced = arrangement.getTracks();
+      const rest = replaced.filter((track) => track.id !== id);
+      return { make: () => arrangement.setTracks(rest), keeps: true };
+    },
+    setTracksBack: () => {
+      const back = replaced;
+      return back !== null && { make: () => arrangement.setTracks(back), keeps: true };
+    },
+    volume: ({ id }) =>
+      has(id) && {
+        make: () =>
+          arrangement.setTrackVolume(id, arrangement.getMixer().get(id).volume === 1 ? 0.5 : 1),
+      },
+    reorder: ({ id }) =>
+      has(id) && { make: () => arrangement.reorderTrack(id, ids()[0] === id ? 1 : 0) },
+  };
+  /** Makes `change`, and `answer` from inside its delivery. */
+  const edit = (change, answer) => {
+    const possible = edits[change.name](change);
+    if (!possible) return false;
+    const before = ids();
+    const gone = [];
+    let isNoted = false;
+    const note = () => {
+      if (!isNoted && !possible.keeps) gone.push(...before.filter((id) => !has(id)));
+      isNoted = true;
+    };
+    if (answer) {
+      answers.toNext(() => {
+        note();
+        const next = edits[answer.name](answer);
+        if (!next) return;
+        const beforeAnswer = ids();
+        next.make();
+        if (!next.keeps) gone.push(...beforeAnswer.filter((id) => !has(id)));
+      });
+    }
+    editor.edit(possible.make);
+    answers.forget();
+    note();
+    model.tookAway(gone);
+  };
   /** Each returns false when it is not possible now. */
   const steps = {
     choose: ({ id }) => {
@@ -158,35 +268,8 @@ export async function compareSelections(sequence, { arrangement, makeTrack, edit
       model.eventEnds();
       await editor.eventEnds();
     },
-    remove: ({ id, undoable }) => {
-      if (!has(id)) return false;
-      editor.edit(() => arrangement.removeTrack(id, { undoable }));
-    },
-    add: ({ id, undoable }) => {
-      if (has(id)) return false;
-      editor.edit(() => arrangement.addTrack(makeTrack(id), { undoable }));
-    },
-    undo: () => {
-      if (!arrangement.canUndo) return false;
-      editor.edit(() => arrangement.undo());
-    },
-    redo: () => {
-      if (!arrangement.canRedo) return false;
-      editor.edit(() => arrangement.redo());
-    },
-    rename: ({ id, to }) => {
-      if (!has(id) || has(to)) return false;
-      editor.edit(() => arrangement.updateTrack(id, makeTrack(to)));
-    },
-    setTracksWithout: ({ id }) => {
-      replaced = arrangement.getTracks();
-      const rest = replaced.filter((track) => track.id !== id);
-      editor.edit(() => arrangement.setTracks(rest));
-    },
-    setTracksBack: () => {
-      if (replaced === null) return false;
-      editor.edit(() => arrangement.setTracks(replaced));
-    },
+    ...Object.fromEntries(Object.keys(edits).map((name) => [name, (step) => edit(step)])),
+    answered: ({ change, answer }) => edit(change, answer),
     leave: () => {
       if (!model.isInSight()) return false;
       model.leave();

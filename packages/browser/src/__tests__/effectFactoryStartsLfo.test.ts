@@ -173,6 +173,22 @@ describe('createToneEffectInstance starts the four effects whose LFO is built st
     expect(listeners.size).toBe(0);
   });
 
+  it('starts immediately on a running live context, and listens to nothing', () => {
+    const on = vi.fn();
+    mockContext.current = {
+      isOffline: false,
+      state: 'running',
+      immediate: () => 1.25,
+      on,
+      off: vi.fn(),
+    };
+    const chorus = effectDefinitions.find((d) => d.id === 'chorus')!;
+
+    createToneEffectInstance(chorus);
+    expect(starts).toEqual([{ name: 'Chorus', args: [] }]);
+    expect(on).not.toHaveBeenCalled();
+  });
+
   it('starts immediately on a suspended offline context', () => {
     const on = vi.fn();
     mockContext.current = {

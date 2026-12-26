@@ -1184,21 +1184,9 @@ export class DawEditorElement
         this._onTakesChange(holds);
       }
       if (info.removedClips) this._reportRemovedClips(info.removedClips);
-      const selected = this._selectedTrackId;
-      if (selected !== null) {
-        const listed = this._listsTrack(selected);
-        // Only a change that took a listed track away clears the id; an id
-        // already dropped by `setTracks` stays until it returns and is taken
-        // away (or the editor leaves the page and returns).
-        if (
-          (info.type === 'remove' || info.type === 'restore' || info.type === 'update') &&
-          this._selectionWasListed &&
-          !listed
-        ) {
-          this._clearSelectionIfUnlisted();
-        } else {
-          this._selectionWasListed = listed;
-        }
+      // The engine's rule: only a change that took the selected track away.
+      if (this._selectedTrackId !== null && info.removedTrackIds?.includes(this._selectedTrackId)) {
+        this._clearSelectionIfUnlisted();
       }
       // setTracks keeps the selection (the engine's rule), and the engine holds
       // none while its track is gone: the track is the engine's selection again
@@ -2519,7 +2507,6 @@ export class DawEditorElement
     if (id === null || this._listsTrack(id)) return;
     // Not `_setSelectedTrackId`: nobody chose this.
     this._selectedTrackId = null;
-    this._selectionWasListed = false;
     this._handSelectionToEngine();
   }
   /**
@@ -3919,8 +3906,9 @@ export class DawEditorElement
     }
     // A waiting track's removal is reported by no delivery (nor one on a
     // detached editor, which follows nothing): the selection goes with it,
-    // and the controls linked to it are told.
-    this._clearSelectionIfUnlisted();
+    // and the controls linked to it are told. An id `setTracks` dropped stays
+    // when another track is removed.
+    if (trackId === this._selectedTrackId) this._clearSelectionIfUnlisted();
     this._notifyTrackControls();
     this._recomputeDuration();
     this._disposeSpectrogramControllerIfEmpty();
