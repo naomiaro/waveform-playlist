@@ -18,7 +18,7 @@ import { fftMagnitudeDb } from '../computation/fft';
 import { getWindowFunction } from '../computation/windowFunctions';
 import { getFrequencyScale, type FrequencyScaleName } from '../computation/frequencyScales';
 import { bufferSamplesPerPixel } from '../computation/bufferSamplesPerPixel';
-import { pixelColumnToFrame, pixelRowToBin } from '../computation/renderGeometry';
+import { pixelColumnToFrame, pixelRowToBin, sampleToFrame } from '../computation/renderGeometry';
 
 // --- Canvas registry ---
 interface RegisteredCanvas {
@@ -196,6 +196,7 @@ interface RenderChunksRequest {
   canvasIds: string[]; // flat list of canvas IDs to render
   canvasWidths: number[]; // per-chunk CSS widths
   globalPixelOffsets: number[]; // pixel offset for each chunk
+  columnSamples?: Float64Array[]; // file sample of each pixel column, per chunk
   canvasHeight: number;
   devicePixelRatio: number;
   samplesPerPixel: number;
@@ -384,6 +385,8 @@ interface RenderJob {
   canvasWidths: number[];
   /** Clip-relative pixel offset per chunk; omitted → widths accumulate. */
   globalPixelOffsets?: number[];
+  /** File sample of each pixel column, per chunk; omitted → one zoom, `samplesPerPixel`. */
+  columnSamples?: Float64Array[];
   canvasHeight: number;
   devicePixelRatio: number;
   samplesPerPixel: number;
@@ -415,6 +418,7 @@ function renderSpectrogramToCanvas(specData: SpectrogramData, job: RenderJob): v
     maxFrequency,
     isLinear,
     globalPixelOffsets,
+    columnSamples,
     fftStartSample,
     clipOffsetSamples,
     contextSampleRate,
@@ -502,15 +506,17 @@ function renderSpectrogramToCanvas(specData: SpectrogramData, job: RenderJob): v
     const imgData = ctx.createImageData(canvasWidth, canvasHeight);
     const pixels = imgData.data;
 
+    const samples = columnSamples?.[chunkIdx];
     for (let x = 0; x < canvasWidth; x++) {
-      const globalX = globalPixelOffset + x;
-      const frame = pixelColumnToFrame({
-        pixelX: globalX,
-        samplesPerPixel: effectiveSamplesPerPixel,
-        clipOffsetSamples,
-        fftStartSample,
-        hopSize,
-      });
+      const frame = samples
+        ? sampleToFrame(samples[x], { fftStartSample, hopSize })
+        : pixelColumnToFrame({
+            pixelX: globalPixelOffset + x,
+            samplesPerPixel: effectiveSamplesPerPixel,
+            clipOffsetSamples,
+            fftStartSample,
+            hopSize,
+          });
 
       if (frame < 0 || frame >= frameCount) continue;
 
@@ -811,6 +817,7 @@ self.onmessage = (e: MessageEvent<WorkerMessage>) => {
         canvasIds,
         canvasWidths,
         globalPixelOffsets,
+        columnSamples,
         canvasHeight,
         devicePixelRatio,
         samplesPerPixel,
@@ -850,6 +857,7 @@ self.onmessage = (e: MessageEvent<WorkerMessage>) => {
         canvasIds,
         canvasWidths,
         globalPixelOffsets,
+        columnSamples,
         canvasHeight,
         devicePixelRatio,
         samplesPerPixel,

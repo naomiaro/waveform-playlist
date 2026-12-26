@@ -317,6 +317,73 @@ describe('spectrogram worker — render mapping scales samplesPerPixel by contex
   });
 });
 
+describe('spectrogram worker — columnSamples (a clip under a changing tempo)', () => {
+  it('each column shows the sample it names, on every canvas', async () => {
+    // Silence, loud from sample 4000 on; the FFT covers it from sample 1000.
+    const channel = new Float32Array(8000);
+    for (let i = 4000; i < channel.length; i++) {
+      channel[i] = Math.sin(i * 1.234) * Math.sin(i * 0.517) > 0 ? 0.9 : -0.9;
+    }
+    handler({
+      data: {
+        type: 'compute-fft',
+        id: 'fft-columns',
+        generation: 0,
+        clipId: 'columns-clip',
+        channelDataArrays: [channel],
+        config: { fftSize: 256, zeroPaddingFactor: 1 },
+        sampleRate: 8000,
+        offsetSamples: 1000,
+        durationSamples: 7000,
+        mono: false,
+        sampleRange: { start: 1000, end: 8000 },
+      },
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    const { cacheKey } = posted.find((m) => m.id === 'fft-columns')!;
+    const canvasIds = ['columns-clip-ch0-chunk0', 'columns-clip-ch0-chunk1'];
+    const images = canvasIds.map((canvasId) => {
+      const captured: { img: CapturedImage | null } = { img: null };
+      handler({ data: { type: 'register-canvas', canvasId, canvas: makeMockCanvas(captured) } });
+      return captured;
+    });
+    handler({
+      data: {
+        type: 'render-chunks',
+        id: 'render-columns',
+        generation: 0,
+        cacheKey,
+        canvasIds,
+        canvasWidths: [4, 3],
+        globalPixelOffsets: [0, 1000],
+        columnSamples: [
+          new Float64Array([1000, 2000, 4500, 6000]),
+          new Float64Array([5000, 1500.5, 7000]),
+        ],
+        canvasHeight: 8,
+        devicePixelRatio: 1,
+        samplesPerPixel: 400, // not read: at one zoom column 1 of the second is past the end
+        colorLUT: grayscaleIdentityLUT(),
+        frequencyScale: 'mel',
+        minFrequency: 0,
+        maxFrequency: 0,
+        gainDb: 20,
+        rangeDb: 80,
+        channelIndex: 0,
+      },
+    });
+    expect(posted.find((m) => m.id === 'render-columns')?.type).toBe('done');
+    const isLoud = ({ img }: { img: CapturedImage | null }) =>
+      Array.from({ length: img!.width }, (_, x) =>
+        Array.from({ length: img!.height }, (_, y) => img!.data[(y * img!.width + x) * 4])
+      ).map((column) => Math.max(...column) > 100);
+    expect(images.map(isLoud)).toEqual([
+      [false, false, true, true],
+      [true, false, true],
+    ]);
+  });
+});
+
 describe('spectrogram worker — linear frequency scale (#557)', () => {
   it('paints the full canvas including the top row (no transparent stripe)', async () => {
     const sampleRate = 8000;
