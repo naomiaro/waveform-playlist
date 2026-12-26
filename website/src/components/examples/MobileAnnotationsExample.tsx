@@ -167,6 +167,7 @@ const mobileAnnotationActions = [
   {
     text: '−',
     title: 'Shrink',
+    repeats: true, // a step: a held Enter goes on
     action: (annotation: any) => {
       // Larger increment for touch; never past the annotation's own start.
       annotation.end -= Math.min(0.1, annotation.end - annotation.start);
@@ -175,6 +176,7 @@ const mobileAnnotationActions = [
   {
     text: '+',
     title: 'Extend',
+    repeats: true, // a step: a held Enter goes on
     action: (annotation: any, i: number, annotations: any[]) => {
       // Larger increment for touch; annotations may touch but not overlap.
       const next = annotations[i + 1];

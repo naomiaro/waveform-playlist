@@ -466,13 +466,15 @@ function ClippingIndicator({ stream }: { stream: MediaStream | null }) {
 For multi-track recording with automatic track management, use the `useIntegratedRecording` hook from `@waveform-playlist/recording`. It takes the arrangement that owns the tracks and the id of the track to record onto:
 
 ```tsx
-import { useArrangement } from '@waveform-playlist/browser/web-audio';
+import { useArrangement, useSelectedTrackId } from '@waveform-playlist/browser/web-audio';
 import { useIntegratedRecording } from '@waveform-playlist/recording';
 
 // Under <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
 // (createAdapter from useToneAdapter(), in the component that renders the provider)
-function RecordToPlaylist({ selectedTrackId }: { selectedTrackId: string | null }) {
+function RecordToPlaylist() {
   const arrangement = useArrangement();
+  // The provider's selection: do not keep a second copy of it in your app
+  const { selectedTrackId } = useSelectedTrackId();
 
   const { isRecording, startRecording, stopRecording, requestMicAccess, stream, error } =
     useIntegratedRecording(arrangement, selectedTrackId);
@@ -523,7 +525,24 @@ The hook keeps no copy of the tracks: it reads the arrangement when the take sta
 | No microphone is open                             | `No microphone stream available`                                                                                                                           |
 | The open microphone has ended                     | `The microphone stream has ended (the device was disconnected or its permission revoked).`                                                                 |
 
-At the end of a take, a track that was removed meanwhile gives `Recording completed but track "<id>" no longer exists. The recorded audio could not be saved.`, and a track the arrangement refuses the take on gives `Recording completed but the take could not be saved on track "<id>": <reason>` (with the arrangement's error as `cause`). Both are logged as console warnings and set `error`; the take is not kept.
+The track of a take stays until the take is saved: `arrangement.removeTrack()` throws, and `<TrackRemoveButton />` and `<ClearAllButton />` are unavailable. To remove it, end the take first: `await stopRecording()`, then `arrangement.removeTrack(trackId)`.
+
+An Undo, a Redo or an aborted transaction can still take the track away. The take goes on, and is saved when the track is back at its end. When it is not, `error` says `The recording on "<name>" could not be saved: the track is gone.` When the arrangement refuses the finished take, it says `The recording on "<name>" could not be saved: the track does not take it.`, with the arrangement's error as `cause`. Both are logged as console warnings, and `lostTake` holds the audio, so that your app can keep it:
+
+```tsx
+const { error, lostTake, ...recording } = useIntegratedRecording(arrangement, selectedTrackId);
+
+const restore = () => {
+  if (!lostTake) return;
+  const { audioBuffer, start, duration, offset } = lostTake;
+  const clip = createClipFromSeconds({ audioBuffer, start, duration, offset });
+  arrangement.addTrack(createTrack({ name: 'Recovered', clips: [clip] }), { undoable: true });
+};
+
+return lostTake && <button onClick={restore}>Put the recording on a new track</button>;
+```
+
+`lostTake` is `null` again once the next take starts (a refused start leaves it). A component that unmounts during a take saves the take as it goes; one that cannot be saved then is only a console warning, since nothing is left to return it to. Keep the component that calls `useIntegratedRecording()` mounted, or call `stopRecording()` before it goes.
 
 ### Naming the Take
 
@@ -669,6 +688,7 @@ The other order is refused. **A take does not start while the playlist plays**, 
 
 ```tsx
 import { useIsPlaying } from '@waveform-playlist/browser';
+import { ignoreHeldEnter } from '@waveform-playlist/core';
 import { stopUnavailableClicks } from '@waveform-playlist/ui-components';
 
 const { isPlaying, isStarting, canPlay } = useIsPlaying();
@@ -676,6 +696,7 @@ const isUnavailable = !isRecording && (isPlaying || isStarting || !canPlay);
 
 <button
   ref={stopUnavailableClicks} // stops a press while aria-disabled
+  onKeyDown={ignoreHeldEnter} // a held Enter is one press
   aria-disabled={isUnavailable || undefined}
   onClick={isRecording ? stopRecording : handleOverdub}
 >
@@ -788,7 +809,7 @@ When exporting recordings, you can choose:
 This example uses `useIntegratedRecording` for automatic track management. Recorded audio is automatically added as a clip to the selected track:
 
 ```tsx
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 import {
   WaveformViewOptions,
   PlayPauseButton,
@@ -799,6 +820,8 @@ import {
   WebAudioProvider,
   Waveform,
   useCreateArrangement,
+  useEditorControls,
+  useSelectedTrackId,
 } from '@waveform-playlist/browser/web-audio';
 import { ExportWavButton } from '@waveform-playlist/browser/tone';
 import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
@@ -813,16 +836,19 @@ function ElapsedTime({ progress }: { progress: RecordingProgressSource }) {
   return <>{duration.toFixed(1)}s</>;
 }
 
-function RecordingControls({
-  arrangement,
-  selectedTrackId,
-  onAddTrack,
-}: {
-  arrangement: Arrangement;
-  selectedTrackId: string | null;
-  onAddTrack: () => void;
-}) {
+function RecordingControls({ arrangement }: { arrangement: Arrangement }) {
   const { isPlaying, isStarting, canPlay } = useIsPlaying();
+  // The provider owns the selection: a click on a track changes it too
+  const { selectedTrackId } = useSelectedTrackId();
+  const { setSelectedTrackId } = useEditorControls();
+
+  // addTrack is synchronous: the next take finds the track
+  const handleAddTrack = useCallback(() => {
+    const newTrack = createTrack({ name: `Track ${arrangement.getTracks().length + 1}` });
+    // The user's "new track": one undo step (an add without the option is none)
+    arrangement.addTrack(newTrack, { undoable: true });
+    setSelectedTrackId(newTrack.id);
+  }, [arrangement, setSelectedTrackId]);
 
   const {
     isRecording,
@@ -868,7 +894,7 @@ function RecordingControls({
           'Record'
         )}
       </button>
-      <button onClick={onAddTrack}>+ Add Track</button>
+      <button onClick={handleAddTrack}>+ Add Track</button>
       {stream && <SegmentedVUMeter meter={meter} />}
       {error && <span>{error.message}</span>}
     </div>
@@ -879,15 +905,6 @@ function RecordingExample() {
   const createAdapter = useToneAdapter();
   // Starts empty: a take lands on a track added with "+ Add Track"
   const arrangement = useCreateArrangement();
-  const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
-
-  // addTrack is synchronous: the next take finds the track
-  const handleAddTrack = useCallback(() => {
-    const newTrack = createTrack({ name: `Track ${arrangement.getTracks().length + 1}` });
-    // The user's "new track": one undo step (an add without the option is none)
-    arrangement.addTrack(newTrack, { undoable: true });
-    setSelectedTrackId(newTrack.id);
-  }, [arrangement]);
 
   return (
     <WebAudioProvider
@@ -900,11 +917,7 @@ function RecordingExample() {
         <StopButton />
         <ExportWavButton label="Export" filename="recording" />
       </div>
-      <RecordingControls
-        arrangement={arrangement}
-        selectedTrackId={selectedTrackId}
-        onAddTrack={handleAddTrack}
-      />
+      <RecordingControls arrangement={arrangement} />
       <WaveformViewOptions waveHeight={100}>
         <Waveform />
       </WaveformViewOptions>

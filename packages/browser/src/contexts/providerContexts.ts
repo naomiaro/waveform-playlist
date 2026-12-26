@@ -10,7 +10,7 @@
  * This file imports no provider and no engine: a MediaElement-only bundle
  * must not pull in the WebAudio provider through it.
  */
-import { createContext, use } from 'react';
+import { createContext, use, useCallback, useSyncExternalStore } from 'react';
 import type {
   AnnounceOptions,
   Announcer,
@@ -878,6 +878,24 @@ export const useAnnotationEdgeEnd = (): number => {
 export const useLoopOptional = (): LoopContextValue | null => {
   const value = use(LoopContext);
   return value === BLOCKED ? null : value;
+};
+const NO_TRACKS: ReadonlySet<TrackId> = new Set();
+const noSubscription = () => () => {};
+
+/**
+ * INTERNAL (not exported from the package): the tracks that a take keeps in
+ * the arrangement (`arrangement.takeTrackIds`), none where there is no
+ * arrangement (under `MediaElementProvider`). What cannot remove them reads it.
+ */
+export const useTakeTrackIds = (): ReadonlySet<TrackId> => {
+  const value = use(ArrangementContext);
+  const arrangement = value === BLOCKED ? null : value;
+  const subscribe = useCallback(
+    (listener: () => void) => arrangement?.subscribe(listener) ?? noSubscription(),
+    [arrangement]
+  );
+  const read = () => arrangement?.takeTrackIds ?? NO_TRACKS;
+  return useSyncExternalStore(subscribe, read, read);
 };
 const orNull = <T>(value: T | typeof BLOCKED | null): T | null =>
   value === BLOCKED ? null : value;

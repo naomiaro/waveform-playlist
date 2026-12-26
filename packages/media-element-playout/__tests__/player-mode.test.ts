@@ -23,6 +23,7 @@ class MockAudioElement extends EventTarget {
   ended = false;
   currentTime = 0;
   duration = NaN;
+  readyState = 0;
   preservesPitch = true;
   src: string;
   error: MediaError | null = null;

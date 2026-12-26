@@ -8,7 +8,6 @@ import { useState, useCallback, useEffect, useMemo, useRef, useSyncExternalStore
 import { MICROPHONE_LOST, useRecordingWithTakeEnded } from './useRecording';
 import { useMicrophoneAccess } from './useMicrophoneAccess';
 import { useMicrophoneLevel } from './useMicrophoneLevel';
-import { takeNotSaved } from './takeTarget';
 import { createCurrentTake, phaseOf, type CurrentTake } from './currentTake';
 import type { MicrophoneDevice } from '../types';
 import {
@@ -27,6 +26,7 @@ import {
   playbackSampleRate,
   playbackSamplesPerPixel,
   takeLatency,
+  takeNotSaved,
   takePosition,
   takeRefusal,
   type Arrangement,
@@ -67,6 +67,19 @@ export interface StartRecordingOptions {
    * default words, pass the translated name with each take.
    */
   clipName?: string;
+}
+
+/** A recorded take that is on no track: its audio, for the app to keep. */
+export interface LostTake {
+  /** The track it was recorded onto. */
+  readonly trackId: TrackId;
+  readonly audioBuffer: AudioBuffer;
+  /** Where the take starts on the timeline, in seconds. */
+  readonly start: number;
+  /** How much of `audioBuffer` is the take, in seconds. */
+  readonly duration: number;
+  /** Where in `audioBuffer` the take starts (the latency skipped), in seconds. */
+  readonly offset: number;
 }
 
 export interface UseIntegratedRecordingReturn {
@@ -111,6 +124,13 @@ export interface UseIntegratedRecordingReturn {
    */
   progress: RecordingProgressSource;
   error: Error | null;
+  /**
+   * The last take that was recorded and could not be put on its track, with
+   * its audio; `error` says why, and is set with it. An Undo, a Redo or an
+   * abort took the track away and it was not back when the take ended, or the
+   * arrangement refused it. `null` otherwise, and once the next take starts.
+   */
+  lostTake: LostTake | null;
 
   // Microphone state
   /** `useMicrophoneAccess`'s `stream`: the open microphone, `null` while none
@@ -192,6 +212,7 @@ export function useIntegratedRecording(
   // it is a ref: as state it gave startRecording a new identity.
   const audioResumedRef = useRef(false);
   const [hookError, setHookError] = useState<HookError | null>(null);
+  const [lostTake, setLostTake] = useState<LostTake | null>(null);
 
   // The take from startRecording() until it is saved or dropped, null
   // otherwise: one take at a time. A start that finds another one here (or
@@ -371,7 +392,15 @@ export function useIntegratedRecording(
       }
 
       const clipName = take?.clipName ?? null;
-      const current = createCurrentTake({ arrangement, trackId, clipName }, endTake);
+      const current = createCurrentTake(
+        {
+          arrangement,
+          trackId,
+          trackName: arrangement.getTracks().find((t) => t.id === trackId)?.name ?? '',
+          clipName,
+        },
+        endTake
+      );
       const isStale = () => takeRef.current !== current;
       takeRef.current = current;
       try {
@@ -382,6 +411,7 @@ export function useIntegratedRecording(
           return false;
         }
         setHookError(null);
+        setLostTake(null);
         // Resume audio context if needed
         if (!audioResumedRef.current) {
           await resumeGlobalAudioContext();
@@ -411,18 +441,13 @@ export function useIntegratedRecording(
 
   // Add a finished take to the track it was started on.
   const saveTake = useCallback(
-    ({ arrangement, trackId, clipName, start, take }: CurrentTake, buffer: AudioBuffer) => {
+    (
+      { arrangement, trackId, trackName, clipName, start, take }: CurrentTake,
+      buffer: AudioBuffer
+    ) => {
       // Read from the arrangement now, after the stop handshake (which can
       // take more than a second): an edit made meanwhile is in its tracks.
       const target = arrangement.getTracks().find((t) => t.id === trackId);
-      if (!target) {
-        const err = new Error(
-          `Recording completed but track "${trackId}" no longer exists. The recorded audio could not be saved.`
-        );
-        console.warn(`[waveform-playlist] ${err.message}`);
-        setHookError(aboutTake(err, take));
-        return;
-      }
 
       // Latency compensation: that of the playback the take ran with, which the
       // live preview (`WaveformRecordingPreview`) reads from the same place.
@@ -440,9 +465,7 @@ export function useIntegratedRecording(
         return;
       }
 
-      // Create new clip from recording
-      const newClip: AudioClip = {
-        id: createClipId(),
+      const recorded = {
         audioBuffer: buffer,
         // Punch-in replace (#579): the take lands exactly where it began;
         // overlapped content is carved out below when the clip list is assembled.
@@ -450,6 +473,26 @@ export function useIntegratedRecording(
         // Seconds: the counts are samples of the take's own buffer.
         duration: effectiveDuration / buffer.sampleRate,
         offset: skippedSamples / buffer.sampleRate,
+      };
+      const reportLost = (refusal?: unknown) => {
+        const err = takeNotSaved(trackName, refusal);
+        console.warn(
+          `[waveform-playlist] ${err.message}`,
+          ...(refusal === undefined ? [] : [refusal])
+        );
+        setHookError(aboutTake(err, take));
+        setLostTake({ trackId, ...recorded });
+      };
+      // An Undo, a Redo or an abort took it: nothing else can during a take.
+      if (!target) {
+        reportLost();
+        return;
+      }
+
+      // Create new clip from recording
+      const newClip: AudioClip = {
+        id: createClipId(),
+        ...recorded,
         sourceDuration: buffer.length / buffer.sampleRate,
         gain: 1.0,
         name: recordedClipName(clipName),
@@ -468,9 +511,7 @@ export function useIntegratedRecording(
         );
       } catch (err) {
         // The arrangement refused the track (its kind changed during the take).
-        const notSaved = takeNotSaved(trackId, err);
-        console.warn(`[waveform-playlist] ${notSaved.message}`);
-        setHookError(aboutTake(notSaved, take));
+        reportLost(err);
       }
     },
     []
@@ -596,6 +637,7 @@ export function useIntegratedRecording(
     meter,
     progress,
     error,
+    lostTake,
 
     // Microphone state
     stream,

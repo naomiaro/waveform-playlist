@@ -74,10 +74,12 @@ describe('MediaElementTrack with peaks omitted', () => {
     expect(el.paused).toBe(true);
   });
 
-  it('seekTo() clamps without throwing when the element duration is unavailable', () => {
+  it('seekTo() before the length is known gives the element the time, which it keeps', () => {
     const el = new MockAudioElement(); // duration === NaN
     const track = new MediaElementTrack({ source: asAudioElement(el) });
-    expect(() => track.seekTo(30)).not.toThrow();
+    track.seekTo(30);
+    expect(el.currentTime).toBe(30);
+    track.seekTo(-1);
     expect(el.currentTime).toBe(0);
   });
 

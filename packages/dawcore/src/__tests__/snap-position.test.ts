@@ -91,24 +91,29 @@ describe('snapSecondsAt', () => {
 });
 
 describe('snapTickAt', () => {
+  const tempo = {
+    secondsToTicks: (seconds: number) => seconds * 1920,
+    ticksToSeconds: (ticks: number) => ticks / 1920,
+  };
+
   it('snaps a musical value in ticks', () => {
-    expect(snapTickAt(host({ snapTo: 'beat' }), 1000)).toBe(960);
+    expect(snapTickAt(host({ snapTo: 'beat' }), 1000, tempo)).toBe(960);
   });
 
   it('snaps a time unit through seconds and back to a tick', () => {
     // 2369.7 ticks is 1.23422 s; the nearest millisecond is 1.234 s, tick 2369.28.
-    expect(snapTickAt(host({ snapTo: 'millisecond' }), 2369.7)).toBeCloseTo(2369.28, 9);
+    expect(snapTickAt(host({ snapTo: 'millisecond' }), 2369.7, tempo)).toBeCloseTo(2369.28, 9);
   });
 
   it('gives a whole tick under rounding tempo callbacks', () => {
-    const rounding = host({
-      snapTo: 'millisecond',
-      _secondsToTicks: (seconds) => Math.round(seconds * 1920),
-    });
-    expect(snapTickAt(rounding, 2369.7)).toBe(2369);
+    const rounding = {
+      ...tempo,
+      secondsToTicks: (seconds: number) => Math.round(seconds * 1920),
+    };
+    expect(snapTickAt(host({ snapTo: 'millisecond' }), 2369.7, rounding)).toBe(2369);
   });
 
   it('leaves the tick for an unknown value', () => {
-    expect(snapTickAt(host({ snapTo: 'nope' as never }), 1000)).toBe(1000);
+    expect(snapTickAt(host({ snapTo: 'nope' as never }), 1000, tempo)).toBe(1000);
   });
 });

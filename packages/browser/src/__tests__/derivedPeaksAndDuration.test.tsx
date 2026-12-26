@@ -243,6 +243,7 @@ describe('peaks and duration are derived from tracks (#692)', () => {
     const audioBuffer = {
       length: SAMPLE_RATE * 2,
       duration: 2,
+      sampleRate: SAMPLE_RATE,
       numberOfChannels: 1,
       getChannelData: () => new Float32Array(SAMPLE_RATE * 2),
     } as unknown as AudioBuffer;

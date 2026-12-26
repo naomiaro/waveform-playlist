@@ -216,6 +216,7 @@ describe('pressed Mute and Solo colours', () => {
 });
 
 describe('the remove button colours', () => {
+  const HOVER = `:hover:not([aria-disabled='true'])`;
   it('is a solid textColorMuted at rest, with no opacity, and removeButtonHoverColor under the pointer', () => {
     render(
       <ThemeProvider theme={BUTTON_THEME}>
@@ -226,7 +227,7 @@ describe('the remove button colours', () => {
     const own = rulesOf(button, '').join(';');
     expect(own).toContain('color:rgb(14, 15, 16)');
     expect(own).not.toMatch(/opacity/);
-    expect(rulesOf(button, ':hover').join(';')).toContain('color:rgb(11, 12, 13)');
+    expect(rulesOf(button, HOVER).join(';')).toContain('color:rgb(11, 12, 13)');
   });
 
   it("falls back to defaultTheme's colours for a theme without the keys", () => {
@@ -237,7 +238,7 @@ describe('the remove button colours', () => {
       </ThemeProvider>
     );
     const button = screen.getByRole('button', { name: 'Remove track' });
-    expect(rulesOf(button, ':hover').join(';')).toContain(
+    expect(rulesOf(button, HOVER).join(';')).toContain(
       `color:${defaultTheme.removeButtonHoverColor}`
     );
   });
@@ -250,9 +251,21 @@ describe('the remove button colours', () => {
     );
     const button = screen.getByRole('button', { name: 'Remove track' });
     expect(rulesOf(button, '').join(';')).toContain(`color:${defaultTheme.textColorMuted}`);
-    expect(rulesOf(button, ':hover').join(';')).toContain(
+    expect(rulesOf(button, HOVER).join(';')).toContain(
       `color:${defaultTheme.removeButtonHoverColor}`
     );
+  });
+
+  it('unavailable, it is dimmed through its colour, not its opacity', () => {
+    render(
+      <ThemeProvider theme={BUTTON_THEME}>
+        <CloseButton onClick={() => {}} aria-disabled />
+      </ThemeProvider>
+    );
+    const button = screen.getByRole('button', { name: 'Remove track' });
+    const rules = rulesOf(button, `[aria-disabled='true']`).join(';');
+    expect(rules).toContain('color:color-mix(in srgb, rgb(14, 15, 16) 30%, transparent)');
+    expect(rules).not.toMatch(/opacity/);
   });
 });
 

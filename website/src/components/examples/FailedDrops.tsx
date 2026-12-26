@@ -9,7 +9,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { useArrangementSources } from '@waveform-playlist/browser/web-audio';
+import { useArrangementSources, useArrangementTracks } from '@waveform-playlist/browser/web-audio';
 import { isLoadingClip } from '@waveform-playlist/core';
 import type {
   AnnouncementText,
@@ -47,11 +47,14 @@ const clipWaitingFor = (
 
 /**
  * Removes every track of `arrangement` that waits for a dropped file whose
- * load failed, from an effect over the arrangement's sources (never from a
- * subscribe listener), and returns the files removed so far.
+ * load failed, from an effect over the arrangement's sources and tracks (never
+ * from a subscribe listener), and returns the files removed so far. The tracks
+ * count: a redo brings back a track whose source failed while it was undone,
+ * and the sources do not change then.
  */
 export function useFailedDrops(arrangement: Arrangement): readonly FailedDrop[] {
   const sources = useArrangementSources(arrangement);
+  const tracks = useArrangementTracks(arrangement);
   const [drops, setDrops] = useState<readonly FailedDrop[]>([]);
 
   useEffect(() => {
@@ -72,7 +75,7 @@ export function useFailedDrops(arrangement: Arrangement): readonly FailedDrop[] 
     }));
     removed.forEach(({ track }) => arrangement.removeTrack(track.id, { undoable: false }));
     setDrops((prev) => [...prev, ...newDrops]);
-  }, [arrangement, sources]);
+  }, [arrangement, sources, tracks]);
 
   return drops;
 }

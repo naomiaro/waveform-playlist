@@ -4,7 +4,13 @@
  */
 
 import WaveformData from 'waveform-data';
-import { fitPeaksToWidth, mixPeaksToMono, peaksScaleAtZoom } from '@waveform-playlist/core';
+import {
+  fitPeaksToWidth,
+  mixPeaksToMono,
+  peaksScaleAtZoom,
+  sampleLinePeaks,
+  sampleLineZoom,
+} from '@waveform-playlist/core';
 import type { PeakData, Peaks } from '@waveform-playlist/core';
 
 /**
@@ -104,14 +110,37 @@ export function extractPeaks(
   return { length: peakLength, data: channelPeaks, bits };
 }
 
+/** A part of peaks that are samples, with the next one: its line ends on the way there. */
+export function withNext(durationSamples: number | undefined): number | undefined {
+  return durationSamples === undefined ? undefined : durationSamples + 1;
+}
+
 /** The view a cut is drawn in. */
 export interface CutView {
   samplesPerPixel: number;
+  /** The zoom before it was rounded to whole samples, for a line through them. */
+  exactSamplesPerPixel?: number;
   /** The rate `samplesPerPixel` counts samples at. */
   viewRate: number;
   mono: boolean;
-  /** The width of the box the cut fills, asked only when the rates differ. */
+  /** Fit the bars to `width` at equal rates too (`exactZoomView`). */
+  fits?: boolean;
+  /** The width of the box the cut fills, asked only when it is fitted to it. */
   width: () => number;
+}
+
+/**
+ * The zoom of a cut for a page whose own zoom can lie between whole samples
+ * (beats mode lays clips out in ticks): data has whole scales, so bars are
+ * fitted to the box. `samplesPerPixel` is the page's zoom rounded up; for one
+ * it is not rounded from, it counts itself.
+ */
+export function exactZoomView(
+  samplesPerPixel: number,
+  exact = samplesPerPixel
+): Pick<CutView, 'samplesPerPixel' | 'exactSamplesPerPixel' | 'fits'> {
+  if (exact === samplesPerPixel || Math.ceil(exact) !== samplesPerPixel) return { samplesPerPixel };
+  return { samplesPerPixel, exactSamplesPerPixel: exact, fits: true };
 }
 
 /**
@@ -119,16 +148,27 @@ export interface CutView {
  * a zoom of the view. At another rate than the view's the cut is made at the
  * nearest finer whole scale and fitted to the box (#1279). A zoom finer than
  * the data gives the data's own scale; `PeakPipeline` cuts nothing at such a zoom.
+ * At the closest zooms the cut keeps each sample, for the line drawn through them.
  */
 export function cutPeaks(
   waveformData: WaveformData,
-  { samplesPerPixel, viewRate, mono, width }: CutView,
+  { samplesPerPixel, exactSamplesPerPixel = samplesPerPixel, viewRate, mono, fits, width }: CutView,
   offsetSamples?: number,
   durationSamples?: number
 ): PeakData {
   const { scale, sample_rate: rate } = waveformData;
-  const cutScale = Math.max(peaksScaleAtZoom(samplesPerPixel, viewRate, rate), scale);
+  const lineZoom = sampleLineZoom(scale, exactSamplesPerPixel, viewRate, rate);
+  if (lineZoom) {
+    const samples = extractPeaks(waveformData, 1, mono, offsetSamples, withNext(durationSamples));
+    return sampleLinePeaks(samples, lineZoom, { played: durationSamples, width: width() });
+  }
+  const scaleAtZoom = peaksScaleAtZoom(samplesPerPixel, viewRate, rate);
+  // To be fitted: 8 to 16 bins a pixel, or those there are. A multiple of the
+  // data's scale takes in no samples beside a bin.
+  const cutScale = fits
+    ? scale * Math.max(1, Math.floor(scaleAtZoom / scale / 8))
+    : Math.max(scaleAtZoom, scale);
   const peaks = extractPeaks(waveformData, cutScale, mono, offsetSamples, durationSamples);
-  if (rate === viewRate) return peaks;
+  if (rate === viewRate && !fits) return peaks;
   return fitPeaksToWidth(peaks, width(), (durationSamples ?? 0) / cutScale);
 }

@@ -32,7 +32,7 @@ export {
 } from './attach';
 export type { ArrangementFailure, ArrangementPlayback } from './attach';
 export { defaultLoadSource } from './loadSource';
-export { takeRefusal } from './takeRefusal';
+export { takeNotSaved, takeRefusal, trackRemovalRefusal } from './takeRefusal';
 export { endTakes } from './takes';
 export type { RecordingTake, TakePhase } from './takes';
 export { callPastAdapter } from './adapterFailure';

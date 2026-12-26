@@ -1,5 +1,5 @@
 import React from 'react';
-import type { ExportChannels, TrackId } from '@waveform-playlist/core';
+import { ignoreHeldEnter, type ExportChannels, type TrackId } from '@waveform-playlist/core';
 import { BaseControlButton, stopUnavailableClicks } from '@waveform-playlist/ui-components';
 import { useTimeline, useMixer } from '../contexts/providerContexts';
 import {
@@ -127,10 +127,12 @@ export const ExportWavButton: React.FC<ExportWavButtonProps> = ({
 
   return (
     // Unavailable while exporting or with no tracks: `aria-disabled`, so it
-    // keeps focus; a press is ignored and its click stops here (#726).
+    // keeps focus; a press is ignored and its click stops here (#726). A held
+    // Enter exports once: a quick export is over before the next repeat.
     <BaseControlButton
       ref={stopUnavailableClicks}
       onClick={handleExport}
+      onKeyDown={ignoreHeldEnter}
       aria-disabled={isExporting || tracks.length === 0 || undefined}
       className={className}
     >

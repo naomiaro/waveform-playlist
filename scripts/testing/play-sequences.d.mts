@@ -2,6 +2,9 @@ import type { Playback, PlaybackPort } from '@waveform-playlist/core';
 
 export type PlayStep = { readonly name: string } & Readonly<Record<string, unknown>>;
 
+/** Random numbers from 0 to 1, the same for the same seed. */
+export function randomOf(seed: number): () => number;
+
 /** What playback looks like from outside. */
 export interface PlayLook {
   readonly state: {
@@ -42,7 +45,10 @@ export function playSequence(
 
 export function createModelPlayer(
   createPlayback: (port: PlaybackPort<string>) => Playback<string>,
-  options?: { readonly replaced?: 'playerGone' | 'playerReplaced' | 'playerSwapped' }
+  options?: {
+    readonly replaced?: 'playerGone' | 'playerReplaced' | 'playerSwapped' | 'audioChanged';
+    readonly endsAtSelection?: boolean;
+  }
 ): ModelPlayer;
 
 export function comparePlayers(

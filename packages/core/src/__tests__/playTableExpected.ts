@@ -136,6 +136,14 @@ export const AT_REST: Expected = {
     playing: 'playing 6 (stop 6): tell playing',
     paused: 'playing 6 (stop 6): tell playing',
   },
+  'enginePlayed, to an end': {
+    stopped: 'playing 6 (stop 6): end 8, tell playing',
+    'starting (from stopped)': 'playing 6 (stop 6): end 8, tell playing',
+    'starting (from playing)': 'playing 6 (stop 6): end 8, tell playing',
+    'starting (from paused)': 'playing 6 (stop 6): end 8, tell playing',
+    playing: 'playing 6 (stop 6): end 8, tell playing',
+    paused: 'playing 6 (stop 6): end 8, tell playing',
+  },
   enginePaused: {
     stopped: '–',
     'starting (from stopped)': '–',
@@ -407,6 +415,14 @@ export const DURING_A_TAKE: Expected = {
     'starting (from paused)': 'playing 6 (stop 6): tell playing',
     playing: 'playing 6 (stop 6): tell playing',
     paused: 'playing 6 (stop 6): tell playing',
+  },
+  'enginePlayed, to an end': {
+    stopped: 'playing 6 (stop 6): end 8, tell playing',
+    'starting (from stopped)': 'playing 6 (stop 6): end 8, tell playing',
+    'starting (from playing)': 'playing 6 (stop 6): end 8, tell playing',
+    'starting (from paused)': 'playing 6 (stop 6): end 8, tell playing',
+    playing: 'playing 6 (stop 6): end 8, tell playing',
+    paused: 'playing 6 (stop 6): end 8, tell playing',
   },
   enginePaused: {
     stopped: '–',

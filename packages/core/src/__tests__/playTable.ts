@@ -32,6 +32,7 @@ export const EVENTS: Readonly<Record<string, PlayEvent<string> | PlayFailedEvent
   failed: { type: 'failed', error: 'no', during: 'stop', wasActive: true },
   ended: { type: 'ended' },
   enginePlayed: { type: 'enginePlayed', from: 6 },
+  'enginePlayed, to an end': { type: 'enginePlayed', from: 6, end: 8 },
   enginePaused: { type: 'enginePaused' },
   engineStopped: { type: 'engineStopped' },
   'engineStopped, at its end': { type: 'engineStopped', atEnd: true },

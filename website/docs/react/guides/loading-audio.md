@@ -288,6 +288,8 @@ A clip with pre-computed peaks is drawn from those alone, in both editors, and n
 - **Another sample rate.** Scaled peaks are as fine as the file, and a sound can be drawn up to three pixels from its exact place.
 - **A closer zoom.** Peaks can be drawn coarser than they are in the file, not finer. At a zoom finer than they reach, the clip keeps its place and its lanes and is blank, and the console names the clip once.
 
+At 2 samples per pixel and closer, a clip drawn from its audio is a line through the samples. A peaks file is drawn as a line only when it holds a peak for each sample (`-z 1`); a coarser one is bars wherever it reaches.
+
 The zoom itself is never limited or moved by a peaks file. Offer zoom levels your files reach (`-z 256` reaches 256 samples per pixel when the rates match), or turn on `regeneratePeaks`, one setting for the whole editor, at the cost of reading the whole audio:
 
 ```tsx

@@ -15,6 +15,7 @@ import {
   type AnnotationStore,
   type ValueSourceHandle,
 } from '@waveform-playlist/core';
+import { ArrangementContext, BLOCKED } from '../contexts/providerContexts';
 import { useViewSnap } from './useSnapFunction';
 
 /**
@@ -167,6 +168,13 @@ function boundsBefore(drag: DragState): AnnotationBoundsChange[] {
   });
 }
 
+/** Takes back what a drag without a preview has written, the neighbours it moved included. */
+function writeBack(drag: DragState): void {
+  releaseAppMoved(drag);
+  const restore = boundsBefore(drag);
+  writeDrag(drag, (current) => applyAnnotationBounds(current, restore));
+}
+
 /** The store's current list with the drag's moves on top. */
 function shownDuringDrag(drag: DragState): readonly AnnotationData[] {
   return applyAnnotationBounds(drag.store.getAnnotations(), touchedChanges(drag));
@@ -177,7 +185,7 @@ function shownDuringDrag(drag: DragState): readonly AnnotationData[] {
  *
  * Provides drag handlers for use with @dnd-kit/react DragDropProvider.
  * Handles annotation boundary resizing with linked endpoints support.
- * A cancelled drag (Escape) puts back every annotation it moved.
+ * A cancelled drag (Escape, a change of the tempo) puts back every annotation it moved.
  * The edge snaps with the view's `snap` (`ClipInteractionOptions`,
  * `ClipInteractionProvider`) above the caller, as in the built-in boxes.
  *
@@ -253,6 +261,21 @@ export function useAnnotationDragHandlers({
       abandon();
     };
   }, [store, abandon]);
+
+  // A change of the tempo cancels the drag, as in <daw-editor>: the times the
+  // edge is dragged over are other ones now.
+  const arrangement = React.use(ArrangementContext);
+  React.useEffect(() => {
+    if (!arrangement || arrangement === BLOCKED) return;
+    return arrangement.subscribe((change) => {
+      const drag = dragRef.current;
+      if (change?.type !== 'recompute' || !drag) return;
+      abandon();
+      // The preview is gone; without one the moves are in the store. (A rule of
+      // the app that throws here is caught by the arrangement, with a warning.)
+      if (!previewRef.current) writeBack(drag);
+    });
+  }, [arrangement, abandon]);
 
   // A drag that never ends (its component unmounts mid-drag) must not leave
   // its preview on screen.
@@ -394,13 +417,8 @@ export function useAnnotationDragHandlers({
       }
 
       if (!preview) {
-        // The moves were written as they happened; a cancelled drag takes
-        // them all back, the neighbours it moved included.
-        if (event.canceled) {
-          releaseAppMoved(drag);
-          const restore = boundsBefore(drag);
-          writeDrag(drag, (current) => applyAnnotationBounds(current, restore));
-        }
+        // The moves were written as they happened.
+        if (event.canceled) writeBack(drag);
         return;
       }
 

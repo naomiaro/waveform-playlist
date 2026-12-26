@@ -44,6 +44,7 @@ import {
   useAnnotationState,
   type AnnotationListProp,
 } from './providerInternals/useAnnotationState';
+import { useAnnotationSeconds } from './providerInternals/useAnnotationSeconds';
 import { useFrameCallbacks } from './providerInternals/useFrameCallbacks';
 import { useScrollFollow } from './providerInternals/useScrollFollow';
 import { useMergedTheme } from './providerInternals/useMergedTheme';
@@ -189,7 +190,9 @@ export interface WebAudioProviderProps {
   arrangement: Arrangement;
   /**
    * Draw and analyse every track as one channel. A provider option, not a
-   * view option: the provider computes the peaks with it.
+   * view option: the provider computes the peaks with it. Bars average the
+   * channels' lowest and highest values; the line at the closest zooms is
+   * their true mix.
    */
   mono?: boolean;
   /**
@@ -223,8 +226,9 @@ export interface WebAudioProviderProps {
   /**
    * The owner of the annotations (#867): make it with
    * `useCreateAnnotationStore` and change the annotations with its methods.
-   * The provider publishes what it holds and writes nothing back. Without it
-   * there are no annotations.
+   * The provider publishes what it holds and keeps no copy; it writes one
+   * thing, the seconds of tick-based annotations at the engine's tempo
+   * (#1099). Without it there are no annotations.
    */
   annotationStore?: AnnotationStore;
   /**
@@ -555,6 +559,12 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     isLoopEnabledRef,
     seedLoop,
   } = useLoopState({ engineRef, adapterRef, arrangement });
+  const deriveAnnotationSeconds = useAnnotationSeconds({
+    annotationStore,
+    arrangement,
+    engineRef,
+    adapterRef,
+  });
   const {
     selectedTrackId,
     setSelectedTrackId: setSelectedTrackIdControl,
@@ -564,13 +574,11 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
 
   // Everything the provider publishes about the tracks, derived from the
   // arrangement during render and never written back (#812).
-  const baseScale = useMemo(() => Math.min(...stableZoomLevels), [stableZoomLevels]);
   const view = useArrangementView(arrangement, {
     samplesPerPixel,
     sampleRate,
     mono,
     regeneratePeaks,
-    baseScale,
     placeholderSampleRate: isSampleRateKnown ? sampleRate : null,
   });
   const { tracks, duration } = view;
@@ -765,6 +773,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
         // A new engine is at 0: its own play starts at the cursor.
         const { cursor } = playback.getSnapshot();
         if (cursor !== 0) engine.seek(cursor);
+        deriveAnnotationSeconds(engine);
       },
       follow: (engine) => {
         // What the app does with the engine itself (#1297), and the engine's own

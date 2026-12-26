@@ -93,8 +93,9 @@ interface WebAudioProviderProps {
   theme?: Partial<WaveformTheme>; // merged over defaultTheme: { ...defaultTheme, ...theme }; a key given as undefined or null keeps the default
   /** The owner of the annotations (#867): make it with `useCreateAnnotationStore`
    *  (see "Annotation Store") and change the annotations with its methods. The
-   *  provider publishes what it holds and writes nothing back. Without it there
-   *  are no annotations. The same prop on both providers. */
+   *  provider publishes what it holds and keeps no copy; it writes one thing,
+   *  the seconds of tick-based annotations at the engine's tempo (#1099).
+   *  Without it there are no annotations. The same prop on both providers. */
   annotationStore?: AnnotationStore;
   /** The three annotation options; the annotations are `annotationStore`'s. */
   annotationList?: AnnotationListProp;
@@ -274,7 +275,8 @@ interface MediaElementProviderProps {
   announcementText?: Partial<AnnouncementText>; // what a screen reader is told; the same prop as on WebAudioProvider
   /** Supply a custom MediaElementPlayout — skips dynamic import of @waveform-playlist/media-element-playout.
    *  It must implement on() and emit 'loadedmetadata' (without it isReady never turns true).
-   *  The provider also listens for 'timeupdate', 'error' and 'playrejected'. */
+   *  The provider also listens for 'timeupdate', 'error' and 'playrejected', and for 'play' and
+   *  'pause', at which isPlaying says what a media key or the page did to the element. */
   createPlayout?: () => MediaElementPlayout;
 }
 // Not provider props (#689): waveHeight, barWidth, barGap, roundedBars, progressBarWidth.
@@ -286,7 +288,7 @@ interface MediaElementProviderProps {
 
 ## Announcements
 
-_From `@waveform-playlist/core`; the props are `announcementText` on both providers, `editor.announcementText` on `<daw-editor>`._ What both editors say to a screen reader. The guide: [Screen Reader Announcements](/docs/react/guides/screen-readers).
+_From `@waveform-playlist/core`; the props are `announcementText` on both providers, the property `announcementText` on `<daw-editor>` and `<daw-player>`._ What both editors say to a screen reader. The guide: [Screen Reader Announcements](/docs/react/guides/screen-readers).
 
 ```typescript
 /**
@@ -399,8 +401,8 @@ interface AnnouncementText {
    * A play came to the end it had; the cursor is back at `position`. Not a
    * plain Play of a multitrack editor, which has no end and goes on until Stop
    * or Pause: one of a selection, of an annotation without continuous play, or
-   * of an app that gave it an end. Under `MediaElementProvider` also the end of
-   * the audio.
+   * of an app that gave it an end. Under `MediaElementProvider` and in
+   * `<daw-player>` also the end of the audio.
    */
   readonly playbackEnded: (at: PositionAnnouncement) => string;
   readonly exportFinished: () => string;
@@ -1392,7 +1394,32 @@ function useTimeFormat(): {
 };
 ```
 
-`TimeInput` / `SelectionTimeInputs` call `onChange` / `onSelectionChange` on blur only after an edit, and only when `parseTime` returns a number; otherwise the input shows the value again.
+```typescript
+/** From @waveform-playlist/ui-components. */
+interface TimeInputProps {
+  id: string;
+  label: string;
+  value: number; // seconds
+  format: TimeFormat;
+  className?: string;
+  onChange?: (value: number) => void;
+  readOnly?: boolean;
+  notATime?: string; // the message; default 'Not a time. Write it like 00:01:23.500', in `format`
+}
+interface SelectionTimeInputsProps {
+  selectionStart: number; // seconds
+  selectionEnd: number; // seconds
+  onSelectionChange?: (start: number, end: number) => void;
+  format?: TimeFormat; // default 'hh:mm:ss.uuu'
+  className?: string;
+  notATime?: string;
+}
+// The bound SelectionTimeInputs of @waveform-playlist/browser: { className?: string; notATime?: string }
+```
+
+`TimeInput` / `SelectionTimeInputs` call `onChange` / `onSelectionChange` on Enter (the focus stays) and on blur, once per edit, and only for a time other than `value`; the shown text itself is no edit (a rounded `1` stays 1.4, a typed `1.0` sets 1). Escape puts the value back. Text that `parseTime` cannot read stays, with `aria-invalid` and the `notATime` message (`role="alert"`, tied by `aria-describedby`, under the input in a space that is always kept), until it is changed, or the value or the format is.
+
+`parseClockTime(text: string): number | null` (`@waveform-playlist/core`) is the reader of `s`, `m:s` and `h:m:s` that `parseTime` uses.
 
 ---
 
@@ -1501,8 +1528,12 @@ interface AnnotationStoreOptions {
   /** The app's rule for every change: gets the proposed list (in time order,
    *  checked) and the current one, returns the list to store (put in time
    *  order and checked too): `next` to accept, `current` to refuse
-   *  (nobody is told), or another list to adjust. Not called for the initial
-   *  list. A throw from it reaches the caller of `set` / `update`, and the
+   *  (nobody is told), or another list to adjust. An adjusted list with the
+   *  same content as `current` keeps the store's array and tells nobody: the
+   *  same order, every own field `Object.is`-equal, `lines` by their text, any
+   *  other object by identity (replace it, do not change it in place).
+   *  Returning `next` itself is always a change. Not
+   *  called for the initial list. A throw from it reaches the caller of `set` / `update`, and the
    *  store keeps its value. */
   beforeChange?: (
     next: readonly AnnotationData[],
@@ -1621,6 +1652,23 @@ function changedTickBasedAnnotation(
   current: readonly AnnotationData[],
   next: readonly AnnotationData[]
 ): string | null;
+/** Makes the sweep of one list of annotations: a function that derives the
+ *  seconds of every tick-based annotation from its ticks and writes the ones
+ *  that differ, in one change. Call it after every change of the annotations
+ *  and of the tempo, and when there is a tempo for the first time. An
+ *  annotation whose ticks give a time it may not have (`isAnnotationTime`)
+ *  keeps its seconds, with one warning. What the owner stores instead (its rule
+ *  rounds or refuses) stands until the next call, which asks again; a rule that
+ *  answers each write with another change is stopped after 10, with one
+ *  warning. `WebAudioProvider` and `<daw-editor>`
+ *  run it themselves. */
+function createAnnotationSecondsSweep(options: AnnotationSecondsSweepOptions): () => void;
+interface AnnotationSecondsSweepOptions {
+  annotations: () => readonly AnnotationData[]; // as they are now; the same function for every sweep of one list, another for another list
+  update: (fn: (current: readonly AnnotationData[]) => readonly AnnotationData[]) => void; // one change
+  tempo: () => ((ticks: number) => number) | null; // ticks to seconds; null while there is no tempo
+  warn: (message: string) => void;
+}
 
 /**
  * Per-frame annotation lookups for a playback loop: the annotation the
@@ -1921,7 +1969,12 @@ type PlayEvent<A> =
   /** The play has reached its end, or the audio has. */
   | { readonly type: 'ended' }
   /** The app plays, pauses or stops the engine itself (#1297), or the engine ended the play. */
-  | { readonly type: 'enginePlayed'; readonly from: number }
+  | {
+      readonly type: 'enginePlayed';
+      readonly from: number;
+      /** Where the play is to stop. Without one it has no end, or that of the paused annotation play it carries on. */
+      readonly end?: number;
+    }
   | { readonly type: 'enginePaused' }
   /** `atEnd`: it ended the play it was given an end for; nobody stopped it. */
   | { readonly type: 'engineStopped'; readonly atEnd?: true }
@@ -2010,6 +2063,7 @@ function useStoredAnnotations(store: AnnotationStore): readonly AnnotationData[]
 - Subscribers are told synchronously after a change; one that throws is warned about and the others are still told.
 - Two `update`s in one tick both land, in either order, whoever makes them (an app write, a drag release, a boundary key, a list edit).
 - What the library writes: an edge drag keeps the `start`/`end` of every annotation it touched (also one moved back) and works out each move over the store's current list with them on top (a neighbour moved elsewhere stops the edge, or is carried by it, from where it is now). With the preview, the release writes the touched bounds, by id, onto the store's list as it is then (an annotation added during the drag stays, and so does any other edit made elsewhere, also a `start` or `end` the app gave a neighbour the drag had moved; the `start` and `end` of the dragged annotation are the drag's; Escape writes nothing); without it every move writes them and Escape writes back the bounds each had before the drag moved it. The drag ends, writing nothing more and clearing its preview, when the dragged annotation is removed (also "clear all"), when the provider is given another store, or on unmount. During a drag with the preview, the boxes and the list show the store's current list with the drag's bounds on top. Boundary keys find the active annotation by id when the key is pressed; a key at a clamp changes nothing and tells nobody. List text, id and action edits find their row by id; a blur with unchanged text tells nobody.
+- Tick-based annotations follow the tempo under `WebAudioProvider`, as in `<daw-editor>`: their `start`/`end` are derived from the ticks (in the adapter's `ppqn`) by the engine's tempo map and written to the store in one `update`, when the tempo changes, when the store changes and when an engine is ready. `beforeChange` is asked and subscribers are told, as for any change; `current` from it leaves the old seconds, until it is asked again at the next change of the store or the tempo. No engine, no change. Ticks that give a time the store refuses: the seconds stay, with one warning. A tempo change cancels an annotation edge drag in progress. `MediaElementProvider` has no tempo and does none of this.
 - `beforeChange` is not called when the proposed list is the current array, nor for a list that fails validation (validation runs first).
 - Saving: `store.subscribe(() => save(store.getAnnotations()))`, or `useStoredAnnotations(store)` read in an effect.
 
@@ -2993,6 +3047,8 @@ import {
   attachDecodeContext,
   defaultLoadSource,
   takeRefusal,
+  trackRemovalRefusal,
+  takeNotSaved,
   takePosition,
   takeLatency,
   callPastAdapter,
@@ -3257,6 +3313,14 @@ interface Arrangement {
    * is over. The same Set until one is added or removed; never write to it.
    */
   readonly recordingTrackIds: ReadonlySet<TrackId>;
+  /**
+   * The ids of the tracks a take is on, from its start until it is removed
+   * (one that is starting or being saved included). Such a track cannot be
+   * taken out: `removeTrack()`, a `setTracks()` without it and an
+   * `updateTrack()` that gives it another id throw, changing nothing. An undo,
+   * a redo or an aborted transaction may. The same Set until it changes.
+   */
+  readonly takeTrackIds: ReadonlySet<TrackId>;
 
   // history
   readonly undoLimit: number; // The undoLimit it was made with (default 100); does not change
@@ -3286,7 +3350,7 @@ interface Arrangement {
 // plus the src of a loaded clip that carries BOTH src and audioBuffer (its buffer is used; nothing is fetched).
 // A loaded clip with src and no audioBuffer is not fetched and not in `sources` (it never gets audio from the arrangement). A source no state names any more is dropped
 // (its load aborted); named again, it is fetched again.
-// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v8'),
+// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v9'),
 // not by instanceof, so an arrangement made by another installed copy of the package is accepted when both use the same
 // key version (v1 until the mixer became undoable, v2 until addTrack took an index, v3 until addTrack became no undo step by default and addClip
 // was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id, v6 until the
@@ -3372,6 +3436,11 @@ interface RecordingTake {
 //   the arrangement does not hold, a MIDI track, a track holding a clip whose audio is not loaded.
 //   Both editors refuse a start with it; messages start "Cannot start recording: " and name a
 //   nameless track "Untitled".
+// trackRemovalRefusal(arrangement: Pick<Arrangement, 'getTracks' | 'takeTrackIds'>, trackId: TrackId): Error | null —
+//   why a track cannot be removed (a take is on it), or null. removeTrack() throws it.
+// takeNotSaved(trackName: string, refusal?: unknown): Error — for a take that is on no track:
+//   'The recording on "Vocals" could not be saved: the track is gone.', or '… the track does not take it.'
+//   with `refusal` as `cause`.
 // takePosition(arrangement: Arrangement): number — where a take that begins to capture now lies, in
 //   seconds: the playback position, or the cursor; 0 with no player. For code that captures audio itself.
 // takeLatency(arrangement: Arrangement, of: RecordingTake | TrackId): number — how late, in seconds, the musician
@@ -3516,6 +3585,7 @@ interface UpdateTrackOptions {
 
 // editor.announcementText: Partial<AnnouncementText> | undefined — the words announced to a screen reader (see
 // "Announcements"). editor.announce(message, options?: AnnounceOptions): void — a message of your own.
+// <daw-player> has both too; its `name` attribute (property `name: string`) is what the audio is called, untitledTrack without one.
 
 // editor.selectedTrackId: TrackId | null — writable. An id editor.tracks lists
 // selects it and fires 'daw-track-select'; the same id changes nothing; null
@@ -3570,7 +3640,7 @@ interface TrackSliderElementProps extends TrackControlElementProps {
 // Custom states: :state(pressed) (mute, solo), :state(unlinked) (no track; all eight).
 //
 // <daw-track-name>: draws the track's name (untitledTrack for ''), part name; no focus; no `label`.
-// <daw-remove-track-button>: click -> editor.removeTrack(trackId).
+// <daw-remove-track-button>: click -> editor.removeTrack(trackId). Unavailable while a take is on the track.
 // <daw-move-track-button>: click -> editor.reorderTrack(trackId, index -/+ 1).
 interface DawMoveTrackButtonProps extends TrackControlElementProps {
   direction: 'up' | 'down'; // attribute too; default 'up'; another value is 'up' (one warning)
@@ -3626,6 +3696,7 @@ type MeterSource = ValueSource<MeterLevels>;
 interface RecordingProgress {
   duration: number; // Elapsed recording time in seconds
   peaks: (Int8Array | Int16Array)[]; // Per-channel min/max peak pairs for the live preview
+  lineSamplesPerPixel?: number; // Set at the closest zooms: pairs of one sample each, this many per pixel, drawn as a line
 }
 type RecordingProgressSource = ValueSource<RecordingProgress>;
 ```
@@ -3682,6 +3753,14 @@ interface StartRecordingOptions {
   clipName?: string;
 }
 
+interface LostTake {
+  readonly trackId: TrackId; // the track it was recorded onto
+  readonly audioBuffer: AudioBuffer;
+  readonly start: number; // seconds: where the take starts on the timeline
+  readonly duration: number; // seconds: how much of audioBuffer is the take
+  readonly offset: number; // seconds: where in audioBuffer it starts (the latency skipped)
+}
+
 interface UseIntegratedRecordingReturn {
   isRecording: boolean;
   /** The track the current take will be added to: the one selected when
@@ -3705,6 +3784,10 @@ interface UseIntegratedRecordingReturn {
    *  hook does not re-render as they change. Pass to <WaveformRecordingPreview recordingState>. */
   progress: RecordingProgressSource;
   error: Error | null;
+  /** The last take that was recorded and is on no track, for the app to keep: set together with
+   *  `error`, null otherwise and once the next take starts. An Undo, a Redo or an aborted transaction
+   *  took its track away and it was not back at the end, or the arrangement refused the take. */
+  lostTake: LostTake | null;
   stream: MediaStream | null;
   devices: MicrophoneDevice[];
   /** `devices` names the real microphones (false before a first grant, when the
@@ -3730,10 +3813,11 @@ interface UseIntegratedRecordingReturn {
   /** Ends the take, stops the playback that runs with it, and adds the take to the
    *  track it was started on: one undo step. Cancels one that is still starting.
    *  A track gone by then, or one the arrangement refuses the take on, sets
-   *  `error` ("Recording completed but …") and keeps nothing; so does a take that
-   *  captured nothing ("No audio data captured"). Never rejects.
+   *  `error` and hands the audio over in `lostTake`. A take that captured
+   *  nothing sets `error` alone ("No audio data captured"). Never rejects.
    *  A take that ends by itself (microphone unplugged: `error` says so;
-   *  component hidden or unmounted mid-take) is added the same way. */
+   *  component hidden or unmounted mid-take) is added the same way; one that is
+   *  lost at an unmount is a console warning only. */
   stopRecording: () => Promise<void>;
   requestMicAccess: () => Promise<void>; // Refused while recording (would record silence)
   changeDevice: (deviceId: string) => Promise<void>; // Refused while recording
@@ -4432,6 +4516,7 @@ interface TrackSliderProps {
   formatValueText?: (value: number) => string;
 }
 
+// Unavailable (aria-disabled) while a take is on its track; ClearAllButton while any take is there.
 interface TrackRemoveButtonProps {
   /** Called with the track's id. Removing the track from your `tracks` is yours to do. */
   onRemove: (trackId: TrackId) => void;
@@ -4624,6 +4709,8 @@ interface AnnotationAction {
     annotations: AnnotationData[],
     opts: AnnotationActionOptions
   ) => void;
+  /** A held Enter runs the action again and again, for a step. Default false: one press runs it once. */
+  repeats?: boolean;
 }
 // The list (AnnotationList, AnnotationText with a store) calls `action` with copies of the
 // store's list as it is at the click: a new array and a copy of each annotation with its
@@ -4811,7 +4898,7 @@ Playheads: Playhead, PlayheadWithMarker (from @waveform-playlist/ui-components)
 Error Handling: WaveformErrorBoundary (from @waveform-playlist/ui-components)
 Track control primitives (from @waveform-playlist/ui-components; browser's TrackRemoveButton
 and TrackReorderGrip draw them with the track's name):
-         CloseButton props { onClick, 'aria-label'?, title? }: an × button, type="button";
+         CloseButton props { onClick, 'aria-label'?, title?, 'aria-disabled'? }: an × button, type="button";
            'aria-label' defaults to title when given, else 'Remove track'; title defaults
            to the name
          ReorderRail props { onMoveUp, onMoveDown, upDisabled?, downDisabled?, gripRef?,
@@ -4890,11 +4977,11 @@ const PlayPauseButton: React.FC<PlayPauseButtonProps>;
 // seekTo(currentTimeRef.current ± skipAmount) (skipAmount default 5).
 // FastForwardButton is never unavailable.
 
-// @waveform-playlist/ui-components: the click stop of an aria-disabled button, as a callback
-// ref. A click while aria-disabled="true" stops at the button (stopImmediatePropagation), so
-// neither onClick nor a page's listener on a parent runs; the attribute is read at click time.
-// A listener a parent added for the capture phase still sees the click (it runs before the
-// button's own listener).
+// @waveform-playlist/ui-components: core's stopUnavailablePresses as a callback ref. A click
+// while aria-disabled="true" stops at the button (stopImmediatePropagation): neither onClick
+// nor a page's listener on a parent runs. So does the click of a press that began then and ended
+// once the button was available. A listener a parent added for the capture phase still sees the
+// click (it runs before the button's own listener).
 function stopUnavailableClicks(button: HTMLElement | null): (() => void) | undefined;
 // <button aria-disabled={off || undefined} ref={stopUnavailableClicks}>
 ```
@@ -5607,13 +5694,102 @@ function wantsGeneratedPeaks(
   given: { readonly scale: number; readonly sample_rate: number } | undefined,
   view: PeaksView
 ): boolean;
-/** The peaks to draw now: the generated ones where they are wanted, there and fine enough, else the
+/** The peaks to draw now: the generated ones where they are wanted and there, else the
  *  given ones where they reach the zoom. Undefined, a blank clip, when there is neither. */
 function peaksToDraw<T extends { readonly scale: number; readonly sample_rate: number }>(
   given: T | undefined,
   generated: T | undefined,
   view: PeaksView
 ): T | undefined;
+// The closest zooms (sampleLine.ts): from 2 of the audio's samples per pixel on, a line through
+// them in place of bars. Peaks for it have one sample per pair and PeakData.lineSamplesPerPixel.
+
+/** How many of the peaks' own samples fill a pixel where the waveform is a line; undefined where
+ *  it is bars (more than 2, or peaks coarser than one sample each). */
+function sampleLineZoom(
+  peaksScale: number,
+  samplesPerPixel: number,
+  viewRate?: number,
+  peaksRate?: number
+): number | undefined;
+/** The scale to make peaks at for a zoom: 1 where the waveform is a line, else peaksScaleAtZoom. */
+function generatedPeaksScale(samplesPerPixel: number, viewRate: number, peaksRate: number): number;
+/** Peaks of one sample each, marked to be drawn as a line at `zoom`, `width` pixels wide at most.
+ *  `played` is how many samples the clip plays: cut one more, and its line ends on the way to it. */
+function sampleLinePeaks(
+  peaks: PeakData,
+  zoom: number,
+  options?: { played?: number; width?: number }
+): PeakData;
+/** Adds what the line shows between two x positions to ctx's current path, with the samples beside
+ *  them (parts drawn apart meet). The caller sets SAMPLE_LINE_STYLE, beginPath() and stroke(). */
+function addSampleLineToPath(
+  ctx: CanvasRenderingContext2D,
+  line: SampleLine,
+  from: number,
+  to: number
+): void;
+const SAMPLE_LINE_STYLE: { lineWidth: 2; lineJoin: 'round'; lineCap: 'round' };
+interface SampleLine {
+  readonly data: Peaks; // min/max pairs of one sample each
+  readonly bits: Bits;
+  readonly x: number; // where sample `start` is
+  readonly samplesPerPixel: number;
+  readonly halfHeight: number;
+  readonly gain?: number; // Default: 1
+  readonly start?: number; // the samples drawn, `end` not included. Default: all
+  readonly end?: number;
+}
+
+// The peaks to draw of a clip's audio (audioPeaks.ts), in both editors. Generated once per
+// AudioBuffer, a peak for each 128 samples; the cut reads the audio's own samples as well.
+
+const GENERATED_PEAKS_SCALE: 128;
+/** At a zoom, each bar from the lowest to the highest sample its pixel touches; at the closest
+ *  zooms the samples, marked for the line. `mono` averages the channels' bars, and gives the true
+ *  mix of their samples. */
+function cutAudioPeaks(
+  audio: AudioBuffer,
+  generated: GeneratedAudioPeaks,
+  view: AudioPeaksView
+): PeakData;
+/** The same bars for pixels of any width, such as those of a changing tempo. */
+function audioBars(
+  audio: AudioBuffer,
+  generated: GeneratedAudioPeaks,
+  pixels: AudioPixels
+): PeakData;
+/** A min/max pair for each sample of a part, and for the one after it. */
+function audioSamples(
+  audio: AudioBuffer,
+  generated: GeneratedAudioPeaks,
+  part: AudioPart
+): PeakData;
+interface GeneratedAudioPeaks {
+  // waveform-data's WaveformData is one
+  readonly scale: number;
+  readonly bits: number;
+  channel(index: number): {
+    min_sample(index: number): number;
+    max_sample(index: number): number;
+  };
+}
+interface AudioPart {
+  readonly offsetSamples?: number; // Default: 0
+  readonly durationSamples?: number; // Default: all after the offset
+  readonly mono: boolean;
+}
+interface AudioPeaksView extends AudioPart {
+  readonly samplesPerPixel: number; // in samples at viewRate; can be a fraction
+  readonly viewRate: number;
+  readonly width?: number; // of the clip's box: the most pixels at a fraction or another rate
+}
+interface AudioPixels {
+  readonly length: number;
+  readonly sampleAt: (x: number) => number; // where pixel x starts, in the audio's samples
+  readonly mono: boolean;
+}
+
 /** The peaks of a running take, one array per channel, cut at peaksScaleAtZoom and fitted to the
  *  pixels the take fills in the view; as given at equal rates. */
 function fitTakePeaks<T extends Int8Array | Int16Array>(
@@ -5784,6 +5960,15 @@ const CLIP_BOUNDARY_TOUCH_HANDLE_WIDTH = 24; // px, with touchOptimized / touch-
 const SELECTED_TRACK_BAR_WIDTH = 4; // px, the bar at the start of the track's controls
 const FORCED_SELECTED_TRACK_BAR_WIDTH = 6; // px, the bar in forced colours
 const SELECTED_TRACK_LINE_WIDTH = 2; // px, the lines along the top and the bottom of the track
+/** The selected track id of an editor shown again after it could not hear its arrangement (a React
+ * provider in a hidden <Activity>, a <daw-editor> out of the page): null when its track went
+ * meanwhile, else the id. hadTrack: whether the id named a track when the absence began, or when it
+ * was chosen during it; an id that named none is kept (selectedTrackAbsence.ts). */
+function selectedTrackAfterAbsence(
+  selected: TrackId | null,
+  hadTrack: boolean,
+  hasTrack: (trackId: TrackId) => boolean
+): TrackId | null;
 /** Whether an event's target is a checkbox or a radio button, whose click is also the change of
  * its value (toggleInput.ts). Both editors select a track after such a click. */
 function isToggleInput(target: unknown): boolean;
@@ -5820,8 +6005,8 @@ interface RowFocus {
 }
 /** `isDragged`: the row a drag is moving in the page now. The browser takes the focus out of it, and nobody has left it. */
 function createRowFocus(isDragged?: (id: string) => boolean): RowFocus;
-/** For the `keydown` of a button that removes something, or of a container of such buttons (a DOM listener or React's
- * `onKeyDown`): one held Enter is one click. It acts on `<button>`, `<input>` of type `button`, `submit`, `reset` or
+/** For the `keydown` of a button whose repeat does harm (it adds, removes, exports, downloads, starts something or
+ * flips a toggle), or of a container of such buttons (a DOM listener or React's `onKeyDown`): one held Enter is one click. It acts on `<button>`, `<input>` of type `button`, `submit`, `reset` or
  * `image`, and `role="button"`, also in an open shadow root; a repeat on anything else (a text field, a link) is left
  * alone. A container cannot see into a closed shadow root: put the handler on the button there. */
 function ignoreHeldEnter(
@@ -5950,6 +6135,12 @@ function readTypedTime(text: string, current: number): TypedTime;
 /** The seconds of 's', 'm:s' or 'h:m:s'; null for other text. */
 function parseClockTime(text: string): number | null;
 
+/** Keeps a button that can be unavailable (`aria-disabled="true"`) from acting, as `disabled` would, while it keeps the
+ * focus: a click stops at it while it is unavailable, and so does the click of a press (a pointer's, Space or Enter)
+ * that began then and ends once it is available. `button` may also be a custom element that draws one in its open
+ * shadow root. Prevents the default of the `keydown` of Space and Enter meanwhile. Returns the cleanup. In React pass ui-components'
+ * `stopUnavailableClicks` as the button's `ref`. */
+function stopUnavailablePresses(button: Element): () => void;
 /** The largest whole number of pixels, as <canvas height> takes it. */
 const MAX_PIXELS = 2147483647;
 

@@ -1,9 +1,9 @@
 import React from 'react';
 import styled from 'styled-components';
+import { ignoreHeldEnter } from '@waveform-playlist/core';
 import { useActiveEffects, type UseDynamicEffectsReturn } from '@waveform-playlist/browser/tone';
 import { EffectSelector } from './EffectSelector';
 import { EffectPanel } from './EffectPanel';
-import { ignoreHeldEnterOnButtons } from './ignoreHeldEnterOnButtons';
 import { useRemovalFocus } from './useRemovalFocus';
 
 const RackContainer = styled.div`
@@ -97,7 +97,7 @@ export const EffectRack: React.FC<EffectRackProps> = ({
   );
 
   return (
-    <RackContainer onKeyDown={ignoreHeldEnterOnButtons}>
+    <RackContainer onKeyDown={ignoreHeldEnter}>
       <RackHeader>
         <RackTitle>
           {title}

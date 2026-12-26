@@ -592,7 +592,13 @@ describe('ClipPointerHandler', () => {
       const container = makeClipContainer('clip-1');
       shadow.appendChild(container);
 
-      const mockPeaks = { data: [new Int16Array(10)], length: 10 };
+      const segments = [{ peakStart: 0, peakEnd: 5, pixelStart: 0, pixelEnd: 10 }];
+      const mockPeaks = {
+        data: [new Int16Array(10)],
+        length: 10,
+        lineSamplesPerPixel: 0.5,
+        segments,
+      };
       const localHost = createMockHost(engine, {
         shadowRoot: shadow,
         _reextractClipPeaks: vi.fn().mockReturnValue(mockPeaks),
@@ -606,6 +612,7 @@ describe('ClipPointerHandler', () => {
       // With re-extracted peaks, waveform stays at left:0 (peaks cover full bounds)
       const waveform = container.querySelector('daw-waveform') as HTMLElement;
       expect(waveform.style.left).toBe('0px');
+      expect(waveform).toMatchObject({ length: 10, lineSamplesPerPixel: 0.5, segments });
     });
 
     it('falls back to shifting waveform when peaks not available during left trim', () => {

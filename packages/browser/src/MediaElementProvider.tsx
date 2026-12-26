@@ -8,7 +8,10 @@ import React, {
   type ReactNode,
 } from 'react';
 import { ThemeProvider } from 'styled-components';
-import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
+import type {
+  MediaElementPlayout,
+  MediaElementTrack,
+} from '@waveform-playlist/media-element-playout';
 import { resolveMediaElementPlayout } from './playout/resolveMediaElementPlayout';
 import type {
   MediaElementTrackContextValue,
@@ -16,6 +19,10 @@ import type {
 } from './contexts/mediaElementContexts';
 import {
   fadeProblem,
+  isSelectionPlay,
+  selectionOrCursorPlay,
+  sampleLinePeaks,
+  sampleLineZoom,
   shownTrackName,
   type AnnouncementText,
   type WaveformDataObject,
@@ -198,7 +205,8 @@ export interface MediaElementProviderProps {
   /** Factory for a custom MediaElement playout. When omitted, the bundled engine
    *  (@waveform-playlist/media-element-playout) is dynamically imported. A
    *  custom playout must implement `on()` and emit `loadedmetadata`: the
-   *  provider is not ready until it does. */
+   *  provider is not ready until it does. Its `isPlaying`, read at its `play`
+   *  and `pause` events, says what a media key or the page did. */
   createPlayout?: () => MediaElementPlayout;
   /**
    * The words announced to a screen reader when something happened that is not
@@ -338,12 +346,8 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
 
   const { animationFrameRef, startAnimationFrameLoop, stopAnimationFrameLoop } =
     useAnimationFrameLoop();
-  // What the provider says to a screen reader. The name is read when it is said.
+  // What the provider says to a screen reader.
   const announcer = useAnnouncer(announcementText);
-  const latestNameRef = useRef(track.name);
-  useLayoutEffect(() => {
-    latestNameRef.current = track.name;
-  });
   /** The audio that was last said to have loaded. */
   const announcedSourceRef = useRef<string | null>(null);
 
@@ -361,12 +365,13 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     drawDragCursor,
     audioChanged,
     dropDragCursor,
-    play,
+    play: playPlayback,
     playAnnotation,
     pause,
     stop,
     seekTo: seekPlayback,
     playerReports,
+    playerRestsAt,
   } = usePlayback({
     announcer,
     annotationStore,
@@ -399,6 +404,14 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   // one is being replaced) waits for the next.
   const nextPlayer = useNextPlayer(playoutRef);
   const warnedRefusalRef = useRef<unknown>(null);
+  // The app has loaded the audio element itself: what it does since is not ours to silence.
+  const isLoadedByAppRef = useRef(false);
+  const elementRef = useRef<HTMLAudioElement | undefined>(undefined);
+  // Silent by the app's hand, or at its end, with the event of that to come:
+  // what the element says of its place is no progress of the play.
+  const isSilent = useCallback(() => elementRef.current?.paused === true, []);
+  // Moves the cursor of a silent player to where the app has put its audio element.
+  const followPlaceRef = useRef(() => {});
   // The zoom level follows the prop (#828), no finer than the waveform data:
   // peaks cannot be drawn below the data's own samples per pixel.
   // A value that cannot be drawn at is the default, with one warning.
@@ -433,21 +446,20 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   const trackPeaks = useMemo<{ peaks: PeakData; durationSamples: number } | null>(() => {
     try {
       const durationSamples = Math.ceil(trackWaveformData.duration * sampleRate);
+      const lineZoom = sampleLineZoom(dataSamplesPerPixel(trackWaveformData), samplesPerPixel);
       const extractedPeaks = extractPeaksFromWaveformData(
         trackWaveformData as WaveformData,
-        samplesPerPixel,
+        lineZoom ? 1 : samplesPerPixel,
         0, // channel index
         0, // offset
         durationSamples
       );
-      return {
-        peaks: {
-          length: extractedPeaks.length,
-          data: [extractedPeaks.data],
-          bits: extractedPeaks.bits,
-        } as PeakData,
-        durationSamples,
+      const peaks: PeakData = {
+        length: extractedPeaks.length,
+        data: [extractedPeaks.data],
+        bits: extractedPeaks.bits,
       };
+      return { peaks: lineZoom ? sampleLinePeaks(peaks, lineZoom) : peaks, durationSamples };
     } catch (err) {
       console.warn(
         '[waveform-playlist] Failed to extract peaks from waveform data: ' + String(err)
@@ -563,22 +575,31 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     // The player is given no end: its own timer does not follow a pause or a
     // change of the speed. The frames and `timeupdate` watch the end.
     start: (from) => playoutRef.current?.play(undefined, from),
-    // Played again from there, not moved under the running play: the player
-    // schedules the fades in `play()`.
-    move: (to) => playoutRef.current?.play(undefined, to),
+    // Not another `play()`: the app may have loaded or paused the element in
+    // this task, and its event, which ends the play, is still to come.
+    move: (to) => playoutRef.current?.seekTo(to),
     setEnd: () => {},
     pause: () => playoutRef.current?.pause(),
     // Not its `stop()`, which rewinds the element to 0.
     silence(at) {
+      if (isLoadedByAppRef.current) {
+        isLoadedByAppRef.current = false;
+        return;
+      }
       playoutRef.current?.pause();
       playoutRef.current?.seekTo(at);
     },
-    place: (at) => playoutRef.current?.seekTo(at),
+    place(at) {
+      // Not where the app has put the element itself: it is there.
+      if (playoutRef.current?.getCurrentTime() !== at) playoutRef.current?.seekTo(at);
+    },
     endTakes: () => {},
     // A media element reports the audible position: one time for logic and
     // for drawing.
     readFrame() {
-      const time = playoutRef.current?.getCurrentTime() ?? 0;
+      const time = isSilent()
+        ? currentTimeRef.current
+        : (playoutRef.current?.getCurrentTime() ?? 0);
       return { time, visualTime: time, sampleRate, samplesPerPixel: samplesPerPixelRef.current };
     },
     refused(error) {
@@ -591,6 +612,14 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     },
   });
 
+  /** Shows the speed the audio element plays at: it may have refused one, or the app has set it. */
+  const showPlayedRate = useCallback((playout: MediaElementPlayout) => {
+    const played = playout.playbackRate;
+    if (Object.is(played, playbackRateRef.current)) return;
+    playbackRateRef.current = played;
+    setPlaybackRateState(played);
+  }, []);
+
   // Initialize playout and load track
   useEffect(() => {
     let cancelled = false;
@@ -599,7 +628,8 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     const source = track.source;
     const waveformData = track.waveformData;
     nextPlayer.isExpected();
-    const shownName = () => shownTrackName(latestNameRef.current, announcer.untitledTrack());
+    const name = track.name;
+    const shownName = () => shownTrackName(name, announcer.untitledTrack());
     const sayNotLoaded = () => {
       announcedSourceRef.current = null;
       announcer.say('loadFailed', () => ({ names: [shownName()] }));
@@ -669,7 +699,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
           playback.send({ type: 'refused', error: refusal });
         });
 
-        playout.addTrack({
+        const added: MediaElementTrack | undefined = playout.addTrack({
           source: track.source,
           peaks: track.waveformData,
           name: track.name,
@@ -678,13 +708,65 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
           fadeOut: trackFadeOut,
         });
 
+        // A media key, or the app on the audio element: the player's
+        // `isPlaying` tells it from the late event of a call of ours, and from
+        // the end; its time is then where that play started.
+        playout.on('pause', () => {
+          if (!cancelled && !playout.isPlaying) playback.send({ type: 'enginePaused' });
+        });
+        playout.on('play', () => {
+          if (cancelled || !playout.isPlaying) return;
+          if (playback.getSnapshot().kind === 'playing') return;
+          const from = playout.getCurrentTime();
+          const { selectionStart, selectionEnd } = selectionRef.current;
+          // It stops at the selection's end, as the Play button's would from
+          // here. Outside the selection that one would start elsewhere: the
+          // audio is not moved, and plays on.
+          const { end } = selectionOrCursorPlay({
+            selectionStart,
+            selectionEnd,
+            cursor: from,
+            isLooping: false,
+          });
+          const isSelection = isSelectionPlay({ start: from, end, selectionStart, selectionEnd });
+          playback.send({ type: 'enginePlayed', from, end: isSelection ? end : undefined });
+        });
+
+        // What the app does to the audio element itself. The player hears of it
+        // first, and says where that is. One of a custom `createPlayout` may
+        // give no element.
+        const element = added?.element;
+        elementRef.current = element;
+        const followPlace = () => {
+          if (!cancelled) playerRestsAt(playout.getCurrentTime());
+        };
+        if (element) followPlaceRef.current = followPlace;
+        element?.addEventListener('seeking', followPlace);
+        // A load, `element.load()` or another `src`, ends what played or was
+        // paused, silently, as a new `track.source` does (maintainer,
+        // 2026-12-25). One the app plays again in the same task goes on.
+        element?.addEventListener('emptied', () => {
+          if (cancelled) return;
+          // Here too: a second load in the task drops the first one's `ratechange`.
+          showPlayedRate(playout);
+          if (playout.isPlaying) return;
+          if (playback.getSnapshot().kind !== 'stopped') {
+            isLoadedByAppRef.current = true;
+            audioChanged();
+          }
+          followPlace();
+        });
+        element?.addEventListener('ratechange', () => {
+          if (!cancelled) showPlayedRate(playout);
+        });
+
         // The media element reports its position about four times a second,
         // also while the tab is hidden and animation frames are not running.
         // It keeps the cursor current, and it is the fallback that ends a
         // range or an annotation in a hidden tab (up to a quarter of a second
         // late); in a visible tab the animation loop sees the end first.
         playout.on('timeupdate', (time) => {
-          if (!cancelled) playerReports(time);
+          if (!cancelled && !isSilent()) playerReports(time);
         });
 
         // The audio played to its end. The cursor returns to where playback
@@ -716,11 +798,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         if (tell) {
           playout.setPlaybackRate(speed);
         }
-        const played = playout.playbackRate;
-        if (!Object.is(played, speed)) {
-          playbackRateRef.current = played;
-          setPlaybackRateState(played);
-        }
+        showPlayedRate(playout);
         // The cursor may not be at 0: a position kept across a same-audio
         // replacement, or one stored by `seekTo` while there was no player (a
         // restore for this file). Move the new player there now, so its own
@@ -796,9 +874,21 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     playback,
     audioChanged,
     playerReports,
+    playerRestsAt,
+    showPlayedRate,
+    isSilent,
     nextPlayer,
     dropDragCursor,
   ]);
+
+  const play = useCallback(
+    (startTime?: number, playDuration?: number) => {
+      // The app may have moved the audio element in this task: its event is to come.
+      followPlaceRef.current();
+      return playPlayback(startTime, playDuration);
+    },
+    [playPlayback]
+  );
 
   const seekTo = useCallback(
     // Held to the length of the audio: `Infinity` is its end. A time that is

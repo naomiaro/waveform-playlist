@@ -12,6 +12,7 @@ declare global {
       'daw-player': {
         ref?: RefObject<DawPlayerElement | null>;
         src?: string;
+        name?: string;
         'peaks-src'?: string;
         'wave-height'?: string | number;
         timescale?: boolean;
@@ -78,6 +79,7 @@ export default function WcPlayerExample() {
       <daw-player
         ref={waveformRef}
         src={`${BASE}/AlbertKader_Whiptails/01_Loop1.opus`}
+        name="Loop"
         peaks-src={`${BASE}/AlbertKader_Whiptails/01_Loop1.dat`}
         wave-height="96"
         timescale

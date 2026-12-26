@@ -137,7 +137,7 @@ The theme is a provider prop and not a view option: the transport controls, the 
 
 **Type:** `AnnotationStore` (from `@waveform-playlist/core`)
 
-The owner of the annotations. Make it with `useCreateAnnotationStore` and change the annotations with its methods, `set(list)`, `update(fn)` and `rename(from, to)`. The provider publishes what the store holds (`useAnnotations()`) and writes nothing back; the edge drag, the boundary keys and the list's text, id and action edits write to the store. The same prop on both providers, and the same store works under either.
+The owner of the annotations. Make it with `useCreateAnnotationStore` and change the annotations with its methods, `set(list)`, `update(fn)` and `rename(from, to)`. The provider publishes what the store holds (`useAnnotations()`) and keeps no copy; the edge drag, the boundary keys and the list's text, id and action edits write to the store, and so does the provider when the tempo moves the seconds of [tick-based annotations](/docs/react/guides/annotations#tick-based-annotations-and-the-tempo). The same prop on both providers, and the same store works under either.
 
 Without it there are no annotations: `useAnnotations().annotations` is `[]`, and the provider makes no store of its own. `usePlaybackControls().annotationStore` is this prop, or `undefined`.
 
@@ -217,6 +217,8 @@ The provider already logs the error. A throw from `onAdapterError` is written to
 
 Draw and analyse every track as one channel. It is a provider option and not a view option because the provider computes the peaks with it.
 
+It changes the drawing, not the sound. Bars average the channels' lowest and highest values, while the line at 2 samples per pixel and closer is their true mix, so channels that cancel each other show bars, and a flat line there.
+
 #### `regeneratePeaks`
 
 **Type:** `boolean`
@@ -228,7 +230,7 @@ Whether peaks are generated from the audio of a clip that has pre-computed ones 
 
 **Type:** `number[]`
 
-Array of zoom levels in samples per pixel. A clip with pre-computed peaks is blank at a level finer than they reach, unless [`regeneratePeaks`](#regeneratepeaks) is on: offer levels your peaks files reach.
+Array of zoom levels in samples per pixel. A clip with pre-computed peaks is blank at a level finer than they reach, unless [`regeneratePeaks`](#regeneratepeaks) is on: offer levels your peaks files reach. A clip drawn from its audio is drawn at any level.
 
 #### `automaticScroll`
 

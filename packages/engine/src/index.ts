@@ -7,6 +7,8 @@ export {
   createArrangement,
   defaultLoadSource,
   takeRefusal,
+  takeNotSaved,
+  trackRemovalRefusal,
   callPastAdapter,
   assertClipsOfTrackKind,
   assertNoOverlappingClips,

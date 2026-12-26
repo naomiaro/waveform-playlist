@@ -1,5 +1,6 @@
 // Shared page logic for the two precompiled-Faust demos (native transport and
 // Tone adapter). The pages differ only in how they create the adapter.
+import { ignoreHeldEnter } from '@waveform-playlist/core';
 import { registerFaustTremolo } from './faust-tremolo-effect.js';
 
 const COMPILED = new URL('/faust-compiled/', location.href).href;
@@ -34,6 +35,11 @@ export async function setupFaustDemo(editor) {
   // WAM hosting and worklets need a running context; these are click handlers,
   // so resuming here satisfies the browser's user-gesture rule.
   const resume = () => editor.adapter.audioContext.resume();
+
+  // A held Enter adds one effect, exports once and flips a Bypass once.
+  for (const id of ['add-worklet', 'add-wam', 'export', 'rack']) {
+    $(id).addEventListener('keydown', ignoreHeldEnter);
+  }
 
   // --- route 1: AudioWorklet effect via registerEffect ----------------------
   let registered = null;

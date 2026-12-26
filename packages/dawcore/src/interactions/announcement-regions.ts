@@ -13,8 +13,8 @@ const messages = (held: readonly Announcement[]) =>
  * The editor's two live regions (WCAG 4.1.3), as an element its template holds
  * from the first render, empty: a region that arrives with its text is not
  * read. Drawn on their own, so that a message does not render the editor. Each
- * message is an element that is added, so the same words twice are read twice,
- * and only what is added is read (`aria-atomic`).
+ * message is an element that is added, and only what is added is read
+ * (`aria-atomic`).
  */
 export function announcementRegions(announcer: Announcer): HTMLElement {
   const element = document.createElement('div');

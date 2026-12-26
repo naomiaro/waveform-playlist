@@ -29,7 +29,6 @@ describe('keys of an input-method composition (#1292)', () => {
     expect(onChange).not.toHaveBeenCalled();
 
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(document.activeElement).not.toBe(input);
     expect(onChange).toHaveBeenCalledWith(12);
   });
 

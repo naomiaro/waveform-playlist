@@ -12,6 +12,7 @@ import { createTrack } from '@waveform-playlist/core';
 import { makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
 import { addFakeTake } from './helpers/fake-take';
 import { installCustomStates, unavailable } from './helpers/unavailable';
+import { holdEnter, stopKeysOnTheWay } from './helpers/hold-enter';
 
 let customStates: ReturnType<typeof installCustomStates>;
 
@@ -90,6 +91,17 @@ describe.each(KINDS)('<$tag> linking', ({ tag, field }) => {
     expect(editor.tracks[0][field]).toBe(true);
     await redrawn(el);
     expect(inner(el).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('flips once however long Enter is held: the repeats are prevented', async () => {
+    await kickEditor();
+    const el = await place(button(tag, { for: 'kick' }));
+    expect(holdEnter(el)).toEqual({ first: true, repeat: false });
+    stopKeysOnTheWay(el);
+    expect(holdEnter(el), 'with a capture listener of the page').toEqual({
+      first: true,
+      repeat: false,
+    });
   });
 
   it('links by trackId and editor', async () => {
@@ -632,6 +644,36 @@ describe.each(KINDS)('<$tag> spoken name', ({ tag, key, english }) => {
     const given = await place(button(tag, { for: 'kick' }, 'Muet'));
     expect(nameOf(given)).toBe('Muet, Untitled');
   });
+});
+
+it.each([
+  ['from before the end of a take', true],
+  ['through a whole take', false],
+])('Enter held on <daw-mute-button> %s flips nothing at its end', async (_when, isDuring) => {
+  const editor = await kickEditor();
+  const el = await place(button('daw-mute-button', { for: 'kick' }));
+  // Whether the browser would press the button for this keydown.
+  const presses = (repeat: boolean) =>
+    inner(el).dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        repeat,
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+      })
+    );
+  if (!isDuring) expect(presses(false)).toBe(true);
+  const take = addFakeTake(editor._arrangement, kickId(editor));
+  await redrawn(el);
+  expect(unavailable(inner(el))).toBe(true);
+  expect(presses(!isDuring)).toBe(false);
+  take.end();
+  await redrawn(el);
+  expect(unavailable(inner(el))).toBe(false);
+  expect(presses(true)).toBe(false);
+  // The next press is the button's own.
+  expect(presses(false)).toBe(true);
 });
 
 describe.each(KINDS)('<$tag> state', ({ tag, field, key }) => {

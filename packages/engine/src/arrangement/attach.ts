@@ -45,6 +45,8 @@
  * v8: the playback key's `latency` is one number of seconds, and a player's says
  * what the app gave apart from what the browser reports.
  *
+ * v9: `takeTrackIds`, the tracks a take keeps, which the hosts read (`trackRemovalRefusal`).
+ *
  * Not a new key (#826): `subscribe` listeners are called with `{ type }`. The
  * engine does not call `subscribe`, and a listener that takes no argument
  * works with either copy. Nor that `recomputeStarts()` goes through the undo
@@ -58,14 +60,14 @@ import type { RecordingTake } from './takes';
 import type { Arrangement } from './types';
 
 export const ARRANGEMENT_ATTACH_DECODE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/attach-decode/v8'
+  '@waveform-playlist/engine/arrangement/attach-decode/v9'
 );
 export const ARRANGEMENT_ATTACH_TIME_BASE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/time-base/v8'
+  '@waveform-playlist/engine/arrangement/time-base/v9'
 );
 /** Its own version: an arrangement without the point is played, and fails unannounced. */
 export const ARRANGEMENT_FAILURES = Symbol.for('@waveform-playlist/engine/arrangement/failures/v1');
-export const ARRANGEMENT_PLAYBACK = Symbol.for('@waveform-playlist/engine/arrangement/playback/v8');
+export const ARRANGEMENT_PLAYBACK = Symbol.for('@waveform-playlist/engine/arrangement/playback/v9');
 
 /** What a player tells the arrangement it plays: a take starts at rest, at the position. */
 export interface ArrangementPlayback {

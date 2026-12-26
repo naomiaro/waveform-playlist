@@ -8,6 +8,7 @@ import {
   annotationRowKey,
   changedTickBasedAnnotation,
   formatAnnotationTime,
+  ignoreHeldEnter,
   isComposingKey,
   isContextMenuClick,
   updateAnnotationsIfValid,
@@ -437,6 +438,7 @@ const AnnotationListItem = React.memo(function AnnotationListItem({
                   title={control.title}
                   tabIndex={fieldTabIndex}
                   onClick={() => onControlClick(control, index)}
+                  onKeyDown={control.repeats ? undefined : ignoreHeldEnter}
                 >
                   {control.text ? (
                     control.text

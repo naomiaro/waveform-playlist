@@ -41,8 +41,9 @@ interface AnnotationHostEditor extends HTMLElement {
   /** Before the first ready a play does nothing: true then. */
   _refusePlayBeforeReady(): boolean;
   readonly _playheadHeld: boolean;
-  _secondsToTicks(seconds: number): number;
-  _ticksToSeconds(ticks: number): number;
+  _annotationSecondsToTicks(seconds: number): number;
+  _annotationTicksToSeconds(ticks: number): number;
+  readonly _hasAnnotationTempo: boolean;
   ppqn: number;
 }
 
@@ -304,7 +305,7 @@ export class DawAnnotationTrackElement extends LitElement {
     const index = list.findIndex((a) => a.id === id);
     if (index === -1) return;
     // The tempo conversion a tick-based edit needs of the editor.
-    const editor = this._hostEditor('_ticksToSeconds');
+    const editor = this._hostEditor('_annotationTicksToSeconds');
     const write = boundaryKeyWrite({
       list,
       index,
@@ -318,6 +319,7 @@ export class DawAnnotationTrackElement extends LitElement {
       console.warn(
         '[dawcore] daw-annotation-track: tick-based boundary edits need a parent <daw-editor> for tempo conversion' +
           (editorNotDefinedYet(this) ? ' (it is not defined yet)' : '') +
+          (editor ? ' (its engine is gone, and the next one is not there yet)' : '') +
           ' — call ignored'
       );
       return;

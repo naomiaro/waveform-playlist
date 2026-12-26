@@ -22,6 +22,9 @@ export interface SmartChannelProps {
   /** Linear gain applied to the drawn waveform bars (see `ChannelProps.gain`).
    *  Waveform rendering only — spectrogram and piano roll ignore it. */
   gain?: number;
+  /** Draws the waveform as a line through its samples (see
+   *  `ChannelProps.lineSamplesPerPixel`): `PeakData`'s field of that name. */
+  lineSamplesPerPixel?: number;
   /** Render mode: waveform, spectrogram, or both */
   renderMode?: RenderMode;
   /** Clip ID for spectrogram canvas registration */

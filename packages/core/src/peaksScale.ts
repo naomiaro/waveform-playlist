@@ -33,7 +33,9 @@ export function peaksReachZoom(
   samplesPerPixel: number,
   viewRate: number
 ): boolean {
-  return !(peaks.scale > peaksScaleAtZoom(samplesPerPixel, viewRate, peaks.sample_rate));
+  const needed = peaksScaleAtZoom(samplesPerPixel, viewRate, peaks.sample_rate);
+  // Nothing is finer than a peak for each sample: it reaches every zoom.
+  return !(peaks.scale > Math.max(1, needed));
 }
 
 /** The view that peaks are chosen for (`wantsGeneratedPeaks`, `peaksToDraw`). */
@@ -69,7 +71,7 @@ export function wantsGeneratedPeaks(
 /**
  * Which of a clip's peaks to draw now: the given ones where they reach the
  * zoom, until generated ones are both wanted (`wantsGeneratedPeaks`) and there.
- * Given ones that reach a zoom the generated ones do not are kept there.
+ * Generated ones reach every zoom: they are cut with their audio (`cutAudioPeaks`).
  * Undefined, a blank clip, when the clip has neither, and at a zoom finer than
  * its given peaks with no generated ones to draw.
  */
@@ -81,8 +83,7 @@ export function peaksToDraw<T extends { readonly scale: number; readonly sample_
   if (!given) return generated;
   const { samplesPerPixel, viewRate } = view;
   const drawable = peaksReachZoom(given, samplesPerPixel, viewRate) ? given : undefined;
-  if (!generated || !wantsGeneratedPeaks(given, view)) return drawable;
-  return peaksReachZoom(generated, samplesPerPixel, viewRate) ? generated : (drawable ?? generated);
+  return generated && wantsGeneratedPeaks(given, view) ? generated : drawable;
 }
 
 /**

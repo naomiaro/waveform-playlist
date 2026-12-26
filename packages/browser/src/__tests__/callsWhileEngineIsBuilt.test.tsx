@@ -13,11 +13,12 @@
 // keeps a build open, as an adapter that loads asynchronously does.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { act, waitFor, cleanup } from '@testing-library/react';
+import { act, render, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
 import {
   renderWithArrangement,
   testArrangement,
+  TestProvider,
   type ArrangementRender,
 } from './helpers/arrangementProvider';
 import {
@@ -31,9 +32,10 @@ import {
   useZoom,
   useSelectedTrackId,
   useSelection,
+  useTrackUse,
 } from '../contexts/providerContexts';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
-import type { EditorEngine } from '@waveform-playlist/engine';
+import type { Arrangement, EditorEngine } from '@waveform-playlist/engine';
 
 function makeTrack(id: string): ClipTrack {
   const clip = {
@@ -71,6 +73,7 @@ type Probe = ReturnType<typeof useSelection> &
   > & {
     masterVolume: number;
     isReady: boolean;
+    trackUse: ReturnType<typeof useTrackUse>;
     arrangement: ReturnType<typeof useArrangement>;
     engine: () => EditorEngine | null;
   };
@@ -95,8 +98,10 @@ const ProbeChild: React.FC = () => {
   const { masterVolume } = useMixer();
   const { isReady } = useTimeline();
   const arrangement = useArrangement();
+  const trackUse = useTrackUse();
   const { playoutRef } = useEngineRefs();
   probe = {
+    trackUse,
     arrangement,
     engine: () => playoutRef.current,
     ...selection,
@@ -545,6 +550,210 @@ describe('calls made while the engine is being rebuilt (#826)', () => {
       expect.stringContaining('arrangement subscriber'),
       expect.anything()
     );
+  });
+
+  describe('while the provider is hidden in an <Activity> (#1039)', () => {
+    // Hidden, the provider has no engine and hears nothing of the arrangement.
+    async function mountInActivity(arrangement: Arrangement) {
+      const tree = (mode: 'visible' | 'hidden') => (
+        <React.Activity mode={mode}>
+          <TestProvider arrangement={arrangement}>
+            <ProbeChild />
+          </TestProvider>
+        </React.Activity>
+      );
+      const view = render(tree('visible'));
+      await waitFor(() => expect(probe.isReady).toBe(true));
+      return {
+        hide: () => {
+          view.rerender(tree('hidden'));
+          expect(probe.engine()).toBeNull();
+        },
+        reveal: async () => {
+          view.rerender(tree('visible'));
+          await waitFor(() => expect(probe.engine()).not.toBeNull());
+        },
+      };
+    }
+
+    const selectedInProviderAndEngine = () => [
+      probe.selectedTrackId,
+      probe.engine()!.getState().selectedTrackId,
+    ];
+
+    it('the hide ends every subscription on the arrangement', async () => {
+      const arrangement = testArrangement([makeTrack('track-a')]);
+      const subscribe = arrangement.subscribe.bind(arrangement);
+      let open = 0;
+      vi.spyOn(arrangement, 'subscribe').mockImplementation((listener) => {
+        const unsubscribe = subscribe(listener);
+        open++;
+        return () => {
+          unsubscribe();
+          open--;
+        };
+      });
+      const { hide, reveal } = await mountInActivity(arrangement);
+      const whileVisible = open;
+      expect(whileVisible).toBeGreaterThan(0);
+      hide();
+      expect(open).toBe(0);
+      await reveal();
+      expect(open).toBe(whileVisible);
+    });
+
+    const waysToTakeTheTrackAway: [string, (arrangement: Arrangement) => void][] = [
+      ['removed', (arrangement) => arrangement.removeTrack('track-c')],
+      ['taken away by an undo', (arrangement) => arrangement.undo()],
+      ['given a new id', (arrangement) => arrangement.updateTrack('track-c', makeTrack('track-d'))],
+      // Nobody hears that it was a `setTracks`, which keeps the id in a visible provider.
+      ['dropped by setTracks', (arrangement) => arrangement.setTracks([makeTrack('track-a')])],
+    ];
+
+    it.each(waysToTakeTheTrackAway)(
+      'a selected track that is %s is not selected after the reveal',
+      async (_way, takeTrackAway) => {
+        const arrangement = testArrangement([makeTrack('track-a')]);
+        const { hide, reveal } = await mountInActivity(arrangement);
+        act(() => arrangement.addTrack(makeTrack('track-c'), { undoable: true }));
+        act(() => probe.setSelectedTrackId('track-c'));
+        hide();
+        act(() => takeTrackAway(arrangement));
+        await reveal();
+        expect(selectedInProviderAndEngine()).toEqual([null, null]);
+      }
+    );
+
+    it('a selected track that is still there stays selected', async () => {
+      const arrangement = testArrangement([makeTrack('track-a'), makeTrack('track-b')]);
+      const { hide, reveal } = await mountInActivity(arrangement);
+      act(() => probe.setSelectedTrackId('track-b'));
+      hide();
+      act(() => arrangement.removeTrack('track-a'));
+      await reveal();
+      expect(selectedInProviderAndEngine()).toEqual(['track-b', 'track-b']);
+    });
+
+    it('a track that setTracks dropped before the hide keeps its id for when it comes back', async () => {
+      const arrangement = testArrangement([makeTrack('track-a'), makeTrack('track-b')]);
+      const { hide, reveal } = await mountInActivity(arrangement);
+      act(() => probe.setSelectedTrackId('track-b'));
+      const tracks = arrangement.getTracks();
+      act(() => arrangement.setTracks([]));
+      hide();
+      await reveal();
+      expect(selectedInProviderAndEngine()).toEqual(['track-b', 'track-b']);
+      act(() => arrangement.setTracks(tracks));
+      expect(selectedInProviderAndEngine()).toEqual(['track-b', 'track-b']);
+    });
+
+    it('an id chosen before its track is added is kept through a reveal', async () => {
+      const arrangement = testArrangement([makeTrack('track-a'), makeTrack('track-b')]);
+      const { hide, reveal } = await mountInActivity(arrangement);
+      act(() => probe.setSelectedTrackId('track-b'));
+      hide();
+      act(() => {
+        arrangement.removeTrack('track-b');
+        probe.setSelectedTrackId('track-c');
+      });
+      await reveal();
+      expect(selectedInProviderAndEngine()).toEqual(['track-c', 'track-c']);
+    });
+
+    it('a track chosen while hidden and then removed is not selected after the reveal', async () => {
+      const arrangement = testArrangement([makeTrack('track-a'), makeTrack('track-b')]);
+      const { hide, reveal } = await mountInActivity(arrangement);
+      hide();
+      act(() => probe.setSelectedTrackId('track-b'));
+      act(() => arrangement.removeTrack('track-b'));
+      await reveal();
+      expect(selectedInProviderAndEngine()).toEqual([null, null]);
+    });
+
+    it('so is one whose choice waited for the end of an event and landed after the hide', async () => {
+      const arrangement = testArrangement([makeTrack('track-a'), makeTrack('track-b')]);
+      const { hide, reveal } = await mountInActivity(arrangement);
+      act(() => probe.trackUse.selectAfterEvent('track-b'));
+      hide();
+      await act(() => settle(5));
+      expect(probe.selectedTrackId).toBe('track-b');
+      act(() => arrangement.removeTrack('track-b'));
+      await reveal();
+      expect(selectedInProviderAndEngine()).toEqual([null, null]);
+    });
+
+    it('the same id chosen again after its track went is kept, as any id without a track', async () => {
+      const arrangement = testArrangement([makeTrack('track-a'), makeTrack('track-b')]);
+      const { hide, reveal } = await mountInActivity(arrangement);
+      act(() => probe.setSelectedTrackId('track-b'));
+      hide();
+      act(() => arrangement.removeTrack('track-b'));
+      act(() => probe.setSelectedTrackId('track-b'));
+      await reveal();
+      expect(selectedInProviderAndEngine()).toEqual(['track-b', 'track-b']);
+    });
+
+    it('a track that setTracks takes and brings back while hidden stays selected', async () => {
+      const arrangement = testArrangement([makeTrack('track-a'), makeTrack('track-b')]);
+      const { hide, reveal } = await mountInActivity(arrangement);
+      act(() => probe.setSelectedTrackId('track-b'));
+      const tracks = arrangement.getTracks();
+      hide();
+      act(() => arrangement.setTracks([]));
+      act(() => arrangement.setTracks(tracks));
+      await reveal();
+      expect(selectedInProviderAndEngine()).toEqual(['track-b', 'track-b']);
+    });
+
+    it('an id that setTracks dropped before the hide and that is chosen again is kept', async () => {
+      const arrangement = testArrangement([makeTrack('track-a'), makeTrack('track-b')]);
+      const { hide, reveal } = await mountInActivity(arrangement);
+      act(() => probe.setSelectedTrackId('track-b'));
+      act(() => arrangement.setTracks([]));
+      hide();
+      act(() => probe.setSelectedTrackId('track-b'));
+      await reveal();
+      expect(selectedInProviderAndEngine()).toEqual(['track-b', 'track-b']);
+    });
+
+    it.each([false, true])(
+      'a mount effect that selects a track and drops it with setTracks keeps the id (StrictMode: %s)',
+      async (isStrict) => {
+        const arrangement = testArrangement([makeTrack('track-a'), makeTrack('track-b')]);
+        const SelectAndDrop: React.FC = () => {
+          const { setSelectedTrackId } = useEditorControls();
+          const isDone = React.useRef(false);
+          React.useEffect(() => {
+            if (isDone.current) return;
+            isDone.current = true;
+            setSelectedTrackId('track-b');
+            arrangement.setTracks([makeTrack('track-a')]);
+          }, [setSelectedTrackId]);
+          return null;
+        };
+        const tree = (
+          <TestProvider arrangement={arrangement}>
+            <ProbeChild />
+            <SelectAndDrop />
+          </TestProvider>
+        );
+        render(isStrict ? <React.StrictMode>{tree}</React.StrictMode> : tree);
+        await waitFor(() => expect(probe.isReady).toBe(true));
+        expect(selectedInProviderAndEngine()).toEqual(['track-b', 'track-b']);
+      }
+    );
+
+    it('an id that setTracks dropped between two hides is kept through the second', async () => {
+      const arrangement = testArrangement([makeTrack('track-a'), makeTrack('track-b')]);
+      const { hide, reveal } = await mountInActivity(arrangement);
+      act(() => probe.setSelectedTrackId('track-b'));
+      hide();
+      await reveal();
+      act(() => arrangement.setTracks([]));
+      hide();
+      await reveal();
+      expect(selectedInProviderAndEngine()).toEqual(['track-b', 'track-b']);
+    });
   });
 
   it('a play queued behind the rebuild plays the range the highlight shows', async () => {

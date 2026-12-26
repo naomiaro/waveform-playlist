@@ -13,9 +13,12 @@ describe('parseClockTime', () => {
     expect(parseClockTime(text)).toBe(seconds);
   });
 
-  it.each(['', 'four', '-1', '1:60', '1.5:00', '1:2:3:4', '1:', '1e3'])('refuses %j', (text) => {
-    expect(parseClockTime(text)).toBeNull();
-  });
+  it.each(['', 'four', '-1', '1:60', '1.5:00', '1:2:3:4', '1:', '1e3', '9'.repeat(400)])(
+    'refuses %j',
+    (text) => {
+      expect(parseClockTime(text)).toBeNull();
+    }
+  );
 
   it('reads back what a clip shows', () => {
     for (const seconds of [0, 0.001, 59.999, 61.25, 3600, 7325.042]) {
