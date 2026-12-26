@@ -140,7 +140,10 @@ export class FakeContext {
           this.sources.push(started);
         },
         stop: (when = 0) => {
-          if (started) started.stop = Math.max(when, this.currentTime);
+          // One that has ended stays ended.
+          if (started && started.stop > this.currentTime) {
+            started.stop = Math.max(when, this.currentTime);
+          }
         },
       }
     );

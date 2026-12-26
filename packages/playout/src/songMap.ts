@@ -35,7 +35,7 @@ export interface SongMap {
    */
   stepFrom(seconds: number, limit: number): TempoStep;
   /**
-   * The same when Tone is at `tick` there, less than a tick from the song: at
+   * The same when Tone is at `tick` there, up to a few ticks from the song: at
    * the end of the step it is on the song's tick.
    */
   stepFromTick(seconds: number, tick: number, limit: number): TempoStep;
@@ -68,7 +68,8 @@ export function createSongMap(time: MusicalTime, ppqn: number, tonePpq: number):
   };
 
   const stepFromTick = (seconds: number, tick: number, limit: number): TempoStep => {
-    const until = Math.min(seconds + GLIDE_STEP, limit);
+    // With few ticks in a beat it takes some more of them.
+    const until = Math.min(Math.max(seconds + GLIDE_STEP, secondsAt(tick + 4)), limit);
     return { bpm: Math.max(1, bpmFor(tickAt(until) - tick, until - seconds)), until };
   };
 

@@ -1,6 +1,8 @@
 import './helpers/realTone';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Tone from 'tone';
+import { tempoOf } from '@waveform-playlist/core';
+import { songTempo } from '../songTempo';
 import {
   appBeats,
   heard,
@@ -30,6 +32,7 @@ afterEach(() => {
 /** The warnings of a test that expects some. */
 const warnings = () => warn.mock.calls.splice(0).map((args: unknown[]) => String(args[0]));
 
+const LOOKAHEAD = 0.1;
 const beat = (n: number) => n * PPQN;
 const expectSameTimes = (
   clips: { beat: number; when: number }[],
@@ -67,7 +70,7 @@ describe('an app event on a beat is heard with the clip there', () => {
     app.forEach(({ time }, i) => expect(Math.abs(time - heard(page)[i].when)).toBeLessThan(5e-5));
   });
 
-  // Tone keeps the last 1000 changes of its bpm, and counts its ticks from them.
+  // More changes of the bpm than the last 1000, which any other param of Tone keeps.
   it('a glide of two minutes', async () => {
     const glide = tempos(
       { tick: 0, bpm: 60 },
@@ -108,6 +111,143 @@ describe('an app event on a beat is heard with the clip there', () => {
     });
     const appThirds = app.filter((event) => event.beat === 3);
     expectSameTimes(thirds, appThirds);
+  });
+
+  // The part of a tick that is left at the end is more than one at the start.
+  it('a loop that ends slower than it starts, the event on its first beat too', async () => {
+    const slower = tempos({ tick: 0, bpm: 160 }, { tick: beat(2), bpm: 40 });
+    const { engine } = await newEditor(page, slower, { ppqn: 192 });
+    const app = appBeats(page);
+    // Two beats of 0.375 s, and 10.1 ticks of 1/128 s.
+    engine.setLoopRegion(0, 0.75 + 10.1 / 128);
+    engine.setLoopEnabled(true);
+    engine.play(0);
+    page.advance(5);
+    const clips = heard(page);
+    expect(clips.filter((clip) => clip.beat === 0).length).toBeGreaterThan(4);
+    expect(app.map((event) => event.beat)).toEqual(clips.map((clip) => clip.beat));
+    app.forEach(({ time }, i) => expect(Math.abs(time - clips[i].when)).toBeLessThan(1 / 128));
+  });
+
+  it('a loop whose tempo changes: the app’s events go back with it', async () => {
+    const { engine, arrangement } = await newEditor(page, steady(120));
+    const app = appBeats(page);
+    engine.setLoopRegion(1, 2);
+    engine.setLoopEnabled(true);
+    engine.play(1);
+    page.advance(0.32);
+    // Little enough to be caught up with, and the Transport is not started again.
+    arrangement.setMusicalTime(steady(126));
+    page.advance(4);
+    expect(warnings()).toEqual([]);
+    const later = (time: number) => time > 11;
+    const clips = heard(page).filter(({ when }) => later(when));
+    expect(clips.length).toBeGreaterThan(5);
+    expectSameTimes(
+      clips,
+      app.filter(({ time }) => later(time))
+    );
+  });
+
+  it('a loop from between two ticks: an event on the tick before is not in it', async () => {
+    const { engine } = await newEditor(page, steady(120));
+    const app = appBeats(page);
+    const start = 1 + 0.5 / (2 * PPQN);
+    engine.setLoopRegion(start, start + 0.9);
+    engine.setLoopEnabled(true);
+    engine.play(start);
+    page.advance(3);
+    expect(new Set(app.map((event) => event.beat))).toEqual(new Set([3]));
+  });
+
+  // The adapter is told seconds, so the engine tells it a new loop: another user may not.
+  it.each([
+    ['near', steady(122)],
+    ['far', steady(60)],
+    ['later in the loop', tempos({ tick: 0, bpm: 120 }, { tick: beat(3), bpm: 60 })],
+  ])('a loop that keeps its seconds at a new tempo, %s', async (_, time) => {
+    const { adapter, engine } = await newEditor(page, steady(120));
+    engine.dispose({ keepAdapter: true });
+    const loop: number[] = [];
+    page.transport.on('loop', (at: number) => loop.push(at));
+    adapter.setLoop?.(true, 1, 2);
+    adapter.play(1);
+    page.advance(0.3);
+    adapter.setMusicalTime?.(time);
+    page.advance(4);
+    const start = 10 + 0.1;
+    expect(loop).toHaveLength(4);
+    loop.forEach((at, i) => expect(Math.abs(at - (start + i + 1))).toBeLessThan(0.0012));
+  });
+
+  it('a small change does not start the Transport again, which would stop an app’s loop', async () => {
+    const { engine, arrangement } = await newEditor(page, steady(120));
+    engine.play(0);
+    page.advance(0.4);
+    const started = vi.fn();
+    page.transport.on('start', started);
+    page.transport.on('stop', started);
+    arrangement.setMusicalTime(steady(121));
+    page.advance(1);
+    expect(started).not.toHaveBeenCalled();
+  });
+
+  it('a new tempo: Tone runs at half to twice the song’s while it catches up', async () => {
+    const { engine, arrangement } = await newEditor(page, steady(120));
+    for (const bpm of [126, 100, 131, 70, 64, 150, 149]) {
+      engine.play(0);
+      page.advance(1.1);
+      arrangement.setMusicalTime(steady(bpm));
+      for (let i = 0; i < 20; i++) {
+        expect(page.transport.bpm.value).toBeGreaterThanOrEqual(bpm / 2 - 1e-6);
+        expect(page.transport.bpm.value).toBeLessThanOrEqual(bpm * 2 + 1e-6);
+        page.advance(0.02);
+      }
+      page.advance(0.3);
+      expect(page.transport.bpm.value).toBeCloseTo(bpm, 9);
+    }
+  });
+
+  it.each([
+    [0, 2.05],
+    [0.55, 2.5],
+  ])(
+    'few ticks in a beat: an app’s events stay with the clips, loop %s to %s',
+    async (from, to) => {
+      const { engine } = await newEditor(page, steady(120), { ppqn: 4 });
+      const app = appBeats(page);
+      engine.setLoopRegion(from, to);
+      engine.setLoopEnabled(true);
+      engine.play(from);
+      page.advance(10);
+      // Right after a wrap Tone is up to a tick off; it is where the song is again by now.
+      const others = (list: { beat: number }[]) => list.filter(({ beat: n }) => n === 3);
+      const clips = others(heard(page)) as ReturnType<typeof heard>;
+      expect(clips.length).toBeGreaterThan(3);
+      expectSameTimes(clips, others(app) as typeof app);
+    }
+  );
+
+  it('a play from a hair before the loop’s end goes on after it', async () => {
+    const { engine } = await newEditor(page, steady(120));
+    const app = appBeats(page);
+    engine.setLoopRegion(1, 2);
+    engine.setLoopEnabled(true);
+    engine.play(2 - 2e-9);
+    page.advance(1.3);
+    expect(heard(page).map((clip) => clip.beat)).toEqual([4, 5, 6]);
+    expectSameTimes(heard(page), app);
+  });
+
+  it('a clip a hair before the loop’s end is not started for nothing', async () => {
+    const { engine } = await newEditor(page, steady(120));
+    engine.setLoopRegion(1, 2 + 4e-9);
+    engine.setLoopEnabled(true);
+    engine.play(1);
+    page.advance(2.5);
+    expect(
+      new Set(page.raw.sources.map(({ buffer }) => (buffer as never as { beat: number }).beat))
+    ).toEqual(new Set([2, 3]));
   });
 
   it('a new tempo while it plays', async () => {
@@ -237,6 +377,58 @@ describe('an app that sets Tone’s tempo itself', () => {
     });
   });
 
+  it('at the end of a loop: the clips before the end play', async () => {
+    const { engine } = await newEditor(page, steady(120));
+    engine.setLoopRegion(0, 1.01);
+    engine.setLoopEnabled(true);
+    engine.play(0);
+    page.advance(0.98);
+    page.transport.bpm.value = 5;
+    page.advance(1);
+    expect(warnings()).toHaveLength(1);
+    expect(heard(page).map((clip) => clip.beat)).toEqual([0, 1, 2, 0, 1]);
+  });
+
+  it('and a page that stands still then: no clip is left out', async () => {
+    const { engine } = await newEditor(page, steady(120));
+    engine.play(0);
+    page.advance(0.3);
+    page.transport.bpm.value = 5;
+    page.raw.currentTime += 0.8;
+    page.context.emit('tick');
+    page.advance(1);
+    expect(warnings()).toHaveLength(1);
+    expect(heard(page).map((clip) => clip.beat)).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  // Tone takes two times this close for one.
+  it.each([-4e-7, 4e-7])('not when a step of a glide is %s s from an update', async (off) => {
+    const glide = tempos(
+      { tick: 0, bpm: 60 },
+      { tick: beat(16), bpm: 180, interpolation: 'linear' }
+    );
+    const { engine } = await newEditor(page, glide);
+    const start = page.transport.now();
+    engine.play(0);
+    const cancel = vi.spyOn(page.transport.bpm, 'cancelScheduledValues');
+    for (let i = 1; i < 60; i++) {
+      page.raw.currentTime = start - LOOKAHEAD + i * 0.05 + off;
+      page.context.emit('tick');
+    }
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it('ahead of time: it is taken back before it is heard', async () => {
+    const { engine } = await newEditor(page, steady(120));
+    const app = appBeats(page);
+    engine.play(0);
+    page.advance(1.02);
+    page.transport.bpm.setValueAtTime(300, '+1.45');
+    page.advance(3);
+    expect(warnings()).toHaveLength(1);
+    expectSameTimes(heard(page), app);
+  });
+
   it('while the editor is at rest too', async () => {
     await newEditor(page, steady(90));
     page.transport.bpm.value = 150;
@@ -266,12 +458,72 @@ describe('an app that sets Tone’s tempo itself', () => {
     expect(warnings()[0]).toContain('150');
   });
 
+  it('may, once the adapter is gone', async () => {
+    const { adapter, engine } = await newEditor(page, steady(90));
+    engine.dispose({ keepAdapter: true });
+    adapter.setMusicalTime?.(steady(90));
+    adapter.dispose();
+    page.transport.bpm.value = 150;
+    page.advance(1);
+    expect(page.transport.bpm.value).toBeCloseTo(150, 9);
+  });
+
   it('gets no warning for what another editor left', async () => {
     const { engine } = await newEditor(page, steady(90));
     engine.dispose();
     await newEditor(page, steady(100));
     expect(page.transport.bpm.value).toBeCloseTo(100, 9);
   });
+});
+
+describe('an app that runs Tone’s Transport itself', () => {
+  it('a pause of it leaves the position where it is', async () => {
+    const { engine } = await newEditor(page, steady(90));
+    engine.play(0);
+    page.advance(1);
+    page.transport.pause();
+    page.advance(0.1);
+    const position = engine.getCurrentTime();
+    page.advance(2);
+    expect(engine.getCurrentTime()).toBe(position);
+    expect(Math.abs(position - 1)).toBeLessThan(0.1);
+  });
+
+  it('a start of it plays the clips at the song’s tempo, on time', async () => {
+    await newEditor(page, steady(90));
+    const app = appBeats(page);
+    page.transport.start();
+    page.advance(4);
+    expect(app.length).toBeGreaterThan(4);
+    expectSameTimes(heard(page), app);
+  });
+});
+
+// The clock of a browser goes on between two lines of one task, and Tone reads
+// it for each half of a conversion: in a glide the two can have two tempos.
+it('a clip put into a glide is on its tick, with a clock that moves at every reading', async () => {
+  const glide = tempos({ tick: 0, bpm: 60 }, { tick: beat(30), bpm: 180, interpolation: 'linear' });
+  const { engine } = await newEditor(page, glide, { beats: 0 });
+  let time = page.raw.currentTime;
+  Object.defineProperty(page.raw, 'currentTime', {
+    get: () => (time += 2e-4),
+    set: (value: number) => {
+      time = value;
+    },
+  });
+  const { ticksToSeconds } = tempoOf(glide, PPQN);
+  const { _scheduledEvents } = page.transport as unknown as {
+    _scheduledEvents: Record<string, { event: { time: number } }>;
+  };
+  engine.play(0);
+  for (let i = 0; i < 2000; i++) {
+    const song = songTempo();
+    const event = song.schedule(ticksToSeconds(beat(25) + i), () => {});
+    const [{ event: placed }] = Object.values(_scheduledEvents);
+    expect(placed.time).toBe(beat(25) + i);
+    song.clear(event);
+    if (i % 10 === 0) page.advance(0.01);
+  }
 });
 
 describe('two editors on Tone’s one Transport', () => {

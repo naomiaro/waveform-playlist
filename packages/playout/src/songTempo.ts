@@ -6,6 +6,11 @@ type Transport = ReturnType<typeof getTransport>;
 
 /** How far ahead of Tone's clock its tempos are written, in seconds. */
 const WRITTEN_AHEAD = 2;
+/**
+ * Two places this close are one, in seconds: a clip's time is on a grid of its
+ * own (core's `clipTimeUnits`), some nanoseconds from the same beat in seconds.
+ */
+const SAME_PLACE = 1e-6;
 
 /** The bpm of a Transport nobody has set. */
 const TONE_DEFAULT_BPM = 120;
@@ -290,7 +295,7 @@ export class SongTempo {
 
   private fireInPass(event: SongEvent, placed: PlacedEvent): void {
     const time = this.timeOf(event.seconds);
-    const isAfterPass = time >= Math.min(this.wrapTime, this.endTime) - 1e-9;
+    const isAfterPass = time >= Math.min(this.wrapTime, this.endTime) - SAME_PLACE;
     if (placed.firedIn === this.passCount || isAfterPass) return;
     placed.firedIn = this.passCount;
     event.callback(time);
@@ -319,7 +324,9 @@ export class SongTempo {
     this.hold(owner);
     this.placeEvents();
     this.player = { owner, onPass, onEnd };
-    this.loop = this.usableLoop(loop);
+    // From a loop's end on, a play goes on after it, as in the engine.
+    const isAtLoopEnd = loop !== null && Math.abs(loop.end - seconds) < SAME_PLACE;
+    this.loop = isAtLoopEnd ? null : this.usableLoop(loop);
     this.end = end;
     this.passes = [];
     this.beginPass(time, seconds);
@@ -494,12 +501,17 @@ export class SongTempo {
     const tick = this.transport.getTicksAtTime(now);
     if (Math.abs(tick - this.map.tickAt(seconds)) < TICK_EPSILON) {
       this.write({ time: now, seconds });
+      this.applyLoop();
       this.fireUntil(seconds);
       return;
     }
     const step = this.map.catchUp(seconds, tick, this.wrapPlace(seconds));
-    if (step) this.write({ time: now, seconds }, step);
-    else this.jump(now, seconds);
+    if (step) {
+      this.write({ time: now, seconds }, step);
+      this.applyLoop();
+    } else {
+      this.jump(now, seconds);
+    }
     this.fireUntil(step?.until ?? seconds);
   }
 
@@ -507,11 +519,16 @@ export class SongTempo {
   private readonly onToneLoopEnd = (toneTime: number): void => {
     if (!this.pass || !this.loop) return;
     this.passWraps(toneTime + 1e-6);
-    // Tone goes to `loopStart` now. The song is a part of a tick past it when
-    // the loop's end is between two ticks.
-    const tick = wholeTick(this.map.tickAt(this.positionAt(toneTime)) + 0.01);
-    this.atOneTempo(() => (this.transport.loopStart = Ticks(tick) as never));
   };
+
+  /**
+   * The tick Tone goes back to: the first of the loop, so that what an app has
+   * on it is called. It does so on a whole tick after the loop's end, and the
+   * song is that much past the start by then, or before that tick.
+   */
+  private get loopStartTick(): number {
+    return this.loop ? Math.ceil(this.map.tickAt(this.loop.start) - TICK_EPSILON) : 0;
+  }
 
   /** A loop shorter than a tick is played through, as on the native transport. */
   private usableLoop(loop: SongLoop | null): SongLoop | null {
@@ -524,7 +541,8 @@ export class SongTempo {
     const { transport, loop, map } = this;
     if (loop) {
       const end = Math.ceil(map.tickAt(loop.end) - TICK_EPSILON) - 0.01;
-      this.atOneTempo(() => (transport.loopStart = Ticks(map.tickAt(loop.start)) as never));
+      const start = this.loopStartTick;
+      this.atOneTempo(() => (transport.loopStart = Ticks(start) as never));
       this.atOneTempo(() => (transport.loopEnd = Ticks(end) as never));
     } else {
       transport.loopEnd = Infinity;
@@ -568,7 +586,8 @@ export class SongTempo {
       const limit = this.wrapPlace(cursor.seconds);
       this.writeStep(
         cursor,
-        cursor.tick === undefined
+        cursor.tick === undefined ||
+          Math.abs(cursor.tick - map.tickAt(cursor.seconds)) < TICK_EPSILON
           ? map.stepFrom(cursor.seconds, limit)
           : map.stepFromTick(cursor.seconds, cursor.tick, limit)
       );
@@ -579,15 +598,8 @@ export class SongTempo {
     this.writeBpm(bpm, time);
     const wrap = this.wrapPlace(seconds);
     if (this.loop && until >= wrap && wrap !== Infinity) {
-      const { start, end } = this.loop;
-      const place = start + wrap - end;
-      const tick = this.map.tickAt(place);
-      const isOnTick = tick - wholeTick(tick) < TICK_EPSILON;
-      this.cursor = {
-        time: time + wrap - seconds,
-        seconds: place,
-        ...(isOnTick ? {} : { tick: wholeTick(tick) }),
-      };
+      const place = this.loop.start + wrap - this.loop.end;
+      this.cursor = { time: time + wrap - seconds, seconds: place, tick: this.loopStartTick };
     } else {
       this.cursor = until === Infinity ? null : { time: time + until - seconds, seconds: until };
     }
@@ -672,8 +684,10 @@ export class SongTempo {
   /** Whether Tone's tempo, now or as far as it is written, is another than the song's. */
   private isForeign(now: number): boolean {
     return [now, now + WRITTEN_AHEAD - 0.1].some((time) => {
-      const own = this.writtenAt(time);
-      return own !== undefined && !isSameBpm(this.transport.bpm.getValueAtTime(time), own);
+      const found = this.transport.bpm.getValueAtTime(time);
+      // Around a step: Tone takes two times that are this close for one.
+      const own = [time - 1e-5, time, time + 1e-5].map((at) => this.writtenAt(at));
+      return own.every((bpm) => bpm !== undefined && !isSameBpm(found, bpm));
     });
   }
 
