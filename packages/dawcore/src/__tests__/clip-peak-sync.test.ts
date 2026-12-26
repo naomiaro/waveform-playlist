@@ -63,6 +63,7 @@ function createMockHost(overrides: Partial<ClipPeakSyncHost> = {}): ClipPeakSync
   return {
     _inPage: true,
     renderSamplesPerPixel: 1024,
+    _exactSpp: 1024,
     effectiveSampleRate: 48000,
     mono: false,
     _clipSources: new Map(),
@@ -355,6 +356,33 @@ describe('syncPeaksForChangedClips: peaks in progress (#1010)', () => {
 
     expect(host._peaksData.get('c')).toBe(late);
   });
+
+  it.each([
+    [44100, 1024, 2], // another rate than the audio's
+    [48000, 1023.5, 2],
+    [48000, 2, 2], // a line
+    [48000, 1024, 1], // bars that do not follow the box
+  ])(
+    'moved while a job runs, at %i Hz and %d samples per pixel: %i requests',
+    async (effectiveSampleRate, zoom, requests) => {
+      const buf = makeAudioBuffer();
+      const { generatePeaks, releases } = heldPipeline();
+      const host = createMockHost({
+        effectiveSampleRate,
+        _exactSpp: zoom,
+        renderSamplesPerPixel: Math.ceil(zoom),
+        _peakPipeline: pipelineOf({ generatePeaks }),
+      });
+      const clip = makeClip('c', 0, 24000, buf);
+      syncPeaksForChangedClips(host, [makeTrack('t', [clip])]);
+      syncPeaksForChangedClips(host, [makeTrack('t', [{ ...clip, start: 0.01 }])]);
+      expect(generatePeaks).toHaveBeenCalledTimes(requests);
+      const cuts = releases.map(() => makePeakData());
+      releases.forEach((release, i) => release(cuts[i]));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(host._peaksData.get('c')).toBe(cuts[requests - 1]);
+    }
+  );
 
   it('a part that starts elsewhere, of the same length, makes its peaks', () => {
     const buf = makeAudioBuffer();

@@ -41,6 +41,7 @@ function hostWith(clips: Clip[], file: WaveformData | Error) {
     mono: false as boolean,
     regeneratePeaks: false as boolean,
     renderSamplesPerPixel: 1024,
+    _exactSpp: 1024,
     effectiveSampleRate: RATE,
     _clipWidth: () => 0,
     audioContext: { sampleRate: RATE },
@@ -89,6 +90,16 @@ describe('PeaksFiles', () => {
     expect(files.loadingData(loading('c'))).toBeDefined();
     expect(host._recomputeDuration).toHaveBeenCalled();
     expect(host.requestUpdate).toHaveBeenCalled();
+  });
+
+  it('fills the box of the clip at a zoom that lies between whole samples', async () => {
+    const { host, files } = hostWith([loading('c')], peaksFile(1));
+    Object.assign(host, { _exactSpp: 200.1, renderSamplesPerPixel: 201, _clipWidth: () => 240 });
+    await files.request(loading('c'), '/a.dat');
+    expect(files.preview('c')!.length).toBe(240);
+    Object.assign(host, { _exactSpp: 300.1, renderSamplesPerPixel: 301, _clipWidth: () => 160 });
+    files.recut();
+    expect(files.preview('c')!.length).toBe(160);
   });
 
   it('a file at another rate is drawn too, with a warning', async () => {

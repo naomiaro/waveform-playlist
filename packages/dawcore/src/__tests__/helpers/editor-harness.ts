@@ -14,9 +14,15 @@ import { drawnChannelCount } from '@waveform-playlist/core';
 import type { DawEditorElement } from '../../elements/daw-editor';
 
 /** The minimal AudioBuffer the editor and the arrangement read. */
-export function makeAudioBuffer(seconds = 2, sampleRate = 48000, channels = 1): AudioBuffer {
+export function makeAudioBuffer(
+  seconds = 2,
+  sampleRate = 48000,
+  channels = 1,
+  /** Every sample. */
+  sample = 0
+): AudioBuffer {
   const length = Math.round(seconds * sampleRate);
-  const data = Array.from({ length: channels }, () => new Float32Array(length));
+  const data = Array.from({ length: channels }, () => new Float32Array(length).fill(sample));
   return {
     length,
     duration: length / sampleRate,
@@ -364,10 +370,10 @@ export type PipelineStub = Record<
   | 'cacheWaveformData'
   | 'hasPeaks'
   | 'needsGeneration'
-  | 'releaseFinePeaks'
   | 'needsWorker'
   | 'reextractPeaks'
-  | 'getBaseScalePeaks'
+  | 'segmentScale'
+  | 'segmentPeaks'
   | 'failedAttempts'
   | 'drawnChannels'
   | 'terminate',
@@ -384,10 +390,10 @@ function pipelineStubMethods(): PipelineStub {
     cacheWaveformData: vi.fn(),
     hasPeaks: vi.fn().mockReturnValue(false),
     needsGeneration: vi.fn().mockReturnValue(false),
-    releaseFinePeaks: vi.fn(),
     needsWorker: vi.fn().mockReturnValue(true),
     reextractPeaks: vi.fn().mockReturnValue(new Map()),
-    getBaseScalePeaks: vi.fn().mockReturnValue(null),
+    segmentScale: vi.fn().mockReturnValue(null),
+    segmentPeaks: vi.fn().mockReturnValue(null),
     failedAttempts: vi.fn().mockReturnValue(0),
     drawnChannels: vi.fn(stubDrawnChannels),
     terminate: vi.fn(),

@@ -14,12 +14,19 @@ export type Bits = 8 | 16;
  * PeakData - result of peak extraction
  */
 export interface PeakData {
-  /** Number of peak pairs extracted */
+  /** The width in pixels: the number of peak pairs, or fewer with `lineSamplesPerPixel`. */
   length: number;
   /** Array of peak data for each channel (interleaved min/max) */
   data: Peaks[];
   /** Bit depth of peak data */
   bits: Bits;
+  /**
+   * Set where the waveform is drawn as a line through the audio's samples, at
+   * the closest zooms: each pair is one sample (its min and max are equal), and
+   * this many of them fill a pixel, 2 or fewer, a fraction included. Without
+   * it a pair fills a pixel, and is drawn as a bar.
+   */
+  lineSamplesPerPixel?: number;
 }
 
 export interface WaveformConfig {

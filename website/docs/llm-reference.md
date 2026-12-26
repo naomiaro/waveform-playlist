@@ -3671,6 +3671,7 @@ type MeterSource = ValueSource<MeterLevels>;
 interface RecordingProgress {
   duration: number; // Elapsed recording time in seconds
   peaks: (Int8Array | Int16Array)[]; // Per-channel min/max peak pairs for the live preview
+  lineSamplesPerPixel?: number; // Set at the closest zooms: pairs of one sample each, this many per pixel, drawn as a line
 }
 type RecordingProgressSource = ValueSource<RecordingProgress>;
 ```
@@ -5668,13 +5669,102 @@ function wantsGeneratedPeaks(
   given: { readonly scale: number; readonly sample_rate: number } | undefined,
   view: PeaksView
 ): boolean;
-/** The peaks to draw now: the generated ones where they are wanted, there and fine enough, else the
+/** The peaks to draw now: the generated ones where they are wanted and there, else the
  *  given ones where they reach the zoom. Undefined, a blank clip, when there is neither. */
 function peaksToDraw<T extends { readonly scale: number; readonly sample_rate: number }>(
   given: T | undefined,
   generated: T | undefined,
   view: PeaksView
 ): T | undefined;
+// The closest zooms (sampleLine.ts): from 2 of the audio's samples per pixel on, a line through
+// them in place of bars. Peaks for it have one sample per pair and PeakData.lineSamplesPerPixel.
+
+/** How many of the peaks' own samples fill a pixel where the waveform is a line; undefined where
+ *  it is bars (more than 2, or peaks coarser than one sample each). */
+function sampleLineZoom(
+  peaksScale: number,
+  samplesPerPixel: number,
+  viewRate?: number,
+  peaksRate?: number
+): number | undefined;
+/** The scale to make peaks at for a zoom: 1 where the waveform is a line, else peaksScaleAtZoom. */
+function generatedPeaksScale(samplesPerPixel: number, viewRate: number, peaksRate: number): number;
+/** Peaks of one sample each, marked to be drawn as a line at `zoom`, `width` pixels wide at most.
+ *  `played` is how many samples the clip plays: cut one more, and its line ends on the way to it. */
+function sampleLinePeaks(
+  peaks: PeakData,
+  zoom: number,
+  options?: { played?: number; width?: number }
+): PeakData;
+/** Adds what the line shows between two x positions to ctx's current path, with the samples beside
+ *  them (parts drawn apart meet). The caller sets SAMPLE_LINE_STYLE, beginPath() and stroke(). */
+function addSampleLineToPath(
+  ctx: CanvasRenderingContext2D,
+  line: SampleLine,
+  from: number,
+  to: number
+): void;
+const SAMPLE_LINE_STYLE: { lineWidth: 2; lineJoin: 'round'; lineCap: 'round' };
+interface SampleLine {
+  readonly data: Peaks; // min/max pairs of one sample each
+  readonly bits: Bits;
+  readonly x: number; // where sample `start` is
+  readonly samplesPerPixel: number;
+  readonly halfHeight: number;
+  readonly gain?: number; // Default: 1
+  readonly start?: number; // the samples drawn, `end` not included. Default: all
+  readonly end?: number;
+}
+
+// The peaks to draw of a clip's audio (audioPeaks.ts), in both editors. Generated once per
+// AudioBuffer, a peak for each 128 samples; the cut reads the audio's own samples as well.
+
+const GENERATED_PEAKS_SCALE: 128;
+/** At a zoom, each bar from the lowest to the highest sample its pixel touches; at the closest
+ *  zooms the samples, marked for the line. `mono` averages the channels' bars, and gives the true
+ *  mix of their samples. */
+function cutAudioPeaks(
+  audio: AudioBuffer,
+  generated: GeneratedAudioPeaks,
+  view: AudioPeaksView
+): PeakData;
+/** The same bars for pixels of any width, such as those of a changing tempo. */
+function audioBars(
+  audio: AudioBuffer,
+  generated: GeneratedAudioPeaks,
+  pixels: AudioPixels
+): PeakData;
+/** A min/max pair for each sample of a part, and for the one after it. */
+function audioSamples(
+  audio: AudioBuffer,
+  generated: GeneratedAudioPeaks,
+  part: AudioPart
+): PeakData;
+interface GeneratedAudioPeaks {
+  // waveform-data's WaveformData is one
+  readonly scale: number;
+  readonly bits: number;
+  channel(index: number): {
+    min_sample(index: number): number;
+    max_sample(index: number): number;
+  };
+}
+interface AudioPart {
+  readonly offsetSamples?: number; // Default: 0
+  readonly durationSamples?: number; // Default: all after the offset
+  readonly mono: boolean;
+}
+interface AudioPeaksView extends AudioPart {
+  readonly samplesPerPixel: number; // in samples at viewRate; can be a fraction
+  readonly viewRate: number;
+  readonly width?: number; // of the clip's box: the most pixels at a fraction or another rate
+}
+interface AudioPixels {
+  readonly length: number;
+  readonly sampleAt: (x: number) => number; // where pixel x starts, in the audio's samples
+  readonly mono: boolean;
+}
+
 /** The peaks of a running take, one array per channel, cut at peaksScaleAtZoom and fitted to the
  *  pixels the take fills in the view; as given at equal rates. */
 function fitTakePeaks<T extends Int8Array | Int16Array>(

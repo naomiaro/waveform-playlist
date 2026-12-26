@@ -6,6 +6,8 @@ import type { Bits, Peaks } from './types';
  * (the fraction is dropped, as a typed array stores it). As long as the first
  * channel. What both editors draw for a clip drawn with one channel (core's
  * `drawnChannelCount`), the live preview of a take under `mono` included.
+ * Of peaks of one sample each this is the true mix. Bars can only be averaged: those
+ * of channels that cancel each other stay tall.
  */
 export function mixPeaksToMono(channelPeaks: readonly Peaks[], bits: Bits): Peaks {
   const weight = 1 / channelPeaks.length;

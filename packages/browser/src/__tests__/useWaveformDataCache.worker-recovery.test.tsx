@@ -44,9 +44,12 @@ describe('useWaveformDataCache worker recovery', () => {
       .mockImplementation(() => healthyWorker as any);
 
     const buf1 = makeBuffer();
-    const { result, rerender } = renderHook(({ tracks }) => useWaveformDataCache(tracks, 128), {
-      initialProps: { tracks: [makeTrack('t1', 'c1', buf1)] },
-    });
+    const { result, rerender } = renderHook(
+      ({ tracks }) => useWaveformDataCache(tracks, { samplesPerPixel: 128 }),
+      {
+        initialProps: { tracks: [makeTrack('t1', 'c1', buf1)] },
+      }
+    );
     await waitFor(() => expect(crashedWorker.generate).toHaveBeenCalled());
 
     // A new buffer arrives after the crash — it must get a FRESH worker.

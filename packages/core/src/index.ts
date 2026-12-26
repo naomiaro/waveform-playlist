@@ -77,6 +77,8 @@ export * from './playheadLook';
 export * from './gridStripes';
 export * from './gridDrawn';
 export * from './peakBars';
+export * from './sampleLine';
+export * from './audioPeaks';
 export * from './peaksScale';
 export * from './drawnChannels';
 export * from './monoMix';

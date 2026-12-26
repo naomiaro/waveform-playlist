@@ -39,8 +39,6 @@ export interface ArrangementViewOptions {
   mono: boolean;
   /** The provider's `regeneratePeaks`. */
   regeneratePeaks: boolean;
-  /** The finest zoom level: the scale the worker generates peaks at. */
-  baseScale: number;
   /**
    * The rate placeholder records are built at, or `null` while the provider
    * does not know its real rate yet: then no placeholder record is built
@@ -201,8 +199,7 @@ export function useArrangementView(
   arrangement: Arrangement,
   options: ArrangementViewOptions
 ): ArrangementView {
-  const { samplesPerPixel, sampleRate, mono, regeneratePeaks, baseScale, placeholderSampleRate } =
-    options;
+  const { samplesPerPixel, sampleRate, mono, regeneratePeaks, placeholderSampleRate } = options;
   const arrangementTracks = useArrangementTracks(arrangement);
   const mixer = useArrangementValue(arrangement, readMixer);
   const recordingTrackIds = useArrangementValue(arrangement, readRecordingTrackIds);
@@ -220,12 +217,11 @@ export function useArrangementView(
 
   // Without the assumed rate before the first adapter: peaks made for it would
   // be at another scale than the zoom levels once the real rate is known.
-  const { getWaveformData, version } = useWaveformDataCache(
-    tracks,
-    baseScale,
-    placeholderSampleRate ?? undefined,
-    { regeneratePeaks, samplesPerPixel }
-  );
+  const { getWaveformData, version } = useWaveformDataCache(tracks, {
+    samplesPerPixel,
+    viewRate: placeholderSampleRate ?? undefined,
+    regeneratePeaks,
+  });
   const isRateKnown = placeholderSampleRate !== null;
   const peaksOptions = useMemo<DerivePeaksOptions>(
     () => ({

@@ -14,6 +14,7 @@ import type {
 } from '@waveform-playlist/core';
 import { constrainClipDrag, trackClipSpans } from '@waveform-playlist/engine';
 import type { Arrangement, ClipSpan } from '@waveform-playlist/engine';
+import type { WaveformSegment } from '../elements/daw-waveform';
 import type { DraggedClip } from './drag-watch';
 import { snapSecondsAt } from './snap-position';
 import { previewClipFades, restoreClipFades } from './clip-fade-overlay';
@@ -41,6 +42,8 @@ export interface ClipEngineContract {
 export interface ClipPeakSlice {
   data: ArrayLike<number>[];
   length: number;
+  lineSamplesPerPixel?: number;
+  segments?: WaveformSegment[];
 }
 
 /** Host interface required by ClipPointerHandler. */
@@ -78,10 +81,12 @@ export interface ClipPointerHost {
   /**
    * Re-extract peaks for a clip at new times (seconds) from cached
    * WaveformData: its end in the source is counted from all three (#1064).
+   * With the clip's `startTick` where its start has not moved: the editor draws
+   * a clip from there, which can be half a tick from its seconds.
    */
   _reextractClipPeaks(
     clipId: ClipId,
-    times: { start: number; offset: number; duration: number }
+    times: Pick<AudioClip, 'start' | 'offset' | 'duration' | 'startTick'>
   ): ClipPeakSlice | null;
   /**
    * Returns true if the clip is a MIDI clip (has midiNotes).
@@ -125,6 +130,7 @@ export class ClipPointerHandler {
   private _originalOffset = 0;
   private _originalDuration = 0;
   private _originalStart = 0;
+  private _originalStartTick: number | undefined = undefined;
   // Move: the dragged clip and what it collides with on its track, sorted
   private _moveClip: AudioClip | null = null;
   /** The trimmed clip's fades, for the fade drawings of the trim preview. */
@@ -279,7 +285,9 @@ export class ClipPointerHandler {
       this._originalOffset = bounds.offset;
       this._originalDuration = bounds.duration;
       if (this._mode === 'move' && !this._readMoveNeighbours()) return false;
-      if (this._mode !== 'move') this._trimFades = this._readTrimFades();
+      const clip = this._readClip();
+      this._originalStartTick = clip?.startTick;
+      if (this._mode !== 'move') this._trimFades = clip;
       this._stopFollowing = this._host.arrangement.subscribe(() => this._onArrangementChange());
     } else {
       console.warn('[dawcore] drag start: engine unavailable, the drag will not be applied');
@@ -315,15 +323,15 @@ export class ClipPointerHandler {
     return true;
   }
 
-  /** The trimmed clip's fades, read from the arrangement now; null when it is gone. */
-  private _readTrimFades(): Pick<AudioClip, 'fadeIn' | 'fadeOut'> | null {
+  /** The dragged clip, read from the arrangement now; null when it is gone. */
+  private _readClip(): AudioClip | null {
     const track = this._host.arrangement
       .getTracks()
       .find((t: ArrangementTrack) => t.id === this._trackId);
     const clip = track?.clips.find(
       (c): c is AudioClip => c.id === this._clipId && !isLoadingClip(c)
     );
-    return clip ? { fadeIn: clip.fadeIn, fadeOut: clip.fadeOut } : null;
+    return clip ?? null;
   }
 
   /** The fade drawings of the trimmed clip, at the bounds the drag draws (`fades`). */
@@ -337,7 +345,7 @@ export class ClipPointerHandler {
   private _onArrangementChange(): void {
     if (!this._isDragging || this._committing) return;
     if (this._mode === 'move') this._readMoveNeighbours();
-    else this._trimFades = this._readTrimFades();
+    else this._trimFades = this._readClip();
     this._applyDrag(this._lastDeltaPx);
   }
 
@@ -426,8 +434,10 @@ export class ClipPointerHandler {
             // (no shift needed — the container position handles global alignment).
             const newOffset = this._originalOffset + delta;
             const newDuration = this._originalDuration - delta;
-            this._previewFades(this._originalStart + delta, newDuration);
-            if (this._updateWaveformPeaks(this._originalStart + delta, newOffset, newDuration)) {
+            const newStart = this._originalStart + delta;
+            this._previewFades(newStart, newDuration);
+            const times = { start: newStart, offset: newOffset, duration: newDuration };
+            if (this._updateWaveformPeaks(times)) {
               // Peaks updated — reset waveform positions to fill container
               const waveforms = this._clipContainer.querySelectorAll('daw-waveform');
               for (const wf of waveforms) {
@@ -449,7 +459,7 @@ export class ClipPointerHandler {
             // Re-extract peaks at new duration from cached WaveformData
             const newDuration = this._originalDuration + delta;
             this._previewFades(this._originalStart, newDuration);
-            this._updateWaveformPeaks(this._originalStart, this._originalOffset, newDuration);
+            this._updateWaveformPeaks({ ...this._originalTimes, duration: newDuration });
           }
         }
       }
@@ -565,20 +575,39 @@ export class ClipPointerHandler {
     }
   }
 
+  /** The clip's times at the drag's start, as the editor draws it. */
+  private get _originalTimes() {
+    return {
+      start: this._originalStart,
+      startTick: this._originalStartTick,
+      offset: this._originalOffset,
+      duration: this._originalDuration,
+    };
+  }
+
   /** Re-extract peaks from cache and set on waveform elements during trim drag.
    *  Returns true if peaks were successfully updated. */
-  private _updateWaveformPeaks(start: number, offset: number, duration: number): boolean {
-    if (!this._clipContainer || !(duration > 0)) return false;
-    const peakSlice = this._host._reextractClipPeaks(this._clipId, { start, offset, duration });
+  private _updateWaveformPeaks(
+    times: Parameters<ClipPointerHost['_reextractClipPeaks']>[1]
+  ): boolean {
+    if (!this._clipContainer || !(times.duration > 0)) return false;
+    const peakSlice = this._host._reextractClipPeaks(this._clipId, times);
     if (!peakSlice) return false;
 
     const waveforms = this._clipContainer.querySelectorAll('daw-waveform');
     for (let i = 0; i < waveforms.length; i++) {
-      const wf = waveforms[i] as HTMLElement & { peaks: unknown; length: number };
+      const wf = waveforms[i] as HTMLElement & {
+        peaks: unknown;
+        length: number;
+        lineSamplesPerPixel?: number;
+        segments?: WaveformSegment[];
+      };
       const channelPeaks = peakSlice.data[i];
       if (channelPeaks) {
         wf.peaks = channelPeaks;
         wf.length = peakSlice.length;
+        wf.lineSamplesPerPixel = peakSlice.lineSamplesPerPixel;
+        wf.segments = peakSlice.segments;
       }
     }
     return true;
@@ -601,7 +630,7 @@ export class ClipPointerHandler {
       }
       // Re-extract at the original bounds (no-op when the peak cache is
       // unavailable — in that case the drag never overwrote peaks either).
-      this._updateWaveformPeaks(this._originalStart, this._originalOffset, this._originalDuration);
+      this._updateWaveformPeaks(this._originalTimes);
     }
   }
 
@@ -624,6 +653,7 @@ export class ClipPointerHandler {
     this._originalOffset = 0;
     this._originalDuration = 0;
     this._originalStart = 0;
+    this._originalStartTick = undefined;
     this._moveClip = null;
     this._trimFades = null;
     this._moveSorted = [];

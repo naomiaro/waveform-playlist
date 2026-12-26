@@ -40,7 +40,7 @@ import type {
 import type { Arrangement } from '@waveform-playlist/engine';
 import type WaveformData from 'waveform-data';
 import { BLANK_PEAKS } from '../workers/coarsePeaks';
-import { cutPeaks } from '../workers/waveformDataUtils';
+import { cutPeaks, exactZoomView } from '../workers/waveformDataUtils';
 import { usableWaveformData, type PeaksSource } from '../workers/peaksSource';
 import { isAbortError } from './abort';
 
@@ -50,6 +50,8 @@ export interface PeaksFilesHost {
   readonly regeneratePeaks: boolean;
   /** The zoom a preview is cut at (tick-derived in beats mode). */
   readonly renderSamplesPerPixel: number;
+  /** The zoom that was rounded up to it. */
+  readonly _exactSpp: number;
   /** The rate that zoom counts samples at. */
   readonly effectiveSampleRate: number;
   /** The context the files' rate is checked against (throws without an adapter). */
@@ -425,7 +427,7 @@ export class PeaksFiles {
     const peaks = cutPeaks(
       data,
       {
-        samplesPerPixel,
+        ...exactZoomView(samplesPerPixel, this._host._exactSpp),
         viewRate: effectiveSampleRate,
         mono,
         width: () => this._host._clipWidth(times, samplesPerPixel),

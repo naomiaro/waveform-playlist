@@ -259,6 +259,7 @@ const createAdapter = useToneAdapter();
 | `emptyTracksHeight` | `200`      | height in pixels of the tracks area while there is no track (also with `<WaveformGrid />`, which then covers that area); `0` for none |
 | `timelineLabel`     | `Timeline` | the spoken name of the view's scroll area, a region that is a Tab stop while it has something to scroll                               |
 
+- From 2 samples per pixel and closer the waveform is a line through the audio's samples, not bars: `barWidth`, `barGap` and `roundedBars` do nothing there. Peaks from a file that are coarser than one sample each are drawn as bars at every zoom they reach.
 - It works under either provider, and it may sit **above** the provider, also above several: one element styles every player on a page.
 - It goes above a root, not inside one: a root reads the options above itself. Written among a root's children it does nothing for that root (and the parts inside it are not recognised), with one warning in development.
 - A prop that is left out is taken from the `<WaveformViewOptions>` above, then from the defaults. `0` and `false` count as values. Nest one to change a single option for part of the tree. A nested one cannot return an option to its default: write the value.

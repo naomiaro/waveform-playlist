@@ -20,6 +20,8 @@ export async function openBundleProbe(page: Page, baseURL: string | undefined, c
       '@waveform-playlist/core': source('core'),
       '@waveform-playlist/engine': source('engine'),
       '@waveform-playlist/playout': source('playout'),
+      '@waveform-playlist/ui-components': `${PACKAGES}/ui-components/src/index.tsx`,
+      '@waveform-playlist/worklets': source('worklets'),
       '@dawcore/components': source('dawcore'),
       '@dawcore/transport': source('transport'),
     },

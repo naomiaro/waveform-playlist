@@ -14,7 +14,7 @@ import { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
 import { AnimationController } from '../controllers/animation-controller';
 import type { DawPlayheadElement } from './daw-playhead';
 import { loadWaveformDataFromUrl } from '../interactions/peaks-loader';
-import { extractPeaks } from '../workers/waveformDataUtils';
+import { cutPeaks } from '../workers/waveformDataUtils';
 import type { Peaks, TrackId } from '@waveform-playlist/core';
 import { ATTRIBUTE_TEXT, drawnNumber, waveformNumbers } from '../utils/html-numbers';
 import type { DrawnNumberSpec } from '../utils/html-numbers';
@@ -150,6 +150,8 @@ export class DawPlayerElement extends LitElement {
   private _peaksSettled = false;
   private _waveformData: import('waveform-data').default | null = null;
   @state() private _channelPeaks: Peaks[] = [];
+  /** `PeakData.lineSamplesPerPixel` of them, set with them. */
+  private _lineSamplesPerPixel: number | undefined;
   private _sampleRate = DEFAULT_SAMPLE_RATE;
   private _resizeObserver: ResizeObserver | null = null;
 
@@ -250,6 +252,7 @@ export class DawPlayerElement extends LitElement {
             html`<daw-waveform
               .peaks=${peaks}
               .length=${width}
+              .lineSamplesPerPixel=${this._lineSamplesPerPixel}
               .waveHeight=${channelHeight}
               .barWidth=${this.barWidth}
               .barGap=${this.barGap}
@@ -336,10 +339,19 @@ export class DawPlayerElement extends LitElement {
       if (this._channelPeaks.length > 0) this._channelPeaks = [];
       return;
     }
-    // Resample so the peak count ≈ the host width (fit-to-width).
-    const totalSamples = wd.length * wd.scale;
-    const samplesPerPixel = Math.max(wd.scale, Math.ceil(totalSamples / width));
-    const peakData = extractPeaks(wd, samplesPerPixel, this.mono);
+    // The whole file fills the host's width: where no whole scale of the file
+    // does (a coarse file of short audio, too), its bars are fitted to it.
+    const exactSamplesPerPixel = (wd.length * wd.scale) / width;
+    const samplesPerPixel = Math.max(wd.scale, Math.ceil(exactSamplesPerPixel));
+    const peakData = cutPeaks(wd, {
+      samplesPerPixel,
+      exactSamplesPerPixel,
+      fits: exactSamplesPerPixel !== samplesPerPixel,
+      viewRate: wd.sample_rate,
+      mono: this.mono,
+      width: () => width,
+    });
+    this._lineSamplesPerPixel = peakData.lineSamplesPerPixel;
     this._channelPeaks = peakData.data;
   }
 
@@ -352,7 +364,7 @@ export class DawPlayerElement extends LitElement {
   private _channelSpp(width: number): number {
     const d = this._engine.duration;
     if (d <= 0 || width <= 0) return 1;
-    return Math.max(1, Math.ceil((d * this._sampleRate) / width));
+    return (d * this._sampleRate) / width;
   }
 
   /** Hands `source` (the src by default) to the engine, unless a guard says there is nothing to do. */

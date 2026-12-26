@@ -5,7 +5,8 @@
  *
  * The script is the generateWaveformData algorithm adapted from BBC's
  * waveform-data.js (MIT licensed, adapted from Audacity), with the fix for the
- * upstream trailing-bin offset bug in 16-bit multi-channel data. It runs from
+ * upstream trailing-bin offset bug in 16-bit multi-channel data, and with samples
+ * over full scale clamped before their min and max are taken. It runs from
  * a `blob:` URL ({@link startSourceWorker}).
  */
 
@@ -64,6 +65,13 @@ function generateWaveformData(options) {
   var range_min = options.bits === 8 ? INT8_MIN : INT16_MIN;
   var range_max = options.bits === 8 ? INT8_MAX : INT16_MAX;
 
+  // The sample, not the min and max apart: samples that are all over full scale
+  // (one, at a scale of 1) would leave the other of the two out of range, and it
+  // would wrap round.
+  function clampToRange(sample) {
+    return Math.max(range_min, Math.min(range_max, sample));
+  }
+
   data_view.setInt32(0, 2, true);
   data_view.setUint32(4, options.bits === 8, true);
   data_view.setInt32(8, sample_rate, true);
@@ -78,36 +86,24 @@ function generateWaveformData(options) {
       for (var ch = 0; ch < channels.length; ++ch) {
         sample += channels[ch][i];
       }
-      sample = Math.floor(range_max * sample * amplitude_scale / channels.length);
+      sample = clampToRange(Math.floor(range_max * sample * amplitude_scale / channels.length));
 
       if (sample < min_value[0]) {
         min_value[0] = sample;
-        if (min_value[0] < range_min) {
-          min_value[0] = range_min;
-        }
       }
       if (sample > max_value[0]) {
         max_value[0] = sample;
-        if (max_value[0] > range_max) {
-          max_value[0] = range_max;
-        }
       }
     }
     else {
       for (var ch2 = 0; ch2 < output_channels; ++ch2) {
-        sample = Math.floor(range_max * channels[ch2][i] * amplitude_scale);
+        sample = clampToRange(Math.floor(range_max * channels[ch2][i] * amplitude_scale));
 
         if (sample < min_value[ch2]) {
           min_value[ch2] = sample;
-          if (min_value[ch2] < range_min) {
-            min_value[ch2] = range_min;
-          }
         }
         if (sample > max_value[ch2]) {
           max_value[ch2] = sample;
-          if (max_value[ch2] > range_max) {
-            max_value[ch2] = range_max;
-          }
         }
       }
     }

@@ -2176,7 +2176,7 @@ A recording's elapsed time and preview peaks as React state, at most `updateRate
 function useRecordingProgress(
   progress: RecordingProgressSource,
   options?: { updateRate?: number } // Default: 10 (updates per second)
-): RecordingProgress; // { duration: number; peaks: (Int8Array | Int16Array)[] }
+): RecordingProgress; // { duration: number; peaks: (Int8Array | Int16Array)[]; lineSamplesPerPixel?: number }
 ```
 
 ### useMicrophoneLevel
@@ -2216,6 +2216,7 @@ type MeterSource = ValueSource<MeterLevels>;
 interface RecordingProgress {
   duration: number; // Elapsed seconds
   peaks: (Int8Array | Int16Array)[]; // Per-channel preview peaks
+  lineSamplesPerPixel?: number; // Set at 2 samples per pixel and closer: how many of the pairs fill a pixel
 }
 type RecordingProgressSource = ValueSource<RecordingProgress>;
 ```
