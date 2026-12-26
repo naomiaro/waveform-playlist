@@ -1,4 +1,5 @@
-// The app changes the clip a key holds, not its place: the key goes on, the
+// What a held key does when something else happens. Escape, whichever modifiers are
+// down, takes it back. The app changes the clip, not its place: the key goes on, the
 // change stays, and each is an undo step of its own. As in React's
 // `clipList.test.tsx`; the rule is engine's `isClipInPlace`.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -86,6 +87,55 @@ async function mounted() {
     times: () => [clip().start, clip().duration],
   };
 }
+
+describe('<daw-editor>: Escape with the modifiers of the held key still down', () => {
+  it.each([
+    ['Alt', ']', { altKey: true }],
+    ['Alt and Shift', 'ArrowRight', { altKey: true }],
+    ['Shift', '}', {}],
+  ])('takes the edit back: %s', async (_what, key, init) => {
+    const { editor, box, down, up, times, edits } = await mounted();
+    const passed = vi.fn((event: Event) => event.defaultPrevented);
+    window.addEventListener('keydown', passed);
+    // Nothing is held: it goes on to the page.
+    await down('Escape', init);
+    expect(passed).toHaveReturnedWith(false);
+    await down(key, init);
+    expect(box()).not.toEqual(['100px', '100px']);
+    await down('Escape', init);
+    window.removeEventListener('keydown', passed);
+    expect(passed).toHaveBeenCalledTimes(1);
+    expect(box()).toEqual(['100px', '100px']);
+    await up(key);
+    expect(edits).not.toHaveBeenCalled();
+    expect(times()).toEqual([1, 1]);
+    expect(editor.arrangement.canUndo).toBe(false);
+  });
+
+  it('goes on holding when Alt comes up before the key, and Escape then takes it back', async () => {
+    const { box, down, up, edits } = await mounted();
+    await down(']', { altKey: true });
+    await up('Alt');
+    expect(box()).toEqual(['110px', '90px']);
+    expect(edits).not.toHaveBeenCalled();
+    await down('Escape');
+    await up(']');
+    expect(box()).toEqual(['100px', '100px']);
+    expect(edits).not.toHaveBeenCalled();
+  });
+
+  it('a remapped cancel key does it too, and Escape then does not', async () => {
+    const { editor, box, down, up, edits } = await mounted();
+    editor.clipShortcuts = { cancelEdit: { key: 'q' } };
+    await down(']', { altKey: true });
+    await down('Escape', { altKey: true });
+    expect(box()).toEqual(['110px', '90px']);
+    await down('q', { altKey: true });
+    await up(']');
+    expect(box()).toEqual(['100px', '100px']);
+    expect(edits).not.toHaveBeenCalled();
+  });
+});
 
 const audio = (seconds: number) => ({
   audioBuffer: makeAudioBuffer(seconds),

@@ -14,6 +14,8 @@ A zoom while a clip is moved or trimmed by the pointer cancels the drag, in both
 
 Switching clip editing off (`enabled` of `ClipInteractionOptions`, `interactiveClips`) while a clip is held by the pointer cancels the drag too, and so does hiding the clip: a release on a clip that is not shown, or whose view React has removed or hidden, stores nothing. Before, the drag went on and the release moved or trimmed the clip.
 
+Escape takes back a clip that a key moves or trims also while the Alt of that key is still down (`Alt+[`, `Alt+Shift+Right`), in both editors, and so does a remapped `cancelEdit`. Before, nothing happened until Alt was let go of.
+
 A clip that a key moves or trims goes on when the app changes something else about it (its name, its gain, its audio), as a drag does, in both editors: the clip keeps the change and gets the edit, an undo step each. Before, the key's edit was taken back. When the clip's audio gets shorter, or a neighbour comes closer, the held edit goes back at once to as far as it still can. `@waveform-playlist/engine`: `isClipInPlace(tracks, held)`, the rule both editors ask.
 
 In `<daw-editor>`, a track's `spectrogramConfig` is used when it was set before the track's first spectrogram was drawn (`addTrack({ renderMode, spectrogramConfig })`, or `updateTrack` with the config first), and after the editor was removed from the page and put back. Before, the editor's own config was used.

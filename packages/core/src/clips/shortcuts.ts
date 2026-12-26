@@ -43,7 +43,9 @@ export type ClipShortcutMap = { [Action in ClipShortcutAction]?: KeyBinding };
  * The keys of a focused clip, in both editors (#1113). The arrows alone choose
  * a clip, with Shift they move it, so both name Shift's state. A binding names
  * no other modifier: Ctrl, Meta and Alt must then not be held
- * (`matchesKeyBinding`), which leaves the browser's own combinations alone.
+ * (`matchesKeyBinding`), which leaves the browser's own combinations alone. The
+ * exception is `cancelEdit`, also when it is remapped: the modifiers of the key
+ * that holds the edit may still be down (`clipWidgetAction`).
  */
 export const DEFAULT_CLIP_SHORTCUTS: ShortcutBindings<ClipShortcutAction> = frozenBindings({
   previousClip: [{ key: 'ArrowLeft', shiftKey: false }],

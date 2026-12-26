@@ -364,6 +364,53 @@ describe('the keys that move and trim', () => {
     expect(press('Escape')).toBe(true);
   });
 
+  it.each([
+    ['Alt', '[', { altKey: true }],
+    ['Alt and Shift', 'ArrowRight', { altKey: true, shiftKey: true }],
+    ['Shift', '}', { shiftKey: true }],
+  ])('puts a held key back with Escape while %s is still down', async (_what, key, init) => {
+    const { arrangement } = await mount();
+    const box = () => [option('a').style.left, option('a').style.width];
+    focus('a');
+    // Nothing is held: it goes on to the page.
+    expect(press('Escape', init)).toBe(true);
+    down(key, init);
+    expect(box()).not.toEqual(['100px', '100px']);
+    expect(press('Escape', init)).toBe(false);
+    expect(box()).toEqual(['100px', '100px']);
+    up(key, init);
+    expect(times(arrangement, 'a')).toEqual([1, 1]);
+    expect(arrangement.canUndo).toBe(false);
+  });
+
+  it('goes on holding when Alt comes up before the key, and Escape then puts it back', async () => {
+    const { arrangement } = await mount();
+    focus('a');
+    down('Alt', { altKey: true });
+    down('[', { altKey: true });
+    up('Alt');
+    expect(option('a').style.left).toBe('90px');
+    expect(times(arrangement, 'a')).toEqual([1, 1]);
+    expect(press('Escape')).toBe(false);
+    up('[');
+    expect(option('a').style.left).toBe('100px');
+    expect(times(arrangement, 'a')).toEqual([1, 1]);
+  });
+
+  it('puts a held key back with a remapped cancel key, whatever else is down', async () => {
+    const { arrangement } = await mount({
+      interaction: { shortcuts: { cancelEdit: { key: 'q' } } },
+    });
+    focus('a');
+    const init = { altKey: true, shiftKey: true };
+    down('ArrowRight', init);
+    expect(press('Escape', init)).toBe(true);
+    expect(option('a').style.left).toBe('110px');
+    expect(press('Q', init)).toBe(false);
+    up('ArrowRight', init);
+    expect(times(arrangement, 'a')).toEqual([1, 1]);
+  });
+
   describe('go on when the app changes the held clip in its place', () => {
     const change = (arrangement: Arrangement, fields: Partial<AudioClip>) =>
       act(() =>

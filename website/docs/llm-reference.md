@@ -6215,7 +6215,7 @@ type ClipShortcutAction =
   | ClipStepAction
   | ClipLargeStepAction
   | 'removeClip' // Delete, Backspace
-  | 'cancelEdit'; // Escape, while a step key is held
+  | 'cancelEdit'; // Escape, while a step key is held; other modifiers may be down too, also when it is remapped
 type ClipShortcutMap = { [Action in ClipShortcutAction]?: KeyBinding };
 const DEFAULT_CLIP_SHORTCUTS: ShortcutBindings<ClipShortcutAction>; // Frozen.
 
