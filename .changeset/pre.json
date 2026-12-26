@@ -134,6 +134,7 @@
     "playhead-edge",
     "playhead-edge-dawcore",
     "playhead-stays-over-selection",
+    "playout-engine-range",
     "react-on-adapter-error",
     "recording-dead-resets",
     "remove-clip-overlapping-track",
