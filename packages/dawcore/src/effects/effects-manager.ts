@@ -222,14 +222,26 @@ export class EffectsManager {
 
   // --- Lifecycle ---
 
-  /** Transport setTracks rebuilds TrackNodes, severing chain hookups — re-wire. */
+  /**
+   * An adapter that builds a track's nodes again (the transport in
+   * `setTracks`, the Tone adapter also in an `updateTrack` of a track that had
+   * no clips) drops the chain's hookup: connect every chain again. A chain
+   * whose track the adapter does not hold now (the Tone adapter throws then)
+   * does not keep the others from being connected.
+   */
   rewireTrackChains(): void {
     const transport = this._getAdapter()?.transport;
     if (!transport) return;
     for (const [trackId, chain] of this._trackChains) {
       // The transport owns the chain's return edge (output → fader) and
       // released the old one when it disposed/replaced the track node.
-      transport.connectTrackEffects(trackId, chain.input, chain.output);
+      try {
+        transport.connectTrackEffects(trackId, chain.input, chain.output);
+      } catch (err) {
+        console.warn(
+          PREFIX + 'the effects of track "' + trackId + '" are not connected: ' + String(err)
+        );
+      }
     }
   }
 

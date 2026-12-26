@@ -144,6 +144,7 @@ import {
 } from '@waveform-playlist/engine';
 import type {
   Arrangement,
+  ArrangementChangeInfo,
   ArrangementRemovedClip,
   EngineState,
   MixerChangeOptions,
@@ -430,6 +431,28 @@ type TempoPeaks = PeakData & { segments?: WaveformSegment[] };
 
 /** Drawn over the selected track's controls row and timeline row. */
 const SELECTED_MARK = html`<div class="selected-mark" aria-hidden="true"></div>`;
+
+/**
+ * The changes of an arrangement for which the engine gives its adapter tracks,
+ * so an adapter may build its audio nodes again (engine's `TracksChange`); for
+ * the others it calls the mix setters, or nothing. By name, not by
+ * `tracksVersion`: that is the arrangement's own, and while a change is
+ * delivered it can be past what the adapter has.
+ */
+const REACHES_ADAPTER_TRACKS: Record<ArrangementChangeInfo['type'], boolean> = {
+  set: true,
+  add: true,
+  remove: true,
+  update: true,
+  restore: true,
+  load: true,
+  recompute: true,
+  reorder: false,
+  restoreMix: false,
+  mixer: false,
+  recording: false,
+  history: false,
+};
 
 @customElement('daw-editor')
 export class DawEditorElement extends LitElement implements MidiLoaderHost, TrackControlHost {
@@ -1153,6 +1176,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     let tracksVersion = arrangement.tracksVersion;
     let held = arrangement.takes.length > 0;
     const stopTracks = arrangement.subscribe((info) => {
+      // The engine has brought its adapter in step with this change before
+      // subscribers are told, also when the adapter threw (#1254). First: a
+      // page may hear of the change below.
+      const reachesAdapterTracks = REACHES_ADAPTER_TRACKS[info.type];
+      if (reachesAdapterTracks) this._effectsManager?.rewireTrackChains();
       const holds = arrangement.takes.length > 0;
       if (holds !== held) {
         held = holds;
@@ -1162,9 +1190,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       if (info.type === 'remove' || info.type === 'restore' || info.type === 'update') {
         this._clearSelectionIfUnlisted();
       }
-      // setTracks keeps the selection (the engine's rule); a track it brings
-      // back is the engine's selection again (an entry meanwhile gave it null).
-      if (info.type === 'set') this._handSelectionToEngine();
+      // setTracks keeps the selection (the engine's rule), and the engine holds
+      // none while its track is gone: the track is the engine's selection again
+      // when it is back, by another setTracks, an addTrack, a new id or a redo.
+      if (reachesAdapterTracks) this._handSelectionToEngine();
       // A tempo was set, at the start or at a tick. (An engine that is being
       // built moves the clips too: `_buildEngine` sweeps when it has the tempo.)
       if (info.type === 'recompute') this._sweepAnnotationTimes();
@@ -5507,8 +5536,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       );
     }
   }
-  /** Last tracks version the statechange handler worked from; reset for each engine. */
-  private _lastTracksVersion = -1;
   /** The adapter's ppqn wins over the page's meter (#1144): the parts of the
    *  meter it cannot use are dropped, each with a warning, before the ppqn
    *  goes through `_acceptPpqn`, which then accepts it (not the setter, which
@@ -5631,7 +5658,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       throw error;
     }
     if (bpm !== undefined && engine.getState().bpm !== bpm) this._pageBpm = null;
-    this._lastTracksVersion = -1;
     engine.on('statechange', (engineState) => this._onEngineState(engineState));
     // What the page does with the engine itself (#1297), and the engine's own
     // end of a play. Of an engine the editor has let go nothing is heard.
@@ -5672,6 +5698,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // (they follow the arrangement), their spectrogram audio included (the
     // connect's draw registers it again after a disconnect).
     this._onEngineState(engine.getState());
+    // It sent the adapter every track: the nodes of a track that stays (a swap
+    // of the arrangement on the same adapter) are new.
+    this._effectsManager?.rewireTrackChains();
     this._flushTrackEntries();
     // The engine's attach checks for the first ready in a microtask. An
     // editor connects before its children, and the `<daw-track>` children of
@@ -5739,15 +5768,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    */
   private _onEngineState(engineState: EngineState): void {
     this._hearTempo(engineState.bpm);
-    // The tracks changed since the last statechange: a transport's setTracks
-    // rebuilds its TrackNodes, severing the effects hookups. A change the
-    // adapter threw on sends no statechange, so the rewire comes with the
-    // next one of any kind (#1254: the nodes the adapter rebuilt before it
-    // threw stay unwired until then).
-    if (engineState.tracksVersion !== this._lastTracksVersion) {
-      this._lastTracksVersion = engineState.tracksVersion;
-      this._effectsManager?.rewireTrackChains();
-    }
   }
   private _disposeEngine() {
     const engine = this._engine;
