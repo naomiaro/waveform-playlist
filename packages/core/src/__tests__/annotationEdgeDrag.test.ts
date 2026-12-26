@@ -137,16 +137,54 @@ describe('a drag in seconds', () => {
 describe('the app changes the list during the drag', () => {
   const at = stored(begin(LIST), LIST, 0.5); // a 0-1.5, b 1.5-2
 
-  it.each<[string, (list: List) => List]>([
-    ['its dragged edge', (l) => put(l, 'a', { end: 1.2 })],
-    ['its other edge', (l) => put(l, 'a', { start: 0.2 })],
-    ['a lone tick of it', (l) => put(l, 'a', { startTick: 0 })],
-    ['the list to ticks', (l) => l.map((a) => T(a.id, a.start * 96, a.end * 96))],
-  ])('%s: the drag is over, and the list stays as the app wrote it', (_, change) => {
+  // [the change, then the times once the drag's moves are gone]
+  it.each<[string, (list: List) => List, Array<[number, number]>]>([
+    [
+      'its dragged edge',
+      (l) => put(l, 'a', { end: 0.8 }),
+      [
+        [0, 0.8],
+        [1, 2],
+        [3, 4],
+      ],
+    ],
+    [
+      'its dragged edge, where b was',
+      (l) => put(l, 'a', { end: 1.2 }),
+      [
+        [0, 1.2],
+        [1.5, 2],
+        [3, 4],
+      ],
+    ],
+    [
+      'its other edge',
+      (l) => put(l, 'a', { start: 0.2 }),
+      [
+        [0.2, 1],
+        [1, 2],
+        [3, 4],
+      ],
+    ],
+    [
+      'a lone tick of it',
+      (l) => put(l, 'a', { startTick: 0 }),
+      [
+        [0, 1],
+        [1, 2],
+        [3, 4],
+      ],
+    ],
+    [
+      'the list to ticks',
+      (l) => l.map((a) => T(a.id, a.start * 96, a.end * 96)),
+      times(at.held.map((a) => T(a.id, a.start * 96, a.end * 96)))!,
+    ],
+  ])('%s: the drag is over; what the app wrote stays, and the moves go back', (_, change, left) => {
     const held = change(at.held);
     expect(annotationsDuringEdgeDrag(at.drag, held)).toBeNull();
     expect(move(at.drag, held, 0.6)).toBeNull();
-    expect(annotationsBeforeEdgeDrag(at.drag, held)).toBe(held);
+    expect(times(annotationsBeforeEdgeDrag(at.drag, held))).toEqual(left);
   });
 
   it('the list without it: the drag is over, and a cancel puts the neighbour back', () => {
@@ -308,6 +346,26 @@ describe('a drag in ticks', () => {
   it('lands on whole ticks, a carried neighbour with it, their seconds from the tempo', () => {
     const moved = move(begin(list), list, 0.254, inTicks); // 24.4 ticks
     expect(moved?.list).toEqual([T('a', 0, 120), T('b', 120, 192), T('c', 288, 384)]);
+  });
+
+  it('where the tempo varies, the pointer counts in seconds and the edge lands on their tick', () => {
+    // 96 ticks in the first second, 192 in every second after it.
+    const varying = {
+      ppqn: TEMPO.ppqn,
+      secondsToTicks: (s: number) => (s <= 1 ? s * 96 : 96 + (s - 1) * 192),
+      ticksToSeconds: (t: number) => (t <= 96 ? t / 96 : 1 + (t - 96) / 192),
+    };
+    const at = (id: string, from: number, to: number) => ({
+      ...T(id, from, to),
+      start: varying.ticksToSeconds(from),
+      end: varying.ticksToSeconds(to),
+    });
+    const held = [at('a', 0, 96), at('b', 96, 288), at('c', 480, 576)];
+    const drag = begin(held);
+    const on = move(drag, held, 0.25, { tempo: varying })!;
+    expect(on.list).toEqual([at('a', 0, 144), at('b', 144, 288), at('c', 480, 576)]);
+    const back = move(on.drag, held, -0.25, { tempo: varying })!;
+    expect(back.list).toEqual([at('a', 0, 72), at('b', 72, 288), at('c', 480, 576)]);
   });
 
   it('goes by the ticks of the pointer where they are given', () => {

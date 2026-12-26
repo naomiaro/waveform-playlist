@@ -11,6 +11,18 @@ const A = (id, start, end) => ({ id, start, end, lines: [id] });
 /** Where every drag begins: a and b touch, so do c and d. */
 export const EDGE_LIST = [A('a', 1, 2), A('b', 2, 3), A('c', 4, 5), A('d', 5, 6)];
 
+/** The same list in ticks: 960 to a second. */
+export const EDGE_TICK_LIST = EDGE_LIST.map(inTicks);
+const EDGE_TEMPO = {
+  ppqn: 960,
+  secondsToTicks: (seconds) => tickOf(seconds),
+  ticksToSeconds: (ticks) => ticks / 960,
+};
+function inTicks(a) {
+  const [startTick, endTick] = [tickOf(a.start), tickOf(a.end)];
+  return { ...a, start: startTick / 960, end: endTick / 960, startTick, endTick };
+}
+
 /** The zoom the steps count in: 100 px to a second. */
 export const EDGE_VIEW = { sampleRate: 48000, samplesPerPixel: 480 };
 
@@ -19,6 +31,10 @@ export const EDGE_DRAG_EVENTS = [
   ...['neighbour', 'other', 'dragged', 'ticks', 'text', 'add'],
   ...['removed', 'renamed', 'dragged renamed', 'dragged removed', 'cancel', 'release'],
 ];
+
+function tickOf(seconds) {
+  return Math.round(seconds * 960);
+}
 
 const NEIGHBOURS = { a: ['b'], b: ['a', 'c'], c: ['b', 'd'], d: ['c'] };
 
@@ -61,30 +77,31 @@ export function edgeDragOf(seed) {
 export function applyAppStep(list, step) {
   const { id, start, end } = step;
   if (step.do === 'remove') return list.filter((a) => a.id !== id);
-  if (step.do === 'add') return [...list, A(id, start, end)];
+  const placed = (a) => (list.some((b) => b.startTick != null) ? inTicks(a) : a);
+  if (step.do === 'add') return [...list, placed(A(id, start, end))];
   if (step.do === 'ticks') {
     return list.map((a) => ({ ...a, startTick: tickOf(a.start), endTick: tickOf(a.end) }));
   }
-  const fields = step.do === 'text' ? { lines: [step.text] } : { start, end };
+  const fields = step.do === 'text' ? { lines: [step.text] } : placed({ start, end });
   return list.map((a) => (a.id === id ? { ...a, ...fields } : a));
 }
-const tickOf = (seconds) => Math.round(seconds * 960);
 
 /**
  * An editor made of core's functions alone. With `showsOnly` it keeps the
  * moves out of its store until the release, as React does with a preview;
  * without, it stores every move, as `<daw-editor>` does.
  */
-export function createModelEditor(core, drag, { showsOnly }) {
-  const store = core.createAnnotationStore(EDGE_LIST);
-  let record = core.startAnnotationEdgeDrag(EDGE_LIST, drag.id, drag.edge);
+export function createModelEditor(core, drag, { showsOnly, isInTicks = false }) {
+  const list = isInTicks ? EDGE_TICK_LIST : EDGE_LIST;
+  const store = core.createAnnotationStore(list);
+  let record = core.startAnnotationEdgeDrag(list, drag.id, drag.edge);
   const stored = () => store.getAnnotations();
   return {
     move(px) {
       if (!record) return;
       const moved = core.moveAnnotationEdgeDrag(record, stored(), {
         by: { seconds: (px * EDGE_VIEW.samplesPerPixel) / EDGE_VIEW.sampleRate },
-        tempo: null,
+        tempo: isInTicks ? EDGE_TEMPO : null,
         linkEndpoints: drag.linkEndpoints,
       });
       if (!moved) return;
@@ -104,8 +121,7 @@ export function createModelEditor(core, drag, { showsOnly }) {
       }
       const problem = core.updateAnnotationsIfValid(store, (list) => applyAppStep(list, step));
       if (record && core.annotationsDuringEdgeDrag(record, stored()) === null) {
-        if (step.do === 'remove') this.end(true);
-        record = null;
+        this.end(true);
       }
       return problem;
     },
@@ -171,18 +187,18 @@ export async function runEdgeDrag(core, drag, editor, options) {
       const before = model.stored();
       const isInTicks = before.some((a) => a.startTick != null);
       if (step.do !== 'add' && !before.some((a) => a.id === step.id)) continue;
-      if (isInTicks && (step.do === 'set' || step.do === 'add' || step.do === 'ticks')) continue;
+      const isTimes = step.do === 'set' || step.do === 'add';
+      if (isInTicks && (step.do === 'ticks' || (isTimes && !options.isInTicks))) continue;
       if (model.app(step) !== null) continue;
       await editor.app(step, model.stored());
       if (step.do === 'rename') ids.set(planned.id, step.to);
       const was = before.find((a) => a.id === step.id);
       const isNew = planned.id === drag.id && step.do !== 'text';
+      const now = model.stored().find((a) => a.id === step.id);
       const isChange =
-        step.do === 'ticks' ||
-        step.do === 'rename' ||
-        step.do === 'remove' ||
-        was?.start !== step.start ||
-        was?.end !== step.end;
+        ['ticks', 'rename', 'remove'].includes(step.do) ||
+        was?.start !== now?.start ||
+        was?.end !== now?.end;
       if (!hasEnded) met.push(step.what ?? step.do);
       if (isNew && isChange) hasEnded = true;
     }

@@ -50,6 +50,7 @@ export type EdgeDragEvent =
 
 export const EDGE_DRAG_EVENTS: readonly EdgeDragEvent[];
 export const EDGE_LIST: List;
+export const EDGE_TICK_LIST: List;
 export const EDGE_VIEW: { readonly sampleRate: number; readonly samplesPerPixel: number };
 export function edgeDragOf(seed: number): EdgeDrag;
 export function applyAppStep(list: List, step: AppStep): List;
@@ -57,5 +58,5 @@ export function runEdgeDrag(
   core: typeof Core,
   drag: EdgeDrag,
   editor: EdgeDragEditor,
-  options: { showsOnly: boolean }
+  options: { showsOnly: boolean; isInTicks?: boolean }
 ): Promise<{ difference: string | null; met: EdgeDragEvent[] }>;

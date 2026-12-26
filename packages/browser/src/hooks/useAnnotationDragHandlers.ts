@@ -97,12 +97,17 @@ function writeBack(drag: DragState): void {
 }
 
 /**
- * The app has removed the dragged annotation: the neighbours the drag moved go
- * back, as in `<daw-editor>`. In a microtask, before the next paint: a write
- * inside the notification of the removal would reach the subscribers after
- * this one before the removal does. Until then a new id is followed.
+ * The drag has ended without a release, by a change that stands (the app's new
+ * times, its removal, another store, an unmount): what the drag wrote itself
+ * goes back, as in `<daw-editor>`. In a microtask, before the next paint: a
+ * write inside the notification of the app's change would reach the subscribers
+ * after this one before that change does. Until then a new id is followed, also
+ * one that was the dragged annotation's (so the record names none by then). Of
+ * a drag with a preview nothing is stored, and this changes nothing.
  */
-function writeBackAfterRemoval(drag: DragState): void {
+function writeBackSoon(drag: DragState): void {
+  if (drag.edges.touched.size === 0) return;
+  drag.edges = { ...drag.edges, id: '' };
   const unsubscribe = drag.store.subscribe((change) => {
     if (change?.renamed) drag.edges = renamedAnnotationEdgeDrag(drag.edges, change.renamed);
   });
@@ -191,21 +196,28 @@ export function useAnnotationDragHandlers({
   const previewRef = React.useRef(preview);
   previewRef.current = preview;
 
-  /** End the drag without writing anything; clear its preview. */
-  const abandon = React.useCallback(() => {
-    if (!dragRef.current) return;
+  /** End the drag and clear its preview; what it has written stays. */
+  const release = React.useCallback(() => {
     dragRef.current = null;
     previewRef.current?.publish(null);
   }, []);
+
+  /** End the drag by a change that stands; what the drag wrote goes back. */
+  const abandon = React.useCallback(() => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    release();
+    writeBackSoon(drag);
+  }, [release]);
 
   /** End the drag as Escape does. */
   const cancel = React.useCallback(() => {
     const drag = dragRef.current;
     if (!drag) return;
-    abandon();
+    release();
     // The preview is gone; without one the moves are in the store.
     if (!previewRef.current) writeBack(drag);
-  }, [abandon]);
+  }, [release]);
 
   // The drag follows its store (#867). A change made elsewhere is drawn at
   // once under the drag's moves (maintainer, 2026-11-24). When the dragged
@@ -230,13 +242,7 @@ export function useAnnotationDragHandlers({
         cancel();
         return;
       }
-      if (!store.getAnnotations().some((a) => a.id === drag.edges.id)) {
-        abandon();
-        // Of a drag with a preview nothing is stored: this changes nothing then.
-        writeBackAfterRemoval(drag);
-        return;
-      }
-      if (drag.isWriting) return;
+      if (drag.isWriting && store.getAnnotations().some((a) => a.id === drag.edges.id)) return;
       const list = annotationsDuringEdgeDrag(drag.edges, store.getAnnotations());
       if (!list) {
         abandon();

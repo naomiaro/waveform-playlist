@@ -1018,7 +1018,8 @@ describe('useAnnotationDragHandlers', () => {
       const run = (fn: (handlers: typeof view.result.current) => void) => {
         act(() => fn(view.result.current));
       };
-      return { run, swap: (next: AnnotationStore) => view.rerender({ current: next }) };
+      const swap = (next: AnnotationStore) => view.rerender({ current: next });
+      return { run, swap, unmount: view.unmount };
     }
 
     it('without a preview, an edge dragged out and back ends where it started', () => {
@@ -1091,6 +1092,73 @@ describe('useAnnotationDragHandlers', () => {
       const [, b, c] = store.getAnnotations();
       expect(b.end).toBeCloseTo(2.2, 5);
       expect(c.start).toBeGreaterThanOrEqual(b.end - 1e-9);
+    });
+
+    describe('an end without a release takes back what the drag wrote, and only that (#1099)', () => {
+      const at = (store: AnnotationStore) =>
+        store.getAnnotations().map((x) => [x.id, x.start, x.end]);
+      const [, , c] = initial().map((x) => [x.id, x.start, x.end]);
+      const dragged = (hasPreview: boolean) => {
+        const store = createAnnotationStore(initial());
+        const preview = hasPreview ? createValueSource<AnnotationData[] | null>(null) : undefined;
+        const view = mountWith(store, preview);
+        view.run((h) => h.onDragStart(startEvent(0, 'end')));
+        view.run((h) => h.onDragMove(moveEvent(0, 'end', 20))); // a 0-1.2, b 1.2-2
+        return { store, preview, ...view };
+      };
+      const put = (id: string, change: Partial<AnnotationData>) => (l: readonly AnnotationData[]) =>
+        l.map((x) => (x.id === id ? { ...x, ...change } : x));
+
+      it.each([true, false])('new times of the dragged one (preview: %s)', async (hasPreview) => {
+        const { store, run, preview } = dragged(hasPreview);
+        await act(async () => store.update(put('a', { start: 0.25 })));
+        expect(at(store)).toEqual([['a', 0.25, 1], ['b', 1, 2], c]);
+        expect(preview?.source.getSnapshot() ?? null).toBeNull();
+        run((h) => h.onDragEnd(endEvent(false)));
+        expect(at(store)).toEqual([['a', 0.25, 1], ['b', 1, 2], c]);
+      });
+
+      it('new times where the neighbour was: they stand, and the neighbour stays', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const { store } = dragged(false);
+        await act(async () => store.update(put('a', { end: 1.1 })));
+        expect(at(store)).toEqual([['a', 0, 1.1], ['b', expect.closeTo(1.2), 2], c]);
+        expect(warn).not.toHaveBeenCalled();
+      });
+
+      it.each(['store', 'unmount'])('another store, or an unmount (%s)', async (how) => {
+        const { store, swap, unmount } = dragged(false);
+        await act(async () => (how === 'store' ? swap(createAnnotationStore([])) : unmount()));
+        expect(at(store)).toEqual([['a', 0, 1], ['b', 1, 2], c]);
+      });
+
+      it('a neighbour that gets the id of the removed one in the same task', async () => {
+        const { store } = dragged(false);
+        await act(async () => {
+          store.update((l) => l.filter((x) => x.id !== 'a'));
+          store.rename!('b', 'a');
+        });
+        expect(at(store)).toEqual([['a', 1, 2], c]);
+      });
+
+      it('a neighbour removed and added again stays in a drag with a preview', () => {
+        const { store, run, preview } = dragged(true);
+        const [, b] = store.getAnnotations();
+        act(() => store.update((l) => l.filter((x) => x.id !== 'b')));
+        act(() => store.update((l) => [...l, { ...b }]));
+        expect(preview!.source.getSnapshot()![1].start).toBeCloseTo(1.2);
+        run((h) => h.onDragEnd(endEvent(false)));
+        expect(times(store.getAnnotations())[1][0]).toBeCloseTo(1.2);
+      });
+
+      it('a text edit before the first move shows no preview', () => {
+        const store = createAnnotationStore(initial());
+        const preview = createValueSource<AnnotationData[] | null>(null);
+        const { run } = mountWith(store, preview);
+        run((h) => h.onDragStart(startEvent(0, 'end')));
+        act(() => store.update(put('a', { lines: ['new'] })));
+        expect(preview.source.getSnapshot()).toBeNull();
+      });
     });
 
     describe('the app removes the dragged annotation, without a preview: the neighbour the drag moved goes back', () => {

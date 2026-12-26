@@ -17,7 +17,8 @@ import type { AnnotationData, AnnotationProblem, AnnotationStore } from '@wavefo
 import type { Carried } from './reconcile';
 import { mayStillBeParsing } from './parsing';
 import type { AnnotationChild } from './track-records';
-import { applyRequest, applyRequests, applyRequestsInTurn, frozenList } from './track-patch';
+import { applyRequest, applyRequests, applyRequestsInTurn } from './track-patch';
+import { frozenList, listProblem } from './track-patch';
 import type { AnnotationRequest, PendingRequest } from './track-patch';
 import { Listeners, UpdateDispatcher } from './track-events';
 import { TrackFlush } from './track-flush';
@@ -327,15 +328,33 @@ export class TrackAnnotations extends TrackFlush {
     final: boolean,
     wait: (id: string) => void
   ): void {
+    const judge = (list: readonly AnnotationData[], asked: readonly PendingRequest[]) => {
+      const whole = applyRequests(list, asked);
+      return listProblem(whole) ? applyRequestsInTurn(list, asked) : { next: whole, refused: [] };
+    };
     const current = this.store.getAnnotations();
-    const whole = applyRequests(current, requests);
-    if (whole === current) return;
-    if (updateAnnotationsIfValid(this.store, () => whole) === null) {
-      noteChange();
-      this.edited.emit(this.store.getAnnotations());
-      return;
+    const landed = judge(current, requests);
+    let { refused } = landed;
+    let isChanged = this.commitRequests(landed.next, current);
+    // What fits only without a drag's unreleased moves is the page's all the same.
+    const unmoved = final && refused.length > 0 ? this.unmoved() : null;
+    if (unmoved && this.unreleased) {
+      const left = new Set(refused.map(({ id }) => id));
+      const without = judge(
+        unmoved,
+        requests.filter(({ id }) => left.has(id))
+      );
+      if (without.next !== unmoved) {
+        const { list, undo } = this.unreleased.onto(
+          this.store.getAnnotations(),
+          unmoved,
+          without.next
+        );
+        if (this.commitRequests(list, this.store.getAnnotations())) isChanged = true;
+        else undo();
+      }
+      refused = without.refused;
     }
-    const { next, refused } = applyRequestsInTurn(current, requests);
     for (const { id, problem } of refused) {
       if (!final) wait(id);
       else {
@@ -348,10 +367,17 @@ export class TrackAnnotations extends TrackFlush {
         );
       }
     }
-    if (next !== current && updateAnnotationsIfValid(this.store, () => next) === null) {
-      noteChange();
-      this.edited.emit(this.store.getAnnotations());
-    }
+    // Last: a listener (a drag that ends) writes the store itself.
+    if (isChanged) this.edited.emit(this.store.getAnnotations());
+  }
+
+  private commitRequests(
+    next: readonly AnnotationData[],
+    current: readonly AnnotationData[]
+  ): boolean {
+    if (next === current || updateAnnotationsIfValid(this.store, () => next) !== null) return false;
+    noteChange();
+    return true;
   }
 
   /**

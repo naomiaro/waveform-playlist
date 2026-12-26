@@ -11,6 +11,7 @@ import type { AnnotationDragHost } from '../interactions/annotation-drag';
 import {
   EDGE_DRAG_EVENTS,
   EDGE_LIST,
+  EDGE_TICK_LIST,
   EDGE_VIEW,
   edgeDragOf,
   runEdgeDrag,
@@ -40,20 +41,22 @@ const host: AnnotationDragHost = {
   _annotationDragEnded: () => {},
 };
 
-const annotationElement = (id: string, start: number, end: number, text: string) => {
+const annotationElement = (a: core.AnnotationData) => {
   const el = document.createElement('daw-annotation');
-  el.id = id;
-  el.setAttribute('start', String(start));
-  el.setAttribute('end', String(end));
-  el.textContent = text;
+  el.id = a.id;
+  el.setAttribute('start', String(a.start));
+  el.setAttribute('end', String(a.end));
+  if (a.startTick != null) el.setAttribute('start-tick', String(a.startTick));
+  if (a.endTick != null) el.setAttribute('end-tick', String(a.endTick));
+  el.textContent = a.lines[0];
   return el;
 };
 
-function startDrag(drag: EdgeDrag) {
+function startDrag(drag: EdgeDrag, list: readonly core.AnnotationData[]) {
   const track = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
   track.editable = true;
   track.linkEndpoints = drag.linkEndpoints;
-  track.append(...EDGE_LIST.map((a) => annotationElement(a.id, a.start, a.end, a.lines[0])));
+  track.append(...list.map(annotationElement));
   const box = document.createElement('div');
   box.className = 'annotation-box';
   box.dataset.annotationId = drag.id;
@@ -85,16 +88,17 @@ function startDrag(drag: EdgeDrag) {
   return {
     move: (px: number) => handler._onPointerMove(at(px)),
     app(step: AppStep, next: readonly core.AnnotationData[]) {
-      const { id, start, end } = step;
-      if (step.do === 'add') track.append(annotationElement(id, start!, end!, id));
+      const { id } = step;
+      if (step.do === 'add') track.append(annotationElement(next.find((a) => a.id === id)!));
       else if (step.do === 'remove') element(id).remove();
       else if (step.do === 'rename') element(id).id = step.to!;
       else if (step.do === 'text') element(id).textContent = step.text!;
       else {
         for (const a of step.do === 'ticks' ? next : next.filter((n) => n.id === id)) {
-          const { startTick, endTick } = a;
-          const times = step.do === 'ticks' ? { startTick, endTick } : { start, end };
-          Object.assign(element(a.id), times);
+          const { start, end, startTick, endTick } = a;
+          const isInTicks = startTick != null;
+          Object.assign(element(a.id), isInTicks ? { startTick, endTick } : { start, end });
+          if (isInTicks) Object.assign(element(a.id), { start, end });
         }
       }
       void track.annotations; // the read lands it
@@ -106,17 +110,27 @@ function startDrag(drag: EdgeDrag) {
   };
 }
 
-it('random edge drags with changes by the page go as core says, and end when it changes the times or the id, or removes it', async () => {
-  vi.spyOn(console, 'warn').mockImplementation(() => {});
-  const met = new Map<string, number>();
-  for (let seed = 1; seed <= 1000; seed++) {
-    const drag = edgeDragOf(seed);
-    const run = await runEdgeDrag(core, drag, startDrag(drag), { showsOnly: false });
-    expect(run.difference).toBeNull();
-    for (const event of run.met) met.set(event, (met.get(event) ?? 0) + 1);
-    document.body.innerHTML = '';
+it.each([
+  ['seconds', EDGE_LIST],
+  ['ticks', EDGE_TICK_LIST],
+] as const)(
+  'random edge drags with changes by the page go as core says, and end when it changes the times or the id, or removes it (%s)',
+  async (unit, list) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const met = new Map<string, number>();
+    for (let seed = 1; seed <= 1000; seed++) {
+      const drag = edgeDragOf(seed);
+      const run = await runEdgeDrag(core, drag, startDrag(drag, list), {
+        showsOnly: false,
+        isInTicks: unit === 'ticks',
+      });
+      expect(run.difference).toBeNull();
+      for (const event of run.met) met.set(event, (met.get(event) ?? 0) + 1);
+      document.body.innerHTML = '';
+    }
+    for (const event of EDGE_DRAG_EVENTS) {
+      if (event === 'ticks' && unit === 'ticks') continue;
+      expect(met.get(event), event).toBeGreaterThan(20);
+    }
   }
-  for (const event of EDGE_DRAG_EVENTS) {
-    expect(met.get(event), event).toBeGreaterThan(20);
-  }
-});
+);

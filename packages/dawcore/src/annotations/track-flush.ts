@@ -19,16 +19,20 @@ import { changedDuringJudgement, handOffMoves, noteRecordsTaken } from './track-
 import { captureElements, detachedBy, forgetStash } from './track-registry';
 import { keepStash, linkOwners, noteChange, splitLeavers } from './track-registry';
 import { stashOf, stashValues } from './track-registry';
+import { listProblem } from './track-patch';
 import type { TrackAnnotations } from './track-annotations';
 
 type Mode = 'read' | 'judge';
 export type Result = ReconcileResult<AnnotationChild>;
 export type IdsChange = { renamed: ReadonlyMap<string, string>; removed: ReadonlySet<string> };
+/** The list a plan was made over when it is not the store's: without a drag's moves. */
+type Unmoved = readonly AnnotationData[] | null;
 type Taken = Array<{ el: AnnotationChild; from: TrackAnnotations; id: string }>;
 type Plan = {
   result: Result;
   before: readonly AnnotationData[];
   current: readonly AnnotationData[];
+  unmoved: Unmoved;
   text: TextPatches;
   mode: Mode;
 };
@@ -41,6 +45,22 @@ const OBSERVED: MutationObserverInit = {
   attributeFilter: ['id'],
   subtree: true,
 };
+
+/**
+ * The moves of an edge drag that is not released. `without`: a list without them.
+ * `onto`: `next`, a change of `from` (the store's list `held`, without them), with them on top again,
+ * after the ids in `renamed` changed; `next` alone when they no longer fit. The drag
+ * goes on from that list, unless `undo` is called.
+ */
+export interface Unreleased {
+  without(list: readonly AnnotationData[]): readonly AnnotationData[];
+  onto(
+    held: readonly AnnotationData[],
+    from: readonly AnnotationData[],
+    next: readonly AnnotationData[],
+    renamed?: ReadonlyMap<string, string>
+  ): { list: readonly AnnotationData[]; undo: () => void };
+}
 
 export abstract class TrackFlush {
   /** No `beforeChange`: the page cannot write it, and every write is valid by construction. */
@@ -58,7 +78,7 @@ export abstract class TrackFlush {
   protected waiting: AnnotationChild[] = [];
   /** Linked elements now children of another track, which decides the move. */
   protected moveOuts: AnnotationChild[] = [];
-  private withoutUnreleased = (list: readonly AnnotationData[]) => list;
+  protected unreleased: Unreleased | null = null;
   protected needsFlush = true;
   protected flushing = false;
   protected judging = false;
@@ -185,15 +205,29 @@ export abstract class TrackFlush {
   }
 
   /**
-   * A drag in progress gives here how the list is without its moves, which may still be
-   * cancelled: an annotation it carries takes those edges into another track (#1099).
-   * Returns the function that takes it back.
+   * A drag in progress gives here what it has moved and may still take back
+   * (`Unreleased`). Returns the function that takes it back.
    */
-  setUnreleased(without: (list: readonly AnnotationData[]) => readonly AnnotationData[]) {
-    this.withoutUnreleased = without;
+  setUnreleased(unreleased: Unreleased): () => void {
+    this.unreleased = unreleased;
     return () => {
-      this.withoutUnreleased = (list) => list;
+      this.unreleased = null;
     };
+  }
+
+  private withoutUnreleased(list: readonly AnnotationData[]): readonly AnnotationData[] {
+    return this.unreleased?.without(list) ?? list;
+  }
+
+  /**
+   * The store's list without the moves of a drag in progress, to judge what the page
+   * put in: an unreleased move refuses nothing of the page's. Null when there are none,
+   * or when that list breaks a rule (the page has filled a place the drag left).
+   */
+  protected unmoved(): readonly AnnotationData[] | null {
+    const list = this.store.getAnnotations();
+    const without = this.withoutUnreleased(list);
+    return without === list || listProblem(without) ? null : without;
   }
 
   /** The element's annotation for a move into another track: without an unreleased move
@@ -283,9 +317,8 @@ export abstract class TrackFlush {
     // From here to the commit no other code runs, so it replaces the list it read.
     const before = this.store.getAnnotations();
     const text = this.links.textPatches();
-    const current = applyTextPatches(before, text.patches);
-    const result = this.plan(views, moveOuts, mode, current);
-    const plan = { result, before, current, text, mode };
+    const { result, current, unmoved } = this.plan(views, moveOuts, mode);
+    const plan = { result, before, current, unmoved, text, mode };
     const { takenFrom, announce, entered } = this.commit(plan, removals, moveOuts);
     for (const { el, from, id } of takenFrom) from.removeTaken(el, id);
     this.settleDetached(childSet, entered);
@@ -299,11 +332,36 @@ export abstract class TrackFlush {
     if (mode === 'read' && this.unsettled(result)) this.scheduleJudgement();
   }
 
+  /**
+   * The flush's plan over the list without a drag's unreleased moves (`unmoved`), or over
+   * the list as it is: when there is no drag, when nothing enters or leaves, and when only
+   * there every child fits (the drag made room for it).
+   */
   private plan(
     views: ReadonlyArray<ChildView<AnnotationChild>>,
     moveOuts: readonly AnnotationChild[],
+    mode: Mode
+  ): { result: Result; current: readonly AnnotationData[]; unmoved: Unmoved } {
+    const { patches } = this.links.textPatches();
+    const over = (list: readonly AnnotationData[]) => {
+      const current = applyTextPatches(list, patches);
+      return { current, result: this.planOver(views, moveOuts, mode, current) };
+    };
+    const asItIs = over(this.store.getAnnotations());
+    const unmoved = this.unmoved();
+    if (!unmoved) return { ...asItIs, unmoved: null };
+    const without = over(unmoved);
+    if (without.result.next === without.current) return { ...asItIs, unmoved: null };
+    const leftOut = ({ result }: typeof without) => result.waiting.length + result.refused.length;
+    if (leftOut(asItIs) < leftOut(without)) return { ...asItIs, unmoved: null };
+    return { ...without, unmoved: without.current };
+  }
+
+  private planOver(
+    views: ReadonlyArray<ChildView<AnnotationChild>>,
+    moveOuts: readonly AnnotationChild[],
     mode: Mode,
-    current = applyTextPatches(this.store.getAnnotations(), this.links.textPatches().patches)
+    current: readonly AnnotationData[]
   ): Result {
     // `reconcileStable` re-keys a carried entry that asks for another id, still one commit.
     return reconcileStable({
@@ -333,7 +391,7 @@ export abstract class TrackFlush {
     mode: Mode
   ): AnnotationChild[] {
     for (let round = 0; round <= views.length; round++) {
-      const missed = this.takeOvers(this.plan(views, moveOuts, mode).links).filter(
+      const missed = this.takeOvers(this.plan(views, moveOuts, mode).result.links).filter(
         (el) => !linkOwners.get(el)?.releasing.has(el)
       );
       if (missed.length === 0) break;
@@ -360,17 +418,22 @@ export abstract class TrackFlush {
     removals: readonly AnnotationChild[],
     moveOuts: readonly AnnotationChild[]
   ) {
-    const { result, before, current, text, mode } = plan;
+    const { result, before, current, unmoved, text, mode } = plan;
     const restoreLinks = this.links.snapshot();
     const selected = this.selection.current;
     const restoreElements = captureElements([...removals, ...result.links.keys()]);
     let yielded: Array<() => void> = [];
+    let moved: { list: readonly AnnotationData[]; undo: () => void } | null = null;
     try {
       for (const el of removals) {
         if (mode === 'read') this.stash(el, current, text);
         this.unlink(el);
       }
-      const { next, takenFrom, entered } = this.linkEntries(result, moveOuts);
+      const { takenFrom, entered } = this.linkEntries(result, moveOuts);
+      if (unmoved && this.unreleased) {
+        moved = this.unreleased.onto(before, unmoved, result.next, result.renamed);
+      }
+      const next = moved?.list ?? result.next;
       yielded = takenFrom.map(({ el, from }) => from.yieldLink(el));
       const announce = this.selection.settle(next, result.renamed, result.selectedCarriedIds);
       if (next !== before) {
@@ -380,6 +443,7 @@ export abstract class TrackFlush {
       this.links.markSeen(text);
       return { takenFrom, announce, entered };
     } catch (error) {
+      moved?.undo();
       restoreLinks();
       this.selection.restore(selected);
       restoreElements();
@@ -438,13 +502,9 @@ export abstract class TrackFlush {
     if (data) keepStash(this.self, el, { data, elsewhere, wasSelected }, seen);
   }
 
-  /**
-   * New links. An element taken from another track already entered with that track's
-   * values after the dry run's `onBeforeRemove` (`carriedFor` peeked them), so
-   * `result.next` is used as is.
-   */
+  /** New links. An element taken from another track entered with that track's values
+   *  (`carriedFor` peeked them after the dry run's `onBeforeRemove`). */
   private linkEntries(result: Result, moveOuts: readonly AnnotationChild[]) {
-    const next = result.next;
     const takenFrom: Taken = [];
     const entered: AnnotationChild[] = [];
     for (const el of result.links.keys()) {
@@ -458,7 +518,7 @@ export abstract class TrackFlush {
     const kept = moveOuts.map((el) => [el, this.links.idOf(el) as string] as const);
     this.links.replace(new Map([...result.links, ...kept]), entered);
     for (const el of result.links.keys()) linkOwners.set(el, this.self);
-    return { next, takenFrom, entered: new Set(entered) };
+    return { takenFrom, entered: new Set(entered) };
   }
 
   /**

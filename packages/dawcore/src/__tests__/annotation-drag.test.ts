@@ -542,7 +542,7 @@ describe('AnnotationDragHandler', () => {
     handler._onPointerUp(fakePointer(t.boundary('b'), 330));
   });
 
-  describe('the page changes the times of the dragged annotation: the drag ends, the list stays as the page wrote it (#1099)', () => {
+  describe("the page changes the times of the dragged annotation: the drag ends, what the page wrote stays and the drag's moves go back (#1099)", () => {
     const drag = async () => {
       const t = await trackWithLane(
         '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +
@@ -557,16 +557,17 @@ describe('AnnotationDragHandler', () => {
       return { ...t, move, probe };
     };
 
-    it.each<[string, Record<string, number>]>([
-      ['the dragged edge', { end: 3.2 }],
-      ['the other edge', { start: 1.5 }],
-      ['a tick', { startTick: 0 }],
-    ])('%s', async (_, change) => {
+    it.each<[string, Record<string, number>, number]>([
+      ['the dragged edge, short of its old place', { end: 2.8 }, 3],
+      ['the dragged edge, where the neighbour was: that one stays', { end: 3.2 }, 3.5],
+      ['the other edge', { start: 1.5 }, 3],
+      ['a tick', { startTick: 0 }, 3],
+    ])('%s', async (_, change, startOfB) => {
       const t = await drag();
       Object.assign(t.element('a'), change);
       const written = t.track.annotations; // the read lands the set
-      expect(t.data('a')).toMatchObject({ start: 1, end: 3.5, ...change });
-      expect(t.data('b')).toMatchObject({ start: 3.5, end: 5 });
+      expect(t.data('a')).toMatchObject({ start: 1, end: 3, ...change });
+      expect(t.data('b')).toMatchObject({ start: startOfB, end: 5 });
       expect(handler.isActive).toBe(false);
       expect(t.probe.live()).toBe(0);
       t.move(380);
@@ -603,7 +604,7 @@ describe('AnnotationDragHandler', () => {
       t.track.activeAnnotationId = 'a';
       t.track.moveStartBoundary(100);
       expect(handler.isActive).toBe(false);
-      expect(t.data('a')).toMatchObject({ start: 1.1, end: 3.5 });
+      expect(t.data('a')).toMatchObject({ start: 1.1, end: 3 });
     });
 
     it('beside a set in the same task that the rules refuse', async () => {
@@ -948,8 +949,8 @@ describe('AnnotationDragHandler', () => {
       document.body.innerHTML = '';
     }
     expect(results).toEqual([
-      [1.5, 2.5],
-      [1.5, 2.5],
+      [1.5, 3],
+      [1.5, 3],
     ]);
   });
 
@@ -1122,6 +1123,164 @@ describe('AnnotationDragHandler', () => {
       expect(target.annotations.find((a) => a.id === 'b')).toMatchObject({ start: 3, end: 6 });
       document.body.innerHTML = '';
     }
+  });
+
+  // #1099: as in React's boxes, whose store never holds a move before the release.
+  describe('the page is never refused for a move that is not released', () => {
+    const dragged = async (px: number) => {
+      const t = await trackWithLane(
+        '<daw-annotation id="a" start="1" end="2">A</daw-annotation>' +
+          '<daw-annotation id="b" start="2" end="4">B</daw-annotation>' +
+          '<daw-annotation id="c" start="6" end="7">C</daw-annotation>',
+        [['a', 'end']]
+      );
+      t.track.linkEndpoints = true;
+      handler.onPointerDown(fakePointer(t.boundary('a'), 300), t.track);
+      const move = (by: number) => handler._onPointerMove(fakePointer(t.boundary('a'), 300 + by));
+      move(px);
+      const release = () => handler._onPointerUp(fakePointer(t.boundary('a'), 300 + px));
+      const times = () => t.track.annotations.map((a) => [a.id, a.start, a.end]);
+      return { ...t, move, release, times };
+    };
+    const added = (track: Element, id: string, start: number, end: number) => {
+      const el = document.createElement('daw-annotation');
+      Object.assign(el, { id, start, end, textContent: id });
+      track.appendChild(el);
+      return el;
+    };
+    const C = ['c', 6, 7];
+
+    describe.each([50, -50])('a carried neighbour whose element is replaced (%s px)', (px) => {
+      describe.each(['one task', 'a read between', 'two tasks'])('in %s', (when) => {
+        it('stays in the drag; a cancel gives it its own times', async () => {
+          const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+          for (const end of ['release', 'cancel', 'move'] as const) {
+            const t = await dragged(px);
+            t.element('b').remove();
+            if (when !== 'one task') expect(t.times()).toHaveLength(2);
+            if (when === 'two tasks') await flush();
+            added(t.track, 'b', 2, 4);
+            const at = 2 + px / 100;
+            expect(t.times()).toEqual([['a', 1, at], ['b', at, 4], C]);
+            await flush();
+            expect(handler.isActive).toBe(true);
+            if (end === 'cancel') handler.cancel();
+            if (end === 'move') t.move(px + 10);
+            t.release();
+            const left = { release: at, cancel: 2, move: at + 0.1 }[end];
+            expect(t.times()).toEqual([
+              ['a', 1, expect.closeTo(left)],
+              ['b', expect.closeTo(left), 4],
+              C,
+            ]);
+            document.body.innerHTML = '';
+          }
+          expect(warn).not.toHaveBeenCalled();
+        });
+      });
+    });
+
+    it.each(['an element', 'the edge of another'])(
+      '%s under the drag: the moves give way, and the next one stops there',
+      async (what) => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        for (const hasMove of [false, true]) {
+          const t = await dragged(450); // a 1-3.9, b 3.9-4
+          expect(t.times()[1][1]).toBeCloseTo(3.9);
+          t.element('b').remove();
+          t.move(450); // a 1-6: up to c
+          t.move(450);
+          expect(t.times()[0][2]).toBeGreaterThan(5);
+          if (what === 'an element') added(t.track, 'n', 3, 5);
+          else t.element('c').start = 3;
+          await flush();
+          const other = what === 'an element' ? ['n', 3, 5] : ['c', 3, 7];
+          expect(t.times().slice(0, 2)).toEqual([['a', 1, 2], other]);
+          expect(handler.isActive).toBe(true);
+          if (hasMove) t.move(300);
+          t.release();
+          expect(t.times()[0]).toEqual(['a', 1, hasMove ? 3 : 2]);
+          document.body.innerHTML = '';
+        }
+        expect(warn).not.toHaveBeenCalled();
+      }
+    );
+
+    it('new times for the dragged one that fit without its moves only: they stand, the drag is over', async () => {
+      const t = await dragged(-50); // a 1-1.5, b 1.5-4
+      Object.assign(t.element('a'), { start: 0.5, end: 1.8 }); // over b's start of the drag
+      await flush();
+      await flush(); // a set the rules refuse waits for the end of the task
+      expect(handler.isActive).toBe(false);
+      expect(t.times()).toEqual([['a', 0.5, 1.8], ['b', 2, 4], C]);
+    });
+
+    it('what breaks a rule without the moves too is refused, once', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const t = await dragged(50);
+      added(t.track, 'n', 1.2, 1.4);
+      t.element('c').start = 1.5;
+      await flush();
+      await flush(); // a set the rules refuse waits for the end of the task
+      expect(warn).toHaveBeenCalledTimes(2);
+      expect(t.times()).toEqual([['a', 1, 2.5], ['b', 2.5, 4], C]);
+      handler.cancel();
+      expect(t.times()).toEqual([['a', 1, 2], ['b', 2, 4], C]);
+    });
+
+    it('what fits only where the drag made room enters, as before', async () => {
+      const t = await dragged(-50);
+      t.element('b').start = 1.9; // the page's edge now
+      expect(t.data('b')?.start).toBe(1.9);
+      added(t.track, 'n', 1.6, 1.8);
+      expect(t.times()).toEqual([['a', 1, 1.5], ['n', 1.6, 1.8], ['b', 1.9, 4], C]);
+      expect(handler.isActive).toBe(true);
+    });
+
+    it('a rename in the same change, a swap with a new element too: the drag has the new ids', async () => {
+      const t = await dragged(50);
+      t.element('b').id = 'z';
+      added(t.track, 'b', 8, 9);
+      expect(t.times()).toEqual([['a', 1, 2.5], ['z', 2.5, 4], C, ['b', 8, 9]]);
+      handler.cancel();
+      expect(t.times()).toEqual([['a', 1, 2], ['z', 2, 4], C, ['b', 8, 9]]);
+    });
+
+    it('a rename of the dragged one in the same change cancels the drag', async () => {
+      const t = await dragged(50);
+      t.element('a').id = 'z';
+      added(t.track, 'a', 8, 9);
+      expect(t.times()).toEqual([['z', 1, 2], ['b', 2, 4], C, ['a', 8, 9]]);
+      expect(handler.isActive).toBe(false);
+    });
+
+    // A framework that renders the times back a move late: the drag ends there.
+    it.each([
+      ['right', [50, 60], ['a', 1, 2.5], ['b', 2.6, 4]],
+      ['left', [-50, -60], ['a', 1, 1.5], ['b', 2, 4]],
+    ] as const)('a late echo of the move before (%s) is a new time', async (_, [px, on], a, b) => {
+      const t = await dragged(px);
+      t.move(on);
+      t.element('a').end = a[2];
+      t.move(on + 10);
+      expect(handler.isActive).toBe(false);
+      expect(t.times()).toEqual([a, [b[0], expect.closeTo(b[1]), b[2]], C]);
+    });
+
+    it('a commit that throws leaves the drag where it was', async () => {
+      const t = await dragged(50);
+      const { store } = trackOwner(t.track) as unknown as { store: AnnotationStore };
+      const spy = vi.spyOn(store, 'update').mockImplementation(() => {
+        throw new Error('no');
+      });
+      t.element('b').id = 'z';
+      added(t.track, 'n', 8, 9);
+      expect(() => t.track.annotations).toThrow('no');
+      spy.mockRestore();
+      expect(t.times()).toEqual([['a', 1, 2.5], ['z', 2.5, 4], C, ['n', 8, 9]]);
+      handler.cancel();
+      expect(t.times()).toEqual([['a', 1, 2], ['z', 2, 4], C, ['n', 8, 9]]);
+    });
   });
 
   describe('the dragged element leaves, and the neighbour now belongs in its old place', () => {

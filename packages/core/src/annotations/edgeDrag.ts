@@ -1,7 +1,7 @@
 import type { AnnotationData } from '../types/annotations';
 import { putEdge } from './edgeMove';
 import type { AnnotationEdge, AnnotationEdgeLimits, AnnotationTempo } from './edgeTypes';
-import { isTickBasedAnnotation } from './listRules';
+import { annotationListProblem, compareAnnotationOrder, isTickBasedAnnotation } from './listRules';
 
 type ById = ReadonlyMap<string, AnnotationData>;
 
@@ -135,19 +135,30 @@ export function annotationsDuringEdgeDrag(
   return isOver(drag, held) ? null : overlay(drag, held, drag.touched);
 }
 
+/** The rules of a list hold for `list`, in whatever order it is. */
+const isValid = (list: readonly AnnotationData[]) =>
+  annotationListProblem([...list].sort(compareAnnotationOrder)) === null;
+
 /**
- * `held` without the drag's moves: what a cancel writes. An edge of a
- * neighbour that the app moved since stays where the app put it. `held` itself
- * when nothing differs, and when the app has changed the times of the dragged
- * annotation (`annotationsDuringEdgeDrag`): the list is the app's. When the
- * dragged annotation is gone, the neighbours the drag moved still go back.
+ * `held` without the drag's moves: what every end of a drag but a release
+ * writes. An edge the app moved since stays where the app put it, also on the
+ * dragged annotation. `held` itself when nothing differs.
+ *
+ * Once the drag is over (`annotationsDuringEdgeDrag`) the app's list comes
+ * first: an edge whose old place the app has taken since stays where it is, and
+ * the others go back. While it is not, all go back, and the list can break a
+ * rule (the app added an annotation where an edge was): the store refuses it.
  */
 export function annotationsBeforeEdgeDrag(
   drag: AnnotationEdgeDrag,
   held: readonly AnnotationData[]
 ): readonly AnnotationData[] {
-  const isGone = !held.some((a) => a.id === drag.id);
-  return isGone || !isOver(drag, held) ? overlay(drag, held, drag.before) : held;
+  const all = overlay(drag, held, drag.before);
+  if (all === held || !isOver(drag, held) || isValid(all)) return all;
+  return all.reduce((list, back) => {
+    const next = list.map((a) => (a.id === back.id ? back : a));
+    return isValid(next) ? next : list;
+  }, held);
 }
 
 /** Where the pointer puts the edge, in the unit of the list. */

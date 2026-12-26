@@ -20,6 +20,7 @@ import type {
 } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 import { trackOwner, warnRefusedWrite } from '../annotations/track-annotations';
+import { listProblem } from '../annotations/track-patch';
 import { listenForPress } from './press-listeners';
 import { snapSecondsAt, snapTickAt } from './snap-position';
 import { TouchHold, waitsForHold } from './touch-hold';
@@ -71,6 +72,49 @@ function warnOncePerDrag(drag: DragState, problem: AnnotationProblem): void {
   if (drag.warned) return;
   drag.warned = true;
   warnRefusedWrite(problem);
+}
+
+/**
+ * The page's change `next` of `from` (`held`, the store's list, without the drag's
+ * moves), with those moves on top, and the drag after it: as React draws a preview over
+ * its store. An edge the page changed is the page's, now or earlier in the drag. The
+ * moves do not fit any more (the page put something under them): `next` alone, and the
+ * drag goes on from there at the next move.
+ */
+function ontoChange(
+  edges: AnnotationEdgeDrag,
+  held: readonly AnnotationData[],
+  from: readonly AnnotationData[],
+  next: readonly AnnotationData[],
+  renamed: ReadonlyMap<string, string>
+): { list: readonly AnnotationData[]; drag: AnnotationEdgeDrag } {
+  // The drag as if it had only been shown: `from` is what it last read.
+  const asShown: AnnotationEdgeDrag = {
+    ...edges,
+    before: refreshed(edges.before, from),
+    touched: refreshed(edges.touched, held),
+    seen: refreshed(edges.seen, from),
+  };
+  const shown = renamedAnnotationEdgeDrag(asShown, renamed);
+  const list = annotationsDuringEdgeDrag(shown, next);
+  if (list === null || listProblem(list)) return { list: next, drag: shown };
+  const drag = {
+    ...shown,
+    before: refreshed(shown.before, annotationsBeforeEdgeDrag(shown, next)),
+    touched: refreshed(shown.touched, list),
+    seen: refreshed(shown.seen, list),
+  };
+  return { list, drag };
+}
+
+/** `record` as `list` has its annotations. One that left the list keeps what the record
+ *  has: put back in the same place, the drag carries it still. */
+function refreshed(
+  record: ReadonlyMap<string, AnnotationData>,
+  list: readonly AnnotationData[]
+): ReadonlyMap<string, AnnotationData> {
+  const now = new Map(list.map((a) => [a.id, a]));
+  return new Map([...record].map(([id, a]) => [id, now.get(id) ?? a]));
 }
 
 /**
@@ -195,13 +239,11 @@ export class AnnotationDragHandler {
 
   /**
    * What the track tells the drag. The dragged annotation leaves (removed or
-   * moved away: told before the commit) or is renamed (told after the flush):
-   * the drag is cancelled, every touched edge put back. It gets other times by
-   * anything but the drag (#1099): the drag ends and writes nothing, the list
-   * stays as it was written. Any other annotation only: the drag goes on,
-   * without one that left, and with the new id of a renamed one. One that moves
-   * to another track takes its edges without the drag's moves there. Returns
-   * the unsubscribe.
+   * moved away: told before the commit), is renamed (told after the flush) or
+   * gets other times by anything but the drag (#1099): the drag ends, and what
+   * it moved goes back, but for the edges written since. Any other annotation
+   * only: the drag goes on, without one that left, and with the new id of a
+   * renamed one. Returns the unsubscribe.
    */
   private _watchList(drag: DragState): () => void {
     const owner = trackOwner(drag.track);
@@ -211,19 +253,38 @@ export class AnnotationDragHandler {
       this._restoreAndTeardown(drag, () => (isRefused = true));
       if (isRefused) this._restoreAfterRemoval(drag);
     });
+    /** The new ids that `onto` has put in the record before they are told. */
+    let followed: ReadonlyMap<string, string> | undefined;
     const offIds = owner.onIdsChanged(({ renamed }) => {
       if (this._drag !== drag || renamed.size === 0) return;
-      const isDragged = renamed.has(drag.edges.id);
-      drag.edges = renamedAnnotationEdgeDrag(drag.edges, renamed);
+      const isFollowed = renamed === followed;
+      const { id } = drag.edges;
+      const isDragged = isFollowed ? [...renamed.values()].includes(id) : renamed.has(id);
+      if (!isFollowed) drag.edges = renamedAnnotationEdgeDrag(drag.edges, renamed);
       // The same list reads differently now.
       this._committed = null;
       if (isDragged) this._restoreAndTeardown(drag);
     });
     const offEdited = owner.onEdited((list) => {
       if (this._drag !== drag) return;
-      if (annotationsDuringEdgeDrag(drag.edges, list) === null) this._teardown();
+      if (annotationsDuringEdgeDrag(drag.edges, list) === null) this._restoreAndTeardown(drag);
     });
-    const offLeaving = owner.setUnreleased((list) => annotationsBeforeEdgeDrag(drag.edges, list));
+    const offLeaving = owner.setUnreleased({
+      without: (list) => annotationsBeforeEdgeDrag(drag.edges, list),
+      onto: (held, from, next, renamed = new Map()) => {
+        const { edges } = drag;
+        const { list, drag: rebased } = ontoChange(edges, held, from, next, renamed);
+        drag.edges = rebased;
+        followed = renamed;
+        return {
+          list,
+          undo: () => {
+            drag.edges = edges;
+            followed = undefined;
+          },
+        };
+      },
+    });
     return () => {
       offRemove();
       offIds();
@@ -233,19 +294,29 @@ export class AnnotationDragHandler {
   }
 
   /**
-   * The dragged annotation leaves, and its old place is taken (an annotation the
-   * page put there), so the edges could not go back together. Its neighbours go
-   * back once it has left, and in another track it has its times from before the
-   * drag. It leaves in this task, or not at all (a commit that throws).
+   * The dragged annotation leaves, and the edges could not go back together
+   * with it (a neighbour belongs in its old place now). The neighbours go back
+   * once it has left, and in another track it has its times from before the
+   * drag. It leaves in this task, or not at all (a commit that throws). An
+   * annotation that takes its id in that flush is another one, so the record
+   * names none for that write.
    */
   private _restoreAfterRemoval(drag: DragState): void {
     const owner = trackOwner(drag.track);
-    const before = (list: readonly AnnotationData[]) => annotationsBeforeEdgeDrag(drag.edges, list);
-    const offLeaving = owner.setUnreleased(before);
+    const without = (list: readonly AnnotationData[]) =>
+      annotationsBeforeEdgeDrag(drag.edges, list);
+    const offLeaving = owner.setUnreleased({
+      without,
+      onto: (_held, _from, next) => ({ list: next, undo: () => {} }),
+    });
     const offIds = owner.onIdsChanged(({ renamed }) => {
       drag.edges = renamedAnnotationEdgeDrag(drag.edges, renamed);
       stop();
-      owner.write(before, (refused) => warnOncePerDrag(drag, refused));
+      const edges = { ...drag.edges, id: '' };
+      owner.write(
+        (list) => annotationsBeforeEdgeDrag(edges, list),
+        (refused) => warnOncePerDrag(drag, refused)
+      );
     });
     const stop = () => {
       offIds();
@@ -313,28 +384,27 @@ export class AnnotationDragHandler {
   }
 
   /**
-   * The one write of a cancel, or of a pointer back at its press: every
-   * annotation the drag moved gets the edges it had before
-   * (`annotationsBeforeEdgeDrag`). A list that would break a rule (an
+   * A pointer back at its press: every annotation the drag moved gets the edges
+   * it had before, and the drag goes on. A list that would break a rule (an
    * annotation the page added where an edge was) writes nothing and warns
    * (#960).
    */
-  private _restore(
-    drag: DragState,
-    onRefused = (refused: AnnotationProblem) => warnOncePerDrag(drag, refused)
-  ): void {
+  private _restore(drag: DragState): void {
     const { edges } = drag;
-    const problem = trackOwner(drag.track).write((current) => {
-      const back = moveAnnotationEdgeDrag(edges, current, {
-        by: { seconds: 0 },
-        tempo: this._tempo,
-        linkEndpoints: drag.track.linkEndpoints,
-      });
-      if (!back) return current;
-      // The drag may go on from here.
-      drag.edges = storedAnnotationEdgeDrag(back.drag, back.list);
-      return back.list;
-    }, onRefused);
+    const problem = trackOwner(drag.track).write(
+      (current) => {
+        const back = moveAnnotationEdgeDrag(edges, current, {
+          by: { seconds: 0 },
+          tempo: this._tempo,
+          linkEndpoints: drag.track.linkEndpoints,
+        });
+        if (!back) return current;
+        // The drag may go on from here.
+        drag.edges = storedAnnotationEdgeDrag(back.drag, back.list);
+        return back.list;
+      },
+      (refused) => warnOncePerDrag(drag, refused)
+    );
     if (problem) drag.edges = edges;
   }
 
@@ -390,10 +460,10 @@ export class AnnotationDragHandler {
   }
 
   /**
-   * A cancelled drag must not commit: one write puts back the edge fields of
-   * every touched annotation (`_restore`). The drag ends first,
-   * so a flush inside the write cannot cancel it a second time. The page's
-   * changes are read before that: the drag follows a new id only while it lasts.
+   * Every end of a drag but its release: one write takes back what the drag
+   * moved, but for the edges written since. The drag ends first, so a flush
+   * inside the write cannot end it a second time. The page's changes are read
+   * before that: the drag follows a new id only while it lasts.
    */
   private _restoreAndTeardown(
     drag: DragState,
@@ -403,7 +473,11 @@ export class AnnotationDragHandler {
     if (this._drag !== drag) return;
     const restore = drag.edges.touched.size > 0;
     this._teardown();
-    if (restore) this._restore(drag, onRefused);
+    if (!restore) return;
+    trackOwner(drag.track).write(
+      (current) => annotationsBeforeEdgeDrag(drag.edges, current),
+      onRefused ?? ((refused) => warnOncePerDrag(drag, refused))
+    );
   }
 
   private _dropListeners(drag: DragState): void {
