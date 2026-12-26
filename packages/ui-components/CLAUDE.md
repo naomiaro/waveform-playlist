@@ -73,7 +73,7 @@ The theme stays on the providers: it is not an option of one view, the controls 
 **Implementation:** `src/components/SpectrogramChannel.tsx`
 
 - `SpectrogramChannel` does not draw: it transfers its canvases to the spectrogram provider, which draws them in a worker. It takes no colour map or frequency scale.
-- **A trim keeps the old picture** (core's `SpectrogramLayers`, kept in state): the canvases are those of its `shown` layers, and only the top layer's are registered. One picture is drawn at a time; the next takes the latest part. The report `onDrawn` counts two frames later (`SpectrogramLayers.onScreen`). `<daw-spectrogram>` does the same with the same class. Tests: `SpectrogramChannelKeepsPicture.test.tsx`.
+- **A trim keeps the old picture** (core's `SpectrogramLayers`, kept in state): the canvases are those of its `shown` layers, and only the top layer's are registered. One picture is drawn at a time; the next takes the latest part. The report `onDrawn` counts two frames later (`SpectrogramLayers.onScreen`): it says that the worker has drawn, which can reach the page before the browser shows the picture, and an old picture let go at once leaves a blank frame. `<daw-spectrogram>` does the same with the same class. Tests: `SpectrogramChannelKeepsPicture.test.tsx`.
 - `onCanvasRegister` / `onCanvasUnregister` are read through refs, each kept current by its own effect, so a new callback identity does not re-run the registration effect. That effect's dependencies are the top layer (its id and part), `clipId`, `channelIndex`, `waveHeight` and `visibleChunkIndices` (and the ref `canvasMapRef`).
 - No `react-hooks/exhaustive-deps` suppression in the file.
 
