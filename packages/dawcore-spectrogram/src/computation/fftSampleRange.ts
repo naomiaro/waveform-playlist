@@ -1,5 +1,6 @@
 import { bufferSamplesPerPixel } from './bufferSamplesPerPixel';
-import { MAX_CANVAS_WIDTH } from '@waveform-playlist/core';
+import { segmentSampleAt } from './segmentSamples';
+import { MAX_CANVAS_WIDTH, type ClipSegment } from '@waveform-playlist/core';
 
 /**
  * Pure math for the window-padded, clip-clamped sample range covered by a set of
@@ -28,33 +29,45 @@ export interface PaddedFftRangeParams {
   bufferSampleRate?: number;
   /** Rate samplesPerPixel is expressed in (the AudioContext rate). */
   contextSampleRate?: number;
+  /**
+   * The stretches of a clip under a changing tempo, each drawn at a zoom of its
+   * own; `samplesPerPixel` is not read then. Their positions are seconds from the
+   * clip's start, turned into samples at `bufferSampleRate`, or without it at
+   * `contextSampleRate`; with neither the call throws.
+   */
+  segments?: readonly ClipSegment[];
 }
 
-export function computePaddedFftRange({
-  chunks,
-  fftSize,
-  offsetSamples,
-  durationSamples,
-  samplesPerPixel,
-  bufferSampleRate,
-  contextSampleRate,
-}: PaddedFftRangeParams): { paddedStart: number; paddedEnd: number } {
-  const effectiveSamplesPerPixel = bufferSamplesPerPixel(
-    samplesPerPixel,
-    bufferSampleRate,
-    contextSampleRate
-  );
+/** The sample of the audio file at a pixel of the clip. */
+function sampleAtPixel(params: PaddedFftRangeParams): (pixel: number) => number {
+  const { segments, offsetSamples, samplesPerPixel, bufferSampleRate, contextSampleRate } = params;
+  if (!segments) {
+    const zoom = bufferSamplesPerPixel(samplesPerPixel, bufferSampleRate, contextSampleRate);
+    return (pixel) => offsetSamples + pixel * zoom;
+  }
+  const sampleRate = bufferSampleRate ?? contextSampleRate;
+  if (sampleRate === undefined) {
+    throw new Error(
+      '[dawcore-spectrogram] computePaddedFftRange: segments are in seconds, so they need bufferSampleRate (or contextSampleRate)'
+    );
+  }
+  return segmentSampleAt(segments, { offsetSamples, sampleRate });
+}
+
+export function computePaddedFftRange(params: PaddedFftRangeParams): {
+  paddedStart: number;
+  paddedEnd: number;
+} {
+  const { chunks, fftSize, offsetSamples, durationSamples } = params;
+  const sampleAt = sampleAtPixel(params);
   // Clip-relative pixels: chunk k starts at clip pixel k * MAX_CANVAS_WIDTH by the
   // chunked-canvas layout contract. `endPx` uses each chunk's own right edge so a
   // narrower last chunk (the only chunk that can be < MAX_CANVAS_WIDTH) is honored.
   const startPx = Math.min(...chunks.map((c) => c.chunkIndex * MAX_CANVAS_WIDTH));
   const endPx = Math.max(...chunks.map((c) => c.chunkIndex * MAX_CANVAS_WIDTH + c.widthPx));
 
-  const startSample = offsetSamples + Math.floor(startPx * effectiveSamplesPerPixel);
-  const endSample = Math.min(
-    offsetSamples + durationSamples,
-    offsetSamples + Math.ceil(endPx * effectiveSamplesPerPixel)
-  );
+  const startSample = Math.floor(sampleAt(startPx));
+  const endSample = Math.min(offsetSamples + durationSamples, Math.ceil(sampleAt(endPx)));
 
   const paddedStart = Math.max(offsetSamples, startSample - fftSize);
   const paddedEnd = Math.min(offsetSamples + durationSamples, endSample + fftSize);

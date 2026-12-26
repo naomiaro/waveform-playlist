@@ -374,6 +374,7 @@ export type PipelineStub = Record<
   | 'reextractPeaks'
   | 'segmentScale'
   | 'segmentPeaks'
+  | 'keepOnly'
   | 'failedAttempts'
   | 'drawnChannels'
   | 'terminate',
@@ -394,6 +395,7 @@ function pipelineStubMethods(): PipelineStub {
     reextractPeaks: vi.fn().mockReturnValue(new Map()),
     segmentScale: vi.fn().mockReturnValue(null),
     segmentPeaks: vi.fn().mockReturnValue(null),
+    keepOnly: vi.fn(),
     failedAttempts: vi.fn().mockReturnValue(0),
     drawnChannels: vi.fn(stubDrawnChannels),
     terminate: vi.fn(),

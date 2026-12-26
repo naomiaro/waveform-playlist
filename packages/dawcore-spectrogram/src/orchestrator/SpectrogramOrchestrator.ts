@@ -1,4 +1,10 @@
-import type { SpectrogramConfig, ColorMapValue, ClipId, TrackId } from '@waveform-playlist/core';
+import type {
+  ClipSegment,
+  SpectrogramConfig,
+  ColorMapValue,
+  ClipId,
+  TrackId,
+} from '@waveform-playlist/core';
 import {
   SPECTROGRAM_DEFAULTS,
   DEFAULT_SPECTROGRAM_COLOR_MAP,
@@ -10,6 +16,7 @@ import { createSpectrogramWorkerPool, SpectrogramAbortError } from '../worker';
 import { clipErrorAction } from './render-rules';
 import type { SpectrogramWorkerApi } from '../worker';
 import { computePaddedFftRange } from '../computation/fftSampleRange';
+import { segmentSampleAt } from '../computation/segmentSamples';
 import { ColorLUTCache } from './color-lut-cache';
 import { classifyViewport, type CanvasMeta, type ViewportBounds } from './viewport-classify';
 import { groupRenderableChunks } from './chunk-grouping';
@@ -55,6 +62,14 @@ export interface CanvasRegistration {
    * false.
    */
   readonly mono?: boolean;
+  /**
+   * The stretches of the clip, each drawn at a zoom of its own: a clip under a
+   * tempo that changes inside it. Their positions are seconds from the clip's
+   * start, their pixels the clip's, chunk 0 starting at 0. Read at
+   * registration, the same for every canvas of a channel. Omitted: one zoom,
+   * the viewport's `samplesPerPixel`.
+   */
+  readonly segments?: readonly ClipSegment[];
 }
 
 export interface ViewportState extends ViewportBounds {
@@ -82,6 +97,7 @@ interface CanvasEntry extends CanvasMeta {
   chunkIndex: number;
   heightPx: number;
   mono: boolean;
+  segments?: readonly ClipSegment[];
 }
 
 export class SpectrogramOrchestrator extends EventTarget {
@@ -178,6 +194,7 @@ export class SpectrogramOrchestrator extends EventTarget {
       channelIndex: reg.channelIndex,
       chunkIndex: reg.chunkIndex,
       mono: reg.mono ?? false,
+      segments: reg.segments,
     });
     const originPx = reg.globalPixelOffset - reg.chunkIndex * MAX_CANVAS_WIDTH;
     const origin = this.clipOrigins.get(reg.clipId);
@@ -485,6 +502,7 @@ export class SpectrogramOrchestrator extends EventTarget {
     // chunked-canvas layout contract. Mixing the spaces shifts the FFT range
     // by the clip's timeline position (#554).
     const clipRelativeOffsets = group.map((c) => c.chunkIndex * MAX_CANVAS_WIDTH);
+    const { segments } = first;
     const { paddedStart, paddedEnd } = computePaddedFftRange({
       chunks: group.map((c) => ({ chunkIndex: c.chunkIndex, widthPx: c.widthPx })),
       fftSize,
@@ -493,6 +511,7 @@ export class SpectrogramOrchestrator extends EventTarget {
       samplesPerPixel: viewport.samplesPerPixel,
       bufferSampleRate: clip.sampleRate,
       contextSampleRate: viewport.sampleRate,
+      segments,
     });
 
     const { cacheKey } = await this.pool.computeFFT(
@@ -510,6 +529,13 @@ export class SpectrogramOrchestrator extends EventTarget {
     );
     if (this.generation !== generation || this.disposed) return;
 
+    // The worker cannot import core, so it is given the sample of each column.
+    const sampleAt = segments && segmentSampleAt(segments, clip);
+    const columnSamples =
+      sampleAt &&
+      group.map(({ widthPx }, i) =>
+        Float64Array.from({ length: widthPx }, (_, x) => sampleAt(clipRelativeOffsets[i] + x))
+      );
     const colorLUT = this.colorLUT.get(this.colorMap);
     await this.pool.renderChunks(
       {
@@ -517,6 +543,7 @@ export class SpectrogramOrchestrator extends EventTarget {
         canvasIds: group.map((c) => c.canvasId),
         canvasWidths: group.map((c) => c.widthPx),
         globalPixelOffsets: clipRelativeOffsets,
+        columnSamples,
         canvasHeight: first.heightPx,
         devicePixelRatio: this.devicePixelRatio,
         samplesPerPixel: viewport.samplesPerPixel,

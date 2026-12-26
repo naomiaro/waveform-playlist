@@ -36,6 +36,12 @@ export interface SpectrogramWorkerRenderChunksParams {
   canvasIds: string[];
   canvasWidths: number[];
   globalPixelOffsets: number[];
+  /**
+   * The sample of the audio file each pixel column shows, for each canvas: for a
+   * clip whose pixels are of different lengths. With it, `globalPixelOffsets`
+   * and `samplesPerPixel` place nothing. Omitted: one zoom.
+   */
+  columnSamples?: Float64Array[];
   canvasHeight: number;
   devicePixelRatio: number;
   samplesPerPixel: number;
@@ -221,6 +227,7 @@ export function createSpectrogramWorker(worker: Worker): SpectrogramWorkerApi {
           canvasIds: params.canvasIds,
           canvasWidths: params.canvasWidths,
           globalPixelOffsets: params.globalPixelOffsets,
+          ...(params.columnSamples ? { columnSamples: params.columnSamples } : {}),
           canvasHeight: params.canvasHeight,
           devicePixelRatio: params.devicePixelRatio,
           samplesPerPixel: params.samplesPerPixel,

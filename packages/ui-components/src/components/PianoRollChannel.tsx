@@ -1,7 +1,12 @@
 import React, { FunctionComponent, useLayoutEffect, useMemo } from 'react';
 import styled from 'styled-components';
 import type { MidiNoteData } from '@waveform-playlist/core';
-import { MAX_CANVAS_WIDTH, FORCED_SYSTEM_COLORS, addBarToPath } from '@waveform-playlist/core';
+import {
+  MAX_CANVAS_WIDTH,
+  FORCED_SYSTEM_COLORS,
+  addBarToPath,
+  placeNotes,
+} from '@waveform-playlist/core';
 import { useForcedColors } from '../hooks/useForcedColors';
 import { useVisibleChunkIndices } from '../contexts/ScrollViewport';
 import { useClipViewportOrigin } from '../contexts/ClipViewportOrigin';
@@ -117,6 +122,7 @@ export const PianoRollChannel: FunctionComponent<PianoRollChannelProps> = ({
     const noteRange = maxMidi - minMidi + 1;
     const noteHeight = Math.max(2, waveHeight / noteRange);
     const pixelsPerSecond = sampleRate / samplesPerPixel;
+    let notesIn: ReturnType<typeof placeNotes> | undefined;
 
     for (const [canvasIdx, canvas] of canvasMapRef.current.entries()) {
       if (canvas.dataset.drawVersion === drawVersion) continue;
@@ -131,20 +137,8 @@ export const PianoRollChannel: FunctionComponent<PianoRollChannelProps> = ({
       ctx.imageSmoothingEnabled = false;
       scaleToCanvas(ctx, canvas, canvasWidth, waveHeight);
 
-      // Time range this chunk covers (relative to clip start)
-      const chunkStartTime = (chunkPixelStart * samplesPerPixel) / sampleRate;
-      const chunkEndTime = ((chunkPixelStart + canvasWidth) * samplesPerPixel) / sampleRate;
-
-      for (const note of midiNotes) {
-        // Note times are relative to clip start; clipOffsetSeconds shifts them
-        const noteStart = note.time - clipOffsetSeconds;
-        const noteEnd = noteStart + note.duration;
-
-        // Skip notes outside this chunk's time range
-        if (noteEnd <= chunkStartTime || noteStart >= chunkEndTime) continue;
-
-        const x = noteStart * pixelsPerSecond - chunkPixelStart;
-        const w = Math.max(2, note.duration * pixelsPerSecond);
+      notesIn ??= placeNotes(midiNotes, { clipOffsetSeconds, pixelsPerSecond });
+      for (const { note, x, width } of notesIn(chunkPixelStart, chunkPixelStart + canvasWidth)) {
         // MIDI note 127 is at top (y=0), note 0 at bottom
         const y = ((maxMidi - note.midi) / noteRange) * waveHeight;
 
@@ -156,7 +150,7 @@ export const PianoRollChannel: FunctionComponent<PianoRollChannelProps> = ({
         // Rounded rectangle (1px radius); square corners where the canvas has
         // no roundRect.
         ctx.beginPath();
-        addBarToPath(ctx, { x, y, width: w, height: noteHeight }, 1);
+        addBarToPath(ctx, { x, y, width, height: noteHeight }, 1);
         ctx.fill();
       }
 

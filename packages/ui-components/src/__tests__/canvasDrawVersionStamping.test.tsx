@@ -152,6 +152,16 @@ describe('PianoRollChannel', () => {
     expect(clears()).toEqual({ 0: 2 });
   });
 
+  it('draws a note widened to 2 pixels on both canvases it reaches', () => {
+    visibleChunks = [0, 1, 2];
+    // A tenth of a pixel wide, at pixel 999.4: its second pixel is on the next canvas.
+    const view = { samplesPerPixel: 480, sampleRate: 48000, clipOffsetSeconds: 0 };
+    const [note] = NOTES;
+    const midiNotes = [{ ...note, time: 9.994, duration: 0.001 }];
+    render(<PianoRollChannel {...pianoProps} {...view} midiNotes={midiNotes} />);
+    expect([0, 1, 2].map((i) => log.get(i)!.roundRects)).toEqual([1, 1, 0]);
+  });
+
   it('does not redraw on a re-render with the same props', () => {
     visibleChunks = [0, 1];
     const { rerender } = render(<PianoRollChannel {...pianoProps} />);
