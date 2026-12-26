@@ -206,7 +206,8 @@ test.describe('<daw-editor>: several tempos', TAGS, () => {
       const heard = await hear(page, {
         ...what,
         play: { from: 0, seconds: 2 },
-        seek: { at: 0.35, to: 0.9 }, // after beat 1, to just before beat 4
+        // After beat 1 (at 0.25 s, and Tone.js plays 0.1 s ahead), to just before beat 4.
+        seek: { at: 0.45, to: 0.9 },
       });
       // Beat 1, then 4, 5 and 6.
       expect(heard.times).toHaveLength(4);
