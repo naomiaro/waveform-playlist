@@ -954,7 +954,7 @@ grep -rnE --exclude-dir=node_modules "removeTrack\(|daw-track-remove|\.focus\(" 
 
 ### Install `@waveform-playlist/engine` 16
 
-`@dawcore/components` calls the engine's clip methods by clip id (`removeClip(clipId, options)`, `moveClip(clipId, delta)`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`), which engine 15 does not have: its peer range is `>=16.0.0-next.18 <17.0.0-0`, and engine 15 is outside it. The range starts at the first engine whose changes say which tracks they took away (`removedTrackIds`), by which the editor clears its selected track: with an earlier 16.0.0 prerelease a removed track would stay selected. A page that calls these methods on `editor.arrangement` or `editor.engine` drops the track id too (the engine's upgrade entry is in the [React upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#the-clip-methods-take-a-clip-id-and-no-track-id)).
+`@dawcore/components` calls the engine's clip methods by clip id (`removeClip(clipId, options)`, `moveClip(clipId, delta)`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`), which engine 15 does not have: its peer range is `>=16.0.0-next.19 <17.0.0-0`, and engine 15 is outside it. The range starts at the first engine whose changes say which tracks they took away (`removedTrackIds`), by which the editor clears its selected track. An arrangement made by an earlier 16.0.0 prerelease is refused by the engine. A page that calls these methods on `editor.arrangement` or `editor.engine` drops the track id too (the engine's upgrade entry is in the [React upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#the-clip-methods-take-a-clip-id-and-no-track-id)).
 
 **Find:**
 

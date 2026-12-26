@@ -428,16 +428,29 @@ describe('an arrangement made by another copy of the package', () => {
   // options, the take's mute); #848 to v3 (addTrack takes an index), so the
   // interface reached by name changed again; #1233 to v6 (the clip methods
   // take a clip id and no track id); #1294 to v7 (`takes` and `addTake`);
-  // the latency of a take as one number to v8; `takeTrackIds` to v9.
-  it('the key strings end in /v9', () => {
+  // the latency of a take as one number to v8; `takeTrackIds` to v9;
+  // the `removedTrackIds` of a change to v11.
+  it('the key strings end in /v11', () => {
     expect(ARRANGEMENT_ATTACH_DECODE.description).toBe(
-      '@waveform-playlist/engine/arrangement/attach-decode/v9'
+      '@waveform-playlist/engine/arrangement/attach-decode/v11'
     );
     expect(ARRANGEMENT_ATTACH_TIME_BASE.description).toBe(
-      '@waveform-playlist/engine/arrangement/time-base/v9'
+      '@waveform-playlist/engine/arrangement/time-base/v11'
     );
     expect(ARRANGEMENT_PLAYBACK.description).toBe(
-      '@waveform-playlist/engine/arrangement/playback/v9'
+      '@waveform-playlist/engine/arrangement/playback/v11'
+    );
+  });
+
+  // A v10 copy does not say which tracks a change took away: the engine would
+  // throw at every change while a track is selected.
+  it('an arrangement of the v10 keys is refused by the engine', () => {
+    const v10 = {
+      [Symbol.for('@waveform-playlist/engine/arrangement/time-base/v10')]: () => () => {},
+      [Symbol.for('@waveform-playlist/engine/arrangement/attach-decode/v10')]: () => () => {},
+    };
+    expect(() => new EditorEngine({ arrangement: v10 as unknown as Arrangement })).toThrow(
+      /the `arrangement` option must be an arrangement made by createArrangement\(\)/
     );
   });
 

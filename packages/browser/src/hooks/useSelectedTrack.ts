@@ -115,16 +115,10 @@ export function useSelectedTrack({
 
     const unsubscribe = arrangement.subscribe((change) => {
       const selected = selectedTrackIdRef.current;
-      if (selected === null) return;
-      // An arrangement made by an older copy of the engine package may say
-      // nothing about the change: then every change is looked at.
-      const isTaken =
-        change?.type === undefined || (change.removedTrackIds?.includes(selected) ?? false);
-      if (!isTaken) return;
-      // Not taken when an app's answer to this change, made before this was
-      // told, brought the track back: the engine, told before the app, has
-      // cleared its copy.
-      const next = selectedTrackAfterAbsence(selected, isTaken, hasTrack);
+      if (selected === null || !change.removedTrackIds?.includes(selected)) return;
+      // Kept when an app that was told first answered by bringing the track
+      // back: the engine, told before that app, has cleared its copy.
+      const next = selectedTrackAfterAbsence(selected, true, hasTrack);
       if (next === null) write(null);
       else engineRef.current?.selectTrack(next);
     });

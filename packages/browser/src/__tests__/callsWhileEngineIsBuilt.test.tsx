@@ -532,26 +532,6 @@ describe('calls made while the engine is being rebuilt (#826)', () => {
     expect(probe.selectedTrackId).toBeNull();
   });
 
-  it('an arrangement that does not say what changed: a removed selected track is still cleared', async () => {
-    // An arrangement made by an older copy of the engine package calls its
-    // subscribers with no argument.
-    const arrangement = testArrangement([makeTrack('track-a'), makeTrack('track-b')]);
-    const subscribe = arrangement.subscribe.bind(arrangement);
-    vi.spyOn(arrangement, 'subscribe').mockImplementation((listener) =>
-      subscribe(() => (listener as () => void)())
-    );
-    renderWithArrangement([], { arrangement, children: <ProbeChild /> });
-    await waitFor(() => expect(probe.isReady).toBe(true));
-    act(() => probe.setSelectedTrackId('track-b'));
-    act(() => arrangement.removeTrack('track-b'));
-    expect(probe.selectedTrackId).toBeNull();
-    // The listener did not throw (a subscriber that throws is reported so).
-    expect(console.warn).not.toHaveBeenCalledWith(
-      expect.stringContaining('arrangement subscriber'),
-      expect.anything()
-    );
-  });
-
   describe('while the provider is hidden in an <Activity> (#1039)', () => {
     // Hidden, the provider has no engine and hears nothing of the arrangement.
     async function mountInActivity(arrangement: Arrangement) {
