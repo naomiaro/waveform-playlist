@@ -574,20 +574,21 @@ describe('DawPlayerElement — playback wiring', () => {
       ]);
     });
 
-    it('a play before the move is refused by the audio element itself: daw-error carries its error', async () => {
+    it('a play before the move is refused as the audio element refuses it: daw-error with a NotSupportedError', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => {});
       const el = makePlayer();
       el.setAttribute('src', 'missing.mp3');
       await el.updateComplete;
       const audio = el.audioElement! as unknown as MockAudio;
       audio.dispatchEvent(new Event('error'));
-      const refusal = new DOMException('no supported sources', 'NotSupportedError');
-      audio.play = () => Promise.reject(refusal);
+      // As a browser leaves an element whose source it cannot play.
+      Object.assign(audio, { error: { code: 4 } });
       const errors: unknown[] = [];
       el.addEventListener('daw-error', (e) => errors.push((e as CustomEvent).detail));
       el.play();
-      await vi.waitFor(() => expect(errors).toHaveLength(1));
-      expect(errors).toEqual([{ operation: 'play', error: refusal }]);
+      expect(errors).toEqual([
+        { operation: 'play', error: expect.objectContaining({ name: 'NotSupportedError' }) },
+      ]);
     });
 
     async function failedThenOut(): Promise<DawPlayerElement> {
@@ -851,17 +852,14 @@ describe('DawPlayerElement — playback wiring', () => {
       await el.updateComplete;
       const audio = el.audioElement as unknown as MockAudio;
       audio.dispatchEvent(new Event('error'));
-      const refusal = new DOMException(
-        'The element has no supported sources.',
-        'NotSupportedError'
-      );
-      audio.play = () => Promise.reject(refusal);
+      Object.assign(audio, { error: { code: 4 } });
       const seen: unknown[] = [];
       for (const name of ['daw-error', 'daw-play', 'daw-stop'])
         el.addEventListener(name, (e) => seen.push([name, (e as CustomEvent).detail]));
       el.play();
-      await vi.waitFor(() => expect(seen).toHaveLength(1));
-      expect(seen).toEqual([['daw-error', { operation: 'play', error: refusal }]]);
+      await new Promise((r) => setTimeout(r, 0));
+      const error = expect.objectContaining({ name: 'NotSupportedError' });
+      expect(seen).toEqual([['daw-error', { operation: 'play', error }]]);
     });
 
     it('a player given no src at all loads nothing and reports nothing, also after a move', async () => {
@@ -1114,11 +1112,15 @@ describe('DawPlayerElement — playback wiring', () => {
       const audio = el.audioElement! as unknown as MockAudio;
       const refusal = refusing(audio, 'NotAllowedError');
       const seen: Array<[string, unknown]> = [];
-      for (const name of ['daw-stop', 'daw-error'])
+      for (const name of ['daw-play', 'daw-stop', 'daw-error'])
         el.addEventListener(name, (e) => seen.push([name, (e as CustomEvent).detail]));
       el.play();
-      await vi.waitFor(() => expect(seen).toHaveLength(1));
-      expect(seen).toEqual([['daw-error', { operation: 'play', error: refusal }]]);
+      await vi.waitFor(() => expect(seen).toHaveLength(3));
+      expect(seen).toEqual([
+        ['daw-play', null],
+        ['daw-stop', null],
+        ['daw-error', { operation: 'play', error: refusal }],
+      ]);
       expect(el.isPlaying).toBe(false);
       expect(el.isPaused).toBe(false);
     });
@@ -1174,6 +1176,9 @@ describe('DawPlayerElement — playback wiring', () => {
       el.addEventListener('daw-timeupdate', updates);
       el.src = 'other.mp3';
       await el.updateComplete;
+      // The one that belongs to the stop: the player rests at 0.
+      expect(updates.mock.calls.map(([e]) => (e as CustomEvent).detail)).toEqual([{ time: 0 }]);
+      updates.mockClear();
       frames[frames.length - 1]?.(0);
       expect(updates).not.toHaveBeenCalled();
     } finally {
@@ -1334,7 +1339,7 @@ describe('DawPlayerElement — playback wiring', () => {
       expect(ruler.duration).toBe(120);
     });
 
-    it('dispatches daw-play / daw-pause / daw-ended from native events', async () => {
+    it('dispatches daw-play / daw-pause / daw-ended for what happens to the audio element', async () => {
       const el = loadedPlayer();
       await el.updateComplete;
       const play = vi.fn();
@@ -1344,10 +1349,16 @@ describe('DawPlayerElement — playback wiring', () => {
       el.addEventListener('daw-pause', pause);
       el.addEventListener('daw-ended', ended);
       const audio = el.audioElement!;
-      audio.dispatchEvent(new Event('play'));
-      audio.dispatchEvent(new Event('pause'));
-      audio.dispatchEvent(new Event('ended'));
+      const happens = (name: 'play' | 'pause') => {
+        void audio[name]();
+        audio.dispatchEvent(new Event(name));
+      };
+      happens('play');
+      happens('pause');
       expect(play).toHaveBeenCalledTimes(1);
+      happens('play');
+      audio.dispatchEvent(new Event('ended'));
+      expect(play).toHaveBeenCalledTimes(2);
       expect(pause).toHaveBeenCalledTimes(1);
       expect(ended).toHaveBeenCalledTimes(1);
     });
@@ -1368,6 +1379,10 @@ describe('DawPlayerElement — playback wiring', () => {
       await el.updateComplete;
       const stop = vi.fn();
       el.addEventListener('daw-stop', stop);
+      el.stop();
+      // Nothing played.
+      expect(stop).not.toHaveBeenCalled();
+      el.play();
       el.stop();
       expect(stop).toHaveBeenCalledTimes(1);
     });

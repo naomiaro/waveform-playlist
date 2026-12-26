@@ -11,7 +11,7 @@ import React from 'react';
 import { createAnnotationStore, createPlayback, createValueSource } from '@waveform-playlist/core';
 import type { AnnotationData, ArrangementTrack } from '@waveform-playlist/core';
 import type { TakePhase } from '@waveform-playlist/engine';
-import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
+import { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
 import {
   comparePlayers,
   createModelPlayer,
@@ -19,6 +19,7 @@ import {
   playSequence,
   SEQUENCE_ANNOTATIONS,
 } from '../../../../scripts/testing/play-sequences.mjs';
+import { FakeAudio } from '../../../../scripts/testing/fake-audio.mjs';
 import type { ModelPlayer, PlayStep } from '../../../../scripts/testing/play-sequences.mjs';
 import { recordingAdapter, renderWithArrangement } from './helpers/arrangementProvider';
 import { MediaElementProvider } from '../MediaElementProvider';
@@ -242,6 +243,12 @@ const MEDIA_STEPS = [
   'seek',
   'select',
   'advance',
+  'enginePlay',
+  'outsidePlay',
+  'outsideSeek',
+  'outsideLoad',
+  'outsideLoadPlay',
+  'enginePause',
   'editAnnotation',
   'continuous',
   'replace',
@@ -250,40 +257,12 @@ const MEDIA_STEPS = [
 async function createMediaElementPlayer() {
   const store = createAnnotationStore(ANNOTATIONS);
   const refusals = refusalLog();
-  let position = 0;
-  let isAudible = false;
-  const newPlayout = () => {
-    position = 0;
-    isAudible = false;
-    return {
-      playbackRate: 1,
-      addTrack() {},
-      getTrack: () => undefined,
-      setOnPlaybackComplete() {},
-      on() {},
-      off() {},
-      play(_when?: number, offset?: number) {
-        isAudible = true;
-        position = offset ?? position;
-      },
-      pause() {
-        isAudible = false;
-      },
-      seekTo(seconds: number) {
-        position = seconds;
-      },
-      setPlaybackRate() {},
-      getCurrentTime: () => position,
-      dispose() {
-        isAudible = false;
-      },
-    } as unknown as MediaElementPlayout;
-  };
+  vi.stubGlobal('Audio', FakeAudio);
   const waveformData = { sample_rate: 48000, duration: 60 } as never;
   const ui = (name: string) => (
     <MediaElementProvider
       track={{ source: 'test.mp3', waveformData, name }}
-      createPlayout={newPlayout}
+      createPlayout={() => new MediaElementPlayout()}
       annotationStore={store}
       onPlayRefused={refusals.onPlayRefused}
     >
@@ -296,15 +275,32 @@ async function createMediaElementPlayer() {
   const steps: Steps = {
     ...commonSteps(store),
     advance: ({ by }) => {
-      if (isAudible) position += by as number;
+      if (!FakeAudio.last.paused) FakeAudio.last.currentTime += by as number;
       runFrame();
     },
+    // The page, or a media key, on the audio element.
+    enginePlay: ({ from }) => {
+      FakeAudio.last.currentTime = from as number;
+      void FakeAudio.last.play();
+    },
+    outsidePlay: () => void FakeAudio.last.play(),
+    outsideSeek: async ({ to }) => {
+      FakeAudio.last.currentTime = to as number;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      runFrame();
+    },
+    outsideLoad: () => FakeAudio.last.load(),
+    outsideLoadPlay: () => {
+      FakeAudio.last.src += '?';
+      void FakeAudio.last.play();
+    },
+    enginePause: () => FakeAudio.last.pause(),
     replace: () => view.rerender(ui(String(++mounts))),
   };
   return playerOf(
     steps,
     refusals,
-    () => ({ isAudible, end: undefined }),
+    () => ({ isAudible: !FakeAudio.last.paused, end: undefined }),
     () => 0
   );
 }
@@ -313,6 +309,10 @@ async function createMediaElementPlayer() {
 function seenBy(model: ModelPlayer, { hasEnd }: { hasEnd: boolean }): ModelPlayer {
   return {
     ...model,
+    // An audio element that plays is not told to play again by the page.
+    run: (step) =>
+      !(!hasEnd && step.name === 'enginePlay' && model.playback.getSnapshot().kind === 'playing') &&
+      model.run(step),
     look() {
       const { state, news } = model.look();
       return {
@@ -345,9 +345,15 @@ describe('the providers and the shared play state (#1341)', { timeout: 600_000 }
     const all = [];
     for (let seed = FIRST; seed < FIRST + RUNS; seed++) {
       const player = await provider.create();
-      const model = seenBy(createModelPlayer(createPlayback, { replaced: provider.replaced }), {
-        hasEnd: provider.only === undefined,
-      });
+      const model = seenBy(
+        createModelPlayer(createPlayback, {
+          replaced: provider.replaced,
+          endsAtSelection: provider.only !== undefined,
+        }),
+        {
+          hasEnd: provider.only === undefined,
+        }
+      );
       const sequence = playSequence(seed, { only: provider.only });
       const differences = await comparePlayers(sequence, model, player);
       all.push(...differences.map((difference) => ({ seed, ...difference })));

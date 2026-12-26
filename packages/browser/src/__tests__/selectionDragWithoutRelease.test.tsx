@@ -168,6 +168,7 @@ async function mountWebAudio(holdFirstPlay: boolean): Promise<Mounted> {
 async function mountMediaElement(holdFirstPlay: boolean): Promise<Mounted> {
   const plays: Mounted['plays'] = [];
   let now = 0;
+  let isPlaying = false;
   let open = () => {};
   const player = {
     addTrack() {},
@@ -179,12 +180,17 @@ async function mountMediaElement(holdFirstPlay: boolean): Promise<Mounted> {
     off() {},
     play: (_when: number | undefined, start: number) => {
       now = start;
+      isPlaying = true;
       plays.push([start, undefined]);
     },
-    pause() {},
+    pause() {
+      isPlaying = false;
+    },
     stop() {},
     seekTo: (time: number) => {
       now = time;
+      // A play that is moved is heard from there on.
+      if (isPlaying) plays.push([time, undefined]);
     },
     setPlaybackRate() {},
     getCurrentTime: () => now,
