@@ -1,0 +1,14 @@
+---
+'@waveform-playlist/core': minor
+'@waveform-playlist/ui-components': patch
+'@waveform-playlist/spectrogram': patch
+'@waveform-playlist/browser': patch
+'@dawcore/spectrogram': patch
+'@dawcore/components': patch
+---
+
+A spectrogram clip whose edge is held keeps its picture in its place on the timeline, and the part that comes free is drawn while the edge is held, in both editors. In `<daw-editor>` the picture slid along with a left edge, and the free part stayed empty until the release. In the React editor it went blank for a moment at each move.
+
+A zoom while a clip is moved or trimmed by the pointer cancels the drag, in both editors, as Escape does: nothing is stored and there is no undo step. In `<daw-editor>` so does a change of the tempo under the clip. Before, the clip was drawn at a wrong place or width.
+
+`@dawcore/spectrogram`: new method `SpectrogramOrchestrator.setClipPart(clipId, { offsetSamples, durationSamples })`, the part of its audio that a clip's next canvases are drawn from, and `onDrawn` of `CanvasRegistration`. `@waveform-playlist/core`: `onDrawn` of `SpectrogramCanvasRegistration`. Both are optional and called once the canvas is drawn for the first time. An integration of your own for `SpectrogramChannel` should call it: without it the old picture is held for up to a second at each step of a trim.

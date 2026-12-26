@@ -1800,6 +1800,19 @@ grep -rnE "scale-mode|scaleMode|ticks-per-pixel|ticksPerPixel" src
 
 In beats mode with `secondsToTicks` and `ticksToSeconds`, `<daw-editor>` drew the notes of a MIDI clip, and a spectrogram, at one tempo, `editor.bpm`, for the whole clip. After a change of tempo inside it they were away from the playhead that plays them (at 10 ticks a pixel and half the tempo of 120 bpm, by 96 px for each second after the change), and where the tempo falls the last ones were outside the clip's box. Each is drawn at the time it plays now, as the waveform is. A page needs no change; one that sets `editor.bpm` to the tempo at a clip to line its notes up can leave that out.
 
+### A held spectrogram clip shows what its edge uncovers; a tempo or zoom change cancels a held clip
+
+- While the edge of a spectrogram clip is held, its picture stays in its place on the timeline, and the part that comes free is drawn. Before, the picture slid along with a left edge, and the free part stayed empty until the release.
+- The tempo under a clip, or the zoom (`samplesPerPixel`, `ticksPerPixel`, `scaleMode`), changes while the clip is moved or trimmed by the pointer: the drag is cancelled, as with Escape. The clip is drawn where the arrangement has it, and the release sends no `daw-clip-move` or `daw-clip-trim`. Before, its box was drawn at the wrong place or width. A change that draws the clip where it was (a tempo past its end, a meter, the same zoom again) lets the drag go on.
+
+**Find:** code that zooms or sets the tempo while the pointer may be down (a shortcut, a timer):
+
+```bash
+grep -rnE "samplesPerPixel|samples-per-pixel|ticksPerPixel|ticks-per-pixel|scaleMode|scale-mode|\.bpm" src
+```
+
+**Replace with:** nothing has to change. Where the drag must go on, wait for its release before zooming.
+
 ### `<daw-waveform>.segments` takes core's `ClipSegment`, and `WaveformSegment` is gone
 
 One type says which stretch of a clip fills which pixels, for `<daw-waveform>`, `<daw-piano-roll>` and `<daw-spectrogram>`, and it is `@waveform-playlist/core`'s. For `<daw-waveform>` the positions are still counted in the peaks, in min/max pairs; for the other two they are seconds from the clip's start.
