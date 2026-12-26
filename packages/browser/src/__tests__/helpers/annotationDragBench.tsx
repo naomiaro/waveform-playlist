@@ -10,6 +10,7 @@ import {
   createTrack,
   createValueSource,
   type AnnotationData,
+  type AnnotationStoreOptions,
   type AudioClip,
   type MusicalTime,
   type SnapTo,
@@ -69,6 +70,8 @@ export interface BenchOptions {
   makeAdapter?: () => RecordingAdapter;
   /** The tempo of the ruler drawn. */
   rulerBpm?: number;
+  /** The app's rule over the store's changes. */
+  beforeChange?: AnnotationStoreOptions['beforeChange'];
   children?: React.ReactNode;
 }
 
@@ -81,9 +84,10 @@ export async function mountDragBench({
   tempos = [],
   makeAdapter = mapAdapter,
   rulerBpm = 60,
+  beforeChange,
   children,
 }: BenchOptions) {
-  const store = createAnnotationStore(list);
+  const store = createAnnotationStore(list, { beforeChange });
   let handlers!: ReturnType<typeof useAnnotationDragHandlers>;
   let keys!: ReturnType<typeof useAnnotationKeyboardControls>;
   const { source: active, publish: select } = createValueSource<string | null>(null);

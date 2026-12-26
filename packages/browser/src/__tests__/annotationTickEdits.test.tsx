@@ -17,6 +17,8 @@ import {
 import { MediaElementProvider } from '../MediaElementProvider';
 import { AnnotationList } from '../components/AnnotationList';
 import { PlayoutAdapterContext, BLOCKED } from '../contexts/providerContexts';
+import { useSnapFunction } from '../hooks/useSnapFunction';
+import type { SnapFunction } from '../contexts/ClipInteractionContext';
 import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
 import { inTicks, mapAdapter, mountDragBench } from './helpers/annotationDragBench';
 import { recordingAdapter } from './helpers/arrangementProvider';
@@ -150,6 +152,38 @@ describe('the tempo and the snap of an edge drag', () => {
     expect(endTick).toBe(tick);
     expect(end).toBeCloseTo(at, 9);
   });
+
+  // As in <daw-editor> (`daw-editor-annotation-tempo-map.test.ts`): what snaps the clips, the
+  // selection and a seek counts the beats of the ruler's `bpm`. Here that is the app's to set:
+  // in <daw-editor> it follows the engine.
+  it.each([
+    ['a tempo set at a tick', 1920, { edge: 5, clip: 3.5 }],
+    ["an engine at another bpm than the provider's", 0, { edge: 6, clip: 4.5 }],
+  ])(
+    '%s: an edge snaps to the beats of the engine, a clip to those of bpm',
+    async (_, tick, at) => {
+      let snap!: SnapFunction | undefined;
+      const Reader = () => {
+        snap = useSnapFunction('beat');
+        return null;
+      };
+      const [, end] = await dragged(
+        {
+          list: [inTicks('a', 3840, 5760)],
+          tempos: [
+            { bpm: 120, tick: 0 },
+            { bpm: 60, tick },
+          ],
+          rulerBpm: 120,
+          snap: 'beat',
+          children: <Reader />,
+        },
+        30
+      );
+      expect(end).toBeCloseTo(at.edge, 9);
+      expect(snap!((at.clip - 0.2) * 48000) / 48000).toBe(at.clip);
+    }
+  );
 
   it("'smart' snaps to the smallest step the beats ruler draws, in the engine's ppqn", async () => {
     // A beat is 100 px wide: a quarter of a beat, 240 of its 960 ticks.
@@ -297,6 +331,63 @@ describe('the app writes only the seconds of a tick-based annotation', () => {
     act(() => store.update(put('c', { end: 9 })));
     expect(store.getAnnotations()).toEqual(before);
     expect(said(warn)).toEqual([alone('a'), alone('c')]);
+  });
+
+  it('several in one change: each has its warning, once', async () => {
+    const { store } = await mountDragBench({ list: LIST });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    act(() => store.update((list) => put('b', { end: 2.9 })(put('a', { start: 0.5 })(list))));
+    expect(said(warn)).toEqual([alone('a'), alone('b')]);
+    act(() => store.update((list) => put('c', { end: 9 })(put('a', { start: 0.5 })(list))));
+    expect(said(warn)).toEqual([alone('a'), alone('b'), alone('c')]);
+  });
+
+  it('one whose seconds stay, by a rule of the app, has no warning', async () => {
+    let isPinned = false;
+    const { store } = await mountDragBench({
+      list: LIST,
+      beforeChange: (list) => (isPinned ? put('b', { end: 2.9 })(list) : list),
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    isPinned = true;
+    act(() => store.update(put('a', { start: 0.5 })));
+    expect(store.getAnnotations()[1].end).toBe(2.9);
+    expect(said(warn)).toEqual([alone('a')]);
+  });
+
+  // What the guide says of the warning: these lists end up right all the same.
+  it('an older list put back after a tempo change gets the seconds of the new tempo', async () => {
+    const { store, engine } = await mountDragBench({ list: [LIST[0]] });
+    const older = store.getAnnotations();
+    act(() => engine()!.setTempo(120));
+    const now = store.getAnnotations();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    act(() => store.set(older));
+    expect(store.getAnnotations()).toEqual(now);
+    expect(said(warn)).toEqual([alone('a')]);
+  });
+
+  it('a rule that rounds only the ticks leaves the seconds of the rounded ticks', async () => {
+    const beat = (tick?: number) => Math.round(tick! / 960) * 960;
+    const { store, press } = await mountDragBench({
+      list: [LIST[0]],
+      beforeChange: (list) =>
+        list.map((a) => ({ ...a, startTick: beat(a.startTick), endTick: beat(a.endTick) })),
+    });
+    const before = store.getAnnotations();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    press('a', '}');
+    expect(store.getAnnotations()).toEqual(before);
+    expect(said(warn)).toEqual([alone('a')]);
+  });
+
+  it('beside one whose ticks move, only the one with seconds alone is named', async () => {
+    const { store } = await mountDragBench({ list: LIST });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    act(() =>
+      store.update((list) => put('c', { endTick: 6720, end: 99 })(put('b', { end: 2.9 })(list)))
+    );
+    expect(said(warn)).toEqual([alone('b')]);
   });
 
   it('no warning for ticks, with or without seconds, for a tempo, an edit or a cancel', async () => {
