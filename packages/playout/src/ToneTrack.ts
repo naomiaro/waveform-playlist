@@ -10,7 +10,8 @@ import {
   type TrackId,
 } from '@waveform-playlist/core';
 import { ActiveSources } from './activeSources';
-import { songTempo, type RunningStretch, type SongEvent } from './songTempo';
+import type { RunningStretch, SongEvent } from './songPlay';
+import { songTempo } from './songTempo';
 
 /**
  * Wires a track's effects, PRE-FADER (#660): connect `trackInput` through

@@ -15,7 +15,8 @@ import { ToneTrack, ToneTrackOptions, type ClipInfo } from './ToneTrack';
 import { MidiToneTrack, MidiToneTrackOptions } from './MidiToneTrack';
 import type { PlayableTrack } from './MidiToneTrack';
 import { SoundFontToneTrack, SoundFontToneTrackOptions } from './SoundFontToneTrack';
-import { songTempo, type SongLoop } from './songTempo';
+import type { SongLoop } from './songPlay';
+import { songTempo } from './songTempo';
 
 export type EffectsFunction = (
   masterGainNode: Volume,

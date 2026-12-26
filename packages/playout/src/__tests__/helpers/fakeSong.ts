@@ -4,7 +4,7 @@
  * How events fire on a real Transport is in `transportTempo.test.ts` and `loopWrap.test.ts`.
  */
 import { vi, type Mock } from 'vitest';
-import type { RunningStretch, SongEvent, SongPlay } from '../../songTempo';
+import type { RunningStretch, SongEvent, SongPlay } from '../../songPlay';
 
 const LOOKAHEAD = 0.1;
 

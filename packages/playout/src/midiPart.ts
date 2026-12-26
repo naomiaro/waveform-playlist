@@ -1,6 +1,7 @@
 import type { MidiClipInfo } from './MidiToneTrack';
 import { noteInWindow } from './midiWindow';
-import { songTempo, type SongEvent } from './songTempo';
+import type { SongEvent } from './songPlay';
+import { songTempo } from './songTempo';
 
 /** A note of a clip as it is played: its name and level, and the seconds that sound. */
 export interface PlayedNote {

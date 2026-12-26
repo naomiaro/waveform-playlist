@@ -1,5 +1,6 @@
 import { getTransport, Ticks } from 'tone';
 import type { MusicalTime } from '@waveform-playlist/core';
+import type { RunningStretch, SongEvent, SongLoop, SongPlay, SongPlayer } from './songPlay';
 import { createSongMap, TICK_EPSILON, wholeTick, type SongMap, type TempoStep } from './songMap';
 
 type Transport = ReturnType<typeof getTransport>;
@@ -37,12 +38,6 @@ interface ToneInternals {
   _scheduledEvents: object;
 }
 
-/** Something that begins at a place of the song: a clip, or a note. */
-export interface SongEvent {
-  readonly seconds: number;
-  readonly callback: (time: number) => void;
-}
-
 /** Where an event is on the Transport. */
 interface PlacedEvent {
   tick: number;
@@ -56,42 +51,6 @@ interface SongPass {
   time: number;
   seconds: number;
   /** The context time at which the loop went back. */
-  until?: number;
-}
-
-export interface SongLoop {
-  start: number;
-  end: number;
-}
-
-/** What a play calls, each with the context time it happens at. */
-export interface SongPlayer {
-  /** The song goes on from `seconds` at `time`, up to the lookahead from now. */
-  onPass(time: number, seconds: number): void;
-  /** What sounds is to stop at `time`, up to the lookahead from now: a bounded play ends then. */
-  onStop(time: number): void;
-  /** The end is heard. The play is over: the Transport is paused and rests there. */
-  onEnd(): void;
-}
-
-export interface SongPlay extends SongPlayer {
-  /** The context time at which the song is at `seconds`. */
-  time: number;
-  seconds: number;
-  loop: SongLoop | null;
-  /** Where a bounded play ends, in seconds of the song. */
-  end?: number;
-}
-
-/** A stretch of a running play that is scheduled and is not over yet. */
-export interface RunningStretch {
-  /** The context time a source that joins now starts at; it is heard at `audible`. */
-  time: number;
-  /** The place heard at `time`, in seconds. */
-  audible: number;
-  /** The place up to which events have fired, in seconds. */
-  scheduling: number;
-  /** The context time at which the stretch ends, if it does. */
   until?: number;
 }
 
