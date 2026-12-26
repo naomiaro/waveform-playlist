@@ -102,6 +102,13 @@ describe('tick-based annotations of <daw-editor> with several tempos and no tick
     expect(a()).toMatchObject({ endTick: 6240, end: 6 });
   });
 
+  it('a dragged edge snaps to a beat of its ticks, whatever the tempo there', async () => {
+    const { editor, lane, a } = await mount();
+    editor.snapTo = 'beat';
+    dragEnd(editor, lane, 40);
+    expect(a()).toMatchObject({ endTick: 6720, end: 6.5 });
+  });
+
   it('keep the tempo map of the engine when the page sets another adapter over it', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { editor, lane, a } = await mount();
@@ -283,8 +290,14 @@ describe('tick-based annotations of <daw-editor> while it has no engine', () => 
       [expect.stringContaining('its engine is gone, and the next one is not there yet')],
     ]);
     await editor.updateComplete;
+    warn.mockClear();
     dragEnd(editor, lane, 100);
     expect(a()).toEqual(before);
+    expect(warn.mock.calls).toEqual([
+      [
+        '[dawcore] daw-annotation-track: annotation "a" is tick-based, and the editor has no engine to say where its ticks are — its edge is not dragged',
+      ],
+    ]);
     editor.adapter = native();
     await tick(3);
     lane.moveEndBoundary(500);

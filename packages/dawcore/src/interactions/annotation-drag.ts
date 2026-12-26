@@ -22,7 +22,7 @@ import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track
 import { trackOwner, warnRefusedWrite } from '../annotations/track-annotations';
 import { listProblem } from '../annotations/track-patch';
 import { listenForPress } from './press-listeners';
-import { snapSecondsAt, snapTickAt } from './snap-position';
+import { isSnapping, snapSecondsAt, tickSnapOf } from './snap-position';
 import { TouchHold, waitsForHold } from './touch-hold';
 
 export interface AnnotationDragHost {
@@ -176,7 +176,15 @@ export class AnnotationDragHandler {
     const edge = boundary.getAttribute('data-edge') as AnnotationEdge;
     const edges = startAnnotationEdgeDrag(list, annotationId, edge);
     if (!edges) return;
-    if (edges.from.tick !== null && !this._host._hasAnnotationTempo) return;
+    if (edges.from.tick !== null && !this._host._hasAnnotationTempo) {
+      console.warn(
+        '[dawcore] daw-annotation-track: annotation "' +
+          annotationId +
+          '" is tick-based, and the editor has no engine to say where its ticks are' +
+          ' — its edge is not dragged'
+      );
+      return;
+    }
     const captureEl = boundary;
 
     // A press while another drag is in progress (a second touch) replaces
@@ -346,10 +354,9 @@ export class AnnotationDragHandler {
       },
       tempo: this._tempo,
       // Snapped in both modes. The timeline has no end (#851): no `duration`.
-      snap: {
-        seconds: (at) => snapSecondsAt(host, at),
-        tick: (at) => snapTickAt(host, at, this._tempo),
-      },
+      snap: isSnapping(host)
+        ? { seconds: (at) => snapSecondsAt(host, at), tick: tickSnapOf(host) }
+        : undefined,
       linkEndpoints: drag.track.linkEndpoints,
     };
     const problem = trackOwner(drag.track).write(

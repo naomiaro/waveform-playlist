@@ -40,6 +40,7 @@ export {
   compareAnnotationOrder,
   annotationEntryProblem,
   annotationProblemMessage,
+  changedDerivedSeconds,
   changedTickBasedAnnotation,
   isAnnotationTime,
 } from './annotations/listRules';
