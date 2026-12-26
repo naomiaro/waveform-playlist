@@ -5,8 +5,6 @@
 '@dawcore/components': patch
 ---
 
-Corrects two things of the earlier `next` builds.
+**An announcement that comes again is said again,** a second "Stopped at 0 seconds" for example. In Chrome, VoiceOver does not say a text that is the last one its live region had, so core's announcer ends such a repeat in a no-break space, which is neither seen nor heard.
 
-**The same message is said again when it comes again.** In Chrome, VoiceOver does not say a text that is the last one its live region had: a second "Stopped at 0 seconds" or a second failed file was silent, in the React providers and in `<daw-editor>`. Core's announcer now ends such a repeat in a no-break space, which is neither seen nor heard.
-
-**`TimeInput` draws its `role="alert"` only while it has a message.** VoiceOver's cursor stopped at the empty alert under each time field, and in Chrome the message was silent when a second text in the same field was refused.
+**`TimeInput` draws its `role="alert"` only while it has a message,** so VoiceOver's cursor does not stop at an empty one, and the message is said again when a second text in the same field is refused.
