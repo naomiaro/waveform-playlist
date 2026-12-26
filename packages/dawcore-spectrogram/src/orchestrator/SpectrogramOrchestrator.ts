@@ -165,6 +165,42 @@ export class SpectrogramOrchestrator extends EventTarget {
     }
   }
 
+  /**
+   * Draw another part of a clip's audio, as while the clip is trimmed. The audio
+   * is not sent to the workers again. The canvases the clip has are drawn from
+   * the new part too: unregister those that are to keep their picture first.
+   */
+  setClipPart(
+    clipId: ClipId,
+    { offsetSamples, durationSamples }: Pick<ClipRegistration, 'offsetSamples' | 'durationSamples'>
+  ): void {
+    if (this.disposed) return;
+    const clip = this.clips.get(clipId);
+    if (!clip) {
+      console.warn('[dawcore-spectrogram] setClipPart: unknown clip ' + clipId);
+      return;
+    }
+    if (
+      !(Number.isFinite(offsetSamples) && offsetSamples >= 0 && isPositiveFinite(durationSamples))
+    ) {
+      console.warn(
+        '[dawcore-spectrogram] setClipPart: invalid part of clip ' +
+          clipId +
+          ' (offsetSamples ' +
+          shownValue(offsetSamples) +
+          ', durationSamples ' +
+          shownValue(durationSamples) +
+          '), ignored'
+      );
+      return;
+    }
+    if (clip.offsetSamples === offsetSamples && clip.durationSamples === durationSamples) return;
+    this.clips.set(clipId, { ...clip, offsetSamples, durationSamples });
+    if ([...this.canvases.values()].some((canvas) => canvas.clipId === clipId)) {
+      this.scheduleRender();
+    }
+  }
+
   unregisterClip(clipId: ClipId): void {
     if (this.disposed) return;
     if (!this.clips.has(clipId)) {

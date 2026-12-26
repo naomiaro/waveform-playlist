@@ -453,6 +453,7 @@ export class ClipPointerHandler {
             const newStart = this._originalStart + delta;
             this._previewFades(newStart, newDuration);
             const times = { start: newStart, offset: newOffset, duration: newDuration };
+            this._shiftSpectrograms(-deltaPx);
             if (this._updateWaveformPeaks(times)) {
               // Peaks updated — reset waveform positions to fill container
               const waveforms = this._clipContainer.querySelectorAll('daw-waveform');
@@ -629,6 +630,14 @@ export class ClipPointerHandler {
     return true;
   }
 
+  /** Shift the spectrograms in the clip's box, against the way the box moved: they
+   *  are not drawn again at each move, and stay in place on the timeline. */
+  private _shiftSpectrograms(px: number): void {
+    for (const el of this._clipContainer?.querySelectorAll('daw-spectrogram') ?? []) {
+      (el as HTMLElement).style.left = px + 'px';
+    }
+  }
+
   /** Restore clip container CSS AND waveform peaks to original values after
    * a drag's visual preview. Peaks matter: a trim wrote re-extracted peak
    * arrays imperatively onto the <daw-waveform> elements (bypassing Lit), and
@@ -639,6 +648,7 @@ export class ClipPointerHandler {
       this._clipContainer.style.left = this._originalLeft + 'px';
       this._clipContainer.style.width = this._originalWidth + 'px';
       restoreClipFades(this._clipContainer);
+      this._shiftSpectrograms(0);
       // Restore waveform positions (shifted during left trim preview)
       const waveforms = this._clipContainer.querySelectorAll('daw-waveform');
       for (const wf of waveforms) {
