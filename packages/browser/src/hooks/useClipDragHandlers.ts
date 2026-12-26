@@ -1,6 +1,11 @@
 import React from 'react';
 import type { DragStartEvent, DragMoveEvent, DragEndEvent } from '@dnd-kit/abstract';
-import { clipEndUnits, clipTimeSeconds, clipTimeUnits } from '@waveform-playlist/core';
+import {
+  clipEndUnits,
+  clipTimeSeconds,
+  clipTimeUnits,
+  isElementShown,
+} from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, ClipId, TrackId } from '@waveform-playlist/core';
 import { callPastAdapter, trackClipSpans } from '@waveform-playlist/engine';
 import { calculateBoundaryTrim, trimmedTimes } from '../utils/boundaryTrim';
@@ -378,10 +383,13 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       lastPixelDeltaRef.current = null;
       publishedRef.current = false;
 
-      // Canceled (Escape, focus loss, unmount): nothing was changed but the
+      // Canceled (Escape, focus loss, unmount), or released where the page has
+      // hidden the clip, as `<daw-editor>` and a held key do: nothing was changed but the
       // preview. A canceled move needs nothing: the Feedback plugin puts the
       // clip back and no arrangement edit has been committed.
-      if (event.canceled || !data) {
+      const { element } = (event.operation.source ?? {}) as { element?: Element };
+      const isHidden = element !== undefined && !isElementShown(element);
+      if (event.canceled || !data || isHidden) {
         if (drag) preview?.publish(null);
         return;
       }

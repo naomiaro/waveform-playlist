@@ -2037,6 +2037,7 @@ const longer: AnnotationAction = {
 
 - A spectrogram clip went blank for a moment at each move of a held edge. Now the picture stays, in its place in the audio, until the new one is drawn. For this `SpectrogramCanvasRegistration` has a new optional field, `onDrawn`, which `SpectrogramProvider` calls once the canvas is drawn for the first time. While a clip is trimmed, `SpectrogramChannel` therefore has the canvases of two pictures in it, the old one without a registration.
 - A zoom while a clip is moved or trimmed by the pointer cancels the drag, as Escape does: nothing is stored, and there is no undo step. Before, the clip jumped, and the release stored something else than what was shown.
+- Switching clip editing off (`enabled` of `ClipInteractionOptions`) while a clip is held by the pointer cancels the drag in the same way, and so does removing or hiding its view. Before, the drag went on and the release moved or trimmed the clip.
 
 **Find:** a spectrogram integration of your own (a value for `SpectrogramIntegrationContext`, or an `onCanvasRegister` for `SpectrogramChannel`):
 

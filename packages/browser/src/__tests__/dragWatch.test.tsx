@@ -20,6 +20,7 @@ import React from 'react';
 import { useDragDropManager, useDraggable } from '@dnd-kit/react';
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
 import { WaveformEditor } from '../components/Waveform';
+import { ClipInteractionOptions } from '../contexts/ClipInteractionContext';
 import { renderWithArrangement } from './helpers/arrangementProvider';
 import {
   useEditorControls,
@@ -214,6 +215,118 @@ describe('an outside change cancels a React drag (#848)', () => {
     expect(trimClip).not.toHaveBeenCalled();
     expect(moveClip).not.toHaveBeenCalled();
     expect(view.arrangement.canUndo).toBe(false);
+  });
+
+  describe('the clips stop being editable while one is held', () => {
+    interface Page {
+      enabled: boolean;
+      shown: 'visible' | 'hidden';
+      removed?: boolean;
+    }
+    let setPage: (page: Page) => void;
+    const View: React.FC = () => {
+      const [{ enabled, shown, removed }, set] = React.useState<Page>({
+        enabled: true,
+        shown: 'visible',
+      });
+      setPage = set;
+      return (
+        <ClipInteractionOptions enabled={enabled}>
+          <React.Activity mode={shown}>{!removed && <WaveformEditor />}</React.Activity>
+        </ClipInteractionOptions>
+      );
+    };
+    const mountViews = async (views: number) => {
+      const view = renderWithArrangement([track('A', [clip('c', 2, 1)])], {
+        children: (
+          <ClipInteractionProvider>
+            <Probe />
+            {views > 1 && <WaveformEditor />}
+            <View />
+          </ClipInteractionProvider>
+        ),
+      });
+      await act(flush);
+      return {
+        trimClip: vi.spyOn(view.arrangement, 'trimClip'),
+        moveClip: vi.spyOn(view.arrangement, 'moveClip'),
+      };
+    };
+    const change = (page: Page) =>
+      act(async () => {
+        setPage(page);
+        await flush();
+      });
+
+    const changes: Array<[string, Page]> = [
+      ['clip editing is switched off', { enabled: false, shown: 'visible' }],
+      ['the view is hidden', { enabled: true, shown: 'hidden' }],
+      ['the view is removed', { enabled: true, shown: 'visible', removed: true }],
+    ];
+    for (const [does, page] of changes) {
+      it.each(['left', 'right', undefined] as const)(
+        `${does}: the drag stops as cancelled (edge: %s)`,
+        async (edge) => {
+          const { trimClip, moveClip } = await mountViews(1);
+          await startDrag(draggableOf('c', edge));
+          await act(async () => {
+            manager!.actions.move({ to: { x: 310, y: 10 } });
+            await flush();
+          });
+          expect(dragging()).toBe(true);
+          await change(page);
+          expect(dragging()).toBe(false);
+          await moveAndDrop(250);
+          expect(trimClip).not.toHaveBeenCalled();
+          expect(moveClip).not.toHaveBeenCalled();
+        }
+      );
+    }
+
+    it('a view that is not the one of the drag leaves it', async () => {
+      await mountViews(2);
+      const first = document.querySelector('[data-clip-container]')!;
+      const draggable = manager!.registry.draggables.get(draggableOf('c'))!;
+      (draggable as unknown as { element: Element }).element = first;
+      await startDrag(String(draggable.id));
+      await change({ enabled: false, shown: 'visible' });
+      expect(dragging()).toBe(true);
+      await act(async () => {
+        manager!.actions.stop({ canceled: true });
+        await flush();
+      });
+    });
+
+    it('switched off between the press and its first move: no drag starts', async () => {
+      const { trimClip } = await mountViews(1);
+      const id = draggableOf('c', 'right');
+      const pressed = manager!.registry.draggables.get(id)!;
+      await change({ enabled: false, shown: 'visible' });
+      await act(async () => {
+        // The sensor starts the draggable it was pressed on.
+        manager!.actions.start({ source: pressed, coordinates: { x: 300, y: 10 } });
+        await flush();
+      });
+      expect(dragging()).toBe(false);
+      expect(trimClip).not.toHaveBeenCalled();
+    });
+
+    it.each(['right', undefined] as const)(
+      'released while a style of the page hides the clip (edge: %s): nothing is stored',
+      async (edge) => {
+        const { trimClip, moveClip } = await mountViews(1);
+        await startDrag(draggableOf('c', edge));
+        await act(async () => {
+          manager!.actions.move({ to: { x: 290, y: 10 } });
+          await flush();
+        });
+        const { element } = manager!.dragOperation.source as unknown as { element: Element };
+        Object.assign(element, { checkVisibility: () => false });
+        await moveAndDrop(280);
+        expect(trimClip).not.toHaveBeenCalled();
+        expect(moveClip).not.toHaveBeenCalled();
+      }
+    );
   });
 
   it('a zoom during a track reorder leaves it', async () => {

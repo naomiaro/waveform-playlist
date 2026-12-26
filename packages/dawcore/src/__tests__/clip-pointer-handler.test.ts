@@ -769,7 +769,7 @@ describe('ClipPointerHandler', () => {
         ...createMockEngine(),
         constrainTrimDelta: vi.fn().mockReturnValue(-10000 / 48000),
       };
-      const shadowHost = document.createElement('div');
+      const shadowHost = document.body.appendChild(document.createElement('div'));
       const shadow = shadowHost.attachShadow({ mode: 'open' });
       const container = makeClipContainer('clip-1');
       shadow.appendChild(container);
@@ -784,6 +784,7 @@ describe('ClipPointerHandler', () => {
 
       // Engine.trimClip should receive the constrained delta
       expect(constrainedEngine.trimClip).toHaveBeenCalledWith('clip-1', 'left', -10000 / 48000);
+      shadowHost.remove();
     });
 
     it('updates container width during right trim drag', () => {

@@ -1,5 +1,5 @@
 // See react-spectrogram-fixture.html. The page's test calls `mountClip` with its clip.
-import { createElement as h } from 'react';
+import { Activity, createElement as h, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   ClipInteractionProvider,
@@ -7,7 +7,7 @@ import {
   WaveformRoot,
   WebAudioProvider,
 } from '@waveform-playlist/browser/web-audio';
-import { WaveformClipHeaders, WaveformTracks } from '@waveform-playlist/browser';
+import { ClipInteractionOptions, WaveformClipHeaders, WaveformTracks } from '@waveform-playlist/browser';
 import { SpectrogramProvider } from '@waveform-playlist/spectrogram';
 import { createArrangement } from '@waveform-playlist/engine';
 import { NativePlayoutAdapter } from '@dawcore/transport';
@@ -17,31 +17,65 @@ function ZoomOut() {
   return null;
 }
 
+/** The view of the clip; `window.setPage` changes what the app gives it. */
+function View() {
+  const [{ enabled, view, removed }, setPage] = useState({
+    enabled: true,
+    view: 'visible',
+    removed: false,
+  });
+  window.setPage = setPage;
+  if (removed) return null;
+  return h(
+    ClipInteractionOptions,
+    { enabled },
+    h(
+      Activity,
+      { mode: view },
+      h(WaveformRoot, null, h(WaveformTracks, null, h(WaveformClipHeaders)))
+    )
+  );
+}
+
+/** Everything, for `window.setApp`: 'hidden' hides the provider too. */
+function App({ children }) {
+  const [mode, setApp] = useState('visible');
+  window.setApp = setApp;
+  return h(Activity, { mode }, children);
+}
+
 window.mountClip = ({ clip, samplesPerPixel, config }) => {
-  const track = { id: 't', name: 't', clips: [clip], muted: false, soloed: false, volume: 1, pan: 0 };
+  const track = {
+    id: 't',
+    name: 't',
+    clips: [clip],
+    muted: false,
+    soloed: false,
+    volume: 1,
+    pan: 0,
+  };
   const arrangement = createArrangement({ tracks: [{ ...track, renderMode: 'spectrogram' }] });
   const { sampleRate } = clip.audioBuffer;
   const createAdapter = () => new NativePlayoutAdapter(new AudioContext({ sampleRate }));
-  createRoot(document.getElementById('root')).render(
+  const root = createRoot(document.getElementById('root'));
+  window.unmount = () => root.unmount();
+  root.render(
     h(
-      WebAudioProvider,
-      {
-        arrangement,
-        createAdapter,
-        samplesPerPixel,
-        zoomLevels: [samplesPerPixel, 2 * samplesPerPixel],
-        sampleRate,
-      },
-      h(ZoomOut),
+      App,
+      null,
       h(
-        SpectrogramProvider,
-        { config },
-        h(
-          ClipInteractionProvider,
-          null,
-          h(WaveformRoot, null, h(WaveformTracks, null, h(WaveformClipHeaders))),
-        ),
-      ),
-    ),
+        WebAudioProvider,
+        {
+          arrangement,
+          createAdapter,
+          samplesPerPixel,
+          zoomLevels: [samplesPerPixel, 2 * samplesPerPixel],
+          sampleRate,
+        },
+        h(ZoomOut),
+        h(SpectrogramProvider, { config }, h(ClipInteractionProvider, null, h(View)))
+      )
+    )
   );
+  return arrangement;
 };

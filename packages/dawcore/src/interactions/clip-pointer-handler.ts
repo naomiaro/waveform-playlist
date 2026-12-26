@@ -1,6 +1,7 @@
 import {
   clipTimeSeconds,
   clipTimeUnits,
+  isElementShown,
   isLoadingClip,
   isPastDragThreshold,
 } from '@waveform-playlist/core';
@@ -507,8 +508,13 @@ export class ClipPointerHandler {
   }
 
   /** Processes pointerup events to finalize and dispatch result events. */
-  onPointerUp(_e: PointerEvent): void {
+  onPointerUp(e: PointerEvent): void {
     if (this._mode === null) return;
+    // Hidden by the page during the drag: nobody saw where the clip would go.
+    if (this._clipContainer && !isElementShown(this._clipContainer)) {
+      this.onPointerCancel(e);
+      return;
+    }
 
     try {
       if (!this._isDragging || this._cumulativeDelta === 0) {

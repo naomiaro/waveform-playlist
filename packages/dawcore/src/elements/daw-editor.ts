@@ -3410,7 +3410,8 @@ export class DawEditorElement
   }
   willUpdate(changedProperties: Map<string, unknown>) {
     // Before the clips are drawn at another tempo or zoom: its cancel puts back what was drawn.
-    if (this._clipPointer.isOutdated) this._pointer.cancelClipDrag();
+    // And a press or a drag of a clip does not outlive `interactiveClips`.
+    if (!this.interactiveClips || this._clipPointer.isOutdated) this._pointer.cancelClipDrag();
     const givenTimelineLabel: unknown = this.timelineLabel;
     if (
       changedProperties.has('timelineLabel') &&

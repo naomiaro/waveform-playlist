@@ -1823,6 +1823,7 @@ In beats mode with `secondsToTicks` and `ticksToSeconds`, `<daw-editor>` drew th
 
 - While the edge of a spectrogram clip is held, its picture stays in its place on the timeline, and the part that comes free is drawn. Before, the picture slid along with a left edge, and the free part stayed empty until the release.
 - The tempo under a clip, or the zoom (`samplesPerPixel`, `ticksPerPixel`, `scaleMode`), changes while the clip is moved or trimmed by the pointer: the drag is cancelled, as with Escape. The clip is drawn where the arrangement has it, and the release sends no `daw-clip-move` or `daw-clip-trim`. Before, its box was drawn at the wrong place or width. A change that draws the clip where it was (a tempo past its end, a meter, the same zoom again) lets the drag go on.
+- `interactiveClips` is switched off while a clip is pressed or held by the pointer: the drag is cancelled in the same way. A release while the page hides the clip (`display: none`) cancels it too. Before, the release moved or trimmed the clip.
 
 **Find:** code that zooms or sets the tempo while the pointer may be down (a shortcut, a timer):
 

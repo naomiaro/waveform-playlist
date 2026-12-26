@@ -5,6 +5,7 @@ import React, {
   use,
   useId,
   useMemo,
+  useRef,
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
@@ -55,6 +56,7 @@ import {
   useWaveformRows,
 } from './waveformLayoutContext';
 import { useClipInteraction } from '../contexts/ClipInteractionContext';
+import { useClipDragsOfView } from '../providerInternals/useClipDragsOfView';
 import { usePreviewedClipPeaks } from '../hooks/useTrimPreviewView';
 import { ChannelWithProgress } from './ChannelWithProgress';
 import {
@@ -617,6 +619,8 @@ export const WaveformTracks: React.FC<WaveformTracksProps> = ({ gainScaled = fal
   const emptyTracksHeight = use(EmptyTracksHeightContext);
   const beats = useBeatsAndBars();
   const underMediaElement = useUnderMediaElementProvider();
+  const layoutRef = useRef<HTMLDivElement>(null);
+  useClipDragsOfView(layoutRef, useClipInteraction().enabled);
   const scanned = scanTracksParts(children);
   const { showFades, recordingState } = scanned;
   const {
@@ -690,7 +694,7 @@ export const WaveformTracks: React.FC<WaveformTracksProps> = ({ gainScaled = fal
 
   return (
     <ClipDisplayContext value={clipDisplay}>
-      <TracksLayout $height={layoutHeight} data-waveform-tracks="">
+      <TracksLayout ref={layoutRef} $height={layoutHeight} data-waveform-tracks="">
         {gridDrawn && (
           <SmartGrid durationMs={displayDuration * 1000} width={width} height={layoutHeight} />
         )}

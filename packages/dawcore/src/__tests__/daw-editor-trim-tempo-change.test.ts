@@ -279,3 +279,55 @@ describe('<daw-editor>: the tempo changes while an edge is held', () => {
     expect(editor._clipPointer.isDragging).toBe(true);
   });
 });
+
+describe('<daw-editor>: the clips stop being editable while one is held', () => {
+  for (const part of ['left', 'right', 'header'] as const) {
+    const inward = part === 'right' ? -48 : 48;
+
+    it(`interactiveClips switched off: the drag is cancelled (${part})`, async () => {
+      const { editor, settled, box, hold, move, release } = await mounted({ callbacks: false });
+      editor.arrangement.clearHistory();
+      const before = box();
+      hold(part, inward);
+      expect(box()).not.toEqual(before);
+      editor.interactiveClips = false;
+      await settled();
+      expect(box()).toEqual(before);
+      expect(editor._clipPointer.isActive).toBe(false);
+      move(2 * inward);
+      release(2 * inward);
+      await settled();
+      expect(box()).toEqual(before);
+      expect(editor.arrangement.canUndo).toBe(false);
+    });
+
+    it(`switched off between the press and its first move: no drag starts (${part})`, async () => {
+      const { editor, settled, box, hold, move, release } = await mounted({ callbacks: false });
+      editor.arrangement.clearHistory();
+      const before = box();
+      hold(part, 0);
+      expect(editor._clipPointer.isActive).toBe(true);
+      editor.removeAttribute('interactive-clips');
+      await settled();
+      move(inward);
+      release(inward);
+      await settled();
+      expect(box()).toEqual(before);
+      expect(editor.arrangement.canUndo).toBe(false);
+    });
+
+    it(`released while the page hides the editor: nothing is stored (${part})`, async () => {
+      const { editor, settled, box, hold, release } = await mounted({ callbacks: false });
+      editor.arrangement.clearHistory();
+      const before = box();
+      hold(part, inward);
+      const element = editor.shadowRoot.querySelector('.clip-container');
+      element.checkVisibility = () => false;
+      release(inward);
+      await settled();
+      expect(box()).toEqual(before);
+      expect(editor._clipPointer.isActive).toBe(false);
+      expect(editor.arrangement.canUndo).toBe(false);
+    });
+  }
+});
