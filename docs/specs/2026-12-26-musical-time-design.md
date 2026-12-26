@@ -11,9 +11,45 @@ These decide the choices that the two parts below still put as questions.
 - **`<daw-editor>` loses `secondsToTicks` and `ticksToSeconds`.**
 - **The ruler has one step for the whole timeline,** from its typical tempo.
 - **Both axes are offered, in both editors, before the next stable release.** Even time is the default.
+- **Even bars are tree-shakeable** (a later ruling of the same day, see "Even bars only where they are asked for"). It replaces the string values in React.
 - **`samplesPerPixel` is the only zoom.** With even bars it is the zoom at 120 bpm. `ticks-per-pixel` is removed.
 - **Names:** `timelineAxis` / `timeline-axis` with `'time'` and `'beats'`, `useTimelineAxis()`, `createTimelineAxis`, `TimelineAxis`; `musicalTime` (the arrangement, its options, `MediaElementProvider`), `setMusicalTime()`, `onMusicalTimeChange` (adapter, optional), `tempoOf`; `TempoMap` moves to core, without a re-export from `@dawcore/transport`.
 - **Four pull requests, in the order of part 2.** This branch is the first: one owner of tempo and meter.
+
+## Even bars only where they are asked for
+
+Ruling for the third and the fourth pull request (maintainer, 2026-12-26). It wins over part 2 where they differ. The first pull request is not affected.
+
+- **React:** `timelineAxis={beatsAxis}`, with `beatsAxis` imported from core. Left out, time is even, which is built in. There are no string values in React.
+- **`<daw-editor>`:** `timeline-axis="beats"` works once the page has imported `@dawcore/components/beats-axis`, which registers it. Without the import the editor warns and draws even time.
+- **What stays out of a bundle without it:** the even-bars mapping, and the cutting of a clip into stretches (today `clipSegments.ts` in core and `segments.ts` and `tempoSteps.ts` in dawcore, about 1.8 KB gzipped, each file measured alone).
+- **The drawing parts keep their small support for a list of stretches.** There is no second version of them.
+- **Nothing outside that module imports it,** the worker entries included.
+
+### How the workers get their stretches
+
+Read in the source at 1c7c909b5:
+
+- **The spectrogram worker** gets no stretches. `SpectrogramOrchestrator` works out the audio sample of each pixel column on the main thread and sends the numbers (`columnSamples`). The worker draws from them and imports nothing of the cutting. This stays.
+- **The peaks worker** gets none either. It makes one set of peaks per audio, for every zoom. A clip under a changing tempo is cut from those on the main thread (`PeakPipeline`).
+
+### Who imports the code today
+
+These import it at run time and must get it from the axis instead:
+
+- core: `noteBoxes.ts`
+- `@dawcore/spectrogram`: `computation/segmentSamples.ts`, read by the orchestrator and by `fftSampleRange.ts`
+- dawcore: `daw-editor.ts`, `daw-waveform.ts`, `daw-spectrogram.ts`, `daw-piano-roll.ts`, `peakPipeline.ts`, `keptByClip.ts`, `drag-watch.ts`
+
+### The guard
+
+A test bundles an app without even bars, once for React and once for dawcore, and fails when that code is in the bundle. It has to follow the whole bundle, not a list of files (root `CLAUDE.md`, "Optional Peer at Bundle Time" and "guards must be transitive"). dawcore has `sideEffects: true`, so there nothing is dropped only because nobody uses it.
+
+### Open until the design of the third pull request
+
+- What the `timelineAxis` property of `<daw-editor>` takes and returns.
+- What an import that arrives after the editor is drawn does.
+- What is left of the approved `createTimelineAxis`.
 
 ## Design: everything snaps to the engine's real beats, and the ruler and grid draw them
 
