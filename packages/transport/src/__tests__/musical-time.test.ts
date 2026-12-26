@@ -1,15 +1,18 @@
-// `musicalTime`: every tempo and time signature that was set, as plain data,
-// and the hand-over of it from one engine's adapter to the next (#1340).
+// The transport of a NativePlayoutAdapter plays the tempos and time signatures
+// it is told (`setMusicalTime`), and refuses to have them changed on it while an
+// engine plays it: the arrangement owns them.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createClipFromSeconds,
   createTrack,
   type MusicalTime,
   type TempoInterpolation,
+  tempoOf,
 } from '@waveform-playlist/core';
 import { createArrangement, EditorEngine, type Arrangement } from '@waveform-playlist/engine';
 import { NativePlayoutAdapter, type NativePlayoutAdapterOptions } from '../adapter';
 import { DEFAULT_TIMER_INTERVAL_MS } from '../core/timer';
+import type { Transport } from '../transport';
 import type { Tick } from '../types';
 
 function mockContext() {
@@ -48,56 +51,33 @@ const TIME: MusicalTime = {
   ],
 };
 
-describe('NativePlayoutAdapter.musicalTime', () => {
-  it('is empty until something is set, each list on its own', () => {
-    expect(make().musicalTime).toEqual(NOTHING);
-    expect(make({ ppqn: 480 }).musicalTime).toEqual(NOTHING);
-    expect(make({ tempo: 120 }).musicalTime).toEqual({
-      tempos: [{ tick: 0, bpm: 120, interpolation: 'step' }],
-      meters: [],
-    });
-    for (const options of [{ numerator: 4 }, { denominator: 4 }]) {
-      expect(make(options).musicalTime).toEqual({
-        tempos: [],
-        meters: [{ tick: 0, numerator: 4, denominator: 4 }],
-      });
-    }
-  });
+const TICKS = [0, 500, 960, 2000, 2880, 5000, 9600, 20000] as Tick[];
+/** Everything a page can read of the transport's tempos and time signatures. */
+const played = ({ transport }: NativePlayoutAdapter) =>
+  TICKS.map((tick) => [
+    transport.tickToTime(tick),
+    transport.getTempo(tick),
+    transport.getMeter(tick),
+    transport.tickToBar(tick),
+  ]);
 
-  it.each([
-    ['setTempo', (a: NativePlayoutAdapter) => a.setTempo(120), 'tempos'],
-    ['clearTempos', (a: NativePlayoutAdapter) => a.transport.clearTempos(), 'tempos'],
-    ['setMeter', (a: NativePlayoutAdapter) => a.setMeter(4, 4), 'meters'],
-    ['clearMeters', (a: NativePlayoutAdapter) => a.transport.clearMeters(), 'meters'],
-  ] as const)('%s() counts as set, also at the default', (_, set, list) => {
+let warn: ReturnType<typeof vi.spyOn>;
+beforeEach(() => {
+  warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe('NativePlayoutAdapter.setMusicalTime', () => {
+  it('replaces both lists, and says so once each', () => {
     const adapter = make();
-    set(adapter);
-    expect(adapter.musicalTime[list]).toHaveLength(1);
-    expect(adapter.musicalTime[list === 'tempos' ? 'meters' : 'tempos']).toEqual([]);
-  });
-
-  it('has every change that was made on the transport', () => {
-    const adapter = make();
-    adapter.setTempo(90);
-    adapter.setTempo(60, 960);
-    adapter.transport.setTempo(150, 2880 as Tick, { interpolation: 'linear' });
-    const slope = { type: 'curve', slope: 0.3 } as const;
-    adapter.transport.setTempo(80, 9600 as Tick, { interpolation: slope });
-    adapter.setMeter(3, 4);
-    adapter.setMeter(7, 8, 5760);
-    expect(adapter.musicalTime).toEqual(TIME);
-    // Plain data: it survives a copy through JSON.
-    expect(JSON.parse(JSON.stringify(adapter.musicalTime))).toEqual(TIME);
-  });
-
-  it('replaces both lists, and says so', () => {
-    const adapter = make({ tempo: 77, numerator: 5 });
-    adapter.setTempo(200, 100);
     const heard = vi.fn();
     adapter.transport.on('tempochange', (event) => heard('tempo', event));
     adapter.transport.on('meterchange', (event) => heard('meter', event));
-    adapter.musicalTime = TIME;
-    expect(adapter.musicalTime).toEqual(TIME);
+    adapter.setMusicalTime(TIME);
+    const { ticksToSeconds } = tempoOf(TIME, 960);
+    TICKS.forEach((tick) =>
+      expect(adapter.transport.tickToTime(tick)).toBeCloseTo(ticksToSeconds(tick), 10)
+    );
     expect(adapter.transport.tickToBar(5760 as Tick)).toBe(3);
     expect(adapter.transport.barToTick(4)).toBe(5760 + 3360);
     expect(heard.mock.calls).toEqual([
@@ -106,12 +86,23 @@ describe('NativePlayoutAdapter.musicalTime', () => {
     ]);
   });
 
-  it('an empty list is the default, as if nothing had been set', () => {
-    const adapter = make({ tempo: 77, numerator: 5 });
-    adapter.musicalTime = NOTHING;
-    expect(adapter.musicalTime).toEqual(NOTHING);
-    expect(adapter.transport.getTempo()).toBe(120);
-    expect(adapter.transport.getMeter()).toEqual({ numerator: 4, denominator: 4 });
+  it('says nothing about a list that is the same', () => {
+    const adapter = make();
+    adapter.setMusicalTime(TIME);
+    const heard = vi.fn();
+    adapter.transport.on('tempochange', () => heard('tempo'));
+    adapter.transport.on('meterchange', () => heard('meter'));
+    adapter.setMusicalTime({ ...TIME });
+    expect(heard).not.toHaveBeenCalled();
+    adapter.setMusicalTime({ ...TIME, meters: [] });
+    expect(heard.mock.calls).toEqual([['meter']]);
+  });
+
+  it('an empty list is 120 bpm, or 4/4', () => {
+    const adapter = make();
+    adapter.setMusicalTime(TIME);
+    adapter.setMusicalTime(NOTHING);
+    expect(played(adapter)).toEqual(played(make()));
   });
 
   const tempo = (tick: number, bpm: number, interpolation?: unknown) => ({
@@ -133,18 +124,138 @@ describe('NativePlayoutAdapter.musicalTime', () => {
       'a meter off its bar line',
       { ...TIME, meters: [TIME.meters[0], { ...TIME.meters[1], tick: 5761 }] },
     ],
-  ])('throws for %s, and changes nothing', (_, time) => {
+  ])('throws for %s, and nothing has changed', (_, time) => {
     const adapter = make({ tempo: 77, numerator: 5 });
-    const before = adapter.musicalTime;
-    expect(() => (adapter.musicalTime = time)).toThrow(/^\[waveform-playlist\] /);
-    expect(adapter.musicalTime).toEqual(before);
+    const before = played(adapter);
+    expect(() => adapter.setMusicalTime(time)).toThrow(/^\[waveform-playlist\] /);
+    expect(played(adapter)).toEqual(before);
+    expect(warn).not.toHaveBeenCalled();
+    adapter.transport.setTempo(78); // still the page's own
+  });
+});
+
+const CHANGES: Array<[string, (transport: Transport) => void]> = [
+  ['setTempo', (t) => t.setTempo(60)],
+  ['setTempo', (t) => t.setTempo(60, 960 as Tick)],
+  ['removeTempo', (t) => t.removeTempo(960 as Tick)],
+  ['clearTempos', (t) => t.clearTempos()],
+  ['setMeter', (t) => t.setMeter(7, 8)],
+  ['removeMeter', (t) => t.removeMeter(5760 as Tick)],
+  ['clearMeters', (t) => t.clearMeters()],
+];
+
+describe('a change on the transport itself', () => {
+  it.each(CHANGES)('%s() is refused while an engine plays it', (method, change) => {
+    const arrangement = createArrangement({ musicalTime: TIME });
+    const adapter = make();
+    const engine = new EditorEngine({ arrangement, adapter });
+    const before = played(adapter);
+    const heard = vi.fn();
+    adapter.transport.on('tempochange', heard);
+    adapter.transport.on('meterchange', heard);
+    expect(() => change(adapter.transport)).toThrow(
+      new RegExp(`Transport\\.${method}: .*arrangement\\.setMusicalTime\\(\\)`)
+    );
+    expect(played(adapter)).toEqual(before);
+    expect(heard).not.toHaveBeenCalled();
+    engine.dispose({ keepAdapter: true });
+    expect(() => change(adapter.transport)).not.toThrow();
+    expect(arrangement.musicalTime).toEqual(TIME);
+  });
+
+  it('is refused also at the defaults, and by an engine that made its own arrangement', () => {
+    const adapter = make();
+    new EditorEngine({ adapter });
+    expect(() => adapter.transport.setTempo(60)).toThrow(/arrangement\.setMusicalTime/);
+  });
+
+  it('is refused for the engine that has the adapter now, not for one before it', () => {
+    const adapter = make();
+    const first = new EditorEngine({ adapter });
+    const second = new EditorEngine({ adapter });
+    first.dispose({ keepAdapter: true });
+    expect(() => adapter.transport.setTempo(60)).toThrow();
+    second.dispose({ keepAdapter: true });
+    expect(() => adapter.transport.setTempo(60)).not.toThrow();
+  });
+
+  it('is made on a transport of its own', () => {
+    for (const [, change] of CHANGES) {
+      const { transport } = make();
+      transport.setTempo(90, 960 as Tick);
+      transport.setMeter(3, 4, 7680 as Tick);
+      expect(() => change(transport)).not.toThrow();
+    }
+  });
+});
+
+describe('what the transport had before an engine plays it', () => {
+  const taken = (options?: NativePlayoutAdapterOptions, set?: (t: Transport) => void) => {
+    const adapter = make(options);
+    set?.(adapter.transport);
+    new EditorEngine({ adapter, arrangement: createArrangement({ musicalTime: TIME }) });
+    const told = make();
+    told.setMusicalTime(TIME);
+    expect(played(adapter)).toEqual(played(told));
+    return warn.mock.calls.length;
+  };
+
+  it.each<[string, NativePlayoutAdapterOptions | undefined, ((t: Transport) => void) | undefined]>([
+    ['a tempo option', { tempo: 77 }, undefined],
+    ['a meter option', { numerator: 5 }, undefined],
+    ['the defaults, given', { tempo: 120 }, undefined],
+    ['a tempo that was set', undefined, (t) => t.setTempo(77)],
+    ['a meter that was set', undefined, (t) => t.setMeter(5, 4)],
+  ])('is replaced, with a warning: %s', (_, options, set) => {
+    expect(taken(options, set)).toBe(1);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('arrangement.setMusicalTime()'));
+  });
+
+  it.each<[string, NativePlayoutAdapterOptions]>([
+    ['tempo', { tempo: 77 }],
+    ['time signature', { numerator: 5 }],
+  ])('a %s alone is warned of once, not again when the arrangement changes', (_, options) => {
+    const arrangement = createArrangement();
+    new EditorEngine({ adapter: make(options), arrangement });
+    expect(warn).toHaveBeenCalledTimes(1);
+    arrangement.setMusicalTime(TIME);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('is replaced without a warning when nobody set it', () => {
+    expect(taken()).toBe(0);
+    expect(taken({ ppqn: 960 })).toBe(0);
+  });
+
+  it('is kept without a warning when it is what the arrangement has', () => {
+    expect(
+      taken(undefined, (t) => {
+        t.setTempo(90);
+        t.setTempo(60, 960 as Tick);
+        t.setTempo(150, 2880 as Tick, { interpolation: 'linear' });
+        t.setTempo(80, 9600 as Tick, { interpolation: { type: 'curve', slope: 0.3 } });
+        t.setMeter(3, 4);
+        t.setMeter(7, 8, 5760 as Tick);
+      })
+    ).toBe(0);
+  });
+
+  it('is replaced without a warning when the engine before this one left it', () => {
+    const adapter = make();
+    new EditorEngine({
+      adapter,
+      arrangement: createArrangement({ musicalTime: TIME }),
+    }).dispose({ keepAdapter: true });
+    new EditorEngine({ adapter });
+    expect(warn).not.toHaveBeenCalled();
+    expect(played(adapter)).toEqual(played(make()));
   });
 });
 
 /** An arrangement and an engine on a new native adapter, with a clip at each start. */
-function played(starts: readonly number[], options?: NativePlayoutAdapterOptions) {
+function playedClips(starts: readonly number[]) {
   const arrangement = createArrangement();
-  const adapter = make(options);
+  const adapter = make();
   const engine = new EditorEngine({ adapter, arrangement });
   const audioBuffer = { duration: 9, sampleRate: 48000, length: 432000, numberOfChannels: 1 };
   const clips = starts.map((start, i) => ({
@@ -164,111 +275,9 @@ const startsOf = (arrangement: Arrangement) =>
 const beatTimes = (arrangement: Arrangement, adapter: NativePlayoutAdapter) =>
   arrangement
     .getTracks()[0]
-    .clips.map((clip) => adapter.ticksToSeconds((clip as { startTick: number }).startTick));
-
-describe('NativePlayoutAdapter.onMusicalTimeChange', () => {
-  it('is told of every change, made on the adapter or on its transport', () => {
-    const adapter = make();
-    const told = vi.fn();
-    adapter.onMusicalTimeChange(told);
-    const { transport } = adapter;
-    const changes: Array<() => void> = [
-      () => adapter.setTempo(90),
-      () => transport.setTempo(60, 960 as Tick),
-      () => transport.removeTempo(960 as Tick),
-      () => transport.clearTempos(),
-      () => adapter.setMeter(3, 4),
-      () => transport.setMeter(7, 8, 2880 as Tick),
-      () => transport.removeMeter(2880 as Tick),
-      () => transport.clearMeters(),
-      () => (adapter.musicalTime = TIME),
-    ];
-    for (const change of changes) {
-      told.mockClear();
-      change();
-      expect(told, String(change)).toHaveBeenCalled();
-    }
-  });
-
-  it('has the new time already when it tells', () => {
-    const adapter = make();
-    const seen: MusicalTime[] = [];
-    adapter.onMusicalTimeChange(() => seen.push(adapter.musicalTime));
-    adapter.transport.setTempo(60);
-    expect(seen).toEqual([{ tempos: [{ tick: 0, bpm: 60, interpolation: 'step' }], meters: [] }]);
-  });
-
-  it('keeps one listener; null and dispose() take it away', () => {
-    const adapter = make();
-    const first = vi.fn();
-    const second = vi.fn();
-    adapter.onMusicalTimeChange(first);
-    adapter.onMusicalTimeChange(second);
-    adapter.transport.setTempo(60);
-    expect(first).not.toHaveBeenCalled();
-    expect(second).toHaveBeenCalledTimes(1);
-    adapter.onMusicalTimeChange(null);
-    adapter.transport.setTempo(70);
-    expect(second).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('a new engine on a new native adapter', () => {
-  function rebuilt(options?: NativePlayoutAdapterOptions) {
-    const { arrangement, adapter, engine } = played([0.5, 1.5, 2.5, 4]);
-    engine.setTempo(90);
-    adapter.transport.setTempo(150, 2880 as Tick, { interpolation: 'linear' });
-    adapter.setMeter(3, 4);
-    engine.setTempo(60, 960);
-    const starts = startsOf(arrangement);
-    const time = adapter.musicalTime;
-    engine.dispose();
-    const next = make(options);
-    const nextEngine = new EditorEngine({ adapter: next, arrangement });
-    return { arrangement, starts, time, adapter: next, engine: nextEngine };
-  }
-
-  it('plays the clips where they are drawn, which is where they were', () => {
-    const { arrangement, starts, time, adapter, engine } = rebuilt();
-    expect(adapter.musicalTime).toEqual(time);
-    expect(engine.getState().bpm).toBe(90);
-    expect(startsOf(arrangement)).toEqual(starts);
-    beatTimes(arrangement, adapter).forEach((at, i) => expect(at).toBeCloseTo(starts[i], 8));
-  });
-
-  it('at a tempo of its own: the clips are drawn and played there', () => {
-    const { arrangement, adapter, engine } = rebuilt({ tempo: 100 });
-    expect(engine.getState().bpm).toBe(100);
-    [0.6, 1.8, 3, 4.8].forEach((at, i) => {
-      expect(startsOf(arrangement)[i]).toBeCloseTo(at, 8);
-      expect(beatTimes(arrangement, adapter)[i]).toBeCloseTo(at, 8);
-    });
-  });
-
-  it('the same tempos set again change nothing; those of another song go in after clearTempos()', () => {
-    const { arrangement, starts, time, adapter, engine } = rebuilt();
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    engine.setTempo(90);
-    engine.setTempo(60, 960);
-    expect(adapter.musicalTime).toEqual(time);
-    expect(startsOf(arrangement)).toEqual(starts);
-    expect(warn).toHaveBeenCalledTimes(1); // 90 for the whole timeline is refused
-
-    engine.setTempo(100); // so is this, as without a new engine
-    expect(warn).toHaveBeenCalledTimes(2);
-    expect(adapter.musicalTime).toEqual(time);
-    expect(engine.getState().bpm).toBe(90);
-
-    adapter.transport.clearTempos();
-    engine.setTempo(100);
-    engine.setTempo(80, 960);
-    expect(adapter.musicalTime.tempos.map(({ tick, bpm }) => [tick, bpm])).toEqual([
-      [0, 100],
-      [960, 80],
-    ]);
-    warn.mockRestore();
-  });
-});
+    .clips.map((clip) =>
+      adapter.transport.tickToTime((clip as { startTick: number }).startTick as Tick)
+    );
 
 describe('random maps, handed over', () => {
   let state = 11;
@@ -278,23 +287,31 @@ describe('random maps, handed over', () => {
   };
   const pick = <T>(list: readonly T[]) => list[Math.floor(random(0, list.length))];
 
-  function fill({ transport }: NativePlayoutAdapter) {
-    transport.setTempo(random(30, 300));
+  function anyTime(): MusicalTime {
+    const { transport } = make(); // a transport of its own makes the list
+    const tempos = [{ tick: 0, bpm: random(30, 300) }] as Array<MusicalTime['tempos'][number]>;
+    const at = new Set<number>();
     for (let i = Math.floor(random(1, 30)); i > 0; i--) {
-      const tick = Math.floor(random(1, 200000)) as Tick;
+      const tick = Math.floor(random(1, 200000));
       const curve = { type: 'curve', slope: random(0.05, 0.95) } as const;
-      transport.setTempo(random(30, 300), tick, {
-        interpolation: pick<TempoInterpolation>(['step', 'linear', curve]),
-      });
+      const interpolation = pick<TempoInterpolation>(['step', 'linear', curve]);
+      if (!at.has(tick)) tempos.push({ tick, bpm: random(30, 300), interpolation });
+      at.add(tick);
       // A ramp, and a jump one tick after its end.
-      if (random(0, 1) < 0.2) transport.setTempo(random(30, 300), (tick + 1) as Tick);
+      if (random(0, 1) < 0.2 && !at.has(tick + 1)) {
+        tempos.push({ tick: tick + 1, bpm: random(30, 300) });
+        at.add(tick + 1);
+      }
     }
+    const meters = [];
     for (let tick = 0, i = 0; i < 5; i++) {
       const numerator = Math.floor(random(1, 13));
       const denominator = pick([2, 4, 8, 16]);
       transport.setMeter(numerator, denominator, tick as Tick);
+      meters.push({ tick, numerator, denominator });
       tick += Math.floor(random(1, 9)) * numerator * 960 * (4 / denominator);
     }
+    return { tempos: tempos.sort((a, b) => a.tick - b.tick), meters };
   }
 
   // The farthest a beat may move: nothing where every tick is a tick of the
@@ -308,12 +325,11 @@ describe('random maps, handed over', () => {
   ])('at ppqn %i no beat moves by more than %d s', (ppqn, tolerance) => {
     state = 11;
     for (let run = 0; run < 150; run++) {
-      const { arrangement, adapter, engine } = played([1.23456, 7.7, 31.4159]);
-      fill(adapter);
-      engine.setTempo(adapter.transport.getTempo(), 0); // every clip on its beat
+      const { arrangement, adapter, engine } = playedClips([1.23456, 7.7, 31.4159]);
+      arrangement.setMusicalTime(anyTime()); // every clip on its beat
       const starts = startsOf(arrangement);
       const ticks = Array.from({ length: 40 }, () => Math.floor(random(0, 260000)));
-      const seconds = ticks.map((tick) => adapter.ticksToSeconds(tick));
+      const seconds = ticks.map((tick) => adapter.transport.tickToTime(tick as Tick));
       const bars = ticks.map((tick) => adapter.transport.tickToBar(tick as Tick));
       engine.dispose();
 
@@ -321,7 +337,9 @@ describe('random maps, handed over', () => {
       const nextEngine = new EditorEngine({ adapter: next, arrangement });
       ticks.forEach((tick, i) => {
         const at = (tick * ppqn) / 960;
-        expect(Math.abs(next.ticksToSeconds(at) - seconds[i])).toBeLessThanOrEqual(tolerance);
+        expect(Math.abs(next.transport.tickToTime(at as Tick) - seconds[i])).toBeLessThanOrEqual(
+          tolerance
+        );
         expect(next.transport.tickToBar(Math.floor(at) as Tick)).toBe(bars[i]);
       });
       const oneTick = 60 / (30 * ppqn);
@@ -345,7 +363,7 @@ describe('a play on the new engine, inside the loop', () => {
   });
 
   it('goes on when the app sets its tempo at a tick again', () => {
-    const { arrangement, engine } = played([0.5]);
+    const { arrangement, engine } = playedClips([0.5]);
     engine.setTempo(240, 1920); // 120 bpm to 1 s, then 240
     engine.setLoopRegion(1.5, 3); // beats 4 to 10
     const { loopStart, loopEnd } = engine.getState();

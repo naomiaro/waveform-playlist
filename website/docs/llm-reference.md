@@ -3182,8 +3182,8 @@ interface EditorEngineOptions {
   attachDecodeContext?: boolean; // Default: true: an engine with an adapter gives its arrangement adapter.audioContext to decode with, and takes it away in dispose().
   // false: the host calls attachDecodeContext() itself. An engine without an adapter attaches nothing
   bpm?: number; // Set as setTempo(bpm) sets it: the clips of a passed arrangement move to their beats at it; refused when
-  // the timeline has several tempos. Default: the adapter's own tempo, else the one the engine before left the
-  // arrangement at (with every later tempo and time signature, PlayoutAdapter.musicalTime), else 120.
+  // the timeline has several tempos. Default: the arrangement's tempo, else 120; the adapter is told it, never
+  // asked for one (PlayoutAdapter.setMusicalTime).
   // Throws unless a positive finite number; null takes the default
   ppqn?: number; // Used when there is no adapter, or its ppqn is not a whole number from 1 to 2^53 - 1 (default 960); a given invalid one is ignored with a warning, null without one
 }
@@ -3440,15 +3440,14 @@ interface Arrangement {
   // 'failed' is a load that failed (no track changes) or a clip in the CURRENT tracks that could not be made from its audio
   // (it stays a LoadingClip; error.message is 'clip "<id>": <reason>'; other clips of the source are still loaded; a clip only an undo or redo state holds does not count)
   retry(src: ClipSource): void; // Start a source whose LOAD failed again. Does nothing for any other source, also one shown as failed because a clip could not be made
-  /** Every tempo and time signature that was set, whoever set it (this, the engine, <daw-editor>, the app on
-   *  the adapter's transport). Same object until it changes. Ticks of the engine that plays, or of the last one;
+  /** Every tempo and time signature that was set. The arrangement owns them: engine.setTempo() and <daw-editor>'s
+   *  bpm ask it, the adapter is told. Same object until it changes. Ticks of the engine that plays, or of the last one;
    *  before the first engine they are taken as that engine's. */
   readonly musicalTime: MusicalTime;
   /** Replaces both lists; one passed as it was read stays: { ...arrangement.musicalTime, meters }. An empty list
    *  is 120 bpm or 4/4. Not an undo step; announced as 'recompute'. With an engine the clips and the loop move with
    *  their beats at once, without one when the next engine plays them. Throws and changes nothing: RangeError for a
-   *  list that cannot be played or a clip moved to 2^22 s or past it; Error for several tempos on an adapter
-   *  without musicalTime (Tone.js). */
+   *  list that cannot be played or a clip moved to 2^22 s or past it; what the adapter throws when it cannot. */
   setMusicalTime(time: MusicalTime): void;
   readonly canPlay: boolean; // sources' canPlay (#1203): a press of Play would play; both editors read it, and a take waits for it
   holdFirstReady(): () => void; // Keep the first ready back until the returned function is called (tracks on their way:
@@ -3538,8 +3537,9 @@ interface RecordingTake {
 //   outputLatency, which the app gave, else what the browser reports, else 0)
 // State: setSelection(), setLoopRegion(), setLoopEnabled(), setMasterVolume(), setTempo() (throws a TypeError for a
 //   bpm that is not a finite number and a RangeError for one at or below 0, core's isValidTempo; throws a RangeError,
-//   before anything changes, when the tempo would move a clip with a startTick to CLIP_TIME_LIMIT_SECONDS or past it;
-//   with an adapter, a tempo at a tick is checked with its optional previewTempo(bpm, atTick?), else not checked).
+//   before anything changes, when the tempo would move a clip with a startTick to CLIP_TIME_LIMIT_SECONDS or past it).
+//   A request to the arrangement, which owns the tempos. atTick is a whole number of 0 or more; without it a timeline
+//   with several tempos ignores the call with a warning (arrangement.setMusicalTime() replaces them).
 //   setTempo() moves the clips that have a startTick and the loop region, which stay on their beats.
 //   A play with an end does not loop, also when the loop is set or switched on during it.
 // Zoom: zoomIn(), zoomOut(), setZoomLevel()
@@ -6587,8 +6587,8 @@ interface TempoChange {
 
 /** Every tempo and time signature that was set, in tick order, each list from
  *  tick 0 on. An empty list: nothing was set, which is 120 bpm and 4/4.
- *  A playout adapter's optional `musicalTime`: an engine that is disposed reads
- *  it, and the adapter of the next engine on the arrangement is given it. */
+ *  The arrangement owns it (arrangement.musicalTime, setMusicalTime()); an engine
+ *  tells it to its adapter (PlayoutAdapter.setMusicalTime). */
 interface MusicalTime {
   readonly tempos: readonly TempoChange[];
   readonly meters: readonly Readonly<MeterEntry>[];

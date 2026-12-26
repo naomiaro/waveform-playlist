@@ -16,6 +16,89 @@ These decide the choices that the two parts below still put as questions.
 - **Names:** `timelineAxis` / `timeline-axis` with `'time'` and `'beats'`, `useTimelineAxis()`, `createTimelineAxis`, `TimelineAxis`; `musicalTime` (the arrangement, its options, `MediaElementProvider`), `setMusicalTime()`, `onMusicalTimeChange` (adapter, optional), `tempoOf`; `TempoMap` moves to core, without a re-export from `@dawcore/transport`.
 - **Four pull requests, in the order of part 2.** This branch is the first: one owner of tempo and meter.
 
+## Strictly one owner: the design of the first pull request, second version
+
+Status: **built** (with one difference, "Tone.js" below). It replaces "One place", "The engine hears" and choice 2's custom adapter below, and the way #1340 kept the lists of an adapter.
+
+### Rulings (maintainer, 2026-12-26)
+
+- Only the arrangement holds tempos and time signatures. The adapter is told what to play.
+- `setTempo()`, `setMeter()`, `clearTempos()`, `clearMeters()` on a native transport that an engine uses are refused, with an error that names `arrangement.setMusicalTime()`.
+- What a transport had before an engine takes it is replaced, with a warning when it had something else. A transport on its own works as before.
+- Tone.js plays several tempos too. Tone's own transport tempo follows in a pull request of its own, right after this one.
+
+### Who holds what
+
+| State                              | Owner                                                            | Everyone else                                                                                                                                           |
+| ---------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tempos and time signatures         | the arrangement: one value, with the ppqn each list was given in | `engine.setTempo()`, `editor.bpm`, `timeSignature`, `meterEntries` ask it. `getState().bpm` reads it. The adapter's `TempoMap` is what it was last told |
+| Seconds to ticks and back          | computed from that value (core's `tempoOf`), once for each value | engine, both editors and the clips read this one conversion; no adapter is asked                                                                        |
+| Whether an engine uses a transport | the transport, from what its adapter was last told               | nobody                                                                                                                                                  |
+
+### How the engine tells the adapter
+
+One call with the whole of it, never a tempo at a time: both lists, in ticks of the engine's ppqn.
+
+1. `setMusicalTime()` checks the lists, then the limit of clip times.
+2. The engine that plays tells its adapter. An adapter that throws stops here, and nothing has changed.
+3. The arrangement stores the value, the loop and the clips go to their beats, and `'recompute'` is announced, as now.
+
+A new engine tells its adapter in its constructor, before the tracks. That is also how the adapter learns that an engine uses it. The same call without a time says that the engine has let go: in `dispose()` (also with `keepAdapter`) and after a failed start.
+
+### The refusal on the native transport
+
+- Refused while an engine uses it: `setTempo`, `removeTempo`, `clearTempos`, `setMeter`, `removeMeter`, `clearMeters`, and `transport.musicalTime = …`. They throw before anything changes.
+- The adapter reaches the transport's lists through a function of the package that the entry does not export.
+- **No way around it on the transport (READ):** `tempoMap` is an immutable value, the meter map is private, and every adapter makes its own transport.
+- **Two engines on one adapter:** the first one disposed must not unlock it under the second. The engine remembers which engine told an adapter last, and only that one lets go.
+- **Between two engines** (a swap in `<daw-editor>`) the transport is on its own. A change made then is replaced with the warning by the next engine. What an engine left on it is not the app's, and is replaced without one.
+- **What is left:** an app can call the engine's own entry on the adapter, as it can call `adapter.setTracks()`. No rule is proposed for it; the documentation says that the engine calls it.
+
+### What a custom adapter must have
+
+Nothing for clips and notes: the engine sends them in seconds. The one entry is optional, for an adapter that uses the tempo itself (a metronome, a transport other code reads).
+
+These have no reader any more, in the engine or in either editor, and go from `PlayoutAdapter` and from both adapters:
+
+| Member                                                                   | In 18.0.0 | Instead                                  |
+| ------------------------------------------------------------------------ | --------- | ---------------------------------------- |
+| `setTempo`, `setMeter`                                                   | yes       | the one entry                            |
+| `ticksToSeconds`, `secondsToTicks`, `secondsToTicksExact`                | yes       | `tempoOf(arrangement.musicalTime, ppqn)` |
+| `previewTempo`, and `Transport.tickToTimeWithTempo`, which only it calls | yes       | the engine checks with `tempoOf`         |
+| `onMusicalTimeChange`                                                    | no        | nothing: there is no change to hear      |
+
+An adapter can no longer refuse a tempo by returning `false`. It throws.
+
+`engine.setTempo(bpm)` without a tick stays refused, with a warning, on several tempos. That rule moves from the transport to the engine; a transport on its own keeps it.
+
+### What goes from the engine
+
+`givenTimes`, `releasedTimes`, `releasedTempos`, `ownTimeOf`, `ownLists`, `noteFailedStart`, `keepMusicalTime`, `keepTempo`, `playsAt`, `hasTempo`, `onlyTempoOf`, `takeTempo`, `takeKept`, `isMusicalTime` with its warning, `asked`, `_placedAt`, `_followedTime`, `_tellsTime`, `_followAdapterTime`, `_setOneTempo`.
+
+A list keeps the ticks and the ppqn it was given in, and is counted in another ppqn only when it is read. So 960, 192 and 960 again brings back the first ticks, without a second store.
+
+### Tone.js
+
+The adapter needs no list: clips, notes and the loop reach it in seconds and are sent again when a tempo moves them. So it has no `setMusicalTime()` in this pull request; a list that nothing reads would be unused code.
+
+**For the next pull request (events in the song's ticks on Tone's Transport):** it adds `setMusicalTime(time)` to the adapter, keeps the list there and converts with core's `tempoOf(time, ppqn).secondsToTicks()`, which is not rounded. The call comes before the clips and the loop are sent at their new seconds. The engine need not hand ticks as well: a clip that is sent carries its `startTick`, in the engine's ppqn, and a note's time is seconds from its clip.
+
+RUN, headless Chromium, tone 15.1.22: 120 then 60 bpm, and a glide from 120 to 60. Times are what an audio worklet heard, from the first sound. `e2e/dawcore-tempos.spec.ts` runs these cases at twice the tempo, with a seek while playing and the exported file, also with tone 15.5.89 (`next`).
+
+| Case                       | Tone.js                                   | Native transport | Expected |
+| -------------------------- | ----------------------------------------- | ---------------- | -------- |
+| six clips, step            | 0, 0.5, 1, 1.5, 2.5, 3.5                  | the same         | the same |
+| six clips, glide           | 0, 0.6166, 1.3459, 2.2385, 3.2385, 4.2385 | the same         | the same |
+| six notes, step            | within 0.1 ms                             | plays no MIDI    |          |
+| six notes, glide           | within 1.1 ms (the synth's onset)         | plays no MIDI    |          |
+| loop over the tempo change | 0, 0.5, 1.5, 2, 3, 3.5, 4.5, 5            | the same         | the same |
+| play from beat 3 to beat 5 | two sounds, then stopped                  | the same         | the same |
+
+### Answers (maintainer, 2026-12-26)
+
+1. The entry is a method, `setMusicalTime?(time: MusicalTime | null)`.
+2. The members in the table above go, from the interface and both adapters.
+
 ## Even bars only where they are asked for
 
 Ruling for the third and the fourth pull request (maintainer, 2026-12-26). It wins over part 2 where they differ. The first pull request is not affected.

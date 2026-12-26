@@ -4,9 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
 import { createArrangement, type Arrangement } from '../arrangement';
 import { EditorEngine } from '../EditorEngine';
-import { mapAdapter, type MapAdapter } from './helpers/mapAdapter';
+import { mapAdapter, playAt, single, throwsAt } from './helpers/mapAdapter';
 
-const single = (bpm: number) => ({ tempos: [{ tick: 0, bpm }], meters: [] });
 const loaded = (id: string, start: number) => ({
   ...createClipFromSeconds({ start, duration: 1, sourceDuration: 9 }),
   id,
@@ -21,28 +20,18 @@ afterEach(() => vi.restoreAllMocks());
 
 const turn = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-/** Two tempos, a loaded and a loading clip, three undo steps, one of them undone. */
+/** A loaded and a loading clip, three undo steps, one of them undone, and a tempo set since. */
 function made(): Arrangement {
   const arrangement = createArrangement({ loadSource: () => new Promise(() => {}) });
-  const engine = new EditorEngine({ adapter: mapAdapter(single(90)), arrangement });
-  engine.setTempo(60, 3840);
+  const engine = playAt(arrangement, 90);
   arrangement.setTracks([trackOf('t', [loaded('a', 2), { id: 'l', src: 'l.mp3', start: 8 }])]);
   engine.moveClip('a', 1.3);
   engine.moveClip('a', 0.7);
   arrangement.updateTrack('t', (t) => ({ ...t, name: 'x' }));
   arrangement.undo();
   engine.dispose();
+  arrangement.setMusicalTime(single(60));
   return arrangement;
-}
-
-/** Without `musicalTime`, at a tempo of its own, in another ppqn; throws on a tempo. */
-function throwing(ppqn = 480): MapAdapter {
-  const adapter = mapAdapter(single(75), ppqn);
-  Object.defineProperty(adapter, 'musicalTime', { value: undefined });
-  adapter.setTempo = () => {
-    throw new Error('no tempo');
-  };
-  return adapter;
 }
 
 function everyState(arrangement: Arrangement) {
@@ -59,7 +48,7 @@ function everyState(arrangement: Arrangement) {
 }
 
 describe('an engine whose adapter throws on the bpm it is given', () => {
-  const fail = (arrangement: Arrangement, adapter = throwing()) =>
+  const fail = (arrangement: Arrangement, adapter = throwsAt(100, mapAdapter(480))) =>
     expect(() => new EditorEngine({ adapter, arrangement, bpm: 100 })).toThrow('no tempo');
 
   it('leaves every clip where it was, in the undo and redo states too', () => {
@@ -78,10 +67,10 @@ describe('an engine whose adapter throws on the bpm it is given', () => {
     expect(arrangement.getTracks()[1].clips[0]).toMatchObject({ startTick: undefined });
     const direct = made();
     direct.addTrack(trackOf('q', [loaded('z', 2)]));
-    const next = mapAdapter({}, 960);
+    const next = mapAdapter();
     new EditorEngine({ adapter: next, arrangement });
-    new EditorEngine({ adapter: mapAdapter({}, 960), arrangement: direct });
-    expect(next.musicalTime.tempos.map(({ bpm }) => bpm)).toEqual([90, 60]);
+    new EditorEngine({ adapter: mapAdapter(), arrangement: direct });
+    expect(next.time.tempos.map(({ bpm }) => bpm)).toEqual([60]);
     expect(everyState(arrangement)).toEqual(everyState(direct));
     expect(warn).not.toHaveBeenCalled();
   });
@@ -130,7 +119,7 @@ describe('an engine whose adapter throws on the bpm it is given', () => {
     const arrangement = createArrangement({ loadSource: () => new Promise(() => {}) });
     arrangement.setTracks([trackOf('t', [{ id: 'l', src: 'l.mp3', start: 8 }])]);
     fail(arrangement);
-    const engine = new EditorEngine({ adapter: mapAdapter(single(120), 960), arrangement });
+    const engine = playAt(arrangement, 120, 960);
     engine.setTempo(60);
     expect(arrangement.getTracks()[0].clips[0].start).toBe(16);
   });
@@ -148,7 +137,7 @@ describe('an engine whose adapter throws on the bpm it is given', () => {
   });
 
   it('leaves nothing on its adapter that listens for the end of a play', () => {
-    const adapter = throwing();
+    const adapter = throwsAt(100, mapAdapter(480));
     adapter.onPlaybackEnded = vi.fn();
     fail(made(), adapter);
     expect(adapter.onPlaybackEnded).not.toHaveBeenCalled();
@@ -160,7 +149,7 @@ describe('an engine whose adapter throws on the bpm it is given', () => {
     const arrangement = createArrangement({
       loadSource: () => new Promise((resolve) => (arrive = resolve)),
     });
-    new EditorEngine({ adapter: mapAdapter(single(120)), arrangement });
+    playAt(arrangement, 120);
     arrangement.setTracks([trackOf('t', [{ id: 'l', src: 'l.mp3', start: 8 }])]);
     await turn();
     fail(arrangement);
@@ -173,8 +162,7 @@ describe('an engine whose adapter throws on the bpm it is given', () => {
   it('an engine that is not disposed goes on playing the arrangement', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const arrangement = createArrangement();
-    const adapter = mapAdapter(single(120));
-    const first = new EditorEngine({ adapter, arrangement });
+    const first = playAt(arrangement, 120);
     arrangement.setTracks([trackOf('t', [loaded('a', 2)])]);
     fail(arrangement);
     first.setTempo(60);

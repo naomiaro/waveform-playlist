@@ -8,32 +8,35 @@ import type {
 } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import { Transport } from './transport';
-import type { Tick, TransportOptions, CountInMode } from './types';
+import type { TransportOptions, CountInMode } from './types';
 
 /** The transport's options, and the latencies the app measured. */
 export interface NativePlayoutAdapterOptions extends TransportOptions, LatencyOptions {}
 
+/** The transport an engine plays: only the adapter can say so. */
+class AdapterTransport extends Transport {
+  playForEngine(time: MusicalTime | null): void {
+    this._playForEngine(time);
+  }
+}
+
 export class NativePlayoutAdapter implements PlayoutAdapter {
-  private _transport: Transport;
+  private _transport: AdapterTransport;
   private _audioContext: AudioContext;
   private readonly _latencies: GivenLatencies;
 
   private _onPlaybackEnded: (() => void) | null = null;
-  private _onMusicalTimeChange: (() => void) | null = null;
 
   constructor(audioContext: AudioContext, options?: NativePlayoutAdapterOptions) {
     this._audioContext = audioContext;
     this._latencies = new GivenLatencies('NativePlayoutAdapter', options);
-    this._transport = new Transport(audioContext, options);
+    this._transport = new AdapterTransport(audioContext, options);
     // Bounded playback (#608 parity): the transport emits 'ended' (then 'stop')
     // when play(start, end) reaches end inside its timer tick. Only that
     // reaches the engine's onPlaybackEnded hook — a stop() the consumer
     // issues, through this adapter OR directly on adapter.transport, is not
     // a completion and the engine must not treat it as one.
     this._transport.on('ended', () => this._onPlaybackEnded?.());
-    // Every change, also one the app makes on `adapter.transport`.
-    this._transport.on('tempochange', () => this._onMusicalTimeChange?.());
-    this._transport.on('meterchange', () => this._onMusicalTimeChange?.());
   }
 
   get audioContext(): AudioContext {
@@ -247,53 +250,11 @@ export class NativePlayoutAdapter implements PlayoutAdapter {
     return this._transport.isCountingIn();
   }
 
-  setTempo(bpm: number, atTick?: number): boolean {
-    return this._transport.setTempo(bpm, atTick !== undefined ? (atTick as Tick) : undefined);
-  }
-
-  setMeter(numerator: number, denominator: number, atTick?: number): void {
-    this._transport.setMeter(
-      numerator,
-      denominator,
-      atTick !== undefined ? (atTick as Tick) : undefined
-    );
-  }
-
-  /** Every tempo and time signature that was set, for the adapter of the next
-   *  engine (engine `PlayoutAdapter.musicalTime`). */
-  get musicalTime(): MusicalTime {
-    return this._transport.musicalTime;
-  }
-
-  set musicalTime(time: MusicalTime) {
-    this._transport.musicalTime = time;
-  }
-
-  /** The engine hears here that the tempo or a time signature changed (engine
-   *  `PlayoutAdapter.onMusicalTimeChange`). */
-  onMusicalTimeChange(callback: (() => void) | null): void {
-    this._onMusicalTimeChange = callback;
-  }
-
-  ticksToSeconds(tick: number): number {
-    return this._transport.tickToTime(tick);
-  }
-
-  /** `ticksToSeconds` as it would be after `setTempo(bpm, atTick)` (engine `PlayoutAdapter.previewTempo`). */
-  previewTempo(bpm: number, atTick?: number): (tick: number) => number {
-    return this._transport.tickToTimeWithTempo(
-      bpm,
-      atTick !== undefined ? (atTick as Tick) : undefined
-    );
-  }
-
-  secondsToTicks(seconds: number): number {
-    return this._transport.timeToTick(seconds) as number;
-  }
-
-  /** Fractional tick position (engine `PlayoutAdapter.secondsToTicksExact`). */
-  secondsToTicksExact(seconds: number): number {
-    return this._transport.timeToTickExact(seconds);
+  /** Engine hook: the transport plays at the arrangement's tempos and time
+   *  signatures, and refuses to have them changed on it (`transport.setTempo()`
+   *  and the like throw) until the engine lets go of it with `null`. */
+  setMusicalTime(time: MusicalTime | null): void {
+    this._transport.playForEngine(time);
   }
 
   get masterOutputNode(): AudioNode {
@@ -302,7 +263,6 @@ export class NativePlayoutAdapter implements PlayoutAdapter {
 
   dispose(): void {
     this._onPlaybackEnded = null;
-    this._onMusicalTimeChange = null;
     this._transport.dispose();
   }
 }

@@ -20,15 +20,12 @@ import { loaded } from './helpers/loadedTracks';
 import { sampleClip, toSamples } from './helpers/samples';
 
 const SAMPLE_RATE = 48000;
-const TICKS_PER_SECOND = 1920; // 960 ppqn at 120 bpm
 
-function timeBase(ticksPerSecond = TICKS_PER_SECOND): ArrangementTimeBase {
-  return {
-    ppqn: 960,
-    secondsToTicks: (seconds) => Math.round(seconds * ticksPerSecond),
-    ticksToSeconds: (tick) => tick / ticksPerSecond,
-  };
-}
+const timeBase = (): ArrangementTimeBase => ({ ppqn: 960 });
+
+/** The arrangement at one tempo. */
+const setBpm = (arrangement: Arrangement, bpm: number) =>
+  arrangement.setMusicalTime({ tempos: [{ tick: 0, bpm }], meters: [] });
 
 function clip(id: string, startSample: number) {
   return {
@@ -603,22 +600,14 @@ describe('Arrangement: transactions', () => {
   });
 });
 
-describe('Arrangement: recomputeStarts', () => {
-  it('derives startSample from startTick through the time base, bumps tracksVersion, announces "recompute"', () => {
-    let ticksPerSecond = TICKS_PER_SECOND;
-    const arrangement = new Arrangement({
-      timeBase: {
-        ppqn: 960,
-        secondsToTicks: (seconds) => Math.round(seconds * ticksPerSecond),
-        ticksToSeconds: (tick) => tick / ticksPerSecond,
-      },
-    });
+describe('Arrangement: a tempo change', () => {
+  it('derives start from startTick, bumps tracksVersion, announces "recompute"', () => {
+    const arrangement = new Arrangement({ timeBase: timeBase() });
     arrangement.setTracks(fixture());
     const changes: ArrangementChange[] = [];
     arrangement.onChange((change) => changes.push(change));
 
-    ticksPerSecond = TICKS_PER_SECOND / 2; // half the tempo
-    arrangement.recomputeStarts();
+    setBpm(arrangement, 60); // half the tempo
 
     expect(loaded(arrangement)[0].clips.map((c) => toSamples(c.start, SAMPLE_RATE))).toEqual([
       0, 192000,
@@ -628,48 +617,46 @@ describe('Arrangement: recomputeStarts', () => {
     expect(changes).toEqual([{ type: 'recompute' }]);
   });
 
-  it('does nothing while no engine is attached (there is no tempo to convert with)', () => {
+  it('moves no clip while no engine is attached, and is announced', () => {
     const arrangement = new Arrangement({ tracks: fixture() });
     const changes: ArrangementChange[] = [];
     arrangement.onChange((change) => changes.push(change));
     const tracks = arrangement.getTracks();
-    expect(() => arrangement.recomputeStarts()).not.toThrow();
+    setBpm(arrangement, 60);
     expect(arrangement.getTracks()).toBe(tracks);
     expect(arrangement.tracksVersion).toBe(1);
-    expect(changes).toEqual([]);
+    expect(changes).toEqual([{ type: 'recompute' }]);
   });
 
   // #812, immutability: a clip is never written in place, so the earlier test
   // that deleted a clip's startTick to show "left where it is" is gone.
   it('changes nothing in a clip whose start is already right, and keeps the object', () => {
     const { arrangement, clipOf } = setup();
-    const a2 = clipOf('A', 'a2');
+    const a2 = clipOf('A', 'a2'); // on tick 3840, where the tempo changes
     const tracks = arrangement.getTracks();
-    arrangement.recomputeStarts();
+    const tempos = [120, 60].map((bpm, i) => ({ tick: i * 3840, bpm }));
+    arrangement.setMusicalTime({ tempos, meters: [] });
     expect(clipOf('A', 'a2')).toBe(a2);
     expect(arrangement.getTracks()[0]).toBe(tracks[0]);
     expect(arrangement.tracksVersion).toBe(2);
   });
+
   it('keeps a clip whose start is the same grid time as its tick, though not the same double', () => {
     // 97 bpm at 960 ppqn: most ticks give seconds that are not grid values.
-    const ticksPerSecond = (960 * 97) / 60;
-    const base = timeBase(ticksPerSecond);
+    const secondsAt = (tick: number) => (tick * 60) / (97 * 960);
     const tick = [960, 1920, 2880, 3840].find(
-      (t) => clipTimeSeconds(clipTimeUnits(base.ticksToSeconds(t))) !== base.ticksToSeconds(t)
+      (t) => clipTimeSeconds(clipTimeUnits(secondsAt(t))) !== secondsAt(t)
     )!;
     expect(tick).toBeDefined();
-    const arrangement = new Arrangement({ timeBase: base });
+    const arrangement = new Arrangement({ timeBase: timeBase() });
     // The start as an edit stores it: the grid value of the tick's time.
-    const stored = clipTimeSeconds(clipTimeUnits(base.ticksToSeconds(tick)));
+    const stored = clipTimeSeconds(clipTimeUnits(secondsAt(tick)));
     arrangement.setTracks([
-      {
-        ...fixture()[0],
-        clips: [{ ...clip('a1', 0), startTick: tick, start: stored }],
-      },
+      { ...fixture()[0], clips: [{ ...clip('a1', 0), startTick: tick, start: stored }] },
     ]);
     const [track] = arrangement.getTracks();
 
-    arrangement.recomputeStarts();
+    setBpm(arrangement, 97);
 
     expect(arrangement.getTracks()[0]).toBe(track);
     expect(arrangement.getTracks()[0].clips[0]).toBe(track.clips[0]);
@@ -677,16 +664,15 @@ describe('Arrangement: recomputeStarts', () => {
 
   it('replaces a clip whose start is one grid unit from its tick', () => {
     // 97 bpm: tick 960's time is between two grid units.
-    const base = timeBase((960 * 97) / 60);
-    const arrangement = new Arrangement({ timeBase: base });
-    const right = base.ticksToSeconds(960);
+    const arrangement = new Arrangement({ timeBase: timeBase() });
+    const right = 60 / 97;
     expect(clipTimeSeconds(clipTimeUnits(right))).not.toBe(right);
     const off = clipTimeSeconds(clipTimeUnits(right) + 1);
     arrangement.setTracks([
       { ...fixture()[0], clips: [{ ...clip('a1', 0), startTick: 960, start: off }] },
     ]);
 
-    arrangement.recomputeStarts();
+    setBpm(arrangement, 97);
 
     // Stored as an edit stores it: the grid value of the tick's time.
     expect(loaded(arrangement)[0].clips[0].start).toBe(clipTimeSeconds(clipTimeUnits(right)));
@@ -696,14 +682,7 @@ describe('Arrangement: recomputeStarts', () => {
     const U = 282_240_000;
     const MARGIN = U / 44100;
     // 120 bpm at 960 ppqn: tick 1920 is 1 s, on a unit.
-    let ticksPerSecond = (960 * 120) / 60;
-    const arrangement = new Arrangement({
-      timeBase: {
-        ppqn: 960,
-        secondsToTicks: (seconds) => Math.round(seconds * ticksPerSecond),
-        ticksToSeconds: (tick) => tick / ticksPerSecond,
-      },
-    });
+    const arrangement = new Arrangement({ timeBase: timeBase() });
     const onMargin = {
       ...createClipFromSeconds({ start: 1, offset: 0, duration: 1, sourceDuration: 1 }),
       id: 'm',
@@ -713,8 +692,7 @@ describe('Arrangement: recomputeStarts', () => {
     arrangement.setTracks([{ ...fixture()[0], clips: [onMargin] }]);
     const units = clipDurationUnits(onMargin);
     for (const bpm of [100.74, 101.85, 102.22]) {
-      ticksPerSecond = (960 * bpm) / 60;
-      arrangement.recomputeStarts();
+      setBpm(arrangement, bpm);
       const held = loaded(arrangement)[0].clips[0];
       expect(clipDurationUnits(held), String(bpm)).toBe(units);
       expect(() => arrangement.setTracks(arrangement.getTracks()), String(bpm)).not.toThrow();
@@ -724,14 +702,7 @@ describe('Arrangement: recomputeStarts', () => {
   it('keeps the length on the grid for a clip that entered at a start between two units', () => {
     const U = 282_240_000;
     const MARGIN = U / 44100;
-    let ticksPerSecond = (960 * 120) / 60;
-    const arrangement = new Arrangement({
-      timeBase: {
-        ppqn: 960,
-        secondsToTicks: (seconds) => Math.round(seconds * ticksPerSecond),
-        ticksToSeconds: (tick) => tick / ticksPerSecond,
-      },
-    });
+    const arrangement = new Arrangement({ timeBase: timeBase() });
     // Its length on the grid is on the margin; its duration's own unit is one past.
     const between = {
       ...createClipFromSeconds({ start: 1, offset: 0, duration: 1, sourceDuration: 1 }),
@@ -743,15 +714,14 @@ describe('Arrangement: recomputeStarts', () => {
     expect(clipTimeUnits(between.duration)).toBe(clipDurationUnits(between) + 1);
     arrangement.setTracks([{ ...fixture()[0], clips: [between] }]);
     for (const bpm of [100.74, 101.85, 102.22, 133.3]) {
-      ticksPerSecond = (960 * bpm) / 60;
-      arrangement.recomputeStarts();
+      setBpm(arrangement, bpm);
       const held = loaded(arrangement)[0].clips[0];
       expect(clipDurationUnits(held), String(bpm)).toBe(U + MARGIN);
       expect(() => arrangement.setTracks(arrangement.getTracks()), String(bpm)).not.toThrow();
     }
   });
 
-  it('startOverLimitWith reads the times recomputeStarts would store', () => {
+  it('startOverLimitWith reads the times a tempo change would store', () => {
     // Found by search: at this start the stored times end at the limit, while
     // the tick's double with the duration kept would end a unit before it.
     const tickTime = 4194300.6187194223;

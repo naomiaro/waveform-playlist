@@ -21,8 +21,8 @@ export interface RecordingAdapterOptions {
   incremental?: boolean;
   /** `false` leaves out the optional `setTrackPanLaw`, so the engine sends the track instead. */
   panLaw?: boolean;
-  /** What `setTempo` returns. `false` refuses the tempo. Left out: no `setTempo` method. */
-  setTempoResult?: boolean | 'void';
+  /** `true`: it is told the tempos (`setMusicalTime`), and records that too. */
+  timed?: boolean;
 }
 
 export interface RecordingAdapter extends PlayoutAdapter {
@@ -43,7 +43,7 @@ export function summarize(track: PlayoutTrack): TrackSummary {
  * Transport methods do nothing and are not recorded.
  */
 export function recordingAdapter(options: RecordingAdapterOptions = {}): RecordingAdapter {
-  const { incremental = true, panLaw = true, setTempoResult } = options;
+  const { incremental = true, panLaw = true, timed = false } = options;
   const calls: AdapterCall[] = [];
   const rawCalls: AdapterCall[] = [];
 
@@ -106,12 +106,7 @@ export function recordingAdapter(options: RecordingAdapterOptions = {}): Recordi
     };
   }
 
-  if (setTempoResult !== undefined) {
-    adapter.setTempo = (bpm, atTick) => {
-      record('setTempo', [bpm, atTick]);
-      return setTempoResult === 'void' ? undefined : setTempoResult;
-    };
-  }
+  if (timed) adapter.setMusicalTime = (time) => record('setMusicalTime', [time]);
 
   return adapter;
 }

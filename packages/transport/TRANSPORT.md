@@ -351,12 +351,11 @@ adapter.play(0);
 adapter.seek(5);
 
 // Access Transport for features beyond PlayoutAdapter
-adapter.transport.setTempo(140);
 adapter.transport.setMetronomeEnabled(true);
 adapter.transport.connectTrackEffects('vocals', reverbNode, reverbNode);
 ```
 
-The `transport` getter exposes the full Transport API for tempo, metronome, and effects — features that don't exist in the `PlayoutAdapter` interface.
+The `transport` getter exposes the full Transport API for the metronome, count-in, and effects — features that don't exist in the `PlayoutAdapter` interface. Tempos and time signatures come from the arrangement of the engine that plays the adapter (`arrangement.setMusicalTime()`, which reaches it as `setMusicalTime()`): `transport.setTempo()` and `setMeter()` throw while it does.
 
 ## Testing
 

@@ -87,51 +87,21 @@ export interface PlayoutAdapter {
    */
   setTrackPanLaw?(trackId: TrackId, panLaw: PanLaw): void;
   setLoop(enabled: boolean, start: number, end: number): void;
-  /** Set tempo at a tick position. A defaulted (no atTick) call sets the base
-   *  tempo on a single-entry map; adapters MAY refuse it when their tempo map
-   *  has multiple entries (return `false`) so a "display BPM" write can't
-   *  clobber a consumer-installed tempo curve (#407). Pass an explicit atTick
-   *  to modify a multi-entry map. A `void` return counts as accepted. */
-  setTempo?(bpm: number, atTick?: number): boolean | void;
-  /** Set time signature at a tick position. */
-  setMeter?(numerator: number, denominator: number, atTick?: number): void;
   /**
-   * Every tempo and time signature that was set, in ticks of `ppqn`: by the
-   * app, in the adapter's options or by the engine. A list is empty when none
-   * was set (120 bpm, 4/4). Setting it replaces both lists, an empty one with
-   * that default, or throws and changes nothing.
+   * Play at these tempos and time signatures from now on: the engine tells the
+   * adapter when it is built, before the tracks, and before every change. The
+   * arrangement owns them; the ticks are counted in the ppqn the engine read
+   * from the adapter. An empty list is 120 bpm or 4/4 (core's `tempoOf`
+   * converts with it). Throw for a list that cannot be played: the change is
+   * then not made anywhere. `null`: the engine has let go of the adapter, which
+   * keeps what it plays.
    *
-   * The engine reads it when it lets go of the adapter, and gives it to the
-   * adapter of the next engine on the arrangement, before the tracks: each
-   * list that this one has empty. Optional: an adapter without it is given
-   * one tempo, with `setTempo(bpm)`, when there was only one.
+   * Clips, notes and the loop are given in seconds and are sent again when they
+   * move, so an adapter without this method misses nothing for them. It is for
+   * one that uses the tempo itself, for a metronome or a transport that other
+   * code reads.
    */
-  musicalTime?: MusicalTime;
-  /**
-   * Take the one listener that is told after every change of `musicalTime`,
-   * whoever made it, with `musicalTime` and the conversions at the new time
-   * already; `null` takes it away. The engine sets it, and so hears a tempo the
-   * app sets on the adapter's own transport. Optional: without it only changes
-   * made through the engine or the arrangement reach them.
-   */
-  onMusicalTimeChange?(callback: (() => void) | null): void;
-  /** Convert ticks to seconds using the adapter's tempo map. Accepts a
-   *  fractional tick position (e.g. from secondsToTicksExact). */
-  ticksToSeconds?(tick: number): number;
-  /** `ticksToSeconds` as it would be after `setTempo(bpm, atTick)`, changing
-   *  nothing. The engine checks a tempo change with it before making it (a
-   *  clip it would move to 2^22 s or past is refused). Without it, a change
-   *  with no `atTick` is checked at one tempo for the whole timeline, and one
-   *  with an `atTick` is not checked. */
-  previewTempo?(bpm: number, atTick?: number): (tick: number) => number;
-  /** Convert seconds to an integer tick using the adapter's tempo map. */
-  secondsToTicks?(seconds: number): number;
-  /** Convert seconds to a fractional tick position using the adapter's tempo
-   *  map — for sub-tick placement (a recorded note between ticks, before
-   *  quantising). The engine keeps the loop's place on the beats with it.
-   *  Optional; an adapter that cannot provide it leaves it out, and a consumer
-   *  that needs it falls back to secondsToTicks, as the engine does. */
-  secondsToTicksExact?(seconds: number): number;
+  setMusicalTime?(time: MusicalTime | null): void;
   /** Register a worklet module URL on this adapter's AudioContext.
    *  Abstracts native vs standardized-audio-context differences. */
   addWorkletModule?(url: string): Promise<void>;
@@ -237,7 +207,7 @@ export interface EngineState {
   loopEnd: number;
   /** Whether loop playback is active. */
   isLoopEnabled: boolean;
-  /** Tempo at the start of the timeline, in BPM; one set at a later tick does not change it. */
+  /** Tempo at the start of the timeline, in BPM (`arrangement.musicalTime` has all of them). */
   bpm: number;
   /** Pulses per quarter note. */
   ppqn: number;
@@ -288,11 +258,10 @@ export interface EditorEngineOptions {
    */
   attachDecodeContext?: boolean;
   /**
-   * Initial tempo in BPM. Default: the adapter's own, else the one a passed `arrangement` was
-   * left at by the engine before (with every later tempo, `PlayoutAdapter.musicalTime`), else 120.
-   * A given one is set as `setTempo(bpm)` sets it: the adapter gets it, the clips move to their
-   * beats at it, and a timeline with several tempos refuses it. Throws for a value that is not a
-   * positive finite number; `undefined` or `null` takes the default.
+   * A tempo to set on the arrangement, in BPM. Default: the arrangement's own (`musicalTime`),
+   * 120 when none was set. A given one is set as `setTempo(bpm)` sets it: the clips move to their
+   * beats at it, and it does not replace several tempos (a warning says so). Throws for a value
+   * that is not a positive finite number; `undefined` or `null` takes the default.
    */
   bpm?: number;
   /**

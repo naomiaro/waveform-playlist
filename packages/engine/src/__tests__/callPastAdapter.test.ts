@@ -11,8 +11,6 @@ import { callPastAdapter } from '../index';
 
 const timeBase: ArrangementTimeBase = {
   ppqn: 960,
-  secondsToTicks: (seconds) => Math.round(seconds * 1920),
-  ticksToSeconds: (tick) => tick / 1920,
 };
 
 /** An arrangement with one track whose listener (the engine's place) throws from now on. */

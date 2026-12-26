@@ -9,9 +9,8 @@ import {
 } from '@waveform-playlist/core';
 import { createArrangement, attachDecodeContext, type Arrangement } from '../arrangement';
 import { EditorEngine } from '../EditorEngine';
-import { mapAdapter } from './helpers/mapAdapter';
+import { mapAdapter, playAt } from './helpers/mapAdapter';
 
-const single = (bpm: number) => ({ tempos: [{ tick: 0, bpm }], meters: [] });
 const buffer = { duration: 9, sampleRate: 48000, length: 432000, numberOfChannels: 1 };
 const context = async () => ({ sampleRate: 48000 }) as BaseAudioContext;
 const BEAT_4 = (4 * 60) / 140;
@@ -31,7 +30,7 @@ function setUp(bpm = 140) {
   const arrangement = createArrangement({
     loadSource: () => new Promise<AudioBuffer>((resolve) => (arrive = resolve)),
   });
-  const engine = new EditorEngine({ adapter: mapAdapter(single(bpm)), arrangement });
+  const engine = playAt(arrangement, bpm);
   const addBoth = (start = BEAT_4) =>
     arrangement.setTracks([
       trackOf('a', [loaded('a1', start)]),
@@ -74,7 +73,7 @@ describe('a clip that is still loading', () => {
   it('that was added before the first engine is on a beat of that engine', () => {
     const arrangement = createArrangement({ loadSource: () => new Promise(() => {}) });
     arrangement.setTracks([trackOf('b', [{ id: 'b1', src: 'x.mp3', start: BEAT_4 }])]);
-    const engine = new EditorEngine({ adapter: mapAdapter(single(140)), arrangement });
+    const engine = playAt(arrangement, 140);
     expect(starts(arrangement)).toEqual([BEAT_4]);
     engine.setTempo(100);
     expect(starts(arrangement)[0]).toBeCloseTo(2.4, 8);
@@ -100,10 +99,10 @@ describe('a clip that is still loading', () => {
     addBoth();
     engine.setTempo(60, 960);
     engine.dispose();
-    const next = new EditorEngine({ adapter: mapAdapter({}, 480), arrangement });
+    const next = new EditorEngine({ adapter: mapAdapter(480), arrangement });
     expect(starts(arrangement)[1]).toBe(starts(arrangement)[0]);
     next.dispose();
-    new EditorEngine({ adapter: mapAdapter(single(100), 480), arrangement });
+    playAt(arrangement, 100, 480);
     expect(starts(arrangement)[1]).toBeCloseTo(2.4, 8);
   });
 
@@ -116,7 +115,7 @@ describe('a clip that is still loading', () => {
     await land();
     detach();
     expect(arrangement.getTracks()[1].clips[0]).toMatchObject({ audioBuffer: buffer });
-    new EditorEngine({ adapter: mapAdapter(single(75)), arrangement });
+    playAt(arrangement, 75);
     expect(starts(arrangement)[1]).toBeCloseTo(3.2, 8);
     expect(starts(arrangement)[1]).toBe(starts(arrangement)[0]);
   });
@@ -146,15 +145,15 @@ describe('a clip that is still loading', () => {
 
   it('is put on its beat however near it is, and not for the rounding of another ppqn', () => {
     const arrangement = createArrangement({ loadSource: () => new Promise(() => {}) });
-    const first = new EditorEngine({ adapter: mapAdapter(single(120), 24), arrangement });
+    const first = playAt(arrangement, 120, 24);
     arrangement.setTracks([trackOf('b', [{ id: 'b1', src: 'x.mp3', start: 0.5 }])]);
     first.dispose();
-    new EditorEngine({ adapter: mapAdapter(single(125), 24), arrangement }).dispose();
+    playAt(arrangement, 125, 24).dispose();
     expect(starts(arrangement)).toEqual([0.48]);
     // Counted in 12 to the beat, half a tick off is the rounding; more is a tempo.
-    new EditorEngine({ adapter: mapAdapter(single(130), 12), arrangement }).dispose();
+    playAt(arrangement, 130, 12).dispose();
     expect(starts(arrangement)).toEqual([0.48]);
-    new EditorEngine({ adapter: mapAdapter(single(150), 12), arrangement });
+    playAt(arrangement, 150, 12);
     expect(starts(arrangement)).toEqual([0.4]);
   });
 

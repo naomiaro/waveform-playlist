@@ -71,7 +71,7 @@ function makeMockAdapter() {
     setTracks: vi.fn(),
     updateTrack: vi.fn(),
     removeTrack: vi.fn(),
-    setTempo: vi.fn(),
+    setMusicalTime: vi.fn(),
     play: vi.fn(),
     pause: vi.fn(),
     stop: vi.fn(),
@@ -139,7 +139,7 @@ describe('<daw-editor>.loadMidi', () => {
     for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
     expect(settled).not.toHaveBeenCalled();
     const broken = makeMockAdapter();
-    broken.setTempo.mockImplementation(() => {
+    broken.setMusicalTime.mockImplementation(() => {
       throw new Error('no tempo');
     });
     fresh.adapter = broken as unknown as PlayoutAdapter;
@@ -165,7 +165,7 @@ describe('<daw-editor>.loadMidi', () => {
     mockParseMidiUrl.mockReturnValueOnce(new Promise((resolve) => (parse = resolve)));
     const load = fresh.loadMidi('/midi/two.mid');
     const broken = makeMockAdapter();
-    broken.setTempo.mockImplementation(() => {
+    broken.setMusicalTime.mockImplementation(() => {
       throw new Error('no tempo');
     });
     fresh.adapter = broken as unknown as PlayoutAdapter;

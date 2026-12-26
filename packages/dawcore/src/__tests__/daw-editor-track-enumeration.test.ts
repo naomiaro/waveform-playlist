@@ -36,7 +36,7 @@ function makeMockAdapter() {
     setTracks: vi.fn(),
     updateTrack: vi.fn(),
     removeTrack: vi.fn(),
-    setTempo: vi.fn(),
+    setMusicalTime: vi.fn(),
     play: vi.fn(),
     pause: vi.fn(),
     stop: vi.fn(),

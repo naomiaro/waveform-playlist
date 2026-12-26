@@ -41,10 +41,9 @@ type Editor = HTMLElement & {
 // 960 ticks a quarter at 120 bpm.
 const TICKS_PER_SECOND = 1920;
 
-async function setup(kind: 'audio' | 'midi', adapterFields: Record<string, unknown> = {}) {
+async function setup(kind: 'audio' | 'midi') {
   stubFetch({ '/a.wav': 'ok' });
   const fake = makeFakeAdapter({ sampleRate: 48000 });
-  Object.assign(fake.adapter, adapterFields);
   const mounted = await mountEditor({
     adapter: fake.adapter,
     before: (e) => {
@@ -135,10 +134,15 @@ describe.each(['audio', 'midi'] as const)(
     });
 
     it('a tempo map with two tempos: the tick is the one of the map', async () => {
+      const { editor, clip } = await setup(kind);
       // 120 bpm for the first second, then 60.
-      const secondsToTicks = (s: number) => (s <= 1 ? s * 1920 : 1920 + (s - 1) * 960);
-      const ticksToSeconds = (t: number) => (t <= 1920 ? t / 1920 : 1 + (t - 1920) / 960);
-      const { editor, clip } = await setup(kind, { secondsToTicks, ticksToSeconds });
+      editor._arrangement.setMusicalTime({
+        tempos: [
+          { tick: 0, bpm: 120 },
+          { tick: 1920, bpm: 60 },
+        ],
+        meters: [],
+      });
 
       editor.updateClip(clip().id, { start: 2 });
 

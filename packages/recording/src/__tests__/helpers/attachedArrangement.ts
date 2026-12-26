@@ -21,11 +21,6 @@ export function attachedArrangement(
   const attach = (arrangement as unknown as Record<symbol, (timeBase: unknown) => () => void>)[
     TIME_BASE_KEY
   ];
-  attach.call(arrangement, {
-    ppqn: 960,
-    secondsToTicks: (seconds: number) => seconds * 1920,
-    ticksToSeconds: (tick: number) => tick / 1920,
-    playback,
-  });
+  attach.call(arrangement, { ppqn: 960, playback });
   return arrangement;
 }

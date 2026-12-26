@@ -717,93 +717,117 @@ grep -rnw "beforeChange" src
 
 **Replace with:** nothing, unless your app waits for a notification after every `set` or `update` under such a rule (read `getAnnotations()` after the call), or changes an object in a field of its own in place (give the annotation a new object).
 
-## A new engine keeps the tempos and the time signatures
+## The arrangement owns the tempo and the time signature
 
-**Packages:** `@waveform-playlist/engine`, `browser`, `@dawcore/transport`.
+**Packages:** `@waveform-playlist/engine`, `browser`, `playout`, `@dawcore/transport`.
 
-`WebAudioProvider` builds a new engine when `createAdapter` or the content of `zoomLevels` changes (new master `effects`, for example). It now has every tempo and time signature of the one before it, also those set at a tick and those set on the native transport itself. In v18 it was back at 120 bpm and 4/4 until your app set them again. With the native transport the clips were then heard at the wrong time: one drawn at 1.71 s played at about 2 s. The Tone.js adapter played them where they are drawn; it has one tempo, and gets that.
+`arrangement.musicalTime` is every tempo and time signature, with or without an engine, and `arrangement.setMusicalTime({ tempos, meters })` replaces them. `useCreateArrangement` and `createArrangement` take them as the option `musicalTime`. `engine.setTempo()` asks the arrangement. The engine tells its audio adapter what to play and reads no tempo from it ([The Tempos and Time Signatures](/docs/framework-agnostic/engine#the-tempos-and-time-signatures)). What follows from that:
 
-The same goes for `new EditorEngine({ adapter, arrangement })` on an arrangement another engine has played. An adapter your app gives tempos or time signatures of its own (`new NativePlayoutAdapter(audioContext, { tempo: 100 })`) keeps those, and the clips move to their beats there.
-
-A `bpm` you give the engine now moves the clips to their beats at it, those whose audio is still loading too, and the adapter gets it. A clip whose audio arrives after a tempo change is as long as it would have been without it: it is not cut for an overlap that only the tempo made. In v18 the clips stayed where they were drawn, and the adapter was not told. A timeline with several tempos refuses a `bpm`, as it refuses `setTempo(bpm)`.
-
-An adapter that throws on the tempos while an engine is built now stops the build: `new EditorEngine()` throws, and `WebAudioProvider` calls `onError` and stays in its loading state until a new `createAdapter` builds an engine. The arrangement keeps its tempos for that one.
-
-`engine.getState().bpm` is the tempo at the start of the timeline. In v18 it was the last one set, also after `setTempo(60, 3840)`.
-
-**Find:**
-
-```bash
-grep -rnE "setTempo|new EditorEngine|setMeter|getState\(\)\.bpm" src
-```
-
-**Replace with:** code of yours that sets the same tempos and time signatures again on each new engine can go. It can also stay, but with several tempos its `setTempo(bpm)` without a tick is refused with a warning each time (`setTempo(bpm, 0)` is not). These need a change:
-
-- Code that counts on 120 bpm sets it: `engine.setTempo(120)`. A timeline with several tempos refuses that: replace them, as in the last point.
-- Code that waits for the `statechange` of setting the tempo again reads `engine.getState().bpm` instead: a tempo the engine has already changes nothing and emits none (unless your app changed the tempos on the adapter itself since).
-- Code that calls `adapter.setTempo(bpm)` only because a `bpm` given to the engine did not reach the adapter goes.
-- Code that sets the tempos of another song on a new engine replaces them with `arrangement.setMusicalTime()`. `setTempo(bpm)` without a tick is refused, with a warning, on a transport that has more than one:
-
-```ts
-// Before: the new engine had none
-engine.setTempo(100);
-engine.setTempo(80, 7680);
-
-// After
-arrangement.setMusicalTime({
-  ...arrangement.musicalTime,
-  tempos: [
-    { tick: 0, bpm: 100 },
-    { tick: 7680, bpm: 80 },
-  ],
-});
-```
-
-## The arrangement owns the tempo and the time signature, and a change on the transport moves the clips
-
-**Packages:** `@waveform-playlist/engine`, `browser`, `@dawcore/transport`.
-
-`arrangement.musicalTime` is every tempo and time signature, with or without an engine, and `arrangement.setMusicalTime({ tempos, meters })` replaces them. `useCreateArrangement` and `createArrangement` take them as the option `musicalTime`.
-
-A tempo your app sets on the native transport itself (`adapter.transport.setTempo()`, `clearTempos()`) now moves the clips, the loop and the annotations that count in ticks, and `engine.getState().bpm` follows. In v18 the transport played the clips at their new places while the editor drew them at the old ones, until the next `engine.setTempo()`. The change is announced to `arrangement.subscribe()` as `'recompute'`, and so is a change of the time signature.
-
-An audio adapter of your own that has `musicalTime` tells the engine of such a change with the new optional method `onMusicalTimeChange(callback)`. Without it nothing changes for your adapter.
+- **A new engine keeps them.** `WebAudioProvider` builds a new engine when `createAdapter` or the content of `zoomLevels` changes (new master `effects`, for example). In v18 it was back at 120 bpm and 4/4 until your app set them again, and with the native transport the clips were then heard at the wrong time.
+- **A native transport that an engine plays refuses your changes.** `transport.setTempo()`, `removeTempo()`, `clearTempos()`, `setMeter()`, `removeMeter()` and `clearMeters()` throw. In v18 the transport played the clips at their new places while the editor drew them at the old ones. A transport without an engine is as before.
+- **What you set on an adapter before its engine is replaced** by what the arrangement has, 120 bpm and 4/4 when it has none, with a warning when that differs: `new NativePlayoutAdapter(audioContext, { tempo: 100 })`, or `transport.setMeter()` in `createAdapter`.
+- **The Tone.js adapter plays several tempos and ramps**, as the native transport does. In v18 it had one tempo, and `engine.setTempo(60, 3840)` threw an `Error`. Tone's own `getTransport().bpm` does not follow, as before.
+- **A `bpm` you give the engine moves the clips** to their beats at it. In v18 they stayed where they were drawn, and the adapter was not told.
+- **`engine.setTempo(bpm)` without a tick is ignored on a timeline with several tempos,** with a warning. A tick that is not a whole number throws a `RangeError`.
+- `engine.getState().bpm` is the tempo at the start of the timeline. In v18 it was the last one set, also after `setTempo(60, 3840)`.
+- An adapter that throws on the tempos while an engine is built stops the build: `new EditorEngine()` throws, and `WebAudioProvider` calls `onError` and stays in its loading state until a new `createAdapter` builds an engine.
 
 **Find:**
 
 ```bash
-grep -rnE "transport\.(setTempo|removeTempo|clearTempos)|engine\.setTempo" src
+grep -rnE "setTempo|setMeter|clearTempos|clearMeters|removeTempo|removeMeter|tempo:|new EditorEngine|getState\(\)\.bpm" src
 ```
 
-**Replace with:** a second call that only made the engine follow goes. Several tempos are set in one call, which moves the clips once:
+**Replace with:** the tempos and time signatures go to the arrangement, in one call, which moves the clips once:
 
 ```ts
 // Before
 adapter.transport.clearTempos();
 adapter.transport.setTempo(100, 0);
 adapter.transport.setTempo(80, 7680);
+adapter.transport.setMeter(3, 4);
 engine.setTempo(100, 0); // for the clips
 
 // After
 arrangement.setMusicalTime({
-  ...arrangement.musicalTime,
   tempos: [
     { tick: 0, bpm: 100 },
     { tick: 7680, bpm: 80 },
   ],
+  meters: [{ tick: 0, numerator: 3, denominator: 4 }],
 });
+```
+
+To replace one list and keep the other: `arrangement.setMusicalTime({ ...arrangement.musicalTime, tempos })`. Code that sets the same tempos again on each new engine goes. Code that counts on 120 bpm after a new engine sets it.
+
+## A `PlayoutAdapter` is told the tempo and is not asked for it
+
+**Packages:** `@waveform-playlist/engine`, `playout`, `@dawcore/transport`.
+
+`setTempo`, `setMeter`, `ticksToSeconds`, `secondsToTicks`, `secondsToTicksExact` and `previewTempo` are gone from the `PlayoutAdapter` interface, from the Tone.js adapter and from `NativePlayoutAdapter`, and so is `Transport.tickToTimeWithTempo()`. The engine converts with the arrangement's tempos.
+
+An adapter of your own needs none of them: its clips, notes and loop come in seconds, and again when a tempo moves them. One that uses the tempo itself, for a metronome say, has the new optional method `setMusicalTime(time)`. It is called before the tracks of a new engine and before each change, and with `null` when the engine lets go of the adapter.
+
+**Find:** each name by itself. Calls on a `Transport` that no engine plays (`transport.setTempo()`, `setMeter()`) stay.
+
+```bash
+grep -rnw setTempo src
+grep -rnw setMeter src
+grep -rnw ticksToSeconds src
+grep -rnw secondsToTicks src
+grep -rnw secondsToTicksExact src
+grep -rnw previewTempo src
+grep -rnw tickToTimeWithTempo src
+```
+
+**Replace with:**
+
+```ts
+// Before
+adapter.setTempo(140);
+adapter.setMeter(3, 4);
+const seconds = adapter.ticksToSeconds(3840);
+const exact = adapter.secondsToTicksExact(seconds);
+const tick = adapter.secondsToTicks(seconds);
+
+// After
+import { tempoOf } from '@waveform-playlist/core';
+
+engine.setTempo(140);
+arrangement.setMusicalTime({
+  ...arrangement.musicalTime,
+  meters: [{ tick: 0, numerator: 3, denominator: 4 }],
+});
+const tempo = tempoOf(arrangement.musicalTime, adapter.ppqn);
+const seconds = tempo.ticksToSeconds(3840);
+const exact = tempo.secondsToTicks(seconds);
+const tick = Math.round(exact);
+```
+
+`previewTempo(bpm, atTick)` and `tickToTimeWithTempo()`: `tempoOf()` with the tempos you want to try. In an adapter of your own:
+
+```ts
+// Before
+setTempo(bpm: number, atTick?: number) {
+  this.metronome.setTempo(bpm, atTick);
+}
+
+// After
+setMusicalTime(time: MusicalTime | null) {
+  if (time) this.metronome.setTempos(time.tempos); // empty: 120 bpm
+}
 ```
 
 ## `TempoMap` is imported from core
 
 **Packages:** `@waveform-playlist/core`, `@dawcore/transport`.
 
-`TempoMap` and the types `TempoEntry`, `SetTempoOptions` and `TempoMapInternalToken` moved to `@waveform-playlist/core`. `@dawcore/transport` does not export them any more. The ticks of core's `TempoMap` are plain numbers: where your code needs the transport's `Tick`, write `as Tick`, or use the transport's own `timeToTick()`.
+`TempoMap` and the types `TempoEntry` and `SetTempoOptions` moved to `@waveform-playlist/core`. `@dawcore/transport` does not export them any more, and `TempoMapInternalToken`, which no public call takes, is gone. The ticks of core's `TempoMap` are plain numbers: where your code needs the transport's `Tick`, write `as Tick`, or use the transport's own `timeToTick()`.
 
 **Find:**
 
 ```bash
-grep -rnwE "TempoMap|TempoEntry|SetTempoOptions|TempoMapInternalToken" src
+grep -rnwE "TempoMap|TempoEntry|SetTempoOptions" src
 ```
 
 **Replace with:**

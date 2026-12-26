@@ -4,7 +4,7 @@ import type { AudioClip, ClipTrack, LoadingClip } from '@waveform-playlist/core'
 import { EditorEngine, createArrangement } from '../index';
 import type { ArrangementChangeInfo, ArrangementEdit } from '../index';
 import { attachTimeBase } from '../arrangement/attach';
-import { mapAdapter } from './helpers/mapAdapter';
+import { single, throwsAt } from './helpers/mapAdapter';
 import { sampleClip } from './helpers/samples';
 
 const buffer = (id: string) =>
@@ -521,16 +521,13 @@ describe('the edit a subscriber is told of', () => {
       expect(edits().filter(Boolean)[1]).toEqual(['undone', 'clipSplit', 'A', 'a2', 1]);
     });
 
-    it('tells them the same after a time base with another tempo was attached', () => {
+    it('tells them the same after another tempo was set with no engine', () => {
       const { arrangement, edits } = setup();
       const engine = new EditorEngine({ arrangement, bpm: 120 });
       arrangement.splitClip('a2', 5);
       engine.dispose();
-      attachTimeBase(arrangement, {
-        ppqn: 960,
-        secondsToTicks: (seconds) => Math.round(seconds * 960),
-        ticksToSeconds: (tick) => tick / 960,
-      });
+      arrangement.setMusicalTime(single(60));
+      attachTimeBase(arrangement, { ppqn: 960 });
       expect(arrangement.getTracks()[0].clips[1].start).toBe(8);
       arrangement.undo();
       expect(edits().filter(Boolean)[1]).toEqual(['undone', 'clipSplit', 'A', 'a2', 1]);
@@ -549,12 +546,8 @@ describe('the edit a subscriber is told of', () => {
         ],
       }));
       expect(edits().filter(Boolean)).toEqual([['made', 'several', undefined, undefined, 2]]);
-      const adapter = Object.assign(mapAdapter({ tempos: [{ tick: 0, bpm: 60 }] }), {
-        setTempo: () => {
-          throw new Error('no tempo');
-        },
-      });
       new EditorEngine({ arrangement, bpm: 120 }).dispose();
+      const adapter = throwsAt(90);
       expect(() => new EditorEngine({ arrangement, adapter, bpm: 90 })).toThrow('no tempo');
       arrangement.undo();
       expect(edits().filter(Boolean)).toEqual([['undone', 'several', undefined, undefined, 2]]);
