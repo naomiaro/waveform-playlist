@@ -127,6 +127,7 @@ interface Key {
   code?: string;
   shiftKey?: boolean;
   altKey?: boolean;
+  metaKey?: boolean;
   repeat?: boolean;
 }
 /** Goes to what has the focus, as a real key does. True when nobody took it. */

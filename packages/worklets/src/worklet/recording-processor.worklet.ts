@@ -9,7 +9,8 @@
  * Message Format (to main thread):
  * {
  *   channels: Float32Array[],  // Per-channel audio samples for this chunk
- *   channelCount: number       // Number of channels
+ *   channelCount: number,      // Number of channels
+ *   startTime: number | null   // When the take's first sample was captured
  * }
  *
  * Note: VU meter levels are handled by the meter-processor worklet in
@@ -19,6 +20,11 @@
 interface RecordingProcessorMessage {
   channels: Float32Array[];
   channelCount: number;
+  /** When the first sample since `start` was captured, in seconds on the clock of
+   * this context (`currentTime`); null before there is one. Told again with every
+   * message, from the frame of its last sample: the first blocks of a context
+   * that has just started can carry a frame that is some blocks off. */
+  startTime: number | null;
   /** Set on the final message after a `stop` command — main thread awaits this
    * before reading accumulated chunks, otherwise the partial buffer flushed at
    * stop time arrives after the AudioBuffer is built and is lost. */
@@ -31,6 +37,9 @@ class RecordingProcessor extends AudioWorkletProcessor {
   private samplesCollected: number;
   private isRecording: boolean;
   private channelCount: number;
+  /** Samples captured since `start`. */
+  private captured: number;
+  private startTime: number | null;
 
   constructor() {
     super();
@@ -42,6 +51,8 @@ class RecordingProcessor extends AudioWorkletProcessor {
     this.samplesCollected = 0;
     this.isRecording = false;
     this.channelCount = 1;
+    this.captured = 0;
+    this.startTime = null;
 
     // Listen for control messages from main thread
     this.port.onmessage = (event) => {
@@ -62,6 +73,8 @@ class RecordingProcessor extends AudioWorkletProcessor {
           this.buffers[i] = new Float32Array(this.bufferSize);
         }
         this.samplesCollected = 0;
+        this.captured = 0;
+        this.startTime = null;
       } else if (command === 'stop') {
         this.isRecording = false;
 
@@ -119,6 +132,8 @@ class RecordingProcessor extends AudioWorkletProcessor {
 
       this.samplesCollected += toCopy;
       offset += toCopy;
+      this.captured += toCopy;
+      this.startTime = (currentFrame + offset - this.captured) / sampleRate;
 
       // When buffer is full, send to main thread
       if (this.samplesCollected >= this.bufferSize) {
@@ -149,6 +164,7 @@ class RecordingProcessor extends AudioWorkletProcessor {
     const message: RecordingProcessorMessage = {
       channels,
       channelCount: this.channelCount,
+      startTime: this.startTime,
     };
     if (final) message.done = true;
 

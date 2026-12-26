@@ -46,6 +46,19 @@ export {
 export type { AnnotationProblem, AnnotationTimeField } from './annotations/listRules';
 export * from './annotations/bounds';
 export * from './annotations/secondsSweep';
+// Named: the rest of the edge files is their own.
+export { moveAnnotationEdge } from './annotations/edgeMove';
+export type { AnnotationEdgeMove } from './annotations/edgeMove';
+export {
+  startAnnotationEdgeDrag,
+  moveAnnotationEdgeDrag,
+  storedAnnotationEdgeDrag,
+  renamedAnnotationEdgeDrag,
+  annotationsDuringEdgeDrag,
+  annotationsBeforeEdgeDrag,
+} from './annotations/edgeDrag';
+export type { AnnotationEdgeDrag, AnnotationEdgeDragMove } from './annotations/edgeDrag';
+export type { AnnotationEdge, AnnotationTempo } from './annotations/edgeTypes';
 export * from './annotations/formatTime';
 export * from './annotations/lookup';
 export * from './annotations/resume';

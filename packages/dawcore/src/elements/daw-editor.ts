@@ -1251,7 +1251,8 @@ export class DawEditorElement
         this._onTakesChange(holds);
       }
       if (info.removedClips) this._reportRemovedClips(info.removedClips);
-      if (info.type === 'remove' || info.type === 'restore' || info.type === 'update') {
+      // The engine's rule: only a change that took the selected track away.
+      if (this._selectedTrackId !== null && info.removedTrackIds?.includes(this._selectedTrackId)) {
         this._clearSelectionIfUnlisted();
       }
       if (info.type !== 'set') this._dropLostClip();
@@ -4128,8 +4129,9 @@ export class DawEditorElement
     }
     // A waiting track's removal is reported by no delivery (nor one on a
     // detached editor, which follows nothing): the selection goes with it,
-    // and the controls linked to it are told.
-    this._clearSelectionIfUnlisted();
+    // and the controls linked to it are told. An id `setTracks` dropped stays
+    // when another track is removed.
+    if (trackId === this._selectedTrackId) this._clearSelectionIfUnlisted();
     this._notifyTrackControls();
     this._recomputeDuration();
     this._disposeSpectrogramControllerIfEmpty();
@@ -7171,7 +7173,7 @@ export class DawEditorElement
   private _renderRecordingPreview(trackId: TrackId, chH: number) {
     const rs = this._recordingController.getSession(trackId);
     if (!rs) return '';
-    // Skip latency samples in the preview — they'll be sliced on finalization.
+    // What the clip will have before its offset (a count-in, the latency) is not drawn.
     // Position stays at the take's start (same as finalized clip).
     // Counted at the editor's rate: another than the take's once an adapter on
     // a context of another rate is set during it.

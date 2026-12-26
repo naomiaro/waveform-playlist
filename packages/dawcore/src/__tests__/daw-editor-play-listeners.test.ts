@@ -193,7 +193,7 @@ describe('another arrangement', () => {
       const other = createArrangement();
       const stop = vi.fn(async () => {});
       const phase = createValueSource<TakePhase>('recording');
-      other.addTake({ trackId: 'elsewhere', phase: phase.source, stop });
+      other.addTake({ trackId: 'elsewhere', phase: phase.source, captureStart: () => null, stop });
       editor.arrangement = other;
       await tick(3);
       expect(events).toEqual(['daw-stop']);
@@ -226,7 +226,7 @@ describe('another arrangement', () => {
     const other = createArrangement();
     const stop = vi.fn(async () => {});
     const phase = createValueSource<TakePhase>('recording');
-    other.addTake({ trackId: 'elsewhere', phase: phase.source, stop });
+    other.addTake({ trackId: 'elsewhere', phase: phase.source, captureStart: () => null, stop });
     editor.arrangement = other;
     await tick(3);
     expect(editor.isPlaying).toBe(false);
@@ -247,7 +247,7 @@ describe('another arrangement', () => {
       const other = createArrangement();
       const stop = vi.fn(async () => {});
       const phase = createValueSource<TakePhase>('recording');
-      other.addTake({ trackId: 'elsewhere', phase: phase.source, stop });
+      other.addTake({ trackId: 'elsewhere', phase: phase.source, captureStart: () => null, stop });
       editor.arrangement = other;
       expect(editor.isStarting || editor.isPlaying || editor.isPaused).toBe(false);
       audio?.resume();

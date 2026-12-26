@@ -63,7 +63,7 @@ import {
   type ArrangementPlaybackPoint,
 } from './attach';
 import { playingRefusal, trackLossRefusal, type TrackLoss } from './takeRefusal';
-import { playbackLatencySeconds, type PlaybackLatency } from './takeLatency';
+import { playbackLatencySeconds, type PlaybackLatency } from './takeSkip';
 import { Takes, type RecordingTake } from './takes';
 import type { ArrangementTimeBase, GetDecodeContext } from './attach';
 import { clipBounds, constrainTrim, moveClip, splitClip, trackOfClip, trimClip } from './clipEdits';
@@ -217,7 +217,11 @@ export interface ArrangementVersions {
   switched?: readonly ArrangementTrack[];
 }
 
-type ChangeListener = (change: ArrangementChange, at: ArrangementVersions) => void;
+type ChangeListener = (
+  change: ArrangementChange,
+  at: ArrangementVersions,
+  removedTrackIds: readonly TrackId[]
+) => void;
 
 /**
  * The source length, in seconds, the arrangement stores on a clip it takes:
@@ -327,6 +331,7 @@ export class ArrangementImpl implements Arrangement {
     change: ArrangementChange;
     at: ArrangementVersions;
     removed: readonly ArrangementRemovedClip[];
+    removedTrackIds: readonly TrackId[];
     edit: ArrangementEdit | undefined;
   }> = [];
   /** The clips passes removed from the current tracks since the last announcement (#859). */
@@ -434,11 +439,15 @@ export class ArrangementImpl implements Arrangement {
       };
     },
     isPlaying: () => this._players().some((playback) => playback.isPlaying()),
-    position: () => this._players()[0]?.position() ?? 0,
+    position: () => {
+      const position = this._players()[0]?.position() ?? 0;
+      this._takes.place(position);
+      return position;
+    },
     sampleRate: () => this._players()[0]?.sampleRate?.() ?? null,
     samplesPerPixel: () => this._players()[0]?.samplesPerPixel?.() ?? null,
-    latency: (of) => {
-      const ofTake = this._takes.latencyOf(of);
+    skip: (of) => {
+      const ofTake = this._takes.skipOf(of);
       if (ofTake !== null || typeof of !== 'string') return ofTake ?? 0;
       const now = this._latencyNow();
       return now ? playbackLatencySeconds(now) : 0;
@@ -1048,13 +1057,13 @@ export class ArrangementImpl implements Arrangement {
    * For the engine, as its playback begins: the latency the app has given by
    * then is the takes'. The browser's figure is not read yet.
    */
-  beginTakeLatency(): void {
-    this._takes.beginLatency();
+  beginTakeSkip(): void {
+    this._takes.beginSkip();
   }
 
-  /** For the engine, before its playback stops: how late the takes heard it. */
-  readTakeLatency(): void {
-    this._takes.readLatency();
+  /** For the engine, before its playback stops or moves: what the takes skip of it. */
+  readTakeSkip(): void {
+    this._takes.readSkip();
   }
 
   /** The ids of the tracks a take is on, from its start until it is removed. The same Set until it changes; never written to. */
@@ -1735,6 +1744,16 @@ export class ArrangementImpl implements Arrangement {
     }
   }
 
+  /** `removedTrackIds` of a change that was just made: see `ArrangementChangeInfo`. */
+  private _removedTrackIds(change: ArrangementChange): TrackId[] {
+    if (change.type !== 'restore' && change.type !== 'remove' && change.type !== 'update') {
+      return [];
+    }
+    const before = change.type === 'restore' ? change.previous.map((t) => t.id) : [change.trackId];
+    const now = new Set(this._tracks.map((t) => t.id));
+    return before.filter((id) => !now.has(id));
+  }
+
   /**
    * Announce a change. Called after the state has changed. When a listener
    * makes a change of its own, that change waits here until the one being
@@ -1766,7 +1785,8 @@ export class ArrangementImpl implements Arrangement {
     // The removals of the passes since the last announcement are this change's.
     const removed = this._removedNow;
     this._removedNow = [];
-    this._pending.push({ change, at, removed: Object.freeze(removed), edit });
+    const removedTrackIds = Object.freeze(this._removedTrackIds(change));
+    this._pending.push({ change, at, removed: Object.freeze(removed), removedTrackIds, edit });
     if (this._delivering) return;
 
     this._delivering = true;
@@ -1776,7 +1796,7 @@ export class ArrangementImpl implements Arrangement {
       for (let next = this._pending.shift(); next; next = this._pending.shift()) {
         for (const listener of [...this._listeners]) {
           try {
-            listener(next.change, next.at);
+            listener(next.change, next.at, next.removedTrackIds);
           } catch (error) {
             if (!failed) {
               failed = true;
@@ -1786,11 +1806,12 @@ export class ArrangementImpl implements Arrangement {
         }
         // The engine has brought its adapter in step; now everyone else,
         // told the kind of change and nothing of the engine's payload (one
-        // object for all of them, frozen with its list and each entry of it, so
+        // object for all of them, frozen with its lists and their entries, so
         // that none can change it for the next).
         const info: ArrangementChangeInfo = Object.freeze({
           type: next.change.type,
           ...(next.removed.length > 0 ? { removedClips: next.removed } : {}),
+          ...(next.removedTrackIds.length > 0 ? { removedTrackIds: next.removedTrackIds } : {}),
           ...(next.edit ? { edit: next.edit } : {}),
         });
         for (const subscriber of [...this._subscribers]) {

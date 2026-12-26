@@ -7,7 +7,7 @@
 // end of the displayed timeline (the timeline then grows in steps).
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, act, waitFor, cleanup } from '@testing-library/react';
+import { render, act, waitFor, cleanup, renderHook } from '@testing-library/react';
 import React from 'react';
 import WaveformData from 'waveform-data';
 
@@ -55,7 +55,7 @@ vi.mock('@waveform-playlist/ui-components', async (importOriginal) => {
 import { TestProvider } from './helpers/arrangementProvider';
 import { useTimeline } from '../contexts/providerContexts';
 import { ComposedWaveform } from './testCompositions';
-import { recordingDisplayEnd } from '../hooks/useRecordingLayout';
+import { recordingDisplayEnd, useRecordingLayout } from '../hooks/useRecordingLayout';
 import {
   createValueSource,
   type ClipTrack,
@@ -222,6 +222,16 @@ describe('recordingDisplayEnd', () => {
     const values = new Set<number>();
     for (let end = 0; end < 30; end += 1 / 60) values.add(recordingDisplayEnd(end));
     expect(values.size).toBe(3);
+  });
+});
+
+describe('useRecordingLayout', () => {
+  it('during a count-in the take ends where it starts, not before', () => {
+    const { source } = createValueSource(progressAt(5));
+    const start = 20 * SAMPLE_RATE;
+    const skipped = () => 7; // more than was captured
+    const { result } = renderHook(() => useRecordingLayout(source, start, SAMPLE_RATE, skipped));
+    expect(result.current.displayEndSeconds).toBe(recordingDisplayEnd(20));
   });
 });
 

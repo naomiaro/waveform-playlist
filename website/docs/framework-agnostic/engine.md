@@ -215,7 +215,7 @@ engine.commitTransaction();
 
 `removeTrack()` is an undo step either way.
 
-`selectedTrackId` becomes `null` when its track goes away: by `removeTrack()`, by an undo, a redo or an aborted transaction that takes the track away, or when `updateTrack()` gives the track a new ID. `setTracks()` leaves it alone, also when the new tracks do not include it: a host may empty the tracks and add them again.
+`selectedTrackId` becomes `null` when its track goes away: by `removeTrack()`, by an undo, a redo or an aborted transaction that takes the track away, or when `updateTrack()` gives the track a new ID. `setTracks()` leaves it alone, also when the new tracks do not include it: a host may empty the tracks and add them again. The id then stays through changes of other tracks, until a track of that id is back and is taken away.
 
 ### Clip Editing
 
@@ -386,6 +386,8 @@ const phase = createValueSource<TakePhase>('starting'); // phase.publish('record
 const take: RecordingTake = {
   trackId: 'vocals',
   phase: phase.source,
+  // When the first sample was captured, on the clock of the context that records; null until it is known
+  captureStart: () => capture.firstSample, // { context: audioContext, time: seconds }
   stop: () => capture.stopAndSave(), // a promise; publish 'stopping' first
 };
 const removeTake = arrangement.addTake(take);
@@ -393,7 +395,7 @@ const removeTake = arrangement.addTake(take);
 removeTake();
 ```
 
-`takePosition(arrangement)` is where on the timeline a take that begins to capture now lies, in seconds: the playback position, or the cursor while nothing plays; 0 with no player on the arrangement. Read it as the capture begins, not when the take is asked for (an overdub's playback may have begun in between), and place the clip there:
+`takePosition(arrangement)` is where on the timeline a take that begins to capture now lies, in seconds: the playback position, or the cursor while nothing plays; 0 with no player on the arrangement. Read it as the capture begins, before the take's phase becomes `'recording'` (`takeSkip()` measures from the position read last), and not when the take is asked for (an overdub's playback may have begun in between), and place the clip there:
 
 ```typescript
 import { takePosition } from '@waveform-playlist/engine';
@@ -404,15 +406,20 @@ function onCaptureBegins() {
 }
 ```
 
-The musician plays to what they hear, and playback is heard late: by the latency of the audio output and the adapter's `lookAhead`. Skip that much at the take's start, as both editors do, or the performance lands late. `takeLatency(arrangement, take)` returns how much, in seconds: the `lookAhead`, plus the round trip the app gave the adapter (`roundTripLatency`), else the output latency (`outputLatency` of the adapter, else what the browser reports). It is 0 for a take without playback. Read it while the take runs, with each block of audio you capture: a context that has just started reports a latency of 0. The first one above 0 stands for the rest of the take. What the app gave counts as the adapter had it when the playback began, and a change after that is for the next take. Read it before `removeTake()`: a take that was removed has none.
+The musician plays to what they hear, and playback is heard late: by the latency of the audio output and the adapter's `lookAhead`. The capture also begins before the playback: by a few milliseconds, or by a whole count-in. Skip both at the take's start, as both editors do, or the performance lands late. `takeSkip(arrangement, take)` returns how much, in seconds:
+
+- **The latency:** the `lookAhead`, plus the round trip the app gave the adapter (`roundTripLatency`), else the output latency (`outputLatency` of the adapter, else what the browser reports). The first reading above 0 stands for the rest of the take: a context that has just started reports 0. What the app gave counts as the adapter had it when the playback began, and a change after that is for the next take.
+- **What was captured before the playback began,** from the take's `captureStart()`. With `null` it counts as 0. A capture that begins after the playback counts against the `lookAhead`, and takes that much away at most. When the capture and the playback are on two audio contexts, it is accurate to the longer of their blocks: up to about 10 ms in our runs. While the playback has not begun, during a count-in, `takeSkip()` is more than was captured: nothing of the take is on the timeline yet.
+
+It is 0 for a take without playback. Read it while the take runs, with each block of audio you capture, and before `removeTake()`: a take that was removed has none. Keep the audio you skip in the clip, before its `offset`, so that a trim of its left edge brings it back.
 
 ```typescript
 import { latencySamples } from '@waveform-playlist/core';
-import { takeLatency } from '@waveform-playlist/engine';
+import { takeSkip } from '@waveform-playlist/engine';
 
 function onAudio() {
   // Samples of the recording to skip: the clip's `offset` is `skipped / sampleRate` seconds
-  capture.skipped = latencySamples(takeLatency(arrangement, take), sampleRate);
+  capture.skipped = latencySamples(takeSkip(arrangement, take), sampleRate);
 }
 ```
 
@@ -531,7 +538,7 @@ arrangement.canRedo;
 
 `getTracks()` holds each track as it entered: its `volume`, `muted`, `soloed`, `pan` and `panLaw` fields are not updated by the mixer setters. The current values are in `getMixer()`. (`engine.getState().tracks` is the same tracks with the current mix written into those fields and without the clips that are [still loading](#loading-audio).)
 
-A subscriber is called with `{ type, removedClips?, edit? }`: the kind of change it was (`ArrangementChangeType` in the [type reference](#typescript)) and, when the change took clips out by itself because nothing of their audio was left after their `offset`, those clips (`{ trackId, clipId, cause: 'noAudioLeft' }`); an `updateTrack(id, next, { removedClips })` lists the clip ids it is given there too, with `cause: 'requested'`, as a take does for the part of a clip still loading that its punch-in left with nothing of its peaks (the `dropped` of `carveTrackClipRange`). `<daw-editor>` reports the `'noAudioLeft'` entries as `daw-clip-error`; a take of its own reports the tails it dropped, with its own message; ids an app requests fire nothing. `edit` names the undo step the change made, an undo took back or a redo made again (`{ kind: 'clipMove', step: 'undone', track, clip, count }`), for a message or a history list; it is absent for a change that is no undo step and inside an open transaction, whose commit has it. A listener reads what changed from the arrangement itself. A listener that takes no argument works as well. It is called after the engine has made its adapter call for that change. Two changes reach subscribers without the adapter being in step: one made with `skipAdapter`, and the `startTick` assignment when an engine attaches, which subscribers hear before that engine sends its first tracks to its adapter. `getMixer()` is also replaced, without a change of `mixerVersion`, when a track with a new ID enters or entries are dropped, and an undo, a redo or an abort replaces it with the mix of the state it returns to. A subscriber that throws is reported with `console.warn` and does not fail the change. `getTracks()` and `getMixer()` return the same object until it changes, so a subscriber can tell what changed by comparing with what it read last time.
+A subscriber is called with `{ type, removedClips?, removedTrackIds?, edit? }`: the kind of change it was (`ArrangementChangeType` in the [type reference](#typescript)) and, when the change took clips out by itself because nothing of their audio was left after their `offset`, those clips (`{ trackId, clipId, cause: 'noAudioLeft' }`); an `updateTrack(id, next, { removedClips })` lists the clip ids it is given there too, with `cause: 'requested'`, as a take does for the part of a clip still loading that its punch-in left with nothing of its peaks (the `dropped` of `carveTrackClipRange`). `<daw-editor>` reports the `'noAudioLeft'` entries as `daw-clip-error`; a take of its own reports the tails it dropped, with its own message; ids an app requests fire nothing. `removedTrackIds` lists the ids of the tracks a removal, an undo, a redo, an abort or a new ID took away; it is absent when there are none and on every other kind of change, also on a `'set'`: `setTracks` replaces the whole set, and an app may empty the tracks and add them again, so compare `getTracks()` for those. `edit` names the undo step the change made, an undo took back or a redo made again (`{ kind: 'clipMove', step: 'undone', track, clip, count }`), for a message or a history list; it is absent for a change that is no undo step and inside an open transaction, whose commit has it. A listener reads what changed from the arrangement itself. A listener that takes no argument works as well. It is called after the engine has made its adapter call for that change. Two changes reach subscribers without the adapter being in step: one made with `skipAdapter`, and the `startTick` assignment when an engine attaches, which subscribers hear before that engine sends its first tracks to its adapter. `getMixer()` is also replaced, without a change of `mixerVersion`, when a track with a new ID enters or entries are dropped, and an undo, a redo or an abort replaces it with the mix of the state it returns to. A subscriber that throws is reported with `console.warn` and does not fail the change. `getTracks()` and `getMixer()` return the same object until it changes, so a subscriber can tell what changed by comparing with what it read last time.
 
 Make track changes from an event handler (or a listener of `arrangement.sources`), not from inside a `subscribe()` or `statechange` listener: two or more track edits made inside one listener run make an engine send its adapter every track at once (`setTracks`), which can interrupt playback (see [Events](#events)). The same rule holds under the React provider: see [Loading Audio](/docs/react/guides/loading-audio#adding-tracks-at-runtime).
 
@@ -820,7 +827,7 @@ The loop is not handed on: give it to the new engine with `setLoopRegion()`, in 
 
 The new engine sends the tracks it finds to its adapter once, in its constructor, with their mix. If that call throws, the constructor throws and the engine is no longer attached to the arrangement. After `dispose()`, the engine's track, clip, mixer, recording and history methods still change the arrangement, but call no adapter and emit no `statechange`, and `setTempo()` changes nothing (a `bpm` or an `atTick` that cannot be played still throws). It holds no adapter any more: `play()` does nothing, and `pause()`, `stop()` and `seek()` do not reach a kept adapter that the next engine plays on. Selection, loop, zoom, the playback position and the master volume belong to the engine and start from their defaults in the new one.
 
-An arrangement plays through one engine at a time. Building a second engine on an arrangement whose first engine has not been disposed logs a console warning. Two engines alive on one arrangement is unsupported, in particular with different `ppqn`: the second engine's time base replaces the first's, so ticks the first engine gives later are computed with the second engine's. The `arrangement` option accepts only an object made by `createArrangement()`; anything else throws. `isArrangement(value)` (exported) tells whether a value is one, the way the engine checks it. The engine recognises an arrangement by a versioned `Symbol.for` key, not by `instanceof`, so one made by another installed copy of `@waveform-playlist/engine` (an app and a library that pin different versions) is accepted when both copies use the same key version. The keys are `@waveform-playlist/engine/arrangement/time-base/v9`, `@waveform-playlist/engine/arrangement/attach-decode/v9` and `@waveform-playlist/engine/arrangement/playback/v9` (v1 until the mixer became undoable, v2 until `addTrack` took an `index`, v3 until `addTrack` became no undo step by default and `addClip` was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id, v6 until the arrangement held the running takes, v7 until a take's latency became one number, v8 until `takeTrackIds`): an engine and an arrangement from copies on either side of such a change refuse each other.
+An arrangement plays through one engine at a time. Building a second engine on an arrangement whose first engine has not been disposed logs a console warning. Two engines alive on one arrangement is unsupported, in particular with different `ppqn`: the second engine's time base replaces the first's, so ticks the first engine gives later are computed with the second engine's. The `arrangement` option accepts only an object made by `createArrangement()`; anything else throws. `isArrangement(value)` (exported) tells whether a value is one, the way the engine checks it. The engine recognises an arrangement by a versioned `Symbol.for` key, not by `instanceof`, so one made by another installed copy of `@waveform-playlist/engine` (an app and a library that pin different versions) is accepted when both copies use the same key version. The keys are `@waveform-playlist/engine/arrangement/time-base/v11`, `@waveform-playlist/engine/arrangement/attach-decode/v11` and `@waveform-playlist/engine/arrangement/playback/v11` (v1 until the mixer became undoable, v2 until `addTrack` took an `index`, v3 until `addTrack` became no undo step by default and `addClip` was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id, v6 until the arrangement held the running takes, v7 until a take's latency became one number, v8 until `takeTrackIds`, v9 until a take told when its capture began, v10 until a change said which tracks it took away): an engine and an arrangement from copies on either side of such a change refuse each other.
 
 ## Implementing a PlayoutAdapter
 
@@ -1375,6 +1382,13 @@ interface ArrangementChangeInfo {
    * is never listed.
    */
   readonly removedClips?: readonly ArrangementRemovedClip[];
+  /**
+   * The ids this change took away: no track has them right after it. On a
+   * 'remove', an 'update' that gave the track a new id, and a 'restore' (an
+   * undo, a redo or an abort). Absent when there are none, and on every other
+   * type, also on a 'set'.
+   */
+  readonly removedTrackIds?: readonly TrackId[];
   /** The undo step this change made, took back or made again; absent for a change that is no step. */
   readonly edit?: ArrangementEdit;
 }
@@ -1493,6 +1507,8 @@ interface PlayoutAdapter {
   play(startTime: number, endTime?: number): void;
   /** Optional. Move the end of the play that runs, or take it away, with no restart and no count-in. */
   setPlayEnd?(endTime?: number): void;
+  /** Optional. Whether a take runs: true before the take's play, false once the last take has ended. For a count-in that is for recording only. */
+  setRecording?(recording: boolean): void;
   /** Optional. The callback for a play that reached its end by itself. */
   onPlaybackEnded?(callback: (() => void) | null): void;
   pause(): void;

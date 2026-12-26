@@ -126,8 +126,26 @@
   cursor: pointer;
 }
 
-.playerControls button:hover {
+.playerControls button:hover:not([aria-disabled='true']) {
   background: var(--ifm-color-emphasis-200);
+}
+
+.playerControls button[aria-disabled='true'] {
+  color: var(--ifm-color-emphasis-600);
+  border-style: dashed;
+  cursor: not-allowed;
+}
+
+/* The dark theme's emphasis-600 is as bright as its text. */
+[data-theme='dark'] .playerControls button[aria-disabled='true'] {
+  color: var(--ifm-font-color-secondary);
+}
+
+@media (forced-colors: active) {
+  .playerControls button[aria-disabled='true'],
+  [data-theme='dark'] .playerControls button[aria-disabled='true'] {
+    color: GrayText;
+  }
 }
 
 .playerControls code {

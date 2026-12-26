@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { attachedArrangement } from './helpers/attachedArrangement';
 import type { Arrangement } from '@waveform-playlist/engine';
 import type { ArrangementTrack, AudioClip } from '@waveform-playlist/core';
-import { env, pushSamples, resetRecordingEnv } from './helpers/recordingEnv';
+import { env, pushSamples, resetRecordingEnv, takeSettled } from './helpers/recordingEnv';
 import { renderHookInActivity } from './helpers/activity';
 
 vi.mock(
@@ -50,8 +50,6 @@ function changeDevices(deviceIds: string[]): void {
   }
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
-
 beforeEach(() => {
   resetRecordingEnv();
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -86,7 +84,7 @@ describe('useIntegratedRecording: a take that ends without stopRecording()', () 
 
     await act(async () => {
       endedListener(result.current.stream!)();
-      await settle();
+      await takeSettled();
     });
 
     expect(result.current.isRecording).toBe(false);
@@ -107,7 +105,7 @@ describe('useIntegratedRecording: a take that ends without stopRecording()', () 
     await act(async () => {
       endedListener(result.current.stream!)();
       await result.current.stopRecording();
-      await settle();
+      await takeSettled();
     });
 
     expect(clipsOf(arrangement, 'track-1')).toHaveLength(1);
@@ -141,7 +139,7 @@ describe('useIntegratedRecording: a take that ends without stopRecording()', () 
     await startTake(result);
 
     await act(async () => hide());
-    await act(async () => void (await settle()));
+    await act(async () => void (await takeSettled()));
     expect(clipsOf(arrangement, 'track-1')).toHaveLength(1);
     expect(clipsOf(arrangement, 'track-1')[0].duration).toBe(1024 / 48000);
 
@@ -167,7 +165,7 @@ describe('useIntegratedRecording: a take that ends without stopRecording()', () 
     });
     await act(async () => {
       unmount();
-      await settle();
+      await takeSettled();
     });
 
     expect(clipsOf(arrangement, 'track-1')).toHaveLength(1);
@@ -195,7 +193,7 @@ describe('useIntegratedRecording: a take that ends without stopRecording()', () 
 
     await act(async () => {
       changeDevices(['dev-b']);
-      await settle();
+      await takeSettled();
     });
     expect(env.getUserMedia).not.toHaveBeenCalled();
     expect(result.current.isRecording).toBe(true);
@@ -203,7 +201,7 @@ describe('useIntegratedRecording: a take that ends without stopRecording()', () 
 
     await act(async () => {
       await result.current.stopRecording();
-      await settle();
+      await takeSettled();
     });
     // A microphone is opened when the app asks for one, never by the hook.
     expect(env.getUserMedia).not.toHaveBeenCalled();
@@ -223,7 +221,7 @@ describe('useIntegratedRecording: a take that ends without stopRecording()', () 
     await act(async () => {
       unplug();
       changeDevices(['dev-b']);
-      await settle();
+      await takeSettled();
     });
 
     expect(env.getUserMedia).not.toHaveBeenCalled();
@@ -237,7 +235,7 @@ describe('useIntegratedRecording: a take that ends without stopRecording()', () 
     env.defaultDeviceId = 'dev-b';
     await act(async () => {
       await result.current.requestMicAccess();
-      await settle();
+      await takeSettled();
     });
     expect(result.current.stream).not.toBeNull();
     expect(result.current.selectedDevice).toBe('dev-b');
@@ -278,7 +276,7 @@ describe('useRecording: a hidden component', () => {
     const firstNode = env.recNode;
 
     await act(async () => hide());
-    await act(async () => void (await settle()));
+    await act(async () => void (await takeSettled()));
     await act(async () => {
       show();
     });
@@ -329,7 +327,7 @@ describe('useRecording: a hidden component', () => {
         await result.current.startRecording();
       });
       await act(async () => hide());
-      await act(async () => void (await settle()));
+      await act(async () => void (await takeSettled()));
       await act(async () => show());
       env.recNode = createMockNode();
       await act(async () => {
@@ -461,7 +459,7 @@ describe('useIntegratedRecording: asking for the microphone again', () => {
     });
     await act(async () => {
       changeDevices(['dev-a', 'dev-b']);
-      await settle();
+      await takeSettled();
     });
     await act(async () => {
       await result.current.changeDevice('dev-b');
@@ -516,7 +514,7 @@ describe('useIntegratedRecording: asking for the microphone again', () => {
     });
     await act(async () => {
       changeDevices(['dev-a', 'dev-b']);
-      await settle();
+      await takeSettled();
     });
     // dev-b is held by another program: it stays in the list and cannot be opened.
     env.getUserMedia.mockRejectedValueOnce(new Error('NotReadableError'));
@@ -759,7 +757,7 @@ describe('useIntegratedRecording: asking for the microphone again', () => {
     // hang on the held load).
     await act(async () => {
       release();
-      await settle();
+      await takeSettled();
     });
     let third!: Promise<boolean>;
     act(() => {
@@ -946,7 +944,7 @@ describe('useRecording: a take-ended listener that throws', () => {
     act(() => pushSamples(256));
 
     expect(() => unmount()).not.toThrow();
-    await settle();
+    await takeSettled();
     expect(console.warn).toHaveBeenCalledWith(
       '[waveform-playlist] Failed to hand over the ended take:',
       'Error: listener failed'

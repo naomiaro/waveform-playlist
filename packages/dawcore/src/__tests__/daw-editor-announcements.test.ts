@@ -334,7 +334,12 @@ describe('<daw-editor> announcements', () => {
   it('still says what was recorded when a start is refused while the take is being saved', async () => {
     const editor = await mount('A');
     const { source: phase } = createValueSource<TakePhase>('recording');
-    editor.arrangement!.addTake({ trackId: 'A', phase, stop: async () => {} })();
+    editor.arrangement!.addTake({
+      trackId: 'A',
+      phase,
+      captureStart: () => null,
+      stop: async () => {},
+    })();
     await editor.startRecording();
     editor.selectedTrackId = 'A';
     await editor.startRecording();

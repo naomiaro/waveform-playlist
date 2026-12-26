@@ -47,6 +47,14 @@ export interface PlayoutAdapter {
    * An adapter with a count-in counts in again.
    */
   setPlayEnd?(endTime?: number): void;
+  /**
+   * Whether a take runs with this adapter. The engine calls it with `true`
+   * before the play of a take (as the take is added, while its capture is still
+   * starting) and with `false` once the last take has ended, was refused or was
+   * cancelled, and before it lets go of the adapter. A count-in that is for
+   * recording only depends on it. Optional: for an adapter that has none.
+   */
+  setRecording?(recording: boolean): void;
   pause(): void;
   stop(): void;
   /**

@@ -15,6 +15,7 @@ import {
   DEFAULT_ZOOM_LEVELS,
   constantTempo,
   isValidPpqn,
+  selectedTrackAfterAbsence,
   shownValue,
 } from '@waveform-playlist/core';
 import { HeardPosition } from './heardPosition';
@@ -37,7 +38,12 @@ import { AdapterSync } from './adapterSync';
 import { ArrangementImpl } from './arrangement/Arrangement';
 import type { ArrangementChange, ArrangementVersions } from './arrangement/Arrangement';
 import type { AddTrackOptions, ClipBounds, MixerChangeOptions } from './arrangement';
-import { attachDecodeContext, attachTimeBase, isArrangement } from './arrangement/attach';
+import {
+  attachDecodeContext,
+  attachTimeBase,
+  isArrangement,
+  OTHER_VERSION_REFUSED,
+} from './arrangement/attach';
 import {
   assertFiniteNumber,
   assertNonNegative,
@@ -92,6 +98,10 @@ export class EditorEngine {
   private _adapterLoops = false;
   /** The play that runs was given an end: it does not loop. */
   private _playHasEnd = false;
+  /** Where the adapter was last told to play from: a take reads from it when the playback began. */
+  private _playedFrom = 0;
+  /** What the adapter was told of the takes (`PlayoutAdapter.setRecording`). */
+  private _toldRecording = false;
   private _bpm: number;
   /** The one tempo the clips and the loop were last placed at; `null` when
    *  the adapter had several, or another one since. */
@@ -157,7 +167,8 @@ export class EditorEngine {
       playback: {
         isPlaying: () => this._isPlaying,
         position: () => this.getCurrentTime(),
-        latency: () => (this._isPlaying && this._adapter ? takeLatencyOf(this._adapter) : null),
+        latency: () =>
+          this._isPlaying && this._adapter ? takeLatencyOf(this._adapter, this._playedFrom) : null,
       },
     };
     if (options.arrangement) {
@@ -195,8 +206,8 @@ export class EditorEngine {
       }
       setTempoPlayer(this._arrangement, this._tempoPlayer);
       this._adapterSync = new AdapterSync(this._arrangement, this._adapter);
-      this._stopFollowingArrangement = this._arrangement.onChange((change, at) =>
-        this._onArrangementChange(change, at)
+      this._stopFollowingArrangement = this._arrangement.onChange((change, at, removedTrackIds) =>
+        this._onArrangementChange(change, at, removedTrackIds)
       );
       try {
         this._adapterSync.sendInitialTracks();
@@ -430,7 +441,12 @@ export class EditorEngine {
 
     if (this._adapter) {
       try {
-        if (restarting) this._adapter.stop();
+        if (restarting) {
+          // Read while the play it began with still runs.
+          this._arrangement.readTakeSkip();
+          this._adapter.stop();
+        }
+        this._tellRecording(this._adapter, this._arrangement.takes.length > 0);
         this._playAdapter(this._adapter, this._currentTime, endTime);
       } catch (err) {
         // Restore state so the engine isn't left with a moved playhead
@@ -446,7 +462,7 @@ export class EditorEngine {
 
     this._isPlaying = true;
     // Before anyone is told: a latency the app gives from here is for the next take.
-    this._arrangement.beginTakeLatency();
+    this._arrangement.beginTakeSkip();
     this._emit('play');
     this._emitStateChange();
   }
@@ -475,6 +491,7 @@ export class EditorEngine {
         }
         // An end the adapter has just reported was the old one's.
         this._playCount++;
+        this._arrangement.readTakeSkip();
         adapter.stop();
         this._playAdapter(adapter, position, end);
         return;
@@ -507,6 +524,7 @@ export class EditorEngine {
   private _playAdapter(adapter: PlayoutAdapter, position: number, endTime?: number): void {
     this._setAdapterLoop(adapter, position, endTime);
     this._heard.begin(position, this._contextTime(adapter));
+    this._playedFrom = position;
     adapter.play(position, endTime);
   }
 
@@ -575,9 +593,21 @@ export class EditorEngine {
     this._emitStateChange();
   }
 
+  /**
+   * Says whether a take runs, one that is still starting included: a transport
+   * that counts in for takes only does it for the play that follows. Only when
+   * it changes, so that a page which tells its adapter itself is not overruled
+   * while no take runs.
+   */
+  private _tellRecording(adapter: PlayoutAdapter, isRecording: boolean): void {
+    if (this._toldRecording === isRecording) return;
+    adapter.setRecording?.(isRecording);
+    this._toldRecording = isRecording;
+  }
+
   /** A take is saved after its playback, whose latency it has to skip. */
   private _endPlaying(): void {
-    this._arrangement.readTakeLatency();
+    this._arrangement.readTakeSkip();
     this._isPlaying = false;
   }
 
@@ -620,8 +650,10 @@ export class EditorEngine {
   }
 
   private _seekPlaying(adapter: PlayoutAdapter, position: number): void {
+    this._arrangement.readTakeSkip();
     this._setAdapterLoop(adapter, position);
     this._heard.begin(position, this._contextTime(adapter));
+    this._playedFrom = position;
     adapter.seek(position);
     // The native transport stops when it is moved during a count-in. (An
     // adapter without `setPlayEnd` is played again by the call of that which
@@ -958,7 +990,7 @@ export class EditorEngine {
       // The adapter outlives this engine: stop what it plays first.
       () => {
         if (options.keepAdapter && this._isPlaying) this.stop();
-        else this._arrangement.readTakeLatency();
+        else this._arrangement.readTakeSkip();
       },
       () => {
         this._listeners.clear();
@@ -971,6 +1003,10 @@ export class EditorEngine {
         this._stopFollowingArrangement();
       },
       () => this._detachFromArrangement(),
+      // Nobody tells the adapter when the take ends.
+      () => {
+        if (this._adapter) this._tellRecording(this._adapter, false);
+      },
       () => this._detachDecodeContext?.(),
       () => {
         this._detachDecodeContext = null;
@@ -1057,8 +1093,13 @@ export class EditorEngine {
    * a `'recording'` change must not fail the capture that made it, so for these
    * the `statechange` is still emitted.
    */
-  private _onArrangementChange(change: ArrangementChange, at: ArrangementVersions): void {
+  private _onArrangementChange(
+    change: ArrangementChange,
+    at: ArrangementVersions,
+    removedTrackIds: readonly TrackId[]
+  ): void {
     this._notePlacing();
+    this._clearSelectionIfGone(removedTrackIds);
     try {
       this._applyToAdapter(change, at);
     } catch (error) {
@@ -1086,23 +1127,19 @@ export class EditorEngine {
         this._adapterSync.sendMixerDiff(change.previousMixer);
         break;
       case 'recording': {
-        if (!change.muteChanged) break;
         // The stored mute, which the adapter sync sends as the mute the track
         // plays with. A recording id that is not a current track has nothing to send.
         const values = this._arrangement.getMixer().get(change.trackId);
-        if (values) this._adapterSync.sendMixerValues(change.trackId, { muted: values.muted });
+        if (change.muteChanged && values) {
+          this._adapterSync.sendMixerValues(change.trackId, { muted: values.muted });
+        }
+        if (this._adapter) this._tellRecording(this._adapter, this._arrangement.takes.length > 0);
         break;
       }
       case 'reorder': // not audible: adapter nodes are keyed by track id
       case 'history':
         break;
       default:
-        // The selected track id is cleared when its track is removed, taken
-        // away by an undo, a redo or an abort, or given a new id. Not by
-        // `setTracks`: a host may empty the tracks and add them again.
-        if (change.type === 'remove' || change.type === 'restore' || change.type === 'update') {
-          this._clearSelectionIfGone();
-        }
         this._adapterSync.follow(change, at);
         // A track call does not carry the mix to every adapter (Tone's
         // updateTrack replaces clips only): the setters for what differs.
@@ -1110,12 +1147,20 @@ export class EditorEngine {
     }
   }
 
-  /** The selected track id names a track; when that track is gone, nothing is selected. */
-  private _clearSelectionIfGone(): void {
+  /**
+   * Clear the selected track id when a change took its track away: a removal,
+   * an undo, a redo or an abort, or a new id. Not when `setTracks` left the
+   * track out, which lists nothing: a host may empty the tracks and add them
+   * again. The id is then kept until a track of that id is back and goes.
+   */
+  private _clearSelectionIfGone(removedTrackIds: readonly TrackId[]): void {
     const selected = this._selectedTrackId;
-    if (selected !== null && !this._arrangement.getTracks().some((t) => t.id === selected)) {
-      this._selectedTrackId = null;
-    }
+    if (selected === null) return;
+    this._selectedTrackId = selectedTrackAfterAbsence(
+      selected,
+      removedTrackIds.includes(selected),
+      (id) => this._arrangement.getTracks().some((t) => t.id === id)
+    );
   }
 
   private _emit(event: string, ...args: unknown[]): void {
@@ -1182,6 +1227,6 @@ function asArrangementImpl(arrangement: unknown): ArrangementImpl {
   if (isArrangement(arrangement)) return arrangement as ArrangementImpl;
   throw new Error(
     '[waveform-playlist] EditorEngine: the `arrangement` option must be an arrangement ' +
-      'made by createArrangement().'
+      `made by createArrangement(). ${OTHER_VERSION_REFUSED}`
   );
 }

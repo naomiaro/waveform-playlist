@@ -1497,7 +1497,7 @@ Removed (#812) from `@waveform-playlist/browser/tone`: `useAudioTracks`, `useDyn
 
 ## Annotation Store
 
-_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `annotationPlayEnd`, `isSelectionPlay`, `storedSelection`, `newSelectionPlayEnd`, `selectionOrCursorPlay`, `createPlayback`, `playTransition`, `shownPhase`, `isPlayingOrStarting`, `isClickRange`, `DRAG_THRESHOLD`, `isPastDragThreshold`, `TOUCH_HOLD_DELAY`, `TOUCH_HOLD_TOLERANCE`, `TOUCH_HOLD_ACTION`, `leavesTouchHold`, `movesHeldItem`, `timelinePointerPosition`, `isMainButtonPress`, `isContextMenuClick` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
+_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `moveAnnotationEdge`, the edge-drag functions, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `annotationPlayEnd`, `isSelectionPlay`, `storedSelection`, `newSelectionPlayEnd`, `selectionOrCursorPlay`, `createPlayback`, `playTransition`, `shownPhase`, `isPlayingOrStarting`, `isClickRange`, `DRAG_THRESHOLD`, `isPastDragThreshold`, `TOUCH_HOLD_DELAY`, `TOUCH_HOLD_TOLERANCE`, `TOUCH_HOLD_ACTION`, `leavesTouchHold`, `movesHeldItem`, `timelinePointerPosition`, `isMainButtonPress`, `isContextMenuClick` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
 
 Both providers take the store as their `annotationStore` prop (#867). It is the one owner of the annotations: the provider, the boxes, the list, the keyboard shortcuts and the app read it, and every change is a call to `set` or `update`.
 
@@ -1656,6 +1656,86 @@ interface AnnotationBoundaryOptions {
    *  (#1141). Infinity in ticks (the store judges their seconds). */
   endLimit?: number;
 }
+type AnnotationEdge = 'start' | 'end';
+/** The tempo a tick-based annotation is moved with. */
+interface AnnotationTempo {
+  readonly ppqn: number; // for the shortest length, a 128th note
+  secondsToTicks(seconds: number): number;
+  ticksToSeconds(ticks: number): number;
+}
+/** One edge moved by an amount of time: what the boundary keys of both
+ *  editors do, by the rules of updateAnnotationBoundaries. In a tick-based
+ *  list the edge lands on a whole tick, one tick away at the least. Returns
+ *  `current` itself when nothing moved, null for a tick-based annotation
+ *  without a tempo. */
+function moveAnnotationEdge(
+  current: readonly AnnotationData[],
+  move: AnnotationEdgeMove
+): readonly AnnotationData[] | null;
+interface AnnotationEdgeMove {
+  id: string;
+  edge: AnnotationEdge;
+  by: number; // seconds; negative for earlier
+  tempo: AnnotationTempo | null; // null when there is none
+  linkEndpoints: boolean;
+  duration?: number; // the latest an end may be, in seconds; default none
+}
+/** The record of one edge drag, a value the caller keeps while it lasts. */
+interface AnnotationEdgeDrag {
+  readonly id: string; // the dragged annotation
+  readonly edge: AnnotationEdge;
+  readonly from: { readonly seconds: number; readonly tick: number | null }; // the edge at the press
+  readonly before: ReadonlyMap<string, AnnotationData>; // each annotation without the drag's moves
+  readonly touched: ReadonlyMap<string, AnnotationData>; // those the drag has moved, as it wants them
+  readonly seen: ReadonlyMap<string, AnnotationData>; // those, as the list held them last
+}
+/** Null when `id` is not in `current`. */
+function startAnnotationEdgeDrag(
+  current: readonly AnnotationData[],
+  id: string,
+  edge: AnnotationEdge
+): AnnotationEdgeDrag | null;
+/** One move of the pointer over `held`, the list as it is stored now: the list
+ *  with the edge there, and the next record. Null when the drag is over, and
+ *  for a tick-based list without a tempo. */
+function moveAnnotationEdgeDrag(
+  drag: AnnotationEdgeDrag,
+  held: readonly AnnotationData[],
+  move: AnnotationEdgeDragMove
+): { list: readonly AnnotationData[]; drag: AnnotationEdgeDrag } | null;
+interface AnnotationEdgeDragMove {
+  by: { seconds: number; ticks?: number }; // the pointer from its press; ticks where the view is even in ticks
+  tempo: AnnotationTempo | null;
+  snap?: { seconds?(at: number): number; tick?(at: number): number };
+  linkEndpoints: boolean;
+  duration?: number;
+}
+/** The record after its last move was stored; `held` is what the store has
+ *  now (`beforeChange` may have changed the move). */
+function storedAnnotationEdgeDrag(
+  drag: AnnotationEdgeDrag,
+  held: readonly AnnotationData[]
+): AnnotationEdgeDrag;
+/** The record after annotations got new ids (`renamed`, old to new, all at
+ *  once): the drag goes on with the same annotations. */
+function renamedAnnotationEdgeDrag(
+  drag: AnnotationEdgeDrag,
+  renamed: ReadonlyMap<string, string>
+): AnnotationEdgeDrag;
+/** `held` with the drag's moves: what is drawn, and what a release writes.
+ *  Null when the drag is over: the dragged annotation is gone, or something
+ *  else has changed its times. */
+function annotationsDuringEdgeDrag(
+  drag: AnnotationEdgeDrag,
+  held: readonly AnnotationData[]
+): readonly AnnotationData[] | null;
+/** `held` without the drag's moves: what every end but a release writes. An
+ *  edge the app moved since stays. Once the drag is over, `held` itself when an
+ *  old place is taken now. */
+function annotationsBeforeEdgeDrag(
+  drag: AnnotationEdgeDrag,
+  held: readonly AnnotationData[]
+): readonly AnnotationData[];
 /** The id of an annotation whose times (start, end, startTick, endTick)
  *  differ between the lists while it is tick-based in either, matched by id
  *  (an addition or removal is not a change), or null. The React editor
@@ -2070,12 +2150,12 @@ function useStoredAnnotations(store: AnnotationStore): readonly AnnotationData[]
 ```
 
 - Validation, in every build: the initial list, `set`, `update`'s result and `beforeChange`'s result, each put in time order first. Every annotation needs finite numeric `start` and `end` (and finite ticks, when given), each time from 0 to less than 2^22 s on the clip-time grid (`isAnnotationTime`) and each given tick 0 or more; ids are unique; the list is all tick-based (both ticks) or all seconds-based; no annotation ends before it starts (equal is allowed); no two overlap (touching is fine). A tick-based list is judged on its ticks, a seconds-based one on the clip-time grid (an end of `0.1 + 0.2` touches a start of `0.3`). Otherwise a `TypeError` (`[waveform-playlist] Invalid annotations: ` and `annotation "<id>" needs numeric start and end (got <type> and <type>). …`, `two annotations have the id "<id>".`, `annotation "<id>" has a startTick or endTick that is not a number.`, or the sentence of `annotationProblemMessage`) and the store keeps its value.
-- The library's own edits that would break a rule (Escape or a preview release after the app added an annotation where the drag's bounds go, a drag move after the app moved the dragged annotation, a boundary key, an `AnnotationList` action button) change nothing and warn, every build, once per drag: `[waveform-playlist] <annotationProblemMessage> The change is refused.` A drag move is computed over the current list. A carried neighbour the app moves during a drag is left where the app put it. The React editor edits seconds only: on a tick-based annotation the drag, the boundary keys and an action that changes its times are refused with `[waveform-playlist] annotation "<id>" is tick-based: the React editor edits seconds-based annotations only. The change is refused.` (text and id edits are not).
+- The library's own edits that would break a rule (Escape or a preview release after the app added an annotation where the drag's bounds go, a boundary key, an `AnnotationList` action button) change nothing and warn, every build, once per drag: `[waveform-playlist] <annotationProblemMessage> The change is refused.` A drag move is computed over the current list. A carried neighbour the app moves during a drag is left where the app put it. The React editor edits seconds only: on a tick-based annotation the drag, the boundary keys and an action that changes its times are refused with `[waveform-playlist] annotation "<id>" is tick-based: the React editor edits seconds-based annotations only. The change is refused.` (text and id edits are not).
 - In a development build (`process.env.NODE_ENV` is not `'production'`, unset included; with no `process` at all nothing is frozen) the list, each annotation and its `lines` are frozen, including the objects passed in: an array write (`annotations.sort()`) throws in any code, a field assignment throws in strict code (every module). Copy first: `[...list].sort(…)`.
 - Subscribers are told synchronously after a change; one that throws is warned about and the others are still told.
 - Two `update`s in one tick both land, in either order, whoever makes them (an app write, a drag release, a boundary key, a list edit).
-- What the library writes: an edge drag keeps the `start`/`end` of every annotation it touched (also one moved back) and works out each move over the store's current list with them on top (a neighbour moved elsewhere stops the edge, or is carried by it, from where it is now). With the preview, the release writes the touched bounds, by id, onto the store's list as it is then (an annotation added during the drag stays, and so does any other edit made elsewhere, also a `start` or `end` the app gave a neighbour the drag had moved; the `start` and `end` of the dragged annotation are the drag's; Escape writes nothing); without it every move writes them and Escape writes back the bounds each had before the drag moved it. The drag ends, writing nothing more and clearing its preview, when the dragged annotation is removed (also "clear all"), when the provider is given another store, or on unmount. During a drag with the preview, the boxes and the list show the store's current list with the drag's bounds on top. Boundary keys find the active annotation by id when the key is pressed; a key at a clamp changes nothing and tells nobody. List text, id and action edits find their row by id; a blur with unchanged text tells nobody.
-- Tick-based annotations follow the tempo under `WebAudioProvider`, as in `<daw-editor>`: their `start`/`end` are derived from the ticks (in the adapter's `ppqn`) by the engine's tempo map and written to the store in one `update`, when the tempo changes, when the store changes and when an engine is ready. `beforeChange` is asked and subscribers are told, as for any change; `current` from it leaves the old seconds, until it is asked again at the next change of the store or the tempo. No engine, no change. Ticks that give a time the store refuses: the seconds stay, with one warning. A tempo change cancels an annotation edge drag in progress. `MediaElementProvider` has no tempo and does none of this.
+- What the library writes: an edge drag keeps the `start`/`end` of every annotation it touched (also one moved back) and works out each move over the store's current list with them on top (a neighbour moved elsewhere stops the edge, or is carried by it, from where it is now). With the preview, the release writes the touched bounds, by id, onto the store's list as it is then (an annotation added during the drag stays, and so does any other edit made elsewhere, also a `start` or `end` the app gave a neighbour the drag had moved; Escape writes nothing); without it every move writes them and Escape writes back the bounds each had before the drag moved it. The drag ends, clearing its preview, when the dragged annotation is removed (also "clear all"), when the app changes its times (those stay; a change to another annotation, and what `beforeChange` answers to a move, do not end it), when the provider is given another store, or on unmount. Without the preview what it had written goes back, in one more write just after; when an old place is covered now, the edges stay where the drag had them. During a drag with the preview, the boxes and the list show the store's current list with the drag's bounds on top. Boundary keys find the active annotation by id when the key is pressed; a key at a clamp changes nothing and tells nobody. List text, id and action edits find their row by id; a blur with unchanged text tells nobody.
+- Tick-based annotations follow the tempo under `WebAudioProvider`, as in `<daw-editor>`: their `start`/`end` are derived from the ticks (in the adapter's `ppqn`) by the engine's tempo map and written to the store in one `update`, when the tempo changes, when the store changes and when an engine is ready. `beforeChange` is asked and subscribers are told, as for any change; `current` from it leaves the old seconds, until it is asked again at the next change of the store or the tempo. No engine, no change. Ticks that give a time the store refuses: the seconds stay, with one warning. A tempo change cancels an annotation edge drag in progress, and so does an engine that leaves (a new `createAdapter`, an unmount of the provider): the edges go back. `MediaElementProvider` has no tempo and does none of this.
 - `beforeChange` is not called when the proposed list is the current array, nor for a list that fails validation (validation runs first).
 - Saving: `store.subscribe(() => save(store.getAnnotations()))`, or `useStoredAnnotations(store)` read in an effect.
 
@@ -2794,7 +2874,7 @@ function useAnnotationKeyboardControls(options: {
 // (replaced by `getScrollContainers`).
 ```
 
-Each move is worked out over the store's current list with the bounds of every annotation the drag has touched on top (kept also for one moved back to where it was). With `preview`, each move is published to it (the built-in annotation boxes and list follow it, so a change made elsewhere during the drag shows at once) and the store is written once, on release: the touched `start`/`end`, by id, onto the store's list as it is then. Without it, every move writes all the touched bounds. A cancelled drag (Escape) writes nothing with `preview`; without it the touched annotations' drag-start bounds are written back by id. The drag ends, writing nothing more and clearing the preview, when the dragged annotation leaves the store, when `store` becomes another store, or on unmount. `WaveformAnnotationBoxes` calls this hook itself, with the preview, inside its own `DragDropProvider`: call it only for a row of boxes you draw yourself.
+Each move is worked out over the store's current list with the bounds of every annotation the drag has touched on top (kept also for one moved back to where it was). With `preview`, each move is published to it (the built-in annotation boxes and list follow it, so a change made elsewhere during the drag shows at once) and the store is written once, on release: the touched `start`/`end`, by id, onto the store's list as it is then. Without it, every move writes all the touched bounds. A cancelled drag (Escape) writes nothing with `preview`; without it the touched annotations' drag-start bounds are written back by id. The drag ends, writing nothing more and clearing the preview, when the dragged annotation leaves the store or gets other times from the app, when `store` becomes another store, or on unmount. Under `WebAudioProvider` a tempo change and an engine that leaves cancel it. `WaveformAnnotationBoxes` calls this hook itself, with the preview, inside its own `DragDropProvider`: call it only for a row of boxes you draw yourself.
 
 ### useClipDragHandlers
 
@@ -3062,7 +3142,7 @@ import {
   trackRemovalRefusal,
   takeNotSaved,
   takePosition,
-  takeLatency,
+  takeSkip,
   callPastAdapter,
 } from '@waveform-playlist/engine';
 import type {
@@ -3237,7 +3317,7 @@ interface Arrangement {
   getTracks(): readonly ArrangementTrack[]; // Loaded clips (AudioClip) and clips still loading (LoadingClip; isLoadingClip). The same array until the tracks change. A track's mixer fields are the values it entered with
   getMixer(): ReadonlyMap<TrackId, TrackMixerValues>; // Current volume, mute, solo, pan by track id (the stored mute: the take's track's is not forced). The same Map until a value changes, an entry is added or dropped, or an undo, a redo or an abort brings back another state's
   subscribe(listener: (change: ArrangementChangeInfo) => void): () => void; // Once per change (tracks, mix or history), in order, with the kind of change; returns the function that stops it
-  // ArrangementChangeInfo = { readonly type: ArrangementChangeType; readonly removedClips?: readonly ArrangementRemovedClip[]; readonly edit?: ArrangementEdit }
+  // ArrangementChangeInfo = { readonly type: ArrangementChangeType; readonly removedClips?: readonly ArrangementRemovedClip[]; readonly removedTrackIds?: readonly TrackId[]; readonly edit?: ArrangementEdit }
   // ArrangementEdit = { readonly kind: ArrangementEditKind; readonly step: 'made' | 'undone' | 'redone'; readonly track?: ArrangementTrack; readonly clip?: AudioClip | LoadingClip; readonly trackIds?: readonly TrackId[]; readonly count: number }
   //   edit: the undo step this change made, took back or made again (kind, track and clip name the edit itself in all
   //   three; the first of `count`). trackIds: all of them, for 'trackAdd' and 'trackRemove'. Absent for a change that is no step, inside an open transaction (its commit has it)
@@ -3250,6 +3330,11 @@ interface Arrangement {
   //   updateTrack's removedClips option, part of that undo step; absent when none; a clip your code removes without
   //   listing it there never is. `<daw-editor>` reports the `'noAudioLeft'` entries as `daw-clip-error`; a take of its
   //   own reports the tails it dropped, with its own message; ids an app requests fire nothing.
+  //   removedTrackIds: the ids this change took away (no track has them right after it): on a 'remove' the track's, on
+  //   an 'update' that gave the track a new id the old one, on a 'restore' (undo, redo, abort) every track the state it
+  //   brought back does not hold. Absent when none, and on every other type, also on a 'set' that left tracks out
+  //   (compare getTracks()). When a subscriber told earlier answered with another change, getTracks() says whether a
+  //   track of such an id is back.
   // ArrangementChangeType = 'set' | 'add' | 'remove' | 'update' | 'reorder' | 'restore' | 'restoreMix' | 'load' | 'mixer' | 'recording' | 'recompute' | 'history'
   readonly tracksVersion: number; // Counts changes to the tracks
   readonly mixerVersion: number; // Counts the changes of the current mix: the four mixer setters, an undo/redo/abort that brings back other values, the start or end of a take's mute on a current track (not entries added or dropped)
@@ -3362,12 +3447,13 @@ interface Arrangement {
 // plus the src of a loaded clip that carries BOTH src and audioBuffer (its buffer is used; nothing is fetched).
 // A loaded clip with src and no audioBuffer is not fetched and not in `sources` (it never gets audio from the arrangement). A source no state names any more is dropped
 // (its load aborted); named again, it is fetched again.
-// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v9'),
+// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v11'),
 // not by instanceof, so an arrangement made by another installed copy of the package is accepted when both use the same
 // key version (v1 until the mixer became undoable, v2 until addTrack took an index, v3 until addTrack became no undo step by default and addClip
 // was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id, v6 until the
-// arrangement held the running takes, v7 until a take's latency became one number: copies of different key versions
-// refuse each other).
+// arrangement held the running takes, v7 until a take's latency became one number, v8 until takeTrackIds,
+// v9 until a take told when its capture began, v10 until a change said which tracks it took away:
+// copies of different key versions refuse each other).
 
 /** The MIDI of an export: PlayoutAdapter.prepareMidiRender?(track: PlayoutTrack): MidiRender | null, called once
  *  per MIDI track when the export starts, for the voices that play it then. null: the track has no notes. Optional:
@@ -3413,6 +3499,11 @@ type TakePhase = 'starting' | 'recording' | 'stopping';
 interface RecordingTake {
   readonly trackId: TrackId;
   readonly phase: ValueSource<TakePhase>; // core's; written by the capture only
+  /** When its first sample was captured, on the clock of `context` (the one that records); null until that is known. */
+  captureStart(): {
+    readonly context: Pick<BaseAudioContext, 'currentTime'>;
+    readonly time: number;
+  } | null;
   stop(): Promise<void>; // end and save it; while 'starting', cancel the start; a second call returns the same promise
 }
 
@@ -3427,6 +3518,8 @@ interface RecordingTake {
 //   runs, or none (undefined); at or before the position it ends the play; nothing while nothing plays. Neither
 //   sends 'stop' or 'play' (a play that ends does), and neither plays a count-in (a seek during one starts it again).
 //   PlayoutAdapter.setPlayEnd?(endTime?) is optional: without it the engine stops the adapter and plays it again.
+// PlayoutAdapter.setRecording?(recording) is optional: the engine calls it with true before the play of a take and
+//   with false once the last take has ended, for a count-in that is for recording only (NativePlayoutAdapter has it).
 // Position: getCurrentTime() (raw: the one to give to play() and seek(); while nothing plays the engine's own,
 //   where the next play() begins, wherever the adapter's transport is), getAudibleTime() (what is heard: while
 //   playing, less the look-ahead and the output latency), outputLatency (readonly, seconds: the adapter's own
@@ -3455,12 +3548,15 @@ interface RecordingTake {
 //   with `refusal` as `cause`.
 // takePosition(arrangement: Arrangement): number — where a take that begins to capture now lies, in
 //   seconds: the playback position, or the cursor; 0 with no player. For code that captures audio itself.
-// takeLatency(arrangement: Arrangement, of: RecordingTake | TrackId): number — how late, in seconds, the musician
-//   lands in the take: what to skip at its start (core's latencySamples(seconds, sampleRate) gives the samples). The
-//   adapter's lookAhead plus its roundTripLatency, else the output latency (EditorEngine.outputLatency). `of`: the take given to addTake(), or a track id (the newest take on it; what plays now
-//   when there is none). 0 for a take without playback. Read it while the take runs, with each block of audio (a
-//   context that has just started reports an output latency of 0), and before the take is removed. For code that
-//   captures audio itself.
+// takeSkip(arrangement: Arrangement, of: RecordingTake | TrackId): number — how much of the take, in seconds, to skip
+//   at its start (core's latencySamples(seconds, sampleRate) gives the samples): what was captured before the playback
+//   began (from the take's captureStart(); a count-in is in it), plus how late the playback is heard: the adapter's
+//   lookAhead plus its roundTripLatency, else the output latency (EditorEngine.outputLatency). Until the playback has
+//   begun it is more than was captured. `of`: the take given to addTake(), or a track id (the newest take on it; what
+//   plays now when there is none). 0 for a take without playback. Read it while the take runs, with each block of audio
+//   (a context that has just started reports an output latency of 0), and before the take is removed. For code that
+//   captures audio itself. A capture that begins after the playback counts against the lookAhead, all of it at most. Measured
+//   from the last takePosition() before the phase became 'recording'. On two audio contexts accurate to one block.
 // For the two editors: attachPlayback(arrangement, playback): () => void — says how the editor around the engine
 //   plays, its view's rate and zoom included; returns the detach function.
 //   playbackSampleRate(arrangement): number | null and playbackSamplesPerPixel(arrangement): number | null —
@@ -6023,10 +6119,11 @@ const CLIP_BOUNDARY_TOUCH_HANDLE_WIDTH = 24; // px, with touchOptimized / touch-
 const SELECTED_TRACK_BAR_WIDTH = 4; // px, the bar at the start of the track's controls
 const FORCED_SELECTED_TRACK_BAR_WIDTH = 6; // px, the bar in forced colours
 const SELECTED_TRACK_LINE_WIDTH = 2; // px, the lines along the top and the bottom of the track
-/** The selected track id of an editor shown again after it could not hear its arrangement (a React
- * provider in a hidden <Activity>, a <daw-editor> out of the page): null when its track went
- * meanwhile, else the id. hadTrack: whether the id named a track when the absence began, or when it
- * was chosen during it; an id that named none is kept (selectedTrackAbsence.ts). */
+/** Which track is still selected: null when the id had a track and has none now, else the id; an id
+ * that had none is kept (selectedTrackAbsence.ts). After an absence in which the editor could not
+ * hear its arrangement (a React provider in a hidden <Activity>, a <daw-editor> out of the page)
+ * hadTrack is whether the id named a track when the absence began, or when it was chosen during it;
+ * after a change of the arrangement, whether the change's removedTrackIds lists the id. */
 function selectedTrackAfterAbsence(
   selected: TrackId | null,
   hadTrack: boolean,
@@ -6860,7 +6957,8 @@ effectDefinitions: EffectDefinition[];
 effectCategories: { id: EffectCategory; name: string }[];
 getEffectDefinition(id: string): EffectDefinition | undefined;
 getEffectsByCategory(category: EffectCategory): EffectDefinition[];
-// chorus, tremolo, autoPanner and autoFilter are returned with their LFO started: do not call start() on instance.input
+// chorus, tremolo, autoPanner and autoFilter have their LFO started for you, on a suspended live context once it runs:
+// do not call start() on instance.input
 createToneEffectInstance(
   definition: EffectDefinition,
   initialParams?: Record<string, number | string | boolean>

@@ -7,13 +7,15 @@ import type { Arrangement, RecordingTake, TakePhase } from '@waveform-playlist/e
 export function addFakeTake(
   arrangement: Arrangement,
   trackId: string,
-  initial: TakePhase = 'recording'
+  initial: TakePhase = 'recording',
+  captureStart: RecordingTake['captureStart'] = () => null
 ) {
   const { source: phase, publish } = createValueSource<TakePhase>(initial);
   let remove = () => {};
   const take = {
     trackId,
     phase,
+    captureStart,
     stop: vi.fn(async () => {
       publish('stopping');
       remove();

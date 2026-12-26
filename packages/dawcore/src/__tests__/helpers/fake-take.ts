@@ -14,6 +14,7 @@ export function addFakeTake(
   const take = {
     trackId,
     phase,
+    captureStart: () => null,
     stop: vi.fn(async () => {}),
   };
   return { ...take, end: arrangement.addTake(take) };

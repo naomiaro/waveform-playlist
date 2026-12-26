@@ -4,7 +4,7 @@
  * goes back to its own arrangement on `null`.
  */
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
-import { createArrangement, type Arrangement } from '@waveform-playlist/engine';
+import { createArrangement, EditorEngine, type Arrangement } from '@waveform-playlist/engine';
 import { createTrack } from '@waveform-playlist/core';
 import {
   makeFakeAdapter,
@@ -138,6 +138,37 @@ describe('<daw-editor> editor.arrangement (#848)', () => {
       (editor as unknown as { arrangement: unknown }).arrangement = { getTracks: () => [] };
     }).toThrow(TypeError);
     expect(editor.arrangement).toBe(own);
+  });
+
+  // The sentence is written in both packages: engine's is not exported.
+  it("an arrangement of the engine's v10 keys is refused with the engine's own advice", async () => {
+    const { editor } = await setup();
+    const v10 = {
+      [Symbol.for('@waveform-playlist/engine/arrangement/time-base/v10')]: () => () => {},
+      [Symbol.for('@waveform-playlist/engine/arrangement/attach-decode/v10')]: () => () => {},
+    } as unknown as Arrangement;
+    const messageOf = (run: () => void): string => {
+      try {
+        run();
+      } catch (error) {
+        return (error as Error).message;
+      }
+      return 'nothing was thrown';
+    };
+    const advice = messageOf(() => new EditorEngine({ arrangement: v10 })).split(
+      'made by createArrangement(). '
+    )[1];
+    expect(advice).toBe(
+      'One made by another installed version of @waveform-playlist/engine is refused too: ' +
+        '`npm ls @waveform-playlist/engine` lists them.'
+    );
+    const refusal = messageOf(() => {
+      editor.arrangement = v10;
+    });
+    expect(refusal).toBe(
+      '[dawcore] editor.arrangement must be an arrangement made by createArrangement() ' +
+        `(@waveform-playlist/engine), or null for the editor's own. ${advice}`
+    );
   });
 
   it('a <daw-track> added while handed in enters the own arrangement when it is played again', async () => {

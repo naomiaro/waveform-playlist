@@ -4,7 +4,7 @@
  * that decides; everything else asks the engine.
  */
 import { isLatency, isPositiveFinite } from '@waveform-playlist/core';
-import type { PlaybackLatency } from './arrangement/takeLatency';
+import type { PlaybackLatency } from './arrangement/takeSkip';
 import type { PlayoutAdapter } from './types';
 
 /** What the app gave. One that is no latency is not given, as our own adapters treat it. */
@@ -23,11 +23,14 @@ export function outputLatencyOf(adapter: PlayoutAdapter | null): number {
   return given(adapter?.outputLatency) ?? reportedLatencyOf(adapter);
 }
 
-/** What makes a musician who plays to this adapter land late in a take. */
-export function takeLatencyOf(adapter: PlayoutAdapter): PlaybackLatency {
+/** What makes a musician who plays to this adapter land late in a take.
+ *  `playedFrom`: the position its playback was started at. */
+export function takeLatencyOf(adapter: PlayoutAdapter, playedFrom: number): PlaybackLatency {
   return {
     lookAhead: adapter.lookAhead ?? 0,
     given: given(adapter.roundTripLatency) ?? given(adapter.outputLatency),
     reported: () => reportedLatencyOf(adapter),
+    playedFrom,
+    position: () => adapter.getCurrentTime(),
   };
 }

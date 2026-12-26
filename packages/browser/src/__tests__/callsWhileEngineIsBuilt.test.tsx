@@ -532,26 +532,6 @@ describe('calls made while the engine is being rebuilt (#826)', () => {
     expect(probe.selectedTrackId).toBeNull();
   });
 
-  it('an arrangement that does not say what changed: a removed selected track is still cleared', async () => {
-    // An arrangement made by an older copy of the engine package calls its
-    // subscribers with no argument.
-    const arrangement = testArrangement([makeTrack('track-a'), makeTrack('track-b')]);
-    const subscribe = arrangement.subscribe.bind(arrangement);
-    vi.spyOn(arrangement, 'subscribe').mockImplementation((listener) =>
-      subscribe(() => (listener as () => void)())
-    );
-    renderWithArrangement([], { arrangement, children: <ProbeChild /> });
-    await waitFor(() => expect(probe.isReady).toBe(true));
-    act(() => probe.setSelectedTrackId('track-b'));
-    act(() => arrangement.removeTrack('track-b'));
-    expect(probe.selectedTrackId).toBeNull();
-    // The listener did not throw (a subscriber that throws is reported so).
-    expect(console.warn).not.toHaveBeenCalledWith(
-      expect.stringContaining('arrangement subscriber'),
-      expect.anything()
-    );
-  });
-
   describe('while the provider is hidden in an <Activity> (#1039)', () => {
     // Hidden, the provider has no engine and hears nothing of the arrangement.
     async function mountInActivity(arrangement: Arrangement) {
@@ -753,6 +733,34 @@ describe('calls made while the engine is being rebuilt (#826)', () => {
       hide();
       await reveal();
       expect(selectedInProviderAndEngine()).toEqual(['track-b', 'track-b']);
+    });
+
+    it('an id that never named a track survives updates and removals of other tracks', async () => {
+      const arrangement = testArrangement([makeTrack('track-a'), makeTrack('track-b')]);
+      await mountInActivity(arrangement);
+      act(() => probe.setSelectedTrackId('ghost'));
+      act(() => {
+        arrangement.updateTrack('track-a', makeTrack('track-a'));
+        arrangement.removeTrack('track-b');
+        arrangement.undo();
+      });
+      expect(selectedInProviderAndEngine()).toEqual(['ghost', 'ghost']);
+    });
+
+    it('after setTracks drops the selected track, updating or removing another track keeps it', async () => {
+      const arrangement = testArrangement([makeTrack('track-a'), makeTrack('track-b')]);
+      await mountInActivity(arrangement);
+      act(() => probe.setSelectedTrackId('track-a'));
+      act(() => {
+        arrangement.setTracks([makeTrack('track-b')]);
+        arrangement.updateTrack('track-b', makeTrack('track-b'));
+      });
+      expect(selectedInProviderAndEngine()).toEqual(['track-a', 'track-a']);
+      act(() => arrangement.removeTrack('track-b'));
+      expect(selectedInProviderAndEngine()).toEqual(['track-a', 'track-a']);
+      act(() => arrangement.setTracks([makeTrack('track-a'), makeTrack('track-b')]));
+      act(() => arrangement.removeTrack('track-a'));
+      expect(selectedInProviderAndEngine()).toEqual([null, null]);
     });
   });
 

@@ -47,8 +47,18 @@
       cursor: pointer;
       font-size: 0.85rem;
     }
-    button:hover {
+    button:hover:not([aria-disabled='true']) {
       background: #313244;
+    }
+    button[aria-disabled='true'] {
+      color: #7f849c;
+      border-style: dashed;
+      cursor: not-allowed;
+    }
+    @media (forced-colors: active) {
+      button[aria-disabled='true'] {
+        color: GrayText;
+      }
     }
     #log {
       margin-top: 16px;
@@ -77,8 +87,8 @@
   ></daw-player>
   <div class="controls">
     <button id="play-waveform">Play</button>
-    <button id="pause-waveform">Pause</button>
-    <button id="stop-waveform">Stop</button>
+    <button id="pause-waveform" aria-disabled="true">Pause</button>
+    <button id="stop-waveform" aria-disabled="true">Stop</button>
   </div>
 
   <h2>Scrubber only (no peaks-src)</h2>
@@ -90,8 +100,8 @@
   ></daw-player>
   <div class="controls">
     <button id="play-scrubber">Play</button>
-    <button id="pause-scrubber">Pause</button>
-    <button id="stop-scrubber">Stop</button>
+    <button id="pause-scrubber" aria-disabled="true">Pause</button>
+    <button id="stop-scrubber" aria-disabled="true">Stop</button>
   </div>
 
   <div id="log" role="region" aria-label="Event log" tabindex="0"></div>
@@ -108,13 +118,30 @@
       while (log.children.length > 20) log.lastChild.remove();
     }
 
-    document.getElementById('play-waveform').onclick = () => waveform.play();
-    document.getElementById('pause-waveform').onclick = () => waveform.pause();
-    document.getElementById('stop-waveform').onclick = () => waveform.stop();
-
-    document.getElementById('play-scrubber').onclick = () => scrubber.play();
-    document.getElementById('pause-scrubber').onclick = () => scrubber.pause();
-    document.getElementById('stop-scrubber').onclick = () => scrubber.stop();
+    // The buttons follow the player, not their own clicks: a media key, the end
+    // of the audio or a script changes it too, and each sends an event.
+    // `aria-disabled` and not `disabled`, so that a button keeps the focus.
+    function connectButtons(player, suffix) {
+      const button = (action) => document.getElementById(action + '-' + suffix);
+      const setUnavailable = (action, unavailable) =>
+        button(action).setAttribute('aria-disabled', String(unavailable));
+      const update = () => {
+        const { isPlaying, isPaused } = player;
+        setUnavailable('play', isPlaying);
+        setUnavailable('pause', !isPlaying);
+        setUnavailable('stop', !isPlaying && !isPaused);
+      };
+      for (const type of ['daw-play', 'daw-pause', 'daw-stop', 'daw-ended', 'daw-error']) {
+        player.addEventListener(type, update);
+      }
+      for (const action of ['play', 'pause', 'stop']) {
+        button(action).addEventListener('click', (e) => {
+          if (e.currentTarget.getAttribute('aria-disabled') !== 'true') player[action]();
+        });
+      }
+    }
+    connectButtons(waveform, 'waveform');
+    connectButtons(scrubber, 'scrubber');
 
     waveform.addEventListener('daw-ready', (e) => addLog('waveform daw-ready, duration=' + e.target.duration.toFixed(2) + 's'));
     waveform.addEventListener('daw-play', () => addLog('waveform daw-play'));

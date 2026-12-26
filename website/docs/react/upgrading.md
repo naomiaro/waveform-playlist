@@ -213,6 +213,7 @@ const phase = createValueSource<TakePhase>('starting');
 const removeTake = arrangement.addTake({
   trackId,
   phase: phase.source, // phase.publish('recording') once it captures, 'stopping' as it ends
+  captureStart: () => firstSample, // { context, time } of the first captured sample; null until it is known
   stop: stopAndSaveCapture, // returns a promise
 });
 // once the take is saved, or its start failed
@@ -347,11 +348,11 @@ const record = async () => {
 
 **Packages:** `@waveform-playlist/recording`, `browser`, `core`, `playout`.
 
-| Removed                                                                          | Instead                                                                                                                              |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| the `latencyOffset` option of `useIntegratedRecording()`                         | `roundTripLatency` of `useToneAdapter()`, or of the adapter you make                                                                 |
-| the `latencyOffset` of the preview's `recordingState` (`WaveformRecordingState`) | nothing: the preview reads what the clip reads                                                                                       |
-| `resolveRecordingOffsetSamples()` and `audibleLatencySamples()` of `core`        | `takeLatency(arrangement, take)` of `@waveform-playlist/engine` for the seconds, and `latencySamples(seconds, sampleRate)` of `core` |
+| Removed                                                                          | Instead                                                                                                                           |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| the `latencyOffset` option of `useIntegratedRecording()`                         | `roundTripLatency` of `useToneAdapter()`, or of the adapter you make                                                              |
+| the `latencyOffset` of the preview's `recordingState` (`WaveformRecordingState`) | nothing: the preview reads what the clip reads                                                                                    |
+| `resolveRecordingOffsetSamples()` and `audibleLatencySamples()` of `core`        | `takeSkip(arrangement, take)` of `@waveform-playlist/engine` for the seconds, and `latencySamples(seconds, sampleRate)` of `core` |
 
 `latencyOffset` replaced everything a take skips, the look-ahead of the adapter included. With Tone.js a measured round trip of 0.05 s skipped 0.05 s where 0.15 s is right, and the take landed 0.1 s late. `roundTripLatency` is the device's part alone, output and input together, and the look-ahead is added to it. There is a second value, `outputLatency`, for the output alone: the playhead waits for it. [Latency Compensation](/docs/react/guides/recording#latency-compensation) has both.
 
@@ -400,6 +401,25 @@ grep -rnw useIntegratedRecording src
 ```
 
 **Replace with:** nothing, unless you moved the recorded clips yourself to make up for the 0.1 s: remove that.
+
+## A take recorded with playback starts where the playback did, also after a count-in
+
+**Packages:** `@waveform-playlist/recording`, `@waveform-playlist/browser`, `@waveform-playlist/engine`, `@waveform-playlist/worklets`.
+
+A capture begins before the playback that runs with it. In v18 that time was in the clip, so the performance landed late by it: by some milliseconds, more on a busy machine, and by the whole bar with a count-in. Now the clip's `offset` skips it, in the live preview too, and the first beat of the playback is where the clip starts.
+
+- **The clip's `offset` is larger** by the time the capture was ahead, and its `duration` smaller. What is skipped stays in the clip's audio: drag its left edge to bring a count-in back (move a clip that starts at 0 to the right first: nothing goes before 0).
+- **During a count-in the preview is empty.** It begins on the bar. A take that is stopped before the bar saves nothing and sets `error`.
+- **A count-in for recordings only works by itself.** With `setCountIn(true)` and the default mode, `'recording-only'`, the native transport counts in for every take that is recorded with playback, and for no other play. In v18 it never did unless your app called `setRecording(true)`.
+- **A capture of your own** gives its take a `captureStart()` and skips `takeSkip(arrangement, take)` ([Recording State](/docs/framework-agnostic/engine#volume)). **An adapter of your own** may have a `setRecording(recording)`, which the engine calls.
+
+**Find:**
+
+```bash
+grep -rnE "setCountIn|setRecording\(|useIntegratedRecording" src
+```
+
+**Replace with:** remove your own `setRecording()` calls around a take, and code that moves a recorded clip to make up for the count-in or for a few late milliseconds. An app that turned the count-in on and wants none for a take calls `setCountIn(false)`.
 
 ## With Tone.js, the playhead and the takes allow for the latency of the audio output
 
@@ -883,6 +903,20 @@ function KeepRange({ source, start, end }: { source: string; start: number; end:
 }
 ```
 
+## An annotation edge drag ends when your app changes the times of the dragged annotation
+
+**Packages:** `@waveform-playlist/browser`.
+
+When your app changes `start`, `end`, `startTick` or `endTick` of the annotation whose edge is being dragged, the drag ends there. Your app's times stay, and a neighbour the drag had moved goes back to where it was, or, without `preview`, stays where the drag had it when your app's times cover that place. (With `preview` the store still has the neighbour there, and refuses times over it with its `TypeError`, as in v18.) In v18 the drag went on: the next move or the release wrote the drag's times over your app's, and without `preview` Escape wrote the times from the start of the drag. A change to another annotation or to a text does not end a drag, and neither does what the store's `beforeChange` makes of a move.
+
+Under `WebAudioProvider` an engine that leaves during the drag (a new `createAdapter`, the provider unmounting) cancels it, and the edges go back, as with Escape. In v18 a new engine left the drag running, and without `preview` an unmount left the moves in the store.
+
+`<daw-editor>` does the same.
+
+**Find:** code that writes the times of annotations while the user may drag one (a live feed, a timer): `grep -rnE "annotationStore|useAnnotationDragHandlers" src`
+
+**Replace with:** nothing to change. To keep a drag going, leave the times of the dragged annotation alone until the release; to limit where an edge can go, use the store's `beforeChange`.
+
 ## `useAnnotationDragHandlers`: a neighbour your app changes during the drag
 
 **Packages:** `@waveform-playlist/browser`.
@@ -891,6 +925,9 @@ In v18 an edge drag let go of a neighbour it had moved as soon as your app chang
 
 - When your app sets the `end` of a neighbour whose `start` the drag carries, the `start` stays the drag's and the release lands. In v18 the release could be refused with a warning, because the two annotations overlapped. This holds for the built-in boxes too.
 - Without `preview`, Escape puts such a `start` back, and puts a neighbour your app had moved before the drag reached it back where your app put it. In v18 the first stayed where the drag had it, and the second went to where it was at the start of the drag.
+- When your app gives a neighbour the drag has moved a new id with the store's `rename`, the drag goes on with it. In v18 the release changed nothing in the built-in boxes (the edge went back to where it was), and without `preview` Escape left the neighbour's edge moved.
+- Without `preview`, a `rename` of the dragged annotation cancels the drag, and the edges go back, as with Escape. In v18 the drag ended with the edges moved. With `preview` they were back in v18 too.
+- Without `preview`, when your app removes the dragged annotation, the hook gets another `store` or its component unmounts, a neighbour the drag had moved goes back to where it was, in one write of the store just after that. In v18 it stayed where the drag had it. With `preview` it was back in v18 too.
 
 **Find:** `grep -rnE "useAnnotationDragHandlers|annotationStore" src`
 

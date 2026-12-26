@@ -79,7 +79,7 @@ export class GivenLatencies {
 }
 
 /**
- * The whole samples of a latency (engine's `takeLatency`), to skip at the
+ * The whole samples of a latency (engine's `takeSkip`), to skip at the
  * start of a take: in its clip at the rate it was captured at, in its preview
  * at the rate it is drawn at. 0 for a latency or a rate that is not a finite
  * number above 0.

@@ -14,12 +14,7 @@ import {
   peaksScaleAtZoom,
   sampleLineZoom,
 } from '@waveform-playlist/core';
-import {
-  announceFailure,
-  takeLatency,
-  takeNotSaved,
-  takePosition,
-} from '@waveform-playlist/engine';
+import { announceFailure, takeSkip, takeNotSaved, takePosition } from '@waveform-playlist/engine';
 import type { Arrangement, RecordingTake, TakePhase } from '@waveform-playlist/engine';
 import type {
   DawRecordingStartDetail,
@@ -70,7 +65,9 @@ export interface RecordingSession {
   readonly context: BaseAudioContext;
   readonly bits: Bits;
   isFirstMessage: boolean;
-  /** Samples skipped at the start of the take, in the preview and the clip. */
+  /** Samples skipped at the start of the take, in the preview and the clip
+   *  (engine's `takeSkip`): the latency, and what was captured before the
+   *  playback began. */
   latencySamples: number;
   /** The same in seconds, for a view at another rate. */
   latency: number;
@@ -174,6 +171,8 @@ interface ControlledTake {
   /** The one end of the take, set as soon as it begins to end: a second stop
    * returns it, also once the take is over. */
   ended: Promise<void> | null;
+  /** When its first sample was captured, from the worklet's messages. */
+  captureStart: ReturnType<RecordingTake['captureStart']>;
   /** What the arrangement holds. */
   readonly held: RecordingTake;
   publish(phase: TakePhase): void;
@@ -459,7 +458,13 @@ export class RecordingController implements ReactiveController {
       ended: null,
       publish,
       release: () => {},
-      held: { trackId, phase, stop: () => this._end(take) },
+      captureStart: null,
+      held: {
+        trackId,
+        phase,
+        captureStart: () => take.captureStart,
+        stop: () => this._end(take),
+      },
     };
     return take;
   }
@@ -606,7 +611,8 @@ export class RecordingController implements ReactiveController {
       session.channelCount
     );
 
-    // Latency compensation
+    // What was captured before the playback began (a count-in), and how late the
+    // playback was heard: kept in the audio, before the clip's offset.
     const skippedSamples = session.latencySamples;
     const effectiveDuration = Math.max(0, audioBuffer.length - skippedSamples);
 
@@ -614,7 +620,7 @@ export class RecordingController implements ReactiveController {
       this._abandonFinalize(
         id,
         session,
-        'Recording too short for latency compensation',
+        'Recording too short: it ended before anything played was heard',
         'Recording was too short to save. Try recording for longer.'
       );
       return;
@@ -689,7 +695,11 @@ export class RecordingController implements ReactiveController {
     // Not the late audio of a take that is over, also with a new one on its track.
     if (this._sessions.get(trackId) !== session) return;
 
-    const { channels, done } = data as { channels: Float32Array[]; done?: boolean };
+    const { channels, startTime, done } = data as {
+      channels: Float32Array[];
+      startTime?: number | null;
+      done?: boolean;
+    };
 
     // Resolve the stop barrier in a finally block so a throw in peak generation
     // (e.g. samplesPerPixel=0 transient, host shadowRoot churn) doesn't strand
@@ -702,6 +712,9 @@ export class RecordingController implements ReactiveController {
         channels[0].length > 0
       );
       if (!hasSamples) return;
+      if (startTime != null) {
+        session.take.captureStart = { context: session.context, time: startTime };
+      }
       this._processWorkletSamples(trackId, session, channels);
     } finally {
       if (done && session.stopAckResolve) {
@@ -740,7 +753,7 @@ export class RecordingController implements ReactiveController {
 
     // Read while playback runs, which it does not when the take is saved.
     const latencyBefore = session.latencySamples;
-    session.latency = takeLatency(session.take.arrangement, session.take.held);
+    session.latency = takeSkip(session.take.arrangement, session.take.held);
     session.latencySamples = latencySamples(session.latency, session.captureSampleRate);
 
     // If stop is already in flight, skip peak generation and live-preview
@@ -772,6 +785,7 @@ export class RecordingController implements ReactiveController {
     const isFitted = session.captureSampleRate !== this._host.effectiveSampleRate;
     // The pixels the editor leaves out of the preview.
     const skippedPeaks = Math.floor(session.latencySamples / peaksScale);
+    const isShifted = skippedPeaks !== Math.floor(latencyBefore / peaksScale);
 
     // Generate peaks per channel and update live preview waveforms
     for (let ch = 0; ch < session.channelCount; ch++) {
@@ -795,7 +809,8 @@ export class RecordingController implements ReactiveController {
       ) as DawWaveformElement | null;
       if (waveformEl) {
         const shown = session.peaks[ch].subarray(skippedPeaks * 2);
-        if (session.isFirstMessage) {
+        // Another part of the take than before: all of it is drawn again.
+        if (session.isFirstMessage || isShifted) {
           waveformEl.peaks = shown;
         } else {
           waveformEl.setPeaksQuiet(shown);
@@ -810,10 +825,11 @@ export class RecordingController implements ReactiveController {
     session.isFirstMessage = false;
 
     // Throttle requestUpdate — only when the preview's width changes: it grows
-    // with the take, and is less once the browser knows the latency to skip.
+    // with the take, is less once the browser knows the latency to skip, and is 0
+    // until the bar of a count-in.
     const toView = this._host.effectiveSampleRate / session.captureSampleRate;
     const widthOf = (samples: number, latency: number) =>
-      Math.floor(((samples - latency) * toView) / this._host.renderSamplesPerPixel);
+      Math.floor((Math.max(0, samples - latency) * toView) / this._host.renderSamplesPerPixel);
     if (
       widthOf(session.totalSamples, session.latencySamples) !==
       widthOf(samplesProcessedBefore, latencyBefore)

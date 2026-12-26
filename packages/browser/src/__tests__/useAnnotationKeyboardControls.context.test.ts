@@ -89,6 +89,20 @@ describe('useAnnotationKeyboardControls with a store', () => {
     expect(byId.x.start).toBe(1.2);
   });
 
+  it("the end key stops at the hook's `duration`", () => {
+    const store = createAnnotationStore(list());
+    const { result } = renderHook(() =>
+      useAnnotationKeyboardControls({
+        store,
+        activeAnnotationId: 'b',
+        duration: 3.5,
+        linkEndpoints: false,
+      })
+    );
+    act(() => result.current.moveEndBoundary(1));
+    expect(store.getAnnotations()[1].end).toBe(3.5);
+  });
+
   it('a key for an annotation that is no longer in the store does nothing', () => {
     const store = createAnnotationStore(list());
     const { result } = renderHook(() =>

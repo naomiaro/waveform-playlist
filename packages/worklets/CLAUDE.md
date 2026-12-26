@@ -33,6 +33,10 @@
 - **Do NOT send `sampleRate` in the `start` message** — The processor uses the AudioWorklet global `sampleRate` (always correct for the context). A rate in the message can differ from the AudioContext's actual rate.
 - **Required fields:** `{ command: 'start', channelCount }` — channelCount configures per-channel buffers.
 
+## Recording Processor `startTime`
+
+- Every message carries `startTime`: when the first sample of this recording was captured, in seconds on the context's clock, or `null` before one was. It is counted back from the samples captured so far, so a late `start` command or a message that waits on a busy main thread does not change it. The editors give it to the engine as the take's `captureStart()`.
+
 ## Recording Processor Transferable Buffers
 
 - `flushBuffers()` posts `Float32Array.subarray(0, samplesCollected)` views with their underlying `ArrayBuffer`s in the transfer list. After transfer, `this.buffers[i]` is detached → non-final flushes reallocate replacements. Saves slice() + structuredClone memcpy on both threads.

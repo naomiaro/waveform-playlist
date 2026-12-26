@@ -611,6 +611,150 @@ describe('a track that is given a new id', () => {
     engine.updateTrack('A', track('A', []));
     expect(engine.getState().selectedTrackId).toBe('A');
   });
+
+  it('through the engine: a selected id that never named a track survives updates and removals of other tracks', () => {
+    const engine = new EditorEngine({ sampleRate: SAMPLE_RATE });
+    engine.setTracks(fixture());
+    engine.selectTrack('ghost');
+    engine.updateTrack('A', track('A', []));
+    engine.removeTrack('B');
+    engine.undo();
+    expect(engine.getState().selectedTrackId).toBe('ghost');
+  });
+
+  it('through the engine: after setTracks drops the selected track, updating or removing another track keeps it', () => {
+    const engine = new EditorEngine({ sampleRate: SAMPLE_RATE });
+    engine.setTracks(fixture());
+    engine.selectTrack('A');
+    engine.setTracks([track('B', [])]);
+    engine.updateTrack('B', track('B', []));
+    expect(engine.getState().selectedTrackId).toBe('A');
+    engine.removeTrack('B');
+    expect(engine.getState().selectedTrackId).toBe('A');
+    engine.undo();
+    expect(engine.getState().selectedTrackId).toBe('A');
+    // Once it returns, removing it clears the selection.
+    engine.setTracks(fixture());
+    engine.removeTrack('A');
+    expect(engine.getState().selectedTrackId).toBeNull();
+  });
+});
+
+describe('the selected track of an engine whose app answers a change with another one', () => {
+  const answered = (answer: (arrangement: Arrangement) => void) => {
+    const arrangement = createArrangement({ tracks: [...fixture(), track('C', [])] });
+    const engine = new EditorEngine({ sampleRate: SAMPLE_RATE, arrangement });
+    engine.selectTrack('A');
+    let isAnswered = false;
+    arrangement.subscribe(() => {
+      if (isAnswered) return;
+      isAnswered = true;
+      answer(arrangement);
+    });
+    return { arrangement, engine };
+  };
+
+  it.each<[string, (arrangement: Arrangement) => void]>([
+    ['addTrack', (arrangement) => arrangement.addTrack(track('D', []))],
+    ['setTracks', (arrangement) => arrangement.setTracks([...arrangement.getTracks()].reverse())],
+    ['a volume', (arrangement) => arrangement.setTrackVolume('B', 0.5)],
+    ['reorderTrack', (arrangement) => arrangement.reorderTrack('B', 0)],
+  ])('%s, answered by its removal: none', (_name, change) => {
+    const { arrangement, engine } = answered((own) => own.removeTrack('A'));
+    change(arrangement);
+    expect(engine.getState().selectedTrackId).toBeNull();
+  });
+
+  it('a change answered by an update of it and a setTracks without it: kept', () => {
+    const { arrangement, engine } = answered((own) => {
+      own.updateTrack('A', track('A', []));
+      own.setTracks([track('B', [])]);
+    });
+    arrangement.setTrackVolume('B', 0.5);
+    expect(engine.getState().selectedTrackId).toBe('A');
+  });
+
+  it('a change answered by its removal and its return: kept', () => {
+    const { arrangement, engine } = answered((own) => {
+      own.removeTrack('A');
+      own.addTrack(track('A', []));
+    });
+    arrangement.setTrackVolume('B', 0.5);
+    expect(engine.getState().selectedTrackId).toBe('A');
+  });
+
+  it('a removal of another track, answered by a setTracks without it: kept', () => {
+    const { arrangement, engine } = answered((own) => own.setTracks([track('B', [])]));
+    arrangement.removeTrack('C');
+    expect(engine.getState().selectedTrackId).toBe('A');
+  });
+});
+
+describe('removedTrackIds of a change', () => {
+  /** What each change says, as `type` or `type: ids`. */
+  const told = (arrangement: Arrangement) => {
+    const seen: string[] = [];
+    arrangement.subscribe(({ type, removedTrackIds }) =>
+      seen.push(removedTrackIds ? type + ': ' + removedTrackIds.join() : type)
+    );
+    return seen;
+  };
+
+  it('are the track of a removal, the old id of a new one, and what an undo, a redo or an abort takes', () => {
+    const arrangement = createArrangement({ tracks: fixture() });
+    const seen = told(arrangement);
+    arrangement.updateTrack('A', track('Z', []));
+    arrangement.undo();
+    arrangement.redo();
+    arrangement.removeTrack('Z');
+    arrangement.undo();
+    arrangement.beginTransaction();
+    arrangement.addTrack(track('C', []), { undoable: true });
+    arrangement.addTrack(track('D', []), { undoable: true });
+    arrangement.abortTransaction();
+    expect(seen).toEqual([
+      'update: A',
+      'restore: Z',
+      'restore: A',
+      'remove: Z',
+      'restore',
+      'add',
+      'add',
+      'restore: C,D',
+    ]);
+  });
+
+  it('are absent when no track went, and for a track that setTracks left out', () => {
+    const arrangement = createArrangement({ tracks: fixture() });
+    const seen = told(arrangement);
+    arrangement.updateTrack('A', track('A', []));
+    arrangement.reorderTrack('A', 1);
+    arrangement.setTrackVolume('A', 0.5);
+    arrangement.setTracks([track('A', [])]);
+    expect(seen).toEqual(['update', 'reorder', 'mixer', 'set']);
+  });
+
+  it('are those of the change, for a subscriber told after another one answered it', () => {
+    const arrangement = createArrangement({ tracks: fixture() });
+    let isAnswered = false;
+    arrangement.subscribe(() => {
+      if (isAnswered) return;
+      isAnswered = true;
+      arrangement.removeTrack('B');
+      arrangement.addTrack(track('A', []));
+    });
+    const seen = told(arrangement);
+    arrangement.removeTrack('A');
+    expect(seen).toEqual(['remove: A', 'remove: B', 'add']);
+  });
+
+  it('cannot be changed by a subscriber', () => {
+    const arrangement = createArrangement({ tracks: fixture() });
+    let ids: readonly string[] | undefined;
+    arrangement.subscribe((change) => (ids = change.removedTrackIds));
+    arrangement.removeTrack('A');
+    expect(Object.isFrozen(ids)).toBe(true);
+  });
 });
 
 describe('a transaction that ends where it began', () => {

@@ -334,7 +334,7 @@ describe('the end of a take', () => {
     const own = arrangementWithTrack();
     const other = arrangementWithTrack();
     const { source: phase } = createValueSource<TakePhase>('starting');
-    other.addTake({ trackId: 't1', phase, stop: async () => {} });
+    other.addTake({ trackId: 't1', phase, captureStart: () => null, stop: async () => {} });
     const { result, rerender } = renderHook(
       ({ arrangement }: { arrangement: Arrangement }) => useIntegratedRecording(arrangement, 't1'),
       { initialProps: { arrangement: own } }
