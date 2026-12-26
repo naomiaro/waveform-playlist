@@ -280,6 +280,21 @@ describe('the effects chains are connected again', () => {
     expect(unconnected()).toHaveLength(3);
   });
 
+  it('with a warning for each reason a track has in turn', async () => {
+    const unconnected = effectsWarnings();
+    const arrangement = createArrangement({ tracks: [withClip('a'), withClip('b')] });
+    const { connectTrackEffects } = await editorOf(arrangement, { likeTone: true });
+    arrangement.updateTrack('a', plain('a'));
+    connectTrackEffects.mockImplementation(() => {
+      throw new Error('not for MIDI tracks');
+    });
+    arrangement.addTrack(withClip('c'));
+    arrangement.addTrack(withClip('d'));
+    expect(unconnected()).toHaveLength(2);
+    expect(unconnected()[0]).toContain('unknown track a');
+    expect(unconnected()[1]).toContain('not for MIDI tracks');
+  });
+
   it.each([false, true])(
     'when an Undo brings the track back, with nothing said while it is gone (like Tone: %s)',
     async (likeTone) => {

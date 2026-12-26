@@ -70,8 +70,8 @@ export class EffectsManager {
   private _masterTarget: EventTarget;
   private _masterChain: EffectsChainController | null = null;
   private _trackChains = new Map<string, EffectsChainController>();
-  /** Tracks whose chain the adapter refused at the last try: warned about once, until it takes it. */
-  private _unconnected = new Set<TrackId>();
+  /** Tracks whose chain the adapter refused at the last try, with its reason: warned about once per reason. */
+  private _unconnected = new Map<TrackId, string>();
   /** Per-chain restore ownership — a newer setEffectsState supersedes a stale in-flight one. */
   private _restoreTokens = new WeakMap<EffectsChainController, symbol>();
   /** Cached GUI elements by effectId — close hides, only removal destroys. */
@@ -244,10 +244,11 @@ export class EffectsManager {
         transport.connectTrackEffects(trackId, chain.input, chain.output);
         this._unconnected.delete(trackId);
       } catch (err) {
-        if (this._unconnected.has(trackId)) continue;
-        this._unconnected.add(trackId);
+        const reason = String(err);
+        if (this._unconnected.get(trackId) === reason) continue;
+        this._unconnected.set(trackId, reason);
         console.warn(
-          PREFIX + 'the effects of track "' + trackId + '" are not connected: ' + String(err)
+          PREFIX + 'the effects of track "' + trackId + '" are not connected: ' + reason
         );
       }
     }
