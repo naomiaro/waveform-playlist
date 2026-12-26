@@ -70,7 +70,6 @@ function createModel(arrangement) {
   });
   return {
     has,
-    isGone,
     choose,
     selected: () => selected,
     isInSight: () => isInSight,
@@ -190,9 +189,8 @@ export async function compareSelections(sequence, { arrangement, makeTrack, edit
     done.push(stepText(step));
     const { selected, inEngine } = editor.look();
     const want = model.selected();
-    // An engine may hold an id with no track, or none for it (dawcore's).
-    const isEngineRight =
-      inEngine === undefined || inEngine === want || (inEngine === null && model.isGone());
+    // `undefined`: no engine, or not compared (dawcore's).
+    const isEngineRight = inEngine === undefined || inEngine === want;
     if (selected === want && isEngineRight) continue;
     return { want, selected, inEngine, done: done.join('; ') };
   }
