@@ -15,6 +15,12 @@ const start = (at: number, length: number) =>
   new SpectrogramLayers(part(at, length)).registered(0, 0);
 /** The same for a new one on top. */
 const given = (layers: SpectrogramLayers) => layers.registered(layers.top.id, 0);
+/** The worker was given a canvas for each chunk of the top layer, and has drawn it. */
+const draw = (layers: SpectrogramLayers, ...chunks: number[]) => {
+  const { id } = layers.top;
+  const all = chunks.reduce((l, chunk) => l.registered(id, chunk), layers);
+  return chunks.reduce((l, chunk) => l.drawn(id, chunk), all);
+};
 /** Each layer as [where its part starts, its position now, its chunks]. */
 const shown = (layers: SpectrogramLayers) =>
   layers.shown.map((s) => [s.layer.part.offset! / 10, s.left, s.chunks]);
@@ -28,7 +34,7 @@ describe('SpectrogramLayers', () => {
       [150, 0, [0]],
     ]);
     expect(moved.isWaiting).toBe(true);
-    const done = moved.drawn(moved.top.id, 0);
+    const done = draw(moved, 0);
     expect(shown(done)).toEqual([[150, 0, [0]]]);
     expect(done.isWaiting).toBe(false);
   });
@@ -64,36 +70,107 @@ describe('SpectrogramLayers', () => {
   });
 
   it('a chunk goes when what was drawn above covers it, not before', () => {
-    const layers = start(0, 2500).drawn(0, 0).drawn(0, 1); // chunk 2 is not drawn
+    const layers = draw(start(0, 2500), 0, 1); // chunk 2 is not drawn
     const moved = layers.show(part(100, 2400));
     expect(shown(moved)[0]).toEqual([0, -100, [0, 1]]);
     // The new chunk 0 (100 to 1100 of the audio) covers the old one, 0 to 1000.
-    const partly = moved.drawn(moved.top.id, 0);
+    const partly = draw(moved, 0);
     expect(shown(partly)[0]).toEqual([0, -100, [1]]);
-    expect(shown(partly.drawn(partly.top.id, 1))).toEqual([[100, 0, [0, 1, 2]]]);
+    expect(shown(draw(partly, 1))).toEqual([[100, 0, [0, 1, 2]]]);
   });
 
-  // The chunk on screen only: the others of each picture are never drawn.
-  it.each([
-    ['outward', -2],
-    ['inward', 2],
-  ])('a long drag %s keeps one old picture, whatever of it stays uncovered', (_what, step) => {
-    let layers = start(2000, 8000).drawn(0, 2).drawn(0, 3);
-    const counts = new Set<number>();
-    for (let i = 1; i <= 300; i++) {
-      layers = given(layers.show(part(2000 + i * step, 8000 - i * step)));
-      counts.add(layers.shown.length);
-      layers = layers.drawn(layers.top.id, 3);
-    }
-    expect([...counts]).toEqual([2]);
+  // A 2000 px view at the clip's start (left) or end (right), and a clip of 8 chunks.
+  // The worker is given the chunks on screen and draws them together, or one a while later.
+  describe.each([
+    ['left', 'outward', -7],
+    ['left', 'inward', 7],
+    ['right', 'outward', 7],
+    ['right', 'inward', -7],
+  ])('the %s edge moves %s, two or three chunks in view', (edge, _what, step) => {
+    const at = (i: number) =>
+      edge === 'left' ? part(20000 + i * step, 8000 - i * step) : part(0, 8000 + i * step);
+    /** The pixels of the view that no drawn picture shows. */
+    const empty = (layers: SpectrogramLayers, onScreen: ReadonlySet<string>) => {
+      const from = edge === 'left' ? 0 : layers.part.length - 2000;
+      const spans = layers.shown.flatMap(({ layer, left, chunks }) =>
+        chunks
+          .filter((chunk) => onScreen.has(`${layer.id}-${chunk}`))
+          .map((chunk) => [
+            left + chunk * 1000,
+            left + Math.min(layer.part.length, chunk * 1000 + 1000),
+          ])
+      );
+      const end = Math.min(from + 2000, layers.part.length);
+      const isEmpty = (x: number) => !spans.some(([a, b]) => a <= x && x < b);
+      return Array.from({ length: end - from }, (_, i) => from + i).filter(isEmpty).length;
+    };
+
+    it.each([
+      ['together', 0],
+      ['the first one move later', 1],
+      ['the last one move later', -1],
+    ])('drawn %s: nothing that was shown goes', (_how, late) => {
+      let layers = new SpectrogramLayers(at(0));
+      /** Drawn canvases; one that is not shown any more is gone for good. */
+      let onScreen = new Set<string>();
+      let reports: Array<[number, number]> = [];
+      let most = 0;
+      let lastGiven = -1;
+      const change = (next: SpectrogramLayers) => {
+        layers = next;
+        const ids = next.shown.flatMap((s) => s.chunks.map((chunk) => `${s.layer.id}-${chunk}`));
+        onScreen = new Set([...onScreen].filter((id) => ids.includes(id)));
+      };
+      const report = ([id, chunk]: [number, number]) => {
+        if (layers.shown.some((s) => s.layer.id === id && s.chunks.includes(chunk))) {
+          onScreen.add(`${id}-${chunk}`);
+        }
+        change(layers.drawn(id, chunk));
+      };
+      for (let i = 0; i <= 200; i++) {
+        change(layers.show(at(i)));
+        const { id, part: drawn } = layers.top;
+        const from = edge === 'left' ? 0 : drawn.length - 2000;
+        const chunks = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].filter(
+          (c) => c * 1000 < Math.min(drawn.length, from + 2000) && c * 1000 + 1000 > from
+        );
+        const before = reports;
+        reports = [];
+        if (id !== lastGiven) {
+          lastGiven = id;
+          for (const chunk of chunks) layers = layers.registered(id, chunk);
+          const all = chunks.map((chunk): [number, number] => [id, chunk]);
+          reports = late === 0 ? [] : all.splice(late === 1 ? 0 : -1, 1);
+          all.forEach(report);
+        }
+        before.forEach(report);
+        most = Math.max(most, onScreen.size);
+        // What has just come free is drawn within the next two moves.
+        if (i > 0) expect(empty(layers, onScreen)).toBeLessThanOrEqual(3 * Math.abs(step));
+      }
+      expect(most).toBeLessThanOrEqual(9);
+    });
   });
 
-  it('a picture that has another on top takes no report: its other canvases are gone', () => {
-    const moved = given(start(0, 1500).drawn(0, 0).drawn(0, 1).show(part(10, 1490)));
-    expect(moved.drawn(0, 1)).toBe(moved);
-    const partly = moved.drawn(moved.top.id, 0);
-    expect(partly.shown).toHaveLength(2);
-    expect(partly.registered(0, 0)).toBe(partly);
+  it('a report for the picture before the top one counts, while its canvas is there', () => {
+    const both = [0, 1].reduce(
+      (l, chunk) => l.registered(1, chunk),
+      draw(start(0, 1500), 0, 1).show(part(10, 1500))
+    );
+    const next = both.show(part(20, 1500)).drawn(1, 0);
+    expect(shown(next)).toEqual([
+      [0, -20, [1]],
+      [10, -10, [0, 1]],
+      [20, 0, [0, 1]],
+    ]);
+    expect(shown(next.drawn(1, 1))).toEqual([
+      [10, -10, [0, 1]],
+      [20, 0, [0, 1]],
+    ]);
+    // One picture later it can no longer come, and its canvas is gone.
+    const later = draw(next, 0).show(part(30, 1500));
+    expect(later.drawn(1, 1)).toBe(later);
+    expect(later.registered(1, 0)).toBe(later);
   });
 
   it.each([
@@ -126,7 +203,7 @@ describe('SpectrogramLayers', () => {
   });
 
   it('does not keep what lies outside the clip', () => {
-    const moved = start(0, 1500).drawn(0, 0).drawn(0, 1).show(part(0, 900));
+    const moved = draw(start(0, 1500), 0, 1).show(part(0, 900));
     expect(shown(moved)[0]).toEqual([0, 0, [0]]);
   });
 
@@ -160,13 +237,14 @@ describe('SpectrogramLayers', () => {
     expect(layers.show(part(0, 500))).toBe(layers);
     expect(layers.drawn(0, 0)).toBe(layers);
     expect(layers.drawn(99, 0)).toBe(layers);
-    expect(layers.registered(0, 1)).toBe(layers);
+    const given = layers.registered(0, 1);
+    expect(given.registered(0, 1)).toBe(given);
     expect(layers.expired(0)).toBe(layers);
   });
 
   it('a chunk registered again is no longer drawn', () => {
-    const layers = start(0, 1500).drawn(0, 0).drawn(0, 1).registered(0, 0);
-    expect(shown(layers.show(part(10, 1490)))[0]).toEqual([0, -10, [1]]);
+    const layers = draw(start(0, 1500), 0, 1).registered(0, 0);
+    expect([...layers.top.drawn]).toEqual([1]);
   });
 
   it('an empty part has no chunks', () => {

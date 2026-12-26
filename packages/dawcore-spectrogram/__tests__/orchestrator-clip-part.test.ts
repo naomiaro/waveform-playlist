@@ -95,6 +95,29 @@ describe('SpectrogramOrchestrator.setClipPart', () => {
     ]);
   });
 
+  it('draws the chunks of one part together, also when it is told before each canvas', async () => {
+    const { orch, mockPool } = await drawn();
+    const part = { offsetSamples: 0, durationSamples: 30000 };
+    orch.unregisterCanvas('one');
+    orch.setViewport({
+      visibleStartPx: 0,
+      visibleEndPx: 3000,
+      bufferStartPx: 0,
+      bufferEndPx: 3000,
+      samplesPerPixel: 10,
+    });
+    await settle();
+    const ids = ['a', 'b', 'c'];
+    ids.forEach((id, chunkIndex) => {
+      orch.setClipPart('c', part);
+      const place = { chunkIndex, globalPixelOffset: chunkIndex * 1000, widthPx: 1000 };
+      orch.registerCanvas({ ...canvas(id), ...place });
+    });
+    await settle();
+    expect(computedParts(mockPool)).toEqual([part]);
+    expect(mockPool.renderChunks.mock.lastCall![0].canvasIds).toEqual(ids);
+  });
+
   it('a clip registered again is drawn whole from its new part', async () => {
     const { orch, mockPool } = await drawn();
     const part = { offsetSamples: 500, durationSamples: 9000 };

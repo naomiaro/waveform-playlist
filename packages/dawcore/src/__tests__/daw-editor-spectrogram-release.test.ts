@@ -327,6 +327,54 @@ describe('<daw-editor>: a clip that changes track or part', () => {
       expect(bothWarnings(warn)).toHaveLength(1);
     });
 
+    describe("a track's spectrogramConfig reaches a controller made after it was set", () => {
+      type Editor = Awaited<ReturnType<typeof mounted>>;
+      const fftSize = (editor: Editor) =>
+        editor._spectrogramController.mergedConfig().fftSize as number;
+      const loaded = async (editor: Editor) => {
+        await settle(editor);
+        for (let i = 0; i < 50 && orchestrator.held.size === 0; i++) await tick();
+      };
+      const config = { fftSize: 256 } as const;
+
+      it('addTrack with both', async () => {
+        const editor = await mounted();
+        const clips = [{ src: '/a.opus' }];
+        await editor.addTrack({ renderMode: 'spectrogram', spectrogramConfig: config, clips });
+        await loaded(editor);
+        expect(fftSize(editor)).toBe(256);
+      });
+
+      it('updateTrack with the config first, and the editor removed and put back', async () => {
+        const editor = await mounted();
+        const id = await editor.addTrack({ clips: [{ src: '/a.opus' }] });
+        await settle(editor);
+        editor.updateTrack(id, { spectrogramConfig: config });
+        editor.updateTrack(id, { renderMode: 'spectrogram' });
+        await loaded(editor);
+        expect(fftSize(editor)).toBe(256);
+        const [before, page] = [editor._spectrogramController, editor.parentNode];
+        editor.remove();
+        await tick(3);
+        page.append(editor);
+        await loaded(editor);
+        editor._ensureSpectrogramController();
+        expect([editor._spectrogramController === before, fftSize(editor)]).toEqual([false, 256]);
+      });
+
+      it('a <daw-track> given it after the track entered', async () => {
+        const editor = await mounted();
+        const track = Object.assign(document.createElement('daw-track'), { src: '/a.opus' });
+        editor.append(track);
+        await settle(editor);
+        track.spectrogramConfig = config;
+        await track.updateComplete;
+        track.renderMode = 'spectrogram';
+        await loaded(editor);
+        expect(fftSize(editor)).toBe(256);
+      });
+    });
+
     it("addTrack({ kind: 'midi', renderMode: 'both' }) is drawn as its piano roll, with no fallback warning", async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const editor = await mounted();

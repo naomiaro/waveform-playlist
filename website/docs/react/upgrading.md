@@ -2087,7 +2087,7 @@ const longer: AnnotationAction = {
 **Packages:** `@waveform-playlist/browser`, `core`, `spectrogram`, `ui-components`.
 
 - A spectrogram clip went blank for a moment at each move of a held edge. Now the picture stays, in its place in the audio, until the new one is drawn. For this `SpectrogramCanvasRegistration` has a new optional field, `onDrawn`, which `SpectrogramProvider` calls once the canvas is drawn for the first time. While a clip is trimmed, `SpectrogramChannel` therefore has the canvases of two pictures in it, the old one without a registration.
-- A zoom while a clip is moved or trimmed by the pointer cancels the drag, as Escape does: nothing is stored, and there is no undo step. Before, the clip jumped, and the release stored something else than what was shown.
+- A zoom while a clip is moved or trimmed by the pointer cancels the drag, as Escape does, also when the clip is let go before the new zoom is drawn: nothing is stored, and there is no undo step. Before, the clip jumped, and the release stored something else than what was shown.
 - Switching clip editing off (`enabled` of `ClipInteractionOptions`) while a clip is held by the pointer cancels the drag in the same way, and so does removing or hiding its view. Before, the drag went on and the release moved or trimmed the clip.
 
 **Find:** a spectrogram integration of your own (a value for `SpectrogramIntegrationContext`, or an `onCanvasRegister` for `SpectrogramChannel`):
@@ -2096,7 +2096,7 @@ const longer: AnnotationAction = {
 grep -rnE "registerSpectrogramCanvas|onCanvasRegister" src
 ```
 
-**Replace with:** the same, and call `onDrawn` when the canvas is drawn. Without the call everything is still drawn, but during a trim the old picture is held for up to a second at each step:
+**Replace with:** the same, and call `onDrawn` when the canvas is drawn. Without the call everything is still drawn, but during a trim the old picture is held for up to 1.5 seconds at each step:
 
 ```tsx
 // Before

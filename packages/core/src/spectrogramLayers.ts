@@ -7,7 +7,7 @@ import type { ClipSegment } from './clipSegments';
  * its way, in milliseconds. A receiver that never calls `onDrawn`
  * (`SpectrogramCanvasRegistration`), or a worker that fails, holds it no longer.
  */
-export const SPECTROGRAM_DRAW_LIMIT_MS = 1000;
+export const SPECTROGRAM_DRAW_LIMIT_MS = 1500;
 
 /** What a picture is of, and how it is drawn. */
 interface SpectrogramPart {
@@ -30,11 +30,14 @@ const WIDTH_TOLERANCE = 2;
 interface SpectrogramLayer {
   readonly id: number;
   readonly part: SpectrogramPart;
-  /** The chunks the worker has drawn. */
+  /** The chunks the worker has drawn; of a layer under the top one, those still needed. */
   readonly drawn: ReadonlySet<number>;
-  /** The worker has canvases of it. Before, another part takes its place at once. */
-  readonly isGiven: boolean;
+  /** The chunks the worker has canvases for and has not drawn. */
+  readonly given: ReadonlySet<number>;
 }
+
+/** From one pixel of the clip to another. */
+type Span = readonly [number, number];
 
 /** A layer as it is shown now. */
 interface ShownSpectrogramLayer {
@@ -52,10 +55,9 @@ interface ShownSpectrogramLayer {
  *
  * Only one new picture is on its way at a time: parts asked for meanwhile wait,
  * and the latest is drawn next. Otherwise a fast drag would replace each picture
- * before it was drawn. And only one old picture stays: a drawn picture covers
- * what is on screen, so what the ones before it could still show is off screen,
- * and it would never be covered there where the worker is given only the
- * canvases near the view. A long drag would keep one more at each step.
+ * before it was drawn. What was drawn before goes chunk by chunk, once drawn
+ * chunks cover it: a canvas can be drawn later than its neighbour, or never
+ * where the worker is given only those near the view.
  *
  * Immutable: each change is a new object, or the same one when nothing changed.
  * Shared by `SpectrogramChannel` and `<daw-spectrogram>`, not meant for apps.
@@ -89,7 +91,11 @@ export class SpectrogramLayers {
     return this.layers.map((layer) => ({
       layer,
       left: shiftBetween(layer.part, this.part),
-      chunks: layer === this.top ? chunksOf(layer.part.length) : this.keptChunks(layer),
+      // One that is on its way stays too: its report can still come.
+      chunks:
+        layer === this.top
+          ? chunksOf(layer.part.length)
+          : [...layer.drawn, ...layer.given].sort((a, b) => a - b),
     }));
   }
 
@@ -107,19 +113,20 @@ export class SpectrogramLayers {
     return this.with(part, this.layers).next(false);
   }
 
-  /** The worker has drawn a chunk of the top layer: one under it takes no report. */
+  /** The worker has drawn a chunk, also of the picture before: its canvas still shows. */
   drawn(id: number, chunk: number): SpectrogramLayers {
-    const { top } = this;
-    if (top.id !== id || top.drawn.has(chunk)) return this;
-    return this.changeTop({ drawn: new Set([...top.drawn, chunk]) }).next(false);
+    const layer = this.layers.find((l) => l.id === id);
+    if (!layer?.given.has(chunk)) return this;
+    const given = without(layer.given, chunk);
+    return this.changed(layer, { given, drawn: new Set([...layer.drawn, chunk]) }).next(false);
   }
 
   /** The worker was given a canvas for a chunk: empty, also where one was drawn that is gone. */
   registered(id: number, chunk: number): SpectrogramLayers {
     const { top } = this;
-    if (top.id !== id || (top.isGiven && !top.drawn.has(chunk))) return this;
-    const drawn = new Set([...top.drawn].filter((other) => other !== chunk));
-    return this.changeTop({ drawn, isGiven: true });
+    if (top.id !== id || top.given.has(chunk)) return this;
+    const given = new Set([...top.given, chunk]);
+    return this.changed(top, { given, drawn: without(top.drawn, chunk) });
   }
 
   /** `SPECTROGRAM_DRAW_LIMIT_MS` is over for a layer: it counts as drawn. */
@@ -128,53 +135,87 @@ export class SpectrogramLayers {
     return this.with(this.part, [this.top]).next(true);
   }
 
-  private with(part: SpectrogramPart, layers: readonly SpectrogramLayer[]): SpectrogramLayers {
-    const next = new SpectrogramLayers(part, layers);
-    const kept = layers.filter((l) => l === next.top || next.keptChunks(l).length > 0);
-    return kept.length === layers.length ? next : new SpectrogramLayers(part, kept);
+  private changed(layer: SpectrogramLayer, change: Partial<SpectrogramLayer>): SpectrogramLayers {
+    return this.with(
+      this.part,
+      this.layers.map((l) => (l === layer ? { ...l, ...change } : l))
+    );
   }
 
-  private changeTop(change: Partial<SpectrogramLayer>): SpectrogramLayers {
-    return this.with(this.part, [...this.layers.slice(0, -1), { ...this.top, ...change }]);
+  private with(part: SpectrogramPart, layers: readonly SpectrogramLayer[]): SpectrogramLayers {
+    return new SpectrogramLayers(part, withoutCovered(layers, part));
   }
 
   /** The picture of the part that waits, once the one before it is there. */
   private next(isOver: boolean): SpectrogramLayers {
     // The worker draws what is on screen first and together, so one chunk is enough.
-    if (this.top.isGiven && this.top.drawn.size === 0 && !isOver) return this;
+    if (this.top.given.size > 0 && this.top.drawn.size === 0 && !isOver) return this;
     if (compareParts(this.top.part, this.part) === 'same') return this;
-    const old = this.layers.filter((layer) => layer.drawn.size > 0).slice(-1);
+    // A canvas under the last picture that was not drawn by now never is.
+    const old = this.layers.map((l) =>
+      l === this.top && !isOver ? l : { ...l, given: new Set<number>() }
+    );
     return this.with(this.part, [...old, emptyLayer(this.top.id + 1, this.part)]);
   }
-
-  /** The drawn chunks of a layer that no drawn chunk above it covers. */
-  private keptChunks(layer: SpectrogramLayer): number[] {
-    const above = this.layers
-      .slice(this.layers.indexOf(layer) + 1)
-      .flatMap((l) => [...l.drawn].map((chunk) => this.spanOf(l, chunk)))
-      .sort(([a], [b]) => a - b);
-    return [...layer.drawn]
-      .sort((a, b) => a - b)
-      .filter((chunk) => {
-        const [from, to] = this.spanOf(layer, chunk);
-        const covered = above.reduce((at, [a, b]) => (a <= at ? Math.max(at, b) : at), from);
-        return covered < to;
-      });
-  }
-
-  /** Where a chunk of a layer lies on the clip, cut at the clip's ends. */
-  private spanOf(layer: SpectrogramLayer, chunk: number): readonly [number, number] {
-    const left = shiftBetween(layer.part, this.part);
-    const to = Math.min((chunk + 1) * MAX_CANVAS_WIDTH, layer.part.length);
-    return [Math.max(0, left + chunk * MAX_CANVAS_WIDTH), Math.min(this.part.length, left + to)];
-  }
 }
+
+/** Where a chunk of a layer lies on a clip that has `part` now, cut at the clip's ends. */
+function spanOf(layer: SpectrogramLayer, chunk: number, part: SpectrogramPart): Span {
+  const left = shiftBetween(layer.part, part);
+  const to = Math.min((chunk + 1) * MAX_CANVAS_WIDTH, layer.part.length);
+  return [Math.max(0, left + chunk * MAX_CANVAS_WIDTH), Math.min(part.length, left + to)];
+}
+
+const isCovered = ([from, to]: Span, by: readonly Span[]): boolean =>
+  [...by]
+    .sort(([a], [b]) => a - b)
+    .reduce((at, [a, b]) => (a <= at ? Math.max(at, b) : at), from) >= to;
+
+/**
+ * The layers without the chunks that drawn ones of the others cover, the oldest
+ * gone first. All show the same audio in the same place, so a chunk is also covered
+ * by an older one: that keeps their number bounded while an edge moves on.
+ */
+function withoutCovered(
+  layers: readonly SpectrogramLayer[],
+  part: SpectrogramPart
+): readonly SpectrogramLayer[] {
+  const top = layers[layers.length - 1];
+  const spans = new Map(
+    layers.map((layer) => [
+      layer.id,
+      new Map([...layer.drawn].map((chunk) => [chunk, spanOf(layer, chunk, part)])),
+    ])
+  );
+  const kept = layers.map((layer) => {
+    const own = spans.get(layer.id)!;
+    if (layer === top) return layer;
+    const isNeeded = (span: Span) =>
+      !isCovered(
+        span,
+        [...spans.values()].flatMap((of) => [...of.values()])
+      );
+    for (const [chunk, span] of [...own]) {
+      own.delete(chunk);
+      if (isNeeded(span)) own.set(chunk, span);
+    }
+    // Only by newer ones: under a picture that is older, it takes that one's place.
+    const above = [...spans].filter(([id]) => id > layer.id).flatMap(([, of]) => [...of.values()]);
+    const given = [...layer.given].filter((chunk) => !isCovered(spanOf(layer, chunk, part), above));
+    if (own.size === layer.drawn.size && given.length === layer.given.size) return layer;
+    return { ...layer, drawn: new Set(own.keys()), given: new Set(given) };
+  });
+  return kept.filter((l) => l === top || l.drawn.size + l.given.size > 0);
+}
+
+const without = (chunks: ReadonlySet<number>, chunk: number): ReadonlySet<number> =>
+  new Set([...chunks].filter((other) => other !== chunk));
 
 const emptyLayer = (id: number, part: SpectrogramPart): SpectrogramLayer => ({
   id,
   part,
   drawn: new Set(),
-  isGiven: false,
+  given: new Set(),
 });
 
 const chunksOf = (length: number): number[] =>

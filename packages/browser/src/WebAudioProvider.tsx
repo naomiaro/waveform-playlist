@@ -614,7 +614,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
 
   // The mixer setters, reorder, undo and redo: all
   // through the arrangement, engine or not.
-  const [dragGuard] = useState(createDragGuard);
+  const [dragGuard] = useState(() => createDragGuard(zoomSamplesPerPixelRef));
   const editing = useArrangementEditing(arrangement, dragGuard);
   // Moves and trims without a drag (#1113), drawn as a drag's preview is.
   const clipEditing = useClipEditing({

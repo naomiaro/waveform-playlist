@@ -87,6 +87,11 @@ export function useClipEditing(options: ClipEditingOptions): ClipEditingHandle {
   // Unmounted or hidden while a key is held: nothing hears it come up.
   useEffect(() => () => editing.cancel(), [editing]);
 
+  // A zoom that is asked for and not drawn: the held clip was measured at the old one.
+  const cancelIfZooming = useCallback(() => {
+    if (dragGuard.isZooming(viewRef.current.samplesPerPixel)) editing.cancel();
+  }, [dragGuard, editing]);
+
   return useMemo<ClipEditingHandle>(
     () => ({
       get heldClipId() {
@@ -97,8 +102,14 @@ export function useClipEditing(options: ClipEditingOptions): ClipEditingHandle {
         snapRef.current = snap;
         return editing;
       },
-      keyUp: (event) => editing.keyUp(event),
-      release: () => editing.release(),
+      keyUp: (event) => {
+        cancelIfZooming();
+        editing.keyUp(event);
+      },
+      release: () => {
+        cancelIfZooming();
+        editing.release();
+      },
       cancel: () => editing.cancel(),
       onFollow: (listener) => {
         followers.add(listener);
@@ -112,6 +123,6 @@ export function useClipEditing(options: ClipEditingOptions): ClipEditingHandle {
         callPastAdapter(arrangement, () => arrangement.removeClip(clipId));
       },
     }),
-    [editing, followers, dragGuard, arrangement]
+    [editing, followers, dragGuard, arrangement, cancelIfZooming]
   );
 }

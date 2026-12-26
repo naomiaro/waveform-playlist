@@ -2,6 +2,7 @@
  * A clip drawn as a spectrogram, one of its edges held, in both editors: the
  * picture stays where its audio is on the timeline and is never blank, the part
  * that comes free is drawn while the edge is held, and the release changes nothing.
+ * In a clip wide enough for two canvases a channel, the second is never blank either.
  * A zoom while a clip is held, at an edge or to move it, cancels the drag.
  *
  * The clip has a burst of noise every second. Each frame reads the clip's
@@ -16,6 +17,10 @@ const SRC = '/@fs' + process.cwd() + '/packages';
 const SAMPLES_PER_PIXEL = 400;
 const CLIP = { start: 2, offset: 1.2, duration: 5.2, sourceDuration: 9 };
 const BURSTS = [1, 2, 3, 4, 5, 6, 7];
+/** 1440 px: a canvas ends 1000 px from the clip's start. */
+const WIDE_CLIP = { start: 1, offset: 1, duration: 12, sourceDuration: 14 };
+const CANVAS_WIDTH = 1000;
+const PIXELS_A_SECOND = 48000 / SAMPLES_PER_PIXEL;
 /** The pixel of the timeline that a second of the audio is at. */
 const pixel = (second: number, zoom = 1) =>
   ((second - CLIP.offset + CLIP.start) * 48000) / (zoom * SAMPLES_PER_PIXEL);
@@ -33,7 +38,7 @@ interface Shot {
 }
 
 /** Puts one clip on the page; `window.shoot()` then gives what it shows. */
-async function open(page: Page, editor: Editor) {
+async function open(page: Page, editor: Editor, times = CLIP, numberOfChannels = 1) {
   await page.goto(
     `${BASE}/${editor === 'react' ? 'react-spectrogram-fixture' : 'spectrogram'}.html`
   );
@@ -42,13 +47,15 @@ async function open(page: Page, editor: Editor) {
     editor
   );
   await page.evaluate(
-    async ({ editor, src, samplesPerPixel, times, bursts }) => {
+    async ({ editor, src, samplesPerPixel, times, bursts, numberOfChannels }) => {
       const rate = 48000;
       const length = times.sourceDuration * rate;
-      const audioBuffer = new AudioBuffer({ numberOfChannels: 1, sampleRate: rate, length });
-      const data = audioBuffer.getChannelData(0);
-      for (const second of bursts) {
-        for (let i = 0; i < rate / 20; i++) data[second * rate + i] = Math.random() * 1.6 - 0.8;
+      const audioBuffer = new AudioBuffer({ numberOfChannels, sampleRate: rate, length });
+      for (let channel = 0; channel < numberOfChannels; channel++) {
+        const data = audioBuffer.getChannelData(channel);
+        for (const second of bursts) {
+          for (let i = 0; i < rate / 20; i++) data[second * rate + i] = Math.random() * 1.6 - 0.8;
+        }
       }
       const clip = { id: 'c', name: 'c', gain: 1, ...times, audioBuffer };
       const config = { fftSize: 64, hopSize: 16 };
@@ -77,18 +84,49 @@ async function open(page: Page, editor: Editor) {
         const zoomOut = () => (element.samplesPerPixel = 2 * samplesPerPixel);
         Object.assign(window, { zoomOut });
       }
+      /** The canvases of each channel. */
+      const channelsOf = (box: HTMLElement) => {
+        const elements = [...box.querySelectorAll('daw-spectrogram')];
+        const roots = elements.length > 0 ? elements.map((el) => el.shadowRoot!) : [box];
+        const canvases = roots.flatMap((el) => [...el.querySelectorAll('canvas')]);
+        const topOf = (el: Element) => Math.round(el.getBoundingClientRect().top);
+        const tops = [...new Set(canvases.map(topOf))];
+        return tops.map((top) => canvases.filter((canvas) => topOf(canvas) === top));
+      };
+      const pixels = new OffscreenCanvas(4, 4).getContext('2d', { willReadFrequently: true })!;
+      /** One column is read: whole canvases in each frame would slow the page down. */
+      const hasPicture = (canvas: HTMLCanvasElement) => {
+        pixels.clearRect(0, 0, 4, 4);
+        pixels.drawImage(canvas, Math.min(20, canvas.width - 1), 0, 1, canvas.height, 0, 0, 4, 4);
+        return pixels.getImageData(1, 1, 1, 1).data[3] > 0;
+      };
       const height = 40;
       const copy = new OffscreenCanvas(1000, height).getContext('2d', {
         willReadFrequently: true,
       })!;
       Object.assign(window, {
+        covers(from: number, to: number) {
+          const box = root.querySelector<HTMLElement>('.clip-container, [data-clip-container]');
+          if (!box) return null;
+          const { left, width } = box.getBoundingClientRect();
+          const origin = left - parseFloat(getComputedStyle(box).left);
+          const isCovered = channelsOf(box).map((canvases) => {
+            const drawn = canvases.filter(hasPicture).map((el) => el.getBoundingClientRect());
+            const spans = drawn.sort((a, b) => a.left - b.left);
+            const end = spans.reduce(
+              (at, span) => (span.left - origin <= at + 1 ? Math.max(at, span.right - origin) : at),
+              from
+            );
+            return end >= to - 1;
+          });
+          return { width: Math.round(width), channels: isCovered };
+        },
         shoot() {
           const box = root.querySelector<HTMLElement>('.clip-container, [data-clip-container]');
           if (!box) return null;
           const { left, width } = box.getBoundingClientRect();
           copy.clearRect(0, 0, 1000, height);
-          const drawing = box.querySelector('daw-spectrogram')?.shadowRoot ?? box;
-          for (const canvas of drawing.querySelectorAll('canvas')) {
+          for (const canvas of channelsOf(box).flat()) {
             const at = canvas.getBoundingClientRect();
             copy.drawImage(canvas, Math.round(at.left - left), 0, Math.round(at.width), height);
           }
@@ -113,7 +151,14 @@ async function open(page: Page, editor: Editor) {
         },
       });
     },
-    { editor, src: SRC, samplesPerPixel: SAMPLES_PER_PIXEL, times: CLIP, bursts: BURSTS }
+    {
+      editor,
+      src: SRC,
+      samplesPerPixel: SAMPLES_PER_PIXEL,
+      times,
+      bursts: BURSTS,
+      numberOfChannels,
+    }
   );
 }
 
@@ -163,6 +208,21 @@ async function hold(page: Page, part: keyof typeof PARTS, dx: number): Promise<S
   return page.evaluate(() => (window as unknown as { shots: Shot[] }).shots);
 }
 
+/** In a frame: the box's width, and for each channel whether it is drawn in a part of the timeline. */
+interface Cover {
+  width: number;
+  channels: boolean[];
+}
+interface CoverPage {
+  covers(from: number, to: number): Cover;
+  covered: Cover[];
+}
+const covers = (page: Page, from: number, to: number) =>
+  page.evaluate(([from, to]) => (window as unknown as CoverPage).covers(from, to), [
+    from,
+    to,
+  ] as const);
+
 /** `@webcomponents` for React too: the area whose server its page is on. */
 const TAGS = { tag: ['@webcomponents', '@spectrogram'] };
 const EDITORS: Editor[] = ['react', 'dawcore'];
@@ -210,6 +270,66 @@ for (const editor of EDITORS) {
       await page.keyboard.up('Alt');
       await expectDrawn(page, CLIP.offset - 0.5, end);
     });
+
+    for (const edge of ['left', 'right'] as const) {
+      for (const by of ['pointer', 'key'] as const) {
+        test(`${edge} edge, ${by}: what lies beyond the end of a canvas is never blank`, async ({
+          page,
+          browserName,
+        }) => {
+          // Read back while the worker computes, a canvas is empty in Firefox also when it is
+          // on the screen (films of the same drags show it).
+          test.skip(browserName === 'firefox', 'the canvases cannot be read back in each frame');
+          await page.setViewportSize({ width: 2000, height: 700 });
+          await open(page, editor, WIDE_CLIP, 2);
+          const end = (WIDE_CLIP.start + WIDE_CLIP.duration) * PIXELS_A_SECOND;
+          const start = WIDE_CLIP.start * PIXELS_A_SECOND;
+          const whole = { width: end - start, channels: [true, true] };
+          await expect.poll(() => covers(page, start, end), { timeout: 15_000 }).toEqual(whole);
+          const film = () =>
+            page.evaluate(
+              ([from, to]) => {
+                const page = window as unknown as CoverPage;
+                page.covered = [];
+                const next = () => {
+                  page.covered.push(page.covers(from, to));
+                  requestAnimationFrame(next);
+                };
+                next();
+              },
+              // Not what comes free at the right edge, which can be waiting.
+              [start + CANVAS_WIDTH, end] as const
+            );
+
+          // Out and back in, 60 px, a pixel or two a step.
+          const steps = 30;
+          if (by === 'pointer') {
+            const handle = (await page.locator(PARTS[edge]).first().boundingBox())!;
+            const [x, y] = [handle.x + handle.width / 2, handle.y + handle.height * 0.7];
+            await page.mouse.move(x, y);
+            await page.mouse.down();
+            await film();
+            for (let i = 1; i <= 2 * steps; i++) {
+              const out = 2 * (i <= steps ? i : 2 * steps - i);
+              await page.mouse.move(x + (edge === 'left' ? -out : out), y);
+              await page.waitForTimeout(16);
+            }
+          } else {
+            await page.locator('[role="option"]').first().focus();
+            await film();
+            for (let i = 0; i < 2 * steps; i++) {
+              await page.keyboard.down(edge === 'left' ? '[' : '}');
+              await page.waitForTimeout(16);
+            }
+          }
+          const frames = await page.evaluate(() => (window as unknown as CoverPage).covered);
+          expect(frames.length).toBeGreaterThan(20);
+          expect(new Set(frames.map(({ width }) => width)).size).toBeGreaterThan(10);
+          const black = frames.filter(({ channels }) => channels.includes(false));
+          expect(black).toHaveLength(0);
+        });
+      }
+    }
 
     test('the right edge: Escape brings back the clip as it was', async ({ page }) => {
       const end = CLIP.offset + CLIP.duration;

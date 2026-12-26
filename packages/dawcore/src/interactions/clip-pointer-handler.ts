@@ -500,8 +500,9 @@ export class ClipPointerHandler {
   /** Processes pointerup events to finalize and dispatch result events. */
   onPointerUp(e: PointerEvent): void {
     if (this._mode === null) return;
-    // Hidden by the page during the drag: nobody saw where the clip would go.
-    if (this._clipContainer && !isElementShown(this._clipContainer)) {
+    // Hidden by the page during the drag: nobody saw where the clip would go. Or a
+    // zoom or a tempo that is not drawn yet.
+    if ((this._clipContainer && !isElementShown(this._clipContainer)) || this.isOutdated) {
       this.onPointerCancel(e);
       return;
     }

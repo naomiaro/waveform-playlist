@@ -36,11 +36,18 @@ function setup(visibleEndPx = 500) {
     bufferEndPx: visibleEndPx,
     samplesPerPixel: 100,
   });
-  /** The draws the worker was asked for, each finished by the test. */
-  const draws: Array<{ ids: string[]; finish: () => void }> = [];
+  /** The draws the worker was asked for, each finished by the test: drawn, then shown. */
+  const draws: Array<{ ids: string[]; done: () => void; show: () => void; finish: () => void }> =
+    [];
   mockPool.renderChunks.mockImplementation(
-    ({ canvasIds }: { canvasIds: string[] }) =>
-      new Promise<void>((resolve) => draws.push({ ids: canvasIds, finish: resolve }))
+    ({ canvasIds: ids }: { canvasIds: string[] }, _generation: number, show: () => void) =>
+      new Promise<void>((done) => {
+        const finish = () => {
+          done();
+          show();
+        };
+        draws.push({ ids, done, show, finish });
+      })
   );
   return { orch, mockPool, draws };
 }
@@ -63,6 +70,20 @@ describe('SpectrogramOrchestrator: onDrawn', () => {
     await settle();
     draws[1].finish();
     await settle();
+    expect(onDrawn).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits until the browser has the drawing; the next draw does not', async () => {
+    const { orch, draws } = setup();
+    const onDrawn = vi.fn();
+    orch.registerCanvas(canvas({ onDrawn }));
+    orch.registerCanvas(canvas({ canvasId: 'other', channelIndex: 1 }));
+    await settle();
+    draws[0].done();
+    await settle();
+    expect(draws).toHaveLength(2);
+    expect(onDrawn).not.toHaveBeenCalled();
+    draws[0].show();
     expect(onDrawn).toHaveBeenCalledTimes(1);
   });
 
@@ -138,6 +159,26 @@ describe('SpectrogramOrchestrator: onDrawn', () => {
     expect(ready).not.toHaveBeenCalled();
     draws[1].finish();
     await settle();
+    expect(ready).toHaveBeenCalledTimes(1);
+  });
+
+  it('a track is ready without a canvas that is gone when nothing replaces it', async () => {
+    const { orch, mockPool, draws } = setup(1500);
+    let computed = () => {};
+    mockPool.computeFFT.mockImplementationOnce(
+      () => new Promise((resolve) => (computed = () => resolve({ cacheKey: 'k' })))
+    );
+    const ready = vi.fn();
+    orch.addEventListener('viewport-ready', ready);
+    orch.registerCanvas(canvas({ widthPx: 1000 }));
+    orch.registerCanvas(canvas({ canvasId: 'two', chunkIndex: 1, globalPixelOffset: 1000 }));
+    await settle();
+    orch.unregisterCanvas('two');
+    computed();
+    await settle();
+    draws[0].finish();
+    await settle();
+    expect(draws.map(({ ids }) => ids)).toEqual([['one']]);
     expect(ready).toHaveBeenCalledTimes(1);
   });
 

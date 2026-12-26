@@ -213,6 +213,16 @@ describe('<daw-editor>: the tempo changes while an edge is held', () => {
     });
   }
 
+  it('a drag released before the zoom is drawn is cancelled', async () => {
+    const page = await mounted({ callbacks: false });
+    page.hold('right', -48);
+    page.editor.ticksPerPixel = 8;
+    page.release(-48);
+    await page.settled();
+    expect(page.box()).toEqual({ left: '0px', width: '480px' });
+    expect(page.trims).not.toHaveBeenCalled();
+  });
+
   it('a zoom that changes nothing on the screen leaves the trim', async () => {
     const { editor, settled, box, trims, hold, release } = await mounted({ callbacks: false });
     hold('right', -48);

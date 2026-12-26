@@ -5597,7 +5597,7 @@ export type { SpectrogramIntegration } from '@waveform-playlist/browser/web-audi
 // spectrogramOffsetSamples, spectrogramDurationSamples) and mounts new canvases when they change;
 // the old ones stay under them, unregistered, until the new ones are drawn.
 // onDrawn: () => void, called by SpectrogramProvider once the canvas is drawn for the first time. An
-// integration that never calls it keeps the old picture for up to a second at each step of a trim.
+// integration that never calls it keeps the old picture for up to 1.5 seconds at each step of a trim.
 // viewNumber / getScrollContainer: the provider's number for the canvas's view
 // (usePlaybackControls().getViewNumber) and a getter for that view's scrolling element. The
 // library's views pass both for every canvas, also with one view, so their canvas ids end

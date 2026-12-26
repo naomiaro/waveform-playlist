@@ -66,7 +66,7 @@ export interface SpectrogramCanvasRegistration {
   /**
    * Called once, when the canvas has first been drawn. Until then the view keeps
    * the picture the clip had, while its edge is trimmed for example; a receiver
-   * that never calls it holds that picture for a second at each change.
+   * that never calls it holds that picture for 1.5 seconds at each change.
    */
   onDrawn?: () => void;
 }

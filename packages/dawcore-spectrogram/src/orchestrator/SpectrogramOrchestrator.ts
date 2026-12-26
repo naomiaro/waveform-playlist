@@ -12,9 +12,10 @@ import {
   shownValue,
   isPositiveFinite,
 } from '@waveform-playlist/core';
-import { createSpectrogramWorkerPool, SpectrogramAbortError } from '../worker';
+import { SpectrogramAbortError } from '../worker';
+import { createReportingWorkerPool } from '../worker/createSpectrogramWorkerPool';
 import { clipErrorAction } from './render-rules';
-import type { SpectrogramWorkerApi } from '../worker';
+import type { ReportingWorkerApi } from '../worker/createSpectrogramWorker';
 import { computePaddedFftRange } from '../computation/fftSampleRange';
 import { segmentSampleAt } from '../computation/segmentSamples';
 import { ColorLUTCache } from './color-lut-cache';
@@ -109,7 +110,7 @@ interface CanvasEntry extends CanvasMeta {
 }
 
 export class SpectrogramOrchestrator extends EventTarget {
-  protected pool: SpectrogramWorkerApi;
+  protected pool: ReportingWorkerApi;
   protected config: SpectrogramConfig;
   protected colorMap: ColorMapValue;
   protected devicePixelRatio: number;
@@ -140,7 +141,7 @@ export class SpectrogramOrchestrator extends EventTarget {
   constructor(opts: SpectrogramOrchestratorOptions) {
     super();
     const poolSize = opts.workerPoolSize ?? 2;
-    this.pool = createSpectrogramWorkerPool(opts.workerFactory, poolSize);
+    this.pool = createReportingWorkerPool(opts.workerFactory, poolSize);
     this.config = opts.config;
     this.colorMap = opts.colorMap ?? DEFAULT_SPECTROGRAM_COLOR_MAP;
     this.devicePixelRatio =
@@ -472,7 +473,7 @@ export class SpectrogramOrchestrator extends EventTarget {
   ): Promise<boolean> {
     let drawn = true;
     if (canvases.length === 0) return drawn;
-    const groups = renderGroups(canvases);
+    const groups = renderGroups(canvases, this.clips);
     for (const group of groups) {
       if (this.generation !== generation || this.disposed) return drawn;
       if (!(await this.renderGroup(group, generation, viewport))) drawn = false;
@@ -615,9 +616,9 @@ export class SpectrogramOrchestrator extends EventTarget {
         rangeDb: this.config.rangeDb ?? SPECTROGRAM_DEFAULTS.rangeDb,
         channelIndex: first.channelIndex,
       },
-      generation
+      generation,
+      () => this.reportDrawn(current)
     );
-    this.reportDrawn(current);
     return current.length === group.length;
   }
 
@@ -641,7 +642,7 @@ export class SpectrogramOrchestrator extends EventTarget {
     viewport: ViewportState
   ): Promise<void> {
     if (canvases.length === 0) return;
-    const groups = renderGroups(canvases);
+    const groups = renderGroups(canvases, this.clips);
     for (const group of groups) {
       if (this.generation !== generation || this.disposed) return;
       await this.yieldUntilIdle();
@@ -671,11 +672,18 @@ export class SpectrogramOrchestrator extends EventTarget {
   }
 }
 
-/** The groups drawn together: neighbouring chunks of one channel, made for one part. */
-function renderGroups(canvases: readonly CanvasEntry[]): CanvasEntry[][] {
+/**
+ * The groups drawn together: neighbouring chunks of one channel, made for one
+ * part. A canvas without a part of its own has the clip's, which its neighbour
+ * was perhaps given when `setClipPart` was called between the two registrations.
+ */
+function renderGroups(
+  canvases: readonly CanvasEntry[],
+  clips: ReadonlyMap<ClipId, ClipPart>
+): CanvasEntry[][] {
   const byPart = new Map<string, CanvasEntry[]>();
   for (const canvas of canvases) {
-    const { part } = canvas;
+    const part = canvas.part ?? clips.get(canvas.clipId);
     const key = part ? `${part.offsetSamples}-${part.durationSamples}` : '';
     byPart.set(key, [...(byPart.get(key) ?? []), canvas]);
   }

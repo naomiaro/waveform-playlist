@@ -94,6 +94,47 @@ describe('SpectrogramChannel keeps the picture until the new one is drawn', () =
     expect(page.lefts()).toEqual([0]);
   });
 
+  it.each([
+    ['two', 1500, 1530],
+    ['three', 2500, 2530],
+  ])('with %s chunks in view, each stays until its own is on the screen', (_what, from, to) => {
+    const page = mount(at(120, from));
+    page.draw();
+    const old = page.canvases();
+    page.trim(at(120, to));
+    const fresh = page.canvases().slice(old.length);
+    const reports = page.registered.splice(0).map((reg) => reg.onDrawn!);
+    expect(reports).toHaveLength(old.length);
+    // The last first: the chunks are reported in any order, and shown one by one.
+    for (let i = reports.length - 1; i >= 0; i--) {
+      expect(page.canvases()).toEqual([...old.slice(0, i + 1), ...fresh]);
+      act(() => reports[i]());
+      frame();
+      expect(page.canvases()).toEqual([...old.slice(0, i + 1), ...fresh]);
+      frame();
+    }
+    expect(page.canvases()).toEqual(fresh);
+  });
+
+  it('a chunk drawn after the edge moved on covers its place all the same', () => {
+    const page = mount(at(120, 1500));
+    page.draw();
+    const [, oldSecond] = page.canvases();
+    page.trim(at(120, 1510));
+    const [first, second] = page.registered.splice(0);
+    const freshSecond = page.canvases()[3];
+    act(() => first.onDrawn!());
+    frame();
+    frame();
+    page.trim(at(120, 1520)); // the next picture is on its way
+    expect(page.canvases()).toEqual(expect.arrayContaining([oldSecond, freshSecond]));
+    act(() => second.onDrawn!());
+    frame();
+    frame();
+    expect(page.canvases()).not.toContain(oldSecond);
+    expect(page.canvases()).toContain(freshSecond);
+  });
+
   it('a moving edge registers one picture at a time, and the latest part last', () => {
     const page = mount(at(120, 600));
     const { trim, registered, lefts } = page;

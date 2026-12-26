@@ -384,12 +384,14 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       publishedRef.current = false;
 
       // Canceled (Escape, focus loss, unmount), or released where the page has
-      // hidden the clip, as `<daw-editor>` and a held key do: nothing was changed but the
+      // hidden the clip or before another zoom is drawn, as `<daw-editor>` and a
+      // held key do: nothing was changed but the
       // preview. A canceled move needs nothing: the Feedback plugin puts the
       // clip back and no arrangement edit has been committed.
       const { element } = (event.operation.source ?? {}) as { element?: Element };
       const isHidden = element !== undefined && !isElementShown(element);
-      if (event.canceled || !data || isHidden) {
+      const isZooming = dragGuard?.isZooming(samplesPerPixel) ?? false;
+      if (event.canceled || !data || isHidden || isZooming) {
         if (drag) preview?.publish(null);
         return;
       }
@@ -430,7 +432,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
         callPastAdapter(arrangement, () => arrangement.moveClip(clipId, moveDelta));
       }
     },
-    [samplesPerPixel, sampleRate, arrangement, preview, commitTrim, endGuard]
+    [samplesPerPixel, sampleRate, arrangement, preview, commitTrim, endGuard, dragGuard]
   );
 
   return {

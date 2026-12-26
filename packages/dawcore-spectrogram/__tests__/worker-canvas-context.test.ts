@@ -95,7 +95,10 @@ const register = (canvasId: string, canvas: FakeCanvas) =>
 
 const unregister = (canvasId: string) => handler({ data: { type: 'unregister-canvas', canvasId } });
 
-function draw(canvasIds: string[], options: { width?: number; dpr?: number } = {}) {
+function draw(
+  canvasIds: string[],
+  options: { width?: number; dpr?: number; reportsShown?: boolean } = {}
+) {
   const id = `render-${nextRender++}`;
   handler({
     data: {
@@ -116,6 +119,7 @@ function draw(canvasIds: string[], options: { width?: number; dpr?: number } = {
       gainDb: 20,
       rangeDb: 80,
       channelIndex: 0,
+      reportsShown: options.reportsShown,
     },
   });
   return posted.find((message) => message.id === id);
@@ -204,6 +208,24 @@ describe('spectrogram worker: one context per canvas', () => {
     expect(draw(['a'])?.type).toBe('done');
     expect(replacement.context.picture).toBe('drawn');
     expect(old.context.picture).toBe('blank');
+  });
+
+  it('says that a drawing is shown after two frames of its own, when asked', () => {
+    const frames: Array<() => void> = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: () => void) => frames.push(callback));
+    register('a', makeCanvas().canvas);
+    draw(['a']);
+    expect(frames).toHaveLength(0);
+    const { id } = draw(['a'], { reportsShown: true })!;
+    const types = () => posted.filter((message) => message.id === id).map(({ type }) => type);
+    frames.shift()!();
+    expect(types()).toEqual(['done']);
+    frames.shift()!();
+    expect(types()).toEqual(['done', 'shown']);
+    // A worker without frames.
+    vi.stubGlobal('requestAnimationFrame', undefined);
+    draw(['a'], { reportsShown: true });
+    expect(posted[posted.length - 1].type).toBe('shown');
   });
 
   it('draws nothing on a released canvas', () => {

@@ -249,6 +249,56 @@ describe('an outside change cancels a React drag (#848)', () => {
     expect(stopsInCommit).toEqual([1]);
   });
 
+  it('a drag released before the zoom is drawn is cancelled', async () => {
+    const view = mount([track('A', [clip('c', 2, 1)])]);
+    await act(flush);
+    const trimClip = vi.spyOn(view.arrangement, 'trimClip');
+    await startDrag(draggableOf('c', 'right'));
+    await act(async () => {
+      manager!.actions.move({ to: { x: 290, y: 10 } });
+      await flush();
+    });
+    const drawn = zoom.samplesPerPixel;
+    await act(async () => {
+      zoom.zoomOut();
+      expect(zoom.samplesPerPixel).toBe(drawn);
+      manager!.actions.stop();
+      await flush();
+    });
+    expect(zoom.samplesPerPixel).not.toBe(drawn);
+    expect(trimClip).not.toHaveBeenCalled();
+  });
+
+  it('a zoom there and back before it is drawn leaves the drag', async () => {
+    const view = mount([track('A', [clip('c', 2, 1)])]);
+    await act(flush);
+    const trimClip = vi.spyOn(view.arrangement, 'trimClip');
+    await startDrag(draggableOf('c', 'right'));
+    await act(async () => {
+      zoom.zoomOut();
+      zoom.zoomIn();
+      await flush();
+    });
+    expect(dragging()).toBe(true);
+    await moveAndDrop(290);
+    expect(trimClip).toHaveBeenCalledTimes(1);
+  });
+
+  it('a drag that starts before the zoom is drawn stops when it is', async () => {
+    mount([track('A', [clip('c', 2, 1)])]);
+    await act(flush);
+    const id = draggableOf('c', 'right');
+    await act(async () => {
+      zoom.zoomOut();
+      manager!.actions.setDragSource(id);
+      manager!.actions.start({ source: id, coordinates: { x: 300, y: 10 } });
+      await flush();
+      expect(dragging()).toBe(true);
+    });
+    await act(flush);
+    expect(dragging()).toBe(false);
+  });
+
   describe('the clips stop being editable while one is held', () => {
     interface Page {
       enabled: boolean;
@@ -327,6 +377,15 @@ describe('an outside change cancels a React drag (#848)', () => {
         manager!.actions.stop({ canceled: true });
         await flush();
       });
+    });
+
+    it('a drag that has ended is not stopped again', async () => {
+      await mountViews(1);
+      await startDrag(draggableOf('c', 'right'));
+      await moveAndDrop(290);
+      const stop = vi.spyOn(manager!.actions, 'stop');
+      await change({ enabled: false, shown: 'visible' });
+      expect(stop).not.toHaveBeenCalled();
     });
 
     it('switched off between the press and its first move: no drag starts', async () => {

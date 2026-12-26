@@ -387,6 +387,28 @@ describe('the keys that move and trim', () => {
     }
   });
 
+  it.each([
+    ['released', 'keyup'],
+    ['that loses the focus', 'focusout'],
+    ['pressed', 'keydown'],
+  ])('a key %s before the zoom is drawn stores nothing', async (_what, type) => {
+    const { arrangement } = await mount({ zoomLevels: [480, 960] });
+    focus('a');
+    const held = { shiftKey: true, bubbles: true, cancelable: true, key: 'ArrowRight' };
+    const send = (type: string) =>
+      document.activeElement!.dispatchEvent(new KeyboardEvent(type, { ...held, code: held.key }));
+    if (type !== 'keydown') act(() => void send('keydown'));
+    act(() => {
+      controls.zoomOut();
+      expect(option('a').style.width).toBe('100px');
+      if (type === 'focusout') option('a').blur();
+      else send(type);
+    });
+    expect([option('a').style.left, option('a').style.width]).toEqual(['50px', '50px']);
+    if (type === 'keydown') act(() => void send('keyup'));
+    expect(times(arrangement, 'a')).toEqual([1, 1]);
+  });
+
   it('a zoom that is at its end already leaves the held key', async () => {
     const { arrangement } = await mount({ zoomLevels: [480, 960] });
     focus('a');

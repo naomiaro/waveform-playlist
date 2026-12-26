@@ -44,8 +44,8 @@ interface Sent {
   onDrawn: Array<() => void>;
 }
 
-/** A clip of 2 s (`long`: 45 s) from second 1 of its audio, at 1 s on the timeline, 100 px a second. */
-async function mounted({ tempo = false, two = false, long = false } = {}) {
+/** A clip of 2 s (or of `long` seconds) from second 1 of its audio, at 1 s on the timeline, 100 px a second. */
+async function mounted({ tempo = false, two = false, long = 0 } = {}) {
   const sent: Sent[] = [];
   const live = new Set<string>();
   let part = { offsetSamples: NaN, durationSamples: NaN };
@@ -90,8 +90,8 @@ async function mounted({ tempo = false, two = false, long = false } = {}) {
   const clip = createClipFromSeconds({
     start: 1,
     offset: 1,
-    duration: long ? 45 : 2,
-    audioBuffer: makeAudioBuffer(long ? 50 : 5),
+    duration: long || 2,
+    audioBuffer: makeAudioBuffer(long + 5),
   });
   const other = createClipFromSeconds({ start: 10, duration: 2, audioBuffer: makeAudioBuffer(5) });
   const track = createTrack({ name: 's', clips: two ? [clip, other] : [clip] });
@@ -268,6 +268,20 @@ describe('<daw-editor>: the edge of a spectrogram clip is held', () => {
     expect(page.places()).toEqual([100]);
   });
 
+  it.each(['keyup', 'focusout'])(
+    'a zoom, then a %s before it is drawn: nothing is stored',
+    async (end) => {
+      const page = await mounted();
+      await page.key('keydown', ']');
+      page.editor.samplesPerPixel = 960;
+      if (end === 'keyup') await page.key('keyup', ']');
+      else page.editor.shadowRoot.activeElement.blur();
+      await page.settled();
+      expect(page.editor.arrangement.canUndo).toBe(false);
+      expect(page.element().style.width).toBe('100px');
+    }
+  );
+
   it('new audio while the edge is held is drawn from the held part', async () => {
     const page = await mounted();
     await page.drawn();
@@ -320,7 +334,7 @@ describe('<daw-editor>: the edge of a spectrogram clip is held', () => {
     ]);
   });
 
-  it('a picture that is never reported as drawn holds the next for a second', async () => {
+  it('a picture that is never reported as drawn holds the next until the limit', async () => {
     const page = await mounted();
     await page.drawn();
     await page.hold('left', 10);
@@ -332,7 +346,7 @@ describe('<daw-editor>: the edge of a spectrogram clip is held', () => {
     expect(page.places()).toEqual([120]);
   });
 
-  it('the second is counted anew for each wait', async () => {
+  it('the limit is counted anew for each wait', async () => {
     const page = await mounted();
     const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
     await page.hold('left', 10); // waits for the first picture
@@ -343,13 +357,61 @@ describe('<daw-editor>: the edge of a spectrogram clip is held', () => {
     expect(page.sent).toHaveLength(1);
   });
 
+  it.each([
+    ['two', 15],
+    ['three', 25],
+  ])('with %s chunks in view, each stays until its own is on the screen', async (_what, long) => {
+    const page = await mounted({ long });
+    await page.drawn();
+    const canvases = () => [...page.element().shadowRoot!.querySelectorAll('canvas')];
+    const old = canvases();
+    await page.hold('right', 30);
+    const fresh = canvases().slice(old.length);
+    const { onDrawn } = page.sent[1];
+    expect(onDrawn).toHaveLength(old.length);
+    for (let i = onDrawn.length - 1; i >= 0; i--) {
+      expect(canvases()).toEqual([...old.slice(0, i + 1), ...fresh]);
+      onDrawn[i]();
+      await page.settled();
+    }
+    expect(canvases()).toEqual(fresh);
+  });
+
+  it('chunks reported together leave the screen covered at each draw', async () => {
+    const page = await mounted({ long: 15 });
+    await page.drawn();
+    await page.hold('right', 30);
+    await page.move(40); // waits
+    const { onDrawn } = page.sent[1];
+    onDrawn.forEach((call) => call());
+    await page.settled();
+    // The picture that was reported, and the one now on its way.
+    const canvases = [...page.element().shadowRoot!.querySelectorAll('canvas')];
+    expect(canvases.map(({ style }) => style.width)).toEqual([
+      '1000px',
+      '530px',
+      '1000px',
+      '540px',
+    ]);
+  });
+
+  it('while a key holds the edge of a clip, another one is drawn from its own part', async () => {
+    const page = await mounted({ two: true });
+    await page.drawn();
+    await page.key('keydown', ']');
+    const [, other] = page.elements();
+    other.waveHeight = 40;
+    await page.settled();
+    expect(partOf(page.sent[page.sent.length - 1])).toEqual([0, 2, 200]);
+  });
+
   // Only the first canvas of each picture is drawn before the next move, as the
   // worker draws what is on the screen first: the others never cover an old one.
   it.each([
     ['outward', -1],
     ['inward', 1],
   ])('a long drag %s keeps the canvases of one old picture', async (_what, step) => {
-    const page = await mounted({ long: true });
+    const page = await mounted({ long: 45 });
     await page.drawn();
     const chunks = page.places().length;
     expect(chunks).toBe(5);

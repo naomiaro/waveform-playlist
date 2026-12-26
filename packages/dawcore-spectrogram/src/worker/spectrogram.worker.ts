@@ -30,6 +30,31 @@ interface RegisteredCanvas {
 const canvasRegistry = new Map<string, RegisteredCanvas>();
 
 /**
+ * The canvases last released under an id, held for a while: the page can still show
+ * them, until the ones that replace them are drawn (core's `SpectrogramLayers`). In
+ * Firefox a canvas on the page goes blank when its OffscreenCanvas is collected here.
+ */
+const releasedCanvases = new Map<string, readonly OffscreenCanvas[]>();
+/** The page shows two pictures under the new one: the last, and one that is not covered yet. */
+const RELEASED_KEPT = 2;
+/** Twice the time the page waits for a picture (core's `SPECTROGRAM_DRAW_LIMIT_MS`). */
+const RELEASED_KEPT_MS = 3000;
+
+function releaseCanvas(canvasId: string): void {
+  const registered = canvasRegistry.get(canvasId);
+  if (!registered) return;
+  canvasRegistry.delete(canvasId);
+  const { canvas } = registered;
+  const before = releasedCanvases.get(canvasId) ?? [];
+  releasedCanvases.set(canvasId, [canvas, ...before].slice(0, RELEASED_KEPT));
+  setTimeout(() => {
+    const kept = (releasedCanvases.get(canvasId) ?? []).filter((other) => other !== canvas);
+    if (kept.length > 0) releasedCanvases.set(canvasId, kept);
+    else releasedCanvases.delete(canvasId);
+  }, RELEASED_KEPT_MS);
+}
+
+/**
  * The canvas's 2d context, asked for once and kept in its registry entry, so
  * that it goes when the canvas is released or its id registered again. Firefox
  * 159 throws on the second `getContext('2d')` of a transferred canvas ("Cannot
@@ -208,6 +233,7 @@ interface RenderChunksRequest {
   gainDb: number;
   rangeDb: number;
   channelIndex: number;
+  reportsShown?: boolean; // a `shown` follows the `done`
 }
 
 type WorkerMessage =
@@ -222,6 +248,7 @@ type WorkerMessage =
 type ComputeResponse =
   | { id: string; type: 'cache-key'; cacheKey: string }
   | { id: string; type: 'done' }
+  | { id: string; type: 'shown' }
   | { id: string; type: 'aborted' }
   | { id: string; type: 'error'; error: string };
 
@@ -711,6 +738,17 @@ async function handleComputeFFT(msg: ComputeFFTRequest): Promise<void> {
   (self as unknown as Worker).postMessage(response);
 }
 
+/**
+ * Calls back once what was drawn has gone to the browser's compositor. A canvas
+ * goes there at the end of a frame of this worker, which waits while another
+ * computation runs: a page told before it could take the old picture away and
+ * show black for a frame. A worker without frames calls back at once.
+ */
+function afterHandover(callback: () => void): void {
+  if (typeof requestAnimationFrame !== 'function') callback();
+  else requestAnimationFrame(() => requestAnimationFrame(callback));
+}
+
 // --- Message handler ---
 
 self.onmessage = (e: MessageEvent<WorkerMessage>) => {
@@ -719,6 +757,7 @@ self.onmessage = (e: MessageEvent<WorkerMessage>) => {
   // Register canvas
   if (msg.type === 'register-canvas') {
     try {
+      releaseCanvas(msg.canvasId);
       canvasRegistry.set(msg.canvasId, { canvas: msg.canvas, context: null });
     } catch (err) {
       console.warn(
@@ -732,7 +771,7 @@ self.onmessage = (e: MessageEvent<WorkerMessage>) => {
   // Unregister canvas
   if (msg.type === 'unregister-canvas') {
     try {
-      canvasRegistry.delete(msg.canvasId);
+      releaseCanvas(msg.canvasId);
     } catch (err) {
       console.warn(
         '[spectrogram-worker] unregister-canvas failed: ' +
@@ -875,6 +914,12 @@ self.onmessage = (e: MessageEvent<WorkerMessage>) => {
 
       const response: ComputeResponse = { id, type: 'done' };
       (self as unknown as Worker).postMessage(response);
+      if (msg.reportsShown) {
+        afterHandover(() => {
+          const shown: ComputeResponse = { id, type: 'shown' };
+          (self as unknown as Worker).postMessage(shown);
+        });
+      }
     } catch (err) {
       const response: ComputeResponse = { id, type: 'error', error: String(err) };
       (self as unknown as Worker).postMessage(response);

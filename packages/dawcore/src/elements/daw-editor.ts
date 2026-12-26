@@ -759,6 +759,10 @@ export class DawEditorElement
       if (this._spectrogramColorMap) {
         this._spectrogramController.setEditorColorMap(this._spectrogramColorMap);
       }
+      for (const [trackId, { spectrogramConfig }] of this._extras) {
+        if (spectrogramConfig)
+          this._spectrogramController.setTrackConfig(trackId, spectrogramConfig);
+      }
     }
     return this._spectrogramController;
   }
