@@ -616,6 +616,34 @@ describe('a selected track whose entry ends before it has entered is not selecte
   });
 });
 
+describe('a track dropped by setTracks that comes back in another way is the engine’s selection', () => {
+  const plain = (id: string) => ({
+    ...createTrack({ name: id, kind: 'midi' as const, clips: [] }),
+    id,
+  });
+
+  it.each([
+    [
+      'added',
+      (arrangement: ReturnType<typeof createArrangement>) => arrangement.addTrack(plain('b')),
+    ],
+    [
+      'another track given its id',
+      (arrangement: ReturnType<typeof createArrangement>) =>
+        arrangement.updateTrack('a', plain('b')),
+    ],
+  ])('%s', async (_way, bringBack) => {
+    const editor: Editor = await mountEditor();
+    const arrangement = createArrangement({ tracks: [plain('a'), plain('b')] });
+    editor.arrangement = arrangement;
+    editor.selectedTrackId = 'b';
+    arrangement.setTracks([plain('a')]);
+    expect(engineSelection(editor)).toBeNull();
+    bringBack(arrangement);
+    expect([editor.selectedTrackId, engineSelection(editor)]).toEqual(['b', 'b']);
+  });
+});
+
 describe('the split reads the editor’s selection (#971)', () => {
   const clipIds = (editor: Editor, trackId: string): string[] =>
     editor._arrangement

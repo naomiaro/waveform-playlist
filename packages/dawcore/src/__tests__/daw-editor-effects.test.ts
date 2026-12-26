@@ -242,7 +242,7 @@ describe('<daw-track> effects API', () => {
     const [, chainInput, chainOutput] = adapter.transport.connectTrackEffects.mock.calls[0];
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (editor as any)._effectsManager.rewireTrackChains();
+    (editor as any)._effectsManager.rewireTrackChains(new Set([track.trackId]));
 
     expect(adapter.transport.connectTrackEffects).toHaveBeenLastCalledWith(
       track.trackId,
