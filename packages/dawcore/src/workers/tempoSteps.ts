@@ -13,7 +13,7 @@ const STEP = 80;
 /** How far a tempo inside a part may move a sound: this part of a pixel, and at the
  *  closest zooms this many seconds, a thousandth of a sample. */
 const EVEN_PIXELS = 1e-4;
-const EVEN_SECONDS = 2e-8;
+export const EVEN_SECONDS = 2e-8;
 
 const NONE: readonly TempoEdge[] = [];
 

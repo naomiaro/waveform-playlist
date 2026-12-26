@@ -91,6 +91,7 @@ function createMockHost(
     _reextractClipPeaks: vi.fn().mockReturnValue(null),
     _editPastAdapter: (_during: string, edit: () => void) => edit(),
     _isMidiClip: vi.fn().mockReturnValue(false),
+    _tempoUnder: () => [],
     events,
     ...overrides,
   };

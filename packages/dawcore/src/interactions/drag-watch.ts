@@ -12,6 +12,8 @@
 import type { ClipId, TrackId } from '@waveform-playlist/core';
 import { isLoadingClip } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
+import { EVEN_SECONDS } from '../workers/tempoSteps';
+import type { TempoEdge } from '../workers/tempoSteps';
 
 /** A clip drag (past the threshold, or a finger's hold), with the clip's bounds when it started. */
 export interface DraggedClip {
@@ -39,6 +41,19 @@ export function clipDragChanged(arrangement: Arrangement, drag: DraggedClip): bo
   return (
     clip.start !== drag.start || clip.duration !== drag.duration || clip.offset !== drag.offset
   );
+}
+
+/**
+ * True when a tick under a clip is at another time than when its trim started:
+ * the tempo changed there, so its box is another one. Not after a tempo change
+ * past the clip's end, nor after one of the meter, which move nothing of it; nor
+ * for the same tempo from another formula, which differs in the last digits.
+ */
+export function tempoChanged(
+  edges: readonly TempoEdge[],
+  secondsAt: (tick: number) => number
+): boolean {
+  return edges.some(({ tick, seconds }) => !(Math.abs(secondsAt(tick) - seconds) <= EVEN_SECONDS));
 }
 
 /** True when the dragged track is gone or the order of the tracks is not the one the drag started with. */

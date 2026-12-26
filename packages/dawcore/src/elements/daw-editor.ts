@@ -107,6 +107,7 @@ import { PeakPipeline, type PeakSlice } from '../workers/peakPipeline';
 import { audioOf, peaksSourceOf, sourceRateOf, type PeaksSource } from '../workers/peaksSource';
 import { KeptByClip } from '../workers/keptByClip';
 import { segmentsBetween, TempoSteps } from '../workers/tempoSteps';
+import type { TempoEdge } from '../workers/tempoSteps';
 import { warnCoarsePeaks } from '../workers/coarsePeaks';
 import { PeaksFiles } from '../interactions/peaks-files';
 import {
@@ -3390,6 +3391,8 @@ export class DawEditorElement
     // children's reconnect finds their descriptors and enters nothing again.
   }
   willUpdate(changedProperties: Map<string, unknown>) {
+    // Before the clips are drawn at another tempo: its cancel puts back what was drawn.
+    if (this._clipPointer.isTrimOutdated) this._pointer.cancelClipDrag();
     const givenTimelineLabel: unknown = this.timelineLabel;
     if (
       changedProperties.has('timelineLabel') &&
@@ -7448,6 +7451,14 @@ export class DawEditorElement
     const startTick = clip.startTick ?? this._secondsToTicks(clip.start);
     const start = clip.startTick !== undefined ? this._ticksToSeconds(startTick) : clip.start;
     return { startTick, start, endTick: this._secondsToTicks(start + clip.duration) };
+  }
+
+  /** @internal The times of the ticks under a clip (`ClipPointerHost`). */
+  _tempoUnder(clip: Pick<AudioClip, 'start' | 'duration' | 'startTick'>): readonly TempoEdge[] {
+    if (this.scaleMode !== 'beats') return [];
+    const { startTick, endTick } = this._playedTicks(clip);
+    if (this._hasTempoSegments) return this._tempoSteps.edges(startTick, endTick);
+    return [startTick, endTick].map((tick) => ({ tick, seconds: this._ticksToSeconds(tick) }));
   }
 
   /** The stretches of even tempo of a clip under a changing one, and the pixels each

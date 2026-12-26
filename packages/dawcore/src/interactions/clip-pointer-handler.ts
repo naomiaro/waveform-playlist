@@ -15,7 +15,9 @@ import type {
 } from '@waveform-playlist/core';
 import { constrainClipDrag, trackClipSpans } from '@waveform-playlist/engine';
 import type { Arrangement, ClipSpan } from '@waveform-playlist/engine';
+import { tempoChanged } from './drag-watch';
 import type { DraggedClip } from './drag-watch';
+import type { TempoEdge } from '../workers/tempoSteps';
 import { snapSecondsAt } from './snap-position';
 import { previewClipFades, restoreClipFades } from './clip-fade-overlay';
 
@@ -68,6 +70,9 @@ export interface ClipPointerHost {
   readonly snapTo: SnapTo;
   readonly _secondsToTicks: (seconds: number) => number;
   readonly _ticksToSeconds: (ticks: number) => number;
+  /** The times of the ticks under a clip in beats mode, from its start to its end
+   *  and where the tempo can change between; none in time mode. */
+  _tempoUnder(clip: Pick<AudioClip, 'start' | 'duration' | 'startTick'>): readonly TempoEdge[];
   dispatchEvent(event: Event): boolean;
   /** The editor's setter: selects the track and sends `daw-track-select` once. */
   selectedTrackId: TrackId | null;
@@ -136,6 +141,8 @@ export class ClipPointerHandler {
   /** The trimmed clip's fades, for the fade drawings of the trim preview. */
   private _trimFades: Pick<AudioClip, 'fadeIn' | 'fadeOut'> | null = null;
   private _moveSorted: readonly ClipSpan[] = [];
+  /** The tempo under the trimmed clip when the trim started. */
+  private _trimTempo: readonly TempoEdge[] = [];
   // The pointer's distance from the drag's start at the last move, and the
   // function that stops following the arrangement (set while dragging).
   private _lastDeltaPx = 0;
@@ -212,6 +219,12 @@ export class ClipPointerHandler {
   }
   private _committing = false;
 
+  /** True when a trim is held and the tempo under its clip is no longer the one it
+   *  started with: its box was measured under the old one. */
+  get isTrimOutdated(): boolean {
+    return tempoChanged(this._trimTempo, (tick) => this._host._ticksToSeconds(tick));
+  }
+
   /**
    * Attempts to handle a pointerdown event on the given target element.
    * Returns true if the target is a recognized clip interaction element.
@@ -287,7 +300,10 @@ export class ClipPointerHandler {
       if (this._mode === 'move' && !this._readMoveNeighbours()) return false;
       const clip = this._readClip();
       this._originalStartTick = clip?.startTick;
-      if (this._mode !== 'move') this._trimFades = clip;
+      if (this._mode !== 'move') {
+        this._trimFades = clip;
+        this._trimTempo = this._host._tempoUnder(this._originalTimes);
+      }
       this._stopFollowing = this._host.arrangement.subscribe(() => this._onArrangementChange());
     } else {
       console.warn('[dawcore] drag start: engine unavailable, the drag will not be applied');
@@ -656,6 +672,7 @@ export class ClipPointerHandler {
     this._originalStartTick = undefined;
     this._moveClip = null;
     this._trimFades = null;
+    this._trimTempo = [];
     this._moveSorted = [];
     this._lastDeltaPx = 0;
     this._stopFollowing?.();
