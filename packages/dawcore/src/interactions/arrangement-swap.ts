@@ -66,7 +66,10 @@ export function normalizeHandedIn(value: unknown, host: HandedInHost): Arrangeme
   if (!isArrangement(value)) {
     throw new TypeError(
       '[dawcore] editor.arrangement must be an arrangement made by createArrangement() ' +
-        "(@waveform-playlist/engine), or null for the editor's own."
+        "(@waveform-playlist/engine), or null for the editor's own. " +
+        // The engine's sentence (`attach.ts`), which it does not export.
+        'One made by another installed version of @waveform-playlist/engine is refused too: ' +
+        '`npm ls @waveform-playlist/engine` lists them.'
     );
   }
   const shared = sharedIdOf(value as Arrangement, own, host._pageHeldIds());

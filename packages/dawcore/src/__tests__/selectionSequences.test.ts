@@ -7,6 +7,7 @@ import { createTrack } from '@waveform-playlist/core';
 import { createArrangement } from '@waveform-playlist/engine';
 import {
   compareSelections,
+  createAnswers,
   FIXED_SELECTION_SEQUENCES,
   selectionSequence,
   SEQUENCE_TRACK_IDS,
@@ -31,6 +32,7 @@ const makeTrack = (id: string) => ({
 async function createSelectionEditor() {
   const element = await mountEditor();
   const arrangement = createArrangement({ tracks: SEQUENCE_TRACK_IDS.map(makeTrack) });
+  const answers = createAnswers(arrangement);
   element.arrangement = arrangement;
   await tick();
   const giveAdapter = () => {
@@ -65,7 +67,7 @@ async function createSelectionEditor() {
       return { selected, inEngine };
     },
   };
-  return { arrangement, makeTrack, editor };
+  return { arrangement, answers, makeTrack, editor };
 }
 
 // SELECTION_SEQUENCES=2000 SELECTION_SEED=5000 for a longer run by hand.

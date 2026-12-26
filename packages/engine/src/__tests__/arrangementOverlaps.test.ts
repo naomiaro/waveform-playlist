@@ -626,7 +626,11 @@ describe("updateTrack's removedClips: the clips an update removed, reported with
     arrangement.subscribe((change) => changes.push(withoutEdit(change)));
     arrangement.updateTrack('A', (t) => ({ ...t, id: 'B', clips: [] }), { removedClips: ['L'] });
     expect(changes).toEqual([
-      { type: 'update', removedClips: [{ trackId: 'B', clipId: 'L', cause: 'requested' }] },
+      {
+        type: 'update',
+        removedClips: [{ trackId: 'B', clipId: 'L', cause: 'requested' }],
+        removedTrackIds: ['A'],
+      },
     ]);
   });
 

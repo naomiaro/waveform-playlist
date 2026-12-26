@@ -15,14 +15,26 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // offline render). So "has start()" is not the rule; the four are named.
 // `toneLfoEffects.test.ts` checks the installed Tone build for which effects
 // start themselves.
-const { NEEDS_START, HAS_START, starts, disposed, failStart, failDispose } = vi.hoisted(() => ({
-  NEEDS_START: ['Chorus', 'Tremolo', 'AutoPanner', 'AutoFilter'],
-  HAS_START: ['Chorus', 'Tremolo', 'AutoPanner', 'AutoFilter', 'Phaser'],
-  starts: [] as { name: string; args: unknown[] }[],
-  disposed: [] as string[],
-  failStart: { message: undefined as string | undefined },
-  failDispose: { message: undefined as string | undefined },
-}));
+const { NEEDS_START, HAS_START, starts, disposed, failStart, failDispose, mockContext } =
+  vi.hoisted(() => ({
+    NEEDS_START: ['Chorus', 'Tremolo', 'AutoPanner', 'AutoFilter'],
+    HAS_START: ['Chorus', 'Tremolo', 'AutoPanner', 'AutoFilter', 'Phaser'],
+    starts: [] as { name: string; args: unknown[] }[],
+    disposed: [] as string[],
+    failStart: { message: undefined as string | undefined },
+    failDispose: { message: undefined as string | undefined },
+    mockContext: {
+      current: undefined as
+        | {
+            isOffline: boolean;
+            state: string;
+            immediate: () => number;
+            on: (event: string, listener: (state: string) => void) => void;
+            off: (event: string, listener: (state: string) => void) => void;
+          }
+        | undefined,
+    },
+  }));
 
 vi.mock('@waveform-playlist/playout', () => ({
   getGlobalContext: vi.fn(() => ({})),
@@ -32,6 +44,7 @@ vi.mock('tone', () => {
   const ctor = (name: string) =>
     vi.fn(function () {
       const node: Record<string, unknown> = {
+        context: mockContext.current,
         dispose: () => {
           disposed.push(name);
           if (failDispose.message !== undefined) throw new Error(failDispose.message);
@@ -85,6 +98,7 @@ beforeEach(() => {
   disposed.length = 0;
   failStart.message = undefined;
   failDispose.message = undefined;
+  mockContext.current = undefined;
 });
 
 describe('createToneEffectInstance starts the four effects whose LFO is built stopped', () => {
@@ -133,6 +147,105 @@ describe('createToneEffectInstance starts the four effects whose LFO is built st
     expect(disposed).toEqual(['Chorus']);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0][0])).toMatch(/dispose failed/);
+    warn.mockRestore();
+  });
+
+  it('defers start() on a suspended live context until it runs, and starts once at immediate()', () => {
+    const listeners = new Set<(state: string) => void>();
+    mockContext.current = {
+      isOffline: false,
+      state: 'suspended',
+      immediate: () => 1.25,
+      on: (_event, listener) => listeners.add(listener),
+      off: (_event, listener) => listeners.delete(listener),
+    };
+    const tremolo = effectDefinitions.find((d) => d.id === 'tremolo')!;
+
+    createToneEffectInstance(tremolo);
+    expect(starts).toEqual([]);
+    expect(listeners.size).toBe(1);
+
+    for (const listener of [...listeners]) listener('suspended');
+    expect(starts).toEqual([]);
+
+    for (const listener of [...listeners]) listener('running');
+    expect(starts).toEqual([{ name: 'Tremolo', args: [1.25] }]);
+    expect(listeners.size).toBe(0);
+  });
+
+  it('starts immediately on a running live context, and listens to nothing', () => {
+    const on = vi.fn();
+    mockContext.current = {
+      isOffline: false,
+      state: 'running',
+      immediate: () => 1.25,
+      on,
+      off: vi.fn(),
+    };
+    const chorus = effectDefinitions.find((d) => d.id === 'chorus')!;
+
+    createToneEffectInstance(chorus);
+    expect(starts).toEqual([{ name: 'Chorus', args: [] }]);
+    expect(on).not.toHaveBeenCalled();
+  });
+
+  it('starts immediately on a suspended offline context', () => {
+    const on = vi.fn();
+    mockContext.current = {
+      isOffline: true,
+      state: 'suspended',
+      immediate: () => 0,
+      on,
+      off: vi.fn(),
+    };
+    const chorus = effectDefinitions.find((d) => d.id === 'chorus')!;
+
+    createToneEffectInstance(chorus);
+    expect(starts).toEqual([{ name: 'Chorus', args: [] }]);
+    expect(on).not.toHaveBeenCalled();
+  });
+
+  it('cancels the deferred start and removes the listener when disposed while suspended', () => {
+    const listeners = new Set<(state: string) => void>();
+    mockContext.current = {
+      isOffline: false,
+      state: 'suspended',
+      immediate: () => 0.5,
+      on: (_event, listener) => listeners.add(listener),
+      off: (_event, listener) => listeners.delete(listener),
+    };
+    const autoPanner = effectDefinitions.find((d) => d.id === 'autoPanner')!;
+
+    const instance = createToneEffectInstance(autoPanner);
+    expect(listeners.size).toBe(1);
+
+    instance.dispose();
+    expect(listeners.size).toBe(0);
+    expect(disposed).toEqual(['AutoPanner']);
+    expect(starts).toEqual([]);
+  });
+
+  it('warns without throwing if a deferred start() fails when the context resumes', () => {
+    const listeners = new Set<(state: string) => void>();
+    mockContext.current = {
+      isOffline: false,
+      state: 'suspended',
+      immediate: () => 0.5,
+      on: (_event, listener) => listeners.add(listener),
+      off: (_event, listener) => listeners.delete(listener),
+    };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const autoFilter = effectDefinitions.find((d) => d.id === 'autoFilter')!;
+
+    createToneEffectInstance(autoFilter);
+    failStart.message = 'late start failure';
+
+    expect(() => {
+      for (const listener of [...listeners]) listener('running');
+    }).not.toThrow();
+    expect(listeners.size).toBe(0);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toMatch(/late start failure/);
     warn.mockRestore();
   });
 });

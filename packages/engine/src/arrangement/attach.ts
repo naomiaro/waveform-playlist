@@ -14,7 +14,8 @@
  * and history method it delegates to, `getTracks`, `getMixer`,
  * `takes`, `recordingTrackIds`, `undoLimit`,
  * the two version counters) and the internal `onChange(listener)` (with the
- * `ArrangementChange` and `ArrangementVersions` shapes of this version)
+ * `ArrangementChange` and `ArrangementVersions` shapes and the
+ * `removedTrackIds` of this version)
  * and `recomputeStarts()`. A change to any of that needs a
  * new key, so that copies which do not agree refuse each other instead of
  * misreading each other.
@@ -50,6 +51,10 @@
  * v10: a take says when its capture began (`captureStart`) and a player's
  * `latency` how far it has played, and the playback key has `skip` for `latency`.
  *
+ * v11 (#1376): a change says which tracks it took away: `onChange` hands its
+ * listener `removedTrackIds` as a third argument, and the `subscribe` info has
+ * the field. The engine reads the first, the editors read the second.
+ *
  * Not a new key (#826): `subscribe` listeners are called with `{ type }`. The
  * engine does not call `subscribe`, and a listener that takes no argument
  * works with either copy. Nor that `recomputeStarts()` goes through the undo
@@ -63,15 +68,15 @@ import type { RecordingTake } from './takes';
 import type { Arrangement } from './types';
 
 export const ARRANGEMENT_ATTACH_DECODE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/attach-decode/v10'
+  '@waveform-playlist/engine/arrangement/attach-decode/v11'
 );
 export const ARRANGEMENT_ATTACH_TIME_BASE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/time-base/v10'
+  '@waveform-playlist/engine/arrangement/time-base/v11'
 );
 /** Its own version: an arrangement without the point is played, and fails unannounced. */
 export const ARRANGEMENT_FAILURES = Symbol.for('@waveform-playlist/engine/arrangement/failures/v1');
 export const ARRANGEMENT_PLAYBACK = Symbol.for(
-  '@waveform-playlist/engine/arrangement/playback/v10'
+  '@waveform-playlist/engine/arrangement/playback/v11'
 );
 
 /** What a player tells the arrangement it plays: a take starts at rest, at the position. */
@@ -138,6 +143,15 @@ function attachPoints(value: unknown): AttachPoints {
   return (typeof value === 'object' && value !== null ? value : {}) as AttachPoints;
 }
 
+/**
+ * For the errors that refuse an arrangement: its app may have called
+ * `createArrangement()`, of a copy with other keys. dawcore's
+ * `arrangement-swap.ts` has the same sentence; its test compares the two.
+ */
+export const OTHER_VERSION_REFUSED =
+  'One made by another installed version of @waveform-playlist/engine is refused too: ' +
+  '`npm ls @waveform-playlist/engine` lists them.';
+
 /** True for an arrangement made by `createArrangement()`, of this copy of the package or another. */
 export function isArrangement(value: unknown): boolean {
   return typeof attachPoints(value)[ARRANGEMENT_ATTACH_TIME_BASE] === 'function';
@@ -164,7 +178,7 @@ export function attachDecodeContext(
   if (typeof attach !== 'function') {
     throw new Error(
       '[waveform-playlist] attachDecodeContext: the first argument must be an arrangement ' +
-        'made by createArrangement().'
+        `made by createArrangement(). ${OTHER_VERSION_REFUSED}`
     );
   }
   return attach.call(arrangement, getContext);

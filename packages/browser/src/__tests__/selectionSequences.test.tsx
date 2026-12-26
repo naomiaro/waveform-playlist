@@ -11,6 +11,7 @@ import React from 'react';
 import { createTrack } from '@waveform-playlist/core';
 import {
   compareSelections,
+  createAnswers,
   FIXED_SELECTION_SEQUENCES,
   selectionSequence,
   SEQUENCE_TRACK_IDS,
@@ -53,6 +54,7 @@ const settle = () =>
 
 async function createSelectionEditor(isStrict: boolean) {
   const arrangement = testArrangement(SEQUENCE_TRACK_IDS.map(makeTrack));
+  const answers = createAnswers(arrangement);
   const factory = adapterFactory();
   let createAdapter = factory.createAdapter;
   let mode: 'visible' | 'hidden' = 'visible';
@@ -104,7 +106,7 @@ async function createSelectionEditor(isStrict: boolean) {
       inEngine: probe.playoutRef.current?.getState().selectedTrackId,
     }),
   };
-  return { arrangement, makeTrack, editor };
+  return { arrangement, answers, makeTrack, editor };
 }
 
 // SELECTION_SEQUENCES=2000 SELECTION_SEED=5000 for a longer run by hand.

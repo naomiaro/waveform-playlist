@@ -30,13 +30,15 @@ export interface TrackUse {
  * gives each new engine the value from the ref. Nothing is read back from an
  * engine.
  *
- * The id names a track of the arrangement: when that track is removed, taken
- * away by an undo, a redo or an abort, or given a new id, nothing is
- * selected. A `setTracks` that drops the track keeps the id. The engine has
- * the same rule for its own copy. What happens while the provider is hidden in
+ * The id names a track of the arrangement: when a change takes that track
+ * away (a removal, an undo, a redo, an abort or a new id; the change's
+ * `removedTrackIds`), nothing is selected. A `setTracks` that drops the track
+ * keeps the id, and so does every later change until the track is back. The
+ * engine has the same rule for its own copy, core's
+ * `selectedTrackAfterAbsence`. What happens while the provider is hidden in
  * an `<Activity>` is not heard: at the reveal an id that had its track at the
  * hide, or when it was chosen while hidden, and has none now is cleared,
- * whatever took the track away (core's `selectedTrackAfterAbsence`).
+ * whatever took the track away (the same function).
  *
  * Every choice goes through `setSelectedTrackId` or `trackUse`, and each takes
  * back the selection that waits for the end of an event: so the last choice
@@ -112,24 +114,20 @@ export function useSelectedTrack({
     if (selectedTrackAfterAbsence(shown, hadTrackRef.current, hasTrack) !== shown) write(null);
 
     const unsubscribe = arrangement.subscribe((change) => {
-      // The engine's rule (`_onArrangementChange`): a removal, an undo, a
-      // redo or an abort, and a track given a new id. Not `setTracks`: a
-      // host may empty the tracks and add them again. An arrangement made
-      // by an older copy of the engine package says nothing about the
-      // change: then every change is looked at.
-      const type: string | undefined = change?.type;
-      const mayTakeTrackAway =
-        type === undefined || type === 'remove' || type === 'restore' || type === 'update';
-      if (!mayTakeTrackAway) return;
       const selected = selectedTrackIdRef.current;
-      if (selected !== null && !hasTrack(selected)) write(null);
+      if (selected === null || !change.removedTrackIds?.includes(selected)) return;
+      // Kept when an app that was told first answered by bringing the track
+      // back: the engine, told before that app, has cleared its copy.
+      const next = selectedTrackAfterAbsence(selected, true, hasTrack);
+      if (next === null) write(null);
+      else engineRef.current?.selectTrack(next);
     });
     return () => {
       unsubscribe();
       const selected = selectedTrackIdRef.current;
       hadTrackRef.current = selected !== null && hasTrack(selected);
     };
-  }, [arrangement, hasTrack, write]);
+  }, [arrangement, engineRef, hasTrack, write]);
 
   return {
     selectedTrackId,
