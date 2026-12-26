@@ -1,0 +1,15 @@
+---
+'@waveform-playlist/core': minor
+'@dawcore/spectrogram': patch
+'@dawcore/components': patch
+---
+
+`<daw-editor>`: the notes of a MIDI clip, and a spectrogram, follow a tempo that changes inside the clip. In beats mode with `secondsToTicks` and `ticksToSeconds` they were drawn at one tempo, `editor.bpm`, so after a change they were away from the playhead that plays them, and where the tempo falls the last ones were outside the clip's box. They are placed with the same stretches of even tempo as the waveform now, also in a glide.
+
+New in core: the type `ClipSegment` (a stretch of a clip and the pixels it fills), and `segmentPixel` and `segmentPosition`, which map a position in a clip to its pixel and back. The peer range of `@dawcore/components` on `@waveform-playlist/core` is now `>=15.0.0-next.40 <16.0.0-0`.
+
+`<daw-piano-roll>` and `<daw-spectrogram>` have a property `segments`, counted in seconds from the clip's start. **Breaking (`@dawcore/components`):** `<daw-waveform>.segments` is a `readonly ClipSegment[]`, with `start` and `end` in place of `peakStart` and `peakEnd`, and the type `WaveformSegment` is removed (`packages/dawcore/README.md`, "Upgrading").
+
+`<daw-piano-roll>` draws a note that is under 2 px wide on both canvases where it crosses from one to the next; the part on the second was missing.
+
+`@dawcore/spectrogram`: optional `segments` for `CanvasRegistration` and `computePaddedFftRange`, and optional `columnSamples` (the sample of the audio each pixel column shows) for the worker's `renderChunks`. Without them nothing changes.
