@@ -102,58 +102,6 @@ export interface SpectrogramChannelProps {
   getScrollContainer?: () => HTMLElement | null;
 }
 
-/** What the canvases of one picture are made for. */
-interface SpectrogramPart {
-  readonly length: number;
-  readonly offsetSamples?: number;
-  readonly durationSamples?: number;
-  readonly clipId: ClipId;
-  readonly channelIndex: number;
-  readonly waveHeight: number;
-  /** Goes up when the canvases a cleanup released are to be replaced. */
-  readonly generation: number;
-}
-
-/** The samples of a pixel lie between these: `length` is a whole number of pixels. */
-const zoomRange = ({ length, durationSamples = 0 }: SpectrogramPart) => [
-  durationSamples / (length + 1),
-  length > 1 ? durationSamples / (length - 1) : Infinity,
-];
-
-function hasSameZoom(a: SpectrogramPart, b: SpectrogramPart): boolean {
-  const [[minA, maxA], [minB, maxB]] = [zoomRange(a), zoomRange(b)];
-  return minA <= maxB && minB <= maxA;
-}
-
-const layerRules = {
-  compare: (from: SpectrogramPart, to: SpectrogramPart) => {
-    if (
-      from.clipId !== to.clipId ||
-      from.channelIndex !== to.channelIndex ||
-      from.waveHeight !== to.waveHeight ||
-      from.generation !== to.generation
-    ) {
-      return 'other';
-    }
-    if (
-      from.length === to.length &&
-      from.offsetSamples === to.offsetSamples &&
-      from.durationSamples === to.durationSamples
-    ) {
-      return 'same';
-    }
-    const [hasPlaces, isDrawn] = [
-      [from, to].every((p) => p.offsetSamples !== undefined && p.durationSamples),
-      from.length > 0 && to.length > 0,
-    ];
-    return hasPlaces && isDrawn && hasSameZoom(from, to) ? 'part' : 'other';
-  },
-  shift: (from: SpectrogramPart, to: SpectrogramPart) => {
-    const samples = (from.offsetSamples ?? 0) - (to.offsetSamples ?? 0);
-    return samples === 0 ? 0 : Math.round((samples * to.length) / (to.durationSamples ?? samples));
-  },
-} as const;
-
 /**
  * Unregisters each id whose canvas is no longer mounted or was replaced by a
  * new one, and returns the ids that stay registered. The map holds only
@@ -221,16 +169,13 @@ export const SpectrogramChannel: FunctionComponent<SpectrogramChannelProps> = ({
 
   // The part the clip has now. The canvases are made for `part`, the one drawn
   // or being drawn, which can be an earlier one: see `SpectrogramLayers`.
-  const target: SpectrogramPart = {
+  const target: SpectrogramLayers['part'] = {
     length,
-    offsetSamples,
-    durationSamples,
-    clipId,
-    channelIndex,
-    waveHeight,
-    generation,
+    offset: offsetSamples,
+    duration: durationSamples,
+    picture: [generation, waveHeight, channelIndex, clipId].join('-'),
   };
-  const [storedLayers, setLayers] = useState(() => new SpectrogramLayers(target, layerRules));
+  const [storedLayers, setLayers] = useState(() => new SpectrogramLayers(target));
   const layers = storedLayers.show(target);
   if (layers !== storedLayers) setLayers(layers);
   const { id: layerId, part } = layers.top;
@@ -239,7 +184,7 @@ export const SpectrogramChannel: FunctionComponent<SpectrogramChannelProps> = ({
   const visibleChunkIndices = useVisibleChunkIndices(
     part.length,
     MAX_CANVAS_WIDTH,
-    clipOriginX + layerRules.shift(part, target)
+    clipOriginX + layers.shown[layers.shown.length - 1].left
   );
 
   const { isWaiting } = layers;
@@ -293,8 +238,8 @@ export const SpectrogramChannel: FunctionComponent<SpectrogramChannelProps> = ({
       setLayers((current) => current.registered(layerId, canvasIdx));
 
       const canvasId = buildSpectrogramCanvasId({
-        clipId: part.clipId,
-        channelIndex: part.channelIndex,
+        clipId: clipId,
+        channelIndex: channelIndex,
         chunkIndex: canvasIdx,
         ...(viewNumber !== undefined ? { viewNumber } : {}),
       });
@@ -315,13 +260,13 @@ export const SpectrogramChannel: FunctionComponent<SpectrogramChannelProps> = ({
         register({
           canvasId,
           canvas: offscreen,
-          clipId: part.clipId,
-          channelIndex: part.channelIndex,
+          clipId: clipId,
+          channelIndex: channelIndex,
           chunkIndex: canvasIdx,
           widthPx,
-          heightPx: part.waveHeight,
-          ...(part.offsetSamples !== undefined ? { offsetSamples: part.offsetSamples } : {}),
-          ...(part.durationSamples !== undefined ? { durationSamples: part.durationSamples } : {}),
+          heightPx: waveHeight,
+          ...(part.offset !== undefined ? { offsetSamples: part.offset } : {}),
+          ...(part.duration !== undefined ? { durationSamples: part.duration } : {}),
           onDrawn: () => setLayers((current) => current.drawn(layerId, canvasIdx)),
           ...(viewNumber !== undefined ? { viewNumber } : {}),
           ...(viewGetter ? { getScrollContainer: viewGetter } : {}),
@@ -332,7 +277,7 @@ export const SpectrogramChannel: FunctionComponent<SpectrogramChannelProps> = ({
       }
     }
     registeredIdsRef.current = remaining;
-  }, [canvasMapRef, clipId, part, layerId, visibleChunkIndices]);
+  }, [canvasMapRef, clipId, channelIndex, waveHeight, part, layerId, visibleChunkIndices]);
 
   // Every cleanup releases every canvas: React runs it for an unmount, StrictMode's
   // simulated unmount, an <Activity> hide and Fast Refresh, and after a hide it

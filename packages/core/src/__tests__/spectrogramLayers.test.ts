@@ -1,23 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { SpectrogramLayers } from '../spectrogramLayers';
 
-interface Part {
-  length: number;
-  /** Where the part starts in the audio, in pixels. */
-  at: number;
-  zoom: number;
-}
+type SpectrogramPart = SpectrogramLayers['part'];
 
-const rules = {
-  compare: (a: Part, b: Part) =>
-    a.zoom !== b.zoom ? 'other' : a.at === b.at && a.length === b.length ? 'same' : 'part',
-  shift: (from: Part, to: Part) => from.at - to.at,
-} as const;
-const part = (at: number, length: number, zoom = 1): Part => ({ at, length, zoom });
-const start = (at: number, length: number) => new SpectrogramLayers(part(at, length), rules);
+/** Ten samples a pixel at zoom 1. */
+const part = (at: number, length: number, zoom = 1): SpectrogramPart => ({
+  length,
+  offset: at * 10,
+  duration: length * 10 * zoom,
+  picture: 'clip',
+});
+/** A picture the worker was given its canvases of. */
+const start = (at: number, length: number) =>
+  new SpectrogramLayers(part(at, length)).registered(0, 0);
+/** The same for a new one on top. */
+const given = (layers: SpectrogramLayers) => layers.registered(layers.top.id, 0);
 /** Each layer as [where its part starts, its position now, its chunks]. */
-const shown = (layers: SpectrogramLayers<Part>) =>
-  layers.shown.map((s) => [s.layer.part.at, s.left, s.chunks]);
+const shown = (layers: SpectrogramLayers) =>
+  layers.shown.map((s) => [s.layer.part.offset! / 10, s.left, s.chunks]);
 
 describe('SpectrogramLayers', () => {
   it('the picture that was drawn stays in place under the new one until that is drawn', () => {
@@ -34,7 +34,7 @@ describe('SpectrogramLayers', () => {
   });
 
   it('starts no second picture while one is on its way: the next is the latest part', () => {
-    const inFlight = start(100, 500).drawn(0, 0).show(part(110, 490));
+    const inFlight = given(start(100, 500).drawn(0, 0).show(part(110, 490)));
     const later = inFlight.show(part(120, 480)).show(part(130, 470));
     expect(later.top).toBe(inFlight.top);
     expect(shown(later)).toEqual([
@@ -48,8 +48,16 @@ describe('SpectrogramLayers', () => {
     ]);
   });
 
+  it('a picture the worker has no canvas of yet gives way at once, not what lies under it', () => {
+    const made = start(100, 500).drawn(0, 0).show(part(110, 490));
+    expect(shown(made.show(part(120, 480)))).toEqual([
+      [100, -20, [0]],
+      [120, 0, [0]],
+    ]);
+  });
+
   it('back at the part that is on its way, nothing waits behind it', () => {
-    const inFlight = start(100, 500).drawn(0, 0).show(part(110, 490));
+    const inFlight = given(start(100, 500).drawn(0, 0).show(part(110, 490)));
     const back = inFlight.show(part(120, 480)).show(part(110, 490));
     const done = back.drawn(back.top.id, 0);
     expect(shown(done)).toEqual([[110, 0, [0]]]);
@@ -81,7 +89,7 @@ describe('SpectrogramLayers', () => {
   it('the first picture is replaced only once it is drawn, or its time is up', () => {
     const waiting = start(0, 500).show(part(10, 490));
     expect(waiting.isWaiting).toBe(true);
-    expect(waiting.top.part.at).toBe(0);
+    expect(waiting.top.part.offset).toBe(0);
     const expired = waiting.expired(waiting.top.id);
     expect(shown(expired)).toEqual([[10, 0, [0]]]);
   });
@@ -101,6 +109,7 @@ describe('SpectrogramLayers', () => {
     expect(layers.drawn(0, 0)).toBe(layers);
     expect(layers.drawn(99, 0)).toBe(layers);
     expect(layers.registered(0, 1)).toBe(layers);
+    expect(layers.expired(0)).toBe(layers);
   });
 
   it('a chunk registered again is no longer drawn', () => {
@@ -110,5 +119,43 @@ describe('SpectrogramLayers', () => {
 
   it('an empty part has no chunks', () => {
     expect(shown(start(0, 0))).toEqual([[0, 0, []]]);
+  });
+
+  describe('under a tempo that changes inside the clip', () => {
+    /** 100 pixels a second up to second 2 of the audio, then 50. */
+    const px = (at: number) => (at < 2 ? at * 100 : 200 + (at - 2) * 50);
+    const tempo = (offset: number, end: number, pixels = px): SpectrogramPart => {
+      const [from, to] = [Math.round(pixels(offset)), Math.round(pixels(end))];
+      const segments = [
+        { start: 0, end: 2 - offset, pixelStart: 0, pixelEnd: pixels(2) - from },
+        { start: 2 - offset, end: end - offset, pixelStart: pixels(2) - from, pixelEnd: to - from },
+      ];
+      return { length: to - from, offset, duration: end - offset, segments, picture: 'clip' };
+    };
+    const lefts = (layers: SpectrogramLayers) => layers.shown.map((s) => s.left);
+
+    it('stays where its audio is, whichever way the edge moves', () => {
+      const layers = new SpectrogramLayers(tempo(1, 4)).registered(0, 0).drawn(0, 0);
+      expect(lefts(layers.show(tempo(1.5, 4)))).toEqual([-50, 0]);
+      expect(lefts(layers.show(tempo(0.5, 4)))).toEqual([50, 0]);
+      expect(lefts(layers.show(tempo(1, 5)))).toEqual([0, 0]);
+    });
+
+    it('goes at once when the tempo itself is another one', () => {
+      const slower = (at: number) => (at < 2 ? at * 100 : 200 + (at - 2) * 80);
+      const layers = new SpectrogramLayers(tempo(1, 4)).registered(0, 0).drawn(0, 0);
+      expect(lefts(layers.show(tempo(1, 4, slower)))).toEqual([0]);
+    });
+  });
+
+  it.each([
+    ['another picture', { ...part(100, 500), picture: 'taller' }],
+    ['a part that shares nothing with it', part(700, 500)],
+    ['a part without a place', { length: 480, picture: 'clip' }],
+    ['nothing', part(100, 0)],
+  ])('%s keeps nothing', (_what, next) => {
+    const layers = start(100, 500).drawn(0, 0).show(next);
+    expect(layers.shown).toHaveLength(1);
+    expect(layers.top.part).toBe(next);
   });
 });

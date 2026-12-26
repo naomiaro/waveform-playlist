@@ -206,7 +206,11 @@ import {
   peakSlice,
   syncPeaksForChangedClips,
 } from '../interactions/clip-peak-sync';
-import { spectrogramPart, type SpectrogramPart } from '../interactions/spectrogram-parts';
+import {
+  isSameAudio,
+  spectrogramPart,
+  type SpectrogramPart,
+} from '../interactions/spectrogram-parts';
 import {
   buildArrangementTrack,
   buildLoadingClip,
@@ -710,8 +714,17 @@ export class DawEditorElement
     heightPx: number;
     mono?: boolean;
     segments?: readonly ClipSegment[];
+    onDrawn?: () => void;
   }): void {
-    this._ensureSpectrogramController().registerCanvas(reg);
+    const controller = this._ensureSpectrogramController();
+    // While the clip's edge is held, the part the drag shows.
+    const part = this._spectrogramParts.get(reg.clipId);
+    if (part) {
+      const held = this._clipPointer.trimmedTimes(reg.clipId);
+      const shown = held ? spectrogramPart(part, part.buffer, part.trackId, held) : part;
+      controller.setClipPart(reg.clipId, shown);
+    }
+    controller.registerCanvas(reg);
   }
 
   /** Called by <daw-spectrogram> on chunk unmount / element disconnect. */
@@ -725,7 +738,8 @@ export class DawEditorElement
    * clip on a track that does not draw a spectrogram, or without audio) is
    * compared with the last look by `@dawcore/spectrogram`'s
    * `clipAudioChanges`. A part that changed in any way (new audio, a move to
-   * another track, a trim, a split) is registered again; a clip that moved off
+   * another track) is registered again, one that is only another part of the
+   * same audio (a trim, a split) is told as that; a clip that moved off
    * a spectrogram track, lost its audio or left has its audio released. The
    * record of a part is the same object while nothing in it changes, so the
    * identity compare sees only real changes. Called on each structural change
@@ -747,14 +761,18 @@ export class DawEditorElement
         );
       }
     }
-    const { added, replaced, dropped, removed } = clipAudioChanges(this._spectrogramParts, parts);
+    const previous = this._spectrogramParts;
+    const { added, replaced, dropped, removed } = clipAudioChanges(previous, parts);
     this._spectrogramParts = parts;
     // The controller releases only what it registered, once.
     for (const clipId of [...dropped, ...removed]) {
       this._spectrogramController?.unregisterClipAudio(clipId);
     }
     for (const clipId of [...added, ...replaced]) {
-      this._registerSpectrogramPart(clipId, parts.get(clipId)!);
+      const [before, part] = [previous.get(clipId), parts.get(clipId)!];
+      if (before && isSameAudio(before, part))
+        this._spectrogramController?.setClipPart(clipId, part);
+      else this._registerSpectrogramPart(clipId, part);
     }
   }
   /**
@@ -7502,6 +7520,20 @@ export class DawEditorElement
     );
   }
 
+  /** @internal The segments of a clip whose edge is held, at the times it is drawn. */
+  _segmentsAt(
+    times: Pick<AudioClip, 'start' | 'offset' | 'duration' | 'startTick'>
+  ): readonly ClipSegment[] | undefined {
+    if (!this._hasTempoSegments) return undefined;
+    return this._segmentsOf(times, (seconds) => seconds, times.duration);
+  }
+
+  /** Those the trim gave the clip's spectrogram, kept through a render while the edge is held. */
+  private _heldSegments(clipId: ClipId): readonly ClipSegment[] | undefined {
+    const times = this._clipPointer.trimmedTimes(clipId);
+    return times ? this._segmentsAt(times) : undefined;
+  }
+
   /** Lets go of what was kept to draw clips that are gone. */
   private _keepDrawingsOf(tracks: readonly { track: ClipTrack }[]): void {
     const ids = new Set(tracks.flatMap(({ track }) => track.clips.map((clip) => clip.id)));
@@ -7761,7 +7793,8 @@ export class DawEditorElement
                                     .samplesPerPixel=${this._exactSpp}
                                     .sampleRate=${this.effectiveSampleRate}
                                     .clipOffsetSeconds=${clip.offset ?? 0}
-                                    .segments=${this._secondsSegments(clip)}
+                                    .segments=${this._heldSegments(clip.id) ??
+                                    this._secondsSegments(clip)}
                                     .originX=${clipLeft}
                                   ></daw-spectrogram>`
                               )

@@ -93,12 +93,19 @@ export interface ClipPointerHost {
     clipId: ClipId,
     times: Pick<AudioClip, 'start' | 'offset' | 'duration' | 'startTick'>
   ): ClipPeakSlice | null;
+  /** The stretches of even tempo of a clip at these times, for its spectrogram;
+   *  undefined where one zoom does. */
+  _segmentsAt(
+    times: Pick<AudioClip, 'start' | 'offset' | 'duration' | 'startTick'>
+  ): readonly ClipSegment[] | undefined;
   /**
    * Returns true if the clip is a MIDI clip (has midiNotes).
    * Trim handles are inert for MIDI clips — note slicing is not yet implemented.
    */
   _isMidiClip(clipId: ClipId): boolean;
 }
+
+type TrimmedTimes = Pick<AudioClip, 'start' | 'offset' | 'duration' | 'startTick'>;
 
 type DragMode = 'move' | 'trim-left' | 'trim-right';
 
@@ -218,6 +225,12 @@ export class ClipPointerHandler {
     };
   }
   private _committing = false;
+
+  /** Where a trim shows the clip of that id now; null when it shows none of it. */
+  trimmedTimes(clipId: ClipId): TrimmedTimes | null {
+    return clipId === this._clipId ? this._heldTimes : null;
+  }
+  private _heldTimes: TrimmedTimes | null = null;
 
   /** True when a clip is dragged and the tempo under it is no longer the one the drag
    *  started with: its box was measured under the old one. */
@@ -451,7 +464,7 @@ export class ClipPointerHandler {
             const newStart = this._originalStart + delta;
             this._previewFades(newStart, newDuration);
             const times = { start: newStart, offset: newOffset, duration: newDuration };
-            this._shiftSpectrograms(-deltaPx);
+            this._showSpectrograms(times, newLeft, newWidth);
             if (this._updateWaveformPeaks(times)) {
               // Peaks updated — reset waveform positions to fill container
               const waveforms = this._clipContainer.querySelectorAll('daw-waveform');
@@ -474,7 +487,9 @@ export class ClipPointerHandler {
             // Re-extract peaks at new duration from cached WaveformData
             const newDuration = this._originalDuration + delta;
             this._previewFades(this._originalStart, newDuration);
-            this._updateWaveformPeaks({ ...this._originalTimes, duration: newDuration });
+            const times = { ...this._originalTimes, duration: newDuration };
+            this._updateWaveformPeaks(times);
+            this._showSpectrograms(times, this._originalLeft, newWidth);
           }
         }
       }
@@ -628,11 +643,17 @@ export class ClipPointerHandler {
     return true;
   }
 
-  /** Shift the spectrograms in the clip's box, against the way the box moved: they
-   *  are not drawn again at each move, and stay in place on the timeline. */
-  private _shiftSpectrograms(px: number): void {
+  /** Give the spectrograms in the clip's box the part the trim shows: each draws it
+   *  anew, and keeps the picture it has in its place until then. */
+  private _showSpectrograms(times: TrimmedTimes, left: number, width: number): void {
+    this._heldTimes = times;
+    const segments = this._host._segmentsAt(times);
     for (const el of this._clipContainer?.querySelectorAll('daw-spectrogram') ?? []) {
-      (el as HTMLElement).style.left = px + 'px';
+      el.style.width = width + 'px';
+      el.length = width;
+      el.originX = left;
+      el.clipOffsetSeconds = times.offset;
+      el.segments = segments;
     }
   }
 
@@ -646,7 +667,10 @@ export class ClipPointerHandler {
       this._clipContainer.style.left = this._originalLeft + 'px';
       this._clipContainer.style.width = this._originalWidth + 'px';
       restoreClipFades(this._clipContainer);
-      this._shiftSpectrograms(0);
+      if (this._heldTimes) {
+        this._showSpectrograms(this._originalTimes, this._originalLeft, this._originalWidth);
+        this._heldTimes = null;
+      }
       // Restore waveform positions (shifted during left trim preview)
       const waveforms = this._clipContainer.querySelectorAll('daw-waveform');
       for (const wf of waveforms) {
@@ -681,6 +705,7 @@ export class ClipPointerHandler {
     this._moveClip = null;
     this._trimFades = null;
     this._dragTempo = [];
+    this._heldTimes = null;
     this._moveSorted = [];
     this._lastDeltaPx = 0;
     this._stopFollowing?.();

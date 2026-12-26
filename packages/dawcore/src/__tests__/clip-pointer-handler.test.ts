@@ -92,6 +92,7 @@ function createMockHost(
     _editPastAdapter: (_during: string, edit: () => void) => edit(),
     _isMidiClip: vi.fn().mockReturnValue(false),
     _tempoUnder: () => [],
+    _segmentsAt: () => undefined,
     events,
     ...overrides,
   };
@@ -801,34 +802,6 @@ describe('ClipPointerHandler', () => {
 
       expect(container.style.left).toBe('200px'); // unchanged
       expect(container.style.width).toBe('430px');
-    });
-
-    it.each([
-      ['inward', 20, '-20px'],
-      ['outward', -20, '20px'],
-    ])('a spectrogram stays in place while the left edge moves %s', (_way, px, shifted) => {
-      const shadow = document.createElement('div').attachShadow({ mode: 'open' });
-      const container = makeClipContainer('clip-1');
-      const spectrogram = document.createElement('daw-spectrogram');
-      spectrogram.style.left = '0px';
-      container.appendChild(spectrogram);
-      shadow.appendChild(container);
-      // The peaks are cut again, so the waveform is not shifted.
-      const localHandler = new ClipPointerHandler(
-        createMockHost(engine, {
-          shadowRoot: shadow,
-          _reextractClipPeaks: vi.fn().mockReturnValue({ data: [], length: 380 }),
-        })
-      );
-      const el = makeBoundaryEl('clip-1', 'track-1', 'left');
-      localHandler.tryHandle(el, pointerEvent('pointerdown', { clientX: 200 }));
-      localHandler.onPointerMove(pointerEvent('pointermove', { clientX: 200 + px }));
-      expect(container.style.left).toBe(200 + px + 'px');
-      expect(spectrogram.style.left).toBe(shifted);
-
-      localHandler.onPointerCancel(pointerEvent('pointercancel', { clientX: 200 + px }));
-      expect(container.style.left).toBe('200px');
-      expect(spectrogram.style.left).toBe('0px');
     });
 
     it('restores original CSS on pointerup', () => {

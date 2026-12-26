@@ -121,11 +121,12 @@ export class SpectrogramOrchestrator extends EventTarget {
   protected disposed = false;
   protected renderInFlight = false;
   protected renderQueued = false;
-  // Per-clip timeline origin (globalPixelOffset - chunkIndex * MAX_CANVAS_WIDTH)
+  // Timeline origin of each channel of a clip (while a clip is trimmed one
+  // channel can have its new canvases before the other) (globalPixelOffset - chunkIndex * MAX_CANVAS_WIDTH)
   // with a live canvas count — used to detect layout-contract violations.
   // The origin resets once all of a clip's canvases unregister, so a moved
   // clip re-registering at a new position doesn't false-positive.
-  protected clipOrigins = new Map<ClipId, { originPx: number; canvasCount: number }>();
+  protected clipOrigins = new Map<string, { originPx: number; canvasCount: number }>();
   // Tracks which trackIds have already emitted `viewport-ready` for the
   // current generation. Cleared on every generation bump (setViewport with a
   // real change, setConfig, setColorMap, setDevicePixelRatio) AND in dispose().
@@ -247,9 +248,9 @@ export class SpectrogramOrchestrator extends EventTarget {
       onDrawn: reg.onDrawn,
     });
     const originPx = reg.globalPixelOffset - reg.chunkIndex * MAX_CANVAS_WIDTH;
-    const origin = this.clipOrigins.get(reg.clipId);
+    const origin = this.clipOrigins.get(originKey(reg));
     if (!origin) {
-      this.clipOrigins.set(reg.clipId, { originPx, canvasCount: 1 });
+      this.clipOrigins.set(originKey(reg), { originPx, canvasCount: 1 });
     } else {
       origin.canvasCount += 1;
       if (origin.originPx !== originPx) {
@@ -282,10 +283,10 @@ export class SpectrogramOrchestrator extends EventTarget {
       return;
     }
     this.canvases.delete(canvasId);
-    const origin = this.clipOrigins.get(entry.clipId);
+    const origin = this.clipOrigins.get(originKey(entry));
     if (origin) {
       origin.canvasCount -= 1;
-      if (origin.canvasCount <= 0) this.clipOrigins.delete(entry.clipId);
+      if (origin.canvasCount <= 0) this.clipOrigins.delete(originKey(entry));
     }
     this.pool.unregisterCanvas(canvasId);
   }
@@ -666,6 +667,9 @@ export class SpectrogramOrchestrator extends EventTarget {
     });
   }
 }
+
+const originKey = ({ clipId, channelIndex }: Pick<CanvasEntry, 'clipId' | 'channelIndex'>) =>
+  `${channelIndex}-${clipId}`;
 
 function viewportsEqual(a: ViewportState, b: ViewportState): boolean {
   return (
