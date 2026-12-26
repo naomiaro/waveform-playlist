@@ -866,7 +866,7 @@ export class EditorEngine {
 
   /** The app changed a tempo or a time signature on the adapter itself: it cannot be refused. */
   private _followAdapterTime(): void {
-    if (this._tellsTime || this._disposed) return;
+    if (this._tellsTime) return;
     // Another engine plays the arrangement by now.
     if (this._arrangement.tempoHold.player !== this._tempoPlayer) return;
     const time = timeOf(this._adapter);
