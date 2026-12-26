@@ -7,14 +7,13 @@ import './jsdom-polyfills'; // must be first — sets globals the import graph n
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, waitFor } from '@testing-library/react';
 import React from 'react';
-import { createClipFromSeconds, createTrack, type MusicalTime } from '@waveform-playlist/core';
+import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
 import type { EditorEngine } from '@waveform-playlist/engine';
 import {
   recordingAdapter,
   renderWithArrangement,
   type RecordingAdapter,
 } from './helpers/arrangementProvider';
-import { tempoAdapter, tickTempoAdapter } from './helpers/tempoAdapters';
 import { useEditorControls, useEngineRefs, useLoop } from '../contexts/providerContexts';
 
 type Loop = ReturnType<typeof useLoop>;
@@ -32,29 +31,7 @@ const Probe: React.FC = () => {
   return null;
 };
 
-/** 120 bpm to tick 3840, then the tempo set there; it says so in `musicalTime`. */
-function timedAdapter(): RecordingAdapter {
-  const adapter = tickTempoAdapter();
-  let time: MusicalTime = { tempos: [], meters: [] };
-  const { setTempo } = adapter;
-  Object.defineProperty(adapter, 'musicalTime', {
-    get: () => time,
-    set: (next: MusicalTime) => {
-      time = next;
-      setTempo!(next.tempos[1]?.bpm ?? 120);
-    },
-  });
-  adapter.setTempo = (bpm: number) => {
-    adapter.musicalTime = {
-      ...time,
-      tempos: [
-        { tick: 0, bpm: 120 },
-        { tick: 3840, bpm },
-      ],
-    };
-  };
-  return adapter;
-}
+const adapterAt = (ppqn: number) => Object.assign(recordingAdapter(), { ppqn });
 
 const clipAt = (start: number) =>
   createTrack({
@@ -62,7 +39,7 @@ const clipAt = (start: number) =>
     clips: [createClipFromSeconds({ start, duration: 1, sourceDuration: 1 })],
   });
 
-async function mount(make: () => RecordingAdapter = tempoAdapter, clipStart = 2) {
+async function mount(make: () => RecordingAdapter = recordingAdapter, clipStart = 2) {
   const adapters: RecordingAdapter[] = [];
   let hold: Promise<void> | null = null;
   const createAdapter = () => async () => {
@@ -80,6 +57,7 @@ async function mount(make: () => RecordingAdapter = tempoAdapter, clipStart = 2)
   await waitFor(() => expect(playoutRef.current).not.toBeNull());
   return {
     adapters,
+    arrangement: view.arrangement,
     clipStart: () => view.arrangement.getTracks()[0].clips[0].start,
     /** A new engine, held until the returned function is called. */
     rebuild: (nextMake = make) => {
@@ -115,11 +93,8 @@ afterEach(async () => {
 });
 
 describe('useLoop() after a tempo change', () => {
-  it.each([
-    ['an adapter that converts', tempoAdapter],
-    ['one that does not', () => recordingAdapter()],
-  ])('has the times the loop is at now, with %s', async (_, make) => {
-    const { adapters, clipStart } = await mount(make);
+  it('has the times the loop is at now', async () => {
+    const { adapters, clipStart } = await mount();
     act(() => {
       controls.setLoopRegion(2, 2.6);
       controls.setLoopEnabled(true);
@@ -133,13 +108,12 @@ describe('useLoop() after a tempo change', () => {
     expectRegion(region(), [2, 2.6]);
   });
 
-  it('comes back when the first tempo is set again after the others were cleared', async () => {
-    const { adapters, clipStart } = await mount(tickTempoAdapter, 3);
+  it('comes back when the arrangement has one tempo again', async () => {
+    const { arrangement, clipStart } = await mount(recordingAdapter, 3);
     act(() => controls.setLoopRegion(1, 3));
     act(() => engine().setTempo(60, 3840));
     expectRegion(region(), [1, 4]);
-    adapters[0].setTempo!(120); // transport.clearTempos(): 120 bpm all along
-    act(() => engine().setTempo(120));
+    act(() => arrangement.setMusicalTime({ tempos: [], meters: [] }));
     expectRegion(region(), [1, 3]);
     expect(engineRegion()).toEqual(region());
     expect(clipStart()).toBeCloseTo(3, 8);
@@ -159,8 +133,8 @@ describe('useLoop() after a tempo change', () => {
     expect(adapters).toHaveLength(1);
   });
 
-  it('is moved by a tempo at a tick as the adapter converts it', async () => {
-    await mount(tickTempoAdapter);
+  it('is moved by a tempo at a tick as its beats are', async () => {
+    await mount();
     act(() => controls.setLoopRegion(1, 3));
     act(() => engine().setTempo(60, 3840));
     expectRegion(region(), [1, 4]);
@@ -171,7 +145,7 @@ describe('useLoop() after a tempo change', () => {
   });
 
   it('comes back to times between two ticks, and keeps them where nothing moves', async () => {
-    await mount(() => tempoAdapter(192));
+    await mount(() => adapterAt(192));
     act(() => controls.setLoopRegion(Math.PI / 2, Math.E));
     act(() => engine().setTempo(120, 0));
     expect(region()).toEqual([Math.PI / 2, Math.E]);
@@ -258,40 +232,21 @@ describe('the loop is the provider’s, not the engine’s', () => {
 });
 
 describe('a new engine has the tempo of the one before it', () => {
-  it('not one set at a tick, without `musicalTime`: the loop and the clips are at 120 bpm', async () => {
-    const { clipStart, rebuild } = await mount(tickTempoAdapter, 3);
-    act(() => controls.setLoopRegion(1, 3));
-    act(() => engine().setTempo(60, 3840));
-    expect(clipStart()).toBe(4);
-    await rebuild()();
-    expect(engine().getState().bpm).toBe(120);
-    expect([...region(), clipStart()]).toEqual([1, 3, 3]);
-    expect(engineRegion()).toEqual(region());
-    act(() => engine().setTempo(60, 3840));
-    expectRegion(region(), [1, 4]);
-    expect(clipStart()).toBeCloseTo(4, 8);
-    expect(engineRegion()).toEqual(region());
-  });
-
-  it('and one set at a tick, with `musicalTime`: nothing moves', async () => {
-    const { adapters, clipStart, rebuild } = await mount(timedAdapter, 3);
+  it('and one set at a tick: nothing moves', async () => {
+    const { clipStart, rebuild } = await mount(recordingAdapter, 3);
     act(() => controls.setLoopRegion(1, 3));
     act(() => engine().setTempo(60, 3840));
     await rebuild()();
-    expect(adapters[1].musicalTime).toEqual(adapters[0].musicalTime);
-    expect(adapters[1].musicalTime!.tempos).toHaveLength(2);
     expect([...region(), clipStart()]).toEqual([1, 4, 4]);
     expect(engineRegion()).toEqual(region());
   });
 
-  it('a new adapter with a tempo of its own: the loop and the clips go there together', async () => {
-    const { clipStart, rebuild } = await mount();
+  it('or the one the arrangement got in between: the loop and the clips go there together', async () => {
+    const { arrangement, clipStart, rebuild } = await mount();
     act(() => controls.setLoopRegion(2, 2.6));
-    await rebuild(() => {
-      const adapter = tempoAdapter();
-      adapter.setTempo!(100);
-      return adapter;
-    })();
+    const finish = rebuild();
+    act(() => arrangement.setMusicalTime({ tempos: [{ tick: 0, bpm: 100 }], meters: [] }));
+    await finish();
     expect(engine().getState().bpm).toBe(100);
     expectRegion(region(), [2.4, 3.12]);
     expect(clipStart()).toBeCloseTo(2.4, 8);
@@ -308,7 +263,7 @@ describe('a new engine has the tempo of the one before it', () => {
       });
       act(() => engine().setTempo(140));
       const at140 = region();
-      await rebuild(() => tempoAdapter(ppqn))();
+      await rebuild(() => adapterAt(ppqn))();
       expect(region()).toEqual(at140);
       expect(clipStart()).toBe(at140[0]);
 

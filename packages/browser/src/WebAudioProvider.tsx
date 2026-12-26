@@ -567,13 +567,8 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     clearLoopRegion,
     isLoopEnabledRef,
     seedLoop,
-  } = useLoopState({ engineRef, adapterRef, arrangement });
-  const deriveAnnotationSeconds = useAnnotationSeconds({
-    annotationStore,
-    arrangement,
-    engineRef,
-    adapterRef,
-  });
+  } = useLoopState({ engineRef, arrangement });
+  const deriveAnnotationSeconds = useAnnotationSeconds({ annotationStore, arrangement, engineRef });
   const {
     selectedTrackId,
     setSelectedTrackId: setSelectedTrackIdControl,
