@@ -1,5 +1,5 @@
-// The tempo changes while the edge of a clip is held: the trim is cancelled
-// when the change is under the clip, whose box is then another one.
+// The tempo or the zoom changes while the edge of a clip is held: the trim is
+// cancelled when the clip's box is then another one.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
 import {
@@ -133,12 +133,122 @@ describe('<daw-editor>: the tempo changes while an edge is held', () => {
     });
   }
 
+  const zooms: Array<[string, (editor: Editor) => void, (editor: Editor) => void, string, string]> =
+    [
+      [
+        'ticksPerPixel, in beats mode',
+        () => {},
+        (editor) => (editor.ticksPerPixel = 8),
+        '960px',
+        '480px',
+      ],
+      [
+        'the attribute ticks-per-pixel',
+        () => {},
+        (editor) => editor.setAttribute('ticks-per-pixel', '2'),
+        '960px',
+        '1920px',
+      ],
+      [
+        'samplesPerPixel, in time mode',
+        (editor) => Object.assign(editor, { scaleMode: 'temporal', samplesPerPixel: 100 }),
+        (editor) => (editor.samplesPerPixel = 200),
+        '960px',
+        '480px',
+      ],
+      [
+        'the scale mode',
+        (editor) => (editor.samplesPerPixel = 200),
+        (editor) => (editor.scaleMode = 'temporal'),
+        '960px',
+        '480px',
+      ],
+    ];
+  for (const [name, before, zoom, width, after] of zooms) {
+    it.each(['left', 'right'] as const)(
+      `a zoom by ${name}: the trim of the %s edge is cancelled`,
+      async (edge) => {
+        const page = await mounted({ callbacks: false });
+        const { editor, settled, box, trims, hold, move, release, duration } = page;
+        before(editor);
+        await settled();
+        expect(box().width).toBe(width);
+        const inward = edge === 'left' ? 48 : -48;
+        hold(edge, inward);
+        expect(box().width).toBe('912px');
+        zoom(editor);
+        await settled();
+        expect(box()).toEqual({ left: '0px', width: after });
+        expect(editor._clipPointer.isDragging).toBe(false);
+        move(2 * inward);
+        release(2 * inward);
+        await settled();
+        expect(box()).toEqual({ left: '0px', width: after });
+        expect(trims).not.toHaveBeenCalled();
+        expect(duration()).toBe(2);
+      }
+    );
+  }
+
+  for (const [name, before, zoom, , after] of zooms) {
+    it(`a zoom by ${name}: a move is cancelled`, async () => {
+      const { editor, settled, box, hold, move, release } = await mounted({ callbacks: false });
+      const moves = vi.fn();
+      editor.addEventListener('daw-clip-move', moves);
+      before(editor);
+      await settled();
+      editor.arrangement.clearHistory();
+      hold('header', 48);
+      expect(box().left).toBe('48px');
+      zoom(editor);
+      await settled();
+      expect(box()).toEqual({ left: '0px', width: after });
+      expect(editor._clipPointer.isDragging).toBe(false);
+      move(96);
+      release(96);
+      await settled();
+      expect(box()).toEqual({ left: '0px', width: after });
+      expect(moves).not.toHaveBeenCalled();
+      expect(editor.arrangement.canUndo).toBe(false);
+    });
+  }
+
+  it('a zoom that changes nothing on the screen leaves the trim', async () => {
+    const { editor, settled, box, trims, hold, release } = await mounted({ callbacks: false });
+    hold('right', -48);
+    editor.ticksPerPixel = 4;
+    await settled();
+    // Samples per pixel draw nothing in beats mode.
+    editor.samplesPerPixel = 200;
+    await settled();
+    // There and back before it is drawn.
+    editor.ticksPerPixel = 8;
+    editor.ticksPerPixel = 4;
+    await settled();
+    expect(editor._clipPointer.isDragging).toBe(true);
+    expect(box().width).toBe('912px');
+    release(-48);
+    await settled();
+    expect(trims).toHaveBeenCalledTimes(1);
+  });
+
+  it('in time mode, ticks per pixel draw nothing and leave the trim', async () => {
+    const { editor, settled, hold } = await mounted({ callbacks: false });
+    editor.scaleMode = 'temporal';
+    await settled();
+    hold('right', -20);
+    editor.ticksPerPixel = 8;
+    await settled();
+    expect(editor._clipPointer.isDragging).toBe(true);
+  });
+
   it('a move after a trim is not held to the tempo of the trim', async () => {
     const { editor, settled, hold, release } = await mounted({ callbacks: true });
     hold('right', -48);
     release(-48);
     await settled();
     setTempo(editor, 960);
+    editor.ticksPerPixel = 8;
     await settled();
     expect(editor._clipPointer.isOutdated).toBe(false);
   });

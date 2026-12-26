@@ -150,6 +150,8 @@ export class ClipPointerHandler {
   private _moveSorted: readonly ClipSpan[] = [];
   /** The tempo under the dragged clip when the drag started. */
   private _dragTempo: readonly TempoEdge[] = [];
+  /** The zoom when the drag started; null when there is none. */
+  private _dragZoom: string | null = null;
   // The pointer's distance from the drag's start at the last move, and the
   // function that stops following the arrangement (set while dragging).
   private _lastDeltaPx = 0;
@@ -232,10 +234,17 @@ export class ClipPointerHandler {
   }
   private _heldTimes: TrimmedTimes | null = null;
 
-  /** True when a clip is dragged and the tempo under it is no longer the one the drag
-   *  started with: its box was measured under the old one. */
+  /** True when a clip is dragged and is drawn at another place or width than when the
+   *  drag measured its box: the tempo under it changed, or the zoom. */
   get isOutdated(): boolean {
+    if (this._dragZoom !== null && this._dragZoom !== this._zoom()) return true;
     return tempoChanged(this._dragTempo, (tick) => this._host._ticksToSeconds(tick));
+  }
+
+  /** What a pixel of the timeline is now. */
+  private _zoom(): string {
+    const { scaleMode, ticksPerPixel, renderSamplesPerPixel } = this._host;
+    return `${scaleMode} ${scaleMode === 'beats' ? ticksPerPixel : renderSamplesPerPixel}`;
   }
 
   /**
@@ -314,6 +323,7 @@ export class ClipPointerHandler {
       const clip = this._readClip();
       this._originalStartTick = clip?.startTick;
       if (this._mode !== 'move') this._trimFades = clip;
+      this._dragZoom = this._zoom();
       this._dragTempo = this._host._tempoUnder(this._originalTimes);
       this._stopFollowing = this._host.arrangement.subscribe(() => this._onArrangementChange());
     } else {
@@ -705,6 +715,7 @@ export class ClipPointerHandler {
     this._moveClip = null;
     this._trimFades = null;
     this._dragTempo = [];
+    this._dragZoom = null;
     this._heldTimes = null;
     this._moveSorted = [];
     this._lastDeltaPx = 0;
