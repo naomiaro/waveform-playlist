@@ -19,7 +19,6 @@ import { changedDuringJudgement, handOffMoves, noteRecordsTaken } from './track-
 import { captureElements, detachedBy, forgetStash } from './track-registry';
 import { keepStash, linkOwners, noteChange, splitLeavers } from './track-registry';
 import { stashOf, stashValues } from './track-registry';
-import { listProblem } from './track-patch';
 import type { TrackAnnotations } from './track-annotations';
 
 type Mode = 'read' | 'judge';
@@ -50,11 +49,12 @@ const OBSERVED: MutationObserverInit = {
  * The moves of an edge drag that is not released. `without`: a list without them.
  * `onto`: `next`, a change of `from` (the store's list `held`, without them), with them on top again,
  * after the ids in `renamed` changed; `next` alone when they no longer fit. The drag
- * goes on from that list, unless `undo` is called.
+ * goes on from that list, unless `undo` is called. Without `onto` the page's changes
+ * are made on the list as it is.
  */
 export interface Unreleased {
   without(list: readonly AnnotationData[]): readonly AnnotationData[];
-  onto(
+  onto?(
     held: readonly AnnotationData[],
     from: readonly AnnotationData[],
     next: readonly AnnotationData[],
@@ -221,13 +221,12 @@ export abstract class TrackFlush {
 
   /**
    * The store's list without the moves of a drag in progress, to judge what the page
-   * put in: an unreleased move refuses nothing of the page's. Null when there are none,
-   * or when that list breaks a rule (the page has filled a place the drag left).
+   * put in: an unreleased move refuses nothing of the page's. Null when there are none.
    */
   protected unmoved(): readonly AnnotationData[] | null {
     const list = this.store.getAnnotations();
     const without = this.withoutUnreleased(list);
-    return without === list || listProblem(without) ? null : without;
+    return without === list ? null : without;
   }
 
   /** The element's annotation for a move into another track: without an unreleased move
@@ -354,7 +353,7 @@ export abstract class TrackFlush {
     if (without.result.next === without.current) return { ...asItIs, unmoved: null };
     const leftOut = ({ result }: typeof without) => result.waiting.length + result.refused.length;
     if (leftOut(asItIs) < leftOut(without)) return { ...asItIs, unmoved: null };
-    return { ...without, unmoved: without.current };
+    return { ...without, unmoved };
   }
 
   private planOver(
@@ -430,7 +429,7 @@ export abstract class TrackFlush {
         this.unlink(el);
       }
       const { takenFrom, entered } = this.linkEntries(result, moveOuts);
-      if (unmoved && this.unreleased) {
+      if (unmoved && this.unreleased?.onto) {
         moved = this.unreleased.onto(before, unmoved, result.next, result.renamed);
       }
       const next = moved?.list ?? result.next;
@@ -494,12 +493,10 @@ export abstract class TrackFlush {
   /** The removal stash: a removal a read applies keeps the values until the judgement. */
   private stash(el: AnnotationChild, current: readonly AnnotationData[], text: TextPatches) {
     const id = this.links.idOf(el);
-    const inList = (list: readonly AnnotationData[]) => list.find((a) => a.id === id);
-    const data = inList(current);
-    const elsewhere = inList(this.withoutUnreleased(current));
+    const data = current.find((a) => a.id === id);
     const seen = text.patches.find((p) => p.el === el)?.text ?? this.links.lastSeen(el) ?? '';
     const wasSelected = this.selection.current === id;
-    if (data) keepStash(this.self, el, { data, elsewhere, wasSelected }, seen);
+    if (data) keepStash(this.self, el, { data, wasSelected }, seen);
   }
 
   /** New links. An element taken from another track entered with that track's values

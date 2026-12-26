@@ -17,8 +17,6 @@ export interface ChildView<E> {
 /** Values an element carries in from elsewhere (a move, or the stash). */
 export interface Carried {
   data: AnnotationData;
-  /** In a stash: the values for another track, without the moves of a drag in progress. */
-  elsewhere?: AnnotationData;
   wasSelected: boolean;
 }
 

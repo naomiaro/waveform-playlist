@@ -337,21 +337,12 @@ export class TrackAnnotations extends TrackFlush {
     let { refused } = landed;
     let isChanged = this.commitRequests(landed.next, current);
     // What fits only without a drag's unreleased moves is the page's all the same.
-    const unmoved = final && refused.length > 0 ? this.unmoved() : null;
-    if (unmoved && this.unreleased) {
-      const left = new Set(refused.map(({ id }) => id));
-      const without = judge(
-        unmoved,
-        requests.filter(({ id }) => left.has(id))
-      );
+    const unmoved = refused.length > 0 ? this.unmoved() : null;
+    if (unmoved && this.unreleased?.onto) {
+      const without = judge(unmoved, requests);
       if (without.next !== unmoved) {
-        const { list, undo } = this.unreleased.onto(
-          this.store.getAnnotations(),
-          unmoved,
-          without.next
-        );
+        const { list } = this.unreleased.onto(this.store.getAnnotations(), unmoved, without.next);
         if (this.commitRequests(list, this.store.getAnnotations())) isChanged = true;
-        else undo();
       }
       refused = without.refused;
     }

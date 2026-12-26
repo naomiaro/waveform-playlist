@@ -138,7 +138,7 @@ describe('the app changes the list during the drag', () => {
   const at = stored(begin(LIST), LIST, 0.5); // a 0-1.5, b 1.5-2
 
   // [the change, then the times once the drag's moves are gone]
-  it.each<[string, (list: List) => List, Array<[number, number]>]>([
+  it.each<[string, (list: List) => List, number[][]]>([
     [
       'its dragged edge',
       (l) => put(l, 'a', { end: 0.8 }),
@@ -185,6 +185,18 @@ describe('the app changes the list during the drag', () => {
     expect(annotationsDuringEdgeDrag(at.drag, held)).toBeNull();
     expect(move(at.drag, held, 0.6)).toBeNull();
     expect(times(annotationsBeforeEdgeDrag(at.drag, held))).toEqual(left);
+  });
+
+  it("the drag goes on, and an edge's old place is taken: all go back, for the store to refuse", () => {
+    const drag = begin(LIST, 'a', 'end');
+    const moved = move(drag, LIST, -0.4)!;
+    const on = storedAnnotationEdgeDrag(moved.drag, moved.list);
+    const held = [...moved.list, A('n', 0.7, 0.9)];
+    expect(annotationsDuringEdgeDrag(on, held)).not.toBeNull();
+    expect(annotationsBeforeEdgeDrag(on, held)[0].end).toBe(1);
+    // Over: the app's list is not to be refused.
+    const over = put(held, 'a', { start: 0.2 });
+    expect(annotationsBeforeEdgeDrag(on, over)).toBe(over);
   });
 
   it('the list without it: the drag is over, and a cancel puts the neighbour back', () => {

@@ -667,7 +667,7 @@ describe('useAnnotationDragHandlers', () => {
     });
 
     describe.each([true, false])(
-      'the app changes the times of the dragged annotation (preview %s): the drag ends, the list stays as the app wrote it (#1099)',
+      'the app changes the times of the dragged annotation (preview %s): the drag ends, what the app wrote stays (#1099)',
       (withPreview) => {
         const put = (fields: Partial<AnnotationData>) => (c: readonly AnnotationData[]) =>
           c.map((a) => (a.id === 'a' ? { ...a, ...fields } : a));

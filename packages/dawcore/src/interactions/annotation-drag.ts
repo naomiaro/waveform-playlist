@@ -101,7 +101,6 @@ function ontoChange(
   const drag = {
     ...shown,
     before: refreshed(shown.before, annotationsBeforeEdgeDrag(shown, next)),
-    touched: refreshed(shown.touched, list),
     seen: refreshed(shown.seen, list),
   };
   return { list, drag };
@@ -280,7 +279,6 @@ export class AnnotationDragHandler {
           list,
           undo: () => {
             drag.edges = edges;
-            followed = undefined;
           },
         };
       },
@@ -305,14 +303,10 @@ export class AnnotationDragHandler {
     const owner = trackOwner(drag.track);
     const without = (list: readonly AnnotationData[]) =>
       annotationsBeforeEdgeDrag(drag.edges, list);
-    const offLeaving = owner.setUnreleased({
-      without,
-      onto: (_held, _from, next) => ({ list: next, undo: () => {} }),
-    });
+    const offLeaving = owner.setUnreleased({ without });
     const offIds = owner.onIdsChanged(({ renamed }) => {
-      drag.edges = renamedAnnotationEdgeDrag(drag.edges, renamed);
+      const edges = renamedAnnotationEdgeDrag({ ...drag.edges, id: '' }, renamed);
       stop();
-      const edges = { ...drag.edges, id: '' };
       owner.write(
         (list) => annotationsBeforeEdgeDrag(edges, list),
         (refused) => warnOncePerDrag(drag, refused)

@@ -78,24 +78,11 @@ export function waitingStash(el: Element): StashEntry | undefined {
   return entry && hostOwnerOfChild(el) ? entry : undefined;
 }
 
-/** The stash with the element's text applied when it changed since the values were kept. */
-function withText(el: Element, { carried, text }: StashEntry): Carried {
+/** The stash's values, with the element's text when it changed since they were kept. */
+export function stashValues(el: Element, { carried, text }: StashEntry): Carried {
   if ((el.textContent ?? '') === text) return carried;
   const { lines } = (el as AnnotationChild).declaredData();
-  return changed(carried, (data) => ({ ...data, lines }));
-}
-
-function changed(carried: Carried, change: (data: AnnotationData) => AnnotationData): Carried {
-  const { data, elsewhere } = carried;
-  return { ...carried, data: change(data), elsewhere: elsewhere && change(elsewhere) };
-}
-
-/** The stash's values: those for another track when the element is in one now. */
-export function stashValues(el: Element, entry: StashEntry): Carried {
-  const carried = withText(el, entry);
-  const host = hostOwnerOfChild(el);
-  const isElsewhere = host !== undefined && host !== entry.owner;
-  return isElsewhere ? { ...carried, data: carried.elsewhere ?? carried.data } : carried;
+  return { ...carried, data: { ...carried.data, lines } };
 }
 
 /** A page set on an element that waits with a stash. */
@@ -104,7 +91,9 @@ export function changeStash(
   entry: StashEntry,
   change: (data: AnnotationData) => AnnotationData
 ): void {
-  keepStash(entry.owner, el, changed(withText(el, entry), change), el.textContent ?? '');
+  const carried = stashValues(el, entry);
+  const data = change(carried.data);
+  keepStash(entry.owner, el, { ...carried, data }, el.textContent ?? '');
 }
 
 export function keepStash(owner: TrackAnnotations, el: Element, carried: Carried, text: string) {

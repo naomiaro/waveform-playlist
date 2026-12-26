@@ -1210,7 +1210,7 @@ describe('AnnotationDragHandler', () => {
       const t = await dragged(-50); // a 1-1.5, b 1.5-4
       Object.assign(t.element('a'), { start: 0.5, end: 1.8 }); // over b's start of the drag
       await flush();
-      await flush(); // a set the rules refuse waits for the end of the task
+      await flush(); // a refusal comes at the end of the task
       expect(handler.isActive).toBe(false);
       expect(t.times()).toEqual([['a', 0.5, 1.8], ['b', 2, 4], C]);
     });
@@ -1221,7 +1221,7 @@ describe('AnnotationDragHandler', () => {
       added(t.track, 'n', 1.2, 1.4);
       t.element('c').start = 1.5;
       await flush();
-      await flush(); // a set the rules refuse waits for the end of the task
+      await flush(); // a refusal comes at the end of the task
       expect(warn).toHaveBeenCalledTimes(2);
       expect(t.times()).toEqual([['a', 1, 2.5], ['b', 2.5, 4], C]);
       handler.cancel();
@@ -1265,6 +1265,89 @@ describe('AnnotationDragHandler', () => {
       t.move(on + 10);
       expect(handler.isActive).toBe(false);
       expect(t.times()).toEqual([a, [b[0], expect.closeTo(b[1]), b[2]], C]);
+    });
+
+    it('an element enters where the drag made room, and stays there', async () => {
+      const t = await dragged(-50);
+      t.track.linkEndpoints = false;
+      t.element('b').start = 3;
+      expect(t.data('b')?.start).toBe(3); // the drag has a's end only: 2, now 1.5
+      const n = added(t.track, 'n', 1.6, 1.8);
+      expect(t.times()).toEqual([['a', 1, 1.5], ['n', 1.6, 1.8], ['b', 3, 4], C]);
+      // Then a set that lands there, beside one that is refused everywhere.
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      n.start = 1.7;
+      t.element('c').start = 3.5;
+      expect(t.data('n')?.start).toBe(1.7);
+      await flush();
+      await flush();
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toContain('"c"');
+      await flush();
+    });
+
+    it('an element enters where the drag made room beside another that leaves', async () => {
+      const t = await dragged(-50);
+      t.element('b').remove();
+      added(t.track, 'n', 1.6, 1.8);
+      expect(t.times()).toEqual([['a', 1, 1.5], ['n', 1.6, 1.8], C]);
+    });
+
+    it('a set that only fits without the moves lands also just before a write, with no warning', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const t = await dragged(50);
+      t.element('b').remove();
+      t.move(300); // a 1-5
+      t.element('c').start = 4;
+      trackOwner(t.track).write((list) => list);
+      expect(t.times()).toEqual([
+        ['a', 1, 2],
+        ['c', 4, 7],
+      ]);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('markup and sets that change nothing write nothing', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const t = await dragged(50);
+      const { store } = trackOwner(t.track) as unknown as { store: AnnotationStore };
+      const told = vi.fn();
+      store.subscribe(told);
+      t.track.append(document.createElement('daw-annotation'), t.element('b'));
+      t.track.lastElementChild!.previousElementSibling!.remove();
+      t.track.annotations;
+      t.element('c').start = 1.5;
+      await flush();
+      await flush();
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(told).not.toHaveBeenCalled();
+    });
+
+    it('a swap of ids whose commit throws once is followed once', async () => {
+      const t = await dragged(50);
+      const { store } = trackOwner(t.track) as unknown as { store: AnnotationStore };
+      const spy = vi.spyOn(store, 'update').mockImplementationOnce(() => {
+        throw new Error('no');
+      });
+      const [b, c] = [t.element('b'), t.element('c')];
+      b.id = 'c';
+      c.id = 'b';
+      added(t.track, 'n', 8, 9);
+      expect(() => t.track.annotations).toThrow('no');
+      spy.mockRestore();
+      expect(t.times()).toEqual([
+        ['a', 1, 2.5],
+        ['c', 2.5, 4],
+        ['b', 6, 7],
+        ['n', 8, 9],
+      ]);
+      handler.cancel();
+      expect(t.times()).toEqual([
+        ['a', 1, 2],
+        ['c', 2, 4],
+        ['b', 6, 7],
+        ['n', 8, 9],
+      ]);
     });
 
     it('a commit that throws leaves the drag where it was', async () => {
@@ -1332,6 +1415,14 @@ describe('AnnotationDragHandler', () => {
       t.element('b').id = 'z';
       t.element('a').remove();
       expect(t.track.annotations).toEqual([{ id: 'z', start: 2.5, end: 5, lines: ['B'] }]);
+    });
+
+    it('under the id of the one that left, which it got in the same task', async () => {
+      const t = await dragged();
+      const [a, b] = [t.element('a'), t.element('b')];
+      a.remove();
+      b.id = 'a';
+      expect(t.track.annotations).toEqual([{ id: 'a', start: 2.5, end: 5, lines: ['B'] }]);
     });
 
     it('a removal that throws and does not come leaves nothing behind', async () => {

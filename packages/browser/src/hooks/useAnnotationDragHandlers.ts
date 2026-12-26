@@ -106,7 +106,6 @@ function writeBack(drag: DragState): void {
  * a drag with a preview nothing is stored, and this changes nothing.
  */
 function writeBackSoon(drag: DragState): void {
-  if (drag.edges.touched.size === 0) return;
   drag.edges = { ...drag.edges, id: '' };
   const unsubscribe = drag.store.subscribe((change) => {
     if (change?.renamed) drag.edges = renamedAnnotationEdgeDrag(drag.edges, change.renamed);
@@ -149,8 +148,9 @@ function storeMove(
  * Provides drag handlers for use with @dnd-kit/react DragDropProvider.
  * Handles annotation boundary resizing with linked endpoints support.
  * A cancelled drag (Escape, a change of the tempo, an engine that leaves) puts
- * back every annotation it moved; so does the removal of the dragged one. A change of the dragged annotation's times by
- * the app ends the drag, and the list stays as the app wrote it.
+ * back every annotation it moved; so does every other end but a release: the app
+ * removes the dragged annotation or gives it other times (those stay), the store
+ * changes, the component unmounts.
  * The edge snaps with the view's `snap` (`ClipInteractionOptions`,
  * `ClipInteractionProvider`) above the caller, as in the built-in boxes.
  *
@@ -222,9 +222,8 @@ export function useAnnotationDragHandlers({
   // The drag follows its store (#867). A change made elsewhere is drawn at
   // once under the drag's moves (maintainer, 2026-11-24). When the dragged
   // annotation gets other times (#1099), or the provider is given another
-  // store, or the component unmounts, the drag ends and writes nothing. When it
-  // is removed (or the list cleared), the drag ends and the neighbours it moved
-  // go back. A new id of the dragged one cancels it, as in
+  // store, or the component unmounts, or it is removed (or the list cleared),
+  // the drag ends and what it wrote goes back. A new id of the dragged one cancels it, as in
   // <daw-editor>; any other annotation is followed to its new id, and a removed
   // one is let go.
   React.useEffect(() => {
@@ -242,7 +241,6 @@ export function useAnnotationDragHandlers({
         cancel();
         return;
       }
-      if (drag.isWriting && store.getAnnotations().some((a) => a.id === drag.edges.id)) return;
       const list = annotationsDuringEdgeDrag(drag.edges, store.getAnnotations());
       if (!list) {
         abandon();

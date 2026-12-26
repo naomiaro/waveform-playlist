@@ -145,20 +145,16 @@ const isValid = (list: readonly AnnotationData[]) =>
  * dragged annotation. `held` itself when nothing differs.
  *
  * Once the drag is over (`annotationsDuringEdgeDrag`) the app's list comes
- * first: an edge whose old place the app has taken since stays where it is, and
- * the others go back. While it is not, all go back, and the list can break a
- * rule (the app added an annotation where an edge was): the store refuses it.
+ * first: when an old place is taken now, the edges stay where the drag had
+ * them. While the drag goes on they all go back, and the list can break a rule
+ * (the app added an annotation where an edge was): the store refuses it.
  */
 export function annotationsBeforeEdgeDrag(
   drag: AnnotationEdgeDrag,
   held: readonly AnnotationData[]
 ): readonly AnnotationData[] {
-  const all = overlay(drag, held, drag.before);
-  if (all === held || !isOver(drag, held) || isValid(all)) return all;
-  return all.reduce((list, back) => {
-    const next = list.map((a) => (a.id === back.id ? back : a));
-    return isValid(next) ? next : list;
-  }, held);
+  const back = overlay(drag, held, drag.before);
+  return isOver(drag, held) && !isValid(back) ? held : back;
 }
 
 /** Where the pointer puts the edge, in the unit of the list. */

@@ -836,7 +836,7 @@ function KeepRange({ source, start, end }: { source: string; start: number; end:
 
 **Packages:** `@waveform-playlist/browser`.
 
-When your app changes `start`, `end`, `startTick` or `endTick` of the annotation whose edge is being dragged, the drag ends there and the store keeps your app's list. In v18 the drag went on: the next move or the release wrote the drag's times over your app's, and without `preview` Escape wrote the times from the start of the drag. A change to another annotation or to a text does not end a drag, and neither does what the store's `beforeChange` makes of a move.
+When your app changes `start`, `end`, `startTick` or `endTick` of the annotation whose edge is being dragged, the drag ends there. Your app's times stay, and a neighbour the drag had moved goes back to where it was, or stays when your app's times cover that place. In v18 the drag went on: the next move or the release wrote the drag's times over your app's, and without `preview` Escape wrote the times from the start of the drag. A change to another annotation or to a text does not end a drag, and neither does what the store's `beforeChange` makes of a move.
 
 Under `WebAudioProvider` an engine that leaves during the drag (a new `createAdapter`, the provider unmounting) cancels it, and the edges go back, as with Escape. In v18 a new engine left the drag running, and without `preview` an unmount left the moves in the store.
 
@@ -856,7 +856,7 @@ In v18 an edge drag let go of a neighbour it had moved as soon as your app chang
 - Without `preview`, Escape puts such a `start` back, and puts a neighbour your app had moved before the drag reached it back where your app put it. In v18 the first stayed where the drag had it, and the second went to where it was at the start of the drag.
 - When your app gives a neighbour the drag has moved a new id with the store's `rename`, the drag goes on with it. In v18 the release changed nothing in the built-in boxes (the edge went back to where it was), and without `preview` Escape left the neighbour's edge moved.
 - Without `preview`, a `rename` of the dragged annotation cancels the drag, and the edges go back, as with Escape. In v18 the drag ended with the edges moved. With `preview` they were back in v18 too.
-- Without `preview`, when your app removes the dragged annotation, a neighbour the drag had moved goes back to where it was, in one write of the store just after the removal. In v18 it stayed where the drag had it. With `preview` it was back in v18 too.
+- Without `preview`, when your app removes the dragged annotation, the hook gets another `store` or its component unmounts, a neighbour the drag had moved goes back to where it was, in one write of the store just after that. In v18 it stayed where the drag had it. With `preview` it was back in v18 too.
 
 **Find:** `grep -rnE "useAnnotationDragHandlers|annotationStore" src`
 
