@@ -957,9 +957,12 @@ export class DawEditorElement
    *  keeps it (an equal adapter ppqn, a `setPpqn` that takes it, an invalid
    *  adapter ppqn) leaves it, so a later build that replaces it warns. */
   private _ppqnSetByPage = false;
-  /** Takes a ppqn the rule allows, unless an engine or the meter refuses it
-   *  (with a warning); true when the editor holds it. */
-  private _acceptPpqn(value: number): boolean {
+  /** Takes a ppqn the rule allows, unless an engine or `inUse`, the meter
+   *  shown, refuses it (with a warning); true when the editor holds it. */
+  private _acceptPpqn(
+    value: number,
+    inUse: PageMeter = { timeSignature: this._timeSignature, meterEntries: this._meterEntryList }
+  ): boolean {
     const old = this._ppqn;
     // An engine cannot change its ppqn once built, and it took the adapter's:
     // a set that asks for another is refused, so the editor, the engine and
@@ -975,7 +978,7 @@ export class DawEditorElement
       );
       return false;
     }
-    const { timeSignature, meterEntries } = this._pageMeter;
+    const { timeSignature, meterEntries } = inUse;
     const meter = meterPpqnProblem(value, timeSignature ?? DEFAULT_TIME_SIGNATURE, meterEntries);
     if (meter !== null) {
       console.warn('[dawcore] daw-editor: ppqn ' + shownValue(value) + ' ignored: ' + meter);
@@ -1049,8 +1052,7 @@ export class DawEditorElement
       this._showMeter(shownMeter(next, undefined));
       return;
     }
-    const isOwn = sameMeters(before.meterEntries, this._arrangement.musicalTime.meters);
-    if (!this._givePageMeter(replacesAny || isOwn)) this._pageMeter = before;
+    if (!this._givePageMeter(replacesAny)) this._pageMeter = before;
     this._adapterErrors.flush();
   }
   /** Asks the arrangement for the page's meter; false when it keeps its own,
@@ -5845,7 +5847,8 @@ export class DawEditorElement
       };
       this._showMeter(shownMeter(this._pageMeter, undefined));
     }
-    this._acceptPpqn(ppqn);
+    // The arrangement counts its own meters in the new ticks.
+    this._acceptPpqn(ppqn, this._pageMeter);
   }
   /** The ppqn and the meter as they were before `_takeAdapterPpqn`. */
   private _restoreMeter(asSet: {

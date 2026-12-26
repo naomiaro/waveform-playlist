@@ -99,8 +99,19 @@ describe('a meter the page sets', () => {
     editor.timeSignature = [3, 4];
     expect(adapter.musicalTime.meters).toEqual(CHANGING);
     expect(String(warn.mock.calls[0][0])).toMatch(/timeSignature \[3, 4\] ignored: .*meterEntries/);
+    // Nor on the next engine: it was refused.
+    const next = await reinsert(editor);
+    expect(next.musicalTime.meters).toEqual(CHANGING);
+    expect(editor.timeSignature).toEqual([4, 4]);
     editor.meterEntries = THREE_FOUR;
-    expect(adapter.musicalTime.meters).toEqual(THREE_FOUR);
+    expect(next.musicalTime.meters).toEqual(THREE_FOUR);
+  });
+
+  it('meterEntries cleared clears a list set elsewhere too', async () => {
+    const { editor, adapter } = await mount();
+    editor.arrangement.setMusicalTime({ tempos: [], meters: CHANGING });
+    editor.meterEntries = null;
+    expect(adapter.musicalTime.meters).toEqual([meter(0, 4, 4)]);
   });
 
   it('nor at a build: an arrangement with several keeps them, with a warning', async () => {
@@ -112,6 +123,9 @@ describe('a meter the page sets', () => {
         /timeSignature \[3, 4\] ignored/.test(String(text))
       )
     ).toBe(true);
+    warn.mockClear();
+    await reinsert(editor);
+    expect(warn).not.toHaveBeenCalled(); // refused once, it is not asked for again
   });
 
   it('does not take the tempo of the next adapter with it', async () => {
@@ -162,6 +176,20 @@ describe('an arrangement with tempos and time signatures, before an engine', () 
     arrangement.setMusicalTime({ tempos: [{ tick: 0, bpm: 70 }], meters: CHANGING });
     expect(editor.bpm).toBe(70);
     expect(editor.meterEntries).toEqual(CHANGING);
+  });
+
+  it('refuses a ppqn they cannot use; the ppqn of an adapter counts them in its own ticks', async () => {
+    const arrangement = createArrangement({ musicalTime: { tempos: [], meters: CHANGING } });
+    const { editor } = await mount({ arrangement });
+    editor.remove();
+    await tick(2);
+    editor.ppqn = 1000;
+    expect(editor.ppqn).toBe(960);
+    editor.adapter = native({ ppqn: 1000 });
+    document.body.appendChild(editor);
+    await tick(2);
+    expect(editor.ppqn).toBe(1000);
+    expect(editor.meterEntries).toEqual([meter(0, 4, 4), meter(4000, 7, 8)]);
   });
 
   it('gives way to what the page set', async () => {
