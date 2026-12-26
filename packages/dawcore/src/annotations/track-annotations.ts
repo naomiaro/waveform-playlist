@@ -19,7 +19,7 @@ import { mayStillBeParsing } from './parsing';
 import type { AnnotationChild } from './track-records';
 import { applyRequest, applyRequests, applyRequestsInTurn, frozenList } from './track-patch';
 import type { AnnotationRequest, PendingRequest } from './track-patch';
-import { UpdateDispatcher } from './track-events';
+import { Listeners, UpdateDispatcher } from './track-events';
 import { TrackFlush } from './track-flush';
 import type { IdsChange, Result } from './track-flush';
 import { changedDuringJudgement, registerJudgementPort, runJudgement } from './track-judgement';
@@ -79,6 +79,8 @@ export class TrackAnnotations extends TrackFlush {
   private viewList: readonly AnnotationData[] = [];
   /** The page's number sets on live elements since the last flush, merged per element. */
   private readonly pendingRequests = new Map<Element, AnnotationRequest>();
+
+  private readonly edited = new Listeners<readonly AnnotationData[]>();
 
   /** The page's view, a frozen array of frozen items, the same until a change.
    *  Its listener gets no argument: the store's `{ renamed }` is always empty
@@ -172,6 +174,16 @@ export class TrackAnnotations extends TrackFlush {
   /** Called after a flush that renamed or removed ids (holders: selection, drag, list edit). */
   onIdsChanged(listener: (change: IdsChange) => void): () => void {
     return this.idsChanged.add(listener);
+  }
+
+  /**
+   * Called, with the list, after a write of the store that is no flush of the markup: the
+   * page's sets on the elements, a boundary key, a drag's own move. A drag
+   * sees here that the times of its annotation were changed (#1099); an
+   * element that left or was renamed is told by the two hooks above.
+   */
+  onEdited(listener: (list: readonly AnnotationData[]) => void): () => void {
+    return this.edited.add(listener);
   }
 
   get selectedId(): string | null {
@@ -316,6 +328,7 @@ export class TrackAnnotations extends TrackFlush {
     if (whole === current) return;
     if (updateAnnotationsIfValid(this.store, () => whole) === null) {
       noteChange();
+      this.edited.emit(this.store.getAnnotations());
       return;
     }
     const { next, refused } = applyRequestsInTurn(current, requests);
@@ -331,7 +344,10 @@ export class TrackAnnotations extends TrackFlush {
         );
       }
     }
-    if (next !== current && updateAnnotationsIfValid(this.store, () => next) === null) noteChange();
+    if (next !== current && updateAnnotationsIfValid(this.store, () => next) === null) {
+      noteChange();
+      this.edited.emit(this.store.getAnnotations());
+    }
   }
 
   /**
@@ -398,6 +414,7 @@ export class TrackAnnotations extends TrackFlush {
     if (userEdit) this.applyPendingRequests('write');
     const problem = updateAnnotationsIfValid(this.store, fn);
     if (problem) onRefused(problem);
+    else this.edited.emit(this.store.getAnnotations());
     return problem;
   }
 

@@ -1,20 +1,23 @@
 import {
-  ANNOTATION_LINK_THRESHOLD_TICKS,
-  annotationMinDurationTicks,
+  annotationsBeforeEdgeDrag,
+  annotationsDuringEdgeDrag,
   isContextMenuClick,
   isPastDragThreshold,
-  updateAnnotationBoundaries,
-  isTickBasedAnnotation as isTickBased,
+  moveAnnotationEdgeDrag,
+  startAnnotationEdgeDrag,
+  storedAnnotationEdgeDrag,
 } from '@waveform-playlist/core';
 import type {
   AnnotationData,
+  AnnotationEdge,
+  AnnotationEdgeDrag,
+  AnnotationEdgeDragMove,
   AnnotationProblem,
+  AnnotationTempo,
   SnapTo,
   MeterEntry,
 } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
-import { edgeChangedIds, mergeBoundaryEdges, tickSpaceData } from '../annotations/boundary-merge';
-import type { EdgeConverters, EdgeUnit } from '../annotations/boundary-merge';
 import { trackOwner, warnRefusedWrite } from '../annotations/track-annotations';
 import { listenForPress } from './press-listeners';
 import { snapSecondsAt, snapTickAt } from './snap-position';
@@ -56,22 +59,12 @@ interface DragState {
   pointerId: number;
   startClientX: number;
   moved: boolean;
-  edge: 'start' | 'end';
-  /** The dragged annotation's id (a rename cancels the drag). */
-  annotationId: string;
   /** The store's list at drag start: one of its ids leaving or renamed ends the drag. */
   origin: readonly AnnotationData[];
-  /** By id, the edges a cancel puts back (store units): those at drag start, or,
-   *  for any annotation but the dragged one, those the page has given it since. */
-  before: ReadonlyMap<string, AnnotationData>;
-  /** By id, the annotations whose edges a write of this drag has moved, as its
-   *  last write left them: an edge that differs now is one the page moved. */
-  touched: ReadonlyMap<string, AnnotationData>;
+  /** Core's record of the drag: the dragged edge, what it has moved, what a cancel puts back. */
+  edges: AnnotationEdgeDrag;
   /** A refused write of this drag has warned: the drag warns once, not on every move. */
   warned: boolean;
-  /** The dragged edge at drag start: its seconds, and its tick when the
-   *  annotation was tick-based. */
-  edgeStart: { seconds: number; tick: number | null };
 }
 
 /** True when `test` holds for an id of the store's list at drag start (the dragged id included). */
@@ -84,57 +77,6 @@ function warnOncePerDrag(drag: DragState, problem: AnnotationProblem): void {
   if (drag.warned) return;
   drag.warned = true;
   warnRefusedWrite(problem);
-}
-
-/** The edge at drag start: its seconds, and its tick when the annotation is tick-based. */
-function edgeAtStart(a: AnnotationData, edge: 'start' | 'end'): DragState['edgeStart'] {
-  const tick = edge === 'start' ? a.startTick : a.endTick;
-  return { seconds: a[edge], tick: isTickBased(a) ? (tick as number) : null };
-}
-
-/**
- * `a` with the edges it had in `was`, when it is still of that kind. With
- * `wrote`, the drag's last write of it, only the edges still as written there
- * (compared in ticks for a tick-based annotation): the page moved the others.
- */
-function restoredEdges(
-  a: AnnotationData,
-  was: AnnotationData | undefined,
-  wrote?: AnnotationData
-): AnnotationData {
-  if (!was || isTickBased(was) !== isTickBased(a)) return a;
-  const edges = isTickBased(was)
-    ? ([
-        ['startTick', 'start'],
-        ['endTick', 'end'],
-      ] as const)
-    : ([['start'], ['end']] as const);
-  const keys = edges.filter(([unit]) => !wrote || a[unit] === wrote[unit]).flat();
-  const differing = keys.filter((key) => a[key] !== was[key]);
-  if (differing.length === 0) return a;
-  return { ...a, ...Object.fromEntries(differing.map((key) => [key, was[key]])) };
-}
-
-/**
- * `list` with every edge the drag has moved where it was before. An edge of a
- * neighbour that the page moved since stays where the page put it, as in React;
- * the dragged annotation gets both its edges back.
- */
-function putBack(drag: DragState, list: readonly AnnotationData[]): AnnotationData[] {
-  return list.map((a) => {
-    const wrote = drag.touched.get(a.id);
-    if (wrote === undefined) return a;
-    return restoredEdges(a, drag.before.get(a.id), a.id === drag.annotationId ? undefined : wrote);
-  });
-}
-
-/** `drag.before` with what the page has moved or added since the drag's last write. */
-function beforeWithPage(
-  drag: DragState,
-  current: readonly AnnotationData[]
-): ReadonlyMap<string, AnnotationData> {
-  const dragged = drag.before.get(drag.annotationId);
-  return byId(putBack(drag, current).map((a) => (dragged && a.id === dragged.id ? dragged : a)));
 }
 
 function byId(list: readonly AnnotationData[]): ReadonlyMap<string, AnnotationData> {
@@ -154,19 +96,23 @@ function rekeyed(drag: DragState, renamed: ReadonlyMap<string, string>): DragSta
     [...list].map((a) => (renamed.has(a.id) ? { ...a, id: idOf(a.id) } : a));
   return {
     ...drag,
-    annotationId: idOf(drag.annotationId),
     origin: follow(drag.origin),
-    before: byId(follow(drag.before.values())),
-    touched: byId(follow(drag.touched.values())),
+    edges: {
+      ...drag.edges,
+      id: idOf(drag.edges.id),
+      before: byId(follow(drag.edges.before.values())),
+      touched: byId(follow(drag.edges.touched.values())),
+      seen: byId(follow(drag.edges.seen.values())),
+    },
   };
 }
 
 /**
  * Pointer interaction for annotation lanes: boundary drag, cancel-restores,
  * and a click on a box, which selects and plays its annotation. Every move is one write to the
- * track's store (#983): core boundary math over the store's current list,
- * merged into it by `mergeBoundaryEdges`, so a page's request during the
- * drag is kept and an annotation it added stops the edge (as in React).
+ * track's store (#983), by core's rule of an edge drag (`moveAnnotationEdgeDrag`),
+ * which React follows too: a page's change to another annotation is kept and
+ * one it added stops the edge; a change to the dragged one's times ends the drag.
  * Wired by <daw-editor> as the renderLanes pointerdown and click callbacks.
  */
 export class AnnotationDragHandler {
@@ -181,11 +127,14 @@ export class AnnotationDragHandler {
     of: readonly AnnotationData[];
     list: readonly AnnotationData[];
   } | null = null;
-  private readonly _convert: EdgeConverters;
+  private readonly _tempo: AnnotationTempo;
 
   constructor(host: AnnotationDragHost) {
     this._host = host;
-    this._convert = {
+    this._tempo = {
+      get ppqn() {
+        return host.ppqn;
+      },
       ticksToSeconds: (ticks) => this._host._annotationTicksToSeconds(ticks),
       secondsToTicks: (seconds) => this._host._annotationSecondsToTicks(seconds),
     };
@@ -214,10 +163,10 @@ export class AnnotationDragHandler {
     const annotationId = box.getAttribute('data-annotation-id') ?? '';
     // The store's list (flushed) at drag start: any annotation can be dragged.
     const origin = trackOwner(track).list();
-    const index = origin.findIndex((a) => a.id === annotationId);
-    if (index === -1) return;
-    if (isTickBased(origin[index]) && !this._host._hasAnnotationTempo) return;
-    const edge = boundary.getAttribute('data-edge') as 'start' | 'end';
+    const edge = boundary.getAttribute('data-edge') as AnnotationEdge;
+    const edges = startAnnotationEdgeDrag(origin, annotationId, edge);
+    if (!edges) return;
+    if (edges.from.tick !== null && !this._host._hasAnnotationTempo) return;
     const captureEl = boundary;
 
     // A press while another drag is in progress (a second touch) replaces
@@ -232,15 +181,11 @@ export class AnnotationDragHandler {
       pointerId: e.pointerId,
       startClientX: e.clientX,
       moved: false,
-      edge,
-      annotationId,
       origin,
-      before: byId(origin),
-      touched: new Map(),
+      edges,
       warned: false,
-      edgeStart: edgeAtStart(origin[index], edge),
     };
-    drag.unsubscribe = this._watchIds(drag);
+    drag.unsubscribe = this._watchList(drag);
     this._drag = drag;
     if (waitsForHold(this._host, e)) {
       drag.hold = new TouchHold(e, captureEl, {
@@ -288,9 +233,11 @@ export class AnnotationDragHandler {
    * annotation of the store's list at drag start leaves the track (removed or moved away:
    * synchronously, before the commit) or is renamed (after the
    * flush that renamed it: the edges go back on the renamed annotations).
+   * It ends, and writes nothing, when anything but the drag changes the times
+   * of the dragged annotation (#1099): the list stays as it was written.
    * Returns the unsubscribe.
    */
-  private _watchIds(drag: DragState): () => void {
+  private _watchList(drag: DragState): () => void {
     const owner = trackOwner(drag.track);
     const offRemove = owner.onBeforeRemove((ids) => {
       if (this._drag === drag && inOrigin(drag, (id) => ids.has(id))) {
@@ -303,9 +250,14 @@ export class AnnotationDragHandler {
         this._restoreAndTeardown(rekeyed(drag, change.renamed));
       }
     });
+    const offEdited = owner.onEdited((list) => {
+      if (this._drag !== drag) return;
+      if (annotationsDuringEdgeDrag(drag.edges, list) === null) this._teardown();
+    });
     return () => {
       offRemove();
       offIds();
+      offEdited();
     };
   }
 
@@ -314,7 +266,7 @@ export class AnnotationDragHandler {
     const drag = this._drag;
     if (!drag || e.pointerId !== drag.pointerId || drag.hold?.keepsStill(e)) return;
     // Flush first: a removal or rename the page made since the last move
-    // cancels the drag here, and then this move must not be written.
+    // cancels the drag here, and new times it set end it: this move must not be written then.
     trackOwner(drag.track).list();
     if (this._drag !== drag) return;
     const deltaPx = e.clientX - drag.startClientX;
@@ -323,144 +275,75 @@ export class AnnotationDragHandler {
     if (deltaPx === 0) {
       // A pointer at its press moves nothing, also an edge that is off the
       // grid and only held; what the drag has moved goes back.
-      if (drag.touched.size > 0) this._restore(drag);
+      if (drag.edges.touched.size > 0) this._restore(drag);
       return;
     }
 
-    this._move(drag, drag.edge, deltaPx);
+    this._move(drag, deltaPx);
   };
 
   /**
-   * One store write of a move: the core's boundary math over the store's
-   * list as it is now (the drag's earlier moves included), so an annotation
-   * the page added or moved during the drag stops the edge, or is carried by
-   * it with linked endpoints, from where it is now (as in React). The dragged
-   * edge's new time is counted from its time at drag start, so moves do not
-   * compound. The unit is the dragged annotation's kind now (a list is one
-   * kind, #960), and a result over it follows the rules of a list.
+   * One store write of a move (core's `moveAnnotationEdgeDrag`, over the store's
+   * list as it is then). The record is set inside the write, not after it: a
+   * listener of the write may cancel the drag, or ask for the list without its
+   * moves (`committed`).
    */
-  private _move(drag: DragState, edge: 'start' | 'end', deltaPx: number): void {
-    const convert = this._convert;
-    const { before: beforeMove, touched: touchedBefore } = drag;
+  private _move(drag: DragState, deltaPx: number): void {
+    const host = this._host;
+    const { edges } = drag;
+    const move: AnnotationEdgeDragMove = {
+      by: {
+        seconds: (deltaPx * host._renderSpp) / host.effectiveSampleRate,
+        // Beats mode is even in ticks; time mode goes through the seconds.
+        ticks: host.scaleMode === 'beats' ? deltaPx * host.ticksPerPixel : undefined,
+      },
+      tempo: this._tempo,
+      // Snapped in both modes. The timeline has no end (#851): no `duration`.
+      snap: {
+        seconds: (at) => snapSecondsAt(host, at),
+        tick: (at) => snapTickAt(host, at, this._tempo),
+      },
+      linkEndpoints: drag.track.linkEndpoints,
+    };
     const problem = trackOwner(drag.track).write(
       (current) => {
-        const index = current.findIndex((a) => a.id === drag.annotationId);
-        if (index === -1) return current;
-        const unit: EdgeUnit = isTickBased(current[index]) ? 'ticks' : 'seconds';
-        const base = unit === 'ticks' ? current.map(tickSpaceData) : current;
-        const results =
-          unit === 'ticks'
-            ? this._tickResults(drag, edge, base, index, deltaPx)
-            : this._secondsResults(drag, edge, base, index, deltaPx);
-        const before = beforeWithPage(drag, current);
-        const next = mergeBoundaryEdges({
-          current,
-          base,
-          results,
-          draggedId: drag.annotationId,
-          draggedEdge: edge,
-          unit,
-          convert,
-          origin: [...before.values()],
-        });
-        const moved = new Set([...touchedBefore.keys(), ...edgeChangedIds(base, results)]);
-        // Now, not after the write: a listener of it may cancel the drag.
-        drag.before = before;
-        drag.touched = byId(next.filter((a) => moved.has(a.id)));
-        return next;
+        // The write's own flush can land a set of the page that ends the drag.
+        const moved = this._drag === drag ? moveAnnotationEdgeDrag(edges, current, move) : null;
+        if (!moved) return current;
+        drag.edges = storedAnnotationEdgeDrag(moved.drag, moved.list);
+        return moved.list;
       },
       (refused) => warnOncePerDrag(drag, refused)
     );
     // Only a write that landed moved anything: a refused one leaves the
     // annotations, and so what the cancel puts back, as they were.
-    if (problem) {
-      drag.before = beforeMove;
-      drag.touched = touchedBefore;
-    }
-  }
-
-  /** Core boundary math in tick space over `base` (the current list's ticks). */
-  private _tickResults(
-    drag: DragState,
-    edge: 'start' | 'end',
-    base: readonly AnnotationData[],
-    index: number,
-    deltaPx: number
-  ): AnnotationData[] {
-    const startTick = drag.edgeStart.tick ?? this._convert.secondsToTicks(drag.edgeStart.seconds);
-    // px → tick delta: beats mode is tick-linear; temporal mode converts
-    // through seconds at the edge's local tempo.
-    const deltaTicks =
-      this._host.scaleMode === 'beats'
-        ? deltaPx * this._host.ticksPerPixel
-        : this._convert.secondsToTicks(
-            this._convert.ticksToSeconds(startTick) +
-              (deltaPx * this._host._renderSpp) / this._host.effectiveSampleRate
-          ) - startTick;
-    // Snapped in both modes; a time value snaps the edge's time and converts
-    // it back (the boundary merge then works in whole ticks).
-    const newTick = snapTickAt(this._host, startTick + deltaTicks, this._convert);
-    return updateAnnotationBoundaries(
-      {
-        annotationIndex: index,
-        newTime: newTick,
-        isDraggingStart: edge === 'start',
-        annotations: [...base],
-        // The timeline has no end (#851).
-        duration: Infinity,
-        linkEndpoints: drag.track.linkEndpoints,
-      },
-      {
-        linkThreshold: ANNOTATION_LINK_THRESHOLD_TICKS,
-        minDuration: annotationMinDurationTicks(this._host.ppqn),
-        // Ticks have no limit of their own: the store judges their seconds (#1141).
-        endLimit: Infinity,
-      }
-    );
-  }
-
-  /** Core boundary math in seconds over `base` (the current list). */
-  private _secondsResults(
-    drag: DragState,
-    edge: 'start' | 'end',
-    base: readonly AnnotationData[],
-    index: number,
-    deltaPx: number
-  ): AnnotationData[] {
-    const deltaSeconds = (deltaPx * this._host._renderSpp) / this._host.effectiveSampleRate;
-    return updateAnnotationBoundaries({
-      annotationIndex: index,
-      newTime: snapSecondsAt(this._host, drag.edgeStart.seconds + deltaSeconds),
-      isDraggingStart: edge === 'start',
-      annotations: [...base],
-      duration: Infinity,
-      linkEndpoints: drag.track.linkEndpoints,
-    });
+    if (problem) drag.edges = edges;
   }
 
   /**
-   * The one write of a cancel, or of a pointer back at its press: every touched annotation gets the edges it had
-   * before the drag moved them (`putBack`; an annotation whose kind the page
-   * changed during the drag keeps its own). A list that would break a rule (an
+   * The one write of a cancel, or of a pointer back at its press: every
+   * annotation the drag moved gets the edges it had before
+   * (`annotationsBeforeEdgeDrag`). A list that would break a rule (an
    * annotation the page added where an edge was) writes nothing and warns
    * (#960).
    */
   private _restore(drag: DragState): void {
-    const { before, touched } = drag;
+    const { edges } = drag;
     const problem = trackOwner(drag.track).write(
       (current) => {
-        const next = putBack(drag, current);
-        // The drag may go on: what the page changes from here is the page's.
-        drag.before = beforeWithPage(drag, current);
-        drag.touched = byId(next.filter((a) => touched.has(a.id)));
-        return next.some((a, i) => a !== current[i]) ? next : current;
+        const back = moveAnnotationEdgeDrag(edges, current, {
+          by: { seconds: 0 },
+          tempo: this._tempo,
+          linkEndpoints: drag.track.linkEndpoints,
+        });
+        if (!back) return current;
+        // The drag may go on from here.
+        drag.edges = storedAnnotationEdgeDrag(back.drag, back.list);
+        return back.list;
       },
       (refused) => warnOncePerDrag(drag, refused)
     );
-    if (problem) {
-      drag.before = before;
-      drag.touched = touched;
-    }
+    if (problem) drag.edges = edges;
   }
 
   _onPointerUp = (e: PointerEvent): void => {
@@ -494,9 +377,11 @@ export class AnnotationDragHandler {
    */
   committed(track: unknown, list: readonly AnnotationData[]): readonly AnnotationData[] {
     const drag = this._drag;
-    if (drag === null || drag.track !== track || drag.touched.size === 0) return list;
+    if (drag === null || drag.track !== track || drag.edges.touched.size === 0) return list;
     // One object per list of the drag: the frames of a play ask with the same one.
-    if (this._committed?.of !== list) this._committed = { of: list, list: putBack(drag, list) };
+    if (this._committed?.of !== list) {
+      this._committed = { of: list, list: annotationsBeforeEdgeDrag(drag.edges, list) };
+    }
     return this._committed.list;
   }
 
@@ -518,7 +403,7 @@ export class AnnotationDragHandler {
    * so a flush inside the write cannot cancel it a second time.
    */
   private _restoreAndTeardown(drag: DragState): void {
-    const restore = drag.touched.size > 0;
+    const restore = drag.edges.touched.size > 0;
     this._teardown();
     if (restore) this._restore(drag);
   }

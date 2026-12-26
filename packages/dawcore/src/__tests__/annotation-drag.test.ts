@@ -540,21 +540,81 @@ describe('AnnotationDragHandler', () => {
     handler._onPointerUp(fakePointer(t.boundary('b'), 330));
   });
 
-  it('an annotation alone on its track that the page made tick-based mid-drag is moved in ticks from its start edge, and a cancel keeps it', async () => {
-    // Host: 960 ticks per second, temporal scale, 100 px per second.
-    const t = await trackWithLane('<daw-annotation id="b" start="3" end="5">B</daw-annotation>', [
-      ['b', 'end'],
-    ]);
-    handler.onPointerDown(fakePointer(t.boundary('b'), 500), t.track);
-    handler._onPointerMove(fakePointer(t.boundary('b'), 600)); // 6 s
-    t.element('b').startTick = 2880;
-    t.element('b').endTick = 5760;
-    expect(t.data('b')).toMatchObject({ startTick: 2880, endTick: 5760 });
-    handler._onPointerMove(fakePointer(t.boundary('b'), 650)); // 5 s + 1.5 s: tick 6240
-    expect(t.data('b')).toMatchObject({ startTick: 2880, endTick: 6240, end: 6.5 });
-    // A cancel leaves it as it is: its seconds at drag start would not match its ticks.
-    handler._onPointerCancel(fakePointer(t.boundary('b'), 650));
-    expect(t.data('b')).toMatchObject({ startTick: 2880, endTick: 6240, start: 3, end: 6.5 });
+  describe('the page changes the times of the dragged annotation: the drag ends, the list stays as the page wrote it (#1099)', () => {
+    const drag = async () => {
+      const t = await trackWithLane(
+        '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +
+          '<daw-annotation id="b" start="3" end="5">B</daw-annotation>',
+        [['a', 'end']]
+      );
+      t.track.linkEndpoints = true;
+      const probe = probeListeners(t.boundary('a'));
+      handler.onPointerDown(fakePointer(t.boundary('a'), 300), t.track);
+      const move = (px: number) => handler._onPointerMove(fakePointer(t.boundary('a'), px));
+      move(350); // a 1-3.5, b 3.5-5
+      return { ...t, move, probe };
+    };
+
+    it.each<[string, Record<string, number>]>([
+      ['the dragged edge', { end: 3.2 }],
+      ['the other edge', { start: 1.5 }],
+      ['a tick', { startTick: 0 }],
+    ])('%s', async (_, change) => {
+      const t = await drag();
+      Object.assign(t.element('a'), change);
+      const written = t.track.annotations; // the read lands the set
+      expect(t.data('a')).toMatchObject({ start: 1, end: 3.5, ...change });
+      expect(t.data('b')).toMatchObject({ start: 3.5, end: 5 });
+      expect(handler.isActive).toBe(false);
+      expect(t.probe.live()).toBe(0);
+      t.move(380);
+      handler.cancel();
+      expect(t.track.annotations).toEqual(written);
+    });
+
+    it('in the same task as a move, and as a cancel: neither is written', async () => {
+      for (const next of ['move', 'cancel'] as const) {
+        const t = await drag();
+        t.element('a').end = 3.2;
+        if (next === 'move') t.move(380);
+        else handler.cancel();
+        expect(handler.isActive).toBe(false);
+        expect(t.data('a')).toMatchObject({ start: 1, end: 3.2 });
+        expect(t.data('b')).toMatchObject({ start: 3.5, end: 5 });
+        document.body.innerHTML = '';
+      }
+    });
+
+    it('to ticks, the whole list', async () => {
+      const t = await drag();
+      Object.assign(t.element('a'), { startTick: 960, endTick: 3360 });
+      Object.assign(t.element('b'), { startTick: 3360, endTick: 4800 });
+      const written = t.track.annotations;
+      expect(handler.isActive).toBe(false);
+      handler.cancel();
+      expect(t.track.annotations).toEqual(written);
+      expect(t.data('a')).toMatchObject({ startTick: 960, endTick: 3360 });
+    });
+
+    it('with a boundary key or its method, as well', async () => {
+      const t = await drag();
+      t.track.activeAnnotationId = 'a';
+      t.track.moveStartBoundary(100);
+      expect(handler.isActive).toBe(false);
+      expect(t.data('a')).toMatchObject({ start: 1.1, end: 3.5 });
+    });
+
+    it('a set the rules refuse is no change: the drag goes on', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const t = await drag();
+      t.element('a').end = 4; // over b
+      expect(t.data('a')?.end).toBe(3.5);
+      expect(handler.isActive).toBe(true);
+      t.move(380);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(t.data('a')?.end).toBeCloseTo(3.8);
+      warn.mockRestore();
+    });
   });
 
   it('a cancel whose restore would overlap an annotation the page added writes nothing and warns (#960)', async () => {
@@ -837,7 +897,7 @@ describe('AnnotationDragHandler', () => {
     expect(t.track.annotations).toEqual([{ id: 'a', start: 1, end: 3, lines: ['A'] }]);
   });
 
-  it('a page set during a drag is put back by the cancel whatever cancels it: Escape, or a removal in the same task (#960)', async () => {
+  it('new times for the dragged annotation stay whatever cancels the drag in that task: Escape, or a removal (#960, #1099)', async () => {
     const results: Array<[number, number] | undefined> = [];
     for (const how of ['escape', 'removal']) {
       const t = await trackWithLane(
@@ -859,8 +919,8 @@ describe('AnnotationDragHandler', () => {
       document.body.innerHTML = '';
     }
     expect(results).toEqual([
-      [1, 3],
-      [1, 3],
+      [1.5, 2.5],
+      [1.5, 2.5],
     ]);
   });
 

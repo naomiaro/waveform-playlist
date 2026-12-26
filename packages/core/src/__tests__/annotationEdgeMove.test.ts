@@ -1,6 +1,6 @@
-// The boundary keys ([, ], {, }) as pure functions (#867). The expected
-// results in the fixture were recorded from `useAnnotationKeyboardControls`
-// as it was on `dev` before the move (180 cases: three lists, the first three
+// `moveAnnotationEdge`, what the boundary keys ([, ], {, }) do in both editors.
+// The expected results in the fixture were recorded from the React editor's
+// keys (#867) (180 cases: three lists, the first three
 // annotations, both edges, five deltas, linked and not), so the functions are
 // checked to give the same numbers, not reasoned to.
 //
@@ -14,14 +14,11 @@
 // neighbour's edge (9 times past its other edge, 3 times onto it); a
 // neighbour is now a hard stop, and the edge stops at it.
 import { describe, it, expect } from 'vitest';
-import {
-  CLIP_TIME_LIMIT_SECONDS,
-  CLIP_TIME_LIMIT_UNITS,
-  clipTimeSeconds,
-  createAnnotationStore,
-  type AnnotationData,
-} from '@waveform-playlist/core';
-import { moveAnnotationEnd, moveAnnotationStart } from '../utils/annotationBoundaryKeys';
+import { moveAnnotationEdge, type AnnotationEdgeMove } from '../annotations/edgeMove';
+import type { AnnotationTempo } from '../annotations/edgeTypes';
+import { createAnnotationStore } from '../annotations/store';
+import { CLIP_TIME_LIMIT_SECONDS, CLIP_TIME_LIMIT_UNITS, clipTimeSeconds } from '../clipTime';
+import type { AnnotationData } from '../types';
 import baseline from './fixtures/annotationBoundaryKeys.baseline.json';
 
 const A = (id: string, start: number, end: number): AnnotationData => ({
@@ -36,6 +33,16 @@ const FIXTURES: Record<string, AnnotationData[]> = {
   tight: [A('a', 0, 0.15), A('b', 0.15, 0.3), A('c', 9.9, 10)],
 };
 
+type Limits = Partial<AnnotationEdgeMove>;
+const moveEdge =
+  (edge: 'start' | 'end') =>
+  (list: readonly AnnotationData[], i: number, by: number, limits: Limits) => {
+    const move = { id: list[i].id, edge, by, linkEndpoints: false, tempo: null, ...limits };
+    return moveAnnotationEdge(list, move) as readonly AnnotationData[];
+  };
+const moveAnnotationStart = moveEdge('start');
+const moveAnnotationEnd = moveEdge('end');
+
 interface Case {
   name: string;
   i: number;
@@ -45,7 +52,7 @@ interface Case {
   got: Array<[number, number]>;
 }
 
-describe('moveAnnotationStart / moveAnnotationEnd', () => {
+describe('moveAnnotationEdge', () => {
   it.each(baseline as Case[])(
     '$name #$i $edge by $d (linked: $link) gives the recorded result',
     ({ name, i, edge, d, link, got }) => {
@@ -127,5 +134,93 @@ describe('the end key on a timeline with no end (#1141)', () => {
     const [a] = moveAnnotationEnd(list, 0, 0.1, { linkEndpoints: false, duration: Infinity });
     expect(a.end).toBe(LATEST);
     expect(createAnnotationStore([a]).getAnnotations()[0].end).toBe(LATEST);
+  });
+});
+
+describe('moveAnnotationEdge in a tick-based list (#1099)', () => {
+  const tempoOf = (ppqn: number, bpm: number): AnnotationTempo => ({
+    ppqn,
+    ticksToSeconds: (ticks) => (ticks * 60) / (bpm * ppqn),
+    secondsToTicks: (seconds) => (seconds * bpm * ppqn) / 60,
+  });
+  const T = (id: string, startTick: number, endTick: number, tempo: AnnotationTempo) => ({
+    ...A(id, tempo.ticksToSeconds(startTick), tempo.ticksToSeconds(endTick)),
+    startTick,
+    endTick,
+  });
+  const ticks = (list: readonly AnnotationData[] | null) =>
+    list?.map((a) => [a.startTick, a.endTick]);
+
+  it('moves the edge by the time, to a whole tick, and gives it the seconds of that tick', () => {
+    const tempo = tempoOf(192, 120);
+    const list = [T('a', 0, 384, tempo)];
+    const next = moveAnnotationEnd(list, 0, 0.01, { tempo }); // 3.84 ticks
+    expect(next).toEqual([T('a', 0, 388, tempo)]);
+    expect(ticks(moveAnnotationStart(next, 0, 0.1, { tempo }))).toEqual([[38, 388]]);
+  });
+
+  it.each([
+    [24, 120, 'half a tick or less: 0.48'],
+    [192, 15, 'half a tick or less: 0.48'],
+    [24, 130, 'more than half a tick: 0.52'],
+    [24, 1, 'next to nothing: 0.004'],
+  ])('moves by one tick at the least, at %s ticks per beat and %s bpm (%s)', (ppqn, bpm) => {
+    const tempo = tempoOf(ppqn, bpm);
+    const list = [T('a', 40, 400, tempo)];
+    expect(ticks(moveAnnotationEnd(list, 0, 0.01, { tempo }))).toEqual([[40, 401]]);
+    expect(ticks(moveAnnotationEnd(list, 0, -0.01, { tempo }))).toEqual([[40, 399]]);
+    expect(ticks(moveAnnotationStart(list, 0, 0.01, { tempo }))).toEqual([[41, 400]]);
+    expect(ticks(moveAnnotationStart(list, 0, -0.01, { tempo }))).toEqual([[39, 400]]);
+  });
+
+  it('the one tick goes through no neighbour, no minimum length and no move of 0 s', () => {
+    const tempo = tempoOf(24, 120);
+    const list = [T('a', 0, 24, tempo), T('b', 24, 25, tempo)];
+    expect(moveAnnotationEnd(list, 0, 0.01, { tempo })).toBe(list);
+    expect(moveAnnotationStart(list, 1, 0.01, { tempo })).toBe(list);
+    expect(moveAnnotationStart(list, 0, -0.01, { tempo })).toBe(list);
+    expect(moveAnnotationEnd(list, 0, 0, { tempo })).toBe(list);
+  });
+
+  it('carries a linked neighbour on the same tick', () => {
+    const tempo = tempoOf(24, 120);
+    const list = [T('a', 0, 24, tempo), T('b', 24, 48, tempo)];
+    const next = moveAnnotationEnd(list, 0, 0.01, { tempo, linkEndpoints: true });
+    expect(next).toEqual([T('a', 0, 25, tempo), T('b', 25, 48, tempo)]);
+  });
+
+  it('counts the time at the tempo of the edge', () => {
+    // 120 bpm to tick 960 (1 s), then 60 bpm.
+    const tempo: AnnotationTempo = {
+      ppqn: 480,
+      ticksToSeconds: (t) => Math.min(t, 960) / 960 + Math.max(0, t - 960) / 480,
+      secondsToTicks: (s) => (s <= 1 ? s * 960 : 960 + (s - 1) * 480),
+    };
+    const list = [T('a', 480, 1440, tempo)];
+    expect(ticks(moveAnnotationStart(list, 0, 0.1, { tempo }))).toEqual([[576, 1440]]);
+    expect(ticks(moveAnnotationEnd(list, 0, 0.1, { tempo }))).toEqual([[480, 1488]]);
+  });
+
+  it('stops at the last whole tick within `duration`', () => {
+    const tempo = tempoOf(24, 120); // 48 ticks per second
+    const list = [T('a', 0, 24, tempo)];
+    expect(ticks(moveAnnotationEnd(list, 0, 5, { tempo, duration: 1.99 }))).toEqual([[0, 95]]);
+  });
+
+  it('is null without a tempo: nothing says how many ticks the time is', () => {
+    const list = [T('a', 0, 24, tempoOf(24, 120))];
+    expect(moveAnnotationEnd(list, 0, 0.01, { tempo: null })).toBeNull();
+  });
+
+  it('a list in seconds needs no tempo and does not use one', () => {
+    const list = [A('a', 0, 1)];
+    const next = moveAnnotationEnd(list, 0, 0.001, { tempo: tempoOf(1, 1) });
+    expect(next).toEqual([A('a', 0, 1.001)]);
+  });
+
+  it('an id that is not in the list changes nothing', () => {
+    const list = [A('a', 0, 1)];
+    const move = { id: 'z', edge: 'end', by: 1, linkEndpoints: false, tempo: null } as const;
+    expect(moveAnnotationEdge(list, move)).toBe(list);
   });
 });
