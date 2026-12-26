@@ -8,7 +8,13 @@
  * the adapter call and emits `statechange`.
  */
 
-import type { ClipTrack, DecidedPanLaw, ClipId, TrackId } from '@waveform-playlist/core';
+import type {
+  ClipTrack,
+  DecidedPanLaw,
+  ClipId,
+  MusicalTime,
+  TrackId,
+} from '@waveform-playlist/core';
 import {
   DEFAULT_SAMPLE_RATE,
   DEFAULT_SAMPLES_PER_PIXEL,
@@ -17,20 +23,26 @@ import {
   isValidPpqn,
   selectedTrackAfterAbsence,
   shownValue,
+  tempoOf,
 } from '@waveform-playlist/core';
 import { HeardPosition } from './heardPosition';
 import { LoopRegion } from './loopRegion';
 import {
+  DEFAULT_BPM,
   firstTempoOf,
   handOverMusicalTime,
   hasTempo,
+  isSame,
+  keepAsked,
   keepsSeveralTempos,
   keepTempo,
   playsAt,
   noteFailedStart,
+  noteStarted,
   ownTimeOf,
   releaseMusicalTime,
   setTempoPlayer,
+  timeOf,
   type TempoPlayer,
 } from './musicalTime';
 import { outputLatencyOf, takeLatencyOf } from './latency';
@@ -108,6 +120,10 @@ export class EditorEngine {
   private _placedAt: number | null = null;
   private _measured: { tracks: readonly ClipTrack[]; duration: number } | null = null;
   private readonly _tempoPlayer: TempoPlayer;
+  /** What the adapter had when the clips and the loop were last placed. */
+  private _followedTime: MusicalTime | undefined;
+  /** The adapter is being told a tempo or a meter: what it says of it is not news. */
+  private _tellsTime = false;
   private _ppqn: number;
   private _adapter: PlayoutAdapter | null;
   private _disposed = false;
@@ -188,7 +204,12 @@ export class EditorEngine {
     try {
       // The tempo is there before the clips are: they are on its beats.
       this._bpm = handOverMusicalTime(this._arrangement, this._adapter, this._ppqn);
-      this._tempoPlayer = { adapter: this._adapter, ppqn: this._ppqn, bpm: () => this._bpm };
+      this._tempoPlayer = {
+        adapter: this._adapter,
+        ppqn: this._ppqn,
+        bpm: () => this._bpm,
+        setMusicalTime: (time) => this._setMusicalTime(time),
+      };
 
       // Attach first (clips without a tick get one, the others go to their
       // beats), then follow, then bring the adapter in step with the tracks that
@@ -218,6 +239,10 @@ export class EditorEngine {
         releaseMusicalTime(this._arrangement, this._tempoPlayer);
         throw error;
       }
+      noteStarted(this._arrangement, this._ppqn);
+      this._followedTime = timeOf(this._adapter);
+      this._arrangement.announceMusicalTime();
+      this._adapter?.onMusicalTimeChange?.(() => this._followAdapterTime());
     } catch (error) {
       // The adapter can be used again: what it was given is not the app's.
       noteFailedStart(this._adapter, this._ppqn, ownTime);
@@ -742,10 +767,7 @@ export class EditorEngine {
     // e.g. the transport's multi-entry tempo-map guard — #407). Void-returning
     // and absent adapters count as accepted.
     const adapter = this._adapter;
-    if (adapter && this._isPlaying) this._observeHeard(adapter);
-    if (adapter?.setTempo?.(bpm, tick) === false) return;
-    if (adapter && this._isPlaying)
-      this._heard.tempoChanged(adapter.getCurrentTime(), this._contextTime(adapter));
+    if (!this._tellTime(() => adapter?.setTempo?.(bpm, tick))) return;
     // Without the adapter's conversion there is one tempo, wherever it was set.
     if (!tick || !adapter?.ticksToSeconds) this._bpm = bpm;
     // The app may have changed the tempo at the start on the adapter itself.
@@ -753,6 +775,33 @@ export class EditorEngine {
     if (!isGiven || !keepsSeveralTempos(this._arrangement)) {
       keepTempo(this._arrangement, this._tempoPlayer, bpm, tick);
     }
+    this._followTempo();
+  }
+
+  /** Tell the adapter a tempo or a meter; false when it refuses. */
+  private _tellTime(tell: () => boolean | void): boolean {
+    const adapter = this._adapter;
+    if (adapter && this._isPlaying) this._observeHeard(adapter);
+    this._tellsTime = true;
+    try {
+      if (tell() === false) return false;
+    } finally {
+      this._tellsTime = false;
+    }
+    this._noteHeardTempo();
+    return true;
+  }
+
+  private _noteHeardTempo(): void {
+    const adapter = this._adapter;
+    if (adapter && this._isPlaying)
+      this._heard.tempoChanged(adapter.getCurrentTime(), this._contextTime(adapter));
+  }
+
+  /** The tempo is another: the clips and the loop go to their beats, and everyone is told. */
+  private _followTempo(): void {
+    const adapter = this._adapter;
+    this._followedTime = timeOf(adapter);
     this._notePlace();
     // The loop stays on its beats, as the clips do. The adapter is told where
     // that is now (the native transport moved its own), and goes on looping, or
@@ -761,6 +810,75 @@ export class EditorEngine {
     // The arrangement announces the recompute; the engine's listener sends
     // every track to the adapter and emits statechange.
     this._arrangement.recomputeStarts();
+  }
+
+  /** `arrangement.setMusicalTime()` while this engine plays it; `time` is a list that can be played. */
+  private _setMusicalTime(time: MusicalTime): void {
+    const adapter = this._adapter;
+    const had = timeOf(adapter);
+    if (!adapter || !had) {
+      this._setOneTempo(time);
+      return;
+    }
+    const isTempoKept = isSame(time.tempos, this._followedTime?.tempos);
+    const overLimit = this._arrangement.startOverLimitWith(
+      tempoOf(time, this._ppqn).ticksToSeconds
+    );
+    if (overLimit !== null && !isTempoKept) {
+      throw new RangeError(`[waveform-playlist] setMusicalTime: ${overLimit}`);
+    }
+    if (!isSame(time, had)) {
+      this._tellTime(() => {
+        adapter.musicalTime = time;
+      });
+    }
+    if (isTempoKept) {
+      this._followedTime = timeOf(adapter);
+      return;
+    }
+    this._bpm = firstTempoOf(adapter) ?? DEFAULT_BPM;
+    this._followTempo();
+  }
+
+  /** For an adapter without `musicalTime`, or none: one tempo, and the meters are only kept. */
+  private _setOneTempo(time: MusicalTime): void {
+    const { tempos, meters } = time;
+    if (tempos.length > 1) {
+      throw new Error(
+        '[waveform-playlist] setMusicalTime: this engine plays one tempo, got ' +
+          `${tempos.length}. An adapter with musicalTime plays several (NativePlayoutAdapter)`
+      );
+    }
+    const bpm = tempos[0]?.bpm ?? DEFAULT_BPM;
+    const isTempoKept = bpm === this._placedAt && this._isOnlyTempo(bpm);
+    const refusal = isTempoKept ? null : this._tempoRefusal(bpm);
+    if (refusal) throw refusal;
+    if (!isTempoKept && !this._tellTime(() => this._adapter?.setTempo?.(bpm))) {
+      throw new Error(`[waveform-playlist] setMusicalTime: the adapter refused ${bpm} bpm`);
+    }
+    keepAsked(this._arrangement, time, this._ppqn);
+    const meter = meters[0] ?? { numerator: 4, denominator: 4 };
+    this._tellTime(() => this._adapter?.setMeter?.(meter.numerator, meter.denominator));
+    if (isTempoKept) return;
+    this._bpm = bpm;
+    this._followTempo();
+  }
+
+  /** The app changed a tempo or a time signature on the adapter itself: it cannot be refused. */
+  private _followAdapterTime(): void {
+    if (this._tellsTime || this._disposed) return;
+    // Another engine plays the arrangement by now.
+    if (this._arrangement.tempoHold.player !== this._tempoPlayer) return;
+    const time = timeOf(this._adapter);
+    if (!time || isSame(time, this._followedTime)) return;
+    if (isSame(time.tempos, this._followedTime?.tempos)) {
+      this._followedTime = time;
+      this._arrangement.announceMusicalTime();
+      return;
+    }
+    this._noteHeardTempo();
+    this._bpm = time.tempos[0]?.bpm ?? DEFAULT_BPM;
+    this._followTempo();
   }
 
   /**
@@ -1012,6 +1130,7 @@ export class EditorEngine {
         this._detachDecodeContext = null;
         this._isPlaying = false;
         this._adapter?.onPlaybackEnded?.(null);
+        this._adapter?.onMusicalTimeChange?.(null);
       },
       () => this._releaseAdapter(options),
       // A kept adapter plays for the next engine: a page that still holds this

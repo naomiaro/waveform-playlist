@@ -16,7 +16,7 @@
  * the two version counters) and the internal `onChange(listener)` (with the
  * `ArrangementChange` and `ArrangementVersions` shapes and the
  * `removedTrackIds` of this version)
- * and `recomputeStarts()`. A change to any of that needs a
+ * `recomputeStarts()`, `announceMusicalTime()`, `tempoHold` and `tickPpqn`. A change to any of that needs a
  * new key, so that copies which do not agree refuse each other instead of
  * misreading each other.
  *
@@ -55,6 +55,10 @@
  * listener `removedTrackIds` as a third argument, and the `subscribe` info has
  * the field. The engine reads the first, the editors read the second.
  *
+ * v12: the arrangement holds the tempos and time signatures between engines and
+ * the engine that plays (`tempoHold`, `tickPpqn`), which the engine reads and
+ * replaces, and `announceMusicalTime()` tells of them.
+ *
  * Not a new key (#826): `subscribe` listeners are called with `{ type }`. The
  * engine does not call `subscribe`, and a listener that takes no argument
  * works with either copy. Nor that `recomputeStarts()` goes through the undo
@@ -68,15 +72,15 @@ import type { RecordingTake } from './takes';
 import type { Arrangement } from './types';
 
 export const ARRANGEMENT_ATTACH_DECODE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/attach-decode/v11'
+  '@waveform-playlist/engine/arrangement/attach-decode/v12'
 );
 export const ARRANGEMENT_ATTACH_TIME_BASE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/time-base/v11'
+  '@waveform-playlist/engine/arrangement/time-base/v12'
 );
 /** Its own version: an arrangement without the point is played, and fails unannounced. */
 export const ARRANGEMENT_FAILURES = Symbol.for('@waveform-playlist/engine/arrangement/failures/v1');
 export const ARRANGEMENT_PLAYBACK = Symbol.for(
-  '@waveform-playlist/engine/arrangement/playback/v11'
+  '@waveform-playlist/engine/arrangement/playback/v12'
 );
 
 /** What a player tells the arrangement it plays: a take starts at rest, at the position. */

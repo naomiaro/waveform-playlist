@@ -31,6 +31,7 @@ import type {
   ClipSource,
   DecidedPanLaw,
   LoadingClip,
+  MusicalTime,
   ValueSource,
   ClipId,
   TrackId,
@@ -109,6 +110,13 @@ import {
 } from './mixer';
 import type { Mixer, TrackMixerValues } from './mixer';
 import { ClipPlaces } from './places';
+import {
+  isSame,
+  musicalTimeOf,
+  playsSame,
+  requestMusicalTime,
+  type TempoHold,
+} from '../musicalTime';
 import { clipMapper, tickPreparer, type NewPlaces, type PlaceClip } from './ticks';
 import {
   assertClipsOfTrackKind,
@@ -196,6 +204,8 @@ export interface ArrangementOptions {
   timeBase?: ArrangementTimeBase;
   /** The first tracks. Not an undo step. */
   tracks?: readonly ArrangementTrack[];
+  /** The first tempos and time signatures. Default: none set. */
+  musicalTime?: MusicalTime;
   /** How a clip's source becomes an AudioBuffer. Default: fetch (or read) and decode. */
   loadSource?: LoadSource;
   /** The total time one load may take, in milliseconds. Default: no limit. */
@@ -325,6 +335,11 @@ export class ArrangementImpl implements Arrangement {
   private _timeBase: ArrangementTimeBase | null;
   /** The ppqn the stored ticks are counted in. Null until an engine has attached. */
   private _tickPpqn: number | null;
+  /** The tempos and time signatures while no engine plays, and what plays them (../musicalTime.ts). */
+  tempoHold: TempoHold = {};
+  /** The last `musicalTime` that was read, and the one the last announcement had. */
+  private _readTime: MusicalTime = { tempos: [], meters: [] };
+  private _announcedTime: MusicalTime;
   private _subscribers: Set<(change: ArrangementChangeInfo) => void> = new Set();
   private _listeners: Set<ChangeListener> = new Set();
   private _pending: Array<{
@@ -357,6 +372,8 @@ export class ArrangementImpl implements Arrangement {
       { timeout, stallTimeout }
     );
     if (this._timeBase) this._sources.setEngineAttached(true);
+    if (options.musicalTime != null) requestMusicalTime(this, options.musicalTime);
+    this._announcedTime = this.musicalTime;
     if (options.tracks) this.setTracks(options.tracks);
   }
 
@@ -1090,6 +1107,34 @@ export class ArrangementImpl implements Arrangement {
   // Tempo
   // ---------------------------------------------------------------------------
 
+  /** The ppqn the stored ticks are counted in. Null until an engine has attached. */
+  get tickPpqn(): number | null {
+    return this._tickPpqn;
+  }
+
+  /** See `Arrangement.musicalTime`. */
+  get musicalTime(): MusicalTime {
+    const time = musicalTimeOf(this);
+    if (!isSame(time, this._readTime)) this._readTime = time;
+    return this._readTime;
+  }
+
+  /** See `Arrangement.setMusicalTime`. */
+  setMusicalTime(time: MusicalTime): void {
+    requestMusicalTime(this, time);
+    this.announceMusicalTime();
+  }
+
+  /** Internal, for the engine: tell the subscribers when `musicalTime` is another than they were told of. */
+  announceMusicalTime(): void {
+    if (!playsSame(this.musicalTime, this._announcedTime)) this._emitRecompute();
+  }
+
+  private _emitRecompute(): void {
+    this._announcedTime = this.musicalTime;
+    this._emit({ type: 'recompute' });
+  }
+
   /**
    * The first clip whose start, re-derived from its tick by `ticksToSeconds`,
    * would put one of its times at or past the limit of clip times: the reason
@@ -1130,7 +1175,7 @@ export class ArrangementImpl implements Arrangement {
     this._mapStoredTracks(derive);
     this._tempoChanged(moves);
     this._tracksVersion++;
-    this._emit({ type: 'recompute' });
+    this._emitRecompute();
   }
 
   /** A clip with the times of its tick; the same clip when it is there. */

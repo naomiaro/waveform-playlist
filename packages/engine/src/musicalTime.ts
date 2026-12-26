@@ -6,6 +6,13 @@
  *
  * An adapter without `musicalTime` is given one tempo for the whole timeline,
  * with `setTempo(bpm)`: it need not take a tempo at a tick.
+ *
+ * What the app sets on an arrangement that nothing plays
+ * (`arrangement.setMusicalTime()`) is asked for: it goes over what the app has
+ * set on the next engine's adapter. What an engine left does not.
+ *
+ * All of it is on the arrangement object (`TempoHost`), not in this module: an
+ * arrangement can be played by an engine of another copy of this package.
  */
 
 import {
@@ -16,9 +23,11 @@ import {
   type MusicalTime,
 } from '@waveform-playlist/core';
 import { rescaleTick } from './arrangement/ticks';
+import { checkedMusicalTime } from './checkedMusicalTime';
+import { freezeTimeInDevelopment } from './arrangement/devFreeze';
 import type { PlayoutAdapter } from './types';
 
-const DEFAULT_BPM = 120;
+export const DEFAULT_BPM = 120;
 
 /** A beat past every clip: a tempo that is not there from the first beat to
  *  this one puts it at another time, unless two others cancel out. Only for an
@@ -27,9 +36,9 @@ const FAR_BEAT = 2 ** 23;
 
 const NOTHING_SET: MusicalTime = { tempos: [], meters: [] };
 
-/** A list, and the ppqn its ticks are counted in. */
+/** A list, and the ppqn its ticks are counted in; `null`: in the first engine's. */
 interface Counted<T> {
-  readonly ppqn: number;
+  readonly ppqn: number | null;
   readonly list: T;
 }
 
@@ -44,12 +53,30 @@ export interface TempoPlayer {
   readonly adapter: PlayoutAdapter | null;
   readonly ppqn: number;
   readonly bpm: () => number;
+  /** Play at `time`, which is checked already, or throw and change nothing. */
+  readonly setMusicalTime: (time: MusicalTime) => void;
 }
 
-const keptTimes = new WeakMap<object, KeptTime>();
-/** The engine that plays an arrangement, until it is disposed or another one
- *  is built on the arrangement: what its adapter has counts, not what was kept. */
-const players = new WeakMap<object, TempoPlayer>();
+/** What an arrangement holds for this file. */
+export interface TempoHold {
+  readonly kept?: KeptTime;
+  /** The engine that plays the arrangement, until it is disposed or another one
+   *  is built on it: what its adapter has counts, not what was kept. */
+  readonly player?: TempoPlayer;
+  /** The kept lists the app has asked for since the last engine. */
+  readonly asked?: { readonly tempos: boolean; readonly meters: boolean };
+}
+
+/** The arrangement, as this file sees it. */
+export interface TempoHost {
+  tempoHold: TempoHold;
+  /** The ppqn its clips' ticks are counted in; `null` before the first engine. */
+  readonly tickPpqn: number | null;
+}
+
+function hold(host: TempoHost, part: TempoHold): void {
+  host.tempoHold = { ...host.tempoHold, ...part };
+}
 
 /** The lists an adapter had from an arrangement when its engine let it go, as
  *  JSON, for one that is used again (`keepAdapter`, or a start that failed):
@@ -68,7 +95,7 @@ const givenTimes = new WeakMap<
   { readonly had: MusicalTime; readonly kept: Partial<KeptTime> }
 >();
 
-const isSame = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+export const isSame = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 const isTick = (value: unknown): boolean => Number.isInteger(value) && (value as number) >= 0;
 
@@ -98,7 +125,7 @@ function isMusicalTime(value: unknown): value is MusicalTime {
 const warnedAdapters = new WeakSet<object>();
 
 /** What `adapter` says it has; `undefined` for one without `musicalTime`, or whose is not usable. */
-function timeOf(adapter: PlayoutAdapter | null): MusicalTime | undefined {
+export function timeOf(adapter: PlayoutAdapter | null): MusicalTime | undefined {
   if (!adapter) return undefined;
   let problem: unknown;
   try {
@@ -129,9 +156,10 @@ function timeOf(adapter: PlayoutAdapter | null): MusicalTime | undefined {
 /** The same tempos counted in `to` ticks per quarter note. */
 function rescaleTempos(
   tempos: MusicalTime['tempos'],
-  from: number,
-  to: number
+  from: number | null,
+  to: number | null
 ): MusicalTime['tempos'] {
+  if (from === null || to === null || from === to) return tempos;
   let last = -1;
   return tempos.map((tempo) => {
     // Never two on one tick: a ramp's end and the jump after it would become
@@ -142,20 +170,22 @@ function rescaleTempos(
 }
 
 /** What the adapter of `player` has now is kept for the arrangement. */
-function keepMusicalTime(arrangement: object, player: TempoPlayer): void {
+function keepMusicalTime(arrangement: TempoHost, player: TempoPlayer): void {
   const { adapter, ppqn } = player;
   const time = timeOf(adapter);
   if (adapter && time) {
     const { had, kept } = givenTimes.get(adapter) ?? { had: NOTHING_SET, kept: {} };
     const { tempos, meters } = time;
-    keptTimes.set(arrangement, {
-      tempos: (isSame(had.tempos, tempos) && kept.tempos) || { ppqn, list: tempos },
-      meters: (isSame(had.meters, meters) && kept.meters) || { ppqn, list: meters },
+    hold(arrangement, {
+      kept: {
+        tempos: (isSame(had.tempos, tempos) && kept.tempos) || { ppqn, list: tempos },
+        meters: (isSame(had.meters, meters) && kept.meters) || { ppqn, list: meters },
+      },
     });
     return;
   }
   // Several tempos that this one could not play stay kept for the next adapter.
-  const kept = keptTimes.get(arrangement);
+  const { kept } = arrangement.tempoHold;
   const isAtBpm = playsAt(adapter, ppqn, player.bpm());
   if (kept ? kept.tempos.list.length < 2 && isAtBpm : isAtBpm !== false) {
     keepTempo(arrangement, player, player.bpm());
@@ -163,15 +193,29 @@ function keepMusicalTime(arrangement: object, player: TempoPlayer): void {
 }
 
 /** `player` plays the arrangement from now on. */
-export function setTempoPlayer(arrangement: object, player: TempoPlayer): void {
-  players.set(arrangement, player);
+export function setTempoPlayer(arrangement: TempoHost, player: TempoPlayer): void {
+  hold(arrangement, { player });
+}
+
+/** The engine that plays the arrangement has started: it has what was asked for. */
+export function noteStarted(arrangement: TempoHost, ppqn: number): void {
+  const { kept } = arrangement.tempoHold;
+  hold(arrangement, { asked: undefined, kept: kept && countedIn(kept, ppqn) });
+}
+
+/** The ticks that were given before any engine are counted in the first one's `ppqn`. */
+function countedIn({ tempos, meters }: KeptTime, ppqn: number): KeptTime {
+  return {
+    tempos: { ...tempos, ppqn: tempos.ppqn ?? ppqn },
+    meters: { ...meters, ppqn: meters.ppqn ?? ppqn },
+  };
 }
 
 /** An engine lets go of its adapter: what it has is kept, unless another engine plays by now. */
-export function releaseMusicalTime(arrangement: object, player: TempoPlayer): void {
-  if (players.get(arrangement) === player) {
+export function releaseMusicalTime(arrangement: TempoHost, player: TempoPlayer): void {
+  if (arrangement.tempoHold.player === player) {
     keepMusicalTime(arrangement, player);
-    players.delete(arrangement);
+    hold(arrangement, { player: undefined });
   }
   const { adapter } = player;
   if (!adapter) return;
@@ -265,20 +309,20 @@ export function playsAt(
  * to read later. `tick` is where it was set, when that was given.
  */
 export function keepTempo(
-  arrangement: object,
+  arrangement: TempoHost,
   { adapter, ppqn }: TempoPlayer,
   bpm: number,
   tick?: number
 ): void {
-  const meters = keptTimes.get(arrangement)?.meters ?? { ppqn, list: NOTHING_SET.meters };
+  const meters = arrangement.tempoHold.kept?.meters ?? { ppqn, list: NOTHING_SET.meters };
   const isOnlyTempo = playsAt(adapter, ppqn, bpm) ?? !tick;
   const tempos = isOnlyTempo ? [{ tick: 0, bpm }] : [];
-  keptTimes.set(arrangement, { tempos: { ppqn, list: tempos }, meters });
+  hold(arrangement, { kept: { tempos: { ppqn, list: tempos }, meters } });
 }
 
 /** Whether several tempos are kept that the adapter now playing could not be given. */
-export function keepsSeveralTempos(arrangement: object): boolean {
-  return (keptTimes.get(arrangement)?.tempos.list.length ?? 0) > 1;
+export function keepsSeveralTempos(arrangement: TempoHost): boolean {
+  return (arrangement.tempoHold.kept?.tempos.list.length ?? 0) > 1;
 }
 
 /** The first tempo in `musicalTime`; `undefined` when none was set, or it has no `musicalTime`. */
@@ -298,33 +342,37 @@ export function hasTempo(adapter: PlayoutAdapter | null, ppqn: number, bpm: numb
  * stops the build; what is kept stays kept for the next one.
  */
 export function handOverMusicalTime(
-  arrangement: object,
+  arrangement: TempoHost,
   adapter: PlayoutAdapter | null,
   ppqn: number
 ): number {
   // An engine that was not disposed: its clips are on the beats of its adapter.
-  const before = players.get(arrangement);
+  const before = arrangement.tempoHold.player;
   if (before) keepMusicalTime(arrangement, before);
-  const kept = keptTimes.get(arrangement);
+  const { kept } = arrangement.tempoHold;
   const own = timeOf(adapter);
-  if (!adapter || !own) return takeTempo(adapter, ppqn, kept?.tempos.list);
-  if (kept) giveMusicalTime(adapter, own, ppqn, kept);
+  const { asked } = arrangement.tempoHold;
+  if (!adapter || !own) return takeKept(adapter, ppqn, arrangement.tempoHold);
+  if (kept) giveMusicalTime(adapter, own, ppqn, kept, asked);
   return firstTempoOf(adapter) ?? DEFAULT_BPM;
 }
 
-/** A list the app has set on the adapter stays; the arrangement's takes the place of the other. */
+/** A list the app has set on the adapter stays, unless it asked the arrangement
+ *  for one; the arrangement's takes the place of the other. */
 function giveMusicalTime(
   adapter: PlayoutAdapter,
   own: MusicalTime,
   ppqn: number,
-  kept: KeptTime
+  kept: KeptTime,
+  asked: TempoHold['asked']
 ): void {
   const apps = ownLists(adapter, own);
   const tempos = rescaleTempos(kept.tempos.list, kept.tempos.ppqn, ppqn);
   const meters = metersIn(ppqn, kept.meters);
+  const counted = countedIn(kept, ppqn);
   const next: MusicalTime = {
-    tempos: apps.tempos ?? tempos,
-    meters: apps.meters ?? meters,
+    tempos: (!asked?.tempos && apps.tempos) || tempos,
+    meters: (!asked?.meters && apps.meters) || meters,
   };
   if (!isSame(next.tempos, own.tempos) || !isSame(next.meters, own.meters)) {
     adapter.musicalTime = next;
@@ -332,24 +380,100 @@ function giveMusicalTime(
   givenTimes.set(adapter, {
     had: timeOf(adapter) ?? NOTHING_SET,
     kept: {
-      ...(next.tempos === tempos && { tempos: kept.tempos }),
-      ...(next.meters === meters && { meters: kept.meters }),
+      ...(next.tempos === tempos && { tempos: counted.tempos }),
+      ...(next.meters === meters && { meters: counted.meters }),
     },
   });
+}
+
+/** What `arrangement.musicalTime` is: what plays it has, else what is kept for the next engine. */
+export function musicalTimeOf({ tempoHold, tickPpqn }: TempoHost): MusicalTime {
+  const { kept, player } = tempoHold;
+  const time = timeOf(player?.adapter ?? null);
+  if (time) return freezeTimeInDevelopment(time);
+  const to = player?.ppqn ?? tickPpqn;
+  const meters = kept?.meters.list.map((meter) => ({
+    ...meter,
+    tick: to === null ? meter.tick : rescaleTick(meter.tick, kept.meters.ppqn ?? to, to),
+  }));
+  return freezeTimeInDevelopment({
+    tempos: player ? playedTempo(player, kept) : temposIn(to, kept),
+    meters: meters ?? [],
+  });
+}
+
+function temposIn(ppqn: number | null, kept: KeptTime | undefined): MusicalTime['tempos'] {
+  return kept ? rescaleTempos(kept.tempos.list, kept.tempos.ppqn, ppqn) : [];
+}
+
+/** For a player whose tempos cannot be read: the one it plays. */
+function playedTempo({ bpm, ppqn }: TempoPlayer, kept: KeptTime | undefined) {
+  const tempos = temposIn(ppqn, kept);
+  return tempos.length === 1 && tempos[0].bpm === bpm() ? tempos : [{ tick: 0, bpm: bpm() }];
+}
+
+/** Whether nothing is heard or drawn elsewhere: an empty list is 120 bpm or 4/4. */
+export function playsSame(a: MusicalTime, b: MusicalTime): boolean {
+  return isSame(played(a), played(b));
+}
+
+function played({ tempos, meters }: MusicalTime) {
+  const list = tempos.length > 0 ? tempos : [{ tick: 0, bpm: DEFAULT_BPM }];
+  return [
+    list.map(({ tick, bpm, interpolation }) => [tick, bpm, (tick > 0 && interpolation) || 'step']),
+    meters.length > 0
+      ? meters.map(({ tick, numerator, denominator }) => [tick, numerator, denominator])
+      : [[0, 4, 4]],
+  ];
+}
+
+/** Keep `time`, which the app has set. */
+export function keepAsked(
+  arrangement: TempoHost,
+  { tempos, meters }: MusicalTime,
+  ppqn: number | null
+): void {
+  hold(arrangement, { kept: { tempos: { ppqn, list: tempos }, meters: { ppqn, list: meters } } });
+}
+
+/** `arrangement.setMusicalTime()`: ask the engine that plays, or keep it for the next one. */
+export function requestMusicalTime(arrangement: TempoHost, passed: MusicalTime): void {
+  const { player } = arrangement.tempoHold;
+  const ppqn = player?.ppqn ?? arrangement.tickPpqn;
+  const time = checkedMusicalTime(passed, ppqn);
+  if (player) {
+    player.setMusicalTime(time);
+    return;
+  }
+  keepAsked(arrangement, time, ppqn);
+  hold(arrangement, { asked: { tempos: time.tempos.length > 0, meters: time.meters.length > 0 } });
 }
 
 function metersIn(ppqn: number, kept: KeptTime['meters']): MusicalTime['meters'] {
   const meters = kept.list.map((meter) => ({
     ...meter,
-    tick: rescaleTick(meter.tick, kept.ppqn, ppqn),
+    tick: rescaleTick(meter.tick, kept.ppqn ?? ppqn, ppqn),
   }));
   const problem = meters.length > 0 ? meterEntriesProblem(meters, ppqn) : null;
   if (problem === null) return meters;
   console.warn(
-    '[waveform-playlist/engine] EditorEngine: the time signatures of the engine before it ' +
+    '[waveform-playlist/engine] EditorEngine: the time signatures of the arrangement ' +
       `cannot be counted at the adapter's ppqn ${ppqn} and are left out: ${problem}`
   );
   return [];
+}
+
+/** `takeTempo`, with what the app asked the arrangement for. */
+function takeKept(adapter: PlayoutAdapter | null, ppqn: number, { kept, asked }: TempoHold) {
+  const meter = asked?.meters && kept ? metersIn(ppqn, kept.meters)[0] : undefined;
+  if (meter) adapter?.setMeter?.(meter.numerator, meter.denominator);
+  if (asked?.tempos && kept && kept.tempos.list.length > 1) {
+    console.warn(
+      '[waveform-playlist/engine] EditorEngine: this engine plays one tempo, and the arrangement ' +
+        `has ${kept.tempos.list.length}: they are kept for an adapter with musicalTime`
+    );
+  }
+  return takeTempo(adapter, ppqn, kept?.tempos.list, asked?.tempos);
 }
 
 /**
@@ -360,14 +484,15 @@ function metersIn(ppqn: number, kept: KeptTime['meters']): MusicalTime['meters']
 function takeTempo(
   adapter: PlayoutAdapter | null,
   ppqn: number,
-  tempos: MusicalTime['tempos'] | undefined
+  tempos: MusicalTime['tempos'] | undefined,
+  isAsked = false
 ): number {
   const released = adapter ? releasedTempos.get(adapter) : undefined;
   const own = adapter?.ticksToSeconds ? onlyTempoOf(adapter, ppqn) : (released ?? DEFAULT_BPM);
   // Several of its own: they stay, and what the timeline starts with is not known.
   if (own === undefined) return DEFAULT_BPM;
   const hasOwnTempo = own !== DEFAULT_BPM && own !== released;
-  if (hasOwnTempo) return own;
+  if (hasOwnTempo && !isAsked) return own;
   const bpm = tempos === undefined ? own : tempos.length === 1 ? tempos[0].bpm : DEFAULT_BPM;
   // One that may have another tempo than it is known to have is told.
   if (bpm === own && released !== null) return bpm;
