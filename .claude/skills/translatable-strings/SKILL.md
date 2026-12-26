@@ -13,7 +13,7 @@ decided mechanism yet (#808).
 
 What an editor announces to a screen reader has one mechanism in both: core's
 `AnnouncementText`, a function of the facts per message, replaced through
-`announcementText` on the providers and on `<daw-editor>`.
+`announcementText` on the providers, on `<daw-editor>` and on `<daw-player>`.
 
 ## The order a string is resolved in
 

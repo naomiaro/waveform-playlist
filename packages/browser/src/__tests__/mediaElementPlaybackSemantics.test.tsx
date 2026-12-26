@@ -444,12 +444,12 @@ describe('the selection is played, and setting it moves the cursor', () => {
     expect(probe.animation.currentTime).toBe(2);
   });
 
-  it('a range set during playback restarts as selection playback', async () => {
+  it('a range set during playback moves it there, as selection playback', async () => {
     const { playout } = await mount();
     await playing(playout(), 0, 1);
 
     await act(async () => probe.controls.setSelection(3, 4));
-    expect(playout().play).toHaveBeenLastCalledWith(undefined, 3);
+    expect(playout().seekTo).toHaveBeenLastCalledWith(3);
     expect(probe.animation.isPlaying).toBe(true);
 
     playout().time = 4;
@@ -466,7 +466,7 @@ describe('the selection is played, and setting it moves the cursor', () => {
     });
 
     await act(async () => probe.controls.setSelection(6, 6));
-    expect(playout().play).toHaveBeenLastCalledWith(undefined, 6);
+    expect(playout().seekTo).toHaveBeenLastCalledWith(6);
     playout().time = 7;
     await runFrame();
     expect(probe.animation.isPlaying).toBe(true);
@@ -521,12 +521,12 @@ describe('the drag in the MediaElement view', () => {
   it('while playing: the press changes nothing, the drag is previewed, the release selects the range and plays it', async () => {
     const { playout } = await mount({ playlist: true });
     await playing(playout(), 0, 1);
-    const playsBefore = playout().play.mock.calls.length;
+    playout().seekTo.mockClear();
     const selectionBefore = probe.selection;
     const highlights = () => document.querySelectorAll('[data-selection]').length;
 
     await press(250);
-    expect(playout().play.mock.calls.length).toBe(playsBefore);
+    expect(playout().seekTo).not.toHaveBeenCalled();
     expect(probe.selection).toEqual(selectionBefore);
     expect(highlights()).toBe(0);
 
@@ -534,51 +534,48 @@ describe('the drag in the MediaElement view', () => {
     // Drawn, and not the selection yet: playback has not been touched.
     expect(highlights()).toBe(1);
     expect(probe.selection).toEqual(selectionBefore);
-    expect(playout().play.mock.calls.length).toBe(playsBefore);
+    expect(playout().seekTo).not.toHaveBeenCalled();
 
     await release(350);
     expect(probe.selection).toEqual({ selectionStart: 5, selectionEnd: 7 });
     expect(highlights()).toBe(1);
     expect(probe.animation.isPlaying).toBe(true);
-    expect(playout().play.mock.calls.length).toBe(playsBefore + 1);
-    expect(playout().play).toHaveBeenLastCalledWith(undefined, 5);
+    expect(playout().seekTo).toHaveBeenCalledExactlyOnceWith(5);
   });
 
   it('while playing: a click moves playback there on the release, not on the press', async () => {
     const { playout } = await mount({ playlist: true });
     await playing(playout(), 0, 1);
-    const playsBefore = playout().play.mock.calls.length;
+    playout().seekTo.mockClear();
 
     await press(250);
-    expect(playout().play.mock.calls.length).toBe(playsBefore);
+    expect(playout().seekTo).not.toHaveBeenCalled();
     await release(250);
     expect(probe.selection).toEqual({ selectionStart: 5, selectionEnd: 5 });
-    expect(playout().play.mock.calls.length).toBe(playsBefore + 1);
-    expect(playout().play).toHaveBeenLastCalledWith(undefined, 5);
+    expect(playout().seekTo).toHaveBeenCalledExactlyOnceWith(5);
     expect(probe.animation.isPlaying).toBe(true);
   });
 
   it('while playing with automatic scroll on: no range is drawn, and the release seeks once to the press', async () => {
     const { playout } = await mount({ playlist: true, automaticScroll: true });
     await playing(playout(), 0, 1);
-    const playsBefore = playout().play.mock.calls.length;
+    playout().seekTo.mockClear();
 
     await press(250);
     await moveTo(350);
     expect(document.querySelectorAll('[data-selection]').length).toBe(0);
-    expect(playout().play.mock.calls.length).toBe(playsBefore);
+    expect(playout().seekTo).not.toHaveBeenCalled();
 
     await release(350);
     expect(probe.selection).toEqual({ selectionStart: 5, selectionEnd: 5 });
     expect(document.querySelectorAll('[data-selection]').length).toBe(0);
-    expect(playout().play.mock.calls.length).toBe(playsBefore + 1);
-    expect(playout().play).toHaveBeenLastCalledWith(undefined, 5);
+    expect(playout().seekTo).toHaveBeenCalledExactlyOnceWith(5);
     expect(probe.animation.isPlaying).toBe(true);
   });
 });
 
 describe('seekTo', () => {
-  it('while playing restarts playback at the position, so fades are scheduled again', async () => {
+  it('while playing moves the play, which is not started again', async () => {
     const { playout } = await mount();
     await playing(playout(), 0, 1);
     playout().play.mockClear();
@@ -586,13 +583,12 @@ describe('seekTo', () => {
 
     await act(async () => probe.controls.seekTo(6));
 
-    expect(playout().play).toHaveBeenCalledTimes(1);
-    expect(playout().play).toHaveBeenLastCalledWith(undefined, 6);
-    expect(playout().seekTo).not.toHaveBeenCalled();
+    expect(playout().seekTo).toHaveBeenCalledExactlyOnceWith(6);
+    expect(playout().play).not.toHaveBeenCalled();
     expect(probe.animation.isPlaying).toBe(true);
     expect(probe.animation.currentTime).toBe(6);
 
-    // It is a new play: Stop returns here, and the old end is gone.
+    // Stop returns here, and the old end is gone.
     await act(async () => probe.controls.stop());
     expect(probe.animation.currentTime).toBe(6);
   });
@@ -1034,14 +1030,14 @@ describe('a queued play follows what happens before the player arrives', () => {
     expect(probe.animation.currentTime).toBe(3);
   });
 
-  it('once started it is no longer queued: a seek restarts the running play', async () => {
+  it('once started it is no longer queued: a seek moves the running play', async () => {
     const { playout, deliver } = await mount({ holdPlayer: true });
     await act(async () => {
       void probe.controls.play(1);
     });
     await deliver();
     await act(async () => probe.controls.seekTo(5));
-    expect(playout().play).toHaveBeenLastCalledWith(undefined, 5);
+    expect(playout().seekTo).toHaveBeenLastCalledWith(5);
   });
 });
 

@@ -719,6 +719,7 @@ A lightweight single-track audio player that uses `HTMLMediaElement` (`<audio>`)
 
 ```
 src              String    —        Audio source URL
+name             String    —        What a screen reader hears the audio called
 peaks-src        String    —        Pre-computed BBC audiowaveform peaks URL (.dat/.json) — a file that cannot be read or receives no data for 30 s: scrubber only, daw-ready fires
 wave-height      Number    100      Waveform height in px
 timescale        Boolean   false    Show time ruler
@@ -738,6 +739,7 @@ player.isPaused: boolean             // Read-only: a play was paused and not sto
 player.currentTime: number           // Current playback position (seconds)
 player.duration: number              // Read-only: total duration (seconds)
 player.volume: number                // Volume (0–1)
+player.announcementText: Partial<AnnouncementText> | undefined // What a screen reader is told (see Live Region Announcements)
 player.effects: EffectState[]        // Read-only: effects chain — not implemented (#475)
 player.audioElement: HTMLAudioElement | null // Read-only: underlying <audio> element (null before the player has one)
 player.theme: DawcoreTheme           // Theme object — not implemented
@@ -752,6 +754,7 @@ player.stop(): void
 player.seekTo(time: number): void
 player.setPlaybackRate(rate: number): void
 player.setVolume(volume: number): void
+player.announce(message: string, options?: { assertive?: boolean }): void
 // Effects — same API as editor/track
 player.addEffect(type: string, params?: Record<string, number>): string // not implemented (#475)
 player.removeEffect(effectId: string): void // not implemented (#475)
@@ -766,10 +769,10 @@ player.moveEffect(effectId: string, newIndex: number): void // not implemented (
 'daw-ready'; // Audio metadata loaded and the peaks settled: drawn, or failed or stalled (scrubber only)
 'daw-play'; // Playback started
 'daw-pause'; // Playback paused
-'daw-stop'; // Playback stopped (reset to 0)
+'daw-stop'; // Playback stopped (the cursor returns to where the play began)
 'daw-timeupdate'; // Playback time changed (RAF)
-'daw-ended'; // Playback reached end of audio
-'daw-error'; // The audio could not be loaded: detail: {operation: 'load', error}
+'daw-ended'; // Playback reached end of audio (the cursor returns to where the play began)
+'daw-error'; // The audio could not be loaded, or a play failed: detail: {operation: 'load' | 'play', error}
 ```
 
 **AudioContext lifecycle:** The player uses `HTMLMediaElement` directly — no AudioContext needed for basic playback. When the first effect is added via `addEffect()`, the player lazily creates an AudioContext, connects the `<audio>` element through a `MediaElementAudioSourceNode`, routes through the effects chain, and connects to the destination. This means zero Web Audio overhead for simple playback use cases.
@@ -1966,7 +1969,7 @@ editor.addEventListener('daw-files-load-error', (e) => {
 
 ## Accessibility
 
-> Interactive track controls already expose ARIA labels and, where applicable, states or values. `<daw-time-display>` exposes a timer role, and `<daw-time-format>` has an accessible label. The editor announces what happened ([Live Region Announcements](#live-region-announcements)). Epic #456 tracks the remaining work, including editor and track semantics and keyboard track navigation.
+> Interactive track controls already expose ARIA labels and, where applicable, states or values. `<daw-time-display>` exposes a timer role, and `<daw-time-format>` has an accessible label. The editor and the player announce what happened ([Live Region Announcements](#live-region-announcements)). Epic #456 tracks the remaining work, including editor and track semantics and keyboard track navigation.
 
 ### ARIA Roles & Semantics
 
@@ -2077,7 +2080,7 @@ daw-track::part(focus-ring) {
 
 ### Live Region Announcements
 
-`<daw-editor>` holds two visually hidden live regions in its shadow DOM, polite and assertive (failures only), and says the same as the React providers: core's `AnnouncementText` is the one table (`editor.announcementText` replaces a message, `''` silences it; `editor.announce(message, { assertive? })` says one of the page's own). The guide [Screen Reader Announcements](../../website/docs/react/guides/screen-readers.md) lists every message. `<daw-player>` does not announce anything yet.
+`<daw-editor>` holds two visually hidden live regions in its shadow DOM, polite and assertive (failures only), and says the same as the React providers: core's `AnnouncementText` is the one table (`editor.announcementText` replaces a message, `''` silences it; `editor.announce(message, { assertive? })` says one of the page's own). The guide [Screen Reader Announcements](../../website/docs/react/guides/screen-readers.md) lists every message. `<daw-player>` has the same regions, `announcementText` and `announce()`, and says of its one track what `MediaElementProvider` does: the audio loaded or could not be loaded, Pause, Stop, the end of playback.
 
 | Event                                               | Announcement                                              |
 | --------------------------------------------------- | --------------------------------------------------------- |

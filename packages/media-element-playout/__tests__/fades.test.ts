@@ -56,7 +56,8 @@ function setup(options: {
     currentTime: 100,
     destination: {},
     createMediaElementSource: () => ({ connect: vi.fn(), disconnect: vi.fn() }),
-    createGain: () => gains.shift(),
+    // Later ones take the place of the fade gain: their calls are read with its.
+    createGain: () => gains.shift() ?? { ...mockGain(), gain: fadeGain.gain },
   };
   const track = new MediaElementTrack({
     source: 'test.mp3',
@@ -463,6 +464,111 @@ describe('MediaElementTrack fades', () => {
       expect(time).toBe(100);
       expect(value).toBeCloseTo(0.5, 2);
     });
+  });
+
+  // Firefox: a curve that has begun outlives cancelScheduledValues(), and its
+  // param refuses every other value until the end of it.
+  it.each<[string, (track: MediaElementTrack) => void]>([
+    ['a pause', (track) => track.pause()],
+    ['a stop', (track) => track.stop()],
+    ['a new speed', (track) => track.setPlaybackRate(2)],
+    ['a play from elsewhere', (track) => track.play(1)],
+  ])('%s during a value curve that cannot be cancelled', (_name, act) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const made: ReturnType<typeof stuckGain>[] = [];
+    function stuckGain() {
+      let isInCurve = false;
+      const add = () => {
+        if (isInCurve) throw new DOMException("Can't add events during a curve event");
+      };
+      const node = {
+        targets: [] as unknown[],
+        gain: {
+          get value() {
+            return isInCurve ? 0.5 : 1;
+          },
+          set value(_value: number) {
+            add();
+          },
+          cancelScheduledValues: () => {},
+          setValueAtTime: add,
+          linearRampToValueAtTime: add,
+          exponentialRampToValueAtTime: add,
+          setValueCurveAtTime: () => {
+            add();
+            isInCurve = true;
+          },
+        },
+        connect: (to: unknown) => void node.targets.push(to),
+        disconnect: () => void (node.targets = []),
+      };
+      return node;
+    }
+    let heard: unknown[] = [];
+    const track = new MediaElementTrack({
+      source: 'test.mp3',
+      fadeIn: { duration: 5, type: 'sCurve' },
+      audioContext: {
+        state: 'running',
+        currentTime: 100,
+        destination: {},
+        createMediaElementSource: () => ({
+          connect: (to: unknown) => void (heard = [...heard, to]),
+          disconnect: (from: unknown) => void (heard = heard.filter((node) => node !== from)),
+        }),
+        createGain: () => {
+          const node = stuckGain();
+          made.push(node);
+          return node;
+        },
+      } as unknown as AudioContext,
+    });
+    const element = (track as unknown as { audioElement: MockAudioElement }).audioElement;
+    element.duration = 20;
+    const pause = vi.spyOn(element, 'pause');
+    track.play(0);
+    element.currentTime = 1;
+    act(track);
+    expect(warn).not.toHaveBeenCalled();
+    if (_name === 'a pause' || _name === 'a stop') expect(pause).toHaveBeenCalled();
+    // One way through: the source, the new fade gain, the volume.
+    const volume = made[1];
+    expect(heard).toEqual([made[made.length - 1]]);
+    expect(made.filter((node) => node.targets.includes(volume))).toEqual(heard);
+    warn.mockRestore();
+  });
+
+  it('a seek during a play has the fades of the place it is held to', () => {
+    const { track, param } = setup({ duration: 10, fadeIn: { duration: 2, type: 'linear' } });
+    track.play(5);
+    param.setValueAtTime.mockClear();
+    track.seekTo(-1);
+    expect(param.setValueAtTime.mock.calls).toEqual([[0, 100]]);
+    expect(param.linearRampToValueAtTime).toHaveBeenLastCalledWith(1, 102);
+  });
+
+  it('a play moved while it waits for the context has the fades of its new place', async () => {
+    const { track, param, audioContext } = setup({
+      duration: 10,
+      fadeIn: { duration: 2, type: 'linear' },
+    });
+    Object.assign(audioContext, { state: 'suspended', resume: () => Promise.resolve() });
+    track.play(0);
+    track.seekTo(1);
+    await Promise.resolve();
+    expect(track.currentTime).toBe(1);
+    expect(param.setValueAtTime.mock.calls).toEqual([[0.5, 100]]);
+  });
+
+  it('a pause with no fade on the gain leaves the audio graph alone', () => {
+    const { track } = setup({ duration: 10, fadeIn: { duration: 2 } });
+    const renew = vi.spyOn(track as unknown as { _renewFadeGain(): void }, '_renewFadeGain');
+    track.play(0);
+    track.pause();
+    expect(renew).toHaveBeenCalledTimes(1);
+    track.pause();
+    track.stop();
+    expect(renew).toHaveBeenCalledTimes(1);
   });
 
   it('a fade the browser refuses does not stop the play', () => {
