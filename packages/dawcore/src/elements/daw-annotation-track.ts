@@ -5,6 +5,7 @@ import {
   annotationWidgetAction,
   compareAnnotationOrder,
   isTickBasedAnnotation,
+  moveAnnotationEdge,
   remapBindings,
   takenBeforeAnnotationKeys,
   DEFAULT_ANNOTATION_LANE_HEIGHT,
@@ -12,6 +13,7 @@ import {
 } from '@waveform-playlist/core';
 import type {
   AnnotationData,
+  AnnotationEdgeMove,
   AnnotationShortcutMap,
   AnnotationShortcutAction,
   AnnotationStore,
@@ -21,7 +23,7 @@ import type { PropertyValues } from 'lit';
 import type { DawAnnotationElement } from './daw-annotation';
 import { TrackAnnotations } from '../annotations/track-annotations';
 import { copyAnnotation } from '../annotations/track-patch';
-import { boundaryKeyWrite, editorConverters } from '../annotations/boundary-keys';
+import { editorTempo } from '../annotations/editor-tempo';
 import { editorNotDefinedYet, hostEditorOf, missingEditorText } from '../utils/host-editor';
 import { annotationLaneHeight, isValidAnnotationLaneHeight } from '../utils/annotation-lane-height';
 
@@ -300,31 +302,31 @@ export class DawAnnotationTrackElement extends LitElement {
       );
       return;
     }
-    const list = this._owner.list();
     const id = this._owner.selectedId;
-    const index = list.findIndex((a) => a.id === id);
-    if (index === -1) return;
-    // The tempo conversion a tick-based edit needs of the editor.
+    if (id === null) return;
+    // The tempo a tick-based edit needs of the editor.
     const editor = this._hostEditor('_annotationTicksToSeconds');
-    const write = boundaryKeyWrite({
-      list,
-      index,
-      isStart,
-      deltaMs,
+    const move: AnnotationEdgeMove = {
+      id,
+      edge: isStart ? 'start' : 'end',
+      by: deltaMs / 1000,
       linkEndpoints: this.linkEndpoints,
-      convert: editorConverters(editor),
-      ppqn: editor?.ppqn ?? 0,
+      tempo: editorTempo(editor),
+    };
+    let hasNoTempo = false;
+    this._owner.write((current) => {
+      const next = moveAnnotationEdge(current, move);
+      hasNoTempo = next === null;
+      return next ?? current;
     });
-    if (!write) {
+    if (hasNoTempo) {
       console.warn(
         '[dawcore] daw-annotation-track: tick-based boundary edits need a parent <daw-editor> for tempo conversion' +
           (editorNotDefinedYet(this) ? ' (it is not defined yet)' : '') +
           (editor ? ' (its engine is gone, and the next one is not there yet)' : '') +
           ' — call ignored'
       );
-      return;
     }
-    this._owner.write(write);
   }
 
   private _activeAnnotation(): AnnotationData | null {

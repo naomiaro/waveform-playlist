@@ -584,13 +584,19 @@ export interface PlayoutAdapterSource {
    * `null` when the build failed: none is coming.
    */
   next(): Promise<PlayoutAdapter | null>;
+  /**
+   * Be told when the engine in place is about to be disposed: a rebuild, a
+   * hidden `<Activity>`, an unmount. A drag of an annotation edge is cancelled
+   * then, as in `<daw-editor>` (#1099). Returns the function that unsubscribes.
+   */
+  onLeaves(listener: () => void): () => void;
 }
 export const EngineRefsContext = slot<EngineRefsContextValue>();
 /**
  * INTERNAL (not exported from the package, #759): the playout adapter of the
  * current engine, `null` while there is none, and the end of the build that
- * makes it. The WAV export asks the adapter for the MIDI. Never changes for a
- * mount.
+ * makes it. The WAV export asks the adapter for the MIDI; an annotation edge
+ * drag listens for its leaving. Never changes for a mount.
  */
 export const PlayoutAdapterContext = slot<PlayoutAdapterSource>();
 /** INTERNAL: the provider's announcer. An app announces through `useAnnounce`. */

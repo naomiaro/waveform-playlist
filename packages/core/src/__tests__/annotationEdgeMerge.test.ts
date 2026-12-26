@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import type { AnnotationData } from '@waveform-playlist/core';
-import { mergeBoundaryEdges, edgeChangedIds, tickSpaceData } from '../annotations/boundary-merge';
-import type { EdgeConverters } from '../annotations/boundary-merge';
+import { mergeBoundaryEdges, tickSpaceData } from '../annotations/edgeMerge';
+import type { AnnotationTempo } from '../annotations/edgeTypes';
+import type { AnnotationData } from '../types';
 
 /** Real tempo converters at a constant tempo: ticks ↔ seconds. */
-function converters(ppqn: number, bpm: number): EdgeConverters {
+function converters(ppqn: number, bpm: number): AnnotationTempo {
   return {
+    ppqn,
     ticksToSeconds: (t) => (t / ppqn) * (60 / bpm),
     secondsToTicks: (s) => (s / (60 / bpm)) * ppqn,
   };
@@ -15,31 +16,22 @@ const a = (id: string, start: number, end: number, extra: Partial<AnnotationData
   ({ id, start, end, lines: [id], ...extra }) as AnnotationData;
 
 /** A tick-based annotation whose seconds are its ticks' at `convert`. */
-const tk = (id: string, startTick: number, endTick: number, convert: EdgeConverters) =>
+const tk = (id: string, startTick: number, endTick: number, convert: AnnotationTempo) =>
   a(id, convert.ticksToSeconds(startTick), convert.ticksToSeconds(endTick), {
     startTick,
     endTick,
   });
 
 /** The merge args of a ticks run over `origin` (a tick list), with `results` in ticks. */
-function ticksRunArgs(origin: AnnotationData[], convert: EdgeConverters) {
+function ticksRunArgs(origin: AnnotationData[], convert: AnnotationTempo) {
   const tickBase = origin.map((x) => tickSpaceData(x));
-  return { ...base, convert, current: origin, base: tickBase, origin, unit: 'ticks' as const };
+  return { ...base, tempo: convert, current: origin, base: tickBase, origin };
 }
 
 const base = {
   draggedId: 'A',
   draggedEdge: 'end' as const,
-  convert: converters(960, 120),
 };
-
-describe('edgeChangedIds', () => {
-  it('lists the ids whose start or end the results changed, not other fields', () => {
-    const snapshot = [a('A', 0, 5), a('B', 5, 10), a('C', 10, 15)];
-    const results = [a('A', 0, 6), a('B', 6, 10), { ...a('C', 10, 15), lines: ['changed'] }];
-    expect(edgeChangedIds(snapshot, results)).toEqual(['A', 'B']);
-  });
-});
 
 describe('tickSpaceData', () => {
   it('a tick-based annotation puts its ticks in start/end', () => {
@@ -60,7 +52,7 @@ describe('mergeBoundaryEdges', () => {
       base: snapshot,
       origin: snapshot,
       results,
-      unit: 'seconds',
+      tempo: null,
     });
     expect(merged[0]).toEqual({ ...a('A', 0, 6), lines: ['page text'] });
     expect(merged[1]).toEqual(a('B', 6, 10));
@@ -254,7 +246,7 @@ describe('mergeBoundaryEdges', () => {
       base: snapshot,
       origin: snapshot,
       results,
-      unit: 'seconds',
+      tempo: null,
     });
     expect(merged).toEqual([a('A', 0, 6)]);
   });
@@ -269,7 +261,7 @@ describe('mergeBoundaryEdges', () => {
       base: snapshot,
       origin: snapshot,
       results,
-      unit: 'seconds',
+      tempo: null,
     });
     expect(merged).toBe(current);
   });
