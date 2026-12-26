@@ -1349,26 +1349,26 @@ While clips can be dragged (`ClipInteractionProvider`, or `ClipInteractionOption
 - **One Tab stop for all the clips**, on the clip's box (`[data-clip-option]`), not one on each header. The arrow keys go from clip to clip. A press on a header or a trim handle gives the focus to the clip's box.
 - **A click on a clip selects the clip** and its track, and draws a line around it in the new theme key `selectedClipIndicatorColor` (left out: `selectedTrackIndicatorColor`; `transparent` for none). `useSelectedClipId()` reads it, `useEditorControls().setSelectedClipId` sets it.
 - **`<WaveformEditor>` draws the panel `<ClipControls />` below the tracks** while clips can be dragged. A view of your own places it.
-- **Keys that act on a focused clip:** the arrows, Home, End, `[` `]` `{` `}`, Delete, Backspace, and Escape while an edit key is held. They do not reach a listener of your page that ignores a `defaultPrevented` event. `additionalShortcuts` of `<KeyboardShortcuts>` go first; `shortcuts` on `ClipInteractionProvider` gives an action another key.
+- **Keys that act on a focused clip:** the arrows, Home, End, `[` `]` `{` `}`, Delete, Backspace, and Escape while an edit key is held. `additionalShortcuts` of `<KeyboardShortcuts>` go first, and so does its Escape for Stop while playing or recording; `shortcuts` on `ClipInteractionProvider` gives an action another key. A key the clip uses does not reach an `onKeyDown` around the view, or a listener of yours on `document` or `window`. A listener in the capture phase gets it first, before `defaultPrevented` is set, and so does one added with `addEventListener` to an element around the view: let it leave alone a key whose target is a clip (`event.target.closest('[data-clip-option]')`).
 - **ui-components' `ClipHeader` has no role and no Tab stop.** A view you build on ui-components' `Clip` directly passes the new `option` prop (`{ label, isSelected, tabIndex }`) and handles the focus and the keys, or takes `<WaveformTracks>`, which does.
 - **The header's text starts 10 px from the clip's edge** (it was 8 px), and the library's buttons have an edge in forced colours.
 
 **Find:** tests and CSS that find a clip by its button or count Tab stops, a panel of your own for the clip, and listeners for the keys above:
 
 ```bash
-grep -rnE "WaveformEditor|ClipHeader|data-clip-id|data-clip-container|getBy(Role|AllRole)\(.button|keyboard\.press\(.(Shift\+)?Tab" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.css' --exclude-dir=node_modules .
+grep -rnE "WaveformEditor|<Clip\b|ClipHeader|ClipInteraction(Provider|Options)|data-clip-id|data-clip-container|ByRole\(.button|\.tab\(|\.keyboard\(|keyboard\.press\(|[kK]ey[dD]own" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.css' --exclude-dir=node_modules .
 ```
 
 **Replace with:** `getByRole('option', { name: /^Kick/ })` for the clip, and one Tab stop for all clips. To keep `<WaveformEditor>`'s view without the panel, write its composition yourself; your view then needs another way to move and trim that is not a drag:
 
 ```tsx
 // Before: a view of your own, with a drag as the only way to edit
-<ClipInteractionProvider snap="auto">
+<ClipInteractionProvider snap="smart">
   <WaveformRoot>…</WaveformRoot>
 </ClipInteractionProvider>
 
 // After
-<ClipInteractionProvider snap="auto">
+<ClipInteractionProvider snap="smart">
   <WaveformRoot>…</WaveformRoot>
   <ClipControls />
 </ClipInteractionProvider>

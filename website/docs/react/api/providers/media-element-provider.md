@@ -276,7 +276,7 @@ interface MediaElementTrackContextValue {
 
 ### Hooks that throw under this provider
 
-`useEditorControls()`, `useEngineRefs()`, `useTimeline()`, `useMixer()`, `useTrackReorderPreview()`, `useLoop()`, `useSelectedTrackId()` and `useUndoRedo()` need `WebAudioProvider`. Under this provider they throw, also when it is nested inside a `WebAudioProvider`: every hook reads the nearest playlist provider. The message reads, for example, "useLoop needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it".
+`useEditorControls()`, `useEngineRefs()`, `useTimeline()`, `useMixer()`, `useTrackReorderPreview()`, `useLoop()`, `useSelectedTrackId()`, `useSelectedClipId()` and `useUndoRedo()` need `WebAudioProvider`. Under this provider they throw, also when it is nested inside a `WebAudioProvider`: every hook reads the nearest playlist provider. The message reads, for example, "useLoop needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it".
 
 ### Controls
 

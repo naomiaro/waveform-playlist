@@ -697,7 +697,7 @@ The row is custom while the track is in the arrangement played and its `<daw-tra
 The panel of the selected clip, for users who cannot drag and for exact times: the clip's name, a field for its start and one for its length, a button for each step, and Remove clip. Place it outside the editor with `for`, or inside it without:
 
 ```html
-<daw-editor id="editor" interactive-clips clip-headers snap-to="auto">…</daw-editor>
+<daw-editor id="editor" interactive-clips clip-headers snap-to="smart">…</daw-editor>
 <daw-clip-controls for="editor"></daw-clip-controls>
 ```
 
@@ -1336,25 +1336,25 @@ grep -rnE "annotation-(boundary|box)" --include='*.html' --include='*.ts' --incl
 
 **Replace with:** nothing. In a test, press a handle inside its box's end, not by its old 6 px.
 
-### Clips are a list with a selected clip, and their headers are focusable by the mouse only
+### Clips are a list with a selected clip, and a press on a clip's header focuses the clip
 
 With `interactive-clips`, the clips of the editor are one list for the keyboard and for a screen reader: `role="listbox"` named `Clips` (`clip-label`), a `group` for each track and an `option` for each clip, named after the clip and its times. It is one Tab stop; the arrow keys go from clip to clip, `Shift` with an arrow moves the clip, `[` `]` `{` `}` trim it and Delete removes it ([the keys](./COMPONENTS.md#move-and-trim-clips-without-a-drag)). What a page can observe:
 
 - **A click on a clip selects the clip**, with its track: `daw-track-select` when the track was another, then the new `daw-clip-select` with `{ trackId, clipId }`. The selected clip has a line around it (`--daw-selected-clip-indicator-color`; `transparent` for none). A click beside the clips selects no clip. `editor.selectedClipId` reads it and sets it.
 - **A press on a clip header or a trim handle focuses the clip.** Before, the focus stayed where it was.
-- **`daw-clip-move` and `daw-clip-trim` are sent for a key and a button of `<daw-clip-controls>` too**, once for a held key, at its release.
+- **`daw-clip-move` and `daw-clip-trim` are sent for a key and a button of `<daw-clip-controls>` too**, once for a held key, at its release. A zoom while the key is held, or a tempo change that moves the clip or changes its width, puts the clip back, as Escape does, and sends nothing.
 - **A MIDI clip can be trimmed**, as in the React editor. Before, its trim handles did nothing. Its notes are kept; those outside the clip are not drawn and do not play.
 - **The text in a clip header starts 10 px from the clip's edge** (it was 6 px), past the line and the focus ring.
 
 A page with `interactive-clips` gives its users the panel too: a drag needs another way that is not a drag (WCAG 2.5.7), and a page without a keyboard has no other.
 
-**Find:** tests that count Tab stops or read the tree of the editor, and code that listens to a clip move or trim:
+**Find:** tests that count Tab stops or read the tree of the editor, code that listens to a clip move or trim, and listeners for the keys above:
 
 ```bash
-grep -rnE --exclude-dir=node_modules "interactive-clips|interactiveClips|daw-clip-move|daw-clip-trim|\.clip-header" .
+grep -rnE --exclude-dir=node_modules "interactive-clips|interactiveClips|daw-clip-move|daw-clip-trim|\.clip-(header|boundary)|\.tab\(|keyboard\.press\(|[kK]ey[dD]own" .
 ```
 
-**Replace with:** `<daw-clip-controls for="editor-id"></daw-clip-controls>` beside each editor with `interactive-clips`, and one more Tab stop in a test. A key of your own that is one of the clip keys still goes first when `<daw-keyboard-shortcuts>` has it; one your page listens for itself should leave alone an event that is `defaultPrevented`.
+**Replace with:** `<daw-clip-controls for="editor-id"></daw-clip-controls>` beside each editor with `interactive-clips`, and one more Tab stop in a test. A key of your own that is one of the clip keys still goes first when the editor's `<daw-keyboard-shortcuts>` has it. Else a key the clip uses does not reach a listener on your page. A listener in the capture phase gets it first, before `defaultPrevented` is set: let it leave alone a key whose target is a clip (`event.composedPath()[0].matches?.('[role="option"]')`).
 
 ### A press on the timeline shows the cursor at once, and a drag selects its track
 
@@ -1362,7 +1362,7 @@ A press and the start of a drag do the same in `<daw-editor>` and in the React e
 
 - **A press of a mouse or a pen while nothing plays** moves the drawn cursor there and takes the old range away at once (`editor.currentTime` and `editor.selection` read so). Before, both changed at the release. `daw-track-select`, `daw-seek` and `daw-selection` still come with the release; `daw-timeupdate` comes with the press, as the cursor moves then, and once more when the press is cancelled, which puts the cursor and the range back. A finger's press shows nothing before its release, since it may be the start of a scroll.
 - **The release of a selection drag selects the track whose row was pressed**, as a click does: `daw-track-select`, then `daw-selection`. Before, a drag selected no track. A click selects the row that was pressed, not the one under the release.
-- **A clip move or trim selects the clip's track when the drag starts**, with one `daw-track-select`, unless it is selected already. Before, it did not.
+- **A press on a clip's header or trim handle selects the clip and its track**, with one `daw-track-select`, unless the track is selected already. A finger with `touch-optimized` selects them once it has held, or at the release of a tap. Before, neither a press nor the drag selected the track.
 - **An annotation's edge starts to move past 3 px**, as a clip does. Before, at 3 px.
 - **A track's grip starts to move its track past 3 px** too, and selects it then. Before, both came with the first pixel.
 - **A pointer near the end of the timeline does not snap past it**: a click or a drag there is held to the end of the timeline drawn.

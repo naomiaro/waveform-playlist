@@ -112,7 +112,7 @@ Both providers and `<daw-editor>` announce edits that are undo steps, undo and r
 
 ## Architecture
 
-Both providers use React Context with small contexts for performance (23 public hooks: 12 that both providers serve, 9 that only WebAudioProvider serves, 2 that only MediaElementProvider serves). Each hook returns one group of fields that change together, and a component re-renders only for the hooks it calls. A hook reads the NEAREST playlist provider.
+Both providers use React Context with small contexts for performance (24 public hooks: 12 that both providers serve, 10 that only WebAudioProvider serves, 2 that only MediaElementProvider serves). Each hook returns one group of fields that change together, and a component re-renders only for the hooks it calls. A hook reads the NEAREST playlist provider.
 
 **Under either provider** (a component written against these works with both):
 1. **useIsPlaying()** — isPlaying, isStarting (a play was asked for and waits, for the audio context, a new engine or the media player; pause() and stop() cancel it; test `isPlaying || isStarting` where a control treats it as playback), canPlay (a press of Play would play: false before the first ready under WebAudioProvider, always true under MediaElementProvider); changes on play, pause, stop, when a play starts to wait and at the first ready

@@ -11,20 +11,20 @@ A pause, an undo or a finished export changes something the user's focus is not 
 
 ## What Is Announced
 
-| What happened                                        | The English message                                                                     |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| A clip was moved, trimmed, split, added or removed   | `Kick moved to 4.5 seconds`, `Kick trimmed, 1 second to 3 seconds`                      |
-| A key or a button of a clip can go no further        | `Kick cannot be moved further`                                                          |
-| A track was added, removed or moved                  | `Track Bass removed`, `Track Bass moved to position 2 of 4`                             |
-| Undo, redo                                           | `Undone: move clip Kick`, `Redone: volume, Bass`                                        |
-| Everything that was loading has loaded               | `Bass loaded`, `4 tracks loaded`                                                        |
-| Pause, Stop                                          | `Paused at 12.34 seconds`, `Stopped at 1 minute 4.5 seconds`                            |
-| A play came to the end it was given                  | `Playback ended, cursor at 2 seconds`                                                   |
-| An export finished                                   | `Export finished`                                                                       |
-| A recorded take ended                                | `Recorded 8.2 seconds on Vocals`; `Recording stopped` when it is not saved within 3 s   |
-| Audio could not be loaded                            | `Bass could not be loaded`, `5 files could not be loaded: Bass, Drums, Keys and 2 more` |
-| An export, a recording or the start of a take failed | `Export failed: …`, `Recording failed: …`                                               |
-| No microphone, with no take asked for                | `Microphone not available: …`                                                           |
+| What happened                                              | The English message                                                                     |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| A clip was moved, trimmed, split, added or removed         | `Kick moved to 4.5 seconds`, `Kick trimmed, 1 second to 3 seconds`                      |
+| A key, a button or a typed time can take a clip no further | `Kick cannot be moved further`                                                          |
+| A track was added, removed or moved                        | `Track Bass removed`, `Track Bass moved to position 2 of 4`                             |
+| Undo, redo                                                 | `Undone: move clip Kick`, `Redone: volume, Bass`                                        |
+| Everything that was loading has loaded                     | `Bass loaded`, `4 tracks loaded`                                                        |
+| Pause, Stop                                                | `Paused at 12.34 seconds`, `Stopped at 1 minute 4.5 seconds`                            |
+| A play came to the end it was given                        | `Playback ended, cursor at 2 seconds`                                                   |
+| An export finished                                         | `Export finished`                                                                       |
+| A recorded take ended                                      | `Recorded 8.2 seconds on Vocals`; `Recording stopped` when it is not saved within 3 s   |
+| Audio could not be loaded                                  | `Bass could not be loaded`, `5 files could not be loaded: Bass, Drums, Keys and 2 more` |
+| An export, a recording or the start of a take failed       | `Export failed: …`, `Recording failed: …`                                               |
+| No microphone, with no take asked for                      | `Microphone not available: …`                                                           |
 
 The failures interrupt what is being read; everything else waits for a pause in it. Each failure is said, and of several undos in quick succession the last two.
 

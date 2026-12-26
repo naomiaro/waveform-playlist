@@ -7,7 +7,7 @@ New attribute `touch-optimized` on `<daw-editor>` (`touchOptimized`, off by defa
 A press on `<daw-editor>`'s timeline and the start of a drag do the same as in the React editor.
 
 - A mouse or pen press while nothing plays shows the cursor there and clears the old range at once; before, at the release (#1257). A press that is cancelled puts both back. `daw-track-select`, `daw-seek` and `daw-selection` still come with the release; `daw-timeupdate` comes with the press, and again when it is cancelled.
-- The release of a selection drag selects the pressed track (`daw-track-select`, then `daw-selection`), and a clip move or trim selects its track when it starts. Neither did.
+- The release of a selection drag selects the pressed track (`daw-track-select`, then `daw-selection`), and a press on a clip's header or trim handle selects the clip's track (a finger's with `touch-optimized` once it has held, or at the release of a tap). Neither did.
 - An annotation's edge and a track's grip start to move past 3 px, as a clip does, not at 3 px and at the first pixel (#1264). A grip selects its track then.
 - A finger moves a clip by its header and drags an annotation's edge: the browser took both for a scroll.
 - A snapped click or selection near the end is held to the end of the timeline drawn (#1287).

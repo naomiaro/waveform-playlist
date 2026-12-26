@@ -5654,8 +5654,8 @@ function callTextFunction<A>(
   onProblem: (detail: string) => void
 ): string | undefined;
 /** The text, trimmed, or undefined when it is empty or only whitespace (nothing to
- *  read): both editors then use their default. */
-function readableText(text: string | undefined): string | undefined;
+ *  read), or for a value that is not a string: both editors then use their default. */
+function readableText(text: unknown): string | undefined;
 /** A track's shown and spoken name: its name, trimmed, or `untitled` for one that
  *  is empty, only whitespace, or not a string. */
 function shownTrackName(name: unknown, untitled: string): string;

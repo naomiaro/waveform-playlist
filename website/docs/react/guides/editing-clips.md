@@ -8,18 +8,23 @@ description: 'Select, move, trim and remove clips with the pointer, the keyboard
 A user can edit the clips of the multitrack editor in three ways: by dragging, with keys on the focused clip, and with a panel of buttons and time fields. All three have the same limits and the same snap, and each edit is one undo step.
 
 ```tsx
-import { useCreateArrangement } from '@waveform-playlist/browser';
+import { audioTrack } from '@waveform-playlist/core';
 import {
   ClipInteractionProvider,
+  useCreateArrangement,
   WaveformEditor,
   WebAudioProvider,
 } from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 
-function Editor({ createAdapter, init }) {
-  const arrangement = useCreateArrangement(init);
+function Editor() {
+  const createAdapter = useToneAdapter();
+  const arrangement = useCreateArrangement(() => [
+    audioTrack({ src: '/audio/kick.mp3', name: 'Kick' }),
+  ]);
   return (
     <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
-      <ClipInteractionProvider snap="auto">
+      <ClipInteractionProvider snap="smart">
         <WaveformEditor />
       </ClipInteractionProvider>
     </WebAudioProvider>
@@ -65,9 +70,9 @@ The clips are one list, and one stop of the `Tab` key: the selected clip, else t
 | `Delete` or `Backspace`       | Remove the clip; the focus goes to the next one               |
 | `Escape`                      | While an edit key is held: put the clip back where it was     |
 
-A step goes to the next place the `snap` of the `ClipInteractionProvider` gives, or without a snap one pixel. A key that is held repeats, and is one undo step when it is released. The timeline scrolls with the clip: the whole clip stays in view, of a clip wider than the view the edge that was in view, and after a trim the edge that moved. Automatic scroll waits while the key is held. At a limit (another clip, the end of the audio, the start of the timeline) nothing changes, and a screen reader hears `Kick cannot be moved further`.
+A step goes to the next place the `snap` of the `ClipInteractionProvider` gives, or without a snap one pixel. A key that is held repeats, and is one undo step when it is released. A zoom while it is held, or a tempo change that moves the clip, puts the clip back, as `Escape` does. The timeline scrolls with the clip: the whole clip stays in view, of a clip wider than the view the edge that was in view, and after a trim the edge that moved. Automatic scroll waits while the key is held. At a limit (another clip, the end of the audio, the start of the timeline) nothing changes, and a screen reader hears `Kick cannot be moved further`.
 
-`Space`, `S`, `Cmd/Ctrl+Z` and the other [shortcuts](./playback-controls.md#keyboard-shortcuts) of `<KeyboardShortcuts>` work on a focused clip as elsewhere. A shortcut of your own that uses one of the keys above goes first.
+`Space`, `S`, `Cmd/Ctrl+Z` and the other [shortcuts](./playback-controls.md#keyboard-shortcuts) of `<KeyboardShortcuts>` work on a focused clip as elsewhere. A shortcut of your own in it (`additionalShortcuts`) that uses one of the keys above goes first, and so does its `Escape` for Stop while playing or recording.
 
 To give an action another key, pass `shortcuts`. An action you leave out keeps its keys:
 
@@ -92,7 +97,7 @@ The actions are the keys of core's `DEFAULT_CLIP_SHORTCUTS` (type `ClipShortcutM
 In a view of your own:
 
 ```tsx
-<ClipInteractionProvider snap="auto">
+<ClipInteractionProvider snap="smart">
   <WaveformRoot>
     <WaveformTracks clipLabel="Takes">
       <WaveformClipHeaders />

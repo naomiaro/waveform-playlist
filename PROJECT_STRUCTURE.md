@@ -959,7 +959,7 @@ The owning hook writes its state and ref, then calls the engine if there is one 
 
 **Context Splitting Architecture:**
 
-`packages/browser/src/contexts/providerContexts.ts` defines **32 contexts** (22 public and the ten internal `AnnouncerContext` (read through `useAnnounce()`), `SelectedRowContext`, `PlaybackPhaseContext`, `AnnotationTabStopContext`, `TrimPreviewContext`, `TrimPreviewPeaksContext`, `RecordingTrackContext`, `DragGuardContext`, `PlayoutAdapterContext` and `TrackUseContext`), one per group of fields that change together, to optimize performance by isolating different update frequencies. Both providers render the same context objects for what they share; each provider puts a `BLOCKED` marker in the contexts it does not serve, so a hook reads the nearest provider or throws. Both also give the internal `SelectionDragContext` (`hooks/useSelectionDragTarget.ts`), which is not one of the 32.
+`packages/browser/src/contexts/providerContexts.ts` defines **34 contexts** (23 public and the eleven internal `AnnouncerContext` (read through `useAnnounce()`), `SelectedRowContext`, `PlaybackPhaseContext`, `AnnotationTabStopContext`, `TrimPreviewContext`, `TrimPreviewPeaksContext`, `RecordingTrackContext`, `DragGuardContext`, `PlayoutAdapterContext`, `TrackUseContext` and `ClipListContext`), one per group of fields that change together, to optimize performance by isolating different update frequencies. Both providers render the same context objects for what they share; each provider puts a `BLOCKED` marker in the contexts it does not serve, so a hook reads the nearest provider or throws. Both also give the internal `SelectionDragContext` (`hooks/useSelectionDragTarget.ts`), which is not one of the 34.
 
 Rendered by both `WebAudioProvider` and `MediaElementProvider` (11 public, plus the internal `AnnouncerContext`, `SelectedRowContext`, `PlaybackPhaseContext` and `AnnotationTabStopContext`):
 
@@ -999,7 +999,7 @@ Rendered by both `WebAudioProvider` and `MediaElementProvider` (11 public, plus 
 
 11. **ZoomContext** (`useZoom()`) - Changes on a zoom (under the MediaElement provider: its `samplesPerPixel` prop)
 
-Rendered by `WebAudioProvider` only, blocked by `MediaElementProvider` (15, six of them internal):
+Rendered by `WebAudioProvider` only, blocked by `MediaElementProvider` (17, seven of them internal):
 
 12. **ArrangementContext** (`useArrangement()`) - The arrangement the provider was given; never changes for a mount
 
@@ -1011,36 +1011,40 @@ Rendered by `WebAudioProvider` only, blocked by `MediaElementProvider` (15, six 
 
 16. **SelectedTrackIdContext** (`useSelectedTrackId()`) - The selected track
 
-17. **UndoRedoContext** (`useUndoRedo()`) - Whether undo and redo are available
+17. **SelectedClipIdContext** (`useSelectedClipId()`) - The selected clip, always one of the selected track
 
-18. **TimelineContext** (`useTimeline()`) - Tracks (loaded clips), peaks (with placeholder records), duration (loaded audio), `isReady`
+18. **UndoRedoContext** (`useUndoRedo()`) - Whether undo and redo are available
+
+19. **TimelineContext** (`useTimeline()`) - Tracks (loaded clips), peaks (with placeholder records), duration (loaded audio), `isReady`
     - Changes on every clip operation (a trim once, on release) and on a zoom (peaks are computed per zoom level)
     - Also when audio or peaks arrive and when `isReady` changes
 
-19. **MixerContext** (`useMixer()`) - Track states (the arrangement's mix, one per track) and master volume
+20. **MixerContext** (`useMixer()`) - Track states (the arrangement's mix, one per track) and master volume
     - Changes on every mute, solo, volume or pan change (each step of a slider drag)
     - Also when tracks are added, removed, renamed or reordered
 
-20. **TrackReorderPreviewContext** (`useTrackReorderPreview()`) - The live track-reorder drag
+21. **TrackReorderPreviewContext** (`useTrackReorderPreview()`) - The live track-reorder drag
     - Changes on every drag-over of a track reorder
 
-21. **TrimPreviewContext** (internal, not exported) - The clip trim drag in progress: a source the drag handlers write on every pointer move; only the dragged clip's view and the root (for the width) subscribe. The value never changes
+22. **TrimPreviewContext** (internal, not exported) - The clip trim drag in progress: a source the drag handlers write on every pointer move; only the dragged clip's view and the root (for the width) subscribe. The value never changes
 
-22. **TrimPreviewPeaksContext** (internal, not exported) - The stable function that draws the previewed clip from the provider's latest tracks; the value never changes
+23. **TrimPreviewPeaksContext** (internal, not exported) - The stable function that draws the previewed clip from the provider's latest tracks; the value never changes
 
-23. **RecordingTrackContext** (internal, not exported) - The track a take is recorded onto; the controls part gives that track's panel `isRecording`
+24. **RecordingTrackContext** (internal, not exported) - The track a take is recorded onto; the controls part gives that track's panel `isRecording`
 
-24. **DragGuardContext** (internal, not exported) - The drags in progress, during which undo and redo do nothing
+25. **DragGuardContext** (internal, not exported) - The drags in progress, during which undo and redo do nothing
 
-25. **TrackUseContext** (internal, not exported) - How the use of a control in a track's slot selects the track (`useSelectedTrack`'s `trackUse`); the value never changes
+26. **TrackUseContext** (internal, not exported) - How the use of a control in a track's slot selects the track (`useSelectedTrack`'s `trackUse`); the value never changes
 
-26. **PlayoutAdapterContext** (internal, not exported) - The adapter of the running engine, for `useExportWav`; the value never changes
+27. **PlayoutAdapterContext** (internal, not exported) - The adapter of the running engine, for `useExportWav`; the value never changes
+
+28. **ClipListContext** (internal, not exported) - What the list of clips and the clip panel edit with, and the clip selected last, for the list's Tab stop; the value never changes
 
 Rendered by `MediaElementProvider` only, blocked by `WebAudioProvider` (2):
 
-27. **PlaybackRateContext** (`usePlaybackRate()`) - The playback speed and its setter
+29. **PlaybackRateContext** (`usePlaybackRate()`) - The playback speed and its setter
 
-28. **MediaElementTrackContext** (`useMediaElementTrack()`) - Duration, `isReady`, peaks (their clip carries the fades) and the player ref of the one track
+30. **MediaElementTrackContext** (`useMediaElementTrack()`) - Duration, `isReady`, peaks (their clip carries the fades) and the player ref of the one track
 
 **Key Files:**
 

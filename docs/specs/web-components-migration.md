@@ -114,6 +114,7 @@ React packages without a Web Components equivalent yet: the recording arming sur
 | `<daw-remove-track-button>` | `removeTrack(id)`                                              | Shipped (#484). Linked like `<daw-mute-button>`. Draws its content, else `×`; named by `trackControlStrings.removeTrack` or `label`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `<daw-move-track-button>`   | `reorderTrack(id, index ∓ 1)`                                  | Shipped (#484). Linked like `<daw-mute-button>`; `direction="up\|down"`. Unavailable (`aria-disabled`) while `track-reordering` is off, for a waiting track, and at the ends; the position is read again at the click.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `<daw-track-grip>`          | the editor's reorder drag                                      | Shipped (#484). Linked like `<daw-mute-button>`. A press starts the drag past 3 px up or down, for a finger with `touch-optimized` after it has held 250 ms; the row in the controls column follows the pointer's movement, wherever the grip is. A grip removed, moved or relinked mid-drag cancels it. Unavailable like the move buttons, the ends excepted, and while its editor is out of the page.                                                                                                                                                                                                                                                                                                                                                                         |
+| `<daw-clip-controls>`       | the selected clip (`selectedClipId`)                           | Shipped (#1113). Linked by `for` (the id of a `<daw-editor>`), or inside the editor. The clip's name, a field for its start and one for its length, a button for each step, and Remove clip. With `interactive-clips` a click or a key selects the clip. Words: `editor.clipControlsText`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `<daw-vu-meter>`            | Meter worklet                                                  | **Not implemented (#472).** Level metering (replaces SegmentedVUMeter).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `<daw-ruler>`               | Time ruler                                                     | Renders the time or beats ruler above tracks (`@waveform-playlist/core`'s `computeTimeTicks` / `computeMusicalTicks`, the React editor's rulers), for the visible chunks only (`visibleStart` / `visibleEnd` from the editor). Labels are thinned so they never overlap: time labels `m:ss` / `h:mm:ss` on major and, where they fit, minor ticks; bar numbers, and `bar.beat` from 48 px a beat. `aria-hidden`. Shares tick computation with `<daw-grid>`.                                                                                                                                                                                                                                                                                                                     |
 | `<daw-grid>`                | Timeline grid                                                  | Background grid of line elements behind the track rows, in both scale modes. Drawn by the editor in its shadow root with `<daw-editor grid>`; the page writes no `<daw-grid>`. Chunked rendering with virtual scrolling (1000 px chunks, as `<daw-waveform>`). See [Timeline Grid](#timeline-grid).                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -347,7 +348,7 @@ gain-scaled-waveforms Boolean  false    Draw each clip's waveform scaled by its 
 clip-headers         Boolean   false    Show clip name headers
 clip-header-height   Number    24       Height of the clip headers in px
 fades                Boolean   false    Draw each clip's fades: a see-through fill above the curve and a 1 px line along it (React's <WaveformFades />; not reflected)
-interactive-clips    Boolean   false    Enable clip move / trim by pointer (a split is splitAtPlayhead(), not gated by this)
+interactive-clips    Boolean   false    Clips can be moved, trimmed and removed: by pointer, by the keys of the list of clips, and with <daw-clip-controls> (a split is splitAtPlayhead(), not gated by this)
 touch-optimized      Boolean   false    A finger holds 250 ms, then moves more than 3 px, before it drags a clip, a trim handle, an annotation's edge or a grip (a swipe scrolls); 24 px trim handles
 timeline-label       String    Timeline The spoken name of the scroll area, a role="region" that is a Tab stop while its content overflows it, tabindex -1 otherwise (core's timelineTabIndex; #1122)
 clip-label           String    Clips    The spoken name of the list of clips (role="listbox"), there with interactive-clips
@@ -818,28 +819,29 @@ player.moveEffect(effectId: string, newIndex: number): void // not implemented (
 
 `<daw-transport>` resolves the element with the ID given by its `for` attribute, including a `<daw-editor>` or `<daw-player>`. The table covers both shipped and planned controls. The [Element Registry](#element-registry) tracks implementation status.
 
-| Element                     | `<daw-editor>` | `<daw-player>` | Notes                                                      |
-| --------------------------- | :------------: | :------------: | ---------------------------------------------------------- |
-| `<daw-play-pause-button>`   |      Yes       |      Yes       |                                                            |
-| `<daw-stop-button>`         |      Yes       |      Yes       |                                                            |
-| `<daw-rewind-button>`       |      Yes       |      Yes       |                                                            |
-| `<daw-fast-forward-button>` |      Yes       |      Yes       |                                                            |
-| `<daw-time-display>`        |      Yes       |      Yes       |                                                            |
-| `<daw-volume-slider>`       |      Yes       |      Yes       | Master volume in transport context: not implemented (#467) |
-| `<daw-playback-rate>`       |      Yes       |      Yes       |                                                            |
-| `<daw-undo-button>`         |      Yes       |       No       | Player has no undo stack                                   |
-| `<daw-redo-button>`         |      Yes       |       No       | Player has no undo stack                                   |
-| `<daw-loop-button>`         |      Yes       |       No       | Player has no selection-based loop                         |
-| `<daw-record-button>`       |      Yes       |       No       | Player doesn't support recording                           |
-| `<daw-selection-start>`     |      Yes       |       No       |                                                            |
-| `<daw-selection-end>`       |      Yes       |       No       |                                                            |
-| `<daw-time-format>`         |      Yes       |       No       | Player has no `setTimeFormat()`                            |
-| `<daw-tempo>`               |      Yes       |       No       |                                                            |
-| `<daw-time-signature>`      |      Yes       |       No       |                                                            |
-| `<daw-snap-to>`             |      Yes       |       No       |                                                            |
-| `<daw-scale-mode>`          |      Yes       |       No       |                                                            |
-| `<daw-zoom-in>`             |      Yes       |       No       | Player has fixed zoom                                      |
-| `<daw-zoom-out>`            |      Yes       |       No       |                                                            |
+| Element                     | `<daw-editor>` | `<daw-player>` | Notes                                                               |
+| --------------------------- | :------------: | :------------: | ------------------------------------------------------------------- |
+| `<daw-play-pause-button>`   |      Yes       |      Yes       |                                                                     |
+| `<daw-stop-button>`         |      Yes       |      Yes       |                                                                     |
+| `<daw-rewind-button>`       |      Yes       |      Yes       |                                                                     |
+| `<daw-fast-forward-button>` |      Yes       |      Yes       |                                                                     |
+| `<daw-time-display>`        |      Yes       |      Yes       |                                                                     |
+| `<daw-volume-slider>`       |      Yes       |      Yes       | Master volume in transport context: not implemented (#467)          |
+| `<daw-playback-rate>`       |      Yes       |      Yes       |                                                                     |
+| `<daw-undo-button>`         |      Yes       |       No       | Player has no undo stack                                            |
+| `<daw-redo-button>`         |      Yes       |       No       | Player has no undo stack                                            |
+| `<daw-loop-button>`         |      Yes       |       No       | Player has no selection-based loop                                  |
+| `<daw-record-button>`       |      Yes       |       No       | Player doesn't support recording                                    |
+| `<daw-selection-start>`     |      Yes       |       No       |                                                                     |
+| `<daw-selection-end>`       |      Yes       |       No       |                                                                     |
+| `<daw-time-format>`         |      Yes       |       No       | Player has no `setTimeFormat()`                                     |
+| `<daw-tempo>`               |      Yes       |       No       |                                                                     |
+| `<daw-time-signature>`      |      Yes       |       No       |                                                                     |
+| `<daw-snap-to>`             |      Yes       |       No       |                                                                     |
+| `<daw-scale-mode>`          |      Yes       |       No       |                                                                     |
+| `<daw-zoom-in>`             |      Yes       |       No       | Player has fixed zoom                                               |
+| `<daw-zoom-out>`            |      Yes       |       No       |                                                                     |
+| `<daw-clip-controls>`       |      Yes       |       No       | Its own `for`, in a `<daw-transport>` or not; a player has no clips |
 
 The record button is unavailable (`aria-disabled="true"`, `:state(unavailable)`) and the time-format control disables its select when the resolved target lacks a required method; both with a `<daw-player>` target. A `pointerdown` on the unsupported control host logs a console warning once per control for that message. #474 tracks tests and an example with a real player, and whether to add time-format support to the player.
 
@@ -1990,7 +1992,8 @@ editor.addEventListener('daw-files-load-error', (e) => {
 
 **Clips and what only draws:**
 
-- A clip's name is text in its header, in the accessibility tree; `<daw-clip>` is a data element and draws nothing
+- With `interactive-clips` the clips are one list (#1113): `role="listbox"` named `Clips` (`clip-label`), a `group` per track and an `option` per clip, named after the clip and its times, with one Tab stop. The headers and the trim handles are `aria-hidden`: for the pointer only
+- Without it a clip's name is text in its header, in the accessibility tree. `<daw-clip>` is a data element and draws nothing
 - The canvases (`<daw-waveform>`, `<daw-piano-roll>`, `<daw-spectrogram>`), the ruler, the grid and the fades are `aria-hidden` (#481); the playhead and the selection are elements with no content
 
 **Transport buttons** (`<daw-play-pause-button>`, `<daw-stop-button>`, etc.):
@@ -2088,22 +2091,23 @@ daw-track::part(focus-ring) {
 
 `<daw-editor>` holds two visually hidden live regions in its shadow DOM, polite and assertive (failures only), and says the same as the React providers: core's `AnnouncementText` is the one table (`editor.announcementText` replaces a message, `''` silences it; `editor.announce(message, { assertive? })` says one of the page's own). The guide [Screen Reader Announcements](../../website/docs/react/guides/screen-readers.md) lists every message. `<daw-player>` has the same regions, `announcementText` and `announce()`, and says of its one track what `MediaElementProvider` does: the audio loaded or could not be loaded, Pause, Stop, the end of playback.
 
-| Event                                               | Announcement                                              |
-| --------------------------------------------------- | --------------------------------------------------------- |
-| Pause, Stop                                         | "Paused at 12.34 seconds", "Stopped at 4 seconds"         |
-| A play came to the end it was given                 | "Playback ended, cursor at 2 seconds"                     |
-| Clip moved, trimmed, split, added, removed          | "Kick moved to 4.5 seconds"                               |
-| Track added, removed, moved (each an undo step)     | "Track Bass moved to position 2 of 4"                     |
-| Undo, redo                                          | "Undone: move clip Kick"                                  |
-| Everything has loaded; a source could not be loaded | "4 tracks loaded", "Bass could not be loaded"             |
-| `exportAudio()` finished or failed                  | "Export finished", "Export failed: ..."                   |
-| A take ended; a recording failed                    | "Recorded 8.2 seconds on Vocals", "Recording failed: ..." |
+| Event                                                      | Announcement                                              |
+| ---------------------------------------------------------- | --------------------------------------------------------- |
+| Pause, Stop                                                | "Paused at 12.34 seconds", "Stopped at 4 seconds"         |
+| A play came to the end it was given                        | "Playback ended, cursor at 2 seconds"                     |
+| Clip moved, trimmed, split, added, removed                 | "Kick moved to 4.5 seconds"                               |
+| A key, a button or a typed time can take a clip no further | "Kick cannot be moved further"                            |
+| Track added, removed, moved (each an undo step)            | "Track Bass moved to position 2 of 4"                     |
+| Undo, redo                                                 | "Undone: move clip Kick"                                  |
+| Everything has loaded; a source could not be loaded        | "4 tracks loaded", "Bass could not be loaded"             |
+| `exportAudio()` finished or failed                         | "Export finished", "Export failed: ..."                   |
+| A take ended; a recording failed                           | "Recorded 8.2 seconds on Vocals", "Recording failed: ..." |
 
 **Not announced:** the start of playback (it is heard); mute, solo, volume, pan, loop, zoom and a selected track (the control that made the change says it; the undo of a mix change is announced); a track or clip the page adds or removes as an element (no undo step); the position; the start of a take (the open microphone would record it; `recordingStarted` can be given a text).
 
 ### Scope & Deferred Work
 
-Clip drag, boundary trim, and waveform scrubbing remain mouse-only. Keyboard alternatives for pixel-level interactions are deferred to a future accessibility phase.
+Clips are moved, trimmed and removed with the keys of a focused clip and with `<daw-clip-controls>` as well as by a drag (#1113; [Move and trim clips without a drag](../../packages/dawcore/COMPONENTS.md#move-and-trim-clips-without-a-drag)). A seek to a place on the timeline and a selection of a range still need the pointer in the editor itself; the page can offer them through `seekTo()` and `setSelection()`. `<daw-selection-start>` and `<daw-selection-end>` (#463) are to be the fields for a range.
 
 ---
 
@@ -2453,6 +2457,7 @@ Create `@dawcore/components` package with core elements:
 
 - [x] Clip drag — native pointer handlers (decision: no @dnd-kit/dom; see Drag & Drop)
 - [x] Clip trimming (boundary drag)
+- [x] Moving, trimming and removing a clip without a drag: the keys of the list of clips, `<daw-clip-controls>` (#1113)
 - [x] Clip splitting (keyboard shortcut)
 - [x] Selection (click + drag on timeline)
 - [x] Track selection
