@@ -52,21 +52,29 @@ const computedParts = (mockPool: Awaited<ReturnType<typeof drawn>>['mockPool']) 
 describe('SpectrogramOrchestrator.setClipPart', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('draws the new part and sends no audio', async () => {
+  it('sends no audio, and leaves the canvases there are with the part they had', async () => {
     const { orch, mockPool } = await drawn();
-    const part = { offsetSamples: 4000, durationSamples: 26000 };
-    orch.setClipPart('c', part);
+    orch.setClipPart('c', { offsetSamples: 4000, durationSamples: 26000 });
     await settle();
-    expect(computedParts(mockPool)).toEqual([part]);
-    expect(mockPool.computeFFT.mock.calls[0][0].channelDataArrays).toEqual([channel]);
     expect(mockPool.registerAudioData).not.toHaveBeenCalled();
+    expect(mockPool.computeFFT).not.toHaveBeenCalled();
+    orch.setColorMap('magma'); // draws every canvas again
+    await settle();
+    expect(computedParts(mockPool)).toEqual([{ offsetSamples: 10000, durationSamples: 20000 }]);
   });
 
-  it('draws nothing for the part the clip has', async () => {
+  it('a clip registered again is drawn whole from its new part', async () => {
     const { orch, mockPool } = await drawn();
-    orch.setClipPart('c', { offsetSamples: 10000, durationSamples: 20000 });
+    const part = { offsetSamples: 500, durationSamples: 9000 };
+    orch.registerClip({
+      clipId: 'c',
+      trackId: 't',
+      channelData: [channel],
+      sampleRate: 48000,
+      ...part,
+    });
     await settle();
-    expect(mockPool.computeFFT).not.toHaveBeenCalled();
+    expect(computedParts(mockPool)).toEqual([part]);
   });
 
   it('is the part a canvas registered later is drawn from', async () => {
