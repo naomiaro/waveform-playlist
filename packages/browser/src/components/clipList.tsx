@@ -1,4 +1,4 @@
-import { Component, use, useMemo, useRef, type RefObject } from 'react';
+import { Component, use, useMemo, type RefObject } from 'react';
 import {
   DEFAULT_CLIP_LIST_LABEL,
   DEFAULT_CLIP_SHORTCUTS,
