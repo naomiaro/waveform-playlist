@@ -70,6 +70,8 @@ export class EffectsManager {
   private _masterTarget: EventTarget;
   private _masterChain: EffectsChainController | null = null;
   private _trackChains = new Map<string, EffectsChainController>();
+  /** Tracks whose chain the adapter refused at the last try, with its reason: warned about once per reason. */
+  private _unconnected = new Map<TrackId, string>();
   /** Per-chain restore ownership — a newer setEffectsState supersedes a stale in-flight one. */
   private _restoreTokens = new WeakMap<EffectsChainController, symbol>();
   /** Cached GUI elements by effectId — close hides, only removal destroys. */
@@ -222,14 +224,33 @@ export class EffectsManager {
 
   // --- Lifecycle ---
 
-  /** Transport setTracks rebuilds TrackNodes, severing chain hookups — re-wire. */
-  rewireTrackChains(): void {
+  /**
+   * An adapter that builds a track's nodes again (the transport in
+   * `setTracks`, the Tone adapter also in an `updateTrack` of a track that had
+   * no clips) drops the chain's hookup: connect the chain of every track in
+   * `held`, the arrangement's tracks, again. The chain of a track that is gone
+   * is kept for an Undo and waits. A chain the adapter refuses (the Tone
+   * adapter builds no track without clips, and throws) does not keep the
+   * others from being connected.
+   */
+  rewireTrackChains(held: ReadonlySet<TrackId>): void {
     const transport = this._getAdapter()?.transport;
     if (!transport) return;
     for (const [trackId, chain] of this._trackChains) {
+      if (!held.has(trackId)) continue;
       // The transport owns the chain's return edge (output → fader) and
       // released the old one when it disposed/replaced the track node.
-      transport.connectTrackEffects(trackId, chain.input, chain.output);
+      try {
+        transport.connectTrackEffects(trackId, chain.input, chain.output);
+        this._unconnected.delete(trackId);
+      } catch (err) {
+        const reason = String(err);
+        if (this._unconnected.get(trackId) === reason) continue;
+        this._unconnected.set(trackId, reason);
+        console.warn(
+          PREFIX + 'the effects of track "' + trackId + '" are not connected: ' + reason
+        );
+      }
     }
   }
 
@@ -237,6 +258,7 @@ export class EffectsManager {
     const chain = this._trackChains.get(trackId);
     if (!chain) return;
     this._trackChains.delete(trackId);
+    this._unconnected.delete(trackId);
     for (const entry of chain.entries) {
       this._destroyGui(entry.id);
     }
