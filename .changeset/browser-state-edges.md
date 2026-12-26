@@ -13,4 +13,4 @@ What `arrangement.subscribe()` hands its listener has a new optional field, `rem
 
 An arrangement and the engine that plays it must come from the same version of `@waveform-playlist/engine`, or from two that share the arrangement's attach keys: these are at `/v11` now, and an arrangement made by an earlier version is refused (`isArrangement()` is `false`, and `new EditorEngine({ arrangement })` throws).
 
-The Tone.js effects chorus, tremolo, auto panner and auto filter wait for a suspended `AudioContext` to run before they start to modulate, so that adding one before the first click no longer logs Tone's warning that the context is suspended. Phaser, vibrato, auto wah and freeverb still log it with Tone.js 15.1.22.
+The Tone.js effects chorus, tremolo, auto panner and auto filter wait for a suspended `AudioContext` to run before they start to modulate, so that adding one before the first click no longer logs Tone's warning that the context is suspended. Phaser and vibrato still log it with Tone.js 15.1.22; with 15.5 no effect does.
