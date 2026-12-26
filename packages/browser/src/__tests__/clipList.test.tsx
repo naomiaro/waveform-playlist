@@ -18,6 +18,7 @@ import {
 import {
   useDragGuardOptional,
   useEditorControls,
+  useEngineRefs,
   usePlaybackControls,
   usePlaybackRefs,
   useSelectedClipId,
@@ -65,10 +66,12 @@ let selected: { clipId: string | null; trackId: string | null };
 let editor: object;
 let controls: ReturnType<typeof useEditorControls>;
 let playback: ReturnType<typeof usePlaybackControls>;
+let engineRefs: ReturnType<typeof useEngineRefs>;
 let dragGuard: ReturnType<typeof useDragGuardOptional>;
 const Probe: React.FC = () => {
   controls = useEditorControls();
   playback = usePlaybackControls();
+  engineRefs = useEngineRefs();
   dragGuard = useDragGuardOptional();
   editor = usePlaybackRefs().currentTimeRef;
   selected = {
@@ -84,18 +87,20 @@ async function mount({
   given = tracks(),
   interaction = {},
   view = <WaveformEditor />,
+  zoomLevels = [480],
   ...options
 }: {
   given?: ArrangementTrack[];
   interaction?: InteractionProps | null;
   view?: React.ReactElement;
+  zoomLevels?: number[];
 } & Pick<RenderWithArrangementOptions, 'createAdapter' | 'wrapper' | 'automaticScroll'> = {}) {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
   const rendered = renderWithArrangement(given, {
     ...options,
     samplesPerPixel: 480,
-    zoomLevels: [480],
+    zoomLevels,
     children: (
       <>
         <Probe />
@@ -355,6 +360,59 @@ describe('the keys that move and trim', () => {
     expect(press('Escape')).toBe(true);
   });
 
+  it.each([
+    ['a move', 'ArrowRight', { shiftKey: true }],
+    ['a trim of the start', ']', {}],
+    ['a trim of the end', '{', { shiftKey: true }],
+  ])('a zoom ends %s that a key holds, as Escape does', async (_what, key, init) => {
+    const { arrangement } = await mount({ zoomLevels: [480, 960] });
+    focus('a');
+    const box = () => [option('a').style.left, option('a').style.width];
+    const [before] = [box()];
+    down(key, init);
+    expect(box()).not.toEqual(before);
+    act(() => controls.zoomOut());
+    expect(box()).toEqual(['50px', '50px']);
+    down(key, { ...init, repeat: true });
+    expect(box()).toEqual(['50px', '50px']);
+    act(() => void up(key, init));
+    expect(times(arrangement, 'a')).toEqual([1, 1]);
+    expect(arrangement.canUndo).toBe(false);
+    // Pressed again it is a new edit, in steps of the new zoom.
+    if (key === 'ArrowRight') {
+      act(() => void press(key, init));
+      expect(times(arrangement, 'a')).toEqual([1 + 2 * PIXEL, 1]);
+    }
+  });
+
+  it('a zoom that is at its end already leaves the held key', async () => {
+    const { arrangement } = await mount({ zoomLevels: [480, 960] });
+    focus('a');
+    down('ArrowRight', { shiftKey: true });
+    act(() => controls.zoomIn());
+    act(() => void up('ArrowRight', { shiftKey: true }));
+    expect(times(arrangement, 'a')).toEqual([1 + PIXEL, 1]);
+  });
+
+  it('a tempo change ends the held key when it moves the clip, and not when it does not', async () => {
+    const onBeat = (id: string, start: number) => ({ ...clip(id, start), startTick: start * 1920 });
+    const { arrangement } = await mount({
+      given: [track('one', [onBeat('a', 0), onBeat('b', 4)])],
+    });
+    const tempo = (bpm: number) => act(() => engineRefs.playoutRef.current!.setTempo(bpm));
+    focus('b');
+    down('ArrowRight', { shiftKey: true });
+    tempo(60);
+    expect(option('b').style.left).toBe('800px');
+    act(() => void up('ArrowRight', { shiftKey: true }));
+    expect(times(arrangement, 'b')).toEqual([8, 1]);
+    focus('a');
+    down('ArrowRight', { shiftKey: true });
+    tempo(90);
+    act(() => void up('ArrowRight', { shiftKey: true }));
+    expect(times(arrangement, 'a')).toEqual([PIXEL, 1]);
+  });
+
   it('makes the edit when the focus leaves, and when a press begins', async () => {
     const { arrangement } = await mount();
     focus('a');
@@ -452,6 +510,19 @@ describe('the view while a key moves or trims a clip', () => {
     view.scrollLeft = 900;
     down('Escape');
     expect([option('b').style.left, view.scrollLeft]).toEqual(['400px', 400]);
+  });
+
+  it('shows the clip where it was when a zoom ends the held key', async () => {
+    await mount({ zoomLevels: [240, 480] });
+    const view = layOut();
+    focus('b');
+    view.scrollLeft = 200;
+    down('ArrowRight', { shiftKey: true });
+    act(() => controls.zoomIn());
+    const left = parseFloat(option('b').style.left);
+    expect(left).toBe(800);
+    expect(view.scrollLeft).toBeLessThanOrEqual(800);
+    expect(view.scrollLeft).toBeGreaterThanOrEqual(1000 - 300);
   });
 
   it('keeps the edge that is trimmed in view, and shows a clip at its limit', async () => {

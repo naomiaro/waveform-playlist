@@ -10,6 +10,7 @@ import {
   clipStepOf,
   clipWidgetAction,
   holdClipInView,
+  isLoadingClip,
   takenByShortcutsFirst,
 } from '@waveform-playlist/core';
 import type {
@@ -23,13 +24,12 @@ import { clipFacts, clipRows, createClipEditing } from '@waveform-playlist/engin
 import type { Arrangement, ClipEdit, ClipStepView } from '@waveform-playlist/engine';
 import type { DawClipMoveDetail, DawClipTrimDetail } from '../events';
 import type { ClipControlsHost } from './clip-controls-host';
+import { watchClipBox, type ClipBoxHost } from './drag-watch';
 import { isSnapping, snapSecondsAt, type SnapHost } from './snap-position';
 
-export interface ClipListHost extends SnapHost {
+export interface ClipListHost extends SnapHost, ClipBoxHost {
   readonly arrangement: Arrangement;
   readonly shadowRoot: ShadowRoot | null;
-  /** The samples of a pixel in time mode. */
-  readonly renderSamplesPerPixel: number;
   readonly _announcements: Announcer;
   readonly _clipBindings: ShortcutBindings<ClipShortcutAction>;
   /** The clips are a list: they can be moved, and the editor draws them. */
@@ -57,6 +57,8 @@ export class ClipList {
   private readonly _host: ClipListHost;
   private _rows: readonly ClipListRow[] = [];
   private _edit: ClipEdit | null = null;
+  /** Whether the clip of the held key has another box than when the key went down. */
+  private _isOutdated: () => boolean = () => false;
   /** Scrolls to what a held key moved, once it is drawn. */
   private _follow: (() => void) | null = null;
   private readonly _editing: ReturnType<typeof createClipEditing>;
@@ -118,6 +120,20 @@ export class ClipList {
     this._editing.cancel();
   }
 
+  /**
+   * Call it before each draw, once the zoom and the tempo are the new ones: a
+   * held key ends as with Escape when its clip is not where it was, as a drag does.
+   */
+  cancelOutdated(): void {
+    if (this.isHeld && this._isOutdated()) this.cancel();
+  }
+
+  private _watch(clipId: ClipId): void {
+    const clips = this._host.arrangement.getTracks().flatMap((track) => track.clips);
+    const clip = clips.find(({ id }) => id === clipId);
+    if (clip && !isLoadingClip(clip)) this._isOutdated = watchClipBox(this._host, clip);
+  }
+
   /** The pointer pressed the clip: its box gets the focus, and it is selected. */
   press(clipId: ClipId): void {
     this._boxOf(clipId)?.focus({ preventScroll: true });
@@ -138,7 +154,10 @@ export class ClipList {
     event.preventDefault();
     event.stopPropagation();
     if (clipStepOf(action)) {
-      this._unlessDragging(() => this._editing.keyDown(event, clipId, action));
+      this._unlessDragging(() => {
+        this._editing.keyDown(event, clipId, action);
+        if (!event.repeat) this._watch(clipId);
+      });
     } else if (action === 'removeClip') this.remove(clipId);
     else if (action === 'cancelEdit') this.cancel();
     else {

@@ -99,7 +99,7 @@ While clip interaction is enabled the tracks part is a `listbox` (`components/cl
 
 **One `ClipEditing` per provider** (`providerInternals/useClipEditing.ts`), used by the list's keys and by `<ClipControls>`, so a press in the panel ends a held key. The snap is an option of the tree the caller is in, so each caller hands it to `begin(snap)`. `begin` answers `null` while a pointer drags.
 
-**A held key is a preview until its release**, through the trim preview a drag uses; the arrangement is written once. The spoken name of the option is read from the arrangement, not from the preview, or some screen readers read each step.
+**A held key is a preview until its release**, through the trim preview a drag uses; the arrangement is written once. The spoken name of the option is read from the arrangement, not from the preview, or some screen readers read each step. A zoom cancels it (a layout effect of `useClipEditing`, in the commit that draws the new zoom), and so does a change of the arrangement that replaces the clip, a tempo change that moves it included (engine's `createClipEditing`).
 
 **The view follows a held key's clip** (`FollowHeldClip` in `clipList.tsx`, core's `holdClipInView`): measured before the step is drawn, scrolled in the layout effect after, and only in the view whose clip has the focus. The frame loop leaves automatic scroll out while `heldClipId` is set: two writers of `scrollLeft` would move the clip out of sight in every frame. The arrow keys that choose a clip use `scrollIntoView` instead, which also scrolls the page.
 
