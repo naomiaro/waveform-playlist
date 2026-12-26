@@ -303,14 +303,19 @@ test.describe('dawcore <daw-player>', { tag: '@webcomponents' }, () => {
     await expect.poll(unavailable).toEqual(['pause']);
     await player.evaluate((el: PlayerProbe) => void el.audioElement!.play());
     await expect.poll(unavailable).toEqual(['play']);
+    // A press on an unavailable button does nothing: a second play() would send `daw-play`.
+    await recordEvents(page);
+    await page.locator('#play-scrubber').click({ force: true });
+    await page.waitForTimeout(300);
+    expect(await seenEvents(page)).toEqual([]);
     await page.locator('#stop-scrubber').click();
     await expect.poll(unavailable).toEqual(['pause', 'stop']);
     await expect(page.locator('#stop-scrubber')).toBeFocused();
-    // A press on an unavailable button does nothing.
-    await recordEvents(page);
-    await page.locator('#pause-scrubber').click({ force: true });
-    await page.waitForTimeout(300);
-    expect(await seenEvents(page)).toEqual([]);
+    // The end of the audio.
+    await player.evaluate((el: PlayerProbe) => el.seekTo(el.duration - 0.5));
+    await page.locator('#play-scrubber').click();
+    await expect.poll(() => seenEvents(page)).toEqual(['daw-stop', 'daw-play', 'daw-ended']);
+    expect(await unavailable()).toEqual(['pause', 'stop']);
   });
 
   test('a play and a stop in one task leave the player stopped (#1341)', async ({ page }) => {

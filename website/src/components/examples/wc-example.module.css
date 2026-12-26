@@ -136,8 +136,14 @@
   cursor: not-allowed;
 }
 
+/* The dark theme's emphasis-600 is as bright as its text. */
+[data-theme='dark'] .playerControls button[aria-disabled='true'] {
+  color: var(--ifm-font-color-secondary);
+}
+
 @media (forced-colors: active) {
-  .playerControls button[aria-disabled='true'] {
+  .playerControls button[aria-disabled='true'],
+  [data-theme='dark'] .playerControls button[aria-disabled='true'] {
     color: GrayText;
   }
 }

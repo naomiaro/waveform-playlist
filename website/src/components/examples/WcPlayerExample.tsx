@@ -105,7 +105,7 @@ export default function WcPlayerExample() {
     };
 
     player.addEventListener('daw-timeupdate', onTime);
-    const logged = ['daw-ready', 'daw-play', 'daw-pause', 'daw-stop', 'daw-ended'];
+    const logged = ['daw-ready', ...STATE_EVENTS];
     logged.forEach((type) => player.addEventListener(type, showEvent));
     return () => {
       player.removeEventListener('daw-timeupdate', onTime);
