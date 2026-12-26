@@ -48,7 +48,8 @@ function applies(action: AnnotationShortcutAction, state: AnnotationWidgetState)
 
 /**
  * The annotation action a key press in a widget means, or `null` when it
- * means none there: a held key (repeat), a key the focused field owns (a text
+ * means none there: a held key (repeat, whose default is prevented here: a held
+ * arrow would go on to scroll), a key the focused field owns (a text
  * field, a button inside a row: `keyBelongsToFocusedControl`), a key bound to
  * no action, or an action that does not apply now. The selection keys need
  * annotations, Escape (deselect) a selected annotation, the boundary keys a
@@ -60,12 +61,14 @@ export function annotationWidgetAction(
   bindings: ShortcutBindings<AnnotationShortcutAction>,
   state: AnnotationWidgetState
 ): AnnotationShortcutAction | null {
-  if (event.repeat) return null;
   if (isComposingKey(event)) return null;
   if (keyBelongsToFocusedControl(event)) return null;
   for (const action of Object.keys(bindings) as AnnotationShortcutAction[]) {
     if (!bindings[action].some((binding) => matchesKeyBinding(event, binding))) continue;
-    return applies(action, state) ? action : null;
+    if (!applies(action, state)) return null;
+    if (!event.repeat) return action;
+    event.preventDefault();
+    return null;
   }
   return null;
 }

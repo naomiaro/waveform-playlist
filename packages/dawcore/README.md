@@ -701,7 +701,7 @@ The panel of the selected clip, for users who cannot drag and for exact times: t
 <daw-clip-controls for="editor"></daw-clip-controls>
 ```
 
-It sends the editor's `daw-clip-move` and `daw-clip-trim`, and each press is one undo step. Its words are `editor.clipControlsText`; its parts are `name`, `field`, `button`, `unavailable` and `problem`. See [Move and trim clips without a drag](./COMPONENTS.md#move-and-trim-clips-without-a-drag).
+It sends the editor's `daw-clip-move` and `daw-clip-trim`, and each press is one undo step. Its words are `editor.clipControlsText`; its parts are `name`, `field`, `button`, `unavailable` and `problem`. `focus()` gives the focus to the first field. See [Move and trim clips without a drag](./COMPONENTS.md#move-and-trim-clips-without-a-drag).
 
 ### `<daw-keyboard-shortcuts>`
 
@@ -1342,7 +1342,7 @@ With `interactive-clips`, the clips of the editor are one list for the keyboard 
 
 - **A click on a clip selects the clip**, with its track: `daw-track-select` when the track was another, then the new `daw-clip-select` with `{ trackId, clipId }`. The selected clip has a line around it (`--daw-selected-clip-indicator-color`; `transparent` for none). A click beside the clips selects no clip. `editor.selectedClipId` reads it and sets it.
 - **A press on a clip header or a trim handle focuses the clip.** Before, the focus stayed where it was.
-- **`daw-clip-move` and `daw-clip-trim` are sent for a key and a button of `<daw-clip-controls>` too**, once for a held key, at its release. A zoom while the key is held, or a tempo change that moves the clip or changes its width, puts the clip back, as Escape does, and sends nothing.
+- **`daw-clip-move` and `daw-clip-trim` are sent for a key and a button of `<daw-clip-controls>` too**, once for a held key, at its release. What ends the key without a release (a zoom, a tempo change that moves the clip or changes its width, `interactive-clips` switched off, the editor removed or hidden) puts the clip back, as Escape does, and sends nothing.
 - **A MIDI clip can be trimmed**, as in the React editor. Before, its trim handles did nothing. Its notes are kept; those outside the clip are not drawn and do not play.
 - **The text in a clip header starts 10 px from the clip's edge** (it was 6 px), past the line and the focus ring.
 

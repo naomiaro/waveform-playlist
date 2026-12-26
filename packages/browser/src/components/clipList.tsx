@@ -17,6 +17,7 @@ import {
   clipTabStop,
   clipWidgetAction,
   holdClipInView,
+  isElementShown,
   isMainButtonPress,
   readableText,
   remapBindings,
@@ -131,13 +132,34 @@ export function useClipList(peaksDataArray: readonly TrackClipPeaks[], label: un
     }
   }
 
-  if (!enabled || !arrangement || !wiring || !controls) return NO_CLIPS;
-  const rows = drawnRows(clipRows(arrangement.getTracks()), peaksDataArray);
-  if (rows.every(({ clips }) => clips.length === 0)) return NO_CLIPS;
-  const { editing, lastSelectedClipIdRef } = wiring;
+  const rows =
+    enabled && arrangement ? drawnRows(clipRows(arrangement.getTracks()), peaksDataArray) : [];
+  const editing = wiring?.editing;
+  const isList = !!editing && !!controls && rows.some(({ clips }) => clips.length > 0);
+
+  // The list goes with a key held in it, and its `onBlur` with it: editing was
+  // switched off, or the view removed or hidden. Nobody let go of the key.
+  const isHeldHereRef = useRef(false);
+  useLayoutEffect(() => {
+    if (!isList) return;
+    return () => {
+      if (isHeldHereRef.current) editing?.cancel();
+    };
+  }, [isList, editing]);
+
+  if (!isList || !arrangement || !wiring) return NO_CLIPS;
+  const { lastSelectedClipIdRef } = wiring;
+
+  /** The focus or a pointer goes elsewhere: a held key is made where it is. */
+  const release = (event: { target: EventTarget }) => {
+    isHeldHereRef.current = false;
+    if (isElementShown(event.target as Element)) editing.release();
+    else editing.cancel();
+  };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const native = event.nativeEvent;
+    if (native.key === 'Meta') editing.keyUp(native);
     const clipId = clipIdAt(event.target);
     if (clipId === null || native.defaultPrevented) return;
     if (takenByShortcutsFirst(editor, native)) return;
@@ -148,8 +170,10 @@ export function useClipList(peaksDataArray: readonly TrackClipPeaks[], label: un
     if (action === null) return;
     event.preventDefault();
     event.stopPropagation();
-    if (clipStepOf(action)) editing.begin(snap)?.keyDown(native, clipId, action);
-    else if (action === 'removeClip') editing.remove(clipId);
+    if (clipStepOf(action)) {
+      isHeldHereRef.current = true;
+      editing.begin(snap)?.keyDown(native, clipId, action);
+    } else if (action === 'removeClip') editing.remove(clipId);
     else if (action === 'cancelEdit') editing.cancel();
     else {
       const next = clipAfter(action, rows, clipId);
@@ -170,16 +194,19 @@ export function useClipList(peaksDataArray: readonly TrackClipPeaks[], label: un
       role: 'listbox',
       'aria-label': readableText(label) ?? DEFAULT_CLIP_LIST_LABEL,
       onKeyDown: handleKeyDown,
-      onKeyUp: (event) => editing.keyUp(event.nativeEvent),
+      onKeyUp: (event) => {
+        if (isElementShown(event.target as Element)) editing.keyUp(event.nativeEvent);
+        else editing.cancel();
+      },
       onFocus: (event) => selectAt(event.target),
       // Its header and trim handles focus the box, which may have the focus already.
       onMouseDown: (event) => {
         if (isMainButtonPress(event)) selectAt(event.target);
       },
-      // A held key is made where it is: its key-up goes elsewhere from now on.
-      onBlur: () => editing.release(),
+      // Its key-up goes elsewhere from now on.
+      onBlur: release,
       // Before the drag that may start here reads the clip.
-      onPointerDownCapture: () => editing.release(),
+      onPointerDownCapture: release,
     },
   };
 }
@@ -209,10 +236,10 @@ export function FollowHeldClip({ listRef }: { listRef: RefObject<HTMLElement | n
   const [, afterDraw] = useReducer((count: number) => count + 1, 0);
   useLayoutEffect(
     () =>
-      editing?.onFollow(({ clipId, part }) => {
+      editing?.onFollow(({ part }) => {
         const container = view?.getScrollContainer();
         const box = focusedBox(listRef.current);
-        if (!container || !box || box.dataset.clipOption !== clipId) return;
+        if (!container || !box) return;
         pendingRef.current = holdClipInView(container, box, part);
         afterDraw();
       }),

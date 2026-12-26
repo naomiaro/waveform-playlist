@@ -329,6 +329,17 @@ describe('a held key', () => {
     editing.keyUp({ key: 'm', code: '' });
     expect(held(arrangement, 'a').start).toBe(4.125);
   });
+
+  it('is made when Cmd goes down or comes up: macOS says nothing of a key that comes up meanwhile', () => {
+    const { arrangement, editing, commits, history } = setup([clip('a', 4, 2, 1)]);
+    editing.keyDown(down('ArrowRight'), 'a', 'moveLater');
+    editing.keyUp({ key: 'Meta', code: 'MetaLeft' });
+    expect(times(arrangement, 'a').start).toBe(4.125);
+    expect(history.isHeld).toBe(false);
+    editing.keyDown(down('ArrowRight', true), 'a', 'moveLater');
+    editing.keyUp({ key: 'Meta', code: 'MetaRight' });
+    expect(commits).toHaveLength(1);
+  });
 });
 
 describe('what a held key asks to keep in view', () => {

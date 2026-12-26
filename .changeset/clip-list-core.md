@@ -6,4 +6,6 @@ The rules for editing clips without a drag, shared by both editors (#1113): the 
 
 `AnnouncementText` has a new message, `clipAtLimit`: a clip that could not be moved or trimmed any further ("Kick cannot be moved further"). Its argument is the new type `ClipLimitAnnouncement`.
 
+`annotationWidgetAction` and `clipWidgetAction` prevent the default of a held key that they answer `null` to: a held arrow would go on to scroll. `isElementShown` says whether an element is in the page and drawn; the editors ask it when a held key ends.
+
 `readableText` takes any value (`unknown`; it took `string | undefined`): one that is not a string gives nothing to read.

@@ -129,6 +129,15 @@ describe('a typed time', () => {
     expect(onLength.mock.calls).toEqual([['kick', 3]]);
   });
 
+  it('is dropped when the focus leaves because the panel was hidden', () => {
+    const { onStart } = setup();
+    type('Start', '9');
+    field('Start').checkVisibility = () => false;
+    fireEvent.blur(field('Start'));
+    expect(onStart).not.toHaveBeenCalled();
+    expect(field('Start').value).toBe('0:04.000');
+  });
+
   it('asks for nothing when the field is only passed through, or shows what it did', () => {
     const { onStart } = setup({ clip: { ...KICK, start: 4.00042 } });
     fireEvent.blur(field('Start'));

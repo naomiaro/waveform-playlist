@@ -26,7 +26,7 @@ const ROWS = [
 const READY = { editable: true, editing: false };
 
 function keydown(init: KeyboardEventInit, target: Element = document.createElement('div')) {
-  const event = new KeyboardEvent('keydown', { bubbles: true, ...init });
+  const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
   document.body.replaceChildren(target);
   target.dispatchEvent(event);
   return event;
@@ -83,6 +83,20 @@ describe('clipWidgetAction', () => {
     expect(actionOf({ key: 'ArrowRight', shiftKey: true, repeat: true })).toBe('moveLater');
     expect(actionOf({ key: 'ArrowRight', repeat: true })).toBeNull();
     expect(actionOf({ key: 'Delete', repeat: true })).toBeNull();
+  });
+
+  it('keeps a held key it does nothing with from scrolling, and only such a key', () => {
+    const defaultPrevented = (init: KeyboardEventInit, target?: Element) => {
+      const event = keydown({ ...init, repeat: true }, target);
+      clipWidgetAction(event, DEFAULT_CLIP_SHORTCUTS, READY);
+      return event.defaultPrevented;
+    };
+    expect(defaultPrevented({ key: 'ArrowRight' })).toBe(true);
+    expect(defaultPrevented({ key: 'ArrowDown' })).toBe(true);
+    // Not used by the clip, held or not.
+    expect(defaultPrevented({ key: 'Escape' })).toBe(false);
+    expect(defaultPrevented({ key: 'PageDown' })).toBe(false);
+    expect(defaultPrevented({ key: 'ArrowRight' }, document.createElement('input'))).toBe(false);
   });
 
   it('moves and trims no clip that is loading, which can be left and removed', () => {

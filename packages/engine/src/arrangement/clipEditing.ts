@@ -127,7 +127,11 @@ export interface ClipEditing {
    * action does nothing.
    */
   keyDown(event: StepKey, clipId: ClipId, action: ClipShortcutAction): void;
-  /** A key came up: the one that is held makes its edit. */
+  /**
+   * A key came up: the one that is held makes its edit. So does Cmd (Meta),
+   * and also when it goes down, so call this for that key-down too: on macOS
+   * most browsers never hear of a key that comes up while Cmd is held.
+   */
   keyUp(event: Pick<StepKey, 'key' | 'code'>): void;
   /** Make the edit of the held key: the focus or the window was left. */
   release(): void;
@@ -332,7 +336,7 @@ export function createClipEditing(host: ClipEditingHost): ClipEditing {
       further(step);
     },
     keyUp(event) {
-      if (held?.key === keyId(event)) release();
+      if (event.key === 'Meta' || held?.key === keyId(event)) release();
     },
     release,
     cancel,

@@ -494,6 +494,84 @@ describe('the keys that move and trim', () => {
     }
   );
 
+  describe('take a held key back when it ends with nobody letting go', () => {
+    // Chromium takes the focus from an element before it is removed or once it is
+    // hidden, and tells it; Firefox and WebKit do not. happy-dom does neither.
+    const focusout = (mounted: Mounted) =>
+      option(mounted, 'a').dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    const hide = (mounted: Mounted) => {
+      option(mounted, 'a').checkVisibility = () => false;
+    };
+
+    it.each<[string, (mounted: Mounted) => void]>([
+      ['editing is switched off', ({ editor }) => (editor.interactiveClips = false)],
+      ['the editor is removed', ({ editor }) => editor.remove()],
+      [
+        'the editor is removed, and the clip told that it lost the focus',
+        (mounted) => {
+          focusout(mounted);
+          mounted.editor.remove();
+        },
+      ],
+      [
+        'the focus leaves the hidden editor',
+        (mounted) => {
+          hide(mounted);
+          focusout(mounted);
+        },
+      ],
+      [
+        'the key comes up in the hidden editor',
+        (mounted) => {
+          hide(mounted);
+          up(mounted, 'ArrowRight', { shiftKey: true });
+        },
+      ],
+    ])('%s', async (_what, end) => {
+      const mounted = await setup();
+      const { editor, arrangement } = mounted;
+      arrangement.moveClip(idOf(mounted, 'c'), 1);
+      await focus(mounted, 'a');
+      down(mounted, 'ArrowRight', { shiftKey: true });
+      await editor.updateComplete;
+      expect(editor._dragInProgress).toBe(true);
+      end(mounted);
+      await editor.updateComplete;
+      expect(editor._dragInProgress).toBe(false);
+      expect(times(mounted, 'a')).toEqual([1, 1]);
+      expect(mounted.events).not.toContainEqual(['clip-move', expect.anything()]);
+      editor.undo();
+      expect(times(mounted, 'c')).toEqual([4, 1]);
+    });
+
+    it('but not for a redraw that moves the box, which may tell it that it lost the focus', async () => {
+      const mounted = await setup();
+      const { editor } = mounted;
+      await focus(mounted, 'a');
+      down(mounted, 'ArrowRight', { shiftKey: true });
+      const render = editor.render.bind(editor);
+      vi.spyOn(editor, 'render').mockImplementation(() => {
+        focusout(mounted);
+        return render();
+      });
+      editor.requestUpdate();
+      await editor.updateComplete;
+      await tick();
+      expect(editor._dragInProgress).toBe(true);
+      up(mounted, 'ArrowRight', { shiftKey: true });
+      expect(times(mounted, 'a')).toEqual([1.01, 1]);
+    });
+  });
+
+  it('make a held key’s edit when Cmd goes down, after which macOS says no key-up', async () => {
+    const mounted = await setup();
+    await focus(mounted, 'a');
+    down(mounted, 'ArrowRight', { shiftKey: true });
+    down(mounted, 'Meta', { shiftKey: true, metaKey: true });
+    expect(times(mounted, 'a')).toEqual([1.01, 1]);
+    expect(mounted.editor._dragInProgress).toBe(false);
+  });
+
   it('drop a held key when the editor leaves the page, and when its arrangement is swapped', async () => {
     const mounted = await setup();
     const { editor, arrangement } = mounted;
@@ -888,6 +966,28 @@ describe('editor.selectedClipId', () => {
     editor.selectedClipId = idOf(mounted, 'c');
     arrangement.removeTrack(two.id);
     expect(editor.selectedClipId).toBeNull();
+  });
+
+  it('stays on the focused clip that `setTracks` puts on another track, which is chosen with it', async () => {
+    const mounted = await setup();
+    const { editor, arrangement } = mounted;
+    await focus(mounted, 'a');
+    mounted.events.length = 0;
+    const moved = idOf(mounted, 'a');
+    const [one, , two] = arrangement.getTracks();
+    arrangement.setTracks([
+      { ...one, clips: one.clips.filter((c) => c.id !== moved) },
+      { ...two, clips: [...one.clips.filter((c) => c.id === moved), ...two.clips] },
+    ]);
+    await editor.updateComplete;
+    expect([focused(mounted), chosen(mounted)]).toEqual(['a', 'a']);
+    expect(editor.selectedTrackId).toBe(two.id);
+    expect(mounted.events).toEqual([
+      ['track-select', { trackId: two.id }],
+      ['clip-select', { trackId: two.id, clipId: moved }],
+    ]);
+    arrangement.moveClip(idOf(mounted, 'c'), 1);
+    expect(chosen(mounted)).toBe('a');
   });
 
   it('stays while the app empties the tracks and sets them again', async () => {

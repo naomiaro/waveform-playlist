@@ -28,6 +28,7 @@ import { WaveformEditor } from '../components/Waveform';
 import { WaveformRoot } from '../components/WaveformRoot';
 import { WaveformTracks } from '../components/TrackRows';
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
+import { ClipInteractionOptions } from '../contexts/ClipInteractionContext';
 
 const clip = (id: string, start: number) =>
   ({
@@ -471,6 +472,90 @@ describe('the keys that move and trim', () => {
     act(() => controls.undo());
     expect(times(arrangement, 'c')).toEqual([4, 1]);
     expect(times(arrangement, 'a')).toEqual([1, 1]);
+  });
+
+  describe('take a held key back when it ends with nobody letting go', () => {
+    let change: (next: { enabled?: boolean; shown?: boolean; mode?: 'visible' | 'hidden' }) => void;
+    /** Two views of the one arrangement: `change` acts on the first. */
+    const Switched: React.FC<{ second: boolean }> = ({ second }) => {
+      const [state, setState] = React.useState({
+        enabled: true,
+        shown: true,
+        mode: 'visible' as 'visible' | 'hidden',
+      });
+      change = (next) => act(() => setState((last) => ({ ...last, ...next })));
+      return (
+        <>
+          <Activity mode={state.mode}>
+            <ClipInteractionOptions enabled={state.enabled}>
+              {state.shown && <WaveformEditor />}
+            </ClipInteractionOptions>
+          </Activity>
+          {second && <WaveformEditor />}
+        </>
+      );
+    };
+
+    it.each([
+      ['editing is switched off', { enabled: false }, { enabled: true }],
+      ['the view is removed', { shown: false }, { shown: true }],
+      ['the view is hidden', { mode: 'hidden' as const }, { mode: 'visible' as const }],
+    ])('%s', async (_what, off, on) => {
+      const { arrangement } = await mount({ view: <Switched second={false} /> });
+      act(() => void arrangement.moveClip('c', 1));
+      focus('a');
+      down('ArrowRight', { shiftKey: true });
+      expect(dragGuard!.active).toBe(true);
+      change(off);
+      expect(dragGuard!.active).toBe(false);
+      change(on);
+      expect(option('a').style.left).toBe('100px');
+      up('ArrowRight', { shiftKey: true });
+      expect(times(arrangement, 'a')).toEqual([1, 1]);
+      act(() => controls.undo());
+      expect(times(arrangement, 'c')).toEqual([4, 1]);
+      focus('a');
+      act(() => void press('ArrowRight', { shiftKey: true }));
+      expect(times(arrangement, 'a')).toEqual([1.01, 1]);
+    });
+
+    it('but not when another view goes', async () => {
+      const { arrangement } = await mount({ view: <Switched second /> });
+      focus('a');
+      act(() => void press('ArrowRight', { shiftKey: true }));
+      const inSecond = options().filter((el) => el.dataset.clipOption === 'a')[1];
+      act(() => inSecond.focus());
+      down('ArrowRight', { shiftKey: true });
+      change({ shown: false });
+      expect(dragGuard!.active).toBe(true);
+      act(() => void up('ArrowRight', { shiftKey: true }));
+      expect(times(arrangement, 'a')).toEqual([1.02, 1]);
+    });
+
+    // A browser may take the focus from an element that the page's own style
+    // hides, or leave it there until the key comes up. jsdom has no layout.
+    it.each([
+      ['the focus leaves the hidden view', () => act(() => option('a').blur())],
+      ['the key comes up in it', () => act(() => void up('ArrowRight', { shiftKey: true }))],
+    ])('%s', async (_what, end) => {
+      const { arrangement } = await mount();
+      focus('a');
+      down('ArrowRight', { shiftKey: true });
+      option('a').checkVisibility = () => false;
+      end();
+      expect(dragGuard!.active).toBe(false);
+      expect(times(arrangement, 'a')).toEqual([1, 1]);
+    });
+  });
+
+  // macOS sends no key-up for a key that is let go while Cmd is down.
+  it('makes a held key when Cmd goes down', async () => {
+    const { arrangement } = await mount();
+    focus('a');
+    down('ArrowRight', { shiftKey: true });
+    down('Meta', { shiftKey: true, metaKey: true });
+    expect(times(arrangement, 'a')).toEqual([1.01, 1]);
+    expect(dragGuard!.active).toBe(false);
   });
 
   it('drops a held key when the view leaves the page', async () => {

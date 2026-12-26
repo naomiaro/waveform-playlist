@@ -39,8 +39,9 @@ export interface ClipWidgetState {
  * none there, and goes on to the shortcuts: a key the focused element owns, a
  * key of an input method, one bound to nothing, a step of a clip that is still
  * loading, and Escape while no key is held. A held key (`event.repeat`) is a
- * step again and no other action. The first action in `bindings` order whose
- * binding matches decides.
+ * step again and no other action: its default is prevented here, or a held arrow
+ * that chose a clip would go on to scroll. The first action in `bindings` order
+ * whose binding matches decides.
  */
 export function clipWidgetAction(
   event: KeyboardEvent,
@@ -53,8 +54,10 @@ export function clipWidgetAction(
   );
   if (action === undefined) return null;
   if (clipStepOf(action)) return state.editable ? action : null;
-  if (event.repeat) return null;
-  return action === 'cancelEdit' && !state.editing ? null : action;
+  if (action === 'cancelEdit' && !state.editing) return null;
+  if (!event.repeat) return action;
+  event.preventDefault();
+  return null;
 }
 
 /** The place of a clip in the rows, or `null`. */

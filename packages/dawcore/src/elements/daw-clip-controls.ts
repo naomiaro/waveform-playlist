@@ -7,6 +7,7 @@ import {
   formatAnnotationTime,
   ignoreHeldEnter,
   isComposingKey,
+  isElementShown,
   readTypedTime,
   stopUnavailablePresses,
 } from '@waveform-playlist/core';
@@ -64,8 +65,6 @@ const shownTime = (seconds: number | null): string =>
  */
 @customElement('daw-clip-controls')
 export class DawClipControlsElement extends LitElement {
-  static override shadowRootOptions = { ...LitElement.shadowRootOptions, delegatesFocus: true };
-
   /** The DOM id of the `<daw-editor>`. Without it: the editor around this element. */
   @property() for = '';
 
@@ -87,6 +86,15 @@ export class DawClipControlsElement extends LitElement {
           'or put the panel inside it'
       );
     });
+  }
+
+  /**
+   * Gives the focus to the first field. Not `delegatesFocus`: Safari gives a
+   * pressed button no focus, and would give it to that field instead, so that
+   * the time typed there is not handed over.
+   */
+  override focus(options?: FocusOptions): void {
+    this.shadowRoot?.querySelector('input')?.focus(options);
   }
 
   override connectedCallback(): void {
@@ -111,6 +119,7 @@ export class DawClipControlsElement extends LitElement {
     this._connection?.abort();
     this._connection = null;
     this._link(null);
+    this._drafts = {};
   }
 
   protected override willUpdate(changed: PropertyValues): void {
@@ -209,6 +218,20 @@ export class DawClipControlsElement extends LitElement {
     else editing?.setDuration(clip.clipId, time.seconds);
   }
 
+  /**
+   * The field was left: its time is handed over. Not when the panel is hidden
+   * or leaves the page with the text in it, of which only some browsers tell the
+   * field: the text is dropped. A microtask later, since Chromium does so before
+   * the panel is out.
+   */
+  private _onBlur(field: FieldName, event: Event): void {
+    const input = event.target as Element;
+    queueMicrotask(() => {
+      if (isElementShown(input)) this._handOver(field);
+      else this._setDraft(field, undefined);
+    });
+  }
+
   private _onKeyDown(field: FieldName, event: KeyboardEvent): void {
     if (isComposingKey(event)) return;
     if (event.key === 'Enter') {
@@ -252,7 +275,7 @@ export class DawClipControlsElement extends LitElement {
           aria-invalid=${isRefused ? 'true' : nothing}
           aria-describedby=${isRefused ? `${field}-problem` : nothing}
           @input=${(event: Event) => this._onInput(field, event)}
-          @blur=${() => this._handOver(field)}
+          @blur=${(event: Event) => this._onBlur(field, event)}
           @keydown=${(event: KeyboardEvent) => this._onKeyDown(field, event)}
         />
         <span class="message-space" data-message=${notATime}>${problem}</span>

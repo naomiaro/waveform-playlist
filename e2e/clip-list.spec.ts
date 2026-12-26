@@ -126,6 +126,42 @@ function sharedChecks(open: (page: Page, baseURL: string | undefined) => Promise
     await expect(clip).toBeFocused();
   });
 
+  test('a held key is taken back when the view is hidden under it', async ({ page }) => {
+    const clip = clipOf(page, 'HiHat', 0);
+    await clip.focus();
+    const box = await clip.elementHandle();
+    const listed = await list(page).elementHandle();
+    const left = () => box!.evaluate((element) => (element as HTMLElement).style.left);
+    const before = await left();
+    await page.keyboard.down('Shift');
+    for (let i = 0; i < 5; i++) await page.keyboard.down('ArrowRight');
+    await expect.poll(left).not.toBe(before);
+    const setDisplay = (display: string) =>
+      listed!.evaluate((element, value) => {
+        (element as HTMLElement).style.display = value;
+      }, display);
+    await setDisplay('none');
+    // A browser may take the focus from the hidden clip at its next frame.
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+    );
+    await page.keyboard.up('ArrowRight');
+    await page.keyboard.up('Shift');
+    await setDisplay('');
+    await expect.poll(left).toBe(before);
+    await expect(clip).toHaveAccessibleName(/0:04\.000–0:16\.000/);
+  });
+
+  test('a typed time is handed over by a press on a button', async ({ page }) => {
+    await clipOf(page, 'HiHat', 0).focus();
+    await page.keyboard.press('ArrowLeft');
+    await field(page, 'Start').fill('6');
+    await button(page, 'Move later').click();
+    // Six seconds, and the step.
+    await expect.poll(() => seconds(field(page, 'Start'))).toBeGreaterThan(6);
+    expect(await seconds(field(page, 'Start'))).toBeLessThan(6.1);
+  });
+
   test('Space on a clip plays and pauses, and changes no clip', async ({ page }) => {
     const total = await clips(page).count();
     const playPause = page.getByRole('button', { name: /^(Play|Pause)$/ }).first();

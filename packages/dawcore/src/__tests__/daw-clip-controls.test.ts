@@ -269,6 +269,24 @@ describe('its editor', () => {
   );
 });
 
+describe('focus()', () => {
+  // With delegatesFocus WebKit puts the focus in the first field at a press on a
+  // button, which takes none there, and a typed time is not handed over.
+  it('goes to the first field, and a press on the panel does not', async () => {
+    const { panel } = await setup();
+    const { shadowRootOptions } = panel.constructor as typeof DawClipControlsElement;
+    expect(shadowRootOptions).not.toHaveProperty('delegatesFocus');
+    const focus = vi.spyOn(field(panel, 'start'), 'focus');
+    panel.focus({ preventScroll: true });
+    expect(root(panel).activeElement).toBe(field(panel, 'start'));
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+  });
+
+  it('does nothing in a panel that was never in the page', () => {
+    expect(() => document.createElement('daw-clip-controls').focus()).not.toThrow();
+  });
+});
+
 describe('a typed time', () => {
   it('is handed over by Enter, which sends no form', async () => {
     const { editor, panel } = await setup();
@@ -364,6 +382,44 @@ describe('a typed time', () => {
     expect(root(panel).querySelector('[role=alert]')).toBeNull();
     await move(6);
     expect(field(panel, 'start').value).toBe('0:06.000');
+  });
+
+  it.each([
+    ['as Chromium, which first tells the field that it lost the focus', true],
+    ['as Firefox and WebKit, which say nothing', false],
+  ])('is dropped with the panel: %s', async (_browser, isTold) => {
+    const { editor, panel } = await setup();
+    await type(panel, 'start', '9');
+    if (isTold) field(panel, 'start').dispatchEvent(new Event('blur'));
+    panel.remove();
+    await settled();
+    expect(editor._clipEditing.setStart).not.toHaveBeenCalled();
+    editor.after(panel);
+    await panel.updateComplete;
+    expect(field(panel, 'start').value).toBe('0:04.000');
+  });
+
+  it.each([true, false])(
+    'is dropped by a move of the panel (told of the blur: %s)',
+    async (isTold) => {
+      const { editor, panel } = await setup();
+      await type(panel, 'start', '9');
+      if (isTold) field(panel, 'start').dispatchEvent(new Event('blur'));
+      editor.before(panel);
+      await settled();
+      await panel.updateComplete;
+      expect(editor._clipEditing.setStart).not.toHaveBeenCalled();
+      expect(field(panel, 'start').value).toBe('0:04.000');
+    }
+  );
+
+  it('is dropped when the focus leaves because the panel was hidden', async () => {
+    const { editor, panel } = await setup();
+    await type(panel, 'start', '9');
+    field(panel, 'start').checkVisibility = () => false;
+    await leave(panel, 'start');
+    expect(editor._clipEditing.setStart).not.toHaveBeenCalled();
+    expect(field(panel, 'start').value).toBe('0:04.000');
   });
 
   it('is not taken from a word an input method is composing', async () => {

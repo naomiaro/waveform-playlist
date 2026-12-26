@@ -413,11 +413,11 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   // built again says nothing.
   useLayoutEffect(() => announceArrangement(arrangement, announcer), [arrangement, announcer]);
 
-  // Stopped, waiting to play, playing or paused, and where the cursor rests:
-  // one owner (#1341). What it asks of the engine is `usePlayer`, below.
   // Asked by the frame loop, which is made before the clips' editing.
   const clipEditingRef = useRef<ClipEditingHandle | null>(null);
   const isClipHeld = useCallback(() => (clipEditingRef.current?.heldClipId ?? null) !== null, []);
+  // Stopped, waiting to play, playing or paused, and where the cursor rests:
+  // one owner (#1341). What it asks of the engine is `usePlayer`, below.
   const {
     playback,
     phase: playbackPhase,

@@ -51,6 +51,14 @@ describe('holdClipInView', () => {
     ['also when it would leave', 'move', 1000, [1495, 2495], [1505, 2505], 1013],
     ['a wide clip keeps the end that is in view', 'move', 1000, [300, 1100], [290, 1090], 1000],
     ['also when it would leave', 'move', 1000, [100, 1002], [90, 992], 984],
+    [
+      'also when a large step then has it fill the view',
+      'move',
+      1000,
+      [700, 1400],
+      [900, 1600],
+      1100,
+    ],
     ['one that fills the view scrolls nothing', 'move', 1000, [500, 2500], [510, 2510], 1000],
     [
       'one that filled it is not lost to a large step',

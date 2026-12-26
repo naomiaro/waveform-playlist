@@ -541,16 +541,13 @@ export function useAnnotationKeyboardControls({
       const index = pressedIndex >= 0 ? pressedIndex : tabStopIndex;
       const selected = index >= 0 && index === activeIndex;
       const action = annotationWidgetAction(native, bindings, {
-        count: annotations.length,
+        // Nothing to select with: the keys that select are left alone.
+        count: onActiveAnnotationChange ? annotations.length : 0,
         index,
         selected,
         editable,
       });
       if (action === null) return;
-      if (action !== 'playActive' && action !== 'clearSelection' && !onActiveAnnotationChange) {
-        // Nothing to select with: leave the key alone.
-        if (annotationIndexAfter(action, annotations.length, index, selected) !== null) return;
-      }
       event.preventDefault();
       event.stopPropagation();
       runWidgetAction(action, widget, index, selected);

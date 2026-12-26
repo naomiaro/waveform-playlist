@@ -53,6 +53,20 @@ describe('annotationWidgetAction', () => {
     ).toBeNull();
   });
 
+  it('keeps a held key it does nothing with from scrolling, and only such a key', () => {
+    const defaultPrevented = (key: string, target?: Element, state = selectedState) => {
+      const event = keydown(key, { repeat: true }, target);
+      annotationWidgetAction(event, bindings, state);
+      return event.defaultPrevented;
+    };
+    expect(defaultPrevented('ArrowDown')).toBe(true);
+    expect(defaultPrevented('Home')).toBe(true);
+    // Not used by the widget, held or not.
+    expect(defaultPrevented('PageDown')).toBe(false);
+    expect(defaultPrevented('ArrowDown', document.createElement('input'))).toBe(false);
+    expect(defaultPrevented('ArrowDown', undefined, { ...selectedState, count: 0 })).toBe(false);
+  });
+
   it('ignores a key that belongs to an active IME composition (#1292)', () => {
     for (const key of ['Enter', 'Escape', 'ArrowDown']) {
       expect(

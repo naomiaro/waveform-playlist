@@ -5,6 +5,7 @@ import {
   formatAnnotationTime,
   ignoreHeldEnter,
   isComposingKey,
+  isElementShown,
   readTypedTime,
 } from '@waveform-playlist/core';
 import type { ClipControlsText, ClipId, ClipStepAction } from '@waveform-playlist/core';
@@ -190,7 +191,12 @@ const TimeField: React.FC<TimeFieldProps> = ({
             if (clipId === null) return;
             setDraft(text === shown ? null : { clipId, text, refusedAt: null });
           }}
-          onBlur={handOver}
+          onBlur={(event) => {
+            // A panel that is hidden with text in it: not every browser says so,
+            // and nobody left the field.
+            if (isElementShown(event.target)) handOver();
+            else setDraft(null);
+          }}
           onKeyDown={handleKeyDown}
         />
         {/* A new alert each time: in Chrome, VoiceOver does not say a text its

@@ -3610,7 +3610,7 @@ interface UpdateTrackOptions {
 // editor.clipShortcuts: ClipShortcutMap | null — keys of a focused clip in place of core's DEFAULT_CLIP_SHORTCUTS.
 // editor.clipLabel (clip-label): the spoken name of the list of clips, 'Clips'.
 // editor.clipControlsText: Partial<ClipControlsText> | undefined — the words of a <daw-clip-controls>.
-// <daw-clip-controls for="editor-id"> (DawClipControlsElement): the clip panel; without `for`, the editor around it.
+// <daw-clip-controls for="editor-id"> (DawClipControlsElement): the clip panel; without `for`, the editor around it. focus() goes to its first field.
 // Parts: name, field, button, unavailable, problem. All of these act while interactive-clips is on.
 
 // editor.trackControlStrings: Partial<DawTrackControlStrings> | undefined — English for each
@@ -6001,7 +6001,7 @@ const DEFAULT_PLAYHEAD_WIDTH = 1; // the playhead line (<WaveformViewOptions pro
 // Track buttons (trackButtonLook.ts), the same in both editors:
 const UNAVAILABLE_TRACK_BUTTON_SHARE = 30; // per cent of its colours an aria-disabled track button (or a track slider) keeps; content in it takes this / 100 as its opacity
 const UNAVAILABLE_TRANSPORT_BUTTON_SHARE = 40; // the same for a transport button (BaseControlButton, dawcore's transport buttons)
-const TOGGLE_FOCUS_RING_OFFSET = 2; // px: Mute or Solo, pressed or not, draws the browser's focus ring this far outside the button
+const TOGGLE_FOCUS_RING_OFFSET = 2; // px: Mute, Solo and React's BaseControlButton draw the browser's focus ring this far outside the button
 const MIN_TARGET_SIZE = 24; // px: the smallest side of a track control's pointer target (WCAG 2.5.8)
 const INSET_FOCUS_RING_OFFSET = -2; // px: a track control at the panel's edge (a slider, remove, the grip, React's move buttons and track menu button) draws the browser's focus ring inside its box
 interface TrackSliderMinHeights {
@@ -6068,6 +6068,8 @@ interface RowFocus {
 }
 /** `isDragged`: the row a drag is moving in the page now. The browser takes the focus out of it, and nobody has left it. */
 function createRowFocus(isDragged?: (id: string) => boolean): RowFocus;
+/** In the page and drawn: not removed, and not hidden by a style of its own or of an element around it. True in a DOM that cannot say. */
+function isElementShown(element: Element): boolean;
 /** For the `keydown` of a button whose repeat does harm (it adds, removes, exports, downloads, starts something or
  * flips a toggle), or of a container of such buttons (a DOM listener or React's `onKeyDown`): one held Enter is one click. It acts on `<button>`, `<input>` of type `button`, `submit`, `reset` or
  * `image`, and `role="button"`, also in an open shadow root; a repeat on anything else (a text field, a link) is left

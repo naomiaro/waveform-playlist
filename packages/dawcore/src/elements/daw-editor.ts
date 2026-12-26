@@ -2029,13 +2029,12 @@ export class DawEditorElement
     return this.interactiveClips && !this._refused;
   }
   /** @internal */
-  _isClipDrawn(clipId: ClipId): boolean {
-    const clip = this._arrangement
-      .getTracks()
-      .flatMap((t) => t.clips)
-      .find((c) => c.id === clipId);
-    if (!clip) return false;
-    return !isLoadingClip(clip) || this._peaksFiles.loadingSeconds(clip) !== null;
+  _clipsNotDrawn(): ReadonlySet<ClipId> {
+    const clips = this._arrangement.getTracks().flatMap((t) => t.clips);
+    const hidden = clips.filter(
+      (clip) => isLoadingClip(clip) && this._peaksFiles.loadingSeconds(clip) === null
+    );
+    return new Set(hidden.map(({ id }) => id));
   }
   /** @internal A press on a clip's header or trim handle. */
   _pressClip(clipId: ClipId): void {
@@ -2049,10 +2048,14 @@ export class DawEditorElement
     this.selectedClipId = pressed?.id ?? null;
   }
   /** What the box of a clip is in the list; null while the clips are none. */
-  private _clipOption(clip: AudioClip | LoadingClip, trackId: TrackId, tabStopId: ClipId | null) {
+  private _clipOption(clip: AudioClip | LoadingClip, track: ClipTrack, tabStopId: ClipId | null) {
     if (!this._hasClipList) return null;
-    const track = this._arrangement.getTracks().filter((t) => t.id === trackId);
-    const facts = clipFacts(track, clip.id, this._trackControlStrings().untitledTrack);
+    // Given that clip alone: this is asked for every clip of a draw.
+    const facts = clipFacts(
+      [{ ...track, clips: [clip] }],
+      clip.id,
+      this._trackControlStrings().untitledTrack
+    );
     if (!facts) return null;
     const { name, start, duration } = facts;
     return {
@@ -3206,8 +3209,8 @@ export class DawEditorElement
    * the clip keys act on and `<daw-clip-controls>` shows. Writable: the id of
    * a clip in the arrangement played selects it, and its track
    * (`daw-track-select` when that is another), and fires one
-   * `daw-clip-select`; the id already selected changes nothing; `null` clears
-   * it without an event; any other id is refused with a warning. Not an undo
+   * `daw-clip-select`; the id already selected changes nothing, unless
+   * `setTracks` put the clip on another track; `null` clears it without an event; any other id is refused with a warning. Not an undo
    * step. Cleared when another track is selected, when the clip is removed or
    * goes to another track, and when an `editor.arrangement` swap plays one
    * without it; the arrangement's `setTracks` keeps it until the next change.
@@ -3232,7 +3235,13 @@ export class DawEditorElement
     }
     // Also for the clip selected already: a later choice than one that waits.
     this._selectionChoices++;
-    if (clipId === this._selectedClipId) return () => {};
+    // The clip selected already, unless `setTracks` put it on another track.
+    if (
+      clipId === this._selectedClipId &&
+      (trackId === null || trackId === this._selectedTrackId)
+    ) {
+      return () => {};
+    }
     const isOtherTrack = trackId !== null && trackId !== this._selectedTrackId;
     if (isOtherTrack) this._setSelectedTrackId(trackId);
     this._writeSelectedClip(clipId);
@@ -7408,12 +7417,12 @@ export class DawEditorElement
    */
   private _renderPlaceholder(
     clip: LoadingClip,
-    row: { trackId: TrackId; trackHeight: number; descriptor?: RowInfo },
+    row: { track: ClipTrack; trackId: TrackId; trackHeight: number; descriptor?: RowInfo },
     tabStopId: ClipId | null
   ) {
     const seconds = this._peaksFiles.loadingSeconds(clip);
     if (seconds === null) return '';
-    const option = this._clipOption(clip, row.trackId, tabStopId);
+    const option = this._clipOption(clip, row.track, tabStopId);
     const sr = this.effectiveSampleRate;
     const spp = this._renderSpp;
     const startSec = clip.start ?? 0;
@@ -7960,7 +7969,7 @@ export class DawEditorElement
                             return this._renderPlaceholder(committed, t, tabStopId);
                           }
                           const clip = this._shownClip(committed);
-                          const option = this._clipOption(clip, t.trackId, tabStopId);
+                          const option = this._clipOption(committed, t.track, tabStopId);
                           const { clipLeft, width } = this._clipBox(clip, sr, spp);
                           const source = this._clipSources.get(clip.id);
                           const tempoPeaks = source && this._tempoPeaks(clip, source);

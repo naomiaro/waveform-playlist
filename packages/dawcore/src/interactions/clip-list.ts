@@ -10,6 +10,7 @@ import {
   clipStepOf,
   clipWidgetAction,
   holdClipInView,
+  isElementShown,
   isLoadingClip,
   takenByShortcutsFirst,
 } from '@waveform-playlist/core';
@@ -39,8 +40,8 @@ export interface ClipListHost extends SnapHost, ClipBoxHost {
   selectedClipId: ClipId | null;
   /** Selects the clip, and returns what tells the page. */
   _chooseClip(clipId: ClipId): () => void;
-  /** Whether the clip has a box: one that is loading may not have said its length. */
-  _isClipDrawn(clipId: ClipId): boolean;
+  /** The clips with no box: those that are loading and have not said their length. */
+  _clipsNotDrawn(): ReadonlySet<ClipId>;
   removeClip(clipId: ClipId): void;
   _editPastAdapter(during: string, edit: () => void): void;
   dispatchEvent(event: Event): boolean;
@@ -61,6 +62,8 @@ export class ClipList {
   private _isOutdated: () => boolean = () => false;
   /** Scrolls to what a held key moved, once it is drawn. */
   private _follow: (() => void) | null = null;
+  /** From `beforeDraw` to `drawn`. */
+  private _isDrawing = false;
   private readonly _editing: ReturnType<typeof createClipEditing>;
 
   constructor(host: ClipListHost) {
@@ -122,10 +125,11 @@ export class ClipList {
 
   /**
    * Call it before each draw, once the zoom and the tempo are the new ones: a
-   * held key ends as with Escape when its clip is not where it was, as a drag does.
+   * held key ends as with Escape when its clip is not where it was, as a drag
+   * does, and when the clips are no list any more.
    */
   cancelOutdated(): void {
-    if (this.isHeld && this._isOutdated()) this.cancel();
+    if (this.isHeld && (!this._host._hasClipList || this._isOutdated())) this.cancel();
   }
 
   private _watch(clipId: ClipId): void {
@@ -144,6 +148,7 @@ export class ClipList {
   // For the element around the rows.
   readonly onKeyDown = (event: KeyboardEvent): void => {
     const h = this._host;
+    if (event.key === 'Meta') this._editing.keyUp(event);
     const clipId = clipIdAt(event.target);
     if (clipId === null || event.defaultPrevented || takenByShortcutsFirst(h, event)) return;
     const action = clipWidgetAction(event, h._clipBindings, {
@@ -165,13 +170,28 @@ export class ClipList {
       if (next !== null) this._focus(next);
     }
   };
-  readonly onKeyUp = (event: KeyboardEvent): void => this._editing.keyUp(event);
+  readonly onKeyUp = (event: KeyboardEvent): void => {
+    if (isElementShown(event.target as Element)) this._editing.keyUp(event);
+    else this.cancel();
+  };
   readonly onFocusIn = (event: FocusEvent): void => {
     const clipId = clipIdAt(event.target);
     if (clipId !== null) this._host.selectedClipId = clipId;
   };
-  /** A held key is made where it is: its key-up goes elsewhere from now on. */
-  readonly onFocusOut = (): void => this._editing.release();
+  /**
+   * A held key is made where it is: its key-up goes elsewhere from now on. Not
+   * for a box that a draw moves, which gets the focus back, and not for one that
+   * is hidden or leaves the page: nobody let go of the key. A microtask later:
+   * Chromium sends this before it removes the box, and the editor's disconnect
+   * has cancelled the key by then.
+   */
+  readonly onFocusOut = ({ target }: FocusEvent): void => {
+    if (this._isDrawing || !this.isHeld) return;
+    queueMicrotask(() => {
+      if (isElementShown(target as Element)) this._editing.release();
+      else this.cancel();
+    });
+  };
   /** Before the drag that may start here reads the clip. */
   readonly onPointerDown = {
     handleEvent: (): void => this._editing.release(),
@@ -187,6 +207,7 @@ export class ClipList {
    */
   beforeDraw(): (() => void) | null {
     const h = this._host;
+    this._isDrawing = true;
     const before = this._rows;
     this._rows = this._listedRows();
     const focused = this._focusedClipId();
@@ -205,6 +226,7 @@ export class ClipList {
 
   /** Call it after each draw: the clip a held key moves stays in view. */
   drawn(): void {
+    this._isDrawing = false;
     const follow = this._follow;
     this._follow = null;
     follow?.();
@@ -213,9 +235,10 @@ export class ClipList {
   private _listedRows(): readonly ClipListRow[] {
     const h = this._host;
     if (!h._hasClipList) return [];
+    const notDrawn = h._clipsNotDrawn();
     return clipRows(h.arrangement.getTracks()).map(({ trackId, clips }) => ({
       trackId,
-      clips: clips.filter(({ id }) => h._isClipDrawn(id)),
+      clips: clips.filter(({ id }) => !notDrawn.has(id)),
     }));
   }
 
