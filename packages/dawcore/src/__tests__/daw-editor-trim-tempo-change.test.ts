@@ -41,6 +41,7 @@ async function mounted({ callbacks }: { callbacks: boolean }) {
     before: (e) => {
       stubPeakPipeline(e);
       e.setAttribute('interactive-clips', '');
+      e.setAttribute('clip-headers', '');
     },
   });
   Object.assign(editor, { scaleMode: 'beats', bpm: 120, ticksPerPixel: 4 });
@@ -65,9 +66,9 @@ async function mounted({ callbacks }: { callbacks: boolean }) {
     settled,
     box,
     trims,
-    hold(edge: 'left' | 'right', px: number) {
+    hold(part: 'left' | 'right' | 'header', px: number) {
       const handle = editor.shadowRoot.querySelector(
-        `.clip-boundary[data-boundary-edge="${edge}"]`
+        part === 'header' ? '.clip-header' : `.clip-boundary[data-boundary-edge="${part}"]`
       );
       const down = pointer('pointerdown', 500);
       Object.defineProperty(down, 'composedPath', { value: () => [handle] });
@@ -113,6 +114,25 @@ describe('<daw-editor>: the tempo changes while an edge is held', () => {
     );
   }
 
+  for (const [name, callbacks, change, width] of changes) {
+    it(`${name}: a move is cancelled, and the box is as wide as the clip`, async () => {
+      const { editor, settled, box, hold, move, release } = await mounted({ callbacks });
+      const moves = vi.fn();
+      editor.addEventListener('daw-clip-move', moves);
+      hold('header', 48);
+      expect(box()).toEqual({ left: '48px', width: '960px' });
+      change(editor);
+      await settled();
+      expect(box()).toEqual({ left: '0px', width });
+      // Back where it was pressed: the drag would put the old width back.
+      move(0);
+      release(0);
+      await settled();
+      expect(box()).toEqual({ left: '0px', width });
+      expect(moves).not.toHaveBeenCalled();
+    });
+  }
+
   it('a move after a trim is not held to the tempo of the trim', async () => {
     const { editor, settled, hold, release } = await mounted({ callbacks: true });
     hold('right', -48);
@@ -120,7 +140,7 @@ describe('<daw-editor>: the tempo changes while an edge is held', () => {
     await settled();
     setTempo(editor, 960);
     await settled();
-    expect(editor._clipPointer.isTrimOutdated).toBe(false);
+    expect(editor._clipPointer.isOutdated).toBe(false);
   });
 
   it('a tempo change after the clip, another meter and a new render leave the trim', async () => {

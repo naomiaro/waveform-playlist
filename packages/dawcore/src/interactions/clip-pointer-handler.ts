@@ -141,8 +141,8 @@ export class ClipPointerHandler {
   /** The trimmed clip's fades, for the fade drawings of the trim preview. */
   private _trimFades: Pick<AudioClip, 'fadeIn' | 'fadeOut'> | null = null;
   private _moveSorted: readonly ClipSpan[] = [];
-  /** The tempo under the trimmed clip when the trim started. */
-  private _trimTempo: readonly TempoEdge[] = [];
+  /** The tempo under the dragged clip when the drag started. */
+  private _dragTempo: readonly TempoEdge[] = [];
   // The pointer's distance from the drag's start at the last move, and the
   // function that stops following the arrangement (set while dragging).
   private _lastDeltaPx = 0;
@@ -219,10 +219,10 @@ export class ClipPointerHandler {
   }
   private _committing = false;
 
-  /** True when a trim is held and the tempo under its clip is no longer the one it
+  /** True when a clip is dragged and the tempo under it is no longer the one the drag
    *  started with: its box was measured under the old one. */
-  get isTrimOutdated(): boolean {
-    return tempoChanged(this._trimTempo, (tick) => this._host._ticksToSeconds(tick));
+  get isOutdated(): boolean {
+    return tempoChanged(this._dragTempo, (tick) => this._host._ticksToSeconds(tick));
   }
 
   /**
@@ -300,10 +300,8 @@ export class ClipPointerHandler {
       if (this._mode === 'move' && !this._readMoveNeighbours()) return false;
       const clip = this._readClip();
       this._originalStartTick = clip?.startTick;
-      if (this._mode !== 'move') {
-        this._trimFades = clip;
-        this._trimTempo = this._host._tempoUnder(this._originalTimes);
-      }
+      if (this._mode !== 'move') this._trimFades = clip;
+      this._dragTempo = this._host._tempoUnder(this._originalTimes);
       this._stopFollowing = this._host.arrangement.subscribe(() => this._onArrangementChange());
     } else {
       console.warn('[dawcore] drag start: engine unavailable, the drag will not be applied');
@@ -682,7 +680,7 @@ export class ClipPointerHandler {
     this._originalStartTick = undefined;
     this._moveClip = null;
     this._trimFades = null;
-    this._trimTempo = [];
+    this._dragTempo = [];
     this._moveSorted = [];
     this._lastDeltaPx = 0;
     this._stopFollowing?.();

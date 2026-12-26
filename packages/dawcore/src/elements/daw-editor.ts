@@ -3392,7 +3392,7 @@ export class DawEditorElement
   }
   willUpdate(changedProperties: Map<string, unknown>) {
     // Before the clips are drawn at another tempo: its cancel puts back what was drawn.
-    if (this._clipPointer.isTrimOutdated) this._pointer.cancelClipDrag();
+    if (this._clipPointer.isOutdated) this._pointer.cancelClipDrag();
     const givenTimelineLabel: unknown = this.timelineLabel;
     if (
       changedProperties.has('timelineLabel') &&
