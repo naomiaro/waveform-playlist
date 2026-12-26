@@ -6,6 +6,7 @@ import {
   FORCED_SYSTEM_COLORS,
   annotationProblemMessage,
   annotationRowKey,
+  changedDerivedSeconds,
   changedTickBasedAnnotation,
   formatAnnotationTime,
   ignoreHeldEnter,
@@ -258,6 +259,14 @@ export interface AnnotationTextProps {
    * enters the row.
    */
   takesKeyFirst?: TakesKeyFirst;
+  /**
+   * Whether there is a tempo that says where a tick is, asked when an action
+   * button is pressed. While there is one, a button may change `startTick` and
+   * `endTick`, and a change of only the seconds of a tick-based annotation is
+   * refused, since they follow the ticks. Without one, or without this
+   * function, any change of a tick-based annotation's times is refused.
+   */
+  hasTempo?: () => boolean;
 }
 
 const NO_CONTROLS: AnnotationAction[] = [];
@@ -482,6 +491,7 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
   gridProps,
   tabStopId,
   takesKeyFirst,
+  hasTempo,
 }) => {
   // Nowhere to write: the list is read-only.
   const writable = store !== undefined;
@@ -630,9 +640,11 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
         if (id === undefined) return;
         // An action whose list breaks a rule of a list (#960: an overlap, an
         // end before its start) changes nothing, with a warning. So does one
-        // that changes the times of a tick-based annotation: the React editor
-        // edits seconds, and a tick-based annotation's seconds follow its
-        // ticks (#1099 is editing ticks here).
+        // that changes the seconds of a tick-based annotation without its
+        // ticks, which the seconds follow, and, where no tempo says where a
+        // tick is, any change of its times (#1099).
+        const isTempoThere = hasTempo?.() ?? false;
+        const changed = isTempoThere ? changedDerivedSeconds : changedTickBasedAnnotation;
         const refused = { tickBased: null as string | null };
         const problem = updateAnnotationsIfValid(store, (current) => {
           const next = runAnnotationAction(
@@ -641,7 +653,7 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
             control,
             annotationListConfigRef.current || {}
           );
-          const tickBased = changedTickBasedAnnotation(current, next);
+          const tickBased = changed(current, next);
           if (tickBased === null) return next;
           refused.tickBased = tickBased;
           return current;
@@ -650,7 +662,11 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
           console.warn(
             '[waveform-playlist] annotation "' +
               refused.tickBased +
-              '" is tick-based: the React editor edits seconds-based annotations only. ' +
+              (isTempoThere
+                ? '" is tick-based: its start and end follow its startTick and endTick; ' +
+                  'change those. '
+                : '" is tick-based, and there is no tempo to move its ticks by: that needs a ' +
+                  'WebAudioProvider whose engine is ready. ') +
               'The change is refused.'
           );
         } else if (problem) {
@@ -660,7 +676,7 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
         }
       }
     },
-    [store]
+    [store, hasTempo]
   );
 
   // The row focus is inside (F2, or a click into a field): its fields and

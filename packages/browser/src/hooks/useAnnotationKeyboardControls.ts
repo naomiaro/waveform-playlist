@@ -34,10 +34,11 @@ import type {
 import {
   useAnnotationTabStopOptional,
   useAudioSettingsOptional,
+  usePlayoutAdapterSource,
   useShortcutsEditor,
   useZoomOptional,
 } from '../contexts/providerContexts';
-import { warnTickBased } from '../utils/annotationTickBased';
+import { warnNoTempo } from '../utils/annotationTickBased';
 
 const TIME_DELTA = 0.01; // 10ms adjustment per keypress
 
@@ -184,16 +185,15 @@ const noAnnotations = () => NO_ANNOTATIONS;
  * when the list it would make breaks a rule of the store (#960), as the drag
  * and the annotation controls are, instead of a throw out of the key handler.
  */
-function moveOrWarn(store: AnnotationStore, move: Omit<AnnotationEdgeMove, 'tempo'>): void {
-  let isTickBased = false;
+function moveOrWarn(store: AnnotationStore, move: AnnotationEdgeMove): void {
+  let hasNoTempo = false;
   const problem = updateAnnotationsIfValid(store, (current) => {
-    // No tempo: a tick-based annotation is not edited here (its seconds follow its ticks).
-    const next = moveAnnotationEdge(current, { ...move, tempo: null });
-    isTickBased = next === null;
+    const next = moveAnnotationEdge(current, move);
+    hasNoTempo = next === null;
     return next ?? current;
   });
-  if (isTickBased) {
-    warnTickBased(move.id);
+  if (hasNoTempo) {
+    warnNoTempo(move.id);
     return;
   }
   if (!problem) return;
@@ -281,12 +281,14 @@ export function useAnnotationKeyboardControls({
     [annotations, samplesPerPixel, sampleRate]
   );
 
+  const adapters = usePlayoutAdapterSource();
   const moveBoundary = useCallback(
     (edge: AnnotationEdge, by: number) => {
       if (!store || activeAnnotationId === null) return;
-      moveOrWarn(store, { id: activeAnnotationId, edge, by, linkEndpoints, duration });
+      const tempo = adapters?.tempo() ?? null;
+      moveOrWarn(store, { id: activeAnnotationId, edge, by, tempo, linkEndpoints, duration });
     },
-    [store, activeAnnotationId, duration, linkEndpoints]
+    [store, adapters, activeAnnotationId, duration, linkEndpoints]
   );
   const moveStartBoundary = useCallback((by: number) => moveBoundary('start', by), [moveBoundary]);
   const moveEndBoundary = useCallback((by: number) => moveBoundary('end', by), [moveBoundary]);

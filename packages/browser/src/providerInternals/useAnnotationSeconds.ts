@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
 import {
+  changedDerivedSeconds,
   createAnnotationSecondsSweep,
   type AnnotationData,
   type AnnotationStore,
@@ -27,6 +28,32 @@ function readerOf(store: AnnotationStore): () => readonly AnnotationData[] {
   const read = () => store.getAnnotations();
   readers.set(store, read);
   return read;
+}
+
+/**
+ * Follows `store` with `sweep`, and warns when the sweep puts back seconds
+ * the app wrote without their ticks: once for each annotation, as `<daw-editor>`.
+ */
+function followStore(store: AnnotationStore, sweep: () => void): () => void {
+  let last = store.getAnnotations();
+  let warned: ReadonlySet<string> = new Set();
+  return store.subscribe(() => {
+    const before = last;
+    const written = store.getAnnotations();
+    last = written;
+    sweep();
+    const id = changedDerivedSeconds(before, written);
+    if (id === null || warned.has(id)) return;
+    // A sweep's own write lands here too, and is left as it is.
+    if (changedDerivedSeconds(written, store.getAnnotations()) === null) return;
+    warned = new Set([...warned, id]);
+    console.warn(
+      '[waveform-playlist] annotation "' +
+        id +
+        '": start/end of a tick-based annotation follow its ticks under WebAudioProvider. ' +
+        'The seconds were put back; set startTick/endTick.'
+    );
+  });
 }
 
 /**
@@ -73,7 +100,7 @@ export function useAnnotationSeconds({
   // Before any passive effect of the tree, so that a change a child makes in one is heard.
   useLayoutEffect(() => {
     sweep();
-    return annotationStore?.subscribe(sweep);
+    return annotationStore && followStore(annotationStore, sweep);
   }, [annotationStore, sweep]);
   useLayoutEffect(
     () =>

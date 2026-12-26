@@ -3,6 +3,10 @@
  * (#1099). The tests of browser and dawcore run the same steps on their
  * editor and on a small one made of core's functions, and compare the lists
  * after every step: `runEdgeDrag`.
+ *
+ * `withEngineSteps` puts tempo changes, engine swaps and undos of a clip between
+ * them, for editors that have an engine: its adapter converts with
+ * `createEdgeTempoMap()`, and so does the model.
  */
 import { randomOf } from './play-sequences.mjs';
 
@@ -31,6 +35,77 @@ export const EDGE_DRAG_EVENTS = [
   ...['neighbour', 'other', 'dragged', 'ticks', 'text', 'add'],
   ...['removed', 'again', 'renamed', 'dragged renamed', 'dragged removed', 'cancel', 'release'],
 ];
+
+/** What a run with an engine must have met too. */
+export const EDGE_ENGINE_EVENTS = ['tempo', 'swap', 'undo'];
+
+/** Several tempos, each from its tick on, as an adapter has them: 960 ticks to a beat. */
+export function createEdgeTempoMap() {
+  /** Those that were set: 120 bpm where none was. */
+  let tempos = [];
+  const secondsPerTick = (bpm) => 60 / (bpm * 960);
+  /** Each tempo with its time. */
+  const spans = () => {
+    let start = 0;
+    const all = tempos[0]?.tick === 0 ? tempos : [{ tick: 0, bpm: 120 }, ...tempos];
+    return all.map((at, i) => {
+      const previous = all[i - 1];
+      if (previous) start += (at.tick - previous.tick) * secondsPerTick(previous.bpm);
+      return { ...at, start };
+    });
+  };
+  return {
+    ppqn: 960,
+    setTempo(bpm, tick = 0) {
+      tempos = [...tempos.filter((t) => t.tick !== tick), { tick, bpm }];
+      tempos.sort((a, b) => a.tick - b.tick);
+    },
+    get musicalTime() {
+      return { tempos, meters: [] };
+    },
+    set musicalTime(time) {
+      tempos = [...time.tempos];
+    },
+    bpmFrom: (tick) => tempos.find((t) => t.tick === tick)?.bpm,
+    ticksToSeconds(ticks) {
+      const span = spans().findLast((s) => s.tick <= ticks) ?? spans()[0];
+      return span.start + (ticks - span.tick) * secondsPerTick(span.bpm);
+    },
+    secondsToTicks(seconds) {
+      const span = spans().findLast((s) => s.start <= seconds) ?? spans()[0];
+      return span.tick + (seconds - span.start) / secondsPerTick(span.bpm);
+    },
+  };
+}
+
+/** `drag` with steps of the engine between its own, and a snap value of the view. */
+export function withEngineSteps(drag, { isInTicks }) {
+  const random = randomOf(drag.seed + 1e6);
+  const pick = (list) => list[Math.floor(random() * list.length)];
+  const between = () => {
+    const kind = random();
+    if (kind < 0.05)
+      return [{ do: 'tempo', bpm: pick([30, 75, 60, 133]), tick: 960 * pick([0, 2, 4]) }];
+    if (kind < 0.09) return [{ do: 'swap' }];
+    if (kind < 0.2) return [{ do: 'undo' }];
+    return [];
+  };
+  return {
+    ...drag,
+    snapTo: pick(['off', 'decisecond', isInTicks ? 'beat' : 'off']),
+    // Under several tempos from the start, half of the time.
+    tempos: [
+      { bpm: 60, tick: 0 },
+      ...(random() < 0.5 ? [] : [{ bpm: pick([45, 100]), tick: 960 * pick([1, 3]) }]),
+    ],
+    steps: drag.steps.flatMap((step) => [step, ...between()]),
+  };
+}
+
+const SNAPS = {
+  decisecond: { seconds: (at) => Math.round(at * 10) / 10 },
+  beat: { tick: (at) => Math.round(at / 960) * 960 },
+};
 
 function tickOf(seconds) {
   return Math.round(seconds * 960);
@@ -100,17 +175,30 @@ export function applyAppStep(list, step) {
  * moves out of its store until the release, as React does with a preview;
  * without, it stores every move, as `<daw-editor>` does.
  */
-export function createModelEditor(core, drag, { showsOnly, isInTicks = false }) {
+export function createModelEditor(core, drag, { showsOnly, isInTicks = false, hasEngine }) {
   const list = isInTicks ? EDGE_TICK_LIST : EDGE_LIST;
   const store = core.createAnnotationStore(list);
-  let record = core.startAnnotationEdgeDrag(list, drag.id, drag.edge);
   const stored = () => store.getAnnotations();
+  const tempo = hasEngine ? createEdgeTempoMap() : EDGE_TEMPO;
+  const sweep = hasEngine
+    ? core.createAnnotationSecondsSweep({
+        annotations: stored,
+        update: (fn) => store.update(fn),
+        tempo: () => tempo.ticksToSeconds,
+        warn: () => {},
+      })
+    : () => {};
+  for (const { bpm, tick } of drag.tempos ?? []) tempo.setTempo(bpm, tick);
+  store.subscribe(sweep);
+  sweep();
+  let record = core.startAnnotationEdgeDrag(stored(), drag.id, drag.edge);
   return {
     move(px) {
       if (!record) return;
       const moved = core.moveAnnotationEdgeDrag(record, stored(), {
         by: { seconds: (px * EDGE_VIEW.samplesPerPixel) / EDGE_VIEW.sampleRate },
-        tempo: isInTicks ? EDGE_TEMPO : null,
+        tempo: isInTicks ? tempo : null,
+        snap: SNAPS[drag.snapTo],
         linkEndpoints: drag.linkEndpoints,
       });
       if (!moved) return;
@@ -133,6 +221,15 @@ export function createModelEditor(core, drag, { showsOnly, isInTicks = false }) 
         this.end(true);
       }
       return problem;
+    },
+    /** A step of the engine; false when it changes nothing. */
+    engine(step) {
+      if (step.do === 'undo') return true;
+      if (step.do === 'tempo' && tempo.bpmFrom(step.tick) === step.bpm) return false;
+      this.end(true);
+      if (step.do === 'tempo') tempo.setTempo(step.bpm, step.tick);
+      sweep();
+      return true;
     },
     end(isCancelled) {
       if (!record) return;
@@ -192,6 +289,11 @@ export async function runEdgeDrag(core, drag, editor, options) {
     if (step.do === 'move') {
       editor.move(step.px);
       model.move(step.px);
+    } else if (EDGE_ENGINE_EVENTS.includes(step.do)) {
+      if (!model.engine(step)) continue;
+      await editor.engine(step);
+      if (!hasEnded) met.push(step.do);
+      if (step.do !== 'undo') hasEnded = true;
     } else {
       const before = model.stored();
       const isInTicks = before.some((a) => a.startTick != null);
@@ -206,8 +308,9 @@ export async function runEdgeDrag(core, drag, editor, options) {
       const now = model.stored().find((a) => a.id === step.id);
       const isChange =
         ['ticks', 'rename', 'remove'].includes(step.do) ||
-        was?.start !== now?.start ||
-        was?.end !== now?.end;
+        (isInTicks
+          ? was?.startTick !== now?.startTick || was?.endTick !== now?.endTick
+          : was?.start !== now?.start || was?.end !== now?.end);
       if (!hasEnded) met.push(step.what ?? step.do);
       if (isNew && isChange) hasEnded = true;
     }

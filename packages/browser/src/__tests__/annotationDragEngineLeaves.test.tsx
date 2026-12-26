@@ -153,7 +153,7 @@ it('a rule of the app that throws stops neither the disposal nor the next engine
 });
 
 it('`onLeaves` calls each listener until it unsubscribes, one added twice too', () => {
-  const { result } = renderHook(() => useAdapterSource({ current: null }));
+  const { result } = renderHook(() => useAdapterSource({ current: null }, { current: null }));
   const { source, leaves } = result.current;
   const listener = vi.fn();
   const off = source.onLeaves(listener);

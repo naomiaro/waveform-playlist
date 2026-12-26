@@ -915,7 +915,7 @@ describe('useAnnotationDragHandlers', () => {
       expect(byId(store, 'b')).toMatchObject({ start: 6, end: 7 });
     });
 
-    it('a tick-based annotation shows no preview: the drag does not start, one warning', () => {
+    it('a tick-based annotation shows no preview outside a provider: the drag does not start, one warning', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const ticks = [
         { ...annotation('a', 0, 1), startTick: 0, endTick: 960 },
@@ -932,7 +932,7 @@ describe('useAnnotationDragHandlers', () => {
       warn.mockRestore();
     });
 
-    it('a tick-based annotation is not dragged: one warning, and the store keeps its list', () => {
+    it('a tick-based annotation is not dragged outside a provider: one warning, and the store keeps its list', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const ticks = [
         { ...annotation('a', 0, 1), startTick: 0, endTick: 960 },
@@ -945,8 +945,8 @@ describe('useAnnotationDragHandlers', () => {
       run((h) => h.onDragEnd(endEvent(false)));
       expect(store.getAnnotations()).toBe(before);
       expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([
-        '[waveform-playlist] annotation "a" is tick-based: the React editor edits seconds-based ' +
-          'annotations only. The change is refused.',
+        '[waveform-playlist] annotation "a" is tick-based, and there is no tempo to move its ticks ' +
+          'by: that needs a WebAudioProvider whose engine is ready. The change is refused.',
       ]);
       warn.mockRestore();
     });

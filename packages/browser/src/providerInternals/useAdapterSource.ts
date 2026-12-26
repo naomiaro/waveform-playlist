@@ -1,10 +1,11 @@
 import { useMemo, useRef } from 'react';
-import type { PlayoutAdapter } from '@waveform-playlist/engine';
+import type { EditorEngine, PlayoutAdapter } from '@waveform-playlist/engine';
 import type { PlayoutAdapterSource } from '../contexts/providerContexts';
 import { deferred, type Deferred } from '../utils/deferred';
+import { engineTempo } from './engineTempo';
 
 export interface AdapterSource {
-  /** What `PlayoutAdapterContext` gives to the WAV export and to an annotation edge drag. */
+  /** What `PlayoutAdapterContext` gives to the WAV export and to the annotation edits. */
   readonly source: PlayoutAdapterSource;
   /** An engine is being built, or may be. */
   isExpected(): void;
@@ -25,7 +26,8 @@ export interface AdapterSource {
  * as a play does. Keeps its identity.
  */
 export function useAdapterSource(
-  adapterRef: React.RefObject<PlayoutAdapter | null>
+  adapterRef: React.RefObject<PlayoutAdapter | null>,
+  engineRef: React.RefObject<EditorEngine | null>
 ): AdapterSource {
   // True before the first build too: its effect has not run yet.
   const isComingRef = useRef(true);
@@ -54,6 +56,8 @@ export function useAdapterSource(
             leavesRef.current = new Set([...leavesRef.current].filter((e) => e !== entry));
           };
         },
+        tempo: () =>
+          engineRef.current === null ? null : engineTempo(engineRef.current, adapterRef.current),
       },
       isExpected() {
         isComingRef.current = true;
@@ -77,5 +81,5 @@ export function useAdapterSource(
         });
       },
     };
-  }, [adapterRef]);
+  }, [adapterRef, engineRef]);
 }

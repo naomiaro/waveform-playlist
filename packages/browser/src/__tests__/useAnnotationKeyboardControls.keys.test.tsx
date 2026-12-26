@@ -161,22 +161,3 @@ describe('useAnnotationKeyboardControls: a boundary key the rules refuse (#960)'
     warn.mockRestore();
   });
 });
-
-describe('useAnnotationKeyboardControls: a tick-based annotation (#960)', () => {
-  it('a boundary key does not move it: one warning, and the store keeps its list', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const store = createAnnotationStore([
-      { id: 'a', start: 0, end: 1, startTick: 0, endTick: 960, lines: ['one'] },
-      { id: 'b', start: 2, end: 3, startTick: 1920, endTick: 2880, lines: ['two'] },
-    ]);
-    const before = store.getAnnotations();
-    setup({ store, activeAnnotationId: 'a' });
-    press('}');
-    expect(store.getAnnotations()).toBe(before);
-    expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([
-      '[waveform-playlist] annotation "a" is tick-based: the React editor edits seconds-based ' +
-        'annotations only. The change is refused.',
-    ]);
-    warn.mockRestore();
-  });
-});

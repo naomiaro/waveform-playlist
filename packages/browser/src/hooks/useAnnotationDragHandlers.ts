@@ -1,5 +1,5 @@
 import React from 'react';
-import { warnTickBased } from '../utils/annotationTickBased';
+import { warnNoTempo } from '../utils/annotationTickBased';
 import { flushSync } from 'react-dom';
 import type { DragStartEvent, DragMoveEvent, DragEndEvent } from '@dnd-kit/abstract';
 import {
@@ -18,8 +18,8 @@ import {
   type AnnotationStore,
   type ValueSourceHandle,
 } from '@waveform-playlist/core';
-import { ArrangementContext, BLOCKED, PlayoutAdapterContext } from '../contexts/providerContexts';
-import { useViewSnap } from './useSnapFunction';
+import { ArrangementContext, BLOCKED, usePlayoutAdapterSource } from '../contexts/providerContexts';
+import { useViewEdgeSnap } from './useSnapFunction';
 
 /**
  * Where an annotation edge drag shows its moves while it is in progress:
@@ -189,7 +189,7 @@ export function useAnnotationDragHandlers({
   linkEndpoints,
   preview,
 }: UseAnnotationDragHandlersOptions) {
-  const snapPosition = useViewSnap(sampleRate, samplesPerPixel);
+  const edgeSnap = useViewEdgeSnap(sampleRate, samplesPerPixel);
   const dragRef = React.useRef<DragState | null>(null);
 
   // Read through refs so the handlers keep their identity for the whole drag.
@@ -270,11 +270,8 @@ export function useAnnotationDragHandlers({
   }, [arrangement, cancel]);
 
   // So does an engine that leaves, for another one or for none (#1099).
-  const adapters = React.use(PlayoutAdapterContext);
-  React.useEffect(() => {
-    if (!adapters || adapters === BLOCKED) return;
-    return adapters.onLeaves(cancel);
-  }, [adapters, cancel]);
+  const adapters = usePlayoutAdapterSource();
+  React.useEffect(() => adapters?.onLeaves(cancel), [adapters, cancel]);
 
   // A drag that never ends (its component unmounts mid-drag, or gets another
   // preview) must not leave its preview on screen.
@@ -304,10 +301,8 @@ export function useAnnotationDragHandlers({
       const edges = annotation
         ? startAnnotationEdgeDrag(owner.getAnnotations(), annotation.id, data.edge)
         : null;
-      if (edges && edges.from.tick !== null) {
-        // The React editor edits seconds; a tick-based annotation's seconds
-        // are a cache of its ticks, so its edges are not dragged (#960).
-        warnTickBased(edges.id);
+      if (edges && edges.from.tick !== null && !adapters?.tempo()) {
+        warnNoTempo(edges.id);
         dragRef.current = null;
         return;
       }
@@ -315,7 +310,7 @@ export function useAnnotationDragHandlers({
         ? { store: owner, preview: previewRef.current, edges, isWriting: false, warned: false }
         : null;
     },
-    [cancel]
+    [adapters, cancel]
   );
 
   const onDragMove = React.useCallback(
@@ -335,16 +330,12 @@ export function useAnnotationDragHandlers({
       // A pointer at its press moves nothing (no preview either, until it has moved).
       if (rawDeltaX === 0 && drag.edges.touched.size === 0) return;
 
+      const tempo = adapters?.tempo() ?? null;
       const moved = moveAnnotationEdgeDrag(drag.edges, drag.store.getAnnotations(), {
+        // The view is even in seconds, in both scale modes.
         by: { seconds: (rawDeltaX * samplesPerPixel) / sampleRate },
-        tempo: null,
-        snap: {
-          seconds: (at) => {
-            const snapped = snapPosition ? snapPosition(at * sampleRate) / sampleRate : NaN;
-            // An app's own snap function can answer anything.
-            return Number.isFinite(snapped) ? snapped : at;
-          },
-        },
+        tempo,
+        snap: edgeSnap?.(tempo?.ppqn),
         linkEndpoints,
         duration,
       });
@@ -359,7 +350,7 @@ export function useAnnotationDragHandlers({
       drag.edges = moved.drag;
       drag.preview.publish(moved.list as AnnotationData[]);
     },
-    [samplesPerPixel, sampleRate, duration, linkEndpoints, abandon, snapPosition]
+    [samplesPerPixel, sampleRate, duration, linkEndpoints, abandon, edgeSnap, adapters]
   );
 
   const onDragEnd = React.useCallback(
