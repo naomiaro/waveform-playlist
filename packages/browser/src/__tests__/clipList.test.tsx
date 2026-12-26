@@ -172,6 +172,16 @@ describe('the list', () => {
     await act(async () => cleanup());
     await mount({ view: named('  ') });
     expect(list()).not.toBeNull();
+    await act(async () => cleanup());
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await mount({ view: named(5 as never) });
+    expect(list()).not.toBeNull();
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining(
+        '<WaveformTracks clipLabel> must be a string: 5 is replaced by Clips.'
+      )
+    );
+    warn.mockRestore();
   });
 
   it('has one Tab stop: the first clip, the selected one, then the one selected last', async () => {

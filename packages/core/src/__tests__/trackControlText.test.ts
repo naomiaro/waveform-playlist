@@ -101,6 +101,7 @@ describe('track control text', () => {
     expect(readableText('')).toBeUndefined();
     expect(readableText('  \t\n')).toBeUndefined();
     expect(readableText(undefined)).toBeUndefined();
+    expect(readableText(5)).toBeUndefined();
   });
 
   it('shows the untitled word for a track whose name is empty, blank or not a string', () => {

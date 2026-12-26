@@ -18,7 +18,11 @@ import type {
   SpectrogramConfig,
   StoredSelection,
   ColorMapValue,
+  ClipControlsText,
   ClipId,
+  ClipShortcutAction,
+  ClipShortcutMap,
+  ShortcutBindings,
   TrackId,
 } from '@waveform-playlist/core';
 import type {
@@ -46,7 +50,10 @@ import {
 } from '../types';
 import {
   createMixerGesture,
+  clipBoxName,
+  clipControlsText,
   clipPixelWidth,
+  clipTabStop,
   fitTakePeaks,
   isPlayingOrStarting,
   selectedTrackAfterAbsence,
@@ -88,6 +95,8 @@ import {
   WHOLE_PIXELS_RULE,
   isGridDrawn,
   DEFAULT_CLIP_HEADER_HEIGHT,
+  DEFAULT_CLIP_LIST_LABEL,
+  DEFAULT_CLIP_SHORTCUTS,
   DEFAULT_EMPTY_TRACKS_HEIGHT,
   recordingPreviewName,
   timelineLabel as shownTimelineLabel,
@@ -97,6 +106,8 @@ import {
   DEFAULT_FADE_TYPE,
   isToggleInput,
   mixPeaksToMono,
+  readableText,
+  remapBindings,
   sampleLineZoom,
   drawnRows,
   createClipId,
@@ -134,6 +145,8 @@ import {
   announceFailure,
   attachPlayback,
   callPastAdapter,
+  clipFacts,
+  clipRows,
   createArrangement,
   EditorEngine,
   takeRefusal,
@@ -142,6 +155,7 @@ import {
 import type {
   Arrangement,
   ArrangementRemovedClip,
+  ClipFacts,
   EngineState,
   MixerChangeOptions,
   PlayoutAdapter,
@@ -165,6 +179,8 @@ import type { DawAnnotationTrackElement } from './daw-annotation-track';
 import { clipAudioChanges } from '@dawcore/spectrogram';
 import { SpectrogramController } from '../controllers/spectrogram-controller';
 import { PointerHandler } from '../interactions/pointer-handler';
+import type { ClipControlsHost } from '../interactions/clip-controls-host';
+import { ClipList } from '../interactions/clip-list';
 import { ClipPointerHandler } from '../interactions/clip-pointer-handler';
 import { AnnotationDragHandler } from '../interactions/annotation-drag';
 import { CANCELABLE_TOUCH } from '../interactions/touch-hold';
@@ -177,6 +193,7 @@ import type {
   DawTrackErrorDetail,
   DawClipErrorDetail,
   DawClipIdDetail,
+  DawClipSelectDetail,
   DawRecordingErrorDetail,
   DawErrorDetail,
   DawTimeFormatChangeDetail,
@@ -425,13 +442,22 @@ const TRACK_CONTROLS_EXPORTPARTS = TRACK_CONTROLS_PARTS.map(
 /** What a clip under a changing tempo is drawn from (`_tempoPeaks`). */
 type TempoPeaks = PeakData & { segments?: WaveformSegment[] };
 
+/** The attributes that name a part for a screen reader, and what a blank one is read as. */
+const SPOKEN_LABELS = [
+  ['timelineLabel', DEFAULT_TIMELINE_LABEL],
+  ['clipLabel', DEFAULT_CLIP_LIST_LABEL],
+] as const;
+
+/** Drawn over the selected clip, inside its box. */
+const SELECTED_CLIP_MARK = html`<div class="selected-clip-mark" aria-hidden="true"></div>`;
+
 /** Drawn over the selected track's controls row and timeline row. */
 const SELECTED_MARK = html`<div class="selected-mark" aria-hidden="true"></div>`;
 
 @customElement('daw-editor')
 export class DawEditorElement
   extends AnnouncingElement
-  implements MidiLoaderHost, TrackControlHost
+  implements MidiLoaderHost, TrackControlHost, ClipControlsHost
 {
   /** The zoom, in samples per pixel. The text is read by HTML's float rules;
    *  a value that is not a number above 0 draws the default, 1024, with a
@@ -595,6 +621,42 @@ export class DawEditorElement
    * editor on a page its own name.
    */
   @property({ attribute: 'timeline-label' }) timelineLabel = '';
+  /**
+   * The spoken name of the list of clips (#1113), a `role="listbox"` that is
+   * there while `interactive-clips` is on. Empty, blank or removed: `Clips`
+   * (core's `DEFAULT_CLIP_LIST_LABEL`), as React's `<WaveformTracks clipLabel>`.
+   */
+  @property({ attribute: 'clip-label' }) clipLabel = '';
+  /**
+   * Keys of the clip list in place of the defaults (core's
+   * `DEFAULT_CLIP_SHORTCUTS`); an action set to `null` has no key. They act on
+   * the clip that has the focus.
+   */
+  @property({ attribute: false, noAccessor: true })
+  get clipShortcuts(): ClipShortcutMap | null {
+    return this._clipShortcuts;
+  }
+  set clipShortcuts(value: ClipShortcutMap | null) {
+    this._clipShortcuts = value;
+    this._clipBindings = remapBindings(DEFAULT_CLIP_SHORTCUTS, value);
+  }
+  private _clipShortcuts: ClipShortcutMap | null = null;
+  /** @internal */
+  _clipBindings: ShortcutBindings<ClipShortcutAction> = remapBindings(DEFAULT_CLIP_SHORTCUTS, null);
+  /**
+   * The words of a `<daw-clip-controls>` linked to this editor, English for
+   * each key left out or blank (core's `ClipControlsText`). A new object is a
+   * new value; changing the object in place redraws nothing.
+   */
+  @property({ attribute: false, noAccessor: true })
+  get clipControlsText(): Partial<ClipControlsText> | undefined {
+    return this._clipControlsWords;
+  }
+  set clipControlsText(value: Partial<ClipControlsText> | undefined) {
+    this._clipControlsWords = value;
+    this._notifyClipControls();
+  }
+  private _clipControlsWords: Partial<ClipControlsText> | undefined = undefined;
   /**
    * Enable vertical track reordering UI: grip + move up/down buttons on each
    * track's controls (the strip's, and every `<daw-track-grip>` /
@@ -1126,6 +1188,8 @@ export class DawEditorElement
    */
   private _follow(arrangement: Arrangement): void {
     this._unfollow();
+    // The clip may have gone while nothing was heard, or with the arrangement.
+    this._dropLostClip();
     // A hold on the arrangement followed until now is let go (a swap, a
     // reconnect), and one is taken on this one when tracks still wait for it
     // (a loadMidi() in progress, an addTrack() made while out of the page,
@@ -1155,6 +1219,7 @@ export class DawEditorElement
       if (info.type === 'remove' || info.type === 'restore' || info.type === 'update') {
         this._clearSelectionIfUnlisted();
       }
+      if (info.type !== 'set') this._dropLostClip();
       // setTracks keeps the selection (the engine's rule); a track it brings
       // back is the engine's selection again (an entry meanwhile gave it null).
       if (info.type === 'set') this._handSelectionToEngine();
@@ -1246,6 +1311,7 @@ export class DawEditorElement
   }
   /** @internal */
   _playArrangement(next: Arrangement | null): void {
+    this._clips.cancel();
     // The waits on the arrangement played until now end (D2): an addClip()
     // rejects, a loadFiles() wait ends as loaded, a peaks fetch is aborted.
     this._playSignals.swappedOut(
@@ -1455,6 +1521,10 @@ export class DawEditorElement
   @state() _peaksData: Map<string, PeakData> = new Map();
   @state() _duration = 0;
   @state() _selectedTrackId: TrackId | null = null;
+  /** The selected clip, always one of the selected track (#1113). */
+  @state() private _selectedClipId: ClipId | null = null;
+  /** The clip selected last, also after it was cleared: the list's Tab stop. */
+  private _lastSelectedClipId: ClipId | null = null;
   @state() _dragOver = false;
   // Not @state — updated directly to avoid 60fps Lit re-renders
   _selectionStartTime = 0;
@@ -1916,6 +1986,87 @@ export class DawEditorElement
   get _clipHandler() {
     return this.interactiveClips ? this._clipPointer : null;
   }
+  // --- The clips as a keyboard list (#1113, interactions/clip-list.ts) ---
+  private _clips = new ClipList(this);
+  /** @internal */
+  get _hasClipList(): boolean {
+    return this.interactiveClips && !this._refused;
+  }
+  /** @internal */
+  _isClipDrawn(clipId: ClipId): boolean {
+    const clip = this._arrangement
+      .getTracks()
+      .flatMap((t) => t.clips)
+      .find((c) => c.id === clipId);
+    if (!clip) return false;
+    return !isLoadingClip(clip) || this._peaksFiles.loadingSeconds(clip) !== null;
+  }
+  /** @internal A press on a clip's header or trim handle. */
+  _pressClip(clipId: ClipId): void {
+    this._clips.press(clipId);
+  }
+  /** @internal A click at `seconds` in the track's row (`null`: below the rows). */
+  _selectClipAt(trackId: TrackId | null, seconds: number): void {
+    if (!this.interactiveClips) return;
+    const row = clipRows(this._arrangement.getTracks()).find((each) => each.trackId === trackId);
+    const pressed = row?.clips.find(({ start, end }) => start <= seconds && seconds < end);
+    this.selectedClipId = pressed?.id ?? null;
+  }
+  /** What the box of a clip is in the list; null while the clips are none. */
+  private _clipOption(clip: AudioClip | LoadingClip, trackId: TrackId, tabStopId: ClipId | null) {
+    if (!this._hasClipList) return null;
+    const track = this._arrangement.getTracks().filter((t) => t.id === trackId);
+    const facts = clipFacts(track, clip.id, this._trackControlStrings().untitledTrack);
+    if (!facts) return null;
+    const { name, start, duration } = facts;
+    return {
+      // Its times in the arrangement: while a key is held some screen readers
+      // would read each new name.
+      label: clipBoxName(name, start, duration === null ? null : start + duration),
+      isSelected: clip.id === this._selectedClipId,
+      tabIndex: clip.id === tabStopId ? 0 : -1,
+    };
+  }
+  /** The clip as it is drawn: where a held key has it. */
+  private _shownClip(clip: AudioClip): AudioClip {
+    const edit = this._clips.edit;
+    if (edit?.clipId !== clip.id) return clip;
+    const { part, start, duration, offset } = edit;
+    // The tick is of the start the clip had.
+    const startTick = part === 'right' ? clip.startTick : undefined;
+    return { ...clip, start, duration, offset, startTick };
+  }
+  // --- The panel (interactions/clip-controls-host.ts) ---
+  private _clipControlListeners = new Set<() => void>();
+  private _notifyClipControls(): void {
+    for (const listener of [...this._clipControlListeners]) listener();
+  }
+  /** @internal */
+  _subscribeClipControls(listener: () => void): () => void {
+    this._clipControlListeners.add(listener);
+    // The clip's name and times follow the arrangement, also out of the page.
+    const unsubscribe = this._subscribeTrackControls(listener);
+    return () => {
+      this._clipControlListeners.delete(listener);
+      unsubscribe();
+    };
+  }
+  /** @internal */
+  _clipControlsText(): ClipControlsText {
+    return clipControlsText(this._clipControlsWords);
+  }
+  /** @internal */
+  _selectedClip(): ClipFacts | null {
+    const clipId = this._selectedClipId;
+    if (clipId === null || this._refused) return null;
+    return clipFacts(this._arrangement.getTracks(), clipId, this._clipControlsText().untitledTrack);
+  }
+  /** @internal */
+  readonly _clipEditing = this._clips.panel;
+  /** @internal */
+  _removeClipAsEdit(clipId: ClipId): void {
+    this._clips.remove(clipId);
+  }
   get engine() {
     return this._engine;
   }
@@ -1953,19 +2104,6 @@ export class DawEditorElement
       singleClipOffsets
     );
     return result.get(clipId) ?? null;
-  }
-
-  /**
-   * @internal Whether the clip of that id is a MIDI clip (has midiNotes).
-   * Used by ClipPointerHandler to make trim handles inert for MIDI clips.
-   * False for an id no track holds.
-   */
-  _isMidiClip(clipId: ClipId): boolean {
-    const clip = this._arrangement
-      .getTracks()
-      .flatMap((t) => t.clips)
-      .find((c) => c.id === clipId);
-    return clip !== undefined && !isLoadingClip(clip) && clip.midiNotes != null;
   }
   /** The loaded tracks that hold audio: MIDI tracks have no AudioBuffer. */
   private _loadedAudioTracks(): ClipTrack[] {
@@ -2401,9 +2539,27 @@ export class DawEditorElement
    */
   _setSelectedTrackId(trackId: TrackId | null) {
     this._selectionChoices++;
+    if (trackId !== this._selectedTrackId) this._writeSelectedClip(null);
     this._selectedTrackId = trackId;
     this._noteSelectionListed();
     this._handSelectionToEngine();
+  }
+  /** The one place that stores the selected clip. */
+  private _writeSelectedClip(clipId: ClipId | null): void {
+    if (clipId === this._selectedClipId) return;
+    this._selectedClipId = clipId;
+    if (clipId !== null) this._lastSelectedClipId = clipId;
+    this._notifyClipControls();
+  }
+  /** The selected clip is none once it is not on the selected track. */
+  private _dropLostClip(): void {
+    const clipId = this._selectedClipId;
+    if (clipId !== null && this._trackOfClip(clipId) !== this._selectedTrackId) {
+      this._writeSelectedClip(null);
+    }
+  }
+  private _trackOfClip(clipId: ClipId): TrackId | undefined {
+    return this._arrangement.getTracks().find((t) => t.clips.some((c) => c.id === clipId))?.id;
   }
   /**
    * How often the selection was chosen, the same track again included: a
@@ -3005,6 +3161,54 @@ export class DawEditorElement
       })
     );
   }
+  /**
+   * The selected clip (#1113), a clip of the selected track or `null`: the one
+   * the clip keys act on and `<daw-clip-controls>` shows. Writable: the id of
+   * a clip in the arrangement played selects it, and its track
+   * (`daw-track-select` when that is another), and fires one
+   * `daw-clip-select`; the id already selected changes nothing; `null` clears
+   * it without an event; any other id is refused with a warning. Not an undo
+   * step. Cleared when another track is selected, when the clip is removed or
+   * goes to another track, and when an `editor.arrangement` swap plays one
+   * without it; the arrangement's `setTracks` keeps it until the next change.
+   */
+  @property({ attribute: false, noAccessor: true })
+  get selectedClipId(): ClipId | null {
+    return this._selectedClipId;
+  }
+  set selectedClipId(clipId: ClipId | null) {
+    this._chooseClip(clipId)();
+  }
+  /** @internal The setter above, without its events: the function returned sends them. */
+  _chooseClip(clipId: ClipId | null): () => void {
+    const trackId = clipId === null ? null : this._trackOfClip(clipId);
+    if (trackId === undefined) {
+      console.warn(
+        '[dawcore] selectedClipId: no clip "' +
+          String(clipId) +
+          '" in the arrangement played; ignored'
+      );
+      return () => {};
+    }
+    // Also for the clip selected already: a later choice than one that waits.
+    this._selectionChoices++;
+    if (clipId === this._selectedClipId) return () => {};
+    const isOtherTrack = trackId !== null && trackId !== this._selectedTrackId;
+    if (isOtherTrack) this._setSelectedTrackId(trackId);
+    this._writeSelectedClip(clipId);
+    return () => {
+      if (clipId === null || trackId === null) return;
+      const init = { bubbles: true, composed: true };
+      if (isOtherTrack) {
+        const detail: DawTrackSelectDetail = { trackId };
+        this.dispatchEvent(new CustomEvent('daw-track-select', { ...init, detail }));
+      }
+      // A listener may have chosen another.
+      if (this._selectedClipId !== clipId) return;
+      const detail: DawClipSelectDetail = { trackId, clipId };
+      this.dispatchEvent(new CustomEvent('daw-clip-select', { ...init, detail }));
+    };
+  }
   get selection(): { start: number; end: number } | null {
     if (this._selectionStartTime === 0 && this._selectionEndTime === 0) return null;
     return { start: this._selectionStartTime, end: this._selectionEndTime };
@@ -3295,6 +3499,7 @@ export class DawEditorElement
     this._connection.abort(abortError('<daw-editor> was disconnected'));
     this._effectsManager?.disposeAll();
     this._effectsManager = null;
+    this._clips.cancel();
     // Before the engine is disposed: every pointer interaction ends here. A
     // revert that throws does not stop the rest of the teardown (#1224).
     try {
@@ -3355,18 +3560,15 @@ export class DawEditorElement
     // children's reconnect finds their descriptors and enters nothing again.
   }
   willUpdate(changedProperties: Map<string, unknown>) {
-    const givenTimelineLabel: unknown = this.timelineLabel;
-    if (
-      changedProperties.has('timelineLabel') &&
-      givenTimelineLabel != null &&
-      typeof givenTimelineLabel !== 'string'
-    ) {
+    for (const [name, fallback] of SPOKEN_LABELS) {
+      const given: unknown = this[name];
+      if (!changedProperties.has(name) || given == null || typeof given === 'string') continue;
       try {
         if (process.env.NODE_ENV !== 'production') {
           warnOnce(
             this,
-            `[dawcore] <daw-editor> timelineLabel must be a string: ${shownValue(givenTimelineLabel)} ` +
-              `is replaced by ${DEFAULT_TIMELINE_LABEL}.`
+            `[dawcore] <daw-editor> ${name} must be a string: ${shownValue(given)} ` +
+              `is replaced by ${fallback}.`
           );
         }
       } catch {
@@ -3470,8 +3672,10 @@ export class DawEditorElement
 
   protected update(changed: Map<string, unknown>): void {
     const returnFocus = this.shadowRoot ? holdControlsFocus(this.shadowRoot) : null;
+    const focusClip = this._clips.beforeDraw();
     super.update(changed);
     if (returnFocus) this._returnFocus(returnFocus);
+    focusClip?.();
   }
 
   protected updated(_changed: Map<string, unknown>): void {
@@ -6650,14 +6854,19 @@ export class DawEditorElement
     this._playback.send({ type: 'seek', to: target });
   }
 
+  /** @internal A clip or a track is dragged. */
+  get _isPointerDragging(): boolean {
+    return this._clipPointer.isDragging || this._trackReorderDrag.isActive;
+  }
+
   /**
-   * A clip or track drag is in progress: undo and redo do nothing until it
-   * ends (#848). Either counts once its pointer has moved past the drag
+   * A clip or track drag is in progress, or a clip key is held: undo and redo
+   * do nothing until it ends (#848). A drag counts once its pointer has moved past the drag
    * threshold (or a finger has held); annotation drags do not count (annotations are not in the
    * undo history).
    */
   get _dragInProgress(): boolean {
-    return this._clipPointer.isDragging || this._trackReorderDrag.isActive;
+    return this._isPointerDragging || this._clips.isHeld;
   }
 
   /**
@@ -7160,10 +7369,12 @@ export class DawEditorElement
    */
   private _renderPlaceholder(
     clip: LoadingClip,
-    row: { trackId: TrackId; trackHeight: number; descriptor?: RowInfo }
+    row: { trackId: TrackId; trackHeight: number; descriptor?: RowInfo },
+    tabStopId: ClipId | null
   ) {
     const seconds = this._peaksFiles.loadingSeconds(clip);
     if (seconds === null) return '';
+    const option = this._clipOption(clip, row.trackId, tabStopId);
     const sr = this.effectiveSampleRate;
     const spp = this._renderSpp;
     const startSec = clip.start ?? 0;
@@ -7181,9 +7392,18 @@ export class DawEditorElement
       class="clip-container placeholder ${failed ? 'failed' : ''}"
       style="left:${left}px;top:0;width:${width}px;height:${row.trackHeight}px;"
       data-clip-id=${clip.id}
+      data-clip-option=${option ? clip.id : nothing}
+      role=${option ? 'option' : nothing}
+      aria-label=${option?.label ?? nothing}
+      aria-selected=${option ? String(option.isSelected) : nothing}
+      tabindex=${option?.tabIndex ?? nothing}
     >
       ${hdrH > 0
-        ? html`<div class="clip-header" style="height:${hdrH}px;">
+        ? html`<div
+            class="clip-header"
+            style="height:${hdrH}px;"
+            aria-hidden=${option ? 'true' : nothing}
+          >
             ${clipHeaderName(
               shownClipName(
                 clip.name,
@@ -7226,6 +7446,7 @@ export class DawEditorElement
           )
         }
       </div>
+      ${option?.isSelected ? SELECTED_CLIP_MARK : nothing}
     </div>`;
   }
 
@@ -7511,6 +7732,10 @@ export class DawEditorElement
     });
 
     const showRuler = this._showRuler;
+    const listed = new Set(
+      this._clips.rows.filter(({ clips }) => clips.length > 0).map(({ trackId }) => trackId)
+    );
+    const tabStopId = clipTabStop(this._clips.rows, this._selectedClipId, this._lastSelectedClipId);
 
     return html`
       ${showRuler
@@ -7609,143 +7834,204 @@ export class DawEditorElement
               : ''}
             <daw-selection .startPx=${selStartPx} .endPx=${selEndPx}></daw-selection>
             <daw-playhead></daw-playhead>
-            ${repeat(
-              orderedTracks,
-              (t) => t.trackId,
-              (t) => {
-                const channelHeight = this.waveHeight;
-                return html`
-                  <div
-                    class="track-row ${t.trackId === this._selectedTrackId ? 'selected' : ''}"
-                    style="height: ${t.trackHeight}px;"
-                    data-track-id=${t.trackId}
-                  >
-                    ${t.trackId === this._selectedTrackId ? SELECTED_MARK : nothing}
-                    ${t.track.clips.map((clip) => {
-                      const peakData =
-                        this._peaksData.get(clip.id) ?? this._peaksFiles.preview(clip.id);
-                      const { clipLeft, width } = this._clipBox(clip, sr, spp);
-                      const source = this._clipSources.get(clip.id);
-                      const tempoPeaks = source && this._tempoPeaks(clip, source);
-                      const drawnPeaks = tempoPeaks ?? peakData;
-                      // One row per channel the clip is drawn with, also
-                      // before its peaks are there (#1281).
-                      const channels = drawnRows(this._drawnChannels(clip), drawnPeaks?.data);
-                      const hdrH = this.clipHeaders ? this.clipHeaderHeight : 0;
-                      const chH = this.waveHeight;
-                      const waits = !drawnPeaks && this._awaitsPeaks(clip);
-                      return html` <div
-                        class="clip-container"
-                        style="left:${clipLeft}px;top:0;width:${width}px;height:${t.trackHeight}px;"
-                        data-clip-id=${clip.id}
-                      >
-                        ${hdrH > 0
-                          ? html`<div
-                              class="clip-header"
-                              style="height:${hdrH}px;"
-                              data-clip-id=${clip.id}
-                              data-track-id=${t.trackId}
-                              ?data-interactive=${this.interactiveClips}
-                              ?data-touch-hold=${this.interactiveClips && this.touchOptimized}
-                              @touchmove=${this.touchOptimized ? CANCELABLE_TOUCH : nothing}
-                            >
-                              ${clipHeaderName(
-                                shownClipName(clip.name, t.descriptor?.name, strings.untitledTrack)
-                              )}
-                            </div>`
-                          : ''}
-                        ${t.descriptor?.kind === 'midi'
-                          ? html`<daw-piano-roll
-                              style="position:absolute;left:0;top:${hdrH}px;"
-                              .midiNotes=${clip.midiNotes ?? []}
-                              .length=${peakData?.length ?? width}
-                              .waveHeight=${chH * channels.length}
-                              .samplesPerPixel=${this._exactSpp}
-                              .sampleRate=${this.effectiveSampleRate}
-                              .clipOffsetSeconds=${clip.offset ?? 0}
-                              .visibleStart=${this._viewport.visibleStart}
-                              .visibleEnd=${this._viewport.visibleEnd}
-                              .originX=${clipLeft}
-                              ?selected=${t.trackId === this._selectedTrackId}
-                            ></daw-piano-roll>`
-                          : t.descriptor?.renderMode === 'spectrogram'
-                            ? channels.map(
-                                (_chPeaks, chIdx) =>
-                                  html`<daw-spectrogram
-                                    style="position:absolute;left:0;top:${hdrH +
-                                    chIdx * chH}px;height:${chH}px;width:${width}px;"
-                                    .clipId=${clip.id}
-                                    .trackId=${t.trackId}
-                                    .channelIndex=${chIdx}
-                                    .mono=${channels.length === 1}
-                                    .length=${width}
-                                    .waveHeight=${chH}
-                                    .samplesPerPixel=${this._exactSpp}
-                                    .sampleRate=${this.effectiveSampleRate}
-                                    .clipOffsetSeconds=${clip.offset ?? 0}
-                                    .originX=${clipLeft}
-                                  ></daw-spectrogram>`
-                              )
-                            : waits
-                              ? html`<div class="placeholder-body" style="top:${hdrH}px;"></div>`
-                              : channels.map(
-                                  (chPeaks, chIdx) =>
-                                    html` <daw-waveform
-                                      style="position:absolute;left:0;top:${hdrH + chIdx * chH}px;"
-                                      .peaks=${chPeaks}
-                                      .lineSamplesPerPixel=${drawnPeaks?.lineSamplesPerPixel}
-                                      .length=${drawnPeaks?.length ?? width}
-                                      .waveHeight=${chH}
-                                      .barWidth=${this.barWidth}
-                                      .barGap=${this.barGap}
-                                      .roundedBars=${this.roundedBars}
-                                      .gain=${this.gainScaledWaveforms ? (clip.gain ?? 1) : 1}
-                                      .visibleStart=${this._viewport.visibleStart}
-                                      .visibleEnd=${this._viewport.visibleEnd}
-                                      .originX=${clipLeft}
-                                      .segments=${tempoPeaks?.segments}
-                                    ></daw-waveform>`
-                                )}
-                        ${this._clipFades(
-                          {
-                            start:
-                              this.scaleMode === 'beats' && clip.startTick !== undefined
-                                ? this._ticksToSeconds(clip.startTick)
-                                : clip.start,
-                            duration: clip.duration,
-                            fadeIn: clip.fadeIn,
-                            fadeOut: clip.fadeOut,
-                            gain: clip.gain,
-                          },
-                          hdrH,
-                          chH * channels.length
-                        )}
-                        ${this.interactiveClips
-                          ? html` <div
-                                class="clip-boundary"
-                                data-boundary-edge="left"
-                                data-clip-id=${clip.id}
-                                data-track-id=${t.trackId}
-                                ?data-touch-hold=${this.touchOptimized}
-                                @touchmove=${this.touchOptimized ? CANCELABLE_TOUCH : nothing}
-                              ></div>
-                              <div
-                                class="clip-boundary"
-                                data-boundary-edge="right"
-                                data-clip-id=${clip.id}
-                                data-track-id=${t.trackId}
-                                ?data-touch-hold=${this.touchOptimized}
-                                @touchmove=${this.touchOptimized ? CANCELABLE_TOUCH : nothing}
-                              ></div>`
-                          : ''}
-                      </div>`;
-                    })}
-                    ${t.loading.map((clip) => this._renderPlaceholder(clip, t))}
-                    ${this._renderRecordingPreview(t.trackId, channelHeight)}
-                  </div>
-                `;
-              }
-            )}
+            <div
+              class="clip-list"
+              role=${listed.size > 0 ? 'listbox' : nothing}
+              aria-label=${listed.size > 0
+                ? (readableText(this.clipLabel) ?? DEFAULT_CLIP_LIST_LABEL)
+                : nothing}
+              @keydown=${this._clips.onKeyDown}
+              @keyup=${this._clips.onKeyUp}
+              @focusin=${this._clips.onFocusIn}
+              @focusout=${this._clips.onFocusOut}
+              @pointerdown=${this._clips.onPointerDown}
+            >
+              ${repeat(
+                orderedTracks,
+                (t) => t.trackId,
+                (t) => {
+                  const channelHeight = this.waveHeight;
+                  return html`
+                    <div
+                      class="track-row ${t.trackId === this._selectedTrackId ? 'selected' : ''}"
+                      style="height: ${t.trackHeight}px;"
+                      data-track-id=${t.trackId}
+                      role=${listed.has(t.trackId) ? 'group' : nothing}
+                      aria-label=${listed.has(t.trackId)
+                        ? shownTrackName(t.descriptor.name, strings.untitledTrack)
+                        : nothing}
+                    >
+                      ${t.trackId === this._selectedTrackId ? SELECTED_MARK : nothing}
+                      ${repeat(
+                        // The list is read in the order of the page: the timeline's.
+                        [...t.track.clips, ...t.loading].sort(
+                          (a, b) => (a.start ?? 0) - (b.start ?? 0)
+                        ),
+                        // Keyed by clip: a clip that changes its place keeps its box.
+                        ({ id }) => id,
+                        (committed) => {
+                          if (isLoadingClip(committed)) {
+                            return this._renderPlaceholder(committed, t, tabStopId);
+                          }
+                          const clip = this._shownClip(committed);
+                          const option = this._clipOption(clip, t.trackId, tabStopId);
+                          const { clipLeft, width } = this._clipBox(clip, sr, spp);
+                          const source = this._clipSources.get(clip.id);
+                          const tempoPeaks = source && this._tempoPeaks(clip, source);
+                          // The part a held key has trimmed the clip to, of the peaks there are.
+                          const isTrimmed = clip.duration !== committed.duration;
+                          const trimmedPeaks =
+                            isTrimmed && !tempoPeaks
+                              ? this._reextractClipPeaks(clip.id, clip)
+                              : null;
+                          const peakData =
+                            trimmedPeaks ??
+                            this._peaksData.get(clip.id) ??
+                            this._peaksFiles.preview(clip.id);
+                          const drawnPeaks = tempoPeaks ?? peakData;
+                          // What cannot be cut again for each step of a held key (a
+                          // spectrogram, peaks with no audio behind them) keeps its size and
+                          // its place on the timeline, and the box cuts it.
+                          const whole = isTrimmed ? this._clipBox(committed, sr, spp) : null;
+                          const wholeShift = whole ? whole.clipLeft - clipLeft : 0;
+                          const waveShift = trimmedPeaks || tempoPeaks ? 0 : wholeShift;
+                          // One row per channel the clip is drawn with, also
+                          // before its peaks are there (#1281).
+                          const channels = drawnRows(this._drawnChannels(clip), drawnPeaks?.data);
+                          const hdrH = this.clipHeaders ? this.clipHeaderHeight : 0;
+                          const chH = this.waveHeight;
+                          const waits = !drawnPeaks && this._awaitsPeaks(clip);
+                          return html` <div
+                            class="clip-container"
+                            style="left:${clipLeft}px;top:0;width:${width}px;height:${t.trackHeight}px;"
+                            data-clip-id=${clip.id}
+                            data-clip-option=${option ? clip.id : nothing}
+                            role=${option ? 'option' : nothing}
+                            aria-label=${option?.label ?? nothing}
+                            aria-selected=${option ? String(option.isSelected) : nothing}
+                            tabindex=${option?.tabIndex ?? nothing}
+                          >
+                            ${hdrH > 0
+                              ? html`<div
+                                  class="clip-header"
+                                  aria-hidden=${option ? 'true' : nothing}
+                                  style="height:${hdrH}px;"
+                                  data-clip-id=${clip.id}
+                                  data-track-id=${t.trackId}
+                                  ?data-interactive=${this.interactiveClips}
+                                  ?data-touch-hold=${this.interactiveClips && this.touchOptimized}
+                                  @touchmove=${this.touchOptimized ? CANCELABLE_TOUCH : nothing}
+                                >
+                                  ${clipHeaderName(
+                                    shownClipName(
+                                      clip.name,
+                                      t.descriptor?.name,
+                                      strings.untitledTrack
+                                    )
+                                  )}
+                                </div>`
+                              : ''}
+                            ${t.descriptor?.kind === 'midi'
+                              ? html`<daw-piano-roll
+                                  style="position:absolute;left:0;top:${hdrH}px;"
+                                  .midiNotes=${clip.midiNotes ?? []}
+                                  .length=${peakData?.length ?? width}
+                                  .waveHeight=${chH * channels.length}
+                                  .samplesPerPixel=${this._exactSpp}
+                                  .sampleRate=${this.effectiveSampleRate}
+                                  .clipOffsetSeconds=${clip.offset ?? 0}
+                                  .visibleStart=${this._viewport.visibleStart}
+                                  .visibleEnd=${this._viewport.visibleEnd}
+                                  .originX=${clipLeft}
+                                  ?selected=${t.trackId === this._selectedTrackId}
+                                ></daw-piano-roll>`
+                              : t.descriptor?.renderMode === 'spectrogram'
+                                ? channels.map(
+                                    (_chPeaks, chIdx) =>
+                                      html`<daw-spectrogram
+                                        style="position:absolute;left:${wholeShift}px;top:${hdrH +
+                                        chIdx * chH}px;height:${chH}px;width:${whole?.width ??
+                                        width}px;"
+                                        .clipId=${clip.id}
+                                        .trackId=${t.trackId}
+                                        .channelIndex=${chIdx}
+                                        .mono=${channels.length === 1}
+                                        .length=${whole?.width ?? width}
+                                        .waveHeight=${chH}
+                                        .samplesPerPixel=${this._exactSpp}
+                                        .sampleRate=${this.effectiveSampleRate}
+                                        .clipOffsetSeconds=${committed.offset ?? 0}
+                                        .originX=${whole?.clipLeft ?? clipLeft}
+                                      ></daw-spectrogram>`
+                                  )
+                                : waits
+                                  ? html`<div
+                                      class="placeholder-body"
+                                      style="top:${hdrH}px;"
+                                    ></div>`
+                                  : channels.map(
+                                      (chPeaks, chIdx) =>
+                                        html` <daw-waveform
+                                          style="position:absolute;left:${waveShift}px;top:${hdrH +
+                                          chIdx * chH}px;"
+                                          .peaks=${chPeaks}
+                                          .lineSamplesPerPixel=${drawnPeaks?.lineSamplesPerPixel}
+                                          .length=${drawnPeaks?.length ?? width}
+                                          .waveHeight=${chH}
+                                          .barWidth=${this.barWidth}
+                                          .barGap=${this.barGap}
+                                          .roundedBars=${this.roundedBars}
+                                          .gain=${this.gainScaledWaveforms ? (clip.gain ?? 1) : 1}
+                                          .visibleStart=${this._viewport.visibleStart}
+                                          .visibleEnd=${this._viewport.visibleEnd}
+                                          .originX=${clipLeft}
+                                          .segments=${tempoPeaks?.segments}
+                                        ></daw-waveform>`
+                                    )}
+                            ${this._clipFades(
+                              {
+                                start:
+                                  this.scaleMode === 'beats' && clip.startTick !== undefined
+                                    ? this._ticksToSeconds(clip.startTick)
+                                    : clip.start,
+                                duration: clip.duration,
+                                fadeIn: clip.fadeIn,
+                                fadeOut: clip.fadeOut,
+                                gain: clip.gain,
+                              },
+                              hdrH,
+                              chH * channels.length
+                            )}
+                            ${this.interactiveClips
+                              ? html` <div
+                                    class="clip-boundary"
+                                    aria-hidden="true"
+                                    data-boundary-edge="left"
+                                    data-clip-id=${clip.id}
+                                    data-track-id=${t.trackId}
+                                    ?data-touch-hold=${this.touchOptimized}
+                                    @touchmove=${this.touchOptimized ? CANCELABLE_TOUCH : nothing}
+                                  ></div>
+                                  <div
+                                    class="clip-boundary"
+                                    aria-hidden="true"
+                                    data-boundary-edge="right"
+                                    data-clip-id=${clip.id}
+                                    data-track-id=${t.trackId}
+                                    ?data-touch-hold=${this.touchOptimized}
+                                    @touchmove=${this.touchOptimized ? CANCELABLE_TOUCH : nothing}
+                                  ></div>`
+                              : ''}
+                            ${option?.isSelected ? SELECTED_CLIP_MARK : nothing}
+                          </div>`;
+                        }
+                      )}
+                      ${this._renderRecordingPreview(t.trackId, channelHeight)}
+                    </div>
+                  `;
+                }
+              )}
+            </div>
           </div>
         </div>
       </div>

@@ -52,9 +52,7 @@ export const DEFAULT_CLIP_CONTROLS_TEXT: ClipControlsText = Object.freeze({
 export function clipControlsText(given?: Partial<ClipControlsText> | null): ClipControlsText {
   const names = Object.keys(DEFAULT_CLIP_CONTROLS_TEXT) as (keyof ClipControlsText)[];
   const texts = names.map((name) => {
-    const text: unknown = given?.[name];
-    const shown = typeof text === 'string' ? readableText(text) : undefined;
-    return [name, shown ?? DEFAULT_CLIP_CONTROLS_TEXT[name]];
+    return [name, readableText(given?.[name]) ?? DEFAULT_CLIP_CONTROLS_TEXT[name]];
   });
   return Object.fromEntries(texts) as ClipControlsText;
 }

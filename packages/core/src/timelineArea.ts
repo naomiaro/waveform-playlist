@@ -17,7 +17,7 @@ export const DEFAULT_TIMELINE_LABEL = 'Timeline';
  * JavaScript) not a string is no text.
  */
 export function timelineLabel(given: unknown): string {
-  return (typeof given === 'string' ? readableText(given) : undefined) ?? DEFAULT_TIMELINE_LABEL;
+  return readableText(given) ?? DEFAULT_TIMELINE_LABEL;
 }
 
 /** The sizes of a scroll area, as an element reports them. */

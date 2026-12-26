@@ -77,6 +77,7 @@ function createMockHost(
     _inPage: true,
     _selectedTrackId: null as string | null,
     _setSelectedTrackId: vi.fn(),
+    _selectClipAt: vi.fn(),
     _seek: (time: number) => {
       host.dispatchEvent(new CustomEvent('daw-seek', { detail: { time } }));
     },

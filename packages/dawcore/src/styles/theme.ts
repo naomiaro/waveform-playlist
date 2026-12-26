@@ -8,6 +8,7 @@ import {
   FORCED_COLORS_QUERY,
   FORCED_FADE_FILL_OPACITY,
   FORCED_SYSTEM_COLORS,
+  SELECTED_TRACK_LINE_WIDTH,
   TOUCH_HOLD_ACTION,
 } from '@waveform-playlist/core';
 
@@ -93,6 +94,9 @@ export const THEME_DEFAULTS = Object.freeze({
    * line crosses.
    */
   '--daw-selected-track-indicator-color': 'var(--daw-clip-boundary-color, #ad6020)',
+  /** The line around the selected clip (`interactive-clips`). By default the selected track's mark. */
+  '--daw-selected-clip-indicator-color':
+    'var(--daw-selected-track-indicator-color, var(--daw-clip-boundary-color, #ad6020))',
 });
 
 /**
@@ -146,6 +150,12 @@ function handleStates(colour: CSSResult): CSSResult {
     }
   `;
 }
+
+/** The width of the selected clip's line in forced colours, where a thin one is lost. */
+const FORCED_CLIP_MARK_WIDTH = SELECTED_TRACK_LINE_WIDTH * 2;
+/** The width of the browser's focus ring. */
+const RING_WIDTH = 2;
+const ringOffset = (markWidth: number) => -(SELECTED_TRACK_LINE_WIDTH + markWidth + RING_WIDTH);
 
 /** Clip container and header styles for the editor timeline. */
 export const clipStyles = css`
@@ -234,6 +244,42 @@ export const clipStyles = css`
       forced-color-adjust: none;
     }
     ${handleStates(unsafeCSS(FORCED_SYSTEM_COLORS.clipBoundary))}
+  }
+  /* An option of the clip list (#1113): only its header and its trim handles
+     take the pointer. A press on its body is the timeline's: it moves the
+     playhead or draws a selection, and must not focus the box. */
+  .clip-container[data-clip-option] {
+    pointer-events: none;
+  }
+  .clip-container[data-clip-option] > :is(.clip-header[data-interactive], .clip-boundary) {
+    pointer-events: auto;
+  }
+  /* The mark of the selected clip, as React's SelectedClipMark: a line around
+     it, inside its box and inside the selected track's lines, which the box
+     touches at the top and the bottom. Over the header and the trim handles. */
+  .selected-clip-mark {
+    position: absolute;
+    inset: ${SELECTED_TRACK_LINE_WIDTH}px 0;
+    z-index: 3;
+    box-sizing: border-box;
+    pointer-events: none;
+    border: ${SELECTED_TRACK_LINE_WIDTH}px solid ${themeVar('--daw-selected-clip-indicator-color')};
+  }
+  /* The browser's focus ring, inside that mark, where neither the row's edge
+     nor the selected track's lines cut or cover it. The z-index makes the box
+     a stacking context, over which the ring is drawn last. */
+  .clip-container:focus-visible {
+    z-index: 2;
+    outline-offset: ${ringOffset(SELECTED_TRACK_LINE_WIDTH)}px;
+  }
+  @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
+    .selected-clip-mark {
+      forced-color-adjust: none;
+      border: ${FORCED_CLIP_MARK_WIDTH}px solid ${unsafeCSS(FORCED_SYSTEM_COLORS.selectedTrack)};
+    }
+    .clip-container:focus-visible {
+      outline-offset: ${ringOffset(FORCED_CLIP_MARK_WIDTH + 1)}px;
+    }
   }
   /* A clip's fade drawings (fades, #1267): under the header (z 1) and the
      trim handles (z 2), above the channels. */

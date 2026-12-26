@@ -101,6 +101,7 @@ export type {
   DawClipUpdateDetail,
   DawClipIdDetail,
   DawClipErrorDetail,
+  DawClipSelectDetail,
   DawClipMoveDetail,
   DawClipTrimDetail,
   DawClipSplitDetail,

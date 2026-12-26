@@ -67,7 +67,7 @@ function createMockHost(
     renderSamplesPerPixel: 1024,
     effectiveSampleRate: 48000,
     interactiveClips: true,
-    selectedTrackId: null,
+    touchOptimized: false,
     engine,
     // The arrangement played: the tracks the mock engine's getState names.
     arrangement: {
@@ -90,7 +90,7 @@ function createMockHost(
     }),
     _reextractClipPeaks: vi.fn().mockReturnValue(null),
     _editPastAdapter: (_during: string, edit: () => void) => edit(),
-    _isMidiClip: vi.fn().mockReturnValue(false),
+    _pressClip: vi.fn(),
     events,
     ...overrides,
   };
@@ -226,48 +226,6 @@ describe('ClipPointerHandler', () => {
       expect(handler.tryHandle(inner, e)).toBe(true);
 
       document.body.removeChild(boundary);
-    });
-
-    it('consumes the event (returns true) for boundary on a MIDI clip — prevents fallthrough to timeline seek', () => {
-      // Host reports the clip as MIDI
-      const midiHost = createMockHost(engine, {
-        _isMidiClip: vi.fn().mockImplementation((cId: string) => cId === 'clip-midi'),
-      });
-      const midiHandler = new ClipPointerHandler(midiHost);
-
-      const el = makeBoundaryEl('clip-midi', 'track-midi', 'left');
-      const e = pointerEvent('pointerdown', { clientX: 100 });
-
-      // Event is consumed (true) so it does not fall through to the timeline seek handler.
-      // No trim drag starts.
-      expect(midiHandler.tryHandle(el, e)).toBe(true);
-      expect(engine.trimClip).not.toHaveBeenCalled();
-    });
-
-    it('does not start trim drag for MIDI clip — isActive remains false', () => {
-      const midiHost = createMockHost(engine, {
-        _isMidiClip: vi.fn().mockReturnValue(true),
-      });
-      const midiHandler = new ClipPointerHandler(midiHost);
-
-      const el = makeBoundaryEl('clip-1', 'track-1', 'right');
-      midiHandler.tryHandle(el, pointerEvent('pointerdown', { clientX: 100 }));
-
-      expect(midiHandler.isActive).toBe(false);
-    });
-
-    it('still allows move drag on MIDI clips — only trim is guarded', () => {
-      const midiHost = createMockHost(engine, {
-        _isMidiClip: vi.fn().mockReturnValue(true),
-      });
-      const midiHandler = new ClipPointerHandler(midiHost);
-
-      const el = makeClipEl('clip-1', 'track-1');
-      const e = pointerEvent('pointerdown', { clientX: 100 });
-
-      // Move (clip header) should still work for MIDI clips
-      expect(midiHandler.tryHandle(el, e)).toBe(true);
-      expect(midiHandler.isActive).toBe(true);
     });
   });
 
@@ -1031,35 +989,47 @@ describe('ClipPointerHandler.isDragging (#848)', () => {
   });
 });
 
-describe('a clip drag selects its track (#1257)', () => {
+describe('a press on a header or a trim handle selects the clip (#1113)', () => {
+  const finger = (type: string, clientX: number) =>
+    new PointerEvent(type, { clientX, pointerId: 1, pointerType: 'touch' });
   it.each([
-    ['a move', () => makeClipEl('clip-1', 'track-1')],
-    ['a trim', () => makeBoundaryEl('clip-1', 'track-1', 'right')],
-  ])('%s: once it starts, not at the press, and also when it is cancelled', (_name, target) => {
+    ['a header', () => makeClipEl('clip-1', 'track-1')],
+    ['a trim handle', () => makeBoundaryEl('clip-1', 'track-1', 'right')],
+  ])('%s: at the press, and again as the drag starts', (_name, target) => {
     const host = createMockHost(createMockEngine());
     const handler = new ClipPointerHandler(host);
     handler.tryHandle(target(), pointerEvent('pointerdown', { clientX: 100 }));
+    expect(host._pressClip).toHaveBeenCalledExactlyOnceWith('clip-1');
     handler.onPointerMove(pointerEvent('pointermove', { clientX: 103 }));
-    expect(host.selectedTrackId).toBeNull();
+    expect(host._pressClip).toHaveBeenCalledTimes(1);
     handler.onPointerMove(pointerEvent('pointermove', { clientX: 104 }));
-    expect(host.selectedTrackId).toBe('track-1');
-    handler.onPointerCancel(pointerEvent('pointercancel'));
-    expect(host.selectedTrackId).toBe('track-1');
+    expect(host._pressClip).toHaveBeenCalledTimes(2);
+    handler.onPointerUp(pointerEvent('pointerup', { clientX: 104 }));
+    expect(host._pressClip).toHaveBeenCalledTimes(2);
+  });
+
+  it('a finger may be scrolling: a tap selects at its release, a cancelled press never', () => {
+    const host = createMockHost(createMockEngine(), { touchOptimized: true });
+    const handler = new ClipPointerHandler(host);
+    handler.tryHandle(makeClipEl('clip-1', 'track-1'), finger('pointerdown', 100));
+    handler.onPointerCancel(finger('pointercancel', 100));
+    handler.tryHandle(makeClipEl('clip-1', 'track-1'), finger('pointerdown', 100));
+    expect(host._pressClip).not.toHaveBeenCalled();
+    handler.onPointerUp(finger('pointerup', 100));
+    expect(host._pressClip).toHaveBeenCalledExactlyOnceWith('clip-1');
   });
 
   it('a listener of the selection that cancels the drag ends it there', () => {
     const engine = createMockEngine();
     const host = createMockHost(engine);
     const handler = new ClipPointerHandler(host);
-    Object.defineProperty(host, 'selectedTrackId', {
-      set: () => {
-        handler.onPointerCancel(pointerEvent('pointercancel'));
-      },
-    });
     handler.tryHandle(
       makeClipEl('clip-1', 'track-1'),
       pointerEvent('pointerdown', { clientX: 100 })
     );
+    vi.mocked(host._pressClip).mockImplementation(() => {
+      handler.onPointerCancel(pointerEvent('pointercancel'));
+    });
     handler.onPointerMove(pointerEvent('pointermove', { clientX: 120 }));
     expect(handler.isActive).toBe(false);
     handler.onPointerUp(pointerEvent('pointerup', { clientX: 120 }));

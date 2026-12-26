@@ -11,6 +11,7 @@ import {
   isMainButtonPress,
   readableText,
   remapBindings,
+  shownValue,
   takenByShortcutsFirst,
 } from '@waveform-playlist/core';
 import { clipFacts, clipRows } from '@waveform-playlist/engine';
@@ -27,6 +28,7 @@ import {
 import { useClipInteraction } from '../contexts/ClipInteractionContext';
 import { useViewSnap } from '../hooks/useSnapFunction';
 import type { TrackClipPeaks } from '../WebAudioProvider';
+import { warnOnce } from './partWarnings';
 import { UntitledTrackContext, WaveformViewIdentityContext } from './waveformLayoutContext';
 
 /** What the tracks part puts on its element while the clips are a list. */
@@ -87,10 +89,7 @@ function drawnRows(
  * The list, for the tracks part: empty, with nothing to put on the element,
  * while clips cannot be edited here and where there is none.
  */
-export function useClipList(
-  peaksDataArray: readonly TrackClipPeaks[],
-  label: string | undefined
-): ClipList {
+export function useClipList(peaksDataArray: readonly TrackClipPeaks[], label: unknown): ClipList {
   const arrangement = useArrangementOptional();
   const wiring = useClipListWiringOptional();
   const controls = useEditorControlsOptional();
@@ -101,6 +100,19 @@ export function useClipList(
   const snap = useViewSnap(sampleRate, samplesPerPixel);
   const editor = useShortcutsEditor();
   const bindings = useMemo(() => remapBindings(DEFAULT_CLIP_SHORTCUTS, shortcuts), [shortcuts]);
+
+  if (label != null && typeof label !== 'string') {
+    try {
+      if (process.env.NODE_ENV !== 'production') {
+        warnOnce(
+          `<WaveformTracks clipLabel> must be a string: ${shownValue(label)} ` +
+            `is replaced by ${DEFAULT_CLIP_LIST_LABEL}.`
+        );
+      }
+    } catch {
+      // No `process` (no bundler): a production page.
+    }
+  }
 
   if (!enabled || !arrangement || !wiring || !controls) return NO_CLIPS;
   const rows = drawnRows(clipRows(arrangement.getTracks()), peaksDataArray);
