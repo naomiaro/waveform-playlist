@@ -217,6 +217,37 @@ describe('an outside change cancels a React drag (#848)', () => {
     expect(view.arrangement.canUndo).toBe(false);
   });
 
+  it('a zoom stops the drag in the commit that draws it, before a paint', async () => {
+    const stopsInCommit: number[] = [];
+    let stop: { mock: { calls: unknown[] } } | undefined;
+    // Its layout effect runs after those of what is inside it, and before a passive one.
+    const Outside: React.FC<React.PropsWithChildren> = ({ children }) => {
+      const { samplesPerPixel } = useZoom();
+      React.useLayoutEffect(() => {
+        if (stop) stopsInCommit.push(stop.mock.calls.length);
+      }, [samplesPerPixel]);
+      return children;
+    };
+    renderWithArrangement([track('A', [clip('c', 2, 1)])], {
+      children: (
+        <Outside>
+          <ClipInteractionProvider>
+            <Probe />
+            <WaveformEditor />
+          </ClipInteractionProvider>
+        </Outside>
+      ),
+    });
+    await act(flush);
+    await startDrag(draggableOf('c', 'left'));
+    stop = vi.spyOn(manager!.actions, 'stop');
+    await act(async () => {
+      zoom.zoomOut();
+      await flush();
+    });
+    expect(stopsInCommit).toEqual([1]);
+  });
+
   describe('the clips stop being editable while one is held', () => {
     interface Page {
       enabled: boolean;

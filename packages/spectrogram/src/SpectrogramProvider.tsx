@@ -375,6 +375,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
       channelIndex: number,
       gen: number
     ): Promise<Drawn> => {
+      if (spectrogramGenerationRef.current !== gen) return [];
       // Indices are derived from channel 0's registry; this channel may have
       // registered fewer canvases so far (#562). Skipped chunks render on the
       // next pass — registration bumps spectrogramCanvasVersion.
@@ -745,6 +746,14 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
     [arrangement]
   );
 
+  // The next pass draws them. The pass in flight ends now, not when that one
+  // starts: its indices are of the canvases there were, and an id can name a
+  // new canvas, which it would draw from the part of the old one.
+  const canvasesChanged = useCallback(() => {
+    spectrogramGenerationRef.current += 1;
+    setSpectrogramCanvasVersion((v) => v + 1);
+  }, []);
+
   const registerSpectrogramCanvas = useCallback(
     (reg: SpectrogramCanvasRegistration) => {
       const pool = ensureWorkerPool();
@@ -783,29 +792,31 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
           /* no process: production */
         }
       }
-      setSpectrogramCanvasVersion((v) => v + 1);
+      canvasesChanged();
     },
-    [ensureWorkerPool]
+    [ensureWorkerPool, canvasesChanged]
   );
 
-  const unregisterSpectrogramCanvas = useCallback((canvasId: string) => {
-    canvasHeightsRef.current.delete(canvasId);
-    canvasRangesRef.current.delete(canvasId);
-    onDrawnRef.current.delete(canvasId);
-    const pool = spectrogramWorkerRef.current;
-    if (pool) {
-      try {
-        pool.unregisterCanvas(canvasId);
-      } catch (err) {
-        console.warn(
-          `[waveform-playlist] unregisterCanvas failed for ${canvasId}: ${err instanceof Error ? err.message : String(err)}`
-        );
+  const unregisterSpectrogramCanvas = useCallback(
+    (canvasId: string) => {
+      canvasHeightsRef.current.delete(canvasId);
+      canvasRangesRef.current.delete(canvasId);
+      onDrawnRef.current.delete(canvasId);
+      const pool = spectrogramWorkerRef.current;
+      if (pool) {
+        try {
+          pool.unregisterCanvas(canvasId);
+        } catch (err) {
+          console.warn(
+            `[waveform-playlist] unregisterCanvas failed for ${canvasId}: ${err instanceof Error ? err.message : String(err)}`
+          );
+        }
       }
-    }
 
-    if (!spectrogramCanvasRegistryRef.current.remove(canvasId)) return;
-    setSpectrogramCanvasVersion((v) => v + 1);
-  }, []);
+      if (spectrogramCanvasRegistryRef.current.remove(canvasId)) canvasesChanged();
+    },
+    [canvasesChanged]
+  );
 
   const renderMenuItems = useCallback(
     (props: {

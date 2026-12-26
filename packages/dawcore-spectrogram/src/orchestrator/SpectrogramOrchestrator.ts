@@ -121,11 +121,12 @@ export class SpectrogramOrchestrator extends EventTarget {
   protected disposed = false;
   protected renderInFlight = false;
   protected renderQueued = false;
-  // Timeline origin of each channel of a clip (while a clip is trimmed one
-  // channel can have its new canvases before the other) (globalPixelOffset - chunkIndex * MAX_CANVAS_WIDTH)
-  // with a live canvas count — used to detect layout-contract violations.
-  // The origin resets once all of a clip's canvases unregister, so a moved
-  // clip re-registering at a new position doesn't false-positive.
+  // Timeline origin (globalPixelOffset - chunkIndex * MAX_CANVAS_WIDTH) of each
+  // channel of a clip, with a live canvas count — used to detect
+  // layout-contract violations. Per channel: while a clip is trimmed, one
+  // channel can have its new canvases before the other. The origin resets once
+  // all canvases of the channel unregister, so a moved clip re-registering at
+  // a new position doesn't false-positive.
   protected clipOrigins = new Map<string, { originPx: number; canvasCount: number }>();
   // Tracks which trackIds have already emitted `viewport-ready` for the
   // current generation. Cleared on every generation bump (setViewport with a
@@ -471,7 +472,7 @@ export class SpectrogramOrchestrator extends EventTarget {
   ): Promise<boolean> {
     let drawn = true;
     if (canvases.length === 0) return drawn;
-    const groups = groupRenderableChunks(canvases);
+    const groups = renderGroups(canvases);
     for (const group of groups) {
       if (this.generation !== generation || this.disposed) return drawn;
       if (!(await this.renderGroup(group, generation, viewport))) drawn = false;
@@ -483,10 +484,10 @@ export class SpectrogramOrchestrator extends EventTarget {
    * Renders one group. Returns false when its computation was dropped, or its
    * clip was replaced before the draw found the cache empty, and another pass
    * is queued (registerClip queues one for a clip registered again meanwhile
-   * that still has canvases, #928): that pass draws it. True otherwise, also
-   * when there is nothing to draw or nothing will draw it.
+   * that still has canvases, #928): that pass draws it. The same for canvases
+   * replaced while their FFT ran. True otherwise, also when there is nothing
+   * to draw or nothing will draw it.
    */
-
   protected async renderGroup(
     group: CanvasEntry[],
     generation: number,
@@ -510,8 +511,8 @@ export class SpectrogramOrchestrator extends EventTarget {
     // errors follow the same rules as the first one's.
     for (let retried = false; ; retried = true) {
       try {
-        await this.renderGroupOnce(group, generation, viewport, clip);
-        return true;
+        const isWhole = await this.renderGroupOnce(group, generation, viewport, clip);
+        return isWhole || !this.renderQueued;
       } catch (err) {
         const action = clipErrorAction(err, this.generation === generation && !this.disposed);
         if (action === 'end-pass') throw err;
@@ -539,12 +540,13 @@ export class SpectrogramOrchestrator extends EventTarget {
     }
   }
 
+  /** False when a canvas of the group was replaced meanwhile, and so not drawn. */
   protected async renderGroupOnce(
     group: CanvasEntry[],
     generation: number,
     viewport: ViewportState,
     entry: ClipEntry
-  ): Promise<void> {
+  ): Promise<boolean> {
     const first = group[0];
     // Read once: the clip can get another part while the FFT runs.
     const clip = { ...entry, ...first.part };
@@ -579,11 +581,11 @@ export class SpectrogramOrchestrator extends EventTarget {
       },
       generation
     );
-    if (this.generation !== generation || this.disposed) return;
+    if (this.generation !== generation || this.disposed) return false;
     // The ids of canvases replaced meanwhile name new ones, which are drawn by
     // the pass their registration queued.
     const current = group.filter((c) => this.canvases.get(c.canvasId) === c);
-    if (current.length === 0) return;
+    if (current.length === 0) return false;
     const pixelOffsets = current.map((c) => c.chunkIndex * MAX_CANVAS_WIDTH);
 
     // The worker cannot import core, so it is given the sample of each column.
@@ -616,6 +618,7 @@ export class SpectrogramOrchestrator extends EventTarget {
       generation
     );
     this.reportDrawn(current);
+    return current.length === group.length;
   }
 
   /** Calls `onDrawn` of the canvases still registered that have not had it called. */
@@ -638,7 +641,7 @@ export class SpectrogramOrchestrator extends EventTarget {
     viewport: ViewportState
   ): Promise<void> {
     if (canvases.length === 0) return;
-    const groups = groupRenderableChunks(canvases);
+    const groups = renderGroups(canvases);
     for (const group of groups) {
       if (this.generation !== generation || this.disposed) return;
       await this.yieldUntilIdle();
@@ -666,6 +669,17 @@ export class SpectrogramOrchestrator extends EventTarget {
       }
     });
   }
+}
+
+/** The groups drawn together: neighbouring chunks of one channel, made for one part. */
+function renderGroups(canvases: readonly CanvasEntry[]): CanvasEntry[][] {
+  const byPart = new Map<string, CanvasEntry[]>();
+  for (const canvas of canvases) {
+    const { part } = canvas;
+    const key = part ? `${part.offsetSamples}-${part.durationSamples}` : '';
+    byPart.set(key, [...(byPart.get(key) ?? []), canvas]);
+  }
+  return [...byPart.values()].flatMap(groupRenderableChunks);
 }
 
 const originKey = ({ clipId, channelIndex }: Pick<CanvasEntry, 'clipId' | 'channelIndex'>) =>

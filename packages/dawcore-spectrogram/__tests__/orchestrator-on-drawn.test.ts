@@ -19,7 +19,7 @@ const canvas = (more: Partial<CanvasRegistration> = {}): CanvasRegistration => (
   ...more,
 });
 
-function setup() {
+function setup(visibleEndPx = 500) {
   const { orch, mockPool } = makeOrchestratorWithMockPool({ fftSize: 256 });
   orch.registerClip({
     clipId: 'c',
@@ -31,9 +31,9 @@ function setup() {
   });
   orch.setViewport({
     visibleStartPx: 0,
-    visibleEndPx: 500,
+    visibleEndPx,
     bufferStartPx: 0,
-    bufferEndPx: 500,
+    bufferEndPx: visibleEndPx,
     samplesPerPixel: 100,
   });
   /** The draws the worker was asked for, each finished by the test. */
@@ -102,13 +102,43 @@ describe('SpectrogramOrchestrator: onDrawn', () => {
     orch.unregisterCanvas('one');
     orch.setClipPart('c', { offsetSamples: 4000, durationSamples: 44000 });
     orch.registerCanvas(canvas({ onDrawn: second }));
+    const ready = vi.fn();
+    orch.addEventListener('viewport-ready', ready);
     computed();
     await settle();
     expect(mockPool.renderChunks.mock.calls.map(([{ cacheKey }]) => cacheKey)).toEqual(['k']);
+    expect(ready).not.toHaveBeenCalled(); // nothing is drawn yet
     draws[0].finish();
     await settle();
+    expect(ready).toHaveBeenCalledTimes(1);
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it('a track is not ready while canvases that replaced the drawn ones wait', async () => {
+    const { orch, mockPool, draws } = setup(1500);
+    let computed = () => {};
+    mockPool.computeFFT.mockImplementationOnce(
+      () => new Promise((resolve) => (computed = () => resolve({ cacheKey: 'old' })))
+    );
+    const ready = vi.fn();
+    orch.addEventListener('viewport-ready', ready);
+    const two = { canvasId: 'two', chunkIndex: 1, globalPixelOffset: 1000 };
+    orch.registerCanvas(canvas({ widthPx: 1000 }));
+    orch.registerCanvas(canvas(two));
+    await settle();
+    // One of the two canvases is another one by the time the FFT is there.
+    orch.unregisterCanvas('two');
+    orch.registerCanvas(canvas(two));
+    computed();
+    await settle();
+    draws[0].finish();
+    await settle();
+    expect(draws.map(({ ids }) => ids)).toEqual([['one'], ['one', 'two']]);
+    expect(ready).not.toHaveBeenCalled();
+    draws[1].finish();
+    await settle();
+    expect(ready).toHaveBeenCalledTimes(1);
   });
 
   it('one that throws stops neither the other canvases nor the draw', async () => {

@@ -4,9 +4,9 @@ import type { AudioClip, TrackId } from '@waveform-playlist/core';
 /**
  * What a clip gives the spectrogram: its audio, the track that draws it, and
  * the part of the buffer it plays, in the buffer's own samples. The
- * orchestrator's registration holds the same four, so a change of any of them
- * (new audio, a move to another track, a trim, a split's left half) needs a
- * registration again.
+ * orchestrator's registration holds the same four. New audio or another track
+ * needs a registration again; another part of the same audio (a trim, a slip,
+ * a split's left half) is told with `setClipPart`.
  */
 export interface SpectrogramPart {
   readonly buffer: AudioBuffer;

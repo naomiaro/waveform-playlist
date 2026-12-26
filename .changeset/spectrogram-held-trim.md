@@ -7,7 +7,7 @@
 '@dawcore/components': patch
 ---
 
-A spectrogram clip whose edge is held keeps its picture in its place on the timeline, and the part that comes free is drawn while the edge is held, in both editors. In `<daw-editor>` the picture slid along with a left edge, and the free part stayed empty until the release. In the React editor it went blank for a moment at each move.
+A spectrogram clip whose edge is held keeps its picture in its place on the timeline, and the part that comes free is drawn while the edge is held, in both editors. In `<daw-editor>` the picture slid along with a left edge, and the free part stayed empty until the release. In the React editor it went blank for a moment at each move. There a drag could also log `Spectrogram worker error … (reading 'match')` when canvases came and went while others were drawn.
 
 A zoom while a clip is moved or trimmed by the pointer cancels the drag, in both editors, as Escape does: nothing is stored and there is no undo step. In `<daw-editor>` so does a change of the tempo under the clip. Before, the clip was drawn at a wrong place or width.
 

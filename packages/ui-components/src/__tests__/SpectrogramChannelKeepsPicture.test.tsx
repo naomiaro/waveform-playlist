@@ -134,6 +134,39 @@ describe('SpectrogramChannel keeps the picture until the new one is drawn', () =
     expect(canvases()).toHaveLength(1);
   });
 
+  it('the time is counted anew for each wait', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { trim, registered } = mount(at(120, 600));
+    trim(at(130, 590)); // waits for the first picture
+    act(() => vi.advanceTimersByTime(SPECTROGRAM_DRAW_LIMIT_MS / 2));
+    trim(at(120, 600)); // back: nothing waits
+    trim(at(140, 580));
+    act(() => vi.advanceTimersByTime(SPECTROGRAM_DRAW_LIMIT_MS - 1));
+    expect(registered).toHaveLength(1);
+    act(() => vi.advanceTimersByTime(1));
+    expect(registered).toHaveLength(2);
+  });
+
+  // Only the first canvas of each picture is drawn before the next move, as the
+  // worker draws what is on the screen first: the others never cover an old one.
+  it.each([
+    ['outward', -2],
+    ['inward', 2],
+  ])('a long drag %s keeps the canvases of one old picture', (_what, step) => {
+    const page = mount(at(2000, 6000));
+    const chunks = page.canvases().length;
+    page.draw();
+    let most = 0;
+    for (let i = 1; i <= 60; i++) {
+      page.trim(at(2000 + i * step, 6000 - i * step));
+      most = Math.max(most, page.canvases().length);
+      act(() => page.registered.splice(0)[0]?.onDrawn!());
+      frame();
+      frame();
+    }
+    expect(most).toBeLessThanOrEqual(2 * (chunks + 1));
+  });
+
   it.each([
     ['zoom', { length: 300 }],
     ['height', { waveHeight: 40 }],

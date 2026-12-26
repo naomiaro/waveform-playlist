@@ -63,6 +63,38 @@ describe('SpectrogramOrchestrator.setClipPart', () => {
     expect(computedParts(mockPool)).toEqual([{ offsetSamples: 10000, durationSamples: 20000 }]);
   });
 
+  it('a canvas keeps the part it was made for over a second change', async () => {
+    const { orch, mockPool } = await drawn();
+    orch.setClipPart('c', { offsetSamples: 4000, durationSamples: 26000 });
+    orch.setClipPart('c', { offsetSamples: 6000, durationSamples: 24000 });
+    orch.setColorMap('magma');
+    await settle();
+    expect(computedParts(mockPool)).toEqual([{ offsetSamples: 10000, durationSamples: 20000 }]);
+  });
+
+  it('draws neighbouring chunks of one channel each from its own part', async () => {
+    const { orch, mockPool } = await drawn();
+    const part = { offsetSamples: 4000, durationSamples: 26000 };
+    orch.setClipPart('c', part);
+    orch.registerCanvas({
+      ...canvas('two'),
+      chunkIndex: 1,
+      globalPixelOffset: 1000,
+    });
+    orch.setViewport({
+      visibleStartPx: 0,
+      visibleEndPx: 1500,
+      bufferStartPx: 0,
+      bufferEndPx: 1500,
+      samplesPerPixel: 10,
+    });
+    await settle();
+    expect(computedParts(mockPool)).toEqual([
+      { offsetSamples: 10000, durationSamples: 20000 },
+      part,
+    ]);
+  });
+
   it('a clip registered again is drawn whole from its new part', async () => {
     const { orch, mockPool } = await drawn();
     const part = { offsetSamples: 500, durationSamples: 9000 };

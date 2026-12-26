@@ -232,6 +232,16 @@ describe('<daw-editor>: the tempo changes while an edge is held', () => {
     expect(trims).toHaveBeenCalledTimes(1);
   });
 
+  it('a tempo the callbacks do not give moves nothing, and leaves the trim', async () => {
+    const { editor, settled, hold } = await mounted({ callbacks: true });
+    hold('right', -48);
+    const samples = editor.renderSamplesPerPixel;
+    editor.bpm = 60;
+    await settled();
+    expect(editor.renderSamplesPerPixel).not.toBe(samples);
+    expect(editor._clipPointer.isDragging).toBe(true);
+  });
+
   it('in time mode, ticks per pixel draw nothing and leave the trim', async () => {
     const { editor, settled, hold } = await mounted({ callbacks: false });
     editor.scaleMode = 'temporal';

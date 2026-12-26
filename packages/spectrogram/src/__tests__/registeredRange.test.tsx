@@ -351,7 +351,7 @@ describe('SpectrogramProvider calls onDrawn', () => {
     resetCalls();
     const held: Array<() => void> = [];
     fake.holdDraw = () => new Promise((resolve) => held.push(resolve));
-    return { finish: () => act(async () => held.shift()!()) };
+    return { finish: () => act(async () => held.shift()!()), held };
   }
   const channel = (channelIndex: number, extra: Partial<SpectrogramCanvasRegistration>) =>
     registration({ canvasId: `c1-ch${channelIndex}-chunk0`, channelIndex, ...extra });
@@ -390,6 +390,40 @@ describe('SpectrogramProvider calls onDrawn', () => {
     await finish(); // the draw of the first
     expect(first).not.toHaveBeenCalled();
     expect(second).not.toHaveBeenCalled();
+    await finish();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it('not of the canvas before, for one registered under its id without a callback', async () => {
+    const { finish } = await mountHeld();
+    const first = vi.fn();
+    await register(channel(0, { onDrawn: first }));
+    await register(channel(0, {}));
+    await finish();
+    await finish();
+    expect(first).not.toHaveBeenCalled();
+  });
+
+  it('a canvas replaced meanwhile ends the pass at once, before React draws again', async () => {
+    const { finish, held } = await mountHeld();
+    const second = vi.fn();
+    await act(async () => {
+      fake.integration!.registerSpectrogramCanvas(channel(0, {}));
+      fake.integration!.registerSpectrogramCanvas(channel(1, {}));
+      const next = { canvasId: 'c1-ch1-chunk1', chunkIndex: 1 };
+      fake.integration!.registerSpectrogramCanvas(channel(1, next));
+    });
+    expect(fake.renderChunks).toHaveLength(1); // of channel 0, held
+    await act(async () => {
+      fake.integration!.unregisterSpectrogramCanvas('c1-ch1-chunk0');
+      fake.integration!.registerSpectrogramCanvas(channel(1, { onDrawn: second }));
+      held.shift()!();
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      // The new canvas of channel 1 would be drawn from the part of the old one.
+      expect(fake.renderChunks).toHaveLength(1);
+    });
+    expect(second).not.toHaveBeenCalled();
+    await finish();
     await finish();
     expect(second).toHaveBeenCalledTimes(1);
   });

@@ -52,7 +52,10 @@ interface ShownSpectrogramLayer {
  *
  * Only one new picture is on its way at a time: parts asked for meanwhile wait,
  * and the latest is drawn next. Otherwise a fast drag would replace each picture
- * before it was drawn.
+ * before it was drawn. And only one old picture stays: a drawn picture covers
+ * what is on screen, so what the ones before it could still show is off screen,
+ * and it would never be covered there where the worker is given only the
+ * canvases near the view. A long drag would keep one more at each step.
  *
  * Immutable: each change is a new object, or the same one when nothing changed.
  * Shared by `SpectrogramChannel` and `<daw-spectrogram>`, not meant for apps.
@@ -104,19 +107,19 @@ export class SpectrogramLayers {
     return this.with(part, this.layers).next(false);
   }
 
-  /** The worker has drawn a chunk of a layer. */
+  /** The worker has drawn a chunk of the top layer: one under it takes no report. */
   drawn(id: number, chunk: number): SpectrogramLayers {
-    const layer = this.layers.find((l) => l.id === id);
-    if (!layer || layer.drawn.has(chunk)) return this;
-    return this.replace({ ...layer, drawn: new Set([...layer.drawn, chunk]) }).next(false);
+    const { top } = this;
+    if (top.id !== id || top.drawn.has(chunk)) return this;
+    return this.changeTop({ drawn: new Set([...top.drawn, chunk]) }).next(false);
   }
 
   /** The worker was given a canvas for a chunk: empty, also where one was drawn that is gone. */
   registered(id: number, chunk: number): SpectrogramLayers {
-    const layer = this.layers.find((l) => l.id === id);
-    if (!layer || (layer.isGiven && !layer.drawn.has(chunk))) return this;
-    const drawn = new Set([...layer.drawn].filter((other) => other !== chunk));
-    return this.replace({ ...layer, drawn, isGiven: true });
+    const { top } = this;
+    if (top.id !== id || (top.isGiven && !top.drawn.has(chunk))) return this;
+    const drawn = new Set([...top.drawn].filter((other) => other !== chunk));
+    return this.changeTop({ drawn, isGiven: true });
   }
 
   /** `SPECTROGRAM_DRAW_LIMIT_MS` is over for a layer: it counts as drawn. */
@@ -131,11 +134,8 @@ export class SpectrogramLayers {
     return kept.length === layers.length ? next : new SpectrogramLayers(part, kept);
   }
 
-  private replace(layer: SpectrogramLayer): SpectrogramLayers {
-    return this.with(
-      this.part,
-      this.layers.map((l) => (l.id === layer.id ? layer : l))
-    );
+  private changeTop(change: Partial<SpectrogramLayer>): SpectrogramLayers {
+    return this.with(this.part, [...this.layers.slice(0, -1), { ...this.top, ...change }]);
   }
 
   /** The picture of the part that waits, once the one before it is there. */
@@ -143,7 +143,8 @@ export class SpectrogramLayers {
     // The worker draws what is on screen first and together, so one chunk is enough.
     if (this.top.isGiven && this.top.drawn.size === 0 && !isOver) return this;
     if (compareParts(this.top.part, this.part) === 'same') return this;
-    return this.with(this.part, [...this.layers, emptyLayer(this.top.id + 1, this.part)]);
+    const old = this.layers.filter((layer) => layer.drawn.size > 0).slice(-1);
+    return this.with(this.part, [...old, emptyLayer(this.top.id + 1, this.part)]);
   }
 
   /** The drawn chunks of a layer that no drawn chunk above it covers. */

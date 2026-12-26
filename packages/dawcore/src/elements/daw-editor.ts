@@ -717,14 +717,15 @@ export class DawEditorElement
     onDrawn?: () => void;
   }): void {
     const controller = this._ensureSpectrogramController();
-    // While the clip's edge is held, the part the drag shows.
     const part = this._spectrogramParts.get(reg.clipId);
-    if (part) {
-      const held = this._clipPointer.trimmedTimes(reg.clipId);
-      const shown = held ? spectrogramPart(part, part.buffer, part.trackId, held) : part;
-      controller.setClipPart(reg.clipId, shown);
-    }
+    if (part) controller.setClipPart(reg.clipId, this._shownSpectrogramPart(reg.clipId, part));
     controller.registerCanvas(reg);
+  }
+
+  /** What the canvases of a clip show of its audio: while its edge is held, the held part. */
+  private _shownSpectrogramPart(clipId: ClipId, part: SpectrogramPart): SpectrogramPart {
+    const held = this._clipPointer.trimmedTimes(clipId);
+    return held ? spectrogramPart(part, part.buffer, part.trackId, held) : part;
   }
 
   /** Called by <daw-spectrogram> on chunk unmount / element disconnect. */
@@ -778,10 +779,13 @@ export class DawEditorElement
   /**
    * Give the spectrogram controller a clip's part. Eagerly creates the
    * controller via `_ensureSpectrogramController` so the audio data is queued
-   * for the first render, even if no canvases have been registered yet.
+   * for the first render, even if no canvases have been registered yet. The
+   * canvases there are are drawn again from what is registered here, so it is
+   * the part they show.
    */
   private _registerSpectrogramPart(clipId: ClipId, part: SpectrogramPart): void {
-    const { buffer, trackId, offsetSamples, durationSamples } = part;
+    const { buffer, trackId } = part;
+    const { offsetSamples, durationSamples } = this._shownSpectrogramPart(clipId, part);
     const channelData: Float32Array[] = [];
     for (let i = 0; i < buffer.numberOfChannels; i++) {
       channelData.push(buffer.getChannelData(i));

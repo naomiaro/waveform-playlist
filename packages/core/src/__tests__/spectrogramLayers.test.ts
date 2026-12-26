@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SpectrogramLayers } from '../spectrogramLayers';
 
 type SpectrogramPart = SpectrogramLayers['part'];
@@ -71,6 +71,58 @@ describe('SpectrogramLayers', () => {
     const partly = moved.drawn(moved.top.id, 0);
     expect(shown(partly)[0]).toEqual([0, -100, [1]]);
     expect(shown(partly.drawn(partly.top.id, 1))).toEqual([[100, 0, [0, 1, 2]]]);
+  });
+
+  // The chunk on screen only: the others of each picture are never drawn.
+  it.each([
+    ['outward', -2],
+    ['inward', 2],
+  ])('a long drag %s keeps one old picture, whatever of it stays uncovered', (_what, step) => {
+    let layers = start(2000, 8000).drawn(0, 2).drawn(0, 3);
+    const counts = new Set<number>();
+    for (let i = 1; i <= 300; i++) {
+      layers = given(layers.show(part(2000 + i * step, 8000 - i * step)));
+      counts.add(layers.shown.length);
+      layers = layers.drawn(layers.top.id, 3);
+    }
+    expect([...counts]).toEqual([2]);
+  });
+
+  it('a picture that has another on top takes no report: its other canvases are gone', () => {
+    const moved = given(start(0, 1500).drawn(0, 0).drawn(0, 1).show(part(10, 1490)));
+    expect(moved.drawn(0, 1)).toBe(moved);
+    const partly = moved.drawn(moved.top.id, 0);
+    expect(partly.shown).toHaveLength(2);
+    expect(partly.registered(0, 0)).toBe(partly);
+  });
+
+  it.each([
+    [2, 2],
+    [3, 1],
+  ])('a width %i px off counts as the same scale only when rounding gives it', (off, kept) => {
+    const layers = start(0, 500).drawn(0, 0);
+    const wider = { ...part(0, 500 + off), duration: 5000 };
+    expect(layers.show(wider).shown).toHaveLength(kept);
+  });
+
+  it.each([600, 700])('a part with no audio of the picture on its way waits for nothing', (at) => {
+    const layers = start(100, 500).show(part(at, 500));
+    expect(layers.top.part.offset).toBe(at * 10);
+    expect(layers.isWaiting).toBe(false);
+  });
+
+  it('a drawn picture counts as on the screen after two frames', () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
+      frames.push(callback)
+    );
+    const seen = vi.fn();
+    SpectrogramLayers.onScreen(seen);
+    frames.shift()!(0);
+    expect(seen).not.toHaveBeenCalled();
+    frames.shift()!(0);
+    expect(seen).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
   });
 
   it('does not keep what lies outside the clip', () => {
