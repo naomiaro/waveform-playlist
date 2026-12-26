@@ -395,7 +395,7 @@ const removeTake = arrangement.addTake(take);
 removeTake();
 ```
 
-`takePosition(arrangement)` is where on the timeline a take that begins to capture now lies, in seconds: the playback position, or the cursor while nothing plays; 0 with no player on the arrangement. Read it as the capture begins, not when the take is asked for (an overdub's playback may have begun in between), and place the clip there:
+`takePosition(arrangement)` is where on the timeline a take that begins to capture now lies, in seconds: the playback position, or the cursor while nothing plays; 0 with no player on the arrangement. Read it as the capture begins, before the take's phase becomes `'recording'` (`takeSkip()` measures from the position read last), and not when the take is asked for (an overdub's playback may have begun in between), and place the clip there:
 
 ```typescript
 import { takePosition } from '@waveform-playlist/engine';
@@ -409,7 +409,7 @@ function onCaptureBegins() {
 The musician plays to what they hear, and playback is heard late: by the latency of the audio output and the adapter's `lookAhead`. The capture also begins before the playback: by a few milliseconds, or by a whole count-in. Skip both at the take's start, as both editors do, or the performance lands late. `takeSkip(arrangement, take)` returns how much, in seconds:
 
 - **The latency:** the `lookAhead`, plus the round trip the app gave the adapter (`roundTripLatency`), else the output latency (`outputLatency` of the adapter, else what the browser reports). The first reading above 0 stands for the rest of the take: a context that has just started reports 0. What the app gave counts as the adapter had it when the playback began, and a change after that is for the next take.
-- **What was captured before the playback began,** from the take's `captureStart()`. With `null` it counts as 0. While the playback has not begun, during a count-in, `takeSkip()` is more than was captured: nothing of the take is on the timeline yet.
+- **What was captured before the playback began,** from the take's `captureStart()`. With `null` it counts as 0. A capture that begins after the playback counts against the latency; the skip is never below 0, so one that begins later than the latency lies early by the rest. When the capture and the playback are on two audio contexts, it is accurate to the longer of their blocks: about 3 ms, or 10 with `latencyHint: 'playback'`. While the playback has not begun, during a count-in, `takeSkip()` is more than was captured: nothing of the take is on the timeline yet.
 
 It is 0 for a take without playback. Read it while the take runs, with each block of audio you capture, and before `removeTake()`: a take that was removed has none. Keep the audio you skip in the clip, before its `offset`, so that a trim of its left edge brings it back.
 

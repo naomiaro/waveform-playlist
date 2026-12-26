@@ -416,7 +416,7 @@ A take cannot be paused. `pause()`, the Play/Pause button (its label is then "St
 
 ### Recording latency
 
-A take skips at its start what was captured before the playback began (a few milliseconds, or a count-in) and what the playback is heard late, so that the performance lies where it was played: the adapter's look-ahead (0.1 s with Tone.js, none with `NativePlayoutAdapter`) and the output latency the browser reports. What is skipped stays in the clip's audio, before its `offset`: its left edge brings it back.
+A take skips at its start what was captured before the playback began (a few milliseconds, or a count-in) and what the playback is heard late, so that the performance lies where it was played: the adapter's look-ahead (0.1 s with Tone.js, none with `NativePlayoutAdapter`) and the output latency the browser reports. What is skipped stays in the clip's audio, before its `offset`: its left edge brings it back (move a clip that starts at 0 to the right first).
 
 With `adapter.setCountIn(true)` the native transport counts in for each take recorded with playback: the editor tells the adapter that a take runs. The playhead rests and the preview is empty until the bar, where the clip starts. A take stopped before the bar saves nothing and sends `daw-recording-error`.
 
@@ -1163,17 +1163,17 @@ grep -rnE --exclude-dir=node_modules "startRecording\(|daw-recording-clip-add" .
 ### A take starts where the playback did, also after a count-in, and keeps what it skips
 
 - **A count-in is no longer in the visible part of a take.** The clip landed late by the whole count-in: its first beat is now where the take began. The few milliseconds the capture is ahead without a count-in are skipped too, in the preview and in the clip.
-- **What a take skips stays in the clip's audio, before its `offset`.** Before, it was cut off, and the clip had `offset` 0. The left edge of the clip can be dragged out over it. `clip.offset` and `sourceDuration` of a recorded clip are larger by it.
+- **What a take skips stays in the clip's audio, before its `offset`.** Before, it was cut off, and the clip had `offset` 0. The left edge of the clip can be dragged out over it; move a clip that starts at 0 to the right first. `clip.offset` and `sourceDuration` of a recorded clip are larger by it.
 - **The count-in mode `'recording-only'`, the default, works by itself:** with `setCountIn(true)` the native transport counts in for a take recorded with playback, and for no other play. Before, it never did unless the page called `setRecording(true)`.
 - During a count-in the preview is empty. A take stopped before the bar sends `daw-recording-error` and saves nothing.
 
 **Find:**
 
 ```bash
-grep -rnE --exclude-dir=node_modules "setCountIn|setRecording\(|daw-recording-clip-add" .
+grep -rnE --exclude-dir=node_modules "setCountIn|setRecording\(|daw-recording-(clip-add|complete)" .
 ```
 
-**Replace with:** remove your own `setRecording()` calls around a take, and code that moves a recorded clip back. A page that turned the count-in on and wants none for a take calls `setCountIn(false)`.
+**Replace with:** remove your own `setRecording()` calls around a take, and code that moves a recorded clip back. A page that cancels `daw-recording-complete` and makes its own clip of the `audioBuffer` gives it the event's `offset`: a count-in is in it. A page that turned the count-in on and wants none for a take calls `setCountIn(false)`.
 
 ### On the Tone.js adapter, the playhead and the takes allow for the latency of the audio output
 

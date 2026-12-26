@@ -554,7 +554,7 @@ startRecording({ clipName: t('Recording') });
 
 ## Latency Compensation
 
-A musician plays to what they hear, and playback is heard a little late: by the latency of the audio output (the sound card, or Bluetooth headphones), and by the look-ahead of the adapter that plays (0.1 s with Tone.js, none with a `NativePlayoutAdapter`). The microphone is also open before the playback begins: a few milliseconds, or a whole count-in. A take skips both at its start, in the live preview and in the clip, so that the performance lies where it was played. What is skipped stays in the clip's audio, before its `offset`: drag the clip's left edge to bring it back. The playhead waits for the same latency during playback. A take recorded without playback is kept whole.
+A musician plays to what they hear, and playback is heard a little late: by the latency of the audio output (the sound card, or Bluetooth headphones), and by the look-ahead of the adapter that plays (0.1 s with Tone.js, none with a `NativePlayoutAdapter`). The microphone is also open before the playback begins: a few milliseconds, or a whole count-in. A take skips both at its start, in the live preview and in the clip, so that the performance lies where it was played. What is skipped stays in the clip's audio, before its `offset`: drag the clip's left edge to bring it back (move a clip that starts at 0 to the right first). The playhead waits for the same latency during playback. A take recorded without playback is kept whole.
 
 By default the latency of the output is what the browser reports. That figure can be wrong for a device, and it leaves out the latency of the input. An app that measured better values gives them to the playlist's adapter, in seconds:
 

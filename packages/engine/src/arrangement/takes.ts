@@ -89,6 +89,13 @@ export class Takes {
     return own.length > 0 ? own[own.length - 1].skip.get() : null;
   }
 
+  /** Where a capture that begins now lies: the last one asked for is where a take that starts is placed. */
+  place(position: number): void {
+    for (const { take, skip } of this._held) {
+      if (take.phase.getSnapshot() === 'starting') skip.place(position);
+    }
+  }
+
   /** Playback has begun: what the app has given is the takes', asked for or not. */
   beginSkip(): void {
     for (const { skip } of this._held) skip.begin();
@@ -121,6 +128,7 @@ export class Takes {
       if (!isHeld()) return;
       if (phase === 'stopping') skip.end();
       if (phase === 'recording') {
+        skip.capturing();
         this._held = this._held.map((held) =>
           held.take === take && !held.recorded ? { ...held, recorded: true } : held
         );

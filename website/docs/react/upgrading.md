@@ -375,7 +375,7 @@ grep -rnw useIntegratedRecording src
 
 A capture begins before the playback that runs with it. In v18 that time was in the clip, so the performance landed late by it: by some milliseconds (5 to 21 in our runs of a v19 prerelease, up to 85 with a slowed-down CPU), and by the whole bar with a count-in. Now the clip's `offset` skips it, in the live preview too, and the first beat of the playback is where the clip starts.
 
-- **The clip's `offset` is larger** by the time the capture was ahead, and its `duration` smaller. What is skipped stays in the clip's audio: drag its left edge to bring a count-in back.
+- **The clip's `offset` is larger** by the time the capture was ahead, and its `duration` smaller. What is skipped stays in the clip's audio: drag its left edge to bring a count-in back (move a clip that starts at 0 to the right first: nothing goes before 0).
 - **During a count-in the preview is empty.** It begins on the bar. A take that is stopped before the bar saves nothing and sets `error`.
 - **A count-in for recordings only works by itself.** With `setCountIn(true)` and the default mode, `'recording-only'`, the native transport counts in for every take that is recorded with playback, and for no other play. In v18 it never did unless your app called `setRecording(true)`.
 - **A capture of your own** gives its take a `captureStart()` and skips `takeSkip(arrangement, take)` ([Recording State](/docs/framework-agnostic/engine#volume)). **An adapter of your own** may have a `setRecording(recording)`, which the engine calls.

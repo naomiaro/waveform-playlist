@@ -434,7 +434,11 @@ export class ArrangementImpl implements Arrangement {
       };
     },
     isPlaying: () => this._players().some((playback) => playback.isPlaying()),
-    position: () => this._players()[0]?.position() ?? 0,
+    position: () => {
+      const position = this._players()[0]?.position() ?? 0;
+      this._takes.place(position);
+      return position;
+    },
     sampleRate: () => this._players()[0]?.sampleRate?.() ?? null,
     samplesPerPixel: () => this._players()[0]?.samplesPerPixel?.() ?? null,
     skip: (of) => {

@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTrack } from '@waveform-playlist/core';
-import { createArrangement, takeSkip } from '../arrangement';
+import { createArrangement, takePosition, takeSkip } from '../arrangement';
 import { EditorEngine } from '../EditorEngine';
 import { fakeTake } from './helpers/fakeTake';
 import { recordingAdapter } from './helpers/recordingAdapter';
@@ -51,7 +51,7 @@ async function overdub({ rest = 0, hasPlayEnd = true } = {}) {
     capture.currentTime += seconds;
   };
   const skipped = () => takeSkip(arrangement, take.take);
-  return { arrangement, engine, take, remove, pass, skipped, context };
+  return { arrangement, engine, take, remove, pass, skipped, context, capture };
 }
 
 afterEach(() => {
@@ -214,6 +214,109 @@ describe('takeSkip: what was captured before the playback began', () => {
     capture.currentTime += 0.1;
     pass(0.1);
     expect(takeSkip(arrangement, take)).toBeCloseTo(LATE, 9);
+  });
+
+  it('a capture that begins a little after the playback is late in the audio: less is skipped', async () => {
+    const { arrangement, engine, remove, pass } = await overdub();
+    remove();
+    const { take, capture, begin } = startingTake();
+    arrangement.addTake(take);
+    // Placed at rest: the clip starts where the playback does.
+    expect(takePosition(arrangement)).toBe(0);
+    engine.play();
+    pass(0.016);
+    capture.currentTime += 0.016;
+    begin();
+    pass(0.2);
+    capture.currentTime += 0.2;
+    expect(takeSkip(arrangement, take)).toBeCloseTo(LATE - 0.016, 9);
+  });
+
+  it('placed in the middle of a play: only what passed since that position counts', async () => {
+    const { arrangement, engine, remove, pass } = await overdub();
+    remove();
+    const { take, capture, begin } = startingTake();
+    arrangement.addTake(take);
+    engine.play(5);
+    pass(0.4);
+    capture.currentTime += 0.4;
+    expect(takePosition(arrangement)).toBeCloseTo(5.4, 9);
+    pass(0.01);
+    capture.currentTime += 0.01;
+    begin();
+    pass(0.2);
+    capture.currentTime += 0.2;
+    expect(takeSkip(arrangement, take)).toBeCloseTo(LATE - 0.01, 9);
+  });
+
+  it('is never below 0: a capture that begins later than the playback is heard skips nothing', async () => {
+    const { arrangement, engine, remove, pass } = await overdub();
+    remove();
+    const { take, capture, begin } = startingTake();
+    arrangement.addTake(take);
+    takePosition(arrangement);
+    engine.play();
+    pass(LATE + 0.05);
+    capture.currentTime += LATE + 0.05;
+    begin();
+    pass(0.2);
+    capture.currentTime += 0.2;
+    expect(takeSkip(arrangement, take)).toBe(0);
+  });
+
+  describe('a clock that moves between two readings', () => {
+    /** Both clocks move by `step` at the reads of the capture's clock `moves` says. */
+    async function jumping(step: number, moves: (read: number) => boolean) {
+      const all = await overdub();
+      const { capture, context, engine, pass } = all;
+      pass(0.016);
+      engine.play(5);
+      pass(0.5);
+      let now = capture.currentTime;
+      let reads = 0;
+      Object.defineProperty(capture, 'currentTime', {
+        get: () => {
+          const read = now;
+          if (moves(++reads)) {
+            now += step;
+            context.currentTime += step;
+          }
+          return read;
+        },
+      });
+      return { ...all, reads: () => reads };
+    }
+
+    it('is read again until it stood still', async () => {
+      const { skipped } = await jumping(0.0087, (read) => read <= 3);
+      expect(skipped()).toBeCloseTo(0.016 + LATE, 9);
+    });
+
+    it('that never stands still: a bounded number of times, off by one step at most', async () => {
+      const step = 0.0001;
+      const { skipped, reads } = await jumping(step, () => true);
+      expect(Math.abs(skipped() - (0.016 + LATE))).toBeLessThan(step * 1.01);
+      expect(reads()).toBeLessThan(50);
+      const first = skipped();
+      expect(skipped()).toBe(first);
+    });
+
+    it('that never stands still: the reading with the smallest step counts', async () => {
+      const { capture, context, skipped } = await jumping(0, () => false);
+      let now = capture.currentTime;
+      const { currentTime } = context;
+      const from = now;
+      let reads = 0;
+      Object.defineProperty(capture, 'currentTime', {
+        get: () => {
+          const read = now;
+          now += ++reads === 5 ? 0.0001 : 0.01;
+          context.currentTime = currentTime + now - from;
+          return read;
+        },
+      });
+      expect(Math.abs(skipped() - (0.016 + LATE))).toBeLessThan(0.00011);
+    });
   });
 
   it('a take without playback skips nothing, however long it runs', async () => {

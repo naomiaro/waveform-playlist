@@ -87,7 +87,8 @@ async function recordTake(input: TakeInput): Promise<TakeResult> {
               lookAhead: input.lookAhead,
               given: undefined,
               reported: () => input.outputLatency,
-              played: () => 1,
+              playedFrom: 0,
+              position: () => 1,
             }
           : null,
     }
@@ -152,7 +153,7 @@ function playedLate() {
       position: () => 0,
       latency: () =>
         player.isPlaying
-          ? { lookAhead: 0, given: 0.12, reported: () => 0, played: player.played }
+          ? { lookAhead: 0, given: 0.12, reported: () => 0, playedFrom: 0, position: player.played }
           : null,
     }
   );

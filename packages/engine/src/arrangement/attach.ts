@@ -219,7 +219,9 @@ export function isPlaybackRunning(arrangement: Arrangement): boolean {
 /**
  * For a capture: where a take that begins to record now is on the timeline,
  * in seconds. The playback position (the overdub may have begun first), or
- * the cursor; 0 while nothing plays the arrangement.
+ * the cursor; 0 while nothing plays the arrangement. A take that is `'starting'`
+ * is placed there for `takeSkip()`: read it as the capture begins, before the
+ * take's phase becomes `'recording'`.
  */
 export function takePosition(arrangement: Arrangement): number {
   return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.position() ?? 0;
@@ -245,7 +247,8 @@ export function playbackSamplesPerPixel(arrangement: Arrangement): number | null
  * was heard. Two parts:
  *
  * - what was captured before the playback began (`RecordingTake.captureStart`),
- *   a count-in included;
+ *   a count-in included; a capture that began later than the playback counts
+ *   against the latency;
  * - how late the musician hears the playback: the adapter's `lookAhead`, and
  *   the round trip the app gave it, else its output latency, as the adapter had
  *   them when the playback began.

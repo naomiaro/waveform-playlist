@@ -13,9 +13,10 @@ export interface PlaybackLatency {
   readonly given: number | undefined;
   /** What the browser says now, in seconds; 0 while it does not know. */
   reported(): number;
-  /** How far the position has moved since the playback was started, in seconds;
-   *  0 while it rests (a count-in). */
-  played(): number;
+  /** The position the playback was started at, in seconds. */
+  readonly playedFrom: number;
+  /** Where it is now, in seconds; `playedFrom` while it rests (a count-in). */
+  position(): number;
 }
 
 /** In seconds, with the app's value as the adapter has it now. */
@@ -32,6 +33,9 @@ const RESTS_BELOW_SECONDS = 1e-6;
 /** Added while the playback has not begun, so that audio which is still on its
  *  way when the take is stopped is skipped too. The stop waits 1.25 s at most. */
 const NOT_BEGUN_MARGIN_SECONDS = 2;
+/** A context's clock moves a block at a time, or several: it stands still long
+ *  enough for two readings nearly always, and never in a clock without blocks. */
+const CLOCK_READINGS = 10;
 
 /**
  * One value for a take: the latency and the lead, each kept once it is known.
@@ -45,16 +49,23 @@ const NOT_BEGUN_MARGIN_SECONDS = 2;
  * above 0. That one stands, also after playback has stopped. What plays while
  * the take is being saved is not its playback.
  *
- * The lead: what was captured before the first sound of the playback. How long
- * the capture has run less how long the playback has, both read at one moment,
- * so that they can be on two audio contexts. Known from the first reading in
- * which the position has moved; a seek or a tempo after it changes nothing.
+ * The lead: what was captured before the playback came to where the take is
+ * placed. How long the capture has run less how far the playback has moved from
+ * there, both read at one moment, so that they can be on two audio contexts:
+ * each clock moves in blocks of its own, and the lead is then off by up to the
+ * longer block (3 ms, or 10 with `latencyHint: 'playback'`). Known from the first
+ * reading in which the position has moved; a seek or a tempo after it changes
+ * nothing. Below 0 when the capture began later than that: less of the latency
+ * is skipped, and none of it at most. A clip cannot start before its audio does,
+ * so a capture that is later than the latency lies early by the rest.
  */
 export class TakeSkip {
   private _latency = 0;
   private _isLatencyFinal = false;
   private _lead = 0;
   private _isLeadFinal = false;
+  /** How far the playback had come from where it started, at the take's place. */
+  private _placedAfter: number | null = null;
   /** What the app had given as the playback began; `null` before it does. */
   private _app: { readonly given: number | undefined } | null = null;
   private _isOver = false;
@@ -77,6 +88,23 @@ export class TakeSkip {
     });
   }
 
+  /** The capture begins, and its clip starts at `position`: in the middle of a play, if there is one. */
+  place(position: number): void {
+    this._attempt(() => {
+      const now = this._read();
+      this._placedAfter = now === null ? 0 : position - now.playedFrom;
+    });
+  }
+
+  /** It captures: placed at the position of now, unless it was placed. */
+  capturing(): void {
+    if (this._placedAfter !== null) return;
+    this._attempt(() => {
+      const now = this._read();
+      this._placedAfter = now === null ? 0 : now.position() - now.playedFrom;
+    });
+  }
+
   /** The take captures nothing more: read a last time. */
   end(): void {
     this.get();
@@ -93,7 +121,7 @@ export class TakeSkip {
         if (!this._isLeadFinal) this._takeLead(now);
       });
     }
-    return this._latency + this._lead;
+    return Math.max(0, this._latency + this._lead);
   }
 
   private _takeLatency(now: PlaybackLatency): void {
@@ -105,15 +133,36 @@ export class TakeSkip {
   }
 
   private _takeLead(now: PlaybackLatency): void {
-    const captured = this._captured();
+    const reading = this._readBoth(now);
     // Not capturing yet, or a capture that does not say since when.
-    if (captured === null) return;
-    const played = now.played();
+    if (reading === null) return;
+    const played = reading.position - now.playedFrom;
     this._isLeadFinal = played >= RESTS_BELOW_SECONDS;
-    // A capture that began after the playback is placed at the position of then.
     this._lead = this._isLeadFinal
-      ? Math.max(0, captured - played)
-      : captured + NOT_BEGUN_MARGIN_SECONDS;
+      ? reading.captured - (played - (this._placedAfter ?? 0))
+      : reading.captured + NOT_BEGUN_MARGIN_SECONDS;
+  }
+
+  /**
+   * The capture and the position of one moment. The clock can move between two
+   * reads, so it is read before and after the position until both agree; the
+   * closest reading counts when they never do.
+   */
+  private _readBoth(now: PlaybackLatency): { captured: number; position: number } | null {
+    let closest: { captured: number; position: number } | null = null;
+    let apart = Infinity;
+    let before = this._captured();
+    for (let n = 0; n < CLOCK_READINGS && before !== null && apart > 0; n++) {
+      const position = now.position();
+      const captured = this._captured();
+      if (captured === null) break;
+      if (captured - before < apart) {
+        apart = captured - before;
+        closest = { captured, position };
+      }
+      before = captured;
+    }
+    return closest;
   }
 
   /** How long the take has captured, in seconds. */

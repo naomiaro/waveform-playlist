@@ -30,6 +30,7 @@ export function takeLatencyOf(adapter: PlayoutAdapter, playedFrom: number): Play
     lookAhead: adapter.lookAhead ?? 0,
     given: given(adapter.roundTripLatency) ?? given(adapter.outputLatency),
     reported: () => reportedLatencyOf(adapter),
-    played: () => adapter.getCurrentTime() - playedFrom,
+    playedFrom,
+    position: () => adapter.getCurrentTime(),
   };
 }
