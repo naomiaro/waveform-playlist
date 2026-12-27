@@ -129,7 +129,7 @@ While a play waits, `isStarting` is true and `isPlaying` shows what was there be
 
 **Not mirrored from the engine:** the tracks, the mix and `canUndo` / `canRedo` are the arrangement's. `providerInternals/useArrangementView.ts` reads them with `useSyncExternalStore` over `arrangement.subscribe` and derives `tracks`, `peaksDataArray`, `duration` and `trackStates` during render; there is no `statechange` handler for them.
 
-**Not the engine's:** the play state ("The Play State Is Core's"). `currentTimeRef` is read from engine during playback via `getPlaybackTime()` (→ `engine.getCurrentTime()` → `Transport.seconds`).
+**Not the engine's:** the play state ("The Play State Is Core's"). `currentTimeRef` is read from engine during playback via `getPlaybackTime()` (→ `engine.getCurrentTime()` → the adapter's position).
 
 **The engine's own `stop`, `pause` and `play` are events of the play state** (#1297): `follow` in `WebAudioProvider.tsx` subscribes and sends `engineStopped`, `enginePaused` and `enginePlayed`. They cover the engine ending a play by itself (an adapter with `onPlaybackEnded`, the Tone path) and an app that calls the engine (`playoutRef.current.pause()`). The engine sends the same events for the provider's own calls; core drops those as echoes. An engine the provider has let go is not heard. The start of an `enginePlayed` is read from `engine.getState().currentTime`, never from the running clock: `resumesAnnotationPlay` compares it exactly. An end the app gives the engine is not seen (its `play` event carries none): a paused play of an annotation is then taken as carried on. The engine has to stand at the cursor for this, so every rest and every move at rest seeks it (`silence`, `place`, `seed`).
 

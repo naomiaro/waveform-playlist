@@ -2184,14 +2184,14 @@ editor.arrangement.setMusicalTime({
 
 ### The tempo changes only while nothing plays
 
-While the editor plays, waits to play (`isStarting`, a count-in) or records, until the take is saved, another `bpm` is ignored with a warning and `editor.bpm` still reads the tempo in use; `editor.arrangement.setMusicalTime()` and `editor.engine.setTempo()` throw an `Error`. Nothing has changed then. `timeSignature` and `meterEntries` are accepted at any time. Before, the tempo changed at once: every clip that sounded jumped to its new place, which skipped or repeated beats and could click. It may come back once audio can be stretched ([#1384](https://github.com/naomiaro/waveform-playlist/issues/1384)). Tempos and ramps set before Play are played through.
+While the editor plays, waits to play (`isStarting`, a count-in) or records, until the take is saved, another `bpm` is ignored with a warning and `editor.bpm` still reads the tempo in use; `editor.arrangement.setMusicalTime()` and `editor.engine.setTempo()` throw an `Error`. Nothing has changed then. `timeSignature` and `meterEntries` are accepted at any time. Before, the tempo changed at once: on the Tone.js adapter every clip that sounded jumped to its new place, which skipped or repeated beats and could click; on the native one it fell silent until the next clip began. It may come back once audio can be stretched ([#1384](https://github.com/naomiaro/waveform-playlist/issues/1384)). Tempos and ramps set before Play are played through.
 
 At rest everything keeps its beat: the paused or stopped cursor, the place a Stop returns to and the selection now move with the clips and the loop. Before, they kept their seconds, so Play after a pause went on from another beat. The React editor does the same.
 
 **Find:**
 
 ```bash
-grep -rnE --exclude-dir=node_modules "\.bpm *=[^=]|setAttribute\(['\"]bpm|setTempo\(|setMusicalTime\(" .
+grep -rnE --exclude-dir=node_modules "\.bpm *=([^=]|$)|setAttribute\(['\"]bpm|setTempo\(|setMusicalTime\(" .
 ```
 
 **Replace with:** pause, set the tempo and play again, or make the tempo control unavailable between `daw-starting` or `daw-play` and `daw-pause` or `daw-stop`:

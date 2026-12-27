@@ -22,5 +22,3 @@ In `<daw-editor>`, `timeSignature` and `meterEntries` reach the adapter, so the 
 New in core: `tempoOf(musicalTime, ppqn)`, which converts between seconds and ticks. New in engine, for an editor: `musicalTimePpqn(arrangement)`, the ppqn those ticks are counted in.
 
 **Breaking:** `TempoMap` and the types `TempoEntry` and `SetTempoOptions` moved from `@dawcore/transport` to `@waveform-playlist/core`, where ticks are plain numbers. `@dawcore/transport` does not export them any more.
-
-Peer ranges: `@waveform-playlist/engine` asks for `@waveform-playlist/core` `>=15.0.0-next.48`, `@waveform-playlist/playout` for engine `>=16.0.0-next.22`, and `@dawcore/components` for both and for `@dawcore/transport` `>=0.0.18-next.51`, the first versions with this.

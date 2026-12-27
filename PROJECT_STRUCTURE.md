@@ -33,7 +33,10 @@ waveform-playlist/
 │   ├── dawcore-native/    # Web Components + NativePlayoutAdapter (basic, multiclip, effects, record, …)
 │   ├── dawcore-tone/      # Web Components + TonePlayoutAdapter (Tone.js backend, MIDI, SoundFont)
 │   ├── dawcore-wam/       # WAM 2.0 plugins end-to-end (library picker, GUIs, Faust compilation, export)
-│   └── media-element-player/  # React MediaElementProvider starter (no Tone.js/playout deps)
+│   ├── faust-precompiled/ # Shared sources of the precompiled-Faust demo pages (no server of its own)
+│   ├── tone-transport/    # Shared sources of the Tone.js Transport demo pages (no server of its own)
+│   ├── media-element-player/  # React MediaElementProvider starter (no Tone.js/playout deps)
+│   └── react-starter/     # React WebAudioProvider starter on the Tone.js engine
 │
 ├── debug/                 # Standalone reproductions and debug apps
 │   ├── tonejs/            # HTML reproductions of upstream Tone.js bugs
@@ -47,7 +50,7 @@ waveform-playlist/
 │
 └── website/               # Docusaurus documentation site
     ├── src/
-    │   ├── components/examples/  # React example components (20 examples)
+    │   ├── components/examples/  # React example components
     │   │   ├── MinimalExample.tsx
     │   │   ├── StemTracksExample.tsx
     │   │   ├── StereoExample.tsx
@@ -1732,7 +1735,7 @@ const { formatTime } = useTimeFormat();
 
 ### Example Components
 
-See `website/src/components/examples/` for 20 complete examples covering minimal setup, stem tracks, effects, fades, recording, annotations, spectrogram, Web Components, and more. Standalone Vite apps in `examples/` (`dawcore-native`, `dawcore-tone`, `dawcore-wam`) cover the `@dawcore/*` Web Components stack.
+See `website/src/components/examples/` for complete examples covering minimal setup, stem tracks, effects, fades, recording, annotations, spectrogram, Web Components, and more. Standalone Vite apps in `examples/` (`dawcore-native`, `dawcore-tone`, `dawcore-wam`) cover the `@dawcore/*` Web Components stack.
 
 ### Documentation
 

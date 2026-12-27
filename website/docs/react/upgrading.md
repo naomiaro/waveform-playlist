@@ -796,7 +796,7 @@ To replace one list and keep the other: `arrangement.setMusicalTime({ ...arrange
 
 **Packages:** `@waveform-playlist/engine`, `browser`.
 
-`arrangement.setMusicalTime()` and `engine.setTempo()` throw an `Error` for another tempo while something plays, while a play waits to start (the audio context, a count-in) and during a take, until its clip is saved. Nothing has changed then. In v18 the tempo changed at once: every clip that sounded jumped to its new place, which skipped or repeated beats and could click. It may come back once audio can be stretched ([#1384](https://github.com/naomiaro/waveform-playlist/issues/1384)). Tempos and ramps set before Play are played through, and other time signatures are accepted at any time.
+`arrangement.setMusicalTime()` and `engine.setTempo()` throw an `Error` for another tempo while something plays, while a play waits to start (the audio context, a count-in) and during a take, until its clip is saved. Nothing has changed then. In v18 the tempo changed at once: on the Tone.js adapter every clip that sounded jumped to its new place, which skipped or repeated beats and could click; on the native one it fell silent until the next clip began. It may come back once audio can be stretched ([#1384](https://github.com/naomiaro/waveform-playlist/issues/1384)). Tempos and ramps set before Play are played through, and other time signatures are accepted at any time.
 
 At rest everything keeps its beat: the paused or stopped cursor, the place Stop returns to and the selection now move with the clips and the loop. In v18 they kept their seconds, so Play after a pause went on from another beat.
 
@@ -818,7 +818,7 @@ engine.setTempo(140);
 await play(); // from the same beat
 ```
 
-A paused play with an end (a selection, an annotation) keeps its end's beat too. Code that seeks after a tempo change to put the cursor back on its beat goes.
+A paused play of a tick-based annotation still ends on the annotation's beat; an annotation in seconds keeps its seconds. `play()` after a pause in a selection goes on past the selection's end, as before; Space and the Play button play to it. Code that seeks after a tempo change to put the cursor back on its beat goes.
 
 ## Tone.js's Transport runs at the tempos of the arrangement
 
@@ -835,7 +835,7 @@ While an engine plays the Tone.js adapter, `Tone.getTransport()` has the arrange
 **Find:**
 
 ```bash
-grep -rnE "getTransport\(\)|Tone\.Transport|\.bpm\b|\.PPQ|timeSignature|[0-9]i['\"]|createToneAdapter\(" src
+grep -rnE "getTransport\(\)|\bTransport\.|\.bpm\b|\.PPQ|timeSignature|[0-9}]i['\"\`]|createToneAdapter\(" src
 ```
 
 **Replace with:** a tempo goes to the arrangement, and a compensation for the Transport's 120 bpm goes away:
@@ -846,7 +846,7 @@ Tone.getTransport().bpm.value = 90;
 engine.setTempo(90);
 
 // After
-arrangement.setMusicalTime({ tempos: [{ tick: 0, bpm: 90 }], meters: [] });
+arrangement.setMusicalTime({ ...arrangement.musicalTime, tempos: [{ tick: 0, bpm: 90 }] });
 ```
 
 Make your parts after the adapter, and count ticks in its `ppqn`: [Your own Tone.js parts beside the clips](/docs/framework-agnostic/engine#your-own-tonejs-parts-beside-the-clips).

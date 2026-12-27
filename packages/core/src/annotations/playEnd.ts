@@ -5,7 +5,7 @@
  * A play OF an annotation (a click or Enter on a box or a list row,
  * `playActive()`; with continuous play off) ends at the end the annotation has
  * now, not at the one it had when the play started: an edge moved, a
- * neighbour with linked endpoints, a tempo change and an Undo all count. One
+ * neighbour with linked endpoints and an Undo all count. One
  * that is no longer in the list has no end to follow, and the play keeps the
  * last one it had. A play that has reached the end, because it was moved to
  * the playhead or behind it, is over.

@@ -16,7 +16,7 @@ const DAWCORE_BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 const EXAMPLES = path.resolve(__dirname, '../examples');
 const PAGE_FILE = 'dawcore-tone/tone-transport.html';
 
-/** A `Tone.Sequence` keeps its steps on whole ticks: at 480 an eighth is one. */
+/** Tone can put a step of a `Tone.Sequence` one tick off: a tick is shorter at 480 than at 192. */
 const PPQN = 480;
 
 async function openDawcorePage(page: Page, search: string) {
