@@ -431,6 +431,9 @@ const clipHeaderName = (name: string) => html`<span title=${name}>${name}</span>
 
 /** The tempo of a timeline that was given none. */
 const DEFAULT_BPM = 120;
+const firstBpm = (tempos: MusicalTime['tempos']): number => tempos[0]?.bpm ?? DEFAULT_BPM;
+
+type TempoConversions = Pick<SnapTempo, 'secondsToTicks' | 'ticksToSeconds'>;
 
 /** What a page does instead when the timeline has several tempos. */
 const SET_THEM_ALL = 'Set them with arrangement.setMusicalTime()';
@@ -895,10 +898,41 @@ export class DawEditorElement
     this.requestUpdate('ticksPerPixel', old);
   }
   private _ticksPerPixel = 24;
+  // Declared before bpm: Lit sets values given before the element upgraded in
+  // declaration order, and with both of these `bpm` is only a number to show.
+  /** Optional tempo-aware conversion: seconds → PPQN ticks. When provided
+   *  together with ticksToSeconds, enables variable tempo AND makes `bpm`
+   *  display/grid-only (it is not given to the engine, #407). */
+  @property({ attribute: false, noAccessor: true })
+  get secondsToTicks(): ((seconds: number) => number) | undefined {
+    return this._secondsToTicksFn;
+  }
+  set secondsToTicks(fn: ((seconds: number) => number) | undefined) {
+    const old = this._secondsToTicksFn;
+    this._secondsToTicksFn = fn;
+    this.requestUpdate('secondsToTicks', old);
+    if (fn !== old) this._onTempoCallbackSet();
+  }
+  private _secondsToTicksFn: ((seconds: number) => number) | undefined = undefined;
+  /** Optional tempo-aware conversion: PPQN ticks → seconds. Required alongside
+   *  secondsToTicks — see that property for the variable-tempo and bpm
+   *  display-only semantics enabled when both are set (#407). */
+  @property({ attribute: false, noAccessor: true })
+  get ticksToSeconds(): ((ticks: number) => number) | undefined {
+    return this._ticksToSecondsFn;
+  }
+  set ticksToSeconds(fn: ((ticks: number) => number) | undefined) {
+    const old = this._ticksToSecondsFn;
+    this._ticksToSecondsFn = fn;
+    this.requestUpdate('ticksToSeconds', old);
+    if (fn !== old) this._onTempoCallbackSet();
+  }
+  private _ticksToSecondsFn: ((ticks: number) => number) | undefined = undefined;
   /** The tempo the timeline starts with: the arrangement's
    *  (`arrangement.musicalTime`), whoever set it, and 120 when it has none. The
    *  editor holds no tempo of its own: setting `bpm` sets the tempo of the
-   *  arrangement the editor plays now, and one handed in later keeps its own.
+   *  arrangement the editor plays now, and one handed in later keeps its own;
+   *  one set before the element is defined keeps its own in either order.
    *  Only text that is all a number above 0 is taken ("96", not
    *  "96bpm" or "12o"), as `<input type=range>` does; anything else is ignored
    *  with a warning, and the tempo stays as it was (#980: a tempo change moves
@@ -909,7 +943,7 @@ export class DawEditorElement
   @property({ noAccessor: true, converter: ATTRIBUTE_TEXT })
   get bpm(): number {
     if (this._bpmToShow !== null) return this._bpmToShow;
-    return this._arrangement.musicalTime.tempos[0]?.bpm ?? DEFAULT_BPM;
+    return firstBpm(this._arrangement.musicalTime.tempos);
   }
   set bpm(given: number | string | null) {
     const value = requestedNumber(given, BPM);
@@ -919,20 +953,38 @@ export class DawEditorElement
       this._updateMusicalTime();
       return;
     }
-    const { tempos } = this._arrangement.musicalTime;
+    const { tempos } = this._arrangementToSet.musicalTime;
+    if (value === firstBpm(tempos)) return;
     if (tempos.length > 1) {
       this._ignored('bpm', value, `the timeline has ${tempos.length} tempos. ${SET_THEM_ALL}`);
-    } else if (value !== this.bpm) {
+    } else {
       this._setMusicalTime({ tempos: [{ tick: 0, bpm: value }] }, 'bpm', value);
     }
   }
   /** The number the page gave while its tick callbacks are the tempo; `null`: none. */
   private _bpmToShow: number | null = null;
+  /** The arrangement a tempo or a time signature that is set goes to: the one
+   *  played, but the editor's own for what the page set before the element was
+   *  defined. The order it was set in is not known then, and an arrangement
+   *  handed in keeps its own (maintainer, 2026-12-27). */
+  private get _arrangementToSet(): Arrangement {
+    return this._isSettingPresets ? this._ownArrangement : this._arrangement;
+  }
+  /** Lit's first update sets again what the page set before the definition. */
+  private _isSettingPresets = false;
+  protected performUpdate(): void {
+    this._isSettingPresets = !this.hasUpdated;
+    try {
+      super.performUpdate();
+    } finally {
+      this._isSettingPresets = false;
+    }
+  }
   /** Asks the arrangement for one of its two lists. A change it refuses, or
    *  the adapter, leaves everything as it was; one the adapter threw on while it
    *  was sent the tracks again stands. */
   private _setMusicalTime(change: Partial<MusicalTime>, name: string, value: unknown): void {
-    const arrangement = this._arrangement;
+    const arrangement = this._arrangementToSet;
     try {
       this._hearAdapter(arrangement, `${name} changed`, () =>
         arrangement.setMusicalTime({ ...arrangement.musicalTime, ...change })
@@ -1040,9 +1092,8 @@ export class DawEditorElement
   /** The time signature the timeline starts with: the arrangement's
    *  (`arrangement.musicalTime`), whoever set it, and 4/4 when it has none. Set,
    *  it is the arrangement's, as `bpm` is. While the timeline has several, one
-   *  is ignored with a warning: `meterEntries` replaces them. A whole numerator
-   *  from 1 to 32 over a power of
-   *  2 up to 32 whose beat is a whole number of ticks at `ppqn` (core's
+   *  is ignored with a warning: clear `meterEntries` first, or set it to a list
+   *  of one. A whole numerator from 1 to 32 over a power of 2 up to 32 whose beat is a whole number of ticks at `ppqn` (core's
    *  `meterProblem`). Anything else is ignored with a warning and the meter
    *  stays as it was; `null` and `undefined` set 4/4. What is read is frozen. */
   @property({ attribute: false, noAccessor: true })
@@ -1055,11 +1106,12 @@ export class DawEditorElement
       this._ignored('timeSignature', given, read.problem);
       return;
     }
-    const { meters } = this._arrangement.musicalTime;
+    const { meters } = this._arrangementToSet.musicalTime;
+    if (shownValue(read.value) === shownValue(firstTimeSignature(meters))) return;
     if (meters.length > 1) {
-      const problem = `the timeline has ${meters.length} time signatures. Set meterEntries to replace them`;
+      const problem = `the timeline has ${meters.length} time signatures. Set meterEntries to replace or clear them`;
       this._ignored('timeSignature', read.value, problem);
-    } else if (shownValue(read.value) !== shownValue(this.timeSignature)) {
+    } else {
       this._setMeters([meterFrom(read.value)], 'timeSignature', read.value);
     }
   }
@@ -1082,19 +1134,22 @@ export class DawEditorElement
       console.warn('[dawcore] daw-editor: meterEntries ignored: ' + read.problem);
       return;
     }
-    const entries = read.value ?? [meterFrom(this.timeSignature)];
-    if (!sameMeters(entries, this._meterEntries)) this._setMeters(entries, 'meterEntries', given);
+    const inUse = this._metersAt(this._ppqn, this._arrangementToSet);
+    const first = [meterFrom(firstTimeSignature(inUse))];
+    const entries = read.value ?? first;
+    if (sameMeters(entries, inUse.length > 0 ? inUse : first)) return;
+    this._setMeters(entries, 'meterEntries', given);
   }
   /** `entries` are in ticks of `ppqn`; the arrangement may count in others. */
   private _setMeters(entries: readonly MeterEntry[], name: string, value: unknown): void {
-    const counted = musicalTimePpqn(this._arrangement) ?? this._ppqn;
+    const counted = musicalTimePpqn(this._arrangementToSet) ?? this._ppqn;
     this._setMusicalTime({ meters: metersIn(entries, this._ppqn, counted) }, name, value);
   }
   /** The arrangement's time signatures in ticks of `ppqn`. Between two engines
    *  it counts in those of the last one, and the page may have set another. */
-  private _metersAt(ppqn: number): readonly MeterEntry[] {
-    const counted = musicalTimePpqn(this._arrangement) ?? ppqn;
-    return metersIn(this._arrangement.musicalTime.meters, counted, ppqn);
+  private _metersAt(ppqn: number, arrangement = this._arrangement): readonly MeterEntry[] {
+    const counted = musicalTimePpqn(arrangement) ?? ppqn;
+    return metersIn(arrangement.musicalTime.meters, counted, ppqn);
   }
   /** For the grid and the ruler: also a single time signature, as a list. */
   get _meterEntries(): readonly MeterEntry[] {
@@ -1129,34 +1184,6 @@ export class DawEditorElement
   private _snapTo: SnapTo = 'off';
   /** The unknown snap values already warned about, one warning each. */
   private _snapToWarned: ReadonlySet<string> = new Set();
-  /** Optional tempo-aware conversion: seconds → PPQN ticks. When provided
-   *  together with ticksToSeconds, enables variable tempo AND makes `bpm`
-   *  display/grid-only (it is not given to the engine, #407). */
-  @property({ attribute: false, noAccessor: true })
-  get secondsToTicks(): ((seconds: number) => number) | undefined {
-    return this._secondsToTicksFn;
-  }
-  set secondsToTicks(fn: ((seconds: number) => number) | undefined) {
-    const old = this._secondsToTicksFn;
-    this._secondsToTicksFn = fn;
-    this.requestUpdate('secondsToTicks', old);
-    if (fn !== old) this._onTempoCallbackSet();
-  }
-  private _secondsToTicksFn: ((seconds: number) => number) | undefined = undefined;
-  /** Optional tempo-aware conversion: PPQN ticks → seconds. Required alongside
-   *  secondsToTicks — see that property for the variable-tempo and bpm
-   *  display-only semantics enabled when both are set (#407). */
-  @property({ attribute: false, noAccessor: true })
-  get ticksToSeconds(): ((ticks: number) => number) | undefined {
-    return this._ticksToSecondsFn;
-  }
-  set ticksToSeconds(fn: ((ticks: number) => number) | undefined) {
-    const old = this._ticksToSecondsFn;
-    this._ticksToSecondsFn = fn;
-    this.requestUpdate('ticksToSeconds', old);
-    if (fn !== old) this._onTempoCallbackSet();
-  }
-  private _ticksToSecondsFn: ((ticks: number) => number) | undefined = undefined;
   /** A tempo callback changed: a drag in progress is cancelled
    *  and the seconds of tick-based annotations follow (#983). No sweep while
    *  only one of the two is set: a page setting both sets one first, and a
@@ -1164,8 +1191,8 @@ export class DawEditorElement
   private _onTempoCallbackSet(): void {
     this._annotationDrag.cancel();
     if (!this._hasTickCallbacks) this._bpmToShow = null;
-    if (!this._secondsToTicksFn !== !this._ticksToSecondsFn) return;
-    this._hearMusicalTime();
+    this._updateMusicalTime();
+    if (!this._secondsToTicksFn === !this._ticksToSecondsFn) this._sweepAnnotationTimes();
   }
   /** The tempo may have changed: the seconds of tick-based annotations are
    *  derived again, after a drag in progress is cancelled. */
@@ -2548,14 +2575,15 @@ export class DawEditorElement
   /**
    * There is a tempo for tick-based annotations. None between two engines, unless
    * the page gives both tick callbacks: the next adapter may count in another
-   * ppqn, and the clips move to a new tempo only when an engine plays it. The seconds there are stay then, and the ticks are not
-   * edited, until the next engine (React's rule).
+   * ppqn, and the clips move to a new tempo only when an engine plays it. The
+   * seconds there are stay then, and the ticks are not edited, until the next
+   * engine (React's rule).
    */
   get _hasAnnotationTempo(): boolean {
     return !this._isBetweenEngines || this._hasTickCallbacks;
   }
   /** The arrangement's tempo in ticks of `ppqn`: none while the page gives a callback. */
-  private get _playedTempo(): SnapTempo | null {
+  private get _playedTempo(): TempoConversions | null {
     if (this.secondsToTicks || this.ticksToSeconds) return null;
     const time = this._arrangement.musicalTime;
     const ppqn = this._ppqn;
@@ -2565,13 +2593,11 @@ export class DawEditorElement
     this._tempoRead = { time, ppqn, tempo };
     return tempo;
   }
-  private _tempoAt(ppqn: number): SnapTempo {
+  private _tempoAt(ppqn: number): TempoConversions {
     const counted = musicalTimePpqn(this._arrangement) ?? ppqn;
     const tempo = tempoOf(this._arrangement.musicalTime, counted);
     if (counted === ppqn) return tempo;
     return {
-      ppqn,
-      meterEntries: this._metersAt(ppqn),
       ticksToSeconds: (ticks) => tempo.ticksToSeconds((ticks * counted) / ppqn),
       secondsToTicks: (seconds) => (tempo.secondsToTicks(seconds) * ppqn) / counted,
     };
@@ -2580,7 +2606,7 @@ export class DawEditorElement
   private _tempoRead: {
     readonly time: MusicalTime;
     readonly ppqn: number;
-    readonly tempo: SnapTempo;
+    readonly tempo: TempoConversions;
   } | null = null;
   /**
    * The playhead's time the drawn width was last asked to reach: the playing
@@ -3699,6 +3725,7 @@ export class DawEditorElement
     // children's reconnect finds their descriptors and enters nothing again.
   }
   willUpdate(changedProperties: Map<string, unknown>) {
+    this._isSettingPresets = false;
     // Before the clips are drawn at another tempo or zoom: its cancel puts back what was drawn.
     // And a press or a drag of a clip does not outlive `interactiveClips`.
     if (!this.interactiveClips || this._clipPointer.isOutdated) this._pointer.cancelClipDrag();

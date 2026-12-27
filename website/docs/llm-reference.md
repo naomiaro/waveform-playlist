@@ -3590,6 +3590,8 @@ interface RecordingTake {
 //   plays, its view's rate and zoom included; returns the detach function.
 //   playbackSampleRate(arrangement): number | null and playbackSamplesPerPixel(arrangement): number | null —
 //   that rate and zoom, for the preview of a take; null with no editor.
+//   musicalTimePpqn(arrangement): number | null — the ppqn the ticks of `arrangement.musicalTime` are counted in: that
+//   of the engine that plays it, or of the last one; null before the first.
 //   endTakes(arrangement, takes?: readonly RecordingTake[]): void — ends and saves every running take, or those of
 //   `takes` that still run.
 //   announceArrangement(arrangement, announcer: Announcer): () => void — says the arrangement's edits, loads and

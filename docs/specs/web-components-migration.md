@@ -441,8 +441,8 @@ editor.splitAtPlayhead(): boolean                      // Split the clip under t
 editor.setTimeFormat(format: TimeDisplayFormat): void  // 'hh:mm:ss.sss' | 'hh:mm:ss' | 'seconds'; sugar over editor.timeFormat
 editor.setAutomaticScroll(enabled: boolean): void      // Toggle auto-scroll — not implemented (#468)
 editor.bpm = 140                                       // Tempo: the clips move to their beats at it.
-                                                       // Forwards to the engine and its adapter ONLY when
-                                                       // no tick callbacks are set;
+                                                       // Sets the tempo of the arrangement played,
+                                                       // unless both tick callbacks are set:
                                                        // with consumer tick callbacks the external tempo
                                                        // map is authoritative and bpm is display-only (#407)
 editor.timeSignature = [3, 4]                          // Property setter ([numerator, denominator]; core's meterProblem,
@@ -701,7 +701,7 @@ annotationTrack.moveEndBoundary(deltaMs: number): void
 
 **Beats-mode variable-tempo limitation (seconds-based annotations only):** a **seconds-based** annotation (no `start-tick`/`end-tick`) positions its lane box with `left = floor(start_seconds * sampleRate / spp)` — using the same `spp` (`_renderSpp`) the beats grid uses. Clip positions in beats mode instead derive pixels from `startTick / ticksPerPixel` directly. Under a **fixed** tempo the two mappings agree, but under **variable tempo** (consumer-supplied `secondsToTicks`/`ticksToSeconds` callbacks with tempo changes), a seconds-based annotation's box drifts out of alignment with the tick-positioned clips and grid. A **tick-based** annotation (both `start-tick` and `end-tick` set) does not have this limitation: its lane box uses the same clip-identical tick math as clips (`round(tick / ticksPerPixel)`), so it stays pixel-exact under variable tempo. Give drifting annotations first-class tick positions (`start-tick`/`end-tick`) to eliminate the limitation.
 
-The editor keeps a tick-based annotation's seconds cache fresh via a sweep (`AnnotationController.deriveSecondsCaches`) that runs after every change of a registered track's store, when a track is registered, and when the editor's `bpm`, `ppqn` or tempo callbacks change (not on a `bpm` change while the two tempo callbacks are both set), when an engine is built, and on every tempo change of the engine, one set at a tick included; it writes the store once, and only when a seconds value differs. The sweep is core's `createAnnotationSecondsSweep`, which React's `WebAudioProvider` runs too. It converts with the page's tempo callbacks, else with the arrangement's tempos (as the clips are placed), else at `bpm`. Temporal-mode rendering reads these seconds.
+The editor keeps a tick-based annotation's seconds cache fresh via a sweep (`AnnotationController.deriveSecondsCaches`) that runs after every change of a registered track's store, when a track is registered, and when the editor's `bpm`, `ppqn` or tempo callbacks change (not on a `bpm` change while the two tempo callbacks are both set), when an engine is built, and on every tempo change of the engine, one set at a tick included; it writes the store once, and only when a seconds value differs. The sweep is core's `createAnnotationSecondsSweep`, which React's `WebAudioProvider` runs too. It converts with the page's tempo callbacks, else with the arrangement's tempos (120 bpm when it has none), as the clips are placed. Temporal-mode rendering reads these seconds.
 
 **Events (`<daw-annotation>` / `<daw-annotation-track>`):**
 

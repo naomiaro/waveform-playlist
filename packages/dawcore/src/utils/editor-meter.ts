@@ -30,19 +30,25 @@ export function firstTimeSignature(meters: readonly MeterEntry[]): TimeSignature
 }
 const signatures = new WeakMap<readonly MeterEntry[], TimeSignature>();
 
-/** `meters` counted in ticks of `from`, in ticks of `to`. */
-export const metersIn = (
+/** `meters` counted in ticks of `from`, in ticks of `to`. Read again, it is the same list. */
+export function metersIn(
   meters: readonly MeterEntry[],
   from: number,
   to: number
-): readonly MeterEntry[] =>
-  from === to
-    ? meters
-    : Object.freeze(
-        meters.map((meter) =>
-          Object.freeze({ ...meter, tick: Math.round((meter.tick * to) / from) })
-        )
-      );
+): readonly MeterEntry[] {
+  if (from === to) return meters;
+  const last = counted.get(meters);
+  if (last?.from === from && last.to === to) return last.list;
+  const list = Object.freeze(
+    meters.map((meter) => Object.freeze({ ...meter, tick: Math.round((meter.tick * to) / from) }))
+  );
+  counted.set(meters, { from, to, list });
+  return list;
+}
+const counted = new WeakMap<
+  readonly MeterEntry[],
+  { from: number; to: number; list: readonly MeterEntry[] }
+>();
 
 export function sameMeters(
   a: readonly MeterEntry[] | undefined,
@@ -71,7 +77,7 @@ export function readTimeSignature(given: unknown, ppqn: number): MeterRead<TimeS
 }
 
 /** A `meterEntries` list set from the page: `null`, `undefined` and an empty
- *  list clear it (`timeSignature` applies). A kept list is a frozen copy. */
+ *  list clear the changes: the first time signature stays. A kept list is a frozen copy. */
 export function readMeterEntries(
   given: unknown,
   ppqn: number

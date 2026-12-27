@@ -338,6 +338,20 @@ describe('<daw-editor> bpm after a tempo that was refused', () => {
     expect(updated.mock.calls.map(([map]: any) => map.get('bpm'))).toEqual([120]);
   });
 
+  it.each(['secondsToTicks', 'ticksToSeconds'])(
+    'without %s alone the bpm to show goes, and the editor updates for it',
+    async (name) => {
+      const { editor } = await makeEditor({ callbacks: true });
+      editor.bpm = 90;
+      await editor.updateComplete;
+      const updated = vi.spyOn(editor, 'updated');
+      editor[name] = undefined;
+      expect(editor.bpm).toBe(120);
+      await editor.updateComplete;
+      expect(updated.mock.calls.map(([map]: any) => map.get('bpm'))).toEqual([90]);
+    }
+  );
+
   it.each(['taken out', 'given another arrangement'])(
     'without its tick callbacks again, and %s: the tempo that was in use',
     async (way) => {

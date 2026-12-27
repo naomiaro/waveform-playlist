@@ -189,6 +189,41 @@ describe('a meter the page sets', () => {
     expect(editor.arrangement.musicalTime.meters).toEqual(THREE_FOUR);
   });
 
+  it('what is read can be set again: no warning, and nothing changes', async () => {
+    const tempos = [120, 60].map((bpm, i) => ({
+      tick: i * 3840,
+      bpm,
+      interpolation: 'step' as const,
+    }));
+    const arrangement = createArrangement({ musicalTime: { tempos, meters: CHANGING } });
+    const { editor } = await mount({ arrangement });
+    const before = arrangement.musicalTime;
+    const { bpm, timeSignature, meterEntries } = editor;
+    Object.assign(editor, { bpm, timeSignature, meterEntries });
+    expect(arrangement.musicalTime).toBe(before);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('one time signature after several: the list is cleared first', async () => {
+    const { editor } = await mount();
+    editor.meterEntries = CHANGING;
+    editor.meterEntries = undefined;
+    editor.timeSignature = [6, 4];
+    expect(editor.arrangement.musicalTime.meters).toEqual([meter(0, 6, 4)]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('a list that starts with the time signature there was is drawn', async () => {
+    const { editor } = await mount({ set: { timeSignature: [4, 4], scaleMode: 'beats' } });
+    editor.setAttribute('timescale', '');
+    await editor.updateComplete;
+    const updated = vi.spyOn(editor, 'updated');
+    editor.meterEntries = CHANGING;
+    await editor.updateComplete;
+    expect(updated.mock.calls.some(([map]: any) => map.has('meterEntries'))).toBe(true);
+    expect(editor.shadowRoot.querySelector('daw-ruler').meterEntries).toEqual(CHANGING);
+  });
+
   it('meterEntries cleared clears a list set elsewhere too', async () => {
     const { editor } = await mount();
     editor.arrangement.setMusicalTime({ tempos: [], meters: CHANGING });
@@ -256,6 +291,7 @@ describe('an arrangement with tempos and time signatures, before an engine', () 
     arrangement.setMusicalTime({ tempos: [{ tick: 0, bpm: 70 }], meters: CHANGING });
     expect(editor.bpm).toBe(70);
     expect(editor.meterEntries).toEqual(CHANGING);
+    expect(editor.meterEntries).toBe(arrangement.musicalTime.meters);
   });
 
   it('after an engine they are read in ticks of the ppqn of the page, which has to count them', async () => {
@@ -267,6 +303,7 @@ describe('an arrangement with tempos and time signatures, before an engine', () 
     expect(editor.ppqn).toBe(960);
     editor.ppqn = 1000;
     expect(editor.ppqn).toBe(1000);
+    expect(editor.meterEntries).toBe(editor.meterEntries); // one list, not one for each read
     const [, seven] = editor.meterEntries;
     expect(seven).toEqual(meter(4000, 7, 8));
     expect([editor.meterEntries, seven].every(Object.isFrozen)).toBe(true);

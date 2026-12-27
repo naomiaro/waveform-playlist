@@ -12,7 +12,7 @@ New: the types `MusicalTime`, `TempoChange` and `TempoInterpolation` in core.
 
 **Breaking:** `@dawcore/transport` does not export `TempoInterpolation` any more. Import it from `@waveform-playlist/core`.
 
-**A `bpm` given to an engine or an editor is the tempo its clips play at (#1344).** The clips of an arrangement made at another tempo move to their beats at it, and the engine gives it to the adapter. An arrangement made at 140 bpm in `<daw-editor bpm="100">` was drawn at 140 and played at 100 by the native transport. A timeline with several tempos refuses it, with a warning.
+**A `bpm` given to an engine is the tempo its clips play at (#1344).** The clips of an arrangement made at another tempo move to their beats at it, and the engine gives it to the adapter. `<daw-editor>` gives its engine none: an arrangement handed in keeps its own tempo. One made at 140 bpm in `<daw-editor bpm="100">` was drawn at 140 and played at 100 by the native transport. A timeline with several tempos refuses it, with a warning.
 
 An adapter that throws on the tempos while an engine is built (on the arrangement's or on a given `bpm`) stops the build: `new EditorEngine()` throws, `WebAudioProvider` calls `onError`, `<daw-editor>` sends `daw-error` with `operation: 'engine'`. The arrangement keeps its tempos for the next adapter.
 
@@ -22,9 +22,9 @@ At one tempo, counting in another `ppqn` moves no clip; with several, a clip goe
 
 While there are several tempos, `setTempo()` with the first of them is refused with the warning any other bpm gets; it did nothing without a word.
 
-`<daw-editor>` without a `bpm` takes the tempo of the arrangement, and `editor.bpm` says which. It set 120 before.
+`<daw-editor>` takes the tempo of the arrangement, and `editor.bpm` says which. It set 120 before.
 
-`editor.bpm` is the tempo in use: after one that several tempos refuse it is still the one there was, and it follows `editor.engine.setTempo()`. It was the number the page had asked for. The text of the `bpm` attribute stays the page's, and a `bpm` that was refused is not given to the next engine.
+`editor.bpm` is the tempo in use: after one that several tempos refuse it is still the one there was, and it follows `editor.engine.setTempo()`. It was the number the page had asked for. The text of the `bpm` attribute stays the page's.
 
 `engine.getState().bpm` is the tempo at the start of the timeline. A tempo set at a later tick changed it, and `setTempo()` with that same bpm then did nothing.
 

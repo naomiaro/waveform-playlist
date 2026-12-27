@@ -501,6 +501,17 @@ describe('<daw-editor bpm> and the tempo of what it plays', () => {
     expect([annotation.start, annotation.end]).toEqual([2, 4]);
   });
 
+  it('between two engines an annotation given ticks only is counted in the ppqn of the page', async () => {
+    const editor: any = await mountEditor({ adapter: native() as any, before: stubPeakPipeline });
+    editors.push(editor);
+    editor.arrangement.setMusicalTime(oneTempo(60) as any);
+    editor.remove();
+    await tick(2);
+    editor.ppqn = 480;
+    expect(editor._annotationTicksToSeconds(960)).toBe(2);
+    expect(editor._annotationSecondsToTicks(2)).toBe(960);
+  });
+
   it('before the first engine an arrangement put in has the annotations at its tempo', async () => {
     const editor: any = await mountEditor({ adapter: null as any, before: stubPeakPipeline });
     editors.push(editor);
