@@ -140,14 +140,32 @@ export class TonePlayout {
     this.updateSoloMuting();
   }
 
+  /** Removes a track. The others sound again when it was the last one soloed. */
   removeTrack(trackId: TrackId): void {
-    const track = this.tracks.get(trackId);
-    if (track) {
-      track.dispose();
-      this.tracks.delete(trackId);
-      this.manualMuteState.delete(trackId);
-      this.soloedTracks.delete(trackId);
-    }
+    const wasSoloed = this.soloedTracks.has(trackId);
+    this.takeOutTrack(trackId);
+    if (wasSoloed) this.updateSoloMuting();
+  }
+
+  /**
+   * Removes a track and leaves the muting of the others as it is, for a caller
+   * that builds the track again: a soloed one would let them sound in between.
+   * `applyInitialSoloState()` has to follow.
+   * @internal
+   */
+  takeOutTrack(trackId: TrackId): void {
+    this.tracks.get(trackId)?.dispose();
+    this.tracks.delete(trackId);
+    this.manualMuteState.delete(trackId);
+    this.soloedTracks.delete(trackId);
+  }
+
+  /**
+   * The ids of the tracks, and those a solo is held for without a track.
+   * @internal
+   */
+  heldTrackIds(): TrackId[] {
+    return [...this.tracks.keys(), ...this.soloedTracks];
   }
 
   getTrack(trackId: TrackId): PlayableTrack | undefined {
@@ -403,17 +421,15 @@ export class TonePlayout {
     this._masterChainNode = null;
   }
 
+  /** Also for an id with no track here: a soloed track with nothing to play keeps the others silent. */
   setSolo(trackId: TrackId, soloed: boolean): void {
-    const track = this.tracks.get(trackId);
-    if (track) {
-      track.setSolo(soloed);
-      if (soloed) {
-        this.soloedTracks.add(trackId);
-      } else {
-        this.soloedTracks.delete(trackId);
-      }
-      this.updateSoloMuting();
+    this.tracks.get(trackId)?.setSolo(soloed);
+    if (soloed) {
+      this.soloedTracks.add(trackId);
+    } else {
+      this.soloedTracks.delete(trackId);
     }
+    this.updateSoloMuting();
   }
 
   private updateSoloMuting(): void {

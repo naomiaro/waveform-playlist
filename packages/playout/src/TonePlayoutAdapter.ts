@@ -215,10 +215,16 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
 
   // Add a single PlayoutTrack to the playout (shared by buildPlayout and addTrack)
   function addTrackToPlayout(p: TonePlayout, track: PlayoutTrack): void {
-    if (trackKind(track) === 'midi') {
-      addMidiTrackToPlayout(p, track);
-    } else {
-      addAudioTrackToPlayout(p, track);
+    try {
+      if (trackKind(track) === 'midi') {
+        addMidiTrackToPlayout(p, track);
+      } else {
+        addAudioTrackToPlayout(p, track);
+      }
+    } finally {
+      // Nothing to play, or it could not be built: its solo counts all the
+      // same, as on the native transport.
+      if (track.soloed && !p.getTrack(track.id)) p.setSolo(track.id, true);
     }
   }
 
@@ -322,18 +328,18 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
       }
       // Incremental: diff by track ID — only remove/add what changed
       const newTrackIds = new Set(tracks.map((t) => t.id));
-      const oldTrackIds = new Set(playout.getTrackIds());
+      const oldTrackIds = new Set(playout.heldTrackIds());
 
       // Remove tracks no longer present
       for (const id of oldTrackIds) {
         if (!newTrackIds.has(id)) {
-          playout.removeTrack(id);
+          playout.takeOutTrack(id);
         }
       }
       // Add or replace tracks
       for (const track of tracks) {
         if (oldTrackIds.has(track.id)) {
-          playout.removeTrack(track.id);
+          playout.takeOutTrack(track.id);
         }
         addTrackToPlayout(playout, track);
       }
@@ -382,7 +388,7 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
 
       // Full remove and re-add: a MIDI track, or an audio track with no
       // playout track yet (an empty placeholder getting its first clip).
-      playout.removeTrack(trackId);
+      playout.takeOutTrack(trackId);
       _midiTrackBuild.delete(trackId);
       addTrackToPlayout(playout, track);
       playout.applyInitialSoloState();
@@ -601,7 +607,7 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
       if (!playout) return;
 
       const effective = cache?.isLoaded ? cache : null;
-      let changed = false;
+      const swapped: TrackId[] = [];
 
       for (const track of _currentTracks.values()) {
         if (trackKind(track) !== 'midi') continue;
@@ -616,12 +622,9 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
         // or escape into the caller (in React that unmounts the playlist
         // via the error boundary).
         try {
-          playout.removeTrack(midiTrackId);
-          addMidiTrackToPlayout(playout, track);
-          if (_isPlaying) {
-            playout.resumeTrackMidPlayback(midiTrackId);
-          }
-          changed = true;
+          playout.takeOutTrack(midiTrackId);
+          addTrackToPlayout(playout, track);
+          swapped.push(midiTrackId);
         } catch (err) {
           console.warn(
             `[waveform-playlist] SoundFont swap failed for track "${track.id}": ` + String(err)
@@ -629,8 +632,19 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
         }
       }
 
-      if (changed) {
-        playout.applyInitialSoloState();
+      if (swapped.length === 0) return;
+      playout.applyInitialSoloState();
+      if (!_isPlaying) return;
+      // After the muting: a silent track would be heard until then.
+      for (const id of swapped) {
+        try {
+          playout.resumeTrackMidPlayback(id);
+        } catch (err) {
+          console.warn(
+            `[waveform-playlist] Track "${id}" could not go on after a SoundFont swap: ` +
+              String(err)
+          );
+        }
       }
     },
 

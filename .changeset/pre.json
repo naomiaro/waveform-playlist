@@ -197,6 +197,7 @@
     "timeline-region-dawcore",
     "timeline-region-ui-components",
     "tone-clips-start-once",
+    "tone-playout-remove-soloed-track",
     "touch-hold-annotations",
     "touch-hold-ui-components",
     "track-control-colours-dawcore",
