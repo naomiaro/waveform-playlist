@@ -769,7 +769,7 @@ grep -rnw "beforeChange" src
 **Find:**
 
 ```bash
-grep -rnE "setTempo|setMeter|clearTempos|clearMeters|removeTempo|removeMeter|tempo:|new EditorEngine|getState\(\)\.bpm" src
+grep -rnE "setTempo|setMeter|clearTempos|clearMeters|removeTempo|removeMeter|new NativePlayoutAdapter|new EditorEngine|getState\(\)" src
 ```
 
 **Replace with:** the tempos and time signatures go to the arrangement, in one call, which moves the clips once:
@@ -861,7 +861,7 @@ setMusicalTime(time: MusicalTime | null) {
 **Find:**
 
 ```bash
-grep -rnwE "TempoMap|TempoEntry|SetTempoOptions" src
+grep -rnwE "TempoMap|TempoEntry|SetTempoOptions|TempoMapInternalToken" src
 ```
 
 **Replace with:**

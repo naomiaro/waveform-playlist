@@ -17,7 +17,7 @@ The arrangement owns the tempos and time signatures, and nothing else keeps them
 
 `engine.setTempo(bpm, atTick)` throws a `RangeError` for a tick that is not a whole number.
 
-In `<daw-editor>`, `timeSignature` and `meterEntries` reach the adapter, so the metronome counts in the meter the ruler shows, and the time signatures of the arrangement are drawn. `timeSignature` does not replace several time signatures that the page did not set itself: it is refused with a warning, as `bpm` is for several tempos. With both `secondsToTicks` and `ticksToSeconds` set, `bpm` reaches no adapter. An annotation edge that is held while the time signature changes goes back, in both editors.
+In `<daw-editor>`, `timeSignature` and `meterEntries` reach the adapter, so the metronome counts in the meter the ruler shows, and the time signatures of the arrangement are drawn. `timeSignature` does not replace several time signatures that were not set with `meterEntries`: it is refused with a warning, as `bpm` is for several tempos. With both `secondsToTicks` and `ticksToSeconds` set, `bpm` reaches no adapter. An annotation edge that is held while the time signature changes goes back, in both editors.
 
 New in core: `tempoOf(musicalTime, ppqn)`, which converts between seconds and ticks.
 

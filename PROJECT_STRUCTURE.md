@@ -127,6 +127,7 @@ waveform-playlist/
   - `peaksScale.ts` — `peaksScaleAtZoom` (the scale to cut peaks at when the audio is at another rate than the view), `fitPeaksToWidth` and `fitTakePeaks` (the cut fitted to a clip's or a running take's pixels), `finestZoomOfPeaks` (the finest zoom peaks of a scale can be drawn at), `peaksReachZoom`, `wantsGeneratedPeaks` and `peaksToDraw` (a clip's given peaks or those generated from its audio)
   - `sampleLine.ts` — the line through the samples that both editors draw at the closest zooms: `sampleLineZoom` (where), `generatedPeaksScale` and `sampleLinePeaks` (its peaks), `addSampleLineToPath` and `SAMPLE_LINE_STYLE` (its path)
   - `clipSegments.ts` — `ClipSegment` and `segmentPosition` (`segmentPixel`, the way back, is internal): a clip whose pixels are of different lengths (dawcore under a tempo that changes inside it), and the way from a pixel to its position
+  - `tempoMap.ts` — `tempoOf` (seconds and ticks of a `MusicalTime`) and `TempoMap`, with several tempos and ramps
   - `noteBoxes.ts` — `placeNotes`: which notes a canvas of a piano roll draws, and where, for both editors
   - `audioPeaks.ts` — `cutAudioPeaks`: the exact bars (or, at the closest zooms, the samples) of a clip drawn from its audio, from generated peaks of 128 samples each and the audio's samples at the edges of a pixel; `audioBars` and `audioSamples` are its two halves
   - `drawnChannels.ts` — `drawnChannelCount`, how many channels a clip is drawn with (React's waveform and spectrogram)
@@ -403,7 +404,7 @@ interface AudioClip {
   │   ├── useReadyOnce.ts               # WebAudioProvider: isReady, onReady and the ready event once per mount for each arrangement; Play refused before the first ready
   │   ├── useAnnotationState.ts         # the annotationStore prop's list (read, never written), getAnnotations for the loop, preview, the selected annotation and the playing one (two values, one writer each), the three options (state that follows the annotationList prop); AnnotationListProp
   │   ├── useAnnotationSeconds.ts       # WebAudioProvider: the seconds of tick-based annotations follow the tempo (when core's sweep runs)
-  │   ├── engineTempo.ts                # ticks and seconds at the tempo of an engine: its adapter's conversions, else one bpm
+  │   ├── engineTempo.ts                # ticks and seconds at the arrangement's tempos, in the engine's ppqn
   │   ├── useScrollFollow.ts            # the views' scrolling elements (registry, view numbers, their documents), automatic scroll, centrePlayhead()
   │   ├── zoomAnchor.ts                 # useZoomAnchor: a zoom keeps each view anchored on the hovering pointer, else the selection, else the cursor, else the centre; the committed zoom for the loop
   │   ├── useFrameCallbacks.ts          # frame-callback registry + FrameData

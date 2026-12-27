@@ -15,9 +15,8 @@
  * `takes`, `recordingTrackIds`, `undoLimit`,
  * the two version counters) and the internal `onChange(listener)` (with the
  * `ArrangementChange` and `ArrangementVersions` shapes and the
- * `removedTrackIds` of this version)
- * `tempo` and `startOverLimitWith()`, and the `caller` of `setMusicalTime()`. A change to any of that needs a
- * new key, so that copies which do not agree refuse each other instead of
+ * `removedTrackIds` of this version), `tempo` and `startOverLimitWith()`, and
+ * the `caller` of `setMusicalTime()`. A change to any of that needs a new key, so that copies which do not agree refuse each other instead of
  * misreading each other.
  *
  * v2 (#843): the mixer setters take options and are undo steps, the history

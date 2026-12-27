@@ -331,7 +331,7 @@
       for (let i = 0; i < beats.length - 1; i++) {
         const interval = beats[i + 1].time - beats[i].time;
         // Defensive: parseBeats dedupes, but a non-positive interval would
-        // make TempoMap.setTempo throw. Carry the previous tempo instead.
+        // make setMusicalTime() throw. Carry the previous tempo instead.
         if (interval > 0) {
           tempoEvents.push({ tick: currentTick, bpm: 60 / interval });
         }

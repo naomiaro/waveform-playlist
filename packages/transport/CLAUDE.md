@@ -79,7 +79,7 @@ Drives the scheduler from a **Web Worker `setTimeout` loop** (default 25 ms, `DE
 
 ## Branded Types
 
-`Tick` and `Sample` are branded `number` types in `types.ts` — zero runtime cost, compile-time only. Conversion functions are the canonical producers: `secondsToTicks()` → `Tick`, `secondsToSamples()` → `Sample`. Internal fields stay `number`; casts (`as Tick`) only at API boundaries and in tests for literals. MeterMap public methods accept/return `Tick`. Internal arithmetic stays `number` with `as Tick` at return points.
+`Tick` and `Sample` are branded `number` types in `types.ts` — zero runtime cost, compile-time only. Conversion functions are the canonical producers: `Transport.timeToTick()` → `Tick`, `secondsToSamples()` → `Sample` (core's `TempoMap` counts in plain numbers). Internal fields stay `number`; casts (`as Tick`) only at API boundaries and in tests for literals. MeterMap public methods accept/return `Tick`. Internal arithmetic stays `number` with `as Tick` at return points.
 
 ## Whose Tempos: Its Own, or the Engine's
 
@@ -100,7 +100,7 @@ A transport without an engine has its own tempos and time signatures. While an e
 ### Dual Coordinate System
 
 - **SampleTimeline** — absolute positions in samples. `samplesToSeconds()` / `secondsToSamples()` (with `Math.round` for integer samples). Also `ticksToSamples()` / `samplesToTicks()` via TempoMap (requires `setTempoMap()` before use); `samplesToTicksExact()` is the fractional variant.
-- **TempoMap** — converts between ticks and seconds. `secondsToTicksExact()` returns the fractional position; `secondsToTicks()` is `Math.round()` of it (integer `Tick`). `ticksToSeconds()` stays float for audio scheduling. Supports multiple tempo entries with cached cumulative seconds for O(log n) lookups.
+- **TempoMap** — converts between ticks and seconds. `secondsToTicksExact()` returns the fractional position; `secondsToTicks()` is `Math.round()` of it (a whole number, not branded). `ticksToSeconds()` stays float for audio scheduling. Supports multiple tempo entries with cached cumulative seconds for O(log n) lookups.
 
 **Rounding happens once, at the unit boundary:** the math (`secondsToTicksExact`, `samplesToTicksExact`, `Transport.timeToTickExact`, `secondsToBeats`) is fractional; the integer-`Tick` producers round exactly once — `TempoMap.secondsToTicks` rounds the exact value, `SampleTimeline.samplesToTicks` mirrors that on the sample path, and `Transport.timeToTick` / the scheduler cursor just consume `secondsToTicks`. Rounding EXTERNAL tick input at an API boundary (`Scheduler.setLoop`'s `Math.round`) is fine — the rule is: never round inside the conversion math and again on its result. `ticksToSeconds`/`tickToTime` accept fractional positions, so an exact value converts back without a cast. `secondsToTicksExact` is NOT clamped (negative seconds convert at the constant initial tempo; past the last entry the last tempo is extrapolated). Pattern after SoundCraft's `samples_to_ticks_f` / `samples_to_ticks` pair. New conversions follow the same shape: an `*Exact` fractional method plus a rounding wrapper.
 

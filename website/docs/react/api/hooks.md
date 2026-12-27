@@ -581,7 +581,7 @@ interface UseCreateArrangementOptions {
 }
 ```
 
-Makes one `Arrangement` per component instance and returns the same one on every render. `init` and `options` are read on the first render only; a later render with other values changes nothing. Only `loadSource`, `undoLimit`, `sourceTimeout` and `sourceStallTimeout` are read from the options. The two limits are described in [Loading Audio](/docs/react/guides/loading-audio#a-load-that-takes-too-long); one that is neither `undefined` nor `null` and is not a number above 0 throws out of the render. The tracks the initializer returns are not an undo step.
+Makes one `Arrangement` per component instance and returns the same one on every render. `init` and `options` are read on the first render only; a later render with other values changes nothing. Only `musicalTime`, `loadSource`, `undoLimit`, `sourceTimeout` and `sourceStallTimeout` are read from the options. A `musicalTime` that cannot be played throws out of the render. The two limits are described in [Loading Audio](/docs/react/guides/loading-audio#a-load-that-takes-too-long); one that is neither `undefined` nor `null` and is not a number above 0 throws out of the render. The tracks the initializer returns are not an undo step.
 
 ```tsx
 import {

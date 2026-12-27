@@ -1027,8 +1027,8 @@ export class DawEditorElement
    *  (`arrangement.musicalTime`), whoever set it, and while the page's
    *  `meterEntries` are in use the one the page set beside them. Setting it
    *  asks the arrangement for it; while `meterEntries` are set it waits for
-   *  them to be cleared. Several time signatures that the page did not set stay,
-   *  with a warning: set `meterEntries` to replace those. What the page set is
+   *  them to be cleared. Several time signatures that were not set with
+   *  `meterEntries` stay, with a warning: set `meterEntries` to replace those. What the page set is
    *  given to each engine the editor builds, as `bpm` is. A whole numerator from 1 to 32
    *  over a power of 2 up to 32 whose beat is a whole number of ticks at
    *  `ppqn` (core's `meterProblem`). Anything else is ignored with a warning
@@ -1181,7 +1181,7 @@ export class DawEditorElement
   private _snapToWarned: ReadonlySet<string> = new Set();
   /** Optional tempo-aware conversion: seconds → PPQN ticks. When provided
    *  together with ticksToSeconds, enables variable tempo AND makes `bpm`
-   *  display/grid-only (no engine/adapter tempo forwarding — #407). */
+   *  display/grid-only (it is not given to the engine, #407). */
   @property({ attribute: false, noAccessor: true })
   get secondsToTicks(): ((seconds: number) => number) | undefined {
     return this._secondsToTicksFn;

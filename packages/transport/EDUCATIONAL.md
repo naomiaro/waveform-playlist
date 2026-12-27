@@ -283,7 +283,7 @@ type Tick = number & { readonly [__tick]: never };
 type Sample = number & { readonly [__sample]: never };
 ```
 
-These have zero runtime cost (the brand exists only in the type system). Conversion functions are the canonical producers: `secondsToTicks()` returns `Tick`, `secondsToSamples()` returns `Sample`. Passing seconds where ticks are expected is a compile-time error.
+These have zero runtime cost (the brand exists only in the type system). Conversion functions are the canonical producers: `Transport.timeToTick()` returns `Tick`, `secondsToSamples()` returns `Sample`; core's `TempoMap` counts in plain numbers. Passing seconds where ticks are expected is a compile-time error.
 
 ## Further Reading
 
