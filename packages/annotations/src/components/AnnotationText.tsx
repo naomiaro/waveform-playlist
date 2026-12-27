@@ -1,4 +1,11 @@
-import React, { FunctionComponent, useCallback, useRef, useEffect, useState } from 'react';
+import React, {
+  FunctionComponent,
+  useCallback,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  useState,
+} from 'react';
 import { runAnnotationAction } from '../utils/runAnnotationAction';
 import { useRowKeys } from '../utils/useRowKeys';
 import {
@@ -342,9 +349,9 @@ interface AnnotationListItemProps {
   controls: AnnotationAction[];
   onAnnotationClick?: (annotation: AnnotationData) => void;
   onRowFocus: (rowKey: number, event: React.FocusEvent<HTMLElement>) => void;
-  onTextEdit: (index: number, newText: string, field: HTMLElement) => void;
-  onIdEdit: (index: number, newId: string, field: HTMLElement) => void;
-  onControlClick: (control: AnnotationAction, index: number) => void;
+  onTextEdit: (id: string, newText: string, field: HTMLElement) => void;
+  onIdEdit: (id: string, newId: string, field: HTMLElement) => void;
+  onControlClick: (control: AnnotationAction, id: string) => void;
   renderAnnotationItem?: (props: RenderAnnotationItemProps) => React.ReactNode;
 }
 
@@ -430,7 +437,9 @@ const AnnotationListItem = React.memo(function AnnotationListItem({
               contentEditable={editable}
               suppressContentEditableWarning
               tabIndex={editable ? fieldTabIndex : undefined}
-              onBlur={(e) => onIdEdit(index, e.currentTarget.textContent || '', e.currentTarget)}
+              onBlur={(e) =>
+                onIdEdit(annotation.id, e.currentTarget.textContent || '', e.currentTarget)
+              }
               onKeyDown={backToRowOnEnter}
             >
               {annotation.id}
@@ -446,7 +455,7 @@ const AnnotationListItem = React.memo(function AnnotationListItem({
                   key={idx}
                   title={control.title}
                   tabIndex={fieldTabIndex}
-                  onClick={() => onControlClick(control, index)}
+                  onClick={() => onControlClick(control, annotation.id)}
                   onKeyDown={control.repeats ? undefined : ignoreHeldEnter}
                 >
                   {control.text ? (
@@ -464,7 +473,9 @@ const AnnotationListItem = React.memo(function AnnotationListItem({
           contentEditable={editable}
           suppressContentEditableWarning
           tabIndex={editable ? fieldTabIndex : undefined}
-          onBlur={(e) => onTextEdit(index, e.currentTarget.textContent || '', e.currentTarget)}
+          onBlur={(e) =>
+            onTextEdit(annotation.id, e.currentTarget.textContent || '', e.currentTarget)
+          }
           onKeyDown={backToRowOnEnter}
         >
           {annotation.lines.join('\n')}
@@ -528,18 +539,20 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
     if (playingAnnotationId) scrollRowIntoView(playingAnnotationRef.current);
   }, [playingAnnotationId, scrollRowIntoView]);
 
-  // The three handlers below are props of every memoized row. They read the
-  // list through a ref, so their dependencies (`editable`, `store`) do not
-  // change when the active annotation or one annotation does: a change to one
-  // annotation (each move of an edge drag) re-renders that annotation's row
-  // and not all of them.
-  const annotationsRef = useRef(annotations);
-  annotationsRef.current = annotations;
+  // The three handlers below are props of every memoized row. Each row gives
+  // the id it was drawn with, so they need no list: a change to one annotation
+  // (each move of an edge drag) re-renders that annotation's row and not all
+  // of them, and an edit belongs to the annotation its row shows, whatever the
+  // store or an unfinished render holds.
+  //
   // The options an action is called with are only needed when its button is
   // pressed. Read through a ref, a change of them (a link-endpoints or
-  // continuous-play toggle) does not give every row a new handler.
+  // continuous-play toggle) does not give every row a new handler. The
+  // committed ones: an unfinished render is not on the screen.
   const annotationListConfigRef = useRef(annotationListConfig);
-  annotationListConfigRef.current = annotationListConfig;
+  useLayoutEffect(() => {
+    annotationListConfigRef.current = annotationListConfig;
+  }, [annotationListConfig]);
 
   const { rowKeys, renameKey } = useRowKeys(annotations);
 
@@ -559,8 +572,7 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
   };
 
   const handleTextEdit = useCallback(
-    (index: number, newText: string, field: HTMLElement) => {
-      const id = annotationsRef.current[index]?.id;
+    (id: string, newText: string, field: HTMLElement) => {
       if (wasCancelled(field)) {
         showStored(
           field,
@@ -573,7 +585,6 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
       }
       if (!editable) return;
       if (store) {
-        if (id === undefined) return;
         const lines = newText.split('\n');
         store.update((current) => {
           const at = current.findIndex((a) => a.id === id);
@@ -595,8 +606,7 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
   );
 
   const handleIdEdit = useCallback(
-    (index: number, newId: string, field: HTMLElement) => {
-      const id = annotationsRef.current[index]?.id;
+    (id: string, newId: string, field: HTMLElement) => {
       if (wasCancelled(field)) {
         showStored(field, id);
         return;
@@ -604,7 +614,6 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
       if (!editable) return;
       const trimmedId = newId.trim();
       if (store) {
-        if (id === undefined) return;
         const before = store.getAnnotations();
         // An empty id and one another annotation has are refused (#867).
         // `rename` tells the store's subscribers it was a rename, so the
@@ -634,10 +643,8 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
   );
 
   const handleControlClick = useCallback(
-    (control: AnnotationAction, index: number) => {
+    (control: AnnotationAction, id: string) => {
       if (store) {
-        const id = annotationsRef.current[index]?.id;
-        if (id === undefined) return;
         // An action whose list breaks a rule of a list (#960: an overlap, an
         // end before its start) changes nothing, with a warning. So does one
         // that changes the seconds of a tick-based annotation without its

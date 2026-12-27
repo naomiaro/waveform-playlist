@@ -1040,7 +1040,7 @@ Rendered by `WebAudioProvider` only, blocked by `MediaElementProvider` (18, eigh
 
 27. **TrackUseContext** (internal, not exported) - How the use of a control in a track's slot selects the track (`useSelectedTrack`'s `trackUse`); the value never changes
 
-28. **PlayoutAdapterContext** (internal, not exported) - The adapter of the running engine, for `useExportWav`; the value never changes
+28. **PlayoutAdapterContext** (internal, not exported) - The adapter of the running engine: `useExportWav` renders with it, the edits of tick-based annotations read its tempo, and an annotation edge drag is told when it leaves; the value never changes
 
 29. **ClipListContext** (internal, not exported) - What the list of clips and the clip panel edit with, and the clip selected last, for the list's Tab stop; the value never changes
 

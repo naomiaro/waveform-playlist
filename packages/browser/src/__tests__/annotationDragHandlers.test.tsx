@@ -34,8 +34,10 @@ const annotation = (id: string, start: number, end: number): AnnotationData =>
 
 const initial = () => [annotation('a', 0, 1), annotation('b', 1, 2), annotation('c', 3, 4)];
 
+const IDS = ['a', 'b', 'c'];
+
 const source = (annotationIndex: number, edge: 'start' | 'end') => ({
-  data: { annotationId: 'x', annotationIndex, edge },
+  data: { annotationId: IDS[annotationIndex], annotationIndex, edge },
 });
 
 const startEvent = (annotationIndex: number, edge: 'start' | 'end') =>
@@ -1463,7 +1465,7 @@ describe('useAnnotationDragHandlers at the clip-time limit (#1141)', () => {
   it('a drag under the multitrack view (no end) stops an end at the last time below the limit', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const L = CLIP_TIME_LIMIT_SECONDS;
-    const store = createAnnotationStore([annotation('z', L - 10, L - 5)]);
+    const store = createAnnotationStore([annotation('a', L - 10, L - 5)]);
     // WaveformRoot hands the drag `annotationEdgeEnd: Infinity`.
     const view = renderHook(() =>
       useAnnotationDragHandlers({
@@ -1544,4 +1546,24 @@ describe('useAnnotationDragHandlers: a render that is not on the screen yet', ()
     move();
     expect(times(shown.getAnnotations())[0]).toEqual([0, 1.3]);
   });
+});
+
+it('a drag moves the annotation its handle names, where the store has it at another index', () => {
+  const store = createAnnotationStore(initial().slice(1));
+  const { result } = renderHook(() =>
+    useAnnotationDragHandlers({
+      store,
+      samplesPerPixel: SAMPLES_PER_PIXEL,
+      sampleRate: SAMPLE_RATE,
+      duration: 10,
+      linkEndpoints: false,
+    })
+  );
+  // Drawn as the second box, before `a` was removed: index 1 is `c` now.
+  act(() => result.current.onDragStart(startEvent(1, 'end')));
+  act(() => result.current.onDragMove(moveEvent(1, 'end', 30)));
+  expect(times(store.getAnnotations())).toEqual([
+    [1, 2.3],
+    [3, 4],
+  ]);
 });

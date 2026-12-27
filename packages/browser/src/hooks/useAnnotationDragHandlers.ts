@@ -285,11 +285,7 @@ export function useAnnotationDragHandlers({
       // One with no end before this start: its moves go back before the list is read.
       cancel();
       const data = event.operation.source?.data as
-        | {
-            annotationId: string;
-            annotationIndex: number;
-            edge: AnnotationEdge;
-          }
+        | { annotationId: string; edge: AnnotationEdge }
         | undefined;
 
       const owner = storeRef.current;
@@ -297,13 +293,8 @@ export function useAnnotationDragHandlers({
         dragRef.current = null;
         return;
       }
-      const annotation =
-        data.annotationIndex === undefined
-          ? undefined
-          : owner.getAnnotations()[data.annotationIndex];
-      const edges = annotation
-        ? startAnnotationEdgeDrag(owner.getAnnotations(), annotation.id, data.edge)
-        : null;
+      // By id: the store can hold another order than the boxes on the screen.
+      const edges = startAnnotationEdgeDrag(owner.getAnnotations(), data.annotationId, data.edge);
       if (edges && edges.from.tick !== null && !adapters?.tempo()) {
         warnNoTempo(edges.id);
         dragRef.current = null;
