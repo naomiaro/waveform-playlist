@@ -38,6 +38,7 @@ import type { AnnotationPreviewHandle } from '../hooks/useAnnotationDragHandlers
 import type { FrameData } from '../providerInternals/useFrameCallbacks';
 import type { TrackDragPreview } from '../utils/trackOrderPreview';
 import type { TrimPreviewHandle, TrimPreviewPeaksValue } from '../providerInternals/useTrimPreview';
+import type { DerivePeaksOptions } from '../utils/derivePeaks';
 import type { DragGuard } from '../providerInternals/dragGuard';
 import type { ClipEditingHandle } from '../providerInternals/useClipEditing';
 import type { TrackUse } from '../hooks/useSelectedTrack';
@@ -633,6 +634,13 @@ export const TrackReorderPreviewContext = slot<TrackReorderPreviewContextValue>(
 export const TrimPreviewContext = slot<TrimPreviewHandle>();
 export const TrimPreviewPeaksContext = slot<TrimPreviewPeaksValue>();
 /**
+ * INTERNAL (not exported from the package): the zoom and what else the clips' peaks
+ * are cut for. The dragged clip's view passes it to `peaksFor`: it is what this render
+ * draws, while a zoom that has not committed yet is at another. It changes only with
+ * what changes every clip.
+ */
+export const PeaksOptionsContext = slot<DerivePeaksOptions>();
+/**
  * INTERNAL (#848; not exported from the package): the drags in progress,
  * during which undo and redo do nothing. The provider owns it; the clip drag handlers and
  * `ClipInteractionProvider`'s track reorder write it.
@@ -954,6 +962,7 @@ export const useZoomOptional = () => orNull(use(ZoomContext));
  */
 export const useTrimPreviewOptional = () => orNull(use(TrimPreviewContext));
 export const useTrimPreviewPeaksOptional = () => orNull(use(TrimPreviewPeaksContext));
+export const usePeaksOptionsOptional = () => orNull(use(PeaksOptionsContext));
 /** The arrangement, the selected clip and the clip editing; null where clips are not edited. */
 export const useArrangementOptional = () => orNull(use(ArrangementContext));
 export const useSelectedClipIdOptional = () => orNull(use(SelectedClipIdContext));

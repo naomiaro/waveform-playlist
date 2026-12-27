@@ -185,9 +185,12 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
   // The provider's trim preview; none under another provider or outside one,
   // and then a trim is committed on release without being shown.
   const preview = useTrimPreviewOptional();
-  // Store snap function in ref so onDragMove doesn't need it as a dependency
+  // In a ref so onDragMove doesn't need it as a dependency; the committed one, since
+  // a zoom that is still rendering (a transition) has a snap for another grid.
   const snapSamplePositionRef = React.useRef(snapSamplePosition);
-  snapSamplePositionRef.current = snapSamplePosition;
+  React.useLayoutEffect(() => {
+    snapSamplePositionRef.current = snapSamplePosition;
+  }, [snapSamplePosition]);
   // The trimmed clip's neighbours in timeline order. Collision constraints
   // keep the clip between the same two neighbours, so the order found at drag
   // start holds for the drag and is not re-sorted on every pointer move.
