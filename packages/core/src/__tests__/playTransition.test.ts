@@ -154,7 +154,7 @@ describe('the end of a play', () => {
     const half = run(paused, { type: 'tempoChanged', moved: (seconds) => seconds * 2 });
     expect(half).toMatchObject([
       { cursor: 6, play: { origin: 4, end: 2 * ofAnnotation.end! } },
-      [],
+      [{ do: 'place', at: 6 }],
     ]);
     // A tempo that lies after all of them.
     expect(run(paused, { type: 'tempoChanged', moved: (seconds) => seconds })[0]).toBe(paused);

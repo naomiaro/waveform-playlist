@@ -103,6 +103,23 @@ describe('WebAudioProvider: a tempo change at rest', () => {
     expect(cursor()).toEqual([2, 2, 2, 2]);
   });
 
+  it.each(['stop', 'pause'] as const)(
+    'a change in the engine’s own %s event: the engine is on the beat of the cursor',
+    async (how) => {
+      const { arrangement, adapters, lastPlay } = await mount();
+      await act(async () => probe.controls.play(1));
+      adapters[0].setTime(3);
+      const change = vi.fn(() => arrangement.setMusicalTime(single(60)));
+      probe.engineRef.current!.on(how, change);
+      act(() => probe.controls[how]());
+      expect(change).toHaveBeenCalledTimes(1);
+      const place = how === 'stop' ? 2 : 6;
+      expect(cursor()).toEqual([place, place, place, place]);
+      await act(async () => probe.controls.play());
+      expect(lastPlay()[0]).toBe(place);
+    }
+  );
+
   it('the selection stays on its beats, here and in the engine', async () => {
     const { setTempo } = await mount();
     act(() => probe.controls.setSelection(4, 5));

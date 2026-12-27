@@ -62,6 +62,23 @@ describe('daw-editor: a tempo change at rest', () => {
     expect(play.mock.lastCall![0]).toBe(2);
   });
 
+  it.each(['stop', 'pause'] as const)(
+    'a change in the engine’s own %s event: the engine is on the beat of the cursor',
+    async (how) => {
+      const { editor, seek, play } = await setup();
+      await editor.play(1);
+      seek(3);
+      const change = vi.fn(() => editor.arrangement.setMusicalTime(single(60)));
+      editor.engine!.on(how, change);
+      editor[how]();
+      expect(change).toHaveBeenCalledTimes(1);
+      const place = how === 'stop' ? 2 : 6;
+      expect(cursor(editor)).toEqual([place, place]);
+      await editor.play();
+      expect(play.mock.lastCall![0]).toBe(place);
+    }
+  );
+
   it('the selection stays on its beats, here and in the engine', async () => {
     const { editor } = await setup();
     editor.setSelection(4, 5);

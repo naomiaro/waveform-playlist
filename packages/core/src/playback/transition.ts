@@ -300,16 +300,24 @@ function onContinuousPlayChanged<A>(state: PlayState<A>, now: PlayFacts<A>): Nex
   ];
 }
 
-/** The cursor and the place a Stop returns to stay on their beats. The tempo does not change during a play. */
+/**
+ * The cursor and the place a Stop returns to stay on their beats. The tempo does
+ * not change during a play. The player has moved too, but one that changes in the
+ * player's own stop or pause is put at the old time of the cursor after that.
+ */
 function onTempoChanged<A>(state: PlayState<A>, moved: (seconds: number) => number): Next<A> {
   if (state.kind === 'playing') return [state, []];
   const cursor = moved(state.cursor);
-  if (state.kind === 'stopped') return [cursor === state.cursor ? state : { ...state, cursor }, []];
+  const effects: readonly PlayEffect[] =
+    cursor === state.cursor ? [] : [{ do: 'place', at: cursor }];
+  if (state.kind === 'stopped') {
+    return [cursor === state.cursor ? state : { ...state, cursor }, effects];
+  }
   const { play } = state;
   const origin = moved(play.origin);
   const end = play.end === undefined ? undefined : moved(play.end);
   if (cursor === state.cursor && origin === play.origin && end === play.end) return [state, []];
-  return [{ ...state, cursor, play: { ...play, origin, end } }, []];
+  return [{ ...state, cursor, play: { ...play, origin, end } }, effects];
 }
 
 /** A play that waited for a player that goes, or has just come, waits for the next one. */

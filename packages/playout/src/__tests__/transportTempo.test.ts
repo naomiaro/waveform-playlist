@@ -477,15 +477,23 @@ describe('an app that sets Tone’s tempo itself', () => {
   });
 });
 
+type Editor = Awaited<ReturnType<typeof newEditor>>;
+
 describe('an app that runs Tone’s Transport itself', () => {
-  it('has no loop there from a play of the editor that is over', async () => {
-    const { engine } = await newEditor(page, steady(120));
-    engine.setLoopRegion(0, 1);
-    engine.setLoopEnabled(true);
-    engine.play(0);
+  it.each([
+    ['stopped', (editor: Editor) => editor.engine.stop()],
+    ['paused', (editor: Editor) => editor.engine.pause()],
+    ['paused through the adapter', (editor: Editor) => editor.adapter.pause()],
+    ['paused by the app', () => page.transport.pause()],
+  ])('has no loop there from a play of the editor that is %s', async (_, end) => {
+    const editor = await newEditor(page, steady(120));
+    editor.engine.setLoopRegion(0, 1);
+    editor.engine.setLoopEnabled(true);
+    editor.engine.play(0);
     page.advance(1.5);
     expect(page.transport.loop).toBe(true);
-    engine.stop();
+    end(editor);
+    page.advance(0.1);
     expect(page.transport.loop).toBe(false);
   });
 

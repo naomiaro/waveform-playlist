@@ -796,7 +796,7 @@ To replace one list and keep the other: `arrangement.setMusicalTime({ ...arrange
 
 **Packages:** `@waveform-playlist/engine`, `browser`.
 
-`arrangement.setMusicalTime()` and `engine.setTempo()` throw an `Error` for another tempo while something plays, while a play waits to start (the audio context, a count-in) and during a take, until its clip is saved. Nothing has changed then. In v18 the tempo changed at once: on the Tone.js adapter every clip that sounded jumped to its new place, which skipped or repeated beats and could click; on the native one it fell silent until the next clip began. It may come back once audio can be stretched ([#1384](https://github.com/naomiaro/waveform-playlist/issues/1384)). Tempos and ramps set before Play are played through, and other time signatures are accepted at any time.
+`arrangement.setMusicalTime()` and `engine.setTempo()` throw an `Error` for another tempo while something plays, while a play waits to start (the audio context, a count-in) and during a take, until its clip is saved (`await stopRecording()` of `useIntegratedRecording`). Nothing has changed then. In v18 the tempo changed at once: on the Tone.js adapter every clip that sounded jumped to its new place, which skipped or repeated beats and could click; on the native one it fell silent until the next clip began. It may come back once audio can be stretched ([#1384](https://github.com/naomiaro/waveform-playlist/issues/1384)). Tempos and ramps set before Play are played through, and other time signatures are accepted at any time.
 
 At rest everything keeps its beat: the paused or stopped cursor, the place Stop returns to and the selection now move with the clips and the loop. In v18 they kept their seconds, so Play after a pause went on from another beat.
 
@@ -827,6 +827,7 @@ A paused play of a tick-based annotation still ends on the annotation's beat; an
 While an engine plays the Tone.js adapter, `Tone.getTransport()` has the arrangement's tempos and its first time signature. What your app schedules on it in beats (`"4n"`, `"2:0:0"`, a `Tone.Loop`) is on the beats of the clips, through a seek, a loop and several tempos. In v18 the Transport stayed at 120 bpm, or at the `bpm` your app gave it. What follows from that:
 
 - **A `bpm` your app writes is put back,** with a warning that names `arrangement.setMusicalTime()`. In v18 it changed your own parts, and moved the clips off their times. The first adapter replaces the one you set before it.
+- **A place your app moves the Transport to during a play is put back too,** with a warning: `position`, `ticks`, `seconds`, a `stop()` and `start()`, and a `loop` of its own. In v18 what was scheduled on it moved, clips included. Call `engine.seek(time)`, `engine.setLoopRegion(start, end)` and `engine.setLoopEnabled(true)`, or `seekTo` and the loop controls of `WebAudioProvider` and `<daw-editor>`.
 - **`Transport.timeSignature` is the arrangement's,** 4/4 when it has none.
 - **`createToneAdapter({ ppqn: 960 })` sets `Transport.PPQ`** when nothing is on the Transport yet, so `"192i"`, a quarter note until now, is a fifth of one. Without the option the PPQ stays 192. `useToneAdapter` takes `ppqn` too.
 - **A bounded play is heard to its end.** It stopped up to 0.1 s early.

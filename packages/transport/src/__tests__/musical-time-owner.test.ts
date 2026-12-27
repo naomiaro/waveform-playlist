@@ -217,5 +217,6 @@ describe('random sequences', () => {
     expect(refused).toBeGreaterThan(20);
     expect(refusedInPlay).toBeGreaterThan(20);
     expect(seen.size).toBe(16);
-  });
+    // 4500 steps: over the default 5 s on a slow CI runner.
+  }, 60_000);
 });
