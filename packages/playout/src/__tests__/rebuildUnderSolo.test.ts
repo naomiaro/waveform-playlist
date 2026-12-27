@@ -6,6 +6,9 @@ const muted = vi.hoisted(() => new Map<string, boolean[]>());
 
 const soundFont = vi.hoisted(() => ({ isBroken: false }));
 
+/** The id of a track whose start in the middle of a play throws. */
+const failing = vi.hoisted(() => ({ id: '' }));
+
 /** Mutes and mid-play starts of all tracks, in order. */
 const calls = vi.hoisted(() => [] as string[]);
 
@@ -28,6 +31,7 @@ const fakeTrack = vi.hoisted(() => () => {
     prepareFades() {}
     setScheduleGuardOffset() {}
     startMidClipSources() {
+      if (this.id === failing.id) throw new Error('no source');
       calls.push(`${this.id} started`);
     }
     dispose() {}
@@ -124,6 +128,7 @@ beforeEach(() => {
   muted.clear();
   calls.length = 0;
   soundFont.isBroken = false;
+  failing.id = '';
 });
 
 describe('a soloed track that is built again', () => {
@@ -234,7 +239,38 @@ describe('a soloed track with nothing to play', () => {
   });
 });
 
+describe('a solo of a track that is gone', () => {
+  it('ends with the next list of tracks', () => {
+    const adapter = createToneAdapter();
+    adapter.setTracks([audioTrack('drums')]);
+    adapter.setTrackSolo('gone', true);
+    expect(muted.get('drums')!.pop()).toBe(true);
+
+    adapter.setTracks([audioTrack('drums')]);
+
+    expect(muted.get('drums')!.pop()).toBe(false);
+  });
+});
+
 describe('a change of SoundFont during playback', () => {
+  it('goes on with the other tracks when one cannot start', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const adapter = createToneAdapter();
+    adapter.setTracks([midiTrack('lead'), midiTrack('bass')]);
+    await adapter.init();
+    adapter.play(0);
+    calls.length = 0;
+    failing.id = 'lead';
+
+    adapter.setSoundFontCache({ isLoaded: true } as unknown as SoundFontCache);
+
+    expect(warn).toHaveBeenCalledWith(
+      '[waveform-playlist] Track "lead" could not go on after a SoundFont swap: Error: no source'
+    );
+    expect(calls).toContain('bass started');
+    warn.mockRestore();
+  });
+
   it('mutes a track that is built again before it starts', async () => {
     const adapter = createToneAdapter();
     adapter.setTracks([midiTrack('lead', { muted: true }), midiTrack('bass')]);

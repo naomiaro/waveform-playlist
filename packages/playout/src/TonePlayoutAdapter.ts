@@ -300,8 +300,6 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
     },
 
     setTracks(tracks: readonly PlayoutTrack[]): void {
-      // Also those with nothing to play, whose solo the playout holds.
-      const oldTrackIds = new Set(_currentTracks.keys());
       _currentTracks.clear();
       _midiTrackBuild.clear();
       for (const track of tracks) {
@@ -314,6 +312,7 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
       }
       // Incremental: diff by track ID — only remove/add what changed
       const newTrackIds = new Set(tracks.map((t) => t.id));
+      const oldTrackIds = new Set(playout.heldTrackIds());
 
       // Remove tracks no longer present
       for (const id of oldTrackIds) {

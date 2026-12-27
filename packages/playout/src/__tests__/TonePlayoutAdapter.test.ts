@@ -34,7 +34,7 @@ vi.mock('../TonePlayout', () => {
           setVolume: vi.fn(),
           setPan: vi.fn(),
         }),
-        getTrackIds: vi.fn().mockReturnValue([]),
+        heldTrackIds: vi.fn().mockReturnValue([]),
         removeTrack: vi.fn(),
         takeOutTrack: vi.fn(),
         replaceTrackClips: vi.fn().mockReturnValue(false),
@@ -270,7 +270,7 @@ describe('createToneAdapter', () => {
         .value;
 
       // Second setTracks should NOT dispose — incremental update
-      firstInstance.getTrackIds.mockReturnValue(['t1']);
+      firstInstance.heldTrackIds.mockReturnValue(['t1']);
       adapter.setTracks([makeTrack('t2', [clip])]);
       expect(firstInstance.dispose).not.toHaveBeenCalled();
       // Old track removed, new track added
@@ -458,7 +458,7 @@ describe('createToneAdapter', () => {
       const callback = instance.setOnPlaybackComplete.mock.calls[0][0];
 
       // Incremental update — same playout, callback still valid
-      instance.getTrackIds.mockReturnValue(['t1']);
+      instance.heldTrackIds.mockReturnValue(['t1']);
       adapter.setTracks([makeTrack('t1', [clip])]);
 
       // Callback fires — resets isPlaying (not stale, same playout)
@@ -875,7 +875,7 @@ describe('createToneAdapter', () => {
       adapter.setLoop(true, 2.0, 6.0);
 
       const instance = (TonePlayout as unknown as ReturnType<typeof vi.fn>).mock.results[0].value;
-      instance.getTrackIds.mockReturnValue(['t1']);
+      instance.heldTrackIds.mockReturnValue(['t1']);
 
       // Incremental update — same playout, loop state persists
       adapter.setTracks([makeTrack('t2', [clip])]);
@@ -898,7 +898,7 @@ describe('createToneAdapter', () => {
       expect(instance.init).toHaveBeenCalled();
 
       // Incremental update — no new playout, no re-init needed
-      instance.getTrackIds.mockReturnValue(['t1']);
+      instance.heldTrackIds.mockReturnValue(['t1']);
       adapter.setTracks([makeTrack('t2', [clip])]);
 
       // Only one TonePlayout instance was ever created
@@ -913,7 +913,7 @@ describe('createToneAdapter', () => {
       // No init() call
 
       const instance = (TonePlayout as unknown as ReturnType<typeof vi.fn>).mock.results[0].value;
-      instance.getTrackIds.mockReturnValue(['t1']);
+      instance.heldTrackIds.mockReturnValue(['t1']);
       adapter.setTracks([makeTrack('t2', [clip])]);
 
       // Same playout, no re-init

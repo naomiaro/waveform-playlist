@@ -189,6 +189,14 @@ export class TonePlayout {
     this.soloedTracks.delete(trackId);
   }
 
+  /**
+   * The ids of the tracks, and those a solo is held for without a track.
+   * @internal
+   */
+  heldTrackIds(): TrackId[] {
+    return [...this.tracks.keys(), ...this.soloedTracks];
+  }
+
   getTrack(trackId: TrackId): PlayableTrack | undefined {
     return this.tracks.get(trackId);
   }
