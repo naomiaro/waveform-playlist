@@ -1,3 +1,4 @@
+import './helpers/realTone';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClipTrack } from '@waveform-playlist/core';
 
@@ -48,52 +49,8 @@ vi.mock('../SoundFontToneTrack', () => ({
     }
   },
 }));
-vi.mock('../audioContext', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../audioContext')>()),
-  getGlobalAudioContext: () => ({ sampleRate: 48000 }),
-  getGlobalContext: () => ({ lookAhead: 0.1 }),
-  isNativeGlobalContext: () => true,
-}));
-vi.mock('tone', () => {
-  class FakeNode {
-    volume = { value: 0 };
-    input = { input: {} };
-    connect() {}
-    chain() {}
-    disconnect() {}
-    dispose() {}
-  }
-  const transport = {
-    on() {},
-    off() {},
-    clear() {},
-    schedule: () => 1,
-    state: 'stopped',
-    seconds: 0,
-    _clock: { _lastUpdate: 0 },
-    getSecondsAtTime: () => 0,
-    toTicks: (seconds: number) => seconds * 384,
-    start() {
-      this.state = 'started';
-    },
-    stop() {
-      this.state = 'stopped';
-    },
-  };
-  return {
-    Volume: FakeNode,
-    Gain: FakeNode,
-    ToneAudioNode: FakeNode,
-    OfflineContext: class {},
-    Synth: { getDefaults: () => ({ envelope: { release: 1 } }) },
-    getTransport: () => transport,
-    getDestination: () => ({}),
-    getContext: () => ({ sampleRate: 48000, now: () => 0 }),
-    now: () => 0,
-    start: async () => {},
-  };
-});
 
+import { newPage } from './helpers/song';
 import { createToneAdapter } from '../TonePlayoutAdapter';
 import type { SoundFontCache } from '../SoundFontCache';
 
@@ -124,7 +81,8 @@ const midiTrack = (id: string, mix: Partial<typeof mixer> = {}) =>
     ],
   }) as unknown as ClipTrack;
 
-beforeEach(() => {
+beforeEach(async () => {
+  await newPage();
   muted.clear();
   calls.length = 0;
   soundFont.isBroken = false;

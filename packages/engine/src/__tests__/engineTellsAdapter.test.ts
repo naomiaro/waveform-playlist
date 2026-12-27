@@ -228,6 +228,55 @@ describe('an engine that lets go', () => {
   });
 });
 
+describe('a time signature set during a play', () => {
+  const meters = [{ tick: 0, numerator: 3, denominator: 4 }];
+
+  it.each<[string, (arrangement: Arrangement) => void]>([
+    ['a tempo', (arrangement) => arrangement.setMusicalTime(single(60))],
+    [
+      'a rename of a track',
+      (arrangement) =>
+        arrangement.updateTrack(arrangement.getTracks()[0].id, (t) => ({ ...t, name: 'x' })),
+    ],
+    ['a new track', (arrangement) => arrangement.addTrack(createTrack({ name: 'new' }))],
+  ])('sends no track again after %s: what sounds goes on', (_name, change) => {
+    const arrangement = playedAt(single(120));
+    const adapter = mapAdapter();
+    const updateTrack = vi.fn();
+    const addTrack = vi.fn();
+    const engine = new EditorEngine({
+      adapter: Object.assign(adapter, { updateTrack, addTrack }),
+      arrangement,
+    });
+    change(arrangement);
+    engine.play(0);
+    updateTrack.mockClear();
+    addTrack.mockClear();
+    adapter.log.length = 0;
+    arrangement.setMusicalTime({ ...arrangement.musicalTime, meters });
+    expect(adapter.log).toEqual(['time']);
+    expect(updateTrack).not.toHaveBeenCalled();
+    expect(addTrack).not.toHaveBeenCalled();
+  });
+});
+
+describe('an adapter kept for the next engine', () => {
+  it('does not go on looping', () => {
+    const adapter = mapAdapter();
+    const setLoop = vi.spyOn(adapter, 'setLoop');
+    const first = new EditorEngine({ adapter, arrangement: playedAt(single(120)) });
+    first.setLoopRegion(1, 2);
+    first.setLoopEnabled(true);
+    expect(setLoop).toHaveBeenLastCalledWith(true, 1, 2);
+    first.dispose({ keepAdapter: true });
+    expect(setLoop.mock.lastCall![0]).toBe(false);
+    const next = new EditorEngine({ adapter, arrangement: playedAt(single(120)) });
+    next.play(0);
+    expect(next.getState().isLoopEnabled).toBe(false);
+    expect(setLoop.mock.lastCall![0]).toBe(false);
+  });
+});
+
 describe('engine.setTempo()', () => {
   it('is a request to the arrangement, and keeps the time signatures', () => {
     const arrangement = createArrangement({ musicalTime: { tempos: [], meters: TIME.meters } });

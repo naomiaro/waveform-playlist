@@ -1023,8 +1023,11 @@ export class EditorEngine {
       // A kept adapter is emptied: the next engine may have nothing to send
       // (an empty arrangement sends no setTracks), and this one's tracks must
       // not go on playing through it (#848).
-      if (options.keepAdapter) this._adapter?.setTracks([]);
-      else this._adapter?.dispose();
+      if (options.keepAdapter && this._adapter) {
+        this._adapter.setTracks([]);
+        // The next engine loops when it is told to.
+        if (this._adapterLoops) this._sendLoop(this._adapter, false);
+      } else this._adapter?.dispose();
     } catch (err) {
       console.warn('[waveform-playlist/engine] Error disposing adapter:', err);
     }

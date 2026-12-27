@@ -47,9 +47,10 @@ export class AdapterSync {
    */
   private _skipAt = new Set<number>();
   /**
-   * The arrangement's `tracksVersion` when the adapter was last sent every
-   * track. A change that is delivered later than it was made (from inside a
-   * listener) may already be in what the adapter was sent.
+   * The arrangement's `tracksVersion` the adapter is in step with. A change
+   * that is delivered later than it was made (from inside a listener) may
+   * already be in what the adapter was sent, and one that leaves the tracks as
+   * they are (another time signature) has nothing to send.
    */
   private _syncedTracksVersion = -1;
   /**
@@ -189,6 +190,7 @@ export class AdapterSync {
       if (at.switched && this._syncedTracksVersion < at.tracksVersion) this._restore(at.switched);
     }
     this._needsAllTracks = false;
+    this._syncedTracksVersion = Math.max(this._syncedTracksVersion, at.tracksVersion);
   }
 
   /**
