@@ -4,11 +4,12 @@
 // end, where dnd-kit drops the move that waits for the next frame and never reads
 // the release's position. dnd-kit's real sensor.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
-import React, { useEffect } from 'react';
+import React, { useEffect, type ReactNode } from 'react';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { Feedback, PointerSensor } from '@dnd-kit/dom';
 import { DragDropProvider, useDragDropManager, useDraggable } from '@dnd-kit/react';
+import { useSortable } from '@dnd-kit/react/sortable';
 import { DRAG_THRESHOLD, TOUCH_HOLD_DELAY } from '@waveform-playlist/core';
 import { useDragSensors } from '../hooks/useDragSensors';
 
@@ -32,7 +33,19 @@ const Item = () => {
   });
   return <div ref={ref} data-testid="item" onClick={onClick} />;
 };
-const Setup = ({ plain = false }: { plain?: boolean }) => {
+let rowManager: NonNullable<ReturnType<typeof useDragDropManager>>;
+const MOVE_FEEDBACK = Feedback.configure({ feedback: 'move', dropAnimation: null });
+/** A track: dnd-kit looks for its new place. */
+const Row = () => {
+  rowManager = useDragDropManager()!;
+  const { ref } = useSortable({
+    id: 'row',
+    index: 0,
+    plugins: (defaults) => [...defaults, MOVE_FEEDBACK],
+  });
+  return <div ref={ref} data-testid="item" />;
+};
+const Setup = ({ plain = false, item = <Item /> }: { plain?: boolean; item?: ReactNode }) => {
   const sensors = useDragSensors({ touchOptimized: true });
   return (
     <DragDropProvider
@@ -46,7 +59,7 @@ const Setup = ({ plain = false }: { plain?: boolean }) => {
         void log.push(`${canceled ? 'cancel' : 'end'} ${operation.position.current.x - 100}`)
       }
     >
-      <Item />
+      {item}
     </DragDropProvider>
   );
 };
@@ -74,6 +87,12 @@ const dragTo = async (x: number, init?: PointerEventInit) => {
   log.length = 0;
 };
 const touch = { pointerType: 'touch' };
+/** What reaches the document from now on: ours are not trusted, nor are the test's. */
+const seen: string[] = [];
+const see = (event: Event) => void seen.push(event.type);
+const watchPage = () => {
+  for (const type of ['pointermove', 'pointerup']) document.addEventListener(type, see, true);
+};
 
 beforeEach(() => {
   log.length = 0;
@@ -81,8 +100,20 @@ beforeEach(() => {
   onClick.mockClear();
   document.body.setPointerCapture ??= () => {};
   document.elementFromPoint ??= () => null;
+  window.matchMedia ??= (() => ({ matches: false })) as unknown as typeof window.matchMedia;
+  document.getAnimations ??= () => [];
+  Element.prototype.getAnimations ??= () => [];
+  globalThis.IntersectionObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof IntersectionObserver;
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  seen.length = 0;
+  for (const type of ['pointermove', 'pointerup']) document.removeEventListener(type, see, true);
+});
 
 describe('the release of a drag', () => {
   beforeEach(() => void render(<Setup />));
@@ -170,6 +201,44 @@ describe('a release before the drag has begun', () => {
     expect(log[log.length - 1]).toBe(`end ${DRAG_THRESHOLD + 1}`);
   });
 
+  it('is a drag after one that was cancelled', async () => {
+    await dragTo(20);
+    act(() => stop());
+    await wait();
+    act(() => void fire('pointerup', 20, { buttons: 0 }));
+    await wait();
+    log.length = 0;
+    act(() => {
+      fire('pointerdown', 0);
+      fire('pointerup', 60, { buttons: 0 });
+    });
+    await wait();
+    expect(log[log.length - 1]).toBe('end 60');
+  });
+
+  it('leaves the moves of the next drag alone', async () => {
+    act(() => {
+      fire('pointerdown', 0);
+      fire('pointerup', 60, { buttons: 0 });
+    });
+    await wait();
+    await dragTo(20);
+    act(() => void fire('pointermove', 40));
+    await wait();
+    expect(log).toEqual(['move 140']);
+  });
+
+  it('reaches the page once when the browser tells of another meanwhile', async () => {
+    watchPage();
+    act(() => {
+      fire('pointerdown', 0);
+      fire('pointerup', 60, { buttons: 0 });
+      fire('pointerup', 60, { buttons: 0 });
+    });
+    await wait();
+    expect(seen.filter((type) => type === 'pointerup')).toHaveLength(1);
+  });
+
   it('is cancelled by an Escape while it waits', async () => {
     act(() => {
       fire('pointerdown', 0);
@@ -219,6 +288,59 @@ describe('an end that is no release takes no position', () => {
     await wait();
     expect(log).toEqual(['cancel 20']);
   });
+});
+
+it('a release while the drag is being cancelled goes to the page as it is', async () => {
+  render(<Setup />);
+  await dragTo(20);
+  watchPage();
+  act(() => {
+    stop();
+    fire('pointerup', 60, { buttons: 0 });
+    expect(seen).toEqual(['pointerup']);
+  });
+});
+
+describe('a track whose last change of places is not drawn yet', () => {
+  beforeEach(async () => {
+    render(<Setup item={<Row />} />);
+    await dragTo(20);
+    rowManager.collisionObserver.disable();
+  });
+
+  it('moves once it is', async () => {
+    act(() => {
+      fire('pointerup', 60, { buttons: 0 });
+      expect(log).toEqual([]);
+      rowManager.collisionObserver.enable();
+    });
+    await wait();
+    expect(log).toEqual(['move 160', 'end 60']);
+  });
+
+  it('is not moved by the frame that comes first', async () => {
+    let draw: () => void = () => {};
+    rowManager.renderer = { rendering: new Promise<void>((resolve) => (draw = resolve)) };
+    act(() => {
+      fire('pointermove', 40);
+      fire('pointerup', 60, { buttons: 0 });
+    });
+    await wait();
+    expect(log).toEqual([]);
+    rowManager.collisionObserver.enable();
+    draw();
+    await wait();
+    expect(log).toEqual(['move 160', 'end 60']);
+  });
+});
+
+it('a sensor that is gone hears no release any more', async () => {
+  const { unmount } = render(<Setup />);
+  act(() => void fire('pointerdown', 0));
+  await act(async () => unmount());
+  watchPage();
+  document.body.dispatchEvent(new PointerEvent('pointerup', at(60, { buttons: 0 })));
+  expect(seen).toEqual(['pointerup']);
 });
 
 describe('a finger that held', () => {

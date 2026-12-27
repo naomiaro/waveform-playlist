@@ -134,8 +134,9 @@ export class HoldPointerSensor extends PointerSensor {
   private moveToRelease(event: PointerEvent, source: Draggable): boolean {
     const { dragOperation, monitor, collisionObserver } = this.manager;
     const { status, position, canceled } = dragOperation;
-    // Cancelled (Escape, a zoom), or never a press that may drag.
-    if (canceled || (status.idle && !this.controller)) return false;
+    // Cancelled by Escape or a zoom, and not over yet. While dnd-kit is idle `canceled` is
+    // still the drag's before this press: only the start of the next one resets it.
+    if (canceled && !status.idle) return false;
 
     if (status.dragging) {
       // dnd-kit looks at no move of a track until its last change of places is drawn.
