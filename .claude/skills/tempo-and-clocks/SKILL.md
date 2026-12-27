@@ -9,7 +9,7 @@ description: Use when changing, designing or reviewing code that converts betwee
 
 Where a statement comes from:
 
-- **(guide)**: one of the two guides, [Clocking](https://midimaze.com/articles/clocking-midi-and-word-clock) and [Tempo Mapping and Warping](https://midimaze.com/articles/tempo-mapping-and-warping-module-intro). Both are overview pages (read on 2026-12-27). Of the lessons they list, only the texts of "Ticks and Samples", "Putting Bar 1 on the Downbeat", "Identify Beat", "Mapping a Free-Time Performance", "Elastic Audio Algorithms" and "Warp View in Pro Tools" were read, pasted by the maintainer; a statement from one of them names it. The guides back nothing deeper than what is marked.
+- **(guide)**: one of the two guides, [Clocking](https://midimaze.com/articles/clocking-midi-and-word-clock) and [Tempo Mapping and Warping](https://midimaze.com/articles/tempo-mapping-and-warping-module-intro). Both are overview pages (read on 2026-12-27). Of the lessons they list, only the texts of "Ticks and Samples", "Putting Bar 1 on the Downbeat", "Identify Beat", "Mapping a Free-Time Performance", "Elastic Audio Algorithms", "Warp View in Pro Tools" and the first three steps of "Audio Remixing with Elastic Audio, TCE Trim, and Soundbase" were read, pasted by the maintainer; a statement from one of them names it. The guides back nothing deeper than what is marked.
 - **(added)**: general knowledge that is in neither guide. Check it against the specification before building on it.
 - **(here)**: read in this repository. Paths are from its root.
 
@@ -132,6 +132,16 @@ Dragging an event stretches the audio between the pins around it:
 - **To fit a song to an even grid:** pin the first downbeat on its bar line, drag the next downbeat to the next bar line, and set another pin at each downbeat where the tempo of the performance changes.
 - **Moving a pin along the audio without stretching is an operation of its own,** to correct a pin that was set beside the hit.
 - **This is the marker list of the section above turned round (added).** Both are pairs of a time in the audio and a place on the timeline. Bar and beat markers move the grid to the audio, pins move the audio to the grid. Between two pins the speed is `source seconds / timeline seconds`, constant, as the tempo is between two markers.
+
+### A recording locked to the song's grid (guide, Audio Remixing, steps 1 to 3)
+
+The reverse of mapping a performance: the song has its tempo, and a song, a stem or a loop with another one is fitted to it.
+
+1. Set the song's tempo and grid first, with a click.
+2. Cut the clip at its first real downbeat, with snapping off: finished recordings nearly always have silence or a pickup before it. Then snap the clip's start to a bar line.
+3. Only then switch the track to ticks and turn the stretch on, with the algorithm for that material.
+
+The cut comes before the snap because a clip snaps by its start: with the silence still in it, the silence is on the bar line and the downbeat is not. For the stretch, the clip then has to say how many beats it holds, or its own tempo (added): the speed is `songBpm / clipBpm`.
 
 What else follows (added):
 
