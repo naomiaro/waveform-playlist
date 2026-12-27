@@ -4,6 +4,7 @@ import type { Announcer, ClipId } from '@waveform-playlist/core';
 import type { Arrangement, ClipEdit, ClipEditing } from '@waveform-playlist/engine';
 import type { SnapFunction } from '../contexts/ClipInteractionContext';
 import type { DragGuard } from './dragGuard';
+import { useCancelOnZoom } from './dragOutdated';
 import type { TrimPreviewHandle } from './useTrimPreview';
 
 export interface ClipEditingOptions {
@@ -76,14 +77,10 @@ export function useClipEditing(options: ClipEditingOptions): ClipEditingHandle {
       announcer: () => announcer,
     })
   );
-  // In the commit that draws the new zoom: the held clip is not painted at it.
-  const { samplesPerPixel } = options;
-  const drawnZoomRef = useRef(samplesPerPixel);
-  useLayoutEffect(() => {
-    if (drawnZoomRef.current === samplesPerPixel) return;
-    drawnZoomRef.current = samplesPerPixel;
-    editing.cancel();
-  }, [samplesPerPixel, editing]);
+  useCancelOnZoom(
+    options.samplesPerPixel,
+    useCallback(() => editing.cancel(), [editing])
+  );
   // Unmounted or hidden while a key is held: nothing hears it come up.
   useEffect(() => () => editing.cancel(), [editing]);
 

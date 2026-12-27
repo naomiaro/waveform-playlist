@@ -416,6 +416,7 @@ interface AudioClip {
   │   ├── useRunningTake.ts             # WebAudioProvider: joins the arrangement's running takes to its playback
   │   ├── useTrimPreview.ts             # the clip trim preview source and the stable function that draws the previewed clip (internal contexts)
   │   ├── dragGuard.ts                  # WebAudioProvider: the drags in progress (a counter), during which undo and redo do nothing (internal DragGuardContext)
+  │   ├── dragOutdated.ts               # a zoom, and a release where the page has hidden what is held, cancel a held clip, clip key or annotation edge
   │   ├── DragWatch.tsx                 # inside ClipInteractionProvider: a change to the arrangement made elsewhere cancels a drag whose subject it changed (#848); a zoom cancels a clip drag
   │   └── useClipDragsOfView.ts         # in the tracks part: a clip drag ends when its view stops editing clips, or is removed or hidden
   ├── hooks/                            # Custom hooks

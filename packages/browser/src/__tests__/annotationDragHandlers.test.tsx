@@ -37,7 +37,7 @@ const initial = () => [annotation('a', 0, 1), annotation('b', 1, 2), annotation(
 const IDS = ['a', 'b', 'c'];
 
 const source = (annotationIndex: number, edge: 'start' | 'end') => ({
-  data: { annotationId: IDS[annotationIndex], annotationIndex, edge },
+  data: { annotationId: IDS[annotationIndex], edge },
 });
 
 const startEvent = (annotationIndex: number, edge: 'start' | 'end') =>
@@ -52,7 +52,7 @@ const moveEvent = (annotationIndex: number, edge: 'start' | 'end', px: number) =
     to: { x: 100 + px, y: 0 },
   }) as unknown as DragMoveEvent;
 
-const endEvent = (canceled: boolean) => ({ canceled }) as unknown as DragEndEvent;
+const endEvent = (canceled: boolean) => ({ operation: {}, canceled }) as unknown as DragEndEvent;
 
 function setup(options: { preview?: boolean } = {}) {
   const preview = createValueSource<AnnotationData[] | null>(null);

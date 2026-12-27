@@ -2,7 +2,7 @@
 // `WebAudioProvider`, whose adapter converts with a tempo map (#1099).
 import { act, waitFor } from '@testing-library/react';
 import { expect } from 'vitest';
-import React, { useSyncExternalStore } from 'react';
+import React, { useLayoutEffect, useSyncExternalStore } from 'react';
 import type { DragEndEvent, DragMoveEvent, DragStartEvent } from '@dnd-kit/abstract';
 import {
   createAnnotationStore,
@@ -23,6 +23,7 @@ import {
   useEditorControls,
   useEngineRefs,
   usePlaybackControls,
+  useZoom,
 } from '../../contexts/providerContexts';
 import { useAnnotationDragHandlers } from '../../hooks/useAnnotationDragHandlers';
 import { useAnnotationKeyboardControls } from '../../hooks/useAnnotationKeyboardControls';
@@ -75,7 +76,7 @@ export interface BenchOptions {
   children?: React.ReactNode;
 }
 
-/** 100 px to a second. */
+/** 100 px to a second; `editor().zoomOut()` makes it 50. */
 export async function mountDragBench({
   list,
   hasPreview = true,
@@ -99,13 +100,17 @@ export async function mountDragBench({
     engineRef = useEngineRefs().playoutRef;
     editor = useEditorControls();
     preview = annotationPreview.source.getSnapshot;
-    handlers = useAnnotationDragHandlers({
+    const drawn = useAnnotationDragHandlers({
       store,
-      samplesPerPixel: 480,
+      samplesPerPixel: useZoom().samplesPerPixel,
       sampleRate: 48000,
       duration: Infinity,
       linkEndpoints,
       preview: hasPreview ? annotationPreview : undefined,
+    });
+    // The committed ones, as dnd-kit has them.
+    useLayoutEffect(() => {
+      handlers = drawn;
     });
     const activeAnnotationId = useSyncExternalStore(active.subscribe, active.getSnapshot);
     keys = useAnnotationKeyboardControls({
@@ -122,6 +127,8 @@ export async function mountDragBench({
   const view = renderWithArrangement([createTrack({ name: 't', clips: [clip] })], {
     createAdapter: factory(makeAdapter),
     annotationStore: store,
+    samplesPerPixel: 480,
+    zoomLevels: [480, 960],
     children: (
       <BeatsAndBarsProvider bpm={rulerBpm} timeSignature={[4, 4]}>
         <ClipInteractionOptions snap={snap}>
@@ -153,16 +160,16 @@ export async function mountDragBench({
       expect(engineRef.current).toBeNull();
     },
     arrived,
-    start: (id: string, edge: 'start' | 'end') => {
-      const annotationIndex = store.getAnnotations().findIndex((a) => a.id === id);
-      const data = { annotationId: id, annotationIndex, edge };
-      operation = { source: { data }, position: { initial: { x: 0 }, current: { x: 0 } } };
+    /** `element`: the edge that is pressed, where the release asks for its box. */
+    start: (id: string, edge: 'start' | 'end', element?: Element) => {
+      const data = { annotationId: id, edge };
+      operation = { source: { data, element }, position: { initial: { x: 0 }, current: { x: 0 } } };
       act(() => handlers.onDragStart({ operation } as unknown as DragStartEvent));
     },
     move: (px: number) =>
       act(() => handlers.onDragMove({ operation, to: { x: px } } as unknown as DragMoveEvent)),
     end: (canceled: boolean) =>
-      act(() => handlers.onDragEnd({ canceled } as unknown as DragEndEvent)),
+      act(() => handlers.onDragEnd({ canceled, operation } as unknown as DragEndEvent)),
     /** One boundary key, with `id` selected. */
     press: (id: string, key: '[' | ']' | '{' | '}') => {
       act(() => select(id));

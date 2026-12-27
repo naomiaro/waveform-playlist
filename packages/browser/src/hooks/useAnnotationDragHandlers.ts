@@ -18,7 +18,18 @@ import {
   type AnnotationStore,
   type ValueSourceHandle,
 } from '@waveform-playlist/core';
-import { ArrangementContext, BLOCKED, usePlayoutAdapterSource } from '../contexts/providerContexts';
+import {
+  ArrangementContext,
+  BLOCKED,
+  useDragGuardOptional,
+  usePlayoutAdapterSource,
+  useZoomOptional,
+} from '../contexts/providerContexts';
+import {
+  elementOfDrag,
+  isCanceledRelease,
+  useCancelOnZoom,
+} from '../providerInternals/dragOutdated';
 import { useViewEdgeSnap } from './useSnapFunction';
 
 /**
@@ -61,6 +72,11 @@ interface DragState {
   store: AnnotationStore;
   /** The preview it began with, which shows it; without one its moves go into the store. */
   preview: AnnotationPreviewHandle | undefined;
+  /**
+   * The element around the held edge: the edge itself goes with `editable`, and
+   * the drag goes on, as in `<daw-editor>`.
+   */
+  box: Element | undefined;
   /** Core's record of the drag: the dragged edge, what it has moved, what Escape puts back. */
   edges: AnnotationEdgeDrag;
   /**
@@ -149,8 +165,8 @@ function storeMove(
  *
  * Provides drag handlers for use with @dnd-kit/react DragDropProvider.
  * Handles annotation boundary resizing with linked endpoints support.
- * A cancelled drag (Escape, a change of the tempo, an engine that leaves) puts
- * back every annotation it moved; so does every other end but a release: the app
+ * A cancelled drag (Escape, another zoom, a release where the page has hidden the
+ * edge, a change of the tempo, an engine that leaves) puts back every annotation it moved; so does every other end but a release: the app
  * removes the dragged annotation or gives it other times (those stay), the store
  * changes, the component unmounts.
  * The edge snaps with the view's `snap` (`ClipInteractionOptions`,
@@ -276,6 +292,12 @@ export function useAnnotationDragHandlers({
   const adapters = usePlayoutAdapterSource();
   React.useEffect(() => adapters?.onLeaves(cancel), [adapters, cancel]);
 
+  // And another zoom, as for a held clip.
+  useCancelOnZoom(samplesPerPixel, cancel);
+  const dragGuard = useDragGuardOptional();
+  // The provider's, not the option: the guard compares it with the one asked for.
+  const drawnZoom = useZoomOptional()?.samplesPerPixel;
+
   // A drag that never ends (its component unmounts mid-drag, or gets another
   // preview) must not leave its preview on screen.
   React.useEffect(() => abandon, [preview, abandon]);
@@ -301,7 +323,14 @@ export function useAnnotationDragHandlers({
         return;
       }
       dragRef.current = edges
-        ? { store: owner, preview: previewRef.current, edges, isWriting: false, warned: false }
+        ? {
+            store: owner,
+            preview: previewRef.current,
+            box: elementOfDrag(event)?.parentElement ?? undefined,
+            edges,
+            isWriting: false,
+            warned: false,
+          }
         : null;
     },
     [adapters, cancel]
@@ -357,15 +386,16 @@ export function useAnnotationDragHandlers({
       }
       dragRef.current = null;
 
+      const isCanceled = isCanceledRelease(event, drag.box, dragGuard, drawnZoom);
       const { preview } = drag;
       if (!preview) {
         // The moves were written as they happened.
-        if (event.canceled) writeBack(drag);
+        if (isCanceled) writeBack(drag);
         return;
       }
 
       if (preview.source.getSnapshot() === null) return;
-      if (event.canceled) {
+      if (isCanceled) {
         preview.publish(null);
         return;
       }
@@ -384,7 +414,7 @@ export function useAnnotationDragHandlers({
         }
       });
     },
-    [abandon]
+    [abandon, dragGuard, drawnZoom]
   );
 
   return {

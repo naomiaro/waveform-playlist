@@ -35,7 +35,7 @@ export let probe: {
   controls: ReturnType<typeof usePlaybackControls>;
   refs: ReturnType<typeof usePlaybackRefs>;
 };
-const Probe: React.FC = () => {
+export const Probe: React.FC = () => {
   probe = {
     canPlay: useIsPlaying().canPlay,
     phase: usePlaybackPhaseContext().phase,

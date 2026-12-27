@@ -353,6 +353,8 @@ The drag also ends, its preview cleared, when the dragged annotation is removed 
 
 The drag also ends, its preview cleared, when the provider is given another store, or when the component that drags unmounts. Without `preview` the moves already written go back. Under `WebAudioProvider` a change of the tempo and an engine that leaves (a new `createAdapter`, the provider unmounting) cancel the drag instead, and the edges go back. So does, under both providers, a `rename` of the dragged annotation.
 
+**A zoom cancels the drag too**, and so does a release while the page hides the box (`display: none` on it or around it): as for a held clip, every edge the drag moved goes back, nothing is stored at the release, and the edge moves again from the next press. Under `WebAudioProvider` this holds as well when the edge is let go before the new zoom is drawn. A boundary key is one complete change at each press or repeat, so a zoom between two repeats takes nothing back.
+
 ## Provider Configuration
 
 ### `annotationStore` Prop
@@ -795,7 +797,7 @@ function MyAnnotationBoxes({ duration }: { duration: number }) {
 
 With `preview`, the release writes the bounds of every annotation the drag touched, by id (see [Changes During an Edge Drag](#changes-during-an-edge-drag)). Without `preview`, every pointer move writes all the touched bounds to the store. Escape cancels the drag and restores every annotation it touched: with `preview` nothing was written; without it each touched annotation's bounds from the start of the drag are written back. A drag that ends for another reason (its annotation was removed or given other times, the store changed, the component unmounted) puts back what it moved in the same way, and leaves what your app wrote. Without `preview` the moves are in the store: a `set` or `update` of your app that overlaps them throws the store's `TypeError` in your call, for example when it adds back a neighbour that the dragged edge now covers. With `preview` that call does not throw. Without a store the handlers do nothing.
 
-The handlers act on a draggable whose data is `{ annotationId, edge: 'start' | 'end' }`; a drag with other data, or of an annotation that the store does not hold, is ignored. The `AnnotationBox` of the annotations package registers its two edge handles that way, with its `annotationIndex` in the data as well, which the handlers do not read.
+The handlers act on a draggable whose data is `{ annotationId, edge: 'start' | 'end' }`; a drag with other data, or of an annotation that the store does not hold, is ignored. The `AnnotationBox` of the annotations package registers its two edge handles that way.
 
 For the click on one of your boxes, call `playAnnotation(annotation)` from `usePlaybackControls()`. It is what the built-in boxes and list rows call: the annotation becomes the selected one and plays from its start, and with continuous play off playback ends where the annotation ends (a play started with `play()` does not end there). The function never changes, under either provider. So it can be a prop of memoized boxes.
 

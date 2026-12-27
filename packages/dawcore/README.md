@@ -1893,6 +1893,18 @@ grep -rnE "scale-mode|scaleMode|ticks-per-pixel|ticksPerPixel" src
 
 In beats mode with `secondsToTicks` and `ticksToSeconds`, `<daw-editor>` drew the notes of a MIDI clip, and a spectrogram, at one tempo, `editor.bpm`, for the whole clip. After a change of tempo inside it they were away from the playhead that plays them (at 10 ticks a pixel and half the tempo of 120 bpm, by 96 px for each second after the change), and where the tempo falls the last ones were outside the clip's box. Each is drawn at the time it plays now, as the waveform is. A page needs no change; one that sets `editor.bpm` to the tempo at a clip to line its notes up can leave that out.
 
+### A zoom, or a page that hides the lane, cancels an annotation edge drag
+
+When the zoom (`samplesPerPixel`, `ticksPerPixel`, `scaleMode`) changes while the edge of an annotation is dragged, or the edge is let go while the page hides its box (`display: none`), the drag is cancelled, as with Escape and as for a held clip: every edge it moved goes back, a neighbour's under `link-endpoints` too, and the release changes nothing. Before, the edge jumped away from the pointer at the next move after a zoom, and what the drag had done stayed. The same zoom set again lets the drag go on.
+
+**Find:** code that zooms while the pointer may be down (a shortcut, a timer, a resize):
+
+```bash
+grep -rnE "samplesPerPixel|samples-per-pixel|ticksPerPixel|ticks-per-pixel|scaleMode|scale-mode" src
+```
+
+**Replace with:** nothing has to change. Where the drag must go on, wait for its release before zooming.
+
 ### A held spectrogram clip shows what its edge uncovers; a tempo or zoom change cancels a held clip
 
 - A track's `spectrogramConfig` is used when it is given before the track's first spectrogram is drawn (`addTrack({ renderMode, spectrogramConfig })`, or `updateTrack()` with the config first), and after the editor was removed from the page and put back. Before, the spectrogram was drawn with the editor's own config.

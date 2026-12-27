@@ -3642,8 +3642,9 @@ export class DawEditorElement
     // Before the clips are drawn at another tempo or zoom: its cancel puts back what was drawn.
     // And a press or a drag of a clip does not outlive `interactiveClips`.
     if (!this.interactiveClips || this._clipPointer.isOutdated) this._pointer.cancelClipDrag();
-    // The same for a held key.
+    // The same for a held key, and for a held edge of an annotation.
     this._clips.cancelOutdated();
+    if (this._annotationDrag.isOutdated) this._annotationDrag.cancel();
     for (const [name, fallback] of SPOKEN_LABELS) {
       const given: unknown = this[name];
       if (!changedProperties.has(name) || given == null || typeof given === 'string') continue;

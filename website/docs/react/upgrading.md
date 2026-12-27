@@ -951,6 +951,40 @@ Under `WebAudioProvider` an engine that leaves during the drag (a new `createAda
 
 **Replace with:** nothing to change. To keep a drag going, leave the times of the dragged annotation alone until the release; to limit where an edge can go, use the store's `beforeChange`.
 
+## A zoom, or a page that hides the view, cancels an annotation edge drag
+
+**Packages:** `@waveform-playlist/browser`.
+
+When the zoom changes while the edge of an annotation is dragged, or the edge is let go while the page hides its box (`display: none`), the drag is cancelled, as with Escape: every edge it moved goes back, a linked neighbour's too, and the release stores nothing. In v18 the edge jumped away from the pointer at the next move after a zoom, a drag in a hidden view went on unseen, and both were stored. A held clip does the same.
+
+**Find:** code that zooms while the pointer may be down (a shortcut, a timer, a resize): `grep -rnE "zoomIn|zoomOut|samplesPerPixel" src`
+
+**Replace with:** nothing to change. Where the drag must go on, wait for its release before zooming.
+
+## The drag data of an annotation edge has no `annotationIndex`
+
+**Packages:** `@waveform-playlist/annotations` (`AnnotationBox`), `@waveform-playlist/browser` (`useAnnotationDragHandlers`).
+
+The data of an edge handle that `AnnotationBox` registers with @dnd-kit is `{ annotationId, edge }`. In v18 it had the annotation's place in the list too, `annotationIndex`, which could be another annotation's by the time of the drag. `useAnnotationDragHandlers` goes by `annotationId` alone, so a handle of your own needs it in its data. The `annotationIndex` prop of `AnnotationBox` stays.
+
+**Find:** a drag handler of yours that reads it. The search also finds the prop and the option of core's `updateAnnotationBoundaries`, which stay:
+
+```bash
+grep -rnw "annotationIndex" src
+```
+
+**Replace with:** a lookup by `annotationId`:
+
+```tsx
+// Before
+const { annotationIndex, edge } = event.operation.source.data;
+const annotation = annotationStore.getAnnotations()[annotationIndex];
+
+// After
+const { annotationId, edge } = event.operation.source.data;
+const annotation = annotationStore.getAnnotations().find((a) => a.id === annotationId);
+```
+
 ## `useAnnotationDragHandlers`: a neighbour your app changes during the drag
 
 **Packages:** `@waveform-playlist/browser`.

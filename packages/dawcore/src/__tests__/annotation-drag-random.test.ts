@@ -43,7 +43,7 @@ afterEach(() => {
 
 const host: AnnotationDragHost = {
   effectiveSampleRate: EDGE_VIEW.sampleRate,
-  _renderSpp: EDGE_VIEW.samplesPerPixel,
+  renderSamplesPerPixel: EDGE_VIEW.samplesPerPixel,
   samplesPerPixel: EDGE_VIEW.samplesPerPixel,
   scaleMode: 'temporal',
   ticksPerPixel: 10,

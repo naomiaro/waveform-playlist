@@ -46,11 +46,7 @@ function startDrag(drag: EdgeDrag, { showsOnly }: { showsOnly: boolean }) {
       preview: showsOnly ? preview : undefined,
     })
   );
-  const data = {
-    annotationId: drag.id,
-    annotationIndex: EDGE_LIST.findIndex((a) => a.id === drag.id),
-    edge: drag.edge,
-  };
+  const data = { annotationId: drag.id, edge: drag.edge };
   const position = { initial: { x: 0 }, current: { x: 0 } };
   const operation = { source: { data }, position };
   act(() => result.current.onDragStart({ operation } as unknown as DragStartEvent));
@@ -65,7 +61,7 @@ function startDrag(drag: EdgeDrag, { showsOnly }: { showsOnly: boolean }) {
         else store.update((list) => applyAppStep(list, step));
       }),
     end: (canceled: boolean) =>
-      act(() => result.current.onDragEnd({ canceled } as unknown as DragEndEvent)),
+      act(() => result.current.onDragEnd({ operation: {}, canceled } as unknown as DragEndEvent)),
     stored: () => store.getAnnotations(),
     shown: () => preview.source.getSnapshot() ?? store.getAnnotations(),
   };

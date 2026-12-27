@@ -1,11 +1,6 @@
 import React from 'react';
 import type { DragStartEvent, DragMoveEvent, DragEndEvent } from '@dnd-kit/abstract';
-import {
-  clipEndUnits,
-  clipTimeSeconds,
-  clipTimeUnits,
-  isElementShown,
-} from '@waveform-playlist/core';
+import { clipEndUnits, clipTimeSeconds, clipTimeUnits } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, ClipId, TrackId } from '@waveform-playlist/core';
 import { callPastAdapter, trackClipSpans } from '@waveform-playlist/engine';
 import { calculateBoundaryTrim, trimmedTimes } from '../utils/boundaryTrim';
@@ -19,6 +14,7 @@ import {
   useZoom,
   useTrimPreviewOptional,
 } from '../contexts/providerContexts';
+import { elementOfDrag, isCanceledRelease } from '../providerInternals/dragOutdated';
 import type { TrimPreview } from '../providerInternals/useTrimPreview';
 
 interface UseClipDragHandlersOptions {
@@ -391,10 +387,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       // held key do: nothing was changed but the
       // preview. A canceled move needs nothing: the Feedback plugin puts the
       // clip back and no arrangement edit has been committed.
-      const { element } = (event.operation.source ?? {}) as { element?: Element };
-      const isHidden = element !== undefined && !isElementShown(element);
-      const isZooming = dragGuard?.isZooming(samplesPerPixel) ?? false;
-      if (event.canceled || !data || isHidden || isZooming) {
+      if (!data || isCanceledRelease(event, elementOfDrag(event), dragGuard, samplesPerPixel)) {
         if (drag) preview?.publish(null);
         return;
       }

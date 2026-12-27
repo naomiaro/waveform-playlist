@@ -468,7 +468,7 @@ Your own shortcuts go in `additionalShortcuts`. A shortcut runs only on its exac
 
 While a clip is being moved or trimmed, or a track is being dragged to a new position, undo and redo do nothing: the keys, and `useEditorControls().undo()` / `redo()` called by the app. The drag does not change `useUndoRedo().canUndo` / `canRedo`: an Undo button stays enabled, and pressing it does nothing. Escape cancels the drag (a clip, a trim, a track or an annotation edge goes back to where it was) and does nothing else: playback goes on and the selected annotation stays selected. A second Escape stops playback as usual. A call to the arrangement's own `undo()` (`useArrangement().undo()`, or an `Arrangement` the app holds) is not stopped during a drag. An Escape that your own code calls `preventDefault()` on before the library's `window` listener runs fires no shortcut either (see the [upgrade guide](../upgrading.md#undo-and-escape-during-a-drag)).
 
-A zoom cancels a drag of a clip or a trim handle as Escape does: nothing is stored, and there is no undo step. This holds for `useEditorControls().zoomIn()` / `zoomOut()` called by your app too, for example when it fits the timeline to a window that is resized. A track that is being dragged is not affected.
+A zoom cancels a drag of a clip or a trim handle as Escape does: nothing is stored, and there is no undo step. This holds for `useEditorControls().zoomIn()` / `zoomOut()` called by your app too, for example when it fits the timeline to a window that is resized. A dragged [annotation edge](annotations.md#changes-during-an-edge-drag) goes back in the same way. A track that is being dragged is not affected.
 
 ### Shortcuts and focused controls
 
