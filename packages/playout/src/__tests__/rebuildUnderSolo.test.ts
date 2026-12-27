@@ -127,6 +127,12 @@ describe('a soloed track that is built again', () => {
     expect(muted.get('drums')).toEqual([true]);
   });
 
+  it('keeps the others silent throughout: the same list of tracks again', () => {
+    soloedLead().setTracks([midiTrack('lead', { soloed: true }), audioTrack('drums')]);
+
+    expect(muted.get('drums')).toEqual([true]);
+  });
+
   it('lets the others sound when it is removed', () => {
     soloedLead().removeTrack!('lead');
 
