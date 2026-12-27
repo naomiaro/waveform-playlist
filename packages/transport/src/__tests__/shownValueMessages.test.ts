@@ -4,7 +4,7 @@
  * number it holds. One case per message a string can reach.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { TempoMap } from '../timeline/tempo-map';
+import { TempoMap } from '@waveform-playlist/core';
 import { MeterMap } from '../timeline/meter-map';
 import { quantizeTick } from '../timeline/quantize';
 import { Clock } from '../core/clock';

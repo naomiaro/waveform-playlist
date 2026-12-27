@@ -337,7 +337,7 @@ The options are provider state. Each starts from its field of the provider's `an
 
 `WebAudioProvider` only. The loop region, in seconds, which is separate from the selection. The value changes on a loop change.
 
-The loop stays on its beats: a tempo change on the engine (`playoutRef.current.setTempo(140)`) moves `loopStart` and `loopEnd`, as it moves the clips. A loop set on the engine itself is not followed; use `setLoopRegion` of `useEditorControls()`. Nor is a tempo set on the adapter's own transport: the times of the loop and the clips are then not updated.
+The loop stays on its beats: a tempo change (`arrangement.setMusicalTime()` or `playoutRef.current.setTempo(140)`) moves `loopStart` and `loopEnd`, as it moves the clips. A loop set on the engine itself is not followed; use `setLoopRegion` of `useEditorControls()`.
 
 ```typescript
 function useLoop(): LoopContextValue;
@@ -573,6 +573,7 @@ function useCreateArrangement(
 ): Arrangement;
 
 interface UseCreateArrangementOptions {
+  musicalTime?: MusicalTime; // the first tempos and time signatures (from core). Default: 120 bpm, 4/4
   loadSource?: LoadSource; // how a clip's source is fetched and decoded
   undoLimit?: number; // how many undo steps the arrangement keeps (default 100)
   sourceTimeout?: number; // ms; the total time one load may take. Default: no limit (Infinity)
@@ -580,7 +581,7 @@ interface UseCreateArrangementOptions {
 }
 ```
 
-Makes one `Arrangement` per component instance and returns the same one on every render. `init` and `options` are read on the first render only; a later render with other values changes nothing. Only `loadSource`, `undoLimit`, `sourceTimeout` and `sourceStallTimeout` are read from the options. The two limits are described in [Loading Audio](/docs/react/guides/loading-audio#a-load-that-takes-too-long); one that is neither `undefined` nor `null` and is not a number above 0 throws out of the render. The tracks the initializer returns are not an undo step.
+Makes one `Arrangement` per component instance and returns the same one on every render. `init` and `options` are read on the first render only; a later render with other values changes nothing. Only `musicalTime`, `loadSource`, `undoLimit`, `sourceTimeout` and `sourceStallTimeout` are read from the options. A `musicalTime` that cannot be played throws out of the render. The two limits are described in [Loading Audio](/docs/react/guides/loading-audio#a-load-that-takes-too-long); one that is neither `undefined` nor `null` and is not a number above 0 throws out of the render. The tracks the initializer returns are not an undo step.
 
 ```tsx
 import {

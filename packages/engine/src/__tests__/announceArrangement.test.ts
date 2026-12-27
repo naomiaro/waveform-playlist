@@ -11,7 +11,7 @@ import {
 import { attachTimeBase } from '../arrangement/attach';
 import { TAKE_SAVE_WAIT } from '../arrangement/announce';
 import { fakeTake } from './helpers/fakeTake';
-import { mapAdapter } from './helpers/mapAdapter';
+import { single, throwsAt } from './helpers/mapAdapter';
 import { sampleClip } from './helpers/samples';
 
 beforeEach(() => {
@@ -70,8 +70,6 @@ function setup(tracks: ArrangementTrack[], text?: Partial<AnnouncementText>) {
     const detach = [
       attachTimeBase(arrangement, {
         ppqn: 960,
-        secondsToTicks: (s) => Math.round(s * 1920),
-        ticksToSeconds: (t) => t / 1920,
       }),
       attachDecodeContext(arrangement, async () => ({}) as BaseAudioContext),
     ];
@@ -151,13 +149,11 @@ describe('announceArrangement: edits', () => {
     arrangement.subscribe(() =>
       starts.push((arrangement.getTracks()[0].clips[0] as AudioClip).start)
     );
-    const adapter = Object.assign(mapAdapter({ tempos: [{ tick: 0, bpm: 60 }] }), {
-      setTempo: () => {
-        throw new Error('no tempo');
-      },
-    });
+    arrangement.setMusicalTime(single(60));
+    const adapter = throwsAt(90);
     expect(() => new EditorEngine({ arrangement, adapter, bpm: 90 })).toThrow('no tempo');
-    expect(starts).toEqual([8, 4]);
+    // The tempo that was set, the clip at it, and back.
+    expect(starts).toEqual([4, 8, 4]);
     await settle();
     expect(said).toEqual([]);
     arrangement.removeClip('kick');

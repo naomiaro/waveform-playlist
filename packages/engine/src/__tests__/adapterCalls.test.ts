@@ -539,34 +539,21 @@ describe.each([
   });
 
   describe('setTempo', () => {
-    it('refused by the adapter: nothing but the setTempo call, no emission', () => {
-      const { adapter, engine, states } = setup({ incremental, setTempoResult: false });
-      engine.setTempo(90);
-      expect(adapter.calls).toEqual([{ method: 'setTempo', args: [90, undefined] }]);
-      expect(states).toHaveLength(0);
-      expect(engine.getState().bpm).toBe(120);
+    it('tells the tempos, then every track one by one, one emission', () => {
+      const { adapter, engine, states } = setup({ incremental, timed: true });
+      const before = engine.getState().tracksVersion;
+      engine.setTempo(60);
+      const tempos = [{ tick: 0, bpm: 60, interpolation: 'step' }];
+      expect(adapter.calls).toEqual([
+        { method: 'setMusicalTime', args: [{ tempos, meters: [] }] },
+        ...everyTrack([A, B]),
+      ]);
+      expect(states).toHaveLength(1);
+      expect(states[0].bpm).toBe(60);
+      expect(states[0].tracksVersion).toBe(before + 1);
+      // a2 was at 2 s = 4 beats at 120 bpm; at 60 bpm that is 4 s.
+      expect(toSamples(states[0].tracks[0].clips[1].start, SAMPLE_RATE)).toBe(192000);
     });
-
-    it.each([
-      ['true', true as const],
-      ['void', 'void' as const],
-    ])(
-      'accepted (%s): setTempo, then every track one by one, one emission',
-      (_, setTempoResult) => {
-        const { adapter, engine, states } = setup({ incremental, setTempoResult });
-        const before = engine.getState().tracksVersion;
-        engine.setTempo(60);
-        expect(adapter.calls).toEqual([
-          { method: 'setTempo', args: [60, undefined] },
-          ...everyTrack([A, B]),
-        ]);
-        expect(states).toHaveLength(1);
-        expect(states[0].bpm).toBe(60);
-        expect(states[0].tracksVersion).toBe(before + 1);
-        // a2 was at 2 s = 4 beats at 120 bpm; at 60 bpm that is 4 s.
-        expect(toSamples(states[0].tracks[0].clips[1].start, SAMPLE_RATE)).toBe(192000);
-      }
-    );
   });
 });
 

@@ -8,6 +8,7 @@ import { CLIP_TIME_LIMIT_SECONDS, createClipFromSeconds } from '@waveform-playli
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { EditorEngine } from '../EditorEngine';
 import type { PlayoutAdapter } from '../types';
+import { mapAdapter } from './helpers/mapAdapter';
 
 const PPQN = 960;
 /** The tick that is `seconds` from the start at `bpm`. */
@@ -63,12 +64,12 @@ describe('setTempo refuses a tempo that moves a clip to the limit (#1066)', () =
     expect(startOf()).toBe(start * 2);
   });
 
-  it('the adapter is not told of a refused tempo, and its preview is what is checked', () => {
-    const adapter = mockAdapter();
+  it('the adapter is not told of a refused tempo', () => {
+    const adapter = mapAdapter();
     const { engine } = engineWithFarClip(adapter);
+    adapter.log.length = 0;
     expect(() => engine.setTempo(59)).toThrow(RangeError);
-    expect(adapter.previewTempo).toHaveBeenCalledWith(59);
-    expect(adapter.setTempo).not.toHaveBeenCalled();
+    expect(adapter.log).toEqual([]);
   });
 
   it('a tempo that keeps the start below the limit and moves the end past it is refused', () => {
@@ -88,71 +89,21 @@ describe('setTempo refuses a tempo that moves a clip to the limit (#1066)', () =
     expect(engine.getState().tracks[0].clips[0].start).toBe(start);
   });
 
-  it('without an adapter a tempo at a tick is checked too (the engine has one tempo)', () => {
+  it('without an adapter a tempo at a tick is checked too', () => {
     const { engine, startOf, start } = engineWithFarClip();
     expect(() => engine.setTempo(59, 0)).toThrow(RangeError);
     expect(engine.getState().bpm).toBe(120);
     expect(startOf()).toBe(start);
   });
 
-  it("with an adapter that has no ticksToSeconds a tempo at a tick is checked (the engine's one tempo)", () => {
-    const { ticksToSeconds: _t, secondsToTicks: _s, previewTempo: _p, ...adapter } = mockAdapter();
+  it('a tempo at a tick is checked too, and the adapter is not told of it', () => {
+    const adapter = mapAdapter();
     const { engine, startOf, start } = engineWithFarClip(adapter);
-    adapter.setTempo.mockClear(); // the bpm the engine was given
-    expect(() => engine.setTempo(59, 0)).toThrow(RangeError);
-    expect(adapter.setTempo).not.toHaveBeenCalled();
+    adapter.log.length = 0;
+    // Six beats at 120, and what comes after at 1 bpm.
+    expect(() => engine.setTempo(1, 5760)).toThrow(RangeError);
+    expect(adapter.log).toEqual([]);
     expect(startOf()).toBe(start);
-  });
-
-  it('with an adapter that has no preview: one tempo is checked, a tempo at a tick is not', () => {
-    const { previewTempo: _none, ...adapter } = mockAdapter();
-    const { engine } = engineWithFarClip(adapter);
-    expect(() => engine.setTempo(59)).toThrow(RangeError);
-    expect(adapter.setTempo).not.toHaveBeenCalled();
-    const before = engine.getState().tracks[0].clips[0].start;
-    // The documented gap: the adapter's tempo map is unknown to the engine.
-    engine.setTempo(59, 0);
-    expect(adapter.setTempo).toHaveBeenCalledWith(59, 0);
-    // No clip is stored past the limit: it keeps the start it had.
-    expect(engine.getState().tracks[0].clips[0].start).toBe(before);
-  });
-
-  it('a tempo at a tick is checked with the preview of the adapter', () => {
-    const adapter = mockAdapter();
-    const { engine } = engineWithFarClip(adapter);
-    expect(() => engine.setTempo(59, 0)).toThrow(RangeError);
-    expect(adapter.previewTempo).toHaveBeenCalledWith(59, 0);
-    expect(adapter.setTempo).not.toHaveBeenCalled();
+    expect(engine.getState().bpm).toBe(120);
   });
 });
-
-/** An adapter whose tempo is one value for the whole timeline. */
-function mockAdapter() {
-  let bpm = 120;
-  const toSeconds = (tick: number, at: number) => (tick * 60) / (PPQN * at);
-  return {
-    audioContext: { sampleRate: 48000, state: 'running' } as unknown as AudioContext,
-    ppqn: PPQN,
-    init: vi.fn().mockResolvedValue(undefined),
-    setTracks: vi.fn(),
-    play: vi.fn(),
-    pause: vi.fn(),
-    stop: vi.fn(),
-    seek: vi.fn(),
-    getCurrentTime: vi.fn().mockReturnValue(0),
-    isPlaying: vi.fn().mockReturnValue(false),
-    setMasterVolume: vi.fn(),
-    setTrackVolume: vi.fn(),
-    setTrackMute: vi.fn(),
-    setTrackSolo: vi.fn(),
-    setTrackPan: vi.fn(),
-    setLoop: vi.fn(),
-    setTempo: vi.fn((next: number) => {
-      bpm = next;
-    }),
-    ticksToSeconds: vi.fn((tick: number) => toSeconds(tick, bpm)),
-    secondsToTicks: vi.fn((seconds: number) => Math.round((seconds * PPQN * bpm) / 60)),
-    previewTempo: vi.fn((next: number) => (tick: number) => toSeconds(tick, next)),
-    dispose: vi.fn(),
-  } satisfies PlayoutAdapter;
-}

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createArrangement, EditorEngine } from '@waveform-playlist/engine';
 import { NativePlayoutAdapter } from '../adapter';
 import { DEFAULT_TIMER_INTERVAL_MS } from '../core/timer';
+import type { Tick } from '../types';
 
 /**
  * The engine and this adapter together: a loop stays on its beats when the
@@ -94,7 +95,7 @@ describe('EditorEngine with NativePlayoutAdapter: the loop after a tempo change'
     arrangement.setTracks([{ id: 't', kind: 'audio', name: 't', ...mix, clips: [clip] }]);
     const drawnAndPlayed = () => {
       const { start, startTick } = engine.getState().tracks[0].clips[0];
-      return [start, adapter.ticksToSeconds(startTick!)];
+      return [start, adapter.transport.tickToTime(startTick as Tick)];
     };
     engine.moveClip('c', 1);
     engine.setTempo(140);
@@ -130,7 +131,7 @@ describe('EditorEngine with NativePlayoutAdapter: the loop after a tempo change'
 
     const { engine, adapter, run, region, loopOver } = setUp(first.arrangement);
     // Before the app sets a tempo: the transport plays the beats where they are drawn.
-    expect(adapter.ticksToSeconds(960 * 4)).toBeCloseTo(start, 8);
+    expect(adapter.transport.tickToTime((960 * 4) as Tick)).toBeCloseTo(start, 8);
     loopOver(start, end);
     engine.play(1.8);
     run(0.25);
@@ -148,8 +149,8 @@ describe('EditorEngine with NativePlayoutAdapter: the loop after a tempo change'
     loopOver(2, 2.6);
     engine.play(2.1);
     run(0.1);
-    // The app's own tempo map: the loop, in ticks, is from 3.5 to 4.7 s now.
-    adapter.setTempo(60, 960);
+    // Two tempos: the loop, in ticks, is from 3.5 to 4.7 s now.
+    engine.setTempo(60, 960);
     const setLoop = vi.spyOn(adapter, 'setLoop');
     const position = engine.getCurrentTime();
     engine.setTempo(100);

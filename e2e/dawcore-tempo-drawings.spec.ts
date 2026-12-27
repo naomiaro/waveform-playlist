@@ -38,7 +38,6 @@ async function openClip(page: Page, kind: Kind): Promise<number[]> {
       );
       const adapter = new NativePlayoutAdapter(new AudioContext({ sampleRate: rate }));
       const { transport } = adapter;
-      transport.musicalTime = { tempos, meters: [] };
       const editor = Object.assign(document.createElement('daw-editor'), {
         id: 'tempo',
         scaleMode: 'beats',
@@ -51,6 +50,7 @@ async function openClip(page: Page, kind: Kind): Promise<number[]> {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const api = editor as any;
       await api.ready();
+      api.arrangement.setMusicalTime({ tempos, meters: [] });
 
       const audioBuffer = new AudioBuffer({
         numberOfChannels: 1,

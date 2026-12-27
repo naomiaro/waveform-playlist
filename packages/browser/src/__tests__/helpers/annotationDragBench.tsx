@@ -1,5 +1,5 @@
 // An annotation edge drag through `useAnnotationDragHandlers` under a real
-// `WebAudioProvider`, whose adapter converts with a tempo map (#1099).
+// `WebAudioProvider`, which converts with the tempos of its arrangement (#1099).
 import { act, waitFor } from '@testing-library/react';
 import { expect } from 'vitest';
 import React, { useLayoutEffect, useSyncExternalStore } from 'react';
@@ -12,12 +12,10 @@ import {
   type AnnotationData,
   type AnnotationStoreOptions,
   type AudioClip,
-  type MusicalTime,
   type SnapTo,
 } from '@waveform-playlist/core';
 import type { EditorEngine } from '@waveform-playlist/engine';
 import { BeatsAndBarsProvider } from '@waveform-playlist/ui-components';
-import { createEdgeTempoMap } from '../../../../../scripts/testing/annotation-edge-steps.mjs';
 import { ClipInteractionOptions, type SnapFunction } from '../../contexts/ClipInteractionContext';
 import {
   useEditorControls,
@@ -32,24 +30,6 @@ import {
   renderWithArrangement,
   type RecordingAdapter,
 } from './arrangementProvider';
-
-/** With tempos at ticks and `musicalTime`, as the native adapter; 960 ticks to a beat. */
-export function mapAdapter(): RecordingAdapter {
-  const map = createEdgeTempoMap();
-  const adapter = Object.assign(recordingAdapter(), {
-    ppqn: map.ppqn,
-    setTempo: (bpm: number, tick?: number) => map.setTempo(bpm, tick),
-    ticksToSeconds: (ticks: number) => map.ticksToSeconds(ticks),
-    secondsToTicks: (seconds: number) => Math.round(map.secondsToTicks(seconds)),
-    secondsToTicksExact: (seconds: number) => map.secondsToTicks(seconds),
-  });
-  return Object.defineProperty(adapter, 'musicalTime', {
-    get: () => map.musicalTime,
-    set: (time: MusicalTime) => {
-      map.musicalTime = time;
-    },
-  });
-}
 
 /** In ticks; the seconds are the provider's to derive. */
 export const inTicks = (id: string, startTick: number, endTick: number): AnnotationData => ({
@@ -68,7 +48,6 @@ export interface BenchOptions {
   snap?: SnapTo | SnapFunction;
   /** Set on the first engine: each from its tick on. */
   tempos?: readonly { bpm: number; tick: number }[];
-  makeAdapter?: () => RecordingAdapter;
   /** The tempo of the ruler drawn. */
   rulerBpm?: number;
   /** The app's rule over the store's changes. */
@@ -83,7 +62,6 @@ export async function mountDragBench({
   linkEndpoints = true,
   snap = 'off',
   tempos = [],
-  makeAdapter = mapAdapter,
   rulerBpm = 60,
   beforeChange,
   children,
@@ -125,7 +103,7 @@ export async function mountDragBench({
   const clip = createClipFromSeconds({ start: 2, duration: 1, sourceDuration: 1 });
   const factory = (make: () => RecordingAdapter) => async () => make();
   const view = renderWithArrangement([createTrack({ name: 't', clips: [clip] })], {
-    createAdapter: factory(makeAdapter),
+    createAdapter: factory(recordingAdapter),
     annotationStore: store,
     annotationList: { editable: true, linkEndpoints },
     samplesPerPixel: 480,
@@ -160,7 +138,7 @@ export async function mountDragBench({
     editor: () => editor,
     clip: () => view.arrangement.getTracks()[0].clips[0] as AudioClip,
     /** The old engine is gone; the next one is not there yet. */
-    leave: (make = makeAdapter) => {
+    leave: (make: () => RecordingAdapter = recordingAdapter) => {
       act(() => view.update({ createAdapter: factory(make) }));
       expect(engineRef.current).toBeNull();
     },

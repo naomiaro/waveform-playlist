@@ -546,13 +546,14 @@ describe('a live element: a refused value reaches nothing', () => {
 
   it('<daw-editor bpm="12o"> sends no tempo to the engine', async () => {
     const editor = await mountLive();
-    const setTempo = vi.spyOn(editor._engine!, 'setTempo');
+    const setTime = vi.spyOn(editor._arrangement, 'setMusicalTime');
     silence();
     editor.setAttribute('bpm', '12o');
     await editor.updateComplete;
-    expect(setTempo).not.toHaveBeenCalled();
+    expect(setTime).not.toHaveBeenCalled();
     expect(editor.bpm).toBe(120);
     editor.setAttribute('bpm', '90');
-    expect(setTempo).toHaveBeenCalledWith(90);
+    expect(setTime).toHaveBeenCalledTimes(1);
+    expect(editor._arrangement.musicalTime.tempos).toMatchObject([{ tick: 0, bpm: 90 }]);
   });
 });

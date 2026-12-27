@@ -1,5 +1,6 @@
-import type { TrackId } from '@waveform-playlist/core';
+import type { SetTempoOptions, TrackId } from '@waveform-playlist/core';
 import {
+  TempoMap,
   isPositiveFinite,
   isValidTempo,
   meterProblem,
@@ -21,13 +22,11 @@ import type {
   SchedulerListenerError,
   ContextFrame,
 } from './types';
-import type { SetTempoOptions } from './timeline/tempo-map';
 import { Clock } from './core/clock';
 import { Scheduler, ListenerErrorLog } from './core/scheduler';
 import { assertValidLoopRange, assertLoopRangeSpansATick } from './core/loop-range';
 import { Timer, DEFAULT_TIMER_INTERVAL_MS } from './core/timer';
 import { SampleTimeline } from './timeline/sample-timeline';
-import { TempoMap } from './timeline/tempo-map';
 import { MeterMap } from './timeline/meter-map';
 import {
   quantizeTick as quantizeTickOnGrid,
@@ -102,6 +101,9 @@ type TransportEventType = keyof TransportEvents;
 const DEFAULT_TEMPO = Object.freeze({ tick: 0, bpm: 120 });
 const DEFAULT_METER = Object.freeze({ tick: 0, numerator: 4, denominator: 4 });
 
+const isSameList = (a: readonly unknown[], b: readonly unknown[]): boolean =>
+  JSON.stringify(a) === JSON.stringify(b);
+
 export class Transport {
   private _audioContext: AudioContext;
   private _clock: Clock;
@@ -161,10 +163,10 @@ export class Transport {
   private _countInMargin = 0;
   private readonly _errorLog = new ListenerErrorLog('[waveform-playlist] Transport: ');
   private _ppqn: number = 960;
-  /** Whether a tempo, or a time signature, was set: by an option or a call,
-   *  also to the default. Only what was set is in `musicalTime`. */
-  private _isTempoSet: boolean;
-  private _isMeterSet: boolean;
+  /** An engine plays this transport: the tempos and time signatures are its arrangement's. */
+  private _isEnginePlaying = false;
+  /** They were set here, by an option or a call, and not by an engine. */
+  private _isOwnTime: boolean;
 
   constructor(audioContext: AudioContext, options: TransportOptions = {}) {
     this._audioContext = audioContext;
@@ -186,8 +188,9 @@ export class Transport {
     const timerIntervalMs = options.timerIntervalMs ?? DEFAULT_TIMER_INTERVAL_MS;
 
     this._ppqn = ppqn;
-    this._isTempoSet = options.tempo != null;
-    this._isMeterSet = options.numerator != null || options.denominator != null;
+    this._isOwnTime = [options.tempo, options.numerator, options.denominator].some(
+      (given) => given != null
+    );
     this._schedulerLookahead = lookahead;
     this._countInMargin = Math.min((2 * timerIntervalMs) / 1000, lookahead);
 
@@ -468,7 +471,7 @@ export class Transport {
       return;
     }
     if (end !== undefined) {
-      const endTick = this._tempoMap.secondsToTicks(end);
+      const endTick = this.timeToTick(end);
       this._scheduler.rewindTo(endTick);
       this._clipPlayer.dropFrom(endTick);
       this._metronomePlayer.dropFrom(endTick);
@@ -581,7 +584,7 @@ export class Transport {
     this._scheduler.reset(seconds);
     // generate() finds the clips that start from here on; the ones that began
     // before are started mid-clip.
-    this._clipPlayer.onPositionJump(this._tempoMap.secondsToTicks(seconds));
+    this._clipPlayer.onPositionJump(this.timeToTick(seconds));
     this._scheduler.advance(this._clock.getTime());
     return seconds;
   }
@@ -599,9 +602,7 @@ export class Transport {
   /** Where a bounded play ends; undefined for one that goes on. */
   private _setEndTime(endTime: number | undefined): void {
     this._endTime = endTime;
-    this._scheduler.setPlayEnd(
-      endTime !== undefined ? this._tempoMap.secondsToTicks(endTime) : null
-    );
+    this._scheduler.setPlayEnd(endTime !== undefined ? this.timeToTick(endTime) : null);
     this._clipPlayer.setPlayEnd(endTime ?? null);
   }
 
@@ -624,7 +625,7 @@ export class Transport {
     }
     this._clipPlayer.restartTracks(
       new Set(trackIds),
-      this._tempoMap.secondsToTicks(this._position()),
+      this.timeToTick(this._position()),
       this._scheduler.scheduledTo
     );
   }
@@ -852,8 +853,8 @@ export class Transport {
    *  applied in seconds so the error names the caller's unit. */
   setLoopSeconds(enabled: boolean, startSec: number, endSec: number): void {
     assertValidLoopRange('Transport.setLoopSeconds', enabled, startSec, endSec, 'second');
-    const startTick = this._tempoMap.secondsToTicks(startSec);
-    const endTick = this._tempoMap.secondsToTicks(endSec);
+    const startTick = this.timeToTick(startSec);
+    const endTick = this.timeToTick(endSec);
     assertLoopRangeSpansATick(
       'Transport.setLoopSeconds',
       enabled,
@@ -884,40 +885,49 @@ export class Transport {
     this.setLoop(enabled, startTick, endTick);
   }
 
-  // --- Tempos and time signatures as one value ---
+  // --- An engine that plays this transport ---
 
-  /** Every tempo and time signature that was set, as plain data (engine
-   *  `PlayoutAdapter.musicalTime`): a list is empty when nothing was set.
-   *  Setting it replaces both lists, an empty one with 120 bpm or 4/4, or
-   *  throws and changes nothing. */
-  get musicalTime(): MusicalTime {
-    return {
-      tempos: this._isTempoSet
-        ? this._tempoMap.entries.map(({ tick, bpm, interpolation }) => ({
-            tick,
-            bpm,
-            interpolation,
-          }))
-        : [],
-      meters: this._isMeterSet
-        ? this._meterMap.entries.map(({ tick, numerator, denominator }) => ({
-            tick,
-            numerator,
-            denominator,
-          }))
-        : [],
-    };
+  /** For `NativePlayoutAdapter`: plays at `time`, and refuses the calls below
+   *  until it is told `null`. Throws, and changes nothing, for lists it cannot play. */
+  protected _playForEngine(time: MusicalTime | null): void {
+    if (time === null) {
+      this._isEnginePlaying = false;
+      return;
+    }
+    const tempos = time.tempos.length > 0 ? time.tempos : [DEFAULT_TEMPO];
+    const tempoMap = TempoMap.fromTempos(this._ppqn, tempos);
+    const meterMap = new MeterMap(this._ppqn);
+    meterMap.replaceMeters(time.meters.length > 0 ? time.meters : [DEFAULT_METER]);
+    const isNewTempo = !isSameList(tempoMap.entries, this._tempoMap.entries);
+    const isNewMeter = !isSameList(meterMap.entries, this._meterMap.entries);
+    if (this._isOwnTime && (isNewTempo || isNewMeter)) {
+      console.warn(
+        '[waveform-playlist] Transport: the tempos and time signatures that were set on it are ' +
+          'replaced by those of the arrangement the engine plays. Set them with ' +
+          'arrangement.setMusicalTime()'
+      );
+    }
+    this._isOwnTime = false;
+    this._isEnginePlaying = true;
+    if (isNewMeter) this._meterMap.replaceMeters(meterMap.entries);
+    if (isNewTempo) this._replaceTempoMap(tempoMap);
+    // Later in this task's microtasks: the arrangement has the new lists only
+    // once every part has taken them, and a listener may read or set them.
+    queueMicrotask(() => {
+      if (isNewTempo) this._emit('tempochange', { bpm: this.getTempo(), atTick: 0 as Tick });
+      if (isNewMeter) this._emit('meterchange', { ...this.getMeter(), atTick: 0 as Tick });
+    });
   }
 
-  set musicalTime({ tempos, meters }: MusicalTime) {
-    const tempoMap = TempoMap.fromTempos(this._ppqn, tempos.length > 0 ? tempos : [DEFAULT_TEMPO]);
-    // It throws before it changes anything, and nothing after it throws.
-    this._meterMap.replaceMeters(meters.length > 0 ? meters : [DEFAULT_METER]);
-    this._replaceTempoMap(tempoMap);
-    this._isTempoSet = tempos.length > 0;
-    this._isMeterSet = meters.length > 0;
-    this._emit('tempochange', { bpm: this.getTempo(), atTick: 0 as Tick });
-    this._emit('meterchange', { ...this.getMeter(), atTick: 0 as Tick });
+  /** The tempos and time signatures are this transport's to change, or `method` throws. */
+  private _assertOwnTime(method: string): void {
+    if (this._isEnginePlaying) {
+      throw new Error(
+        `[waveform-playlist] Transport.${method}: an engine plays this transport, and its ` +
+          'arrangement owns the tempos and time signatures. Set them with ' +
+          'arrangement.setMusicalTime()'
+      );
+    }
   }
 
   // --- Tempo ---
@@ -926,6 +936,7 @@ export class Transport {
    *  atTick) write was refused because the tempo map has multiple entries —
    *  pass an explicit atTick to modify a multi-entry map (#407). */
   setTempo(bpm: number, atTick?: Tick, options?: SetTempoOptions): boolean {
+    this._assertOwnTime('setTempo');
     if (atTick === undefined && this._tempoMap.entryCount > 1) {
       console.warn(
         '[waveform-playlist] Transport.setTempo: refusing defaulted tick-0 write of ' +
@@ -937,7 +948,7 @@ export class Transport {
       return false;
     }
     this._replaceTempoMap(this._tempoMap.withTempo(bpm, atTick, options));
-    this._isTempoSet = true;
+    this._isOwnTime = true;
     this._emit('tempochange', { bpm, atTick: atTick ?? (0 as Tick) });
     return true;
   }
@@ -949,8 +960,9 @@ export class Transport {
   // --- Meter ---
 
   setMeter(numerator: number, denominator: number, atTick?: Tick): void {
+    this._assertOwnTime('setMeter');
     this._meterMap.setMeter(numerator, denominator, atTick);
-    this._isMeterSet = true;
+    this._isOwnTime = true;
     this._emit('meterchange', { numerator, denominator, atTick: atTick ?? (0 as Tick) });
   }
 
@@ -959,7 +971,9 @@ export class Transport {
   }
 
   removeMeter(atTick: Tick): void {
+    this._assertOwnTime('removeMeter');
     this._meterMap.removeMeter(atTick);
+    this._isOwnTime = true;
     const meter = this._meterMap.getMeter(atTick);
     this._emit('meterchange', {
       numerator: meter.numerator,
@@ -969,8 +983,9 @@ export class Transport {
   }
 
   clearMeters(): void {
+    this._assertOwnTime('clearMeters');
     this._meterMap.clearMeters();
-    this._isMeterSet = true;
+    this._isOwnTime = true;
     const meter = this._meterMap.getMeter();
     this._emit('meterchange', {
       numerator: meter.numerator,
@@ -980,8 +995,9 @@ export class Transport {
   }
 
   clearTempos(): void {
+    this._assertOwnTime('clearTempos');
     this._replaceTempoMap(this._tempoMap.withoutTempos());
-    this._isTempoSet = true;
+    this._isOwnTime = true;
     this._emit('tempochange', { bpm: this._tempoMap.getTempo(), atTick: 0 as Tick });
   }
 
@@ -990,7 +1006,9 @@ export class Transport {
    *  invalidation and event; the emitted bpm is the tempo now in force at
    *  the removed position. */
   removeTempo(atTick: Tick): void {
+    this._assertOwnTime('removeTempo');
     this._replaceTempoMap(this._tempoMap.withoutTempo(atTick));
+    this._isOwnTime = true;
     this._emit('tempochange', { bpm: this._tempoMap.getTempo(atTick), atTick });
   }
 
@@ -1013,7 +1031,7 @@ export class Transport {
 
   /** Convert transport time (seconds) to an integer tick position, using the tempo map. */
   timeToTick(seconds: number): Tick {
-    return this._tempoMap.secondsToTicks(seconds);
+    return this._tempoMap.secondsToTicks(seconds) as Tick;
   }
 
   /** Convert transport time (seconds) to a fractional tick position — for
@@ -1026,16 +1044,6 @@ export class Transport {
    *  timeToTickExact returned) to transport time (seconds). */
   tickToTime(tick: number): number {
     return this._tempoMap.ticksToSeconds(tick);
-  }
-
-  /** `tickToTime` as it would be after `setTempo(bpm, atTick)`, changing
-   *  nothing (the tempo map is immutable): a caller can check a tempo change
-   *  before making it. Throws as `setTempo` would for an invalid bpm or tick. */
-  tickToTimeWithTempo(bpm: number, atTick?: Tick): (tick: number) => number {
-    // A defaulted write to a map of several entries is refused: nothing would change.
-    const refused = atTick === undefined && this._tempoMap.entryCount > 1;
-    const map = refused ? this._tempoMap : this._tempoMap.withTempo(bpm, atTick);
-    return (tick: number) => map.ticksToSeconds(tick);
   }
 
   // --- Metronome ---
@@ -1296,7 +1304,7 @@ export class Transport {
     this._playing = true;
     this._setEndTime(endTime);
 
-    const playPositionTick = this._tempoMap.secondsToTicks(currentTime);
+    const playPositionTick = this.timeToTick(currentTime);
     const meter = this._meterMap.getMeter(playPositionTick);
     const totalBeats = meter.numerator * this._countInBars;
 
@@ -1394,7 +1402,7 @@ export class Transport {
     // A bounded play(start, end) is defined in seconds; its tick bound moves
     // with the tempo.
     if (this._endTime !== undefined) {
-      this._scheduler.setPlayEnd(next.secondsToTicks(this._endTime));
+      this._scheduler.setPlayEnd(next.secondsToTicks(this._endTime) as Tick);
     }
     this._followTempoChange();
   }

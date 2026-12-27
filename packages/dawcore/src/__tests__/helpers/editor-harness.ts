@@ -114,7 +114,7 @@ export function makeFakeAdapter(
     setTrackMute: vi.fn(),
     setTrackSolo: vi.fn(),
     setTrackPan: vi.fn(),
-    setTempo: vi.fn(),
+    setMusicalTime: vi.fn(),
     setLoop: vi.fn(),
     dispose: vi.fn(),
     ...(options.movesEnd

@@ -10,7 +10,7 @@ import {
   type attachPlayback,
 } from '@waveform-playlist/engine';
 
-const TIME_BASE_KEY = Symbol.for('@waveform-playlist/engine/arrangement/time-base/v11');
+const TIME_BASE_KEY = Symbol.for('@waveform-playlist/engine/arrangement/time-base/v12');
 
 export function attachedArrangement(
   options?: Parameters<typeof createArrangement>[0],
@@ -21,11 +21,6 @@ export function attachedArrangement(
   const attach = (arrangement as unknown as Record<symbol, (timeBase: unknown) => () => void>)[
     TIME_BASE_KEY
   ];
-  attach.call(arrangement, {
-    ppqn: 960,
-    secondsToTicks: (seconds: number) => seconds * 1920,
-    ticksToSeconds: (tick: number) => tick / 1920,
-    playback,
-  });
+  attach.call(arrangement, { ppqn: 960, playback });
   return arrangement;
 }

@@ -5,8 +5,8 @@
  * after every step: `runEdgeDrag`.
  *
  * `withEngineSteps` puts tempo changes, engine swaps and undos of a clip between
- * them, for editors that have an engine: its adapter converts with
- * `createEdgeTempoMap()`, and so does the model.
+ * them, for editors that have an engine. The model counts with a small tempo map
+ * of its own (`createEdgeTempoMap`), the editors with the arrangement's tempos.
  */
 import { randomOf } from './play-sequences.mjs';
 
@@ -39,8 +39,8 @@ export const EDGE_DRAG_EVENTS = [
 /** What a run with an engine must have met too. */
 export const EDGE_ENGINE_EVENTS = ['tempo', 'swap', 'undo'];
 
-/** Several tempos, each from its tick on, as an adapter has them: 960 ticks to a beat. */
-export function createEdgeTempoMap() {
+/** Several tempos, each from its tick on: 960 ticks to a beat. */
+function createEdgeTempoMap() {
   /** Those that were set: 120 bpm where none was. */
   let tempos = [];
   const secondsPerTick = (bpm) => 60 / (bpm * 960);
@@ -59,12 +59,6 @@ export function createEdgeTempoMap() {
     setTempo(bpm, tick = 0) {
       tempos = [...tempos.filter((t) => t.tick !== tick), { tick, bpm }];
       tempos.sort((a, b) => a.tick - b.tick);
-    },
-    get musicalTime() {
-      return { tempos, meters: [] };
-    },
-    set musicalTime(time) {
-      tempos = [...time.tempos];
     },
     bpmFrom: (tick) => tempos.find((t) => t.tick === tick)?.bpm,
     ticksToSeconds(ticks) {

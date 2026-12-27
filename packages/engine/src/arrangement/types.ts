@@ -9,6 +9,7 @@ import type {
   ClipSource,
   DecidedPanLaw,
   LoadingClip,
+  MusicalTime,
   ValueSource,
   ClipId,
   TrackId,
@@ -125,8 +126,8 @@ export interface MixerChangeOptions {
  *   or pan law.
  * - `'recording'`: a take was added or removed (`takes`), or it began to
  *   record or is stopping.
- * - `'recompute'`: every track was gone through again: clip positions after
- *   a tempo change, or clip ticks when an engine attached.
+ * - `'recompute'`: `musicalTime` is another, and clips moved with their
+ *   beats after a tempo change; or an engine gave clips their ticks.
  * - `'history'`: only what can be undone or redone changed.
  */
 export type ArrangementChangeType =
@@ -444,6 +445,36 @@ export interface Arrangement {
    */
   readonly canPlay: boolean;
   /**
+   * Every tempo and time signature. The arrangement owns them: an engine and
+   * both editors read them here, and their own setters (`engine.setTempo()`,
+   * the editor's `bpm`) ask the arrangement. The same object until it changes;
+   * never written to. A list is empty while none was set, which is 120 bpm or
+   * 4/4 (core's `tempoOf` converts with it).
+   *
+   * The ticks are counted in the ppqn of the engine that plays the arrangement,
+   * or of the last one that did, as the `startTick` of its clips is. Before the
+   * first engine they are taken as that engine's.
+   */
+  readonly musicalTime: MusicalTime;
+  /**
+   * Replace every tempo and time signature. To change one of the two lists,
+   * pass the other as it is: `setMusicalTime({ ...arrangement.musicalTime, meters })`.
+   * An empty list is 120 bpm or 4/4. Not an undo step.
+   *
+   * While an engine plays the arrangement, its clips and its loop move with
+   * their beats at once. Without one the clips move when the next engine plays.
+   * Announced as `'recompute'` when something is played differently.
+   *
+   * Throws, and changes nothing: a list that cannot be played (`RangeError`;
+   * a list starts at tick 0 and its ticks increase, a time signature begins on
+   * a bar line), a tempo that would move a clip or the loop to 2^22 s or
+   * past it (`RangeError`), a call made from inside the `setMusicalTime()` of an
+   * adapter, and whatever that method throws. When the adapter throws later, on a
+   * track or a loop it is sent at its new time, the change stands, as with any
+   * other edit.
+   */
+  setMusicalTime(time: MusicalTime): void;
+  /**
    * Keep the first ready back until the returned function is called: for
    * tracks that are on their way (a project being fetched, files being
    * decoded). Holds add up; calling the function again does nothing. After
@@ -461,6 +492,8 @@ export interface Arrangement {
 export interface CreateArrangementOptions {
   /** The first tracks. Not an undo step. */
   tracks?: readonly ArrangementTrack[];
+  /** The first tempos and time signatures, as `setMusicalTime()` takes them. Default: none set. */
+  musicalTime?: MusicalTime;
   /** Maximum number of undo steps (default 100). */
   undoLimit?: number;
   /**

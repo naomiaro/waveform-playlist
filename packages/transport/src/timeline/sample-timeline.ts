@@ -1,5 +1,5 @@
 import type { Tick, Sample } from '../types';
-import type { TempoMap } from './tempo-map';
+import type { TempoMap } from '@waveform-playlist/core';
 
 export class SampleTimeline {
   private _sampleRate: number;

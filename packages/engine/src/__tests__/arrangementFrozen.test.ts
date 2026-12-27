@@ -19,8 +19,6 @@ const SAMPLE_RATE = 48000;
 function timeBase() {
   return {
     ppqn: 960,
-    secondsToTicks: (seconds: number) => Math.round(seconds * 1920),
-    ticksToSeconds: (tick: number) => tick / 1920,
   };
 }
 
@@ -95,7 +93,7 @@ describe('outside production builds', () => {
       () => arrangement.reorderTrack('A', 2),
       () => arrangement.removeTrack('B'),
       () => arrangement.setTrackVolume('A', 0.5),
-      () => arrangement.recomputeStarts(),
+      () => arrangement.setMusicalTime({ tempos: [{ tick: 0, bpm: 90 }], meters: [] }),
       () => arrangement.undo(),
       () => arrangement.redo(),
     ];

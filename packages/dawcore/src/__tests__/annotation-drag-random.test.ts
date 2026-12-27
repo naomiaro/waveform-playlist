@@ -17,7 +17,6 @@ import {
   tick,
 } from './helpers/editor-harness';
 import {
-  createEdgeTempoMap,
   EDGE_DRAG_EVENTS,
   EDGE_ENGINE_EVENTS,
   EDGE_LIST,
@@ -163,28 +162,11 @@ it.each([
   }
 );
 
-/** With tempos at ticks and `musicalTime`, as the native adapter; 960 ticks to a beat. */
-function mapAdapter() {
-  const map = createEdgeTempoMap();
-  const adapter = Object.assign(makeFakeAdapter().adapter, {
-    setTempo: (bpm: number, at?: number) => map.setTempo(bpm, at),
-    ticksToSeconds: (ticks: number) => map.ticksToSeconds(ticks),
-    secondsToTicks: (seconds: number) => Math.round(map.secondsToTicks(seconds)),
-    secondsToTicksExact: (seconds: number) => map.secondsToTicks(seconds),
-  });
-  return Object.defineProperty(adapter, 'musicalTime', {
-    get: () => map.musicalTime,
-    set: (time: core.MusicalTime) => {
-      map.musicalTime = time;
-    },
-  });
-}
-
 /** The same drags in a `<daw-editor>` whose engine goes through `withEngineSteps`. */
 async function startInEditor(drag: EngineEdgeDrag, list: readonly core.AnnotationData[]) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const editor: any = await mountEditor({
-    adapter: mapAdapter(),
+    adapter: makeFakeAdapter().adapter,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     before: (e: any) => stubPeakPipeline(e),
   });
@@ -216,7 +198,7 @@ async function startInEditor(drag: EngineEdgeDrag, list: readonly core.Annotatio
         await tick(2);
         expect(editor.engine).toBeNull();
         document.body.append(editor);
-        editor.adapter = mapAdapter();
+        editor.adapter = makeFakeAdapter().adapter;
         await tick(3);
         expect(editor.engine).not.toBeNull();
       } else {
