@@ -9,7 +9,7 @@ description: Use when changing, designing or reviewing code that converts betwee
 
 Where a statement comes from:
 
-- **(guide)**: one of the two guides, [Clocking](https://midimaze.com/articles/clocking-midi-and-word-clock) and [Tempo Mapping and Warping](https://midimaze.com/articles/tempo-mapping-and-warping-module-intro). Both are overview pages (read on 2026-12-27). Of the lessons they list, "Ticks and Samples" and "Putting Bar 1 on the Downbeat" and "Analog Clock Triggers, Dividers, and Reset" were read for this skill, pasted by the maintainer ("Pulses Per Quarter Note" is in the skill `ppqn`). The lessons on MIDI clock and on word clock were not.
+- **(guide)**: one of the two guides, [Clocking](https://midimaze.com/articles/clocking-midi-and-word-clock) and [Tempo Mapping and Warping](https://midimaze.com/articles/tempo-mapping-and-warping-module-intro). Both are overview pages (read on 2026-12-27). Of the lessons they list, "Ticks and Samples", "Putting Bar 1 on the Downbeat", "Analog Clock Triggers, Dividers, and Reset", "MIDI Beat Clock and Song Position Pointer" and "Word Clock and Digital Audio Sample Synchronization" were read for this skill, pasted by the maintainer ("Pulses Per Quarter Note" is in the skill `ppqn`). The one on MIDI timecode was not.
 - **(added)**: general knowledge that is in neither guide. Check it against the specification before building on it.
 - **(here)**: read in this repository. Paths are from its root.
 
@@ -25,6 +25,27 @@ Where a statement comes from:
 PPQ is pulses per quarter note (skill `ppqn`). No kind replaces another: a shared sample clock stops two devices from slipping apart and does not start them together; timecode puts them at the same place and says nothing about beats.
 
 **A pulse has no place in it (guide, Analog Clock Triggers).** Each rising edge moves a sequencer on by one step. When the pulses stop at step 11 and come back, it goes on at step 12, wherever the song is. So a clock always comes with a second signal, a reset to step 1, and a clock divided by 16 needs the reset to know which pulse begins the bar. The same holds for any stream of ticks handed to another part of a program: send the place as well.
+
+### MIDI clock messages (guide, MIDI Beat Clock)
+
+| Bytes        | Message       | What a receiver does                                                                     |
+| ------------ | ------------- | ---------------------------------------------------------------------------------------- |
+| `F8`         | clock         | counts one of 24 pulses to a quarter note                                                |
+| `FA`         | start         | goes to the beginning, and plays from **the next clock**                                 |
+| `FB`         | continue      | plays from where it stands, from the next clock                                          |
+| `FC`         | stop          | stops at once and stays there                                                            |
+| `F2 lsb msb` | song position | while stopped, goes to `msb * 128 + lsb` 16ths from the beginning; a `FB` then starts it |
+
+- **The first clock after a start is the first beat, not one pulse after it.** Counting it as pulse 1 puts everything a pulse late, 20.8 ms at 120 bpm (arithmetic added).
+- None of these has a channel: everything on the port gets them.
+- **Many hardware step sequencers ignore song position.** For those only a start from the beginning, or playing on from a bar line, keeps the pattern on the beat.
+- Added: a song position counts 16ths, not bars. Bar 2 is 16 in 4/4 and 12 in 3/4. A place between two 16ths cannot be sent: send the next 16th, and the `FB` in time for it.
+
+### Two audio devices (guide, Word Clock)
+
+- **Two devices on their own clocks never run at the same rate.** At 48,000.0 and 48,001.2 Hz one sample is too many every 0.83 s (added), and each is a dropped or repeated sample: a click.
+- **One leader, and every other device follows it,** over a cable of its own, inside a digital audio connection, or over the network.
+- **It has nothing to do with the song.** Play, stop and the tempo change nothing about it. In a page this is the case of a microphone on one device and speakers on another.
 
 What to correct in the guide (added):
 
@@ -50,7 +71,7 @@ Formulas (added; the MIDI message sizes and counts were checked against the [sum
 - **A tempo from one interval is noisy.** Pulses 1 ms early or late make 120 bpm read as 114.5 to 126. Smooth over many pulses, and follow the count of pulses for the position, never the smoothed tempo.
 - **Position and rate are two messages.** A song position is for a stopped receiver: it moves there and waits for "continue". Clock pulses after a seek or a loop, without a new position, leave it at the wrong beat.
 - **Web MIDI times are `performance.now()` milliseconds, audio times are `AudioContext` seconds.** Convert with `audioContext.getOutputTimestamp()`, and read an incoming message's `timeStamp`, not the time its handler ran. Give `send()` a time ahead, as the audio scheduler does; a time of 0 or in the past is sent at once, and `clear()` drops what is still waiting, which a stop or a seek needs ([Web MIDI](https://webaudio.github.io/web-midi-api/)).
-- **Clock messages can arrive in the middle of other messages** and are delivered as they come. What a receiver does with the first pulse after a start, and whether pulses go on while stopped, is in the full MIDI specification and in none of the pages read: look it up before building either side.
+- **Clock messages can arrive in the middle of other messages** and are delivered as they come. Whether pulses go on while stopped is in none of the pages read: a receiver must take both, and must not move on pulses while it is stopped.
 - **A page cannot be on word clock or join a UDP multicast group.** The operating system or a helper program does that. Web MIDI needs a secure page and the user's permission, and is [not in every widely used browser](https://developer.mozilla.org/en-US/docs/Web/API/Web_MIDI_API).
 
 ## The grid follows the audio, or the audio follows the grid
