@@ -2,4 +2,4 @@
 '@waveform-playlist/playout': patch
 ---
 
-`TonePlayout.removeTrack()` now recalculates solo muting when the removed track was soloed. Before, removing the only soloed track left all remaining tracks muted until another solo or mute change ran.
+`TonePlayout.removeTrack()` lets the other tracks sound again when the last soloed track is removed. They stayed muted until the next solo or mute change. This is for an app that uses `TonePlayout` itself: the Tone.js adapter, and with it both editors, did this already.

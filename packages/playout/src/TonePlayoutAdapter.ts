@@ -311,13 +311,13 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
       // Remove tracks no longer present
       for (const id of oldTrackIds) {
         if (!newTrackIds.has(id)) {
-          playout.removeTrack(id);
+          playout.takeOutTrack(id);
         }
       }
       // Add or replace tracks
       for (const track of tracks) {
         if (oldTrackIds.has(track.id)) {
-          playout.removeTrack(track.id);
+          playout.takeOutTrack(track.id);
         }
         addTrackToPlayout(playout, track);
       }
@@ -366,7 +366,7 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
 
       // Full remove and re-add: a MIDI track, or an audio track with no
       // playout track yet (an empty placeholder getting its first clip).
-      playout.removeTrack(trackId);
+      playout.takeOutTrack(trackId);
       _midiTrackBuild.delete(trackId);
       addTrackToPlayout(playout, track);
       playout.applyInitialSoloState();
@@ -593,7 +593,7 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
         // or escape into the caller (in React that unmounts the playlist
         // via the error boundary).
         try {
-          playout.removeTrack(midiTrackId);
+          playout.takeOutTrack(midiTrackId);
           addMidiTrackToPlayout(playout, track);
           if (_isPlaying) {
             playout.resumeTrackMidPlayback(midiTrackId);

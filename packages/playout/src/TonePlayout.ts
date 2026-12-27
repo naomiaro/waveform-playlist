@@ -169,16 +169,26 @@ export class TonePlayout {
     this.updateSoloMuting();
   }
 
+  /** Removes a track. The others sound again when it was the last one soloed. */
   removeTrack(trackId: TrackId): void {
+    const wasSoloed = this.soloedTracks.has(trackId);
+    this.takeOutTrack(trackId);
+    if (wasSoloed) this.updateSoloMuting();
+  }
+
+  /**
+   * Removes a track and leaves the muting of the others as it is, for a caller
+   * that builds the track again: a soloed one would let them sound in between.
+   * `applyInitialSoloState()` has to follow.
+   * @internal
+   */
+  takeOutTrack(trackId: TrackId): void {
     const track = this.tracks.get(trackId);
-    if (track) {
-      track.dispose();
-      this.tracks.delete(trackId);
-      this.manualMuteState.delete(trackId);
-      if (this.soloedTracks.delete(trackId)) {
-        this.updateSoloMuting();
-      }
-    }
+    if (!track) return;
+    track.dispose();
+    this.tracks.delete(trackId);
+    this.manualMuteState.delete(trackId);
+    this.soloedTracks.delete(trackId);
   }
 
   getTrack(trackId: TrackId): PlayableTrack | undefined {
