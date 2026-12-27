@@ -98,7 +98,7 @@ What a design takes from it:
 - **A clip's `duration` is both its length on the timeline and the length of source it plays.** The source limit (`offset + duration` against `sourceDuration`, `packages/core/src/clipTime.ts`), trims, splits and the peaks all count on it. Under a stretch these are two lengths.
 - **A split keeps the sound on both sides:** each half needs the pins on its side and one at the cut. A trim must not move the pins.
 - **Drawing is nearly there.** `ClipSegment` (`packages/core/src/clipSegments.ts`) maps stretches of a clip to pixels, for the waveform, the notes and the spectrogram, in use for a changing tempo in beats mode. Pins give another list of the same shape.
-- **Playing is not.** The native transport starts buffer sources with no rate, and `playbackRate` changes the pitch. The one stretch that keeps the pitch is the browser's own on the media element (`preservesPitch`, `MediaElementProvider`), for a single file.
+- **Playing is not.** The native transport starts buffer sources with no rate, and `playbackRate` changes the pitch. The one stretch that keeps the pitch is the browser's own on the media element (`preservesPitch`; `MediaElementProvider` and `<daw-player>`), for a single file.
 - **Both adapters and both exports play the same stretch,** and both editors behave the same (`shared-code`).
 - **Whatever reads a clip's sound at a time** needs the way through the pins: fades, the start in the middle of a clip, a loop wrap, a take's place.
 - **A stretch has latency and a cost per clip.** Say in the design whether it runs live in a worklet or renders ahead, and what plays until a render is done.

@@ -44,7 +44,7 @@ The user says "this point in the audio is bar 5, beat 1". The editor keeps that 
 
 ## From a beat map to a grid (here)
 
-- **A beat map:** core's `detectMeterChanges(beats, firstBeatTick, ppqn)` turns numbered beats into time signatures. It counts every beat as a quarter, so 6/8 tracked in eighths comes out as 6/4, and a missed beat as a bar of 3/4. The worked example, with the bar before the first downbeat, is `examples/dawcore-native/beat-map-grid.html`; the formula is in `packages/dawcore/notes/tempo-and-midi.md`, "Variable Tempo".
+- **A beat map:** core's `detectMeterChanges(beats, firstBeatTick, ppqn)` turns numbered beats into time signatures. It counts every beat as a quarter, so 6/8 tracked in eighths comes out as 6/4, a missed beat as a bar of 3/4, and a missed downbeat as one of 7/4. The worked example, with the bar before the first downbeat, is `examples/dawcore-native/beat-map-grid.html`; the formula is in `packages/dawcore/notes/tempo-and-midi.md`, "Variable Tempo".
 - **One tempo per beat interval, unrounded:** `bpm = 60 / (next - this)`. The errors of the detected beats then stay in place. Rounding the tempos to whole numbers makes the beats drift from the audio.
 - **Give all the tempos in one `arrangement.setMusicalTime()`.** One `setTempo()` per beat moves every clip each time.
 - **The clip moves with the tempos** when it has a `startTick`: set its place from the finished map, not before it.
@@ -85,7 +85,7 @@ A take is cut at each hit and the pieces are moved to the grid. The hits keep th
 4. **Move** the pieces, to the grid or to a groove taken from another part, by a chosen strength: at less than all of it, part of the player's timing stays.
 5. **Close the gaps** the moves leave, by lengthening the pieces, with a crossfade if wanted.
 
-Two things to plan for (added): a piece that moves earlier runs into the end of the one before it, and overlapping clips on a track are refused here, so the piece before is shortened in the same edit; and the whole operation on all tracks is one undo step.
+Two things to plan for (added): a piece that moves earlier runs into the end of the one before it, and clips do not overlap here: `moveClip` stops at the neighbour without an error, so shorten the piece before it first, in the same edit, and check the distance it returns; and the whole operation on all tracks is one undo step.
 
 - **All microphones of one take get the same cuts,** or their phases no longer agree.
 

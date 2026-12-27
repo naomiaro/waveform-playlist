@@ -68,9 +68,9 @@ Formulas (added; the MIDI message sizes and counts were checked against the [sum
 - **One master, named in the design.** The others are computed from it or corrected towards it. In a page that plays audio it is the `AudioContext`; `performance.now()`, timers and animation frames only decide when to look at it.
 - **Compute a position from the anchor each time; never add up steps.** A sum of rounded steps drifts.
 - **Tell the four faults apart by how the error moves:** constant is an offset (latency, a wrong first beat); growing evenly is a rate (a wrong sample rate, a rounded bpm, two devices); random is jitter (the time a callback ran used as the time of the event); a jump is a missed seek, loop or tempo change.
-- **A tempo from one interval is noisy.** Pulses 1 ms early or late make 120 bpm read as 114.5 to 126. Smooth over many pulses, and follow the count of pulses for the position, never the smoothed tempo.
+- **A tempo from one interval is noisy.** An interval between two MIDI clocks that is 1 ms too long or too short makes 120 bpm read as 114.5 or 126. Smooth over many pulses, and follow the count of pulses for the position, never the smoothed tempo.
 - **Position and rate are two messages.** A song position is for a stopped receiver: it moves there and waits for "continue". Clock pulses after a seek or a loop, without a new position, leave it at the wrong beat.
-- **Web MIDI times are `performance.now()` milliseconds, audio times are `AudioContext` seconds.** Convert with `audioContext.getOutputTimestamp()`, and read an incoming message's `timeStamp`, not the time its handler ran. Give `send()` a time ahead, as the audio scheduler does; a time of 0 or in the past is sent at once, and `clear()` drops what is still waiting, which a stop or a seek needs ([Web MIDI](https://webaudio.github.io/web-midi-api/)).
+- **Web MIDI times are `performance.now()` milliseconds, audio times are `AudioContext` seconds.** Convert with `audioContext.getOutputTimestamp()`, and read an incoming message's `timeStamp`, not the time its handler ran. Give `send()` a time ahead, as the audio scheduler does; a time of 0 or in the past is sent at once, so a stop or a seek has to take back what is still waiting. `clear()` is meant for that ([Web MIDI](https://webaudio.github.io/web-midi-api/)), but Chrome and Edge do not have it (MDN's compatibility data, 2026-12-27; not tried): send only a short time ahead.
 - **Clock messages can arrive in the middle of other messages** and are delivered as they come. Whether pulses go on while stopped is in none of the pages read: a receiver must take both, and must not move on pulses while it is stopped.
 - **A page cannot be on word clock or join a UDP multicast group.** The operating system or a helper program does that. Web MIDI needs a secure page and the user's permission, and is [not in every widely used browser](https://developer.mozilla.org/en-US/docs/Web/API/Web_MIDI_API).
 
@@ -116,12 +116,12 @@ What else follows (added):
 
 ## Here: who owns what
 
-- **The arrangement is the one owner of tempos and time signatures (maintainer, 2026-12-26).** Read `arrangement.musicalTime`, change it with `arrangement.setMusicalTime()`. `engine.setTempo()` and the properties of `<daw-editor>` are requests to it. An editor keeps no tempo beside it (maintainer, 2026-12-27): `<daw-editor bpm>` sets the arrangement there is, and one handed in plays at its own tempo, or at 120. The engine tells the adapter; nobody reads a tempo from an adapter. `packages/engine/src/musicalTime.ts`, `packages/engine/CLAUDE.md`.
+- **The arrangement is the one owner of tempos and time signatures (maintainer, 2026-12-26).** Read `arrangement.musicalTime`, change it with `arrangement.setMusicalTime()`. `engine.setTempo()` and the properties of `<daw-editor>` are requests to it. An editor keeps no tempo beside it (maintainer, 2026-12-27): `<daw-editor bpm>` sets the arrangement there is, and one handed in plays at its own tempo, or at 120. With both tick callbacks set, the editor's `bpm` is only a number to show, and with several tempos it is ignored with a warning. The engine tells the adapter; neither the engine nor an editor reads a tempo from one (the WAM bridge asks the native transport). `packages/engine/src/musicalTime.ts`, `packages/engine/CLAUDE.md`.
 - **Convert with core's `tempoOf(musicalTime, ppqn)`,** or `TempoMap` for more (`packages/core/src/tempoMap.ts`). `60 / bpm` in a new place is a bug as soon as there are two tempos. The map does steps, linear ramps and curves exactly in both directions, and is immutable: whoever keeps one gets the next one from its owner.
 - **`bpm` counts quarter notes, in every time signature.** A tick is `1 / ppqn` of a quarter; the beat of 6/8 is an eighth, `ppqn / 2` ticks.
 - **A tick needs its ppqn,** and two are in use here: the skill `ppqn`.
 - **Round once, at the edge.** `secondsToTicksExact` for a position between ticks, `secondsToTicks` for a whole one (`packages/transport/CLAUDE.md`, "Dual Coordinate System"). Clip times are compared on the grid of `packages/core/src/clipTime.ts` (root `CLAUDE.md`, "Clip-Time Math").
-- **A time signature starts on a bar line of the one before it, or is refused:** core's `meterEntriesProblem` (`packages/core/src/utils/tempoMeterRules.ts`).
+- **A time signature starts on a bar line of the one before it, or is refused:** core's `meterEntriesProblem` (`packages/core/src/utils/tempoMeterRules.ts`). A list set before the first engine cannot be checked yet: skill `ppqn`.
 - **The native transport's clock is the audio context's frame count** (`packages/transport/src/core/clock.ts`). The timer only wakes the scheduler, and a sound starts at a time worked out from the clock's anchor. An event time goes through `Clock.toAudioTime()`.
 - **Tone.js fires on whole ticks,** so what starts near the playhead is decided in ticks: `packages/playout/src/transportTicks.ts`. Tone's own `getTransport().bpm` does not follow the arrangement.
 - **What is heard is later than what is scheduled.** The playhead and takes count the latency: `packages/core/src/utils/latency.ts`, `packages/engine/src/latency.ts`.
@@ -130,15 +130,16 @@ What else follows (added):
 
 An audio clip with a `startTick` is on the ticks timebase without a stretch. There is no samples timebase to choose while an engine plays: the engine gives every clip a tick (`packages/engine/CLAUDE.md`). An editor for fitting a grid to a recording needs one first (#1062).
 
-| Thing                                 | Keeps                     | Consequence                                                                |
-| ------------------------------------- | ------------------------- | -------------------------------------------------------------------------- |
-| The start of a clip (`startTick`)     | its beat                  | `start` in seconds is worked out again                                     |
-| `duration` and `offset` of a clip     | seconds                   | clips that touch overlap at a faster tempo and leave a gap at a slower one |
-| The sound in an audio clip            | its own speed             | nothing is stretched                                                       |
-| Notes in a MIDI clip (`MidiNoteData`) | seconds from the clip     | the clip starts on its beat, its later notes do not stay on theirs         |
-| The loop                              | its beats                 | `packages/engine/src/loopRegion.ts`                                        |
-| An annotation                         | beats if it is tick-based | one with seconds alone keeps its seconds                                   |
-| The playhead of a playing transport   | its second                | it is on another beat after the change                                     |
+| Thing                                       | Keeps                     | Consequence                                                                                                                                                                       |
+| ------------------------------------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The start of a clip (`startTick`)           | its beat                  | `start` in seconds is worked out again                                                                                                                                            |
+| `duration` and `offset` of a clip           | seconds                   | clips that touch overlap at a faster tempo and leave a gap at a slower one                                                                                                        |
+| The sound in an audio clip                  | its own speed             | nothing is stretched                                                                                                                                                              |
+| Notes in a MIDI clip (`MidiNoteData`)       | seconds from the clip     | the clip starts on its beat, its later notes do not stay on theirs                                                                                                                |
+| The loop                                    | its beats                 | `packages/engine/src/loopRegion.ts`                                                                                                                                               |
+| An annotation                               | beats if it is tick-based | one with seconds alone keeps its seconds                                                                                                                                          |
+| The selection, and the cursor while stopped | seconds                   | a selection and a loop over the same bars part (decided 2026-12-26, not on `dev` when this was written: they keep their beats, #1234, part 1b)                                    |
+| The playhead of a playing transport         | its second                | it is on another beat after the change; a loop that has moved takes it back inside (decided 2026-12-26, part 1b: another tempo is refused while the song plays or records, #1384) |
 
 A new kind of thing on the timeline gets a row in this table in its design. When a value has seconds and ticks, one is the source and the other is computed from it.
 
