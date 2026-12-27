@@ -113,11 +113,14 @@ export class SongTempo {
 
   // --- Tempo -----------------------------------------------------------------
 
-  /** `owner`'s tempos, from now on. While another plays they wait for its own play. */
+  /**
+   * `owner`'s tempos. While something plays they wait for `owner`'s next play:
+   * an engine changes them only at rest. Its time signature does not wait.
+   */
   setMusicalTime(owner: object, time: MusicalTime, ppqn: number): void {
     this.given.set(owner, { time, ppqn });
-    if (this.player && this.player.owner !== owner) return;
-    this.changeMap(() => this.hold(owner));
+    if (!this.player) this.changeMap(() => this.hold(owner));
+    else if (this.player.owner === owner) this.writeMeter(time);
   }
 
   /** `owner` is done with the Transport, which is the app's again unless another holds it. */
@@ -179,10 +182,13 @@ export class SongTempo {
       return;
     }
     this.map = createSongMap(given.time, given.ppqn, this.transport.PPQ);
-    const [meter] = given.time.meters;
-    this.transport.timeSignature = meter ? (meter.numerator * 4) / meter.denominator : 4;
+    this.writeMeter(given.time);
     const found = this.transport.bpm.value;
     if (!wasHeld && !isSameBpm(found, this.leftBpm)) this.warnAbout(found);
+  }
+
+  private writeMeter({ meters: [meter] }: MusicalTime): void {
+    this.transport.timeSignature = meter ? (meter.numerator * 4) / meter.denominator : 4;
   }
 
   /** The tempo Tone has: a playout that was told none plays at it. */

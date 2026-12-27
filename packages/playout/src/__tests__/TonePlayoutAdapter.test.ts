@@ -827,7 +827,10 @@ describe('createToneAdapter', () => {
           }));
           if (pick(3) > 0) arrangement.setMusicalTime({ tempos, meters: [] });
           else if (pick(2) === 0) engine.setTempo(40 + pick(200), pick(3000));
-          else engine.play();
+          else {
+            engine.play();
+            engine.pause();
+          }
           const { ticksToSeconds } = tempoOf(arrangement.musicalTime, 192);
           const at = beats.map((beat) => ticksToSeconds(beat * 192));
           const { track, clips } = playout.addTrack.mock.lastCall![0];

@@ -88,14 +88,13 @@ describe('the end of a bounded play', () => {
     expect(stops()[1]).toBeCloseTo(start + 1, 9);
   });
 
-  it('a new tempo while the end is scheduled does not start the Transport again', async () => {
-    const { arrangement, engine } = await newEditor(page, steady(120));
+  it('a bpm an app sets while the end is scheduled does not start the Transport again', async () => {
+    const { engine } = await newEditor(page, steady(120));
     const app = appBeats(page);
     engine.play(0, 1);
     page.advance(1.04);
     const before = app.length;
-    // Too far off to be caught up with, and with a beat at 1.07 s.
-    arrangement.setMusicalTime(steady(336));
+    page.transport.bpm.value = 5;
     page.advance(1);
     await Promise.resolve();
     expect(app).toHaveLength(before);

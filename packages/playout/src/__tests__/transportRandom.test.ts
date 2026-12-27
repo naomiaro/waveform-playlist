@@ -1,10 +1,10 @@
 import './helpers/realTone';
-import { expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { tempoOf, type MusicalTime, type TempoChange } from '@waveform-playlist/core';
 import { appBeats, heard, newEditor, newPage, PPQN, steady } from './helpers/song';
 
 /**
- * Any order of plays, seeks, pauses, loops, ends and tempo changes: what an app
+ * Any order of plays, seeks, pauses, loops, ends, tempo changes at rest and bpms an app sets: what an app
  * scheduled on a beat of Tone's Transport is heard with the clip on that beat,
  * each clip once, and Tone's position is the song's. Real Tone.js. A failure
  * names its seed and the steps up to it.
@@ -17,6 +17,10 @@ const BEFORE = 0.2;
 const AFTER = 0.6;
 /** A tick at 60 bpm, the slowest here: after the wrap of a loop whose end is between two ticks. */
 const TOLERANCE = 60 / 60 / PPQN + 1e-5;
+
+// An app that sets Tone's bpm is told.
+beforeEach(() => void vi.spyOn(console, 'warn').mockImplementation(() => undefined));
+afterEach(() => vi.restoreAllMocks());
 
 function randomOf(seed: number) {
   let state = seed;
@@ -62,8 +66,22 @@ async function run(seed: number) {
       if (random() < 0.6) engine.play(placeOf(start));
     },
     unloop: () => engine.setLoopEnabled(false),
-    tempo: () => arrangement.setMusicalTime(tempoMap()),
-    retempo: () => arrangement.setMusicalTime(tempoMap()),
+    tempo: () => {
+      engine.pause();
+      const beat = () =>
+        tempoOf(arrangement.musicalTime, PPQN).secondsToTicks(engine.getCurrentTime());
+      const before = beat();
+      arrangement.setMusicalTime(tempoMap());
+      expect(beat(), `seed ${seed}: the beat it pauses on`).toBeCloseTo(before, 3);
+      page.advance(random() * 0.2);
+      engine.play();
+    },
+    'stop and tempo': () => {
+      engine.stop();
+      arrangement.setMusicalTime(tempoMap());
+      engine.play(place());
+    },
+    'an app’s own bpm': () => (page.transport.bpm.value = bpm()),
   };
 
   engine.play(0);
