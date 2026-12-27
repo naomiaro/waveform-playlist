@@ -9,7 +9,7 @@ description: Use when changing, designing or reviewing code that converts betwee
 
 Where a statement comes from:
 
-- **(guide)**: one of the two guides, [Clocking](https://midimaze.com/articles/clocking-midi-and-word-clock) and [Tempo Mapping and Warping](https://midimaze.com/articles/tempo-mapping-and-warping-module-intro). Both are overview pages (read on 2026-12-27). Of the lessons they list, only the texts of "Ticks and Samples", "Putting Bar 1 on the Downbeat", "Identify Beat" and "Mapping a Free-Time Performance" were read, pasted by the maintainer; a statement from one of them names it. The guides back nothing deeper than what is marked.
+- **(guide)**: one of the two guides, [Clocking](https://midimaze.com/articles/clocking-midi-and-word-clock) and [Tempo Mapping and Warping](https://midimaze.com/articles/tempo-mapping-and-warping-module-intro). Both are overview pages (read on 2026-12-27). Of the lessons they list, only the texts of "Ticks and Samples", "Putting Bar 1 on the Downbeat", "Identify Beat", "Mapping a Free-Time Performance" and "Elastic Audio Algorithms" were read, pasted by the maintainer; a statement from one of them names it. The guides back nothing deeper than what is marked.
 - **(added)**: general knowledge that is in neither guide. Check it against the specification before building on it.
 - **(here)**: read in this repository. Paths are from its root.
 
@@ -98,6 +98,21 @@ The user says "this point in the audio is bar 5, beat 1". The editor keeps that 
 - **Afterwards whatever is on ticks follows the band:** the grid, the quantize, and MIDI that is played or drawn. That is what the map is for, so notes that keep seconds inside their clip would lose it.
 - **A marker that is dragged keeps its bar and beat and gets another time,** and the tempo before it is worked out again. The tempo after it has to be worked out too, or every later marker leaves its place in the audio (added; the lesson names only the one before).
 - **Markers and tempos typed by hand do not mix in one song:** adding a marker turns the tempos there are into markers. In terms of this project (added): the markers and the tempo list say the same thing, so one is the owner and the other is computed (`state-ownership`).
+
+### Stretching the audio (guide, Elastic Audio Algorithms)
+
+A stretch finds the hits in a clip and stretches or squeezes the audio between them. It is switched on per track, beside the timebase:
+
+| Timebase | Stretch | What stretches the audio                                                |
+| -------- | ------- | ----------------------------------------------------------------------- |
+| Samples  | on      | an edit only: a warp, an audio quantize, a trim that changes the length |
+| Ticks    | on      | the same edits, and every tempo change                                  |
+| Ticks    | off     | nothing: a tempo change moves the start of the clip                     |
+
+- **No one algorithm fits all material.** Choices are by what is on the track: a full mix (the length of the analysis window matters: about 30 to 40 ms in general, 20 or less for percussion, 60 or more for pads), sharp hits (the attacks stay, and the gap after each is filled), a single voice (the pitch is followed and the formants kept), or tape speed (time and pitch together, which is what `playbackRate` does).
+- **Live or rendered.** Live follows each change at once and costs CPU while playing. Rendered writes new audio after each change. Always render from the original audio, never from the last render, or the artifacts add up.
+- **A clip that is stretched says so** on the clip.
+- **Volume and pan automation follows a tempo change on ticks, and not a warp made by hand.** A stretch design has to answer this for fades and envelopes too (added).
 
 What else follows (added):
 
