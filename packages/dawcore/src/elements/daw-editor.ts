@@ -982,8 +982,8 @@ export class DawEditorElement
   }
   /** Asks the arrangement for one of its two lists. A change it refuses, or
    *  the adapter, leaves everything as it was; one the adapter threw on while it
-   *  was sent the tracks again stands. */
-  private _setMusicalTime(change: Partial<MusicalTime>, name: string, value: unknown): void {
+   *  was sent the tracks again stands. False when it was refused. */
+  private _setMusicalTime(change: Partial<MusicalTime>, name: string, value: unknown): boolean {
     const arrangement = this._arrangementToSet;
     try {
       this._hearAdapter(arrangement, `${name} changed`, () =>
@@ -991,11 +991,12 @@ export class DawEditorElement
       );
     } catch (error) {
       this._ignored(name, value, String(error));
-      return;
+      return false;
     }
     // Out of the page the arrangement tells the editor of nothing.
     this._hearMusicalTime();
     this._adapterErrors.flush();
+    return true;
   }
   private _ignored(name: string, value: unknown, problem: string): void {
     console.warn(`[dawcore] daw-editor: ${name} ${shownValue(value)} ignored: ${problem}`);
@@ -1046,7 +1047,11 @@ export class DawEditorElement
     if (value == null) return;
     // A refused set marks nothing. Removing the attribute (null) asks for the
     // default: the editor's ppqn is then no longer a value the page set.
-    if (this._acceptPpqn(value)) this._ppqnSetByPage = given !== null;
+    if (!this._acceptPpqn(value)) return;
+    this._ppqnSetByPage = given !== null;
+    // A removed attribute says nothing of the ticks a list was written in.
+    const { meters } = this._arrangement.musicalTime;
+    if (given !== null && this._metersGivenAt.has(meters)) this._metersGivenAt.set(meters, value);
   }
   private _ppqn = 960;
   /** Whether the editor's ppqn is a value the page set (by the attribute or
@@ -1078,8 +1083,6 @@ export class DawEditorElement
       console.warn('[dawcore] daw-editor: ppqn ' + shownValue(value) + ' ignored: ' + meter);
       return false;
     }
-    const { meters } = this._arrangement.musicalTime;
-    if (this._metersGivenAt.has(meters)) this._metersGivenAt.set(meters, value);
     this._countIn(value);
     return true;
   }
@@ -1137,35 +1140,41 @@ export class DawEditorElement
       console.warn('[dawcore] daw-editor: meterEntries ignored: ' + read.problem);
       return;
     }
-    const inUse = this._metersAt(this._ppqn, this._arrangementToSet);
+    const arrangement = this._arrangementToSet;
+    const inUse = this._metersAt(this._ppqn, arrangement);
     const first = [meterFrom(firstTimeSignature(inUse))];
     const entries = read.value ?? first;
-    if (sameMeters(entries, inUse.length > 0 ? inUse : first)) return;
+    if (sameMeters(entries, inUse.length > 0 ? inUse : first)) {
+      this._metersGivenAt.set(arrangement.musicalTime.meters, this._ppqn);
+      return;
+    }
     this._setMeters(entries, 'meterEntries', given);
   }
   /** `entries` are in ticks of `ppqn`; the arrangement may count in others. */
   private _setMeters(entries: readonly MeterEntry[], name: string, value: unknown): void {
     const arrangement = this._arrangementToSet;
     const counted = musicalTimePpqn(arrangement) ?? this._ppqn;
-    this._setMusicalTime({ meters: metersIn(entries, this._ppqn, counted) }, name, value);
+    const meters = metersIn(entries, this._ppqn, counted);
+    if (!this._setMusicalTime({ meters }, name, value)) return;
     this._metersGivenAt.set(arrangement.musicalTime.meters, this._ppqn);
   }
   /** The ppqn the page wrote a list for: the editor's when it was set, or one
    *  the page set after it. Not known of a list set on the arrangement. */
   private _metersGivenAt = new WeakMap<readonly MeterEntry[], number>();
-  /** Before the first engine of an arrangement its ticks are taken as the
-   *  adapter's, of clips and time signatures alike: a list written for another
+  /** Before the first engine of an arrangement its ticks are taken as that
+   *  engine's, of clips and time signatures alike: a list written for another
    *  ppqn keeps its ticks and falls on other bars (maintainer, 2026-12-27: warn). */
-  private _warnOfShiftedMeters(ppqn: number): void {
+  private _warnOfShiftedMeters(): void {
+    const ppqn = this._ppqn;
     const { meters } = this._arrangement.musicalTime;
     const given = this._metersGivenAt.get(meters);
     if (given === undefined || given === ppqn || meters.length < 2) return;
     if (musicalTimePpqn(this._arrangement) !== null) return; // counted: they are converted
     if (meterPpqnProblem(ppqn, meters) !== null) return; // left out, which the engine says
     console.warn(
-      `[dawcore] daw-editor: meterEntries were set at ppqn ${given} and are counted at the ` +
-        `adapter's ppqn ${ppqn}, which puts their changes on other bars. Write them in the ` +
-        `adapter's ticks, and set ppqn to ${ppqn} before them.`
+      `[dawcore] daw-editor: meterEntries were set at ppqn ${given} and are counted at ppqn ` +
+        `${ppqn}, the engine's, which puts their changes on other bars. Write them in ticks ` +
+        `of ppqn ${ppqn}, and set ppqn to ${ppqn} before them.`
     );
   }
   /** The arrangement's time signatures in ticks of `ppqn`. Between two engines
@@ -5910,7 +5919,6 @@ export class DawEditorElement
         this._ppqnSetByPage = false;
       }
       // It wins over the meter: the arrangement says which time signatures it leaves out.
-      this._warnOfShiftedMeters(adapter.ppqn);
       this._countIn(adapter.ppqn);
     } else {
       console.warn(
@@ -5920,6 +5928,7 @@ export class DawEditorElement
           this._ppqn
       );
     }
+    this._warnOfShiftedMeters();
 
     let engine: EditorEngine;
     try {

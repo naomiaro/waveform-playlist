@@ -308,7 +308,7 @@ describe('an arrangement with tempos and time signatures, before an engine', () 
       });
       expect(editor.meterEntries).toEqual(LATER);
       expect(shifted()).toHaveLength(1);
-      expect(shifted()[0]).toMatch(/at ppqn 960 .*adapter's ppqn 480/);
+      expect(shifted()[0]).toMatch(/at ppqn 960 .*at ppqn 480, the engine's/);
       await reinsert(editor, native({ ppqn: 1920 })); // converted from here on
       expect(shifted()).toHaveLength(1);
       expect(editor.meterEntries).toEqual([meter(0, 4, 4), meter(15360, 3, 4)]);
@@ -334,6 +334,46 @@ describe('an arrangement with tempos and time signatures, before an engine', () 
       expect(shifted()).toEqual([]);
       editor.arrangement = null;
       await tick(2);
+      expect(editor.meterEntries).toEqual(LATER);
+      expect(shifted()).toHaveLength(1);
+    });
+
+    it('it was written for the ppqn the page had, also once the attribute is removed', async () => {
+      for (const [ppqn, warnings] of [
+        [480, 0],
+        [960, 1],
+      ]) {
+        warn.mockClear();
+        const { editor } = await mount({ adapter: null, set: { ppqn: 480, meterEntries: LATER } });
+        editor.ppqn = null; // what a removed attribute sets
+        expect(editor.ppqn).toBe(960);
+        editor.adapter = native({ ppqn });
+        await tick(2);
+        expect(editor.meterEntries).toEqual(LATER);
+        expect(shifted()).toHaveLength(warnings);
+      }
+    });
+
+    it('also when the page gives the list the arrangement has', async () => {
+      const arrangement = createArrangement({ musicalTime: { tempos: [], meters: LATER } });
+      await mount({ adapter: native({ ppqn: 480 }), arrangement, set: { meterEntries: LATER } });
+      expect(shifted()).toHaveLength(1);
+    });
+
+    it('also when the ppqn is the one of an engine before, kept for an adapter with an invalid one', async () => {
+      const { editor } = await mount({ adapter: null, set: { meterEntries: LATER } });
+      editor.arrangement = createArrangement();
+      editor.adapter = native({ ppqn: 480 });
+      await tick(2);
+      editor.remove();
+      await tick(2);
+      const adapter = native({ ppqn: 480 });
+      Object.defineProperty(adapter, 'ppqn', { value: 0 });
+      editor.arrangement = null;
+      editor.adapter = adapter;
+      document.body.appendChild(editor);
+      await tick(2);
+      expect(editor.ppqn).toBe(480);
       expect(editor.meterEntries).toEqual(LATER);
       expect(shifted()).toHaveLength(1);
     });

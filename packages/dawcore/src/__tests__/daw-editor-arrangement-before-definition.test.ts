@@ -28,6 +28,8 @@ let setInUpdate: DawEditorElement;
 /** The page's own values are the ones of the arrangement handed in with them. */
 const sameValues: DawEditorElement[] = [];
 let playedAt480: DawEditorElement;
+let bothChanging: DawEditorElement;
+const shifted: string[] = [];
 let setInBuild: DawEditorElement;
 let wasUpdatedInBuild: boolean | undefined;
 let failedUpdate: DawEditorElement;
@@ -95,6 +97,24 @@ beforeAll(async () => {
     Object.assign(editor, values, { arrangement: createArrangement({ musicalTime }) });
     sameValues.push(editor);
   }
+  // Its list and the page's are both changing ones, under an adapter at 480.
+  bothChanging = plainEditor();
+  const at480 = makeFakeAdapter().adapter;
+  Object.assign(at480, { ppqn: 480 });
+  Object.assign(bothChanging, {
+    arrangement: createArrangement({
+      musicalTime: {
+        tempos: [],
+        meters: [
+          { tick: 0, numerator: 5, denominator: 4 },
+          { tick: 4800, numerator: 3, denominator: 4 },
+        ],
+      },
+    }),
+    meterEntries: CHANGING,
+    adapter: at480,
+  });
+
   playedAt480 = plainEditor();
   const played = createArrangement();
   new EditorEngine({ arrangement: played, ppqn: 480 }).dispose();
@@ -129,10 +149,17 @@ beforeAll(async () => {
   });
   Object.assign(failedUpdate, { meterEntries });
 
+  const { warn } = console;
+  vi.spyOn(console, 'warn').mockImplementation((...given: unknown[]) => {
+    if (/other bars/.test(String(given[0]))) shifted.push(String(given[0]));
+    else warn(...given);
+  });
   await import('../elements/daw-editor');
   await good.updateComplete;
   await bad.updateComplete;
   await setInBuild.updateComplete;
+  await bothChanging.updateComplete;
+  vi.mocked(console.warn).mockRestore();
 });
 
 afterAll(() => {
@@ -186,6 +213,16 @@ describe('editor.arrangement set before <daw-editor> is defined', () => {
   it('a list for the own one is not counted in the ppqn of the one played', () => {
     playedAt480.arrangement = null as unknown as Arrangement;
     expect(playedAt480.meterEntries).toEqual(CHANGING);
+  });
+
+  it('the page wrote the list of the own one, not the one of the arrangement handed in', async () => {
+    expect(shifted).toEqual([]);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    bothChanging.arrangement = null as unknown as Arrangement;
+    await bothChanging.updateComplete;
+    expect(bothChanging.meterEntries).toEqual(CHANGING);
+    expect(warn.mock.calls.filter(([text]) => /other bars/.test(String(text)))).toHaveLength(1);
+    warn.mockRestore();
   });
 
   it('a bpm set while the engine is built is on the one played', () => {
