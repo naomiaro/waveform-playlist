@@ -1,6 +1,6 @@
 // The rule of an annotation edge drag, which both editors follow (#1099). The
 // editors' own tests run it through a pointer; here is what each part gives.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   annotationsBeforeEdgeDrag,
   annotationsDuringEdgeDrag,
@@ -390,6 +390,30 @@ describe('a drag in ticks', () => {
     expect(ticks(moved?.list)?.[0]).toEqual([0, 132]);
   });
 
+  it('snaps by the seconds, through the tempo, where no tick is given', () => {
+    // 1.3 s is tick 124.8; the line at 1.25 s is tick 120.
+    const seconds = vi.fn(() => 1.25);
+    const moved = move(begin(list), list, 0.3, { ...inTicks, snap: { seconds } });
+    expect(seconds).toHaveBeenCalledWith(1.3);
+    expect(moved?.list[0]).toMatchObject({ endTick: 120, end: 1.25 });
+    const both = move(begin(list), list, 0.3, { ...inTicks, snap: { seconds, tick: () => 132 } });
+    expect(ticks(both?.list)?.[0]).toEqual([0, 132]);
+  });
+
+  it('snaps the tick a pointer in ticks is at', () => {
+    const tick = vi.fn(() => 132);
+    const by = { seconds: 5, ticks: 24 };
+    const moved = move(begin(list), list, 5, { ...inTicks, by, snap: { seconds: () => 9, tick } });
+    expect(tick).toHaveBeenCalledWith(list[0].endTick! + 24);
+    expect(moved?.list[0].endTick).toBe(132);
+  });
+
+  it('snaps by the seconds a pointer in ticks is at', () => {
+    const seconds = vi.fn((at: number) => at);
+    move(begin(list), list, 5, { ...inTicks, by: { seconds: 5, ticks: 24 }, snap: { seconds } });
+    expect(seconds).toHaveBeenCalledWith(1.25);
+  });
+
   it('is null without a tempo', () => {
     expect(move(begin(list), list, 0.25)).toBeNull();
   });
@@ -405,6 +429,16 @@ describe('a drag in ticks', () => {
   it('other seconds for the same ticks are the tempo, not the app: the drag goes on', () => {
     const held = put(list, 'a', { start: 0, end: 7 });
     expect(annotationsDuringEdgeDrag(begin(list), held)).toBe(held);
+  });
+
+  it('puts no seconds back on an edge whose tick is back already: they are the tempo now', () => {
+    const there = move(begin(list), list, 0.25, inTicks)!;
+    const back = move(storedAnnotationEdgeDrag(there.drag, there.list), there.list, 0, inTicks)!;
+    const drag = storedAnnotationEdgeDrag(back.drag, back.list);
+    // The tempo doubled: the sweep wrote other seconds for the same ticks.
+    const slower = back.list.map((a) => ({ ...a, start: a.start * 2, end: a.end * 2 }));
+    expect(annotationsBeforeEdgeDrag(drag, slower)).toBe(slower);
+    expect(annotationsDuringEdgeDrag(drag, slower)).toBe(slower);
   });
 
   it.each<[string, (l: List) => List]>([

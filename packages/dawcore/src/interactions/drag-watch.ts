@@ -43,11 +43,15 @@ export function tempoChanged(
   return edges.some(({ tick, seconds }) => !(Math.abs(secondsAt(tick) - seconds) <= EVEN_SECONDS));
 }
 
-/** What the box of a clip is measured by. */
-export interface ClipBoxHost {
+/** What a pixel of the timeline is measured by. */
+export interface ZoomHost {
   readonly scaleMode: 'temporal' | 'beats';
   readonly ticksPerPixel: number;
   readonly renderSamplesPerPixel: number;
+}
+
+/** What the box of a clip is measured by. */
+export interface ClipBoxHost extends ZoomHost {
   _ticksToSeconds(ticks: number): number;
   /** The times of the ticks under a clip in beats mode, from its start to its end
    *  and where the tempo can change between; none in time mode. */
@@ -55,17 +59,23 @@ export interface ClipBoxHost {
 }
 
 /** What a pixel of the timeline is now. */
-const zoomOf = ({ scaleMode, ticksPerPixel, renderSamplesPerPixel }: ClipBoxHost): string =>
+const zoomOf = ({ scaleMode, ticksPerPixel, renderSamplesPerPixel }: ZoomHost): string =>
   `${scaleMode} ${scaleMode === 'beats' ? ticksPerPixel : renderSamplesPerPixel}`;
+
+/** A question to ask later: is a pixel of the timeline another stretch of it now? */
+export function watchZoom(host: ZoomHost): () => boolean {
+  const zoom = zoomOf(host);
+  return () => zoomOf(host) !== zoom;
+}
 
 /** A question to ask later: is the clip's box another one now, by the zoom or by the tempo under it? */
 export function watchClipBox(
   host: ClipBoxHost,
   clip: Pick<AudioClip, 'start' | 'duration' | 'startTick'>
 ): () => boolean {
-  const zoom = zoomOf(host);
+  const isZoomed = watchZoom(host);
   const tempo = host._tempoUnder(clip);
-  return () => zoomOf(host) !== zoom || tempoChanged(tempo, (tick) => host._ticksToSeconds(tick));
+  return () => isZoomed() || tempoChanged(tempo, (tick) => host._ticksToSeconds(tick));
 }
 
 /** True when the dragged track is gone or the order of the tracks is not the one the drag started with. */

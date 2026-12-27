@@ -190,9 +190,12 @@ export function useAnnotationState({
     source.getSnapshot
   );
 
-  // The animation loop reads the store at each frame, through the latest prop.
+  // The animation loop reads the store at each frame: the committed one, since a
+  // render that is not finished (a transition) is not on the screen.
   const storeRef = useRef(annotationStore);
-  storeRef.current = annotationStore;
+  useLayoutEffect(() => {
+    storeRef.current = annotationStore;
+  }, [annotationStore]);
   const getAnnotations = useCallback(
     () => (storeRef.current ? storeRef.current.getAnnotations() : NO_ANNOTATIONS),
     []
@@ -321,12 +324,14 @@ export function useAnnotationState({
   const [continuousPlay, setContinuousPlayState] = useFollowedOption(
     annotationList?.isContinuousPlay
   );
-  // Written during render as well as by the setter, so that a value taken
-  // from the prop reaches the animation loop too. The setter writes it first:
-  // a running loop reads the new value on its next frame, before React has
-  // rendered.
+  // Written in the commit of a new value as well as by the setter, so that a
+  // value taken from the prop reaches the animation loop too. The setter writes
+  // it first: a running loop reads the new value on its next frame, before React
+  // has rendered.
   const continuousPlayRef = useRef<boolean>(continuousPlay);
-  continuousPlayRef.current = continuousPlay;
+  useLayoutEffect(() => {
+    continuousPlayRef.current = continuousPlay;
+  }, [continuousPlay]);
   const setContinuousPlay = useCallback(
     (value: boolean) => {
       continuousPlayRef.current = value;

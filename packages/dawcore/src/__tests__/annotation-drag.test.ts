@@ -19,7 +19,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 function makeHost() {
   return {
     effectiveSampleRate: 48000,
-    _renderSpp: 480, // 100px per second — round numbers for assertions
+    renderSamplesPerPixel: 480, // 100px per second — round numbers for assertions
     samplesPerPixel: 480,
     scaleMode: 'temporal' as 'temporal' | 'beats',
     ticksPerPixel: 10,
@@ -407,7 +407,7 @@ describe('AnnotationDragHandler', () => {
     bBoundary.setPointerCapture = vi.fn();
     bBoundary.releasePointerCapture = vi.fn();
 
-    // b.start = 3s at 100px/s (_renderSpp 480 / 48000 sampleRate) = 300px.
+    // b.start = 3s at 100px/s (renderSamplesPerPixel 480 / 48000 sampleRate) = 300px.
     handler.onPointerDown(fakePointer(bBoundary, 300), track);
 
     // Frame 1: drag b's start right, from 300px to 350px -> 3.5 s.

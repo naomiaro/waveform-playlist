@@ -98,7 +98,7 @@ waveform-playlist/
   - `dBUtils.ts` — `dBToNormalized`, `normalizedToDb`, `gainToNormalized` (dB ↔ 0-1 conversions for VU meters)
   - `valueSource.ts` — `ValueSource<T>` (`subscribe` + `getSnapshot`), `createValueSource()`, `MeterLevels`/`MeterSource`, `RecordingProgress`/`RecordingProgressSource`, `silentMeterLevels()` (values that change ~60 times a second and are kept out of UI state)
   - `annotations/store.ts` — `createAnnotationStore(initial?, { beforeChange? })`, `AnnotationStore`, `AnnotationStoreOptions`: the one owner of the annotations, which both React providers take as `annotationStore` (#867). `set` / `update` apply before they return; every list is put in time order and validated (finite numeric `start`/`end` and ticks, unique ids, and the rules of `listRules.ts`; a `TypeError` otherwise); `beforeChange(next, current)` accepts, refuses or adjusts each change; `updateAnnotationsIfValid(store, fn)` is one `update` that returns the rule broken instead of throwing (the editors' own edits use it and warn). `annotations/devFreeze.ts` (not exported) freezes what it holds outside production builds
-  - `annotations/listRules.ts` — the rules a list of annotations follows (#960): every time in range (`isAnnotationTime`: from 0 to under the clip-time limit on the grid; a given tick 0 or more), one kind (`isTickBasedAnnotation`: both ticks), none ending before it starts, no overlap; a tick list judged on its ticks, a seconds list on the clip-time grid. `compareAnnotationOrder` (the store's order: start, then end, judged on ticks or the grid), `annotationEntryProblem`, `annotationListProblem` (internal: the store's), `annotationProblemMessage`, `changedTickBasedAnnotation` (the React editor's seconds-only check), `AnnotationProblem`, `AnnotationTimeField`. dawcore's `<daw-annotation-track>` judges its entries and requests with them.
+  - `annotations/listRules.ts` — the rules a list of annotations follows (#960): every time in range (`isAnnotationTime`: from 0 to under the clip-time limit on the grid; a given tick 0 or more), one kind (`isTickBasedAnnotation`: both ticks), none ending before it starts, no overlap; a tick list judged on its ticks, a seconds list on the clip-time grid. `compareAnnotationOrder` (the store's order: start, then end, judged on ticks or the grid), `annotationEntryProblem`, `annotationListProblem` (internal: the store's), `annotationProblemMessage`, `changedTickBasedAnnotation` and `changedDerivedSeconds` (what an action button of React's list may not change, without a tempo and with one), `AnnotationProblem`, `AnnotationTimeField`. dawcore's `<daw-annotation-track>` judges its entries and requests with them.
   - `mixerGesture.ts` — `createMixerGesture()`, `MixerGesture`: the gesture id of one mixer control, so that a fader drag is one undo step of the engine's mixer setters (#843). In core, not the engine, so dawcore's `<daw-editor>` can use it and keep its engine import lazy
   - `sliderTouch.ts` — `followSliderTouch(input, press)`, `SLIDER_TOUCH_ACTION`: a finger that scrolls from a range input leaves its value; every slider of both editors and of the WAM parameter panel uses it
   - `holdFocus.ts` — `holdFocus(doc, isMoved)`: gives the focus back to an element that lost it by being moved in the DOM (a dragged clip or track in React, a track reorder in dawcore)
@@ -409,15 +409,16 @@ interface AudioClip {
   │   ├── createProviderPlayback.ts     # a provider's playback over core's play state (#1341): the frame loop, the two time refs, the playing annotation's mark, the cursor a selection drag draws
   │   ├── usePausedAnnotationMark.ts    # while paused, the playing annotation is the one the cursor is in
   │   ├── usePlayback.ts                # usePlayback: reads the play state into React; usePlayer: gives it the provider's engine or media player
-  │   ├── useAdapterSource.ts           # the adapter for the WAV export: the one in place, or of the engine being built; tells an annotation edge drag that the engine leaves
+  │   ├── useAdapterSource.ts           # the adapter for the WAV export: the one in place, or of the engine being built; the tempo of the engine there is, and that it leaves, for the annotation edits
   │   ├── useNextPlayer.ts              # what a waiting play waits for: the engine or the media player in place, or the next one
   │   ├── useMergedTheme.ts             # the theme prop merged over defaultTheme
   │   ├── useAnnouncer.tsx              # the announcer of a provider (core's) and the two live regions it draws
   │   ├── useRunningTake.ts             # WebAudioProvider: joins the arrangement's running takes to its playback
   │   ├── useTrimPreview.ts             # the clip trim preview source and the stable function that draws the previewed clip (internal contexts)
   │   ├── dragGuard.ts                  # WebAudioProvider: the drags in progress (a counter), during which undo and redo do nothing (internal DragGuardContext)
+  │   ├── dragOutdated.ts               # a zoom, and a release where the page has hidden what is held, cancel a held clip, clip key or annotation edge
   │   ├── DragWatch.tsx                 # inside ClipInteractionProvider: a change to the arrangement made elsewhere cancels a drag whose subject it changed (#848); a zoom cancels a clip drag
-  │   └── useClipDragsOfView.ts         # in the tracks part: a clip drag ends when its view stops editing clips, or is removed or hidden
+  │   └── useClipDragsOfView.ts         # in the tracks part: a clip drag ends when its view stops editing, or is removed or hidden
   ├── hooks/                            # Custom hooks
   │   ├── useAnimationFrameLoop.ts      # Shared rAF loop for providers
   │   ├── useAnnotationDragHandlers.ts  # Annotation drag logic
@@ -444,7 +445,7 @@ interface AudioClip {
   │   ├── useSelectionDrag.ts           # The selection drag of both views; commits on release during playback
   │   ├── useSelectionDragTarget.ts     # What a drag at rest draws to, and how it is put back when it ends without a release (internal SelectionDragContext, both providers)
   │   ├── useSelectionState.ts          # Selection state (owned by the hook, handed to the engine)
-  │   ├── useSnapFunction.ts            # The snap function of a snap value (core's SnapTo), as ClipInteractionProvider builds it (exported)
+  │   ├── useSnapFunction.ts            # The snap function of a snap value (core's SnapTo), as ClipInteractionProvider builds it (exported); the snap of an annotation edge (internal)
   │   ├── useStoredAnnotations.ts       # The annotations of an AnnotationStore (useSyncExternalStore)
   │   ├── useTimeFormat.ts              # Time formatting
   │   ├── useTrackDynamicEffects.ts     # Per-track effects
@@ -792,7 +793,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - `controllers/editor-playback.ts` — the editor's play state: core's `createPlayback` over its engine, and the `daw-starting` / `daw-play` / `daw-pause` / `daw-stop` / `daw-seek` / `daw-error` events it sends
   - `controllers/player-playback.ts` — the same for `<daw-player>`, over its audio element: `daw-play` / `daw-pause` / `daw-stop` / `daw-ended` / `daw-error`
   - `ClipPointerHandler` (`interactions/clip-pointer-handler.ts`) — Move (header drag) and trim (boundary drag) with engine delegation
-  - `snap-position.ts` — the snap of every site (clip move and trim, selection, seek click, annotation edges) in both scale modes: `snapSecondsAt` / `snapTickAt` over core's `snapTickLine`, `snapTick` and `snapSample`, from the editor's `snapTo`
+  - `snap-position.ts` — the snap of every site (clip move and trim, selection, seek click, annotation edges) in both scale modes: `snapSecondsAt` / `tickSnapOf` over core's `snapTickLine`, `snapTick` and `snapSample`, from the editor's `snapTo`
   - `splitAtPlayhead` (`interactions/split-handler.ts`) — Split clip at current playhead position (S key)
   - `takenByShortcutsFirst` (core's `shortcutsFirst.ts`) — each connected `<daw-keyboard-shortcuts>` registers a check there for the `<daw-editor>` it is in (a custom shortcut, or Stop while playing or recording), asked by the `<daw-annotation-track>`s of that editor and their `<daw-annotation-list>`s before they take a key
   - `clip-peak-sync.ts` — Regenerates peaks after split/trim via `_syncPeaksForChangedClips`
@@ -961,7 +962,7 @@ The owning hook writes its state and ref, then calls the engine if there is one 
 
 **Context Splitting Architecture:**
 
-`packages/browser/src/contexts/providerContexts.ts` defines **34 contexts** (23 public and the eleven internal `AnnouncerContext` (read through `useAnnounce()`), `SelectedRowContext`, `PlaybackPhaseContext`, `AnnotationTabStopContext`, `TrimPreviewContext`, `TrimPreviewPeaksContext`, `RecordingTrackContext`, `DragGuardContext`, `PlayoutAdapterContext`, `TrackUseContext` and `ClipListContext`), one per group of fields that change together, to optimize performance by isolating different update frequencies. Both providers render the same context objects for what they share; each provider puts a `BLOCKED` marker in the contexts it does not serve, so a hook reads the nearest provider or throws. Both also give the internal `SelectionDragContext` (`hooks/useSelectionDragTarget.ts`), which is not one of the 34.
+`packages/browser/src/contexts/providerContexts.ts` defines **35 contexts** (23 public and the twelve internal `AnnouncerContext` (read through `useAnnounce()`), `SelectedRowContext`, `PlaybackPhaseContext`, `AnnotationTabStopContext`, `TrimPreviewContext`, `TrimPreviewPeaksContext`, `PeaksOptionsContext`, `RecordingTrackContext`, `DragGuardContext`, `PlayoutAdapterContext`, `TrackUseContext` and `ClipListContext`), one per group of fields that change together, to optimize performance by isolating different update frequencies. Both providers render the same context objects for what they share; each provider puts a `BLOCKED` marker in the contexts it does not serve, so a hook reads the nearest provider or throws. Both also give the internal `SelectionDragContext` (`hooks/useSelectionDragTarget.ts`), which is not one of the 35.
 
 Rendered by both `WebAudioProvider` and `MediaElementProvider` (11 public, plus the internal `AnnouncerContext`, `SelectedRowContext`, `PlaybackPhaseContext` and `AnnotationTabStopContext`):
 
@@ -1001,7 +1002,7 @@ Rendered by both `WebAudioProvider` and `MediaElementProvider` (11 public, plus 
 
 11. **ZoomContext** (`useZoom()`) - Changes on a zoom (under the MediaElement provider: its `samplesPerPixel` prop)
 
-Rendered by `WebAudioProvider` only, blocked by `MediaElementProvider` (17, seven of them internal):
+Rendered by `WebAudioProvider` only, blocked by `MediaElementProvider` (18, eight of them internal):
 
 12. **ArrangementContext** (`useArrangement()`) - The arrangement the provider was given; never changes for a mount
 
@@ -1032,21 +1033,23 @@ Rendered by `WebAudioProvider` only, blocked by `MediaElementProvider` (17, seve
 
 23. **TrimPreviewPeaksContext** (internal, not exported) - The stable function that draws the previewed clip from the provider's latest tracks; the value never changes
 
-24. **RecordingTrackContext** (internal, not exported) - The track a take is recorded onto; the controls part gives that track's panel `isRecording`
+24. **PeaksOptionsContext** (internal, not exported) - What the provider draws clips with (the zoom, the rate, `mono`), as it is on the screen; the previewed clip's view draws with it
 
-25. **DragGuardContext** (internal, not exported) - The drags in progress, during which undo and redo do nothing
+25. **RecordingTrackContext** (internal, not exported) - The track a take is recorded onto; the controls part gives that track's panel `isRecording`
 
-26. **TrackUseContext** (internal, not exported) - How the use of a control in a track's slot selects the track (`useSelectedTrack`'s `trackUse`); the value never changes
+26. **DragGuardContext** (internal, not exported) - The drags in progress, during which undo and redo do nothing
 
-27. **PlayoutAdapterContext** (internal, not exported) - The adapter of the running engine, for `useExportWav`; the value never changes
+27. **TrackUseContext** (internal, not exported) - How the use of a control in a track's slot selects the track (`useSelectedTrack`'s `trackUse`); the value never changes
 
-28. **ClipListContext** (internal, not exported) - What the list of clips and the clip panel edit with, and the clip selected last, for the list's Tab stop; the value never changes
+28. **PlayoutAdapterContext** (internal, not exported) - The adapter of the running engine: `useExportWav` renders with it, the edits of tick-based annotations read its tempo, and an annotation edge drag is told when it leaves; the value never changes
+
+29. **ClipListContext** (internal, not exported) - What the list of clips and the clip panel edit with, and the clip selected last, for the list's Tab stop; the value never changes
 
 Rendered by `MediaElementProvider` only, blocked by `WebAudioProvider` (2):
 
-29. **PlaybackRateContext** (`usePlaybackRate()`) - The playback speed and its setter
+30. **PlaybackRateContext** (`usePlaybackRate()`) - The playback speed and its setter
 
-30. **MediaElementTrackContext** (`useMediaElementTrack()`) - Duration, `isReady`, peaks (their clip carries the fades) and the player ref of the one track
+31. **MediaElementTrackContext** (`useMediaElementTrack()`) - Duration, `isReady`, peaks (their clip carries the fades) and the player ref of the one track
 
 **Key Files:**
 
@@ -1070,7 +1073,7 @@ Rendered by `MediaElementProvider` only, blocked by `WebAudioProvider` (2):
 
 ### Context Splitting for Performance (2025-01-21)
 
-The providers use **32 separate contexts** (30 served by `WebAudioProvider`, 17 by `MediaElementProvider`, 15 of them by both; ten of the 32 are internal), one per group of fields that change together, to optimize performance by isolating different update frequencies. This prevents unnecessary re-renders when frequently changing values (the selection during a drag, the cursor position on a seek, the active annotation during playback) update. Per-frame values never go through React state: they are read from refs and frame callbacks.
+The providers use **35 separate contexts** (33 served by `WebAudioProvider`, 17 by `MediaElementProvider`, 15 of them by both; twelve of the 35 are internal), one per group of fields that change together, to optimize performance by isolating different update frequencies. This prevents unnecessary re-renders when frequently changing values (the selection during a drag, the cursor position on a seek, the active annotation during playback) update. Per-frame values never go through React state: they are read from refs and frame callbacks.
 
 **Architecture:**
 

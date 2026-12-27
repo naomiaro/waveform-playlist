@@ -4,7 +4,7 @@
 // widget's (#723): `press` dispatches on an element that forwards to the
 // returned `onKeyDown`, as a lane or a list does.
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { cleanup, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook } from '@testing-library/react';
 import { createAnnotationStore } from '@waveform-playlist/core';
 import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
 import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
@@ -91,6 +91,19 @@ describe('useAnnotationKeyboardControls: the keys that apply now', () => {
     expect(store.getAnnotations()).toBe(before);
   });
 
+  it('a boundary key that is held does nothing more once editable is off', () => {
+    const store = createAnnotationStore(ANNOTATIONS);
+    const options: Record<string, unknown> = { store };
+    const { view } = setup(options);
+    press(']');
+    const moved = store.getAnnotations();
+    expect(moved[0].start).toBeCloseTo(ANNOTATIONS[0].start + 0.01);
+    options.editable = false;
+    act(() => view.rerender());
+    expect(press(']').defaultPrevented).toBe(false);
+    expect(store.getAnnotations()).toBe(moved);
+  });
+
   it("a key on the window does nothing: the keys are the widget's", () => {
     const { onActiveAnnotationChange } = setup();
     const event = new KeyboardEvent('keydown', {
@@ -158,25 +171,6 @@ describe('useAnnotationKeyboardControls: a boundary key the rules refuse (#960)'
     expect(String(warn.mock.calls[0][0])).toMatch(
       /^\[waveform-playlist\] annotations "b" .* and "c" .* overlap; .* The change is refused\.$/
     );
-    warn.mockRestore();
-  });
-});
-
-describe('useAnnotationKeyboardControls: a tick-based annotation (#960)', () => {
-  it('a boundary key does not move it: one warning, and the store keeps its list', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const store = createAnnotationStore([
-      { id: 'a', start: 0, end: 1, startTick: 0, endTick: 960, lines: ['one'] },
-      { id: 'b', start: 2, end: 3, startTick: 1920, endTick: 2880, lines: ['two'] },
-    ]);
-    const before = store.getAnnotations();
-    setup({ store, activeAnnotationId: 'a' });
-    press('}');
-    expect(store.getAnnotations()).toBe(before);
-    expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([
-      '[waveform-playlist] annotation "a" is tick-based: the React editor edits seconds-based ' +
-        'annotations only. The change is refused.',
-    ]);
     warn.mockRestore();
   });
 });

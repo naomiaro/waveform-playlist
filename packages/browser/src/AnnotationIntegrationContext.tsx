@@ -54,6 +54,14 @@ export interface AnnotationTextIntegrationProps {
    * `gridProps.onKeyDown` does not handle (F2). Keeps its identity.
    */
   takesKeyFirst?: TakesKeyFirst;
+  /**
+   * Whether there is a tempo that says where a tick is, asked when an action
+   * button is pressed. While there is one, a button may change `startTick` and
+   * `endTick`, and a change of only the seconds of a tick-based annotation is
+   * refused, since they follow the ticks. Without one, or without this
+   * function, any change of a tick-based annotation's times is refused.
+   */
+  hasTempo?: () => boolean;
 }
 
 /**

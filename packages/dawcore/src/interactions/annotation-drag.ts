@@ -2,6 +2,7 @@ import {
   annotationsBeforeEdgeDrag,
   annotationsDuringEdgeDrag,
   isContextMenuClick,
+  isElementShown,
   isPastDragThreshold,
   moveAnnotationEdgeDrag,
   renamedAnnotationEdgeDrag,
@@ -21,17 +22,15 @@ import type {
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 import { trackOwner, warnRefusedWrite } from '../annotations/track-annotations';
 import { listProblem } from '../annotations/track-patch';
+import { watchZoom, type ZoomHost } from './drag-watch';
 import { listenForPress } from './press-listeners';
-import { snapSecondsAt, snapTickAt } from './snap-position';
+import { isSnapping, snapSecondsAt, tickSnapOf } from './snap-position';
 import { TouchHold, waitsForHold } from './touch-hold';
 
-export interface AnnotationDragHost {
+export interface AnnotationDragHost extends ZoomHost {
   effectiveSampleRate: number;
-  _renderSpp: number;
   /** The time ruler's zoom, for `'smart'` in time mode. */
   samplesPerPixel: number;
-  scaleMode: 'temporal' | 'beats';
-  ticksPerPixel: number;
   snapTo: SnapTo;
   /** A finger holds before it drags an edge. */
   readonly touchOptimized: boolean;
@@ -61,6 +60,8 @@ interface DragState {
   pointerId: number;
   startClientX: number;
   moved: boolean;
+  /** Whether the zoom is another than when the press became a drag. */
+  isZoomed: () => boolean;
   /** Core's record of the drag: the dragged edge, what it has moved, what a cancel puts back. */
   edges: AnnotationEdgeDrag;
   /** A refused write of this drag has warned: the drag warns once, not on every move. */
@@ -176,7 +177,15 @@ export class AnnotationDragHandler {
     const edge = boundary.getAttribute('data-edge') as AnnotationEdge;
     const edges = startAnnotationEdgeDrag(list, annotationId, edge);
     if (!edges) return;
-    if (edges.from.tick !== null && !this._host._hasAnnotationTempo) return;
+    if (edges.from.tick !== null && !this._host._hasAnnotationTempo) {
+      console.warn(
+        '[dawcore] daw-annotation-track: annotation "' +
+          annotationId +
+          '" is tick-based, and the editor has no engine to say where its ticks are' +
+          ' — its edge is not dragged'
+      );
+      return;
+    }
     const captureEl = boundary;
 
     // A press while another drag is in progress (a second touch) replaces
@@ -191,6 +200,7 @@ export class AnnotationDragHandler {
       pointerId: e.pointerId,
       startClientX: e.clientX,
       moved: false,
+      isZoomed: () => false,
       edges,
       warned: false,
     };
@@ -199,9 +209,7 @@ export class AnnotationDragHandler {
     if (waitsForHold(this._host, e)) {
       drag.hold = new TouchHold(e, captureEl, {
         axis: 'x',
-        onHeld: () => {
-          drag.moved = true;
-        },
+        onHeld: () => this._becomesDrag(drag),
         onLeft: () => this._teardown(),
       });
     }
@@ -317,7 +325,7 @@ export class AnnotationDragHandler {
     trackOwner(drag.track).list();
     if (this._drag !== drag) return;
     const deltaPx = e.clientX - drag.startClientX;
-    if (isPastDragThreshold(deltaPx)) drag.moved = true;
+    if (!drag.moved && isPastDragThreshold(deltaPx)) this._becomesDrag(drag);
     if (!drag.moved) return;
     if (deltaPx === 0) {
       // A pointer at its press moves nothing, also an edge that is off the
@@ -328,6 +336,11 @@ export class AnnotationDragHandler {
 
     this._move(drag, deltaPx);
   };
+
+  private _becomesDrag(drag: DragState): void {
+    drag.moved = true;
+    drag.isZoomed = watchZoom(this._host);
+  }
 
   /**
    * One store write of a move (core's `moveAnnotationEdgeDrag`, over the store's
@@ -340,16 +353,15 @@ export class AnnotationDragHandler {
     const { edges } = drag;
     const move: AnnotationEdgeDragMove = {
       by: {
-        seconds: (deltaPx * host._renderSpp) / host.effectiveSampleRate,
+        seconds: (deltaPx * host.renderSamplesPerPixel) / host.effectiveSampleRate,
         // Beats mode is even in ticks; time mode goes through the seconds.
         ticks: host.scaleMode === 'beats' ? deltaPx * host.ticksPerPixel : undefined,
       },
       tempo: this._tempo,
       // Snapped in both modes. The timeline has no end (#851): no `duration`.
-      snap: {
-        seconds: (at) => snapSecondsAt(host, at),
-        tick: (at) => snapTickAt(host, at, this._tempo),
-      },
+      snap: isSnapping(host)
+        ? { seconds: (at) => snapSecondsAt(host, at), tick: tickSnapOf(host) }
+        : undefined,
       linkEndpoints: drag.track.linkEndpoints,
     };
     const problem = trackOwner(drag.track).write(
@@ -394,7 +406,10 @@ export class AnnotationDragHandler {
   _onPointerUp = (e: PointerEvent): void => {
     const drag = this._drag;
     if (!drag || e.pointerId !== drag.pointerId) return;
-    this._teardown();
+    // As a held clip: the page hid the edge during the drag, and nobody saw where
+    // it would go. Or the change that ends the drag is not drawn yet.
+    if (drag.moved && (this.isOutdated || !isElementShown(drag.captureEl))) this.cancel();
+    else this._teardown();
   };
 
   _onPointerCancel = (e: PointerEvent): void => {
@@ -428,6 +443,14 @@ export class AnnotationDragHandler {
       this._committed = { of: list, list: annotationsBeforeEdgeDrag(drag.edges, list) };
     }
     return this._committed.list;
+  }
+
+  /** True when an edge is pressed or dragged whose track is not `editable` any more, or
+   *  the zoom is another than when the drag measured its pixels. (Another tempo cancels
+   *  the drag by itself.) */
+  get isOutdated(): boolean {
+    const drag = this._drag;
+    return drag !== null && (!drag.track.editable || drag.isZoomed());
   }
 
   /** Cancel the drag in progress (Escape, editor disconnect): the boundaries

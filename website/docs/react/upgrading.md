@@ -650,6 +650,38 @@ setLoopEnabled(true);
 
 For a loop that is set during a selection or an annotation there is nothing to replace.
 
+## Tick-based annotations can be edited: a drag, a boundary key and an action button change their ticks
+
+**Packages:** `@waveform-playlist/browser`, `annotations`.
+
+Under `WebAudioProvider`, dragging an edge and the boundary keys (`[` `]` `{` `}`) now move the `startTick` and `endTick` of a tick-based annotation (one with both), as in `<daw-editor>`. In v18 they changed nothing and wrote a warning.
+
+An action button of the list may change `startTick` and `endTick` too, or turn a list from one kind into the other. One that changes only the seconds of a tick-based annotation is still refused, with a warning that names the ticks.
+
+Without a tempo, all of these are refused as in v18, with a new text: before the engine is ready, between two engines, and always under `MediaElementProvider`.
+
+If you render `AnnotationText` yourself with a `store` and `controls`, give it the new prop `hasTempo`, a function that says whether there is a tempo. Without it, a button cannot change the times of a tick-based annotation, as in v18. `AnnotationList` passes it. A list component of your own in `AnnotationIntegrationContext` gets it in its props.
+
+**Find:** tick-based annotations, their buttons, and code that waits for the old warning:
+
+```bash
+grep -rnE "startTick|endTick|AnnotationAction|edits seconds-based annotations only" src
+```
+
+**Replace with:** nothing, if the user may edit them. To keep a tick-based list as it is, turn editing off (the `editable` option), or refuse the change in the store's `beforeChange`. A button that changes the seconds changes the ticks instead:
+
+```tsx
+// Before
+action: (annotation) => {
+  annotation.end += 0.01;
+},
+
+// After, in a tick-based list
+action: (annotation) => {
+  annotation.endTick! += 48;
+},
+```
+
 ## Tick-based annotations stay on their beats when the tempo changes
 
 **Packages:** `@waveform-playlist/browser`, `core`.
@@ -657,6 +689,8 @@ For a loop that is set during a selection or an annotation there is nothing to r
 Under `WebAudioProvider`, the `start` and `end` of an annotation with both `startTick` and `endTick` now follow the engine's tempo, tempos set at a tick included, as in `<daw-editor>`. One on 2 to 2.6 s at 120 bpm is on about 1.71 to 2.23 s at 140 bpm: in your store, where it is drawn, and where a play of it ends. In v18 it stayed at 2 to 2.6 s until your app wrote other seconds. The seconds are also derived when an engine is ready and after each change of the store, so `start` and `end` that do not match the ticks at the tempo are replaced. The ticks count in the adapter's `ppqn` (192 for the Tone.js adapter, unless you give it another).
 
 The store's subscribers are told of the new seconds, and `beforeChange` is asked. A rule that refuses every change of an annotation leaves it on its old seconds, and is asked again at the next change of the store or the tempo.
+
+When your app writes only the seconds of a tick-based annotation, they are put back, with one warning per annotation: set `startTick` and `endTick`. An older list put back after a tempo change gives the warning too, and gets the seconds of the new tempo.
 
 A change of the tempo also ends an annotation edge drag in progress, and the edges go back.
 
@@ -916,6 +950,40 @@ Under `WebAudioProvider` an engine that leaves during the drag (a new `createAda
 **Find:** code that writes the times of annotations while the user may drag one (a live feed, a timer): `grep -rnE "annotationStore|useAnnotationDragHandlers" src`
 
 **Replace with:** nothing to change. To keep a drag going, leave the times of the dragged annotation alone until the release; to limit where an edge can go, use the store's `beforeChange`.
+
+## A zoom, `editable` switched off, or a hidden view cancels an annotation edge drag
+
+**Packages:** `@waveform-playlist/browser`.
+
+When the zoom changes or the `editable` option is switched off while the edge of an annotation is dragged, or the edge is let go while the page hides its box (`display: none`), the drag is cancelled, as with Escape: every edge it moved goes back, a linked neighbour's too, and the release stores nothing. In v18 the edge jumped away from the pointer at the next move after a zoom, a drag went on in a hidden view and with `editable` off, and all three were stored. A held clip does the same.
+
+**Find:** code that zooms or switches editing off while the pointer may be down (a shortcut, a timer, a resize): `grep -rnE "zoomIn|zoomOut|samplesPerPixel|setAnnotationsEditable|annotationList" src`
+
+**Replace with:** nothing to change. Where the drag must go on, wait for its release first.
+
+## The drag data of an annotation edge has no `annotationIndex`
+
+**Packages:** `@waveform-playlist/annotations` (`AnnotationBox`), `@waveform-playlist/browser` (`useAnnotationDragHandlers`).
+
+The data of an edge handle that `AnnotationBox` registers with @dnd-kit is `{ annotationId, edge }`. In v18 it had the annotation's place in the list too, `annotationIndex`, which could be another annotation's by the time of the drag. `useAnnotationDragHandlers` goes by `annotationId` alone, so a handle of your own needs it in its data. The `annotationIndex` prop of `AnnotationBox` stays.
+
+**Find:** a drag handler of yours that reads it. The search also finds the prop and the option of core's `updateAnnotationBoundaries`, which stay:
+
+```bash
+grep -rnw "annotationIndex" src
+```
+
+**Replace with:** a lookup by `annotationId`:
+
+```tsx
+// Before
+const { annotationIndex, edge } = event.operation.source.data;
+const annotation = annotationStore.getAnnotations()[annotationIndex];
+
+// After
+const { annotationId, edge } = event.operation.source.data;
+const annotation = annotationStore.getAnnotations().find((a) => a.id === annotationId);
+```
 
 ## `useAnnotationDragHandlers`: a neighbour your app changes during the drag
 
@@ -1969,7 +2037,7 @@ import { WaveformEditor } from '@waveform-playlist/browser/web-audio';
 
 - **The track is selected by the release**, of a click or of a selection drag: the track whose row was pressed. Before, the press selected it at once, so a press that ended without a release (the window lost the focus) left it selected.
 - **A drag starts once the pointer has moved more than 3 px** (`DRAG_THRESHOLD` of `@waveform-playlist/core`): a clip move or trim, an annotation's edge, a track's grip and a selection. Before, a clip, an edge and a grip started past 1 px, and a selection at the first move, so a click with a small slip on a zoomed-out view left a range. For a clip, a trim handle and an annotation's edge only the distance along the timeline counts; before, moving straight down picked the clip up.
-- **`snap` applies to a drawn selection, a click that seeks and an annotation's edge too**, not only to clip moves and trims. It is read from the `ClipInteractionProvider` or `ClipInteractionOptions` above the view; under `MediaElementProvider`, from `ClipInteractionOptions` (`ClipInteractionProvider` needs `WebAudioProvider`). `useAnnotationDragHandlers` reads it by itself, so the edges of a row of boxes you draw yourself snap as well.
+- **`snap` applies to a drawn selection, a click that seeks and an annotation's edge too**, not only to clip moves and trims. An annotation's edge lands on the grid line itself, the others on the nearest sample. A musical value counts the beats of the `BeatsAndBarsProvider`'s `bpm`, but for an edge in a tick-based list those of the engine: the two differ where the engine has another tempo or several. It is read from the `ClipInteractionProvider` or `ClipInteractionOptions` above the view; under `MediaElementProvider`, from `ClipInteractionOptions` (`ClipInteractionProvider` needs `WebAudioProvider`). `useAnnotationDragHandlers` reads it by itself, so the edges of a row of boxes you draw yourself snap as well.
 - **A press on the ruler seeks, and a drag there draws a selection**, under both providers, as one below it; it selects no track. Before, the ruler took no press. With a loop region drawn on the ruler (`<WaveformLoopRegion />` and looping on) the ruler's presses stay the loop's: a drag draws a new region and a click beside the region clears it. Only the main button does so now: a right press on the region or a marker changed the loop.
 - **With `touchOptimized`, a swipe that starts on a clip header, a trim handle, an annotation's edge or a track's grip scrolls**, until the finger has held for 250 ms. The item then moves once the finger has moved more than 3 px, as with a mouse; before, with the first pixel. Before, those parts had `touch-action: none` with the option too, and a swipe on them did nothing. `ClipHeader`, `ReorderRail` (ui-components) and `AnnotationBox` (annotations) take `touchOptimized` for it.
 - **A pointer that is where it pressed moves nothing**, also after a drag out and back. A clip, a trim handle or an annotation's edge off the snap grid that was picked up and held jumped to the grid.

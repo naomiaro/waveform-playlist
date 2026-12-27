@@ -12,12 +12,22 @@ import { useAnnotationDragHandlers } from '../hooks/useAnnotationDragHandlers';
 import {
   applyAppStep,
   EDGE_DRAG_EVENTS,
+  EDGE_ENGINE_EVENTS,
   EDGE_LIST,
+  EDGE_TICK_LIST,
   EDGE_VIEW,
   edgeDragOf,
   runEdgeDrag,
+  withEngineSteps,
 } from '../../../../scripts/testing/annotation-edge-steps.mjs';
-import type { EdgeDrag } from '../../../../scripts/testing/annotation-edge-steps.mjs';
+import type {
+  EdgeDrag,
+  EdgeDragEditor,
+  EngineEdgeDrag,
+} from '../../../../scripts/testing/annotation-edge-steps.mjs';
+import { mountDragBench } from './helpers/annotationDragBench';
+
+const SEEDS = 150;
 
 afterEach(() => {
   cleanup();
@@ -36,11 +46,7 @@ function startDrag(drag: EdgeDrag, { showsOnly }: { showsOnly: boolean }) {
       preview: showsOnly ? preview : undefined,
     })
   );
-  const data = {
-    annotationId: drag.id,
-    annotationIndex: EDGE_LIST.findIndex((a) => a.id === drag.id),
-    edge: drag.edge,
-  };
+  const data = { annotationId: drag.id, edge: drag.edge };
   const position = { initial: { x: 0 }, current: { x: 0 } };
   const operation = { source: { data }, position };
   act(() => result.current.onDragStart({ operation } as unknown as DragStartEvent));
@@ -55,7 +61,7 @@ function startDrag(drag: EdgeDrag, { showsOnly }: { showsOnly: boolean }) {
         else store.update((list) => applyAppStep(list, step));
       }),
     end: (canceled: boolean) =>
-      act(() => result.current.onDragEnd({ canceled } as unknown as DragEndEvent)),
+      act(() => result.current.onDragEnd({ operation: {}, canceled } as unknown as DragEndEvent)),
     stored: () => store.getAnnotations(),
     shown: () => preview.source.getSnapshot() ?? store.getAnnotations(),
   };
@@ -77,4 +83,75 @@ it.each([true, false])(
       expect(met.get(event), event).toBeGreaterThan(20);
     }
   }
+);
+
+/** The same drags in a provider whose engine goes through `withEngineSteps`. */
+async function startInProvider(
+  drag: EngineEdgeDrag,
+  list: readonly core.AnnotationData[],
+  showsOnly: boolean
+) {
+  const bench = await mountDragBench({
+    list,
+    hasPreview: showsOnly,
+    linkEndpoints: drag.linkEndpoints,
+    snap: drag.snapTo,
+    tempos: drag.tempos,
+  });
+  const { store, engine, editor, clip } = bench;
+  const at = clip().startTick;
+  act(() => engine()!.moveClip(clip().id, 1));
+  bench.start(drag.id, drag.edge);
+  return {
+    move: bench.move,
+    app: (step: Parameters<typeof applyAppStep>[1]) =>
+      act(async () => {
+        if (step.do === 'rename') store.rename!(step.id, step.to!);
+        else store.update((held) => applyAppStep(held, step));
+      }),
+    async engine(step: Parameters<NonNullable<EdgeDragEditor['engine']>>[0]) {
+      if (step.do === 'tempo') act(() => engine()!.setTempo(step.bpm, step.tick));
+      else if (step.do === 'swap') {
+        bench.leave();
+        await bench.arrived();
+      } else {
+        const isMoved = clip().startTick !== at;
+        act(() => (isMoved ? editor().undo() : editor().redo()));
+        expect(clip().startTick !== at).toBe(!isMoved);
+      }
+    },
+    end: bench.end,
+    stored: () => store.getAnnotations(),
+    shown: bench.shown,
+  };
+}
+
+it.each([
+  ['seconds', true],
+  ['seconds', false],
+  ['ticks', true],
+  ['ticks', false],
+] as const)(
+  'random edge drags go as core says through tempo changes, engine swaps and an undo of a clip (%s, preview: %s)',
+  async (unit, showsOnly) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const met = new Map<string, number>();
+    for (let seed = 1; seed <= SEEDS; seed++) {
+      const isInTicks = unit === 'ticks';
+      const drag = withEngineSteps(edgeDragOf(seed), { isInTicks });
+      const list = isInTicks ? EDGE_TICK_LIST : EDGE_LIST;
+      const run = await runEdgeDrag(core, drag, await startInProvider(drag, list, showsOnly), {
+        showsOnly,
+        isInTicks,
+        hasEngine: true,
+      });
+      expect(run.difference).toBeNull();
+      for (const event of run.met) met.set(event, (met.get(event) ?? 0) + 1);
+      await act(async () => cleanup());
+    }
+    for (const event of ['neighbour', 'other', 'cancel', 'release', ...EDGE_ENGINE_EVENTS]) {
+      expect(met.get(event), event).toBeGreaterThan(5);
+    }
+  },
+  60000
 );

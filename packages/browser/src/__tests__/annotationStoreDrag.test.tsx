@@ -65,7 +65,7 @@ const INTEGRATION = {
   AnnotationText: () => null,
 } as unknown as AnnotationIntegration;
 
-const dragSource = { data: { annotationId: 'a', annotationIndex: 0, edge: 'end' as const } };
+const dragSource = { data: { annotationId: 'a', edge: 'end' as const } };
 
 afterEach(async () => {
   await act(async () => {
@@ -120,7 +120,7 @@ describe('WaveformAnnotationBoxes on a store that starts empty', () => {
       } as unknown as DragMoveEvent);
     });
     act(() => {
-      handlers.onDragEnd?.({ canceled: false } as unknown as DragEndEvent);
+      handlers.onDragEnd?.({ operation: {}, canceled: false } as unknown as DragEndEvent);
     });
 
     expect(store.getAnnotations()[0].end).toBeCloseTo(2.5, 5);
@@ -164,7 +164,7 @@ describe('WaveformAnnotationBoxes on a store that starts empty', () => {
       store.update((c) => [...c, { id: 'x', start: 8, end: 9, lines: ['x'] }]);
     });
     act(() => {
-      handlers.onDragEnd?.({ canceled: false } as unknown as DragEndEvent);
+      handlers.onDragEnd?.({ operation: {}, canceled: false } as unknown as DragEndEvent);
     });
 
     expect(store.getAnnotations().map((a) => a.id)).toEqual(['a', 'x']);
@@ -178,7 +178,8 @@ describe('WaveformAnnotationBoxes on a store that starts empty', () => {
 // cleared preview are drawn together then, whatever the code does.
 describe('an edge released as dnd-kit releases it (#855)', () => {
   const handlers = () => dragProviderProps[dragProviderProps.length - 1];
-  const release = () => startTransition(() => handlers().onDragEnd?.({ canceled: false }));
+  const release = () =>
+    startTransition(() => handlers().onDragEnd?.({ operation: {}, canceled: false }));
 
   /** Two linked boxes, with the edge between them dragged from 200 px to 250 px. */
   async function dragLinkedEdge() {

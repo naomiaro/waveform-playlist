@@ -282,6 +282,17 @@ describe('<daw-annotation-list> keys (the grid widget)', () => {
       expect(track.annotations[1].start).toBeCloseTo(2.0);
     });
 
+    it('that are held do nothing more once editable is off', () => {
+      track.editable = true;
+      track.activeAnnotationId = 'b';
+      cell(1).dispatchEvent(key(']'));
+      track.editable = false;
+      const repeat = key(']');
+      cell(1).dispatchEvent(repeat);
+      expect(repeat.defaultPrevented).toBe(false);
+      expect(track.annotations[1].start).toBeCloseTo(2.01);
+    });
+
     it('need a selection', () => {
       track.editable = true;
       cell(0).dispatchEvent(key(']'));

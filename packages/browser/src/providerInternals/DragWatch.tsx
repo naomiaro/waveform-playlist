@@ -24,6 +24,7 @@ import { isClipInPlace } from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
 import { useArrangement, useZoom } from '../contexts/providerContexts';
 import { trackOfDragData } from '../utils/clipDragData';
+import { useCancelOnZoom } from './dragOutdated';
 
 /** What a drag holds of the arrangement when it starts. */
 export type DragSnapshot =
@@ -131,15 +132,9 @@ export const DragWatch: React.FC = () => {
     [arrangement, cancelIf]
   );
 
-  // In the commit that draws the new zoom, so the held clip is not painted at it.
-  const { samplesPerPixel } = useZoom();
-  const drawnZoomRef = React.useRef(samplesPerPixel);
-  React.useLayoutEffect(() => {
-    if (drawnZoomRef.current === samplesPerPixel) return;
-    drawnZoomRef.current = samplesPerPixel;
-    // The rows of a track reorder have no zoom.
-    cancelIf(({ kind }) => kind === 'clip');
-  }, [samplesPerPixel, cancelIf]);
+  // The rows of a track reorder have no zoom.
+  const cancelClip = React.useCallback(() => cancelIf(({ kind }) => kind === 'clip'), [cancelIf]);
+  useCancelOnZoom(useZoom().samplesPerPixel, cancelClip);
 
   return null;
 };

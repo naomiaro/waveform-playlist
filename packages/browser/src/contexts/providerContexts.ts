@@ -18,6 +18,7 @@ import type {
   AnnotationData,
   AnnotationShortcutMap,
   AnnotationStore,
+  AnnotationTempo,
   DecidedPanLaw,
   TrackId,
   ClipId,
@@ -605,13 +606,18 @@ export interface PlayoutAdapterSource {
    * then, as in `<daw-editor>` (#1099). Returns the function that unsubscribes.
    */
   onLeaves(listener: () => void): () => void;
+  /**
+   * The tempo of the engine in place, as it is now: what an edit of a
+   * tick-based annotation counts with. `null` while there is no engine.
+   */
+  tempo(): AnnotationTempo | null;
 }
 export const EngineRefsContext = slot<EngineRefsContextValue>();
 /**
  * INTERNAL (not exported from the package, #759): the playout adapter of the
  * current engine, `null` while there is none, and the end of the build that
- * makes it. The WAV export asks the adapter for the MIDI; an annotation edge
- * drag listens for its leaving. Never changes for a mount.
+ * makes it. The WAV export asks the adapter for the MIDI; an annotation
+ * edit reads its tempo, and an edge drag listens for its leaving. Never changes for a mount.
  */
 export const PlayoutAdapterContext = slot<PlayoutAdapterSource>();
 /** INTERNAL: the provider's announcer. An app announces through `useAnnounce`. */
@@ -953,6 +959,7 @@ const orNull = <T>(value: T | typeof BLOCKED | null): T | null =>
  */
 export const useAudioSettingsOptional = () => orNull(use(AudioSettingsContext));
 export const useZoomOptional = () => orNull(use(ZoomContext));
+export const useAnnotationOptionsOptional = () => orNull(use(AnnotationOptionsContext));
 
 /**
  * INTERNAL (not exported from the package): the trim preview source and the
