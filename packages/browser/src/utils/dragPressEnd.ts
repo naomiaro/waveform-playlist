@@ -1,3 +1,5 @@
+import { pointerEventLike } from './pointerEventLike';
+
 /** The primary button's bit in `buttons`. */
 const PRIMARY = 1;
 
@@ -41,17 +43,7 @@ export function followDragPress(press: PointerEvent, isDragging: () => boolean):
     listen('pointermove', (event) => {
       if (event.buttons === 0 || (event.buttons & PRIMARY) !== 0) return;
       end();
-      const { clientX, clientY, screenX, screenY, buttons, pointerType, isPrimary } = event;
-      const up = { pointerId, pointerType, isPrimary, clientX, clientY, screenX, screenY, buttons };
-      event.target?.dispatchEvent(
-        new view.PointerEvent('pointerup', {
-          ...up,
-          button: 0,
-          bubbles: true,
-          cancelable: true,
-          composed: true,
-        })
-      );
+      event.target?.dispatchEvent(pointerEventLike(event, 'pointerup', view));
     });
     return;
   }

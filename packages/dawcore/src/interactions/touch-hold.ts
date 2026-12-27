@@ -90,10 +90,11 @@ export class TouchHold {
   /**
    * True for a move that moves nothing: the finger has not held long enough
    * yet, or it has, and has not moved past the drag threshold since (core's
-   * `movesHeldItem`). Once it has, the item follows it for good.
+   * `movesHeldItem`). Once it has, the item follows it for good. Its lift, which
+   * ends the hold first, is asked too: a drag's release is its last move.
    */
   keepsStill(e: PointerEvent): boolean {
-    if (this._hasMoved || this._listeners.signal.aborted) return false;
+    if (this._hasMoved) return false;
     if (this._isWaiting) return true;
     const at = this._at(e);
     this._hasMoved = movesHeldItem(at - this._press, at - this._hold);

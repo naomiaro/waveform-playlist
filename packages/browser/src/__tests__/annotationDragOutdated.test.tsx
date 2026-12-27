@@ -77,6 +77,16 @@ describe.each(['seconds', 'ticks'] as const)('a held edge in a list in %s', (uni
       expectBack();
     });
 
+    it('writes no other move before the other zoom is drawn', async () => {
+      const { editor, move, end, shown, expectBack } = await held(<HoldsZoom />);
+      act(() => editor().zoomOut());
+      const drawn = times(shown());
+      move(90);
+      expect(times(shown())).toEqual(drawn);
+      end(false);
+      expectBack();
+    });
+
     it('goes back when it is let go where the page has hidden it', async () => {
       const { end, edge, expectBack } = await held();
       edge.checkVisibility = () => false;
