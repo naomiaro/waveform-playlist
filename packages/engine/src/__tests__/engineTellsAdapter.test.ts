@@ -231,12 +231,19 @@ describe('an engine that lets go', () => {
 describe('a time signature set during a play', () => {
   const meters = [{ tick: 0, numerator: 3, denominator: 4 }];
 
-  it.each<[string, (arrangement: Arrangement) => void]>([
+  it.each<[string, (arrangement: Arrangement, engine: EditorEngine) => void]>([
     ['a tempo', (arrangement) => arrangement.setMusicalTime(single(60))],
     [
       'a rename of a track',
       (arrangement) =>
         arrangement.updateTrack(arrangement.getTracks()[0].id, (t) => ({ ...t, name: 'x' })),
+    ],
+    [
+      'a move the engine was told to skip, and the track sent on the drop',
+      (_arrangement, engine) => {
+        engine.moveClip('c', 0.5, true);
+        engine.updateTrack(engine.getState().tracks[0].id);
+      },
     ],
     ['a new track', (arrangement) => arrangement.addTrack(createTrack({ name: 'new' }))],
   ])('sends no track again after %s: what sounds goes on', (_name, change) => {
@@ -248,7 +255,7 @@ describe('a time signature set during a play', () => {
       adapter: Object.assign(adapter, { updateTrack, addTrack }),
       arrangement,
     });
-    change(arrangement);
+    change(arrangement, engine);
     engine.play(0);
     updateTrack.mockClear();
     addTrack.mockClear();

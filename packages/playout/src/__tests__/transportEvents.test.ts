@@ -5,6 +5,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { heard, newEditor, newPage, PPQN, steady, tempos, type Page } from './helpers/song';
 import * as Tone from 'tone';
+import type { EditorEngine } from '@waveform-playlist/engine';
 
 let page: Page;
 
@@ -128,6 +129,30 @@ describe('the Transport says once that it starts and stops', () => {
     engine.play(0);
     page.advance(2.1);
     engine.seek(to);
+    page.advance(1);
+    expect(events).toEqual(['start', 'stop', 'start']);
+  });
+
+  it.each<[string, (engine: EditorEngine) => void]>([
+    ['another play', (engine) => engine.play(4.3007)],
+    ['a stop and a play in one task', (engine) => (engine.stop(), engine.play(4.3007))],
+    ['a pause and a play in one task', (engine) => (engine.pause(), engine.play())],
+  ])('%s during a play: a synced source does not sound twice', async (_name, act) => {
+    const { engine } = await newEditor(page, steady(120));
+    const events = transportEvents();
+    engine.play(0);
+    page.advance(1.03);
+    act(engine);
+    page.advance(1);
+    expect(events).toEqual(['start', 'stop', 'start']);
+  });
+
+  it('a bounded play whose end moves on once Tone is paused for it', async () => {
+    const { engine } = await newEditor(page, steady(120));
+    const events = transportEvents();
+    engine.play(0, 1.45);
+    page.advance(1.42);
+    engine.setPlayEnd(3);
     page.advance(1);
     expect(events).toEqual(['start', 'stop', 'start']);
   });

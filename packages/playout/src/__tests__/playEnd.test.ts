@@ -178,6 +178,25 @@ describe('the end moves while it plays', () => {
     expect(app.map((event) => event.beat)).toEqual([0, 1, 2, 3, 4]);
   });
 
+  it('off and on again in one task, then further: an app’s event is called once', async () => {
+    // Every place within a tick.
+    for (let i = 0; i < 60; i++) {
+      page = await newPage();
+      const { engine } = await newEditor(page, steady(120));
+      const app = appBeats(page);
+      const at = 1.43 + i * 0.0001;
+      engine.play(0, 1.45);
+      page.advance(at);
+      engine.setPlayEnd(undefined);
+      engine.setPlayEnd(at - 0.003);
+      page.advance(0.07);
+      engine.setPlayEnd(1.7);
+      page.advance(1);
+      expect(app.filter(({ beat }) => beat === 3)).toHaveLength(1);
+      engine.dispose();
+    }
+  });
+
   it('to a place that is already heard: it ends now', async () => {
     const { engine } = await longClip();
     engine.play(0, 2);

@@ -43,6 +43,7 @@ interface ToneInternals {
     _lastUpdate: number;
     _loop(): void;
     emit(event: 'stop', time: number): unknown;
+    getStateAtTime(time: number): string;
     _state: {
       forEachAtTime(time: number, callback: (state: { state: string }) => void): unknown;
       remove(state: { state: string }): unknown;
@@ -429,7 +430,7 @@ export class SongTempo {
     const time = Math.max(came, this.pass?.time ?? came);
     if (time < this.endTime) this.jump(time, this.positionAt(time), true);
     else this.pauseAt(came);
-    this.fireUntil(this.positionAt(Math.min(this.now(), this.endTime)));
+    this.fireUntil(this.positionAt(this.now()));
   }
 
   /** Whether Tone is paused by `pauseAtEnd`, and by nobody else. */
@@ -441,8 +442,9 @@ export class SongTempo {
   private pauseAtEnd(): void {
     const { endTime } = this;
     if (this.pausesAt !== null || endTime - this.now() > PAUSED_AHEAD) return;
-    // Not before what it has fired, or that is fired again when the end moves on.
-    this.pauseAt(Math.max(endTime, this.clock._lastUpdate));
+    // Not before what it has fired, or that is fired again when the end moves on,
+    // and not before a start that is still to come, which would undo the pause.
+    this.pauseAt(Math.max(endTime, this.clock._lastUpdate, this.startsAt));
   }
 
   private pauseAt(time: number): void {
@@ -592,7 +594,9 @@ export class SongTempo {
     const from = time - early;
     // One time, not two a rounding error apart: Tone would stand still.
     const stopsFrom = from - time > TONE_SAME_TIME ? time : from;
-    const wasRunning = transport.state === 'started';
+    // What it last told: a stop of this same moment is still to be told, and goes below.
+    const wasRunning =
+      this.clock.getStateAtTime(this.clock._lastUpdate - TONE_SAME_TIME) === 'started';
     // Not the ticks before that: Tone would go through those of the play
     // before, which may be past the loop's end (Tone.js #1419).
     this.clock._lastUpdate = stopsFrom;
@@ -820,7 +824,8 @@ export class SongTempo {
     // Not before a play that is to start later.
     if (!this.pass || transport.state !== 'started') return false;
     if (transport.loop !== (this.loop !== null)) return true;
-    if (now < this.catchesUpUntil) return false;
+    // A song that has just wrapped, by a clock that went on since Tone's update, is ahead of it.
+    if (now < this.catchesUpUntil || this.clock._lastUpdate < this.pass.time) return false;
     const tick = map.tickAt(this.positionAt(now));
     return Math.abs(transport.getTicksAtTime(now) - tick) > MOVED_TICKS;
   }

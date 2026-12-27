@@ -120,6 +120,20 @@ describe('WebAudioProvider: a tempo change at rest', () => {
     }
   );
 
+  it('the engine’s own Stop after a change at a pause goes straight to that beat', async () => {
+    const { adapters, setTempo } = await mount();
+    await act(async () => probe.controls.play(1));
+    adapters[0].setTime(3);
+    act(() => probe.controls.pause());
+    setTempo(60);
+    const engine = probe.engineRef.current!;
+    const at = vi.fn(() => engine.getCurrentTime());
+    engine.on('stop', at);
+    act(() => engine.stop());
+    expect(at.mock.results.map(({ value }) => value)).toEqual([2]);
+    expect(cursor()).toEqual([2, 2, 2, 2]);
+  });
+
   it('the selection stays on its beats, here and in the engine', async () => {
     const { setTempo } = await mount();
     act(() => probe.controls.setSelection(4, 5));

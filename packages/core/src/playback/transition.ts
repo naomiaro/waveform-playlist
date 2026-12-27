@@ -304,12 +304,18 @@ function onContinuousPlayChanged<A>(state: PlayState<A>, now: PlayFacts<A>): Nex
  * The cursor and the place a Stop returns to stay on their beats. The tempo does
  * not change during a play. The player has moved too, but one that changes in the
  * player's own stop or pause is put at the old time of the cursor after that.
+ * One that is there already is left alone: a seek at a pause would also move
+ * where its own stop returns to.
  */
-function onTempoChanged<A>(state: PlayState<A>, moved: (seconds: number) => number): Next<A> {
+function onTempoChanged<A>(
+  state: PlayState<A>,
+  moved: (seconds: number) => number,
+  { position }: PlayFacts<A>
+): Next<A> {
   if (state.kind === 'playing') return [state, []];
   const cursor = moved(state.cursor);
   const effects: readonly PlayEffect[] =
-    cursor === state.cursor ? [] : [{ do: 'place', at: cursor }];
+    cursor === state.cursor || cursor === position ? [] : [{ do: 'place', at: cursor }];
   if (state.kind === 'stopped') {
     return [cursor === state.cursor ? state : { ...state, cursor }, effects];
   }
@@ -441,7 +447,7 @@ export function playTransition<A>(
     case 'continuousPlayChanged':
       return onContinuousPlayChanged(state, now);
     case 'tempoChanged':
-      return onTempoChanged(state, event.moved);
+      return onTempoChanged(state, event.moved, now);
     case 'playerReplaced':
       return onPlayerReplaced(state, now);
     case 'playerGone':

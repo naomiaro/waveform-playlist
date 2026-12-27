@@ -30,6 +30,22 @@ describe('a step of a glide', () => {
   });
 });
 
+describe('a step of a Tone that is a few ticks off', () => {
+  it('ends at the limit', () => {
+    expect(map.stepFromTick(1, map.tickAt(1) + 1, 1.02).until).toBeCloseTo(1.02, 9);
+  });
+
+  it.each([
+    ['ends at the next tempo', 3, top],
+    ['goes past one that is a tick away', 1, top + 0.05],
+  ])('%s', (_, ticks, until) => {
+    // At 180 bpm a tick is 1.7 ms.
+    const seconds = map.secondsAt(192 * 4 - ticks);
+    const step = map.stepFromTick(seconds, 192 * 4 - ticks, Infinity);
+    expect(Math.abs(step.until - until)).toBeLessThan(0.003);
+  });
+});
+
 describe('catching up', () => {
   it.each([3, 20, -3, -20])(
     '%s ticks off: on the tick at its end, half to twice as fast',

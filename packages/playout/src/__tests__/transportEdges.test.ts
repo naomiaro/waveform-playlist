@@ -131,6 +131,21 @@ describe('an app that moves Tone’s Transport during a play', () => {
     expect(warn.mock.calls[0][0]).toContain('moved Tone');
   });
 
+  it('again and again: one warning for each adapter', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    for (const warned of [1, 2]) {
+      const { engine } = await newEditor(page, steady(120));
+      engine.play(0);
+      for (let i = 0; i < 3; i++) {
+        page.advance(0.5);
+        page.transport.position = '0:12:0';
+      }
+      page.advance(0.5);
+      expect(warn).toHaveBeenCalledTimes(warned);
+      engine.dispose();
+    }
+  });
+
   it('by ten ticks: it is back', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { engine } = await newEditor(page, steady(120));
@@ -165,6 +180,21 @@ describe('an app that moves Tone’s Transport during a play', () => {
     page.advance(3);
     await Promise.resolve();
     expect(engine.getState().isPlaying).toBe(false);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('is not said when a loop wraps between Tone’s update and ours', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    page.context.on('tick', () => void (page.raw.currentTime += 0.0053));
+    for (let bpm = 160; bpm < 180; bpm++) {
+      const { engine } = await newEditor(page, steady(bpm));
+      const beat = 60 / bpm;
+      engine.setLoopRegion(beat, 3 * beat);
+      engine.setLoopEnabled(true);
+      engine.play(beat);
+      page.advance(6);
+      engine.dispose();
+    }
     expect(warn).not.toHaveBeenCalled();
   });
 

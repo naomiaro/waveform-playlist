@@ -79,6 +79,20 @@ describe('daw-editor: a tempo change at rest', () => {
     }
   );
 
+  it('the engine’s own Stop after a change at a pause goes straight to that beat', async () => {
+    const { editor, seek } = await setup();
+    await editor.play(1);
+    seek(3);
+    editor.pause();
+    editor.bpm = 60;
+    const engine = editor.engine!;
+    const at = vi.fn(() => engine.getCurrentTime());
+    engine.on('stop', at);
+    engine.stop();
+    expect(at.mock.results.map(({ value }) => value)).toEqual([2]);
+    expect(cursor(editor)).toEqual([2, 2]);
+  });
+
   it('the selection stays on its beats, here and in the engine', async () => {
     const { editor } = await setup();
     editor.setSelection(4, 5);

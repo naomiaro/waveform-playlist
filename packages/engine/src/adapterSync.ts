@@ -176,8 +176,13 @@ export class AdapterSync {
    * track, once, and the changes still waiting are then already sent.
    */
   follow(change: TracksChange, at: ArrangementVersions): void {
-    const skipped = change.type === 'update' && this._skipAt.delete(at.tracksVersion);
-    if (skipped || at.tracksVersion <= this._syncedTracksVersion) return;
+    const isSkipped = change.type === 'update' && this._skipAt.delete(at.tracksVersion);
+    if (at.tracksVersion <= this._syncedTracksVersion) return;
+    if (isSkipped) {
+      // The caller sends that track, with `sendTrack`.
+      this._syncedTracksVersion = at.tracksVersion;
+      return;
+    }
     const needsAllTracks = this._needsAllTracks;
     // Until the calls below have returned, the adapter's state is not known.
     this._needsAllTracks = true;

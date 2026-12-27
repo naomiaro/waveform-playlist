@@ -156,6 +156,9 @@ describe('the end of a play', () => {
       { cursor: 6, play: { origin: 4, end: 2 * ofAnnotation.end! } },
       [{ do: 'place', at: 6 }],
     ]);
+    // The player has gone there already.
+    const event = { type: 'tempoChanged', moved: (seconds: number) => seconds * 2 } as const;
+    expect(run(paused, event, facts({ position: 6 }))).toEqual([half[0], []]);
     // A tempo that lies after all of them.
     expect(run(paused, { type: 'tempoChanged', moved: (seconds) => seconds })[0]).toBe(paused);
     // One that lies between them.

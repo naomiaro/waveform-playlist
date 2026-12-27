@@ -87,6 +87,16 @@ describe('the end of a play', () => {
     expect(onStop).toHaveBeenLastCalledWith(expect.closeTo(began + 0.97, 9));
   });
 
+  it('further, but before what is scheduled by now: nothing after it starts', () => {
+    const after = vi.fn();
+    song.schedule(26 * TICK, after);
+    play({ end: 24.3 * TICK });
+    firedUpTo(28 * TICK);
+    song.setEnd(owner, 25 * TICK);
+    page.advance(1);
+    expect(after).not.toHaveBeenCalled();
+  });
+
   it('further, when it was heard already: the song goes on from now, and Tone with it', () => {
     const { onPass, began } = play({ end: 1 });
     firedUpTo(1.09);
