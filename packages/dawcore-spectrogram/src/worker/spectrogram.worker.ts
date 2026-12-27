@@ -25,6 +25,8 @@ interface RegisteredCanvas {
   readonly canvas: OffscreenCanvas;
   /** Null until the first draw has got it. */
   readonly context: OffscreenCanvasRenderingContext2D | null;
+  /** The zoom and height it was last drawn at (`scaleOf`). */
+  readonly scale?: string;
 }
 
 const canvasRegistry = new Map<string, RegisteredCanvas>();
@@ -36,13 +38,18 @@ const canvasRegistry = new Map<string, RegisteredCanvas>();
  */
 const releasedCanvases = new Map<
   string,
-  { canvases: readonly OffscreenCanvas[]; timer: ReturnType<typeof setTimeout> }
+  {
+    canvases: readonly OffscreenCanvas[];
+    /** All were drawn at this one: a draw at another lets go of them. */
+    scale: string;
+    timer: ReturnType<typeof setTimeout>;
+  }
 >();
 /**
  * How many drawn canvases of an id. No rule of the page bounds this: an old
  * chunk stays until its place is covered, however many pictures come and go
- * meanwhile. Past it the oldest can go blank too early, in Firefox. Under one
- * still shown, up to 7 were released in drags of 400 moves to and fro (Chromium).
+ * meanwhile. Past it the oldest can go blank too early, in Firefox. In drags of
+ * 400 moves to and fro it was usually below ten, 12 seen (Chromium).
  */
 const RELEASED_KEPT = 10;
 /** From the last release under the id: twice core's `SPECTROGRAM_DRAW_LIMIT_MS`. */
@@ -56,15 +63,35 @@ function releaseCanvas(canvasId: string): void {
   clearTimeout(before?.timer);
   const earlier = before?.canvases ?? [];
   // One that was never drawn shows nothing the page could lose.
-  const canvases = registered.context ? [registered.canvas, ...earlier] : earlier;
+  const canvases = registered.scale ? [registered.canvas, ...earlier] : earlier;
+  const scale = registered.scale ?? before?.scale;
+  if (scale === undefined) return;
   releasedCanvases.set(canvasId, {
     canvases: canvases.slice(0, RELEASED_KEPT),
+    scale,
     // Without the canvases in its closure, or it would hold them itself.
     timer: setTimeout(forgetReleased, RELEASED_KEPT_MS, canvasId),
   });
 }
 
 function forgetReleased(canvasId: string): void {
+  releasedCanvases.delete(canvasId);
+}
+
+/**
+ * What the page keeps an old picture for: at another zoom or height it takes the
+ * old ones away at once. Not the pixel ratio, at which the React view keeps them.
+ */
+const scaleOf = (samplesPerPixel: number, canvasHeight: number): string =>
+  `${samplesPerPixel}-${canvasHeight}`;
+
+/** The canvas is drawn at `scale`: those released at another are on no page any more. */
+function drawAt(canvasId: string, scale: string): void {
+  const registered = canvasRegistry.get(canvasId);
+  if (registered) canvasRegistry.set(canvasId, { ...registered, scale });
+  const released = releasedCanvases.get(canvasId);
+  if (!released || released.scale === scale) return;
+  clearTimeout(released.timer);
   releasedCanvases.delete(canvasId);
 }
 
@@ -76,11 +103,11 @@ function forgetReleased(canvasId: string): void {
  */
 function contextOf(
   canvasId: string,
-  { canvas, context }: RegisteredCanvas
+  registered: RegisteredCanvas
 ): OffscreenCanvasRenderingContext2D | null {
-  if (context) return context;
-  const created = canvas.getContext('2d');
-  if (created) canvasRegistry.set(canvasId, { canvas, context: created });
+  if (registered.context) return registered.context;
+  const created = registered.canvas.getContext('2d');
+  if (created) canvasRegistry.set(canvasId, { ...registered, context: created });
   return created;
 }
 
@@ -514,6 +541,7 @@ function renderSpectrogramToCanvas(specData: SpectrogramData, job: RenderJob): v
     });
   }
 
+  const scale = scaleOf(samplesPerPixel, canvasHeight);
   for (let chunkIdx = 0; chunkIdx < canvasIds.length; chunkIdx++) {
     const canvasId = canvasIds[chunkIdx];
     const registered = canvasRegistry.get(canvasId);
@@ -538,6 +566,7 @@ function renderSpectrogramToCanvas(specData: SpectrogramData, job: RenderJob): v
       if (!globalPixelOffsets) accumulatedOffset += canvasWidth;
       continue;
     }
+    drawAt(canvasId, scale);
 
     ctx.resetTransform();
     ctx.clearRect(0, 0, offscreen.width, offscreen.height);

@@ -99,7 +99,13 @@ const unregister = (canvasId: string) => handler({ data: { type: 'unregister-can
 
 function draw(
   canvasIds: string[],
-  options: { width?: number; dpr?: number; reportsShown?: boolean } = {}
+  options: {
+    width?: number;
+    dpr?: number;
+    zoom?: number;
+    height?: number;
+    reportsShown?: boolean;
+  } = {}
 ) {
   const id = `render-${nextRender++}`;
   handler({
@@ -111,9 +117,9 @@ function draw(
       canvasIds,
       canvasWidths: canvasIds.map(() => options.width ?? 4),
       globalPixelOffsets: canvasIds.map(() => 0),
-      canvasHeight: 4,
+      canvasHeight: options.height ?? 4,
       devicePixelRatio: options.dpr ?? 1,
-      samplesPerPixel: 500,
+      samplesPerPixel: options.zoom ?? 500,
       colorLUT: new Uint8Array(256 * 3),
       frequencyScale: 'mel',
       minFrequency: 0,
@@ -273,6 +279,39 @@ describe('spectrogram worker: one context per canvas', () => {
       const first = release(true);
       const empty = Array.from({ length: 12 }, () => release(false));
       expect(await areHeld([first, ...empty])).toEqual([true, ...empty.map(() => false)]);
+    });
+
+    it.each([
+      ['zoom', { zoom: 250 }],
+      ['height', { height: 8 }],
+    ])('not at another %s, from its first draw', async (_what, options) => {
+      const refs = [release(true), release(true)];
+      const [between, next] = [makeCanvas(), makeCanvas()];
+      // One that was replaced before its draw says nothing yet.
+      register('held', between.canvas);
+      register('held', next.canvas);
+      expect(await areHeld(refs)).toEqual([true, true]);
+      draw(['held'], options);
+      expect(await areHeld(refs)).toEqual([false, false]);
+
+      // Those of the new one are held again, for their own three seconds.
+      vi.advanceTimersByTime(1000);
+      unregister('held');
+      const second = new WeakRef(next.canvas);
+      next.canvas = undefined as never;
+      vi.advanceTimersByTime(2999);
+      expect(await areHeld([second])).toEqual([true]);
+      vi.advanceTimersByTime(1);
+      expect(await areHeld([second])).toEqual([false]);
+    });
+
+    it('through a draw again of the same picture, also at another pixel ratio', async () => {
+      const ref = release(true);
+      register('held', makeCanvas().canvas);
+      draw(['held']);
+      draw(['held'], { dpr: 2, width: 6 });
+      expect(await areHeld([ref])).toEqual([true]);
+      unregister('held');
     });
 
     it.each([
