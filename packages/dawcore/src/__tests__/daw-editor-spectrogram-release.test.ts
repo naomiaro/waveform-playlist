@@ -4,8 +4,8 @@
 // a `setTracks` without it, a move to a track that draws no spectrogram, an
 // `updateTrack` that takes its buffer away, `editor.removeClip` and
 // `editor.removeTrack` (which release it themselves, before the arrangement
-// change that follows). A move between tracks, a trim and a split register
-// the clip again with its new track or part. The orchestrator here is a
+// change that follows). A move between tracks registers the clip again; a trim
+// and a split only give it its new part. The orchestrator here is a
 // stand-in that keeps the registrations it holds and records a release of a
 // clip it does not hold, as the real one warns about it ("unknown clip").
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
@@ -193,8 +193,9 @@ describe('<daw-editor>: a clip that changes track or part', () => {
     expect(orchestrator.unknown).toEqual([]);
   });
 
-  it('a trim, a slip and a split register the part the clip plays', async () => {
+  it('a trim, a slip and a split give the part the clip plays, without its audio again', async () => {
     const { editor, t1, A } = await twoTracks('A', '');
+    orchestrator.registered.length = 0;
 
     // A trim of the end: the duration alone changes.
     editor._arrangement.updateTrack(t1.id, (x: typeof t1) => ({
@@ -221,6 +222,8 @@ describe('<daw-editor>: a clip that changes track or part', () => {
     }));
     await settle(editor);
     expect(heldParts()).toEqual({ A: [t1.id, 12000, 12000], A2: [t1.id, 24000, 12000] });
+    expect(orchestrator.registered).toEqual(['A2']);
+    expect(orchestrator.unknown).toEqual([]);
   });
 
   it('switching a track out of spectrogram mode and back releases and registers its clips', async () => {
@@ -322,6 +325,54 @@ describe('<daw-editor>: a clip that changes track or part', () => {
       expect(editor._renderModeOf(id)).toBe('spectrogram');
       expect(Object.values(heldParts()).map((part) => part[0])).toEqual([id]);
       expect(bothWarnings(warn)).toHaveLength(1);
+    });
+
+    describe("a track's spectrogramConfig reaches a controller made after it was set", () => {
+      type Editor = Awaited<ReturnType<typeof mounted>>;
+      const fftSize = (editor: Editor) =>
+        editor._spectrogramController.mergedConfig().fftSize as number;
+      const loaded = async (editor: Editor) => {
+        await settle(editor);
+        for (let i = 0; i < 50 && orchestrator.held.size === 0; i++) await tick();
+      };
+      const config = { fftSize: 256 } as const;
+
+      it('addTrack with both', async () => {
+        const editor = await mounted();
+        const clips = [{ src: '/a.opus' }];
+        await editor.addTrack({ renderMode: 'spectrogram', spectrogramConfig: config, clips });
+        await loaded(editor);
+        expect(fftSize(editor)).toBe(256);
+      });
+
+      it('updateTrack with the config first, and the editor removed and put back', async () => {
+        const editor = await mounted();
+        const id = await editor.addTrack({ clips: [{ src: '/a.opus' }] });
+        await settle(editor);
+        editor.updateTrack(id, { spectrogramConfig: config });
+        editor.updateTrack(id, { renderMode: 'spectrogram' });
+        await loaded(editor);
+        expect(fftSize(editor)).toBe(256);
+        const [before, page] = [editor._spectrogramController, editor.parentNode];
+        editor.remove();
+        await tick(3);
+        page.append(editor);
+        await loaded(editor);
+        editor._ensureSpectrogramController();
+        expect([editor._spectrogramController === before, fftSize(editor)]).toEqual([false, 256]);
+      });
+
+      it('a <daw-track> given it after the track entered', async () => {
+        const editor = await mounted();
+        const track = Object.assign(document.createElement('daw-track'), { src: '/a.opus' });
+        editor.append(track);
+        await settle(editor);
+        track.spectrogramConfig = config;
+        await track.updateComplete;
+        track.renderMode = 'spectrogram';
+        await loaded(editor);
+        expect(fftSize(editor)).toBe(256);
+      });
     });
 
     it("addTrack({ kind: 'midi', renderMode: 'both' }) is drawn as its piano roll, with no fallback warning", async () => {

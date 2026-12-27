@@ -25,9 +25,75 @@ interface RegisteredCanvas {
   readonly canvas: OffscreenCanvas;
   /** Null until the first draw has got it. */
   readonly context: OffscreenCanvasRenderingContext2D | null;
+  /** The zoom and height it was last drawn at (`scaleOf`). */
+  readonly scale?: string;
 }
 
 const canvasRegistry = new Map<string, RegisteredCanvas>();
+
+/**
+ * The canvases last released under an id, held for a while: the page can still show
+ * them, until the ones that replace them are drawn (core's `SpectrogramLayers`). In
+ * Firefox a canvas on the page goes blank when its OffscreenCanvas is collected here.
+ */
+const releasedCanvases = new Map<
+  string,
+  {
+    canvases: readonly OffscreenCanvas[];
+    /** All were drawn at this one: a draw at another lets go of them. */
+    scale: string;
+    timer: ReturnType<typeof setTimeout>;
+  }
+>();
+/**
+ * How many drawn canvases of an id. No rule of the page bounds this: an old
+ * chunk stays until its place is covered, however many pictures come and go
+ * meanwhile. Past it the oldest can go blank too early, in Firefox. In drags of
+ * 400 moves to and fro it was usually below ten, 12 seen (Chromium).
+ */
+const RELEASED_KEPT = 10;
+/** From the last release under the id: twice core's `SPECTROGRAM_DRAW_LIMIT_MS`. */
+const RELEASED_KEPT_MS = 3000;
+
+function releaseCanvas(canvasId: string): void {
+  const registered = canvasRegistry.get(canvasId);
+  if (!registered) return;
+  canvasRegistry.delete(canvasId);
+  const before = releasedCanvases.get(canvasId);
+  clearTimeout(before?.timer);
+  const earlier = before?.canvases ?? [];
+  // One that was never drawn shows nothing the page could lose.
+  const canvases = registered.scale ? [registered.canvas, ...earlier] : earlier;
+  const scale = registered.scale ?? before?.scale;
+  if (scale === undefined) return;
+  releasedCanvases.set(canvasId, {
+    canvases: canvases.slice(0, RELEASED_KEPT),
+    scale,
+    // Without the canvases in its closure, or it would hold them itself.
+    timer: setTimeout(forgetReleased, RELEASED_KEPT_MS, canvasId),
+  });
+}
+
+function forgetReleased(canvasId: string): void {
+  releasedCanvases.delete(canvasId);
+}
+
+/**
+ * What the page keeps an old picture for: at another zoom or height it takes the
+ * old ones away at once. Not the pixel ratio, at which the React view keeps them.
+ */
+const scaleOf = (samplesPerPixel: number, canvasHeight: number): string =>
+  `${samplesPerPixel}-${canvasHeight}`;
+
+/** The canvas is drawn at `scale`: those released at another are on no page any more. */
+function drawAt(canvasId: string, scale: string): void {
+  const registered = canvasRegistry.get(canvasId);
+  if (registered) canvasRegistry.set(canvasId, { ...registered, scale });
+  const released = releasedCanvases.get(canvasId);
+  if (!released || released.scale === scale) return;
+  clearTimeout(released.timer);
+  releasedCanvases.delete(canvasId);
+}
 
 /**
  * The canvas's 2d context, asked for once and kept in its registry entry, so
@@ -37,11 +103,11 @@ const canvasRegistry = new Map<string, RegisteredCanvas>();
  */
 function contextOf(
   canvasId: string,
-  { canvas, context }: RegisteredCanvas
+  registered: RegisteredCanvas
 ): OffscreenCanvasRenderingContext2D | null {
-  if (context) return context;
-  const created = canvas.getContext('2d');
-  if (created) canvasRegistry.set(canvasId, { canvas, context: created });
+  if (registered.context) return registered.context;
+  const created = registered.canvas.getContext('2d');
+  if (created) canvasRegistry.set(canvasId, { ...registered, context: created });
   return created;
 }
 
@@ -208,6 +274,7 @@ interface RenderChunksRequest {
   gainDb: number;
   rangeDb: number;
   channelIndex: number;
+  reportsShown?: boolean; // a `shown` follows the `done`
 }
 
 type WorkerMessage =
@@ -222,6 +289,7 @@ type WorkerMessage =
 type ComputeResponse =
   | { id: string; type: 'cache-key'; cacheKey: string }
   | { id: string; type: 'done' }
+  | { id: string; type: 'shown' }
   | { id: string; type: 'aborted' }
   | { id: string; type: 'error'; error: string };
 
@@ -473,6 +541,7 @@ function renderSpectrogramToCanvas(specData: SpectrogramData, job: RenderJob): v
     });
   }
 
+  const scale = scaleOf(samplesPerPixel, canvasHeight);
   for (let chunkIdx = 0; chunkIdx < canvasIds.length; chunkIdx++) {
     const canvasId = canvasIds[chunkIdx];
     const registered = canvasRegistry.get(canvasId);
@@ -497,6 +566,7 @@ function renderSpectrogramToCanvas(specData: SpectrogramData, job: RenderJob): v
       if (!globalPixelOffsets) accumulatedOffset += canvasWidth;
       continue;
     }
+    drawAt(canvasId, scale);
 
     ctx.resetTransform();
     ctx.clearRect(0, 0, offscreen.width, offscreen.height);
@@ -711,6 +781,17 @@ async function handleComputeFFT(msg: ComputeFFTRequest): Promise<void> {
   (self as unknown as Worker).postMessage(response);
 }
 
+/**
+ * Calls back once what was drawn has gone to the browser's compositor. A canvas
+ * goes there at the end of a frame of this worker, which waits while another
+ * computation runs: a page told before it could take the old picture away and
+ * show black for a frame. A worker without frames calls back at once.
+ */
+function afterHandover(callback: () => void): void {
+  if (typeof requestAnimationFrame !== 'function') callback();
+  else requestAnimationFrame(() => requestAnimationFrame(callback));
+}
+
 // --- Message handler ---
 
 self.onmessage = (e: MessageEvent<WorkerMessage>) => {
@@ -719,6 +800,7 @@ self.onmessage = (e: MessageEvent<WorkerMessage>) => {
   // Register canvas
   if (msg.type === 'register-canvas') {
     try {
+      releaseCanvas(msg.canvasId);
       canvasRegistry.set(msg.canvasId, { canvas: msg.canvas, context: null });
     } catch (err) {
       console.warn(
@@ -732,7 +814,7 @@ self.onmessage = (e: MessageEvent<WorkerMessage>) => {
   // Unregister canvas
   if (msg.type === 'unregister-canvas') {
     try {
-      canvasRegistry.delete(msg.canvasId);
+      releaseCanvas(msg.canvasId);
     } catch (err) {
       console.warn(
         '[spectrogram-worker] unregister-canvas failed: ' +
@@ -875,6 +957,12 @@ self.onmessage = (e: MessageEvent<WorkerMessage>) => {
 
       const response: ComputeResponse = { id, type: 'done' };
       (self as unknown as Worker).postMessage(response);
+      if (msg.reportsShown) {
+        afterHandover(() => {
+          const shown: ComputeResponse = { id, type: 'shown' };
+          (self as unknown as Worker).postMessage(shown);
+        });
+      }
     } catch (err) {
       const response: ComputeResponse = { id, type: 'error', error: String(err) };
       (self as unknown as Worker).postMessage(response);

@@ -27,6 +27,20 @@ export default defineConfig({
         repoRoot,
         'packages/transport/src/index.ts',
       ),
+      // For `react-spectrogram-fixture.html` (an e2e fixture) only: the React editor.
+      '@waveform-playlist/browser/web-audio': path.resolve(
+        repoRoot,
+        'packages/browser/src/web-audio.ts',
+      ),
+      '@waveform-playlist/browser': path.resolve(repoRoot, 'packages/browser/src/index.tsx'),
+      '@waveform-playlist/spectrogram': path.resolve(repoRoot, 'packages/spectrogram/src/index.ts'),
+      '@waveform-playlist/ui-components': path.resolve(
+        repoRoot,
+        'packages/ui-components/src/index.tsx',
+      ),
+      react: path.resolve(repoRoot, 'packages/browser/node_modules/react'),
+      'react-dom': path.resolve(repoRoot, 'packages/browser/node_modules/react-dom'),
+      'styled-components': path.resolve(repoRoot, 'packages/browser/node_modules/styled-components'),
       // NOTE: `@dawcore/spectrogram` is deliberately NOT aliased to source. Its
       // worker URL — `new URL('@dawcore/spectrogram/worker/spectrogram.worker',
       // import.meta.url)` — needs node_modules resolution to find the built

@@ -26,7 +26,7 @@ import type {
   TrackId,
 } from '@waveform-playlist/core';
 import { constrainClipDrag, trackClipSpans } from '../operations/clipOperations';
-import { trackOfClip } from './clipEdits';
+import { isClipInPlace, trackOfClip } from './clipEdits';
 import type { Arrangement } from './types';
 
 type Tracks = readonly ArrangementTrack[];
@@ -191,8 +191,6 @@ interface Held {
   readonly key: string;
   readonly action: ClipShortcutAction;
   readonly arrangement: Arrangement;
-  /** The clip as it was when the key went down. */
-  readonly clip: AudioClip;
   readonly edit: ClipEdit;
   /** That it can go no further was said: once for a press. */
   readonly isAtLimit: boolean;
@@ -271,6 +269,19 @@ export function createClipEditing(host: ClipEditingHost): ClipEditing {
     host.preview(null);
   };
 
+  /** Something else changed: the held edit goes as far as it still can (shorter audio, a neighbour that came closer). */
+  const limitAgain = () => {
+    const found = held && editableClip(held.arrangement.getTracks(), held.edit.clipId);
+    if (!held || !found) return;
+    const { trackId, part, delta } = held.edit;
+    const units = allowedUnits(held.arrangement, found, part, delta);
+    if (units === clipTimeUnits(delta)) return;
+    const edit = editOf(trackId, found.clip, part, units);
+    held = { ...held, edit };
+    host.follow?.(edit);
+    host.preview(edit);
+  };
+
   /** The clip and what is to happen to it, with nothing done yet. */
   const beginning = (clipId: ClipId, part: ClipEdit['part']) => {
     const arrangement = host.arrangement();
@@ -282,17 +293,18 @@ export function createClipEditing(host: ClipEditingHost): ClipEditing {
   const begin = (key: string, clipId: ClipId, action: ClipShortcutAction, step: ClipStep) => {
     const start = beginning(clipId, step.part);
     if (!start) return;
-    const { arrangement, clip, edit } = start;
-    // Another edit, an undo or a removal took the clip from under the key.
+    const { arrangement, edit } = start;
+    // `edit` has done nothing yet: the clip where it is now.
     const unsubscribe = arrangement.subscribe(() => {
-      if (editableClip(arrangement.getTracks(), clipId)?.clip !== clip) cancel();
+      if (isClipInPlace(arrangement.getTracks(), edit)) limitAgain();
+      else cancel(); // Another edit, an undo or a removal took it from under the key.
     });
     const allowHistory = host.begin?.();
     const end = () => {
       unsubscribe();
       allowHistory?.();
     };
-    held = { key, action, arrangement, clip, edit, isAtLimit: false, end };
+    held = { key, action, arrangement, edit, isAtLimit: false, end };
   };
 
   const further = (step: ClipStep) => {

@@ -7,6 +7,7 @@ import { annotationBoxName } from '../annotations/widgetKeys';
 import { formatAnnotationTime } from '../annotations/formatTime';
 import { focusAfterRemoval } from '../focusAfterRemoval';
 import { isComposingKey, keyBelongsToFocusedControl, matchesKeyBinding } from '../keyboard';
+import type { KeyBinding } from '../keyboard';
 import type { ShortcutBindings } from '../shortcutBindings';
 import type { ClipId, TrackId } from '../ids';
 import type { ClipNavigationAction, ClipShortcutAction } from './shortcuts';
@@ -35,13 +36,28 @@ export interface ClipWidgetState {
 }
 
 /**
+ * Whether a press is `binding` with any other modifiers down as well: those it
+ * names must be held, and Shift, Alt, Ctrl or Meta may be too.
+ */
+const matchesWithMoreHeld = (event: KeyboardEvent, binding: KeyBinding): boolean =>
+  matchesKeyBinding(event, {
+    key: binding.key,
+    shiftKey: binding.shiftKey || undefined,
+    ctrlKey: binding.ctrlKey || event.ctrlKey,
+    metaKey: binding.metaKey || event.metaKey,
+    altKey: binding.altKey || event.altKey,
+  });
+
+/**
  * The clip action a key press on a focused clip means, or `null` when it means
  * none there, and goes on to the shortcuts: a key the focused element owns, a
  * key of an input method, one bound to nothing, a step of a clip that is still
  * loading, and Escape while no key is held. A held key (`event.repeat`) is a
  * step again and no other action: its default is prevented here, or a held arrow
  * that chose a clip would go on to scroll. The first action in `bindings` order
- * whose binding matches decides.
+ * whose binding matches decides. When none does and a held key edits the clip,
+ * the key of `cancelEdit` takes the edit back with the modifiers of that held key
+ * still down.
  */
 export function clipWidgetAction(
   event: KeyboardEvent,
@@ -49,9 +65,12 @@ export function clipWidgetAction(
   state: ClipWidgetState
 ): ClipShortcutAction | null {
   if (isComposingKey(event) || keyBelongsToFocusedControl(event)) return null;
-  const action = (Object.keys(bindings) as ClipShortcutAction[]).find((name) =>
-    bindings[name].some((binding) => matchesKeyBinding(event, binding))
-  );
+  const isCancel = () =>
+    state.editing && bindings.cancelEdit.some((binding) => matchesWithMoreHeld(event, binding));
+  const action =
+    (Object.keys(bindings) as ClipShortcutAction[]).find((name) =>
+      bindings[name].some((binding) => matchesKeyBinding(event, binding))
+    ) ?? (isCancel() ? 'cancelEdit' : undefined);
   if (action === undefined) return null;
   if (clipStepOf(action)) return state.editable ? action : null;
   if (action === 'cancelEdit' && !state.editing) return null;

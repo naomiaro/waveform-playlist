@@ -171,6 +171,7 @@ export class ClipList {
     }
   };
   readonly onKeyUp = (event: KeyboardEvent): void => {
+    this.cancelOutdated(); // A zoom or a tempo that is not drawn yet.
     if (isElementShown(event.target as Element)) this._editing.keyUp(event);
     else this.cancel();
   };

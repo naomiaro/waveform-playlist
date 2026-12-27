@@ -153,6 +153,7 @@ import {
   EditorEngine,
   takeRefusal,
   trackRemovalRefusal,
+  isClipInPlace,
 } from '@waveform-playlist/engine';
 import type {
   Arrangement,
@@ -223,7 +224,11 @@ import {
   peakSlice,
   syncPeaksForChangedClips,
 } from '../interactions/clip-peak-sync';
-import { spectrogramPart, type SpectrogramPart } from '../interactions/spectrogram-parts';
+import {
+  isSameAudio,
+  spectrogramPart,
+  type SpectrogramPart,
+} from '../interactions/spectrogram-parts';
 import {
   buildArrangementTrack,
   buildLoadingClip,
@@ -239,7 +244,7 @@ import {
 import { LoadAnnouncer } from '../interactions/load-announcer';
 import { clipSeconds, loadedTrack, mixOf } from '../interactions/arrangement-view';
 import { normalizeHandedIn, swapArrangement } from '../interactions/arrangement-swap';
-import { clipDragChanged, trackDragChanged } from '../interactions/drag-watch';
+import { trackDragChanged } from '../interactions/drag-watch';
 import {
   moveClipToTrack,
   trackHoldingClip,
@@ -755,6 +760,10 @@ export class DawEditorElement
       if (this._spectrogramColorMap) {
         this._spectrogramController.setEditorColorMap(this._spectrogramColorMap);
       }
+      for (const [trackId, { spectrogramConfig }] of this._extras) {
+        if (spectrogramConfig)
+          this._spectrogramController.setTrackConfig(trackId, spectrogramConfig);
+      }
     }
     return this._spectrogramController;
   }
@@ -772,8 +781,20 @@ export class DawEditorElement
     heightPx: number;
     mono?: boolean;
     segments?: readonly ClipSegment[];
+    onDrawn?: () => void;
   }): void {
-    this._ensureSpectrogramController().registerCanvas(reg);
+    const controller = this._ensureSpectrogramController();
+    const part = this._spectrogramParts.get(reg.clipId);
+    if (part) controller.setClipPart(reg.clipId, this._shownSpectrogramPart(reg.clipId, part));
+    controller.registerCanvas(reg);
+  }
+
+  /** What the canvases of a clip show of its audio: while the pointer or a key holds its
+   *  edge, the held part. */
+  private _shownSpectrogramPart(clipId: ClipId, part: SpectrogramPart): SpectrogramPart {
+    const { edit } = this._clips;
+    const held = this._clipPointer.trimmedTimes(clipId) ?? (edit?.clipId === clipId ? edit : null);
+    return held ? spectrogramPart(part, part.buffer, part.trackId, held) : part;
   }
 
   /** Called by <daw-spectrogram> on chunk unmount / element disconnect. */
@@ -787,7 +808,8 @@ export class DawEditorElement
    * clip on a track that does not draw a spectrogram, or without audio) is
    * compared with the last look by `@dawcore/spectrogram`'s
    * `clipAudioChanges`. A part that changed in any way (new audio, a move to
-   * another track, a trim, a split) is registered again; a clip that moved off
+   * another track) is registered again, one that is only another part of the
+   * same audio (a trim, a split) is told as that; a clip that moved off
    * a spectrogram track, lost its audio or left has its audio released. The
    * record of a part is the same object while nothing in it changes, so the
    * identity compare sees only real changes. Called on each structural change
@@ -809,23 +831,30 @@ export class DawEditorElement
         );
       }
     }
-    const { added, replaced, dropped, removed } = clipAudioChanges(this._spectrogramParts, parts);
+    const previous = this._spectrogramParts;
+    const { added, replaced, dropped, removed } = clipAudioChanges(previous, parts);
     this._spectrogramParts = parts;
     // The controller releases only what it registered, once.
     for (const clipId of [...dropped, ...removed]) {
       this._spectrogramController?.unregisterClipAudio(clipId);
     }
     for (const clipId of [...added, ...replaced]) {
-      this._registerSpectrogramPart(clipId, parts.get(clipId)!);
+      const [before, part] = [previous.get(clipId), parts.get(clipId)!];
+      if (before && isSameAudio(before, part))
+        this._spectrogramController?.setClipPart(clipId, part);
+      else this._registerSpectrogramPart(clipId, part);
     }
   }
   /**
    * Give the spectrogram controller a clip's part. Eagerly creates the
    * controller via `_ensureSpectrogramController` so the audio data is queued
-   * for the first render, even if no canvases have been registered yet.
+   * for the first render, even if no canvases have been registered yet. The
+   * canvases there are are drawn again from what is registered here, so it is
+   * the part they show.
    */
   private _registerSpectrogramPart(clipId: ClipId, part: SpectrogramPart): void {
-    const { buffer, trackId, offsetSamples, durationSamples } = part;
+    const { buffer, trackId } = part;
+    const { offsetSamples, durationSamples } = this._shownSpectrogramPart(clipId, part);
     const channelData: Float32Array[] = [];
     for (let i = 0; i < buffer.numberOfChannels; i++) {
       channelData.push(buffer.getChannelData(i));
@@ -1321,7 +1350,7 @@ export class DawEditorElement
    */
   private _watchDrags(): void {
     const clip = this._clipPointer.draggedClip;
-    if (clip && clipDragChanged(this._arrangement, clip)) this._pointer.cancelClipDrag();
+    if (clip && !isClipInPlace(this._arrangement.getTracks(), clip)) this._pointer.cancelClipDrag();
     const track = this._trackReorderDrag.draggedTrack;
     if (track && trackDragChanged(this._arrangement, track)) this._trackReorderDrag.cancel();
   }
@@ -3610,7 +3639,10 @@ export class DawEditorElement
     // children's reconnect finds their descriptors and enters nothing again.
   }
   willUpdate(changedProperties: Map<string, unknown>) {
-    // Before the clips are drawn at another tempo or zoom.
+    // Before the clips are drawn at another tempo or zoom: its cancel puts back what was drawn.
+    // And a press or a drag of a clip does not outlive `interactiveClips`.
+    if (!this.interactiveClips || this._clipPointer.isOutdated) this._pointer.cancelClipDrag();
+    // The same for a held key.
     this._clips.cancelOutdated();
     for (const [name, fallback] of SPOKEN_LABELS) {
       const given: unknown = this[name];
@@ -7743,6 +7775,12 @@ export class DawEditorElement
     );
   }
 
+  /** Those the trim gave the clip's spectrogram, kept through a render while the edge is held. */
+  private _heldSegments(clipId: ClipId): readonly ClipSegment[] | undefined {
+    const times = this._clipPointer.trimmedTimes(clipId);
+    return times ? this._secondsSegments(times) : undefined;
+  }
+
   /** Lets go of what was kept to draw clips that are gone. */
   private _keepDrawingsOf(tracks: readonly { track: ClipTrack }[]): void {
     const ids = new Set(tracks.flatMap(({ track }) => track.clips.map((clip) => clip.id)));
@@ -7986,12 +8024,13 @@ export class DawEditorElement
                             this._peaksData.get(clip.id) ??
                             this._peaksFiles.preview(clip.id);
                           const drawnPeaks = tempoPeaks ?? peakData;
-                          // What cannot be cut again for each step of a held key (a
-                          // spectrogram, peaks with no audio behind them) keeps its size and
-                          // its place on the timeline, and the box cuts it.
-                          const whole = isTrimmed ? this._clipBox(committed, sr, spp) : null;
-                          const wholeShift = whole ? whole.clipLeft - clipLeft : 0;
-                          const waveShift = trimmedPeaks || tempoPeaks ? 0 : wholeShift;
+                          // Peaks with no audio behind them cannot be cut again for each
+                          // step of a held key: they keep their size and their place on
+                          // the timeline, and the box cuts them.
+                          const waveShift =
+                            isTrimmed && !trimmedPeaks && !tempoPeaks
+                              ? this._clipBox(committed, sr, spp).clipLeft - clipLeft
+                              : 0;
                           // One row per channel the clip is drawn with, also
                           // before its peaks are there (#1281).
                           const channels = drawnRows(this._drawnChannels(clip), drawnPeaks?.data);
@@ -8047,22 +8086,20 @@ export class DawEditorElement
                                 ? channels.map(
                                     (_chPeaks, chIdx) =>
                                       html`<daw-spectrogram
-                                        style="position:absolute;left:${wholeShift}px;top:${hdrH +
-                                        chIdx * chH}px;height:${chH}px;width:${whole?.width ??
-                                        width}px;"
+                                        style="position:absolute;left:0;top:${hdrH +
+                                        chIdx * chH}px;height:${chH}px;width:${width}px;"
                                         .clipId=${clip.id}
                                         .trackId=${t.trackId}
                                         .channelIndex=${chIdx}
                                         .mono=${channels.length === 1}
-                                        .length=${whole?.width ?? width}
+                                        .length=${width}
                                         .waveHeight=${chH}
                                         .samplesPerPixel=${this._exactSpp}
                                         .sampleRate=${this.effectiveSampleRate}
-                                        .clipOffsetSeconds=${committed.offset ?? 0}
-                                        .segments=${this._secondsSegments(
-                                          isTrimmed ? committed : clip
-                                        )}
-                                        .originX=${whole?.clipLeft ?? clipLeft}
+                                        .clipOffsetSeconds=${clip.offset ?? 0}
+                                        .segments=${this._heldSegments(clip.id) ??
+                                        this._secondsSegments(clip)}
+                                        .originX=${clipLeft}
                                       ></daw-spectrogram>`
                                   )
                                 : waits

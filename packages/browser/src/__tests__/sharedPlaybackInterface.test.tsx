@@ -42,6 +42,7 @@ import {
   usePlayoutAdapterSource,
   useTrackUse,
   useTrimPreviewPeaksOptional,
+  usePeaksOptionsOptional,
 } from '../contexts/providerContexts';
 import { usePlaybackRate, useMediaElementTrack } from '../contexts/mediaElementContexts';
 import { ZoomInButton, ZoomOutButton } from '../components/ZoomControls';
@@ -594,16 +595,18 @@ describe('what only one provider has throws under the other', () => {
 
   // #812: the clip rows are shared, so the trim preview's readers mean "no
   // preview" under the MediaElement provider instead of throwing; the
-  // provider blocks both contexts, so an outer WebAudio provider's preview is
+  // provider blocks the three contexts, so an outer WebAudio provider's preview is
   // not reached through it.
   it('the trim preview readers are null under MediaElementProvider, also inside a WebAudio provider', () => {
     const outer = makeReaders({
       preview: useTrimPreviewOptional,
       peaks: useTrimPreviewPeaksOptional,
+      options: usePeaksOptionsOptional,
     });
     const inner = makeReaders({
       preview: useTrimPreviewOptional,
       peaks: useTrimPreviewPeaksOptional,
+      options: usePeaksOptionsOptional,
     });
     render(
       webAudio(
@@ -615,8 +618,10 @@ describe('what only one provider has throws under the other', () => {
     );
     expect(outer.values.preview).not.toBeNull();
     expect(outer.values.peaks).not.toBeNull();
+    expect(outer.values.options).not.toBeNull();
     expect(inner.values.preview).toBeNull();
     expect(inner.values.peaks).toBeNull();
+    expect(inner.values.options).toBeNull();
   });
 
   // The drag guard (#848) is WebAudio-only too: undo inside a MediaElement

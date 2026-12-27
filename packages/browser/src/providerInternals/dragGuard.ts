@@ -1,3 +1,5 @@
+import type { RefObject } from 'react';
+
 /**
  * The drags in progress, during which undo and redo do nothing (#848): a clip
  * move, a clip trim, a track-reorder drag. One per `WebAudioProvider`, which
@@ -12,9 +14,16 @@ export interface DragGuard {
   begin(): () => void;
   /** True while a `begin` has not been ended. */
   readonly active: boolean;
+  /**
+   * True while a zoom that was asked for is not drawn yet (it is a transition):
+   * a clip let go meanwhile was measured in pixels of the old zoom, and is put
+   * back, as one held when the new zoom is drawn. `drawn` in samples per pixel.
+   */
+  isZooming(drawn: number): boolean;
 }
 
-export function createDragGuard(): DragGuard {
+/** `askedZoom`: the zoom outside render, where the provider has one. */
+export function createDragGuard(askedZoom?: RefObject<number>): DragGuard {
   let count = 0;
   return {
     begin() {
@@ -29,5 +38,6 @@ export function createDragGuard(): DragGuard {
     get active() {
       return count > 0;
     },
+    isZooming: (drawn) => askedZoom !== undefined && askedZoom.current !== drawn,
   };
 }

@@ -56,7 +56,7 @@ function mapping(segments: readonly ClipSegment[], given: Ends, wanted: Ends) {
 /**
  * The pixel of a position in a clip: the way back of `segmentPosition`, with the
  * same answers outside the segments, for a segment of no length and for an empty
- * list. For `placeNotes`; not exported from the package.
+ * list. For `placeNotes` and `SpectrogramLayers`; not exported from the package.
  */
 export function segmentPixel(segments: readonly ClipSegment[]): (position: number) => number {
   return mapping(segments, POSITIONS, PIXELS);

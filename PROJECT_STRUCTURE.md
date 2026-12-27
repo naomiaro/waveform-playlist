@@ -166,6 +166,7 @@ waveform-playlist/
   - `shortcuts.ts` — the built-in key bindings of both editors (`DEFAULT_*_SHORTCUTS`), `bindShortcuts`, `remapBindings`, `remapUndoBindings`, the shortcut map types
   - `clipFades.ts` — `scheduleClipFades(param, schedule)`, `ClipFadeSchedule`: a clip's fade envelope on its gain `AudioParam` for one start of its source (curve types, a start mid-clip, the fade-out at the clip's own end, a clip played at a `rate`); `scheduleLiveClipFades(param, context, schedule, clipLabel)`: the same for a player on a live context. The offline exports (dawcore's `exportAudio()`, browser's `useExportWav`) call the first; the players (transport's `ClipPlayer`, playout's `ToneTrack`, `MediaElementTrack`) call the second
   - `fadeTypes.ts` — `FADE_TYPES`, `isFadeType`: the four fade curve types; `DEFAULT_FADE_TYPE`: the curve of a fade with no type (logarithmic), read by every player, the export and the fade drawing; `fadeProblem`: the one rule of a playable clip fade, which the arrangement (so both editors) and the media element player apply (#489)
+  - `spectrogramLayers.ts` — `SpectrogramLayers`: which pictures of a trimmed spectrogram clip are shown, and where, until the new one is drawn; for `SpectrogramChannel` and `<daw-spectrogram>`
   - `spectrogramCanvasId.ts` — the `SpectrogramCanvasRegistration` type (what a spectrogram canvas registers with; declared here once, for ui-components, browser and spectrogram) and `buildSpectrogramCanvasId()`/`parseSpectrogramCanvasId()`: the canonical `${clipId}-ch${channelIndex}-chunk${chunkIndex}` canvas-ID contract (with `@${viewNumber}` after it for a canvas of a numbered view; browser's views number every canvas, so ids end `@1` even with one view), single-sourced here (zero-dependency, already a dependency of every producer/consumer) so `@waveform-playlist/spectrogram`, `@dawcore/spectrogram`, and the `<daw-spectrogram>` element can't drift on the format (#560)
 
 **Important Architectural Decision: Clip Times Are Seconds, Compared on One Grid**
@@ -222,7 +223,7 @@ interface AudioClip {
   - `arrangement/devFreeze.ts` — Freezes handed-out tracks outside production builds
   - `arrangement/describeEdit.ts` — what one undo step changed (`ArrangementEdit`), read from the two states it lies between
   - `arrangement/announce.ts` — `announceArrangement()`: an arrangement's edits, loads and takes, said through core's announcer, for both editors
-  - `arrangement/clipEditing.ts` — `createClipEditing()`: moving and trimming a clip by a key, a button or a typed time, for both editors; `clipRows()` and `clipFacts()`, the tracks as the list and the panel of clips read them
+  - `arrangement/clipEditing.ts` — `createClipEditing()`: moving and trimming a clip by a key, a button or a typed time, for both editors; `clipRows()` and `clipFacts()`, the tracks as the list and the panel of clips read them; `isClipInPlace()` (in `clipEdits.ts`), whether a change leaves a held clip where it was, for a key and for the pointer
   - `exportMidi.ts` — `prepareExportMidi`, `warnMidiLeftOut`: the MIDI tracks of an export, from the adapter's `prepareMidiRender` (both editors)
   - `adapterSync.ts` — `AdapterSync`: the adapter call for each arrangement change, and the projection that `getState().tracks` and the adapter are given (each track without its loading clips, with the current mix)
   - `heardPosition.ts` — `HeardPosition`: the position that is heard, for `getAudibleTime()` (latency, look-ahead, loop wraps)
@@ -415,7 +416,8 @@ interface AudioClip {
   │   ├── useRunningTake.ts             # WebAudioProvider: joins the arrangement's running takes to its playback
   │   ├── useTrimPreview.ts             # the clip trim preview source and the stable function that draws the previewed clip (internal contexts)
   │   ├── dragGuard.ts                  # WebAudioProvider: the drags in progress (a counter), during which undo and redo do nothing (internal DragGuardContext)
-  │   └── DragWatch.tsx                 # inside ClipInteractionProvider: a change to the arrangement made elsewhere cancels a drag whose subject it changed (#848)
+  │   ├── DragWatch.tsx                 # inside ClipInteractionProvider: a change to the arrangement made elsewhere cancels a drag whose subject it changed (#848); a zoom cancels a clip drag
+  │   └── useClipDragsOfView.ts         # in the tracks part: a clip drag ends when its view stops editing clips, or is removed or hidden
   ├── hooks/                            # Custom hooks
   │   ├── useAnimationFrameLoop.ts      # Shared rAF loop for providers
   │   ├── useAnnotationDragHandlers.ts  # Annotation drag logic
@@ -800,7 +802,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - `adapter-error-inbox.ts` — the errors the engine's `adaptererror` tells of, each sent once as `daw-error` (`operation: 'adapter'`), in order: where an edit of the editor's own flushes them, else in a microtask
   - `clip-rehome.ts` — A `<daw-clip>` the page moved into another `<daw-track>`: its clip moves there in one undo step (joining an app's open transaction, #995); a track of the other kind (#848) or a clip it would overlap (#859) refuses it
   - Move and trim preview in the view and call the engine once on release (#848: no transaction, nothing written during the drag)
-  - `drag-watch.ts` — During a clip or track drag, a change to the arrangement made elsewhere cancels the drag when it changed what is dragged (#848)
+  - `drag-watch.ts` — During a clip or track drag, a change to the arrangement made elsewhere cancels the drag when it changed what is dragged (#848), and so does another tempo under the clip
 - **Arrangement (#848):** `editor.arrangement` is the one owner of the tracks (its own, declared by the `<daw-track>` children, or one the app hands in)
   - `arrangement-view.ts` — rows, `editor.tracks`, the mix and an export read from the arrangement (no copies)
   - `arrangement-swap.ts` — handing an arrangement in or back: the engine rebuilt on the kept adapter, effects chains of tracks no longer held disposed, `daw-track-ready` announced

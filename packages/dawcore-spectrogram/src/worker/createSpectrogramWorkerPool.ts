@@ -1,6 +1,7 @@
 import { parseSpectrogramCanvasId, shownValue } from '@waveform-playlist/core';
 import {
-  createSpectrogramWorker,
+  createReportingWorker,
+  type ReportingWorkerApi,
   SpectrogramAbortError,
   type SpectrogramWorkerApi,
   type SpectrogramWorkerFFTParams,
@@ -88,10 +89,10 @@ function payloadForChannel(
  */
 const MAX_POOL_CHANNELS = 32;
 
-export function createSpectrogramWorkerPool(
+export function createReportingWorkerPool(
   createWorker: () => Worker,
   poolSize = defaultPoolSize()
-): SpectrogramWorkerApi {
+): ReportingWorkerApi {
   if (poolSize > MAX_POOL_CHANNELS) {
     console.warn(
       '[dawcore-spectrogram] workerPoolSize ' +
@@ -103,7 +104,7 @@ export function createSpectrogramWorkerPool(
     poolSize = MAX_POOL_CHANNELS;
   }
 
-  const workers: SpectrogramWorkerApi[] = [];
+  const workers: ReportingWorkerApi[] = [];
   let terminated = false;
   // Registered clip audio, retained so lazily-created workers get the same
   // registrations replayed. Holds references only — the underlying buffers
@@ -117,7 +118,7 @@ export function createSpectrogramWorkerPool(
   try {
     for (let i = 0; i < poolSize; i++) {
       failedAt = i;
-      workers.push(createSpectrogramWorker(createWorker()));
+      workers.push(createReportingWorker(createWorker()));
     }
     failedAt = -1;
   } catch (err) {
@@ -161,13 +162,13 @@ export function createSpectrogramWorkerPool(
    * (`channelsForWorker`): worker k computes only channel k, so a clip with
    * fewer than k+1 channels is dead weight on worker k.
    */
-  function ensureWorkerForChannel(channelIndex: number): SpectrogramWorkerApi {
+  function ensureWorkerForChannel(channelIndex: number): ReportingWorkerApi {
     assertValidChannelIndex(channelIndex);
     if (terminated) {
       throw new Error('[dawcore-spectrogram] worker pool is terminated');
     }
     while (workers.length <= channelIndex) {
-      const w = createSpectrogramWorker(createWorker());
+      const w = createReportingWorker(createWorker());
       const workerIndex = workers.length;
       for (const [clipId, entry] of registeredAudio) {
         if (entry.channelDataArrays.length > workerIndex) {
@@ -258,10 +259,14 @@ export function createSpectrogramWorkerPool(
 
     // async so ensureWorkerForChannel's policy throws surface as rejections,
     // matching computeFFT, instead of escaping synchronously.
-    async renderChunks(params: SpectrogramWorkerRenderChunksParams, generation = 0): Promise<void> {
+    async renderChunks(
+      params: SpectrogramWorkerRenderChunksParams,
+      generation = 0,
+      onShown?: () => void
+    ): Promise<void> {
       const worker = ensureWorkerForChannel(params.channelIndex);
       // Remap channelIndex to 0 — each worker stores its channel at index 0
-      return worker.renderChunks({ ...params, channelIndex: 0 }, generation);
+      return worker.renderChunks({ ...params, channelIndex: 0 }, generation, onShown);
     },
 
     abortGeneration(generation: number): void {
@@ -337,3 +342,8 @@ export function createSpectrogramWorkerPool(
     },
   };
 }
+
+export const createSpectrogramWorkerPool: (
+  createWorker: () => Worker,
+  poolSize?: number
+) => SpectrogramWorkerApi = createReportingWorkerPool;
