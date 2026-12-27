@@ -557,7 +557,7 @@ describe('a hold on the first ready does not outlive the editor playing it (#120
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { editor, handed } = await queuedOnHanded();
     const { adapter } = makeFakeAdapter();
-    (adapter as unknown as { setTempo: () => void }).setTempo = () => {
+    adapter.setMusicalTime = () => {
       throw new Error('build fails');
     };
     editor.adapter = adapter as never;

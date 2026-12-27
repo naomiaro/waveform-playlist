@@ -28,7 +28,7 @@ import {
 } from '../contexts/providerContexts';
 import { useAnnotationDragHandlers } from '../hooks/useAnnotationDragHandlers';
 import { useDragSensors } from '../hooks/useDragSensors';
-import { inTicks, mapAdapter, mountDragBench } from './helpers/annotationDragBench';
+import { inTicks, mountDragBench } from './helpers/annotationDragBench';
 
 type Manager = NonNullable<ReturnType<typeof useDragDropManager>>;
 let manager: Manager;
@@ -234,7 +234,7 @@ describe.each([
       'its removal',
       ({ store }) => act(() => store.update((list) => list.filter((a) => a.id !== 'a'))),
     ],
-    ['an engine that leaves', ({ leave }) => leave(mapAdapter)],
+    ['an engine that leaves', ({ leave }) => leave()],
     ['another zoom', ({ editor }) => act(() => editor().zoomOut())],
     ['`editable` switched off', ({ setEditable }) => setEditable(false)],
   ];

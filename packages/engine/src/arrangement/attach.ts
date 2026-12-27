@@ -15,10 +15,10 @@
  * `takes`, `recordingTrackIds`, `undoLimit`,
  * the two version counters) and the internal `onChange(listener)` (with the
  * `ArrangementChange` and `ArrangementVersions` shapes and the
- * `removedTrackIds` of this version)
- * and `recomputeStarts()`. A change to any of that needs a
- * new key, so that copies which do not agree refuse each other instead of
- * misreading each other.
+ * `removedTrackIds` of this version), `tempo` and `startOverLimitWith()`, and
+ * the `caller` of `setMusicalTime()`. A change to any of that needs a new key,
+ * so that copies which do not agree refuse each other instead of misreading
+ * each other.
  *
  * v2 (#843): the mixer setters take options and are undo steps, the history
  * holds the mix (`'restoreMix'`), and the arrangement has the take's mute
@@ -55,28 +55,30 @@
  * listener `removedTrackIds` as a third argument, and the `subscribe` info has
  * the field. The engine reads the first, the editors read the second.
  *
+ * v12: the arrangement owns the tempos and time signatures (`musicalTime`,
+ * `tempo`) and converts by itself: a time base has no conversions any more, it
+ * is told the time (`tellTime`), and `recomputeStarts()` is gone.
+ *
  * Not a new key (#826): `subscribe` listeners are called with `{ type }`. The
  * engine does not call `subscribe`, and a listener that takes no argument
- * works with either copy. Nor that `recomputeStarts()` goes through the undo
- * steps too: it is called as before, and with an older arrangement only an undo
- * after a tempo change is as it was there.
+ * works with either copy.
  */
 
-import type { TrackId } from '@waveform-playlist/core';
+import type { MusicalTime, TrackId } from '@waveform-playlist/core';
 import type { PlaybackLatency } from './takeSkip';
 import type { RecordingTake } from './takes';
 import type { Arrangement } from './types';
 
 export const ARRANGEMENT_ATTACH_DECODE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/attach-decode/v11'
+  '@waveform-playlist/engine/arrangement/attach-decode/v12'
 );
 export const ARRANGEMENT_ATTACH_TIME_BASE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/time-base/v11'
+  '@waveform-playlist/engine/arrangement/time-base/v12'
 );
 /** Its own version: an arrangement without the point is played, and fails unannounced. */
 export const ARRANGEMENT_FAILURES = Symbol.for('@waveform-playlist/engine/arrangement/failures/v1');
 export const ARRANGEMENT_PLAYBACK = Symbol.for(
-  '@waveform-playlist/engine/arrangement/playback/v11'
+  '@waveform-playlist/engine/arrangement/playback/v12'
 );
 
 /** What a player tells the arrangement it plays: a take starts at rest, at the position. */
@@ -102,6 +104,8 @@ export interface ArrangementPlaybackPoint
   /** Of a take, or of the newest one on a track (no take on it: of what plays now). */
   skip(of: RecordingTake | TrackId): number;
   attach(playback: ArrangementPlayback): () => void;
+  /** What `musicalTimePpqn` returns. */
+  ppqn(): number | null;
 }
 
 /** Something went wrong that the arrangement itself does not hold. */
@@ -120,12 +124,16 @@ export interface ArrangementFailurePoint {
   attach(listener: (failure: ArrangementFailure) => void): () => void;
 }
 
-/** How the arrangement converts time. The engine provides it from its adapter and tempo. */
+/** What an engine gives the arrangement it plays. */
 export interface ArrangementTimeBase {
-  /** The unit of the ticks this time base converts to and from: ticks per quarter note. */
+  /** The unit its ticks are counted in: ticks per quarter note. */
   ppqn: number;
-  secondsToTicks(seconds: number): number;
-  ticksToSeconds(tick: number): number;
+  /** Play at `time` from now on. Called when the engine attaches and before
+   *  `musicalTime` changes; when it throws, nothing has changed. */
+  tellTime?(time: MusicalTime, caller?: string): void;
+  /** The tempo has changed and the clips are on their beats: move what is not the
+   *  arrangement's (the loop). Called before the change is announced. */
+  followTempo?(): void;
   /** The engine's own playback; an editor around it says more (`attachPlayback`). */
   playback?: ArrangementPlayback;
 }
@@ -248,6 +256,15 @@ export function takePosition(arrangement: Arrangement): number {
  */
 export function playbackSampleRate(arrangement: Arrangement): number | null {
   return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.sampleRate() ?? null;
+}
+
+/**
+ * For an editor: the ppqn that the ticks of `arrangement.musicalTime` are counted in: that of
+ * the engine that plays it, or of the last one that did. `null` before the
+ * first engine, whose ticks they will be.
+ */
+export function musicalTimePpqn(arrangement: Arrangement): number | null {
+  return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.ppqn() ?? null;
 }
 
 /** The zoom of that editor, in samples per pixel at `playbackSampleRate`; `null` likewise. */

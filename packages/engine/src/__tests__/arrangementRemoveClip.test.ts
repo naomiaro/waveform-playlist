@@ -11,6 +11,7 @@ import { createArrangement } from '../index';
 import type { Arrangement } from '../index';
 import type { ArrangementImpl } from '../arrangement/Arrangement';
 import { attachTimeBase } from '../arrangement/attach';
+import { single } from './helpers/mapAdapter';
 import { sampleClip } from './helpers/samples';
 
 /** The internal change events (not on the public type). */
@@ -371,40 +372,20 @@ describe('undoable: false takes a clip moved to another track out of every state
 });
 
 describe('a track whose clips a tempo change made overlap (#1343)', () => {
-  /**
-   * The time base an engine attaches, with a tempo the test can change as
-   * `setTempo` changes the engine's: the clips keep their ticks, and their
-   * starts are re-derived from them at the new tempo.
-   */
-  function tempoTimeBase(ppqn = 960) {
-    let bpm = 120;
-    return {
-      setBpm: (next: number) => {
-        bpm = next;
-      },
-      timeBase: {
-        ppqn,
-        secondsToTicks: (seconds: number) => (seconds * bpm * ppqn) / 60,
-        ticksToSeconds: (tick: number) => (tick * 60) / (ppqn * bpm),
-      },
-    };
-  }
-
   const ticked = (id: string, startSample: number, startTick: number) => ({
     ...clip(id, startSample),
     startTick,
   });
 
   it('removeClip removes a clip, as one undo step, although two others overlap', () => {
-    const { setBpm, timeBase } = tempoTimeBase();
     const a = createArrangement({
       tracks: [
         track('T', [ticked('c1', 0, 0), ticked('c2', RATE, 960), ticked('c3', 2 * RATE, 1920)]),
       ],
     });
-    attachTimeBase(a, timeBase);
-    setBpm(240); // c1 (0-1s) and c2 (.5-1.5s) now overlap, without an edit
-    (a as ArrangementImpl).recomputeStarts();
+    attachTimeBase(a, { ppqn: 960 });
+    // c1 (0-1s) and c2 (.5-1.5s) overlap now, without an edit.
+    a.setMusicalTime(single(240));
 
     expect(() => a.removeClip('c3')).not.toThrow();
     expect(clipIds(a, 'T')).toEqual(['c1', 'c2']);
@@ -413,15 +394,13 @@ describe('a track whose clips a tempo change made overlap (#1343)', () => {
   });
 
   it('updateTrack with a list that only takes clips away passes too', () => {
-    const { setBpm, timeBase } = tempoTimeBase();
     const a = createArrangement({
       tracks: [
         track('T', [ticked('c1', 0, 0), ticked('c2', RATE, 960), ticked('c3', 2 * RATE, 1920)]),
       ],
     });
-    attachTimeBase(a, timeBase);
-    setBpm(240);
-    (a as ArrangementImpl).recomputeStarts();
+    attachTimeBase(a, { ppqn: 960 });
+    a.setMusicalTime(single(240));
 
     expect(() =>
       a.updateTrack('T', (t) => ({ ...t, clips: t.clips.filter((c) => c.id !== 'c3') }))

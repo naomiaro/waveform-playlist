@@ -1,5 +1,5 @@
 import type { Tick, SchedulerEvent, SchedulerListener } from '../types';
-import type { TempoMap } from '../timeline/tempo-map';
+import type { TempoMap } from '@waveform-playlist/core';
 import type { MeterMap } from '../timeline/meter-map';
 
 export interface CountInEvent extends SchedulerEvent {

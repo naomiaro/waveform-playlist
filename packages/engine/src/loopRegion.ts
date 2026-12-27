@@ -5,7 +5,7 @@
  * they are the seconds it was set to.
  */
 
-import { clipTimeSeconds, clipTimeUnits } from '@waveform-playlist/core';
+import { CLIP_TIME_LIMIT_SECONDS, clipTimeSeconds, clipTimeUnits } from '@waveform-playlist/core';
 
 /** The tempo there is now. */
 interface LoopTempo {
@@ -48,6 +48,13 @@ export class LoopRegion {
     this._start = start;
     this._end = end;
     return moved;
+  }
+
+  /** Whether another tempo keeps both ends before the limit of clip times; an end that is past it already may be. */
+  canFollow(ticksToSeconds: (tick: number) => number): boolean {
+    return [this._start, this._end].every(({ tick, seconds }) => {
+      return ticksToSeconds(tick) < CLIP_TIME_LIMIT_SECONDS || seconds >= CLIP_TIME_LIMIT_SECONDS;
+    });
   }
 
   private _pointAt(seconds: number): Point {

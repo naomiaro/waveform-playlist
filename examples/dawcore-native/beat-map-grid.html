@@ -326,12 +326,12 @@
       const clipStartTick = Math.max(0, firstBeatTick - naturalFirstBeatTick);
 
       // Build tempo events — beatBpm from tick 0, per-beat BPMs from first beat
-      const tempoEvents = [{ tick: 0, bpm: beatBpm }];
+      const tempoEvents = firstBeatTick > 0 ? [{ tick: 0, bpm: beatBpm }] : [];
       let currentTick = firstBeatTick;
       for (let i = 0; i < beats.length - 1; i++) {
         const interval = beats[i + 1].time - beats[i].time;
         // Defensive: parseBeats dedupes, but a non-positive interval would
-        // make TempoMap.setTempo throw. Carry the previous tempo instead.
+        // make setMusicalTime() throw. Carry the previous tempo instead.
         if (interval > 0) {
           tempoEvents.push({ tick: currentTick, bpm: 60 / interval });
         }
@@ -353,25 +353,14 @@
     function applyTempoCurve(curve) {
       lastCurve = curve;
       transport.stop();
-      // Display BPM for the readout. First run: the callbacks aren't assigned
-      // yet, so this forwards and writes tick 0 — harmless, the clearTempos()
-      // + explicit tick-0 event below overwrite it. Repeat runs: the callbacks
-      // (assigned below) make editor.bpm display-only, and the transport's
-      // #407 guard refuses defaulted tick-0 writes on multi-entry maps anyway.
-      // No ordering of these statements can corrupt the final tick-0 entry.
-      editor.bpm = Math.round(curve.medianBpm);
-      transport.clearTempos();
-      transport.clearMeters();
-      transport.setMeter(4, 4);
-      for (const event of curve.tempoEvents) {
-        transport.setTempo(event.bpm, event.tick);
-      }
-      for (const meter of curve.meterChanges) {
-        transport.setMeter(meter.numerator, meter.denominator, meter.tick);
-      }
+      // Every tempo and time signature in one call: the arrangement owns them,
+      // the transport plays them and the ruler and grid draw them.
+      editor.arrangement.setMusicalTime({
+        tempos: curve.tempoEvents,
+        meters: curve.meterChanges,
+      });
       editor.secondsToTicks = (s) => transport.timeToTick(s);
       editor.ticksToSeconds = (t) => transport.tickToTime(t);
-      editor.meterEntries = curve.meterChanges;
     }
 
     // --- Handle loading independently or together ---

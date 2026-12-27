@@ -7,49 +7,11 @@ import { EditorEngine } from '../EditorEngine';
 import { fakeTake } from './helpers/fakeTake';
 import type { EngineState, PlayoutAdapter } from '../types';
 
-type Tempo = Pick<
-  PlayoutAdapter,
-  'ticksToSeconds' | 'secondsToTicks' | 'secondsToTicksExact' | 'setTempo'
->;
-
-/** One tempo, converted as the Tone.js adapter does. */
-function oneTempo(ppqn: number): Tempo {
-  let bpm = 120;
-  return {
-    setTempo: (next) => {
-      bpm = next;
-    },
-    ticksToSeconds: (tick) => (tick * 60) / (bpm * ppqn),
-    secondsToTicks: (seconds) => Math.round((seconds * bpm * ppqn) / 60),
-    secondsToTicksExact: (seconds) => (seconds * bpm * ppqn) / 60,
-  };
-}
-
-/** 120 bpm up to `tick`, then the tempo set there. */
-function tempoAt(ppqn: number): Tempo {
-  let change = { tick: Infinity, bpm: 120 };
-  const perTick = (bpm: number) => 60 / (bpm * ppqn);
-  return {
-    setTempo: (bpm, tick) => {
-      change = { tick: tick ?? 0, bpm };
-    },
-    ticksToSeconds: (tick) =>
-      Math.min(tick, change.tick) * perTick(120) +
-      Math.max(0, tick - change.tick) * perTick(change.bpm),
-    secondsToTicksExact: (seconds) => {
-      const at = change.tick * perTick(120);
-      return seconds <= at
-        ? seconds / perTick(120)
-        : change.tick + (seconds - at) / perTick(change.bpm);
-    },
-  };
-}
-
 function setUp({
-  tempo = oneTempo(960),
   ppqn = 960,
   arrangement = createArrangement(),
-}: { tempo?: Tempo; ppqn?: number; arrangement?: Arrangement } = {}) {
+  setMusicalTime,
+}: Pick<PlayoutAdapter, 'setMusicalTime'> & { ppqn?: number; arrangement?: Arrangement } = {}) {
   let position = 0;
   const loops: [boolean, number, number][] = [];
   const adapter = {
@@ -75,7 +37,7 @@ function setUp({
       loops.push([enabled, start, end]);
     },
     dispose: vi.fn(),
-    ...tempo,
+    setMusicalTime,
   } satisfies PlayoutAdapter;
   const engine = new EditorEngine({ adapter, arrangement });
   const loopOver = (start: number, end: number) => {
@@ -130,22 +92,17 @@ describe('a tempo change moves the loop', () => {
     }
   });
 
-  it('an engine with no adapter, and an adapter that converts nothing', () => {
+  it('an engine with no adapter', () => {
     const engine = new EditorEngine();
     engine.setLoopRegion(2, 2.6);
     engine.setTempo(140);
     expectRegion([engine.getState().loopStart, engine.getState().loopEnd], AT_140);
-
-    const plain = setUp({ tempo: { setTempo: () => {} } });
-    plain.loopOver(2, 2.6);
-    plain.engine.setTempo(140);
-    expectRegion(plain.region(), AT_140);
   });
 
   it.each([192, 960])(
     'and moves it back: the times it was set to, at %i ticks to the beat',
     (ppqn) => {
-      const { engine, region } = setUp({ tempo: oneTempo(ppqn), ppqn });
+      const { engine, region } = setUp({ ppqn });
       // Neither end is on a tick at 192.
       engine.setLoopRegion(1.2345, 2.6);
       expect(region()).toEqual([1.2345, 2.6]);
@@ -154,39 +111,20 @@ describe('a tempo change moves the loop', () => {
     }
   );
 
-  it('an adapter with whole ticks only: to the tick, once', () => {
-    const { secondsToTicksExact: _, ...tempo } = oneTempo(192);
-    const { engine, region } = setUp({ tempo, ppqn: 192 });
-    engine.setLoopRegion(2, 2.6);
-    expect(region()).toEqual([2, 2.6]);
-    for (const bpm of [140, 97.3, 120]) engine.setTempo(bpm);
-    expectRegion(region(), [2, 998 / 384]);
-  });
-
-  it('a start that alone goes to its tick reaches the adapter', () => {
-    const { secondsToTicksExact: _, ...tempo } = oneTempo(192);
-    const { engine, loops, region } = setUp({ tempo, ppqn: 192 });
-    engine.setLoopRegion(1.2345, 2);
-    engine.setTempo(120, 0);
-    expectRegion(region(), [474 / 384, 2]);
-    expect(loops[loops.length - 1]).toEqual([false, ...region()]);
-  });
-
   it('a tempo set at a tick moves what comes after it, also at the bpm there is', () => {
-    const { engine, loops, loopOver, region } = setUp({ tempo: tempoAt(960) });
+    const { engine, loops, loopOver, region } = setUp();
     loopOver(1.2345, 3);
     loops.length = 0;
     engine.setTempo(60, 3840);
     expect(region()[0]).toBe(1.2345);
     expect(region()[1]).toBeCloseTo(4, 8);
     expect(loops).toEqual([[true, ...region()]]);
-    // The bpm stays 60; what it applies to does not.
     engine.setTempo(60, 1920);
     expectRegion(region(), [1 + 2 * 0.2345, 5]);
   });
 
   it('a loop before the tempo that is set is not touched', () => {
-    const { engine, loops, loopOver, region } = setUp({ tempo: tempoAt(960) });
+    const { engine, loops, loopOver, region } = setUp();
     loopOver(1.2345, 1.777);
     loops.length = 0;
     engine.setTempo(60, 3840);
@@ -194,25 +132,17 @@ describe('a tempo change moves the loop', () => {
     expect(loops).toEqual([]);
   });
 
-  it('a tempo that is refused moves nothing', () => {
-    const refused = setUp({ tempo: { ...oneTempo(960), setTempo: () => false } });
-    refused.loopOver(2, 2.6);
-    refused.loops.length = 0;
-    refused.engine.setTempo(140);
-    expect(refused.region()).toEqual([2, 2.6]);
-    expect(refused.loops).toEqual([]);
-
-    const throwing = setUp({
-      tempo: {
-        ...oneTempo(960),
-        setTempo: () => {
-          throw new Error('no');
-        },
+  it('a tempo that the adapter cannot play moves nothing', () => {
+    const { engine, loops, loopOver, region } = setUp({
+      setMusicalTime: (time) => {
+        if (time?.tempos[0]?.bpm === 140) throw new Error('no');
       },
     });
-    throwing.loopOver(2, 2.6);
-    expect(() => throwing.engine.setTempo(140, 0)).toThrow('no');
-    expect(throwing.region()).toEqual([2, 2.6]);
+    loopOver(2, 2.6);
+    loops.length = 0;
+    expect(() => engine.setTempo(140)).toThrow('no');
+    expect(region()).toEqual([2, 2.6]);
+    expect(loops).toEqual([]);
   });
 
   it('a region set after the change is at the new tempo', () => {
@@ -332,7 +262,7 @@ describe('a new engine on the arrangement, given the loop in seconds', () => {
     first.engine.setTempo(140);
     const [start, end] = first.region();
     first.engine.dispose();
-    const next = setUp({ tempo: oneTempo(ppqn), ppqn, arrangement: first.arrangement });
+    const next = setUp({ ppqn, arrangement: first.arrangement });
     return { ...next, start, end };
   }
 

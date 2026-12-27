@@ -127,7 +127,7 @@ annotationStore.getAnnotations()[0].start; // about 1.71
 
 Under `WebAudioProvider`, dragging an edge and the boundary keys move `startTick` and `endTick`, as in `<daw-editor>`. An edge lands on a whole tick, and the seconds follow.
 
-- **The tempo is the engine's,** with every tempo set at a tick when the adapter has them (the native one); with Tone.js it is the one bpm.
+- **The tempo is the arrangement's** (`arrangement.musicalTime`), with every tempo set at a tick, on both adapters.
 - **A boundary key** moves an edge by 10 ms at the tempo there, and by one tick at the least.
 - **An annotation is a 128th note long at the least** (in a seconds-based list, 0.1 s).
 - **A musical [`snap`](/docs/react/guides/beats-and-bars#snap-to-grid)** (`'beat'`, `'1/16'`) snaps to the beats of the list, also where the tempo changes. The meter is the `BeatsAndBarsProvider`'s. The ruler, the clips, the selection and a seek go by that provider's one `bpm`: where it is not the engine's tempo (the engine has several, or another one), a snapped edge can lie beside the ruler's lines and beside a clip snapped to the same value. A time value (`'second'`), and a snap function of your own, work on the seconds: the edge lands on the tick nearest to that time.

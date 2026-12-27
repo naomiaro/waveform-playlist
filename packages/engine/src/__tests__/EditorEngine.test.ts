@@ -48,9 +48,7 @@ function createMockAdapter(): PlayoutAdapter {
     setTrackSolo: vi.fn(),
     setTrackPan: vi.fn(),
     setLoop: vi.fn(),
-    setTempo: vi.fn(),
-    ticksToSeconds: vi.fn((tick: number) => (tick * 60) / (960 * 120)),
-    secondsToTicks: vi.fn((seconds: number) => Math.round((seconds * 960 * 120) / 60)),
+    setMusicalTime: vi.fn(),
     dispose: vi.fn(),
   };
 }
@@ -1626,19 +1624,15 @@ describe('EditorEngine', () => {
       expect(state.ppqn).toBe(480);
     });
 
-    it('setTempo updates bpm and forwards to adapter', () => {
+    it('setTempo updates bpm and tells the adapter (engineTellsAdapter.test.ts has the rest)', () => {
       const adapter = createMockAdapter();
       const engine = new EditorEngine({ adapter });
       engine.setTempo(140);
       expect(engine.getState().bpm).toBe(140);
-      expect(adapter.setTempo).toHaveBeenCalledWith(140, undefined);
-    });
-
-    it('setTempo with atTick forwards to adapter', () => {
-      const adapter = createMockAdapter();
-      const engine = new EditorEngine({ adapter });
-      engine.setTempo(140, 960);
-      expect(adapter.setTempo).toHaveBeenCalledWith(140, 960);
+      expect(adapter.setMusicalTime).toHaveBeenLastCalledWith({
+        tempos: [{ tick: 0, bpm: 140, interpolation: 'step' }],
+        meters: [],
+      });
     });
 
     it('setTempo emits statechange', () => {
@@ -1647,38 +1641,6 @@ describe('EditorEngine', () => {
       engine.on('statechange', listener);
       engine.setTempo(140);
       expect(listener).toHaveBeenCalledTimes(1);
-    });
-
-    it('setTempo keeps prior bpm and emits nothing when the adapter refuses', () => {
-      const adapter = createMockAdapter();
-      adapter.setTempo = vi.fn().mockReturnValue(false); // transport multi-entry guard (#407)
-      const engine = new EditorEngine({ adapter });
-      const listener = vi.fn();
-      engine.on('statechange', listener);
-
-      engine.setTempo(140);
-
-      expect(engine.getState().bpm).toBe(120);
-      expect(listener).not.toHaveBeenCalled();
-    });
-
-    it('setTempo with the same bpm forwards again after an earlier refusal', () => {
-      const adapter = createMockAdapter();
-      adapter.setTempo = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
-      const engine = new EditorEngine({ adapter });
-
-      engine.setTempo(140); // refused — _bpm must NOT stick at 140
-      engine.setTempo(140); // consumer fixed the map (e.g. clearTempos) and retried
-
-      expect(adapter.setTempo).toHaveBeenCalledTimes(2);
-      expect(engine.getState().bpm).toBe(140);
-    });
-
-    it('setTempo treats a void-returning adapter as accepted', () => {
-      const adapter = createMockAdapter(); // setTempo: vi.fn() → returns undefined
-      const engine = new EditorEngine({ adapter });
-      engine.setTempo(140);
-      expect(engine.getState().bpm).toBe(140);
     });
   });
 

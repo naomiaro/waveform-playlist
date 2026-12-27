@@ -27,8 +27,6 @@ const track = (id: string, clips: ArrangementTrack['clips'] = []): ArrangementTr
 });
 const timeBase: ArrangementTimeBase = {
   ppqn: 960,
-  secondsToTicks: (s) => s * 1920,
-  ticksToSeconds: (t) => t / 1920,
 };
 /** What an engine does when it is built on the arrangement. */
 function attachEngine(arrangement: Arrangement): () => void {

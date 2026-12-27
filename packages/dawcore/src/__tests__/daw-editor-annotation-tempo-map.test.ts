@@ -171,12 +171,14 @@ describe('tick-based annotations of <daw-editor> with several tempos and no tick
     expect(a()).toMatchObject({ start: 2, end: 3 });
   });
 
-  it("read the adapter's exact tick, and its whole one when it has no other", async () => {
+  it('read the exact tick, also with an adapter that is not told the tempo', async () => {
     const { editor } = await mount();
     expect(editor._annotationSecondsToTicks(3.5005)).toBeCloseTo(3840.48, 6);
-    const whole = Object.assign(native(), { secondsToTicksExact: undefined });
-    const { editor: other } = await mount({ adapter: whole });
-    expect(other._annotationSecondsToTicks(3.5005)).toBe(3840);
+    const adapter = makeFakeAdapter().adapter as any;
+    delete adapter.setMusicalTime;
+    const { editor: other, a } = await mount({ adapter });
+    expect(other._annotationSecondsToTicks(3.5005)).toBeCloseTo(3840.48, 6);
+    expect(a()).toMatchObject({ start: 3.5, end: 5.5 });
   });
 });
 
@@ -229,7 +231,7 @@ describe('tick-based annotations of <daw-editor> while it has no engine', () => 
     expect(a()).toMatchObject({ start: 3.5, end: 4.5 });
   });
 
-  it('that are new and have ticks only get the seconds of the bpm; the others keep theirs', async () => {
+  it('that are new and have ticks only get the seconds of the tempos; the others keep theirs', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { editor, lane, a } = await takenOut();
     editor.bpm = 120;
@@ -241,13 +243,13 @@ describe('tick-based annotations of <daw-editor> while it has no engine', () => 
     await tick(2);
     expect(lane.annotations).toMatchObject([
       { id: 'a', start: 3.5, end: 5.5 },
-      { id: 'n', start: 4, end: 5 },
+      { id: 'n', start: 7.5, end: 9.5 },
       { id: 's', start: 9, end: 10 },
     ]);
     // It has seconds now, and keeps them as the others do.
     editor.bpm = 60;
     await tick(2);
-    expect(lane.annotations[1]).toMatchObject({ start: 4, end: 5 });
+    expect(lane.annotations[1]).toMatchObject({ start: 7.5, end: 9.5 });
     editor.adapter = native();
     await tick(3);
     expect(a()).toMatchObject({ start: 3.5, end: 5.5 });
@@ -262,10 +264,21 @@ describe('tick-based annotations of <daw-editor> while it has no engine', () => 
       '<daw-annotation id="n" start-tick="0" end-tick="1920"></daw-annotation>'
     );
     await tick(2);
-    expect(a()).toMatchObject({ id: 'n', start: 0, end: 1 });
+    expect(a()).toMatchObject({ id: 'n', start: 0, end: 1.5 });
     editor.bpm = 60;
     await tick(2);
-    expect(a()).toMatchObject({ id: 'n', start: 0, end: 1 });
+    expect(a()).toMatchObject({ id: 'n', start: 0, end: 1.5 });
+  });
+
+  it('that are new get their seconds in ticks of the ppqn the page has set meanwhile', async () => {
+    const { editor, lane } = await takenOut();
+    editor.ppqn = 480;
+    lane.insertAdjacentHTML(
+      'beforeend',
+      '<daw-annotation id="n" start-tick="6240" end-tick="7200"></daw-annotation>'
+    );
+    await tick(2);
+    expect(lane.annotations[1]).toMatchObject({ id: 'n', start: 12.5, end: 14.5 });
   });
 
   it('keep them when the page sets a ppqn, until the next engine', async () => {
@@ -277,8 +290,8 @@ describe('tick-based annotations of <daw-editor> while it has no engine', () => 
     editor.adapter = next;
     await tick(3);
     expect(a()).toMatchObject({
-      start: next.ticksToSeconds!(3840),
-      end: next.ticksToSeconds!(5760),
+      start: next.transport.tickToTime(3840 as never),
+      end: next.transport.tickToTime(5760 as never),
     });
   });
 
@@ -345,11 +358,6 @@ describe('tick-based annotations of <daw-editor> while it has no engine', () => 
     expect(a()).not.toEqual(before);
     editor._disposeEngine();
     expect(a()).toEqual(before);
-  });
-
-  it('the editor lets go of the adapter', async () => {
-    const { editor } = await takenOut();
-    expect(editor._engineAdapter).toBeNull();
   });
 
   it('follow the tick callbacks the page gives meanwhile', async () => {

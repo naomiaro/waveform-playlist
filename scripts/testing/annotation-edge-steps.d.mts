@@ -20,18 +20,6 @@ export type EngineStep =
   | { readonly do: 'swap' }
   | { readonly do: 'undo' };
 
-export interface EdgeTempoMap {
-  readonly ppqn: number;
-  ticksToSeconds(ticks: number): number;
-  /** Not rounded. */
-  secondsToTicks(seconds: number): number;
-  /** `bpm` from `tick` (default 0) on. */
-  setTempo(bpm: number, tick?: number): void;
-  /** What an engine reads and hands to the next adapter. */
-  musicalTime: Core.MusicalTime;
-  bpmFrom(tick: number): number | undefined;
-}
-
 export interface EdgeDrag {
   readonly seed: number;
   readonly id: string;
@@ -83,7 +71,6 @@ export interface EngineEdgeDrag extends EdgeDrag {
   readonly tempos: readonly { readonly bpm: number; readonly tick: number }[];
 }
 export function withEngineSteps(drag: EdgeDrag, options: { isInTicks: boolean }): EngineEdgeDrag;
-export function createEdgeTempoMap(): EdgeTempoMap;
 export function applyAppStep(list: List, step: AppStep): List;
 export function runEdgeDrag(
   core: typeof Core,

@@ -8,31 +8,24 @@
  * the adapter call and emits `statechange`.
  */
 
-import type { ClipTrack, DecidedPanLaw, ClipId, TrackId } from '@waveform-playlist/core';
+import type {
+  ClipTrack,
+  DecidedPanLaw,
+  ClipId,
+  MusicalTime,
+  TrackId,
+} from '@waveform-playlist/core';
 import {
   DEFAULT_SAMPLE_RATE,
   DEFAULT_SAMPLES_PER_PIXEL,
   DEFAULT_ZOOM_LEVELS,
-  constantTempo,
   isValidPpqn,
   selectedTrackAfterAbsence,
   shownValue,
 } from '@waveform-playlist/core';
 import { HeardPosition } from './heardPosition';
 import { LoopRegion } from './loopRegion';
-import {
-  firstTempoOf,
-  handOverMusicalTime,
-  hasTempo,
-  keepsSeveralTempos,
-  keepTempo,
-  playsAt,
-  noteFailedStart,
-  ownTimeOf,
-  releaseMusicalTime,
-  setTempoPlayer,
-  type TempoPlayer,
-} from './musicalTime';
+import { DEFAULT_BPM, conversionsOf, temposWith } from './musicalTime';
 import { outputLatencyOf, takeLatencyOf } from './latency';
 import { AdapterSync } from './adapterSync';
 import { ArrangementImpl } from './arrangement/Arrangement';
@@ -69,6 +62,14 @@ function validPpqn(value: number | undefined): number | undefined {
 
 type EventName = keyof EngineEvents;
 
+/** The living engines that told an adapter their tempos; it plays those of the last one. */
+const toldBy = new WeakMap<PlayoutAdapter, readonly EditorEngine[]>();
+
+const othersThatTold = (adapter: PlayoutAdapter, engine: EditorEngine): readonly EditorEngine[] =>
+  (toldBy.get(adapter) ?? []).filter((other) => other !== engine);
+
+const bpmOf = ({ tempos }: MusicalTime): number => tempos[0]?.bpm ?? DEFAULT_BPM;
+
 export class EditorEngine {
   private _arrangement: ArrangementImpl;
   private _stopFollowingArrangement: () => void;
@@ -90,8 +91,8 @@ export class EditorEngine {
   private _selectionEnd = 0;
   private _masterVolume = 1.0;
   private readonly _loop = new LoopRegion({
-    ticksToSeconds: (tick) => this._ticksToSeconds(tick),
-    secondsToTicks: (seconds) => this._secondsToTicksExact(seconds),
+    ticksToSeconds: (tick) => this._arrangement.tempo.ticksToSeconds(tick),
+    secondsToTicks: (seconds) => this._arrangement.tempo.secondsToTicks(seconds),
   });
   private _isLoopEnabled = false;
   /** Whether the adapter was last told to loop, a take left out (`_sendLoop`). */
@@ -102,12 +103,7 @@ export class EditorEngine {
   private _playedFrom = 0;
   /** What the adapter was told of the takes (`PlayoutAdapter.setRecording`). */
   private _toldRecording = false;
-  private _bpm: number;
-  /** The one tempo the clips and the loop were last placed at; `null` when
-   *  the adapter had several, or another one since. */
-  private _placedAt: number | null = null;
   private _measured: { tracks: readonly ClipTrack[]; duration: number } | null = null;
-  private readonly _tempoPlayer: TempoPlayer;
   private _ppqn: number;
   private _adapter: PlayoutAdapter | null;
   private _disposed = false;
@@ -162,8 +158,8 @@ export class EditorEngine {
 
     const timeBase = {
       ppqn: this._ppqn,
-      secondsToTicks: (seconds: number) => this._secondsToTicks(seconds),
-      ticksToSeconds: (tick: number) => this._ticksToSeconds(tick),
+      tellTime: (time: MusicalTime, caller?: string) => this._tellTime(time, caller),
+      followTempo: () => this._followTempo(),
       playback: {
         isPlaying: () => this._isPlaying,
         position: () => this.getCurrentTime(),
@@ -184,27 +180,18 @@ export class EditorEngine {
     }
     this.undoLimit = this._arrangement.undoLimit;
 
-    const ownTime = ownTimeOf(this._adapter, this._ppqn);
     try {
-      // The tempo is there before the clips are: they are on its beats.
-      this._bpm = handOverMusicalTime(this._arrangement, this._adapter, this._ppqn);
-      this._tempoPlayer = { adapter: this._adapter, ppqn: this._ppqn, bpm: () => this._bpm };
-
-      // Attach first (clips without a tick get one, the others go to their
-      // beats), then follow, then bring the adapter in step with the tracks that
-      // are already there.
+      // Attach first (the adapter is told the tempos, clips without a tick get
+      // one, the others go to their beats), then follow, then bring the adapter
+      // in step with the tracks that are already there.
       this._detachFromArrangement = attachTimeBase(this._arrangement, timeBase);
-      this._notePlace();
       try {
         if (options.bpm != null) this._startAtTempo(options.bpm);
       } catch (error) {
-        // Nobody will hold this engine to dispose it. The arrangement is as it
-        // was, with the tempos it was left at: what this adapter has by now is
-        // not asked for.
+        // Nobody will hold this engine to dispose it: the arrangement is as it was.
         this._detachFromArrangement(true);
         throw error;
       }
-      setTempoPlayer(this._arrangement, this._tempoPlayer);
       this._adapterSync = new AdapterSync(this._arrangement, this._adapter);
       this._stopFollowingArrangement = this._arrangement.onChange((change, at, removedTrackIds) =>
         this._onArrangementChange(change, at, removedTrackIds)
@@ -215,12 +202,10 @@ export class EditorEngine {
         // Nobody will hold this engine to dispose it: let go of the arrangement here.
         this._stopFollowingArrangement();
         this._detachFromArrangement();
-        releaseMusicalTime(this._arrangement, this._tempoPlayer);
         throw error;
       }
     } catch (error) {
-      // The adapter can be used again: what it was given is not the app's.
-      noteFailedStart(this._adapter, this._ppqn, ownTime);
+      this._letGoOfAdapter();
       throw error;
     }
     // Bounded playback (#608): adapters that self-terminate at an endTime
@@ -310,7 +295,7 @@ export class EditorEngine {
       loopStart: this._loop.start,
       loopEnd: this._loop.end,
       isLoopEnabled: this._isLoopEnabled,
-      bpm: this._bpm,
+      bpm: bpmOf(this._arrangement.musicalTime),
       ppqn: this._ppqn,
       canUndo: this.canUndo,
       canRedo: this.canRedo,
@@ -670,97 +655,97 @@ export class EditorEngine {
   }
 
   /**
-   * Set the tempo. `bpm` must be a finite number above 0 (core's
-   * `isValidTempo`): anything else throws before anything changes, a
-   * `TypeError` for a value that is not a finite number and a `RangeError`
-   * for one at or below 0. `atTick` is where the tempo starts (an adapter
-   * with a tempo map): `undefined` or `null` was not given; a value that is
-   * given must be a finite number of 0 or more, as a clip's `startTick`, or
-   * the call throws before the adapter is told.
-   * The bpm there is changes nothing, unless the adapter's tempos were changed
-   * since the clips were placed (`transport.clearTempos()`): they move then.
+   * Set a tempo on the arrangement, which owns them. `bpm` must be a finite
+   * number above 0 (core's `isValidTempo`) and `atTick`, where the tempo
+   * starts, a whole number of 0 or more; `undefined` or `null` was not given.
+   * Anything else throws before anything changes, a `TypeError` for a value
+   * that is not a finite number and a `RangeError` for one out of range.
+   *
+   * Without `atTick` it is the tempo of the whole timeline. It does not replace
+   * several: on a timeline with more than one tempo such a call is ignored with
+   * a warning (`arrangement.setMusicalTime()` replaces them).
    */
   setTempo(bpm: number, atTick?: number): void {
     // A bpm that cannot be played throws before anything changes, as the
     // tick below does, also on a disposed engine (#1027).
     assertValidTempo(bpm, 'setTempo: bpm');
-    // A tick that was not given is undefined or null (#985); one that is given
-    // passes the rule of a clip's `startTick`, before anything changes.
+    // A tick that was not given is undefined or null (#985).
     const tick = atTick ?? undefined;
-    if (tick !== undefined) assertNonNegative(tick, 'setTempo: atTick');
+    if (tick !== undefined) {
+      assertNonNegative(tick, 'setTempo: atTick');
+      if (!Number.isSafeInteger(tick)) {
+        throw new RangeError(
+          `[waveform-playlist] setTempo: atTick must be a whole number, got ${tick}`
+        );
+      }
+    }
     if (this._disposed) return;
-    if (tick === undefined && bpm === this._placedAt && this._isOnlyTempo(bpm)) {
-      // Nothing moves. The app has asked for it all the same: it takes the
-      // place of several tempos that are kept for the next adapter.
-      keepTempo(this._arrangement, this._tempoPlayer, bpm);
+    const time = this._arrangement.musicalTime;
+    if (tick === undefined && time.tempos.length > 1) {
+      console.warn(
+        `[waveform-playlist/engine] setTempo(${bpm}): the timeline has ${time.tempos.length} ` +
+          'tempos, and this call would replace them all. Pass the tick of the one to change, ' +
+          'or set them with arrangement.setMusicalTime()'
+      );
       return;
     }
-    const refusal = this._tempoRefusal(bpm, tick);
-    if (refusal) throw refusal;
-    this._applyTempo(bpm, tick);
+    this._requestTempo(bpm, tick, `setTempo(${bpm})`);
   }
 
-  /** Whether the adapter plays `bpm` and nothing else, as far as it says. */
-  private _isOnlyTempo(bpm: number): boolean {
-    return playsAt(this._adapter, this._ppqn, bpm) ?? true;
+  private _requestTempo(bpm: number, tick: number | undefined, caller: string): void {
+    const time = this._arrangement.musicalTime;
+    const tempos = temposWith(time, this._ppqn, bpm, tick);
+    this._arrangement.setMusicalTime({ ...time, tempos }, caller);
   }
 
-  /** The clips are where the adapter plays them now. */
-  private _notePlace(): void {
-    this._placedAt = this._isOnlyTempo(this._bpm) ? this._bpm : null;
+  /** The arrangement's tempos and time signatures, for the adapter. Throws when it cannot play them. */
+  private _tellTime(time: MusicalTime, caller = 'setMusicalTime'): void {
+    if (!this._loop.canFollow(conversionsOf(time, this._ppqn).ticksToSeconds)) {
+      throw new RangeError(
+        `[waveform-playlist] ${caller}: the loop would start or end at 2^22 s or later`
+      );
+    }
+    const adapter = this._adapter;
+    if (!adapter) return;
+    if (this._isPlaying) this._observeHeard(adapter);
+    toldBy.set(adapter, [...othersThatTold(adapter, this), this]);
+    adapter.setMusicalTime?.(time);
+    if (this._isPlaying) {
+      this._heard.tempoChanged(adapter.getCurrentTime(), this._contextTime(adapter));
+    }
   }
 
-  /** Something was put on a beat: at the tempo of the rest, or it does not count as placed. */
-  private _notePlacing(): void {
-    if (this._placedAt !== null && !this._isOnlyTempo(this._placedAt)) this._placedAt = null;
+  /** The loop stays on its beats, as the clips do. The adapter is told where
+   *  that is now, and goes on looping, or not, as before. */
+  private _followTempo(): void {
+    if (this._loop.followTempo() && this._adapter)
+      this._sendLoop(this._adapter, this._adapterLoops);
   }
 
   /**
-   * Why a tempo is refused before anything changes, or `null`: it would move a
-   * clip to the limit of clip times or past it (#1066), as an edit would be stopped.
+   * This engine is done with the adapter, at its end or after a failed start.
+   * If it told it last, the living engine that told it before does so again, or
+   * the adapter is told that none plays it. What the adapter throws at that is
+   * no failure of this engine.
    */
-  private _tempoRefusal(bpm: number, tick?: number): RangeError | null {
-    // Without the adapter's conversion the engine has one tempo and ignores
-    // the tick (`_ticksToSeconds`), so that preview is exact. With it, the
-    // adapter's preview; one that has none is previewed as a single tempo,
-    // and a tempo at a tick is then not checked.
-    const singleTempo = constantTempo(bpm, [4, 4], this._ppqn).ticksToSeconds;
-    const preview = !this._adapter?.ticksToSeconds
-      ? singleTempo
-      : tick === undefined
-        ? (this._adapter.previewTempo?.(bpm) ?? singleTempo)
-        : this._adapter.previewTempo?.(bpm, tick);
-    const overLimit = preview ? this._arrangement.startOverLimitWith(preview) : null;
-    return overLimit === null
-      ? null
-      : new RangeError(`[waveform-playlist] setTempo(${bpm}): ${overLimit}`);
-  }
-
-  /** `isGiven`: by the constructor's `bpm`, which does not replace several kept tempos. */
-  private _applyTempo(bpm: number, tick?: number, isGiven = false): void {
-    // Commit only when the adapter accepts (an explicit `false` means refused,
-    // e.g. the transport's multi-entry tempo-map guard — #407). Void-returning
-    // and absent adapters count as accepted.
+  private _letGoOfAdapter(): void {
     const adapter = this._adapter;
-    if (adapter && this._isPlaying) this._observeHeard(adapter);
-    if (adapter?.setTempo?.(bpm, tick) === false) return;
-    if (adapter && this._isPlaying)
-      this._heard.tempoChanged(adapter.getCurrentTime(), this._contextTime(adapter));
-    // Without the adapter's conversion there is one tempo, wherever it was set.
-    if (!tick || !adapter?.ticksToSeconds) this._bpm = bpm;
-    // The app may have changed the tempo at the start on the adapter itself.
-    else this._bpm = firstTempoOf(adapter) ?? this._bpm;
-    if (!isGiven || !keepsSeveralTempos(this._arrangement)) {
-      keepTempo(this._arrangement, this._tempoPlayer, bpm, tick);
+    if (!adapter) return;
+    const told = toldBy.get(adapter) ?? [];
+    const isLast = told[told.length - 1] === this;
+    const others = othersThatTold(adapter, this);
+    toldBy.set(adapter, others);
+    if (!isLast) return;
+    const next = others[others.length - 1] as EditorEngine | undefined;
+    try {
+      if (next) next._tellTime(next._arrangement.musicalTime);
+      else adapter.setMusicalTime?.(null);
+    } catch (error) {
+      console.warn(
+        '[waveform-playlist/engine] EditorEngine: the adapter was not let go of:',
+        error
+      );
     }
-    this._notePlace();
-    // The loop stays on its beats, as the clips do. The adapter is told where
-    // that is now (the native transport moved its own), and goes on looping, or
-    // not, as before.
-    if (this._loop.followTempo() && adapter) this._sendLoop(adapter, this._adapterLoops);
-    // The arrangement announces the recompute; the engine's listener sends
-    // every track to the adapter and emits statechange.
-    this._arrangement.recomputeStarts();
   }
 
   /**
@@ -851,7 +836,6 @@ export class EditorEngine {
     const e = Math.max(start, end);
     if (s === this._loop.start && e === this._loop.end) return;
     this._loop.set(s, e);
-    this._notePlacing();
     if (this._adapter) this._sendLoop(this._adapter, this._isLoopEnabled && this._mayLoop());
     this._emitStateChange();
   }
@@ -997,7 +981,6 @@ export class EditorEngine {
         // A listener of that stop has played again.
         if (options.keepAdapter && this._isPlaying) this.stop();
       },
-      () => releaseMusicalTime(this._arrangement, this._tempoPlayer),
       () => {
         this._disposed = true;
         this._stopFollowingArrangement();
@@ -1007,6 +990,7 @@ export class EditorEngine {
       () => {
         if (this._adapter) this._tellRecording(this._adapter, false);
       },
+      () => this._letGoOfAdapter(),
       () => this._detachDecodeContext?.(),
       () => {
         this._detachDecodeContext = null;
@@ -1048,23 +1032,25 @@ export class EditorEngine {
   // ---------------------------------------------------------------------------
 
   /**
-   * A `bpm` given to the constructor: as `setTempo(bpm)`, but one that is
-   * refused does not stop the build. An adapter that throws on it does.
+   * A `bpm` given to the constructor: as `setTempo(bpm)`, but one that would
+   * move a clip past the limit of clip times does not stop the build. An
+   * adapter that throws on it does.
    */
   private _startAtTempo(bpm: number): void {
-    if (bpm === this._bpm) {
-      // The clips are at it. An adapter that does not say its tempo is told.
-      if (!hasTempo(this._adapter, this._ppqn, bpm)) this._adapter?.setTempo?.(bpm);
-      return;
-    }
-    const refusal = this._tempoRefusal(bpm);
-    if (refusal === null) {
-      this._applyTempo(bpm, undefined, true);
+    const time = this._arrangement.musicalTime;
+    if (time.tempos.length > 1 && bpmOf(time) === bpm) return;
+    const { ticksToSeconds } = conversionsOf({ ...time, tempos: [{ tick: 0, bpm }] }, this._ppqn);
+    const problem =
+      time.tempos.length > 1
+        ? `the arrangement has ${time.tempos.length} tempos`
+        : this._arrangement.startOverLimitWith(ticksToSeconds);
+    if (problem === null) {
+      this._requestTempo(bpm, undefined, `EditorEngine: bpm ${bpm}`);
       return;
     }
     console.warn(
-      `[waveform-playlist/engine] EditorEngine: bpm ${bpm} is not set, the tempo stays at ${this._bpm}:`,
-      refusal
+      `[waveform-playlist/engine] EditorEngine: bpm ${bpm} is not set, the timeline starts at ` +
+        `${bpmOf(time)}: ${problem}`
     );
   }
 
@@ -1098,7 +1084,6 @@ export class EditorEngine {
     at: ArrangementVersions,
     removedTrackIds: readonly TrackId[]
   ): void {
-    this._notePlacing();
     this._clearSelectionIfGone(removedTrackIds);
     try {
       this._applyToAdapter(change, at);
@@ -1188,32 +1173,6 @@ export class EditorEngine {
     // The adapter can be past the end while the last of the loop is heard, and
     // after a wrap it is in the loop while the end is still heard.
     return Math.min(this.getCurrentTime(), this.getAudibleTime()) < this._loop.end;
-  }
-
-  /** Without an adapter's conversions there is one tempo. */
-  private _singleTempo() {
-    return constantTempo(this._bpm, [4, 4], this._ppqn);
-  }
-
-  private _ticksToSeconds(tick: number): number {
-    if (this._adapter?.ticksToSeconds) {
-      return this._adapter.ticksToSeconds(tick);
-    }
-    return this._singleTempo().ticksToSeconds(tick);
-  }
-
-  private _secondsToTicks(seconds: number): number {
-    if (this._adapter?.secondsToTicks) {
-      return this._adapter.secondsToTicks(seconds);
-    }
-    return Math.round(this._singleTempo().secondsToTicks(seconds));
-  }
-
-  /** Not rounded, where the adapter can: the loop's place between two ticks is kept. */
-  private _secondsToTicksExact(seconds: number): number {
-    if (this._adapter?.secondsToTicksExact) return this._adapter.secondsToTicksExact(seconds);
-    if (this._adapter?.secondsToTicks) return this._adapter.secondsToTicks(seconds);
-    return this._singleTempo().secondsToTicks(seconds);
   }
 
   private _emitStateChange(): void {
