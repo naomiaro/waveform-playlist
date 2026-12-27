@@ -113,6 +113,7 @@ A `setTempo` places every clip that has a tick on the tick grid of the engine it
 The arrangement owns the tempos and time signatures (`musicalTime`, `setMusicalTime()`); `engine.setTempo()` asks it. The engine tells its adapter what to play, before the tracks and before each change, and never reads a tempo from it. A new engine therefore plays what the arrangement has, in its `ppqn`, and moves a clip that is off its beat there, one whose audio is still loading too.
 
 - What an adapter was set to before its engine (`new NativePlayoutAdapter(audioContext, { tempo: 100 })`) is replaced, with a warning when it differs. While an engine plays a native transport, `transport.setTempo()`, `setMeter()` and the methods that remove one throw.
+- The tempos change only at rest: `setMusicalTime()` and `setTempo()` throw for another tempo while something plays or waits to, and during a take. Pause or stop first. The clips, the loop, the selection, the cursor and the place Stop returns to keep their beats.
 - `setTempo(bpm)` without a tick is ignored with a warning when there are several tempos: use `arrangement.setMusicalTime()`.
 - Time signatures that cannot be counted in the new `ppqn` (a beat or a bar line between two ticks) are left out, with a warning, and are there again with the next engine that can count them.
 - A `bpm` that is given to the engine is set as `setTempo(bpm)` sets it. When the arrangement has several tempos, or when a clip would pass the limit of clip times, it is not set, with a warning.

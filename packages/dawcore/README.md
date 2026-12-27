@@ -234,7 +234,7 @@ adapter.transport.on('countIn', ({ beat, totalBeats }) => {
 adapter.transport.connectTrackEffects('track-id', reverbNode, reverbNode);
 ```
 
-Tempos and time signatures are not among them. The arrangement owns them: set `editor.bpm`, `editor.timeSignature` and `editor.meterEntries`, or every tempo and time signature in one call with `editor.arrangement.setMusicalTime({ tempos, meters })`. While the editor has its engine, `adapter.transport.setTempo()`, `setMeter()` and the methods that remove one throw an error that says so.
+Tempos and time signatures are not among them. The arrangement owns them: set `editor.bpm`, `editor.timeSignature` and `editor.meterEntries`, or every tempo and time signature in one call with `editor.arrangement.setMusicalTime({ tempos, meters })`. The tempos change only while nothing plays or records. While the editor has its engine, `adapter.transport.setTempo()`, `setMeter()` and the methods that remove one throw an error that says so.
 
 ## Effects
 
@@ -2082,7 +2082,7 @@ grep -rnE "aria-current|\.playing" src
 
 ### An annotation's end edited while it plays moves the end of the play
 
-A play of an annotation (`playActive()`, or a click or Enter on a box or a list row, with the track's `continuous-play` off) ends where the annotation ends now: moved during the play (an attribute or property of its `<daw-annotation>`, an edge drag at its release, a boundary key, a linked neighbour, a tempo change for an annotation in ticks), playback goes on and ends there: nothing starts again, no count-in is played, and there is no `daw-stop` or `daw-play`. An end at the playhead or behind it stops playback at once, with one `daw-stop`, and the cursor returns to the annotation's start. An annotation removed during its play leaves the play the last end it had. A play that is still starting reads the end when it starts, and does not start when that end is at or before its start. Before, the play stopped at the end the annotation had when it started. The React editor does the same.
+A play of an annotation (`playActive()`, or a click or Enter on a box or a list row, with the track's `continuous-play` off) ends where the annotation ends now: moved during the play (an attribute or property of its `<daw-annotation>`, an edge drag at its release, a boundary key, a linked neighbour), playback goes on and ends there: nothing starts again, no count-in is played, and there is no `daw-stop` or `daw-play`. An end at the playhead or behind it stops playback at once, with one `daw-stop`, and the cursor returns to the annotation's start. An annotation removed during its play leaves the play the last end it had. A play that is still starting reads the end when it starts, and does not start when that end is at or before its start. Before, the play stopped at the end the annotation had when it started. The React editor does the same.
 
 **Find:** a page that edits annotations during playback:
 
@@ -2138,6 +2138,32 @@ editor.arrangement.setMusicalTime({
 });
 ```
 
+### The tempo changes only while nothing plays
+
+While the editor plays, waits to play (`isStarting`, a count-in) or records, until the take is saved, another `bpm` is ignored with a warning and `editor.bpm` still reads the tempo in use; `editor.arrangement.setMusicalTime()` and `editor.engine.setTempo()` throw an `Error`. Nothing has changed then. `timeSignature` and `meterEntries` are accepted at any time. Before, the tempo changed at once: every clip that sounded jumped to its new place, which skipped or repeated beats and could click. It may come back once audio can be stretched ([#1384](https://github.com/naomiaro/waveform-playlist/issues/1384)). Tempos and ramps set before Play are played through.
+
+At rest everything keeps its beat: the paused or stopped cursor, the place a Stop returns to and the selection now move with the clips and the loop. Before, they kept their seconds, so Play after a pause went on from another beat. The React editor does the same.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "\.bpm *=[^=]|setAttribute\(['\"]bpm|setTempo\(|setMusicalTime\(" .
+```
+
+**Replace with:** pause, set the tempo and play again, or make the tempo control unavailable between `daw-starting` or `daw-play` and `daw-pause` or `daw-stop`:
+
+```javascript
+// Before
+editor.bpm = 140;
+
+// After
+editor.pause();
+editor.bpm = 140;
+await editor.play(); // from the same beat
+```
+
+Code that seeks after a tempo change to put the cursor back on its beat goes. A page that loads a MIDI file and sets its tempo stops first: `editor.stop()`.
+
 ### Tick-based annotations are where the clips are when the timeline has several tempos
 
 An annotation with `start-tick` and `end-tick` now takes its `start` and `end` from the tempos of the arrangement, as the clips do, when the page sets no `secondsToTicks` / `ticksToSeconds`. After `editor.engine.setTempo(60, 960)` at 120 bpm, one on ticks 3840 to 5760 is at 3.5 to 5.5 s, where a clip on tick 3840 is. Before, the editor counted every tick at `editor.bpm`, the first tempo: the annotation stayed at 2 to 3 s, in its lane in time mode, in the list and when it was played. An edge drag and the boundary keys use the same tempos, so the edge stays under the pointer. The React editor does the same.
@@ -2190,14 +2216,11 @@ A loop that is set or switched on while a play with an end runs (a selection, an
 grep -rnE "setLoopRegion|setLoopEnabled|loopStart|loopEnd" src
 ```
 
-**Replace with:** code of yours that moves the loop after a tempo change goes. To keep a loop on its seconds, switch it off for the change and set it again (with the loop on, the native transport takes a position past the moved loop's end back into it):
+**Replace with:** code of yours that moves the loop after a tempo change goes. To keep a loop on its seconds, set it again after the change:
 
 ```javascript
-const { engine } = editor;
-engine.setLoopEnabled(false);
 editor.bpm = 140;
-engine.setLoopRegion(2, 2.6);
-engine.setLoopEnabled(true);
+editor.engine.setLoopRegion(2, 2.6);
 ```
 
 For a loop that is set during a selection or an annotation there is nothing to replace.

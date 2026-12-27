@@ -7,7 +7,7 @@
 '@dawcore/components': patch
 ---
 
-The arrangement owns the tempos and time signatures, and nothing else keeps them. `arrangement.musicalTime` reads them, before the first engine, while one plays and between two, and `arrangement.setMusicalTime({ tempos, meters })` replaces them; the clips and the loop move with their beats. `createArrangement` and `useCreateArrangement` take them as the option `musicalTime`. It is no undo step. `engine.setTempo()` and the `bpm`, `timeSignature` and `meterEntries` of `<daw-editor>` ask the arrangement.
+The arrangement owns the tempos and time signatures, and nothing else keeps them. `arrangement.musicalTime` reads them, before the first engine, while one plays and between two, and `arrangement.setMusicalTime({ tempos, meters })` replaces them; the clips, the loop, the selection and the cursor move with their beats, only while nothing plays or records. `createArrangement` and `useCreateArrangement` take them as the option `musicalTime`. It is no undo step. `engine.setTempo()` and the `bpm`, `timeSignature` and `meterEntries` of `<daw-editor>` ask the arrangement.
 
 **The Tone.js adapter plays several tempos and ramps:** clips, MIDI notes, the loop, bounded plays and the exported file, as the native transport does. It threw for a tempo at a tick.
 

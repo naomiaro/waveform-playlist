@@ -639,13 +639,11 @@ setLoopRegion((loopStart * 120) / 140, (loopEnd * 120) / 140);
 engine.setTempo(140);
 ```
 
-To keep a loop on its seconds, switch it off for the change and set it again. (With the loop on, the native transport takes a position past the moved loop's end back into it.)
+To keep a loop on its seconds, set it again after the change:
 
 ```tsx
-setLoopEnabled(false);
 engine.setTempo(140);
 setLoopRegion(loopStart, loopEnd); // the values from before the change
-setLoopEnabled(true);
 ```
 
 For a loop that is set during a selection or an annotation there is nothing to replace.
@@ -760,11 +758,39 @@ arrangement.setMusicalTime({
 
 To replace one list and keep the other: `arrangement.setMusicalTime({ ...arrangement.musicalTime, tempos })`. Code that sets the same tempos again on each new engine goes. Code that counts on 120 bpm after a new engine sets it.
 
+## The tempo changes only while nothing plays
+
+**Packages:** `@waveform-playlist/engine`, `browser`.
+
+`arrangement.setMusicalTime()` and `engine.setTempo()` throw an `Error` for another tempo while something plays, while a play waits to start (the audio context, a count-in) and during a take, until its clip is saved. Nothing has changed then. In v18 the tempo changed at once: every clip that sounded jumped to its new place, which skipped or repeated beats and could click. It may come back once audio can be stretched ([#1384](https://github.com/naomiaro/waveform-playlist/issues/1384)). Tempos and ramps set before Play are played through, and other time signatures are accepted at any time.
+
+At rest everything keeps its beat: the paused or stopped cursor, the place Stop returns to and the selection now move with the clips and the loop. In v18 they kept their seconds, so Play after a pause went on from another beat.
+
+**Find:**
+
+```bash
+grep -rnE "setTempo\(|setMusicalTime\(" src
+```
+
+**Replace with:** pause, set the tempo and play again, or make the tempo control unavailable while `isPlaying` or `isStarting` of `useIsPlaying()` is true:
+
+```tsx
+// Before
+engine.setTempo(140);
+
+// After, with pause and play from usePlaybackControls()
+pause();
+engine.setTempo(140);
+await play(); // from the same beat
+```
+
+A paused play with an end (a selection, an annotation) keeps its end's beat too. Code that seeks after a tempo change to put the cursor back on its beat goes.
+
 ## Tone.js's Transport runs at the tempos of the arrangement
 
 **Packages:** `@waveform-playlist/playout`, `browser`.
 
-While an engine plays the Tone.js adapter, `Tone.getTransport()` has the arrangement's tempos and its first time signature. What your app schedules on it in beats (`"4n"`, `"2:0:0"`, a `Tone.Loop`) is on the beats of the clips, through a seek, a loop and a tempo change. In v18 the Transport stayed at 120 bpm, or at the `bpm` your app gave it. What follows from that:
+While an engine plays the Tone.js adapter, `Tone.getTransport()` has the arrangement's tempos and its first time signature. What your app schedules on it in beats (`"4n"`, `"2:0:0"`, a `Tone.Loop`) is on the beats of the clips, through a seek, a loop and several tempos. In v18 the Transport stayed at 120 bpm, or at the `bpm` your app gave it. What follows from that:
 
 - **A `bpm` your app writes is put back,** with a warning that names `arrangement.setMusicalTime()`. In v18 it changed your own parts, and moved the clips off their times. The first adapter replaces the one you set before it.
 - **`Transport.timeSignature` is the arrangement's,** 4/4 when it has none.

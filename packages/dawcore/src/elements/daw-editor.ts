@@ -865,7 +865,8 @@ export class DawEditorElement
    *  "96bpm" or "12o"), as `<input type=range>` does; anything else is ignored
    *  with a warning, and the tempo stays as it was (#980: a tempo change moves
    *  the clips). So is a tempo at which a clip would start or end at 2^22 s
-   *  or later, or one that would replace the several tempos of the timeline.
+   *  or later, one that would replace the several tempos of the timeline, and
+   *  another tempo while the editor plays, waits to play or records.
    *  Removing the attribute sets 120.
    *  Read, it is the tempo in use: the engine's, also after a refusal. Without
    *  an engine it is the one asked for, else the last one there was; with both

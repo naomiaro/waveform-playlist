@@ -2090,6 +2090,8 @@ type PlayEvent<A> =
   | { readonly type: 'audioChanged' }
   /** No player: its build failed, or the media element did. Reported elsewhere. */
   | { readonly type: 'playerFailed' }
+  /** The tempo changed at rest: `moved` gives a place in seconds the seconds of its beat now. */
+  | { readonly type: 'tempoChanged'; readonly moved: (seconds: number) => number }
   | { readonly type: 'takeBegan' }
   | { readonly type: 'takesEnded' };
 
@@ -3450,8 +3452,10 @@ interface Arrangement {
    *  before the first engine they are taken as that engine's. */
   readonly musicalTime: MusicalTime;
   /** Replaces both lists; one passed as it was read stays: { ...arrangement.musicalTime, meters }. An empty list
-   *  is 120 bpm or 4/4. Not an undo step; announced as 'recompute'. With an engine the clips and the loop move with
-   *  their beats at once, without one when the next engine plays them. Throws and changes nothing: RangeError for a
+   *  is 120 bpm or 4/4. Not an undo step; announced as 'recompute'. With an engine the clips, the loop, the selection,
+   *  the cursor and the place Stop returns to move with their beats at once, without one when the next engine is there.
+   *  Throws and changes nothing: Error for other tempos while something plays or waits to, or a take is not saved yet
+   *  (pause or stop first; other time signatures are accepted); RangeError for a
    *  list that cannot be played or a clip moved to 2^22 s or past it; what the adapter throws when it cannot. */
   setMusicalTime(time: MusicalTime): void;
   readonly canPlay: boolean; // sources' canPlay (#1203): a press of Play would play; both editors read it, and a take waits for it
@@ -3463,7 +3467,7 @@ interface Arrangement {
 // plus the src of a loaded clip that carries BOTH src and audioBuffer (its buffer is used; nothing is fetched).
 // A loaded clip with src and no audioBuffer is not fetched and not in `sources` (it never gets audio from the arrangement). A source no state names any more is dropped
 // (its load aborted); named again, it is fetched again.
-// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v12'),
+// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v13'),
 // not by instanceof, so an arrangement made by another installed copy of the package is accepted when both use the same
 // key version (v1 until the mixer became undoable, v2 until addTrack took an index, v3 until addTrack became no undo step by default and addClip
 // was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id, v6 until the
@@ -3545,7 +3549,9 @@ interface RecordingTake {
 //   before anything changes, when the tempo would move a clip with a startTick to CLIP_TIME_LIMIT_SECONDS or past it).
 //   A request to the arrangement, which owns the tempos. atTick is a whole number of 0 or more; without it a timeline
 //   with several tempos ignores the call with a warning (arrangement.setMusicalTime() replaces them).
-//   setTempo() moves the clips that have a startTick and the loop region, which stay on their beats.
+//   Another tempo throws an Error while something plays or waits to, and during a take: pause or stop first.
+//   setTempo() moves the clips that have a startTick, the loop region, the selection, the position at rest and where
+//   stop() returns: all stay on their beats.
 //   A play with an end does not loop, also when the loop is set or switched on during it.
 // Zoom: zoomIn(), zoomOut(), setZoomLevel()
 // Events: on(event, listener), off(event, listener)

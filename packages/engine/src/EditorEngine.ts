@@ -664,6 +664,9 @@ export class EditorEngine {
    * Without `atTick` it is the tempo of the whole timeline. It does not replace
    * several: on a timeline with more than one tempo such a call is ignored with
    * a warning (`arrangement.setMusicalTime()` replaces them).
+   *
+   * Another tempo throws an `Error` while something plays or waits to, and
+   * during a take: pause or stop first.
    */
   setTempo(bpm: number, atTick?: number): void {
     // A bpm that cannot be played throws before anything changes, as the

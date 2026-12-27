@@ -306,13 +306,11 @@ The loop stays on its beats: a tempo change moves `loopStart` and `loopEnd` as i
 
 It does so for every tempo change: `engine.setTempo()` and `arrangement.setMusicalTime()`.
 
-To keep a loop on its seconds, switch it off for the change and set it again. With the loop on, the native transport takes a position past the moved loop's end back into it, and setting the loop again afterwards does not undo that:
+To keep a loop on its seconds, set it again after the change:
 
 ```typescript
-engine.setLoopEnabled(false);
 engine.setTempo(140);
 engine.setLoopRegion(2, 2.6);
-engine.setLoopEnabled(true);
 ```
 
 A play with an end (`play(start, end)`, `setPlayEnd(end)`) does not loop. A loop that is set or switched on during one starts to loop when the end is taken away (`setPlayEnd()`), or at the next play that has no end and starts before the loop's end.
@@ -341,7 +339,8 @@ engine.setZoomLevel(samplesPerPixel: number): void;
 // throws a RangeError. It is a request to the arrangement, which owns the tempos:
 // without atTick it is the tempo of the whole timeline, and one with several tempos
 // ignores it with a warning (arrangement.setMusicalTime() replaces them). Not an
-// undo step.
+// undo step. Another tempo throws an Error while something plays or waits to, and
+// during a take: pause or stop first.
 engine.setTempo(bpm: number, atTick?: number): void;
 ```
 
@@ -816,7 +815,7 @@ The loop is not handed on: give it to the new engine with `setLoopRegion()`, in 
 
 The new engine sends the tracks it finds to its adapter once, in its constructor, with their mix. If that call throws, the constructor throws and the engine is no longer attached to the arrangement. After `dispose()`, the engine's track, clip, mixer, recording and history methods still change the arrangement, but call no adapter and emit no `statechange`, and `setTempo()` changes nothing (a `bpm` or an `atTick` that cannot be played still throws). It holds no adapter any more: `play()` does nothing, and `pause()`, `stop()` and `seek()` do not reach a kept adapter that the next engine plays on. Selection, loop, zoom, the playback position and the master volume belong to the engine and start from their defaults in the new one.
 
-An arrangement plays through one engine at a time. Building a second engine on an arrangement whose first engine has not been disposed logs a console warning. Two engines alive on one arrangement is unsupported, in particular with different `ppqn`: the second engine's time base replaces the first's, so ticks the first engine gives later are computed with the second engine's. The `arrangement` option accepts only an object made by `createArrangement()`; anything else throws. `isArrangement(value)` (exported) tells whether a value is one, the way the engine checks it. The engine recognises an arrangement by a versioned `Symbol.for` key, not by `instanceof`, so one made by another installed copy of `@waveform-playlist/engine` (an app and a library that pin different versions) is accepted when both copies use the same key version. The keys are `@waveform-playlist/engine/arrangement/time-base/v12`, `@waveform-playlist/engine/arrangement/attach-decode/v11` and `@waveform-playlist/engine/arrangement/playback/v11` (v1 until the mixer became undoable, v2 until `addTrack` took an `index`, v3 until `addTrack` became no undo step by default and `addClip` was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id, v6 until the arrangement held the running takes, v7 until a take's latency became one number, v8 until `takeTrackIds`, v9 until a take told when its capture began, v10 until a change said which tracks it took away): an engine and an arrangement from copies on either side of such a change refuse each other.
+An arrangement plays through one engine at a time. Building a second engine on an arrangement whose first engine has not been disposed logs a console warning. Two engines alive on one arrangement is unsupported, in particular with different `ppqn`: the second engine's time base replaces the first's, so ticks the first engine gives later are computed with the second engine's. The `arrangement` option accepts only an object made by `createArrangement()`; anything else throws. `isArrangement(value)` (exported) tells whether a value is one, the way the engine checks it. The engine recognises an arrangement by a versioned `Symbol.for` key, not by `instanceof`, so one made by another installed copy of `@waveform-playlist/engine` (an app and a library that pin different versions) is accepted when both copies use the same key version. The keys are `@waveform-playlist/engine/arrangement/time-base/v13`, `@waveform-playlist/engine/arrangement/attach-decode/v13` and `@waveform-playlist/engine/arrangement/playback/v13` (v1 until the mixer became undoable, v2 until `addTrack` took an `index`, v3 until `addTrack` became no undo step by default and `addClip` was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id, v6 until the arrangement held the running takes, v7 until a take's latency became one number, v8 until `takeTrackIds`, v9 until a take told when its capture began, v10 until a change said which tracks it took away, v11 until the arrangement owned the tempos, v12 until a tempo change moved the cursor and the selection): an engine and an arrangement from copies on either side of such a change refuse each other.
 
 ### The Tempos and Time Signatures
 
@@ -842,7 +841,8 @@ arrangement.setMusicalTime({
 ```
 
 - An empty list means that none was set: 120 bpm, 4/4. Core's `tempoOf(arrangement.musicalTime, ppqn)` converts between seconds and ticks with it, and the engine and both editors convert with it too.
-- While an engine plays the arrangement, `setMusicalTime()` moves the clips and the loop with their beats at once. Without one the lists are kept, the clips keep their seconds, and the next engine plays the lists and moves the clips to their beats.
+- **The tempos change only at rest.** While something plays, a play waits to start or a take is being recorded or saved, `setMusicalTime()` and `engine.setTempo()` throw an `Error` for other tempos, also for one that starts after the playhead, and nothing changes. Pause or stop first, then play on. The same tempos again, or other time signatures, are accepted. A tempo change during playback may come once audio can be stretched ([#1384](https://github.com/naomiaro/waveform-playlist/issues/1384)). Tempos and ramps that are set before Play are played through without a break.
+- With an engine, the clips, the loop, the selection, the cursor and the place Stop returns to move with their beats at once: pause at beat 9, change the tempo, and Play goes on from beat 9. Without an engine the lists are kept, everything keeps its seconds, and the next engine plays the lists and moves it all to its beats.
 - It is no undo step. Each change that is heard or drawn elsewhere is announced to `subscribe()` as `'recompute'`, `engine.setTempo()` included.
 - It throws, and changes nothing, for a list that cannot be played (a `RangeError`: a list starts at tick 0, its ticks increase, a time signature begins on a bar line), for a tempo that would move a clip to 2^22 s or past it, and when the adapter throws on it.
 - Set many tempos with one `setMusicalTime()`: a loop of `engine.setTempo(bpm, tick)` moves every clip each time.
@@ -856,12 +856,12 @@ Both adapters play several tempos and ramps: clips, MIDI notes, the loop, bounde
 A new engine plays the tempos and time signatures the arrangement has: its adapter is told them before it gets the tracks, with the ticks in its `ppqn`. A clip that is off its beat there is moved to it, one whose audio is still loading too.
 
 - Time signatures that cannot be counted in the new `ppqn` (a beat or a bar line between two ticks) are left out, with a warning, and are there again with the next engine that can count them.
-- A `bpm` that is given to the engine is set as `setTempo(bpm)` sets it: an arrangement made at 140 bpm and given to an engine with `bpm: 100` is drawn and played at 100. When the arrangement has several tempos, or when a clip would pass the limit of clip times, it is not set, with a warning.
+- A `bpm` that is given to the engine is set as `setTempo(bpm)` sets it: an arrangement made at 140 bpm and given to an engine with `bpm: 100` is drawn and played at 100. When the arrangement has several tempos, when a clip would pass the limit of clip times, while the engine before it still plays, or during a take, it is not set, with a warning.
 - An adapter that throws on the tempos, or on the `bpm`, stops the build: the constructor throws, the engine is not attached to the arrangement, and the tempos stay with the arrangement for the next adapter. Dispose the adapter yourself, or build with it again.
 
 ### Your own Tone.js parts beside the clips
 
-With the Tone.js adapter, your app can schedule on `Tone.getTransport()` itself, in Tone's notation, and play, pause, seek, loop and change the tempo through the engine or the editor. `"4n"` is a quarter note of the song, `"2:0:0"` the start of its third bar, under one tempo, several, or a glide. The [Tone Transport example](https://naomiaro.github.io/waveform-playlist/next/examples/tone-transport) does it, with a readout of how far each event is from the clips.
+With the Tone.js adapter, your app can schedule on `Tone.getTransport()` itself, in Tone's notation, and play, pause, seek and loop through the engine or the editor. `"4n"` is a quarter note of the song, `"2:0:0"` the start of its third bar, under one tempo, several, or a glide. The [Tone Transport example](https://naomiaro.github.io/waveform-playlist/next/examples/tone-transport) does it, with a readout of how far each event is from the clips.
 
 ```typescript
 import * as Tone from 'tone';
@@ -878,7 +878,7 @@ Tone.getTransport().schedule((time) => hat.triggerAttackRelease('8n', time), '48
 
 - **Create the adapter before your parts.** A part made before it is on another Transport, which nobody starts. In React, make them once the provider is ready (`useIsPlaying().canPlay`), since `useToneAdapter` makes the adapter.
 - **Give the adapter a `ppqn` to count in ticks.** It is also the `PPQ` of Tone's Transport, so `"960i"` counts the ticks of a clip's `startTick`. Without one Tone has its own 192. Do not set `Tone.getTransport().PPQ` yourself: Tone keeps its parts in ticks and does not convert them, so the ones you have would play at the wrong speed. For the same reason an adapter leaves the PPQ as it is, with a warning, when something is on the Transport already or the PPQ would be above 15360. The clips are on their beats all the same. Tone calls back on every tick: about 1 ms of work for each second of play at 192 (at 120 bpm), 2 ms at 480 and 4 ms at 960.
-- **Change the tempo with `arrangement.setMusicalTime()`,** not with `Tone.getTransport().bpm`. A `bpm` your app writes is put back to the song's tempo, with a warning that names the call. Tone has it for about 50 ms, and your parts are back on the beat within half a second more; the clips do not move. The same half second follows a tempo change while the song plays.
+- **Change the tempo with `arrangement.setMusicalTime()`,** not with `Tone.getTransport().bpm`. A `bpm` your app writes is put back to the song's tempo, with a warning that names the call. Tone has it for about 50 ms, and your parts are back on the beat within half a second more; the clips do not move. The song's own tempo changes only while it is paused or stopped.
 - **Prefer `Tone.Loop` and `Transport.schedule()` where a fraction of a tick counts.** `Tone.Part` and `Tone.Sequence` round their events to whole ticks: at 90 bpm and 192 ticks a step can be 3.5 ms off. With 480 ticks or more an eighth and a sixteenth note are whole ticks.
 - **A time in beats that Tone turns into seconds stays in seconds.** `new Tone.FeedbackDelay('8n')` is as long as an eighth note was when it was made. To have it follow the tempo, sync it once it is made: `Tone.getTransport().syncSignal(delay.delayTime)`.
 - **Tone has one time signature.** It is the arrangement's first; `"2:0:0"` is counted in it when the part is made, so make such parts again after a new time signature.

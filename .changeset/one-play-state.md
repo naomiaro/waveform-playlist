@@ -10,7 +10,7 @@
 
 `WebAudioProvider`, `MediaElementProvider` and `<daw-editor>` run on one play state (#1341). Whether something plays, what, where it ends and where a Stop returns were kept three times, with small differences.
 
-Core: `createPlayback(port, cursor?)` holds the play state of a player and runs it, `playTransition(state, event, now)` is its rule, `shownPhase` and `isPlayingOrStarting` read it (types `Playback`, `PlaybackPort`, `PlayState`, `Play`, `PlayEvent`, `PlayFacts`, `PlayNews` and others).
+Core: `createPlayback(port, cursor?)` holds the play state of a player and runs it, `playTransition(state, event, now)` is its rule, `shownPhase` and `isPlayingOrStarting` read it (types `Playback`, `PlaybackPort`, `PlayState`, `Play`, `PlayEvent`, `PlayFacts`, `PlayNews` and others). The event `tempoChanged` tells a state at rest how its places move with their beats.
 
 A play that waits, for the audio context, an engine or the media player, is shown: `useIsPlaying().isStarting` (a new required field), and `isStarting` with the event `daw-starting` on `<daw-editor>`. Play/Pause says Pause and cancels it, Stop is available, Space and Escape cancel it, and the cursor is at its start at once.
 
