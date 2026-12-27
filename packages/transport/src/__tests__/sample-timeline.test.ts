@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { SampleTimeline } from '../timeline/sample-timeline';
-import { TempoMap } from '../timeline/tempo-map';
+import { TempoMap } from '@waveform-playlist/core';
 import type { Tick, Sample } from '../types';
 
 describe('SampleTimeline', () => {

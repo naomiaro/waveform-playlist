@@ -5,16 +5,14 @@ import {
   type AnnotationData,
   type AnnotationStore,
 } from '@waveform-playlist/core';
-import type { Arrangement, EditorEngine, PlayoutAdapter } from '@waveform-playlist/engine';
+import type { Arrangement, EditorEngine } from '@waveform-playlist/engine';
 import { engineTempo } from './engineTempo';
 
 export interface UseAnnotationSecondsOptions {
   annotationStore: AnnotationStore | undefined;
-  /** Says when the tempo has changed. */
+  /** Has the tempo, and says when it has changed. */
   arrangement: Arrangement;
   engineRef: RefObject<EditorEngine | null>;
-  /** The adapter of the engine there is, or of the one that arrives. */
-  adapterRef: RefObject<PlayoutAdapter | null>;
 }
 
 /**
@@ -81,7 +79,6 @@ export function useAnnotationSeconds({
   annotationStore,
   arrangement,
   engineRef,
-  adapterRef,
 }: UseAnnotationSecondsOptions): (engine: EditorEngine) => void {
   const arrivingRef = useRef<EditorEngine | null>(null);
 
@@ -92,7 +89,7 @@ export function useAnnotationSeconds({
       update: (fn) => annotationStore.update(fn),
       tempo: () => {
         const engine = arrivingRef.current ?? engineRef.current;
-        return engine && engineTempo(engine, adapterRef.current).ticksToSeconds;
+        return engine && engineTempo(engine, arrangement).ticksToSeconds;
       },
       warn: (message) => console.warn('[waveform-playlist] ' + message),
     });
@@ -107,7 +104,7 @@ export function useAnnotationSeconds({
         );
       }
     };
-  }, [annotationStore, engineRef, adapterRef]);
+  }, [annotationStore, engineRef, arrangement]);
 
   // Before any passive effect of the tree, so that a change a child makes in one is heard.
   useLayoutEffect(() => {

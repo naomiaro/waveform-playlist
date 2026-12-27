@@ -50,6 +50,20 @@ afterEach(() => {
 });
 
 describe('useCreateArrangement', () => {
+  it('gives the arrangement the tempos and time signatures of its options', () => {
+    const musicalTime = {
+      tempos: [{ tick: 0, bpm: 90, interpolation: 'step' as const }],
+      meters: [{ tick: 0, numerator: 3, denominator: 4 }],
+    };
+    let made: Arrangement | undefined;
+    const Probe: React.FC = () => {
+      made = useCreateArrangement(undefined, { musicalTime });
+      return null;
+    };
+    render(<Probe />);
+    expect(made?.musicalTime).toEqual(musicalTime);
+  });
+
   it('returns the same arrangement on every render and after a parent re-render with a new init function', () => {
     const seen: Arrangement[] = [];
     const Probe: React.FC<{ init: () => ArrangementTrack[] }> = ({ init }) => {

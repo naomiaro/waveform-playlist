@@ -1448,6 +1448,7 @@ function useCreateArrangement(
 ): Arrangement;
 
 interface UseCreateArrangementOptions {
+  musicalTime?: MusicalTime; // the first tempos and time signatures; later: arrangement.setMusicalTime(). Default: 120 bpm, 4/4
   loadSource?: LoadSource; // how a clip's source is fetched and decoded
   undoLimit?: number; // how many undo steps the arrangement keeps (default 100)
   sourceTimeout?: number; // ms; the total time one load may take. Default: no limit (Infinity)
@@ -1465,7 +1466,7 @@ function useArrangementSources(arrangement: Arrangement): ArrangementSourcesValu
 //   pendingCount, failedCount, isLoading }
 ```
 
-`useCreateArrangement` makes one arrangement per component instance and returns it on every render. `init` and `options` are read on the first render only, and only `loadSource`, `undoLimit`, `sourceTimeout` and `sourceStallTimeout` are read from the options (a limit that is neither `undefined` nor `null` and is not a number above 0 throws out of the render; a load that runs into one fails its source with an `Error` named `TimeoutError`, and `arrangement.retry(src)` starts it again); the initial tracks are not an undo step. An initializer that throws (a track of the wrong kind, a clip still loading on a MIDI track, a duplicate track id, two clips with one id on a track, clips on a track that overlap) throws out of the render, to the nearest error boundary above the calling component, not to a provider's `onError`. Under StrictMode the initializer runs twice and one result is kept. Creating an arrangement fetches nothing: `WebAudioProvider` attaches its first adapter's `AudioContext` as the decode context (and detaches it on unmount or an `<Activity>` hide, which aborts loads in flight; they start again on reveal). `useArrangementTracks` returns `arrangement.getTracks()`, loading clips included, and re-renders when the tracks change, not on a mixer change. `useArrangementSources` returns the same object until a source's status changes or a source is added or dropped. Both take a REQUIRED argument, so they work above the provider.
+`useCreateArrangement` makes one arrangement per component instance and returns it on every render. `init` and `options` are read on the first render only, and only `musicalTime`, `loadSource`, `undoLimit`, `sourceTimeout` and `sourceStallTimeout` are read from the options (a `musicalTime` that cannot be played throws out of the render, and so does a limit that is neither `undefined` nor `null` and is not a number above 0; a load that runs into one fails its source with an `Error` named `TimeoutError`, and `arrangement.retry(src)` starts it again); the initial tracks are not an undo step. An initializer that throws (a track of the wrong kind, a clip still loading on a MIDI track, a duplicate track id, two clips with one id on a track, clips on a track that overlap) throws out of the render, to the nearest error boundary above the calling component, not to a provider's `onError`. Under StrictMode the initializer runs twice and one result is kept. Creating an arrangement fetches nothing: `WebAudioProvider` attaches its first adapter's `AudioContext` as the decode context (and detaches it on unmount or an `<Activity>` hide, which aborts loads in flight; they start again on reveal). `useArrangementTracks` returns `arrangement.getTracks()`, loading clips included, and re-renders when the tracks change, not on a mixer change. `useArrangementSources` returns the same object until a source's status changes or a source is added or dropped. Both take a REQUIRED argument, so they work above the provider.
 
 ```tsx
 import {
@@ -2159,12 +2160,12 @@ function useStoredAnnotations(store: AnnotationStore): readonly AnnotationData[]
 ```
 
 - Validation, in every build: the initial list, `set`, `update`'s result and `beforeChange`'s result, each put in time order first. Every annotation needs finite numeric `start` and `end` (and finite ticks, when given), each time from 0 to less than 2^22 s on the clip-time grid (`isAnnotationTime`) and each given tick 0 or more; ids are unique; the list is all tick-based (both ticks) or all seconds-based; no annotation ends before it starts (equal is allowed); no two overlap (touching is fine). A tick-based list is judged on its ticks, a seconds-based one on the clip-time grid (an end of `0.1 + 0.2` touches a start of `0.3`). Otherwise a `TypeError` (`[waveform-playlist] Invalid annotations: ` and `annotation "<id>" needs numeric start and end (got <type> and <type>). …`, `two annotations have the id "<id>".`, `annotation "<id>" has a startTick or endTick that is not a number.`, or the sentence of `annotationProblemMessage`) and the store keeps its value.
-- The library's own edits that would break a rule (Escape or a preview release after the app added an annotation where the drag's bounds go, a boundary key, an `AnnotationList` action button) change nothing and warn, every build, once per drag: `[waveform-playlist] <annotationProblemMessage> The change is refused.` A drag move is computed over the current list. A carried neighbour the app moves during a drag is left where the app put it. A tick-based list is edited in ticks under `WebAudioProvider`: the drag and the boundary keys move `startTick`/`endTick` at the engine's tempo (the adapter's conversions, else the engine's one bpm), and an action button may change them. A musical `snap` value snaps to the beats of the list, any other by the seconds. An action that changes only the seconds of a tick-based annotation is refused with `[waveform-playlist] annotation "<id>" is tick-based: its start and end follow its startTick and endTick; change those. The change is refused.` Without a tempo (no engine yet, or `MediaElementProvider`) the drag, the keys and an action that changes its times are refused with `[waveform-playlist] annotation "<id>" is tick-based, and there is no tempo to move its ticks by: that needs a WebAudioProvider whose engine is ready. The change is refused.` (text and id edits, additions and removals are not). Seconds an app writes to the store without their ticks are put back under `WebAudioProvider`, with one warning per annotation.
+- The library's own edits that would break a rule (Escape or a preview release after the app added an annotation where the drag's bounds go, a boundary key, an `AnnotationList` action button) change nothing and warn, every build, once per drag: `[waveform-playlist] <annotationProblemMessage> The change is refused.` A drag move is computed over the current list. A carried neighbour the app moves during a drag is left where the app put it. A tick-based list is edited in ticks under `WebAudioProvider`: the drag and the boundary keys move `startTick`/`endTick` at the arrangement's tempos, and an action button may change them. A musical `snap` value snaps to the beats of the list, any other by the seconds. An action that changes only the seconds of a tick-based annotation is refused with `[waveform-playlist] annotation "<id>" is tick-based: its start and end follow its startTick and endTick; change those. The change is refused.` Without a tempo (no engine yet, or `MediaElementProvider`) the drag, the keys and an action that changes its times are refused with `[waveform-playlist] annotation "<id>" is tick-based, and there is no tempo to move its ticks by: that needs a WebAudioProvider whose engine is ready. The change is refused.` (text and id edits, additions and removals are not). Seconds an app writes to the store without their ticks are put back under `WebAudioProvider`, with one warning per annotation.
 - In a development build (`process.env.NODE_ENV` is not `'production'`, unset included; with no `process` at all nothing is frozen) the list, each annotation and its `lines` are frozen, including the objects passed in: an array write (`annotations.sort()`) throws in any code, a field assignment throws in strict code (every module). Copy first: `[...list].sort(…)`.
 - Subscribers are told synchronously after a change; one that throws is warned about and the others are still told.
 - Two `update`s in one tick both land, in either order, whoever makes them (an app write, a drag release, a boundary key, a list edit).
 - What the library writes: an edge drag keeps the bounds (`start` and `end`; in a tick-based list `startTick` and `endTick`, and the seconds follow) of every annotation it touched (also one moved back) and works out each move over the store's current list with them on top (a neighbour moved elsewhere stops the edge, or is carried by it, from where it is now). With the preview, the release writes the touched bounds, by id, onto the store's list as it is then (an annotation added during the drag stays, and so does any other edit made elsewhere, also a bound the app gave a neighbour the drag had moved; Escape writes nothing); without it every move writes them and Escape writes back the bounds each had before the drag moved it. The drag ends, clearing its preview, when the dragged annotation is removed (also "clear all"), when the app changes its times (those stay; a change to another annotation, and what `beforeChange` answers to a move, do not end it), when the provider is given another store, or on unmount. Without the preview what it had written goes back, in one more write just after; when an old place is covered now, the edges stay where the drag had them. During a drag with the preview, the boxes and the list show the store's current list with the drag's bounds on top. Boundary keys find the active annotation by id when the key is pressed; a key at a clamp changes nothing and tells nobody. List text, id and action edits find their row by id; a blur with unchanged text tells nobody.
-- Tick-based annotations follow the tempo under `WebAudioProvider`, as in `<daw-editor>`: their `start`/`end` are derived from the ticks (in the adapter's `ppqn`) by the engine's tempo map and written to the store in one `update`, when the tempo changes, when the store changes and when an engine is ready. `beforeChange` is asked and subscribers are told, as for any change; `current` from it leaves the old seconds, until it is asked again at the next change of the store or the tempo. No engine, no change. Ticks that give a time the store refuses: the seconds stay, with one warning. A tempo change cancels an annotation edge drag in progress, and so does an engine that leaves (a new `createAdapter`, an unmount of the provider): the edges go back. `MediaElementProvider` has no tempo and does none of this.
+- Tick-based annotations follow the tempo under `WebAudioProvider`, as in `<daw-editor>`: their `start`/`end` are derived from the ticks (in the adapter's `ppqn`) by the arrangement's tempos and written to the store in one `update`, when the tempo changes, when the store changes and when an engine is ready. `beforeChange` is asked and subscribers are told, as for any change; `current` from it leaves the old seconds, until it is asked again at the next change of the store or the tempo. No engine, no change. Ticks that give a time the store refuses: the seconds stay, with one warning. A tempo change cancels an annotation edge drag in progress, and so does an engine that leaves (a new `createAdapter`, an unmount of the provider): the edges go back. `MediaElementProvider` has no tempo and does none of this.
 - `beforeChange` is not called when the proposed list is the current array, nor for a list that fails validation (validation runs first).
 - Saving: `store.subscribe(() => save(store.getAnnotations()))`, or `useStoredAnnotations(store)` read in an effect.
 
@@ -3197,8 +3198,8 @@ interface EditorEngineOptions {
   attachDecodeContext?: boolean; // Default: true: an engine with an adapter gives its arrangement adapter.audioContext to decode with, and takes it away in dispose().
   // false: the host calls attachDecodeContext() itself. An engine without an adapter attaches nothing
   bpm?: number; // Set as setTempo(bpm) sets it: the clips of a passed arrangement move to their beats at it; refused when
-  // the timeline has several tempos. Default: the adapter's own tempo, else the one the engine before left the
-  // arrangement at (with every later tempo and time signature, PlayoutAdapter.musicalTime), else 120.
+  // the timeline has several tempos. Default: the arrangement's tempo, else 120; the adapter is told it, never
+  // asked for one (PlayoutAdapter.setMusicalTime).
   // Throws unless a positive finite number; null takes the default
   ppqn?: number; // Used when there is no adapter, or its ppqn is not a whole number from 1 to 2^53 - 1 (default 960); a given invalid one is ignored with a warning, null without one
 }
@@ -3207,6 +3208,7 @@ function createArrangement(options?: CreateArrangementOptions): Arrangement;
 
 interface CreateArrangementOptions {
   tracks?: readonly ArrangementTrack[]; // The first tracks. Not an undo step
+  musicalTime?: MusicalTime; // The first tempos and time signatures. Default: none set (120 bpm, 4/4)
   undoLimit?: number; // Maximum number of undo steps (default 100)
   loadSource?: LoadSource; // How a clip's source becomes an AudioBuffer. Default: defaultLoadSource
   // The two limits on a load, in milliseconds. Infinity: no limit; undefined or null: the default; any other
@@ -3454,6 +3456,16 @@ interface Arrangement {
   // 'failed' is a load that failed (no track changes) or a clip in the CURRENT tracks that could not be made from its audio
   // (it stays a LoadingClip; error.message is 'clip "<id>": <reason>'; other clips of the source are still loaded; a clip only an undo or redo state holds does not count)
   retry(src: ClipSource): void; // Start a source whose LOAD failed again. Does nothing for any other source, also one shown as failed because a clip could not be made
+  /** Every tempo and time signature that was set. The arrangement owns them: engine.setTempo() and <daw-editor>'s
+   *  bpm ask it, the adapter is told. Same object until it changes. Ticks of the engine that plays, or of the last one;
+   *  before the first engine they are taken as that engine's. */
+  readonly musicalTime: MusicalTime;
+  /** Replaces both lists; one passed as it was read stays: { ...arrangement.musicalTime, meters }. An empty list
+   *  is 120 bpm or 4/4. Not an undo step; announced as 'recompute'. With an engine the clips and the loop move with
+   *  their beats at once, without one when the next engine plays them. Throws and changes nothing: RangeError for a
+   *  list that cannot be played or a clip or the loop moved to 2^22 s or past it; Error for a call from inside an
+   *  adapter's own setMusicalTime(); what the adapter throws when it cannot. */
+  setMusicalTime(time: MusicalTime): void;
   readonly canPlay: boolean; // sources' canPlay (#1203): a press of Play would play; both editors read it, and a take waits for it
   holdFirstReady(): () => void; // Keep the first ready back until the returned function is called (tracks on their way:
   // a project being fetched). Holds add up; a second call of the function does nothing; after the first ready it does nothing
@@ -3463,7 +3475,7 @@ interface Arrangement {
 // plus the src of a loaded clip that carries BOTH src and audioBuffer (its buffer is used; nothing is fetched).
 // A loaded clip with src and no audioBuffer is not fetched and not in `sources` (it never gets audio from the arrangement). A source no state names any more is dropped
 // (its load aborted); named again, it is fetched again.
-// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v11'),
+// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v12'),
 // not by instanceof, so an arrangement made by another installed copy of the package is accepted when both use the same
 // key version (v1 until the mixer became undoable, v2 until addTrack took an index, v3 until addTrack became no undo step by default and addClip
 // was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id, v6 until the
@@ -3542,8 +3554,9 @@ interface RecordingTake {
 //   outputLatency, which the app gave, else what the browser reports, else 0)
 // State: setSelection(), setLoopRegion(), setLoopEnabled(), setMasterVolume(), setTempo() (throws a TypeError for a
 //   bpm that is not a finite number and a RangeError for one at or below 0, core's isValidTempo; throws a RangeError,
-//   before anything changes, when the tempo would move a clip with a startTick to CLIP_TIME_LIMIT_SECONDS or past it;
-//   with an adapter, a tempo at a tick is checked with its optional previewTempo(bpm, atTick?), else not checked).
+//   before anything changes, when the tempo would move a clip with a startTick, or the loop, to CLIP_TIME_LIMIT_SECONDS or past it).
+//   A request to the arrangement, which owns the tempos. atTick is a whole number of 0 or more; without it a timeline
+//   with several tempos ignores the call with a warning (arrangement.setMusicalTime() replaces them).
 //   setTempo() moves the clips that have a startTick and the loop region, which stay on their beats.
 //   A play with an end does not loop, also when the loop is set or switched on during it.
 // Zoom: zoomIn(), zoomOut(), setZoomLevel()
@@ -3577,6 +3590,8 @@ interface RecordingTake {
 //   plays, its view's rate and zoom included; returns the detach function.
 //   playbackSampleRate(arrangement): number | null and playbackSamplesPerPixel(arrangement): number | null —
 //   that rate and zoom, for the preview of a take; null with no editor.
+//   musicalTimePpqn(arrangement): number | null — the ppqn the ticks of `arrangement.musicalTime` are counted in: that
+//   of the engine that plays it, or of the last one; null before the first.
 //   endTakes(arrangement, takes?: readonly RecordingTake[]): void — ends and saves every running take, or those of
 //   `takes` that still run.
 //   announceArrangement(arrangement, announcer: Announcer): () => void — says the arrangement's edits, loads and
@@ -6601,11 +6616,41 @@ interface TempoChange {
 
 /** Every tempo and time signature that was set, in tick order, each list from
  *  tick 0 on. An empty list: nothing was set, which is 120 bpm and 4/4.
- *  A playout adapter's optional `musicalTime`: an engine that is disposed reads
- *  it, and the adapter of the next engine on the arrangement is given it. */
+ *  The arrangement owns it (arrangement.musicalTime, setMusicalTime()); an engine
+ *  tells it to its adapter (PlayoutAdapter.setMusicalTime). */
 interface MusicalTime {
   readonly tempos: readonly TempoChange[];
   readonly meters: readonly Readonly<MeterEntry>[];
+}
+
+/** Converts with `time`, whose ticks are counted in `ppqn`: seconds and ticks, not rounded, and the meters. An
+ *  empty list is 120 bpm or 4/4. Throws for tempos TempoMap.fromTempos refuses; the meters are not checked. */
+function tempoOf(time: MusicalTime, ppqn: number): SnapTempo;
+
+/** The tempos of a timeline, immutable: an edit returns a new map. From core (it was in @dawcore/transport). */
+class TempoMap {
+  constructor(ppqn?: number, bpm?: number); // defaults 960 and 120
+  static fromTempos(ppqn: number, tempos: readonly TempoChange[]): TempoMap; // throws for a list that is not one
+  readonly entries: readonly TempoEntry[]; // in tick order, frozen
+  readonly entryCount: number;
+  getTempo(atTick?: number): number;
+  withTempo(bpm: number, atTick?: number, options?: SetTempoOptions): TempoMap;
+  withoutTempo(atTick: number): TempoMap; // the one at tick 0 stays
+  withoutTempos(): TempoMap; // only the one at tick 0
+  ticksToSeconds(ticks: number): number;
+  secondsToTicks(seconds: number): number; // a whole tick
+  secondsToTicksExact(seconds: number): number;
+  beatsToSeconds(beats: number): number;
+  secondsToBeats(seconds: number): number;
+}
+interface TempoEntry {
+  readonly tick: number;
+  readonly bpm: number;
+  readonly interpolation: TempoInterpolation;
+  readonly secondsAtTick: number;
+}
+interface SetTempoOptions {
+  interpolation?: TempoInterpolation;
 }
 
 /** One meter segment that reaches into a tick range, from {@link meterSegmentsInRange}. */

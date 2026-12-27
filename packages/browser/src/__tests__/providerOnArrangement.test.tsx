@@ -788,7 +788,8 @@ describe('WebAudioProvider on an arrangement (#812)', () => {
     const [{ start }] = probe.timeline.tracks[0].clips;
 
     const broken = recordingAdapter();
-    broken.setTempo = () => {
+    broken.setMusicalTime = (time) => {
+      if (time === null) return; // let go of
       throw new Error('no tempo');
     };
     act(() => view.update({ createAdapter: async () => broken }));

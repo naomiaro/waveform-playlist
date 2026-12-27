@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { CountInPlayer } from '../audio/count-in-player';
-import { TempoMap } from '../timeline/tempo-map';
+import { TempoMap } from '@waveform-playlist/core';
 import { MeterMap } from '../timeline/meter-map';
 import type { Tick } from '../types';
 

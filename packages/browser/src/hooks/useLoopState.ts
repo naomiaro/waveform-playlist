@@ -1,13 +1,11 @@
 import { useState, useCallback, useEffect, useRef, type RefObject } from 'react';
 import { clipTimeSeconds, clipTimeUnits } from '@waveform-playlist/core';
-import type { Arrangement, EditorEngine, PlayoutAdapter } from '@waveform-playlist/engine';
+import type { Arrangement, EditorEngine } from '@waveform-playlist/engine';
 import { engineTempo } from '../providerInternals/engineTempo';
 
 export interface UseLoopStateProps {
   engineRef: RefObject<EditorEngine | null>;
-  /** The adapter of the engine there is, or of the one being seeded. */
-  adapterRef: RefObject<PlayoutAdapter | null>;
-  /** Says when the tempo has changed. */
+  /** Has the tempo, and says when it has changed. */
   arrangement: Arrangement;
 }
 
@@ -27,8 +25,8 @@ export interface LoopControls {
 type Beat = number;
 
 /** The tempo there is now, in quarter notes. */
-function tempoOf(engine: EditorEngine, adapter: PlayoutAdapter | null) {
-  const { ppqn, secondsToTicks, ticksToSeconds } = engineTempo(engine, adapter);
+function beatsOf(engine: EditorEngine, arrangement: Arrangement) {
+  const { ppqn, secondsToTicks, ticksToSeconds } = engineTempo(engine, arrangement);
   return {
     toBeat: (seconds: number): Beat => secondsToTicks(seconds) / ppqn,
     toSeconds: (beat: Beat): number => ticksToSeconds(beat * ppqn),
@@ -52,11 +50,7 @@ function secondsAt(beat: Beat, seconds: number, toSeconds: (beat: Beat) => numbe
  * outlive the engine, as the ticks of the clips do, and a new engine puts both
  * at the tempo it starts with.
  */
-export function useLoopState({
-  engineRef,
-  adapterRef,
-  arrangement,
-}: UseLoopStateProps): LoopControls {
+export function useLoopState({ engineRef, arrangement }: UseLoopStateProps): LoopControls {
   const [isLoopEnabled, setIsLoopEnabledState] = useState(false);
   const [loopStart, setLoopStartState] = useState(0);
   const [loopEnd, setLoopEndState] = useState(0);
@@ -77,25 +71,25 @@ export function useLoopState({
 
   const findBeats = useCallback(
     (engine: EditorEngine) => {
-      const { toBeat } = tempoOf(engine, adapterRef.current);
+      const { toBeat } = beatsOf(engine, arrangement);
       loopBeatsRef.current = {
         start: toBeat(loopStartRef.current),
         end: toBeat(loopEndRef.current),
       };
     },
-    [adapterRef]
+    [arrangement]
   );
 
   /** Put the region where `beats` are at the tempo of `engine`. */
   const moveToBeats = useCallback(
     (engine: EditorEngine, beats: { start: Beat; end: Beat }) => {
-      const { toSeconds } = tempoOf(engine, adapterRef.current);
+      const { toSeconds } = beatsOf(engine, arrangement);
       writeRegion(
         secondsAt(beats.start, loopStartRef.current, toSeconds),
         secondsAt(beats.end, loopEndRef.current, toSeconds)
       );
     },
-    [adapterRef, writeRegion]
+    [arrangement, writeRegion]
   );
 
   const setLoopEnabled = useCallback(

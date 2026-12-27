@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTrack } from '@waveform-playlist/core';
-import type { ArrangementTrack } from '@waveform-playlist/core';
+import type { ArrangementTrack, MusicalTime } from '@waveform-playlist/core';
 import { createArrangement, EditorEngine } from '../index';
 import type { Arrangement } from '../index';
 import { recordingAdapter } from './helpers/recordingAdapter';
@@ -94,12 +94,16 @@ describe('reorderTrack takes an integer index', () => {
 
 describe('setTempo takes an atTick that is a tick', () => {
   const setup = () => {
-    const adapter = recordingAdapter({ setTempoResult: 'void' });
+    const adapter = recordingAdapter({ timed: true });
     const engine = new EditorEngine({ adapter });
     adapter.reset();
     const onState = vi.fn();
     engine.on('statechange', onState);
-    const tempoCalls = () => adapter.rawCalls.filter((c) => c.method === 'setTempo');
+    /** The tempos it was told, in each call. */
+    const tempoCalls = () =>
+      adapter.rawCalls
+        .filter((c) => c.method === 'setMusicalTime' && c.args[0])
+        .map((c) => (c.args[0] as MusicalTime).tempos.map(({ tick, bpm }) => [tick, bpm]));
     return { engine, onState, tempoCalls };
   };
 
@@ -108,6 +112,7 @@ describe('setTempo takes an atTick that is a tick', () => {
     ['Infinity', Infinity, TypeError],
     ['a numeric string', '960', TypeError],
     ['a negative tick', -1, RangeError],
+    ['half a tick', 480.5, RangeError],
   ] as Array<[string, unknown, ErrorConstructor]>)(
     '%s throws before the adapter is called',
     (_label, value, errorClass) => {
@@ -123,10 +128,10 @@ describe('setTempo takes an atTick that is a tick', () => {
     }
   );
 
-  it('null is an atTick that was not given: the adapter gets undefined', () => {
+  it('null is an atTick that was not given', () => {
     const { engine, tempoCalls } = setup();
     engine.setTempo(100, null as unknown as number);
-    expect(tempoCalls().map((c) => c.args)).toEqual([[100, undefined]]);
+    expect(tempoCalls()).toEqual([[[0, 100]]]);
     expect(engine.getState().bpm).toBe(100);
     // The same bpm with no tick does nothing, also when the tick is null.
     engine.setTempo(100, null as unknown as number);
@@ -134,15 +139,16 @@ describe('setTempo takes an atTick that is a tick', () => {
     engine.dispose();
   });
 
-  it('a tick of 0 or more is passed on, a fraction included (as a clip start tick is)', () => {
+  it('a whole tick of 0 or more is where the tempo starts', () => {
     const { engine, tempoCalls } = setup();
     engine.setTempo(100, 0);
     engine.setTempo(90, 960);
-    engine.setTempo(80, 480.5);
-    expect(tempoCalls().map((c) => c.args)).toEqual([
-      [100, 0],
-      [90, 960],
-      [80, 480.5],
+    expect(tempoCalls()).toEqual([
+      [[0, 100]],
+      [
+        [0, 100],
+        [960, 90],
+      ],
     ]);
     engine.dispose();
   });
@@ -176,7 +182,7 @@ describe('a refused value is named as what it is (#1156)', () => {
     expect(() => three().reorderTrack('A', '0' as never)).toThrow(
       'reorderTrack: toIndex must be an integer, got the string "0"'
     );
-    const engine = new EditorEngine({ adapter: recordingAdapter({ setTempoResult: 'void' }) });
+    const engine = new EditorEngine({ adapter: recordingAdapter({ timed: true }) });
     expect(() => engine.setTempo('120' as never)).toThrow(
       'setTempo: bpm must be a finite number above 0, got the string "120"'
     );
@@ -207,13 +213,17 @@ describe('a refused value is named as what it is (#1156)', () => {
 
 describe('setTempo throws for a bpm that cannot be played (#1027)', () => {
   const setup = () => {
-    const adapter = recordingAdapter({ setTempoResult: 'void' });
+    const adapter = recordingAdapter({ timed: true });
     const engine = new EditorEngine({ adapter });
     engine.setTracks([track('A')] as never);
     adapter.reset();
     const onState = vi.fn();
     engine.on('statechange', onState);
-    const tempoCalls = () => adapter.rawCalls.filter((c) => c.method === 'setTempo');
+    /** The tempos it was told, in each call. */
+    const tempoCalls = () =>
+      adapter.rawCalls
+        .filter((c) => c.method === 'setMusicalTime' && c.args[0])
+        .map((c) => (c.args[0] as MusicalTime).tempos.map(({ tick, bpm }) => [tick, bpm]));
     return { engine, adapter, onState, tempoCalls };
   };
 
@@ -260,10 +270,7 @@ describe('setTempo throws for a bpm that cannot be played (#1027)', () => {
     const { engine, tempoCalls } = setup();
     engine.setTempo(0.5);
     engine.setTempo(97.25);
-    expect(tempoCalls().map((c) => c.args)).toEqual([
-      [0.5, undefined],
-      [97.25, undefined],
-    ]);
+    expect(tempoCalls()).toEqual([[[0, 0.5]], [[0, 97.25]]]);
     expect(engine.getState().bpm).toBe(97.25);
     engine.dispose();
   });

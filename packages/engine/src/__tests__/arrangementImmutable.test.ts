@@ -13,6 +13,7 @@ import type { SavedState } from '../arrangement/history';
 import { EMPTY_MIXER } from '../arrangement/mixer';
 import { recordingAdapter } from './helpers/recordingAdapter';
 import { loaded } from './helpers/loadedTracks';
+import { single } from './helpers/mapAdapter';
 import { sampleClip, toSamples } from './helpers/samples';
 
 const SAMPLE_RATE = 48000;
@@ -20,8 +21,6 @@ const SAMPLE_RATE = 48000;
 function timeBase() {
   return {
     ppqn: 960,
-    secondsToTicks: (seconds: number) => Math.round(seconds * 1920),
-    ticksToSeconds: (tick: number) => tick / 1920,
   };
 }
 
@@ -218,7 +217,7 @@ describe('a snapshot is a reference and is never written to', () => {
       edit(arrangement);
       arrangement.setTrackVolume('B', 0.1);
       arrangement.moveClip('c1', 500 / SAMPLE_RATE);
-      arrangement.recomputeStarts();
+      arrangement.setMusicalTime(single(90));
 
       expect(copyOf(before)).toEqual(asItWas);
     }
@@ -273,7 +272,7 @@ describe('frozen tracks', () => {
       (a) => void a.addTrack(track('D', [clip('d1', 0)])),
       (a) => a.reorderTrack('D', 0),
       (a) => a.removeTrack('B'),
-      (a) => a.recomputeStarts(),
+      (a) => a.setMusicalTime(single(90)),
       (a) => a.undo(),
       (a) => a.undo(),
       (a) => a.redo(),

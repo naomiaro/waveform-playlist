@@ -20,8 +20,7 @@ import { PlayoutAdapterContext, BLOCKED } from '../contexts/providerContexts';
 import { useSnapFunction } from '../hooks/useSnapFunction';
 import type { SnapFunction } from '../contexts/ClipInteractionContext';
 import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
-import { inTicks, mapAdapter, mountDragBench } from './helpers/annotationDragBench';
-import { recordingAdapter } from './helpers/arrangementProvider';
+import { inTicks, mountDragBench } from './helpers/annotationDragBench';
 
 /** The warnings about an annotation. */
 const said = (warn: { mock: { calls: unknown[][] } }) =>
@@ -118,26 +117,6 @@ describe('the tempo and the snap of an edge drag', () => {
 
   it('counts at the tempo where the edge is', async () => {
     expect(await dragged({ tempos }, 50)).toEqual([2160, 3.5]);
-  });
-
-  it.each([true, false])(
-    'reads the exact tick where the adapter has one (it does: %s)',
-    async (isExact) => {
-      const makeAdapter = () => {
-        const adapter = mapAdapter();
-        const whole = adapter.secondsToTicks!;
-        return Object.assign(adapter, {
-          // Off by a beat, to see which one is read.
-          secondsToTicks: (s: number) => whole(s) + (isExact ? 960 : 0),
-          ...(isExact ? {} : { secondsToTicksExact: undefined }),
-        });
-      };
-      expect(await dragged({ makeAdapter }, 50)).toEqual([2400, 2.5]);
-    }
-  );
-
-  it("counts at the engine's one bpm with an adapter that converts nothing", async () => {
-    expect(await dragged({ makeAdapter: () => recordingAdapter() }, 50)).toEqual([2400, 2.5]);
   });
 
   it.each([

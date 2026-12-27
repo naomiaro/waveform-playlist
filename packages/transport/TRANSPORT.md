@@ -101,7 +101,7 @@ interface SchedulerListener<T extends SchedulerEvent> {
 }
 ```
 
-`Tick` and `Sample` are branded types that prevent accidentally passing seconds where ticks or samples are expected. They are plain `number` at runtime — the brand exists only at compile time. Conversion functions are the canonical producers: `secondsToTicks()` returns `Tick`, `secondsToSamples()` returns `Sample`. Tests use `as Tick` / `as Sample` casts for literal values.
+`Tick` and `Sample` are branded types that prevent accidentally passing seconds where ticks or samples are expected. They are plain `number` at runtime — the brand exists only at compile time. Conversion functions are the canonical producers: `Transport.timeToTick()` returns `Tick`, `secondsToSamples()` returns `Sample`; core's `TempoMap` counts in plain numbers. Tests use `as Tick` / `as Sample` casts for literal values.
 
 - **`generate()`** — Produce events for a tick window `[fromTick, toTick)`. Called by the scheduler when the window expands. Each listener converts ticks to its native unit internally (MetronomePlayer stays in ticks, ClipPlayer converts to seconds).
 - **`consume()`** — Realize an event — create `AudioBufferSourceNode`, connect to audio graph, call `source.start()`. Each listener converts `event.tick` → seconds → audio time internally.
@@ -139,7 +139,7 @@ This conversion happens inside `consume()` — events carry transport time, and 
 Audio clips and music events live in different coordinate spaces:
 
 - **SampleTimeline** — The loop region and the playhead can be given in samples at the timeline's rate, typed as `Sample`. An audio clip holds seconds (`start`, `duration`, `offset`), which do NOT change when tempo changes. Also converts between ticks and samples via TempoMap (`ticksToSamples()` / `samplesToTicks()`).
-- **TempoMap** — Converts between ticks and seconds. `secondsToTicks()` returns branded `Tick`; `ticksToSeconds()` accepts `Tick`. Supports tempo changes at arbitrary tick positions with cached cumulative seconds for O(log n) lookups.
+- **TempoMap** — Converts between ticks and seconds. It is core's, and its ticks are plain numbers. Supports tempo changes at arbitrary tick positions with cached cumulative seconds for O(log n) lookups.
 - **MeterMap** — Time signature entries at tick positions. Determines beat unit (from denominator) and bar length (from numerator). See Meter Map section below.
 
 The scheduler works in integer ticks — `advance()` converts Clock seconds → ticks via TempoMap at entry. MetronomePlayer receives ticks directly; ClipPlayer converts ticks to seconds via TempoMap.
@@ -351,12 +351,11 @@ adapter.play(0);
 adapter.seek(5);
 
 // Access Transport for features beyond PlayoutAdapter
-adapter.transport.setTempo(140);
 adapter.transport.setMetronomeEnabled(true);
 adapter.transport.connectTrackEffects('vocals', reverbNode, reverbNode);
 ```
 
-The `transport` getter exposes the full Transport API for tempo, metronome, and effects — features that don't exist in the `PlayoutAdapter` interface.
+The `transport` getter exposes the full Transport API for the metronome, count-in, and effects — features that don't exist in the `PlayoutAdapter` interface. Tempos and time signatures come from the arrangement of the engine that plays the adapter (`arrangement.setMusicalTime()`, which reaches it as `setMusicalTime()`): `transport.setTempo()` and `setMeter()` throw while it does.
 
 ## Testing
 

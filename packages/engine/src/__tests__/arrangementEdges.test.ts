@@ -107,8 +107,8 @@ describe('an engine that cannot attach', () => {
     arrangement.subscribe(listener);
 
     const broken = recordingAdapter();
-    broken.secondsToTicks = () => {
-      throw new Error('tempo map broke');
+    broken.setMusicalTime = (time) => {
+      if (time) throw new Error('tempo map broke');
     };
     expect(
       () => new EditorEngine({ adapter: broken, arrangement, sampleRate: SAMPLE_RATE })
@@ -118,7 +118,7 @@ describe('an engine that cannot attach', () => {
     expect(arrangement.tracksVersion).toBe(version);
     expect(listener).not.toHaveBeenCalled();
     expect(arrangement.canUndo).toBe(true);
-    // Not attached: an edit needs no tempo map, and the next engine is the first.
+    // Not attached: the clip that is moved gets no tick, and the next engine is the first.
     expect(() => arrangement.moveClip('a1', 1000 / SAMPLE_RATE)).not.toThrow();
     new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE, ppqn: 192 });
     expect(warn).not.toHaveBeenCalled();
@@ -376,41 +376,14 @@ describe('changes delivered later than they were made', () => {
   });
 });
 
-describe('a clip edit whose tempo map throws', () => {
-  it('changes nothing and leaves no undo step', () => {
-    const adapter = recordingAdapter();
-    let fail = false;
-    adapter.secondsToTicks = (seconds: number) => {
-      if (fail) throw new Error('tempo map broke');
-      return Math.round(seconds * 1920);
-    };
-    const engine = new EditorEngine({ adapter, sampleRate: SAMPLE_RATE });
-    engine.setTracks(fixture());
-    const tracks = engine.getState().tracks;
-    fail = true;
-    expect(() => engine.moveClip('a1', 1000 / SAMPLE_RATE)).toThrow('tempo map broke');
-    expect(() => engine.trimClip('a2', 'left', 1000 / SAMPLE_RATE)).toThrow('tempo map broke');
-    expect(() => engine.splitClip('a1', 24000 / SAMPLE_RATE)).toThrow('tempo map broke');
-    expect(engine.canUndo).toBe(false);
-    expect(engine.getState().tracks).toBe(tracks);
-  });
-});
-
 describe('skipAdapter when the arrangement call throws', () => {
   it('leaves no mark behind: the next change is sent to the adapter', () => {
     const adapter = recordingAdapter();
-    let fail = false;
-    adapter.secondsToTicks = (seconds: number) => {
-      if (fail) throw new Error('tempo map broke');
-      return Math.round(seconds * 1920);
-    };
     const engine = new EditorEngine({ adapter, sampleRate: SAMPLE_RATE });
     engine.setTracks(fixture());
     adapter.reset();
 
-    fail = true;
-    expect(() => engine.moveClip('a1', 1000 / SAMPLE_RATE, true)).toThrow('tempo map broke');
-    fail = false;
+    expect(() => engine.moveClip('a1', NaN, true)).toThrow();
 
     engine.moveClip('a1', 1000 / SAMPLE_RATE);
     expect(adapter.calls.map((c) => c.method)).toEqual(['updateTrack']);
@@ -971,7 +944,7 @@ describe('an engine with another tick resolution (ppqn) takes over', () => {
 
 describe('a disposed engine', () => {
   it('does not ask its adapter for a tempo change', () => {
-    const adapter = recordingAdapter({ setTempoResult: true });
+    const adapter = recordingAdapter({ timed: true });
     const arrangement = createArrangement({ tracks: fixture() });
     const engine = new EditorEngine({ adapter, arrangement, sampleRate: SAMPLE_RATE });
     engine.dispose();

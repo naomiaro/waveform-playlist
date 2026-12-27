@@ -3,6 +3,7 @@ export * from './ids';
 export * from './types';
 export * from './utils';
 export * from './musicalTime';
+export * from './tempoMap';
 export * from './clipTimeHelpers';
 export * from './trackKind';
 export * from './spectrogramCanvasId';

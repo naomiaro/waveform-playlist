@@ -111,7 +111,6 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
   let _loopEnd = 0;
   let _audioInitialized = false;
   let _pendingInit: Promise<void> | null = null;
-  let _bpm = 120;
   let _soundFontCache = options?.soundFontCache;
   // Snapshot of the adapter's tracks, kept fresh by setTracks/addTrack/
   // updateTrack/removeTrack and the per-track control setters. Used by
@@ -530,41 +529,6 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
 
     get ppqn(): number {
       return _ppqn;
-    },
-
-    setTempo(bpm: number, atTick?: number): void {
-      if (atTick !== undefined) {
-        throw new Error(
-          'Multiple tempo changes not supported by TonePlayoutAdapter. ' +
-            'Use NativePlayoutAdapter from @dawcore/transport for multi-tempo support.'
-        );
-      }
-      _bpm = bpm;
-    },
-
-    setMeter(_numerator: number, _denominator: number, atTick?: number): void {
-      if (atTick !== undefined) {
-        throw new Error(
-          'Multiple meter changes not supported by TonePlayoutAdapter. ' +
-            'Use NativePlayoutAdapter from @dawcore/transport for multi-meter support.'
-        );
-      }
-      // No-op — Tone.js timeSignature is metadata-only, not used for scheduling
-    },
-
-    ticksToSeconds(tick: number): number {
-      return (tick * 60) / (_bpm * _ppqn);
-    },
-
-    /** Integer tick (engine `PlayoutAdapter.secondsToTicks` contract): the
-     *  exact position rounded once here, as NativePlayoutAdapter does. */
-    secondsToTicks(seconds: number): number {
-      return Math.round((seconds * _bpm * _ppqn) / 60);
-    },
-
-    /** Fractional tick position (engine `PlayoutAdapter.secondsToTicksExact`). */
-    secondsToTicksExact(seconds: number): number {
-      return (seconds * _bpm * _ppqn) / 60;
     },
 
     // --- Cross-context worklet support ---

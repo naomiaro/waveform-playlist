@@ -124,6 +124,10 @@ Task-specific notes live in project skills (`.claude/skills/<name>/SKILL.md`), l
 | `accessibility`        | building, changing or reviewing anything a user operates or perceives; WCAG questions; accessibility tests or issues |
 | `design-proposals`     | proposing a design, a fix or an option; removing or moving anything public                                           |
 | `react-patterns`       | writing or reviewing effects, contexts, stores, provider values                                                      |
+| `tempo-and-clocks`     | tempo maps, ticks and beats, time signatures, MIDI timing, sync with an outside clock                                |
+| `ppqn`                 | a ppqn or a tick: read, set, stored, rescaled; 960 against 192; triplets and tuplets on a tick grid                  |
+| `beat-detection`       | beat maps, a tempo map from a recording, hits, cutting a take at its hits                                            |
+| `warp-markers`         | time stretch, warp markers, audio that follows the tempo (not built yet)                                             |
 | `dnd-kit`              | any code that uses @dnd-kit; a drag that misbehaves                                                                  |
 | `unit-testing`         | writing or debugging a vitest test                                                                                   |
 | `mutation-testing`     | checking that new tests can fail                                                                                     |

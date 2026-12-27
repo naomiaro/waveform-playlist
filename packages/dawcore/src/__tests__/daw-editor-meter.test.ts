@@ -50,6 +50,8 @@ const SEVEN_EIGHT_AT_BAR_2: MeterEntry[] = [
   { tick: 3840, numerator: 7, denominator: 8 },
 ];
 
+const SEVEN_EIGHT_AT_5760: MeterEntry = { tick: 5760, numerator: 7, denominator: 8 };
+
 describe('timeSignature', () => {
   it('takes a valid meter', async () => {
     const editor = await mount();
@@ -162,15 +164,21 @@ describe('meterEntries', () => {
     expect(texts(warn)[0]).toMatch(/^\[dawcore\] daw-editor: meterEntries ignored: /);
   });
 
-  it('clears for null, undefined and an empty list, so timeSignature applies', async () => {
+  it('clears for null, undefined and an empty list: the first time signature is then the only one', async () => {
     const editor = await mount();
-    editor.timeSignature = [3, 4];
     for (const removal of [null, undefined, []]) {
-      editor.meterEntries = SEVEN_EIGHT_AT_BAR_2;
+      editor.meterEntries = [{ tick: 0, numerator: 3, denominator: 4 }, SEVEN_EIGHT_AT_5760];
       editor.meterEntries = removal;
       expect(editor.meterEntries).toBeUndefined();
-      expect(editor._meterEntries).toEqual([{ tick: 0, numerator: 3, denominator: 4 }]);
+      expect(editor.timeSignature).toEqual([3, 4]);
     }
+  });
+
+  it('a list of one is a timeSignature', async () => {
+    const editor = await mount();
+    editor.meterEntries = [{ tick: 0, numerator: 3, denominator: 4 }];
+    expect(editor.meterEntries).toBeUndefined();
+    expect(editor.timeSignature).toEqual([3, 4]);
   });
 
   it('keeps a copy: changing the given list afterwards changes nothing', async () => {
@@ -244,19 +252,16 @@ describe("the adapter's ppqn", () => {
   const enginePpqn = (editor: MeterEditor) =>
     (editor as unknown as { _engine: { getState(): { ppqn: number } } })._engine.getState().ppqn;
 
-  it('wins over a meterEntries list it cannot use: the list is cleared with a warning', async () => {
+  it('wins over a meterEntries list it cannot use: 4/4 is played, with a warning', async () => {
     const warn = silence();
     const editor = await mountWithMeter(1000, {
-      timeSignature: [3, 4],
       meterEntries: SEVEN_EIGHT_AT_BAR_2,
     });
     expect(editor.ppqn).toBe(1000);
     expect(enginePpqn(editor)).toBe(1000);
     expect(editor.meterEntries).toBeUndefined();
-    expect(editor._meterEntries).toEqual([{ tick: 0, numerator: 3, denominator: 4 }]);
-    expect(
-      texts(warn).some((text) => /adapter's ppqn 1000: meterEntries are cleared/.test(text))
-    ).toBe(true);
+    expect(editor.timeSignature).toEqual([4, 4]);
+    expect(texts(warn)).toEqual([expect.stringMatching(/adapter's ppqn 1000 and are left out: /)]);
   });
 
   it('wins over a time signature it cannot use: the meter becomes 4/4 with a warning', async () => {
@@ -265,23 +270,18 @@ describe("the adapter's ppqn", () => {
     expect(editor.ppqn).toBe(4);
     expect(enginePpqn(editor)).toBe(4);
     expect(editor.timeSignature).toEqual([4, 4]);
-    expect(
-      texts(warn).some((text) =>
-        /adapter's ppqn 4: timeSignature \[4, 32\] becomes 4\/4/.test(text)
-      )
-    ).toBe(true);
+    expect(texts(warn)).toEqual([expect.stringMatching(/adapter's ppqn 4 and are left out: /)]);
   });
 
-  it('keeps a meter it can use, without a warning', async () => {
+  it('keeps the ticks of a list it can use, with a warning that its bars are others', async () => {
     const warn = silence();
     const editor = await mountWithMeter(480, {
-      timeSignature: [7, 8],
       meterEntries: SEVEN_EIGHT_AT_BAR_2,
     });
     expect(editor.ppqn).toBe(480);
     expect(editor.meterEntries).toEqual(SEVEN_EIGHT_AT_BAR_2);
-    expect(editor.timeSignature).toEqual([7, 8]);
-    expect(warn).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toContain('puts their changes on other bars');
   });
 
   it('is ignored when it is not a number by core’s rule (the string "480"): the editor keeps its ppqn and the meter', async () => {
@@ -292,7 +292,7 @@ describe("the adapter's ppqn", () => {
       adapter,
       before: (e) => {
         stubPeakPipeline(e);
-        Object.assign(e, { timeSignature: [7, 8], meterEntries: SEVEN_EIGHT_AT_BAR_2 });
+        Object.assign(e, { meterEntries: SEVEN_EIGHT_AT_BAR_2 });
       },
     });
     mounted.push(editor);
@@ -301,7 +301,6 @@ describe("the adapter's ppqn", () => {
     expect(meterEditor.ppqn).toBe(960);
     expect(enginePpqn(meterEditor)).toBe(960);
     expect(meterEditor.meterEntries).toEqual(SEVEN_EIGHT_AT_BAR_2);
-    expect(meterEditor.timeSignature).toEqual([7, 8]);
     const dawcore = texts(warn).filter((text) => text.startsWith('[dawcore]'));
     expect(dawcore).toEqual([
       '[dawcore] the adapter\'s ppqn the string "480" is not a whole number from 1 to 2^53 - 1; <daw-editor> keeps 960',

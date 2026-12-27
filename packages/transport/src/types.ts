@@ -1,5 +1,3 @@
-import type { TempoInterpolation } from '@waveform-playlist/core';
-
 /** Branded type for tick positions — prevents accidentally passing seconds where ticks are expected. */
 declare const __tick: unique symbol;
 export type Tick = number & { readonly [__tick]: never };
@@ -73,17 +71,6 @@ export interface MeterEntry {
   denominator: number;
   /** Cached cumulative bar count from tick 0 to this entry. Derived — do not set manually. */
   readonly barAtTick: number;
-}
-
-export interface TempoEntry {
-  /** Tick position where this tempo starts */
-  readonly tick: Tick;
-  /** Beats per minute */
-  readonly bpm: number;
-  /** How to arrive at this BPM from the previous entry */
-  readonly interpolation: TempoInterpolation;
-  /** Cached cumulative seconds up to this tick (for O(log n) lookup). Derived — do not set manually. */
-  readonly secondsAtTick: number;
 }
 
 export interface TransportPosition {

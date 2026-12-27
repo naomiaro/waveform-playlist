@@ -1,5 +1,5 @@
 import type { Tick, SchedulerEvent, SchedulerListener, SchedulerListenerError } from '../types';
-import type { TempoMap } from '../timeline/tempo-map';
+import type { TempoMap } from '@waveform-playlist/core';
 import { assertValidLoopRange, assertLoopRangeSpansATick } from './loop-range';
 
 export interface SchedulerOptions {
@@ -162,8 +162,8 @@ export class Scheduler<T extends SchedulerEvent> {
   /** Convenience — converts seconds to ticks via TempoMap */
   setLoopSeconds(enabled: boolean, startSec: number, endSec: number): void {
     assertValidLoopRange('Scheduler.setLoopSeconds', enabled, startSec, endSec, 'second');
-    const startTick = this._tempoMap.secondsToTicks(startSec);
-    const endTick = this._tempoMap.secondsToTicks(endSec);
+    const startTick = this._tempoMap.secondsToTicks(startSec) as Tick;
+    const endTick = this._tempoMap.secondsToTicks(endSec) as Tick;
     assertLoopRangeSpansATick(
       'Scheduler.setLoopSeconds',
       enabled,

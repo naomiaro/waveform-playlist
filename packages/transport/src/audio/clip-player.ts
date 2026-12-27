@@ -1,7 +1,13 @@
 import { clipEndUnits, clipTimeUnits, scheduleLiveClipFades } from '@waveform-playlist/core';
-import type { PlayoutTrack, AudioClip, FadeType, ClipId, TrackId } from '@waveform-playlist/core';
+import type {
+  PlayoutTrack,
+  AudioClip,
+  FadeType,
+  ClipId,
+  TempoMap,
+  TrackId,
+} from '@waveform-playlist/core';
 import type { Tick, SchedulerEvent, SchedulerListener } from '../types';
-import type { TempoMap } from '../timeline/tempo-map';
 import type { TrackNode } from './track-node';
 
 export interface ClipEvent extends SchedulerEvent {
@@ -82,7 +88,7 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     this._tempoMap = tempoMap;
     for (const [source, info] of this._activeSources) {
       if (info.startTick === null || info.startSeconds === null) continue;
-      const startTick = tempoMap.secondsToTicks(info.startSeconds);
+      const startTick = tempoMap.secondsToTicks(info.startSeconds) as Tick;
       this._activeSources.set(source, { ...info, startTick });
     }
   }
@@ -144,9 +150,7 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
 
         // Use startTick when available, fall back to the tick of the start
         const clipTick: number =
-          clip.startTick !== undefined
-            ? clip.startTick
-            : (this._tempoMap.secondsToTicks(clip.start) as number);
+          clip.startTick !== undefined ? clip.startTick : this._tempoMap.secondsToTicks(clip.start);
 
         // Only schedule when the clip START falls within this window.
         // Clips that started in a previous window are already playing
@@ -310,9 +314,7 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
 
         // Start comparison in ticks (strict < to avoid double-scheduling)
         const clipTick: number =
-          clip.startTick !== undefined
-            ? clip.startTick
-            : (this._tempoMap.secondsToTicks(clip.start) as number);
+          clip.startTick !== undefined ? clip.startTick : this._tempoMap.secondsToTicks(clip.start);
 
         if (clipTick >= (newTick as number)) continue; // hasn't started yet
 

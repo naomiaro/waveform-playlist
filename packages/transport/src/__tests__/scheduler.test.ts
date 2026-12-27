@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Scheduler } from '../core/scheduler';
-import { TempoMap } from '../timeline/tempo-map';
+import { TempoMap } from '@waveform-playlist/core';
 import type { SchedulerEvent, SchedulerListener, SchedulerListenerError, Tick } from '../types';
 
 interface TestEvent extends SchedulerEvent {
