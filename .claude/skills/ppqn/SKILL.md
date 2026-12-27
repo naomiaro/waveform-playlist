@@ -52,6 +52,7 @@ So quintuplets are exact at 960 and not at 192, and septuplets at neither. Place
 - **Defaults hide mistakes.** The helpers of `packages/core/src/utils/beatsAndBars.ts` (`ticksPerBeat`, `ticksPerBar`, `ticksToSamples`, `samplesToTicks`) take 192 when no ppqn is passed. A call with a native engine's ticks and no ppqn is wrong by 5.
 - **React's musical snap and beats ruler count in core's `PPQN`, 192,** whatever the engine counts (`useSnapFunction.ts`, `useRulerChunkTicks.ts`). Their ticks stay inside the view; do not hand them to the engine.
 - **The arrangement remembers which ppqn its ticks are in** and rescales the clips when an engine with another attaches (`rescaleTick` in `packages/engine/src/arrangement/ticks.ts`; `packages/engine/CLAUDE.md`, "Attach prepares every state").
+- **Before an arrangement's first engine nothing is rescaled:** its ticks, of clips, tempos and time signatures alike, are taken as that engine's. Tick 3840 is bar 2 at 960 and bar 3 at 480 (4/4), with no error. `<daw-editor>` warns when its `meterEntries` were written for another ppqn (maintainer, 2026-12-27: a warning and no conversion, since converting that list alone would part it from the clips placed by tick).
 - **Ticks can be fractions on the way:** `secondsToTicksExact`. Round once, where a whole one is stored.
 - **A MIDI file has a division of its own.** `@dawcore/midi` hands out seconds, so it never reaches the app.
 
