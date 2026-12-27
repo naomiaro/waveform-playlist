@@ -394,8 +394,10 @@ describe('an outside change cancels a React drag (#848)', () => {
           await flush();
         });
       await startDrag(draggableOf('c', 'right'));
+      const { renderer } = manager!;
       await setMode('hidden');
       expect(manager!.dragOperation.status.idle).toBe(true);
+      expect(manager!.renderer).toBe(renderer);
       if (isLetGo) await moveAndDrop(250);
       expect(trimClip).not.toHaveBeenCalled();
 

@@ -209,6 +209,16 @@ describe('an end that is no release takes no position', () => {
     await wait();
     expect(log).toEqual(['cancel 20']);
   });
+
+  it('a stop by the page, and the release before React has drawn it', async () => {
+    await dragTo(20);
+    act(() => {
+      stop();
+      fire('pointerup', 60, { buttons: 0 });
+    });
+    await wait();
+    expect(log).toEqual(['cancel 20']);
+  });
 });
 
 describe('a finger that held', () => {

@@ -103,7 +103,6 @@ export class HoldPointerSensor extends PointerSensor {
     if (!view) return;
     const listeners = new AbortController();
     this.stopFollowing = () => listeners.abort();
-    const options = { capture: true, signal: listeners.signal };
     let isSettled = false;
     const onUp = (event: PointerEvent) => {
       if (event.pointerId !== press.pointerId) return;
@@ -124,14 +123,7 @@ export class HoldPointerSensor extends PointerSensor {
         event.target?.dispatchEvent(pointerEventLike(event, 'pointerup', view));
       })();
     };
-    view.addEventListener('pointerup', onUp, options);
-    view.addEventListener(
-      'pointercancel',
-      (event) => {
-        if (event.pointerId === press.pointerId) listeners.abort();
-      },
-      options
-    );
+    view.addEventListener('pointerup', onUp, { capture: true, signal: listeners.signal });
   }
 
   /**

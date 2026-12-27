@@ -9,4 +9,6 @@ React lost what the pointer did after the last frame: `@dnd-kit` drops the move 
 
 A release past the drag threshold (3 px) with no move before it is a drag; up to the threshold it is a click, as before. Escape, a `pointercancel` and a change that cancels a drag take no position. `useDragSensors` brings this to a `DragDropProvider` of your own.
 
+In React a clip drag also ends at once when an `Activity` hides the `ClipInteractionProvider` around it. Before, it lasted until the provider was shown again, with the grabbing cursor over the page.
+
 A test that dispatches its own `pointerup` gives it the position of the release: `new PointerEvent('pointerup')` without one is at 0, 0, and the drag now ends there.
