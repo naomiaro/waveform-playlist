@@ -33,7 +33,11 @@ const LARGEST_PPQ = 15360;
 /** What Tone keeps private and this file needs; `toneInternals.test.ts` checks each. */
 interface ToneInternals {
   /** `_lastUpdate`: up to where the clock has fired its ticks. `_loop` fires the rest. */
-  _clock: { _lastUpdate: number; _loop(): void };
+  _clock: {
+    _lastUpdate: number;
+    _loop(): void;
+    emit(event: 'start' | 'stop', time: number, ticks?: number): unknown;
+  };
   /** Every event on the Transport, repeated ones too, by id. */
   _scheduledEvents: object;
 }
@@ -528,15 +532,24 @@ export class SongTempo {
     const tick = wholeTick(this.map.tickAt(seconds));
     const isOnTick = this.map.tickAt(seconds) - tick < TICK_EPSILON;
     const early = isOnTick ? 0 : Math.min(time, seconds - this.map.secondsAt(tick));
+    const from = time - early;
+    const isAnnounced = from < this.clock._lastUpdate;
+    const wasRunning = transport.state === 'started';
     // Always: a Transport that is to stop at this very time would stay stopped.
-    transport.stop(time - early);
+    transport.stop(from);
     this.pausesAt = null;
-    this.write({ time: time - early, seconds: seconds - early });
+    this.write({ time: from, seconds: seconds - early });
     this.applyLoop();
-    this.atOneTempo(() => transport.start(time - early, `${tick}i`));
+    this.atOneTempo(() => transport.start(from, `${tick}i`));
     // Not the ticks before `time`: Tone would go through those of the play
     // before, which may be past the loop's end (Tone.js #1419).
     this.clock._lastUpdate = time;
+    // A `Tone.Loop` and a synced source go by the events. Tone sends them at once
+    // for a time it is past, and else with its next update: that finds one of the
+    // two at the same time, the start, and none before `time`.
+    if (isAnnounced) return;
+    if (wasRunning) this.clock.emit('stop', from);
+    if (from < time) this.clock.emit('start', from, tick);
   }
 
   /** Brings Tone to the song's tick: in a short stretch at another tempo, or with a jump. */
