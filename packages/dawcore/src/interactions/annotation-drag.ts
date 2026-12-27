@@ -324,6 +324,8 @@ export class AnnotationDragHandler {
     // move ends the drag here, and this move must not be written then.
     trackOwner(drag.track).list();
     if (this._drag !== drag) return;
+    // Its next drawing cancels it: a move writes nothing more.
+    if (drag.moved && this.isOutdated) return;
     const deltaPx = e.clientX - drag.startClientX;
     if (!drag.moved && isPastDragThreshold(deltaPx)) this._becomesDrag(drag);
     if (!drag.moved) return;

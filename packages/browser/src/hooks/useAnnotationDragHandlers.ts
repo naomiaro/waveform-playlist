@@ -383,6 +383,8 @@ export function useAnnotationDragHandlers({
         cancel();
         return;
       }
+      // The next drawing cancels it: a move writes nothing more.
+      if (drawnZoom !== undefined && dragGuard?.isZooming(drawnZoom)) return;
 
       // The dragmove event is dispatched BEFORE position.current is updated (happens
       // in a microtask), so the snapshot's position.current is stale. Use event.to
@@ -412,7 +414,18 @@ export function useAnnotationDragHandlers({
       drag.edges = moved.drag;
       drag.preview.publish(moved.list as AnnotationData[]);
     },
-    [samplesPerPixel, sampleRate, duration, linkEndpoints, abandon, cancel, edgeSnap, adapters]
+    [
+      samplesPerPixel,
+      sampleRate,
+      duration,
+      linkEndpoints,
+      abandon,
+      cancel,
+      edgeSnap,
+      adapters,
+      dragGuard,
+      drawnZoom,
+    ]
   );
 
   const onDragEnd = React.useCallback(

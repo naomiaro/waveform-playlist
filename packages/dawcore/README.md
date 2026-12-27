@@ -1905,6 +1905,22 @@ grep -rnE "samplesPerPixel|samples-per-pixel|ticksPerPixel|ticks-per-pixel|scale
 
 **Replace with:** nothing has to change. Where the drag must go on, wait for its release first.
 
+### A drag ends where the pointer is let go
+
+The release of a drag is one last move: a clip, a clip's edge, an annotation's edge, a track and a selection end at its position. Before, they stayed at the last `pointermove`, so a release elsewhere, with no move before it, was not counted; one with no move at all, more than 3 px from the press, moved nothing and is a drag now. Up to 3 px it is a click, as before. Escape and a `pointercancel` take no position.
+
+**Find:** tests that dispatch a `pointerup` themselves: `grep -rnE "pointerup|pointerUp" src test e2e`
+
+**Replace with:** the position of the release, which is 0, 0 when it is left out:
+
+```ts
+// Before
+timeline.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1 }));
+
+// After
+timeline.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, clientX: 160, clientY: 40 }));
+```
+
 ### A held spectrogram clip shows what its edge uncovers; a tempo or zoom change cancels a held clip
 
 - A track's `spectrogramConfig` is used when it is given before the track's first spectrogram is drawn (`addTrack({ renderMode, spectrogramConfig })`, or `updateTrack()` with the config first), and after the editor was removed from the page and put back. Before, the spectrogram was drawn with the editor's own config.

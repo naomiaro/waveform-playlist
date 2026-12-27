@@ -365,6 +365,50 @@ describe('an outside change cancels a React drag (#848)', () => {
       );
     }
 
+    // Hidden, the provider finishes no render, and dnd-kit's end waits for one.
+    it.each([
+      ['held', false],
+      ['held, and let go meanwhile', true],
+    ])('the provider of a clip %s is hidden: the drag is over at once', async (_name, isLetGo) => {
+      let show: (mode: 'visible' | 'hidden') => void;
+      const Page: React.FC = () => {
+        const [mode, setMode] = React.useState<'visible' | 'hidden'>('visible');
+        show = setMode;
+        return (
+          <React.Activity mode={mode}>
+            <ClipInteractionProvider>
+              <Probe />
+              <WaveformEditor />
+            </ClipInteractionProvider>
+          </React.Activity>
+        );
+      };
+      const { arrangement } = renderWithArrangement([track('A', [clip('c', 2, 1)])], {
+        children: <Page />,
+      });
+      await act(flush);
+      const trimClip = vi.spyOn(arrangement, 'trimClip');
+      const setMode = (mode: 'visible' | 'hidden') =>
+        act(async () => {
+          show(mode);
+          await flush();
+        });
+      await startDrag(draggableOf('c', 'right'));
+      const { renderer } = manager!;
+      await setMode('hidden');
+      expect(manager!.dragOperation.status.idle).toBe(true);
+      expect(manager!.renderer).toBe(renderer);
+      if (isLetGo) await moveAndDrop(250);
+      expect(trimClip).not.toHaveBeenCalled();
+
+      await setMode('visible');
+      expect(manager!.dragOperation.status.idle).toBe(true);
+      await startDrag(draggableOf('c', 'right'));
+      await moveAndDrop(290);
+      expect(trimClip).toHaveBeenCalledTimes(1);
+      expect(manager!.dragOperation.status.idle).toBe(true);
+    });
+
     it('a view that is not the one of the drag leaves it', async () => {
       await mountViews(2);
       const first = document.querySelector('[data-clip-container]')!;

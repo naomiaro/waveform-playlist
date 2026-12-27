@@ -3,6 +3,7 @@
 // let go where the page has hidden it, goes back as with Escape, as a held clip does, with the neighbour it
 // carried. The same in a list in seconds and in one in ticks.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { trackOwner } from '../annotations/track-annotations';
 import { makeFakeAdapter, mountEditor, stubPeakPipeline, tick } from './helpers/editor-harness';
 
 beforeAll(async () => {
@@ -111,6 +112,15 @@ describe.each([
     Object.assign(editor, ZOOMS[scaleMode]);
     send('pointerup', 50);
     expectBack();
+  });
+
+  it('is put back in one write when it is let go elsewhere before that zoom is drawn', async () => {
+    const { editor, lane, send, expectBack } = await held(unit, scaleMode);
+    Object.assign(editor, ZOOMS[scaleMode]);
+    const write = vi.spyOn(trackOwner(lane), 'write');
+    send('pointerup', 90);
+    expectBack();
+    expect(write).toHaveBeenCalledTimes(1);
   });
 
   it('goes back when it is moved before the other zoom is drawn', async () => {

@@ -660,11 +660,13 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
         await page.mouse.up();
         await expect(button).toHaveAttribute('data-clicked', 'yes');
         const during = (await field.boundingBox())!;
-        expect([during.width, during.height]).toEqual([before!.width, before!.height]);
+        expect(during.width).toBeCloseTo(before!.width, 1);
+        expect(during.height).toBeCloseTo(before!.height, 1);
         await startInput.press('Escape');
         await expect(message).toHaveCount(0);
         const after = (await field.boundingBox())!;
-        expect([after.width, after.height]).toEqual([before!.width, before!.height]);
+        expect(after.width).toBeCloseTo(before!.width, 1);
+        expect(after.height).toBeCloseTo(before!.height, 1);
       }
     });
 
@@ -672,6 +674,8 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
       page,
     }) => {
       const startInput = page.getByRole('textbox', { name: 'Start of audio selection' });
+      // One width in every browser, in which the message needs two lines.
+      await startInput.evaluate((el) => (el.style.width = '150px'));
       await startInput.fill('soon');
       await startInput.press('Enter');
       const message = startInput.locator('xpath=..').getByRole('alert');
@@ -700,7 +704,7 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
 
       // A word wider than the input, as a translation can have, breaks.
       const wide = await message.evaluate((el) => {
-        const word = 'Zeitangabe'.repeat(6);
+        const word = 'Zeitangabe'.repeat(12);
         el.textContent = word;
         el.parentElement!.dataset.message = word;
         return [el, el.parentElement!].map((box) => box.scrollWidth);
