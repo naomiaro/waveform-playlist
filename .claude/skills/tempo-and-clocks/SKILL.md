@@ -9,7 +9,7 @@ description: Use when changing, designing or reviewing code that converts betwee
 
 Where a statement comes from:
 
-- **(guide)**: one of the two guides, [Clocking](https://midimaze.com/articles/clocking-midi-and-word-clock) and [Tempo Mapping and Warping](https://midimaze.com/articles/tempo-mapping-and-warping-module-intro). Both are overview pages (read on 2026-12-27). Of the lessons they list, only the texts of "Ticks and Samples", "Putting Bar 1 on the Downbeat", "Identify Beat", "Mapping a Free-Time Performance", "Elastic Audio Algorithms", "Warp View in Pro Tools", the first three steps of "Audio Remixing with Elastic Audio, TCE Trim, and Soundbase" and the slides of the Elastic Audio lecture deck were read, pasted by the maintainer; a statement from one of them names it. The guides back nothing deeper than what is marked.
+- **(guide)**: one of the two guides, [Clocking](https://midimaze.com/articles/clocking-midi-and-word-clock) and [Tempo Mapping and Warping](https://midimaze.com/articles/tempo-mapping-and-warping-module-intro). Both are overview pages (read on 2026-12-27). Of the lessons they list, only the texts of "Ticks and Samples", "Putting Bar 1 on the Downbeat", "Identify Beat", "Mapping a Free-Time Performance", "Elastic Audio Algorithms", "Warp View in Pro Tools", the first three steps of "Audio Remixing with Elastic Audio, TCE Trim, and Soundbase", "Beat Detective" and the slides of the Elastic Audio lecture deck were read, pasted by the maintainer; a statement from one of them names it. The guides back nothing deeper than what is marked.
 - **(added)**: general knowledge that is in neither guide. Check it against the specification before building on it.
 - **(here)**: read in this repository. Paths are from its root.
 
@@ -136,6 +136,18 @@ Dragging an event stretches the audio between the pins around it:
 - **Moving a pin along the audio without stretching is an operation of its own,** to correct a pin that was set beside the hit.
 - **This is the marker list of the section above turned round (added).** Both are pairs of a time in the audio and a place on the timeline. Bar and beat markers move the grid to the audio, pins move the audio to the grid. Between two pins the speed is `source seconds / timeline seconds`, constant, as the tempo is between two markers.
 
+### Moving slices without a stretch (guide, Beat Detective)
+
+A take is cut at each hit and the pieces are moved to the grid. The hits keep their sound, because nothing is stretched. It suits sharp attacks; soft ones (voices, strings) need the stretch.
+
+1. **Select all tracks of the take together,** so that they are cut at the same points. The first hit found on each beat sets the cut: the close microphones decide and the overheads follow.
+2. **Say what the passage is:** its time signature, the bar and beat of both ends, and the smallest note played in it.
+3. **Cut** where the detected hits are, one trigger per hit and no other.
+4. **Move** the pieces, to the grid or to a groove taken from another part, by a chosen strength: at less than all of it, part of the player's timing stays.
+5. **Close the gaps** the moves leave, by lengthening the pieces, with a crossfade if wanted.
+
+Two things to plan for (added): a piece that moves earlier runs into the end of the one before it, and overlapping clips on a track are refused here, so the piece before is shortened in the same edit; and the whole operation on all tracks is one undo step.
+
 ### A recording locked to the song's grid (guide, Audio Remixing, steps 1 to 3)
 
 The reverse of mapping a performance: the song has its tempo, and a song, a stem or a loop with another one is fitted to it.
@@ -151,7 +163,7 @@ What else follows (added):
 - **Build a map from the beat times, one tempo per beat interval, unrounded:** `bpm = 60 / (next - this)`. The errors of the detected beats then stay in place. Rounding the tempos to whole numbers makes the beats drift from the audio.
 - **Beat detection fails in known ways:** half or double tempo, the right beats with the wrong "one", a missed or doubled beat, a loose first beat. Give the user a way to correct each. A missed beat is one interval at half the tempo.
 - **The time before the song start needs a tempo too,** and a readout has to say something there (a bar 0, or negative bars).
-- **All microphones of one take get the same cuts and the same stretch,** or their phases no longer agree.
+- **All microphones of one take get the same stretch as well as the same cuts,** or their phases no longer agree.
 - **`playbackRate` is not a stretch that keeps the pitch.** On an `AudioBufferSourceNode` it changes both.
 
 ## Here: who owns what
