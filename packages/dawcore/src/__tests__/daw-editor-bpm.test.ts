@@ -277,13 +277,13 @@ describe('<daw-editor> bpm after a tempo that was refused', () => {
     expect(updated.mock.calls.some(([map]: any) => map.has('bpm'))).toBe(false);
   });
 
-  it('set before there is an engine: kept, asked for, and then the tempo in use', async () => {
+  it('set before there is an engine: kept until the arrangement gets another tempo', async () => {
     const editor = document.createElement('daw-editor') as any;
     editor.setAttribute('bpm', '100');
     document.body.appendChild(editor);
     expect(editor.bpm).toBe(100);
     editor.arrangement.setMusicalTime(several(90));
-    expect(editor.bpm).toBe(100);
+    expect(editor.bpm).toBe(90);
     editor.adapter = makeMockAdapter();
     expect(editor.bpm).toBe(90);
     expect(editor.getAttribute('bpm')).toBe('100');

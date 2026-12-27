@@ -104,6 +104,8 @@ export class EditorEngine {
   private _ppqn: number;
   private _adapter: PlayoutAdapter | null;
   private _disposed = false;
+  /** The engine that played the adapter when this one took it, for `_letGoOfAdapter`. */
+  private _playedBefore: EditorEngine | undefined;
   // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
   private _listeners: Map<string, Set<Function>> = new Map();
 
@@ -698,9 +700,16 @@ export class EditorEngine {
 
   /** The arrangement's tempos and time signatures, for the adapter. Throws when it cannot play them. */
   private _tellTime(time: MusicalTime): void {
+    if (!this._loop.canFollow(conversionsOf(time, this._ppqn).ticksToSeconds)) {
+      throw new RangeError(
+        '[waveform-playlist] setMusicalTime: the loop would start or end at 2^22 s or later'
+      );
+    }
     const adapter = this._adapter;
     if (!adapter) return;
     if (this._isPlaying) this._observeHeard(adapter);
+    const lastPlayer = toldBy.get(adapter);
+    if (lastPlayer !== this) this._playedBefore = lastPlayer;
     toldBy.set(adapter, this);
     adapter.setMusicalTime?.(time);
     if (this._isPlaying) {
@@ -719,13 +728,24 @@ export class EditorEngine {
   private _letGoOfAdapter(): void {
     if (!this._adapter || toldBy.get(this._adapter) !== this) return;
     toldBy.delete(this._adapter);
-    this._adapter.setMusicalTime?.(null);
+    // An engine before this one that is still there plays the adapter again.
+    let last = this._playedBefore;
+    while (last?._disposed) last = last._playedBefore;
+    this._playedBefore = undefined;
+    if (last && last._adapter === this._adapter) last._takeAdapterBack(this._adapter);
+    else this._adapter.setMusicalTime?.(null);
+  }
+
+  private _takeAdapterBack(adapter: PlayoutAdapter): void {
+    // Not from the engine that had it since: that one is done with it.
+    toldBy.set(adapter, this);
+    this._tellTime(this._arrangement.musicalTime);
   }
 
   /** After a failed start: the adapter plays for the engine it had, or for none. */
   private _giveAdapterBack(lastPlayer: EditorEngine | undefined): void {
     try {
-      if (lastPlayer) lastPlayer._tellTime(lastPlayer._arrangement.musicalTime);
+      if (lastPlayer && this._adapter) lastPlayer._takeAdapterBack(this._adapter);
       else this._letGoOfAdapter();
     } catch (error) {
       console.warn(
@@ -1025,6 +1045,7 @@ export class EditorEngine {
    */
   private _startAtTempo(bpm: number): void {
     const time = this._arrangement.musicalTime;
+    if (time.tempos.length > 1 && bpmOf(time) === bpm) return;
     const { ticksToSeconds } = conversionsOf({ ...time, tempos: [{ tick: 0, bpm }] }, this._ppqn);
     const problem =
       time.tempos.length > 1

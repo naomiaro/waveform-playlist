@@ -85,14 +85,90 @@ describe('a meter the page sets', () => {
     expect(editor.meterEntries).toBeUndefined();
   });
 
-  it('is given to each new engine, as a bpm of the page is', async () => {
+  it('gives way to a later one of the arrangement, over a new engine too', async () => {
     const { editor } = await mount({ set: { timeSignature: [3, 4] } });
-    editor.arrangement.setMusicalTime({ tempos: [], meters: [meter(0, 7, 8)] });
+    const seven = [meter(0, 7, 8)];
+    editor.arrangement.setMusicalTime({ tempos: [], meters: seven });
     expect(editor.timeSignature).toEqual([7, 8]);
     const next = await reinsert(editor);
-    expect(editor.arrangement.musicalTime.meters).toEqual(THREE_FOUR);
-    expect(next.transport.getMeter()).toEqual({ numerator: 3, denominator: 4 });
+    expect(editor.arrangement.musicalTime.meters).toEqual(seven);
+    expect(next.transport.getMeter()).toEqual({ numerator: 7, denominator: 8 });
+  });
+
+  it("a swap: an arrangement keeps its own, and gets the page's when it has none", async () => {
+    const { editor, adapter } = await mount({ set: { timeSignature: [3, 4] } });
+    const other = createArrangement({
+      musicalTime: { tempos: [], meters: [meter(0, 7, 4)] },
+    });
+    editor.arrangement = other;
+    expect(editor.timeSignature).toEqual([7, 4]);
+    expect(other.musicalTime.meters).toEqual([meter(0, 7, 4)]);
+    editor.arrangement = createArrangement();
     expect(editor.timeSignature).toEqual([3, 4]);
+    expect(adapter.transport.getMeter()).toEqual({ numerator: 3, denominator: 4 });
+  });
+
+  it('timeSignature does not bring back a list of the page that was replaced', async () => {
+    const { editor, adapter } = await mount({ set: { meterEntries: CHANGING } });
+    editor.arrangement.setMusicalTime({ tempos: [], meters: [meter(0, 7, 4)] });
+    expect(editor.meterEntries).toBeUndefined();
+    editor.meterEntries = null; // there is no list to clear
+    expect(editor.timeSignature).toEqual([7, 4]);
+    editor.meterEntries = CHANGING;
+    editor.arrangement.setMusicalTime({ tempos: [], meters: [meter(0, 7, 4)] });
+    editor.timeSignature = [6, 4];
+    expect(editor.arrangement.musicalTime.meters).toEqual([meter(0, 6, 4)]);
+    expect(adapter.transport.getMeter(3840 as never)).toEqual({ numerator: 6, denominator: 4 });
+    expect(editor.timeSignature).toEqual([6, 4]);
+    expect(editor.meterEntries).toBeUndefined();
+  });
+
+  it('out of the page, the last one wins too: of the page, or of the app', async () => {
+    const { editor } = await mount();
+    const parent = editor.parentNode;
+    const seven = { tempos: [], meters: [meter(0, 7, 4)] };
+    editor.remove();
+    await tick(2);
+    editor.arrangement.setMusicalTime(seven);
+    editor.timeSignature = [3, 4];
+    editor.adapter = native();
+    parent.appendChild(editor);
+    await tick(2);
+    expect(editor.arrangement.musicalTime.meters).toEqual(THREE_FOUR);
+    editor.remove();
+    await tick(2);
+    editor.timeSignature = [5, 4];
+    editor.arrangement.setMusicalTime(seven);
+    editor.adapter = native();
+    parent.appendChild(editor);
+    await tick(2);
+    expect(editor.arrangement.musicalTime.meters).toEqual(seven.meters);
+  });
+
+  it('a list that was replaced and then cleared is not given to an empty arrangement', async () => {
+    const { editor } = await mount({ set: { meterEntries: CHANGING } });
+    editor.arrangement.setMusicalTime({ tempos: [], meters: [meter(0, 7, 4)] });
+    editor.meterEntries = null;
+    editor.arrangement = createArrangement();
+    expect(editor.arrangement.musicalTime.meters).toEqual([]);
+  });
+
+  it('that an adapter cannot count is not named when the arrangement has its own', async () => {
+    const { editor } = await mount({ set: { timeSignature: [5, 32] } });
+    editor.arrangement.setMusicalTime({ tempos: [], meters: [meter(0, 7, 4)] });
+    warn.mockClear();
+    await reinsert(editor, native({ ppqn: 100 }));
+    expect(editor.timeSignature).toEqual([7, 4]);
+    expect(warn.mock.calls.flat().join(' ')).not.toContain('timeSignature');
+  });
+
+  it('timeSignature beside a list in use is read at once, and used when the list is cleared', async () => {
+    const { editor } = await mount({ set: { meterEntries: CHANGING } });
+    editor.timeSignature = [5, 4];
+    expect(editor.timeSignature).toEqual([5, 4]);
+    expect(editor.arrangement.musicalTime.meters).toEqual(CHANGING);
+    editor.meterEntries = null;
+    expect(editor.arrangement.musicalTime.meters).toEqual([meter(0, 5, 4)]);
   });
 
   it('timeSignature does not replace several time signatures it did not set', async () => {
@@ -194,7 +270,7 @@ describe('an arrangement with tempos and time signatures, before an engine', () 
     expect(editor.meterEntries).toEqual([meter(0, 4, 4), meter(4000, 7, 8)]);
   });
 
-  it('gives way to what the page set', async () => {
+  it('gives way to what the page set after it', async () => {
     const arrangement = createArrangement({
       musicalTime: { tempos: [{ tick: 0, bpm: 90 }], meters: THREE_FOUR },
     });

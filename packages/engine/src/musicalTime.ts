@@ -82,12 +82,25 @@ export function countedIn({ tempos, meters }: KeptTime, ppqn: number): KeptTime 
   };
 }
 
-/** `kept` with what the app asks for. A list that is what it was keeps the ticks it was given in. */
-export function keptWith(kept: KeptTime, asked: MusicalTime, ppqn: number | null): KeptTime {
+/**
+ * `kept` with what the app asks for. A list that is what it was keeps the ticks
+ * it was given in. Time signatures that `ppqn` left out read as an empty list:
+ * `areMetersPassedOn` says that the app gave that very list back, and did not
+ * ask for none.
+ */
+export function keptWith(
+  kept: KeptTime,
+  asked: MusicalTime,
+  ppqn: number | null,
+  areMetersPassedOn: boolean
+): KeptTime {
   const had = timeIn(kept, ppqn);
+  const areMetersKept =
+    areMetersPassedOn ||
+    (isSame(asked.meters, had.meters) && had.meters.length === kept.meters.list.length);
   return {
     tempos: isSame(asked.tempos, had.tempos) ? kept.tempos : { ppqn, list: asked.tempos },
-    meters: isSame(asked.meters, had.meters) ? kept.meters : { ppqn, list: asked.meters },
+    meters: areMetersKept ? kept.meters : { ppqn, list: asked.meters },
   };
 }
 

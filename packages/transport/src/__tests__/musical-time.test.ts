@@ -68,12 +68,14 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('NativePlayoutAdapter.setMusicalTime', () => {
-  it('replaces both lists, and says so once each', () => {
+  it('replaces both lists, and says so once each', async () => {
     const adapter = make();
     const heard = vi.fn();
     adapter.transport.on('tempochange', (event) => heard('tempo', event));
     adapter.transport.on('meterchange', (event) => heard('meter', event));
     adapter.setMusicalTime(TIME);
+    expect(heard).not.toHaveBeenCalled();
+    await Promise.resolve();
     const { ticksToSeconds } = tempoOf(TIME, 960);
     TICKS.forEach((tick) =>
       expect(adapter.transport.tickToTime(tick)).toBeCloseTo(ticksToSeconds(tick), 10)
@@ -86,15 +88,18 @@ describe('NativePlayoutAdapter.setMusicalTime', () => {
     ]);
   });
 
-  it('says nothing about a list that is the same', () => {
+  it('says nothing about a list that is the same', async () => {
     const adapter = make();
     adapter.setMusicalTime(TIME);
+    await Promise.resolve();
     const heard = vi.fn();
     adapter.transport.on('tempochange', () => heard('tempo'));
     adapter.transport.on('meterchange', () => heard('meter'));
     adapter.setMusicalTime({ ...TIME });
+    await Promise.resolve();
     expect(heard).not.toHaveBeenCalled();
     adapter.setMusicalTime({ ...TIME, meters: [] });
+    await Promise.resolve();
     expect(heard.mock.calls).toEqual([['meter']]);
   });
 
@@ -134,6 +139,49 @@ describe('NativePlayoutAdapter.setMusicalTime', () => {
   });
 });
 
+describe('a listener of tempochange', () => {
+  /** An engine with a clip on beat 4. */
+  function playing() {
+    const clip = createClipFromSeconds({ start: 2, duration: 1, sourceDuration: 9 });
+    const arrangement = createArrangement({ tracks: [createTrack({ name: 't', clips: [clip] })] });
+    const adapter = make();
+    const engine = new EditorEngine({ arrangement, adapter });
+    return { arrangement, engine, transport: adapter.transport };
+  }
+
+  it('reads the new tempos and time signatures on the transport, the engine and the arrangement', async () => {
+    const { arrangement, engine, transport } = playing();
+    const read: unknown[] = [];
+    transport.on('tempochange', () =>
+      read.push(
+        engine.getState().bpm,
+        transport.getTempo(),
+        transport.getMeter(),
+        arrangement.musicalTime
+      )
+    );
+    arrangement.setMusicalTime(TIME);
+    await Promise.resolve();
+    expect(read).toEqual([90, 90, { numerator: 3, denominator: 4 }, TIME]);
+  });
+
+  it('may set another tempo: the clip is drawn where the transport plays it', async () => {
+    const { arrangement, engine, transport } = playing();
+    let isSet = false;
+    transport.on('tempochange', () => {
+      if (isSet) return;
+      isSet = true;
+      engine.setTempo(60);
+    });
+    engine.setTempo(100);
+    await Promise.resolve();
+    expect(engine.getState().bpm).toBe(60);
+    expect(transport.getTempo()).toBe(60);
+    expect(arrangement.getTracks()[0].clips[0].start).toBe(4);
+    expect(transport.tickToTime(3840 as Tick)).toBe(4);
+  });
+});
+
 const CHANGES: Array<[string, (transport: Transport) => void]> = [
   ['setTempo', (t) => t.setTempo(60)],
   ['setTempo', (t) => t.setTempo(60, 960 as Tick)],
@@ -145,6 +193,30 @@ const CHANGES: Array<[string, (transport: Transport) => void]> = [
 ];
 
 describe('a change on the transport itself', () => {
+  it("that throws does not make the tempos the page's own", () => {
+    const adapter = make();
+    expect(() => adapter.transport.setTempo(NaN)).toThrow();
+    expect(() => adapter.transport.setMeter(0, 4)).toThrow();
+    adapter.setMusicalTime(TIME);
+    expect(warn).not.toHaveBeenCalled();
+    adapter.setMusicalTime(null);
+    adapter.transport.setTempo(77);
+    adapter.setMusicalTime(TIME);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('is refused again once the newer of two engines has let the adapter go', () => {
+    const adapter = make();
+    const first = new EditorEngine({ adapter, bpm: 100 });
+    new EditorEngine({ adapter, bpm: 70 }).dispose({ keepAdapter: true });
+    const last = new EditorEngine({ adapter, bpm: 60 });
+    last.dispose({ keepAdapter: true });
+    expect(adapter.transport.getTempo()).toBe(100);
+    expect(() => adapter.transport.setTempo(77)).toThrow(/setMusicalTime/);
+    first.dispose({ keepAdapter: true });
+    adapter.transport.setTempo(77);
+  });
+
   it.each(CHANGES)('%s() is refused while an engine plays it', (method, change) => {
     const arrangement = createArrangement({ musicalTime: TIME });
     const adapter = make();

@@ -324,7 +324,7 @@ new Transport(audioContext: AudioContext, options?: TransportOptions)
 - `ended` — a play reached its end (the one given to `play(start, end)`, or moved by `setPlayEnd`) and the transport stopped itself; fires right after `stop` (so a handler may restart playback), never for a consumer `stop()`/`pause()`/`seek()`
 - `discontinuity` — `{ seconds, shiftSeconds }`: the AudioContext clock went backwards while playing (defensive; the spec makes it monotonic). The position was held (`seconds` is what `getCurrentTime()` reports) and, outside a count-in, scheduled audio re-created from it; during a count-in the already-armed clicks are dropped. Diagnostics only — with no subscriber the first occurrence is warned to the console
 - `seek` payload: `{ seconds: number }`
-- `tempochange` payload: `{ bpm: number, atTick: Tick }`
+- `tempochange` payload: `{ bpm: number, atTick: Tick }`. While an engine plays the transport, `tempochange` and `meterchange` come in a microtask after `arrangement.setMusicalTime()`, and the arrangement and the engine read the new values by then
 - `meterchange` payload: `{ numerator: number, denominator: number, atTick: Tick }`
 - `countIn` payload: `{ beat: number, totalBeats: number }`
 - `error` payload: `SchedulerListenerError`, discriminated on `phase` — `{ phase: 'generate', fromTick, toTick }`, `{ phase: 'consume', event }` or `{ phase: 'positionJump', tick }`, each with `listener` and `error`. A scheduler listener (clip player, metronome, count-in, or your own) threw; the scheduler skipped it and kept going. Delivered on a microtask after the scheduler window completes. With no `error` subscriber at delivery time the failure goes to `console.warn` instead (once per listener and failure kind).

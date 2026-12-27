@@ -344,6 +344,7 @@ export class ArrangementImpl implements Arrangement {
   private _tickPpqn: number | null;
   /** The tempos and time signatures, in the ticks they were given in (../musicalTime.ts). */
   private _kept: KeptTime = NOTHING_SET;
+  private _isTelling = false;
   /** `_kept` in the ticks of the engine that plays, or of the last one, and how it converts. */
   private _time: MusicalTime = timeIn(NOTHING_SET, null);
   private _tempo: SnapTempo = conversionsOf(this._time, null);
@@ -581,7 +582,7 @@ export class ArrangementImpl implements Arrangement {
       state: withStateTracks(this._transaction.state, prepare(this._transaction.state.tracks)),
     };
 
-    timeBase.tellTime?.(time);
+    this._tell(timeBase, time);
 
     const before = {
       kept: this._kept,
@@ -1157,16 +1158,21 @@ export class ArrangementImpl implements Arrangement {
    */
   setMusicalTime(asked: MusicalTime, caller = 'setMusicalTime'): void {
     const ppqn = this._tickPpqn;
-    const kept = keptWith(this._kept, checkedMusicalTime(asked, ppqn), ppqn);
+    this._assertNotTelling(caller);
+    const checked = checkedMusicalTime(asked, ppqn);
+    const kept = keptWith(this._kept, checked, ppqn, asked.meters === this._time.meters);
     const time = timeIn(kept, ppqn);
-    if (isSame(time, this._time)) return;
+    if (isSame(time, this._time)) {
+      this._kept = kept;
+      return;
+    }
     const isMoving = this._timeBase !== null && !isSameTempo(time, this._time);
     if (isMoving) {
       const overLimit = this.startOverLimitWith(conversionsOf(time, ppqn).ticksToSeconds);
       if (overLimit !== null) throw new RangeError(`[waveform-playlist] ${caller}: ${overLimit}`);
     }
     const isHeard = !playsSame(time, this._time);
-    this._timeBase?.tellTime?.(time);
+    this._tell(this._timeBase, time);
     this._keep(kept, time);
     if (isMoving) this._recomputeStarts();
     try {
@@ -1174,6 +1180,25 @@ export class ArrangementImpl implements Arrangement {
     } finally {
       if (isHeard) this._emit({ type: 'recompute' });
     }
+  }
+
+  /** An engine passes the time on, and may throw: nothing here has changed yet. */
+  private _tell(timeBase: ArrangementTimeBase | null, time: MusicalTime): void {
+    this._isTelling = true;
+    try {
+      timeBase?.tellTime?.(time);
+    } finally {
+      this._isTelling = false;
+    }
+  }
+
+  /** A change made from inside an adapter's `setMusicalTime` would be lost under the one it is told. */
+  private _assertNotTelling(caller: string): void {
+    if (!this._isTelling) return;
+    throw new Error(
+      `[waveform-playlist] ${caller}: the adapter is being told the tempos and time signatures. ` +
+        'Set others once its setMusicalTime() has returned'
+    );
   }
 
   private _keep(kept: KeptTime, time = timeIn(kept, this._tickPpqn)): void {

@@ -911,8 +911,12 @@ export class Transport {
     this._isEnginePlaying = true;
     if (isNewMeter) this._meterMap.replaceMeters(meterMap.entries);
     if (isNewTempo) this._replaceTempoMap(tempoMap);
-    if (isNewTempo) this._emit('tempochange', { bpm: this.getTempo(), atTick: 0 as Tick });
-    if (isNewMeter) this._emit('meterchange', { ...this.getMeter(), atTick: 0 as Tick });
+    // Later in this task's microtasks: the arrangement has the new lists only
+    // once every part has taken them, and a listener may read or set them.
+    queueMicrotask(() => {
+      if (isNewTempo) this._emit('tempochange', { bpm: this.getTempo(), atTick: 0 as Tick });
+      if (isNewMeter) this._emit('meterchange', { ...this.getMeter(), atTick: 0 as Tick });
+    });
   }
 
   /** The tempos and time signatures are this transport's to change, or `method` throws. */
@@ -924,7 +928,6 @@ export class Transport {
           'arrangement.setMusicalTime()'
       );
     }
-    this._isOwnTime = true;
   }
 
   // --- Tempo ---
@@ -945,6 +948,7 @@ export class Transport {
       return false;
     }
     this._replaceTempoMap(this._tempoMap.withTempo(bpm, atTick, options));
+    this._isOwnTime = true;
     this._emit('tempochange', { bpm, atTick: atTick ?? (0 as Tick) });
     return true;
   }
@@ -958,6 +962,7 @@ export class Transport {
   setMeter(numerator: number, denominator: number, atTick?: Tick): void {
     this._assertOwnTime('setMeter');
     this._meterMap.setMeter(numerator, denominator, atTick);
+    this._isOwnTime = true;
     this._emit('meterchange', { numerator, denominator, atTick: atTick ?? (0 as Tick) });
   }
 
@@ -968,6 +973,7 @@ export class Transport {
   removeMeter(atTick: Tick): void {
     this._assertOwnTime('removeMeter');
     this._meterMap.removeMeter(atTick);
+    this._isOwnTime = true;
     const meter = this._meterMap.getMeter(atTick);
     this._emit('meterchange', {
       numerator: meter.numerator,
@@ -979,6 +985,7 @@ export class Transport {
   clearMeters(): void {
     this._assertOwnTime('clearMeters');
     this._meterMap.clearMeters();
+    this._isOwnTime = true;
     const meter = this._meterMap.getMeter();
     this._emit('meterchange', {
       numerator: meter.numerator,
@@ -990,6 +997,7 @@ export class Transport {
   clearTempos(): void {
     this._assertOwnTime('clearTempos');
     this._replaceTempoMap(this._tempoMap.withoutTempos());
+    this._isOwnTime = true;
     this._emit('tempochange', { bpm: this._tempoMap.getTempo(), atTick: 0 as Tick });
   }
 
@@ -1000,6 +1008,7 @@ export class Transport {
   removeTempo(atTick: Tick): void {
     this._assertOwnTime('removeTempo');
     this._replaceTempoMap(this._tempoMap.withoutTempo(atTick));
+    this._isOwnTime = true;
     this._emit('tempochange', { bpm: this._tempoMap.getTempo(atTick), atTick });
   }
 
