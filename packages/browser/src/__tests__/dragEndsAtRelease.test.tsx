@@ -4,11 +4,11 @@
 // end, where dnd-kit drops the move that waits for the next frame and never reads
 // the release's position. dnd-kit's real sensor.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
-import React from 'react';
+import React, { useEffect } from 'react';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { Feedback, PointerSensor } from '@dnd-kit/dom';
-import { DragDropProvider, useDraggable } from '@dnd-kit/react';
+import { DragDropProvider, useDragDropManager, useDraggable } from '@dnd-kit/react';
 import { DRAG_THRESHOLD, TOUCH_HOLD_DELAY } from '@waveform-playlist/core';
 import { useDragSensors } from '../hooks/useDragSensors';
 
@@ -17,7 +17,14 @@ const log: string[] = [];
 const onClick = vi.fn();
 let preventMoves = false;
 
+/** Ends the drag as a zoom or another change does. */
+let stop: () => void;
+
 const Item = () => {
+  const manager = useDragDropManager();
+  useEffect(() => {
+    stop = () => void manager?.actions.stop({ canceled: true });
+  }, [manager]);
   const { ref } = useDraggable({
     id: 'c',
     data: { clipId: 'c', trackId: 't' },
@@ -183,6 +190,7 @@ describe('an end that is no release takes no position', () => {
 
   it.each([
     ['pointercancel', () => fire('pointercancel', 60)],
+    ['a stop by the page', () => stop()],
     [
       'Escape',
       () =>

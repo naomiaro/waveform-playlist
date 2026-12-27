@@ -78,12 +78,26 @@ export class HoldPointerSensor extends PointerSensor {
     return false;
   }
 
+  /** What dnd-kit does in the next frame after a move. */
+  private readonly moveNow: () => void;
+  /** The button is up and the end waits: the last move is made here, not in a frame of dnd-kit's. */
+  private isReleased = false;
+
+  constructor(...args: ConstructorParameters<typeof PointerSensor>) {
+    super(...args);
+    this.moveNow = this.handleMove;
+    this.handleMove = () => {
+      if (!this.isReleased) this.moveNow();
+    };
+  }
+
   /** Ends the wait for the release of the press before this one. */
   private stopFollowing: (() => void) | null = null;
 
   /** Hears the release of `press` on the window: before dnd-kit, which listens on the document. */
   private followRelease(press: PointerEvent, source: Draggable): void {
     this.stopFollowing?.();
+    this.isReleased = false;
     const target = press.target;
     const view = target instanceof Node ? target.ownerDocument?.defaultView : null;
     if (!view) return;
@@ -99,6 +113,7 @@ export class HoldPointerSensor extends PointerSensor {
       }
       // dnd-kit gets the release once it has worked the last move out.
       isSettled = true;
+      this.isReleased = true;
       event.stopPropagation();
       void (async () => {
         // The start, the move, a track's new place: each takes a turn.
@@ -129,10 +144,10 @@ export class HoldPointerSensor extends PointerSensor {
     const { status, position, canceled } = dragOperation;
     // Cancelled (Escape, a zoom), or never a press that may drag.
     if (canceled || (status.idle && !this.controller)) return false;
-    // A track that has just changed places: dnd-kit looks at no move until it is drawn.
-    if (status.dragging && isSortable(source) && collisionObserver.isDisabled()) return true;
 
     if (status.dragging) {
+      // dnd-kit looks at no move of a track until its last change of places is drawn.
+      if (isSortable(source) && collisionObserver.isDisabled()) return true;
       const { x, y } = getEventCoordinates(event);
       const frame = getFrameTransform(source.element);
       const to = { x: x * frame.scaleX + frame.x, y: y * frame.scaleY + frame.y };
@@ -146,8 +161,7 @@ export class HoldPointerSensor extends PointerSensor {
     const unsubscribe = monitor.addEventListener('dragmove', (move) => {
       if (!move.defaultPrevented) moved = move.to;
     });
-    // What dnd-kit does in the next frame.
-    this.handleMove();
+    this.moveNow();
     unsubscribe();
     if (!moved) return false;
     // dnd-kit sets it a microtask later; the end of the drag reads it now.
