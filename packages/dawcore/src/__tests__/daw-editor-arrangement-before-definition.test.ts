@@ -11,11 +11,11 @@
  * definition cannot be undone (skill unit-testing).
  */
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
-import { createArrangement, type Arrangement } from '@waveform-playlist/engine';
-import { createTrack } from '@waveform-playlist/core';
+import { createArrangement, EditorEngine, type Arrangement } from '@waveform-playlist/engine';
+import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
 import '../elements/daw-track';
 import type { DawEditorElement } from '../elements/daw-editor';
-import { makeFakeAdapter } from './helpers/editor-harness';
+import { makeAudioBuffer, makeFakeAdapter } from './helpers/editor-harness';
 
 const reported: unknown[] = [];
 let handed: Arrangement;
@@ -25,6 +25,16 @@ let bad: DawEditorElement;
 const withTime: { editor: DawEditorElement; time: Arrangement['musicalTime'] }[] = [];
 let withCallbacks: DawEditorElement;
 let setInUpdate: DawEditorElement;
+/** The page's own values are the ones of the arrangement handed in with them. */
+const sameValues: DawEditorElement[] = [];
+let playedAt480: DawEditorElement;
+let setInBuild: DawEditorElement;
+let wasUpdatedInBuild: boolean | undefined;
+let failedUpdate: DawEditorElement;
+const CHANGING = [
+  { tick: 0, numerator: 3, denominator: 4 },
+  { tick: 5760, numerator: 5, denominator: 4 },
+];
 const SEVENTY: Arrangement['musicalTime'] = {
   tempos: [{ tick: 0, bpm: 70, interpolation: 'step' }],
   meters: [{ tick: 0, numerator: 7, denominator: 8 }],
@@ -76,10 +86,53 @@ beforeAll(async () => {
       this.bpm = 50;
     },
   });
+  for (const [values, musicalTime] of [
+    [{ bpm: 70 }, SEVENTY],
+    [{ timeSignature: [7, 8] }, SEVENTY],
+    [{ meterEntries: CHANGING }, { tempos: [], meters: CHANGING }],
+  ] as const) {
+    const editor = plainEditor();
+    Object.assign(editor, values, { arrangement: createArrangement({ musicalTime }) });
+    sameValues.push(editor);
+  }
+  playedAt480 = plainEditor();
+  const played = createArrangement();
+  new EditorEngine({ arrangement: played, ppqn: 480 }).dispose();
+  Object.assign(playedAt480, { arrangement: played, meterEntries: CHANGING });
+
+  setInBuild = plainEditor();
+  const { adapter } = makeFakeAdapter();
+  const clip = createClipFromSeconds({
+    audioBuffer: makeAudioBuffer(2),
+    start: 0,
+    duration: 1,
+  });
+  // Called while the engine is built, in Lit's first update.
+  (adapter.setTracks as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
+    wasUpdatedInBuild = setInBuild.hasUpdated;
+    setInBuild.bpm = 55;
+  });
+  Object.assign(setInBuild, {
+    arrangement: createArrangement({
+      musicalTime: SEVENTY,
+      tracks: [createTrack({ name: 'Song', clips: [clip] })],
+    }),
+    adapter,
+  });
+
+  // Not in the document: the test waits for its first update.
+  failedUpdate = document.createElement('daw-editor') as DawEditorElement;
+  const meterEntries = new Proxy([], {
+    get() {
+      throw new Error('a list that cannot be read');
+    },
+  });
+  Object.assign(failedUpdate, { meterEntries });
 
   await import('../elements/daw-editor');
   await good.updateComplete;
   await bad.updateComplete;
+  await setInBuild.updateComplete;
 });
 
 afterAll(() => {
@@ -118,6 +171,34 @@ describe('editor.arrangement set before <daw-editor> is defined', () => {
       editor.arrangement = null as unknown as Arrangement;
       expect([editor.bpm, editor.timeSignature]).toEqual([90, [3, 4]]);
     }
+  });
+
+  it('the own one has them too when they are equal to those of the one played', () => {
+    const [tempo, signature, list] = sameValues.map((editor) => {
+      editor.arrangement = null as unknown as Arrangement;
+      return editor;
+    });
+    expect(tempo.bpm).toBe(70);
+    expect(signature.timeSignature).toEqual([7, 8]);
+    expect(list.meterEntries).toEqual(CHANGING);
+  });
+
+  it('a list for the own one is not counted in the ppqn of the one played', () => {
+    playedAt480.arrangement = null as unknown as Arrangement;
+    expect(playedAt480.meterEntries).toEqual(CHANGING);
+  });
+
+  it('a bpm set while the engine is built is on the one played', () => {
+    expect(wasUpdatedInBuild).toBe(false); // it was called, in the first update
+    expect(setInBuild.arrangement.musicalTime.tempos[0].bpm).toBe(55);
+  });
+
+  it('a bpm set after a first update that failed is on the one played', async () => {
+    document.body.appendChild(failedUpdate);
+    await expect(failedUpdate.updateComplete).rejects.toThrow('cannot be read');
+    failedUpdate.arrangement = createArrangement({ musicalTime: SEVENTY });
+    failedUpdate.bpm = 50;
+    expect(failedUpdate.arrangement.musicalTime.tempos[0].bpm).toBe(50);
   });
 
   it('a bpm set once the element is defined is on the one played', () => {

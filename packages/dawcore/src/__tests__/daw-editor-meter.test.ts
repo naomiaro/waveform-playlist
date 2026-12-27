@@ -273,14 +273,15 @@ describe("the adapter's ppqn", () => {
     expect(texts(warn)).toEqual([expect.stringMatching(/adapter's ppqn 4 and are left out: /)]);
   });
 
-  it('keeps a meter it can use, without a warning', async () => {
+  it('keeps the ticks of a list it can use, with a warning that its bars are others', async () => {
     const warn = silence();
     const editor = await mountWithMeter(480, {
       meterEntries: SEVEN_EIGHT_AT_BAR_2,
     });
     expect(editor.ppqn).toBe(480);
     expect(editor.meterEntries).toEqual(SEVEN_EIGHT_AT_BAR_2);
-    expect(warn).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toContain('puts their changes on other bars');
   });
 
   it('is ignored when it is not a number by core’s rule (the string "480"): the editor keeps its ppqn and the meter', async () => {

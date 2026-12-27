@@ -294,6 +294,68 @@ describe('an arrangement with tempos and time signatures, before an engine', () 
     expect(editor.meterEntries).toBe(arrangement.musicalTime.meters);
   });
 
+  describe('a list written for another ppqn than the adapter counts in', () => {
+    const shifted = () =>
+      warn.mock.calls
+        .map(([text]: any) => String(text))
+        .filter((text: string) => /other bars/.test(text));
+    const LATER = [meter(0, 4, 4), meter(3840, 3, 4)];
+
+    it('keeps its ticks, with a warning', async () => {
+      const { editor } = await mount({
+        adapter: native({ ppqn: 480 }),
+        set: { meterEntries: LATER },
+      });
+      expect(editor.meterEntries).toEqual(LATER);
+      expect(shifted()).toHaveLength(1);
+      expect(shifted()[0]).toMatch(/at ppqn 960 .*adapter's ppqn 480/);
+      await reinsert(editor, native({ ppqn: 1920 })); // converted from here on
+      expect(shifted()).toHaveLength(1);
+      expect(editor.meterEntries).toEqual([meter(0, 4, 4), meter(15360, 3, 4)]);
+    });
+
+    it('set between two engines it is converted, without a warning', async () => {
+      const { editor } = await mount();
+      editor.remove();
+      await tick(2);
+      editor.meterEntries = LATER;
+      editor.adapter = native({ ppqn: 480 });
+      document.body.appendChild(editor);
+      await tick(2);
+      expect(editor.meterEntries).toEqual([meter(0, 4, 4), meter(1920, 3, 4)]);
+      expect(shifted()).toEqual([]);
+    });
+
+    it('also when a tempo came after it, and when another arrangement was played first', async () => {
+      const { editor } = await mount({ adapter: null, set: { meterEntries: LATER, bpm: 90 } });
+      editor.arrangement = createArrangement();
+      editor.adapter = native({ ppqn: 480 });
+      await tick(2);
+      expect(shifted()).toEqual([]);
+      editor.arrangement = null;
+      await tick(2);
+      expect(editor.meterEntries).toEqual(LATER);
+      expect(shifted()).toHaveLength(1);
+    });
+
+    it.each([
+      ['the page set that ppqn before it', 480, { ppqn: 480, meterEntries: LATER }],
+      ['the page set that ppqn after it', 480, { meterEntries: LATER, ppqn: 480 }],
+      ['the adapter counts in the same', 960, { meterEntries: LATER }],
+      ['there is one time signature', 480, { timeSignature: [3, 4] }],
+      ['it is left out, which has a warning of its own', 1000, { meterEntries: LATER }],
+    ])('no warning when %s', async (_when, ppqn, set) => {
+      await mount({ adapter: native({ ppqn }), set });
+      expect(shifted()).toEqual([]);
+    });
+
+    it('no warning for a list on an arrangement, whose ticks are the ones of the adapter', async () => {
+      const arrangement = createArrangement({ musicalTime: { tempos: [], meters: LATER } });
+      await mount({ adapter: native({ ppqn: 480 }), arrangement, set: { ppqn: 960 } });
+      expect(shifted()).toEqual([]);
+    });
+  });
+
   it('after an engine they are read in ticks of the ppqn of the page, which has to count them', async () => {
     const arrangement = createArrangement({ musicalTime: { tempos: [], meters: CHANGING } });
     const { editor } = await mount({ arrangement });

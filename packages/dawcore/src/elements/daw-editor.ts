@@ -1078,6 +1078,8 @@ export class DawEditorElement
       console.warn('[dawcore] daw-editor: ppqn ' + shownValue(value) + ' ignored: ' + meter);
       return false;
     }
+    const { meters } = this._arrangement.musicalTime;
+    if (this._metersGivenAt.has(meters)) this._metersGivenAt.set(meters, value);
     this._countIn(value);
     return true;
   }
@@ -1093,7 +1095,8 @@ export class DawEditorElement
    *  (`arrangement.musicalTime`), whoever set it, and 4/4 when it has none. Set,
    *  it is the arrangement's, as `bpm` is. While the timeline has several, one
    *  is ignored with a warning: clear `meterEntries` first, or set it to a list
-   *  of one. A whole numerator from 1 to 32 over a power of 2 up to 32 whose beat is a whole number of ticks at `ppqn` (core's
+   *  of one. A whole numerator from 1 to 32 over a power of 2 up to 32 whose
+   *  beat is a whole number of ticks at `ppqn` (core's
    *  `meterProblem`). Anything else is ignored with a warning and the meter
    *  stays as it was; `null` and `undefined` set 4/4. What is read is frozen. */
   @property({ attribute: false, noAccessor: true })
@@ -1142,8 +1145,28 @@ export class DawEditorElement
   }
   /** `entries` are in ticks of `ppqn`; the arrangement may count in others. */
   private _setMeters(entries: readonly MeterEntry[], name: string, value: unknown): void {
-    const counted = musicalTimePpqn(this._arrangementToSet) ?? this._ppqn;
+    const arrangement = this._arrangementToSet;
+    const counted = musicalTimePpqn(arrangement) ?? this._ppqn;
     this._setMusicalTime({ meters: metersIn(entries, this._ppqn, counted) }, name, value);
+    this._metersGivenAt.set(arrangement.musicalTime.meters, this._ppqn);
+  }
+  /** The ppqn the page wrote a list for: the editor's when it was set, or one
+   *  the page set after it. Not known of a list set on the arrangement. */
+  private _metersGivenAt = new WeakMap<readonly MeterEntry[], number>();
+  /** Before the first engine of an arrangement its ticks are taken as the
+   *  adapter's, of clips and time signatures alike: a list written for another
+   *  ppqn keeps its ticks and falls on other bars (maintainer, 2026-12-27: warn). */
+  private _warnOfShiftedMeters(ppqn: number): void {
+    const { meters } = this._arrangement.musicalTime;
+    const given = this._metersGivenAt.get(meters);
+    if (given === undefined || given === ppqn || meters.length < 2) return;
+    if (musicalTimePpqn(this._arrangement) !== null) return; // counted: they are converted
+    if (meterPpqnProblem(ppqn, meters) !== null) return; // left out, which the engine says
+    console.warn(
+      `[dawcore] daw-editor: meterEntries were set at ppqn ${given} and are counted at the ` +
+        `adapter's ppqn ${ppqn}, which puts their changes on other bars. Write them in the ` +
+        `adapter's ticks, and set ppqn to ${ppqn} before them.`
+    );
   }
   /** The arrangement's time signatures in ticks of `ppqn`. Between two engines
    *  it counts in those of the last one, and the page may have set another. */
@@ -1685,6 +1708,9 @@ export class DawEditorElement
   private _isBetweenEngines = false;
   @property({ attribute: false })
   set adapter(value: PlayoutAdapter | null) {
+    // The tempo and the meter are declared before it: what is set from here on,
+    // also by a listener while the engine is built, is for the one played.
+    this._isSettingPresets = false;
     if (value && value.audioContext.state === 'closed') {
       console.warn('[dawcore] Adapter AudioContext is already closed. Ignoring.');
       return;
@@ -5884,6 +5910,7 @@ export class DawEditorElement
         this._ppqnSetByPage = false;
       }
       // It wins over the meter: the arrangement says which time signatures it leaves out.
+      this._warnOfShiftedMeters(adapter.ppqn);
       this._countIn(adapter.ppqn);
     } else {
       console.warn(
