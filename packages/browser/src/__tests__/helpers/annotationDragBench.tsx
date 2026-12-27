@@ -127,6 +127,7 @@ export async function mountDragBench({
   const view = renderWithArrangement([createTrack({ name: 't', clips: [clip] })], {
     createAdapter: factory(makeAdapter),
     annotationStore: store,
+    annotationList: { editable: true },
     samplesPerPixel: 480,
     zoomLevels: [480, 960],
     children: (
@@ -147,7 +148,11 @@ export async function mountDragBench({
     engineRef.current!.setTempo(60);
     for (const { bpm, tick } of tempos) engineRef.current!.setTempo(bpm, tick);
   });
-  let operation: object = {};
+  let source: object = {};
+  const operation = () => ({
+    source,
+    position: { initial: { x: 0 }, current: { x: 0 } },
+  });
   return {
     store,
     view,
@@ -160,16 +165,26 @@ export async function mountDragBench({
       expect(engineRef.current).toBeNull();
     },
     arrived,
-    /** `element`: the edge that is pressed, where the release asks for its box. */
+    /** The provider's option; the edge that is held is not told (`disable`). */
+    setEditable: (editable: boolean) => act(() => view.update({ annotationList: { editable } })),
+    /** As dnd-kit has the source once its box is not `editable`. */
+    disable: () => {
+      source = { ...source, disabled: true };
+    },
+    /** `element`: the edge that is pressed, where the release asks for it. */
     start: (id: string, edge: 'start' | 'end', element?: Element) => {
       const data = { annotationId: id, edge };
-      operation = { source: { data, element }, position: { initial: { x: 0 }, current: { x: 0 } } };
-      act(() => handlers.onDragStart({ operation } as unknown as DragStartEvent));
+      source = { data, element };
+      act(() => handlers.onDragStart({ operation: operation() } as unknown as DragStartEvent));
     },
     move: (px: number) =>
-      act(() => handlers.onDragMove({ operation, to: { x: px } } as unknown as DragMoveEvent)),
+      act(() =>
+        handlers.onDragMove({ operation: operation(), to: { x: px } } as unknown as DragMoveEvent)
+      ),
     end: (canceled: boolean) =>
-      act(() => handlers.onDragEnd({ canceled, operation } as unknown as DragEndEvent)),
+      act(() =>
+        handlers.onDragEnd({ canceled, operation: operation() } as unknown as DragEndEvent)
+      ),
     /** One boundary key, with `id` selected. */
     press: (id: string, key: '[' | ']' | '{' | '}') => {
       act(() => select(id));

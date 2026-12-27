@@ -4,7 +4,7 @@
 // widget's (#723): `press` dispatches on an element that forwards to the
 // returned `onKeyDown`, as a lane or a list does.
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { cleanup, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook } from '@testing-library/react';
 import { createAnnotationStore } from '@waveform-playlist/core';
 import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
 import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
@@ -89,6 +89,19 @@ describe('useAnnotationKeyboardControls: the keys that apply now', () => {
     expect(keys()).toEqual([...SELECTION, 'Escape', 'Enter']);
     expect(press('[').defaultPrevented).toBe(false);
     expect(store.getAnnotations()).toBe(before);
+  });
+
+  it('a boundary key that is held does nothing more once editable is off', () => {
+    const store = createAnnotationStore(ANNOTATIONS);
+    const options: Record<string, unknown> = { store };
+    const { view } = setup(options);
+    press(']');
+    const moved = store.getAnnotations();
+    expect(moved[0].start).toBeCloseTo(ANNOTATIONS[0].start + 0.01);
+    options.editable = false;
+    act(() => view.rerender());
+    expect(press(']').defaultPrevented).toBe(false);
+    expect(store.getAnnotations()).toBe(moved);
   });
 
   it("a key on the window does nothing: the keys are the widget's", () => {

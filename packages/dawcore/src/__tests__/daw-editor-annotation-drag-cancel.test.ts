@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-// An annotation's edge held while the zoom changes, or let go where the page has
-// hidden it, goes back as with Escape, as a held clip does, with the neighbour it
+// An annotation's edge held while the zoom changes or `editable` is switched off, or
+// let go where the page has hidden it, goes back as with Escape, as a held clip does, with the neighbour it
 // carried. The same in a list in seconds and in one in ticks.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeFakeAdapter, mountEditor, stubPeakPipeline, tick } from './helpers/editor-harness';
@@ -50,8 +50,8 @@ async function held(unit: keyof typeof LISTS, scaleMode: 'temporal' | 'beats') {
   ]);
   const box = editor.shadowRoot.querySelector('.annotation-box[data-annotation-id="a"]');
   const edge = box.querySelector('.annotation-boundary[data-edge="end"]');
-  const send = (type: string, px: number) =>
-    edge.dispatchEvent(
+  const send = (type: string, px: number, on = edge) =>
+    on.dispatchEvent(
       new PointerEvent(type, {
         clientX: 200 + px,
         pointerId: 1,
@@ -60,9 +60,9 @@ async function held(unit: keyof typeof LISTS, scaleMode: 'temporal' | 'beats') {
         composed: true,
       })
     );
-  const press = (px: number) => {
-    send('pointerdown', 0);
-    send('pointermove', px);
+  const press = (px: number, on = edge) => {
+    send('pointerdown', 0, on);
+    send('pointermove', px, on);
   };
   const clicked = vi.spyOn(lane, '_selectAndPlay');
   press(50);
@@ -74,7 +74,7 @@ async function held(unit: keyof typeof LISTS, scaleMode: 'temporal' | 'beats') {
     expect(lane.annotations).toEqual(before);
     expect(editor._annotationDrag.isActive).toBe(false);
   };
-  return { editor, box, send, press, times, clicked, expectBack };
+  return { editor, lane, box, edge, send, press, times, clicked, expectBack };
 }
 
 const ZOOMS = {
@@ -106,19 +106,54 @@ describe.each([
     expect(times()[0]).toEqual([1, 2.5]);
   });
 
-  it.each(['pointermove', 'pointerup'])(
-    'goes back at a %s before the other zoom is drawn',
-    async (type) => {
-      const { editor, send, expectBack } = await held(unit, scaleMode);
-      Object.assign(editor, ZOOMS[scaleMode]);
-      send(type, 60);
-      expectBack();
-    }
-  );
+  it('goes back when it is let go before the other zoom is drawn', async () => {
+    const { editor, send, expectBack } = await held(unit, scaleMode);
+    Object.assign(editor, ZOOMS[scaleMode]);
+    send('pointerup', 50);
+    expectBack();
+  });
+
+  it('goes back when it is moved before the other zoom is drawn', async () => {
+    const { editor, send, expectBack } = await held(unit, scaleMode);
+    Object.assign(editor, ZOOMS[scaleMode]);
+    send('pointermove', 60);
+    await editor.updateComplete;
+    expectBack();
+  });
+
+  it('goes back when `editable` is switched off, and stays until the next press', async () => {
+    const { editor, lane, send, press, times, clicked, box, expectBack } = await held(
+      unit,
+      scaleMode
+    );
+    lane.removeAttribute('editable');
+    await lane.updateComplete;
+    await editor.updateComplete;
+    expectBack();
+    lane.editable = true;
+    await lane.updateComplete;
+    await editor.updateComplete;
+    send('pointermove', 80);
+    send('pointerup', 80);
+    expectBack();
+    box.dispatchEvent(new PointerEvent('click', { pointerType: 'mouse', bubbles: true }));
+    expect(clicked).not.toHaveBeenCalled();
+    const next = box.querySelector('.annotation-boundary[data-edge="end"]');
+    press(50, next);
+    send('pointerup', 50, next);
+    expect(times()[0]).toEqual([1, 2.5]);
+  });
+
+  it('goes back when it is let go before `editable` off is drawn', async () => {
+    const { lane, send, expectBack } = await held(unit, scaleMode);
+    lane.editable = false;
+    send('pointerup', 50);
+    expectBack();
+  });
 
   it('goes back when it is let go where the page has hidden it', async () => {
-    const { box, send, expectBack } = await held(unit, scaleMode);
-    box.checkVisibility = () => false;
+    const { edge, send, expectBack } = await held(unit, scaleMode);
+    edge.checkVisibility = () => false;
     send('pointerup', 50);
     expectBack();
   });

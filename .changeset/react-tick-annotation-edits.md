@@ -19,7 +19,7 @@ An edit in the annotation list (an action button, a text, an id) changes the ann
 
 Breaking: the drag data of the edge handles of `AnnotationBox` is `{ annotationId, edge }`, without `annotationIndex`. A drag handler of your own that read it finds the annotation by `annotationId`. The `annotationIndex` prop of `AnnotationBox` stays.
 
-A zoom while the edge of an annotation is dragged, and a release while the page hides its box, cancel the drag as with Escape, in React and in `<daw-editor>`, as for a held clip: every edge it moved goes back and nothing is stored. Before, the edge jumped away from the pointer after a zoom, a drag in a hidden view went on, and both were stored.
+A zoom while the edge of an annotation is dragged, `editable` switched off during the drag, and a release while the page hides its box, cancel the drag as with Escape, in React and in `<daw-editor>`, as for a held clip: every edge it moved goes back and nothing is stored. Before, the edge jumped away from the pointer after a zoom, a drag went on in a hidden view and with `editable` off, and all three were stored.
 
 Playback in React reads the annotation store and the continuous-play option that are on the screen, not those of a render that is unfinished.
 

@@ -353,7 +353,7 @@ The drag also ends, its preview cleared, when the dragged annotation is removed 
 
 The drag also ends, its preview cleared, when the provider is given another store, or when the component that drags unmounts. Without `preview` the moves already written go back. Under `WebAudioProvider` a change of the tempo and an engine that leaves (a new `createAdapter`, the provider unmounting) cancel the drag instead, and the edges go back. So does, under both providers, a `rename` of the dragged annotation.
 
-**A zoom cancels the drag too**, and so does a release while the page hides the box (`display: none` on it or around it): as for a held clip, every edge the drag moved goes back, nothing is stored at the release, and the edge moves again from the next press. Under `WebAudioProvider` this holds as well when the edge is let go before the new zoom is drawn. A boundary key is one complete change at each press or repeat, so a zoom between two repeats takes nothing back.
+**A zoom cancels the drag too**, and so do the `editable` option switched off and a release while the page hides the box (`display: none` on it or around it): as for a held clip, every edge the drag moved goes back, nothing is stored at the release, and the edge moves again from the next press. Under `WebAudioProvider` this holds as well when the edge is let go before the new zoom is drawn. A boundary key is one complete change at each press or repeat, so a zoom between two repeats takes nothing back; with `editable` off the next repeat does nothing.
 
 ## Provider Configuration
 

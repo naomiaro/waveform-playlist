@@ -21,6 +21,7 @@ import {
 import {
   ArrangementContext,
   BLOCKED,
+  useAnnotationOptionsOptional,
   useDragGuardOptional,
   usePlayoutAdapterSource,
   useZoomOptional,
@@ -72,11 +73,6 @@ interface DragState {
   store: AnnotationStore;
   /** The preview it began with, which shows it; without one its moves go into the store. */
   preview: AnnotationPreviewHandle | undefined;
-  /**
-   * The element around the held edge: the edge itself goes with `editable`, and
-   * the drag goes on, as in `<daw-editor>`.
-   */
-  box: Element | undefined;
   /** Core's record of the drag: the dragged edge, what it has moved, what Escape puts back. */
   edges: AnnotationEdgeDrag;
   /**
@@ -108,6 +104,10 @@ function writeDrag(
   }
   return false;
 }
+
+/** True when the held edge may not be dragged any more: `editable` of its box went off. */
+const isSwitchedOff = (event: DragStartEvent | DragMoveEvent | DragEndEvent): boolean =>
+  event.operation.source?.disabled === true;
 
 /** Takes back what a drag without a preview has written, the neighbours it moved included. */
 function writeBack(drag: DragState): void {
@@ -165,8 +165,9 @@ function storeMove(
  *
  * Provides drag handlers for use with @dnd-kit/react DragDropProvider.
  * Handles annotation boundary resizing with linked endpoints support.
- * A cancelled drag (Escape, another zoom, a release where the page has hidden the
- * edge, a change of the tempo, an engine that leaves) puts back every annotation it moved; so does every other end but a release: the app
+ * A cancelled drag (Escape, another zoom, `editable` switched off, a release where
+ * the page has hidden the edge, a change of the tempo, an engine that leaves) puts
+ * back every annotation it moved; so does every other end but a release: the app
  * removes the dragged annotation or gives it other times (those stay), the store
  * changes, the component unmounts.
  * The edge snaps with the view's `snap` (`ClipInteractionOptions`,
@@ -292,7 +293,13 @@ export function useAnnotationDragHandlers({
   const adapters = usePlayoutAdapterSource();
   React.useEffect(() => adapters?.onLeaves(cancel), [adapters, cancel]);
 
-  // And another zoom, as for a held clip.
+  // And `editable` switched off, as clip editing for a held clip.
+  const isEditable = useAnnotationOptionsOptional()?.editable;
+  React.useLayoutEffect(() => {
+    if (isEditable === false) cancel();
+  }, [isEditable, cancel]);
+
+  // And another zoom.
   useCancelOnZoom(samplesPerPixel, cancel);
   const dragGuard = useDragGuardOptional();
   // The provider's, not the option: the guard compares it with the one asked for.
@@ -306,6 +313,8 @@ export function useAnnotationDragHandlers({
     (event: DragStartEvent) => {
       // One with no end before this start: its moves go back before the list is read.
       cancel();
+      // Pressed, and switched off before it moved.
+      if (isSwitchedOff(event)) return;
       const data = event.operation.source?.data as
         | { annotationId: string; edge: AnnotationEdge }
         | undefined;
@@ -326,7 +335,6 @@ export function useAnnotationDragHandlers({
         ? {
             store: owner,
             preview: previewRef.current,
-            box: elementOfDrag(event)?.parentElement ?? undefined,
             edges,
             isWriting: false,
             warned: false,
@@ -342,6 +350,10 @@ export function useAnnotationDragHandlers({
       if (!drag) return;
       if (drag.store !== storeRef.current) {
         abandon();
+        return;
+      }
+      if (isSwitchedOff(event)) {
+        cancel();
         return;
       }
 
@@ -373,7 +385,7 @@ export function useAnnotationDragHandlers({
       drag.edges = moved.drag;
       drag.preview.publish(moved.list as AnnotationData[]);
     },
-    [samplesPerPixel, sampleRate, duration, linkEndpoints, abandon, edgeSnap, adapters]
+    [samplesPerPixel, sampleRate, duration, linkEndpoints, abandon, cancel, edgeSnap, adapters]
   );
 
   const onDragEnd = React.useCallback(
@@ -386,7 +398,9 @@ export function useAnnotationDragHandlers({
       }
       dragRef.current = null;
 
-      const isCanceled = isCanceledRelease(event, drag.box, dragGuard, drawnZoom);
+      const isCanceled =
+        isSwitchedOff(event) ||
+        isCanceledRelease(event, elementOfDrag(event), dragGuard, drawnZoom);
       const { preview } = drag;
       if (!preview) {
         // The moves were written as they happened.

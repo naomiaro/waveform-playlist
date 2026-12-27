@@ -18,6 +18,7 @@ import {
   useZoom,
 } from '../contexts/providerContexts';
 import { AnnotationIntegrationContext } from '../AnnotationIntegrationContext';
+import { AnnotationDragWatch } from '../providerInternals/useDragsOfView';
 import { withoutAccessibilityPlugin } from '../utils/dragPlugins';
 import { useClipInteraction } from '../contexts/ClipInteractionContext';
 import { useAnnotationDragHandlers } from '../hooks/useAnnotationDragHandlers';
@@ -155,6 +156,7 @@ export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBox
       onDragEnd={onDragEnd}
       modifiers={HORIZONTAL_ONLY}
     >
+      <AnnotationDragWatch editable={editable} samplesPerPixel={samplesPerPixel} />
       <AnnotationBoxes
         annotations={shownAnnotations}
         activeAnnotationId={activeAnnotationId}

@@ -959,6 +959,7 @@ const orNull = <T>(value: T | typeof BLOCKED | null): T | null =>
  */
 export const useAudioSettingsOptional = () => orNull(use(AudioSettingsContext));
 export const useZoomOptional = () => orNull(use(ZoomContext));
+export const useAnnotationOptionsOptional = () => orNull(use(AnnotationOptionsContext));
 
 /**
  * INTERNAL (not exported from the package): the trim preview source and the

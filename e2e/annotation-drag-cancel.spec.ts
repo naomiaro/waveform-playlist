@@ -1,6 +1,7 @@
 /**
  * The edge of an annotation held by the pointer, in both editors, when the zoom
- * changes or the page hides the view: everything goes back, as with Escape and as
+ * changes, `editable` is switched off or
+ * the page hides the view: everything goes back, as with Escape and as
  * for a held clip (`clip-drag-cancel.spec.ts`), and the next press drags again.
  */
 import { test, expect, type Page } from '@playwright/test';
@@ -14,7 +15,8 @@ interface Side {
   edges: string;
   /** Runs in the page. */
   zoomOut: string;
-  editableOff: string;
+  /** Off, and on again. */
+  switchEditable: string;
   view: string;
 }
 
@@ -30,8 +32,14 @@ const SIDES: Record<'react' | 'dawcore', Side> = {
     // `click()` moves no pointer: the press goes on.
     zoomOut:
       "[...document.querySelectorAll('button')].find((b) => b.textContent === 'Zoom Out').click()",
-    editableOff:
-      "[...document.querySelectorAll('input')].find((i) => i.labels?.[0]?.textContent.includes('Editable')).click()",
+    // Kept from <body>, where @dnd-kit prevents each click during a drag: that
+    // would undo the checkbox in the DOM, after React has read it.
+    switchEditable: `{
+      const root = document.getElementById('__docusaurus');
+      root.addEventListener('click', (e) => e.stopPropagation(), { once: true });
+      const isEditable = (input) => input.labels?.[0]?.textContent.includes('Editable');
+      [...document.querySelectorAll('input')].find(isEditable).click();
+    }`,
     view: "document.querySelector('[data-scroll-container]')",
   },
   dawcore: {
@@ -42,14 +50,19 @@ const SIDES: Record<'react' | 'dawcore', Side> = {
     boxes: '#editor .annotation-box',
     edges: '#editor .annotation-boundary',
     zoomOut: `${EDITOR}.samplesPerPixel *= 2`,
-    editableOff:
-      "document.querySelectorAll('daw-annotation-track').forEach((t) => (t.editable = false))",
+    switchEditable:
+      "document.querySelectorAll('daw-annotation-track').forEach((t) => (t.editable = !t.editable))",
     view: EDITOR,
   },
 };
 
 const CAUSES = [
   { does: 'the zoom changes', make: (side: Side) => side.zoomOut, undo: () => '0' },
+  {
+    does: '`editable` goes off',
+    make: (side: Side) => side.switchEditable,
+    undo: (side: Side) => side.switchEditable,
+  },
   {
     does: 'the page hides the view',
     make: ({ view }: Side) => `${view}.style.display = 'none'`,
@@ -94,13 +107,22 @@ for (const [name, side] of Object.entries(SIDES)) {
 
         await page.evaluate(make(side));
         // As Escape does it: with the button still down.
-        if (does === 'the zoom changes') await expect.poll(() => names(page)).toEqual(before);
+        if (does !== 'the page hides the view') {
+          await expect.poll(() => names(page)).toEqual(before);
+          // Nor does the pointer look as if it held something.
+          const third = page.locator(side.boxes).nth(2);
+          await expect
+            .poll(() => third.evaluate((el) => getComputedStyle(el).cursor))
+            .not.toBe('grabbing');
+        }
         await page.mouse.move(at.x + at.width - 20, at.y + at.height / 2, { steps: 4 });
         await page.mouse.up();
         await page.evaluate(undo(side));
         await expect(page.locator(side.boxes).first()).toBeVisible();
         await page.waitForTimeout(200);
         expect(await names(page)).toEqual(before);
+        // Its release is no click on the box, which would select and play it.
+        await expect(page.locator(`${side.boxes}[aria-selected="true"]`)).toHaveCount(0);
 
         await hold(page, -10);
         const held = await names(page);
@@ -110,20 +132,29 @@ for (const [name, side] of Object.entries(SIDES)) {
       });
     }
 
-    // It takes the edge out of the page, not the box.
-    test('`editable` goes off: the drag goes on, and its release is stored', async ({
+    test('a boundary key is held and `editable` goes off: its repeats do nothing', async ({
       page,
       baseURL,
     }) => {
       await side.open(page, baseURL!);
-      await expect(page.locator(side.edges).first()).toBeAttached();
-      await hold(page, -10);
-      const held = await names(page);
-      await page.evaluate(side.editableOff);
+      const box = page.locator(side.boxes).nth(1);
+      await box.focus();
+      await page.keyboard.press('Home');
+      const before = (await names(page))[0];
+      // Each `down` of a key that is down is a repeat.
+      await page.keyboard.down('Shift');
+      await page.keyboard.down('BracketLeft');
+      await page.keyboard.down('BracketLeft');
+      await expect.poll(async () => (await names(page))[0]).not.toBe(before);
+      await page.evaluate(side.switchEditable);
       await expect(page.locator(side.edges)).toHaveCount(0);
-      await page.mouse.up();
+      const moved = await names(page);
+      await page.keyboard.down('BracketLeft');
+      await page.keyboard.down('BracketLeft');
       await page.waitForTimeout(200);
-      expect(await names(page)).toEqual(held);
+      expect(await names(page)).toEqual(moved);
+      await page.keyboard.up('BracketLeft');
+      await page.keyboard.up('Shift');
     });
   });
 }

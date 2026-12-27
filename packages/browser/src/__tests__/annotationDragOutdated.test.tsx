@@ -41,8 +41,7 @@ describe.each(['seconds', 'ticks'] as const)('a held edge in a list in %s', (uni
     async function held(children?: React.ReactNode) {
       const bench = await mountDragBench({ list: LISTS[unit], hasPreview, children });
       const before = bench.store.getAnnotations();
-      const box = document.body.appendChild(document.createElement('div'));
-      const edge = box.appendChild(document.createElement('div'));
+      const edge = document.body.appendChild(document.createElement('div'));
       bench.start('a', 'end', edge);
       bench.move(50);
       expect(times(bench.shown())).toEqual([
@@ -53,7 +52,7 @@ describe.each(['seconds', 'ticks'] as const)('a held edge in a list in %s', (uni
         expect(bench.preview()).toBeNull();
         expect(bench.store.getAnnotations()).toEqual(before);
       };
-      return { ...bench, box, edge, expectBack };
+      return { ...bench, edge, expectBack };
     }
 
     it('goes back when another zoom is drawn, and stays until the next press', async () => {
@@ -78,27 +77,48 @@ describe.each(['seconds', 'ticks'] as const)('a held edge in a list in %s', (uni
       expectBack();
     });
 
-    it('goes back when it is let go where the page has hidden its box', async () => {
-      const { end, box, expectBack } = await held();
-      box.checkVisibility = () => false;
+    it('goes back when it is let go where the page has hidden it', async () => {
+      const { end, edge, expectBack } = await held();
+      edge.checkVisibility = () => false;
       end(false);
       expectBack();
     });
 
-    it('goes back when it is let go after its box has left the page', async () => {
-      const { end, box, expectBack } = await held();
-      box.remove();
+    it('goes back when it is let go after it has left the page', async () => {
+      const { end, edge, expectBack } = await held();
+      edge.remove();
       end(false);
       expectBack();
     });
 
-    it.each([
-      ['on the screen', false],
-      ['after only the edge has gone, as when `editable` goes off', true],
-    ])('is stored when it is let go %s', async (_, isEdgeGone) => {
-      const { end, box, edge, store } = await held();
-      box.checkVisibility = () => true;
-      if (isEdgeGone) edge.remove();
+    it('goes back when `editable` is switched off, and stays until the next press', async () => {
+      const { setEditable, start, move, end, store, expectBack } = await held();
+      setEditable(false);
+      expectBack();
+      setEditable(true);
+      move(80);
+      end(false);
+      expectBack();
+      start('a', 'end');
+      move(50);
+      end(false);
+      expect(times(store.getAnnotations())[0]).toEqual([1, 2.5]);
+    });
+
+    it.each(['move', 'release'])(
+      'goes back at a %s once its own box is not editable, whatever the provider says',
+      async (what) => {
+        const { disable, move, end, expectBack } = await held();
+        disable();
+        if (what === 'move') move(80);
+        else end(false);
+        expectBack();
+      }
+    );
+
+    it('is stored when it is let go on the screen', async () => {
+      const { end, edge, store } = await held();
+      edge.checkVisibility = () => true;
       end(false);
       expect(times(store.getAnnotations())[0]).toEqual([1, 2.5]);
     });

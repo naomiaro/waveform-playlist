@@ -51,8 +51,6 @@ export interface AnnotationDragHost extends ZoomHost {
 interface DragState {
   track: DawAnnotationTrackElement;
   captureEl: HTMLElement;
-  /** The annotation's box, which holds the edge. */
-  box: HTMLElement;
   /** The listeners on `captureEl`: aborted when this drag ends. */
   listeners: AbortController;
   /** The hold a finger's drag waits for; null for any other press. */
@@ -196,7 +194,6 @@ export class AnnotationDragHandler {
     const drag: DragState = {
       track,
       captureEl,
-      box,
       listeners: new AbortController(),
       hold: null,
       unsubscribe: () => {},
@@ -330,11 +327,6 @@ export class AnnotationDragHandler {
     const deltaPx = e.clientX - drag.startClientX;
     if (!drag.moved && isPastDragThreshold(deltaPx)) this._becomesDrag(drag);
     if (!drag.moved) return;
-    if (drag.isZoomed()) {
-      // Not drawn yet: this move is in pixels of the old zoom.
-      this.cancel();
-      return;
-    }
     if (deltaPx === 0) {
       // A pointer at its press moves nothing, also an edge that is off the
       // grid and only held; what the drag has moved goes back.
@@ -415,8 +407,8 @@ export class AnnotationDragHandler {
     const drag = this._drag;
     if (!drag || e.pointerId !== drag.pointerId) return;
     // As a held clip: the page hid the edge during the drag, and nobody saw where
-    // it would go. Or a zoom is not drawn yet.
-    if (drag.moved && (this.isOutdated || !isElementShown(drag.box))) this.cancel();
+    // it would go. Or the change that ends the drag is not drawn yet.
+    if (drag.moved && (this.isOutdated || !isElementShown(drag.captureEl))) this.cancel();
     else this._teardown();
   };
 
@@ -453,10 +445,12 @@ export class AnnotationDragHandler {
     return this._committed.list;
   }
 
-  /** True when an edge is dragged and the zoom is another than when the drag measured
-   *  its pixels. (Another tempo cancels the drag by itself.) */
+  /** True when an edge is pressed or dragged whose track is not `editable` any more, or
+   *  the zoom is another than when the drag measured its pixels. (Another tempo cancels
+   *  the drag by itself.) */
   get isOutdated(): boolean {
-    return this._drag?.isZoomed() ?? false;
+    const drag = this._drag;
+    return drag !== null && (!drag.track.editable || drag.isZoomed());
   }
 
   /** Cancel the drag in progress (Escape, editor disconnect): the boundaries
