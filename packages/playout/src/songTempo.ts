@@ -20,6 +20,9 @@ const PAUSED_AHEAD = 0.1;
  */
 const SAME_PLACE = 1e-6;
 
+/** A Transport further than this from the song, in ticks, has been moved: a wrap is off by up to one. */
+const MOVED_TICKS = 1.5;
+
 /** The bpm of a Transport nobody has set. */
 const TONE_DEFAULT_BPM = 120;
 
@@ -36,7 +39,7 @@ interface ToneInternals {
   _clock: {
     _lastUpdate: number;
     _loop(): void;
-    emit(event: 'start' | 'stop', time: number, ticks?: number): unknown;
+    emit(event: 'stop', time: number): unknown;
   };
   /** Every event on the Transport, repeated ones too, by id. */
   _scheduledEvents: object;
@@ -102,6 +105,8 @@ export class SongTempo {
   private startedUntil = -Infinity;
   private resting = 0;
 
+  /** Until then Tone catches up with the song, at another tempo. */
+  private catchesUpUntil = -Infinity;
   private cursor: Cursor | null = null;
   /** The tempos written, from the one in force on. */
   private written: { time: number; bpm: number }[] = [];
@@ -523,33 +528,37 @@ export class SongTempo {
   }
 
   /**
-   * Starts the Transport where the song is, at `time`. It starts on a whole
-   * tick, early by the fraction, so that all of its ticks are on time. That
-   * first tick is visited only when the song is on it: otherwise it is over.
+   * The tick Tone goes from for a play or a loop from `seconds`: one before the
+   * first of them, where Tone puts `'0:3:0'` at many tempos (it rounds the beat
+   * down from a hair below it). A loop ends one tick early for the same reason,
+   * so an event on its last beat is not in it.
+   */
+  private firstTick(seconds: number): number {
+    return Math.ceil(this.map.tickAt(seconds) - TICK_EPSILON) - 1;
+  }
+
+  /**
+   * Starts the Transport where the song is, at `time`: early, by what is between
+   * `firstTick` and the place, so that all of its ticks are on time.
    */
   private jump(time: number, seconds: number): void {
     const { transport } = this;
-    const tick = wholeTick(this.map.tickAt(seconds));
-    const isOnTick = this.map.tickAt(seconds) - tick < TICK_EPSILON;
-    const early = isOnTick ? 0 : Math.min(time, seconds - this.map.secondsAt(tick));
+    const tick = Math.max(0, this.firstTick(seconds));
+    const early = Math.min(time, seconds - this.map.secondsAt(tick));
     const from = time - early;
-    const isAnnounced = from < this.clock._lastUpdate;
     const wasRunning = transport.state === 'started';
+    // Not the ticks before that: Tone would go through those of the play
+    // before, which may be past the loop's end (Tone.js #1419).
+    this.clock._lastUpdate = from;
     // Always: a Transport that is to stop at this very time would stay stopped.
     transport.stop(from);
     this.pausesAt = null;
     this.write({ time: from, seconds: seconds - early });
     this.applyLoop();
     this.atOneTempo(() => transport.start(from, `${tick}i`));
-    // Not the ticks before `time`: Tone would go through those of the play
-    // before, which may be past the loop's end (Tone.js #1419).
-    this.clock._lastUpdate = time;
-    // A `Tone.Loop` and a synced source go by the events. Tone sends them at once
-    // for a time it is past, and else with its next update: that finds one of the
-    // two at the same time, the start, and none before `time`.
-    if (isAnnounced) return;
+    // A `Tone.Loop` and a synced source go by the events. Of the two at one time
+    // Tone finds the start alone, with its next update.
     if (wasRunning) this.clock.emit('stop', from);
-    if (from < time) this.clock.emit('start', from, tick);
   }
 
   /** Brings Tone to the song's tick: in a short stretch at another tempo, or with a jump. */
@@ -568,6 +577,7 @@ export class SongTempo {
     const step = this.map.catchUp(seconds, tick, this.wrapPlace(seconds));
     if (step) {
       this.write({ time: now, seconds }, step);
+      this.catchesUpUntil = now + step.until - seconds;
       this.applyLoop();
     } else {
       this.jump(now, seconds);
@@ -578,18 +588,12 @@ export class SongTempo {
 
   /** Tone at a loop's end: a wrap of the song, unless an app's tempo brought it there early. */
   private readonly onToneLoopEnd = (toneTime: number): void => {
-    if (!this.pass || !this.loop) return;
-    this.passWraps(toneTime + 1e-6);
+    const { pass, loop, map, transport } = this;
+    if (!pass || !loop) return;
+    // Tone goes back up to a tick before the song does, at the tempo before that.
+    const ahead = loop.end - map.secondsAt(this.firstTick(loop.end));
+    this.passWraps(toneTime + ahead + transport.bpm.getDurationOfTicks(0.5, toneTime));
   };
-
-  /**
-   * The tick Tone goes back to: the first of the loop, so that what an app has
-   * on it is called. It does so on a whole tick after the loop's end, and the
-   * song is that much past the start by then, or before that tick.
-   */
-  private get loopStartTick(): number {
-    return this.loop ? Math.ceil(this.map.tickAt(this.loop.start) - TICK_EPSILON) : 0;
-  }
 
   /** A loop shorter than a tick is played through, as on the native transport. */
   private usableLoop(loop: SongLoop | null): SongLoop | null {
@@ -599,10 +603,10 @@ export class SongTempo {
 
   /** The ends go before the switch: Tone tests every tick against the end it has. */
   private applyLoop(): void {
-    const { transport, loop, map } = this;
+    const { transport, loop } = this;
     if (loop) {
-      const end = Math.ceil(map.tickAt(loop.end) - TICK_EPSILON) - 0.01;
-      const start = this.loopStartTick;
+      const end = this.firstTick(loop.end) - 0.01;
+      const start = this.firstTick(loop.start);
       this.atOneTempo(() => (transport.loopStart = Ticks(start) as never));
       this.atOneTempo(() => (transport.loopEnd = Ticks(end) as never));
     } else {
@@ -629,7 +633,7 @@ export class SongTempo {
   /** The place at which Tone wraps, on a whole tick, for a play that is at `seconds`. */
   private wrapPlace(seconds: number): number {
     if (!this.loop) return Infinity;
-    const place = this.map.secondsAt(Math.ceil(this.map.tickAt(this.loop.end) - TICK_EPSILON));
+    const place = this.map.secondsAt(this.firstTick(this.loop.end));
     return seconds < place ? place : Infinity;
   }
 
@@ -660,7 +664,11 @@ export class SongTempo {
     const wrap = this.wrapPlace(seconds);
     if (this.loop && until >= wrap && wrap !== Infinity) {
       const place = this.loop.start + wrap - this.loop.end;
-      this.cursor = { time: time + wrap - seconds, seconds: place, tick: this.loopStartTick };
+      this.cursor = {
+        time: time + wrap - seconds,
+        seconds: place,
+        tick: this.firstTick(this.loop.start),
+      };
     } else {
       this.cursor = until === Infinity ? null : { time: time + until - seconds, seconds: until };
     }
@@ -724,6 +732,9 @@ export class SongTempo {
       });
     } else if (this.isForeign(now)) {
       this.putBack(now);
+    } else if (this.isMoved(now)) {
+      this.resync();
+      this.warnOfMove();
     } else {
       this.writeUntil(now + WRITTEN_AHEAD);
       this.forgetWritten(now);
@@ -750,6 +761,17 @@ export class SongTempo {
     });
   }
 
+  /** Whether something but this has moved Tone's Transport, or has it loop, during a play. */
+  private isMoved(now: number): boolean {
+    const { transport, map } = this;
+    // Not before a play that is to start later.
+    if (!this.pass || transport.state !== 'started') return false;
+    if (transport.loop !== (this.loop !== null)) return true;
+    if (now < this.catchesUpUntil) return false;
+    const tick = map.tickAt(this.positionAt(now));
+    return Math.abs(transport.getTicksAtTime(now) - tick) > MOVED_TICKS;
+  }
+
   private putBack(now: number): void {
     const { bpm } = this.transport;
     // Where an app's ramp goes to, rather than how far it has come.
@@ -766,16 +788,29 @@ export class SongTempo {
     this.warnAbout(found);
   }
 
+  private warnOfMove(): void {
+    if (!this.isNewTo(this.holder, 'moved')) return;
+    console.warn(
+      "[waveform-playlist] Something moved Tone's Transport, or had it loop, during a play. It " +
+        'is back at the place of the song. To move the song, seek or set a loop in the editor.'
+    );
+  }
+
+  private isNewTo(holder: object | null, text: string): boolean {
+    if (!holder) return false;
+    const warned = this.warnedAbout.get(holder) ?? new Set<string>();
+    if (warned.has(text)) return false;
+    this.warnedAbout.set(holder, warned.add(text));
+    return true;
+  }
+
   /** Once for each playout and tempo, and not for the song's own. */
   private warnAbout(found: number): void {
     const { holder, map } = this;
-    if (!holder) return;
     const [text, song] = [found, map.stepFrom(this.position(), Infinity).bpm].map((bpm) =>
       String(Math.round(bpm * 100) / 100)
     );
-    const warned = this.warnedAbout.get(holder) ?? new Set<string>();
-    if (text === song || warned.has(text)) return;
-    this.warnedAbout.set(holder, warned.add(text));
+    if (text === song || !this.isNewTo(holder, text)) return;
     console.warn(
       `[waveform-playlist] Something set the bpm of Tone's Transport to ${text}. It is back at ` +
         `the song's tempo, ${song}: the Transport follows the arrangement. ` +

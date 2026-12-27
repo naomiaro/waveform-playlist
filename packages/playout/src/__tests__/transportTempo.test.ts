@@ -129,7 +129,7 @@ describe('an app event on a beat is heard with the clip there', () => {
     app.forEach(({ time }, i) => expect(Math.abs(time - clips[i].when)).toBeLessThan(1 / 128));
   });
 
-  it('a loop from between two ticks: an event on the tick before is not in it', async () => {
+  it('a loop from less than a tick after a beat has what is on that beat', async () => {
     const { engine } = await newEditor(page, steady(120));
     const app = appBeats(page);
     const start = 1 + 0.5 / (2 * PPQN);
@@ -137,7 +137,9 @@ describe('an app event on a beat is heard with the clip there', () => {
     engine.setLoopEnabled(true);
     engine.play(start);
     page.advance(3);
-    expect(new Set(app.map((event) => event.beat))).toEqual(new Set([3]));
+    const clips = heard(page).map((clip) => clip.beat);
+    expect(new Set(clips)).toEqual(new Set([2, 3]));
+    expect(app.map((event) => event.beat)).toEqual(clips);
   });
 
   it.each([

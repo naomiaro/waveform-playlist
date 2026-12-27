@@ -84,7 +84,7 @@ describe('scheduleClipNotes', () => {
     const notes = [note(1), note(1)];
     scheduleClipNotes({ notes, startTime: 0, offset: 0, duration: 2 }, 0, heard);
     const start = play(0.9, { start: 0.9, end: 1.1 });
-    page.advance(0.5);
+    page.advance(0.55);
     expect(heard.mock.calls.map(([, time]) => Number((time - start).toFixed(6)))).toEqual([
       1, 1, 1.2, 1.2, 1.4, 1.4,
     ]);

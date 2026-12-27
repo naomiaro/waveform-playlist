@@ -27,8 +27,8 @@ function transportEvents() {
   return events;
 }
 
-/** The clips that begin in a play, not the one it begins inside. */
-const beats = () => heard(page).filter((clip) => clip.offset === 0);
+/** The clips that begin in a play, or less than a tick before it. */
+const beats = () => heard(page).filter((clip) => clip.offset < 60 / 120 / PPQN);
 
 function expectOnTheClips(times: number[]) {
   const clips = beats().map((clip) => clip.when);

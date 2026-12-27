@@ -69,7 +69,10 @@ export function createSongMap(time: MusicalTime, ppqn: number, tonePpq: number):
 
   const stepFromTick = (seconds: number, tick: number, limit: number): TempoStep => {
     // With few ticks in a beat it takes some more of them.
-    const until = Math.min(Math.max(seconds + GLIDE_STEP, secondsAt(tick + 4)), limit);
+    const enough = Math.max(seconds + GLIDE_STEP, secondsAt(tick + 4));
+    // Not past the song's next tempo, or what is on that is late, unless it is too near.
+    const next = starts.find((start) => tickAt(start) >= tick + 2) ?? Infinity;
+    const until = Math.min(enough, next, limit);
     return { bpm: Math.max(1, bpmFor(tickAt(until) - tick, until - seconds)), until };
   };
 
