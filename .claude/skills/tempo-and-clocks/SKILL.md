@@ -9,7 +9,7 @@ description: Use when changing, designing or reviewing code that converts betwee
 
 Where a statement comes from:
 
-- **(guide)**: one of the two guides, [Clocking](https://midimaze.com/articles/clocking-midi-and-word-clock) and [Tempo Mapping and Warping](https://midimaze.com/articles/tempo-mapping-and-warping-module-intro). Both are overview pages (read on 2026-12-27). Of the lessons they list, only the texts of "Ticks and Samples", "Putting Bar 1 on the Downbeat", "Identify Beat", "Mapping a Free-Time Performance" and "Elastic Audio Algorithms" were read, pasted by the maintainer; a statement from one of them names it. The guides back nothing deeper than what is marked.
+- **(guide)**: one of the two guides, [Clocking](https://midimaze.com/articles/clocking-midi-and-word-clock) and [Tempo Mapping and Warping](https://midimaze.com/articles/tempo-mapping-and-warping-module-intro). Both are overview pages (read on 2026-12-27). Of the lessons they list, only the texts of "Ticks and Samples", "Putting Bar 1 on the Downbeat", "Identify Beat", "Mapping a Free-Time Performance", "Elastic Audio Algorithms" and "Warp View in Pro Tools" were read, pasted by the maintainer; a statement from one of them names it. The guides back nothing deeper than what is marked.
 - **(added)**: general knowledge that is in neither guide. Check it against the specification before building on it.
 - **(here)**: read in this repository. Paths are from its root.
 
@@ -114,6 +114,25 @@ A stretch finds the hits in a clip and stretches or squeezes the audio between t
 - **A clip that is stretched says so** on the clip.
 - **Volume and pan automation follows a tempo change on ticks, and not a warp made by hand.** A stretch design has to answer this for fades and envelopes too (added).
 
+### Warp points (guide, Warp View in Pro Tools)
+
+Two kinds of point, and they are not the same data:
+
+- An **event** is a hit the analysis found. It says where something is in the audio and holds nothing.
+- A **pin** is set by the user. It ties a point of the audio to a point of the timeline.
+
+Dragging an event stretches the audio between the pins around it:
+
+| Pins               | What stretches               | Used to                                             |
+| ------------------ | ---------------------------- | --------------------------------------------------- |
+| one, at an end     | the whole clip, evenly       | fit a clip to the grid from its first downbeat      |
+| one, in the middle | both sides, evenly around it | keep a downbeat inside the clip where it is         |
+| two                | only what is between them    | move one late note and nothing outside the two pins |
+
+- **To fit a song to an even grid:** pin the first downbeat on its bar line, drag the next downbeat to the next bar line, and set another pin at each downbeat where the tempo of the performance changes.
+- **Moving a pin along the audio without stretching is an operation of its own,** to correct a pin that was set beside the hit.
+- **This is the marker list of the section above turned round (added).** Both are pairs of a time in the audio and a place on the timeline. Bar and beat markers move the grid to the audio, pins move the audio to the grid. Between two pins the speed is `source seconds / timeline seconds`, constant, as the tempo is between two markers.
+
 What else follows (added):
 
 - **Build a map from the beat times, one tempo per beat interval, unrounded:** `bpm = 60 / (next - this)`. The errors of the detected beats then stay in place. Rounding the tempos to whole numbers makes the beats drift from the audio.
@@ -166,7 +185,7 @@ Do not assume any of these exists. Each is a feature to design (`design-proposal
 - A song start other than 0 s, or a bar number other than 1 at tick 0.
 - Markers that tie a time in the audio to a bar and beat. The nearest thing is a list of tempos worked out beforehand and given to `setMusicalTime()`.
 - Beat or tempo detection: a beat map comes from an outside tool.
-- Time stretch, warp points, or a clip that says whether it follows beats or seconds (#1062, and #1384 for a tempo change while audio plays).
+- Time stretch, detected hits, warp points, or a clip that says whether it follows beats or seconds (#1062, and #1384 for a tempo change while audio plays).
 - Snapping and a ruler on several tempos in React: `BeatsAndBarsProvider` has one `bpm`. `<daw-editor>` has them only when the page sets `secondsToTicks` and `ticksToSeconds`.
 
 ## Tests that find timing bugs
