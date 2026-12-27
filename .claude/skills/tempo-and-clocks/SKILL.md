@@ -9,7 +9,7 @@ description: Use when changing, designing or reviewing code that converts betwee
 
 Where a statement comes from:
 
-- **(guide)**: one of the two guides, [Clocking](https://midimaze.com/articles/clocking-midi-and-word-clock) and [Tempo Mapping and Warping](https://midimaze.com/articles/tempo-mapping-and-warping-module-intro). Both are overview pages (read on 2026-12-27). Of the lessons they list, only the texts of "Ticks and Samples", "Putting Bar 1 on the Downbeat" and "Identify Beat" were read, pasted by the maintainer; a statement from one of them names it. The guides back nothing deeper than what is marked.
+- **(guide)**: one of the two guides, [Clocking](https://midimaze.com/articles/clocking-midi-and-word-clock) and [Tempo Mapping and Warping](https://midimaze.com/articles/tempo-mapping-and-warping-module-intro). Both are overview pages (read on 2026-12-27). Of the lessons they list, only the texts of "Ticks and Samples", "Putting Bar 1 on the Downbeat", "Identify Beat" and "Mapping a Free-Time Performance" were read, pasted by the maintainer; a statement from one of them names it. The guides back nothing deeper than what is marked.
 - **(added)**: general knowledge that is in neither guide. Check it against the specification before building on it.
 - **(here)**: read in this repository. Paths are from its root.
 
@@ -86,13 +86,16 @@ A recording usually has a count-in, noise or a pickup before its first downbeat,
 
 **Moving the song start and renumbering the bars are two operations.** The first moves the grid in time. The second changes only the numbers (the downbeat is bar 5 after a four-bar intro) and moves nothing.
 
-### Tempo from points in the audio (guide, Identify Beat)
+### Tempo from points in the audio (guide, Identify Beat and Mapping a Free-Time Performance)
 
 The user says "this point in the audio is bar 5, beat 1". The editor keeps that pair as a marker and works out the tempo from the marker before it: `bpm = 60 * quarters / (time - timeBefore)` (the formula is added).
 
 - **The order:** samples timebase, bar 1 on the downbeat, one marker at a later downbeat, then listen with the click. Where the click drifts, add a marker at a downbeat there.
 - **Take a downbeat several bars away.** The farther apart two markers are, the less an error in placing one changes the tempo. At 120 bpm, 10 ms late over one beat gives 117.6 bpm, and over four bars of 4/4 119.85 (added).
-- **A performance that speeds up and slows down needs a marker on every downbeat,** or on every beat where the tempo moves.
+- **A performance that speeds up and slows down needs a marker on every downbeat,** or on every beat where the tempo moves inside the bar. One marker at the end gives the average tempo: the last bar line is right and the ones between drift from the downbeats.
+- **Detection proposes, the user decides.** Even the automatic pass is told the time signature and the bar and beat of both ends of the passage (or the end is tapped in), starts exactly on the attack of a downbeat, and has a choice of what to listen for (kick and bass, cymbals, a full mix), of one marker per bar or per beat, and of the sensitivity.
+- **The check is by ear:** play with the click on, and drag each marker that sounds early or late.
+- **Afterwards whatever is on ticks follows the band:** the grid, the quantize, and MIDI that is played or drawn. That is what the map is for, so notes that keep seconds inside their clip would lose it.
 - **A marker that is dragged keeps its bar and beat and gets another time,** and the tempo before it is worked out again. The tempo after it has to be worked out too, or every later marker leaves its place in the audio (added; the lesson names only the one before).
 - **Markers and tempos typed by hand do not mix in one song:** adding a marker turns the tempos there are into markers. In terms of this project (added): the markers and the tempo list say the same thing, so one is the owner and the other is computed (`state-ownership`).
 
