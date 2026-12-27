@@ -57,18 +57,6 @@ export class HeardPosition {
     this.isPastLoop = loop !== null && this.last !== null && this.last.position >= loop.end;
   }
 
-  /** The tempo has changed, which can take the adapter elsewhere at once: the
-   *  native transport stays inside its loop. `observe()` first, before it. */
-  tempoChanged(position: number, now: number): void {
-    const last = this.last;
-    if (!last || !Number.isFinite(now) || !Number.isFinite(position)) return;
-    const reached = last.position + (now - last.now);
-    if (Math.abs(position - reached) < NO_WRAP_SECONDS) return;
-    this.ended = [...this.ended, { at: now, start: this.passStart, end: reached }];
-    this.passStart = position;
-    this.last = { position, now };
-  }
-
   /** The adapter is at `position`, `delay` seconds ahead of the sound. */
   observe(position: number, now: number, delay: number): void {
     if (!Number.isFinite(now) || !Number.isFinite(position)) return;

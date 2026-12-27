@@ -295,15 +295,11 @@ describe('getAudibleTime() at a loop wrap', () => {
     });
   });
 
-  it.each([
-    ['the engine', true],
-    ["the adapter's own transport", false],
-  ])('a loop kept in ticks, after a tempo change on %s: it goes back there', (_, told) => {
+  it('a loop kept in ticks, after a tempo change the engine was not told of: it goes back there', () => {
     // The adapter loops 1 to 1.3 where the engine still has 2 to 2.6.
     const { engine, context, loopOver, setPosition } = setup({ lookAhead: 0, outputLatency: 0.03 });
     loopOver(2, 2.6);
     engine.play(1.1);
-    if (told) engine.setTempo(240);
     setPosition(1.29);
     context.currentTime += 0.19;
     expect(engine.getAudibleTime()).toBeCloseTo(1.26, 6);
@@ -319,71 +315,6 @@ describe('getAudibleTime() at a loop wrap', () => {
     expect(next).toBeLessThan(1.03);
   });
 
-  it('a loop that a slower tempo has moved to later: it goes back where the adapter does', () => {
-    // The adapter loops 2.2 to 2.86 where the engine still has 2 to 2.6.
-    const { engine, context, loopOver, setPosition } = setup();
-    loopOver(2, 2.6);
-    engine.play(2.3);
-    engine.setTempo(110);
-    setPosition(2.85);
-    context.currentTime += 0.55;
-    engine.getAudibleTime();
-    setPosition(2.206);
-    context.currentTime += 0.016;
-    expect(engine.getAudibleTime()).toBeGreaterThan(2.7);
-    setPosition(2.3);
-    context.currentTime += 0.094;
-    expect(engine.getAudibleTime()).toBeGreaterThan(2.19);
-    setPosition(2.31);
-    context.currentTime += 0.01;
-    expect(engine.getAudibleTime()).toBeCloseTo(2.21, 6);
-  });
-
-  it('a faster tempo that puts the adapter past the loop: the pass is heard to where it went back', () => {
-    // The loop is 1.714 to 2.229 now. Tone.js goes back from 2.41, and 2.31 is heard.
-    const { engine, context, loopOver, setPosition } = setup();
-    loopOver(2, 2.6);
-    engine.play(2.1);
-    setPosition(2.4);
-    context.currentTime += 0.3;
-    engine.setTempo(140);
-    expect(engine.getAudibleTime()).toBeCloseTo(2.3, 6);
-    setPosition(1.7243);
-    context.currentTime += 0.02;
-    expect(engine.getAudibleTime()).toBeCloseTo(2.32, 3);
-    setPosition(1.7743);
-    context.currentTime += 0.05;
-    expect(engine.getAudibleTime()).toBeCloseTo(2.37, 3);
-    setPosition(1.8343);
-    context.currentTime += 0.06;
-    expect(engine.getAudibleTime()).toBeCloseTo(1.7343, 3);
-    // The next pass is a whole one, and ends at the loop's end.
-    setPosition(2.2);
-    context.currentTime += 0.3657;
-    engine.getAudibleTime();
-    setPosition(1.735);
-    context.currentTime += 0.05;
-    expect(engine.getAudibleTime()).toBeCloseTo((2.6 * 120) / 140 - 0.0793, 3);
-  });
-
-  it('the native transport goes on inside the moved loop at once: the pass is heard to there', () => {
-    const { engine, adapter, context, loopOver, setPosition } = setup({
-      lookAhead: 0,
-      outputLatency: 0.03,
-    });
-    loopOver(2, 2.6);
-    engine.play(2.1);
-    setPosition(2.4);
-    context.currentTime += 0.3;
-    // It moves its loop and its position inside setMusicalTime().
-    Object.assign(adapter, { setMusicalTime: () => setPosition(1.8857) });
-    engine.setTempo(140);
-    expect(engine.getAudibleTime()).toBeCloseTo(2.37, 3);
-    setPosition(1.9257);
-    context.currentTime += 0.04;
-    expect(engine.getAudibleTime()).toBeCloseTo(1.8957, 3);
-  });
-
   it('a loop moved behind its old end by a tempo the engine was not told of', () => {
     // The adapter loops 3 to 3.6 where the engine still has 2 to 2.6.
     const { engine, context, loopOver, setPosition } = setup();
@@ -397,36 +328,17 @@ describe('getAudibleTime() at a loop wrap', () => {
     expect(engine.getAudibleTime()).toBeCloseTo(3.51, 1);
   });
 
-  it('a loop set again after a tempo change is known again', () => {
+  it('a wrap made late, still to be heard: the pass ends at the loop', () => {
     const { engine, context, loopOver, setPosition } = setup();
     loopOver(2, 2.6);
     engine.play(2.3);
-    engine.setTempo(110);
-    engine.setLoopRegion(2, 2.5);
-    setPosition(2.85);
-    context.currentTime += 0.55;
+    setPosition(2.75);
+    context.currentTime += 0.45;
     engine.getAudibleTime();
     setPosition(2.05);
     context.currentTime += 0.01;
-    expect(engine.getAudibleTime()).toBeCloseTo(2.45, 6);
+    expect(engine.getAudibleTime()).toBeCloseTo(2.55, 6);
   });
-
-  it.each([false, true])(
-    'a wrap made late, still to be heard: the pass ends at the loop (a tempo change next: %s)',
-    (tempo) => {
-      const { engine, context, loopOver, setPosition } = setup();
-      loopOver(2, 2.6);
-      engine.play(2.3);
-      setPosition(2.75);
-      context.currentTime += 0.45;
-      engine.getAudibleTime();
-      setPosition(2.05);
-      context.currentTime += 0.01;
-      // The wrap is there when the tempo changes, so it was one of the loop before.
-      if (tempo) engine.setTempo(110);
-      expect(engine.getAudibleTime()).toBeCloseTo(2.55, 6);
-    }
-  );
 
   it.each([
     [

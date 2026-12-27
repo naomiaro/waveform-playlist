@@ -300,6 +300,18 @@ function onContinuousPlayChanged<A>(state: PlayState<A>, now: PlayFacts<A>): Nex
   ];
 }
 
+/** The cursor and the place a Stop returns to stay on their beats. The tempo does not change during a play. */
+function onTempoChanged<A>(state: PlayState<A>, moved: (seconds: number) => number): Next<A> {
+  if (state.kind === 'playing') return [state, []];
+  const cursor = moved(state.cursor);
+  if (state.kind === 'stopped') return [cursor === state.cursor ? state : { ...state, cursor }, []];
+  const { play } = state;
+  const origin = moved(play.origin);
+  const end = play.end === undefined ? undefined : moved(play.end);
+  if (cursor === state.cursor && origin === play.origin && end === play.end) return [state, []];
+  return [{ ...state, cursor, play: { ...play, origin, end } }, []];
+}
+
 /** A play that waited for a player that goes, or has just come, waits for the next one. */
 function waitForNextPlayer<A>(state: PlayState<A>): Next<A> {
   if (state.kind !== 'starting') return [state, []];
@@ -420,6 +432,8 @@ export function playTransition<A>(
       return onAnnotationsRenamed(state, event.renamed);
     case 'continuousPlayChanged':
       return onContinuousPlayChanged(state, now);
+    case 'tempoChanged':
+      return onTempoChanged(state, event.moved);
     case 'playerReplaced':
       return onPlayerReplaced(state, now);
     case 'playerGone':

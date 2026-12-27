@@ -9,11 +9,14 @@
 
 import {
   TempoMap,
+  clipTimeSeconds,
+  clipTimeUnits,
   meterEntriesProblem,
   tempoOf,
   type MusicalTime,
   type SnapTempo,
 } from '@waveform-playlist/core';
+import type { MoveWithTempo } from './arrangement/attach';
 import { rescaleTick } from './arrangement/ticks';
 import { freezeTimeInDevelopment } from './arrangement/devFreeze';
 
@@ -94,6 +97,46 @@ export function keptWith(kept: KeptTime, asked: MusicalTime, ppqn: number | null
 /** How `time` converts for an engine that counts in `ppqn`. */
 export const conversionsOf = (time: MusicalTime, ppqn: number | null): SnapTempo =>
   tempoOf(time, ppqn ?? DEFAULT_PPQN);
+
+/** In quarter notes, which mean the same at every ppqn. */
+type Beat = number;
+
+/** A tempo that places were put at. */
+export interface PlacedTempo {
+  readonly time: MusicalTime;
+  /** What its ticks are counted in. */
+  readonly ppqn: number | null;
+  /** The beats of the places `tempoMove` has put here, by their seconds. */
+  readonly beats: Map<number, Beat>;
+}
+
+export const placedTempo = (time: MusicalTime, ppqn: number | null): PlacedTempo => ({
+  time,
+  ppqn,
+  beats: new Map(),
+});
+
+/**
+ * How a place in seconds that stays on its beat goes from one tempo to another;
+ * `null` when none does. On the grid of the clip times, as the clips and the loop:
+ * a place there does not leave them, and one that has not moved is the same number.
+ * Its beat is kept beside it, or each change would round it again: many of them
+ * would take the cursor off its beat.
+ */
+export function tempoMove(from: PlacedTempo, to: PlacedTempo): MoveWithTempo | null {
+  if (from.ppqn === to.ppqn && isSameTempo(from.time, to.time)) return null;
+  const { secondsToTicks } = conversionsOf(from.time, from.ppqn);
+  const { ticksToSeconds } = conversionsOf(to.time, to.ppqn);
+  return (seconds) => {
+    // The end of a play can be `Infinity`.
+    if (!Number.isFinite(seconds)) return seconds;
+    const beat = from.beats.get(seconds) ?? secondsToTicks(seconds) / (from.ppqn ?? DEFAULT_PPQN);
+    const units = clipTimeUnits(ticksToSeconds(beat * (to.ppqn ?? DEFAULT_PPQN)));
+    const moved = units === clipTimeUnits(seconds) ? seconds : clipTimeSeconds(units);
+    to.beats.set(moved, beat);
+    return moved;
+  };
+}
 
 /** The tempos with `bpm` at `tick`, as a list. Throws for a tick that is not a whole number. */
 export function temposWith(

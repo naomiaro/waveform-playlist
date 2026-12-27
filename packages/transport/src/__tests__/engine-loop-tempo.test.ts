@@ -64,12 +64,17 @@ describe('EditorEngine with NativePlayoutAdapter: the loop after a tempo change'
     vi.useRealTimers();
   });
 
-  it('while it plays', () => {
+  it('at a pause, for the play that goes on', () => {
     const { engine, run, region, loopOver } = setUp();
     loopOver(2, 2.6);
     engine.play(2.1);
     run(0.4);
+    engine.pause();
+    const beat = engine.getCurrentTime() * 2;
     engine.setTempo(140);
+    expect(engine.getCurrentTime()).toBeCloseTo((beat * 60) / 140, 8);
+    engine.play();
+    expect(engine.getCurrentTime()).toBeCloseTo((beat * 60) / 140, 6);
     expect(region()[0]).toBeCloseTo(AT_140[0], 8);
     expect(region()[1]).toBeCloseTo(AT_140[1], 8);
     expectPasses(run(3), region());
@@ -143,24 +148,29 @@ describe('EditorEngine with NativePlayoutAdapter: the loop after a tempo change'
     engine.dispose();
   });
 
-  it('a tempo that is refused changes nothing in the transport', () => {
+  it.each<[string, (engine: EditorEngine) => void]>([
+    [
+      'while it plays',
+      (engine) => expect(() => engine.setTempo(100, 0)).toThrow('Pause or stop it'),
+    ],
+    ['that would replace several', (engine) => engine.setTempo(100)],
+  ])('a tempo %s changes nothing in the transport', (_, change) => {
     const { engine, adapter, run, loopOver } = setUp();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     loopOver(2, 2.6);
-    engine.play(2.1);
-    run(0.1);
     // Two tempos: the loop, in ticks, is from 3.5 to 4.7 s now.
     engine.setTempo(60, 960);
+    engine.play(3.6);
+    run(0.1);
     const setLoop = vi.spyOn(adapter, 'setLoop');
     const position = engine.getCurrentTime();
-    engine.setTempo(100);
+    change(engine);
     expect(engine.getState().bpm).toBe(120);
     expect(setLoop).not.toHaveBeenCalled();
     expect(engine.getCurrentTime()).toBe(position);
     engine.dispose();
   });
 
-  // A tempo change takes the transport back by whole passes, at once.
   it.each([0, 0.03, 0.3])(
     'the playhead is where the sound is, with an output latency of %s s',
     (latency) => {
@@ -183,6 +193,8 @@ describe('EditorEngine with NativePlayoutAdapter: the loop after a tempo change'
           was.push({ time: context.currentTime, position: adapter.getCurrentTime() });
         let nextTempo = began + random(0.1, 1);
         let changes = '';
+        // What was still to be heard at a pause is not heard.
+        let resumed = began;
         while (context.currentTime < began + 4) {
           const frame = random(0, 1) < 0.03 ? random(0.1, 1.5) : random(0.004, 0.04);
           for (let i = 0; i < frame / STEP; i++) {
@@ -192,13 +204,16 @@ describe('EditorEngine with NativePlayoutAdapter: the loop after a tempo change'
           }
           if (context.currentTime > nextTempo) {
             const bpm = Math.round(random(60, 240));
+            engine.pause();
             engine.setTempo(bpm);
+            engine.play();
+            resumed = context.currentTime;
             record();
             changes += ` ${bpm} at ${(context.currentTime - began).toFixed(3)}`;
             nextTempo += random(0.05, 1);
           }
           const drawn = engine.getAudibleTime();
-          const at = Math.max(began, context.currentTime - latency);
+          const at = Math.max(resumed, context.currentTime - latency);
           const heard = was.filter(({ time }) => Math.abs(time - at) < 2.5 * STEP);
           if (!heard.some(({ position }) => Math.abs(position - drawn) < 0.005)) {
             wrong.push(

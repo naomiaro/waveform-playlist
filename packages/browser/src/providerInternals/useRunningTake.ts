@@ -25,6 +25,8 @@ export interface PlaybackOfProvider {
   samplesPerPixel: number;
   /** The first take begins, or the last one has ended. */
   takesChanged(isTakeRunning: boolean): void;
+  /** The tempo has changed, at rest: the cursor and the selection go where `moved` says. */
+  followTempo(moved: (seconds: number) => number): void;
 }
 
 export function useRunningTake(arrangement: Arrangement, playback: PlaybackOfProvider) {
@@ -41,6 +43,7 @@ export function useRunningTake(arrangement: Arrangement, playback: PlaybackOfPro
         position: () => playbackRef.current.position(),
         sampleRate: () => playbackRef.current.sampleRate,
         samplesPerPixel: () => playbackRef.current.samplesPerPixel,
+        followTempo: (moved) => playbackRef.current.followTempo(moved),
       }),
     [arrangement]
   );

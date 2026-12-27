@@ -16,7 +16,7 @@
  * the two version counters) and the internal `onChange(listener)` (with the
  * `ArrangementChange` and `ArrangementVersions` shapes and the
  * `removedTrackIds` of this version)
- * `tempo` and `startOverLimitWith()`, and the `caller` of `setMusicalTime()`. A change to any of that needs a
+ * `tempo`, `startTempoRefusal()` and `startOverLimitWith()`, and the last two arguments of `setMusicalTime()`. A change to any of that needs a
  * new key, so that copies which do not agree refuse each other instead of
  * misreading each other.
  *
@@ -59,6 +59,10 @@
  * `tempo`) and converts by itself: a time base has no conversions any more, it
  * is told the time (`tellTime`), and `recomputeStarts()` is gone.
  *
+ * v13: a tempo change tells the engine and the editor how a place that stays on
+ * its beat moves (`followTempo(moved)`), and `setMusicalTime()` has a third
+ * argument, for the tempo an engine is built with.
+ *
  * Not a new key (#826): `subscribe` listeners are called with `{ type }`. The
  * engine does not call `subscribe`, and a listener that takes no argument
  * works with either copy.
@@ -70,16 +74,19 @@ import type { RecordingTake } from './takes';
 import type { Arrangement } from './types';
 
 export const ARRANGEMENT_ATTACH_DECODE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/attach-decode/v12'
+  '@waveform-playlist/engine/arrangement/attach-decode/v13'
 );
 export const ARRANGEMENT_ATTACH_TIME_BASE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/time-base/v12'
+  '@waveform-playlist/engine/arrangement/time-base/v13'
 );
 /** Its own version: an arrangement without the point is played, and fails unannounced. */
 export const ARRANGEMENT_FAILURES = Symbol.for('@waveform-playlist/engine/arrangement/failures/v1');
 export const ARRANGEMENT_PLAYBACK = Symbol.for(
-  '@waveform-playlist/engine/arrangement/playback/v12'
+  '@waveform-playlist/engine/arrangement/playback/v13'
 );
+
+/** Where a place in seconds is once the tempo has changed: on the beat it was on. */
+export type MoveWithTempo = (seconds: number) => number;
 
 /** What a player tells the arrangement it plays: a take starts at rest, at the position. */
 export interface ArrangementPlayback {
@@ -94,11 +101,15 @@ export interface ArrangementPlayback {
   /** How late what it plays is heard, and how far it has played; `null` while
    *  nothing plays. The engine says it, from its adapter; left out by the editor around it. */
   latency?(): PlaybackLatency | null;
+  /** The tempo has changed, which it does only at rest: put what the editor holds
+   *  in seconds (its cursor, its selection) where `moved` says. Called once the
+   *  clips and the engine are there, before the change is announced. */
+  followTempo?(moved: MoveWithTempo): void;
 }
 
 /** The arrangement's side of it. */
 export interface ArrangementPlaybackPoint
-  extends Omit<ArrangementPlayback, 'sampleRate' | 'samplesPerPixel' | 'latency'> {
+  extends Omit<ArrangementPlayback, 'sampleRate' | 'samplesPerPixel' | 'latency' | 'followTempo'> {
   sampleRate(): number | null;
   samplesPerPixel(): number | null;
   /** Of a take, or of the newest one on a track (no take on it: of what plays now). */
@@ -130,8 +141,8 @@ export interface ArrangementTimeBase {
    *  `musicalTime` changes; when it throws, nothing has changed. */
   tellTime?(time: MusicalTime): void;
   /** The tempo has changed and the clips are on their beats: move what is not the
-   *  arrangement's (the loop). Called before the change is announced. */
-  followTempo?(): void;
+   *  arrangement's (the loop, the cursor). Called before the change is announced. */
+  followTempo?(moved: MoveWithTempo): void;
   /** The engine's own playback; an editor around it says more (`attachPlayback`). */
   playback?: ArrangementPlayback;
 }

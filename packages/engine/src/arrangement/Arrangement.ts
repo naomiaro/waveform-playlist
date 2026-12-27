@@ -65,6 +65,7 @@ import {
   type ArrangementPlaybackPoint,
 } from './attach';
 import { playingRefusal, trackLossRefusal, type TrackLoss } from './takeRefusal';
+import { tempoRefusal } from './tempoRefusal';
 import { playbackLatencySeconds, type PlaybackLatency } from './takeSkip';
 import { Takes, type RecordingTake } from './takes';
 import type { ArrangementTimeBase, GetDecodeContext } from './attach';
@@ -123,6 +124,9 @@ import {
   playsSame,
   timeIn,
   type KeptTime,
+  placedTempo,
+  tempoMove,
+  type PlacedTempo,
 } from '../musicalTime';
 import { clipMapper, tickPreparer, type NewPlaces, type PlaceClip } from './ticks';
 import {
@@ -347,6 +351,8 @@ export class ArrangementImpl implements Arrangement {
   /** `_kept` in the ticks of the engine that plays, or of the last one, and how it converts. */
   private _time: MusicalTime = timeIn(NOTHING_SET, null);
   private _tempo: SnapTempo = conversionsOf(this._time, null);
+  /** The tempo the clips were last put on their beats at; `null` before the first engine. */
+  private _placedAt: PlacedTempo | null = null;
   private _subscribers: Set<(change: ArrangementChangeInfo) => void> = new Set();
   private _listeners: Set<ChangeListener> = new Set();
   private _pending: Array<{
@@ -591,6 +597,7 @@ export class ArrangementImpl implements Arrangement {
       transaction: this._transaction,
       ppqn: this._tickPpqn,
       tempoMoves: this._tempoMoves,
+      placedAt: this._placedAt,
       ticks: [...found.ticks.keys()].map(
         (clip) => [clip, this._places.tickOf(clip), this._places.placedOn(clip)] as const
       ),
@@ -609,7 +616,13 @@ export class ArrangementImpl implements Arrangement {
       this._tracks = tracks;
       this._tracksVersion++;
     }
-    if (isChanged) this._emit({ type: 'recompute' });
+    try {
+      // A tempo set while no engine played has moved the clips just now. The new
+      // engine holds nothing yet.
+      this._followTempo(placedTempo(time, ppqn), null);
+    } finally {
+      if (isChanged) this._emit({ type: 'recompute' });
+    }
     this._sources.setEngineAttached(true);
     return (isUndone = false) => {
       if (this._timeBase !== timeBase) return;
@@ -623,6 +636,8 @@ export class ArrangementImpl implements Arrangement {
       this._history = before.history;
       this._gesture = before.gesture;
       this._transaction = before.transaction;
+      if (before.placedAt) this._followTempo(before.placedAt, null);
+      this._placedAt = before.placedAt;
       if (!isChanged) return;
       if (tracks !== before.tracks) {
         this._tracks = before.tracks;
@@ -1153,14 +1168,20 @@ export class ArrangementImpl implements Arrangement {
   /**
    * See `Arrangement.setMusicalTime`. `caller` names the call in an error. The
    * engine that plays tells its adapter before anything here changes: one that
-   * throws stops the change.
+   * throws stops the change. `isEngineBuilt` is false for the tempo an engine
+   * starts with: it may be built because Play was pressed, and nothing plays yet.
    */
-  setMusicalTime(asked: MusicalTime, caller = 'setMusicalTime'): void {
+  setMusicalTime(asked: MusicalTime, caller = 'setMusicalTime', isEngineBuilt = true): void {
     const ppqn = this._tickPpqn;
     const kept = keptWith(this._kept, checkedMusicalTime(asked, ppqn), ppqn);
     const time = timeIn(kept, ppqn);
     if (isSame(time, this._time)) return;
-    const isMoving = this._timeBase !== null && !isSameTempo(time, this._time);
+    const isTempoChange = !isSameTempo(time, this._time);
+    if (isTempoChange && isEngineBuilt) {
+      const refusal = tempoRefusal(this, caller);
+      if (refusal !== null) throw refusal;
+    }
+    const isMoving = this._timeBase !== null && isTempoChange;
     if (isMoving) {
       const overLimit = this.startOverLimitWith(conversionsOf(time, ppqn).ticksToSeconds);
       if (overLimit !== null) throw new RangeError(`[waveform-playlist] ${caller}: ${overLimit}`);
@@ -1170,9 +1191,32 @@ export class ArrangementImpl implements Arrangement {
     this._keep(kept, time);
     if (isMoving) this._recomputeStarts();
     try {
-      if (isMoving) this._timeBase?.followTempo?.();
+      if (isMoving) this._followTempo(placedTempo(time, ppqn), this._timeBase);
     } finally {
       if (isHeard) this._emit({ type: 'recompute' });
+    }
+  }
+
+  /**
+   * Internal, for an engine that is being built, before it attaches: why the
+   * `bpm` it is given is not set. A play that only waits is no reason: it may be
+   * what the engine is built for.
+   */
+  startTempoRefusal(): string | null {
+    if (this._timeBase?.playback?.isPlaying()) return 'the engine before it still plays';
+    if (this._takes.heldTrackIds.size > 0) return 'a take is being recorded or saved';
+    return null;
+  }
+
+  /** The clips are where `to` puts them: what an engine and the editors hold in seconds follows. */
+  private _followTempo(to: PlacedTempo, engine: ArrangementTimeBase | null): void {
+    const moved = this._placedAt && tempoMove(this._placedAt, to);
+    this._placedAt = to;
+    if (!moved) return;
+    try {
+      engine?.followTempo?.(moved);
+    } finally {
+      for (const playback of this._playbacks) playback.followTempo?.(moved);
     }
   }
 

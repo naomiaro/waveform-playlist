@@ -16,6 +16,10 @@ export interface SelectionControls {
    *  warning unless both times are finite numbers (`requestedSelection`):
    *  nothing changes, and the setter returns `null`. */
   setSelection: (start: number, end: number) => StoredSelection | null;
+  /** Reads the selection; returns how to write it back. */
+  holdSelection: () => () => void;
+  /** The tempo has changed, and the engine has its selection where `moved` says. */
+  followTempo: (moved: (seconds: number) => number) => void;
   selectionStartRef: React.RefObject<number>;
   selectionEndRef: React.RefObject<number>;
 }
@@ -38,26 +42,51 @@ export function useSelectionState({ engineRef }: UseSelectionStateProps): Select
   const selectionStartRef = useRef(0);
   const selectionEndRef = useRef(0);
 
+  // The selection under a drag, which a cancelled drag goes back to.
+  const heldRef = useRef<StoredSelection | null>(null);
+
+  const write = useCallback((stored: StoredSelection) => {
+    selectionStartRef.current = stored.start;
+    selectionEndRef.current = stored.end;
+    setSelectionStartState(stored.start);
+    setSelectionEndState(stored.end);
+  }, []);
+
   const setSelection = useCallback(
     (start: number, end: number): StoredSelection | null => {
       // Refused, as a typed non-time is (#951): it would reach the
       // highlight, the cursor and the engine's play.
       const stored = requestedSelection(start, end);
       if (stored === null) return null;
-      selectionStartRef.current = stored.start;
-      selectionEndRef.current = stored.end;
-      setSelectionStartState(stored.start);
-      setSelectionEndState(stored.end);
+      write(stored);
       engineRef.current?.setSelection(stored.start, stored.end);
       return stored;
     },
-    [engineRef]
+    [engineRef, write]
+  );
+
+  const holdSelection = useCallback(() => {
+    heldRef.current = { start: selectionStartRef.current, end: selectionEndRef.current };
+    return () => {
+      if (heldRef.current) setSelection(heldRef.current.start, heldRef.current.end);
+    };
+  }, [setSelection]);
+
+  const followTempo = useCallback(
+    (moved: (seconds: number) => number) => {
+      const move = ({ start, end }: StoredSelection) => ({ start: moved(start), end: moved(end) });
+      write(move({ start: selectionStartRef.current, end: selectionEndRef.current }));
+      heldRef.current &&= move(heldRef.current);
+    },
+    [write]
   );
 
   return {
     selectionStart,
     selectionEnd,
     setSelection,
+    holdSelection,
+    followTempo,
     selectionStartRef,
     selectionEndRef,
   };

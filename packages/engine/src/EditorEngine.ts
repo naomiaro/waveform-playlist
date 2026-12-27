@@ -36,6 +36,7 @@ import {
   attachTimeBase,
   isArrangement,
   OTHER_VERSION_REFUSED,
+  type MoveWithTempo,
 } from './arrangement/attach';
 import {
   assertFiniteNumber,
@@ -156,7 +157,7 @@ export class EditorEngine {
     const timeBase = {
       ppqn: this._ppqn,
       tellTime: (time: MusicalTime) => this._tellTime(time),
-      followTempo: () => this._followTempo(),
+      followTempo: (moved: MoveWithTempo) => this._followTempo(moved),
       playback: {
         isPlaying: () => this._isPlaying,
         position: () => this.getCurrentTime(),
@@ -178,13 +179,14 @@ export class EditorEngine {
     this.undoLimit = this._arrangement.undoLimit;
 
     const lastPlayer = this._adapter ? toldBy.get(this._adapter) : undefined;
+    const bpmRefusal = this._arrangement.startTempoRefusal();
     try {
       // Attach first (the adapter is told the tempos, clips without a tick get
       // one, the others go to their beats), then follow, then bring the adapter
       // in step with the tracks that are already there.
       this._detachFromArrangement = attachTimeBase(this._arrangement, timeBase);
       try {
-        if (options.bpm != null) this._startAtTempo(options.bpm);
+        if (options.bpm != null) this._startAtTempo(options.bpm, bpmRefusal);
       } catch (error) {
         // Nobody will hold this engine to dispose it: the arrangement is as it was.
         this._detachFromArrangement(true);
@@ -687,32 +689,30 @@ export class EditorEngine {
       );
       return;
     }
-    this._requestTempo(bpm, tick, `setTempo(${bpm})`);
-  }
-
-  private _requestTempo(bpm: number, tick: number | undefined, caller: string): void {
-    const time = this._arrangement.musicalTime;
     const tempos = temposWith(time, this._ppqn, bpm, tick);
-    this._arrangement.setMusicalTime({ ...time, tempos }, caller);
+    this._arrangement.setMusicalTime({ ...time, tempos }, `setTempo(${bpm})`);
   }
 
   /** The arrangement's tempos and time signatures, for the adapter. Throws when it cannot play them. */
   private _tellTime(time: MusicalTime): void {
     const adapter = this._adapter;
     if (!adapter) return;
-    if (this._isPlaying) this._observeHeard(adapter);
     toldBy.set(adapter, this);
     adapter.setMusicalTime?.(time);
-    if (this._isPlaying) {
-      this._heard.tempoChanged(adapter.getCurrentTime(), this._contextTime(adapter));
-    }
   }
 
-  /** The loop stays on its beats, as the clips do. The adapter is told where
-   *  that is now, and goes on looping, or not, as before. */
-  private _followTempo(): void {
-    if (this._loop.followTempo() && this._adapter)
-      this._sendLoop(this._adapter, this._adapterLoops);
+  /** At rest: the loop, the selection, the position and the place a stop returns
+   *  to stay on their beats, as the clips do, and the adapter is told. */
+  private _followTempo(moved: MoveWithTempo): void {
+    const loopMoved = this._loop.followTempo();
+    this._selectionStart = moved(this._selectionStart);
+    this._selectionEnd = moved(this._selectionEnd);
+    this._playStartPosition = moved(this._playStartPosition);
+    const position = moved(this._currentTime);
+    const isElsewhere = position !== this._currentTime;
+    this._currentTime = position;
+    if (loopMoved && this._adapter) this._sendLoop(this._adapter, this._adapterLoops);
+    if (isElsewhere) this._adapter?.seek(position);
   }
 
   /** The adapter is told that this engine is done with it, unless another plays it by now. */
@@ -1020,18 +1020,23 @@ export class EditorEngine {
 
   /**
    * A `bpm` given to the constructor: as `setTempo(bpm)`, but one that would
-   * move a clip past the limit of clip times does not stop the build. An
-   * adapter that throws on it does.
+   * move a clip past the limit of clip times, or that comes while something plays
+   * (`refusal`), is not set and does not stop the build. An adapter that throws
+   * on it does.
    */
-  private _startAtTempo(bpm: number): void {
+  private _startAtTempo(bpm: number, refusal: string | null): void {
     const time = this._arrangement.musicalTime;
     const { ticksToSeconds } = conversionsOf({ ...time, tempos: [{ tick: 0, bpm }] }, this._ppqn);
     const problem =
       time.tempos.length > 1
         ? `the arrangement has ${time.tempos.length} tempos`
-        : this._arrangement.startOverLimitWith(ticksToSeconds);
+        : (refusal ?? this._arrangement.startOverLimitWith(ticksToSeconds));
     if (problem === null) {
-      this._requestTempo(bpm, undefined, `EditorEngine: bpm ${bpm}`);
+      this._arrangement.setMusicalTime(
+        { ...time, tempos: temposWith(time, this._ppqn, bpm) },
+        `EditorEngine: bpm ${bpm}`,
+        false
+      );
       return;
     }
     console.warn(
