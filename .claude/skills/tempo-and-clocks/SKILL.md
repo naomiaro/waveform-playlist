@@ -1,6 +1,6 @@
 ---
 name: tempo-and-clocks
-description: Use when changing, designing or reviewing code that converts between seconds, samples, ticks, beats and bars, or that decides what moves when a tempo changes - a tempo map, a tempo ramp, a time signature list, the metronome, beat snapping, the beats ruler, MIDI note times or a MIDI file's tempo, a beat map from beat detection, warping or time stretch - when adding sync with something outside the page (MIDI clock, song position, timecode, a second audio device), and when two things that should line up drift, jitter or sit at a constant offset.
+description: Use when changing, designing or reviewing code that converts between seconds, samples, ticks, beats and bars, or that decides what moves when a tempo changes - a tempo map, a tempo ramp, a time signature list, the metronome, beat snapping, the beats ruler, MIDI note times or a MIDI file's tempo - when adding sync with something outside the page (MIDI clock, song position, timecode, a second audio device), and when two things that should line up drift, jitter or sit at a constant offset. For a tempo map worked out from a recording use beat-detection, for time stretch warp-markers.
 ---
 
 # Tempo and clocks
@@ -9,7 +9,7 @@ description: Use when changing, designing or reviewing code that converts betwee
 
 Where a statement comes from:
 
-- **(guide)**: one of the two guides, [Clocking](https://midimaze.com/articles/clocking-midi-and-word-clock) and [Tempo Mapping and Warping](https://midimaze.com/articles/tempo-mapping-and-warping-module-intro). Both are overview pages (read on 2026-12-27). Of the lessons they list, only the texts of "Ticks and Samples", "Putting Bar 1 on the Downbeat", "Identify Beat", "Mapping a Free-Time Performance", "Elastic Audio Algorithms", "Warp View in Pro Tools", the first three steps of "Audio Remixing with Elastic Audio, TCE Trim, and Soundbase", "Beat Detective" and the slides of the Elastic Audio lecture deck were read, pasted by the maintainer; a statement from one of them names it. The guides back nothing deeper than what is marked.
+- **(guide)**: one of the two guides, [Clocking](https://midimaze.com/articles/clocking-midi-and-word-clock) and [Tempo Mapping and Warping](https://midimaze.com/articles/tempo-mapping-and-warping-module-intro). Both are overview pages (read on 2026-12-27). Of the lessons they list, "Ticks and Samples" and "Putting Bar 1 on the Downbeat" and "Analog Clock Triggers, Dividers, and Reset" were read for this skill, pasted by the maintainer ("Pulses Per Quarter Note" is in the skill `ppqn`). The lessons on MIDI clock and on word clock were not.
 - **(added)**: general knowledge that is in neither guide. Check it against the specification before building on it.
 - **(here)**: read in this repository. Paths are from its root.
 
@@ -22,7 +22,9 @@ Where a statement comes from:
 | Absolute time     | SMPTE and MIDI timecode, 24, 25, 29.97 or 30 frames per second | no                | yes, as hours, minutes, seconds and frames; no tempo, no bars                           |
 | Audio samples     | word clock and its network equivalents, at the sample rate     | no                | no, and it runs while the transport is stopped. It only says when a sample is converted |
 
-PPQ is pulses per quarter note. No kind replaces another: a shared sample clock stops two devices from slipping apart and does not start them together; timecode puts them at the same place and says nothing about beats.
+PPQ is pulses per quarter note (skill `ppqn`). No kind replaces another: a shared sample clock stops two devices from slipping apart and does not start them together; timecode puts them at the same place and says nothing about beats.
+
+**A pulse has no place in it (guide, Analog Clock Triggers).** Each rising edge moves a sequencer on by one step. When the pulses stop at step 11 and come back, it goes on at step 12, wherever the song is. So a clock always comes with a second signal, a reset to step 1, and a clock divided by 16 needs the reset to know which pulse begins the bar. The same holds for any stream of ticks handed to another part of a program: send the place as well.
 
 What to correct in the guide (added):
 
@@ -31,10 +33,9 @@ What to correct in the guide (added):
 
 ## Numbers
 
-Formulas (added, apart from the 24 PPQ and the 6 pulses per 16th, which are the guide's):
+Formulas (added; the MIDI message sizes and counts were checked against the [summary of MIDI 1.0 messages](https://midi.org/summary-of-midi-1-0-messages) and [MIDI timecode](https://en.wikipedia.org/wiki/MIDI_timecode), not the full specification, which is for members):
 
-- One pulse lasts `60 / (bpm * ppq)` seconds. At 120 bpm: 20.83 ms at 24 PPQ, 0.52 ms at 960, which is 25 samples at 48 kHz.
-- Ticks per MIDI clock pulse are `ppqn / 24`: 40 at 960, 8 at 192. A ppqn that 24 does not divide has pulses between ticks.
+- Ticks per MIDI clock pulse are `ppqn / 24`: 40 at 960, 8 at 192.
 - Song position counts 16ths from the start: `tick = position * ppqn / 4`. It has 14 bits, so it ends after 1024 bars of 4/4.
 - A MIDI timecode quarter-frame message comes four times a frame, and a whole position takes eight of them, two frames: 66.7 ms at 30 fps.
 - Two free-running audio clocks 100 ppm apart are 30 ms apart after 5 minutes (1440 samples at 48 kHz).
@@ -48,12 +49,13 @@ Formulas (added, apart from the 24 PPQ and the 6 pulses per 16th, which are the 
 - **Tell the four faults apart by how the error moves:** constant is an offset (latency, a wrong first beat); growing evenly is a rate (a wrong sample rate, a rounded bpm, two devices); random is jitter (the time a callback ran used as the time of the event); a jump is a missed seek, loop or tempo change.
 - **A tempo from one interval is noisy.** Pulses 1 ms early or late make 120 bpm read as 114.5 to 126. Smooth over many pulses, and follow the count of pulses for the position, never the smoothed tempo.
 - **Position and rate are two messages.** A song position is for a stopped receiver: it moves there and waits for "continue". Clock pulses after a seek or a loop, without a new position, leave it at the wrong beat.
-- **Web MIDI times are `performance.now()` milliseconds, audio times are `AudioContext` seconds.** Convert with `audioContext.getOutputTimestamp()`, and read an incoming message's `timeStamp`, not the time its handler ran. Give `send()` a time ahead, as the audio scheduler does.
-- **A page cannot be on word clock or join a UDP multicast group.** The operating system or a helper program does that. Web MIDI needs a permission and is not in every browser.
+- **Web MIDI times are `performance.now()` milliseconds, audio times are `AudioContext` seconds.** Convert with `audioContext.getOutputTimestamp()`, and read an incoming message's `timeStamp`, not the time its handler ran. Give `send()` a time ahead, as the audio scheduler does; a time of 0 or in the past is sent at once, and `clear()` drops what is still waiting, which a stop or a seek needs ([Web MIDI](https://webaudio.github.io/web-midi-api/)).
+- **Clock messages can arrive in the middle of other messages** and are delivered as they come. What a receiver does with the first pulse after a start, and whether pulses go on while stopped, is in the full MIDI specification and in none of the pages read: look it up before building either side.
+- **A page cannot be on word clock or join a UDP multicast group.** The operating system or a helper program does that. Web MIDI needs a secure page and the user's permission, and is [not in every widely used browser](https://developer.mozilla.org/en-US/docs/Web/API/Web_MIDI_API).
 
 ## The grid follows the audio, or the audio follows the grid
 
-Decide which of the two moves before writing code (guide):
+Decide which of the two moves before writing code (guide). Working out the grid from the audio is the skill `beat-detection`; moving or stretching the audio is `warp-markers`.
 
 | Goal                                                | What moves                               | The audio is placed by |
 | --------------------------------------------------- | ---------------------------------------- | ---------------------- |
@@ -86,84 +88,9 @@ A recording usually has a count-in, noise or a pickup before its first downbeat,
 
 **Moving the song start and renumbering the bars are two operations.** The first moves the grid in time. The second changes only the numbers (the downbeat is bar 5 after a four-bar intro) and moves nothing.
 
-### Tempo from points in the audio (guide, Identify Beat and Mapping a Free-Time Performance)
-
-The user says "this point in the audio is bar 5, beat 1". The editor keeps that pair as a marker and works out the tempo from the marker before it: `bpm = 60 * quarters / (time - timeBefore)` (the formula is added).
-
-- **The order:** samples timebase, bar 1 on the downbeat, one marker at a later downbeat, then listen with the click. Where the click drifts, add a marker at a downbeat there.
-- **Take a downbeat several bars away.** The farther apart two markers are, the less an error in placing one changes the tempo. At 120 bpm, 10 ms late over one beat gives 117.6 bpm, and over four bars of 4/4 119.85 (added).
-- **A selected phrase gives both points at once (lecture deck):** select exactly 1, 2 or 4 bars and name the bar and beat of its start and its end. That is also how the tempo of a sample itself is found.
-- **A performance that speeds up and slows down needs a marker on every downbeat,** or on every beat where the tempo moves inside the bar. One marker at the end gives the average tempo: the last bar line is right and the ones between drift from the downbeats.
-- **Detection proposes, the user decides.** Even the automatic pass is told the time signature and the bar and beat of both ends of the passage (or the end is tapped in), starts exactly on the attack of a downbeat, and has a choice of what to listen for (kick and bass, cymbals, a full mix), of one marker per bar or per beat, and of the sensitivity.
-- **The check is by ear:** play with the click on, and drag each marker that sounds early or late.
-- **Afterwards whatever is on ticks follows the band:** the grid, the quantize, and MIDI that is played or drawn. That is what the map is for, so notes that keep seconds inside their clip would lose it.
-- **A marker that is dragged keeps its bar and beat and gets another time,** and the tempo before it is worked out again. The tempo after it has to be worked out too, or every later marker leaves its place in the audio (added; the lesson names only the one before).
-- **Markers and tempos typed by hand do not mix in one song:** adding a marker turns the tempos there are into markers. In terms of this project (added): the markers and the tempo list say the same thing, so one is the owner and the other is computed (`state-ownership`).
-
-### Stretching the audio (guide, Elastic Audio Algorithms)
-
-A stretch finds the hits in a clip and stretches or squeezes the audio between them. It is switched on per track, beside the timebase:
-
-| Timebase | Stretch | What stretches the audio                                                |
-| -------- | ------- | ----------------------------------------------------------------------- |
-| Samples  | on      | an edit only: a warp, an audio quantize, a trim that changes the length |
-| Ticks    | on      | the same edits, and every tempo change                                  |
-| Ticks    | off     | nothing: a tempo change moves the start of the clip                     |
-
-- **No one algorithm fits all material.** Choices are by what is on the track: a full mix (the length of the analysis window matters: about 30 to 40 ms in general, 20 or less for percussion, 60 or more for pads), sharp hits (the attacks stay, and the gap after each is filled), a single voice (the pitch is followed and the formants kept), or tape speed (time and pitch together, which is what `playbackRate` does).
-- **Live or rendered.** Live follows each change at once and costs CPU while playing. Rendered writes new audio after each change. Always render from the original audio, never from the last render, or the artifacts add up.
-- **A clip that is stretched says so** on the clip.
-- **An edge drag that stretches is another tool than a trim (lecture deck):** the trim changes how much of the audio is played, the stretch keeps what is played and changes its length, for example to end a phrase on a bar line. One drag cannot guess which is meant.
-- **Pitch is a setting of its own (lecture deck):** a loop is transposed in semitones and cents, and its formants moved, without a change of its length. Tape speed is the one kind where the two are linked.
-- **Volume and pan automation follows a tempo change on ticks, and not a warp made by hand.** A stretch design has to answer this for fades and envelopes too (added).
-
-### Warp points (guide, Warp View in Pro Tools)
-
-Two kinds of point, and they are not the same data:
-
-- An **event** is a hit the analysis found. It says where something is in the audio and holds nothing.
-- A **pin** is set by the user. It ties a point of the audio to a point of the timeline.
-
-Dragging an event stretches the audio between the pins around it:
-
-| Pins               | What stretches               | Used to                                             |
-| ------------------ | ---------------------------- | --------------------------------------------------- |
-| one, at an end     | the whole clip, evenly       | fit a clip to the grid from its first downbeat      |
-| one, in the middle | both sides, evenly around it | keep a downbeat inside the clip where it is         |
-| two                | only what is between them    | move one late note and nothing outside the two pins |
-
-- **To fit a song to an even grid:** pin the first downbeat on its bar line, drag the next downbeat to the next bar line, and set another pin at each downbeat where the tempo of the performance changes.
-- **Moving a pin along the audio without stretching is an operation of its own,** to correct a pin that was set beside the hit.
-- **This is the marker list of the section above turned round (added).** Both are pairs of a time in the audio and a place on the timeline. Bar and beat markers move the grid to the audio, pins move the audio to the grid. Between two pins the speed is `source seconds / timeline seconds`, constant, as the tempo is between two markers.
-
-### Moving slices without a stretch (guide, Beat Detective)
-
-A take is cut at each hit and the pieces are moved to the grid. The hits keep their sound, because nothing is stretched. It suits sharp attacks; soft ones (voices, strings) need the stretch.
-
-1. **Select all tracks of the take together,** so that they are cut at the same points. The first hit found on each beat sets the cut: the close microphones decide and the overheads follow.
-2. **Say what the passage is:** its time signature, the bar and beat of both ends, and the smallest note played in it.
-3. **Cut** where the detected hits are, one trigger per hit and no other.
-4. **Move** the pieces, to the grid or to a groove taken from another part, by a chosen strength: at less than all of it, part of the player's timing stays.
-5. **Close the gaps** the moves leave, by lengthening the pieces, with a crossfade if wanted.
-
-Two things to plan for (added): a piece that moves earlier runs into the end of the one before it, and overlapping clips on a track are refused here, so the piece before is shortened in the same edit; and the whole operation on all tracks is one undo step.
-
-### A recording locked to the song's grid (guide, Audio Remixing, steps 1 to 3)
-
-The reverse of mapping a performance: the song has its tempo, and a song, a stem or a loop with another one is fitted to it.
-
-1. Set the song's tempo and grid first, with a click.
-2. Cut the clip at its first real downbeat, with snapping off: finished recordings nearly always have silence or a pickup before it. Then snap the clip's start to a bar line.
-3. Only then switch the track to ticks and turn the stretch on, with the algorithm for that material.
-
-The cut comes before the snap because a clip snaps by its start: with the silence still in it, the silence is on the bar line and the downbeat is not. For the stretch, the clip then has to say how many beats it holds, or its own tempo (added): the speed is `songBpm / clipBpm`.
-
 What else follows (added):
 
-- **Build a map from the beat times, one tempo per beat interval, unrounded:** `bpm = 60 / (next - this)`. The errors of the detected beats then stay in place. Rounding the tempos to whole numbers makes the beats drift from the audio.
-- **Beat detection fails in known ways:** half or double tempo, the right beats with the wrong "one", a missed or doubled beat, a loose first beat. Give the user a way to correct each. A missed beat is one interval at half the tempo.
 - **The time before the song start needs a tempo too,** and a readout has to say something there (a bar 0, or negative bars).
-- **All microphones of one take get the same stretch as well as the same cuts,** or their phases no longer agree.
 - **`playbackRate` is not a stretch that keeps the pitch.** On an `AudioBufferSourceNode` it changes both.
 
 ## Here: who owns what
@@ -171,7 +98,7 @@ What else follows (added):
 - **The arrangement is the one owner of tempos and time signatures (maintainer, 2026-12-26).** Read `arrangement.musicalTime`, change it with `arrangement.setMusicalTime()`. `engine.setTempo()` and the properties of `<daw-editor>` are requests to it. The engine tells the adapter; nobody reads a tempo from an adapter. `packages/engine/src/musicalTime.ts`, `packages/engine/CLAUDE.md`.
 - **Convert with core's `tempoOf(musicalTime, ppqn)`,** or `TempoMap` for more (`packages/core/src/tempoMap.ts`). `60 / bpm` in a new place is a bug as soon as there are two tempos. The map does steps, linear ramps and curves exactly in both directions, and is immutable: whoever keeps one gets the next one from its owner.
 - **`bpm` counts quarter notes, in every time signature.** A tick is `1 / ppqn` of a quarter; the beat of 6/8 is an eighth, `ppqn / 2` ticks.
-- **A tick needs its ppqn.** The native transport counts 960 and the Tone.js adapter 192 unless the app sets another, and React's clip snapping core's `PPQN` of 192. Take the engine's; never write the number.
+- **A tick needs its ppqn,** and two are in use here: the skill `ppqn`.
 - **Round once, at the edge.** `secondsToTicksExact` for a position between ticks, `secondsToTicks` for a whole one (`packages/transport/CLAUDE.md`, "Dual Coordinate System"). Clip times are compared on the grid of `packages/core/src/clipTime.ts` (root `CLAUDE.md`, "Clip-Time Math").
 - **A time signature starts on a bar line of the one before it, or is refused:** core's `meterEntriesProblem` (`packages/core/src/utils/tempoMeterRules.ts`).
 - **The native transport's clock is the audio context's frame count** (`packages/transport/src/core/clock.ts`). The timer only wakes the scheduler, and a sound starts at a time worked out from the clock's anchor. An event time goes through `Clock.toAudioTime()`.
@@ -196,8 +123,8 @@ A new kind of thing on the timeline gets a row in this table in its design. When
 
 ## Here: tempo from outside
 
-- **A beat map:** core's `detectMeterChanges(beats, firstBeatTick, ppqn)` turns numbered beats into time signatures. It counts every beat as a quarter, so 6/8 tracked in eighths comes out as 6/4, and a missed beat as a bar of 3/4. The worked example, with the bar before the first downbeat, is `examples/dawcore-native/beat-map-grid.html`; the formula is in `packages/dawcore/notes/tempo-and-midi.md`, "Variable Tempo".
-- **No song start:** tick 0 is 0 s and bar 1, with no offset and no renumbering. So the example does the reverse of the guide: it moves the recording later, until its first downbeat is on a bar line, and leaves empty bars before it.
+- **A beat map:** the skill `beat-detection`.
+- **No song start:** tick 0 is 0 s and bar 1, with no offset and no renumbering. So the beat map example (`examples/dawcore-native/beat-map-grid.html`) does the reverse of the guide: it moves the recording later, until its first downbeat is on a bar line, and leaves empty bars before it.
 - **A MIDI file:** `packages/dawcore-midi/src/parseMidiFile.ts` gives the notes in seconds, with all the file's tempos worked in, but reports only its first tempo and first time signature. The song's grid therefore does not fit a file with several.
 - **A clip under a changing tempo is drawn in stretches** (`ClipSegment`, `packages/core/src/clipSegments.ts`): waveform, notes and spectrogram take the same ones.
 
@@ -208,9 +135,8 @@ Do not assume any of these exists. Each is a feature to design (`design-proposal
 - MIDI clock, song position or MIDI timecode, in or out; Web MIDI at all; tempo shared over a network; a ruler or readout in frames per second.
 - Any correction between two audio clocks.
 - A song start other than 0 s, or a bar number other than 1 at tick 0.
-- Markers that tie a time in the audio to a bar and beat. The nearest thing is a list of tempos worked out beforehand and given to `setMusicalTime()`.
-- Beat or tempo detection: a beat map comes from an outside tool.
-- Time stretch, detected hits, warp points, or a clip that says whether it follows beats or seconds (#1062, and #1384 for a tempo change while audio plays).
+- Beat or hit detection, and markers that tie a time in the audio to a bar and beat (`beat-detection`).
+- Time stretch and warp points (`warp-markers`), or a clip that says whether it follows beats or seconds (#1062, and #1384 for a tempo change while audio plays).
 - Snapping and a ruler on several tempos in React: `BeatsAndBarsProvider` has one `bpm`. `<daw-editor>` has them only when the page sets `secondsToTicks` and `ticksToSeconds`.
 
 ## Tests that find timing bugs
