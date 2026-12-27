@@ -175,7 +175,9 @@ export class TonePlayout {
       track.dispose();
       this.tracks.delete(trackId);
       this.manualMuteState.delete(trackId);
-      this.soloedTracks.delete(trackId);
+      if (this.soloedTracks.delete(trackId)) {
+        this.updateSoloMuting();
+      }
     }
   }
 

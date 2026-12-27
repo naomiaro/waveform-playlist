@@ -545,4 +545,67 @@ describe('TonePlayout', () => {
       expect(trackA.setMute).toHaveBeenCalledWith(false);
     });
   });
+
+  describe('removeTrack during active solo', () => {
+    it('unmutes remaining tracks when the only soloed track is removed', () => {
+      const playout = new TonePlayout();
+      playout.addTrack({ clips: [], track: makeTrack('a') });
+      const trackB = playout.addTrack({ clips: [], track: makeTrack('b') });
+
+      playout.setSolo('a', true);
+      expect(trackB.setMute).toHaveBeenCalledWith(true);
+      (trackB.setMute as ReturnType<typeof vi.fn>).mockClear();
+
+      playout.removeTrack('a');
+
+      expect(trackB.setMute).toHaveBeenCalledWith(false);
+    });
+
+    it('preserves manual mute on remaining tracks when the only soloed track is removed', () => {
+      const playout = new TonePlayout();
+      playout.addTrack({ clips: [], track: makeTrack('a') });
+      const trackB = playout.addTrack({ clips: [], track: makeTrack('b') });
+      const trackC = playout.addTrack({ clips: [], track: makeTrack('c') });
+
+      playout.setMute('b', true);
+      playout.setSolo('a', true);
+      (trackB.setMute as ReturnType<typeof vi.fn>).mockClear();
+      (trackC.setMute as ReturnType<typeof vi.fn>).mockClear();
+
+      playout.removeTrack('a');
+
+      expect(trackB.setMute).toHaveBeenCalledWith(true);
+      expect(trackC.setMute).toHaveBeenCalledWith(false);
+    });
+
+    it('keeps non-soloed tracks muted when another soloed track remains', () => {
+      const playout = new TonePlayout();
+      playout.addTrack({ clips: [], track: makeTrack('a') });
+      const trackB = playout.addTrack({ clips: [], track: makeTrack('b') });
+      const trackC = playout.addTrack({ clips: [], track: makeTrack('c') });
+
+      playout.setSolo('a', true);
+      playout.setSolo('b', true);
+      (trackB.setMute as ReturnType<typeof vi.fn>).mockClear();
+      (trackC.setMute as ReturnType<typeof vi.fn>).mockClear();
+
+      playout.removeTrack('a');
+
+      expect(trackB.setMute).toHaveBeenCalledWith(false);
+      expect(trackC.setMute).toHaveBeenCalledWith(true);
+    });
+
+    it('leaves remaining tracks untouched when a non-soloed track is removed', () => {
+      const playout = new TonePlayout();
+      const trackA = playout.addTrack({ clips: [], track: makeTrack('a') });
+      playout.addTrack({ clips: [], track: makeTrack('b') });
+
+      playout.setSolo('a', true);
+      (trackA.setMute as ReturnType<typeof vi.fn>).mockClear();
+
+      playout.removeTrack('b');
+
+      expect(trackA.setMute).not.toHaveBeenCalled();
+    });
+  });
 });
