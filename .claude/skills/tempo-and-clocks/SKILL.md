@@ -9,7 +9,7 @@ description: Use when changing, designing or reviewing code that converts betwee
 
 Where a statement comes from:
 
-- **(guide)**: one of the two guides, [Clocking](https://midimaze.com/articles/clocking-midi-and-word-clock) and [Tempo Mapping and Warping](https://midimaze.com/articles/tempo-mapping-and-warping-module-intro). Both are overview pages (read on 2026-12-27). The lessons they list are not public, so the guides back the tables below and nothing deeper.
+- **(guide)**: one of the two guides, [Clocking](https://midimaze.com/articles/clocking-midi-and-word-clock) and [Tempo Mapping and Warping](https://midimaze.com/articles/tempo-mapping-and-warping-module-intro). Both are overview pages (read on 2026-12-27). Of the lessons they list, only the texts of "Ticks and Samples" and "Putting Bar 1 on the Downbeat" were read, pasted by the maintainer; a statement from one of them names it. The guides back nothing deeper than what is marked.
 - **(added)**: general knowledge that is in neither guide. Check it against the specification before building on it.
 - **(here)**: read in this repository. Paths are from its root.
 
@@ -63,12 +63,34 @@ Decide which of the two moves before writing code (guide):
 | One late note, or a passage that drifts             | the audio, between points that are fixed | ticks                  |
 | A drum take on several microphones, without stretch | slices, cut and moved                    | samples or ticks       |
 
-What follows from it (added):
+### What a clip holds on to (guide, Ticks and Samples)
 
-- **While a tempo map is being fitted to a recording, the recording must stay where it is.** A recording placed by ticks moves with every tempo that is changed before it, and the fit chases itself.
+| Timebase | The clip keeps    | When the tempo changes                         | Usual default for |
+| -------- | ----------------- | ---------------------------------------------- | ----------------- |
+| Samples  | its place in time | it stays, and the bar lines move past it       | audio             |
+| Ticks    | its bar and beat  | it moves, so that it still starts on that beat | MIDI              |
+
+- **The timebase belongs to the track,** and the user can switch it.
+- **While a tempo map is being fitted to a recording, the recording must stay where it is: samples.** Placed by ticks it jumps to the new bar 1 as the grid is moved, which looks as if the editor had moved the start of the clip to the point the user marked. By the same rule (added) the fit then chases itself.
+- **Ticks alone move only the start of an audio clip.** The audio inside keeps its speed; following the tempo inside the clip takes a stretch as well. These are two separate options, not one.
+- Ticks on audio are for material that is to follow later tempo changes, such as a drum loop.
+
+### Bar 1 on the first downbeat (guide, Putting Bar 1 on the Downbeat)
+
+A recording usually has a count-in, noise or a pickup before its first downbeat, so 0 s is rarely bar 1.
+
+1. The recording is on the samples timebase, so that it stays while the bars move.
+2. Find the exact time of the downbeat, from a detected transient and not by eye.
+3. Move the **song start**, the point where bar 1 begins, to that time. Choose whether what is already placed on bars moves with it.
+4. Only then set the tempo, so that the later bar lines land on downbeats too.
+
+**Moving the song start and renumbering the bars are two operations.** The first moves the grid in time. The second changes only the numbers (the downbeat is bar 5 after a four-bar intro) and moves nothing.
+
+What else follows (added):
+
 - **Build a map from the beat times, one tempo per beat interval, unrounded:** `bpm = 60 / (next - this)`. The errors of the detected beats then stay in place. Rounding the tempos to whole numbers makes the beats drift from the audio.
 - **Beat detection fails in known ways:** half or double tempo, the right beats with the wrong "one", a missed or doubled beat, a loose first beat. Give the user a way to correct each. A missed beat is one interval at half the tempo.
-- **The time before the first beat needs a tempo too,** and the first downbeat has to land on a bar line.
+- **The time before the song start needs a tempo too,** and a readout has to say something there (a bar 0, or negative bars).
 - **All microphones of one take get the same cuts and the same stretch,** or their phases no longer agree.
 - **`playbackRate` is not a stretch that keeps the pitch.** On an `AudioBufferSourceNode` it changes both.
 
@@ -86,6 +108,8 @@ What follows from it (added):
 
 ## Here: what stays put when the tempo changes
 
+An audio clip with a `startTick` is on the ticks timebase without a stretch. There is no samples timebase to choose while an engine plays: the engine gives every clip a tick (`packages/engine/CLAUDE.md`). An editor for fitting a grid to a recording needs one first (#1062).
+
 | Thing                                 | Keeps                     | Consequence                                                                |
 | ------------------------------------- | ------------------------- | -------------------------------------------------------------------------- |
 | The start of a clip (`startTick`)     | its beat                  | `start` in seconds is worked out again                                     |
@@ -101,6 +125,7 @@ A new kind of thing on the timeline gets a row in this table in its design. When
 ## Here: tempo from outside
 
 - **A beat map:** core's `detectMeterChanges(beats, firstBeatTick, ppqn)` turns numbered beats into time signatures. It counts every beat as a quarter, so 6/8 tracked in eighths comes out as 6/4, and a missed beat as a bar of 3/4. The worked example, with the bar before the first downbeat, is `examples/dawcore-native/beat-map-grid.html`; the formula is in `packages/dawcore/notes/tempo-and-midi.md`, "Variable Tempo".
+- **No song start:** tick 0 is 0 s and bar 1, with no offset and no renumbering. So the example does the reverse of the guide: it moves the recording later, until its first downbeat is on a bar line, and leaves empty bars before it.
 - **A MIDI file:** `packages/dawcore-midi/src/parseMidiFile.ts` gives the notes in seconds, with all the file's tempos worked in, but reports only its first tempo and first time signature. The song's grid therefore does not fit a file with several.
 - **A clip under a changing tempo is drawn in stretches** (`ClipSegment`, `packages/core/src/clipSegments.ts`): waveform, notes and spectrogram take the same ones.
 
@@ -110,6 +135,7 @@ Do not assume any of these exists. Each is a feature to design (`design-proposal
 
 - MIDI clock, song position or MIDI timecode, in or out; Web MIDI at all; tempo shared over a network; a ruler or readout in frames per second.
 - Any correction between two audio clocks.
+- A song start other than 0 s, or a bar number other than 1 at tick 0.
 - Beat or tempo detection: a beat map comes from an outside tool.
 - Time stretch, warp points, or a clip that says whether it follows beats or seconds (#1062, and #1384 for a tempo change while audio plays).
 - Snapping and a ruler on several tempos in React: `BeatsAndBarsProvider` has one `bpm`. `<daw-editor>` has them only when the page sets `secondsToTicks` and `ticksToSeconds`.
