@@ -144,6 +144,7 @@
     "playhead-stays-over-selection",
     "playout-engine-range",
     "react-on-adapter-error",
+    "react-tick-annotation-edits",
     "recording-dead-resets",
     "remove-clip-overlapping-track",
     "reorder-out-of-page-dawcore",
