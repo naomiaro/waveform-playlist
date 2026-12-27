@@ -418,7 +418,7 @@ interface AudioClip {
   │   ├── dragGuard.ts                  # WebAudioProvider: the drags in progress (a counter), during which undo and redo do nothing (internal DragGuardContext)
   │   ├── dragOutdated.ts               # a zoom, and a release where the page has hidden what is held, cancel a held clip, clip key or annotation edge
   │   ├── DragWatch.tsx                 # inside ClipInteractionProvider: a change to the arrangement made elsewhere cancels a drag whose subject it changed (#848); a zoom cancels a clip drag
-  │   └── useDragsOfView.ts             # in the tracks part and the annotation lane: a drag ends when its view stops editing, or is removed or hidden; the lane's also at a zoom
+  │   └── useClipDragsOfView.ts         # in the tracks part: a clip drag ends when its view stops editing, or is removed or hidden
   ├── hooks/                            # Custom hooks
   │   ├── useAnimationFrameLoop.ts      # Shared rAF loop for providers
   │   ├── useAnnotationDragHandlers.ts  # Annotation drag logic

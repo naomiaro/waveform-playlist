@@ -127,7 +127,7 @@ export async function mountDragBench({
   const view = renderWithArrangement([createTrack({ name: 't', clips: [clip] })], {
     createAdapter: factory(makeAdapter),
     annotationStore: store,
-    annotationList: { editable: true },
+    annotationList: { editable: true, linkEndpoints },
     samplesPerPixel: 480,
     zoomLevels: [480, 960],
     children: (
@@ -166,16 +166,23 @@ export async function mountDragBench({
     },
     arrived,
     /** The provider's option; the edge that is held is not told (`disable`). */
-    setEditable: (editable: boolean) => act(() => view.update({ annotationList: { editable } })),
+    setEditable: (editable: boolean) =>
+      act(() => view.update({ annotationList: { editable, linkEndpoints } })),
     /** As dnd-kit has the source once its box is not `editable`. */
     disable: () => {
       source = { ...source, disabled: true };
     },
-    /** `element`: the edge that is pressed, where the release asks for it. */
-    start: (id: string, edge: 'start' | 'end', element?: Element) => {
+    /**
+     * `element`: the edge that is pressed, where the release asks for it. `stop`:
+     * that of the manager, which dnd-kit gives the handler too.
+     */
+    start: (id: string, edge: 'start' | 'end', element?: Element, stop?: () => void) => {
       const data = { annotationId: id, edge };
       source = { data, element };
-      act(() => handlers.onDragStart({ operation: operation() } as unknown as DragStartEvent));
+      const manager = stop && ({ actions: { stop } } as never);
+      act(() =>
+        handlers.onDragStart({ operation: operation() } as unknown as DragStartEvent, manager)
+      );
     },
     move: (px: number) =>
       act(() =>

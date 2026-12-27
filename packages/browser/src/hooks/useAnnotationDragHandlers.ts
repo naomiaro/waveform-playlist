@@ -2,6 +2,7 @@ import React from 'react';
 import { warnNoTempo } from '../utils/annotationTickBased';
 import { flushSync } from 'react-dom';
 import type { DragStartEvent, DragMoveEvent, DragEndEvent } from '@dnd-kit/abstract';
+import type { DragDropManager } from '@dnd-kit/dom';
 import {
   annotationProblemMessage,
   annotationsBeforeEdgeDrag,
@@ -68,7 +69,12 @@ interface UseAnnotationDragHandlersOptions {
   preview?: AnnotationPreviewHandle;
 }
 
+/** What `DragDropProvider` gives its handlers after the event. */
+type DragManager = Pick<DragDropManager, 'actions'>;
+
 interface DragState {
+  /** @dnd-kit's own drag, which ends with this one; none where the caller does not pass it on. */
+  manager: DragManager | undefined;
   /** The store the drag began on: a drag ends when the provider's store changes. */
   store: AnnotationStore;
   /** The preview it began with, which shows it; without one its moves go into the store. */
@@ -105,9 +111,15 @@ function writeDrag(
   return false;
 }
 
-/** True when the held edge may not be dragged any more: `editable` of its box went off. */
-const isSwitchedOff = (event: DragStartEvent | DragMoveEvent | DragEndEvent): boolean =>
+/**
+ * True when the held edge may not be dragged any more: `editable` of its box went
+ * off, also between the press and the first move (@dnd-kit asks at the press only).
+ */
+const isSwitchedOff = (event: DragMoveEvent | DragEndEvent): boolean =>
   event.operation.source?.disabled === true;
+
+/** Ends @dnd-kit's own drag: it would keep the grabbing cursor over the page until the release. */
+const stopDrag = (manager: DragManager | undefined) => manager?.actions.stop({ canceled: true });
 
 /** Takes back what a drag without a preview has written, the neighbours it moved included. */
 function writeBack(drag: DragState): void {
@@ -238,8 +250,12 @@ export function useAnnotationDragHandlers({
     const drag = dragRef.current;
     if (!drag) return;
     release();
-    // Of a drag with a preview nothing is stored, and this changes nothing.
-    writeBack(drag);
+    try {
+      // Of a drag with a preview nothing is stored, and this changes nothing.
+      writeBack(drag);
+    } finally {
+      stopDrag(drag.manager);
+    }
   }, [release]);
 
   // The drag follows its store (#867). A change made elsewhere is drawn at
@@ -267,6 +283,7 @@ export function useAnnotationDragHandlers({
       const list = annotationsDuringEdgeDrag(drag.edges, store.getAnnotations());
       if (!list) {
         abandon();
+        stopDrag(drag.manager);
         return;
       }
       const shown = drag.preview;
@@ -299,6 +316,19 @@ export function useAnnotationDragHandlers({
     if (isEditable === false) cancel();
   }, [isEditable, cancel]);
 
+  // Escape is the held edge's before it is a key of the box in focus, which would
+  // deselect and keep it from @dnd-kit. A cancelled drag is all it does: every
+  // shortcut passes over a key whose default is prevented.
+  React.useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !dragRef.current) return;
+      event.preventDefault();
+      cancel();
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => document.removeEventListener('keydown', onKeyDown, true);
+  }, [cancel]);
+
   // And another zoom.
   useCancelOnZoom(samplesPerPixel, cancel);
   const dragGuard = useDragGuardOptional();
@@ -310,36 +340,33 @@ export function useAnnotationDragHandlers({
   React.useEffect(() => abandon, [preview, abandon]);
 
   const onDragStart = React.useCallback(
-    (event: DragStartEvent) => {
+    (event: DragStartEvent, manager?: DragManager) => {
       // One with no end before this start: its moves go back before the list is read.
+      // @dnd-kit's drag is the new one by now.
+      if (dragRef.current) dragRef.current.manager = undefined;
       cancel();
-      // Pressed, and switched off before it moved.
-      if (isSwitchedOff(event)) return;
       const data = event.operation.source?.data as
         | { annotationId: string; edge: AnnotationEdge }
         | undefined;
 
       const owner = storeRef.current;
-      if (!owner || !data) {
-        dragRef.current = null;
-        return;
-      }
+      if (!owner || !data) return;
       // By id: the store can hold another order than the boxes on the screen.
       const edges = startAnnotationEdgeDrag(owner.getAnnotations(), data.annotationId, data.edge);
-      if (edges && edges.from.tick !== null && !adapters?.tempo()) {
+      if (!edges) return;
+      if (edges.from.tick !== null && !adapters?.tempo()) {
         warnNoTempo(edges.id);
-        dragRef.current = null;
+        stopDrag(manager);
         return;
       }
-      dragRef.current = edges
-        ? {
-            store: owner,
-            preview: previewRef.current,
-            edges,
-            isWriting: false,
-            warned: false,
-          }
-        : null;
+      dragRef.current = {
+        manager,
+        store: owner,
+        preview: previewRef.current,
+        edges,
+        isWriting: false,
+        warned: false,
+      };
     },
     [adapters, cancel]
   );
