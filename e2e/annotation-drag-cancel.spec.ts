@@ -74,7 +74,14 @@ for (const [name, side] of Object.entries(SIDES)) {
       await page.mouse.move(x + width, y + height / 2);
       await page.mouse.down();
       await page.mouse.move(x + width + px, y + height / 2, { steps: 8 });
-      await expect.poll(async () => (await names(page))[0]).not.toBe(before[0]);
+      // Its last move, not the first that is drawn: two readings alike.
+      let last = before[0];
+      await expect(async () => {
+        const read = last;
+        [last] = await names(page);
+        expect(last).not.toBe(before[0]);
+        expect(last).toBe(read);
+      }).toPass({ intervals: [100], timeout: 5000 });
     }
 
     for (const { does, make, undo } of CAUSES) {
