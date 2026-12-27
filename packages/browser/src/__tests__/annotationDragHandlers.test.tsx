@@ -6,8 +6,8 @@
 // - With a `preview` source the moves are published there and the store
 //   changes once, on release. Without one it changes on every move.
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { renderHook, act, cleanup } from '@testing-library/react';
-import { startTransition, useEffect, useLayoutEffect, useState } from 'react';
+import { render, renderHook, act, cleanup } from '@testing-library/react';
+import { startTransition, use, useEffect, useLayoutEffect, useState } from 'react';
 import type { DragStartEvent, DragMoveEvent, DragEndEvent } from '@dnd-kit/abstract';
 import {
   CLIP_TIME_LIMIT_SECONDS,
@@ -1480,5 +1480,68 @@ describe('useAnnotationDragHandlers at the clip-time limit (#1141)', () => {
     expect(store.getAnnotations()[0].end).toBe(clipTimeSeconds(CLIP_TIME_LIMIT_UNITS - 1));
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
+  });
+});
+
+describe('useAnnotationDragHandlers: a render that is not on the screen yet', () => {
+  afterEach(cleanup);
+
+  // Another store, zoom and end arrive in a transition that a child holds open.
+  function mount() {
+    const never = new Promise<void>(() => {});
+    const Unfinished = () => {
+      use(never);
+      return null;
+    };
+    const shown = createAnnotationStore(initial());
+    const coming = createAnnotationStore(initial());
+    let handlers!: ReturnType<typeof useAnnotationDragHandlers>;
+    let change!: () => void;
+    let renderedComing = false;
+    const View = () => {
+      const [isComing, setIsComing] = useState(false);
+      change = () => setIsComing(true);
+      renderedComing ||= isComing;
+      const next = useAnnotationDragHandlers({
+        store: isComing ? coming : shown,
+        samplesPerPixel: isComing ? 2 * SAMPLES_PER_PIXEL : SAMPLES_PER_PIXEL,
+        sampleRate: SAMPLE_RATE,
+        duration: 10,
+        linkEndpoints: true,
+      });
+      // The committed handlers, as dnd-kit has them.
+      useLayoutEffect(() => {
+        handlers = next;
+      });
+      return isComing ? <Unfinished /> : null;
+    };
+    render(<View />);
+    return {
+      shown,
+      coming,
+      start: () => act(() => handlers.onDragStart(startEvent(0, 'end'))),
+      move: () => act(() => handlers.onDragMove(moveEvent(0, 'end', 30))),
+      changeStore: () => {
+        act(() => startTransition(change));
+        expect(renderedComing).toBe(true);
+      },
+    };
+  }
+
+  it('a drag that begins then moves the annotations on the screen, at the zoom there', () => {
+    const { shown, coming, start, move, changeStore } = mount();
+    changeStore();
+    start();
+    move();
+    expect(times(shown.getAnnotations())[0]).toEqual([0, 1.3]);
+    expect(times(coming.getAnnotations())).toEqual(times(initial()));
+  });
+
+  it('a drag that runs goes on', () => {
+    const { shown, start, move, changeStore } = mount();
+    start();
+    changeStore();
+    move();
+    expect(times(shown.getAnnotations())[0]).toEqual([0, 1.3]);
   });
 });

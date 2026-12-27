@@ -192,11 +192,14 @@ export function useAnnotationDragHandlers({
   const edgeSnap = useViewEdgeSnap(sampleRate, samplesPerPixel);
   const dragRef = React.useRef<DragState | null>(null);
 
-  // Read through refs so the handlers keep their identity for the whole drag.
+  // Read through refs so the handlers keep their identity for the whole drag. The
+  // committed ones: a render that is not finished (a transition) is not on the screen.
   const storeRef = React.useRef(store);
-  storeRef.current = store;
   const previewRef = React.useRef(preview);
-  previewRef.current = preview;
+  React.useLayoutEffect(() => {
+    storeRef.current = store;
+    previewRef.current = preview;
+  }, [store, preview]);
 
   /** End the drag and clear its preview; what it has written stays. */
   const release = React.useCallback(() => {
