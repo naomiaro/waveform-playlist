@@ -86,7 +86,8 @@ const isSameBpm = (a: number, b: number) => Math.abs(a - b) <= Math.abs(b) * 1e-
  */
 export class SongTempo {
   private map: SongMap;
-  private readonly given = new WeakMap<object, { time: MusicalTime; ppqn: number }>();
+  /** Until each lets go, the one that told last at the end. */
+  private readonly given = new Map<object, { time: MusicalTime; ppqn: number }>();
   private holder: object | null = null;
   private player: (SongPlayer & { owner: object }) | null = null;
   private readonly events = new Map<SongEvent, PlacedEvent>();
@@ -103,7 +104,9 @@ export class SongTempo {
   private stopsAt: number | null = null;
   /** Up to this place of the pass the events are started here, not by Tone. */
   private startedUntil = -Infinity;
-  private resting = 0;
+  /** Where each playout rests, and the one whose place Tone is at. */
+  private readonly restingPlaces = new WeakMap<object, number>();
+  private rester: object | null = null;
 
   /** Until then Tone catches up with the song, at another tempo. */
   private catchesUpUntil = -Infinity;
@@ -127,17 +130,39 @@ export class SongTempo {
    * an engine changes them only at rest. Its time signature does not wait.
    */
   setMusicalTime(owner: object, time: MusicalTime, ppqn: number): void {
+    this.given.delete(owner);
     this.given.set(owner, { time, ppqn });
-    if (!this.player) this.changeMap(() => this.hold(owner));
+    if (!this.player) this.takeOver(owner);
     else if (this.player.owner === owner) this.writeMeter(time);
   }
 
-  /** `owner` is done with the Transport, which is the app's again unless another holds it. */
+  /** `owner` is done with the Transport, which goes to another playout, or is the app's again. */
   letGo(owner: object): void {
     this.given.delete(owner);
     if (this.holder !== owner) return;
+    const next = [...this.given.keys()].pop();
+    if (next) {
+      this.takeOver(next);
+      return;
+    }
+    // The tempo there is stays: none of the song's later ones.
+    this.cancelTempos(this.now());
     this.holder = null;
     this.leftBpm = this.transport.bpm.value;
+  }
+
+  /** At rest: the Transport is at `owner`'s place, at its tempo. */
+  private takeOver(owner: object): void {
+    this.rester = owner;
+    this.changeMap(() => this.hold(owner));
+  }
+
+  private get resting(): number {
+    return this.restingOf(this.rester);
+  }
+
+  private restingOf(owner: object | null): number {
+    return (owner && this.restingPlaces.get(owner)) ?? 0;
   }
 
   /**
@@ -333,7 +358,8 @@ export class SongTempo {
 
   /** Ends `owner`'s play; the Transport is the caller's to stop. It rests at `seconds`. */
   rest(owner: object, seconds: number): void {
-    if (this.player && this.player.owner !== owner) return;
+    this.restingPlaces.set(owner, seconds);
+    if (this.isPlayedByAnother(owner)) return;
     if (this.player) this.transport.loop = false;
     this.player = null;
     this.passes = [];
@@ -341,7 +367,12 @@ export class SongTempo {
     this.end = undefined;
     this.pausesAt = null;
     this.stopsAt = null;
-    this.resting = seconds;
+    if (this.holder !== owner && this.given.has(owner)) {
+      this.takeOver(owner);
+      return;
+    }
+    // One that has let go leaves Tone at the place of the one that holds it.
+    if (!this.isHeld || this.holder === owner) this.rester = owner;
     this.writeRest();
   }
 
@@ -428,11 +459,12 @@ export class SongTempo {
     return true;
   }
 
-  /** The place the Transport schedules at, the lookahead ahead of what is heard. */
-  position(): number {
+  /** The place `owner` schedules at, the lookahead ahead of what is heard, or rests at. */
+  position(owner: object | null = this.player?.owner ?? this.rester): number {
     const now = this.now();
+    if (owner && this.isPlayedByAnother(owner)) return this.restingOf(owner);
     if (this.pass) return this.positionAt(now);
-    if (this.transport.state !== 'started') return this.resting;
+    if (this.transport.state !== 'started') return this.restingOf(owner);
     return this.map.secondsAt(this.transport.getTicksAtTime(now));
   }
 

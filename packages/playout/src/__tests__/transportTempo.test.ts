@@ -445,6 +445,20 @@ describe('an app that sets Tone’s tempo itself', () => {
     expect(warnings()[0]).toContain('150');
   });
 
+  it('is left one tempo by an editor that is gone in the middle of its song', async () => {
+    const { engine } = await newEditor(
+      page,
+      tempos({ tick: 0, bpm: 90 }, { tick: beat(4), bpm: 140 })
+    );
+    engine.play(0);
+    page.advance(1.5);
+    engine.dispose();
+    page.advance(4);
+    expect(page.transport.bpm.value).toBeCloseTo(90, 9);
+    await newEditor(page, steady(100));
+    expect(warnings()).toEqual([]);
+  });
+
   it('may, once the adapter is gone', async () => {
     const { adapter, engine } = await newEditor(page, steady(90));
     engine.dispose({ keepAdapter: true });
@@ -464,6 +478,17 @@ describe('an app that sets Tone’s tempo itself', () => {
 });
 
 describe('an app that runs Tone’s Transport itself', () => {
+  it('has no loop there from a play of the editor that is over', async () => {
+    const { engine } = await newEditor(page, steady(120));
+    engine.setLoopRegion(0, 1);
+    engine.setLoopEnabled(true);
+    engine.play(0);
+    page.advance(1.5);
+    expect(page.transport.loop).toBe(true);
+    engine.stop();
+    expect(page.transport.loop).toBe(false);
+  });
+
   it('a pause of it leaves the position where it is', async () => {
     const { engine } = await newEditor(page, steady(90));
     engine.play(0);
@@ -514,6 +539,85 @@ it('a clip put into a glide is on its tick, with a clock that moves at every rea
 });
 
 describe('two editors on Tone’s one Transport', () => {
+  const toneBeat = () => page.transport.ticks / page.transport.PPQ;
+
+  it('each rests at its own place', async () => {
+    const slow = await newEditor(page, steady(60));
+    const fast = await newEditor(page, steady(120));
+    slow.adapter.seek(3);
+    fast.adapter.seek(5);
+    expect([slow, fast].map(({ adapter }) => adapter.getCurrentTime())).toEqual([3, 5]);
+    fast.engine.play(1);
+    page.advance(1);
+    slow.adapter.seek(4);
+    expect(slow.adapter.getCurrentTime()).toBe(4);
+    expect(fast.adapter.getCurrentTime()).toBeCloseTo(2, 2);
+    fast.engine.pause();
+    expect(slow.adapter.getCurrentTime()).toBe(4);
+  });
+
+  it('goes to the one that told its tempo last, of two that are left', async () => {
+    const first = await newEditor(page, steady(60));
+    await newEditor(page, steady(80));
+    const last = await newEditor(page, steady(120));
+    first.arrangement.setMusicalTime(steady(70));
+    last.adapter.seek(5);
+    last.engine.dispose();
+    expect(page.transport.bpm.value).toBeCloseTo(70, 9);
+  });
+
+  it('one that goes while another plays changes nothing, whoever told last', async () => {
+    const plays = await newEditor(page, steady(60));
+    const goes = await newEditor(page, steady(80));
+    await newEditor(page, steady(120));
+    plays.engine.play(0);
+    page.advance(0.5);
+    goes.engine.dispose();
+    page.advance(0.5);
+    expect(page.transport.bpm.value).toBeCloseTo(60, 9);
+    expect(plays.adapter.getCurrentTime()).toBeCloseTo(1, 2);
+  });
+
+  it('one that goes while the other has it changes nothing', async () => {
+    const slow = await newEditor(page, steady(60));
+    const fast = await newEditor(page, steady(120));
+    fast.adapter.seek(5);
+    slow.engine.dispose();
+    page.advance(0.1);
+    expect(page.transport.bpm.value).toBeCloseTo(120, 9);
+    expect(toneBeat()).toBeCloseTo(10, 6);
+  });
+
+  it('the Transport is on the beat of the one that moved last, at its tempo', async () => {
+    const slow = await newEditor(page, steady(60));
+    const fast = await newEditor(page, steady(120));
+    fast.adapter.seek(5);
+    expect(toneBeat()).toBeCloseTo(10, 6);
+    slow.adapter.seek(3);
+    expect(toneBeat()).toBeCloseTo(3, 6);
+    page.advance(0.1);
+    expect(page.transport.bpm.value).toBeCloseTo(60, 9);
+  });
+
+  it('goes to the other when the one that has it goes', async () => {
+    const slow = await newEditor(page, steady(60));
+    const fast = await newEditor(page, steady(120));
+    slow.adapter.seek(3);
+    fast.adapter.seek(5);
+    fast.engine.dispose();
+    page.advance(0.1);
+    expect(page.transport.bpm.value).toBeCloseTo(60, 9);
+    expect(toneBeat()).toBeCloseTo(3, 6);
+    page.transport.bpm.value = 150;
+    page.advance(0.1);
+    expect(page.transport.bpm.value).toBeCloseTo(60, 9);
+    expect(warnings()).toEqual([expect.stringContaining('to 150')]);
+    slow.engine.dispose();
+    page.transport.bpm.value = 150;
+    page.advance(0.1);
+    expect(page.transport.bpm.value).toBeCloseTo(150, 9);
+  });
+
   it('the one that plays has its tempo and time signature there', async () => {
     const slow = await newEditor(page, steady(60));
     const fast = await newEditor(page, steady(120));

@@ -43,7 +43,6 @@ export class TonePlayout {
   private readonly _song = songTempo();
   private _loop: SongLoop | null = null;
   // Where this playout rests; another may be playing on the Transport.
-  private _restingAt = 0;
   private _masterChainNode: AudioNode | null = null;
 
   constructor(options: TonePlayoutOptions = {}) {
@@ -226,10 +225,7 @@ export class TonePlayout {
         end: duration === undefined ? undefined : seconds + duration,
         onPass: (passTime, passSeconds) => this.startPass(passTime, passSeconds),
         onStop: (stopTime) => eachTrack((track) => track.stopAllSources(stopTime)),
-        onEnd: () => {
-          this._restingAt = this._song.position();
-          this.reportCompletion();
-        },
+        onEnd: () => this.reportCompletion(),
       });
       eachTrack((track) => {
         track.prepareFades(time, seconds);
@@ -287,7 +283,7 @@ export class TonePlayout {
     // they must be explicitly stopped.
     this.tracks.forEach((track) => track.stopAllSources());
     this.tracks.forEach((track) => track.cancelFades());
-    this.restAt(position);
+    this._song.rest(this, position);
   }
 
   stop(): void {
@@ -311,7 +307,7 @@ export class TonePlayout {
         );
       }
     });
-    this.restAt(0);
+    this._song.rest(this, 0);
   }
 
   /** Pauses or stops the Transport, unless another playout plays on it. */
@@ -322,11 +318,6 @@ export class TonePlayout {
     } catch (err) {
       console.warn(`[waveform-playlist] Transport.${how}() failed:` + ' ' + String(err));
     }
-  }
-
-  private restAt(seconds: number): void {
-    this._restingAt = seconds;
-    this._song.rest(this, seconds);
   }
 
   setMasterGain(gain: number): void {
@@ -461,11 +452,11 @@ export class TonePlayout {
   }
 
   getCurrentTime(): number {
-    return this._song.isPlayedByAnother(this) ? this._restingAt : this._song.position();
+    return this._song.position(this);
   }
 
   seekTo(time: number): void {
-    this.restAt(time);
+    this._song.rest(this, time);
   }
 
   dispose(): void {
