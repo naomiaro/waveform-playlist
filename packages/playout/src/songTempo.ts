@@ -20,6 +20,9 @@ const PAUSED_AHEAD = 0.1;
  */
 const SAME_PLACE = 1e-6;
 
+/** Tone takes two times this close for one, in seconds. */
+const TONE_SAME_TIME = 1e-5;
+
 /** A Transport further than this from the song, in ticks, has been moved: a wrap is off by up to one. */
 const MOVED_TICKS = 1.5;
 
@@ -108,6 +111,8 @@ export class SongTempo {
   private readonly restingPlaces = new WeakMap<object, number>();
   private rester: object | null = null;
 
+  /** The context time at which Tone was last started. */
+  private startsAt = 0;
   /** Until then Tone catches up with the song, at another tempo. */
   private catchesUpUntil = -Infinity;
   private cursor: Cursor | null = null;
@@ -403,7 +408,9 @@ export class SongTempo {
 
   setEnd(owner: object, end: number | undefined): void {
     if (!this.isPlayedBy(owner) || end === this.end) return;
-    const { end: before, stopsAt } = this;
+    const { end: before, stopsAt, pausesAt } = this;
+    // As far as Tone has come, when it was told to pause at the end there was.
+    const came = pausesAt === null ? null : Math.min(this.finishTicks(), pausesAt);
     this.end = end;
     this.stopsAt = null;
     if (before !== undefined && stopsAt !== null && this.endTime > stopsAt) {
@@ -412,18 +419,17 @@ export class SongTempo {
       const seconds = before + time - stopsAt;
       this.beginPass(time, seconds);
       this.player?.onPass(time, seconds);
-      this.continueFrom(time);
-    } else if (this.pausesAt !== null) {
-      this.continueFrom(this.finishTicks());
     }
+    if (came !== null) this.goOnFrom(came);
     this.comeToEnd();
   }
 
-  /** Tone was told to pause at an end that is no more. */
-  private continueFrom(time: number): void {
-    const now = this.now();
-    if (now < this.endTime) this.jump(time, this.positionAt(time));
-    this.fireUntil(this.positionAt(Math.min(now, this.endTime)));
+  /** Tone goes on from `came`, or stays paused there when the end is not after it. */
+  private goOnFrom(came: number): void {
+    const time = Math.max(came, this.pass?.time ?? came);
+    if (time < this.endTime) this.jump(time, this.positionAt(time), true);
+    else this.pauseAt(came);
+    this.fireUntil(this.positionAt(Math.min(this.now(), this.endTime)));
   }
 
   /** Whether Tone is paused by `pauseAtEnd`, and by nobody else. */
@@ -435,8 +441,13 @@ export class SongTempo {
   private pauseAtEnd(): void {
     const { endTime } = this;
     if (this.pausesAt !== null || endTime - this.now() > PAUSED_AHEAD) return;
-    this.pausesAt = endTime;
-    this.transport.pause(endTime);
+    // Not before what it has fired, or that is fired again when the end moves on.
+    this.pauseAt(Math.max(endTime, this.clock._lastUpdate));
+  }
+
+  private pauseAt(time: number): void {
+    this.pausesAt = time;
+    this.transport.pause(time);
   }
 
   /** What there is to do for the end by now; whether all is scheduled up to it. */
@@ -571,26 +582,30 @@ export class SongTempo {
 
   /**
    * Starts the Transport where the song is, at `time`: early, by what is between
-   * `firstTick` and the place, so that all of its ticks are on time.
+   * `firstTick` and the place, so that all of its ticks are on time. One that
+   * `goesOn` has fired those before `time`, and starts at the next.
    */
-  private jump(time: number, seconds: number): void {
+  private jump(time: number, seconds: number, goesOn = false): void {
     const { transport } = this;
-    const tick = Math.max(0, this.firstTick(seconds));
+    const tick = Math.max(0, this.firstTick(seconds) + (goesOn ? 1 : 0));
     const early = Math.min(time, seconds - this.map.secondsAt(tick));
     const from = time - early;
+    // One time, not two a rounding error apart: Tone would stand still.
+    const stopsFrom = from - time > TONE_SAME_TIME ? time : from;
     const wasRunning = transport.state === 'started';
     // Not the ticks before that: Tone would go through those of the play
     // before, which may be past the loop's end (Tone.js #1419).
-    this.clock._lastUpdate = from;
+    this.clock._lastUpdate = stopsFrom;
     // Always: a Transport that is to stop at this very time would stay stopped.
-    transport.stop(from);
+    transport.stop(stopsFrom);
     this.pausesAt = null;
+    this.startsAt = from;
     this.write({ time: from, seconds: seconds - early });
     this.applyLoop();
     this.atOneTempo(() => transport.start(from, `${tick}i`));
     // A `Tone.Loop` and a synced source go by the events. Of the two at one time
     // Tone finds the start alone, with its next update.
-    if (wasRunning) this.clock.emit('stop', from);
+    if (wasRunning && stopsFrom === from) this.clock.emit('stop', from);
   }
 
   /** Brings Tone to the song's tick: in a short stretch at another tempo, or with a jump. */
@@ -612,7 +627,8 @@ export class SongTempo {
       this.catchesUpUntil = now + step.until - seconds;
       this.applyLoop();
     } else {
-      this.jump(now, seconds);
+      // A pass that begins now has fired nothing.
+      this.jump(now, seconds, now - (this.pass?.time ?? now) > SAME_PLACE);
     }
     this.fireUntil(step?.until ?? seconds);
     this.pauseAtEnd();
@@ -747,7 +763,7 @@ export class SongTempo {
     const now = this.now();
     if (this.pass) {
       const isRunning = this.transport.state === 'started' || this.isPausedAtEnd;
-      if (!isRunning && now >= this.passes[0].time) {
+      if (!isRunning && now >= this.startsAt) {
         // An app has stopped or paused it: the song is where it was then.
         const { owner } = this.player ?? {};
         if (owner) this.rest(owner, this.positionAt(now));
@@ -787,8 +803,10 @@ export class SongTempo {
   private isForeign(now: number): boolean {
     return [now, now + WRITTEN_AHEAD - 0.1].some((time) => {
       const found = this.transport.bpm.getValueAtTime(time);
-      // Around a step: Tone takes two times that are this close for one.
-      const own = [time - 1e-5, time, time + 1e-5].map((at) => this.writtenAt(at));
+      // Around a step.
+      const own = [time - TONE_SAME_TIME, time, time + TONE_SAME_TIME].map((at) =>
+        this.writtenAt(at)
+      );
       return own.every((bpm) => bpm !== undefined && !isSameBpm(found, bpm));
     });
   }
