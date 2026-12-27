@@ -239,6 +239,19 @@ describe('a soloed track with nothing to play', () => {
   });
 });
 
+describe('a track that is not in the next list', () => {
+  it('is taken out, soloed or not', () => {
+    const adapter = createToneAdapter();
+    adapter.setTracks([audioTrack('drums'), audioTrack('bass')]);
+    adapter.setTracks([audioTrack('drums')]);
+    muted.set('bass', []);
+
+    adapter.setTrackMute('drums', true);
+
+    expect(muted.get('bass')).toEqual([]);
+  });
+});
+
 describe('a solo of a track that is gone', () => {
   it('ends with the next list of tracks', () => {
     const adapter = createToneAdapter();

@@ -14,7 +14,6 @@ vi.mock('../TonePlayout', () => ({
   TonePlayout: vi.fn(function () {
     return {
       init: async () => {},
-      getTrackIds: () => [],
       applyInitialSoloState: () => {},
       setOnPlaybackComplete: () => {},
       setLoop: () => {},
