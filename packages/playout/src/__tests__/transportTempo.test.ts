@@ -512,15 +512,19 @@ it('a clip put into a glide is on its tick, with a clock that moves at every rea
 });
 
 describe('two editors on Tone’s one Transport', () => {
-  it('the one that plays has its tempo there', async () => {
+  it('the one that plays has its tempo and time signature there', async () => {
     const slow = await newEditor(page, steady(60));
     const fast = await newEditor(page, steady(120));
     slow.engine.play(0);
     page.advance(1);
     expect(page.transport.bpm.value).toBeCloseTo(60, 9);
-    fast.arrangement.setMusicalTime(steady(130));
+    fast.arrangement.setMusicalTime({
+      ...steady(130),
+      meters: [{ tick: 0, numerator: 3, denominator: 4 }],
+    });
     page.advance(1);
     expect(page.transport.bpm.value).toBeCloseTo(60, 9);
+    expect(page.transport.timeSignature).toBe(4);
     fast.engine.dispose();
     page.advance(1);
     expect(page.transport.bpm.value).toBeCloseTo(60, 9);
