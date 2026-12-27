@@ -56,7 +56,7 @@ export function registerShortcutsFirst(editor: object | null, takes: TakesKeyFir
  * True when a check of `editor` takes the key press before the annotation
  * keys of its widgets. False with no editor (`null`).
  */
-export function takenBeforeAnnotationKeys(editor: object | null, event: KeyboardEvent): boolean {
+export function takenByShortcutsFirst(editor: object | null, event: KeyboardEvent): boolean {
   if (editor == null) return false;
   for (const takes of registry().get(editor) ?? []) {
     if (takes(event)) return true;

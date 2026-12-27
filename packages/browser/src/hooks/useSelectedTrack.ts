@@ -1,5 +1,6 @@
-import { selectedTrackAfterAbsence, type TrackId } from '@waveform-playlist/core';
+import { selectedTrackAfterAbsence, type ClipId, type TrackId } from '@waveform-playlist/core';
 import { useState, useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
+import { warnOnce } from '../components/partWarnings';
 import type { Arrangement, EditorEngine } from '@waveform-playlist/engine';
 
 export interface UseSelectedTrackProps {
@@ -11,6 +12,9 @@ export interface UseSelectedTrackProps {
 export interface SelectedTrackControls {
   selectedTrackId: TrackId | null;
   setSelectedTrackId: (trackId: TrackId | null) => void;
+  /** A clip of the selected track, or `null`. */
+  selectedClipId: ClipId | null;
+  setSelectedClipId: (clipId: ClipId | null) => void;
 }
 
 /** How the use of a track's controls selects the track; see `useSelectedTrack`. */
@@ -44,18 +48,29 @@ export interface TrackUse {
  * back the selection that waits for the end of an event: so the last choice
  * wins, also when it names the track that is selected already. A selection
  * cleared because its track is gone is nobody's choice and takes nothing back.
+ *
+ * The selected clip is owned here too (#1113), since it is always a clip of
+ * the selected track: choosing one selects its track, and choosing another
+ * track, or a change that takes the clip off the track, clears it. The engine
+ * has no copy. A `setTracks` keeps it, as it keeps the track.
  */
 export function useSelectedTrack({
   engineRef,
   arrangement,
 }: UseSelectedTrackProps): SelectedTrackControls & {
   selectedTrackIdRef: React.RefObject<string | null>;
+  /** The clip selected last, also after it was cleared: the list's Tab stop. */
+  lastSelectedClipIdRef: React.RefObject<ClipId | null>;
   trackUse: TrackUse;
 } {
   const [selectedTrackId, setSelectedTrackIdState] = useState<string | null>(null);
 
   // The value outside render: what a new engine is given.
   const selectedTrackIdRef = useRef<string | null>(null);
+
+  const [selectedClipId, setSelectedClipIdState] = useState<ClipId | null>(null);
+  const selectedClipIdRef = useRef<ClipId | null>(null);
+  const lastSelectedClipIdRef = useRef<ClipId | null>(null);
 
   // Whether the selected id named a track when it was chosen, or at a later
   // unsubscribe. Read at the next subscribe.
@@ -69,14 +84,27 @@ export function useSelectedTrack({
     [arrangement]
   );
 
+  const trackOfClip = useCallback(
+    (clipId: ClipId) =>
+      arrangement.getTracks().find((track) => track.clips.some((clip) => clip.id === clipId))?.id,
+    [arrangement]
+  );
+
+  const writeClip = useCallback((clipId: ClipId | null) => {
+    selectedClipIdRef.current = clipId;
+    if (clipId !== null) lastSelectedClipIdRef.current = clipId;
+    setSelectedClipIdState(clipId);
+  }, []);
+
   const write = useCallback(
     (trackId: TrackId | null) => {
+      if (trackId !== selectedTrackIdRef.current) writeClip(null);
       selectedTrackIdRef.current = trackId;
       hadTrackRef.current = trackId !== null && hasTrack(trackId);
       setSelectedTrackIdState(trackId);
       engineRef.current?.selectTrack(trackId);
     },
-    [engineRef, hasTrack]
+    [engineRef, hasTrack, writeClip]
   );
 
   const setSelectedTrackId = useCallback(
@@ -85,6 +113,26 @@ export function useSelectedTrack({
       write(trackId);
     },
     [write]
+  );
+
+  const setSelectedClipId = useCallback(
+    (clipId: ClipId | null) => {
+      const trackId = clipId === null ? null : trackOfClip(clipId);
+      if (trackId === undefined) {
+        try {
+          if (process.env.NODE_ENV !== 'production') {
+            warnOnce(`setSelectedClipId: no track holds clip "${clipId}"; ignored.`);
+          }
+        } catch {
+          // No `process` (no bundler): a production page.
+        }
+        return;
+      }
+      clearTimeout(waiting.current);
+      if (trackId !== null && trackId !== selectedTrackIdRef.current) write(trackId);
+      writeClip(clipId);
+    },
+    [trackOfClip, write, writeClip]
   );
 
   const trackUse = useMemo<TrackUse>(
@@ -112,8 +160,15 @@ export function useSelectedTrack({
     // A reveal: the track may have gone while nothing was heard.
     const shown = selectedTrackIdRef.current;
     if (selectedTrackAfterAbsence(shown, hadTrackRef.current, hasTrack) !== shown) write(null);
+    const dropLostClip = () => {
+      const clipId = selectedClipIdRef.current;
+      if (clipId !== null && trackOfClip(clipId) !== selectedTrackIdRef.current) writeClip(null);
+    };
+    dropLostClip();
 
     const unsubscribe = arrangement.subscribe((change) => {
+      // Not `setTracks`: a host may empty the tracks and add them again.
+      if (change.type !== 'set') dropLostClip();
       const selected = selectedTrackIdRef.current;
       if (selected === null || !change.removedTrackIds?.includes(selected)) return;
       // Kept when an app that was told first answered by bringing the track
@@ -127,12 +182,15 @@ export function useSelectedTrack({
       const selected = selectedTrackIdRef.current;
       hadTrackRef.current = selected !== null && hasTrack(selected);
     };
-  }, [arrangement, engineRef, hasTrack, write]);
+  }, [arrangement, engineRef, hasTrack, trackOfClip, write, writeClip]);
 
   return {
     selectedTrackId,
     setSelectedTrackId,
     selectedTrackIdRef,
+    selectedClipId,
+    setSelectedClipId,
+    lastSelectedClipIdRef,
     trackUse,
   };
 }

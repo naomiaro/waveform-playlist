@@ -3,17 +3,16 @@
 // The library's drag providers leave dnd-kit's Accessibility plugin out
 // (#1112): no package registers a keyboard sensor, and the plugin described
 // keyboard dragging on every activator, made the clip header a toggle
-// (`aria-pressed`) and set the deprecated `aria-grabbed`. A press on a clip
-// still selects its track unless it starts a drag (on the draggable header
-// or a trim handle), which `ClipView` used to recognise by the plugin's
-// attributes.
+// (`aria-pressed`) and set the deprecated `aria-grabbed`. The header and the
+// trim handles are for the pointer only: a press on one focuses the clip's box,
+// an option of the list of clips, which selects it (#1113).
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, act, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
 import { useDraggable } from '@dnd-kit/react';
 import { TestProvider } from './helpers/arrangementProvider';
-import { useSelectedTrackId } from '../contexts/providerContexts';
+import { useSelectedClipId, useSelectedTrackId } from '../contexts/providerContexts';
 import { WaveformEditor } from '../components/Waveform';
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
 import { ClipInteractionOptions } from '../contexts/ClipInteractionContext';
@@ -54,8 +53,10 @@ function makeTrack(id: string, loading = false): ClipTrack {
 }
 
 let selectedTrackId: string | null = null;
+let selectedClipId: string | null = null;
 const Probe: React.FC = () => {
   selectedTrackId = useSelectedTrackId().selectedTrackId;
+  selectedClipId = useSelectedClipId().selectedClipId;
   return null;
 };
 
@@ -132,6 +133,7 @@ afterEach(async () => {
     cleanup();
   });
   selectedTrackId = null;
+  selectedClipId = null;
   vi.restoreAllMocks();
 });
 
@@ -150,19 +152,23 @@ describe("ClipInteractionProvider leaves dnd-kit's Accessibility plugin out", ()
       }
       expect(part.getAttribute('aria-roledescription') || null).toBeNull();
     }
-    expect(headers[0].getAttribute('role')).toBe('button');
+    for (const part of [...headers, ...handles]) expect(part.getAttribute('role')).toBe('none');
   });
 });
 
 // A header that does not drag is part of the timeline, as on `<daw-editor>`:
 // a press on it is the timeline's press, which selects the track under the
-// pointer (and seeks, and starts a selection); a drag part's press is not.
-describe('a press on a clip selects its track unless it starts a drag', () => {
-  it('a press on a draggable header or a trim handle leaves the selection', async () => {
+// pointer (and seeks, and starts a selection). A press on a drag part focuses the clip,
+// which selects it with its track.
+describe('a press on a clip selects its track', () => {
+  it.each([
+    ['a trim handle', '[data-boundary-edge][data-clip-id="two-clip"]'],
+    ['a draggable header', '[data-clip-id="two-clip"]:not([data-boundary-edge])'],
+  ])('a press on %s selects the clip and its track', async (_name, part) => {
     await mount(true);
-    await press(document.querySelector('[data-track-id="two"] [data-boundary-edge]')!);
-    await press(document.querySelector('[data-clip-id="two-clip"]:not([data-boundary-edge])')!);
-    expect(selectedTrackId).toBeNull();
+    await press(document.querySelector(part)!);
+    expect(document.activeElement).toBe(document.querySelector('[data-clip-option="two-clip"]'));
+    expect([selectedTrackId, selectedClipId]).toEqual(['two', 'two-clip']);
   });
 
   it('a press on a header without dragging selects the track', async () => {
@@ -205,15 +211,14 @@ describe("no part registers with dnd-kit's default manager", () => {
     const headers = document.querySelectorAll('[data-clip-id]:not([data-boundary-edge])');
     expect(headers).toHaveLength(2);
     await controlWritten();
-    for (const header of headers) {
-      for (const name of DND_KIT) expect(header.hasAttribute(name), name).toBe(false);
-      expect(header.getAttribute('role')).toBe('button');
-    }
-    for (const handle of document.querySelectorAll('[data-boundary-edge]')) {
-      expect(handle.hasAttribute('aria-grabbed')).toBe(false);
+    // Pointer-only parts hold an empty role description of their own.
+    for (const part of [...headers, ...document.querySelectorAll('[data-boundary-edge]')]) {
+      for (const name of DND_KIT) expect(part.getAttribute(name) || null, name).toBeNull();
+      expect(part.getAttribute('role')).toBe('none');
     }
     for (const container of document.querySelectorAll('[data-clip-container]')) {
-      expect(container.hasAttribute('role')).toBe(false);
+      for (const name of DND_KIT) expect(container.hasAttribute(name), name).toBe(false);
+      expect(container.getAttribute('role')).toBe('option');
     }
   });
 });

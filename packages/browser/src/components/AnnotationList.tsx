@@ -1,8 +1,5 @@
 import React, { use, useCallback, useMemo } from 'react';
-import {
-  DEFAULT_ANNOTATION_WIDGET_LABEL,
-  takenBeforeAnnotationKeys,
-} from '@waveform-playlist/core';
+import { DEFAULT_ANNOTATION_WIDGET_LABEL, takenByShortcutsFirst } from '@waveform-playlist/core';
 import type { AnnotationAction, RenderAnnotationItemProps } from '@waveform-playlist/core';
 import { AnnotationIntegrationContext } from '../AnnotationIntegrationContext';
 import {
@@ -121,7 +118,7 @@ export const AnnotationList: React.FC<AnnotationListProps> = ({
   // The list's row keys (F2) ask what the hook asks for the others.
   const editor = useShortcutsEditor();
   const takesKeyFirst = useCallback(
-    (event: KeyboardEvent) => takenBeforeAnnotationKeys(editor, event),
+    (event: KeyboardEvent) => takenByShortcutsFirst(editor, event),
     [editor]
   );
   // Asked at a press: an engine that arrives renders nothing here.

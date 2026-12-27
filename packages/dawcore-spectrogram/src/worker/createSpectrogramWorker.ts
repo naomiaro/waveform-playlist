@@ -59,6 +59,7 @@ export interface SpectrogramWorkerRenderChunksParams {
 type ComputeResponse =
   | { id: string; type: 'cache-key'; cacheKey: string }
   | { id: string; type: 'done' }
+  | { id: string; type: 'shown' }
   | { id: string; type: 'aborted' }
   | { id: string; type: 'error'; error: string };
 
@@ -109,22 +110,21 @@ export interface SpectrogramWorkerApi {
   terminate(): void;
 }
 
+/** What the orchestrator asks of a worker beyond the public API. */
+export interface ReportingWorkerApi extends SpectrogramWorkerApi {
+  /** `onShown`: the browser has what was drawn; not called for a render that fails. */
+  renderChunks(
+    params: SpectrogramWorkerRenderChunksParams,
+    generation?: number,
+    onShown?: () => void
+  ): Promise<void>;
+}
+
 let idCounter = 0;
 
-/**
- * Wraps a Web Worker running `spectrogram.worker.ts` with a promise-based API.
- *
- * The caller is responsible for creating the Worker, e.g.:
- * ```ts
- * const worker = new Worker(
- *   new URL('@dawcore/spectrogram/worker/spectrogram.worker', import.meta.url),
- *   { type: 'module' }
- * );
- * const api = createSpectrogramWorker(worker);
- * ```
- */
-export function createSpectrogramWorker(worker: Worker): SpectrogramWorkerApi {
+export function createReportingWorker(worker: Worker): ReportingWorkerApi {
   const pending = new Map<string, PendingEntry>();
+  const shownCallbacks = new Map<string, () => void>();
 
   // Track which clipIds have pre-registered audio data in the worker
   const registeredClipIds = new Set<string>();
@@ -132,6 +132,12 @@ export function createSpectrogramWorker(worker: Worker): SpectrogramWorkerApi {
 
   worker.onmessage = (e: MessageEvent<ComputeResponse>) => {
     const msg = e.data;
+    const onShown = shownCallbacks.get(msg.id);
+    if (msg.type !== 'done') shownCallbacks.delete(msg.id);
+    if (msg.type === 'shown') {
+      onShown?.();
+      return;
+    }
     const entry = pending.get(msg.id);
     if (entry) {
       pending.delete(msg.id);
@@ -168,6 +174,7 @@ export function createSpectrogramWorker(worker: Worker): SpectrogramWorkerApi {
       entry.reject(new Error('Worker crashed (id=' + id + '): ' + (e.message || 'unknown error')));
     }
     pending.clear();
+    shownCallbacks.clear();
   };
 
   worker.onmessageerror = (e: MessageEvent) => {
@@ -212,12 +219,17 @@ export function createSpectrogramWorker(worker: Worker): SpectrogramWorkerApi {
       });
     },
 
-    renderChunks(params: SpectrogramWorkerRenderChunksParams, generation = 0): Promise<void> {
+    renderChunks(
+      params: SpectrogramWorkerRenderChunksParams,
+      generation = 0,
+      onShown?: () => void
+    ): Promise<void> {
       if (terminated) return Promise.reject(new Error('Worker terminated'));
       const id = String(++idCounter);
 
       return new Promise<void>((resolve, reject) => {
         addPending(pending, id, resolve, reject);
+        if (onShown) shownCallbacks.set(id, onShown);
 
         worker.postMessage({
           type: 'render-chunks',
@@ -241,6 +253,7 @@ export function createSpectrogramWorker(worker: Worker): SpectrogramWorkerApi {
           gainDb: params.gainDb,
           rangeDb: params.rangeDb,
           channelIndex: params.channelIndex,
+          ...(onShown ? { reportsShown: true } : {}),
         });
       });
     },
@@ -282,6 +295,7 @@ export function createSpectrogramWorker(worker: Worker): SpectrogramWorkerApi {
     terminate() {
       terminated = true;
       registeredClipIds.clear();
+      shownCallbacks.clear();
       worker.terminate();
       for (const [, entry] of pending) {
         entry.reject(new Error('Worker terminated'));
@@ -290,3 +304,18 @@ export function createSpectrogramWorker(worker: Worker): SpectrogramWorkerApi {
     },
   };
 }
+
+/**
+ * Wraps a Web Worker running `spectrogram.worker.ts` with a promise-based API.
+ *
+ * The caller is responsible for creating the Worker, e.g.:
+ * ```ts
+ * const worker = new Worker(
+ *   new URL('@dawcore/spectrogram/worker/spectrogram.worker', import.meta.url),
+ *   { type: 'module' }
+ * );
+ * const api = createSpectrogramWorker(worker);
+ * ```
+ */
+export const createSpectrogramWorker: (worker: Worker) => SpectrogramWorkerApi =
+  createReportingWorker;

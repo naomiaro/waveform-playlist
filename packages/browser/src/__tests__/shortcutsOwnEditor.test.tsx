@@ -12,7 +12,7 @@ import {
   createAnnotationStore,
   matchesKeyBinding,
   registerShortcutsFirst,
-  takenBeforeAnnotationKeys,
+  takenByShortcutsFirst,
 } from '@waveform-playlist/core';
 import type { AnnotationStore, ClipTrack, KeyboardShortcut } from '@waveform-playlist/core';
 import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
@@ -362,9 +362,9 @@ describe("the app's shortcuts of one editor (#1170)", () => {
       ['a']
     );
     const x = new KeyboardEvent('keydown', { key: 'x' });
-    expect(takenBeforeAnnotationKeys(probes.a.refs.currentTimeRef, x)).toBe(true);
+    expect(takenByShortcutsFirst(probes.a.refs.currentTimeRef, x)).toBe(true);
     act(() => setShown(false));
-    expect(takenBeforeAnnotationKeys(probes.a.refs.currentTimeRef, x)).toBe(false);
+    expect(takenByShortcutsFirst(probes.a.refs.currentTimeRef, x)).toBe(false);
   });
 
   it.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
@@ -377,8 +377,8 @@ describe("the app's shortcuts of one editor (#1170)", () => {
         ['a']
       );
       const x = new KeyboardEvent('keydown', { key: 'x' });
-      expect(takenBeforeAnnotationKeys(probes.a.refs.currentTimeRef, x)).toBe(true);
-      expect(takenBeforeAnnotationKeys({}, x)).toBe(false);
+      expect(takenByShortcutsFirst(probes.a.refs.currentTimeRef, x)).toBe(true);
+      expect(takenByShortcutsFirst({}, x)).toBe(false);
     }
   );
 });

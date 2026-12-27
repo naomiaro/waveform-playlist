@@ -32,6 +32,7 @@ const CONTROLS: [string, React.ReactElement][] = [
 const EXPECTED: Record<string, string[]> = {
   BaseButton: ["&:disabled,&[aria-disabled='true']: color border-color"],
   BaseControlButton: [
+    '&: border padding',
     "&[aria-pressed='true']: forced-color-adjust color background border-color",
     "&[aria-pressed='true']:focus-visible: outline outline-offset",
     "&:disabled,&[aria-disabled='true']: color border-color",
@@ -78,6 +79,15 @@ const EXPECTED: Record<string, string[]> = {
   ],
 };
 
+/**
+ * The edge of a button that does not opt out: whatever border an app gives it
+ * instead is painted in a system colour too, and its own padding is its own.
+ */
+const LEFT_TO_AN_APP = [
+  'border:1px solid ButtonText',
+  'padding:calc(0.5rem - 1px) calc(1rem - 1px)',
+];
+
 describe('forced colours outweigh an app', () => {
   it.each(CONTROLS)('%s', (name, control) => {
     const { container } = render(<ThemeProvider theme={defaultTheme}>{control}</ThemeProvider>);
@@ -96,7 +106,9 @@ describe('forced colours outweigh an app', () => {
           .filter((d) => d !== '' && !d.startsWith('opacity')),
       }));
     const declarations = rules.flatMap((rule) => rule.declarations);
-    expect(declarations.filter((d) => !d.endsWith('!important'))).toEqual([]);
+    expect(
+      declarations.filter((d) => !d.endsWith('!important') && !LEFT_TO_AN_APP.includes(d))
+    ).toEqual([]);
     // What the control sets itself, so that a declaration taken out is noticed:
     // the app's would show in its place.
     expect(

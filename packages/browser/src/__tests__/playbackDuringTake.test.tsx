@@ -9,7 +9,7 @@ import './jsdom-polyfills'; // must be first — sets globals the import graph n
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import React from 'react';
-import { createAnnotationStore, takenBeforeAnnotationKeys } from '@waveform-playlist/core';
+import { createAnnotationStore, takenByShortcutsFirst } from '@waveform-playlist/core';
 import { DEFAULT_ZOOM_LEVELS } from '@waveform-playlist/core';
 import type { AnnotationStore, ArrangementTrack } from '@waveform-playlist/core';
 import {
@@ -300,7 +300,7 @@ describe('the end of a take', () => {
   ])('%s: Escape goes before the annotation keys during a take', async (_name, shortcuts) => {
     const { arrangement } = await mount(undefined, shortcuts);
     const escape = new KeyboardEvent('keydown', { key: 'Escape' });
-    const goesFirst = () => takenBeforeAnnotationKeys(seen.shortcutsEditor, escape);
+    const goesFirst = () => takenByShortcutsFirst(seen.shortcutsEditor, escape);
     expect(goesFirst()).toBe(false);
     let take!: ReturnType<typeof addFakeTake>;
     act(() => {

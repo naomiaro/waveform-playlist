@@ -93,6 +93,7 @@ import {
   ZoomContext,
   TrimPreviewContext,
   useEngineRefs,
+  useSelectedClipId,
   useTimeline,
 } from '../contexts/providerContexts';
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
@@ -125,6 +126,7 @@ if (typeof globalThis.requestAnimationFrame === 'undefined') {
 let probe: {
   timeline: ReturnType<typeof useTimeline>;
   engineRefs: ReturnType<typeof useEngineRefs>;
+  selectedClipId: string | null;
   preview: () => TrimPreview | null;
 };
 const ProbeChild: React.FC = () => {
@@ -132,6 +134,7 @@ const ProbeChild: React.FC = () => {
   probe = {
     timeline: useTimeline(),
     engineRefs: useEngineRefs(),
+    selectedClipId: useSelectedClipId().selectedClipId,
     preview: () =>
       handle && typeof handle === 'object' ? (handle.source.getSnapshot() ?? null) : null,
   };
@@ -149,7 +152,10 @@ function resetCounts() {
 let arrangement: Arrangement;
 const tracksChanged = vi.fn();
 
-const App: React.FC<{ createAdapter: () => PlayoutAdapter }> = ({ createAdapter }) => {
+const App: React.FC<{
+  createAdapter: () => PlayoutAdapter;
+  snap?: (position: number) => number;
+}> = ({ createAdapter, snap }) => {
   return (
     <TestProvider
       arrangement={arrangement}
@@ -159,7 +165,7 @@ const App: React.FC<{ createAdapter: () => PlayoutAdapter }> = ({ createAdapter 
       createAdapter={createAdapter}
     >
       <ProbeChild />
-      <ClipInteractionProvider>
+      <ClipInteractionProvider snap={snap}>
         <ComposedWaveform showClipHeaders noControls />
       </ClipInteractionProvider>
     </TestProvider>
@@ -246,6 +252,52 @@ afterEach(async () => {
     cleanup();
   });
   vi.restoreAllMocks();
+});
+
+describe('what a drag reads is what is on the screen now', () => {
+  it('a snap changed while an edge is held is used from the next move', async () => {
+    const createAdapter = singleAdapter();
+    const { view } = await mount(initialTracks(), createAdapter);
+    dispatch('onDragStart', trimEvent(0));
+    dispatch('onDragMove', trimEvent(8));
+    expect(inSamples(probe.preview()).startSample).toBe(2 * SAMPLE_RATE + 8 * SPP);
+
+    const snapped = 2.5 * SAMPLE_RATE;
+    view.rerender(<App createAdapter={createAdapter} snap={() => snapped} />);
+    dispatch('onDragMove', trimEvent(9));
+
+    expect(inSamples(probe.preview()).startSample).toBe(snapped);
+  });
+
+  it('a clip added after the mount is selected when it is dragged', async () => {
+    const [t1, t2] = initialTracks();
+    const [a, b] = t1.clips;
+    await mount([{ ...t1, clips: [a] }, t2]);
+    await act(async () => arrangement.updateTrack('t1', (track) => ({ ...track, clips: [a, b] })));
+    expect(probe.selectedClipId).toBeNull();
+
+    dispatch('onDragStart', trimEvent(0));
+
+    expect(probe.selectedClipId).toBe('b');
+  });
+
+  it('a held clip that is renamed shows its new name', async () => {
+    const { view } = await mount();
+    dispatch('onDragStart', trimEvent(0));
+    dispatch('onDragMove', trimEvent(8));
+    const held = probe.preview();
+    expect(held).not.toBeNull();
+
+    await act(async () =>
+      arrangement.updateTrack('t1', (track) => ({
+        ...track,
+        clips: track.clips.map((clip) => (clip.id === 'b' ? { ...clip, name: 'renamed' } : clip)),
+      }))
+    );
+
+    expect(probe.preview()).toBe(held);
+    expect(view.container.textContent).toContain('renamed');
+  });
 });
 
 describe('a trim previews in the view (#812)', () => {

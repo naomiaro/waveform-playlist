@@ -46,6 +46,7 @@ import {
   useTrackReorderPreview,
   useLoop,
   useSelectedTrackId,
+  useSelectedClipId,
   useUndoRedo,
   useTrack, // inside <WaveformTrackControls> only
   useTrackReorderHandle, // inside <WaveformTrackControls> only
@@ -123,6 +124,7 @@ These hooks read the nearest playlist provider. Each one returns a group of fiel
 | [`useTrackReorderPreview()`](#usetrackreorderpreview) | `trackDragPreview`                                                                                        | every drag-over of a track reorder                                                                                                                    |
 | [`useLoop()`](#useloop)                               | `isLoopEnabled`, `loopStart`, `loopEnd`                                                                   | a loop change                                                                                                                                         |
 | [`useSelectedTrackId()`](#useselectedtrackid)         | `selectedTrackId`                                                                                         | another track being selected                                                                                                                          |
+| [`useSelectedClipId()`](#useselectedclipid)           | `selectedClipId`                                                                                          | another clip being selected                                                                                                                           |
 | [`useUndoRedo()`](#useundoredo)                       | `canUndo`, `canRedo`                                                                                      | after an edit                                                                                                                                         |
 
 **`MediaElementProvider` only:**
@@ -356,6 +358,18 @@ function useSelectedTrackId(): SelectedTrackIdContextValue;
 
 interface SelectedTrackIdContextValue {
   selectedTrackId: TrackId | null;
+}
+```
+
+### useSelectedClipId
+
+`WebAudioProvider` only. The selected clip, always a clip of the selected track: the one the clip panel edits ([Editing Clips](/docs/react/guides/editing-clips)). The value changes when another clip is selected. Select one with `useEditorControls().setSelectedClipId`.
+
+```typescript
+function useSelectedClipId(): SelectedClipIdContextValue;
+
+interface SelectedClipIdContextValue {
+  selectedClipId: ClipId | null;
 }
 ```
 
@@ -1084,6 +1098,9 @@ interface EditorControlsContextValue {
   setTrackDragPreview: Dispatch<SetStateAction<TrackDragPreview | null>>;
 
   setSelectedTrackId: (trackId: TrackId | null) => void;
+  /** Selects a clip, and its track with it; `null` selects none and leaves the
+   *  track. An id that no track holds is ignored, with a development warning. */
+  setSelectedClipId: (clipId: ClipId | null) => void;
 
   // Zoom
   zoomIn: () => void;

@@ -289,6 +289,11 @@ test.describe('Focus ring of the React controls', TAGS, () => {
           pressedRingPixels(page, page.getByRole('button', { name: 'Mute, Kick', exact: true })));
       });
 
+      test(`a clip, over what is drawn in it, ${where}`, async ({ page, baseURL }) => {
+        await openPage(page, baseURL, 'multi-clip', scheme, forced);
+        await ringPixels(page, page.getByRole('option', { name: /^HiHat/ }).first());
+      });
+
       test(`the Loop toggle, off and on, ${where}`, async ({ page, baseURL }) => {
         await openPage(page, baseURL, 'multi-clip', scheme, forced);
         const loop = page.getByRole('button', { name: 'Loop', exact: true });
@@ -392,6 +397,21 @@ test.describe('Focus ring of the dawcore controls', WEBCOMPONENTS_TAGS, () => {
           hoveredToggleRingPixels(page, page.getByRole('button', { name: /^Mute/ }).first()));
         await test.step('mute, pressed (and under the pointer)', () =>
           pressedRingPixels(page, page.getByRole('button', { name: /^Mute/ }).first()));
+      });
+
+      test(`a clip, over what is drawn in it, ${where}`, async ({ page }) => {
+        await openDawcore(page, 'multiclip.html', scheme, forced);
+        const clip = page.getByRole('option', { name: /^HiHat/ }).first();
+        await expect(clip).toBeVisible({ timeout: 30_000 });
+        // The rows come and move while the tracks load.
+        await page.waitForFunction(() => {
+          const editor = document.querySelector('daw-editor') as HTMLElement & {
+            canPlay: boolean;
+            arrangement: { sources: { getSnapshot(): { isLoading: boolean } } };
+          };
+          return editor.canPlay && !editor.arrangement.sources.getSnapshot().isLoading;
+        });
+        await ringPixels(page, clip);
       });
 
       test(`a volume slider, ${where}`, async ({ page }) => {

@@ -1,6 +1,11 @@
 import React from 'react';
 import type { DragStartEvent, DragMoveEvent, DragEndEvent } from '@dnd-kit/abstract';
-import { clipEndUnits, clipTimeSeconds, clipTimeUnits } from '@waveform-playlist/core';
+import {
+  clipEndUnits,
+  clipTimeSeconds,
+  clipTimeUnits,
+  isElementShown,
+} from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, ClipId, TrackId } from '@waveform-playlist/core';
 import { callPastAdapter, trackClipSpans } from '@waveform-playlist/engine';
 import { calculateBoundaryTrim, trimmedTimes } from '../utils/boundaryTrim';
@@ -180,9 +185,12 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
   // The provider's trim preview; none under another provider or outside one,
   // and then a trim is committed on release without being shown.
   const preview = useTrimPreviewOptional();
-  // Store snap function in ref so onDragMove doesn't need it as a dependency
+  // In a ref so onDragMove doesn't need it as a dependency; the committed one, since
+  // a zoom that is still rendering (a transition) has a snap for another grid.
   const snapSamplePositionRef = React.useRef(snapSamplePosition);
-  snapSamplePositionRef.current = snapSamplePosition;
+  React.useLayoutEffect(() => {
+    snapSamplePositionRef.current = snapSamplePosition;
+  }, [snapSamplePosition]);
   // The trimmed clip's neighbours in timeline order. Collision constraints
   // keep the clip between the same two neighbours, so the order found at drag
   // start holds for the drag and is not re-sorted on every pointer move.
@@ -378,10 +386,15 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       lastPixelDeltaRef.current = null;
       publishedRef.current = false;
 
-      // Canceled (Escape, focus loss, unmount): nothing was changed but the
+      // Canceled (Escape, focus loss, unmount), or released where the page has
+      // hidden the clip or before another zoom is drawn, as `<daw-editor>` and a
+      // held key do: nothing was changed but the
       // preview. A canceled move needs nothing: the Feedback plugin puts the
       // clip back and no arrangement edit has been committed.
-      if (event.canceled || !data) {
+      const { element } = (event.operation.source ?? {}) as { element?: Element };
+      const isHidden = element !== undefined && !isElementShown(element);
+      const isZooming = dragGuard?.isZooming(samplesPerPixel) ?? false;
+      if (event.canceled || !data || isHidden || isZooming) {
         if (drag) preview?.publish(null);
         return;
       }
@@ -422,7 +435,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
         callPastAdapter(arrangement, () => arrangement.moveClip(clipId, moveDelta));
       }
     },
-    [samplesPerPixel, sampleRate, arrangement, preview, commitTrim, endGuard]
+    [samplesPerPixel, sampleRate, arrangement, preview, commitTrim, endGuard, dragGuard]
   );
 
   return {

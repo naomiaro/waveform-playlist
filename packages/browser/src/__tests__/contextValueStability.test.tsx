@@ -453,6 +453,13 @@ describe('the trim preview values keep their identity (#812)', () => {
   });
 
   it('the previewed clip is drawn from the latest tracks', async () => {
+    const PEAKS_OPTIONS = {
+      samplesPerPixel: 1000,
+      sampleRate: SAMPLE_RATE,
+      mono: false,
+      regeneratePeaks: false,
+      getGeneratedWaveformData: () => undefined,
+    };
     const { arrangement } = await mount();
     const peaksFor = trimProbe.peaks!.peaksFor;
     const preview = {
@@ -462,7 +469,7 @@ describe('the trim preview values keep their identity (#812)', () => {
       duration: 0.5,
       offset: 0,
     };
-    expect(peaksFor(preview)).toBeNull();
+    expect(peaksFor(preview, PEAKS_OPTIONS)).toBeNull();
 
     await act(async () => {
       arrangement.addTrack(makeTrack('track-3', 2));
@@ -470,7 +477,7 @@ describe('the trim preview values keep their identity (#812)', () => {
     await waitFor(() => expect(probe.timeline.duration).toBe(2));
 
     expect(trimProbe.peaks!.peaksFor).toBe(peaksFor);
-    expect(peaksFor(preview)).toMatchObject({
+    expect(peaksFor(preview, PEAKS_OPTIONS)).toMatchObject({
       clipId: 'track-3-clip',
       trackName: 'track-3',
       durationSamples: SAMPLE_RATE / 2,

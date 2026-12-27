@@ -64,7 +64,7 @@ The theme stays on the providers: it is not an option of one view, the controls 
 
 ## Track Selection Styling
 
-**Theme Properties:** `selectedTrackIndicatorColor` (the mark), `selectedWaveOutlineColor`, `selectedTrackBackground`, `selectedTrackControlsBackground`, `selectedClipHeaderBackgroundColor`, `pianoRollSelectedBackgroundColor`
+**Theme Properties:** `selectedTrackIndicatorColor` (the mark), `selectedClipIndicatorColor` (the selected clip's line; optional, the track's mark without it), `selectedWaveOutlineColor`, `selectedTrackBackground`, `selectedTrackControlsBackground`, `selectedClipHeaderBackgroundColor`, `pianoRollSelectedBackgroundColor`
 
 **Pattern:** `isSelected` prop flows: Waveform → Track → Clip → ClipHeader and SmartChannel. These parts show the selection by their background colours, which are under 3:1 against the unselected ones; what makes it visible is the mark browser draws over the track (`SelectedTrackMark`, from core's `selectedTrackLook.ts`), so a background is never the only sign of a state. `Track`'s optional `selectedBackgroundColor` replaces `theme.selectedTrackBackground` for a selected row (browser passes `gridSelectedTrackBackground` while the grid is drawn, and without the grid `pianoRollSelectedBackgroundColor` for a MIDI row); `Clip`'s optional `backgroundColor` fills the whole clip box (browser sets it while the grid is drawn, so clips stay solid over the lines).
 
@@ -73,7 +73,8 @@ The theme stays on the providers: it is not an option of one view, the controls 
 **Implementation:** `src/components/SpectrogramChannel.tsx`
 
 - `SpectrogramChannel` does not draw: it transfers its canvases to the spectrogram provider, which draws them in a worker. It takes no colour map or frequency scale.
-- `onCanvasRegister` / `onCanvasUnregister` are read through refs, each kept current by its own effect, so a new callback identity does not re-run the registration effect. That effect's dependencies are the canvas geometry (`clipId`, `channelIndex`, `length`, `waveHeight`, `offsetSamples`, `durationSamples`), `visibleChunkIndices` and `generation` (and the ref `canvasMapRef`).
+- **A trim keeps the old picture** (core's `SpectrogramLayers`, kept in state): the canvases are those of its `shown` layers, and only the top layer's are registered. One picture is drawn at a time; the next takes the latest part. Each chunk of the old one goes when that place is covered, not with the first report. The report `onDrawn` counts two frames later (`SpectrogramLayers.onScreen`): it says that the worker has drawn, which can reach the page before the browser shows the picture, and an old picture let go at once leaves a blank frame. `<daw-spectrogram>` does the same with the same class. Tests: `SpectrogramChannelKeepsPicture.test.tsx`.
+- `onCanvasRegister` / `onCanvasUnregister` are read through refs, each kept current by its own effect, so a new callback identity does not re-run the registration effect. That effect's dependencies are the top layer (its id and part), `clipId`, `channelIndex`, `waveHeight` and `visibleChunkIndices` (and the ref `canvasMapRef`).
 - No `react-hooks/exhaustive-deps` suppression in the file.
 
 ## Canvas Drawing Timing (All Channel Components)

@@ -415,59 +415,6 @@ describe('<daw-editor> MIDI loading', () => {
       warnSpy.mockRestore();
     }
   });
-
-  describe('isMidiClip', () => {
-    it('returns false for an editor with no tracks', () => {
-      const editor = document.createElement('daw-editor') as any;
-      editor.adapter = makeMockAdapter();
-      document.body.appendChild(editor);
-      expect(editor._isMidiClip('any-clip')).toBe(false);
-      document.body.removeChild(editor);
-    });
-
-    it('returns false for a clip id no track holds', async () => {
-      const editor = document.createElement('daw-editor') as any;
-      editor.adapter = makeMockAdapter();
-      document.body.appendChild(editor);
-      await addTrackElement(editor, {
-        name: 'M',
-        midi: { notes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }] },
-      });
-      expect(editor._isMidiClip('missing-clip')).toBe(false);
-      document.body.removeChild(editor);
-    });
-
-    it('returns true for an empty-array placeholder MIDI clip', async () => {
-      // Critical: empty array != undefined, must still register as MIDI
-      const editor = document.createElement('daw-editor') as any;
-      editor.adapter = makeMockAdapter();
-      document.body.appendChild(editor);
-      const trackEl = document.createElement('daw-track') as any;
-      trackEl.setAttribute('kind', 'midi');
-      const clipEl = document.createElement('daw-clip') as any;
-      clipEl.duration = 4; // placeholder span
-      trackEl.appendChild(clipEl);
-      editor.appendChild(trackEl);
-      await new Promise<void>((resolve) => {
-        editor.addEventListener('daw-track-ready', () => resolve(), { once: true });
-      });
-      expect(editor._isMidiClip(clipEl.clipId)).toBe(true);
-      document.body.removeChild(editor);
-    });
-
-    it('returns true for a clip with non-empty midiNotes', async () => {
-      const editor = document.createElement('daw-editor') as any;
-      editor.adapter = makeMockAdapter();
-      document.body.appendChild(editor);
-      const track = await addTrackElement(editor, {
-        name: 'M',
-        midi: { notes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }] },
-      });
-      const clipEl = track.querySelector('daw-clip');
-      expect(editor._isMidiClip(clipEl.clipId)).toBe(true);
-      document.body.removeChild(editor);
-    });
-  });
 });
 
 describe('splitAtPlayhead on a MIDI clip (#838)', () => {

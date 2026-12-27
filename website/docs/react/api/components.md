@@ -103,23 +103,32 @@ What the view is made of is not an option of `Waveform`. To leave a part out, gi
 
 Whether clips can be dragged and trimmed, how a pointer snaps and whether the parts are set up for touch are not props either. Wrap the view in `ClipInteractionProvider`, or, with your own `DragDropProvider`, in `ClipInteractionOptions` (from `@waveform-playlist/browser`; `snap` and `touchOptimized` work under `MediaElementProvider` too):
 
-| `ClipInteractionOptions` prop | Type                     | Default                       | Description                                                                                                                                                                                                                                                                                                                                                                                 |
-| ----------------------------- | ------------------------ | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `enabled`                     | `boolean`                | inherited, `false` at the top | Clips below can be dragged and trimmed                                                                                                                                                                                                                                                                                                                                                      |
-| `touchOptimized`              | `boolean`                | inherited, `false` at the top | Clips below get 24px trim handles instead of 8px, and a touch on an annotation's edge must be held 250 ms and then moved more than 3 px. A swipe on a clip's header, a trim handle, an annotation's edge or a track's grip may scroll. Clips and grips wait for the hold under `ClipInteractionProvider`, or with `useDragSensors({ touchOptimized: true })` on your own `DragDropProvider` |
-| `snap`                        | `SnapTo \| SnapFunction` | inherited, `'off'` at the top | The snap of drawn selections, seek clicks and annotation edges below, and the one a `ClipInteractionProvider` below uses when it has no `snap` of its own ([Beats & Bars](/docs/react/guides/beats-and-bars#snap-to-grid))                                                                                                                                                                  |
+| `ClipInteractionOptions` prop | Type                     | Default                                               | Description                                                                                                                                                                                                                                                                                                                                                                                 |
+| ----------------------------- | ------------------------ | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enabled`                     | `boolean`                | inherited, `false` at the top                         | Clips below can be dragged and trimmed                                                                                                                                                                                                                                                                                                                                                      |
+| `touchOptimized`              | `boolean`                | inherited, `false` at the top                         | Clips below get 24px trim handles instead of 8px, and a touch on an annotation's edge must be held 250 ms and then moved more than 3 px. A swipe on a clip's header, a trim handle, an annotation's edge or a track's grip may scroll. Clips and grips wait for the hold under `ClipInteractionProvider`, or with `useDragSensors({ touchOptimized: true })` on your own `DragDropProvider` |
+| `snap`                        | `SnapTo \| SnapFunction` | inherited, `'off'` at the top                         | The snap of drawn selections, seek clicks and annotation edges below, and the one a `ClipInteractionProvider` below uses when it has no `snap` of its own ([Beats & Bars](/docs/react/guides/beats-and-bars#snap-to-grid))                                                                                                                                                                  |
+| `shortcuts`                   | `ClipShortcutMap`        | inherited, core's `DEFAULT_CLIP_SHORTCUTS` at the top | Keys of a focused clip in place of the defaults ([Editing Clips](/docs/react/guides/editing-clips#keyboard))                                                                                                                                                                                                                                                                                |
 
 See [Custom Drag Setup](/docs/react/guides/custom-drag-setup#clipinteractionoptions).
 
 ### WaveformEditor
 
-`Waveform` with clip headers and fade curves: its tracks part holds `<WaveformClipHeaders />` and `<WaveformFades />`, and no `<WaveformGrid />` (no ready-made composition draws the grid: [compose the view](/docs/react/guides/composing-the-view#a-composition) for one). Same props as `Waveform` (`WaveformEditorProps`). Inside a `ClipInteractionProvider` the header is what a clip is dragged by, and the trim handles come with it.
+`Waveform` with clip headers and fade curves: its tracks part holds `<WaveformClipHeaders />` and `<WaveformFades />`, and no `<WaveformGrid />` (no ready-made composition draws the grid: [compose the view](/docs/react/guides/composing-the-view#a-composition) for one). Same props as `Waveform` (`WaveformEditorProps`). Inside a `ClipInteractionProvider` the header is what a clip is dragged by, and the trim handles come with it. The panel `<ClipControls />` is then below the tracks: it moves, trims and removes the selected clip without a drag.
 
 ```tsx
 <ClipInteractionProvider>
   <WaveformEditor />
 </ClipInteractionProvider>
 ```
+
+### ClipControls
+
+From `@waveform-playlist/browser/web-audio`. The panel of the selected clip: its name, fields for its start and length, a button for each step and one that removes it. `<WaveformEditor>` draws it; in a view of your own, place it under the same `ClipInteractionProvider` as the view, whose `snap` is the step. See [Editing Clips](/docs/react/guides/editing-clips#the-clip-panel).
+
+| Prop   | Type                        | Default | Description                                                                       |
+| ------ | --------------------------- | ------- | --------------------------------------------------------------------------------- |
+| `text` | `Partial<ClipControlsText>` | English | The words of the panel (type from core); one left out or blank is the English one |
 
 ### MediaElementWaveform
 
@@ -217,10 +226,11 @@ Under `MediaElementWaveformRoot` it draws nothing.
 
 #### WaveformTracks
 
-| Prop         | Type        | Default | Description                                                                                                                                                                         |
-| ------------ | ----------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gainScaled` | `boolean`   | `false` | Draw each clip's waveform scaled by its `gain` (clamped to the channel height), so clips levelled with clip gain look the way they sound. Draw-time only: peaks are not regenerated |
-| `children`   | `ReactNode` | -       | `WaveformClipHeaders`, `WaveformFades`, `WaveformGrid`, `WaveformRecordingPreview`. Nothing else is rendered from here                                                              |
+| Prop         | Type        | Default   | Description                                                                                                                                                                         |
+| ------------ | ----------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gainScaled` | `boolean`   | `false`   | Draw each clip's waveform scaled by its `gain` (clamped to the channel height), so clips levelled with clip gain look the way they sound. Draw-time only: peaks are not regenerated |
+| `clipLabel`  | `string`    | `'Clips'` | The spoken name of the list of clips, which is there while clips can be dragged                                                                                                     |
+| `children`   | `ReactNode` | -         | `WaveformClipHeaders`, `WaveformFades`, `WaveformGrid`, `WaveformRecordingPreview`. Nothing else is rendered from here                                                              |
 
 `WaveformClipHeaders`, `WaveformFades`, `WaveformGrid` and `WaveformRecordingPreview` are markers: `WaveformTracks` and the root read them from its children, and they draw nothing anywhere else. A header shows the clip's `name`, else its track's name, else the untitled word (`<WaveformViewOptions untitledTrack>`, default `Untitled`), as `<daw-editor clip-headers>` does; a name that is empty or only whitespace counts as none. With clip interaction enabled, the header is what a clip is dragged by, and the trim handles come with it. Under `MediaElementProvider` the header shows the track's `name` (the untitled word without one), and nothing supports dragging the clip: leave clip interaction off above that provider.
 

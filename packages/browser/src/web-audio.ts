@@ -17,6 +17,7 @@ export {
   useTrackReorderPreview,
   useLoop,
   useSelectedTrackId,
+  useSelectedClipId,
   useUndoRedo,
 } from './contexts/providerContexts';
 export type {
@@ -27,6 +28,7 @@ export type {
   TrackReorderPreviewContextValue,
   LoopContextValue,
   SelectedTrackIdContextValue,
+  SelectedClipIdContextValue,
   UndoRedoContextValue,
 } from './contexts/providerContexts';
 export type { TrackDragPreview } from './utils/trackOrderPreview';
@@ -75,6 +77,8 @@ export { useTrackReorderHandle } from './hooks/useTrackReorderHandle';
 export type { TrackReorderHandle } from './hooks/useTrackReorderHandle';
 export type { WaveformProps, WaveformEditorProps } from './components/Waveform';
 export type { WaveformRootProps } from './components/WaveformRoot';
+export { ClipControls } from './components/ClipControls';
+export type { ClipControlsProps } from './components/ClipControls';
 export type { WaveformRecordingPreviewProps } from './components/TrackRows';
 export type { WaveformTrackControlsProps } from './components/TrackControlsColumn';
 export type { WaveformRecordingState } from './components/visualizationLayout';

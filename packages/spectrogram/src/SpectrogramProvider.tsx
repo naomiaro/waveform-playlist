@@ -101,6 +101,8 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
   // rendered for the range its canvases were drawn for, not the track's. Kept
   // only as part of the registration and never written anywhere else.
   const canvasRangesRef = useRef<Map<string, RegisteredAudioRange>>(new Map());
+  // `onDrawn` of each canvas that has not had it called, by canvas id.
+  const onDrawnRef = useRef<Map<string, () => void>>(new Map());
   const [spectrogramCanvasVersion, setSpectrogramCanvasVersion] = useState(0);
 
   // Spectrogram refs
@@ -346,6 +348,24 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
       );
     };
 
+    // The canvases a phase has drawn, with the callback each had when its draw
+    // was asked for: the id can name another canvas by now.
+    type Drawn = Array<[canvasId: string, onDrawn: () => void]>;
+
+    // After every channel of the phase: a view registers its next canvases when
+    // it hears this, which ends the pass.
+    const reportDrawn = (drawn: Drawn) => {
+      for (const [canvasId, onDrawn] of drawn) {
+        if (onDrawnRef.current.get(canvasId) !== onDrawn) continue;
+        onDrawnRef.current.delete(canvasId);
+        try {
+          onDrawn();
+        } catch (err) {
+          console.warn(`[waveform-playlist] onDrawn failed for ${canvasId}: ${String(err)}`);
+        }
+      }
+    };
+
     const renderChunkSubset = async (
       api: SpectrogramWorkerApi,
       cacheKey: string,
@@ -354,18 +374,23 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
       item: { config: SpectrogramConfig; colorMap: ColorMapValue },
       channelIndex: number,
       gen: number
-    ) => {
+    ): Promise<Drawn> => {
+      if (spectrogramGenerationRef.current !== gen) return [];
       // Indices are derived from channel 0's registry; this channel may have
       // registered fewer canvases so far (#562). Skipped chunks render on the
       // next pass — registration bumps spectrogramCanvasVersion.
       const indices = presentChunkIndices(channelInfo, requestedIndices);
-      if (indices.length === 0) return;
+      if (indices.length === 0) return [];
 
       const canvasIds = indices.map((i) => channelInfo.canvasIds[i]);
       const canvasWidths = indices.map((i) => channelInfo.canvasWidths[i]);
       // The chunks of one channel are all as tall as the first.
       const canvasHeight = canvasHeightsRef.current.get(canvasIds[0]);
-      if (canvasHeight === undefined) return;
+      if (canvasHeight === undefined) return [];
+      const drawn = canvasIds.flatMap((id): Drawn => {
+        const onDrawn = onDrawnRef.current.get(id);
+        return onDrawn ? [[id, onDrawn]] : [];
+      });
 
       // Compute correct global pixel offsets by extracting chunk numbers from
       // canvas IDs. With virtual scrolling, the registry may contain non-consecutive
@@ -398,6 +423,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
         },
         gen
       );
+      return drawn;
     };
 
     // Compute FFT for the sample range covered by a set of chunk indices.
@@ -524,10 +550,14 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
           );
 
           // Render all channels from the cached FFT data
+          const drawn: Drawn = [];
           for (const { ch, channelInfo: ci } of channelRangeEntries) {
             if (spectrogramGenerationRef.current !== generation) return true;
-            await renderChunkSubset(workerApi!, cacheKey, ci, group, item, ch, generation);
+            drawn.push(
+              ...(await renderChunkSubset(workerApi!, cacheKey, ci, group, item, ch, generation))
+            );
           }
+          reportDrawn(drawn);
         }
         return false;
       };
@@ -572,17 +602,21 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
 
               if (spectrogramGenerationRef.current !== generation) return;
 
+              const drawn: Drawn = [];
               for (const { ch, channelInfo, viewportIndices } of channelRanges) {
-                await renderChunkSubset(
-                  workerApi!,
-                  cacheKey,
-                  channelInfo,
-                  viewportIndices,
-                  item,
-                  ch,
-                  generation
+                drawn.push(
+                  ...(await renderChunkSubset(
+                    workerApi!,
+                    cacheKey,
+                    channelInfo,
+                    viewportIndices,
+                    item,
+                    ch,
+                    generation
+                  ))
                 );
               }
+              reportDrawn(drawn);
             }
 
             if (spectrogramGenerationRef.current !== generation) return;
@@ -609,17 +643,21 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
 
                 if (spectrogramGenerationRef.current !== generation) return;
 
+                const drawn: Drawn = [];
                 for (const { ch, channelInfo } of channelRanges) {
-                  await renderChunkSubset(
-                    workerApi!,
-                    cacheKey,
-                    channelInfo,
-                    group,
-                    item,
-                    ch,
-                    generation
+                  drawn.push(
+                    ...(await renderChunkSubset(
+                      workerApi!,
+                      cacheKey,
+                      channelInfo,
+                      group,
+                      item,
+                      ch,
+                      generation
+                    ))
                   );
                 }
+                reportDrawn(drawn);
               }
             }
 
@@ -708,6 +746,14 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
     [arrangement]
   );
 
+  // The next pass draws them. The pass in flight ends now, not when that one
+  // starts: its indices are of the canvases there were, and an id can name a
+  // new canvas, which it would draw from the part of the old one.
+  const canvasesChanged = useCallback(() => {
+    spectrogramGenerationRef.current += 1;
+    setSpectrogramCanvasVersion((v) => v + 1);
+  }, []);
+
   const registerSpectrogramCanvas = useCallback(
     (reg: SpectrogramCanvasRegistration) => {
       const pool = ensureWorkerPool();
@@ -723,6 +769,8 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
       }
 
       canvasHeightsRef.current.set(reg.canvasId, reg.heightPx);
+      if (reg.onDrawn) onDrawnRef.current.set(reg.canvasId, reg.onDrawn);
+      else onDrawnRef.current.delete(reg.canvasId);
       if (reg.offsetSamples !== undefined || reg.durationSamples !== undefined) {
         canvasRangesRef.current.set(reg.canvasId, {
           offsetSamples: reg.offsetSamples,
@@ -744,28 +792,31 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
           /* no process: production */
         }
       }
-      setSpectrogramCanvasVersion((v) => v + 1);
+      canvasesChanged();
     },
-    [ensureWorkerPool]
+    [ensureWorkerPool, canvasesChanged]
   );
 
-  const unregisterSpectrogramCanvas = useCallback((canvasId: string) => {
-    canvasHeightsRef.current.delete(canvasId);
-    canvasRangesRef.current.delete(canvasId);
-    const pool = spectrogramWorkerRef.current;
-    if (pool) {
-      try {
-        pool.unregisterCanvas(canvasId);
-      } catch (err) {
-        console.warn(
-          `[waveform-playlist] unregisterCanvas failed for ${canvasId}: ${err instanceof Error ? err.message : String(err)}`
-        );
+  const unregisterSpectrogramCanvas = useCallback(
+    (canvasId: string) => {
+      canvasHeightsRef.current.delete(canvasId);
+      canvasRangesRef.current.delete(canvasId);
+      onDrawnRef.current.delete(canvasId);
+      const pool = spectrogramWorkerRef.current;
+      if (pool) {
+        try {
+          pool.unregisterCanvas(canvasId);
+        } catch (err) {
+          console.warn(
+            `[waveform-playlist] unregisterCanvas failed for ${canvasId}: ${err instanceof Error ? err.message : String(err)}`
+          );
+        }
       }
-    }
 
-    if (!spectrogramCanvasRegistryRef.current.remove(canvasId)) return;
-    setSpectrogramCanvasVersion((v) => v + 1);
-  }, []);
+      if (spectrogramCanvasRegistryRef.current.remove(canvasId)) canvasesChanged();
+    },
+    [canvasesChanged]
+  );
 
   const renderMenuItems = useCallback(
     (props: {

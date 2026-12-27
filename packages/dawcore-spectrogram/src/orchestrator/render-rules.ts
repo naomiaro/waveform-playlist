@@ -37,8 +37,10 @@ export interface ClipAudioChanges {
    * the same clip id, audio that arrived for a clip that had none, or, where
    * the value is a record of the clip's track and part (`<daw-editor>`), a
    * move between spectrogram tracks, a trim, a slip, a split's left half, or
-   * a move onto a spectrogram track. Each is registered again and drawn again
-   * where it has canvases.
+   * a move onto a spectrogram track. What each needs is the caller's: new
+   * audio is registered again and drawn again where the clip has canvases, and
+   * another part of the same audio needs only that part
+   * (`SpectrogramOrchestrator.setClipPart`).
    */
   readonly replaced: readonly ClipId[];
   /**
@@ -64,10 +66,11 @@ export interface ClipAudioChanges {
  *
  * One rule for both editors, over what each one's spectrogram holds.
  * `<daw-editor>` compares each clip's part (its buffer, its track and the
- * range it plays, `null` on a track that draws no spectrogram), registers
- * `added` and `replaced` and unregisters `dropped` and `removed` with its
- * `SpectrogramOrchestrator` (whose `registerClip` draws a clip with canvases
- * again). The React `SpectrogramProvider` compares each clip's buffer key,
+ * range it plays, `null` on a track that draws no spectrogram). With its
+ * `SpectrogramOrchestrator` it registers `added`, and of `replaced` those with
+ * other audio or another track (`registerClip` draws a clip with canvases
+ * again); for the rest of `replaced` it calls `setClipPart`; and it unregisters
+ * `dropped` and `removed`. The React `SpectrogramProvider` compares each clip's buffer key,
  * starts a pass for the tracks of `replaced` clips that have canvases, and
  * registers audio by buffer (a range comes with each canvas).
  */

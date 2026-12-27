@@ -6,6 +6,7 @@ export * from './musicalTime';
 export * from './clipTimeHelpers';
 export * from './trackKind';
 export * from './spectrogramCanvasId';
+export * from './spectrogramLayers';
 // Named, not `export *`: `fades.ts` also holds what `clipFades.ts` shares with it.
 export {
   linearCurve,
@@ -64,6 +65,7 @@ export * from './annotations/formatTime';
 export * from './annotations/lookup';
 export * from './annotations/resume';
 export * from './annotations/playEnd';
+export * from './clips';
 export * from './dragThreshold';
 export * from './mainButton';
 export * from './timelinePointer';
@@ -123,6 +125,7 @@ export { stopUnavailablePresses } from './heldPress';
 export * from './toggleInput';
 export * from './sliderTouch';
 export { holdFocus } from './holdFocus';
+export { isElementShown } from './elementShown';
 // Named: the comparison of two rows is read in this file alone.
 export { createRowFocus, focusAfterRemoval, ignoreHeldEnter } from './focusAfterRemoval';
 export type { RowFocus } from './focusAfterRemoval';
