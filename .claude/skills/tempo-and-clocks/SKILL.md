@@ -116,7 +116,7 @@ What else follows (added):
 
 ## Here: who owns what
 
-- **The arrangement is the one owner of tempos and time signatures (maintainer, 2026-12-26).** Read `arrangement.musicalTime`, change it with `arrangement.setMusicalTime()`. `engine.setTempo()` and the properties of `<daw-editor>` are requests to it. The engine tells the adapter; nobody reads a tempo from an adapter. `packages/engine/src/musicalTime.ts`, `packages/engine/CLAUDE.md`.
+- **The arrangement is the one owner of tempos and time signatures (maintainer, 2026-12-26).** Read `arrangement.musicalTime`, change it with `arrangement.setMusicalTime()`. `engine.setTempo()` and the properties of `<daw-editor>` are requests to it. An editor keeps no tempo beside it (maintainer, 2026-12-27): `<daw-editor bpm>` sets the arrangement there is, and one handed in plays at its own tempo, or at 120. The engine tells the adapter; nobody reads a tempo from an adapter. `packages/engine/src/musicalTime.ts`, `packages/engine/CLAUDE.md`.
 - **Convert with core's `tempoOf(musicalTime, ppqn)`,** or `TempoMap` for more (`packages/core/src/tempoMap.ts`). `60 / bpm` in a new place is a bug as soon as there are two tempos. The map does steps, linear ramps and curves exactly in both directions, and is immutable: whoever keeps one gets the next one from its owner.
 - **`bpm` counts quarter notes, in every time signature.** A tick is `1 / ppqn` of a quarter; the beat of 6/8 is an eighth, `ppqn / 2` ticks.
 - **A tick needs its ppqn,** and two are in use here: the skill `ppqn`.

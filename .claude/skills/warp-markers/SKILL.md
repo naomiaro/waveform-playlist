@@ -72,6 +72,27 @@ The cut comes before the snap because a clip snaps by its start: with the silenc
 - **Detected hits are a result of the analysis, kept with the source.** Pins are the user's, kept in the clip and in its undo steps. A hit that is dragged becomes a pin.
 - **The speed between pins is computed, never stored** (`state-ownership`).
 
+## Who holds what (maintainer, 2026-12-27)
+
+**The song (the `Arrangement`) is the only owner of tempo and time signatures** (`tempo-and-clocks`). Pins never touch the song's tempo: they belong to the clip, and the audio's original tempo beside them, on the clip or its source. "Set the song's tempo from this clip" and "fit this clip to the song" are commands that write one or the other, in one undo step.
+
+How others hold it, read in their source on 2026-12-27, not run:
+
+| Project                                                                       | On the clip or its audio                                                                                                                                                               |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Nota](https://github.com/nota-daw/nota) (`WarpMarker`)                       | a list of pins, a frame of the source and a beat; a switch, a mode; the window that is played, held apart from the pins, so a trim leaves them; pins stay when warping is switched off |
+| [openDAW](https://github.com/andremichelle/openDAW)                           | pins (a position in ticks, seconds of the file); the detected hits on the audio file; two pins at one position are refused; the first pins are made from the tempo of the sample       |
+| [Zrythm](https://gitlab.zrythm.org/zrythm/zrythm) (`ContentTimeWarp`)         | per clip: follows the song, plays as the source, or is warped by hand; the tempo of the source is kept with the audio for good, 0 when it is not known                                 |
+| [SoundCraft](https://github.com/storytold/soundcraft)                         | one ratio per clip, worked out from the tempo and the length the clip had first, not from the last ratio; no pins yet                                                                  |
+| [DAWproject](https://github.com/bitwig/dawproject) (`Warps`, exchange format) | two or more pins, a time in the clip and a time in its content, straight between them; the tempos are on the arrangement; the original tempo of the audio is not in it                 |
+
+What a design takes from it:
+
+- **The played window (offset and length) is held apart from the pins.** A trim, a split or an undo of one then does not rewrite the other.
+- **Switching warping off keeps the pins,** so switching it on again brings the work back.
+- **The original tempo is kept as a fact of the audio, "not known" included.** Ratios are computed from it each time: a ratio computed from the ratio before it drifts.
+- **A tempo change writes no pin,** as pins are in beats. A rendered stretch is a cache and is made again.
+
 ## Here: what a design has to answer
 
 - **A clip's `duration` is both its length on the timeline and the length of source it plays.** The source limit (`offset + duration` against `sourceDuration`, `packages/core/src/clipTime.ts`), trims, splits and the peaks all count on it. Under a stretch these are two lengths.
