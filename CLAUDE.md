@@ -124,6 +124,7 @@ Task-specific notes live in project skills (`.claude/skills/<name>/SKILL.md`), l
 | `accessibility`        | building, changing or reviewing anything a user operates or perceives; WCAG questions; accessibility tests or issues |
 | `design-proposals`     | proposing a design, a fix or an option; removing or moving anything public                                           |
 | `react-patterns`       | writing or reviewing effects, contexts, stores, provider values                                                      |
+| `tempo-and-clocks`     | tempo maps, ticks and beats, time signatures, MIDI timing, beat maps, time stretch, sync with an outside clock       |
 | `dnd-kit`              | any code that uses @dnd-kit; a drag that misbehaves                                                                  |
 | `unit-testing`         | writing or debugging a vitest test                                                                                   |
 | `mutation-testing`     | checking that new tests can fail                                                                                     |

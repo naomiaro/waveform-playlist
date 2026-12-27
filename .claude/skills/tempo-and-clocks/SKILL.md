@@ -1,0 +1,123 @@
+---
+name: tempo-and-clocks
+description: Use when changing, designing or reviewing code that converts between seconds, samples, ticks, beats and bars, or that decides what moves when a tempo changes - a tempo map, a tempo ramp, a time signature list, the metronome, beat snapping, the beats ruler, MIDI note times or a MIDI file's tempo, a beat map from beat detection, warping or time stretch - when adding sync with something outside the page (MIDI clock, song position, timecode, a second audio device), and when two things that should line up drift, jitter or sit at a constant offset.
+---
+
+# Tempo and clocks
+
+**Name the clock first.** A value in seconds, samples, ticks or frames means something only next to the clock it was counted on, and most timing bugs join two of them without a conversion.
+
+Where a statement comes from:
+
+- **(guide)**: one of the two guides, [Clocking](https://midimaze.com/articles/clocking-midi-and-word-clock) and [Tempo Mapping and Warping](https://midimaze.com/articles/tempo-mapping-and-warping-module-intro). Both are overview pages (read on 2026-12-27). The lessons they list are not public, so the guides back the tables below and nothing deeper.
+- **(added)**: general knowledge that is in neither guide. Check it against the specification before building on it.
+- **(here)**: read in this repository. Paths are from its root.
+
+## Three kinds of clock (guide)
+
+| Kind              | Examples                                                       | Follows the tempo | Says where in the song                                                                  |
+| ----------------- | -------------------------------------------------------------- | ----------------- | --------------------------------------------------------------------------------------- |
+| Musical tempo     | analog pulses (1, 2 or 4 PPQ), MIDI clock (24 PPQ), DAW ticks  | yes               | analog: no, it needs a separate reset. MIDI clock: only with a song position message    |
+| Musical, by peers | a tempo and beat phase shared over the local network           | yes               | the phase in the beat and the bar, no bar number                                        |
+| Absolute time     | SMPTE and MIDI timecode, 24, 25, 29.97 or 30 frames per second | no                | yes, as hours, minutes, seconds and frames; no tempo, no bars                           |
+| Audio samples     | word clock and its network equivalents, at the sample rate     | no                | no, and it runs while the transport is stopped. It only says when a sample is converted |
+
+PPQ is pulses per quarter note. No kind replaces another: a shared sample clock stops two devices from slipping apart and does not start them together; timecode puts them at the same place and says nothing about beats.
+
+What to correct in the guide (added):
+
+- Network audio clocks (PTP) exchange timestamps. They are not a square wave at the sample rate, as the guide's list reads.
+- "29.97" is 30000/1001. Drop-frame skips frame numbers, not frames: 108 numbers an hour. Without it the shown time falls 3.6 s behind in an hour. MIDI timecode has four rate codes (24, 25, 30 drop, 30), so none of them says "29.97 non-drop".
+
+## Numbers
+
+Formulas (added, apart from the 24 PPQ and the 6 pulses per 16th, which are the guide's):
+
+- One pulse lasts `60 / (bpm * ppq)` seconds. At 120 bpm: 20.83 ms at 24 PPQ, 0.52 ms at 960, which is 25 samples at 48 kHz.
+- Ticks per MIDI clock pulse are `ppqn / 24`: 40 at 960, 8 at 192. A ppqn that 24 does not divide has pulses between ticks.
+- Song position counts 16ths from the start: `tick = position * ppqn / 4`. It has 14 bits, so it ends after 1024 bars of 4/4.
+- A MIDI timecode quarter-frame message comes four times a frame, and a whole position takes eight of them, two frames: 66.7 ms at 30 fps.
+- Two free-running audio clocks 100 ppm apart are 30 ms apart after 5 minutes (1440 samples at 48 kHz).
+- A tempo ramp is an integral, not an average. A linear ramp over `T` ticks lasts `T * 60 / (ppqn * (b1 - b0)) * ln(b1 / b0)` seconds: four beats from 120 to 60 bpm take 2.773 s, not the 2.667 s of a steady 90.
+- Audio made to fill the same beats at a new tempo is `oldBpm / newBpm` as long. By playback rate alone that also changes the pitch by `12 * log2(newBpm / oldBpm)` semitones: 120 to 90 is a third longer and 5 semitones down.
+
+## Joining two clocks (added)
+
+- **One master, named in the design.** The others are computed from it or corrected towards it. In a page that plays audio it is the `AudioContext`; `performance.now()`, timers and animation frames only decide when to look at it.
+- **Compute a position from the anchor each time; never add up steps.** A sum of rounded steps drifts.
+- **Tell the four faults apart by how the error moves:** constant is an offset (latency, a wrong first beat); growing evenly is a rate (a wrong sample rate, a rounded bpm, two devices); random is jitter (the time a callback ran used as the time of the event); a jump is a missed seek, loop or tempo change.
+- **A tempo from one interval is noisy.** Pulses 1 ms early or late make 120 bpm read as 114.5 to 126. Smooth over many pulses, and follow the count of pulses for the position, never the smoothed tempo.
+- **Position and rate are two messages.** A song position is for a stopped receiver: it moves there and waits for "continue". Clock pulses after a seek or a loop, without a new position, leave it at the wrong beat.
+- **Web MIDI times are `performance.now()` milliseconds, audio times are `AudioContext` seconds.** Convert with `audioContext.getOutputTimestamp()`, and read an incoming message's `timeStamp`, not the time its handler ran. Give `send()` a time ahead, as the audio scheduler does.
+- **A page cannot be on word clock or join a UDP multicast group.** The operating system or a helper program does that. Web MIDI needs a permission and is not in every browser.
+
+## The grid follows the audio, or the audio follows the grid
+
+Decide which of the two moves before writing code (guide):
+
+| Goal                                                | What moves                               | The audio is placed by |
+| --------------------------------------------------- | ---------------------------------------- | ---------------------- |
+| Bar lines follow a recording made without a click   | the tempo map; the audio is not touched  | samples                |
+| Bar 1 is on the first downbeat                      | the song's start or the first tempo      | samples                |
+| A loop or stem follows the song's tempo             | the audio, by a stretch                  | ticks                  |
+| One late note, or a passage that drifts             | the audio, between points that are fixed | ticks                  |
+| A drum take on several microphones, without stretch | slices, cut and moved                    | samples or ticks       |
+
+What follows from it (added):
+
+- **While a tempo map is being fitted to a recording, the recording must stay where it is.** A recording placed by ticks moves with every tempo that is changed before it, and the fit chases itself.
+- **Build a map from the beat times, one tempo per beat interval, unrounded:** `bpm = 60 / (next - this)`. The errors of the detected beats then stay in place. Rounding the tempos to whole numbers makes the beats drift from the audio.
+- **Beat detection fails in known ways:** half or double tempo, the right beats with the wrong "one", a missed or doubled beat, a loose first beat. Give the user a way to correct each. A missed beat is one interval at half the tempo.
+- **The time before the first beat needs a tempo too,** and the first downbeat has to land on a bar line.
+- **All microphones of one take get the same cuts and the same stretch,** or their phases no longer agree.
+- **`playbackRate` is not a stretch that keeps the pitch.** On an `AudioBufferSourceNode` it changes both.
+
+## Here: who owns what
+
+- **The arrangement is the one owner of tempos and time signatures (maintainer, 2026-12-26).** Read `arrangement.musicalTime`, change it with `arrangement.setMusicalTime()`. `engine.setTempo()` and the properties of `<daw-editor>` are requests to it. The engine tells the adapter; nobody reads a tempo from an adapter. `packages/engine/src/musicalTime.ts`, `packages/engine/CLAUDE.md`.
+- **Convert with core's `tempoOf(musicalTime, ppqn)`,** or `TempoMap` for more (`packages/core/src/tempoMap.ts`). `60 / bpm` in a new place is a bug as soon as there are two tempos. The map does steps, linear ramps and curves exactly in both directions, and is immutable: whoever keeps one gets the next one from its owner.
+- **`bpm` counts quarter notes, in every time signature.** A tick is `1 / ppqn` of a quarter; the beat of 6/8 is an eighth, `ppqn / 2` ticks.
+- **A tick needs its ppqn.** The native transport counts 960 and the Tone.js adapter 192 unless the app sets another, and React's clip snapping core's `PPQN` of 192. Take the engine's; never write the number.
+- **Round once, at the edge.** `secondsToTicksExact` for a position between ticks, `secondsToTicks` for a whole one (`packages/transport/CLAUDE.md`, "Dual Coordinate System"). Clip times are compared on the grid of `packages/core/src/clipTime.ts` (root `CLAUDE.md`, "Clip-Time Math").
+- **A time signature starts on a bar line of the one before it, or is refused:** core's `meterEntriesProblem` (`packages/core/src/utils/tempoMeterRules.ts`).
+- **The native transport's clock is the audio context's frame count** (`packages/transport/src/core/clock.ts`). The timer only wakes the scheduler, and a sound starts at a time worked out from the clock's anchor. An event time goes through `Clock.toAudioTime()`.
+- **Tone.js fires on whole ticks,** so what starts near the playhead is decided in ticks: `packages/playout/src/transportTicks.ts`. Tone's own `getTransport().bpm` does not follow the arrangement.
+- **What is heard is later than what is scheduled.** The playhead and takes count the latency: `packages/core/src/utils/latency.ts`, `packages/engine/src/latency.ts`.
+
+## Here: what stays put when the tempo changes
+
+| Thing                                 | Keeps                     | Consequence                                                                |
+| ------------------------------------- | ------------------------- | -------------------------------------------------------------------------- |
+| The start of a clip (`startTick`)     | its beat                  | `start` in seconds is worked out again                                     |
+| `duration` and `offset` of a clip     | seconds                   | clips that touch overlap at a faster tempo and leave a gap at a slower one |
+| The sound in an audio clip            | its own speed             | nothing is stretched                                                       |
+| Notes in a MIDI clip (`MidiNoteData`) | seconds from the clip     | the clip starts on its beat, its later notes do not stay on theirs         |
+| The loop                              | its beats                 | `packages/engine/src/loopRegion.ts`                                        |
+| An annotation                         | beats if it is tick-based | one with seconds alone keeps its seconds                                   |
+| The playhead of a playing transport   | its second                | it is on another beat after the change                                     |
+
+A new kind of thing on the timeline gets a row in this table in its design. When a value has seconds and ticks, one is the source and the other is computed from it.
+
+## Here: tempo from outside
+
+- **A beat map:** core's `detectMeterChanges(beats, firstBeatTick, ppqn)` turns numbered beats into time signatures. It counts every beat as a quarter, so 6/8 tracked in eighths comes out as 6/4, and a missed beat as a bar of 3/4. The worked example, with the bar before the first downbeat, is `examples/dawcore-native/beat-map-grid.html`; the formula is in `packages/dawcore/notes/tempo-and-midi.md`, "Variable Tempo".
+- **A MIDI file:** `packages/dawcore-midi/src/parseMidiFile.ts` gives the notes in seconds, with all the file's tempos worked in, but reports only its first tempo and first time signature. The song's grid therefore does not fit a file with several.
+- **A clip under a changing tempo is drawn in stretches** (`ClipSegment`, `packages/core/src/clipSegments.ts`): waveform, notes and spectrogram take the same ones.
+
+## Not here
+
+Do not assume any of these exists. Each is a feature to design (`design-proposals`), not a detail to fill in:
+
+- MIDI clock, song position or MIDI timecode, in or out; Web MIDI at all; tempo shared over a network; a ruler or readout in frames per second.
+- Any correction between two audio clocks.
+- Beat or tempo detection: a beat map comes from an outside tool.
+- Time stretch, warp points, or a clip that says whether it follows beats or seconds (#1062, and #1384 for a tempo change while audio plays).
+- Snapping and a ruler on several tempos in React: `BeatsAndBarsProvider` has one `bpm`. `<daw-editor>` has them only when the page sets `secondsToTicks` and `ticksToSeconds`.
+
+## Tests that find timing bugs
+
+- Use two tempos and a ramp, a signature that is not 4/4, and a ppqn other than 960. At one tempo of 120 bpm in 4/4 most wrong conversions pass.
+- Check a late position (minutes in) as well as an early one: a wrong rate is invisible in the first bar.
+- Check seek, loop wrap, pause and resume, and a tempo change, each after the others.
+- Compare a formula with an independent sum of small steps, not only with its own inverse.
+- What is heard is measured, not read from the schedule: `e2e/dawcore-tempos.spec.ts` compares both adapters, and the skill `browser-probes` says how to tap the audio.
