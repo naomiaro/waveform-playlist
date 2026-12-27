@@ -10,9 +10,7 @@
 
 **At rest everything keeps its beat:** the paused or stopped cursor, the place Stop returns to and the selection move with the clips and the loop, in both editors and on both adapters. Pause, change the tempo, and Play goes on from the same beat, also when the change comes in a listener of the engine's `'stop'`. They kept their seconds.
 
-**Another time signature during a play leaves the sound alone.** After any edit or tempo change since the last full send, it sent the adapter every track again, which stopped or restarted what sounded.
-
-**An adapter kept for the next engine (`engine.dispose({ keepAdapter: true })`) does not go on looping.** With the loop on, the next engine played the old loop while its `isLoopEnabled` was `false`.
+**An adapter kept for the next engine (`engine.dispose({ keepAdapter: true })`) does not go on looping.** With a loop switched on since the last stop, the next engine played it while its `isLoopEnabled` was `false`.
 
 New: the event `tempoChanged` of core's `PlayEvent`, and the optional `followTempo(moved)` of an engine's `ArrangementPlayback`, for a player that keeps places in seconds.
 

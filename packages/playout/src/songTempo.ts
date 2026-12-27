@@ -43,6 +43,10 @@ interface ToneInternals {
     _lastUpdate: number;
     _loop(): void;
     emit(event: 'stop', time: number): unknown;
+    _state: {
+      forEachAtTime(time: number, callback: (state: { state: string }) => void): unknown;
+      remove(state: { state: string }): unknown;
+    };
   };
   /** Every event on the Transport, repeated ones too, by id. */
   _scheduledEvents: object;
@@ -599,9 +603,14 @@ export class SongTempo {
     this.write({ time: from, seconds: seconds - early });
     this.applyLoop();
     this.atOneTempo(() => transport.start(from, `${tick}i`));
-    // A `Tone.Loop` and a synced source go by the events. Of the two at one time
-    // Tone finds the start alone, with its next update.
-    if (wasRunning && stopsFrom === from) this.clock.emit('stop', from);
+    // A `Tone.Loop` and a synced source go by the events. Of two states at one
+    // time Tone 15.1 tells the last alone and 15.5 both: the clock keeps the start.
+    if (stopsFrom !== from) return;
+    const states = this.clock._state;
+    states.forEachAtTime(from, (state) => {
+      if (state.state === 'stopped') states.remove(state);
+    });
+    if (wasRunning) this.clock.emit('stop', from);
   }
 
   /** Brings Tone to the song's tick: in a short stretch at another tempo, or with a jump. */

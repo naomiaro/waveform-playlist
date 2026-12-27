@@ -51,12 +51,15 @@ describe('Tone.js ' + version + ' private internals playout relies on', () => {
   });
 
   // songTempo.ts emits the clock's `stop` itself when it starts a running
-  // Transport anew: the clock finds the start alone of two states at one time,
-  // and the Transport passes its clock's events on.
-  it('the clock tells of the states since its last update, and the Transport of them', () => {
+  // Transport anew, and takes that state out of the clock's list, so that the
+  // clock tells of the start alone. The Transport passes its clock's events on.
+  it('a state taken out of the clock is not told, and the Transport tells what the clock does', () => {
     expect(source('core/clock/Clock.js')).toMatch(
-      /this\._state\.forEachBetween\(startTime, endTime, \(e\) => \{\s+switch \(e\.state\)/
+      /this\._state\.forEachBetween\(startTime, endTime, \(e\) =>/
     );
+    const timeline = source('core/util/Timeline.js');
+    expect(timeline).toMatch(/\n {4}forEachAtTime\(time, callback\) \{/);
+    expect(timeline).toMatch(/\n {4}remove\(event\) \{/);
     expect(source('core/clock/Transport.js')).toMatch(
       /this\._clock\.on\("stop", \(time\) => \{\s+this\.emit\("stop", time\);/
     );

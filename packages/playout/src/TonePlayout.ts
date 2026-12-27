@@ -42,7 +42,6 @@ export class TonePlayout {
   // The song on the Transport of the context this playout was made on.
   private readonly _song = songTempo();
   private _loop: SongLoop | null = null;
-  // Where this playout rests; another may be playing on the Transport.
   private _masterChainNode: AudioNode | null = null;
 
   constructor(options: TonePlayoutOptions = {}) {
