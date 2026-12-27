@@ -4,7 +4,7 @@
 // hidden it, goes back as with Escape, as a held clip does (`dragOutdated.ts`), with
 // the neighbour it carried. The same in a list in seconds and in one in ticks.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup } from '@testing-library/react';
 import React, { use } from 'react';
 import type { AnnotationData } from '@waveform-playlist/core';
@@ -125,6 +125,21 @@ describe.each(['seconds', 'ticks'] as const)('a held edge in a list in %s', (uni
         expectBack();
       }
     );
+
+    it('goes back when another drag starts before its end, which goes on', async () => {
+      const { start, move, end, store, expectBack } = await held();
+      const stop = vi.fn();
+      start('a', 'end', undefined, stop);
+      expectBack();
+      move(50);
+      start('b', 'end', undefined, stop);
+      expectBack();
+      // dnd-kit has one drag, the new one by then.
+      expect(stop).not.toHaveBeenCalled();
+      move(50);
+      end(false);
+      expect(times(store.getAnnotations())[1]).toEqual([2, 3.5]);
+    });
 
     it('is stored when it is let go on the screen', async () => {
       const { end, edge, store } = await held();

@@ -1,6 +1,7 @@
 ---
 '@waveform-playlist/core': minor
-'@waveform-playlist/browser': minor
+'@waveform-playlist/browser': major
+'@waveform-playlist/ui-components': patch
 '@waveform-playlist/annotations': major
 '@dawcore/components': patch
 ---
@@ -17,9 +18,15 @@ A snapped annotation edge in React is exactly on the grid line, as in `<daw-edit
 
 An edit in the annotation list (an action button, a text, an id) changes the annotation its row shows. It went by the row's place, and while a render with another order, fewer annotations or another store was unfinished it changed another annotation, or none. An edge drag begins on the annotation that the drag data names by `annotationId`.
 
-Breaking: the drag data of the edge handles of `AnnotationBox` is `{ annotationId, edge }`, without `annotationIndex`. A drag handler of your own that read it finds the annotation by `annotationId`. The `annotationIndex` prop of `AnnotationBox` stays.
+Breaking: the drag data of the edge handles of `AnnotationBox` is `{ annotationId, edge }`, without `annotationIndex`. A drag handler of your own that read it finds the annotation by `annotationId`. `useAnnotationDragHandlers` goes by `annotationId` alone: it does nothing for drag data without one. The `annotationIndex` prop of `AnnotationBox` stays.
 
 A zoom while the edge of an annotation is dragged, `editable` switched off during the drag, and a release while the page hides its box, cancel the drag as with Escape, in React and in `<daw-editor>`, as for a held clip: every edge it moved goes back and nothing is stored. Before, the edge jumped away from the pointer after a zoom, a drag went on in a hidden view and with `editable` off, and all three were stored.
+
+Escape while an annotation's edge is dragged in React takes the drag back and does nothing else, also when the annotation is selected: it deselected it, and the drag went on and was stored. The next Escape deselects.
+
+An edge drag in React that ends before the release (another tempo, other times or a removal by the app, an engine that leaves, and with a `DragDropProvider` of your own also a zoom and `editable` switched off) no longer keeps the grabbing cursor over the page until the release.
+
+A checkbox of the library that is switched with the keyboard during a drag shows its new state (`AutomaticScrollCheckbox`, the annotation checkboxes, ui-components' `BaseCheckbox`): the option changed and the tick did not.
 
 Playback in React reads the annotation store and the continuous-play option that are on the screen, not those of a render that is unfinished.
 

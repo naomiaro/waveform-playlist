@@ -32,14 +32,8 @@ const SIDES: Record<'react' | 'dawcore', Side> = {
     // `click()` moves no pointer: the press goes on.
     zoomOut:
       "[...document.querySelectorAll('button')].find((b) => b.textContent === 'Zoom Out').click()",
-    // Kept from <body>, where @dnd-kit prevents each click during a drag: that
-    // would undo the checkbox in the DOM, after React has read it.
-    switchEditable: `{
-      const root = document.getElementById('__docusaurus');
-      root.addEventListener('click', (e) => e.stopPropagation(), { once: true });
-      const isEditable = (input) => input.labels?.[0]?.textContent.includes('Editable');
-      [...document.querySelectorAll('input')].find(isEditable).click();
-    }`,
+    switchEditable:
+      "[...document.querySelectorAll('input')].find((i) => i.labels?.[0]?.textContent.includes('Editable')).click()",
     view: "document.querySelector('[data-scroll-container]')",
   },
   dawcore: {
@@ -97,6 +91,43 @@ for (const [name, side] of Object.entries(SIDES)) {
       }).toPass({ intervals: [100], timeout: 5000 });
     }
 
+    const expectNotGrabbing = (page: Page) =>
+      expect
+        .poll(() =>
+          page
+            .locator(side.boxes)
+            .nth(2)
+            .evaluate((el) => getComputedStyle(el).cursor)
+        )
+        .not.toBe('grabbing');
+
+    test('Escape with the annotation selected takes the drag back and nothing else', async ({
+      page,
+      baseURL,
+    }) => {
+      await side.open(page, baseURL!);
+      const box = page.locator(side.boxes).first();
+      await page.locator(side.boxes).nth(1).focus();
+      await page.keyboard.press('Home');
+      await expect(box).toHaveAttribute('aria-selected', 'true');
+      const before = await names(page);
+      const at = (await box.boundingBox())!;
+      // To over the neighbour.
+      await hold(page, 20);
+      await page.keyboard.press('Escape');
+      await expect.poll(() => names(page)).toEqual(before);
+      await expectNotGrabbing(page);
+      await expect(box).toHaveAttribute('aria-selected', 'true');
+      await page.mouse.move(at.x + at.width + 30, at.y + at.height / 2, { steps: 4 });
+      await page.mouse.up();
+      await page.waitForTimeout(200);
+      expect(await names(page)).toEqual(before);
+      await expect(box).toHaveAttribute('aria-selected', 'true');
+      await box.focus();
+      await page.keyboard.press('Escape');
+      await expect(page.locator(`${side.boxes}[aria-selected="true"]`)).toHaveCount(0);
+    });
+
     for (const { does, make, undo } of CAUSES) {
       test(`${does}: everything goes back`, async ({ page, baseURL }) => {
         await side.open(page, baseURL!);
@@ -110,10 +141,7 @@ for (const [name, side] of Object.entries(SIDES)) {
         if (does !== 'the page hides the view') {
           await expect.poll(() => names(page)).toEqual(before);
           // Nor does the pointer look as if it held something.
-          const third = page.locator(side.boxes).nth(2);
-          await expect
-            .poll(() => third.evaluate((el) => getComputedStyle(el).cursor))
-            .not.toBe('grabbing');
+          await expectNotGrabbing(page);
         }
         await page.mouse.move(at.x + at.width - 20, at.y + at.height / 2, { steps: 4 });
         await page.mouse.up();
