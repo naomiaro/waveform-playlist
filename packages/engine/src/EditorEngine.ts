@@ -62,8 +62,11 @@ function validPpqn(value: number | undefined): number | undefined {
 
 type EventName = keyof EngineEvents;
 
-/** The engine each adapter was last told its tempos by. */
-const toldBy = new WeakMap<PlayoutAdapter, EditorEngine>();
+/** The living engines that told an adapter their tempos; it plays those of the last one. */
+const toldBy = new WeakMap<PlayoutAdapter, readonly EditorEngine[]>();
+
+const othersThatTold = (adapter: PlayoutAdapter, engine: EditorEngine): readonly EditorEngine[] =>
+  (toldBy.get(adapter) ?? []).filter((other) => other !== engine);
 
 const bpmOf = ({ tempos }: MusicalTime): number => tempos[0]?.bpm ?? DEFAULT_BPM;
 
@@ -104,8 +107,6 @@ export class EditorEngine {
   private _ppqn: number;
   private _adapter: PlayoutAdapter | null;
   private _disposed = false;
-  /** The engine that played the adapter when this one took it, for `_letGoOfAdapter`. */
-  private _playedBefore: EditorEngine | undefined;
   // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
   private _listeners: Map<string, Set<Function>> = new Map();
 
@@ -157,7 +158,7 @@ export class EditorEngine {
 
     const timeBase = {
       ppqn: this._ppqn,
-      tellTime: (time: MusicalTime) => this._tellTime(time),
+      tellTime: (time: MusicalTime, caller?: string) => this._tellTime(time, caller),
       followTempo: () => this._followTempo(),
       playback: {
         isPlaying: () => this._isPlaying,
@@ -179,7 +180,6 @@ export class EditorEngine {
     }
     this.undoLimit = this._arrangement.undoLimit;
 
-    const lastPlayer = this._adapter ? toldBy.get(this._adapter) : undefined;
     try {
       // Attach first (the adapter is told the tempos, clips without a tick get
       // one, the others go to their beats), then follow, then bring the adapter
@@ -205,7 +205,7 @@ export class EditorEngine {
         throw error;
       }
     } catch (error) {
-      this._giveAdapterBack(lastPlayer);
+      this._letGoOfAdapter();
       throw error;
     }
     // Bounded playback (#608): adapters that self-terminate at an endTime
@@ -699,18 +699,16 @@ export class EditorEngine {
   }
 
   /** The arrangement's tempos and time signatures, for the adapter. Throws when it cannot play them. */
-  private _tellTime(time: MusicalTime): void {
+  private _tellTime(time: MusicalTime, caller = 'setMusicalTime'): void {
     if (!this._loop.canFollow(conversionsOf(time, this._ppqn).ticksToSeconds)) {
       throw new RangeError(
-        '[waveform-playlist] setMusicalTime: the loop would start or end at 2^22 s or later'
+        `[waveform-playlist] ${caller}: the loop would start or end at 2^22 s or later`
       );
     }
     const adapter = this._adapter;
     if (!adapter) return;
     if (this._isPlaying) this._observeHeard(adapter);
-    const lastPlayer = toldBy.get(adapter);
-    if (lastPlayer !== this) this._playedBefore = lastPlayer;
-    toldBy.set(adapter, this);
+    toldBy.set(adapter, [...othersThatTold(adapter, this), this]);
     adapter.setMusicalTime?.(time);
     if (this._isPlaying) {
       this._heard.tempoChanged(adapter.getCurrentTime(), this._contextTime(adapter));
@@ -724,29 +722,24 @@ export class EditorEngine {
       this._sendLoop(this._adapter, this._adapterLoops);
   }
 
-  /** The adapter is told that this engine is done with it, unless another plays it by now. */
+  /**
+   * This engine is done with the adapter, at its end or after a failed start.
+   * If it told it last, the living engine that told it before does so again, or
+   * the adapter is told that none plays it. What the adapter throws at that is
+   * no failure of this engine.
+   */
   private _letGoOfAdapter(): void {
-    if (!this._adapter || toldBy.get(this._adapter) !== this) return;
-    toldBy.delete(this._adapter);
-    // An engine before this one that is still there plays the adapter again.
-    let last = this._playedBefore;
-    while (last?._disposed) last = last._playedBefore;
-    this._playedBefore = undefined;
-    if (last && last._adapter === this._adapter) last._takeAdapterBack(this._adapter);
-    else this._adapter.setMusicalTime?.(null);
-  }
-
-  private _takeAdapterBack(adapter: PlayoutAdapter): void {
-    // Not from the engine that had it since: that one is done with it.
-    toldBy.set(adapter, this);
-    this._tellTime(this._arrangement.musicalTime);
-  }
-
-  /** After a failed start: the adapter plays for the engine it had, or for none. */
-  private _giveAdapterBack(lastPlayer: EditorEngine | undefined): void {
+    const adapter = this._adapter;
+    if (!adapter) return;
+    const told = toldBy.get(adapter) ?? [];
+    const isLast = told[told.length - 1] === this;
+    const others = othersThatTold(adapter, this);
+    toldBy.set(adapter, others);
+    if (!isLast) return;
+    const next = others[others.length - 1] as EditorEngine | undefined;
     try {
-      if (lastPlayer && this._adapter) lastPlayer._takeAdapterBack(this._adapter);
-      else this._letGoOfAdapter();
+      if (next) next._tellTime(next._arrangement.musicalTime);
+      else adapter.setMusicalTime?.(null);
     } catch (error) {
       console.warn(
         '[waveform-playlist/engine] EditorEngine: the adapter was not let go of:',

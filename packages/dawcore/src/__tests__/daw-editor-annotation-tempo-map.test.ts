@@ -231,7 +231,7 @@ describe('tick-based annotations of <daw-editor> while it has no engine', () => 
     expect(a()).toMatchObject({ start: 3.5, end: 4.5 });
   });
 
-  it('that are new and have ticks only get the seconds of the bpm; the others keep theirs', async () => {
+  it('that are new and have ticks only get the seconds of the tempos; the others keep theirs', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { editor, lane, a } = await takenOut();
     editor.bpm = 120;
@@ -243,13 +243,13 @@ describe('tick-based annotations of <daw-editor> while it has no engine', () => 
     await tick(2);
     expect(lane.annotations).toMatchObject([
       { id: 'a', start: 3.5, end: 5.5 },
-      { id: 'n', start: 4, end: 5 },
+      { id: 'n', start: 7.5, end: 9.5 },
       { id: 's', start: 9, end: 10 },
     ]);
     // It has seconds now, and keeps them as the others do.
     editor.bpm = 60;
     await tick(2);
-    expect(lane.annotations[1]).toMatchObject({ start: 4, end: 5 });
+    expect(lane.annotations[1]).toMatchObject({ start: 7.5, end: 9.5 });
     editor.adapter = native();
     await tick(3);
     expect(a()).toMatchObject({ start: 3.5, end: 5.5 });
@@ -264,10 +264,21 @@ describe('tick-based annotations of <daw-editor> while it has no engine', () => 
       '<daw-annotation id="n" start-tick="0" end-tick="1920"></daw-annotation>'
     );
     await tick(2);
-    expect(a()).toMatchObject({ id: 'n', start: 0, end: 1 });
+    expect(a()).toMatchObject({ id: 'n', start: 0, end: 1.5 });
     editor.bpm = 60;
     await tick(2);
-    expect(a()).toMatchObject({ id: 'n', start: 0, end: 1 });
+    expect(a()).toMatchObject({ id: 'n', start: 0, end: 1.5 });
+  });
+
+  it('that are new get their seconds in ticks of the ppqn the page has set meanwhile', async () => {
+    const { editor, lane } = await takenOut();
+    editor.ppqn = 480;
+    lane.insertAdjacentHTML(
+      'beforeend',
+      '<daw-annotation id="n" start-tick="6240" end-tick="7200"></daw-annotation>'
+    );
+    await tick(2);
+    expect(lane.annotations[1]).toMatchObject({ id: 'n', start: 12.5, end: 14.5 });
   });
 
   it('keep them when the page sets a ppqn, until the next engine', async () => {

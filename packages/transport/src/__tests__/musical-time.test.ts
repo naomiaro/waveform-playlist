@@ -426,6 +426,29 @@ describe('random maps, handed over', () => {
   });
 });
 
+describe('a transport the page changes between two engines', () => {
+  it.each<[string, (transport: Transport) => void]>([
+    ['setTempo', (t) => t.setTempo(70, 960 as Tick)],
+    ['removeTempo', (t) => t.removeTempo(960 as Tick)],
+    ['clearTempos', (t) => t.clearTempos()],
+    ['setMeter', (t) => t.setMeter(5, 4)],
+    ['removeMeter', (t) => t.removeMeter(5760 as Tick)],
+    ['clearMeters', (t) => t.clearMeters()],
+  ])('%s is the page speaking: the next engine warns that it replaces it', (_name, change) => {
+    const adapter = make();
+    adapter.setMusicalTime(TIME);
+    adapter.setMusicalTime(null);
+    adapter.setMusicalTime(NOTHING); // what an engine told it is nobody's own
+    adapter.setMusicalTime(TIME);
+    adapter.setMusicalTime(null);
+    expect(warn).not.toHaveBeenCalled();
+    change(adapter.transport);
+    adapter.setMusicalTime(TIME);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0])).toContain('replaced by those of the arrangement');
+  });
+});
+
 describe('a play on the new engine, inside the loop', () => {
   beforeEach(() => {
     vi.useFakeTimers();

@@ -3463,7 +3463,8 @@ interface Arrangement {
   /** Replaces both lists; one passed as it was read stays: { ...arrangement.musicalTime, meters }. An empty list
    *  is 120 bpm or 4/4. Not an undo step; announced as 'recompute'. With an engine the clips and the loop move with
    *  their beats at once, without one when the next engine plays them. Throws and changes nothing: RangeError for a
-   *  list that cannot be played or a clip moved to 2^22 s or past it; what the adapter throws when it cannot. */
+   *  list that cannot be played or a clip or the loop moved to 2^22 s or past it; Error for a call from inside an
+   *  adapter's own setMusicalTime(); what the adapter throws when it cannot. */
   setMusicalTime(time: MusicalTime): void;
   readonly canPlay: boolean; // sources' canPlay (#1203): a press of Play would play; both editors read it, and a take waits for it
   holdFirstReady(): () => void; // Keep the first ready back until the returned function is called (tracks on their way:
@@ -3553,7 +3554,7 @@ interface RecordingTake {
 //   outputLatency, which the app gave, else what the browser reports, else 0)
 // State: setSelection(), setLoopRegion(), setLoopEnabled(), setMasterVolume(), setTempo() (throws a TypeError for a
 //   bpm that is not a finite number and a RangeError for one at or below 0, core's isValidTempo; throws a RangeError,
-//   before anything changes, when the tempo would move a clip with a startTick to CLIP_TIME_LIMIT_SECONDS or past it).
+//   before anything changes, when the tempo would move a clip with a startTick, or the loop, to CLIP_TIME_LIMIT_SECONDS or past it).
 //   A request to the arrangement, which owns the tempos. atTick is a whole number of 0 or more; without it a timeline
 //   with several tempos ignores the call with a warning (arrangement.setMusicalTime() replaces them).
 //   setTempo() moves the clips that have a startTick and the loop region, which stay on their beats.

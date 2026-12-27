@@ -358,8 +358,8 @@ time-format          String    hh:mm:ss.sss  The starting time display format ('
 scale-mode           String    temporal 'temporal' | 'beats': minutes:seconds or bars & beats ruler; the grid (with grid) follows it
 ticks-per-pixel      Number    24       Zoom level in beats mode
 snap-to              String    off      Snap value of every snap site, in both scale modes (the SnapTo union, see Snap Subdivisions)
-bpm                  Number    120      Tempo (not set: the arrangement's, else 120); display/grid only while both tick callbacks are set (#407)
-ppqn                 Number    960      Ticks per quarter note; a ppqn the meter cannot use is ignored with a warning; replaced when the engine is built by the ppqn of the adapter it is built with, if that one is valid, with a warning when that replaces a value the page set, at whichever build does (the meter gives way: a meterEntries list it cannot use is cleared, a timeSignature becomes 4/4); while an engine exists, a value other than the engine's is ignored with a warning (the engine's ppqn decides)
+bpm                  Number    120      The tempo of the arrangement played, 120 when it has none (set: changes the arrangement there is; one handed in keeps its own); display/grid only while both tick callbacks are set (#407)
+ppqn                 Number    960      Ticks per quarter note; a ppqn the meter cannot use is ignored with a warning; replaced when the engine is built by the ppqn of the adapter it is built with, if that one is valid, with a warning when that replaces a value the page set, at whichever build does (the meter gives way: time signatures it cannot count are left out with a warning, and 4/4 is played); while an engine exists, a value other than the engine's is ignored with a warning (the engine's ppqn decides)
 eager-resume         String    —        Resume the AudioContext on the first pointerdown/keydown: bare attribute = on the editor, "document", or a CSS selector
 ```
 
@@ -394,7 +394,7 @@ editor.spectrogramConfig: SpectrogramConfig | null  // Global spectrogram defaul
 editor.spectrogramColorMap: ColorMapValue | null    // Colour map of every spectrogram track: a preset name or an array of [r, g, b, a?] entries
 editor.timeFormat: TimeDisplayFormat // Live time display format; a set fires daw-time-format-change and never writes the attribute
 editor.trackReordering: boolean      // The track-reordering attribute's property; turning it off cancels a reorder drag
-editor.meterEntries?: readonly MeterEntry[] // A meter map for the ruler and grid (from tick 0, increasing, each on a bar line of the one before: core's meterEntriesProblem; anything else ignored with a warning); when not set, the arrangement's when it has several, else one entry from timeSignature. Goes to the arrangement (musicalTime) and the adapter
+editor.meterEntries?: readonly MeterEntry[] // A meter map for the ruler and grid (from tick 0, increasing, each on a bar line of the one before: core's meterEntriesProblem; anything else ignored with a warning). It is the arrangement's (musicalTime), undefined when that has fewer than two; the ruler and grid then draw timeSignature
 editor.secondsToTicks / ticksToSeconds  // Optional tempo-map callbacks; with BOTH set the tempo is variable and bpm is display-only (#407)
 editor.canUndo: boolean              // Has undo history
 editor.canRedo: boolean              // Has redo history

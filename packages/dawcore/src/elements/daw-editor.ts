@@ -126,15 +126,13 @@ import { warnCoarsePeaks } from '../workers/coarsePeaks';
 import { PeaksFiles } from '../interactions/peaks-files';
 import {
   DEFAULT_TIME_SIGNATURE,
-  isMeterSet,
-  meterAtAdapterPpqn,
+  firstTimeSignature,
+  meterFrom,
   meterPpqnProblem,
+  metersIn,
   readMeterEntries,
   readTimeSignature,
   sameMeters,
-  shownMeter,
-  type PageMeter,
-  type ShownMeter,
   type TimeSignature,
 } from '../utils/editor-meter';
 import type { DawTrackElement } from './daw-track';
@@ -154,6 +152,7 @@ import {
   announceArrangement,
   announceFailure,
   attachPlayback,
+  musicalTimePpqn,
   callPastAdapter,
   clipFacts,
   clipRows,
@@ -168,7 +167,6 @@ import type {
   ArrangementChangeInfo,
   ArrangementRemovedClip,
   ClipFacts,
-  EngineState,
   MixerChangeOptions,
   PlayoutAdapter,
   RecordingTake,
@@ -430,16 +428,19 @@ const CLIP_HEADER_HEIGHT = drawn(
  * is cut with an ellipsis. React's `ClipHeader` draws it the same way (#1168).
  */
 const clipHeaderName = (name: string) => html`<span title=${name}>${name}</span>`;
-/** Two lists of the arrangement's musical time: plain data, always with the same keys. */
-const isSameList = (a: readonly unknown[], b: readonly unknown[]): boolean =>
-  JSON.stringify(a) === JSON.stringify(b);
+
+/** The tempo of a timeline that was given none. */
+const DEFAULT_BPM = 120;
+
+/** What a page does instead when the timeline has several tempos. */
+const SET_THEM_ALL = 'Set them with arrangement.setMusicalTime()';
 
 /** The tempo and the tick resolution place clips and tick-based annotations in
  *  time: an invalid value is refused, so a typo moves nothing (#980). */
 const BPM: DataNumberSpec = {
   element: 'daw-editor',
   attribute: 'bpm',
-  fallback: 120,
+  fallback: DEFAULT_BPM,
   // Text must be all a number; the number itself is core's tempo rule.
   rule: { kind: 'float', strict: true, isValid: isValidTempo },
 };
@@ -894,82 +895,82 @@ export class DawEditorElement
     this.requestUpdate('ticksPerPixel', old);
   }
   private _ticksPerPixel = 24;
-  /** The tempo. Only text that is all a number above 0 is taken ("96", not
+  /** The tempo the timeline starts with: the arrangement's
+   *  (`arrangement.musicalTime`), whoever set it, and 120 when it has none. The
+   *  editor holds no tempo of its own: setting `bpm` sets the tempo of the
+   *  arrangement the editor plays now, and one handed in later keeps its own.
+   *  Only text that is all a number above 0 is taken ("96", not
    *  "96bpm" or "12o"), as `<input type=range>` does; anything else is ignored
    *  with a warning, and the tempo stays as it was (#980: a tempo change moves
    *  the clips). So is a tempo at which a clip would start or end at 2^22 s
    *  or later, or one that would replace the several tempos of the timeline.
-   *  Removing the attribute sets 120.
-   *  Read, it is the tempo in use: the engine's, also after a refusal. Without
-   *  an engine it is the one asked for, else the last one there was; with both
-   *  tick callbacks it is the number the page gave (#407).
-   *  A bpm the page set without an engine waits for the next one, unless the
-   *  arrangement gets another tempo meanwhile: the last change wins. From then
-   *  on the arrangement keeps the tempo, over engines too, and the page's bpm is
-   *  given only to an arrangement that has none (120 without either). The clips
-   *  move to their beats. */
+   *  Removing the attribute sets 120. With both tick callbacks it is a number
+   *  to show, which changes no tempo (#407). The clips move to their beats. */
   @property({ noAccessor: true, converter: ATTRIBUTE_TEXT })
   get bpm(): number {
-    const engine = this._hasTickCallbacks ? null : this._engine;
-    return engine ? engine.getState().bpm : this._bpm;
+    if (this._bpmToShow !== null) return this._bpmToShow;
+    return this._arrangement.musicalTime.tempos[0]?.bpm ?? DEFAULT_BPM;
   }
   set bpm(given: number | string | null) {
-    const old = this.bpm;
-    const engine = this._engine;
     const value = requestedNumber(given, BPM);
     if (value == null) return;
-    // Ask the arrangement for it, through the engine — unless the consumer
-    // provided tick callbacks, in which case the external tempo map is
-    // authoritative and bpm is display/grid-only (#407). A tempo that is
-    // refused changed nothing; one the playout adapter threw on while it was
-    // sent the tracks again stands.
-    if (engine && !this._hasTickCallbacks) {
-      try {
-        this._hearAdapter(this._arrangement, 'the tempo changed', () => engine.setTempo(value));
-      } catch (error) {
-        console.warn(
-          '[dawcore] daw-editor: bpm ' + shownValue(value) + ' ignored: ' + String(error)
-        );
-        return;
-      }
-    } else {
-      // What the arrangement got before this is older than it.
-      this._noteMusicalTime();
-      this._bpm = value;
+    if (this._hasTickCallbacks) {
+      this._bpmToShow = value;
+      this._updateMusicalTime();
+      return;
     }
-    // With tick callbacks it is the number to show, which nothing refuses.
-    const isRefused = !!engine && this.bpm !== value;
-    if (given === null) this._pageBpm = null;
-    else if (!isRefused) this._pageBpm = value;
-    const isAskedLater = !engine || this._hasTickCallbacks;
-    this._isBpmWaiting = isAskedLater && given !== null;
-    if (isAskedLater) this._followMusicalTime();
-    this.requestUpdate('bpm', old);
-    // Without tick callbacks the bpm converts ticks to seconds at once: a drag
-    // in progress is cancelled and the tick-based annotations follow
-    // (#983). Here, not only when the arrangement says that its clips moved,
-    // which an editor without an engine never hears.
-    if (this.bpm !== old && !this._hasTickCallbacks) {
-      this._sweepAnnotationTimes();
+    const { tempos } = this._arrangement.musicalTime;
+    if (tempos.length > 1) {
+      this._ignored('bpm', value, `the timeline has ${tempos.length} tempos. ${SET_THEM_ALL}`);
+    } else if (value !== this.bpm) {
+      this._setMusicalTime({ tempos: [{ tick: 0, bpm: value }] }, 'bpm', value);
     }
+  }
+  /** The number the page gave while its tick callbacks are the tempo; `null`: none. */
+  private _bpmToShow: number | null = null;
+  /** Asks the arrangement for one of its two lists. A change it refuses, or
+   *  the adapter, leaves everything as it was; one the adapter threw on while it
+   *  was sent the tracks again stands. */
+  private _setMusicalTime(change: Partial<MusicalTime>, name: string, value: unknown): void {
+    const arrangement = this._arrangement;
+    try {
+      this._hearAdapter(arrangement, `${name} changed`, () =>
+        arrangement.setMusicalTime({ ...arrangement.musicalTime, ...change })
+      );
+    } catch (error) {
+      this._ignored(name, value, String(error));
+      return;
+    }
+    // Out of the page the arrangement tells the editor of nothing.
+    this._hearMusicalTime();
     this._adapterErrors.flush();
   }
-  /** The bpm while no engine has one to say: see the getter. While an engine
-   *  does, the one last heard from it, which is the old value of an update. */
-  private _bpm = 120;
-  /** The bpm the page set last (by the attribute or the property), for an
-   *  arrangement that has no tempo; `null` when it set none, or an engine has
-   *  refused it. Not a tempo in use: see the getter. */
-  private _pageBpm: number | null = null;
-  /** No engine has had `_pageBpm` yet, and nobody has set another tempo since:
-   *  the next one asks for it over the tempo of the arrangement. */
-  private _isBpmWaiting = false;
-  /** The tempo of the engine is the editor's: without tick callbacks. */
-  private _hearTempo(bpm: number): void {
-    if (this._hasTickCallbacks) return;
-    const old = this._bpm;
-    this._bpm = bpm;
-    this.requestUpdate('bpm', old);
+  private _ignored(name: string, value: unknown, problem: string): void {
+    console.warn(`[dawcore] daw-editor: ${name} ${shownValue(value)} ignored: ${problem}`);
+  }
+  /** What the last update was told, for the old values of the next: not read as a tempo. */
+  private _heard: Pick<DawEditorElement, 'bpm' | 'timeSignature' | 'meterEntries'> = {
+    bpm: DEFAULT_BPM,
+    timeSignature: DEFAULT_TIME_SIGNATURE,
+    meterEntries: undefined,
+  };
+  /** The arrangement's musical time may be another: what reads it is drawn
+   *  again, and the seconds of tick-based annotations follow the tempo (#983). */
+  private _hearMusicalTime(): void {
+    this._updateMusicalTime();
+    this._sweepAnnotationTimes();
+  }
+  private _updateMusicalTime(): void {
+    const old = this._heard;
+    const { bpm, timeSignature, meterEntries } = this;
+    this._heard = { bpm, timeSignature, meterEntries };
+    if (shownValue(timeSignature) !== shownValue(old.timeSignature)) {
+      this.requestUpdate('timeSignature', old.timeSignature);
+    }
+    if (!sameMeters(meterEntries, old.meterEntries)) {
+      this.requestUpdate('meterEntries', old.meterEntries);
+    }
+    this.requestUpdate('bpm', old.bpm);
   }
   /** Ticks per quarter note: a whole number from 1 to 2^53 - 1, written as digits;
    *  anything else is ignored with a warning, as for `bpm` (it places
@@ -1003,17 +1004,13 @@ export class DawEditorElement
    *  keeps it (an equal adapter ppqn, a `setPpqn` that takes it, an invalid
    *  adapter ppqn) leaves it, so a later build that replaces it warns. */
   private _ppqnSetByPage = false;
-  /** Takes a ppqn the rule allows, unless an engine or `inUse`, the meter
-   *  shown, refuses it (with a warning); true when the editor holds it. */
-  private _acceptPpqn(
-    value: number,
-    inUse: PageMeter = { timeSignature: this._timeSignature, meterEntries: this._meterEntryList }
-  ): boolean {
+  /** Takes a ppqn the rule allows, unless an engine or the meter in use
+   *  refuses it (with a warning); true when the editor holds it. */
+  private _acceptPpqn(value: number): boolean {
     const old = this._ppqn;
     // An engine cannot change its ppqn once built, and it took the adapter's:
     // a set that asks for another is refused, so the editor, the engine and
-    // the adapter count in the same ticks. (`_takeAdapterPpqn` runs before
-    // the engine is assigned.)
+    // the adapter count in the same ticks.
     if (this._engine && value !== old) {
       console.warn(
         '[dawcore] daw-editor: ppqn ' +
@@ -1024,59 +1021,60 @@ export class DawEditorElement
       );
       return false;
     }
-    const { timeSignature, meterEntries } = inUse;
-    const meter = meterPpqnProblem(value, timeSignature ?? DEFAULT_TIME_SIGNATURE, meterEntries);
+    const meter = meterPpqnProblem(value, this._metersAt(value));
     if (meter !== null) {
       console.warn('[dawcore] daw-editor: ppqn ' + shownValue(value) + ' ignored: ' + meter);
       return false;
     }
+    this._countIn(value);
+    return true;
+  }
+  private _countIn(value: number): void {
+    const old = this._ppqn;
     this._ppqn = value;
     this.requestUpdate('ppqn', old);
     // The seconds of tick-based annotations follow (#983, the sweep's
     // triggers); a drag in progress is cancelled first.
     if (value !== old) this._sweepAnnotationTimes();
-    return true;
   }
   /** The time signature the timeline starts with: the arrangement's
-   *  (`arrangement.musicalTime`), whoever set it, and while the page's
-   *  `meterEntries` are in use the one the page set beside them. Setting it
-   *  asks the arrangement for it; while `meterEntries` are set it waits for
-   *  them to be cleared. Several time signatures that were not set with
-   *  `meterEntries` stay, with a warning: set `meterEntries` to replace those. What the page set is
-   *  given to each engine the editor builds, as `bpm` is. A whole numerator from 1 to 32
-   *  over a power of 2 up to 32 whose beat is a whole number of ticks at
-   *  `ppqn` (core's `meterProblem`). Anything else is ignored with a warning
-   *  and the meter stays as it was; `null` and `undefined` set 4/4. The
-   *  editor keeps a frozen copy. */
+   *  (`arrangement.musicalTime`), whoever set it, and 4/4 when it has none. Set,
+   *  it is the arrangement's, as `bpm` is. While the timeline has several, one
+   *  is ignored with a warning: `meterEntries` replaces them. A whole numerator
+   *  from 1 to 32 over a power of
+   *  2 up to 32 whose beat is a whole number of ticks at `ppqn` (core's
+   *  `meterProblem`). Anything else is ignored with a warning and the meter
+   *  stays as it was; `null` and `undefined` set 4/4. What is read is frozen. */
   @property({ attribute: false, noAccessor: true })
   get timeSignature(): TimeSignature {
-    return this._timeSignature;
+    return firstTimeSignature(this._arrangement.musicalTime.meters);
   }
   set timeSignature(given: TimeSignature | null | undefined) {
     const read = readTimeSignature(given, this._ppqn);
     if ('problem' in read) {
-      console.warn(
-        '[dawcore] daw-editor: timeSignature ' + shownValue(given) + ' ignored: ' + read.problem
-      );
+      this._ignored('timeSignature', given, read.problem);
       return;
     }
-    this._askForMeter({
-      meterEntries: this._pageMeterEntries,
-      timeSignature: given == null ? null : read.value,
-    });
+    const { meters } = this._arrangement.musicalTime;
+    if (meters.length > 1) {
+      const problem = `the timeline has ${meters.length} time signatures. Set meterEntries to replace them`;
+      this._ignored('timeSignature', read.value, problem);
+    } else if (shownValue(read.value) !== shownValue(this.timeSignature)) {
+      this._setMeters([meterFrom(read.value)], 'timeSignature', read.value);
+    }
   }
-  /** What is in use, last heard from the arrangement: see the getter. */
-  private _timeSignature: TimeSignature = DEFAULT_TIME_SIGNATURE;
-  /** The time signatures of the timeline when there are several, or the page
-   *  set a list; else `undefined`. Setting it asks the arrangement for them.
+  /** The time signatures of the timeline when there are several, else
+   *  `undefined`: the arrangement's, as `timeSignature`, in ticks of `ppqn`.
    *  The first at tick 0, ticks increasing, each on a bar line
    *  of the meter before it, each meter as `timeSignature` takes it (core's
    *  `meterEntriesProblem`). A list that breaks a rule is ignored with a
-   *  warning and the old one is kept; `null`, `undefined` and an empty list
-   *  clear it, and `timeSignature` applies. The editor keeps a frozen copy. */
+   *  warning and the old one is kept; a list of one is a `timeSignature`.
+   *  `null`, `undefined` and an empty list clear the changes: the first time
+   *  signature is then the only one. */
   @property({ attribute: false, noAccessor: true })
   get meterEntries(): readonly MeterEntry[] | undefined {
-    return this._meterEntryList;
+    const meters = this._metersAt(this._ppqn);
+    return meters.length > 1 ? meters : undefined;
   }
   set meterEntries(given: readonly MeterEntry[] | null | undefined) {
     const read = readMeterEntries(given, this._ppqn);
@@ -1084,116 +1082,23 @@ export class DawEditorElement
       console.warn('[dawcore] daw-editor: meterEntries ignored: ' + read.problem);
       return;
     }
-    // Nothing to clear: the time signature in use stays.
-    if (!read.value && !this._meterEntryList) {
-      this._pageMeter = { timeSignature: this._pageMeter.timeSignature };
-      return;
-    }
-    this._askForMeter({ ...this._pageMeter, meterEntries: read.value }, true);
+    const entries = read.value ?? [meterFrom(this.timeSignature)];
+    if (!sameMeters(entries, this._meterEntries)) this._setMeters(entries, 'meterEntries', given);
   }
-  private _meterEntryList: readonly MeterEntry[] | undefined = undefined;
-  /** The meter the page set last, for an arrangement that has none, as
-   *  `_pageBpm`; not a meter in use. */
-  private _pageMeter: PageMeter = {};
-  /** As `_isBpmWaiting`. */
-  private _isMeterWaiting = false;
-  /** The page's list, unless the arrangement got other time signatures since. */
-  private get _pageMeterEntries(): readonly MeterEntry[] | undefined {
-    const { meterEntries } = this._pageMeter;
-    const { meters } = this._arrangement.musicalTime;
-    const isReplaced =
-      !this._isMeterWaiting && meters.length > 0 && !sameMeters(meterEntries, meters);
-    return isReplaced ? undefined : meterEntries;
+  /** `entries` are in ticks of `ppqn`; the arrangement may count in others. */
+  private _setMeters(entries: readonly MeterEntry[], name: string, value: unknown): void {
+    const counted = musicalTimePpqn(this._arrangement) ?? this._ppqn;
+    this._setMusicalTime({ meters: metersIn(entries, this._ppqn, counted) }, name, value);
   }
-  /** The page asks for a meter: the arrangement gets it while an engine plays it. */
-  private _askForMeter(next: PageMeter, replacesAny = false): void {
-    const before = this._pageMeter;
-    this._pageMeter = next;
-    if (!this._engine) {
-      this._noteMusicalTime();
-      this._isMeterWaiting = isMeterSet(next);
-      this._followMusicalTime();
-      return;
-    }
-    if (!this._givePageMeter(replacesAny)) this._pageMeter = before;
-    this._adapterErrors.flush();
+  /** The arrangement's time signatures in ticks of `ppqn`. Between two engines
+   *  it counts in those of the last one, and the page may have set another. */
+  private _metersAt(ppqn: number): readonly MeterEntry[] {
+    const counted = musicalTimePpqn(this._arrangement) ?? ppqn;
+    return metersIn(this._arrangement.musicalTime.meters, counted, ppqn);
   }
-  /** Asks the arrangement for the page's meter; false when it keeps its own,
-   *  or the adapter refused it. `replacesAny`: also several time signatures. */
-  private _givePageMeter(replacesAny = false): boolean {
-    const { timeSignature, meterEntries } = this._pageMeter;
-    const arrangement = this._arrangement;
-    const time = arrangement.musicalTime;
-    const [numerator, denominator] = timeSignature ?? DEFAULT_TIME_SIGNATURE;
-    const ignored = (problem: string) =>
-      console.warn(
-        '[dawcore] daw-editor: ' +
-          (meterEntries
-            ? 'meterEntries'
-            : 'timeSignature ' + shownValue([numerator, denominator])) +
-          ' ignored: ' +
-          problem
-      );
-    if (!meterEntries && time.meters.length > 1 && !replacesAny) {
-      ignored(
-        'the timeline has ' +
-          time.meters.length +
-          ' time signatures. Set meterEntries to replace them'
-      );
-      return false;
-    }
-    const meters = meterEntries ?? [{ tick: 0, numerator, denominator }];
-    try {
-      this._hearAdapter(arrangement, 'the time signature changed', () =>
-        arrangement.setMusicalTime({ ...time, meters })
-      );
-    } catch (error) {
-      ignored(String(error));
-      return false;
-    }
-    // Also when only what the page set beside the list is another.
-    this._followMusicalTime();
-    return true;
-  }
-  /** The tempo and the meter are the arrangement's: the engine says the tempo
-   *  while there is one, and what the page set last waits for an engine. */
-  private _followMusicalTime(): void {
-    this._noteMusicalTime();
-    const { tempos, meters } = this._arrangement.musicalTime;
-    if (!this._engine && !this._isBpmWaiting) {
-      this._hearTempo(tempos[0]?.bpm ?? this._pageBpm ?? BPM.fallback);
-    }
-    const isPages = this._isMeterWaiting || meters.length === 0;
-    this._showMeter(shownMeter(this._pageMeter, isPages ? undefined : meters));
-  }
-  /** The arrangement's lists when the editor last looked. */
-  private _notedTime: { readonly of: Arrangement; readonly time: MusicalTime } | null = null;
-  /** A list the arrangement got since then takes the place of what the page has waiting. */
-  private _noteMusicalTime(): void {
-    const arrangement = this._arrangement;
-    const time = arrangement.musicalTime;
-    const noted = this._notedTime;
-    if (noted?.time === time) return;
-    this._notedTime = { of: arrangement, time };
-    if (noted?.of !== arrangement) return;
-    if (!isSameList(noted.time.tempos, time.tempos)) this._isBpmWaiting = false;
-    if (!isSameList(noted.time.meters, time.meters)) this._isMeterWaiting = false;
-  }
-  private _showMeter({ timeSignature, meterEntries }: ShownMeter): void {
-    const old = { timeSignature: this._timeSignature, meterEntries: this._meterEntryList };
-    if (shownValue(timeSignature) !== shownValue(old.timeSignature)) {
-      this._timeSignature = timeSignature;
-      this.requestUpdate('timeSignature', old.timeSignature);
-    }
-    if (!sameMeters(meterEntries, old.meterEntries)) {
-      this._meterEntryList = meterEntries;
-      this.requestUpdate('meterEntries', old.meterEntries);
-    }
-  }
-  /** MeterEntries for grid/ruler: explicit meterEntries if set, otherwise derived from timeSignature. */
+  /** For the grid and the ruler: also a single time signature, as a list. */
   get _meterEntries(): readonly MeterEntry[] {
-    if (this._meterEntryList !== undefined) return this._meterEntryList;
-    return [{ tick: 0, numerator: this._timeSignature[0], denominator: this._timeSignature[1] }];
+    return this.meterEntries ?? [meterFrom(this.timeSignature)];
   }
   /** The snap of clip moves and trims, selections, seek clicks and annotation
    *  edges, in either scale mode: a value of core's `SnapTo`. `'off'` (the
@@ -1258,8 +1163,9 @@ export class DawEditorElement
    *  sweep then would give the missing-callback warning. */
   private _onTempoCallbackSet(): void {
     this._annotationDrag.cancel();
+    if (!this._hasTickCallbacks) this._bpmToShow = null;
     if (!this._secondsToTicksFn !== !this._ticksToSecondsFn) return;
-    this._annotations.deriveSecondsCaches();
+    this._hearMusicalTime();
   }
   /** The tempo may have changed: the seconds of tick-based annotations are
    *  derived again, after a drag in progress is cancelled. */
@@ -1426,11 +1332,9 @@ export class DawEditorElement
       // none while its track is gone: the track is the engine's selection again
       // when it is back, by another setTracks, an addTrack, a new id or a redo.
       if (reachesAdapterTracks) this._handSelectionToEngine();
-      // A tempo was set, at the start or at a tick. (An engine that is being
-      // built moves the clips too: `_buildEngine` sweeps when it has the tempo.)
+      // A tempo or a time signature was set, at the start or at a tick.
       if (info.type === 'recompute') {
-        this._followMusicalTime();
-        this._sweepAnnotationTimes();
+        this._hearMusicalTime();
       }
       this._watchDrags();
       if (arrangement.tracksVersion === tracksVersion) return;
@@ -1444,7 +1348,7 @@ export class DawEditorElement
       stopPlayback();
       stopAnnouncing();
     };
-    this._followMusicalTime();
+    this._hearMusicalTime();
   }
   /**
    * The first take begins, or the last one ends (#1294). It begins where the
@@ -1501,7 +1405,6 @@ export class DawEditorElement
   /** @internal */
   _releaseEngine(): void {
     const engine = this._engine;
-    this._bpm = this.bpm;
     // Let go of it first, as `_disposeEngine` does: it is not asked for anything more.
     this._engine = null;
     try {
@@ -2644,27 +2547,41 @@ export class DawEditorElement
   }
   /**
    * There is a tempo for tick-based annotations. None between two engines, unless
-   * the page gives both tick callbacks: `bpm` and `ppqn` can say another than the
-   * next engine plays. The seconds there are stay then, and the ticks are not
+   * the page gives both tick callbacks: the next adapter may count in another
+   * ppqn, and the clips move to a new tempo only when an engine plays it. The seconds there are stay then, and the ticks are not
    * edited, until the next engine (React's rule).
    */
   get _hasAnnotationTempo(): boolean {
     return !this._isBetweenEngines || this._hasTickCallbacks;
   }
-  /** The arrangement's tempo in the ticks of the engine that plays it, or will:
-   *  none while a bpm of the page waits or serves an arrangement that has none,
-   *  or while the page gives a callback. */
+  /** The arrangement's tempo in ticks of `ppqn`: none while the page gives a callback. */
   private get _playedTempo(): SnapTempo | null {
     if (this.secondsToTicks || this.ticksToSeconds) return null;
     const time = this._arrangement.musicalTime;
-    if (!this._engine && (this._isBpmWaiting || time.tempos.length === 0)) return null;
-    if (this._tempoRead?.time !== time) {
-      this._tempoRead = { time, tempo: tempoOf(time, this._ppqn) };
-    }
-    return this._tempoRead.tempo;
+    const ppqn = this._ppqn;
+    const read = this._tempoRead;
+    if (read?.time === time && read.ppqn === ppqn) return read.tempo;
+    const tempo = this._tempoAt(ppqn);
+    this._tempoRead = { time, ppqn, tempo };
+    return tempo;
+  }
+  private _tempoAt(ppqn: number): SnapTempo {
+    const counted = musicalTimePpqn(this._arrangement) ?? ppqn;
+    const tempo = tempoOf(this._arrangement.musicalTime, counted);
+    if (counted === ppqn) return tempo;
+    return {
+      ppqn,
+      meterEntries: this._metersAt(ppqn),
+      ticksToSeconds: (ticks) => tempo.ticksToSeconds((ticks * counted) / ppqn),
+      secondsToTicks: (seconds) => (tempo.secondsToTicks(seconds) * ppqn) / counted,
+    };
   }
   /** Read for every annotation of a sweep: a long list of tempos is prepared once. */
-  private _tempoRead: { readonly time: MusicalTime; readonly tempo: SnapTempo } | null = null;
+  private _tempoRead: {
+    readonly time: MusicalTime;
+    readonly ppqn: number;
+    readonly tempo: SnapTempo;
+  } | null = null;
   /**
    * The playhead's time the drawn width was last asked to reach: the playing
    * time on every frame, the resting cursor after a stop, a pause or a seek
@@ -5909,73 +5826,12 @@ export class DawEditorElement
       );
     }
   }
-  /** The adapter's ppqn wins over the page's meter (#1144): the parts of the
-   *  meter it cannot use are dropped, each with a warning, before the ppqn
-   *  goes through `_acceptPpqn`, which then accepts it (not the setter, which
-   *  would mark the value as the page's). */
-  private _takeAdapterPpqn(ppqn: number, page: PageMeter): void {
-    const meter = meterAtAdapterPpqn(
-      ppqn,
-      page.timeSignature ?? DEFAULT_TIME_SIGNATURE,
-      page.meterEntries
-    );
-    for (const line of meter.dropped) {
-      console.warn("[dawcore] the adapter's ppqn " + String(ppqn) + ': ' + line);
-    }
-    if (meter.dropped.length > 0) {
-      this._pageMeter = {
-        timeSignature: page.timeSignature && meter.timeSignature,
-        meterEntries: meter.meterEntries,
-      };
-      this._showMeter(shownMeter(this._pageMeter, undefined));
-    }
-    // The arrangement counts its own meters in the new ticks.
-    this._acceptPpqn(ppqn, {});
-  }
-  /** The ppqn and the meter as they were before `_takeAdapterPpqn`. */
-  private _restoreMeter(asSet: {
-    readonly ppqn: number;
-    readonly isPpqnSetByPage: boolean;
-    readonly pageMeter: PageMeter;
-    readonly shown: ShownMeter;
-    readonly isBpmWaiting: boolean;
-    readonly isMeterWaiting: boolean;
-  }): void {
-    const oldPpqn = this._ppqn;
-    this._ppqn = asSet.ppqn;
-    this._ppqnSetByPage = asSet.isPpqnSetByPage;
-    this._pageMeter = asSet.pageMeter;
-    // The engine that failed may have counted the lists in its own ticks.
-    this._noteMusicalTime();
-    this._isBpmWaiting = asSet.isBpmWaiting;
-    this._isMeterWaiting = asSet.isMeterWaiting;
-    this._showMeter(asSet.shown);
-    this.requestUpdate('ppqn', oldPpqn);
-    if (oldPpqn !== asSet.ppqn) this._sweepAnnotationTimes();
-  }
-
   private _buildEngine(): EditorEngine {
     if (!this._externalAdapter) {
       throw new Error(noAdapterError());
     }
     const adapter = this._externalAdapter;
-    this._followMusicalTime();
-    const asSet = {
-      ppqn: this._ppqn,
-      isPpqnSetByPage: this._ppqnSetByPage,
-      pageMeter: this._pageMeter,
-      shown: { timeSignature: this._timeSignature, meterEntries: this._meterEntryList },
-      isBpmWaiting: this._isBpmWaiting,
-      isMeterWaiting: this._isMeterWaiting,
-    };
-
-    // The engine asks the arrangement for what the page set last, or set at all
-    // when it has nothing of its own. No bpm with tick callbacks, whose tempo
-    // map is the one that counts (#407).
-    const { tempos, meters } = this._arrangement.musicalTime;
-    const isBpmAsked = !this._hasTickCallbacks && (this._isBpmWaiting || tempos.length === 0);
-    const isMeterAsked = this._isMeterWaiting || meters.length === 0;
-    const bpm = isBpmAsked ? (this._pageBpm ?? undefined) : undefined;
+    const asSet = { ppqn: this._ppqn, isPpqnSetByPage: this._ppqnSetByPage };
 
     // Try to set the editor's desired PPQN on the adapter, then sync back.
     // Adapter is the source of truth — it may ignore the request.
@@ -6000,7 +5856,8 @@ export class DawEditorElement
         );
         this._ppqnSetByPage = false;
       }
-      this._takeAdapterPpqn(adapter.ppqn, isMeterAsked ? this._pageMeter : {});
+      // It wins over the meter: the arrangement says which time signatures it leaves out.
+      this._countIn(adapter.ppqn);
     } else {
       console.warn(
         "[dawcore] the adapter's ppqn " +
@@ -6017,7 +5874,6 @@ export class DawEditorElement
         arrangement: this._arrangement,
         sampleRate: adapter.audioContext.sampleRate,
         samplesPerPixel: this.samplesPerPixel,
-        bpm,
         ppqn: this._ppqn,
         zoomLevels: [...DEFAULT_ZOOM_LEVELS, this.samplesPerPixel]
           .filter((v, i, a) => a.indexOf(v) === i)
@@ -6026,12 +5882,10 @@ export class DawEditorElement
     } catch (error) {
       // The next adapter is asked for what the page set, not for what this one
       // has made of it.
-      this._restoreMeter(asSet);
+      this._ppqnSetByPage = asSet.isPpqnSetByPage;
+      this._countIn(asSet.ppqn);
       throw error;
     }
-    if (bpm !== undefined && engine.getState().bpm !== bpm) this._pageBpm = null;
-    if (!this._hasTickCallbacks) this._isBpmWaiting = false;
-    engine.on('statechange', (engineState) => this._onEngineState(engineState));
     // What the page does with the engine itself (#1297), and the engine's own
     // end of a play. Of an engine the editor has let go nothing is heard.
     const hear = (event: Parameters<typeof this._playback.send>[0]) => {
@@ -6045,16 +5899,7 @@ export class DawEditorElement
     this._engine = engine;
     this._engineContext = adapter.audioContext;
     this._isBetweenEngines = false;
-    // Shown under tick callbacks too, when the page gave no number to show.
-    if (this._pageBpm === null) {
-      const old = this._bpm;
-      this._bpm = engine.getState().bpm;
-      this.requestUpdate('bpm', old);
-    }
-    this._isMeterWaiting = false;
-    if (isMeterAsked && isMeterSet(this._pageMeter) && !this._givePageMeter()) this._pageMeter = {};
-    this._followMusicalTime();
-    this._sweepAnnotationTimes();
+    this._hearMusicalTime();
     // A new engine (a swap, a fresh adapter) plays the selection of the editor:
     // under a drag at rest the one it drew over, until the release sets another.
     const selection = this._selectionBeforeDrag ?? {
@@ -6072,7 +5917,6 @@ export class DawEditorElement
     // The playback state of the new engine. The tracks are drawn already
     // (they follow the arrangement), their spectrogram audio included (the
     // connect's draw registers it again after a disconnect).
-    this._onEngineState(engine.getState());
     // It sent the adapter every track: the nodes of a track that stays (a swap
     // of the arrangement on the same adapter) are new.
     this._rewireTrackChains();
@@ -6135,18 +5979,8 @@ export class DawEditorElement
     this._announceLoading();
     this.requestUpdate();
   }
-  /**
-   * The engine's state changed. What plays is followed by its own events,
-   * and what is drawn from the
-   * tracks follows the arrangement (`_drawTracks`), not this event, which an
-   * adapter that throws does not send (#1010).
-   */
-  private _onEngineState(engineState: EngineState): void {
-    this._hearTempo(engineState.bpm);
-  }
   private _disposeEngine() {
     const engine = this._engine;
-    this._bpm = this.bpm;
     // Its edges go back while there is a tempo to put them back by.
     this._annotationDrag.cancel();
     // Let go of it first, whatever its teardown does: nothing it says is

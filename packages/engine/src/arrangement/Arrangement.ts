@@ -465,6 +465,7 @@ export class ArrangementImpl implements Arrangement {
         this._playbacks = this._playbacks.filter((held) => held !== playback);
       };
     },
+    ppqn: () => this._tickPpqn,
     isPlaying: () => this._players().some((playback) => playback.isPlaying()),
     position: () => {
       const position = this._players()[0]?.position() ?? 0;
@@ -1172,7 +1173,7 @@ export class ArrangementImpl implements Arrangement {
       if (overLimit !== null) throw new RangeError(`[waveform-playlist] ${caller}: ${overLimit}`);
     }
     const isHeard = !playsSame(time, this._time);
-    this._tell(this._timeBase, time);
+    this._tell(this._timeBase, time, caller);
     this._keep(kept, time);
     if (isMoving) this._recomputeStarts();
     try {
@@ -1183,10 +1184,10 @@ export class ArrangementImpl implements Arrangement {
   }
 
   /** An engine passes the time on, and may throw: nothing here has changed yet. */
-  private _tell(timeBase: ArrangementTimeBase | null, time: MusicalTime): void {
+  private _tell(timeBase: ArrangementTimeBase | null, time: MusicalTime, caller?: string): void {
     this._isTelling = true;
     try {
-      timeBase?.tellTime?.(time);
+      timeBase?.tellTime?.(time, caller);
     } finally {
       this._isTelling = false;
     }

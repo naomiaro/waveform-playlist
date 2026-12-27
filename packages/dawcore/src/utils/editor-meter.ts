@@ -1,8 +1,8 @@
 /**
  * The editor's meter under core's tempo and meter rules (#1144): what a
- * `timeSignature` or `meterEntries` set from the page becomes, whether a ppqn
- * fits the meter, and what the meter becomes under an adapter's ppqn. Pure;
- * `<daw-editor>`'s setters and `_buildEngine` call it and do the warning.
+ * `timeSignature` or `meterEntries` set from the page becomes, and whether a
+ * ppqn fits the meter. Pure; `<daw-editor>`'s accessors call it and do the
+ * warning.
  */
 import { meterEntriesProblem, meterProblem, shownValue } from '@waveform-playlist/core';
 import type { MeterEntry } from '@waveform-playlist/core';
@@ -11,19 +11,38 @@ export type TimeSignature = readonly [number, number];
 
 export const DEFAULT_TIME_SIGNATURE: TimeSignature = Object.freeze([4, 4] as const);
 
-/** The meter the page has set; a part that is not there (or `null`) is not set. */
-export interface PageMeter {
-  readonly timeSignature?: TimeSignature | null;
-  readonly meterEntries?: readonly MeterEntry[];
-}
+/** `[3, 4]` as the time signature a timeline starts with. */
+export const meterFrom = ([numerator, denominator]: TimeSignature): MeterEntry => ({
+  tick: 0,
+  numerator,
+  denominator,
+});
 
-/** What `timeSignature` and `meterEntries` read. */
-export interface ShownMeter {
-  readonly timeSignature: TimeSignature;
-  readonly meterEntries: readonly MeterEntry[] | undefined;
+/** The time signature a timeline starts with: 4/4 when it has none. One object for each list. */
+export function firstTimeSignature(meters: readonly MeterEntry[]): TimeSignature {
+  const [first] = meters;
+  if (!first) return DEFAULT_TIME_SIGNATURE;
+  const kept = signatures.get(meters);
+  if (kept) return kept;
+  const signature = Object.freeze([first.numerator, first.denominator] as const);
+  signatures.set(meters, signature);
+  return signature;
 }
+const signatures = new WeakMap<readonly MeterEntry[], TimeSignature>();
 
-export const isMeterSet = (page: PageMeter): boolean => !!page.timeSignature || !!page.meterEntries;
+/** `meters` counted in ticks of `from`, in ticks of `to`. */
+export const metersIn = (
+  meters: readonly MeterEntry[],
+  from: number,
+  to: number
+): readonly MeterEntry[] =>
+  from === to
+    ? meters
+    : Object.freeze(
+        meters.map((meter) =>
+          Object.freeze({ ...meter, tick: Math.round((meter.tick * to) / from) })
+        )
+      );
 
 export function sameMeters(
   a: readonly MeterEntry[] | undefined,
@@ -35,23 +54,6 @@ export function sameMeters(
     ({ tick, numerator, denominator }, i) =>
       tick === b[i].tick && numerator === b[i].numerator && denominator === b[i].denominator
   );
-}
-
-/** `inUse`: the arrangement's meters, or `undefined` while the page's wait for an engine. */
-export function shownMeter(page: PageMeter, inUse: readonly MeterEntry[] | undefined): ShownMeter {
-  if (!inUse || (page.meterEntries && sameMeters(page.meterEntries, inUse))) {
-    return {
-      timeSignature: page.timeSignature ?? DEFAULT_TIME_SIGNATURE,
-      meterEntries: page.meterEntries,
-    };
-  }
-  const [first] = inUse;
-  return {
-    timeSignature: first
-      ? Object.freeze([first.numerator, first.denominator] as const)
-      : DEFAULT_TIME_SIGNATURE,
-    meterEntries: inUse.length > 1 ? inUse : undefined,
-  };
 }
 
 /** A value read from the page: the value to keep, or why it is refused. */
@@ -83,48 +85,14 @@ export function readMeterEntries(
   return { value: Object.freeze(copy) };
 }
 
-/** Why the meter cannot be used at `ppqn`, or `null` when it can. */
-export function meterPpqnProblem(
-  ppqn: number,
-  timeSignature: TimeSignature,
-  meterEntries: readonly MeterEntry[] | undefined
-): string | null {
-  const signature = meterProblem(timeSignature[0], timeSignature[1], ppqn);
-  if (signature !== null) return `timeSignature ${shownValue(timeSignature)}: ${signature}`;
-  if (meterEntries === undefined) return null;
-  const entries = meterEntriesProblem(meterEntries, ppqn);
+/** Why `ppqn` cannot count the time signatures, or `null` when it can. */
+export function meterPpqnProblem(ppqn: number, meters: readonly MeterEntry[]): string | null {
+  const [first] = meters;
+  if (!first) return null;
+  const signature = meterProblem(first.numerator, first.denominator, ppqn);
+  if (signature !== null) {
+    return `timeSignature ${shownValue([first.numerator, first.denominator])}: ${signature}`;
+  }
+  const entries = meterEntriesProblem(meters, ppqn);
   return entries === null ? null : `meterEntries: ${entries}`;
-}
-
-export interface MeterAtPpqn {
-  timeSignature: TimeSignature;
-  meterEntries: readonly MeterEntry[] | undefined;
-  /** One line per part of the meter that was dropped. */
-  dropped: string[];
-}
-
-/** The meter under an adapter's `ppqn`, which wins: a list that no longer
- *  fits is cleared, and a time signature that no longer fits becomes 4/4
- *  (which every whole ppqn can use). */
-export function meterAtAdapterPpqn(
-  ppqn: number,
-  timeSignature: TimeSignature,
-  meterEntries: readonly MeterEntry[] | undefined
-): MeterAtPpqn {
-  const dropped: string[] = [];
-  let entries = meterEntries;
-  if (entries !== undefined) {
-    const problem = meterEntriesProblem(entries, ppqn);
-    if (problem !== null) {
-      dropped.push(`meterEntries are cleared (${problem}); timeSignature applies`);
-      entries = undefined;
-    }
-  }
-  let signature = timeSignature;
-  const problem = meterProblem(signature[0], signature[1], ppqn);
-  if (problem !== null) {
-    dropped.push(`timeSignature ${shownValue(signature)} becomes 4/4 (${problem})`);
-    signature = DEFAULT_TIME_SIGNATURE;
-  }
-  return { timeSignature: signature, meterEntries: entries, dropped };
 }

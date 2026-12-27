@@ -337,8 +337,8 @@ engine.setZoomLevel(samplesPerPixel: number): void;
 // anything changes, also on a disposed engine: a TypeError for a value that is not a
 // finite number, a RangeError for 0 or less. atTick, when given (not undefined or
 // null), is where the tempo starts: a whole tick of 0 or more, else it throws the
-// same way. A tempo that would move a clip with a startTick to 2^22 s or past it
-// throws a RangeError. It is a request to the arrangement, which owns the tempos:
+// same way. A tempo that would move a clip with a startTick, or the loop, to 2^22 s or
+// past it throws a RangeError. It is a request to the arrangement, which owns the tempos:
 // without atTick it is the tempo of the whole timeline, and one with several tempos
 // ignores it with a warning (arrangement.setMusicalTime() replaces them). Not an
 // undo step.

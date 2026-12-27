@@ -197,28 +197,27 @@ describe('<daw-editor bpm> and the tempo of what it plays', () => {
     expectClipAt(editor, adapter, (2 * 120) / 140);
   });
 
-  it('with bpm: the clips move to their beats at it (#1344)', async () => {
+  it('with bpm: the arrangement handed in keeps its own tempo; set after it, the clips move (#1344)', async () => {
     const { editor, adapter } = await mount({ arrangement: madeAt(140), bpm: '100' });
-    expect(editor.bpm).toBe(100);
+    expect(editor.bpm).toBe(140);
+    expect(editor.getAttribute('bpm')).toBe('100');
+    expectClipAt(editor, adapter, (2 * 120) / 140);
+    editor.bpm = 100;
     expect(editor.engine.getState().bpm).toBe(100);
     expectClipAt(editor, adapter, 2.4);
   });
 
-  it('with bpm and an arrangement with several tempos: they stay, with a warning', async () => {
+  it('a bpm does not replace several tempos: they stay, with a warning', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const arrangement = madeAt(TWO_TEMPOS);
     const [{ start }] = arrangement.getTracks()[0].clips;
-    const { editor, adapter } = await mount({ arrangement, bpm: '100' });
+    const { editor, adapter } = await mount({ arrangement });
+    editor.setAttribute('bpm', '100');
     expect(bpmsOf(arrangement)).toEqual([90, 60]);
     expectClipAt(editor, adapter, start!);
-    expect(warn).toHaveBeenCalledTimes(1);
-    // The tempo in use, not the one asked for; the page's text is its own.
-    expect(editor.bpm).toBe(90);
-    expect(editor.getAttribute('bpm')).toBe('100');
-    // It is not asked for again.
-    editor.arrangement = madeAt(140);
-    expect(editor.bpm).toBe(140);
-    editor.arrangement = arrangement;
+    expect(warn.mock.calls).toEqual([
+      [expect.stringMatching(/bpm 100 ignored: .*2 tempos.*arrangement\.setMusicalTime\(\)/)],
+    ]);
     expect(editor.bpm).toBe(90);
   });
 
@@ -323,21 +322,28 @@ describe('<daw-editor bpm> and the tempo of what it plays', () => {
     expect(updated.mock.calls.some(([map]: any) => map.get('bpm') === 120)).toBe(true);
   });
 
-  it('with both tick callbacks a tempo set on the engine leaves the bpm shown', async () => {
+  it('with both tick callbacks the bpm the page gives is shown, until they go', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { editor } = await mount({ bpm: '100' });
+    const lane = document.createElement('daw-annotation-track');
+    lane.innerHTML = '<daw-annotation id="a" start-tick="3840" end-tick="5760"></daw-annotation>';
+    editor.appendChild(lane);
+    await tick(2);
     editor.secondsToTicks = (s: number) => s * 1600;
     editor.ticksToSeconds = (t: number) => t / 1600;
     editor.engine.setTempo(80);
-    expect(editor.bpm).toBe(100);
+    expect(editor.bpm).toBe(80);
     editor.bpm = 110;
     expect(editor.bpm).toBe(110);
     expect(editor.engine.getState().bpm).toBe(80);
     editor.secondsToTicks = undefined;
     editor.ticksToSeconds = undefined;
     expect(editor.bpm).toBe(80);
+    expect(editor.querySelector('#a').start).toBe(3);
+    expect(warn).not.toHaveBeenCalled();
   });
 
-  it('a swap: each arrangement at its own tempo, and at the bpm of the page where it has none', async () => {
+  it('a swap: each arrangement at its own tempo, and at 120 where it has none', async () => {
     const { editor, adapter } = await mount({ arrangement: madeAt(90) });
     const second = madeAt({
       ...oneTempo(140),
@@ -355,13 +361,11 @@ describe('<daw-editor bpm> and the tempo of what it plays', () => {
     expect(editor.bpm).toBe(140);
     expectClipAt(editor, adapter, (2 * 120) / 140);
     editor.arrangement = createArrangement();
-    expect(editor.bpm).toBe(100);
-    expect(bpmsOf(editor.arrangement)).toEqual([100]);
-    // Removed, the page has no bpm of its own.
+    expect(editor.bpm).toBe(120);
+    expect(adapter.transport.getTempo()).toBe(120);
+    expect(bpmsOf(editor.arrangement)).toEqual([]);
     editor.setAttribute('bpm', '100');
     editor.removeAttribute('bpm');
-    expect(editor.bpm).toBe(120);
-    editor.arrangement = createArrangement();
     expect(editor.bpm).toBe(120);
   });
 
@@ -430,16 +434,110 @@ describe('<daw-editor bpm> and the tempo of what it plays', () => {
     expect(editor.bpm).toBe(150);
   });
 
-  it('before the first engine: setMusicalTime() after the bpm wins, one that sets the time signature leaves it', async () => {
+  it('clearing the tempos gives 120, over a new engine and between two', async () => {
+    const { editor, adapter } = await mount({ bpm: '90' });
+    editor.arrangement.setMusicalTime({ tempos: [], meters: [] });
+    expect([editor.bpm, adapter.transport.getTempo()]).toEqual([120, 120]);
+    const next = await reinsert(editor);
+    expect([editor.bpm, next.transport.getTempo()]).toEqual([120, 120]);
+    expect(bpmsOf(editor.arrangement)).toEqual([]);
+    // Between two engines.
+    editor.remove();
+    await tick(2);
+    editor.arrangement.setMusicalTime({ tempos: [], meters: [] });
+    expect(editor.bpm).toBe(120);
+  });
+
+  it('out of the page a bpm is the tempo of the arrangement there is, and of no other', async () => {
+    const { editor } = await mount({ bpm: '90' });
+    const first = editor.arrangement;
+    const parent = editor.parentNode;
+    editor.remove();
+    await tick(2);
+    editor.bpm = 80;
+    expect(bpmsOf(first)).toEqual([80]);
+    editor.arrangement = createArrangement();
+    expect(editor.bpm).toBe(120);
+    editor.arrangement = createArrangement({ musicalTime: oneTempo(70) });
+    expect(editor.bpm).toBe(70);
+    const adapter = native();
+    editor.adapter = adapter;
+    parent.appendChild(editor);
+    await tick(2);
+    expect([editor.bpm, adapter.transport.getTempo()]).toEqual([70, 70]);
+  });
+
+  it('out of the page the properties read what the arrangement got meanwhile', async () => {
+    const { editor } = await mount({ bpm: '90', later: (e: any) => (e.timeSignature = [3, 4]) });
+    editor.remove();
+    await tick(2);
+    const meters = [
+      { tick: 0, numerator: 7, denominator: 4 },
+      { tick: 6720, numerator: 2, denominator: 4 },
+    ];
+    editor.arrangement.setMusicalTime({ ...oneTempo(60), meters });
+    expect(editor.timeSignature).toEqual([7, 4]);
+    expect(editor.meterEntries).toEqual(meters);
+    expect(editor.bpm).toBe(60);
+    // Cleared there: the list is the arrangement's, not one the page set.
+    editor.arrangement.setMusicalTime({ ...oneTempo(60), meters: [] });
+    editor.arrangement.setMusicalTime({ ...oneTempo(60), meters });
+    editor.meterEntries = null;
+    expect(editor.meterEntries).toBeUndefined();
+  });
+
+  it('a ppqn the page sets before the first engine counts the ticks of annotations', async () => {
+    const editor: any = document.createElement('daw-editor');
+    stubPeakPipeline(editor);
+    editor.arrangement = createArrangement({ musicalTime: oneTempo(120) });
+    editor.innerHTML =
+      '<daw-annotation-track><daw-annotation start-tick="1920" end-tick="3840"></daw-annotation></daw-annotation-track>';
+    editors.push(editor);
+    document.body.appendChild(editor);
+    await tick(4);
+    const annotation = editor.querySelector('daw-annotation');
+    expect([annotation.start, annotation.end]).toEqual([1, 2]);
+    editor.ppqn = 480;
+    expect([annotation.start, annotation.end]).toEqual([2, 4]);
+  });
+
+  it('before the first engine an arrangement put in has the annotations at its tempo', async () => {
+    const editor: any = await mountEditor({ adapter: null as any, before: stubPeakPipeline });
+    editors.push(editor);
+    const lane = document.createElement('daw-annotation-track');
+    lane.innerHTML = '<daw-annotation id="a" start-tick="3840" end-tick="5760"></daw-annotation>';
+    editor.appendChild(lane);
+    await tick(2);
+    expect(editor.querySelector('#a').start).toBe(2);
+    editor.arrangement = createArrangement({ musicalTime: oneTempo(60) });
+    expect(editor.querySelector('#a').start).toBe(4);
+  });
+
+  it('out of the page the editor updates for what is set on it, and for the way back', async () => {
+    const { editor } = await mount();
+    editor.remove();
+    await editor.updateComplete;
+    const updated = vi.spyOn(editor, 'updated');
+    editor.timeSignature = [3, 4];
+    await editor.updateComplete;
+    editor.timeSignature = [4, 4];
+    await editor.updateComplete;
+    const olds = updated.mock.calls.map(([map]: any) => map.get('timeSignature'));
+    expect(olds.filter(Boolean)).toEqual([
+      [4, 4],
+      [3, 4],
+    ]);
+  });
+
+  it("before the first engine bpm and timeSignature are the arrangement's at once", async () => {
+    const arrangement = createArrangement({ musicalTime: oneTempo(140) });
     const { editor, adapter } = await mount({
-      bpm: '100',
-      arrangement: createArrangement({ musicalTime: oneTempo(140) }),
+      arrangement,
       later: (e: any) => {
-        expect(e.bpm).toBe(100);
-        const { musicalTime } = e.arrangement;
+        e.bpm = 100;
+        e.timeSignature = [3, 4];
         const meters = [{ tick: 0, numerator: 3, denominator: 4 }];
-        e.arrangement.setMusicalTime({ ...musicalTime, meters });
-        expect(e.bpm).toBe(100);
+        expect(arrangement.musicalTime).toMatchObject({ ...oneTempo(100), meters });
       },
     });
     expect(adapter.transport.getTempo()).toBe(100);
@@ -452,31 +550,27 @@ describe('<daw-editor bpm> and the tempo of what it plays', () => {
     expect(other.adapter.transport.getTempo()).toBe(60);
   });
 
-  it('a build that fails leaves what waits to the next engine', async () => {
+  it('a build that fails changes no tempo and no time signature', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const arrangement = createArrangement({ musicalTime: TWO_TEMPOS });
-    const { editor } = await mount({
-      arrangement,
-      bpm: '100',
-      adapter: throwing(native({ ppqn: 480 })),
-      later: (e: any) => {
-        e.timeSignature = [3, 4];
-      },
-    });
+    const meters = [
+      { tick: 0, numerator: 4, denominator: 4 },
+      { tick: 3840, numerator: 7, denominator: 4 },
+    ];
+    const { editor } = await mount();
+    editor.arrangement.setMusicalTime({ ...TWO_TEMPOS, meters });
+    const broken = throwing(native({ ppqn: 480 }));
+    Object.defineProperty(broken, 'setPpqn', { value: undefined });
+    await reinsert(editor, broken);
     expect(editor.engine).toBeNull();
-    expect([editor.bpm, editor.timeSignature]).toEqual([100, [3, 4]]);
-    editor.arrangement = createArrangement({
-      musicalTime: { ...oneTempo(140), meters: [{ tick: 0, numerator: 7, denominator: 4 }] },
-    });
+    expect([editor.bpm, editor.ppqn, editor.meterEntries]).toEqual([90, 960, meters]);
     const next = await reinsert(editor);
-    expect(editor.bpm).toBe(100);
-    expect(next.transport.getMeter()).toEqual({ numerator: 3, denominator: 4 });
+    expect(editor.arrangement.musicalTime).toMatchObject({ ...TWO_TEMPOS, meters });
+    expect(next.transport.getMeter(3840 as never).numerator).toBe(7);
   });
 
-  it('an engine that fails on its tracks leaves what waits, also over lists it counted in its ticks', async () => {
+  it('an engine that fails on its tracks: the lists it counted in its ticks read as before', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const meters = [4, 7].map((numerator, i) => ({ tick: i * 3840, numerator, denominator: 4 }));
-    const threes = meters.map((entry) => ({ ...entry, numerator: 3, tick: (entry.tick * 3) / 4 }));
     const arrangement = createArrangement({
       tracks: [trackAt(2)],
       musicalTime: { ...oneTempo(140), meters },
@@ -487,30 +581,11 @@ describe('<daw-editor bpm> and the tempo of what it plays', () => {
       throw new Error('no tracks');
     };
     Object.defineProperty(broken, 'setPpqn', { value: undefined });
-    const { editor } = await mount({
-      arrangement,
-      bpm: '100',
-      adapter: broken,
-      later: (e: any) => {
-        e.meterEntries = threes;
-      },
-    });
+    const { editor } = await mount({ arrangement, adapter: broken });
     expect(editor.engine).toBeNull();
-    // Fails too: it has a track.
-    editor.arrangement = createArrangement({
-      tracks: [trackAt(2)],
-      musicalTime: { ...oneTempo(140), meters },
-    });
-    expect(editor.engine).toBeNull();
+    expect([editor.bpm, editor.ppqn, editor.meterEntries]).toEqual([140, 960, meters]);
     await reinsert(editor);
-    expect(editor.bpm).toBe(100);
-    expect(editor.arrangement.musicalTime.meters).toEqual(threes);
-  });
-
-  it('a bpm an engine has taken waits no more, also one the arrangement was at', async () => {
-    const { editor } = await mount({ bpm: '100', arrangement: madeAt(100) });
-    editor.arrangement = madeAt(140);
-    expect(editor.bpm).toBe(140);
+    expect(arrangement.musicalTime.meters).toEqual(meters);
   });
 
   it('the 120 bpm that is set over none wins too, though nothing is announced', async () => {
@@ -526,9 +601,8 @@ describe('<daw-editor bpm> and the tempo of what it plays', () => {
     expect(adapter.transport.getTempo()).toBe(120);
   });
 
-  it('a bpm that is removed without an engine reads the tempo that will play', async () => {
+  it('a bpm that is removed is 120, without an engine too', async () => {
     const { editor } = await mount({ arrangement: madeAt(90) });
-    const parent = editor.parentNode;
     editor.remove();
     await tick(2);
     editor.setAttribute('bpm', '70');
@@ -536,11 +610,7 @@ describe('<daw-editor bpm> and the tempo of what it plays', () => {
     expect([editor.bpm, editor.timeSignature]).toEqual([70, [5, 4]]);
     editor.removeAttribute('bpm');
     editor.timeSignature = null;
-    expect([editor.bpm, editor.timeSignature]).toEqual([90, [4, 4]]);
-    editor.adapter = native();
-    parent.appendChild(editor);
-    await tick(2);
-    expect([editor.bpm, editor.timeSignature]).toEqual([90, [4, 4]]);
+    expect([editor.bpm, editor.timeSignature]).toEqual([120, [4, 4]]);
   });
 
   it('annotations are at every tempo of the arrangement before the first engine', async () => {

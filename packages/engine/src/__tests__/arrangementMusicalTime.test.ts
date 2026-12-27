@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClipFromSeconds, createTrack, type MusicalTime } from '@waveform-playlist/core';
 import { createArrangement, EditorEngine, type Arrangement } from '../index';
 import { mapAdapter, throwsAt } from './helpers/mapAdapter';
+import { musicalTimePpqn } from '../arrangement/attach';
 
 const step = (tick: number, bpm: number) => ({ tick, bpm, interpolation: 'step' as const });
 const THREE_FOUR = { tick: 0, numerator: 3, denominator: 4 };
@@ -252,10 +253,20 @@ describe('a change that cannot be made', () => {
     engine.setLoopRegion(2, 4);
     for (const bpm of [1e-5, 1e-300]) {
       expect(() => engine.setTempo(bpm)).toThrow(RangeError);
-      expect(() => engine.setTempo(bpm)).toThrow('the loop');
+      expect(() => engine.setTempo(bpm)).toThrow(`setTempo(${bpm}): the loop`);
     }
+    expect(() => arrangement.setMusicalTime({ tempos: [step(0, 1e-5)], meters: [] })).toThrow(
+      'setMusicalTime: the loop'
+    );
     expect(engine.getState()).toMatchObject({ bpm: 120, loopStart: 2, loopEnd: 4 });
     expect(adapter.time.tempos).toEqual([]);
+  });
+
+  it('a loop that is past the limit already stops no tempo', () => {
+    const engine = new EditorEngine({ adapter: mapAdapter() });
+    engine.setLoopRegion(0, 2 ** 22);
+    engine.setTempo(60);
+    expect(engine.getState()).toMatchObject({ bpm: 60, loopEnd: 2 ** 23 });
   });
 
   it('has a tick no list can count: a RangeError', () => {
@@ -317,5 +328,66 @@ describe('a bpm given to an engine', () => {
     new EditorEngine({ arrangement, adapter: mapAdapter(), bpm: 90 });
     expect(warn.mock.calls.flat().join(' ')).toContain('bpm 90 is not set');
     expect(arrangement.musicalTime).toEqual(TIME);
+  });
+});
+
+it('musicalTimePpqn: the ticks of the engine there is, or of the last one', () => {
+  const arrangement = createArrangement();
+  expect(musicalTimePpqn(arrangement)).toBeNull();
+  const engine = new EditorEngine({ arrangement, ppqn: 480 });
+  expect(musicalTimePpqn(arrangement)).toBe(480);
+  engine.dispose();
+  expect(musicalTimePpqn(arrangement)).toBe(480);
+});
+
+describe('two engines on one adapter', () => {
+  const at = (bpm: number): MusicalTime => ({ tempos: [step(0, bpm)], meters: [] });
+  function two() {
+    const adapter = mapAdapter();
+    const told = vi.spyOn(adapter, 'setMusicalTime');
+    const [a, b] = [at(100), at(60)].map((musicalTime) => createArrangement({ musicalTime }));
+    const first = new EditorEngine({ arrangement: a, adapter });
+    const second = new EditorEngine({ arrangement: b, adapter });
+    const lastTold = () => told.mock.lastCall![0]?.tempos[0].bpm ?? null;
+    return { adapter, told, a, b, first, second, lastTold };
+  }
+
+  it('the adapter plays the last one that told it, then the other, then none', () => {
+    const { a, first, second, lastTold } = two();
+    a.setMusicalTime(at(90));
+    first.dispose({ keepAdapter: true });
+    expect(lastTold()).toBe(60);
+    second.dispose({ keepAdapter: true });
+    expect(lastTold()).toBeNull();
+  });
+
+  it('an engine that did not tell it last goes without a word, and is not asked again', () => {
+    const { a, told, first, second, lastTold } = two();
+    a.setMusicalTime(at(90));
+    told.mockClear();
+    second.dispose({ keepAdapter: true });
+    expect(told).not.toHaveBeenCalled();
+    first.dispose({ keepAdapter: true });
+    expect(told).toHaveBeenCalledTimes(1);
+    expect(lastTold()).toBeNull();
+  });
+
+  it('each told it in turn: both can be disposed', () => {
+    const { a, b, first, second, lastTold } = two();
+    a.setMusicalTime(at(90));
+    b.setMusicalTime(at(61));
+    first.dispose({ keepAdapter: true });
+    expect(lastTold()).toBe(61);
+    second.dispose({ keepAdapter: true });
+    expect(lastTold()).toBeNull();
+  });
+
+  it('an adapter that throws on the tempos of the other does not fail the dispose', () => {
+    const { told, second } = two();
+    told.mockImplementation(() => {
+      throw new Error('no tempo');
+    });
+    expect(() => second.dispose({ keepAdapter: true })).not.toThrow();
+    expect(warn.mock.calls.flat().join(' ')).toContain('was not let go of');
   });
 });
