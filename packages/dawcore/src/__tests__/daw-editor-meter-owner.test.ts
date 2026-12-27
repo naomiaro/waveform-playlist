@@ -378,6 +378,21 @@ describe('an arrangement with tempos and time signatures, before an engine', () 
       expect(shifted()).toHaveLength(1);
     });
 
+    it('no warning for a list a listener put in the place of the one of the page', async () => {
+      const { editor } = await mount({ adapter: null });
+      const { arrangement } = editor;
+      const others = [meter(0, 5, 4), meter(4800, 3, 4)];
+      const stop = arrangement.subscribe(() => {
+        stop();
+        arrangement.setMusicalTime({ tempos: [], meters: others });
+      });
+      editor.meterEntries = LATER;
+      editor.adapter = native({ ppqn: 480 });
+      await tick(2);
+      expect(editor.meterEntries).toEqual(others);
+      expect(shifted()).toEqual([]);
+    });
+
     it.each([
       ['the page set that ppqn before it', 480, { ppqn: 480, meterEntries: LATER }],
       ['the page set that ppqn after it', 480, { meterEntries: LATER, ppqn: 480 }],

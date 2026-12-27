@@ -99,21 +99,20 @@ beforeAll(async () => {
   }
   // Its list and the page's are both changing ones, under an adapter at 480.
   bothChanging = plainEditor();
-  const at480 = makeFakeAdapter().adapter;
-  Object.assign(at480, { ppqn: 480 });
-  Object.assign(bothChanging, {
-    arrangement: createArrangement({
-      musicalTime: {
-        tempos: [],
-        meters: [
-          { tick: 0, numerator: 5, denominator: 4 },
-          { tick: 4800, numerator: 3, denominator: 4 },
-        ],
-      },
-    }),
-    meterEntries: CHANGING,
-    adapter: at480,
-  });
+  // The second one clears the list of its own, which has none.
+  for (const [editor, meterEntries] of [
+    [bothChanging, CHANGING],
+    [plainEditor(), null],
+  ] as const) {
+    const at480 = makeFakeAdapter().adapter;
+    Object.assign(at480, { ppqn: 480 });
+    const meters = [
+      { tick: 0, numerator: 5, denominator: 4 },
+      { tick: 4800, numerator: 3, denominator: 4 },
+    ];
+    const arrangement = createArrangement({ musicalTime: { tempos: [], meters } });
+    Object.assign(editor, { arrangement, meterEntries, adapter: at480 });
+  }
 
   playedAt480 = plainEditor();
   const played = createArrangement();

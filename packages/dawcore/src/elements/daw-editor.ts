@@ -1156,7 +1156,9 @@ export class DawEditorElement
     const counted = musicalTimePpqn(arrangement) ?? this._ppqn;
     const meters = metersIn(entries, this._ppqn, counted);
     if (!this._setMusicalTime({ meters }, name, value)) return;
-    this._metersGivenAt.set(arrangement.musicalTime.meters, this._ppqn);
+    // A listener may have put another list there by now.
+    const taken = arrangement.musicalTime.meters;
+    if (sameMeters(taken, meters)) this._metersGivenAt.set(taken, this._ppqn);
   }
   /** The ppqn the page wrote a list for: the editor's when it was set, or one
    *  the page set after it. Not known of a list set on the arrangement. */
