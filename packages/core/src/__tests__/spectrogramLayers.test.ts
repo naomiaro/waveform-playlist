@@ -152,6 +152,79 @@ describe('SpectrogramLayers', () => {
     });
   });
 
+  // Old and new chunks do not start at the same places, and one can come much later than its
+  // neighbour: an old one then outlives many newer ones. What bounds them is their place.
+  it.each(['left', 'right'])(
+    'a %s edge to and fro, chunks out of order: at most two old pictures in one place, none empty',
+    (edge) => {
+      // The same drags each time (a linear congruential generator).
+      let seed = edge === 'left' ? 1 : 2;
+      const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      let most = 0;
+      for (let drag = 0; drag < 60; drag++) {
+        const length = 1200 + Math.floor(random() * 1500);
+        const at = (by: number) =>
+          edge === 'left' ? part(5000 + by, length - by) : part(5000, length + by);
+        /** The drawn chunks as [from, to] in the audio, cut at the clip's ends. */
+        const drawnSpans = (layers: SpectrogramLayers, isOld: boolean) => {
+          const from = layers.part.offset! / 10;
+          return layers.shown
+            .filter(({ layer }) => !isOld || layer !== layers.top)
+            .flatMap(({ layer, left }) =>
+              [...layer.drawn].map((chunk) => [
+                from + Math.max(0, left + chunk * 1000),
+                from +
+                  Math.min(
+                    layers.part.length,
+                    left + layer.part.length,
+                    left + chunk * 1000 + 1000
+                  ),
+              ])
+            );
+        };
+        const count = (spans: number[][], x: number) =>
+          spans.filter(([a, b]) => a <= x && x < b).length;
+        const chunksOf = ({ length: px }: SpectrogramPart) =>
+          Array.from({ length: Math.ceil(px / 1000) }, (_, i) => i);
+
+        let layers = draw(new SpectrogramLayers(at(0)), ...chunksOf(at(0)));
+        let given = layers.top.id;
+        let onTheWay: Array<{ id: number; chunk: number; due: number }> = [];
+        for (let move = 1; move <= 120; move++) {
+          const before = drawnSpans(layers, false);
+          for (const { id, chunk } of onTheWay.filter(({ due }) => due <= move)) {
+            layers = layers.drawn(id, chunk);
+          }
+          layers = layers.show(at(Math.round((random() - 0.5) * 160)));
+          const { id, part: top } = layers.top;
+          onTheWay = onTheWay.filter(({ due }) => due > move);
+          if (id !== given) {
+            given = id;
+            for (const chunk of chunksOf(top)) {
+              layers = layers.registered(id, chunk);
+              const isLate = random() < 0.3;
+              onTheWay.push({
+                id,
+                chunk,
+                due: move + 1 + Math.floor(random() * (isLate ? 30 : 3)),
+              });
+            }
+          }
+          const [now, old] = [drawnSpans(layers, false), drawnSpans(layers, true)];
+          const from = layers.part.offset! / 10;
+          for (let x = from; x < from + layers.part.length; x += 5) {
+            most = Math.max(most, count(old, x));
+            if (count(before, x) > 0 && count(now, x) === 0) {
+              expect.fail(`drag ${drag}, move ${move}: ${x} went empty`);
+            }
+          }
+        }
+      }
+      // The chunks of two pictures start at the same places when only the right edge moves.
+      expect(most).toBe(edge === 'left' ? 2 : 1);
+    }
+  );
+
   it('a report for the picture before the top one counts, while its canvas is there', () => {
     const both = [0, 1].reduce(
       (l, chunk) => l.registered(1, chunk),

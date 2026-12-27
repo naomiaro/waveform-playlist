@@ -231,29 +231,65 @@ describe('spectrogram worker: one context per canvas', () => {
   });
 
   // The page can still show it, and Firefox blanks it when it is collected here.
-  it('holds a released canvas for a while, the last two of an id', async () => {
-    setFlagsFromString('--expose-gc');
-    const collect = runInNewContext('gc') as () => void;
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  describe('holds a released canvas for a while', () => {
     const { WeakRef } = globalThis as unknown as {
       WeakRef: new (target: object) => { deref(): object | undefined };
     };
-    const refs = [1, 2, 3].map(() => {
-      const { canvas } = makeCanvas();
-      register('a', canvas);
-      return new WeakRef(canvas);
+    let collect: () => void;
+    beforeAll(() => {
+      setFlagsFromString('--expose-gc');
+      collect = runInNewContext('gc') as () => void;
     });
-    unregister('a');
-    const held = async () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    });
+    afterEach(() => {
+      vi.runAllTimers();
+      vi.useRealTimers();
+    });
+
+    const release = (isDrawn: boolean) => {
+      const { canvas } = makeCanvas();
+      register('held', canvas);
+      if (isDrawn) draw(['held']);
+      unregister('held');
+      return new WeakRef(canvas);
+    };
+    const areHeld = async (refs: ReadonlyArray<{ deref(): object | undefined }>) => {
       // A WeakRef holds its target until the end of the task that read it.
       await new Promise((resolve) => setImmediate(resolve));
       collect();
       return refs.map((ref) => ref.deref() !== undefined);
     };
-    expect(await held()).toEqual([false, true, true]);
-    vi.advanceTimersByTime(3000);
-    expect(await held()).toEqual([false, false, false]);
-    vi.useRealTimers();
+
+    it('the last ten of an id that were drawn', async () => {
+      const refs = Array.from({ length: 12 }, () => release(true));
+      expect(await areHeld(refs)).toEqual(refs.map((_, i) => i >= 2));
+      vi.advanceTimersByTime(3000);
+      expect(await areHeld(refs)).toEqual(refs.map(() => false));
+    });
+
+    it('not one that was never drawn, which takes no place either', async () => {
+      const first = release(true);
+      const empty = Array.from({ length: 12 }, () => release(false));
+      expect(await areHeld([first, ...empty])).toEqual([true, ...empty.map(() => false)]);
+    });
+
+    it.each([
+      ['drawn', true],
+      ['never drawn', false],
+    ])(
+      'for three seconds from the last release (%s): a longer drag loses none',
+      async (_what, isDrawn) => {
+        const first = release(true);
+        vi.advanceTimersByTime(2000);
+        const second = release(isDrawn);
+        vi.advanceTimersByTime(2999);
+        expect(await areHeld([first, second])).toEqual([true, isDrawn]);
+        vi.advanceTimersByTime(1);
+        expect(await areHeld([first, second])).toEqual([false, false]);
+      }
+    );
   });
 
   it('draws nothing on a released canvas', () => {

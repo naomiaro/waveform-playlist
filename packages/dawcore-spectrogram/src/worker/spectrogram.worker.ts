@@ -38,8 +38,13 @@ const releasedCanvases = new Map<
   string,
   { canvases: readonly OffscreenCanvas[]; timer: ReturnType<typeof setTimeout> }
 >();
-/** The page shows two pictures under the new one: the last, and one that is not covered yet. */
-const RELEASED_KEPT = 2;
+/**
+ * How many drawn canvases of an id. No rule of the page bounds this: an old
+ * chunk stays until its place is covered, however many pictures come and go
+ * meanwhile. Past it the oldest can go blank too early, in Firefox. Under one
+ * still shown, up to 7 were released in drags of 400 moves to and fro (Chromium).
+ */
+const RELEASED_KEPT = 10;
 /** From the last release under the id: twice core's `SPECTROGRAM_DRAW_LIMIT_MS`. */
 const RELEASED_KEPT_MS = 3000;
 
@@ -49,8 +54,11 @@ function releaseCanvas(canvasId: string): void {
   canvasRegistry.delete(canvasId);
   const before = releasedCanvases.get(canvasId);
   clearTimeout(before?.timer);
+  const earlier = before?.canvases ?? [];
+  // One that was never drawn shows nothing the page could lose.
+  const canvases = registered.context ? [registered.canvas, ...earlier] : earlier;
   releasedCanvases.set(canvasId, {
-    canvases: [registered.canvas, ...(before?.canvases ?? [])].slice(0, RELEASED_KEPT),
+    canvases: canvases.slice(0, RELEASED_KEPT),
     // Without the canvases in its closure, or it would hold them itself.
     timer: setTimeout(forgetReleased, RELEASED_KEPT_MS, canvasId),
   });

@@ -105,6 +105,8 @@ interface CanvasEntry extends CanvasMeta {
   segments?: readonly ClipSegment[];
   /** The part the clip had when the canvas registered; none: the clip's own. */
   part?: ClipPart;
+  /** Its clip was unregistered: the canvas goes too, and nothing is missing. */
+  isClipRemoved?: boolean;
   /** Set until it has been called. */
   onDrawn?: () => void;
 }
@@ -224,6 +226,9 @@ export class SpectrogramOrchestrator extends EventTarget {
       return;
     }
     this.clips.delete(clipId);
+    for (const canvas of this.canvases.values()) {
+      if (canvas.clipId === clipId) canvas.isClipRemoved = true;
+    }
     this.pool.unregisterAudioData(clipId);
   }
 
@@ -498,11 +503,14 @@ export class SpectrogramOrchestrator extends EventTarget {
     const first = group[0];
     const clip = this.clips.get(first.clipId);
     if (!clip) {
+      // Canvases that go with a removed clip can be in a pass that has begun.
+      const waiting = group.find((c) => !c.isClipRemoved && this.canvases.get(c.canvasId) === c);
+      if (!waiting) return true;
       console.warn(
         '[dawcore-spectrogram] renderGroup: no clip audio for ' +
           first.clipId +
           ' (canvas ' +
-          first.canvasId +
+          waiting.canvasId +
           ') — canvas will stay black until registerClip is called'
       );
       return true;

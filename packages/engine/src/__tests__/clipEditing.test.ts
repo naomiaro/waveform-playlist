@@ -548,6 +548,8 @@ describe('isClipInPlace', () => {
     expect(inPlace(clip('b', 4, 2, 1))).toBe(false);
     expect(inPlace(clip('a', 4.5, 2, 1))).toBe(false);
     expect(inPlace(clip('a', 4, 2.5, 1))).toBe(false);
+    // The same end and offset.
+    expect(inPlace(clip('a', 3.5, 2.5, 1))).toBe(false);
     expect(inPlace(clip('a', 4, 2, 1.5))).toBe(false);
   });
 

@@ -21,3 +21,5 @@ A clip that a key moves or trims goes on when the app changes something else abo
 In `<daw-editor>`, a track's `spectrogramConfig` is used when it was set before the track's first spectrogram was drawn (`addTrack({ renderMode, spectrogramConfig })`, or `updateTrack` with the config first), and after the editor was removed from the page and put back. Before, the editor's own config was used.
 
 `@dawcore/spectrogram`: new method `SpectrogramOrchestrator.setClipPart(clipId, { offsetSamples, durationSamples })`, the part of its audio that a clip's next canvases are drawn from, and `onDrawn` of `CanvasRegistration`. `@waveform-playlist/core`: `onDrawn` of `SpectrogramCanvasRegistration`. Both are optional and called once the canvas is drawn for the first time. An integration of your own for `SpectrogramChannel` should call it: without it the old picture is held for up to 1.5 seconds at each step of a trim.
+
+`@dawcore/spectrogram` no longer warns "no clip audio … canvas will stay black" for a canvas that goes together with its removed clip.
