@@ -479,6 +479,29 @@ describe('an app that sets Tone’s tempo itself', () => {
 
 type Editor = Awaited<ReturnType<typeof newEditor>>;
 
+describe('an adapter of its own', () => {
+  it('that is told null leaves the Transport to the app', async () => {
+    const { adapter } = await newEditor(page, steady(90));
+    adapter.setMusicalTime!(null);
+    page.transport.bpm.value = 140;
+    page.advance(0.3);
+    expect(page.transport.bpm.value).toBeCloseTo(140, 6);
+  });
+
+  it('that is built again after its disposal has the tempo it was told', async () => {
+    const { adapter, arrangement } = await newEditor(page, steady(90));
+    adapter.dispose();
+    page.transport.bpm.value = 140;
+    adapter.setTracks(arrangement.getTracks() as never);
+    await adapter.init();
+    adapter.play(0);
+    page.advance(0.3);
+    expect(page.transport.bpm.value).toBeCloseTo(90, 6);
+    expect(warnings()).toEqual([expect.stringContaining('to 140')]);
+    adapter.dispose();
+  });
+});
+
 describe('an app that runs Tone’s Transport itself', () => {
   it.each([
     ['stopped', (editor: Editor) => editor.engine.stop()],

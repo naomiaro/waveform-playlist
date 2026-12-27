@@ -2143,7 +2143,6 @@ export class DawEditorElement
     const held = this._selectionBeforeDrag;
     this._selectionBeforeDrag = held && { start: moved(held.start), end: moved(held.end) };
     this._playback.send({ type: 'tempoChanged', moved });
-    this.requestUpdate();
   }
   /** @internal The cursor follows a press and a selection drag while nothing plays. */
   _dragRestingCursor(position: number): void {

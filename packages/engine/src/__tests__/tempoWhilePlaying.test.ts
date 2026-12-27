@@ -313,6 +313,20 @@ describe('the editor around the engine is told how its places move', () => {
     expect(followTempo).toHaveBeenCalledTimes(1);
   });
 
+  it('not by the engine after a first one that could not be built: the clips stay too', () => {
+    const arrangement = createArrangement();
+    const clip = createClipFromSeconds({ start: 4, duration: 1, sourceDuration: 9 });
+    arrangement.setTracks([createTrack({ name: 't', clips: [clip] })]);
+    const followTempo = vi.fn();
+    attachPlayback(arrangement, { isPlaying: () => false, position: () => 0, followTempo });
+    const refuses = () => new EditorEngine({ arrangement, adapter: throwsAt(90), bpm: 90 });
+    expect(refuses).toThrow('no tempo');
+    arrangement.setMusicalTime(single(60));
+    new EditorEngine({ arrangement, adapter: mapAdapter() });
+    expect(arrangement.getTracks()[0].clips[0].start).toBe(4);
+    expect(followTempo).not.toHaveBeenCalled();
+  });
+
   it('with no engine the clips and the places stay, and move when the next one plays', () => {
     const { arrangement, engine, clipStart } = setup();
     engine.dispose();

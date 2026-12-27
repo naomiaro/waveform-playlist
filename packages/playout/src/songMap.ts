@@ -84,7 +84,6 @@ export function createSongMap(time: MusicalTime, ppqn: number, tonePpq: number):
       if (share >= 0.5 && share <= 2) {
         return { bpm: bpmFor(tickAt(until) - tick, until - seconds), until };
       }
-      if (until === limit) return null;
     }
     return null;
   };

@@ -90,6 +90,17 @@ describe('daw-editor: a tempo change at rest', () => {
     expect(cursor(editor)).toEqual([8, 8]);
   });
 
+  it('it is drawn there also with no clip to draw, when the first tempo stays', async () => {
+    const { editor } = await setup();
+    editor.arrangement.setTracks([]);
+    editor.setSelection(4, 5);
+    await editor.updateComplete;
+    const later = { tick: 1920, bpm: 60 };
+    editor.arrangement.setMusicalTime({ tempos: [{ tick: 0, bpm: 120 }, later], meters: [] });
+    expect(selected(editor)[0]).toEqual([7, 9]);
+    expect(editor.isUpdatePending).toBe(true);
+  });
+
   it('so does the one a cancelled press goes back to', async () => {
     const { editor } = await setup();
     editor.setSelection(4, 5);

@@ -50,6 +50,18 @@ describe('Tone.js ' + version + ' private internals playout relies on', () => {
     expect(clock).toMatch(/this\._lastUpdate = endTime;/);
   });
 
+  // songTempo.ts emits the clock's `stop` itself when it starts a running
+  // Transport anew: the clock finds the start alone of two states at one time,
+  // and the Transport passes its clock's events on.
+  it('the clock tells of the states since its last update, and the Transport of them', () => {
+    expect(source('core/clock/Clock.js')).toMatch(
+      /this\._state\.forEachBetween\(startTime, endTime, \(e\) => \{\s+switch \(e\.state\)/
+    );
+    expect(source('core/clock/Transport.js')).toMatch(
+      /this\._clock\.on\("stop", \(time\) => \{\s+this\.emit\("stop", time\);/
+    );
+  });
+
   // songTempo.ts schedules half a tick in, starts on a whole tick, and says
   // which events are left to a Transport that starts there.
   it('schedule() floors to a tick, the clock visits rounded ticks', () => {
@@ -61,8 +73,8 @@ describe('Tone.js ' + version + ' private internals playout relies on', () => {
     );
   });
 
-  // songTempo.ts sets `loopStart` in its `loopEnd` handler, for the wrap that
-  // Tone makes next.
+  // songTempo.ts wraps the song in its `loopEnd` handler, before Tone fires the
+  // events of the loop's start: they get the times of the new pass.
   it('emits "loopEnd" before it goes to the loop’s start', () => {
     expect(source('core/clock/Transport.js')).toMatch(
       /this\.emit\("loopEnd", tickTime\);\s+this\._clock\.setTicksAtTime\(this\._loopStart, tickTime\);/

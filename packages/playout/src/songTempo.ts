@@ -368,10 +368,6 @@ export class SongTempo {
     if (this.player) this.transport.loop = false;
     this.player = null;
     this.passes = [];
-    this.wrapTime = Infinity;
-    this.end = undefined;
-    this.pausesAt = null;
-    this.stopsAt = null;
     if (this.holder !== owner && this.given.has(owner)) {
       this.takeOver(owner);
       return;
@@ -611,7 +607,6 @@ export class SongTempo {
   /** Brings Tone to the song's tick: in a short stretch at another tempo, or with a jump. */
   private resync(): void {
     const now = this.finishTicks();
-    if (now >= this.endTime) return;
     this.passWraps(now);
     const seconds = this.positionAt(now);
     const tick = this.transport.getTicksAtTime(now);
@@ -627,8 +622,7 @@ export class SongTempo {
       this.catchesUpUntil = now + step.until - seconds;
       this.applyLoop();
     } else {
-      // A pass that begins now has fired nothing.
-      this.jump(now, seconds, now - (this.pass?.time ?? now) > SAME_PLACE);
+      this.jump(now, seconds);
     }
     this.fireUntil(step?.until ?? seconds);
     this.pauseAtEnd();
