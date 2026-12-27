@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
+  createReportingWorker,
   createSpectrogramWorker,
   SpectrogramAbortError,
 } from '../src/worker/createSpectrogramWorker';
@@ -208,6 +209,28 @@ describe('createSpectrogramWorker', () => {
       respond(mockWorker.worker, { id: msg.id, type: 'done' });
 
       await expect(promise).resolves.toBeUndefined();
+      expect(msg).not.toHaveProperty('reportsShown');
+    });
+
+    it('for the orchestrator, tells when the browser has the drawing', async () => {
+      const { worker, messages } = mockWorker;
+      const reporting = createReportingWorker(worker);
+      const [first, second] = [vi.fn(), vi.fn()];
+      const params = {} as Parameters<typeof reporting.renderChunks>[0];
+      const drawn = reporting.renderChunks(params, 0, first);
+      const failed = reporting.renderChunks(params, 0, second);
+      const [a, b] = messages.slice(-2) as Array<{ id: string }>;
+      expect(a).toMatchObject({ reportsShown: true });
+      respond(worker, { id: a.id, type: 'done' });
+      respond(worker, { id: b.id, type: 'error', error: 'no' });
+      await drawn;
+      await expect(failed).rejects.toThrow('no');
+      expect(first).not.toHaveBeenCalled();
+      respond(worker, { id: a.id, type: 'shown' });
+      respond(worker, { id: a.id, type: 'shown' });
+      respond(worker, { id: b.id, type: 'shown' });
+      expect(first).toHaveBeenCalledTimes(1);
+      expect(second).not.toHaveBeenCalled();
     });
   });
 

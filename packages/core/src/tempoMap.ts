@@ -148,7 +148,7 @@ function validateInterpolation(interpolation: TempoInterpolation): void {
 }
 
 function validateTick(what: string, tick: number): void {
-  if (!Number.isFinite(tick) || tick < 0 || !Number.isInteger(tick)) {
+  if (!Number.isSafeInteger(tick) || tick < 0) {
     throw new Error(
       '[waveform-playlist] TempoMap: ' +
         what +

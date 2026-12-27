@@ -15,10 +15,10 @@
  * `takes`, `recordingTrackIds`, `undoLimit`,
  * the two version counters) and the internal `onChange(listener)` (with the
  * `ArrangementChange` and `ArrangementVersions` shapes and the
- * `removedTrackIds` of this version)
- * `tempo`, `startTempoRefusal()` and `startOverLimitWith()`, and the last two arguments of `setMusicalTime()`. A change to any of that needs a
- * new key, so that copies which do not agree refuse each other instead of
- * misreading each other.
+ * `removedTrackIds` of this version), `tempo`, `startTempoRefusal()` and
+ * `startOverLimitWith()`, and the last two arguments of `setMusicalTime()`. A
+ * change to any of that needs a new key, so that copies which do not agree
+ * refuse each other instead of misreading each other.
  *
  * v2 (#843): the mixer setters take options and are undo steps, the history
  * holds the mix (`'restoreMix'`), and the arrangement has the take's mute
@@ -115,6 +115,8 @@ export interface ArrangementPlaybackPoint
   /** Of a take, or of the newest one on a track (no take on it: of what plays now). */
   skip(of: RecordingTake | TrackId): number;
   attach(playback: ArrangementPlayback): () => void;
+  /** What `musicalTimePpqn` returns. */
+  ppqn(): number | null;
 }
 
 /** Something went wrong that the arrangement itself does not hold. */
@@ -139,7 +141,7 @@ export interface ArrangementTimeBase {
   ppqn: number;
   /** Play at `time` from now on. Called when the engine attaches and before
    *  `musicalTime` changes; when it throws, nothing has changed. */
-  tellTime?(time: MusicalTime): void;
+  tellTime?(time: MusicalTime, caller?: string): void;
   /** The tempo has changed and the clips are on their beats: move what is not the
    *  arrangement's (the loop, the cursor). Called before the change is announced. */
   followTempo?(moved: MoveWithTempo): void;
@@ -265,6 +267,15 @@ export function takePosition(arrangement: Arrangement): number {
  */
 export function playbackSampleRate(arrangement: Arrangement): number | null {
   return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.sampleRate() ?? null;
+}
+
+/**
+ * For an editor: the ppqn that the ticks of `arrangement.musicalTime` are counted in: that of
+ * the engine that plays it, or of the last one that did. `null` before the
+ * first engine, whose ticks they will be.
+ */
+export function musicalTimePpqn(arrangement: Arrangement): number | null {
+  return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.ppqn() ?? null;
 }
 
 /** The zoom of that editor, in samples per pixel at `playbackSampleRate`; `null` likewise. */

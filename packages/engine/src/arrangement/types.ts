@@ -474,9 +474,11 @@ export interface Arrangement {
    *
    * Also throws, and changes nothing: a list that cannot be played (`RangeError`;
    * a list starts at tick 0 and its ticks increase, a time signature begins on
-   * a bar line), a tempo that would move a clip to 2^22 s or past it
-   * (`RangeError`), and whatever the adapter of the engine that plays throws
-   * for lists it cannot play.
+   * a bar line), a tempo that would move a clip or the loop to 2^22 s or
+   * past it (`RangeError`), a call made from inside the `setMusicalTime()` of an
+   * adapter, and whatever that method throws. When the adapter throws later, on a
+   * track or a loop it is sent at its new time, the change stands, as with any
+   * other edit.
    */
   setMusicalTime(time: MusicalTime): void;
   /**

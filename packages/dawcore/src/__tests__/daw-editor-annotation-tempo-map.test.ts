@@ -102,6 +102,47 @@ describe('tick-based annotations of <daw-editor> with several tempos and no tick
     expect(a()).toMatchObject({ endTick: 6240, end: 6 });
   });
 
+  it('a dragged edge snaps to a beat of its ticks, whatever the tempo there', async () => {
+    const { editor, lane, a } = await mount();
+    editor.snapTo = 'beat';
+    dragEnd(editor, lane, 40);
+    expect(a()).toMatchObject({ endTick: 6720, end: 6.5 });
+  });
+
+  // As in React (`annotationTickEdits.test.tsx`): the clips, the selection and a seek snap to
+  // the beats of `bpm`, the tempo at the start of the timeline.
+  it.each([
+    ['a tempo set at a tick', { tempoAt: 1920, bpm: 120, edge: 5, clip: 3.5 }],
+    ['one tempo, set on the engine: bpm follows it', { tempoAt: 0, bpm: 60, edge: 6, clip: 4 }],
+  ])('%s: an edge snaps to the beats of the engine, a clip to those of bpm', async (_, at) => {
+    const { editor, lane, a, clipStart } = await mount({
+      tempoAt: at.tempoAt,
+      before: (e) =>
+        Object.assign(e, {
+          samplesPerPixel: 480,
+          snapTo: 'beat',
+          clipHeaders: true,
+          interactiveClips: true,
+        }),
+    });
+    expect(editor.bpm).toBe(at.bpm);
+    const pointer = (type: string, clientX: number) =>
+      new PointerEvent(type, { clientX, pointerId: 1, isPrimary: true, bubbles: true });
+    // 100 px to a second: 0.3 s later, from a beat of both.
+    dragEnd(editor, lane, 30);
+    expect(a().end).toBe(at.edge);
+    editor._annotationDrag._onPointerUp(pointer('pointerup', 530));
+    const down = pointer('pointerdown', 100);
+    const header = editor.shadowRoot.querySelector('.clip-header');
+    Object.defineProperty(down, 'composedPath', { value: () => [header] });
+    editor._pointer.onPointerDown(down);
+    const timeline = editor.shadowRoot.querySelector('.timeline');
+    timeline.dispatchEvent(pointer('pointermove', 130));
+    expect(editor._clipPointer.isDragging).toBe(true);
+    timeline.dispatchEvent(pointer('pointerup', 130));
+    expect(clipStart()).toBe(at.clip);
+  });
+
   it('keep the tempo map of the engine when the page sets another adapter over it', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { editor, lane, a } = await mount();
@@ -190,7 +231,7 @@ describe('tick-based annotations of <daw-editor> while it has no engine', () => 
     expect(a()).toMatchObject({ start: 3.5, end: 4.5 });
   });
 
-  it('that are new and have ticks only get the seconds of the bpm; the others keep theirs', async () => {
+  it('that are new and have ticks only get the seconds of the tempos; the others keep theirs', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { editor, lane, a } = await takenOut();
     editor.bpm = 120;
@@ -202,13 +243,13 @@ describe('tick-based annotations of <daw-editor> while it has no engine', () => 
     await tick(2);
     expect(lane.annotations).toMatchObject([
       { id: 'a', start: 3.5, end: 5.5 },
-      { id: 'n', start: 4, end: 5 },
+      { id: 'n', start: 7.5, end: 9.5 },
       { id: 's', start: 9, end: 10 },
     ]);
     // It has seconds now, and keeps them as the others do.
     editor.bpm = 60;
     await tick(2);
-    expect(lane.annotations[1]).toMatchObject({ start: 4, end: 5 });
+    expect(lane.annotations[1]).toMatchObject({ start: 7.5, end: 9.5 });
     editor.adapter = native();
     await tick(3);
     expect(a()).toMatchObject({ start: 3.5, end: 5.5 });
@@ -223,10 +264,21 @@ describe('tick-based annotations of <daw-editor> while it has no engine', () => 
       '<daw-annotation id="n" start-tick="0" end-tick="1920"></daw-annotation>'
     );
     await tick(2);
-    expect(a()).toMatchObject({ id: 'n', start: 0, end: 1 });
+    expect(a()).toMatchObject({ id: 'n', start: 0, end: 1.5 });
     editor.bpm = 60;
     await tick(2);
-    expect(a()).toMatchObject({ id: 'n', start: 0, end: 1 });
+    expect(a()).toMatchObject({ id: 'n', start: 0, end: 1.5 });
+  });
+
+  it('that are new get their seconds in ticks of the ppqn the page has set meanwhile', async () => {
+    const { editor, lane } = await takenOut();
+    editor.ppqn = 480;
+    lane.insertAdjacentHTML(
+      'beforeend',
+      '<daw-annotation id="n" start-tick="6240" end-tick="7200"></daw-annotation>'
+    );
+    await tick(2);
+    expect(lane.annotations[1]).toMatchObject({ id: 'n', start: 12.5, end: 14.5 });
   });
 
   it('keep them when the page sets a ppqn, until the next engine', async () => {
@@ -285,8 +337,14 @@ describe('tick-based annotations of <daw-editor> while it has no engine', () => 
       [expect.stringContaining('its engine is gone, and the next one is not there yet')],
     ]);
     await editor.updateComplete;
+    warn.mockClear();
     dragEnd(editor, lane, 100);
     expect(a()).toEqual(before);
+    expect(warn.mock.calls).toEqual([
+      [
+        '[dawcore] daw-annotation-track: annotation "a" is tick-based, and the editor has no engine to say where its ticks are — its edge is not dragged',
+      ],
+    ]);
     editor.adapter = native();
     await tick(3);
     lane.moveEndBoundary(500);

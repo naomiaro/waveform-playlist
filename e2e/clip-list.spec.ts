@@ -126,6 +126,25 @@ function sharedChecks(open: (page: Page, baseURL: string | undefined) => Promise
     await expect(clip).toBeFocused();
   });
 
+  test('Escape takes back what Alt and a key hold, with Alt still down', async ({ page }) => {
+    const clip = clipOf(page, 'Kick', 0);
+    await clip.focus();
+    const widthOf = () => clip.evaluate((box) => Math.round(box.getBoundingClientRect().width));
+    const name = await clip.getAttribute('aria-label');
+    const width = await widthOf();
+    await page.keyboard.down('Alt');
+    await page.keyboard.down(']');
+    await page.keyboard.down(']');
+    await expect.poll(widthOf).toBe(width - 20);
+    await page.keyboard.press('Escape');
+    await expect.poll(widthOf).toBe(width);
+    await page.keyboard.up(']');
+    await page.keyboard.up('Alt');
+    expect(await widthOf()).toBe(width);
+    await expect(clip).toHaveAttribute('aria-label', name!);
+    await expect(clip).toBeFocused();
+  });
+
   test('a held key is taken back when the view is hidden under it', async ({ page }) => {
     const clip = clipOf(page, 'HiHat', 0);
     await clip.focus();

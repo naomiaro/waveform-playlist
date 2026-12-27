@@ -63,8 +63,11 @@ function validPpqn(value: number | undefined): number | undefined {
 
 type EventName = keyof EngineEvents;
 
-/** The engine each adapter was last told its tempos by. */
-const toldBy = new WeakMap<PlayoutAdapter, EditorEngine>();
+/** The living engines that told an adapter their tempos; it plays those of the last one. */
+const toldBy = new WeakMap<PlayoutAdapter, readonly EditorEngine[]>();
+
+const othersThatTold = (adapter: PlayoutAdapter, engine: EditorEngine): readonly EditorEngine[] =>
+  (toldBy.get(adapter) ?? []).filter((other) => other !== engine);
 
 const bpmOf = ({ tempos }: MusicalTime): number => tempos[0]?.bpm ?? DEFAULT_BPM;
 
@@ -156,7 +159,7 @@ export class EditorEngine {
 
     const timeBase = {
       ppqn: this._ppqn,
-      tellTime: (time: MusicalTime) => this._tellTime(time),
+      tellTime: (time: MusicalTime, caller?: string) => this._tellTime(time, caller),
       followTempo: (moved: MoveWithTempo) => this._followTempo(moved),
       playback: {
         isPlaying: () => this._isPlaying,
@@ -178,7 +181,6 @@ export class EditorEngine {
     }
     this.undoLimit = this._arrangement.undoLimit;
 
-    const lastPlayer = this._adapter ? toldBy.get(this._adapter) : undefined;
     const bpmRefusal = this._arrangement.startTempoRefusal();
     try {
       // Attach first (the adapter is told the tempos, clips without a tick get
@@ -205,7 +207,7 @@ export class EditorEngine {
         throw error;
       }
     } catch (error) {
-      this._giveAdapterBack(lastPlayer);
+      this._letGoOfAdapter();
       throw error;
     }
     // Bounded playback (#608): adapters that self-terminate at an endTime
@@ -697,10 +699,15 @@ export class EditorEngine {
   }
 
   /** The arrangement's tempos and time signatures, for the adapter. Throws when it cannot play them. */
-  private _tellTime(time: MusicalTime): void {
+  private _tellTime(time: MusicalTime, caller = 'setMusicalTime'): void {
+    if (!this._loop.canFollow(conversionsOf(time, this._ppqn).ticksToSeconds)) {
+      throw new RangeError(
+        `[waveform-playlist] ${caller}: the loop would start or end at 2^22 s or later`
+      );
+    }
     const adapter = this._adapter;
     if (!adapter) return;
-    toldBy.set(adapter, this);
+    toldBy.set(adapter, [...othersThatTold(adapter, this), this]);
     adapter.setMusicalTime?.(time);
   }
 
@@ -718,18 +725,24 @@ export class EditorEngine {
     if (isElsewhere) this._adapter?.seek(position);
   }
 
-  /** The adapter is told that this engine is done with it, unless another plays it by now. */
+  /**
+   * This engine is done with the adapter, at its end or after a failed start.
+   * If it told it last, the living engine that told it before does so again, or
+   * the adapter is told that none plays it. What the adapter throws at that is
+   * no failure of this engine.
+   */
   private _letGoOfAdapter(): void {
-    if (!this._adapter || toldBy.get(this._adapter) !== this) return;
-    toldBy.delete(this._adapter);
-    this._adapter.setMusicalTime?.(null);
-  }
-
-  /** After a failed start: the adapter plays for the engine it had, or for none. */
-  private _giveAdapterBack(lastPlayer: EditorEngine | undefined): void {
+    const adapter = this._adapter;
+    if (!adapter) return;
+    const told = toldBy.get(adapter) ?? [];
+    const isLast = told[told.length - 1] === this;
+    const others = othersThatTold(adapter, this);
+    toldBy.set(adapter, others);
+    if (!isLast) return;
+    const next = others[others.length - 1] as EditorEngine | undefined;
     try {
-      if (lastPlayer) lastPlayer._tellTime(lastPlayer._arrangement.musicalTime);
-      else this._letGoOfAdapter();
+      if (next) next._tellTime(next._arrangement.musicalTime);
+      else adapter.setMusicalTime?.(null);
     } catch (error) {
       console.warn(
         '[waveform-playlist/engine] EditorEngine: the adapter was not let go of:',
@@ -1029,6 +1042,7 @@ export class EditorEngine {
    */
   private _startAtTempo(bpm: number, refusal: string | null): void {
     const time = this._arrangement.musicalTime;
+    if (time.tempos.length > 1 && bpmOf(time) === bpm) return;
     const { ticksToSeconds } = conversionsOf({ ...time, tempos: [{ tick: 0, bpm }] }, this._ppqn);
     const problem =
       time.tempos.length > 1

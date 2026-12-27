@@ -128,6 +128,7 @@ describe('<daw-editor>: a clip at another sample rate than the context (#1263)',
     editor.arrangement = createArrangement({
       tracks: [createTrack({ name: 'm', kind: 'midi', clips: [midi] })],
     });
+    editor.bpm = 97;
     await editor.updateComplete;
     expect(editor.shadowRoot.querySelector('daw-piano-roll').samplesPerPixel).toBeCloseTo(zoom, 9);
   });

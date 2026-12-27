@@ -18,6 +18,7 @@ import type {
   AnnotationData,
   AnnotationShortcutMap,
   AnnotationStore,
+  AnnotationTempo,
   DecidedPanLaw,
   TrackId,
   ClipId,
@@ -38,6 +39,7 @@ import type { AnnotationPreviewHandle } from '../hooks/useAnnotationDragHandlers
 import type { FrameData } from '../providerInternals/useFrameCallbacks';
 import type { TrackDragPreview } from '../utils/trackOrderPreview';
 import type { TrimPreviewHandle, TrimPreviewPeaksValue } from '../providerInternals/useTrimPreview';
+import type { DerivePeaksOptions } from '../utils/derivePeaks';
 import type { DragGuard } from '../providerInternals/dragGuard';
 import type { ClipEditingHandle } from '../providerInternals/useClipEditing';
 import type { TrackUse } from '../hooks/useSelectedTrack';
@@ -604,13 +606,18 @@ export interface PlayoutAdapterSource {
    * then, as in `<daw-editor>` (#1099). Returns the function that unsubscribes.
    */
   onLeaves(listener: () => void): () => void;
+  /**
+   * The tempo of the engine in place, as it is now: what an edit of a
+   * tick-based annotation counts with. `null` while there is no engine.
+   */
+  tempo(): AnnotationTempo | null;
 }
 export const EngineRefsContext = slot<EngineRefsContextValue>();
 /**
  * INTERNAL (not exported from the package, #759): the playout adapter of the
  * current engine, `null` while there is none, and the end of the build that
- * makes it. The WAV export asks the adapter for the MIDI; an annotation edge
- * drag listens for its leaving. Never changes for a mount.
+ * makes it. The WAV export asks the adapter for the MIDI; an annotation
+ * edit reads its tempo, and an edge drag listens for its leaving. Never changes for a mount.
  */
 export const PlayoutAdapterContext = slot<PlayoutAdapterSource>();
 /** INTERNAL: the provider's announcer. An app announces through `useAnnounce`. */
@@ -632,6 +639,13 @@ export const TrackReorderPreviewContext = slot<TrackReorderPreviewContextValue>(
  */
 export const TrimPreviewContext = slot<TrimPreviewHandle>();
 export const TrimPreviewPeaksContext = slot<TrimPreviewPeaksValue>();
+/**
+ * INTERNAL (not exported from the package): the zoom and what else the clips' peaks
+ * are cut for. The dragged clip's view passes it to `peaksFor`: it is what this render
+ * draws, while a zoom that has not committed yet is at another. It changes only with
+ * what changes every clip.
+ */
+export const PeaksOptionsContext = slot<DerivePeaksOptions>();
 /**
  * INTERNAL (#848; not exported from the package): the drags in progress,
  * during which undo and redo do nothing. The provider owns it; the clip drag handlers and
@@ -945,6 +959,7 @@ const orNull = <T>(value: T | typeof BLOCKED | null): T | null =>
  */
 export const useAudioSettingsOptional = () => orNull(use(AudioSettingsContext));
 export const useZoomOptional = () => orNull(use(ZoomContext));
+export const useAnnotationOptionsOptional = () => orNull(use(AnnotationOptionsContext));
 
 /**
  * INTERNAL (not exported from the package): the trim preview source and the
@@ -954,6 +969,7 @@ export const useZoomOptional = () => orNull(use(ZoomContext));
  */
 export const useTrimPreviewOptional = () => orNull(use(TrimPreviewContext));
 export const useTrimPreviewPeaksOptional = () => orNull(use(TrimPreviewPeaksContext));
+export const usePeaksOptionsOptional = () => orNull(use(PeaksOptionsContext));
 /** The arrangement, the selected clip and the clip editing; null where clips are not edited. */
 export const useArrangementOptional = () => orNull(use(ArrangementContext));
 export const useSelectedClipIdOptional = () => orNull(use(SelectedClipIdContext));

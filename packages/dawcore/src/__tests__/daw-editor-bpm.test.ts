@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
+import { createArrangement } from '@waveform-playlist/engine';
 
 beforeAll(async () => {
   await import('../elements/daw-editor');
@@ -142,10 +143,11 @@ describe('<daw-editor> bpm tempo forwarding (#407)', () => {
     expect(toldBpms(adapter)).toEqual([140]);
   });
 
-  it('a bpm set before the engine is not asked for when callbacks are set', async () => {
-    const { adapter } = await makeEditor({ callbacks: true, bpm: 100 });
-
-    expect(toldBpms(adapter)).toEqual([120]);
+  it('a bpm set before the callbacks is the tempo; one set after them is a number to show', async () => {
+    const { editor, adapter } = await makeEditor({ callbacks: true, bpm: 100 });
+    expect(toldBpms(adapter)).toEqual([100]);
+    editor.bpm = 140;
+    expect(editor.arrangement.musicalTime.tempos).toMatchObject([{ tick: 0, bpm: 100 }]);
   });
 
   it('tells the adapter the bpm the page set when the engine is built, else 120', async () => {
@@ -277,13 +279,13 @@ describe('<daw-editor> bpm after a tempo that was refused', () => {
     expect(updated.mock.calls.some(([map]: any) => map.has('bpm'))).toBe(false);
   });
 
-  it('set before there is an engine: kept, asked for, and then the tempo in use', async () => {
+  it('set before there is an engine: kept until the arrangement gets another tempo', async () => {
     const editor = document.createElement('daw-editor') as any;
     editor.setAttribute('bpm', '100');
     document.body.appendChild(editor);
     expect(editor.bpm).toBe(100);
     editor.arrangement.setMusicalTime(several(90));
-    expect(editor.bpm).toBe(100);
+    expect(editor.bpm).toBe(90);
     editor.adapter = makeMockAdapter();
     expect(editor.bpm).toBe(90);
     expect(editor.getAttribute('bpm')).toBe('100');
@@ -297,18 +299,16 @@ describe('<daw-editor> bpm after a tempo that was refused', () => {
     expect(editor.bpm).toBe(80);
   });
 
-  it('the last one that was taken is given to the next engine, not the refused one', async () => {
+  it('an arrangement without a tempo that is put in is at 120, not at one the page set before', async () => {
     const { editor } = await makeEditor({ bpm: 90 });
-    editor.arrangement.setMusicalTime(several(75));
-    editor.bpm = 100;
     editor.remove();
     await Promise.resolve();
-    editor.arrangement.setMusicalTime({ tempos: [], meters: [] });
+    editor.arrangement = createArrangement();
     const next = makeMockAdapter();
     editor.adapter = next;
     document.body.appendChild(editor);
-    expect(toldBpms(next).pop()).toBe(90);
-    expect(editor.bpm).toBe(90);
+    expect(toldBpms(next).pop()).toBe(120);
+    expect(editor.bpm).toBe(120);
   });
 
   it('neither a refused bpm nor the one there is stops a drag of an annotation', async () => {
@@ -317,8 +317,40 @@ describe('<daw-editor> bpm after a tempo that was refused', () => {
     const cancel = vi.spyOn(editor._annotationDrag, 'cancel');
     editor.bpm = 90;
     editor.bpm = 100;
+    editor.timeSignature = [4, 4];
+    editor.meterEntries = null;
+    editor.meterEntries = [{ tick: 0, numerator: 4, denominator: 4 }];
+    expect(cancel).not.toHaveBeenCalled();
+    editor.arrangement.setMusicalTime({ tempos: [], meters: [] });
+    cancel.mockClear();
+    editor.bpm = 120;
     expect(cancel).not.toHaveBeenCalled();
   });
+
+  it('with tick callbacks the bpm to show stops no drag, and the editor updates for it', async () => {
+    const { editor } = await makeEditor({ callbacks: true });
+    await editor.updateComplete;
+    const cancel = vi.spyOn(editor._annotationDrag, 'cancel');
+    const updated = vi.spyOn(editor, 'updated');
+    editor.bpm = 90;
+    await editor.updateComplete;
+    expect(cancel).not.toHaveBeenCalled();
+    expect(updated.mock.calls.map(([map]: any) => map.get('bpm'))).toEqual([120]);
+  });
+
+  it.each(['secondsToTicks', 'ticksToSeconds'])(
+    'without %s alone the bpm to show goes, and the editor updates for it',
+    async (name) => {
+      const { editor } = await makeEditor({ callbacks: true });
+      editor.bpm = 90;
+      await editor.updateComplete;
+      const updated = vi.spyOn(editor, 'updated');
+      editor[name] = undefined;
+      expect(editor.bpm).toBe(120);
+      await editor.updateComplete;
+      expect(updated.mock.calls.map(([map]: any) => map.get('bpm'))).toEqual([90]);
+    }
+  );
 
   it.each(['taken out', 'given another arrangement'])(
     'without its tick callbacks again, and %s: the tempo that was in use',
@@ -337,6 +369,11 @@ describe('<daw-editor> bpm after a tempo that was refused', () => {
       }
       expect(editor.engine).toBeNull();
       expect(editor.bpm).toBe(120);
+      const next = makeMockAdapter();
+      editor.adapter = next;
+      if (way === 'taken out') document.body.appendChild(editor);
+      await editor.ready();
+      expect([editor.bpm, toldBpms(next).pop()]).toEqual([120, 120]);
     }
   );
 

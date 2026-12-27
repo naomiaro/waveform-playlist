@@ -1253,7 +1253,8 @@ test.describe('Multi-Clip Example — while files are loading', { tag: '@react' 
       let preview: { left: number; width: number }[] = [];
       await expect(async () => {
         preview = await rowClipBoxes(page, KICK_ROW);
-        expect(preview[0].width).toBeLessThan(original[0].width - 20);
+        // All of the drag: the last move is drawn a frame after it.
+        expect(preview[0].width).toBe(original[0].width - 60);
       }).toPass({ timeout: 5000 });
 
       // The Bass file arrives while the button is still down.

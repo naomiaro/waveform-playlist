@@ -13,7 +13,7 @@ import {
   type AnnotationStore,
   type AnnotationStoreOptions,
 } from '@waveform-playlist/core';
-import type { EditorEngine } from '@waveform-playlist/engine';
+import { createArrangement, type EditorEngine } from '@waveform-playlist/engine';
 import { recordingAdapter, renderWithArrangement } from './helpers/arrangementProvider';
 import { useAnnotationDragHandlers } from '../hooks/useAnnotationDragHandlers';
 import { useAdapterSource } from '../providerInternals/useAdapterSource';
@@ -51,13 +51,14 @@ const Boxes: React.FC<{ store: AnnotationStore; hasPreview: boolean }> = ({
 };
 
 const operation = {
-  source: { data: { annotationId: 'a', annotationIndex: 0, edge: 'end' } },
+  source: { data: { annotationId: 'a', edge: 'end' } },
   position: { initial: { x: 0 }, current: { x: 0 } },
 };
 const start = () => act(() => handlers.onDragStart({ operation } as unknown as DragStartEvent));
 const move = (px: number) =>
   act(() => handlers.onDragMove({ operation, to: { x: px } } as unknown as DragMoveEvent));
-const release = () => act(() => handlers.onDragEnd({ canceled: false } as unknown as DragEndEvent));
+const release = () =>
+  act(() => handlers.onDragEnd({ operation: {}, canceled: false } as unknown as DragEndEvent));
 
 async function mount(hasPreview: boolean, options?: AnnotationStoreOptions) {
   const store = createAnnotationStore(LIST, options);
@@ -153,7 +154,10 @@ it('a rule of the app that throws stops neither the disposal nor the next engine
 });
 
 it('`onLeaves` calls each listener until it unsubscribes, one added twice too', () => {
-  const { result } = renderHook(() => useAdapterSource({ current: null }));
+  const arrangement = createArrangement();
+  const { result } = renderHook(() =>
+    useAdapterSource({ current: null }, { current: null }, arrangement)
+  );
   const { source, leaves } = result.current;
   const listener = vi.fn();
   const off = source.onLeaves(listener);

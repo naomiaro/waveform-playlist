@@ -6,7 +6,8 @@
  * reorder is one `reorderTrack`), so a change during a drag came from
  * outside: an app's or an agent's `arrangement.undo()`, `reorderTrack`,
  * `removeTrack`. The change goes through; a mix change, another clip
- * loading or an edit elsewhere let the drag go on.
+ * loading or an edit elsewhere let the drag go on. A clip drag is also
+ * cancelled by a zoom: its preview was measured in pixels of the old one.
  *
  * Render-less, inside `ClipInteractionProvider`'s `DragDropProvider`
  * (`useDragDropManager` and `useDragDropMonitor` must be below it). It cancels
@@ -19,9 +20,11 @@ import React from 'react';
 import { useDragDropManager, useDragDropMonitor } from '@dnd-kit/react';
 import type { DragStartEvent } from '@dnd-kit/abstract';
 import { isLoadingClip } from '@waveform-playlist/core';
+import { isClipInPlace } from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
-import { useArrangement } from '../contexts/providerContexts';
+import { useArrangement, useZoom } from '../contexts/providerContexts';
 import { trackOfDragData } from '../utils/clipDragData';
+import { useCancelOnZoom } from './dragOutdated';
 
 /** What a drag holds of the arrangement when it starts. */
 export type DragSnapshot =
@@ -69,8 +72,8 @@ export function dragSnapshot(
 
 /**
  * True when the arrangement no longer holds what the drag started from: the
- * clip is gone, still loading or at other bounds; the track is gone or the
- * order of the tracks is another.
+ * clip is not in its place (engine's `isClipInPlace`, a held key's rule too);
+ * the track is gone or the order of the tracks is another.
  */
 export function dragChanged(arrangement: Arrangement, snapshot: DragSnapshot): boolean {
   const tracks = arrangement.getTracks();
@@ -79,18 +82,10 @@ export function dragChanged(arrangement: Arrangement, snapshot: DragSnapshot): b
     if (!ids.includes(snapshot.trackId) || ids.length !== snapshot.order.length) return true;
     return ids.some((id, i) => id !== snapshot.order[i]);
   }
-  const clip = tracks
-    .find((t) => t.id === snapshot.trackId)
-    ?.clips.find((c) => c.id === snapshot.clipId);
-  if (!clip || isLoadingClip(clip)) return true;
-  return (
-    clip.start !== snapshot.start ||
-    clip.duration !== snapshot.duration ||
-    clip.offset !== snapshot.offset
-  );
+  return !isClipInPlace(tracks, snapshot);
 }
 
-/** Cancels the drag in progress when an outside change to the arrangement touched it. */
+/** Cancels the drag in progress when a change to the arrangement or the zoom touched it. */
 export const DragWatch: React.FC = () => {
   const arrangement = useArrangement();
   const manager = useDragDropManager();
@@ -110,10 +105,8 @@ export const DragWatch: React.FC = () => {
   const handlers = React.useMemo(
     () => ({
       onDragStart: (event: DragStartEvent) => {
-        snapshotRef.current = dragSnapshot(
-          arrangementRef.current,
-          event.operation.source?.data as DragData | undefined
-        );
+        const data = event.operation.source?.data as DragData | undefined;
+        snapshotRef.current = dragSnapshot(arrangementRef.current, data);
       },
       onDragEnd: () => {
         snapshotRef.current = null;
@@ -123,16 +116,25 @@ export const DragWatch: React.FC = () => {
   );
   useDragDropMonitor(handlers);
 
-  React.useEffect(() => {
-    // Without a manager there is no drag to cancel.
-    if (!manager) return;
-    return arrangement.subscribe(() => {
+  const cancelIf = React.useCallback(
+    (changed: (snapshot: DragSnapshot) => boolean) => {
       const snapshot = snapshotRef.current;
-      if (!snapshot || !dragChanged(arrangement, snapshot)) return;
+      // Without a manager there is no drag to cancel.
+      if (!manager || !snapshot || !changed(snapshot)) return;
       snapshotRef.current = null;
       manager.actions.stop({ canceled: true });
-    });
-  }, [arrangement, manager]);
+    },
+    [manager]
+  );
+
+  React.useEffect(
+    () => arrangement.subscribe(() => cancelIf((snapshot) => dragChanged(arrangement, snapshot))),
+    [arrangement, cancelIf]
+  );
+
+  // The rows of a track reorder have no zoom.
+  const cancelClip = React.useCallback(() => cancelIf(({ kind }) => kind === 'clip'), [cancelIf]);
+  useCancelOnZoom(useZoom().samplesPerPixel, cancelClip);
 
   return null;
 };

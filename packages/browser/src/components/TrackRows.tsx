@@ -58,6 +58,7 @@ import {
   useWaveformRows,
 } from './waveformLayoutContext';
 import { useClipInteraction } from '../contexts/ClipInteractionContext';
+import { useClipDragsOfView } from '../providerInternals/useClipDragsOfView';
 import { FocusAfterClipChange, FollowHeldClip, useClipList, useClipOptionLabel } from './clipList';
 import { usePreviewedClipPeaks } from '../hooks/useTrimPreviewView';
 import { ChannelWithProgress } from './ChannelWithProgress';
@@ -716,6 +717,7 @@ export const WaveformTracks: React.FC<WaveformTracksProps> = ({
   }
   const clipList = useClipList(peaksDataArray, clipLabel);
   const listRef = useRef<HTMLDivElement | null>(null);
+  useClipDragsOfView(listRef, useClipInteraction().enabled);
   const untitledTrack = use(UntitledTrackContext);
   const listedTracks = useArrangementOptional()?.getTracks();
 

@@ -6,8 +6,8 @@
 // - With a `preview` source the moves are published there and the store
 //   changes once, on release. Without one it changes on every move.
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { renderHook, act, cleanup } from '@testing-library/react';
-import { startTransition, useEffect, useLayoutEffect, useState } from 'react';
+import { render, renderHook, act, cleanup } from '@testing-library/react';
+import { startTransition, use, useEffect, useLayoutEffect, useState } from 'react';
 import type { DragStartEvent, DragMoveEvent, DragEndEvent } from '@dnd-kit/abstract';
 import {
   CLIP_TIME_LIMIT_SECONDS,
@@ -34,8 +34,10 @@ const annotation = (id: string, start: number, end: number): AnnotationData =>
 
 const initial = () => [annotation('a', 0, 1), annotation('b', 1, 2), annotation('c', 3, 4)];
 
+const IDS = ['a', 'b', 'c'];
+
 const source = (annotationIndex: number, edge: 'start' | 'end') => ({
-  data: { annotationId: 'x', annotationIndex, edge },
+  data: { annotationId: IDS[annotationIndex], edge },
 });
 
 const startEvent = (annotationIndex: number, edge: 'start' | 'end') =>
@@ -50,7 +52,7 @@ const moveEvent = (annotationIndex: number, edge: 'start' | 'end', px: number) =
     to: { x: 100 + px, y: 0 },
   }) as unknown as DragMoveEvent;
 
-const endEvent = (canceled: boolean) => ({ canceled }) as unknown as DragEndEvent;
+const endEvent = (canceled: boolean) => ({ operation: {}, canceled }) as unknown as DragEndEvent;
 
 function setup(options: { preview?: boolean } = {}) {
   const preview = createValueSource<AnnotationData[] | null>(null);
@@ -925,7 +927,7 @@ describe('useAnnotationDragHandlers', () => {
       expect(byId(store, 'b')).toMatchObject({ start: 6, end: 7 });
     });
 
-    it('a tick-based annotation shows no preview: the drag does not start, one warning', () => {
+    it('a tick-based annotation shows no preview outside a provider: the drag does not start, one warning', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const ticks = [
         { ...annotation('a', 0, 1), startTick: 0, endTick: 960 },
@@ -942,7 +944,7 @@ describe('useAnnotationDragHandlers', () => {
       warn.mockRestore();
     });
 
-    it('a tick-based annotation is not dragged: one warning, and the store keeps its list', () => {
+    it('a tick-based annotation is not dragged outside a provider: one warning, and the store keeps its list', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const ticks = [
         { ...annotation('a', 0, 1), startTick: 0, endTick: 960 },
@@ -955,8 +957,8 @@ describe('useAnnotationDragHandlers', () => {
       run((h) => h.onDragEnd(endEvent(false)));
       expect(store.getAnnotations()).toBe(before);
       expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([
-        '[waveform-playlist] annotation "a" is tick-based: the React editor edits seconds-based ' +
-          'annotations only. The change is refused.',
+        '[waveform-playlist] annotation "a" is tick-based, and there is no tempo to move its ticks ' +
+          'by: that needs a WebAudioProvider whose engine is ready. The change is refused.',
       ]);
       warn.mockRestore();
     });
@@ -1473,7 +1475,7 @@ describe('useAnnotationDragHandlers at the clip-time limit (#1141)', () => {
   it('a drag under the multitrack view (no end) stops an end at the last time below the limit', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const L = CLIP_TIME_LIMIT_SECONDS;
-    const store = createAnnotationStore([annotation('z', L - 10, L - 5)]);
+    const store = createAnnotationStore([annotation('a', L - 10, L - 5)]);
     // WaveformRoot hands the drag `annotationEdgeEnd: Infinity`.
     const view = renderHook(() =>
       useAnnotationDragHandlers({
@@ -1491,4 +1493,87 @@ describe('useAnnotationDragHandlers at the clip-time limit (#1141)', () => {
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
   });
+});
+
+describe('useAnnotationDragHandlers: a render that is not on the screen yet', () => {
+  afterEach(cleanup);
+
+  // Another store, zoom and end arrive in a transition that a child holds open.
+  function mount() {
+    const never = new Promise<void>(() => {});
+    const Unfinished = () => {
+      use(never);
+      return null;
+    };
+    const shown = createAnnotationStore(initial());
+    const coming = createAnnotationStore(initial());
+    let handlers!: ReturnType<typeof useAnnotationDragHandlers>;
+    let change!: () => void;
+    let renderedComing = false;
+    const View = () => {
+      const [isComing, setIsComing] = useState(false);
+      change = () => setIsComing(true);
+      renderedComing ||= isComing;
+      const next = useAnnotationDragHandlers({
+        store: isComing ? coming : shown,
+        samplesPerPixel: isComing ? 2 * SAMPLES_PER_PIXEL : SAMPLES_PER_PIXEL,
+        sampleRate: SAMPLE_RATE,
+        duration: 10,
+        linkEndpoints: true,
+      });
+      // The committed handlers, as dnd-kit has them.
+      useLayoutEffect(() => {
+        handlers = next;
+      });
+      return isComing ? <Unfinished /> : null;
+    };
+    render(<View />);
+    return {
+      shown,
+      coming,
+      start: () => act(() => handlers.onDragStart(startEvent(0, 'end'))),
+      move: () => act(() => handlers.onDragMove(moveEvent(0, 'end', 30))),
+      changeStore: () => {
+        act(() => startTransition(change));
+        expect(renderedComing).toBe(true);
+      },
+    };
+  }
+
+  it('a drag that begins then moves the annotations on the screen, at the zoom there', () => {
+    const { shown, coming, start, move, changeStore } = mount();
+    changeStore();
+    start();
+    move();
+    expect(times(shown.getAnnotations())[0]).toEqual([0, 1.3]);
+    expect(times(coming.getAnnotations())).toEqual(times(initial()));
+  });
+
+  it('a drag that runs goes on', () => {
+    const { shown, start, move, changeStore } = mount();
+    start();
+    changeStore();
+    move();
+    expect(times(shown.getAnnotations())[0]).toEqual([0, 1.3]);
+  });
+});
+
+it('a drag moves the annotation its handle names, where the store has it at another index', () => {
+  const store = createAnnotationStore(initial().slice(1));
+  const { result } = renderHook(() =>
+    useAnnotationDragHandlers({
+      store,
+      samplesPerPixel: SAMPLES_PER_PIXEL,
+      sampleRate: SAMPLE_RATE,
+      duration: 10,
+      linkEndpoints: false,
+    })
+  );
+  // Drawn as the second box, before `a` was removed: index 1 is `c` now.
+  act(() => result.current.onDragStart(startEvent(1, 'end')));
+  act(() => result.current.onDragMove(moveEvent(1, 'end', 30)));
+  expect(times(store.getAnnotations())).toEqual([
+    [1, 2.3],
+    [3, 4],
+  ]);
 });

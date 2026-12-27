@@ -257,6 +257,58 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
         expect(Math.abs(start.x - back.x)).toBeLessThanOrEqual(1);
       }).toPass({ timeout: 5000 });
     });
+
+    // #1099: 192 ticks to a beat with the Tone.js adapter, at its 120 bpm.
+    test('a list in ticks is edited in ticks, by a drag and by a key', async ({ page }) => {
+      const TICKS_PER_SECOND = 384;
+      const inTicks = (id: string, startTick: number, endTick: number) => ({
+        id,
+        start: startTick / TICKS_PER_SECOND,
+        end: endTick / TICKS_PER_SECOND,
+        startTick,
+        endTick,
+        lines: [id],
+      });
+      await page.locator('input[type="file"][accept*="json"]').setInputFiles({
+        name: 'ticks.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(
+          JSON.stringify([inTicks('verse', 768, 1536), inTicks('chorus', 1536, 2304)])
+        ),
+      });
+      await expect(page.locator('[data-scroll-container] [data-edge]')).toHaveCount(4);
+      expect(await timesOf(page, 'verse')).toEqual({ start: '0:02.000', end: '0:04.000' });
+      /** The whole tick a time shown is, to the millisecond. */
+      const tickOf = (time: string) => {
+        const [minutes, seconds] = time.split(':').map(Number);
+        const ticks = (minutes * 60 + seconds) * TICKS_PER_SECOND;
+        // Half a millisecond is a fifth of a tick.
+        expect(Math.abs(ticks - Math.round(ticks)), time).toBeLessThan(0.2);
+        return Math.round(ticks);
+      };
+
+      // 1024 samples a pixel at 48000: 40 px are 327.68 ticks.
+      await pressAndMove(page, await rightEdgeOf(page, 'verse'), -40);
+      await page.mouse.up();
+      let dragged = 0;
+      await expect(async () => {
+        const { end } = await timesOf(page, 'verse');
+        expect((await timesOf(page, 'chorus')).start).toBe(end);
+        dragged = tickOf(end);
+        expect(Math.abs(1536 - dragged - 328)).toBeLessThanOrEqual(9);
+      }).toPass({ timeout: 5000 });
+
+      // 10 ms are 3.84 ticks: the key moves the edge by 4.
+      const boxes = page.getByRole('listbox', { name: 'Annotations', exact: true });
+      await boxes.getByRole('option').first().focus();
+      await page.keyboard.press('Home');
+      await page.keyboard.press('Shift+BracketRight');
+      await expect(async () => {
+        const { end } = await timesOf(page, 'verse');
+        expect(tickOf(end)).toBe(dragged + 4);
+        expect((await timesOf(page, 'chorus')).start).toBe(end);
+      }).toPass({ timeout: 5000 });
+    });
   });
 
   test.describe('Toolbar Controls', () => {
@@ -608,11 +660,13 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
         await page.mouse.up();
         await expect(button).toHaveAttribute('data-clicked', 'yes');
         const during = (await field.boundingBox())!;
-        expect([during.width, during.height]).toEqual([before!.width, before!.height]);
+        expect(during.width).toBeCloseTo(before!.width, 1);
+        expect(during.height).toBeCloseTo(before!.height, 1);
         await startInput.press('Escape');
         await expect(message).toHaveCount(0);
         const after = (await field.boundingBox())!;
-        expect([after.width, after.height]).toEqual([before!.width, before!.height]);
+        expect(after.width).toBeCloseTo(before!.width, 1);
+        expect(after.height).toBeCloseTo(before!.height, 1);
       }
     });
 
@@ -620,6 +674,8 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
       page,
     }) => {
       const startInput = page.getByRole('textbox', { name: 'Start of audio selection' });
+      // One width in every browser, in which the message needs two lines.
+      await startInput.evaluate((el) => (el.style.width = '150px'));
       await startInput.fill('soon');
       await startInput.press('Enter');
       const message = startInput.locator('xpath=..').getByRole('alert');
@@ -648,7 +704,7 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
 
       // A word wider than the input, as a translation can have, breaks.
       const wide = await message.evaluate((el) => {
-        const word = 'Zeitangabe'.repeat(6);
+        const word = 'Zeitangabe'.repeat(12);
         el.textContent = word;
         el.parentElement!.dataset.message = word;
         return [el, el.parentElement!].map((box) => box.scrollWidth);

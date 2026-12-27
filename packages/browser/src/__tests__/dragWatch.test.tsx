@@ -17,11 +17,18 @@ vi.mock('../workers/peaksWorker', () => ({
 
 import { act, cleanup } from '@testing-library/react';
 import React from 'react';
-import { useDragDropManager } from '@dnd-kit/react';
+import { useDragDropManager, useDraggable } from '@dnd-kit/react';
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
 import { WaveformEditor } from '../components/Waveform';
+import { ClipInteractionOptions } from '../contexts/ClipInteractionContext';
 import { renderWithArrangement } from './helpers/arrangementProvider';
-import { useSelectedClipId, useSelectedTrackId } from '../contexts/providerContexts';
+import {
+  useEditorControls,
+  useEngineRefs,
+  useSelectedClipId,
+  useSelectedTrackId,
+  useZoom,
+} from '../contexts/providerContexts';
 import { clip, fakeBuffer, fakeLoads, flush, loading, track, RATE } from './helpers/engineHarness';
 import { dragChanged, dragSnapshot } from '../providerInternals/DragWatch';
 import { createArrangement } from '@waveform-playlist/engine';
@@ -34,8 +41,12 @@ if (typeof globalThis.requestAnimationFrame === 'undefined') {
 
 type Manager = NonNullable<ReturnType<typeof useDragDropManager>>;
 let manager: Manager | null = null;
+let engineRefs: ReturnType<typeof useEngineRefs> | null = null;
+let zoom: ReturnType<typeof useEditorControls> & ReturnType<typeof useZoom>;
 const Probe: React.FC = () => {
   manager = useDragDropManager();
+  engineRefs = useEngineRefs();
+  zoom = { ...useEditorControls(), ...useZoom() };
   return null;
 };
 
@@ -150,6 +161,349 @@ describe('an outside change cancels a React drag (#848)', () => {
     });
     expect(dragging()).toBe(false);
     expect(trimClip).not.toHaveBeenCalled();
+  });
+
+  it('a tempo change during a trim stops it when it moves the clip, and not when it does not', async () => {
+    const at = (id: string, startTick: number) => ({
+      ...clip(id, startTick / 1920, 1),
+      startTick,
+    });
+    mount([track('A', [at('first', 0), at('later', 3840)])]);
+    await act(flush);
+    for (const [id, goesOn] of [
+      ['first', true],
+      ['later', false],
+    ] as const) {
+      await startDrag(draggableOf(id, 'right'));
+      await act(async () => {
+        engineRefs!.playoutRef.current!.setTempo(goesOn ? 60 : 90);
+        await flush();
+      });
+      expect(dragging()).toBe(goesOn);
+      await act(async () => {
+        manager!.actions.stop({ canceled: true });
+        await flush();
+      });
+    }
+  });
+
+  it.each([
+    ['a trim of the left edge', 'left'],
+    ['a trim of the right edge', 'right'],
+    ['a move', undefined],
+  ] as const)('a zoom during %s stops it: nothing is stored, no undo step', async (_what, edge) => {
+    const view = mount([track('A', [clip('c', 2, 1)])]);
+    await act(flush);
+    const trimClip = vi.spyOn(view.arrangement, 'trimClip');
+    const moveClip = vi.spyOn(view.arrangement, 'moveClip');
+    const boxWidth = () =>
+      parseFloat(getComputedStyle(view.container.querySelector('[data-clip-container]')!).width);
+    const width = boxWidth();
+    const levels = zoom.samplesPerPixel;
+    await startDrag(draggableOf('c', edge));
+    await act(async () => {
+      manager!.actions.move({ to: { x: edge === 'left' ? 310 : 290, y: 10 } });
+      await flush();
+    });
+    if (edge) expect(boxWidth()).toBeLessThan(width);
+    await act(async () => {
+      zoom.zoomOut();
+      await flush();
+    });
+    expect(dragging()).toBe(false);
+    expect(boxWidth()).toBeCloseTo((width * levels) / zoom.samplesPerPixel, -0.5);
+    await moveAndDrop(250);
+    expect(trimClip).not.toHaveBeenCalled();
+    expect(moveClip).not.toHaveBeenCalled();
+    expect(view.arrangement.canUndo).toBe(false);
+  });
+
+  it('a zoom stops the drag in the commit that draws it, before a paint', async () => {
+    const stopsInCommit: number[] = [];
+    let stop: { mock: { calls: unknown[] } } | undefined;
+    // Its layout effect runs after those of what is inside it, and before a passive one.
+    const Outside: React.FC<React.PropsWithChildren> = ({ children }) => {
+      const { samplesPerPixel } = useZoom();
+      React.useLayoutEffect(() => {
+        if (stop) stopsInCommit.push(stop.mock.calls.length);
+      }, [samplesPerPixel]);
+      return children;
+    };
+    renderWithArrangement([track('A', [clip('c', 2, 1)])], {
+      children: (
+        <Outside>
+          <ClipInteractionProvider>
+            <Probe />
+            <WaveformEditor />
+          </ClipInteractionProvider>
+        </Outside>
+      ),
+    });
+    await act(flush);
+    await startDrag(draggableOf('c', 'left'));
+    stop = vi.spyOn(manager!.actions, 'stop');
+    await act(async () => {
+      zoom.zoomOut();
+      await flush();
+    });
+    expect(stopsInCommit).toEqual([1]);
+  });
+
+  it('a drag released before the zoom is drawn is cancelled', async () => {
+    const view = mount([track('A', [clip('c', 2, 1)])]);
+    await act(flush);
+    const trimClip = vi.spyOn(view.arrangement, 'trimClip');
+    await startDrag(draggableOf('c', 'right'));
+    await act(async () => {
+      manager!.actions.move({ to: { x: 290, y: 10 } });
+      await flush();
+    });
+    const drawn = zoom.samplesPerPixel;
+    await act(async () => {
+      zoom.zoomOut();
+      expect(zoom.samplesPerPixel).toBe(drawn);
+      manager!.actions.stop();
+      await flush();
+    });
+    expect(zoom.samplesPerPixel).not.toBe(drawn);
+    expect(trimClip).not.toHaveBeenCalled();
+  });
+
+  it('a zoom there and back before it is drawn leaves the drag', async () => {
+    const view = mount([track('A', [clip('c', 2, 1)])]);
+    await act(flush);
+    const trimClip = vi.spyOn(view.arrangement, 'trimClip');
+    await startDrag(draggableOf('c', 'right'));
+    await act(async () => {
+      zoom.zoomOut();
+      zoom.zoomIn();
+      await flush();
+    });
+    expect(dragging()).toBe(true);
+    await moveAndDrop(290);
+    expect(trimClip).toHaveBeenCalledTimes(1);
+  });
+
+  it('a drag that starts before the zoom is drawn stops when it is', async () => {
+    mount([track('A', [clip('c', 2, 1)])]);
+    await act(flush);
+    const id = draggableOf('c', 'right');
+    await act(async () => {
+      zoom.zoomOut();
+      manager!.actions.setDragSource(id);
+      manager!.actions.start({ source: id, coordinates: { x: 300, y: 10 } });
+      await flush();
+      expect(dragging()).toBe(true);
+    });
+    await act(flush);
+    expect(dragging()).toBe(false);
+  });
+
+  describe('the clips stop being editable while one is held', () => {
+    interface Page {
+      enabled: boolean;
+      shown: 'visible' | 'hidden';
+      removed?: boolean;
+    }
+    let setPage: (page: Page) => void;
+    const View: React.FC = () => {
+      const [{ enabled, shown, removed }, set] = React.useState<Page>({
+        enabled: true,
+        shown: 'visible',
+      });
+      setPage = set;
+      return (
+        <ClipInteractionOptions enabled={enabled}>
+          <React.Activity mode={shown}>{!removed && <WaveformEditor />}</React.Activity>
+        </ClipInteractionOptions>
+      );
+    };
+    const mountViews = async (views: number) => {
+      const view = renderWithArrangement([track('A', [clip('c', 2, 1)])], {
+        children: (
+          <ClipInteractionProvider>
+            <Probe />
+            {views > 1 && <WaveformEditor />}
+            <View />
+          </ClipInteractionProvider>
+        ),
+      });
+      await act(flush);
+      return {
+        trimClip: vi.spyOn(view.arrangement, 'trimClip'),
+        moveClip: vi.spyOn(view.arrangement, 'moveClip'),
+      };
+    };
+    const change = (page: Page) =>
+      act(async () => {
+        setPage(page);
+        await flush();
+      });
+
+    const changes: Array<[string, Page]> = [
+      ['clip editing is switched off', { enabled: false, shown: 'visible' }],
+      ['the view is hidden', { enabled: true, shown: 'hidden' }],
+      ['the view is removed', { enabled: true, shown: 'visible', removed: true }],
+    ];
+    for (const [does, page] of changes) {
+      it.each(['left', 'right', undefined] as const)(
+        `${does}: the drag stops as cancelled (edge: %s)`,
+        async (edge) => {
+          const { trimClip, moveClip } = await mountViews(1);
+          await startDrag(draggableOf('c', edge));
+          await act(async () => {
+            manager!.actions.move({ to: { x: 310, y: 10 } });
+            await flush();
+          });
+          expect(dragging()).toBe(true);
+          await change(page);
+          expect(dragging()).toBe(false);
+          await moveAndDrop(250);
+          expect(trimClip).not.toHaveBeenCalled();
+          expect(moveClip).not.toHaveBeenCalled();
+        }
+      );
+    }
+
+    // Hidden, the provider finishes no render, and dnd-kit's end waits for one.
+    it.each([
+      ['held', false],
+      ['held, and let go meanwhile', true],
+    ])('the provider of a clip %s is hidden: the drag is over at once', async (_name, isLetGo) => {
+      let show: (mode: 'visible' | 'hidden') => void;
+      const Page: React.FC = () => {
+        const [mode, setMode] = React.useState<'visible' | 'hidden'>('visible');
+        show = setMode;
+        return (
+          <React.Activity mode={mode}>
+            <ClipInteractionProvider>
+              <Probe />
+              <WaveformEditor />
+            </ClipInteractionProvider>
+          </React.Activity>
+        );
+      };
+      const { arrangement } = renderWithArrangement([track('A', [clip('c', 2, 1)])], {
+        children: <Page />,
+      });
+      await act(flush);
+      const trimClip = vi.spyOn(arrangement, 'trimClip');
+      const setMode = (mode: 'visible' | 'hidden') =>
+        act(async () => {
+          show(mode);
+          await flush();
+        });
+      await startDrag(draggableOf('c', 'right'));
+      const { renderer } = manager!;
+      await setMode('hidden');
+      expect(manager!.dragOperation.status.idle).toBe(true);
+      expect(manager!.renderer).toBe(renderer);
+      if (isLetGo) await moveAndDrop(250);
+      expect(trimClip).not.toHaveBeenCalled();
+
+      await setMode('visible');
+      expect(manager!.dragOperation.status.idle).toBe(true);
+      await startDrag(draggableOf('c', 'right'));
+      await moveAndDrop(290);
+      expect(trimClip).toHaveBeenCalledTimes(1);
+      expect(manager!.dragOperation.status.idle).toBe(true);
+    });
+
+    it('a view that is not the one of the drag leaves it', async () => {
+      await mountViews(2);
+      const first = document.querySelector('[data-clip-container]')!;
+      const draggable = manager!.registry.draggables.get(draggableOf('c'))!;
+      (draggable as unknown as { element: Element }).element = first;
+      await startDrag(String(draggable.id));
+      await change({ enabled: false, shown: 'visible' });
+      expect(dragging()).toBe(true);
+      await act(async () => {
+        manager!.actions.stop({ canceled: true });
+        await flush();
+      });
+    });
+
+    it('a drag that has ended is not stopped again', async () => {
+      await mountViews(1);
+      await startDrag(draggableOf('c', 'right'));
+      await moveAndDrop(290);
+      const stop = vi.spyOn(manager!.actions, 'stop');
+      await change({ enabled: false, shown: 'visible' });
+      expect(stop).not.toHaveBeenCalled();
+    });
+
+    it('switched off between the press and its first move: no drag starts', async () => {
+      const { trimClip } = await mountViews(1);
+      const id = draggableOf('c', 'right');
+      const pressed = manager!.registry.draggables.get(id)!;
+      await change({ enabled: false, shown: 'visible' });
+      await act(async () => {
+        // The sensor starts the draggable it was pressed on.
+        manager!.actions.start({ source: pressed, coordinates: { x: 300, y: 10 } });
+        await flush();
+      });
+      expect(dragging()).toBe(false);
+      expect(trimClip).not.toHaveBeenCalled();
+    });
+
+    it.each(['right', undefined] as const)(
+      'released while a style of the page hides the clip (edge: %s): nothing is stored',
+      async (edge) => {
+        const { trimClip, moveClip } = await mountViews(1);
+        await startDrag(draggableOf('c', edge));
+        await act(async () => {
+          manager!.actions.move({ to: { x: 290, y: 10 } });
+          await flush();
+        });
+        const { element } = manager!.dragOperation.source as unknown as { element: Element };
+        Object.assign(element, { checkVisibility: () => false });
+        await moveAndDrop(280);
+        expect(trimClip).not.toHaveBeenCalled();
+        expect(moveClip).not.toHaveBeenCalled();
+      }
+    );
+  });
+
+  it('a zoom during a track reorder leaves it', async () => {
+    const Grip: React.FC = () => {
+      const { ref } = useDraggable({ id: 'grip', data: { kind: 'track-reorder', trackId: 'A' } });
+      return <div ref={ref} />;
+    };
+    renderWithArrangement([track('A', [clip('c', 2, 1)]), track('B', [clip('d', 0, 1)])], {
+      children: (
+        <ClipInteractionProvider>
+          <Probe />
+          <Grip />
+        </ClipInteractionProvider>
+      ),
+    });
+    await act(flush);
+    await startDrag('grip');
+    await act(async () => {
+      zoom.zoomOut();
+      await flush();
+    });
+    expect(dragging()).toBe(true);
+    await act(async () => {
+      manager!.actions.stop({ canceled: true });
+      await flush();
+    });
+  });
+
+  it('a zoom that is at its end already leaves the trim', async () => {
+    mount([track('A', [clip('c', 2, 1)])]);
+    await act(flush);
+    for (let i = 0; i < 20; i++) act(() => zoom.zoomOut());
+    await startDrag(draggableOf('c', 'right'));
+    await act(async () => {
+      zoom.zoomOut();
+      await flush();
+    });
+    expect(dragging()).toBe(true);
+    await act(async () => {
+      manager!.actions.stop({ canceled: true });
+      await flush();
+    });
   });
 
   it('another clip loading does not stop a clip drag; the drop moves the clip', async () => {
