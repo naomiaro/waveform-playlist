@@ -34,8 +34,9 @@ vi.mock('../TonePlayout', () => {
           setVolume: vi.fn(),
           setPan: vi.fn(),
         }),
-        getTrackIds: vi.fn().mockReturnValue([]),
+        heldTrackIds: vi.fn().mockReturnValue([]),
         removeTrack: vi.fn(),
+        takeOutTrack: vi.fn(),
         replaceTrackClips: vi.fn().mockReturnValue(false),
         resumeTrackMidPlayback: vi.fn(),
         dispose: vi.fn(),
@@ -269,11 +270,11 @@ describe('createToneAdapter', () => {
         .value;
 
       // Second setTracks should NOT dispose — incremental update
-      firstInstance.getTrackIds.mockReturnValue(['t1']);
+      firstInstance.heldTrackIds.mockReturnValue(['t1']);
       adapter.setTracks([makeTrack('t2', [clip])]);
       expect(firstInstance.dispose).not.toHaveBeenCalled();
       // Old track removed, new track added
-      expect(firstInstance.removeTrack).toHaveBeenCalledWith('t1');
+      expect(firstInstance.takeOutTrack).toHaveBeenCalledWith('t1');
     });
 
     // #752: a track's effects come from the adapter's `trackEffects` lookup,
@@ -457,7 +458,7 @@ describe('createToneAdapter', () => {
       const callback = instance.setOnPlaybackComplete.mock.calls[0][0];
 
       // Incremental update — same playout, callback still valid
-      instance.getTrackIds.mockReturnValue(['t1']);
+      instance.heldTrackIds.mockReturnValue(['t1']);
       adapter.setTracks([makeTrack('t1', [clip])]);
 
       // Callback fires — resets isPlaying (not stale, same playout)
@@ -653,9 +654,14 @@ describe('createToneAdapter', () => {
     // companion id for any control to forward to.
     describe('one playout track per track', () => {
       function everyIdTouched(instance: Record<string, ReturnType<typeof vi.fn>>): string[] {
-        return ['getTrack', 'setMute', 'setSolo', 'removeTrack', 'resumeTrackMidPlayback'].flatMap(
-          (method) => instance[method].mock.calls.map((call) => String(call[0]))
-        );
+        return [
+          'getTrack',
+          'setMute',
+          'setSolo',
+          'removeTrack',
+          'takeOutTrack',
+          'resumeTrackMidPlayback',
+        ].flatMap((method) => instance[method].mock.calls.map((call) => String(call[0])));
       }
 
       it.each(['audio', 'midi'] as const)('controls of a %s track address only its id', (kind) => {
@@ -725,7 +731,7 @@ describe('createToneAdapter', () => {
         adapter.updateTrack!('t1', track);
 
         expect(instance.replaceTrackClips).not.toHaveBeenCalled();
-        expect(instance.removeTrack).toHaveBeenCalledWith('t1');
+        expect(instance.takeOutTrack).toHaveBeenCalledWith('t1');
         expect(instance.addMidiTrack).toHaveBeenCalledTimes(2);
       });
 
@@ -738,7 +744,7 @@ describe('createToneAdapter', () => {
 
         adapter.updateTrack!('t1', makeTrack('t1', [], 'midi'));
 
-        expect(instance.removeTrack).toHaveBeenCalledWith('t1');
+        expect(instance.takeOutTrack).toHaveBeenCalledWith('t1');
         expect(instance.addMidiTrack).toHaveBeenCalledTimes(1);
       });
     });
@@ -869,7 +875,7 @@ describe('createToneAdapter', () => {
       adapter.setLoop(true, 2.0, 6.0);
 
       const instance = (TonePlayout as unknown as ReturnType<typeof vi.fn>).mock.results[0].value;
-      instance.getTrackIds.mockReturnValue(['t1']);
+      instance.heldTrackIds.mockReturnValue(['t1']);
 
       // Incremental update — same playout, loop state persists
       adapter.setTracks([makeTrack('t2', [clip])]);
@@ -892,7 +898,7 @@ describe('createToneAdapter', () => {
       expect(instance.init).toHaveBeenCalled();
 
       // Incremental update — no new playout, no re-init needed
-      instance.getTrackIds.mockReturnValue(['t1']);
+      instance.heldTrackIds.mockReturnValue(['t1']);
       adapter.setTracks([makeTrack('t2', [clip])]);
 
       // Only one TonePlayout instance was ever created
@@ -907,7 +913,7 @@ describe('createToneAdapter', () => {
       // No init() call
 
       const instance = (TonePlayout as unknown as ReturnType<typeof vi.fn>).mock.results[0].value;
-      instance.getTrackIds.mockReturnValue(['t1']);
+      instance.heldTrackIds.mockReturnValue(['t1']);
       adapter.setTracks([makeTrack('t2', [clip])]);
 
       // Same playout, no re-init
@@ -1246,7 +1252,7 @@ describe('createToneAdapter', () => {
 
       adapter.setSoundFontCache(loadedCache);
 
-      expect(instance.removeTrack).toHaveBeenCalledWith('t1');
+      expect(instance.takeOutTrack).toHaveBeenCalledWith('t1');
       expect(instance.addSoundFontTrack).toHaveBeenCalledTimes(1);
       expect(instance.addSoundFontTrack.mock.calls[0][0].soundFontCache).toBe(loadedCache);
       expect(instance.applyInitialSoloState).toHaveBeenCalled();
@@ -1266,8 +1272,8 @@ describe('createToneAdapter', () => {
 
       // Audio track was not removed or re-added
       expect(instance.addTrack).toHaveBeenCalledTimes(1);
-      expect(instance.removeTrack).not.toHaveBeenCalledWith('audio');
-      expect(instance.removeTrack).toHaveBeenCalledWith('midi');
+      expect(instance.takeOutTrack).not.toHaveBeenCalledWith('audio');
+      expect(instance.takeOutTrack).toHaveBeenCalledWith('midi');
     });
 
     it('reverts to PolySynth when called with undefined', () => {
@@ -1281,7 +1287,7 @@ describe('createToneAdapter', () => {
 
       adapter.setSoundFontCache(undefined);
 
-      expect(instance.removeTrack).toHaveBeenCalledWith('t1');
+      expect(instance.takeOutTrack).toHaveBeenCalledWith('t1');
       expect(instance.addMidiTrack).toHaveBeenCalledTimes(1);
     });
 
@@ -1292,13 +1298,13 @@ describe('createToneAdapter', () => {
       ]);
 
       const instance = (TonePlayout as unknown as ReturnType<typeof vi.fn>).mock.results[0].value;
-      instance.removeTrack.mockClear();
+      instance.takeOutTrack.mockClear();
       instance.addSoundFontTrack.mockClear();
       instance.applyInitialSoloState.mockClear();
 
       adapter.setSoundFontCache(loadedCache);
 
-      expect(instance.removeTrack).not.toHaveBeenCalled();
+      expect(instance.takeOutTrack).not.toHaveBeenCalled();
       expect(instance.addSoundFontTrack).not.toHaveBeenCalled();
       expect(instance.applyInitialSoloState).not.toHaveBeenCalled();
     });
@@ -1320,7 +1326,7 @@ describe('createToneAdapter', () => {
       (lateCache as unknown as { isLoaded: boolean }).isLoaded = true;
       adapter.setSoundFontCache(lateCache);
 
-      expect(instance.removeTrack).toHaveBeenCalledWith('t1');
+      expect(instance.takeOutTrack).toHaveBeenCalledWith('t1');
       expect(instance.addSoundFontTrack).toHaveBeenCalledTimes(1);
     });
 
@@ -1361,11 +1367,11 @@ describe('createToneAdapter', () => {
       adapter.removeTrack!('t1');
 
       const instance = (TonePlayout as unknown as ReturnType<typeof vi.fn>).mock.results[0].value;
-      instance.removeTrack.mockClear();
+      instance.takeOutTrack.mockClear();
 
       adapter.setSoundFontCache(loadedCache);
 
-      expect(instance.removeTrack).not.toHaveBeenCalled();
+      expect(instance.takeOutTrack).not.toHaveBeenCalled();
       expect(instance.addSoundFontTrack).not.toHaveBeenCalled();
     });
 
@@ -1423,7 +1429,7 @@ describe('createToneAdapter', () => {
       );
       expect(swappedIds).toEqual(['m1', 'm2']);
       expect(instance.addTrack).toHaveBeenCalledTimes(1);
-      expect(instance.removeTrack).not.toHaveBeenCalledWith('audio');
+      expect(instance.takeOutTrack).not.toHaveBeenCalledWith('audio');
       expect(instance.applyInitialSoloState).toHaveBeenCalledTimes(1);
     });
 
@@ -1435,13 +1441,13 @@ describe('createToneAdapter', () => {
       ]);
 
       const instance = (TonePlayout as unknown as ReturnType<typeof vi.fn>).mock.results[0].value;
-      instance.removeTrack.mockClear();
+      instance.takeOutTrack.mockClear();
       instance.addMidiTrack.mockClear();
       instance.applyInitialSoloState.mockClear();
 
       adapter.setSoundFontCache(unloadedCache);
 
-      expect(instance.removeTrack).not.toHaveBeenCalled();
+      expect(instance.takeOutTrack).not.toHaveBeenCalled();
       expect(instance.addMidiTrack).not.toHaveBeenCalled();
       expect(instance.addSoundFontTrack).not.toHaveBeenCalled();
       expect(instance.applyInitialSoloState).not.toHaveBeenCalled();
@@ -1459,7 +1465,7 @@ describe('createToneAdapter', () => {
       ]);
 
       const instance = (TonePlayout as unknown as ReturnType<typeof vi.fn>).mock.results[0].value;
-      instance.removeTrack.mockImplementationOnce(() => {
+      instance.takeOutTrack.mockImplementationOnce(() => {
         throw new Error('cross-context connect failure');
       });
 
@@ -1506,7 +1512,7 @@ describe('createToneAdapter', () => {
 
       adapter.setSoundFontCache(loadedCache);
 
-      expect(instance.removeTrack).toHaveBeenCalledWith('t2');
+      expect(instance.takeOutTrack).toHaveBeenCalledWith('t2');
       expect(instance.addSoundFontTrack).toHaveBeenCalledTimes(1);
     });
 

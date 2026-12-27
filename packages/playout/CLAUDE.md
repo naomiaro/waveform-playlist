@@ -24,7 +24,7 @@ The adapter plays every tempo and ramp of the arrangement and knows none of them
 
 ## Correctness Invariants
 
-- **TonePlayout owns solo-aware muting** — manual mute changes store `manualMuteState` and route through `updateSoloMuting()`; never call `track.setMute()` directly for a manual toggle, or a non-soloed track becomes audible during an active solo.
+- **TonePlayout owns solo-aware muting** — manual mute changes store `manualMuteState` and route through `updateSoloMuting()`; never call `track.setMute()` directly for a manual toggle, or a non-soloed track becomes audible during an active solo. A path that builds a track again takes it out with `takeOutTrack()` and then calls `applyInitialSoloState()`: `removeTrack()` would let the others sound in between. A soloed track with nothing to play has no track there, and its solo is held all the same (`setSolo()` takes any id, as the native transport does).
 - **Tone.js catches NOTHING in the tick chain** — `ToneEvent._tick → Transport._processTick → Clock._loop` are all unguarded (verified in 15.1.22 source). Every `Part`/`Transport.schedule` callback must contain its own failures in try/catch, or one throw aborts every other same-tick event across ALL tracks.
 - **MediaStream has no `ended`/`inactive` events** — `ended` is track-level and fires only on remote end/device removal; a local `track.stop()` fires NO event (per spec). `getMediaStreamSource` auto-cleanup covers remote ends only; local teardown requires `releaseMediaStreamSource()`.
 
