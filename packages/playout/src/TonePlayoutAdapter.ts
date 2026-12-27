@@ -200,10 +200,16 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
 
   // Add a single PlayoutTrack to the playout (shared by buildPlayout and addTrack)
   function addTrackToPlayout(p: TonePlayout, track: PlayoutTrack): void {
-    if (trackKind(track) === 'midi') {
-      addMidiTrackToPlayout(p, track);
-    } else {
-      addAudioTrackToPlayout(p, track);
+    try {
+      if (trackKind(track) === 'midi') {
+        addMidiTrackToPlayout(p, track);
+      } else {
+        addAudioTrackToPlayout(p, track);
+      }
+    } finally {
+      // Nothing to play, or it could not be built: its solo counts all the
+      // same, as on the native transport.
+      if (track.soloed && !p.getTrack(track.id)) p.setSolo(track.id, true);
     }
   }
 
@@ -294,6 +300,8 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
     },
 
     setTracks(tracks: readonly PlayoutTrack[]): void {
+      // Also those with nothing to play, whose solo the playout holds.
+      const oldTrackIds = new Set(_currentTracks.keys());
       _currentTracks.clear();
       _midiTrackBuild.clear();
       for (const track of tracks) {
@@ -306,7 +314,6 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
       }
       // Incremental: diff by track ID — only remove/add what changed
       const newTrackIds = new Set(tracks.map((t) => t.id));
-      const oldTrackIds = new Set(playout.getTrackIds());
 
       // Remove tracks no longer present
       for (const id of oldTrackIds) {
@@ -578,7 +585,7 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
       if (!playout) return;
 
       const effective = cache?.isLoaded ? cache : null;
-      let changed = false;
+      const swapped: TrackId[] = [];
 
       for (const track of _currentTracks.values()) {
         if (trackKind(track) !== 'midi') continue;
@@ -594,11 +601,8 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
         // via the error boundary).
         try {
           playout.takeOutTrack(midiTrackId);
-          addMidiTrackToPlayout(playout, track);
-          if (_isPlaying) {
-            playout.resumeTrackMidPlayback(midiTrackId);
-          }
-          changed = true;
+          addTrackToPlayout(playout, track);
+          swapped.push(midiTrackId);
         } catch (err) {
           console.warn(
             `[waveform-playlist] SoundFont swap failed for track "${track.id}": ` + String(err)
@@ -606,8 +610,19 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
         }
       }
 
-      if (changed) {
-        playout.applyInitialSoloState();
+      if (swapped.length === 0) return;
+      playout.applyInitialSoloState();
+      if (!_isPlaying) return;
+      // After the muting: a silent track would be heard until then.
+      for (const id of swapped) {
+        try {
+          playout.resumeTrackMidPlayback(id);
+        } catch (err) {
+          console.warn(
+            `[waveform-playlist] Track "${id}" could not go on after a SoundFont swap: ` +
+              String(err)
+          );
+        }
       }
     },
 

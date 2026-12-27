@@ -183,9 +183,7 @@ export class TonePlayout {
    * @internal
    */
   takeOutTrack(trackId: TrackId): void {
-    const track = this.tracks.get(trackId);
-    if (!track) return;
-    track.dispose();
+    this.tracks.get(trackId)?.dispose();
     this.tracks.delete(trackId);
     this.manualMuteState.delete(trackId);
     this.soloedTracks.delete(trackId);
@@ -478,17 +476,15 @@ export class TonePlayout {
     this._masterChainNode = null;
   }
 
+  /** Also for an id with no track here: a soloed track with nothing to play keeps the others silent. */
   setSolo(trackId: TrackId, soloed: boolean): void {
-    const track = this.tracks.get(trackId);
-    if (track) {
-      track.setSolo(soloed);
-      if (soloed) {
-        this.soloedTracks.add(trackId);
-      } else {
-        this.soloedTracks.delete(trackId);
-      }
-      this.updateSoloMuting();
+    this.tracks.get(trackId)?.setSolo(soloed);
+    if (soloed) {
+      this.soloedTracks.add(trackId);
+    } else {
+      this.soloedTracks.delete(trackId);
     }
+    this.updateSoloMuting();
   }
 
   private updateSoloMuting(): void {
