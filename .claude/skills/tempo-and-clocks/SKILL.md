@@ -9,7 +9,7 @@ description: Use when changing, designing or reviewing code that converts betwee
 
 Where a statement comes from:
 
-- **(guide)**: one of the two guides, [Clocking](https://midimaze.com/articles/clocking-midi-and-word-clock) and [Tempo Mapping and Warping](https://midimaze.com/articles/tempo-mapping-and-warping-module-intro). Both are overview pages (read on 2026-12-27). Of the lessons they list, only the texts of "Ticks and Samples", "Putting Bar 1 on the Downbeat", "Identify Beat", "Mapping a Free-Time Performance", "Elastic Audio Algorithms", "Warp View in Pro Tools" and the first three steps of "Audio Remixing with Elastic Audio, TCE Trim, and Soundbase" were read, pasted by the maintainer; a statement from one of them names it. The guides back nothing deeper than what is marked.
+- **(guide)**: one of the two guides, [Clocking](https://midimaze.com/articles/clocking-midi-and-word-clock) and [Tempo Mapping and Warping](https://midimaze.com/articles/tempo-mapping-and-warping-module-intro). Both are overview pages (read on 2026-12-27). Of the lessons they list, only the texts of "Ticks and Samples", "Putting Bar 1 on the Downbeat", "Identify Beat", "Mapping a Free-Time Performance", "Elastic Audio Algorithms", "Warp View in Pro Tools", the first three steps of "Audio Remixing with Elastic Audio, TCE Trim, and Soundbase" and the slides of the Elastic Audio lecture deck were read, pasted by the maintainer; a statement from one of them names it. The guides back nothing deeper than what is marked.
 - **(added)**: general knowledge that is in neither guide. Check it against the specification before building on it.
 - **(here)**: read in this repository. Paths are from its root.
 
@@ -92,6 +92,7 @@ The user says "this point in the audio is bar 5, beat 1". The editor keeps that 
 
 - **The order:** samples timebase, bar 1 on the downbeat, one marker at a later downbeat, then listen with the click. Where the click drifts, add a marker at a downbeat there.
 - **Take a downbeat several bars away.** The farther apart two markers are, the less an error in placing one changes the tempo. At 120 bpm, 10 ms late over one beat gives 117.6 bpm, and over four bars of 4/4 119.85 (added).
+- **A selected phrase gives both points at once (lecture deck):** select exactly 1, 2 or 4 bars and name the bar and beat of its start and its end. That is also how the tempo of a sample itself is found.
 - **A performance that speeds up and slows down needs a marker on every downbeat,** or on every beat where the tempo moves inside the bar. One marker at the end gives the average tempo: the last bar line is right and the ones between drift from the downbeats.
 - **Detection proposes, the user decides.** Even the automatic pass is told the time signature and the bar and beat of both ends of the passage (or the end is tapped in), starts exactly on the attack of a downbeat, and has a choice of what to listen for (kick and bass, cymbals, a full mix), of one marker per bar or per beat, and of the sensitivity.
 - **The check is by ear:** play with the click on, and drag each marker that sounds early or late.
@@ -112,6 +113,8 @@ A stretch finds the hits in a clip and stretches or squeezes the audio between t
 - **No one algorithm fits all material.** Choices are by what is on the track: a full mix (the length of the analysis window matters: about 30 to 40 ms in general, 20 or less for percussion, 60 or more for pads), sharp hits (the attacks stay, and the gap after each is filled), a single voice (the pitch is followed and the formants kept), or tape speed (time and pitch together, which is what `playbackRate` does).
 - **Live or rendered.** Live follows each change at once and costs CPU while playing. Rendered writes new audio after each change. Always render from the original audio, never from the last render, or the artifacts add up.
 - **A clip that is stretched says so** on the clip.
+- **An edge drag that stretches is another tool than a trim (lecture deck):** the trim changes how much of the audio is played, the stretch keeps what is played and changes its length, for example to end a phrase on a bar line. One drag cannot guess which is meant.
+- **Pitch is a setting of its own (lecture deck):** a loop is transposed in semitones and cents, and its formants moved, without a change of its length. Tape speed is the one kind where the two are linked.
 - **Volume and pan automation follows a tempo change on ticks, and not a warp made by hand.** A stretch design has to answer this for fades and envelopes too (added).
 
 ### Warp points (guide, Warp View in Pro Tools)
