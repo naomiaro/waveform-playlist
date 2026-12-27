@@ -107,23 +107,26 @@ for (const { name, open, tag } of SURFACES) {
       });
     }
 
-    test('a tempo change while playing, a pause and a loop', async ({ page }) => {
+    test('a tempo change at a pause, and a loop', async ({ page }) => {
+      const tempo = page.getByLabel('Tempo at the start');
+      const hint = page.getByText('Pause to change the tempo');
       await choose(page, 'one', 90);
+      await expect(hint).toBeHidden();
       await press(page, /^Play/);
       await expectInTime(page, ({ eventCount }) => eventCount >= 4);
-      await choose(page, 'one', 170);
-      // Tone runs faster or slower for up to half a second, until it is with the song again.
-      await expect(async () => {
-        const { beatsApart, toneBpm } = await read(page);
-        expect(Math.abs(beatsApart)).toBeLessThan(0.001);
-        expect(toneBpm).toBeCloseTo(170, 1);
-      }).toPass({ timeout: 1000, intervals: [20] });
-      await page.evaluate(() => window.toneTransportDemo!.reset());
-      await expectInTime(page, ({ eventCount }) => eventCount >= 6);
+      // While it plays the song's controls say why they do nothing.
+      await expect(hint).toBeVisible();
+      await expect(tempo).toHaveAttribute('aria-disabled', 'true');
+      await expect(tempo).not.toBeEditable();
+      await expect(page.getByLabel('Tempos')).toBeDisabled();
+      await expect(page.getByLabel('Meter')).toBeDisabled();
 
       await press(page, /^Pause/);
+      await expect(hint).toBeHidden();
+      await choose(page, 'one', 170);
       await press(page, /^Play/);
-      await expectInTime(page, ({ eventCount }) => eventCount >= 4);
+      await expectInTime(page, ({ eventCount }) => eventCount >= 6);
+      expect((await read(page)).toneBpm).toBeCloseTo(170, 1);
 
       await press(page, /^Loop/);
       await page.evaluate(() => window.toneTransportDemo!.reset());

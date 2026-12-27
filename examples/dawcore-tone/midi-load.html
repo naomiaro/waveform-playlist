@@ -83,7 +83,9 @@
       try {
         const result = await editor.loadMidi(source);
         addLog('loaded ' + result.trackIds.length + ' track(s); bpm=' + result.bpm.toFixed(1) + ' ts=' + result.timeSignature.join('/'));
-        // Apply tempo / time signature from the file (caller decides).
+        // Apply tempo / time signature from the file (caller decides). The tempo
+        // changes only at rest: a bpm set while the editor plays is ignored.
+        editor.stop();
         editor.bpm = result.bpm;
         editor.timeSignature = result.timeSignature;
       } catch (err) {

@@ -7,7 +7,7 @@
  * which the web component page (examples/dawcore-tone/tone-transport.html)
  * shares.
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import styled from 'styled-components';
 import {
   KeyboardShortcuts,
@@ -44,6 +44,7 @@ import {
 } from '@waveform-playlist/ui-components';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import {
+  AT_REST_HINT,
   PPQNS,
   ToneTransportDemo,
   loadWithPpqn,
@@ -99,6 +100,21 @@ const ToggleButton = styled(BaseButton)`
   &[aria-pressed='true'] {
     background: var(--ifm-color-primary);
     color: var(--wfpl-on-primary);
+  }
+`;
+
+// Keeps its place: the editor below must not move
+const AtRestHint = styled.span<{ $isShown: boolean }>`
+  font-size: 14px;
+  visibility: ${({ $isShown }) => ($isShown ? 'visible' : 'hidden')};
+`;
+
+const BpmInput = styled(BaseInputSmall)`
+  width: 70px;
+
+  &[aria-disabled='true'] {
+    opacity: 0.6;
+    cursor: not-allowed;
   }
 `;
 
@@ -182,7 +198,10 @@ function SyncReadoutView({ demo }: { demo: ToneTransportDemo | null }) {
 
 function DemoControls({ children }: { children: React.ReactNode }) {
   const arrangement = useArrangement();
-  const { canPlay } = useIsPlaying();
+  const { canPlay, isPlaying, isStarting } = useIsPlaying();
+  // The arrangement refuses another tempo while it plays
+  const isLocked = isPlaying || isStarting;
+  const hintId = useId();
   const { setLoopEnabled, setLoopRegion } = useEditorControls();
   const { playoutRef } = useEngineRefs();
   const { tracks } = useTimeline();
@@ -242,11 +261,11 @@ function DemoControls({ children }: { children: React.ReactNode }) {
   };
 
   const choose = (change: Partial<SongChoice>) => {
-    if (!demo) return;
+    if (!demo || isLocked) return;
     const next = { ...choice, ...change };
+    demo.setChoice(next);
     setChoice(next);
     setBpmText(String(next.bpm));
-    demo.setChoice(next);
     followLoop(isLooping);
     setMessage('');
   };
@@ -254,7 +273,7 @@ function DemoControls({ children }: { children: React.ReactNode }) {
   const commitBpm = () => {
     const bpm = Number(bpmText);
     if (bpm === choice.bpm) return;
-    if (bpm >= BPM_LIMITS.min && bpm <= BPM_LIMITS.max) choose({ bpm });
+    if (!isLocked && bpm >= BPM_LIMITS.min && bpm <= BPM_LIMITS.max) choose({ bpm });
     else setBpmText(String(choice.bpm));
   };
 
@@ -293,6 +312,8 @@ function DemoControls({ children }: { children: React.ReactNode }) {
           Tempos{' '}
           <BaseSelectSmall
             value={choice.preset}
+            disabled={isLocked}
+            aria-describedby={hintId}
             onChange={(e) => {
               const preset = e.target.value as PresetId;
               choose({ preset, bpm: presetBpm(preset) });
@@ -307,8 +328,11 @@ function DemoControls({ children }: { children: React.ReactNode }) {
         </InlineLabel>
         <InlineLabel>
           Tempo at the start{' '}
-          <BaseInputSmall
+          <BpmInput
             type="number"
+            readOnly={isLocked}
+            aria-disabled={isLocked}
+            aria-describedby={hintId}
             min={BPM_LIMITS.min}
             max={BPM_LIMITS.max}
             value={bpmText}
@@ -317,13 +341,14 @@ function DemoControls({ children }: { children: React.ReactNode }) {
             onKeyDown={(e) => {
               if (e.key === 'Enter') commitBpm();
             }}
-            style={{ width: 70 }}
           />
         </InlineLabel>
         <InlineLabel>
           Meter{' '}
           <BaseSelectSmall
             value={choice.meter}
+            disabled={isLocked}
+            aria-describedby={hintId}
             onChange={(e) => choose({ meter: e.target.value as MeterId })}
           >
             {METERS.map((meter) => (
@@ -333,6 +358,9 @@ function DemoControls({ children }: { children: React.ReactNode }) {
             ))}
           </BaseSelectSmall>
         </InlineLabel>
+        <AtRestHint id={hintId} $isShown={isLocked}>
+          {AT_REST_HINT}
+        </AtRestHint>
         <InlineLabel>
           Ticks per quarter note (loads the page again){' '}
           <BaseSelectSmall value={PPQN} onChange={(e) => loadWithPpqn(e.target.value)}>

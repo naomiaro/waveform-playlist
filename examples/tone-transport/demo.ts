@@ -63,12 +63,14 @@ export class ToneTransportDemo {
     };
   }
 
+  /** At rest only: the arrangement throws for another tempo while it plays, and nothing has changed. */
   setChoice(choice: SongChoice): void {
     const isSameBars = choice.meter === this._choice.meter && choice.preset === this._choice.preset;
+    const song = createSong(choice, this._options.ppqn);
+    applySong(this._options.arrangement, song);
     this._choice = choice;
-    this._song = createSong(choice, this._options.ppqn);
-    this._meter.setSong(this._song);
-    applySong(this._options.arrangement, this._song);
+    this._song = song;
+    this._meter.setSong(song);
     // "2:0:0" and the parts' first ticks are read by Tone when a part is made.
     // A tempo alone leaves them where they are, as in an app.
     if (!isSameBars) {
@@ -98,6 +100,9 @@ export class ToneTransportDemo {
     delete window.toneTransportDemo;
   }
 }
+
+/** Beside the song's controls, which are unavailable while it plays. */
+export const AT_REST_HINT = 'Pause to change the tempo';
 
 export const PPQNS = [192, 480, 960] as const;
 

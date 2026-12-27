@@ -171,7 +171,8 @@
     <span class="separator"></span>
     <label class="label" for="bpm-input">BPM</label>
     <input id="bpm-input" type="number" min="20" max="300" value="126"
-           style="width:60px;background:#1a1a2e;color:#e0d4c8;border:1px solid currentColor;padding:0 6px;font:inherit;">
+           style="width:60px;background:#1a1a2e;color:#e0d4c8;border:1px solid currentColor;padding:0 6px;font:inherit;" aria-describedby="bpm-hint">
+    <span id="bpm-hint" class="label" style="visibility:hidden">Pause to change the tempo</span>
     <span class="separator"></span>
     <span class="label">4/4</span>
     <span class="separator"></span>
@@ -280,13 +281,25 @@
       addLog('grid: ' + e.target.checked);
     });
 
-    // BPM control
+    // BPM control: the editor keeps its tempo while it plays
+    const followPlay = () => {
+      const isLocked = editor.isPlaying || editor.isStarting;
+      const input = document.getElementById('bpm-input');
+      input.readOnly = isLocked;
+      input.setAttribute('aria-disabled', String(isLocked));
+      input.style.opacity = isLocked ? '0.6' : '';
+      document.getElementById('bpm-hint').style.visibility = isLocked ? 'visible' : 'hidden';
+    };
+    for (const type of ['daw-starting', 'daw-play', 'daw-pause', 'daw-stop']) {
+      editor.addEventListener(type, followPlay);
+    }
     document.getElementById('bpm-input').addEventListener('change', (e) => {
       const bpm = Number(e.target.value);
-      if (bpm >= 20 && bpm <= 300) {
+      if (bpm >= 20 && bpm <= 300 && !e.target.readOnly) {
         editor.bpm = bpm;
         addLog('bpm: ' + bpm);
       }
+      e.target.value = String(editor.bpm);
     });
 
     // Snap control

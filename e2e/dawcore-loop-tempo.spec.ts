@@ -90,8 +90,11 @@ test(
       await editor.play(2.05);
       const settle = performance.now() + 300;
       while (performance.now() < settle) await frame();
+      // The tempo changes at rest.
+      editor.pause();
       editor.bpm = 140;
-      // The pass that ran at the change ends first.
+      await editor.play();
+      // The pass that the pause cut ends first.
       const quiet = performance.now() + 700;
       while (performance.now() < quiet) await frame();
 

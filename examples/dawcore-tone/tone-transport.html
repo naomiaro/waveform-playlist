@@ -55,6 +55,13 @@
       color: #9a9088;
       cursor: not-allowed;
     }
+    .toolbar select:disabled, .toolbar input[aria-disabled='true'] {
+      color: #9a9088;
+      cursor: not-allowed;
+    }
+    /* Keeps its place: the editor below must not move. */
+    #at-rest-hint { visibility: hidden; }
+    #at-rest-hint.is-shown { visibility: visible; }
     .toolbar label, fieldset label {
       display: inline-flex;
       gap: 6px;
@@ -110,9 +117,11 @@
       <daw-stop-button></daw-stop-button>
     </daw-transport>
     <button type="button" id="loop" aria-pressed="false">Loop bars 2-3</button>
-    <label>Tempos <select id="preset"></select></label>
-    <label>Tempo at the start <input id="bpm" type="number" step="1" /></label>
-    <label>Meter <select id="meter"></select></label>
+    <label>Tempos <select id="preset" aria-describedby="at-rest-hint"></select></label>
+    <label>Tempo at the start
+      <input id="bpm" type="number" step="1" aria-describedby="at-rest-hint" /></label>
+    <label>Meter <select id="meter" aria-describedby="at-rest-hint"></select></label>
+    <span id="at-rest-hint"></span>
     <label>Ticks per quarter note (loads the page again) <select id="ppqn"></select></label>
     <button type="button" id="export">Export WAV</button>
   </div>
@@ -134,7 +143,7 @@
     import { createArrangement } from '@waveform-playlist/engine';
     import { createToneAdapter } from '@waveform-playlist/playout';
     import {
-      PPQNS, ToneTransportDemo, loadWithPpqn, ppqnOfPage, readoutText, verdictText,
+      AT_REST_HINT, PPQNS, ToneTransportDemo, loadWithPpqn, ppqnOfPage, readoutText, verdictText,
     } from '../tone-transport/demo.ts';
     import { ALL_ON, partList } from '../tone-transport/outsideParts.ts';
     import { downloadFile, mixToWav } from '../tone-transport/exportWav.ts';
@@ -180,12 +189,33 @@
       editor.engine?.setLoopEnabled(isLooping);
       byId('loop').setAttribute('aria-pressed', String(isLooping));
     }
-    function choose(change) {
-      choice = { ...choice, ...change };
+    const isAtRest = () => !editor.isPlaying && !editor.isStarting;
+    function showChoice() {
+      byId('preset').value = choice.preset;
+      byId('meter').value = choice.meter;
       byId('bpm').value = String(choice.bpm);
-      demo.setChoice(choice);
-      followLoop();
-      say('');
+    }
+    function choose(change) {
+      if (isAtRest()) {
+        choice = { ...choice, ...change };
+        demo.setChoice(choice);
+        followLoop();
+        say('');
+      }
+      showChoice();
+    }
+    // The arrangement refuses another tempo while it plays.
+    function followPlay() {
+      const isLocked = !isAtRest();
+      byId('preset').disabled = isLocked;
+      byId('meter').disabled = isLocked;
+      byId('bpm').readOnly = isLocked;
+      byId('bpm').setAttribute('aria-disabled', String(isLocked));
+      byId('at-rest-hint').classList.toggle('is-shown', isLocked);
+    }
+    byId('at-rest-hint').textContent = AT_REST_HINT;
+    for (const type of ['daw-starting', 'daw-play', 'daw-pause', 'daw-stop']) {
+      editor.addEventListener(type, followPlay);
     }
 
     const option = (value, label) => new Option(label, value);
