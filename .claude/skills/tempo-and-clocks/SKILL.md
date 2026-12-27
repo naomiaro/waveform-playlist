@@ -9,7 +9,7 @@ description: Use when changing, designing or reviewing code that converts betwee
 
 Where a statement comes from:
 
-- **(guide)**: one of the two guides, [Clocking](https://midimaze.com/articles/clocking-midi-and-word-clock) and [Tempo Mapping and Warping](https://midimaze.com/articles/tempo-mapping-and-warping-module-intro). Both are overview pages (read on 2026-12-27). Of the lessons they list, only the texts of "Ticks and Samples" and "Putting Bar 1 on the Downbeat" were read, pasted by the maintainer; a statement from one of them names it. The guides back nothing deeper than what is marked.
+- **(guide)**: one of the two guides, [Clocking](https://midimaze.com/articles/clocking-midi-and-word-clock) and [Tempo Mapping and Warping](https://midimaze.com/articles/tempo-mapping-and-warping-module-intro). Both are overview pages (read on 2026-12-27). Of the lessons they list, only the texts of "Ticks and Samples", "Putting Bar 1 on the Downbeat" and "Identify Beat" were read, pasted by the maintainer; a statement from one of them names it. The guides back nothing deeper than what is marked.
 - **(added)**: general knowledge that is in neither guide. Check it against the specification before building on it.
 - **(here)**: read in this repository. Paths are from its root.
 
@@ -86,6 +86,16 @@ A recording usually has a count-in, noise or a pickup before its first downbeat,
 
 **Moving the song start and renumbering the bars are two operations.** The first moves the grid in time. The second changes only the numbers (the downbeat is bar 5 after a four-bar intro) and moves nothing.
 
+### Tempo from points in the audio (guide, Identify Beat)
+
+The user says "this point in the audio is bar 5, beat 1". The editor keeps that pair as a marker and works out the tempo from the marker before it: `bpm = 60 * quarters / (time - timeBefore)` (the formula is added).
+
+- **The order:** samples timebase, bar 1 on the downbeat, one marker at a later downbeat, then listen with the click. Where the click drifts, add a marker at a downbeat there.
+- **Take a downbeat several bars away.** The farther apart two markers are, the less an error in placing one changes the tempo. At 120 bpm, 10 ms late over one beat gives 117.6 bpm, and over four bars of 4/4 119.85 (added).
+- **A performance that speeds up and slows down needs a marker on every downbeat,** or on every beat where the tempo moves.
+- **A marker that is dragged keeps its bar and beat and gets another time,** and the tempo before it is worked out again. The tempo after it has to be worked out too, or every later marker leaves its place in the audio (added; the lesson names only the one before).
+- **Markers and tempos typed by hand do not mix in one song:** adding a marker turns the tempos there are into markers. In terms of this project (added): the markers and the tempo list say the same thing, so one is the owner and the other is computed (`state-ownership`).
+
 What else follows (added):
 
 - **Build a map from the beat times, one tempo per beat interval, unrounded:** `bpm = 60 / (next - this)`. The errors of the detected beats then stay in place. Rounding the tempos to whole numbers makes the beats drift from the audio.
@@ -136,6 +146,7 @@ Do not assume any of these exists. Each is a feature to design (`design-proposal
 - MIDI clock, song position or MIDI timecode, in or out; Web MIDI at all; tempo shared over a network; a ruler or readout in frames per second.
 - Any correction between two audio clocks.
 - A song start other than 0 s, or a bar number other than 1 at tick 0.
+- Markers that tie a time in the audio to a bar and beat. The nearest thing is a list of tempos worked out beforehand and given to `setMusicalTime()`.
 - Beat or tempo detection: a beat map comes from an outside tool.
 - Time stretch, warp points, or a clip that says whether it follows beats or seconds (#1062, and #1384 for a tempo change while audio plays).
 - Snapping and a ruler on several tempos in React: `BeatsAndBarsProvider` has one `bpm`. `<daw-editor>` has them only when the page sets `secondsToTicks` and `ticksToSeconds`.
