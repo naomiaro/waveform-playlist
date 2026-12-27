@@ -1,3 +1,5 @@
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -95,7 +97,16 @@ const register = (canvasId: string, canvas: FakeCanvas) =>
 
 const unregister = (canvasId: string) => handler({ data: { type: 'unregister-canvas', canvasId } });
 
-function draw(canvasIds: string[], options: { width?: number; dpr?: number } = {}) {
+function draw(
+  canvasIds: string[],
+  options: {
+    width?: number;
+    dpr?: number;
+    zoom?: number;
+    height?: number;
+    reportsShown?: boolean;
+  } = {}
+) {
   const id = `render-${nextRender++}`;
   handler({
     data: {
@@ -106,9 +117,9 @@ function draw(canvasIds: string[], options: { width?: number; dpr?: number } = {
       canvasIds,
       canvasWidths: canvasIds.map(() => options.width ?? 4),
       globalPixelOffsets: canvasIds.map(() => 0),
-      canvasHeight: 4,
+      canvasHeight: options.height ?? 4,
       devicePixelRatio: options.dpr ?? 1,
-      samplesPerPixel: 500,
+      samplesPerPixel: options.zoom ?? 500,
       colorLUT: new Uint8Array(256 * 3),
       frequencyScale: 'mel',
       minFrequency: 0,
@@ -116,6 +127,7 @@ function draw(canvasIds: string[], options: { width?: number; dpr?: number } = {
       gainDb: 20,
       rangeDb: 80,
       channelIndex: 0,
+      reportsShown: options.reportsShown,
     },
   });
   return posted.find((message) => message.id === id);
@@ -204,6 +216,119 @@ describe('spectrogram worker: one context per canvas', () => {
     expect(draw(['a'])?.type).toBe('done');
     expect(replacement.context.picture).toBe('drawn');
     expect(old.context.picture).toBe('blank');
+  });
+
+  it('says that a drawing is shown after two frames of its own, when asked', () => {
+    const frames: Array<() => void> = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: () => void) => frames.push(callback));
+    register('a', makeCanvas().canvas);
+    draw(['a']);
+    expect(frames).toHaveLength(0);
+    const { id } = draw(['a'], { reportsShown: true })!;
+    const types = () => posted.filter((message) => message.id === id).map(({ type }) => type);
+    frames.shift()!();
+    expect(types()).toEqual(['done']);
+    frames.shift()!();
+    expect(types()).toEqual(['done', 'shown']);
+    // A worker without frames.
+    vi.stubGlobal('requestAnimationFrame', undefined);
+    draw(['a'], { reportsShown: true });
+    expect(posted[posted.length - 1].type).toBe('shown');
+  });
+
+  // The page can still show it, and Firefox blanks it when it is collected here.
+  describe('holds a released canvas for a while', () => {
+    const { WeakRef } = globalThis as unknown as {
+      WeakRef: new (target: object) => { deref(): object | undefined };
+    };
+    let collect: () => void;
+    beforeAll(() => {
+      setFlagsFromString('--expose-gc');
+      collect = runInNewContext('gc') as () => void;
+    });
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    });
+    afterEach(() => {
+      vi.runAllTimers();
+      vi.useRealTimers();
+    });
+
+    const release = (isDrawn: boolean) => {
+      const { canvas } = makeCanvas();
+      register('held', canvas);
+      if (isDrawn) draw(['held']);
+      unregister('held');
+      return new WeakRef(canvas);
+    };
+    const areHeld = async (refs: ReadonlyArray<{ deref(): object | undefined }>) => {
+      // A WeakRef holds its target until the end of the task that read it.
+      await new Promise((resolve) => setImmediate(resolve));
+      collect();
+      return refs.map((ref) => ref.deref() !== undefined);
+    };
+
+    it('the last ten of an id that were drawn', async () => {
+      const refs = Array.from({ length: 12 }, () => release(true));
+      expect(await areHeld(refs)).toEqual(refs.map((_, i) => i >= 2));
+      vi.advanceTimersByTime(3000);
+      expect(await areHeld(refs)).toEqual(refs.map(() => false));
+    });
+
+    it('not one that was never drawn, which takes no place either', async () => {
+      const first = release(true);
+      const empty = Array.from({ length: 12 }, () => release(false));
+      expect(await areHeld([first, ...empty])).toEqual([true, ...empty.map(() => false)]);
+    });
+
+    it.each([
+      ['zoom', { zoom: 250 }],
+      ['height', { height: 8 }],
+    ])('not at another %s, from its first draw', async (_what, options) => {
+      const refs = [release(true), release(true)];
+      const [between, next] = [makeCanvas(), makeCanvas()];
+      // One that was replaced before its draw says nothing yet.
+      register('held', between.canvas);
+      register('held', next.canvas);
+      expect(await areHeld(refs)).toEqual([true, true]);
+      draw(['held'], options);
+      expect(await areHeld(refs)).toEqual([false, false]);
+
+      // Those of the new one are held again, for their own three seconds.
+      vi.advanceTimersByTime(1000);
+      unregister('held');
+      const second = new WeakRef(next.canvas);
+      next.canvas = undefined as never;
+      vi.advanceTimersByTime(2999);
+      expect(await areHeld([second])).toEqual([true]);
+      vi.advanceTimersByTime(1);
+      expect(await areHeld([second])).toEqual([false]);
+    });
+
+    it('through a draw again of the same picture, also at another pixel ratio', async () => {
+      const ref = release(true);
+      register('held', makeCanvas().canvas);
+      draw(['held']);
+      draw(['held'], { dpr: 2, width: 6 });
+      expect(await areHeld([ref])).toEqual([true]);
+      unregister('held');
+    });
+
+    it.each([
+      ['drawn', true],
+      ['never drawn', false],
+    ])(
+      'for three seconds from the last release (%s): a longer drag loses none',
+      async (_what, isDrawn) => {
+        const first = release(true);
+        vi.advanceTimersByTime(2000);
+        const second = release(isDrawn);
+        vi.advanceTimersByTime(2999);
+        expect(await areHeld([first, second])).toEqual([true, isDrawn]);
+        vi.advanceTimersByTime(1);
+        expect(await areHeld([first, second])).toEqual([false, false]);
+      }
+    );
   });
 
   it('draws nothing on a released canvas', () => {

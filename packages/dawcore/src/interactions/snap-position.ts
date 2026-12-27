@@ -4,14 +4,11 @@ import {
   snapsInTicks,
   snapTick,
   snapTickLine,
-  type AnnotationTempo,
   type MeterEntry,
   type SampleSnapGrid,
   type SnapTo,
   type TickSnapGrid,
 } from '@waveform-playlist/core';
-
-type Tempo = Pick<AnnotationTempo, 'secondsToTicks' | 'ticksToSeconds'>;
 
 /** What the snap of a drag reads from the editor. */
 export interface SnapHost {
@@ -64,17 +61,10 @@ export function snapSecondsAt(host: SnapHost, seconds: number, tick?: number): n
 }
 
 /**
- * A position in ticks, snapped with the editor's value: on the musical grid,
- * or, for a time value, at the snapped time of the tick, converted back
- * (with rounding tempo callbacks, a whole tick). `tempo` is the tempo the tick
- * is at. Unchanged when the editor does not snap.
+ * The snap of a position in ticks, or undefined where the editor snaps in time:
+ * the snapped time says the tick then (core's `AnnotationEdgeDragMove.snap`).
  */
-export function snapTickAt(host: SnapHost, tick: number, tempo: Tempo): number {
-  if (!isSnapping(host)) return tick;
-  if (snapsInTicks(host.snapTo, host.scaleMode)) {
-    return snapTick(tick, host.snapTo, tickGrid(host));
-  }
-  const rate = host.effectiveSampleRate;
-  const seconds = tempo.ticksToSeconds(tick);
-  return tempo.secondsToTicks(snapSample(seconds * rate, host.snapTo, sampleGrid(host)) / rate);
+export function tickSnapOf(host: SnapHost): ((tick: number) => number) | undefined {
+  if (!snapsInTicks(host.snapTo, host.scaleMode)) return undefined;
+  return (tick) => snapTick(tick, host.snapTo, tickGrid(host));
 }

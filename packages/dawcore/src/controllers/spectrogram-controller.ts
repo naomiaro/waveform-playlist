@@ -103,6 +103,11 @@ export class SpectrogramController implements ReactiveController {
     this.clipsWithAudio.add(reg.clipId);
   }
 
+  /** The part of its audio that a clip's next canvases are drawn from; its audio was registered. */
+  setClipPart(clipId: ClipId, part: Parameters<SpectrogramOrchestrator['setClipPart']>[1]): void {
+    if (this.clipsWithAudio.has(clipId)) this.orchestrator?.setClipPart(clipId, part);
+  }
+
   /** Release a clip's audio; a clip this controller did not register is left alone. */
   unregisterClipAudio(clipId: ClipId): void {
     if (!this.clipsWithAudio.delete(clipId)) return;

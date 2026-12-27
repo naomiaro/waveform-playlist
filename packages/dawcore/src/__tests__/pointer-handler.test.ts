@@ -740,6 +740,7 @@ describe('PointerHandler', () => {
       expect(handler.cancelClipDrag()).toBe(false);
 
       // Listeners were detached: subsequent move/up do not reach clipHandler
+      mockClipHandler.onPointerMove.mockClear();
       timeline.dispatchEvent(pointerEvent('pointermove', { clientX: 190, pointerId: 7 }));
       timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 190, pointerId: 7 }));
       expect(mockClipHandler.onPointerMove).not.toHaveBeenCalled();

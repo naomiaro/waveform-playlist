@@ -10,13 +10,14 @@
     so the parser creates defined elements and runs microtask checkpoints
     between a <daw-annotation>'s start tag and its text (#983).
 
-    How: the module is async, so it runs as soon as it has loaded, and the
+    How: `import()` runs the module as soon as it has loaded (WebKit holds an
+    async module script back until the next one has run), and the
     classic script after it blocks the parser until its response arrives. The
     spec holds that response (page.route) until the module has called
     window.__annotationStoreDefined. Opened by hand, nothing holds it and the
     definitions may come after the markup.
   -->
-  <script type="module" async src="./annotation-store-fixture.js"></script>
+  <script>import('./annotation-store-fixture.js');</script>
   <script src="/annotation-store-fixture-hold.js"></script>
 </head>
 <body>

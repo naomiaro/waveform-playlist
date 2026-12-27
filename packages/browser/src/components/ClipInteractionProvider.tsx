@@ -89,7 +89,9 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
   // array handed to DragDropProvider would be rebuilt by any clip operation,
   // also one that lands mid-drag.
   const tracksRef = useRef(tracks);
-  tracksRef.current = tracks;
+  React.useLayoutEffect(() => {
+    tracksRef.current = tracks;
+  }, [tracks]);
   // The move modifier collides with the arrangement's tracks, clips still
   // loading included, as moveClip does on the drop (#859).
   const arrangement = useArrangement();

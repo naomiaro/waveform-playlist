@@ -1,6 +1,7 @@
 import {
   clipTimeSeconds,
   clipTimeUnits,
+  isElementShown,
   isLoadingClip,
   isPastDragThreshold,
 } from '@waveform-playlist/core';
@@ -15,6 +16,7 @@ import type {
 } from '@waveform-playlist/core';
 import { constrainClipDrag, trackClipSpans } from '@waveform-playlist/engine';
 import type { Arrangement, ClipSpan } from '@waveform-playlist/engine';
+import { watchClipBox, type ClipBoxHost } from './drag-watch';
 import type {} from '../elements/daw-piano-roll';
 import type { DraggedClip } from './drag-watch';
 import { snapSecondsAt } from './snap-position';
@@ -49,10 +51,8 @@ export interface ClipPeakSlice {
 }
 
 /** Host interface required by ClipPointerHandler. */
-export interface ClipPointerHost {
+export interface ClipPointerHost extends ClipBoxHost {
   readonly samplesPerPixel: number;
-  /** In beats mode, the tick-derived SPP used for rendering. */
-  readonly renderSamplesPerPixel: number;
   readonly effectiveSampleRate: number;
   readonly interactiveClips: boolean;
   readonly engine: ClipEngineContract | null;
@@ -62,14 +62,11 @@ export interface ClipPointerHost {
    */
   readonly arrangement: Pick<Arrangement, 'getTracks' | 'subscribe'>;
   readonly shadowRoot: ShadowRoot | null;
-  readonly scaleMode: 'temporal' | 'beats';
-  readonly ticksPerPixel: number;
   readonly bpm: number;
   readonly ppqn: number;
   readonly _meterEntries: readonly MeterEntry[];
   readonly snapTo: SnapTo;
   readonly _secondsToTicks: (seconds: number) => number;
-  readonly _ticksToSeconds: (ticks: number) => number;
   dispatchEvent(event: Event): boolean;
   readonly touchOptimized: boolean;
   /** Focuses and selects the clip whose header or trim handle is pressed (#1113). */
@@ -91,11 +88,14 @@ export interface ClipPointerHost {
     clipId: ClipId,
     times: Pick<AudioClip, 'start' | 'offset' | 'duration' | 'startTick'>
   ): ClipPeakSlice | null;
-  /** The stretches of even tempo of a clip at these times, for its notes; undefined where it has one tempo. */
+  /** The stretches of even tempo of a clip at these times, for its notes and its
+   *  spectrogram; undefined where it has one tempo. */
   _secondsSegments(
     times: Pick<AudioClip, 'start' | 'duration' | 'startTick'>
   ): readonly ClipSegment[] | undefined;
 }
+
+type TrimmedTimes = Pick<AudioClip, 'start' | 'offset' | 'duration' | 'startTick'>;
 
 type DragMode = 'move' | 'trim-left' | 'trim-right';
 
@@ -138,6 +138,8 @@ export class ClipPointerHandler {
   /** The trimmed clip's fades, for the fade drawings of the trim preview. */
   private _trimFades: Pick<AudioClip, 'fadeIn' | 'fadeOut'> | null = null;
   private _moveSorted: readonly ClipSpan[] = [];
+  /** Whether the dragged clip has another box than when the drag started. */
+  private _isOutdated: () => boolean = () => false;
   // The pointer's distance from the drag's start at the last move, and the
   // function that stops following the arrangement (set while dragging).
   private _lastDeltaPx = 0;
@@ -213,6 +215,18 @@ export class ClipPointerHandler {
     };
   }
   private _committing = false;
+
+  /** Where a trim shows the clip of that id now; null when it shows none of it. */
+  trimmedTimes(clipId: ClipId): TrimmedTimes | null {
+    return clipId === this._clipId ? this._heldTimes : null;
+  }
+  private _heldTimes: TrimmedTimes | null = null;
+
+  /** True when a clip is dragged and is drawn at another place or width than when the
+   *  drag measured its box: the tempo under it changed, or the zoom. */
+  get isOutdated(): boolean {
+    return this._isOutdated();
+  }
 
   /**
    * Attempts to handle a pointerdown event on the given target element.
@@ -290,6 +304,7 @@ export class ClipPointerHandler {
       const clip = this._readClip();
       this._originalStartTick = clip?.startTick;
       if (this._mode !== 'move') this._trimFades = clip;
+      this._isOutdated = watchClipBox(this._host, this._originalTimes);
       this._stopFollowing = this._host.arrangement.subscribe(() => this._onArrangementChange());
     } else {
       console.warn('[dawcore] drag start: engine unavailable, the drag will not be applied');
@@ -448,6 +463,7 @@ export class ClipPointerHandler {
             const newStart = this._originalStart + delta;
             this._previewFades(newStart, newDuration);
             const times = { start: newStart, offset: newOffset, duration: newDuration };
+            this._showSpectrograms(times, newLeft, newWidth);
             this._previewNotes({ ...times, startTick: undefined }, newWidth);
             if (this._updateWaveformPeaks(times)) {
               // Peaks updated — reset waveform positions to fill container
@@ -474,6 +490,7 @@ export class ClipPointerHandler {
             const times = { ...this._originalTimes, duration: newDuration };
             this._previewNotes(times, newWidth);
             this._updateWaveformPeaks(times);
+            this._showSpectrograms(times, this._originalLeft, newWidth);
           }
         }
       }
@@ -481,8 +498,14 @@ export class ClipPointerHandler {
   }
 
   /** Processes pointerup events to finalize and dispatch result events. */
-  onPointerUp(_e: PointerEvent): void {
+  onPointerUp(e: PointerEvent): void {
     if (this._mode === null) return;
+    // Hidden by the page during the drag: nobody saw where the clip would go. Or a
+    // zoom or a tempo that is not drawn yet.
+    if ((this._clipContainer && !isElementShown(this._clipContainer)) || this.isOutdated) {
+      this.onPointerCancel(e);
+      return;
+    }
 
     try {
       if (!this._isDragging || this._cumulativeDelta === 0) {
@@ -629,6 +652,20 @@ export class ClipPointerHandler {
     return true;
   }
 
+  /** Give the spectrograms in the clip's box the part the trim shows: each draws it
+   *  anew, and keeps the picture it has in its place until then. */
+  private _showSpectrograms(times: TrimmedTimes, left: number, width: number): void {
+    this._heldTimes = times;
+    const segments = this._host._secondsSegments(times);
+    for (const el of this._clipContainer?.querySelectorAll('daw-spectrogram') ?? []) {
+      el.style.width = width + 'px';
+      el.length = width;
+      el.originX = left;
+      el.clipOffsetSeconds = times.offset;
+      el.segments = segments;
+    }
+  }
+
   /** Restore clip container CSS AND waveform peaks to original values after
    * a drag's visual preview. Peaks matter: a trim wrote re-extracted peak
    * arrays imperatively onto the <daw-waveform> elements (bypassing Lit), and
@@ -639,6 +676,10 @@ export class ClipPointerHandler {
       this._clipContainer.style.left = this._originalLeft + 'px';
       this._clipContainer.style.width = this._originalWidth + 'px';
       restoreClipFades(this._clipContainer);
+      if (this._heldTimes) {
+        this._showSpectrograms(this._originalTimes, this._originalLeft, this._originalWidth);
+        this._heldTimes = null;
+      }
       this._previewNotes(this._originalTimes, this._originalWidth);
       // Restore waveform positions (shifted during left trim preview)
       const waveforms = this._clipContainer.querySelectorAll('daw-waveform');
@@ -673,6 +714,8 @@ export class ClipPointerHandler {
     this._originalStartTick = undefined;
     this._moveClip = null;
     this._trimFades = null;
+    this._isOutdated = () => false;
+    this._heldTimes = null;
     this._moveSorted = [];
     this._lastDeltaPx = 0;
     this._stopFollowing?.();

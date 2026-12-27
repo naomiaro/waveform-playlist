@@ -14,6 +14,12 @@ export interface AppStep {
   readonly to?: string;
 }
 
+/** What happens in the engine during a drag. */
+export type EngineStep =
+  | { readonly do: 'tempo'; readonly bpm: number; readonly tick: number }
+  | { readonly do: 'swap' }
+  | { readonly do: 'undo' };
+
 export interface EdgeDrag {
   readonly seed: number;
   readonly id: string;
@@ -27,6 +33,8 @@ export interface EdgeDragEditor {
   move(px: number): void;
   /** `next` is the list the step leaves. Awaited: an editor may put edges back just after it. */
   app(step: AppStep, next: List): void | Promise<void>;
+  /** A step of `withEngineSteps`. Awaited: a swap ends when the next engine is there. */
+  engine?(step: EngineStep): void | Promise<void>;
   end(isCancelled: boolean): void;
   stored(): List;
   shown(): List;
@@ -46,17 +54,27 @@ export type EdgeDragEvent =
   | 'dragged renamed'
   | 'dragged removed'
   | 'cancel'
-  | 'release';
+  | 'release'
+  | 'tempo'
+  | 'swap'
+  | 'undo';
 
 export const EDGE_DRAG_EVENTS: readonly EdgeDragEvent[];
 export const EDGE_LIST: List;
 export const EDGE_TICK_LIST: List;
 export const EDGE_VIEW: { readonly sampleRate: number; readonly samplesPerPixel: number };
 export function edgeDragOf(seed: number): EdgeDrag;
+export const EDGE_ENGINE_EVENTS: readonly EdgeDragEvent[];
+export interface EngineEdgeDrag extends EdgeDrag {
+  readonly snapTo: 'off' | 'decisecond' | 'beat';
+  /** The tempos that are set when the drag begins. */
+  readonly tempos: readonly { readonly bpm: number; readonly tick: number }[];
+}
+export function withEngineSteps(drag: EdgeDrag, options: { isInTicks: boolean }): EngineEdgeDrag;
 export function applyAppStep(list: List, step: AppStep): List;
 export function runEdgeDrag(
   core: typeof Core,
   drag: EdgeDrag,
   editor: EdgeDragEditor,
-  options: { showsOnly: boolean; isInTicks?: boolean }
+  options: { showsOnly: boolean; isInTicks?: boolean; hasEngine?: boolean }
 ): Promise<{ difference: string | null; met: EdgeDragEvent[] }>;

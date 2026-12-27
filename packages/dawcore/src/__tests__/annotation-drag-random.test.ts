@@ -3,20 +3,37 @@
 // `<daw-annotation-track>` and on core's functions beside it.
 import { afterEach, expect, it, vi } from 'vitest';
 import * as core from '@waveform-playlist/core';
+import '../elements/daw-editor';
 import '../elements/daw-annotation';
 import '../elements/daw-annotation-track';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 import { AnnotationDragHandler } from '../interactions/annotation-drag';
 import type { AnnotationDragHost } from '../interactions/annotation-drag';
 import {
+  makeAudioBuffer,
+  makeFakeAdapter,
+  mountEditor,
+  stubPeakPipeline,
+  tick,
+} from './helpers/editor-harness';
+import {
   EDGE_DRAG_EVENTS,
+  EDGE_ENGINE_EVENTS,
   EDGE_LIST,
   EDGE_TICK_LIST,
   EDGE_VIEW,
   edgeDragOf,
   runEdgeDrag,
+  withEngineSteps,
 } from '../../../../scripts/testing/annotation-edge-steps.mjs';
-import type { AppStep, EdgeDrag } from '../../../../scripts/testing/annotation-edge-steps.mjs';
+import type {
+  AppStep,
+  EdgeDrag,
+  EdgeDragEditor,
+  EngineEdgeDrag,
+} from '../../../../scripts/testing/annotation-edge-steps.mjs';
+
+const SEEDS = 150;
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -25,7 +42,7 @@ afterEach(() => {
 
 const host: AnnotationDragHost = {
   effectiveSampleRate: EDGE_VIEW.sampleRate,
-  _renderSpp: EDGE_VIEW.samplesPerPixel,
+  renderSamplesPerPixel: EDGE_VIEW.samplesPerPixel,
   samplesPerPixel: EDGE_VIEW.samplesPerPixel,
   scaleMode: 'temporal',
   ticksPerPixel: 10,
@@ -52,21 +69,31 @@ const annotationElement = (a: core.AnnotationData) => {
   return el;
 };
 
-function startDrag(drag: EdgeDrag, list: readonly core.AnnotationData[]) {
+function annotationTrack(drag: EdgeDrag, list: readonly core.AnnotationData[]) {
   const track = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
   track.editable = true;
   track.linkEndpoints = drag.linkEndpoints;
   track.append(...list.map(annotationElement));
+  return track;
+}
+
+function startDrag(drag: EdgeDrag, list: readonly core.AnnotationData[]) {
+  const track = annotationTrack(drag, list);
+  document.body.append(track);
+  return pressOn(new AnnotationDragHandler(host), track, drag);
+}
+
+/** The press on an edge of `track`, and what a run does then. */
+function pressOn(handler: AnnotationDragHandler, track: DawAnnotationTrackElement, drag: EdgeDrag) {
   const box = document.createElement('div');
   box.className = 'annotation-box';
   box.dataset.annotationId = drag.id;
   box.innerHTML = `<div class="annotation-boundary" data-edge="${drag.edge}"></div>`;
-  document.body.append(track, box);
+  document.body.append(box);
   const edge = box.firstElementChild as HTMLElement;
   edge.setPointerCapture = vi.fn();
   edge.releasePointerCapture = vi.fn();
 
-  const handler = new AnnotationDragHandler(host);
   const PRESS = 1000;
   const at = (px: number) =>
     ({
@@ -133,4 +160,80 @@ it.each([
       expect(met.get(event), event).toBeGreaterThan(20);
     }
   }
+);
+
+/** The same drags in a `<daw-editor>` whose engine goes through `withEngineSteps`. */
+async function startInEditor(drag: EngineEdgeDrag, list: readonly core.AnnotationData[]) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const editor: any = await mountEditor({
+    adapter: makeFakeAdapter().adapter,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    before: (e: any) => stubPeakPipeline(e),
+  });
+  editor.samplesPerPixel = EDGE_VIEW.samplesPerPixel;
+  editor.snapTo = drag.snapTo;
+  const audioBuffer = makeAudioBuffer(9);
+  const made = core.createClipFromSeconds({ audioBuffer, start: 2, duration: 1 });
+  editor.arrangement.setTracks([core.createTrack({ name: 't', clips: [made] })]);
+  await tick(2);
+  for (const { bpm, tick: at } of drag.tempos) editor.engine.setTempo(bpm, at);
+  const track = annotationTrack(drag, list);
+  editor.append(track);
+  await tick(2);
+  const clip = () => editor.arrangement.getTracks()[0].clips[0];
+  const at = clip().startTick;
+  editor.engine.moveClip(clip().id, 1);
+  const press = pressOn(editor._annotationDrag, track, drag);
+  return {
+    ...press,
+    async app(step: AppStep, next: readonly core.AnnotationData[]) {
+      press.app(step, next);
+      // In an editor, seconds set beside ticks are judged at the end of the task.
+      await tick(1);
+    },
+    async engine(step: Parameters<NonNullable<EdgeDragEditor['engine']>>[0]) {
+      if (step.do === 'tempo') editor.engine.setTempo(step.bpm, step.tick);
+      else if (step.do === 'swap') {
+        editor.remove();
+        await tick(2);
+        expect(editor.engine).toBeNull();
+        document.body.append(editor);
+        editor.adapter = makeFakeAdapter().adapter;
+        await tick(3);
+        expect(editor.engine).not.toBeNull();
+      } else {
+        const isMoved = clip().startTick !== at;
+        if (isMoved) editor.undo();
+        else editor.redo();
+        expect(clip().startTick !== at).toBe(!isMoved);
+      }
+    },
+    remove: () => editor.remove(),
+  };
+}
+
+it.each([
+  ['seconds', EDGE_LIST],
+  ['ticks', EDGE_TICK_LIST],
+] as const)(
+  'random edge drags go as core says through tempo changes, engine swaps and an undo of a clip (%s)',
+  async (unit, list) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const met = new Map<string, number>();
+    const isInTicks = unit === 'ticks';
+    for (let seed = 1; seed <= SEEDS; seed++) {
+      const drag = withEngineSteps(edgeDragOf(seed), { isInTicks });
+      const editor = await startInEditor(drag, list);
+      const options = { showsOnly: false, isInTicks, hasEngine: true };
+      const run = await runEdgeDrag(core, drag, editor, options);
+      expect(run.difference).toBeNull();
+      for (const event of run.met) met.set(event, (met.get(event) ?? 0) + 1);
+      editor.remove();
+      document.body.innerHTML = '';
+    }
+    for (const event of ['neighbour', 'other', 'cancel', 'release', ...EDGE_ENGINE_EVENTS]) {
+      expect(met.get(event), event).toBeGreaterThan(5);
+    }
+  },
+  60000
 );

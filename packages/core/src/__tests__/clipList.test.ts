@@ -10,6 +10,7 @@ import {
 import type { ClipListRow } from '../clips/list';
 import { DEFAULT_CLIP_SHORTCUTS } from '../clips/shortcuts';
 import type { ClipShortcutAction } from '../clips/shortcuts';
+import type { KeyBinding } from '../keyboard';
 import { remapBindings } from '../shortcuts';
 
 const row = (trackId: string, ...clips: [string, number, number][]): ClipListRow => ({
@@ -77,6 +78,46 @@ describe('clipWidgetAction', () => {
   it('takes Escape only while a held key edits the clip', () => {
     expect(actionOf({ key: 'Escape' })).toBeNull();
     expect(actionOf({ key: 'Escape' }, { editable: true, editing: true })).toBe('cancelEdit');
+  });
+
+  const HOLDING = { editable: true, editing: true };
+
+  it.each<KeyboardEventInit>([
+    { altKey: true },
+    { shiftKey: true },
+    { altKey: true, shiftKey: true },
+    { ctrlKey: true },
+    { metaKey: true },
+  ])('takes Escape with the modifiers of the held key still down: %j', (modifiers) => {
+    expect(actionOf({ key: 'Escape', ...modifiers }, HOLDING)).toBe('cancelEdit');
+    // With nothing held it is not the clip's, and goes on.
+    const event = keydown({ key: 'Escape', ...modifiers });
+    expect(clipWidgetAction(event, DEFAULT_CLIP_SHORTCUTS, READY)).toBeNull();
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it('takes a remapped cancel key with other modifiers down too, not without its own', () => {
+    const cancel = (binding: KeyBinding, init: KeyboardEventInit, state = HOLDING) =>
+      clipWidgetAction(
+        keydown(init),
+        remapBindings(DEFAULT_CLIP_SHORTCUTS, { cancelEdit: binding }),
+        state
+      );
+    expect(cancel({ key: 'q' }, { key: 'Q', shiftKey: true, altKey: true })).toBe('cancelEdit');
+    expect(cancel({ key: 'q' }, { key: 'q', altKey: true }, READY)).toBeNull();
+    expect(cancel({ key: 'q' }, { key: 'Escape' })).toBeNull();
+    expect(cancel({ key: 'q', shiftKey: false }, { key: 'Q', shiftKey: true })).toBe('cancelEdit');
+    const own = { key: 'q', ctrlKey: true };
+    expect(cancel(own, { ...own, altKey: true })).toBe('cancelEdit');
+    expect(cancel(own, { key: 'q', altKey: true })).toBeNull();
+  });
+
+  it('gives a press to the action that is bound to it exactly, before the cancel', () => {
+    const bindings = remapBindings(DEFAULT_CLIP_SHORTCUTS, {
+      nextClip: { key: 'Escape', altKey: true },
+    });
+    const press = keydown({ key: 'Escape', altKey: true });
+    expect(clipWidgetAction(press, bindings, HOLDING)).toBe('nextClip');
   });
 
   it('takes a repeat for a step, and for nothing else', () => {

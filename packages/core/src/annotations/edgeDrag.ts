@@ -39,7 +39,11 @@ export interface AnnotationEdgeDragMove extends AnnotationEdgeLimits {
   by: { seconds: number; ticks?: number };
   /** The tempo for a tick-based list; null when there is none. */
   tempo: AnnotationTempo | null;
-  /** Where the edge snaps to, in the unit of the list. */
+  /**
+   * Where the edge snaps to. `seconds` is asked in a list in seconds, and in a
+   * tick-based one without `tick`: its answer becomes ticks through the tempo
+   * (a line of a ruler drawn in time, or in beats of its own tempo).
+   */
   snap?: { seconds?(at: number): number; tick?(at: number): number };
 }
 
@@ -71,7 +75,11 @@ function isOver(drag: AnnotationEdgeDrag, held: readonly AnnotationData[]): bool
   return !now || !last || !atSameTimes(now, last);
 }
 
-/** `held` with the edges it has in `wanted`, but for those the app moved since `seen`. */
+/**
+ * `held` with the edges it has in `wanted`, but for those the app moved since
+ * `seen`. An edge at its wanted tick keeps the seconds it has: they follow the
+ * tempo, which may be another one since.
+ */
 function withEdgesOf(
   held: AnnotationData,
   wanted: AnnotationData | undefined,
@@ -79,7 +87,7 @@ function withEdgesOf(
 ): AnnotationData {
   if (!wanted || !seen) return held;
   const fields = edgesOf(held)
-    .filter(([unit]) => held[unit] === seen[unit])
+    .filter(([unit]) => held[unit] === seen[unit] && held[unit] !== wanted[unit])
     .flat()
     .filter((field) => held[field] !== wanted[field]);
   if (fields.length === 0) return held;
@@ -168,11 +176,14 @@ function pointerEdge(
     return snap?.seconds ? snap.seconds(at) : at;
   }
   const tick = from.tick as number;
-  const at =
-    by.ticks === undefined
-      ? tempo.secondsToTicks(tempo.ticksToSeconds(tick) + by.seconds)
-      : tick + by.ticks;
-  return snap?.tick ? snap.tick(at) : at;
+  if (by.ticks === undefined) {
+    const seconds = tempo.ticksToSeconds(tick) + by.seconds;
+    if (snap?.tick) return snap.tick(tempo.secondsToTicks(seconds));
+    return tempo.secondsToTicks(snap?.seconds ? snap.seconds(seconds) : seconds);
+  }
+  const at = tick + by.ticks;
+  if (snap?.tick) return snap.tick(at);
+  return snap?.seconds ? tempo.secondsToTicks(snap.seconds(tempo.ticksToSeconds(at))) : at;
 }
 
 /**

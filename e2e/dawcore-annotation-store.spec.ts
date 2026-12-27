@@ -196,7 +196,9 @@ test.describe('dawcore annotation store', { tag: ['@webcomponents', '@annotation
     await expect(span).toHaveText('Verse 1');
     await recordUpdates(page);
     await span.click();
-    await span.fill('Verse one, edited');
+    // Keys, not `fill()`: it writes nothing into a shadow root's editable text in WebKit.
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.type('Verse one, edited');
     await span.press('Enter');
 
     // The edit was announced; then one task boundary.

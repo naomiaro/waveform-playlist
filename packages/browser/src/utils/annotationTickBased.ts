@@ -1,15 +1,14 @@
 /**
- * The React editor edits annotations in seconds. A tick-based annotation's
- * seconds are a cache of its ticks (the store judges its list on them, #960),
- * so the drag and the boundary keys refuse to change its times, with this warning,
- * rather than leave its ticks and seconds disagreeing. Editing ticks in React
- * is #1099.
+ * An edit of a tick-based annotation (an edge drag, a boundary key) needs a
+ * tempo to say how many ticks a time is. There is none before the first engine,
+ * between two engines and under `MediaElementProvider`: the edit is refused,
+ * with this warning, so ticks and seconds never disagree (#1099).
  */
-export function warnTickBased(id: string): void {
+export function warnNoTempo(id: string): void {
   console.warn(
     '[waveform-playlist] annotation "' +
       id +
-      '" is tick-based: the React editor edits seconds-based annotations only. ' +
-      'The change is refused.'
+      '" is tick-based, and there is no tempo to move its ticks by: that needs a ' +
+      'WebAudioProvider whose engine is ready. The change is refused.'
   );
 }

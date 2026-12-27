@@ -239,7 +239,7 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
   const leftBoundaryId = `annotation-boundary-start-${annotationIndex}`;
   const { ref: leftRef, isDragSource: isLeftDragging } = useDraggable({
     id: leftBoundaryId,
-    data: { annotationId, annotationIndex, edge: 'start' as const },
+    data: { annotationId, edge: 'start' as const },
     disabled: !editable,
     plugins: EDGE_HANDLE_PLUGINS,
   });
@@ -248,7 +248,7 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
   const rightBoundaryId = `annotation-boundary-end-${annotationIndex}`;
   const { ref: rightRef, isDragSource: isRightDragging } = useDraggable({
     id: rightBoundaryId,
-    data: { annotationId, annotationIndex, edge: 'end' as const },
+    data: { annotationId, edge: 'end' as const },
     disabled: !editable,
     plugins: EDGE_HANDLE_PLUGINS,
   });

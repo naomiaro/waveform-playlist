@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
 import {
+  changedDerivedSeconds,
   createAnnotationSecondsSweep,
   type AnnotationData,
   type AnnotationStore,
@@ -25,6 +26,44 @@ function readerOf(store: AnnotationStore): () => readonly AnnotationData[] {
   const read = () => store.getAnnotations();
   readers.set(store, read);
   return read;
+}
+
+/** The annotation of `list` with an id, as a list of one, or an empty one. */
+function byId(list: readonly AnnotationData[]): (id: string) => readonly AnnotationData[] {
+  const rows = new Map(list.map((a) => [a.id, [a]]));
+  return (id) => rows.get(id) ?? [];
+}
+
+/**
+ * Follows `store` with `sweep`, and warns when the sweep puts back seconds
+ * the app wrote without their ticks: once for each annotation, as `<daw-editor>`.
+ */
+function followStore(store: AnnotationStore, sweep: () => void): () => void {
+  let last = store.getAnnotations();
+  let warned: ReadonlySet<string> = new Set();
+  return store.subscribe(() => {
+    const before = last;
+    const written = store.getAnnotations();
+    last = written;
+    sweep();
+    // A sweep's own write lands here too, and is left as it is: nothing is put back.
+    const [was, is] = [byId(before), byId(store.getAnnotations())];
+    const alone = written.filter(
+      (a) =>
+        !warned.has(a.id) &&
+        changedDerivedSeconds(was(a.id), [a]) !== null &&
+        changedDerivedSeconds([a], is(a.id)) !== null
+    );
+    warned = new Set([...warned, ...alone.map((a) => a.id)]);
+    for (const { id } of alone) {
+      console.warn(
+        '[waveform-playlist] annotation "' +
+          id +
+          '": start/end of a tick-based annotation follow its ticks under WebAudioProvider. ' +
+          'The seconds were put back; set startTick/endTick.'
+      );
+    }
+  });
 }
 
 /**
@@ -70,7 +109,7 @@ export function useAnnotationSeconds({
   // Before any passive effect of the tree, so that a change a child makes in one is heard.
   useLayoutEffect(() => {
     sweep();
-    return annotationStore?.subscribe(sweep);
+    return annotationStore && followStore(annotationStore, sweep);
   }, [annotationStore, sweep]);
   useLayoutEffect(
     () =>

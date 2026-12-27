@@ -15,13 +15,18 @@ describe('SpectrogramOrchestrator — chunk layout contract validation', () => {
   let orch: SpectrogramOrchestrator;
   let warnSpy: MockInstance<typeof console.warn>;
 
-  function register(clipId: string, chunkIndex: number, globalPixelOffset: number): void {
+  function register(
+    clipId: string,
+    chunkIndex: number,
+    globalPixelOffset: number,
+    channelIndex = 0
+  ): void {
     orch.registerCanvas({
-      canvasId: clipId + '-ch0-chunk' + chunkIndex,
+      canvasId: clipId + '-ch' + channelIndex + '-chunk' + chunkIndex,
       canvas: { width: 1000, height: 100 } as unknown as OffscreenCanvas,
       clipId,
       trackId: 't1',
-      channelIndex: 0,
+      channelIndex,
       chunkIndex,
       globalPixelOffset,
       widthPx: 1000,
@@ -65,6 +70,15 @@ describe('SpectrogramOrchestrator — chunk layout contract validation', () => {
     // Clip moved on the timeline; fresh registration cycle at a new origin.
     register('c1', 0, 9000);
     register('c1', 1, 10000);
+    const layoutWarnings = warnSpy.mock.calls.filter((c) => String(c[0]).includes('layout'));
+    expect(layoutWarnings).toEqual([]);
+  });
+
+  it('does not warn when one channel has its new canvases before the other (a held left edge)', () => {
+    register('c1', 0, 5000);
+    register('c1', 0, 5000, 1);
+    orch.unregisterCanvas('c1-ch0-chunk0');
+    register('c1', 0, 4950);
     const layoutWarnings = warnSpy.mock.calls.filter((c) => String(c[0]).includes('layout'));
     expect(layoutWarnings).toEqual([]);
   });

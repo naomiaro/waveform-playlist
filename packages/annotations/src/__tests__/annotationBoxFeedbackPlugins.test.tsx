@@ -33,6 +33,9 @@ describe('AnnotationBox per-entity Feedback plugin config (@dnd-kit 0.5)', () =>
     expect(end).toBeDefined();
     expect(start!.pluginConfig(Feedback)?.feedback).toBe('none');
     expect(end!.pluginConfig(Feedback)?.feedback).toBe('none');
+    // By id: a place in the list can be another annotation's by the time of the drag.
+    expect(start!.data).toEqual({ annotationId: 'a1', edge: 'start' });
+    expect(end!.data).toEqual({ annotationId: 'a1', edge: 'end' });
   });
 });
 

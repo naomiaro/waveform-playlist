@@ -96,7 +96,7 @@ interface AnnotationData {
 
 A tick-based list is judged on its ticks (the React editor draws and plays an annotation by its `start` and `end`, which follow the ticks: see [Tick-Based Annotations and the Tempo](#tick-based-annotations-and-the-tempo)); a seconds-based list is judged on the clip-time grid, so annotations laid end to end in decimal seconds (an end of `0.1 + 0.2`, the next start `0.3`) touch. Order is not a rule: the store sorts each list it is given by start (by `startTick` in a tick-based list), and annotations that start together by their end, so a zero-length annotation comes before the one that starts where it is (the boundary math takes an annotation's neighbours from its place in the list); annotations equal in both keep the given order. An annotation may be shorter than the 0.1 s minimum of an edge drag (loaded that way).
 
-The React editor edits seconds. A tick-based list is drawn from its seconds, but its times are not edited here: an edge drag, a boundary key and an action button that would change a tick-based annotation's times change nothing and write `[waveform-playlist] annotation "<id>" is tick-based: the React editor edits seconds-based annotations only. The change is refused.` (text and id edits work). `<daw-annotation-track>` edits tick-based lists.
+A tick-based list is edited in ticks, a seconds-based one in seconds: an edge drag and a boundary key keep the kind of the list. An action button may change it, for the whole list at once. Editing ticks needs a tempo: see [Editing a Tick-Based List](#editing-a-tick-based-list).
 
 ### Tick-Based Annotations and the Tempo
 
@@ -121,6 +121,24 @@ annotationStore.getAnnotations()[0].start; // about 1.71
 - An annotation whose ticks give a time the store refuses keeps its seconds, with one warning.
 - A change of the tempo ends an edge drag that is in progress, and the edges go back to where they were before it.
 - A seconds-based annotation stays on its seconds. `MediaElementProvider` has no tempo, and leaves both kinds as they are.
+- When your app changes only the seconds of a tick-based annotation, they are put back, with one warning per annotation. Set `startTick` and `endTick`. The warning also comes when an app puts back an older list after a tempo change (its seconds are those of the old tempo), and when a `beforeChange` rounds the ticks of a change and leaves its seconds: the list is right in both cases.
+
+### Editing a Tick-Based List
+
+Under `WebAudioProvider`, dragging an edge and the boundary keys move `startTick` and `endTick`, as in `<daw-editor>`. An edge lands on a whole tick, and the seconds follow.
+
+- **The tempo is the engine's,** with every tempo set at a tick when the adapter has them (the native one); with Tone.js it is the one bpm.
+- **A boundary key** moves an edge by 10 ms at the tempo there, and by one tick at the least.
+- **An annotation is a 128th note long at the least** (in a seconds-based list, 0.1 s).
+- **A musical [`snap`](/docs/react/guides/beats-and-bars#snap-to-grid)** (`'beat'`, `'1/16'`) snaps to the beats of the list, also where the tempo changes. The meter is the `BeatsAndBarsProvider`'s. The ruler, the clips, the selection and a seek go by that provider's one `bpm`: where it is not the engine's tempo (the engine has several, or another one), a snapped edge can lie beside the ruler's lines and beside a clip snapped to the same value. A time value (`'second'`), and a snap function of your own, work on the seconds: the edge lands on the tick nearest to that time.
+
+Without a tempo the change is refused: before the engine is ready, between two engines, and always under `MediaElementProvider`. Nothing changes, and the console says:
+
+```text
+[waveform-playlist] annotation "verse" is tick-based, and there is no tempo to move its ticks by: that needs a WebAudioProvider whose engine is ready. The change is refused.
+```
+
+Text and id edits, and adding or removing an annotation, work without a tempo. For buttons that change ticks, see [Action Buttons](#action-buttons).
 
 The library's own edits stop at a neighbour, or carry it with linked endpoints: an edge drag and the boundary keys. An edit of the library whose list would still break a rule (Escape putting an edge back where your app added an annotation during the drag, an action button whose action makes two annotations overlap) changes nothing and writes a console warning that names the rule, in every build, once per drag:
 
@@ -325,7 +343,7 @@ The id field of the annotation list writes nothing for a duplicate id and shows 
 
 While an edge is dragged, the boxes and the list show the store's current list with the drag's moves on top. A change made elsewhere during the drag (a live feed that adds annotations, a text edit, a `set`) is drawn at once, and each move of the pointer is worked out over that current list: a neighbour your app moved during the drag stops the edge, or is carried by it, from where it is now (Escape and the release leave it where your app put it), and with `linkEndpoints` on an edge dragged into a neighbour still carries it along (see [Linked Endpoints](#linked-endpoints)).
 
-The drag keeps the `start` and `end` of every annotation it has touched, the dragged one and each neighbour it moved, also one moved back to where it was. On release it writes those bounds, found by id in the store's list as it is then; nothing else is written, so an annotation added during the drag stays, and so does any other edit made elsewhere.
+The drag keeps the bounds (`start` and `end`; in a tick-based list `startTick` and `endTick`, and the seconds follow) of every annotation it has touched, the dragged one and each neighbour it moved, also one moved back to where it was. On release it writes those bounds, found by id in the store's list as it is then; nothing else is written, so an annotation added during the drag stays, and so does any other edit made elsewhere.
 
 A write of the drag whose list would break a rule changes nothing and warns (see [What a List Must Be](#what-a-list-must-be)): Escape without `preview`, when your app added an annotation where an edge was, and a release with `preview`, when your app added an annotation under the drag's bounds after the last move. A move is worked out over the current list, so it keeps the rules; a neighbour the drag carried and your app then moved is left where your app put it. A drag warns once, however many of its writes are refused.
 
@@ -334,6 +352,8 @@ A write of the drag whose list would break a rule changes nothing and warns (see
 The drag also ends, its preview cleared, when the dragged annotation is removed from the store (a "clear all" included). A neighbour it had moved goes back to where it was, also without `preview`: there it is one more write of the store, just after your app's removal and before the next paint. An edge of the neighbour that your app has moved since stays where your app put it.
 
 The drag also ends, its preview cleared, when the provider is given another store, or when the component that drags unmounts. Without `preview` the moves already written go back. Under `WebAudioProvider` a change of the tempo and an engine that leaves (a new `createAdapter`, the provider unmounting) cancel the drag instead, and the edges go back. So does, under both providers, a `rename` of the dragged annotation.
+
+**A zoom cancels the drag too**, and so do the `editable` option switched off and a release while the page hides the box (`display: none` on it or around it): as for a held clip, every edge the drag moved goes back, nothing is stored at the release, and the edge moves again from the next press. Under `WebAudioProvider` this holds as well when the edge is let go before the new zoom is drawn. A boundary key is one complete change at each press or repeat, so a zoom between two repeats takes nothing back; with `editable` off the next repeat does nothing.
 
 ## Provider Configuration
 
@@ -524,6 +544,29 @@ const annotationActions: AnnotationAction[] = [
 <AnnotationList actions={annotationActions} />;
 ```
 
+In a [tick-based list](#editing-a-tick-based-list), change the ticks. The seconds follow them, so an action that changes only `start` or `end` is refused, with a warning. The `+` for such a list:
+
+```tsx
+const STEP = 48; // a 16th note at 192 ticks to a beat, the Tone.js adapter's `ppqn`
+
+const longer: AnnotationAction = {
+  text: '+',
+  title: 'Move the end a 16th note later',
+  repeats: true,
+  action: (annotation, index, annotations, opts) => {
+    const next = annotations[index + 1];
+    const room = !next
+      ? Infinity
+      : opts.linkEndpoints
+        ? next.endTick! - next.startTick!
+        : next.startTick! - annotation.endTick!;
+    const delta = Math.min(STEP, room);
+    annotation.endTick! += delta;
+    if (opts.linkEndpoints && next) next.startTick! += delta;
+  },
+};
+```
+
 An Enter held on a button runs its action once, however long the key is held. Set `repeats: true` on an action that is a step, as `+` above: a held Enter then runs it again and again. Leave it out where a repeat would do harm (split, delete).
 
 An action has a `title` and either a `text` or a `class` (the class names of an icon, written with dots: `'fas.fa-trash'`). The types `AnnotationAction` and `RenderAnnotationItemProps` are exported by `@waveform-playlist/core`, which the browser package depends on.
@@ -591,15 +634,15 @@ The download button writes the provider's annotations as Aeneas JSON. Its props:
 
 With `linkEndpoints` on:
 
-- An edge that is within 10 ms of its neighbour's edge moves that edge with it, so the two annotations stay joined. It stops where the neighbour reaches 0.1 s; the neighbour is never covered, and the annotations after it do not move.
+- An edge that is within 10 ms of its neighbour's edge (in a tick-based list: on the same tick) moves that edge with it, so the two annotations stay joined. It stops where the neighbour reaches 0.1 s (a 128th note); the neighbour is never covered, and the annotations after it do not move.
 - An edge that is further from its neighbour stops when it reaches the neighbour. From there the two edges touch, and a drag that goes on carries the neighbour's edge along.
 
 With `linkEndpoints` off:
 
 - An edge stops at its neighbour's edge; the neighbour does not move. Between two annotations that touch, the shared edge can only move away from the neighbour: turn `linkEndpoints` on to move both.
-- A gap under 10 ms is not closed for you; an edge can be dragged up to its neighbour.
+- A gap under 10 ms, or of a tick, is not closed for you; an edge can be dragged up to its neighbour.
 
-In both cases an annotation cannot be made shorter than 0.1 s by dragging one of its own edges.
+In both cases an annotation cannot be made shorter than 0.1 s (a 128th note in a tick-based list) by dragging one of its own edges.
 
 ## Keyboard
 
@@ -754,7 +797,7 @@ function MyAnnotationBoxes({ duration }: { duration: number }) {
 
 With `preview`, the release writes the bounds of every annotation the drag touched, by id (see [Changes During an Edge Drag](#changes-during-an-edge-drag)). Without `preview`, every pointer move writes all the touched bounds to the store. Escape cancels the drag and restores every annotation it touched: with `preview` nothing was written; without it each touched annotation's bounds from the start of the drag are written back. A drag that ends for another reason (its annotation was removed or given other times, the store changed, the component unmounted) puts back what it moved in the same way, and leaves what your app wrote. Without `preview` the moves are in the store: a `set` or `update` of your app that overlaps them throws the store's `TypeError` in your call, for example when it adds back a neighbour that the dragged edge now covers. With `preview` that call does not throw. Without a store the handlers do nothing.
 
-The handlers act on a draggable whose data is `{ annotationId, annotationIndex, edge: 'start' | 'end' }`; a drag with other data is ignored. The `AnnotationBox` of the annotations package registers its two edge handles that way.
+The handlers act on a draggable whose data is `{ annotationId, edge: 'start' | 'end' }`; a drag with other data, or of an annotation that the store does not hold, is ignored. `onDragStart` takes the manager that @dnd-kit passes as its second argument, and ends its drag when something other than the release ends the edge's: in a handler of your own that calls it, pass on both arguments. The `AnnotationBox` of the annotations package registers its two edge handles that way.
 
 For the click on one of your boxes, call `playAnnotation(annotation)` from `usePlaybackControls()`. It is what the built-in boxes and list rows call: the annotation becomes the selected one and plays from its start, and with continuous play off playback ends where the annotation ends (a play started with `play()` does not end there). The function never changes, under either provider. So it can be a prop of memoized boxes.
 

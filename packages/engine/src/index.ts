@@ -58,8 +58,8 @@ export {
 // What an arrangement says to a screen reader: for the two editors and a capture
 export { announceArrangement, announceFailure } from './arrangement';
 
-// Moving and trimming a clip without a drag: for the two editors
-export { clipFacts, clipRows, createClipEditing } from './arrangement';
+// Moving and trimming a clip, by a drag and without one: for the two editors
+export { clipFacts, clipRows, createClipEditing, isClipInPlace } from './arrangement';
 export type {
   ClipEdit,
   ClipEditing,

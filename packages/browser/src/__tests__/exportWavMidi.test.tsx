@@ -171,6 +171,7 @@ function exportUnder(value: PlayoutAdapterSource | typeof BLOCKED) {
 const sourceOf = (adapter: Partial<PlayoutAdapter> | null): PlayoutAdapterSource => ({
   next: async () => adapter as PlayoutAdapter | null,
   onLeaves: () => () => {},
+  tempo: () => null,
 });
 
 /**

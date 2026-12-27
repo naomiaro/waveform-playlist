@@ -216,8 +216,8 @@ const TIME_FIELDS = ['start', 'end', 'startTick', 'endTick'] as const;
  * The id of an annotation whose times (`start`, `end`, `startTick`,
  * `endTick`) differ between `current` and `next` while it is tick-based in
  * either, or null. Matched by id; an annotation added or removed is not a
- * change of times. An editor that edits seconds only (the React one) refuses
- * such a change: a tick-based annotation's seconds follow its ticks.
+ * change of times. React's annotation list refuses an action button that makes
+ * such a change while there is no tempo to keep ticks and seconds together.
  */
 export function changedTickBasedAnnotation(
   current: readonly AnnotationData[],
@@ -231,4 +231,26 @@ export function changedTickBasedAnnotation(
     if (TIME_FIELDS.some((key) => was[key] !== a[key])) return a.id;
   }
   return null;
+}
+
+/**
+ * The id of a tick-based annotation whose seconds (`start`, `end`) differ
+ * between `current` and `next` while its ticks do not, or null. Where there is
+ * a tempo its seconds follow its ticks, so such a change would not last: an
+ * editor refuses it and names the ticks. Matched by id; an annotation that is
+ * added, removed or changes between ticks and seconds is not such a change.
+ */
+export function changedDerivedSeconds(
+  current: readonly AnnotationData[],
+  next: readonly AnnotationData[]
+): string | null {
+  if (next === current) return null;
+  const before = new Map(current.map((a) => [a.id, a]));
+  const changed = next.find((a) => {
+    const was = before.get(a.id);
+    if (!was || !isTickBasedAnnotation(was)) return false;
+    const isAtItsTicks = was.startTick === a.startTick && was.endTick === a.endTick;
+    return isAtItsTicks && (was.start !== a.start || was.end !== a.end);
+  });
+  return changed?.id ?? null;
 }
