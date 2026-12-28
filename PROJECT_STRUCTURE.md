@@ -860,11 +860,11 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
 
 - **Purpose:** Framework-agnostic MIDI file loading and parsing — no React, no DOM, no Lit. Houses `parseMidiFile()`/`parseMidiUrl()`, `loadMidiTracks()` (with `LoadMidiTracksOptions`), `addMidiTracks()` and the `MidiLoadOptions`/`MidiLoadResult` types. Separates `@tonejs/midi` into an opt-in package so audio-only users don't pay the bundle cost.
 - **`loadMidiTracks()`** (`src/loadMidiTracks.ts`): loads a URL, a `File` or a `Blob` and resolves to `{ tracks, musicalTime, durationBeats, name }` (`tracks`: `NewTrack[]` of `kind: 'midi'`, notes in `clip.midiNotes`). One file gives one track per MIDI track; `flatten: true` merges them into one, keeping per-note channel identity via `MidiNoteData.channel`. Notes are in quarter notes, so no sample rate is needed. Moved here from `@waveform-playlist/midi`, which is no longer in the workspace (#807).
-- **`addMidiTracks()`** (`src/addMidiTracks.ts`): puts what was loaded into an arrangement, all or nothing. A song with no tracks and no tempo set takes the file's tempos and time signatures (`takeMidiTempos()`, which `<daw-editor>` asks too); any other keeps its own.
+- **`addMidiTracks()`** (`src/addMidiTracks.ts`): puts what was loaded into an arrangement, all or nothing. `takeMidiTempos()`, which `<daw-editor>` asks too, says what the song takes of the file's tempos and time signatures: by default, in a song with no tracks, those it has not set (`musicalTime`: `'ifUnset'`, `'replace'`, `'keep'`).
 - **`src/fileTime.ts`:** the tempos and time signatures of a file, in its own ticks.
 - **Data pipeline only:** MIDI synthesis (PolySynth, SoundFont, Transport scheduling) lives in `@waveform-playlist/playout` via `MidiToneTrack`.
-- **Consumers:** `@dawcore/components` (optional peer — `editor.loadMidi()` dynamic-imports this package on first call and builds its tracks from the parser) and React apps (`loadMidiTracks()`, `addMidiTracks()`).
-- **Dependencies:** `@waveform-playlist/core` (`MidiNoteData`, `ClipTrack`, `createClipFromSeconds`, `createTrack`, `fetchArrayBuffer`, `assertTimeLimit`), `@tonejs/midi`. No peer dependencies — truly framework-agnostic.
+- **Consumers:** `@dawcore/components` (optional peer — `editor.loadMidi()` dynamic-imports this package on first call, loads with `loadMidiTracks()` and adds the tracks itself) and React apps (`loadMidiTracks()`, `addMidiTracks()`).
+- **Dependencies:** `@waveform-playlist/core` (`createMidiClip`, `createTrack`, `fetchArrayBuffer`, `meterEntriesProblem`), `@tonejs/midi`. No peer dependencies — truly framework-agnostic.
 - **Location:** `packages/dawcore-midi/`
 
 #### `@dawcore/wam`

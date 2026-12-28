@@ -149,7 +149,7 @@ A new kind of thing on the timeline gets a row in this table in its design. When
 
 - **A beat map:** the skill `beat-detection`.
 - **No song start:** tick 0 is 0 s and bar 1, with no offset and no renumbering. So the beat map example (`examples/dawcore-native/beat-map-grid.html`) does the reverse of the guide: it moves the recording later, until its first downbeat is on a bar line, and leaves empty bars before it.
-- **A MIDI file:** `packages/dawcore-midi/src/parseMidiFile.ts` gives the notes in quarter notes, and every tempo and time signature of the file in its own ticks. A song with no tracks and no tempo set takes them (`takeMidiTempos`, for both editors); any other keeps its own, and the notes follow it.
+- **A MIDI file:** `packages/dawcore-midi/src/parseMidiFile.ts` gives the notes in quarter notes, and every tempo and time signature of the file in its own ticks. A song with no tracks takes those it has not set (`takeMidiTempos`, for both editors; the option `musicalTime`: `'ifUnset'`, `'replace'`, `'keep'`), and the notes follow the song's tempo.
 - **A clip under a changing tempo is drawn in stretches** (`ClipSegment`, `packages/core/src/clipSegments.ts`): waveform and spectrogram take the same ones. Its notes go through `beatPixels`, which reads the tempo itself.
 
 ## Not here

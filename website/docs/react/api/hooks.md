@@ -126,7 +126,7 @@ These hooks read the nearest playlist provider. Each one returns a group of fiel
 | [`useLoop()`](#useloop)                               | `isLoopEnabled`, `loopStart`, `loopEnd`                                                                   | a loop change                                                                                                                                         |
 | [`useSelectedTrackId()`](#useselectedtrackid)         | `selectedTrackId`                                                                                         | another track being selected                                                                                                                          |
 | [`useSelectedClipId()`](#useselectedclipid)           | `selectedClipId`                                                                                          | another clip being selected                                                                                                                           |
-| [`useUndoRedo()`](#useundoredo)                       | `canUndo`, `canRedo`                                                                                      | after an edit                                                                                                                                         |
+| [`useUndoRedo()`](#useundoredo)                       | `canUndo`, `canRedo`                                                                                      | after an edit, and when playback or a take begins or ends while the next step brings back another tempo                                               |
 
 **`MediaElementProvider` only:**
 
@@ -377,7 +377,7 @@ interface SelectedClipIdContextValue {
 
 ### useUndoRedo
 
-`WebAudioProvider` only. Whether undo and redo do something now. The value changes after an edit. A step that brings back another tempo (a MIDI file that set the song's) is made only while nothing plays or records: until then `canUndo` or `canRedo` is `false`, and the call does nothing. Both are the arrangement's history, with or without an engine playing it; `<daw-editor>`'s `canUndo` / `canRedo` are the same (#1243).
+`WebAudioProvider` only. Whether undo and redo do something now. The value changes after an edit, and when playback or a take begins or ends while the next step brings back another tempo. A step that brings back another tempo (a MIDI file that set the song's) is made only while nothing plays or records: until then `canUndo` or `canRedo` is `false`, and the call does nothing. Both are the arrangement's history, with or without an engine playing it; `<daw-editor>`'s `canUndo` / `canRedo` are the same (#1243).
 
 ```typescript
 function useUndoRedo(): UndoRedoContextValue;
@@ -570,7 +570,7 @@ An `Arrangement` (type from `@waveform-playlist/engine`) owns a multitrack edito
 
 ```typescript
 function useCreateArrangement(
-  init?: () => readonly ArrangementTrack[],
+  init?: () => readonly NewTrack[], // from core: a MIDI clip's times may be missing
   options?: UseCreateArrangementOptions
 ): Arrangement;
 

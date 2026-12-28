@@ -24,7 +24,7 @@ A MIDI clip keeps its beats too. An arrangement holds its place, its length and 
 **Find:** the notes your app makes, saves or reads:
 
 ```bash
-grep -rnE "midiNotes|MidiNoteData" src
+grep -rnE "midiNotes|MidiNoteData|velocity:" src
 ```
 
 TypeScript reports each `time` and `duration` of a note. In plain JavaScript a note with `time` and no `startBeat` is left out, with one warning for all of them, so convert saved projects before you load them.
@@ -109,10 +109,11 @@ const endOf = (c: TrackClip) => c.start + c.duration;
 
 **Package:** `@dawcore/midi`.
 
-`loadMidiTracks` resolved to the tracks. It now resolves to an object: `tracks`, `musicalTime` (every tempo and time signature of the file), `durationBeats` and `name`. `addMidiTracks(arrangement, loaded)` adds the tracks. A song with no tracks and no tempo set takes the tempos and time signatures of the file as well; any other song keeps its own, and the notes follow it.
+`loadMidiTracks` resolved to the tracks. It now resolves to an object: `tracks`, `musicalTime` (every tempo and time signature of the file), `durationBeats` and `name`. `addMidiTracks(arrangement, loaded)` adds the tracks. A song with no tracks takes the tempos and the time signatures of the file, each only if it has set none: a song set to 90 bpm stays at 90 and takes a 7/8. A song with tracks keeps its own. The notes follow the song's tempo.
 
+- `addMidiTracks(arrangement, loaded, { musicalTime })` changes that: `'replace'` takes both in any song (120 bpm or 4/4 where the file has none), `'keep'` neither. The default is `'ifUnset'`.
 - `addMidiTracks` makes undo steps unless you pass `{ undoable: false }`: one for the tracks and, before it, one for the tempos when the song takes them. `arrangement.addTrack()` alone makes none.
-- It changes everything or nothing: when a track or the tempos are refused, the arrangement is as before and the error is thrown. The tempos are refused while something plays.
+- It changes everything or nothing: when a track or the tempos are refused, the arrangement is as before and the error is thrown. Another tempo is refused while something plays.
 - A `start` is moved to the nearest tick of the file.
 - `parseMidiFile` and `parseMidiUrl` return `durationBeats` in place of `duration`, for the file and for each track, and `musicalTime` in place of `bpm` and `timeSignature`. An empty list means the file has none: 120 bpm or 4/4.
 
@@ -145,13 +146,13 @@ addMidiTracks(arrangement, {
 });
 ```
 
-An app that keeps its own tempo passes `musicalTime: { tempos: [], meters: [] }` in the same way, and the song takes none from the file. For the first tempo of a file: `loaded.musicalTime.tempos[0]?.bpm ?? 120`.
+An app that keeps its own tempo passes the option `{ musicalTime: 'keep' }`. For the first tempo of a file: `loaded.musicalTime.tempos[0]?.bpm ?? 120`.
 
 ## An undo can wait until playback stops
 
 **Packages:** `@waveform-playlist/engine`, `browser`, `core`.
 
-`arrangement.setMusicalTime(time, { undoable: true })` is an undo step; without the option it is none, as before. The tempo changes [only while nothing plays](#the-tempo-changes-only-while-nothing-plays), so while the next undo would bring back another tempo, `canUndo` is `false` during playback and a take, and `true` again after. The same holds for `canRedo`. `UndoButton` and `RedoButton` are unavailable then, and `undo()` does nothing.
+`arrangement.setMusicalTime(time, { undoable: true })` is an undo step; without the option it is none. The tempo changes [only while nothing plays](#the-tempo-changes-only-while-nothing-plays), so while the next undo would bring back another tempo, `canUndo` is `false` during playback and a take, and `true` again after. The same holds for `canRedo`. `UndoButton` and `RedoButton` are unavailable then, and `undo()` does nothing.
 
 Such a step is announced with a new kind of edit, `'tempoChange'`: a value of `ArrangementEditKind`, which `UndoAnnouncement.edit` holds.
 

@@ -79,7 +79,7 @@ function MidiPlaylist() {
 }
 ```
 
-A song with no tracks and no tempo set takes the tempos and time signatures of the file. Any other song keeps its own, and the notes follow it: a file made at 90 bpm plays at 120 in a song at 120.
+A song with no tracks takes the tempos and the time signatures of the file, each only if it has set none: a song set to 90 bpm stays at 90 and takes a 7/8. A song with tracks keeps its own. The notes follow the song's tempo: a file made at 90 bpm plays at 120 in a song at 120. The option `musicalTime: 'replace'` takes both in any song (120 bpm or 4/4 where the file has none), `'keep'` neither; the default is `'ifUnset'`.
 
 Without `{ undoable: false }`, as for a file the user drops, `addMidiTracks` makes one undo step for the tracks and, before it, one for the tempos when the song takes them: the first undo takes the tracks out, also while the song plays, and the next one, at rest, brings back the tempos. When a track or the tempos are refused, the arrangement is as before and the error is thrown; another tempo is refused while something plays. In a transaction the app has begun, both go into its steps.
 
@@ -90,8 +90,8 @@ Notes are in quarter notes, so no sample rate is passed and the tracks play on a
 - `parseMidiFile(data: ArrayBuffer, options?)` — parse MIDI data into `ParsedMidi`
 - `parseMidiUrl(url: string, options?: ParseMidiUrlOptions)` — fetch and parse a `.mid` URL; the options are the parse's `flatten` and the fetch's `signal` and `stallTimeout` (core's `fetchArrayBuffer`)
 - Options: `{ flatten?: boolean }` — merge all MIDI tracks into a single track
-- `addMidiTracks(arrangement, loaded, options?: { undoable?: boolean })` — add what `loadMidiTracks` loaded, all or nothing
-- `takeMidiTempos(arrangement, musicalTime, options?: { undoable?: boolean })` — give the song the file's tempos and time signatures when it has no tracks and no tempo set; returns whether it took them. `addMidiTracks` and `editor.loadMidi()` both use it
+- `addMidiTracks(arrangement, loaded, options?: { undoable?: boolean; musicalTime?: 'ifUnset' | 'replace' | 'keep' })` — add what `loadMidiTracks` loaded, all or nothing
+- `takeMidiTempos(arrangement, musicalTime, options?)` — give the song the file's tempos and time signatures, as `options.musicalTime` says; returns whether it took any. The options are those of `addMidiTracks`. `addMidiTracks` and `editor.loadMidi()` both use it
 - `loadMidiTracks(src: string | File | Blob, options?: LoadMidiTracksOptions): Promise<LoadedMidi>` — a file as `kind: 'midi'` tracks, with its tempos:
 
 ```typescript
@@ -107,11 +107,11 @@ interface LoadMidiTracksOptions {
 }
 ```
 
-- Types: `ParsedMidi`, `ParsedMidiTrack`, `ParseMidiOptions`, `ParseMidiUrlOptions`, `LoadMidiTracksOptions`, `LoadedMidi`, `AddMidiTracksOptions`, `MidiArrangement` (what `addMidiTracks` uses of an arrangement), `MidiLoadOptions`, `MidiLoadResult`. The last two are `editor.loadMidi()`'s (`@dawcore/components`): `MidiLoadOptions` is `{ startTime?, signal?, stallTimeout?, undoable? }` (`undoable: false` adds the tracks and the tempos with no undo step, for content the page loads itself; left out, the tracks are one undo step and the tempos, when the song takes them, one before it), and `MidiLoadResult` is `{ trackIds, musicalTime, durationBeats, name }`, where `trackIds` holds the ids of the tracks added (no `<daw-track>` element is created)
+- Types: `ParsedMidi`, `ParsedMidiTrack`, `ParseMidiOptions`, `ParseMidiUrlOptions`, `LoadMidiTracksOptions`, `LoadedMidi`, `AddMidiTracksOptions`, `MidiMusicalTimeChoice` (`'ifUnset' | 'replace' | 'keep'`), `MidiArrangement` (what `addMidiTracks` uses of an arrangement), `MidiLoadOptions`, `MidiLoadResult`. The last two are `editor.loadMidi()`'s (`@dawcore/components`): `MidiLoadOptions` is `{ startTime?, signal?, stallTimeout?, undoable?, musicalTime? }` (`undoable: false` adds the tracks and the tempos with no undo step, for content the page loads itself; left out, the tracks are one undo step and the tempos, when the song takes them, one before it), and `MidiLoadResult` is `{ trackIds, musicalTime, durationBeats, name }`, where `trackIds` holds the ids of the tracks added (no `<daw-track>` element is created)
 
 A URL that receives no data for `stallTimeout` milliseconds (30 seconds by default; no response yet, or no new bytes) rejects with an `Error` whose `name` is `'TimeoutError'`; a download that keeps arriving is never cut off. A URL that does not answer with an OK status rejects with `Failed to fetch <url>: <status>`, with the status text after the code when there is one (`Failed to fetch /missing.mid: 404 Not Found`) and the URL without its query string or credentials; a network failure or a refused cross-origin request with an `Error` whose message is `Failed to fetch <url>` (not `fetch`'s bare `TypeError`); data that is not a MIDI file rejects with `parseMidiFile: invalid or corrupt MIDI data (<n> bytes): …`.
 
-`parseMidiUrl` takes the signal in its options. A signal passed where the options go, `parseMidiUrl(url, signal)`, rejects with a `TypeError` that names the new shape, and `null` options are options not given. A third argument is ignored: the old `parseMidiUrl(url, options, signal)` loads, but its signal does not abort the fetch. `@dawcore/components` 0.0.39 reads notes in seconds and passes its signal third, so it does not work with this version: upgrade the two together. `loadMidiTracks(src, signal)` rejects with the same `TypeError`.
+`parseMidiUrl` takes the signal in its options. A signal passed where the options go, `parseMidiUrl(url, signal)`, rejects with a `TypeError` that names the new shape, and `null` options are options not given. A third argument is ignored: the old `parseMidiUrl(url, options, signal)` loads, but its signal does not abort the fetch. `@dawcore/components` 0.0.40 and earlier read notes in seconds (0.0.39 also passes its signal third), so they do not work with this version: upgrade the two together. `loadMidiTracks(src, signal)` rejects with the same `TypeError`.
 
 Coming from `@waveform-playlist/midi`: change the import, and read `loadMidiTracks`'s result as `{ tracks, musicalTime, durationBeats, name }`, with notes in quarter notes. Its `useMidiTracks` hook (13.x) was removed; the [upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading) has the replacement for each of its options.
 

@@ -101,11 +101,19 @@ The other options are `flatten` (merge all MIDI tracks of the file into one), `s
 
 ### Tempos and Undo
 
-`addMidiTracks(arrangement, loaded)` adds the tracks. A song with no tracks and no tempo set also takes the tempos and time signatures of the file. Any other song keeps its own, and the notes follow it: they are in quarter notes, so a file made at 90 bpm plays at 120 in a song at 120.
+`addMidiTracks(arrangement, loaded, options)` adds the tracks. The option `musicalTime` says whether the song takes the tempos and time signatures of the file:
+
+| `musicalTime`         | What the song takes                                                                                                                                                                     |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `'ifUnset'` (default) | A song with no tracks takes those it has not set, the tempos and the time signatures each on their own: one set to 90 bpm stays at 90 and takes a 7/8. A song with tracks keeps its own |
+| `'replace'`           | Any song takes both, in place of its own: 120 bpm or 4/4 where the file has none                                                                                                        |
+| `'keep'`              | None                                                                                                                                                                                    |
+
+The notes follow the song's tempo either way: they are in quarter notes, so a file made at 90 bpm plays at 120 in a song at 120. When you load with a `start`, the changes of the file are moved along at the file's own tempo, so in a song that keeps its tempo and takes the time signatures, those after the first can miss the bars of the notes: use `'replace'` or `'keep'` there.
 
 - **Undo steps:** one for the tracks and, before it, one for the tempos when the song takes them. The first Undo takes the tracks out, also while the song plays. The next one brings back the tempos, and waits until nothing plays. `{ undoable: false }` makes no steps.
 - **All or nothing:** when a track or the tempos are refused, the arrangement is as before and the error is thrown. Another tempo is refused while something plays.
-- **A song that keeps its own tempo:** pass `{ ...loaded, musicalTime: { tempos: [], meters: [] } }`.
+- **Rounding:** the tempos of the song lie on ticks of its engine. A change of the file that falls between two of them moves to the nearest; with `ppqn: 960` a file at 480 or 960 ticks per quarter note keeps each one.
 
 `useMusicalTime(arrangement)` gives a component the tempos and time signatures the song has now, whoever set them.
 
@@ -304,7 +312,7 @@ npm install @dawcore/components @dawcore/midi
 </script>
 ```
 
-An editor with no tracks and no tempo set takes the tempos and time signatures of the file with its tracks. Any other editor keeps its own, and the notes follow it. Another tempo is refused while something plays, and the call then rejects and adds nothing: call `editor.stop()` first, or load the file before the user can press Play.
+An editor with no tracks takes the tempos and time signatures of the file that it has not set (`bpm`, `timeSignature` and `meterEntries` set them, also to 120 and 4/4). The option `musicalTime` changes that, as [for `addMidiTracks`](#tempos-and-undo), and the notes follow the tempo of the editor. Another tempo is refused while something plays, and the call then rejects and adds nothing: call `editor.stop()` first, or load the file before the user can press Play.
 
 ### API
 
@@ -316,6 +324,7 @@ interface MidiLoadOptions {
   signal?: AbortSignal;     // Cancels the fetch, the parse and the tracks waiting to enter — see "AbortSignal Scope" below
   stallTimeout?: number;    // A URL: ms the fetch may go without receiving data (default 30000; Infinity: no limit). A File is not timed
   undoable?: boolean;       // Left out: one undo step for all the call's tracks, and one before it for the tempos when the editor takes them (a user's load). false: no step, for content the page loads itself
+  musicalTime?: 'ifUnset' | 'replace' | 'keep'; // Whether the editor takes the tempos and time signatures of the file (default 'ifUnset')
 }
 
 interface MidiLoadResult {

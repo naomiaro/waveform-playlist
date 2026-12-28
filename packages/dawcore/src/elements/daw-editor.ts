@@ -995,9 +995,10 @@ export class DawEditorElement
   private _ticksPerPixel = 24;
   // Declared before bpm: Lit sets values given before the element upgraded in
   // declaration order, and with both of these `bpm` is only a number to show.
-  /** Optional tempo-aware conversion: seconds → PPQN ticks. When provided
-   *  together with ticksToSeconds, enables variable tempo AND makes `bpm`
-   *  display/grid-only (it is not given to the engine, #407). */
+  /** Seconds to ticks, for a page that keeps its tempos outside the arrangement.
+   *  With `ticksToSeconds` set too, the editor draws and snaps by the two, and `bpm`
+   *  is only a number to show (#407). Without them it goes by every tempo of the
+   *  arrangement (`arrangement.setMusicalTime()`), as the notes of MIDI clips always do. */
   @property({ attribute: false, noAccessor: true })
   get secondsToTicks(): ((seconds: number) => number) | undefined {
     return this._secondsToTicksFn;
@@ -1009,9 +1010,7 @@ export class DawEditorElement
     if (fn !== old) this._onTempoCallbackSet();
   }
   private _secondsToTicksFn: ((seconds: number) => number) | undefined = undefined;
-  /** Optional tempo-aware conversion: PPQN ticks → seconds. Required alongside
-   *  secondsToTicks — see that property for the variable-tempo and bpm
-   *  display-only semantics enabled when both are set (#407). */
+  /** Ticks to seconds, the other half of `secondsToTicks`: set both, or neither. */
   @property({ attribute: false, noAccessor: true })
   get ticksToSeconds(): ((ticks: number) => number) | undefined {
     return this._ticksToSecondsFn;
