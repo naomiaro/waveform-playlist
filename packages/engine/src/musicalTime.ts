@@ -179,13 +179,12 @@ export function temposWith(
 export const isSameTempo = (a: MusicalTime, b: MusicalTime): boolean =>
   isSame(playedTempos(a), playedTempos(b));
 
-/** Whether nothing is heard or drawn elsewhere: an empty list is 120 bpm or 4/4. */
+/** Whether nothing is heard, drawn or counted elsewhere: an empty list is 120 bpm or 4/4. */
 export const playsSame = (a: MusicalTime, b: MusicalTime): boolean =>
   isSameTempo(a, b) && isSame(playedMeters(a), playedMeters(b));
 
-/** A tick as one place at every ppqn: its beat, or the tick while no ppqn is known. */
-const placeOf = (tick: number, ppqn: number | undefined): Beat | string =>
-  tick === 0 ? 0 : ppqn === undefined ? `tick ${tick}` : tick / ppqn;
+/** A tick says its ppqn: the same beat read in other ticks is a change to announce. */
+const placeOf = (tick: number, ppqn: number | undefined) => (tick === 0 ? 0 : [tick, ppqn]);
 
 function playedTempos({ ppqn, tempos }: MusicalTime) {
   const list = tempos.length > 0 ? tempos : [{ tick: 0, bpm: DEFAULT_BPM }];
