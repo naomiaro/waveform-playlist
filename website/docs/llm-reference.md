@@ -3492,15 +3492,18 @@ interface Arrangement {
   // (it stays a LoadingClip; error.message is 'clip "<id>": <reason>'; other clips of the source are still loaded; a clip only an undo or redo state holds does not count)
   retry(src: ClipSource): void; // Start a source whose LOAD failed again. Does nothing for any other source, also one shown as failed because a clip could not be made
   /** Every tempo and time signature that was set. The arrangement owns them: engine.setTempo() and <daw-editor>'s
-   *  bpm ask it, the adapter is told. Same object until it changes. Ticks of the engine that plays, or of the last one;
-   *  before the first engine they are taken as that engine's. */
+   *  bpm ask it, the adapter is told. Same object until it changes. Ticks of its ppqn: that of the engine that
+   *  plays, or of the last one; before the first engine the one the lists were given in, or undefined when they named
+   *  none, and then they are taken as that engine's. */
   readonly musicalTime: MusicalTime;
-  /** Replaces both lists; one passed as it was read stays: { ...arrangement.musicalTime, meters }. An empty list
+  /** Replaces both lists, counted in ticks of ppqn, or of the engine when left out; one passed as it was read stays:
+   *  { ...arrangement.musicalTime, meters }. An empty list
    *  is 120 bpm or 4/4. Not an undo step; announced as 'recompute'. With an engine the clips, the loop, the selection,
    *  the cursor and the place Stop returns to move with their beats at once, without one when the next engine is there.
    *  Throws and changes nothing: Error for other tempos while something plays or waits to, or a take is not saved yet
    *  (pause or stop first; other time signatures are accepted), and for a call from inside an adapter's own
-   *  setMusicalTime(); RangeError for a list that cannot be played or a clip or the loop moved to 2^22 s or past it;
+   *  setMusicalTime(); RangeError for a ppqn that is not a whole number from 1, a list that cannot be played (a time signature off a
+   *  bar line, at the engine's ppqn too) or a clip or the loop moved to 2^22 s or past it;
    *  what the adapter throws when it cannot. */
   setMusicalTime(time: MusicalTime): void;
   readonly canPlay: boolean; // sources' canPlay (#1203): a press of Play would play; both editors read it, and a take waits for it
@@ -3512,7 +3515,7 @@ interface Arrangement {
 // plus the src of a loaded clip that carries BOTH src and audioBuffer (its buffer is used; nothing is fetched).
 // A loaded clip with src and no audioBuffer is not fetched and not in `sources` (it never gets audio from the arrangement). A source no state names any more is dropped
 // (its load aborted); named again, it is fetched again.
-// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v13'),
+// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v14'),
 // not by instanceof, so an arrangement made by another installed copy of the package is accepted when both use the same
 // key version (v1 until the mixer became undoable, v2 until addTrack took an index, v3 until addTrack became no undo step by default and addClip
 // was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id, v6 until the
@@ -3629,8 +3632,6 @@ interface RecordingTake {
 //   plays, its view's rate and zoom included; returns the detach function.
 //   playbackSampleRate(arrangement): number | null and playbackSamplesPerPixel(arrangement): number | null —
 //   that rate and zoom, for the preview of a take; null with no editor.
-//   musicalTimePpqn(arrangement): number | null — the ppqn the ticks of `arrangement.musicalTime` are counted in: that
-//   of the engine that plays it, or of the last one; null before the first.
 //   endTakes(arrangement, takes?: readonly RecordingTake[]): void — ends and saves every running take, or those of
 //   `takes` that still run.
 //   announceArrangement(arrangement, announcer: Announcer): () => void — says the arrangement's edits, loads and
@@ -6660,12 +6661,15 @@ interface TempoChange {
  *  The arrangement owns it (arrangement.musicalTime, setMusicalTime()); an engine
  *  tells it to its adapter (PlayoutAdapter.setMusicalTime). */
 interface MusicalTime {
+  /** The ticks of a quarter note in both lists: a whole number from 1. Left out:
+   *  those of whoever reads them (for an arrangement, of the engine that plays it). */
+  readonly ppqn?: number;
   readonly tempos: readonly TempoChange[];
   readonly meters: readonly Readonly<MeterEntry>[];
 }
 
-/** Converts with `time`, whose ticks are counted in `ppqn`: seconds and ticks, not rounded, and the meters. An
- *  empty list is 120 bpm or 4/4. Throws for tempos TempoMap.fromTempos refuses; the meters are not checked. */
+/** Converts with `time` between seconds and ticks of `ppqn`, not rounded, and gives the meters in those ticks. The
+ *  lists are counted in their own `ppqn`, or in this one when they name none. An empty list is 120 bpm or 4/4. Throws for tempos TempoMap.fromTempos refuses; the meters are not checked. */
 function tempoOf(time: MusicalTime, ppqn: number): SnapTempo;
 
 /** The tempos of a timeline, immutable: an edit returns a new map. From core (it was in @dawcore/transport). */

@@ -24,7 +24,6 @@ export {
   announceFailure,
   attachDecodeContext,
   attachPlayback,
-  musicalTimePpqn,
   isArrangement,
   playbackSampleRate,
   playbackSamplesPerPixel,

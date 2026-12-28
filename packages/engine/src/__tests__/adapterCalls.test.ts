@@ -545,7 +545,7 @@ describe.each([
       engine.setTempo(60);
       const tempos = [{ tick: 0, bpm: 60, interpolation: 'step' }];
       expect(adapter.calls).toEqual([
-        { method: 'setMusicalTime', args: [{ tempos, meters: [] }] },
+        { method: 'setMusicalTime', args: [{ ppqn: 960, tempos, meters: [] }] },
         ...everyTrack([A, B]),
       ]);
       expect(states).toHaveLength(1);

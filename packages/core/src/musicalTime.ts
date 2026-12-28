@@ -1,7 +1,7 @@
 /**
- * The tempos and time signatures of a timeline as plain data: what an engine
- * reads from one playout adapter and gives to the next
- * (`PlayoutAdapter.musicalTime`).
+ * The tempos and time signatures of a timeline as plain data: what an arrangement
+ * owns (`arrangement.musicalTime`) and an engine tells its playout adapter
+ * (`PlayoutAdapter.setMusicalTime()`).
  */
 import type { MeterEntry } from './utils/meterDetection';
 
@@ -26,6 +26,9 @@ export interface TempoChange {
 /** Every tempo and time signature that was set, in tick order, each list from
  *  tick 0 on. An empty list: nothing was set, which is 120 bpm and 4/4. */
 export interface MusicalTime {
+  /** The ticks of a quarter note in both lists: a whole number from 1. Left out:
+   *  those of whoever reads them (for an arrangement, of the engine that plays it). */
+  readonly ppqn?: number;
   readonly tempos: readonly TempoChange[];
   readonly meters: readonly Readonly<MeterEntry>[];
 }

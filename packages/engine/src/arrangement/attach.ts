@@ -63,6 +63,8 @@
  * its beat moves (`followTempo(moved)`), and `setMusicalTime()` has a third
  * argument, for the tempo an engine is built with.
  *
+ * v14: `musicalTime` says its own `ppqn`, and the playback key has none.
+ *
  * Not a new key (#826): `subscribe` listeners are called with `{ type }`. The
  * engine does not call `subscribe`, and a listener that takes no argument
  * works with either copy.
@@ -74,15 +76,15 @@ import type { RecordingTake } from './takes';
 import type { Arrangement } from './types';
 
 export const ARRANGEMENT_ATTACH_DECODE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/attach-decode/v13'
+  '@waveform-playlist/engine/arrangement/attach-decode/v14'
 );
 export const ARRANGEMENT_ATTACH_TIME_BASE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/time-base/v13'
+  '@waveform-playlist/engine/arrangement/time-base/v14'
 );
 /** Its own version: an arrangement without the point is played, and fails unannounced. */
 export const ARRANGEMENT_FAILURES = Symbol.for('@waveform-playlist/engine/arrangement/failures/v1');
 export const ARRANGEMENT_PLAYBACK = Symbol.for(
-  '@waveform-playlist/engine/arrangement/playback/v13'
+  '@waveform-playlist/engine/arrangement/playback/v14'
 );
 
 /** Where a place in seconds is once the tempo has changed: on the beat it was on. */
@@ -115,8 +117,6 @@ export interface ArrangementPlaybackPoint
   /** Of a take, or of the newest one on a track (no take on it: of what plays now). */
   skip(of: RecordingTake | TrackId): number;
   attach(playback: ArrangementPlayback): () => void;
-  /** What `musicalTimePpqn` returns. */
-  ppqn(): number | null;
 }
 
 /** Something went wrong that the arrangement itself does not hold. */
@@ -267,15 +267,6 @@ export function takePosition(arrangement: Arrangement): number {
  */
 export function playbackSampleRate(arrangement: Arrangement): number | null {
   return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.sampleRate() ?? null;
-}
-
-/**
- * For an editor: the ppqn that the ticks of `arrangement.musicalTime` are counted in: that of
- * the engine that plays it, or of the last one that did. `null` before the
- * first engine, whose ticks they will be.
- */
-export function musicalTimePpqn(arrangement: Arrangement): number | null {
-  return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.ppqn() ?? null;
 }
 
 /** The zoom of that editor, in samples per pixel at `playbackSampleRate`; `null` likewise. */

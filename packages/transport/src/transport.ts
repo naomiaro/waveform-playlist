@@ -888,11 +888,19 @@ export class Transport {
   // --- An engine that plays this transport ---
 
   /** For `NativePlayoutAdapter`: plays at `time`, and refuses the calls below
-   *  until it is told `null`. Throws, and changes nothing, for lists it cannot play. */
+   *  until it is told `null`. Throws, and changes nothing, for lists it cannot play,
+   *  those counted in another ppqn than its own among them: an engine counts in this one. */
   protected _playForEngine(time: MusicalTime | null): void {
     if (time === null) {
       this._isEnginePlaying = false;
       return;
+    }
+    if (time.ppqn !== undefined && time.ppqn !== this._ppqn) {
+      throw new RangeError(
+        `[waveform-playlist] Transport: the lists are counted in ppqn ${shownValue(time.ppqn)} and ` +
+          `this transport counts in ${this._ppqn}. Set them with arrangement.setMusicalTime(), ` +
+          'which converts them'
+      );
     }
     const tempos = time.tempos.length > 0 ? time.tempos : [DEFAULT_TEMPO];
     const tempoMap = TempoMap.fromTempos(this._ppqn, tempos);

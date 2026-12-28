@@ -162,7 +162,7 @@ describe('a listener of tempochange', () => {
     );
     arrangement.setMusicalTime(TIME);
     await Promise.resolve();
-    expect(read).toEqual([90, 90, { numerator: 3, denominator: 4 }, TIME]);
+    expect(read).toEqual([90, 90, { numerator: 3, denominator: 4 }, { ...TIME, ppqn: 960 }]);
   });
 
   it('may set another tempo: the clip is drawn where the transport plays it', async () => {
@@ -232,7 +232,7 @@ describe('a change on the transport itself', () => {
     expect(heard).not.toHaveBeenCalled();
     engine.dispose({ keepAdapter: true });
     expect(() => change(adapter.transport)).not.toThrow();
-    expect(arrangement.musicalTime).toEqual(TIME);
+    expect(arrangement.musicalTime).toEqual({ ...TIME, ppqn: 960 });
   });
 
   it('is refused also at the defaults, and by an engine that made its own arrangement', () => {

@@ -1630,6 +1630,7 @@ describe('EditorEngine', () => {
       engine.setTempo(140);
       expect(engine.getState().bpm).toBe(140);
       expect(adapter.setMusicalTime).toHaveBeenLastCalledWith({
+        ppqn: 960,
         tempos: [{ tick: 0, bpm: 140, interpolation: 'step' }],
         meters: [],
       });
