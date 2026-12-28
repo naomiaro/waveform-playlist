@@ -15,6 +15,7 @@
  *
  * Attributes are never written by the editor.
  */
+import { clipElementsIn } from './clip-elements';
 import type {
   FadeType,
   MidiNoteData,
@@ -117,10 +118,9 @@ export function refreshLinkStates(
 ): void {
   for (const [trackId, trackEl] of trackEls) {
     trackEl._setDetached(host._trackLinkState(trackId) === 'detached');
-    for (const clipEl of trackEl.querySelectorAll('daw-clip')) {
+    for (const clipEl of clipElementsIn(trackEl)) {
       if (!isUpgradedClip(clipEl)) continue;
-      const clip = clipEl as unknown as Element & DetachableElement & { clipId: ClipId };
-      clip._setDetached(host._clipLinkState(trackId, clip.clipId) === 'detached');
+      clipEl._setDetached(host._clipLinkState(trackId, clipEl.clipId) === 'detached');
     }
   }
 }

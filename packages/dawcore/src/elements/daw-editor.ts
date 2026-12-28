@@ -258,6 +258,11 @@ import {
 } from '../interactions/clip-rehome';
 import { abortError, PlaySignals, reasonOf } from '../interactions/abort';
 import {
+  CLIP_ELEMENT_SELECTOR,
+  clipElementsIn,
+  isClipElement,
+} from '../interactions/clip-elements';
+import {
   refreshLinkStates,
   detachedWarning,
   isUpgradedClip,
@@ -2866,10 +2871,7 @@ export class DawEditorElement
     // Anywhere in the editor: after an Undo of a move a clip's element sits
     // in another track's element (#848).
     const clipEls = new Map<string, DawClipElement>(
-      [...this.querySelectorAll('daw-clip')].map((el) => [
-        (el as DawClipElement).clipId,
-        el as DawClipElement,
-      ])
+      clipElementsIn(this).map((el) => [el.clipId, el])
     );
     const clips: ClipDescriptor[] = track.clips.map((clip) => {
       const el = clipEls.get(clip.id);
@@ -3153,10 +3155,7 @@ export class DawEditorElement
   }
   /** The `<daw-clip>` of a clip id in this editor, if the page has one. */
   private _clipElement(clipId: ClipId): DawClipElement | undefined {
-    for (const el of this.querySelectorAll('daw-clip')) {
-      if ((el as DawClipElement).clipId === clipId) return el as DawClipElement;
-    }
-    return undefined;
+    return clipElementsIn(this).find((el) => el.clipId === clipId);
   }
   /** The clip of that id another track of the arrangement holds (a `<daw-clip>` the page moved here), if any. */
   private _heldElsewhere(trackId: TrackId, clipId: ClipId): AudioClip | LoadingClip | undefined {
@@ -3565,21 +3564,17 @@ export class DawEditorElement
           if (!(node instanceof HTMLElement)) continue;
           if (node.tagName === 'DAW-TRACK') {
             removedTracks.set((node as DawTrackElement).trackId, node as DawTrackElement);
-          } else if (node.tagName === 'DAW-CLIP') {
-            removedClips.add(node as DawClipElement);
+          } else if (isClipElement(node)) {
+            removedClips.add(node);
           }
           node.querySelectorAll?.('daw-track').forEach((t) => {
             removedTracks.set((t as DawTrackElement).trackId, t as DawTrackElement);
           });
-          node.querySelectorAll?.('daw-clip').forEach((c) => {
-            removedClips.add(c as DawClipElement);
-          });
+          clipElementsIn(node).forEach((c) => removedClips.add(c));
           for (const t of node.tagName === 'DAW-TRACK'
             ? [node]
             : [...(node.querySelectorAll?.('daw-track') ?? [])]) {
-            clipsOfRemoved.set((t as DawTrackElement).trackId, [
-              ...t.querySelectorAll('daw-clip'),
-            ] as DawClipElement[]);
+            clipsOfRemoved.set((t as DawTrackElement).trackId, clipElementsIn(t));
           }
         }
       }
@@ -3601,7 +3596,7 @@ export class DawEditorElement
       // nested editor (#1226).
       for (const [trackId, trackEl] of [...this._trackElements]) {
         if (this._ownsChild(trackEl)) continue;
-        const clips = [...trackEl.querySelectorAll('daw-clip')] as DawClipElement[];
+        const clips = clipElementsIn(trackEl);
         this._removeLeftTrack(trackId, trackEl, clips, removedClips);
       }
       for (const clip of removedClips) {
@@ -4098,7 +4093,7 @@ export class DawEditorElement
     this._extras = new Map(this._extras).set(trackId, extras);
     // Its clips' elements that announced themselves before it. On a reconnect
     // they do so after it, and a new one enters then (`_onClipConnected`).
-    for (const el of trackEl.querySelectorAll('daw-clip') as NodeListOf<DawClipElement>) {
+    for (const el of clipElementsIn(trackEl)) {
       if (this._elementClipIds.has(el.clipId)) {
         this._takeClip(trackId, el.clipId, el.peaksSrc || '');
       }
@@ -4204,7 +4199,7 @@ export class DawEditorElement
   /** The ids of the `<daw-clip>` elements in the editor. */
   private _presentClipIds(): Set<ClipId> {
     return new Set(
-      this._ownChildren('daw-clip').map((c) => (c as DawClipElement).clipId as string)
+      this._ownChildren<DawClipElement>(CLIP_ELEMENT_SELECTOR).map((c) => c.clipId as string)
     );
   }
   /**
@@ -5118,7 +5113,7 @@ export class DawEditorElement
     this._extras = new Map(this._extras).set(trackId, { ...extras, peaksSrc: next });
   }
   private _readTrackDescriptor(trackEl: DawTrackElement): StoredTrackDescriptor {
-    const clipEls = trackEl.querySelectorAll('daw-clip') as NodeListOf<DawClipElement>;
+    const clipEls = clipElementsIn(trackEl);
     const clips: DeclaredClipDescriptor[] = [];
 
     if (clipEls.length === 0 && trackEl.src) {
@@ -6749,11 +6744,7 @@ export class DawEditorElement
         return;
       }
     }
-    const clipEl = trackEl
-      ? ([...trackEl.querySelectorAll('daw-clip')].find(
-          (c) => (c as DawClipElement).clipId === clipId
-        ) as DawClipElement | undefined)
-      : undefined;
+    const clipEl = trackEl ? clipElementsIn(trackEl).find((c) => c.clipId === clipId) : undefined;
     if (clipEl) {
       // The user's edit: one undo step, also through the observer (#994).
       if (this._inPage) this._editRemovedClipIds.add(clipId);
@@ -6798,7 +6789,9 @@ export class DawEditorElement
   /** A clip a `<daw-clip>` declared, whose element is no longer in the editor. */
   private _pageRemovedClip(clipId: ClipId): boolean {
     if (!this._elementClipIds.has(clipId)) return false;
-    return !this._ownChildren('daw-clip').some((c) => (c as DawClipElement).clipId === clipId);
+    return !this._ownChildren<DawClipElement>(CLIP_ELEMENT_SELECTOR).some(
+      (c) => c.clipId === clipId
+    );
   }
   /**
    * The track `removeClip()` takes a clip from: the track whose element holds
@@ -6811,9 +6804,7 @@ export class DawEditorElement
   private _trackIdOfClip(clipId: ClipId): TrackId | undefined {
     if (!this._handedIn) {
       for (const [trackId, el] of this._trackElements) {
-        const owns = [...el.querySelectorAll('daw-clip')].some(
-          (c) => (c as DawClipElement).clipId === clipId
-        );
+        const owns = clipElementsIn(el).some((c) => c.clipId === clipId);
         if (owns) return trackId;
       }
     }
@@ -7448,9 +7439,9 @@ export class DawEditorElement
     for (const { addedNodes } of mutations) {
       for (const node of addedNodes) {
         if (!(node instanceof HTMLElement)) continue;
-        for (const el of [node, ...node.querySelectorAll('daw-clip')]) {
-          if (el.tagName !== 'DAW-CLIP' || !this._ownsChild(el)) continue;
-          this._takeClipEditRemoval(el as DawClipElement);
+        for (const el of [node, ...clipElementsIn(node)]) {
+          if (!isClipElement(el) || !this._ownsChild(el)) continue;
+          this._takeClipEditRemoval(el);
         }
         for (const el of [node, ...node.querySelectorAll('daw-track')]) {
           // By the element, not its id alone: a <daw-track-controls> has a trackId too.
