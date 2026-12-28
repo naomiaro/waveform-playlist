@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   createClipFromSeconds,
-  createClipFromTicks,
+  createClipFromBeats,
   createTrack,
   isLoadingClip,
 } from '../types/clip';
@@ -109,14 +109,14 @@ describe('createClipFromSeconds', () => {
     const clip = createClipFromSeconds({
       start: 0,
       sourceDuration: 1,
-      startTick: 960,
+      startBeat: 1,
       gain: 0.5,
       name: 'Test',
       color: '#ff0000',
       fadeIn,
       fadeOut,
     });
-    expect(clip.startTick).toBe(960);
+    expect(clip.startBeat).toBe(1);
     expect(clip.gain).toBe(0.5);
     expect(clip.name).toBe('Test');
     expect(clip.color).toBe('#ff0000');
@@ -124,8 +124,8 @@ describe('createClipFromSeconds', () => {
     expect(clip.fadeOut).toBe(fadeOut);
   });
 
-  it('leaves startTick undefined when not provided', () => {
-    expect(createClipFromSeconds({ start: 0, sourceDuration: 1 }).startTick).toBeUndefined();
+  it('leaves startBeat undefined when not provided', () => {
+    expect(createClipFromSeconds({ start: 0, sourceDuration: 1 }).startBeat).toBeUndefined();
   });
 
   it('carries src when given, and has no src key otherwise', () => {
@@ -136,51 +136,16 @@ describe('createClipFromSeconds', () => {
   });
 });
 
-describe('createClipFromTicks', () => {
-  it('refuses an old option of 0, which is a value', () => {
-    const options = { startTick: 0, bpm: 120, ppqn: 960, sourceDuration: 2, offsetSamples: 0 };
-    expect(() => createClipFromTicks(options)).toThrow(TypeError);
-  });
-
-  it.each([undefined, null])(
-    'an old option that is %s is not given, and is not refused',
-    (value) => {
-      const options = {
-        startTick: 0,
-        bpm: 120,
-        ppqn: 960,
-        sourceDuration: 2,
-        durationSamples: value,
-      };
-      expect(createClipFromTicks(options).duration).toBe(2);
-    }
-  );
-
-  it.each(['durationSamples', 'offsetSamples', 'sourceDurationSamples'])(
-    'refuses the old option %s, which would be left unread',
-    (name) => {
-      const options = { startTick: 0, bpm: 120, ppqn: 960, sourceDuration: 2, [name]: 48000 };
-      expect(() => createClipFromTicks(options)).toThrow(
-        new TypeError(
-          `createClipFromTicks: ${name} is no longer an option; pass duration, offset and sourceDuration in seconds`
-        )
-      );
-    }
-  );
-
-  it('keeps startTick and derives start in seconds from bpm and ppqn', () => {
-    // 1920 ticks at 960 ppqn and 120 bpm: two beats, one second.
-    const clip = createClipFromTicks({ startTick: 1920, bpm: 120, ppqn: 960, sourceDuration: 4 });
-    expect(clip.startTick).toBe(1920);
-    expect(clip.start).toBe(1);
-    expect(clip.duration).toBe(4);
+describe('createClipFromBeats', () => {
+  it('keeps startBeat and works start out at the bpm', () => {
+    const clip = createClipFromBeats({ startBeat: 2, bpm: 120, sourceDuration: 4 });
+    expect([clip.startBeat, clip.start, clip.duration]).toEqual([2, 1, 4]);
   });
 
   it('takes duration, offset and sourceDuration in seconds', () => {
-    const clip = createClipFromTicks({
-      startTick: 0,
+    const clip = createClipFromBeats({
+      startBeat: 0,
       bpm: 120,
-      ppqn: 960,
       duration: 1.5,
       offset: 0.25,
       sourceDuration: 4,
@@ -190,37 +155,34 @@ describe('createClipFromTicks', () => {
     expect(clip.sourceDuration).toBe(4);
   });
 
-  it('uses the ticksToSeconds callback, before bpm and ppqn', () => {
-    const clip = createClipFromTicks({
-      startTick: 960,
-      ticksToSeconds: (tick) => tick / 100,
-      bpm: 120,
-      ppqn: 960,
-      sourceDuration: 1,
-    });
-    expect(clip.start).toBe(9.6);
+  it('works start out through the tempos of a song', () => {
+    const tempos = [
+      { beat: 0, bpm: 120 },
+      { beat: 2, bpm: 60 },
+    ];
+    const at = (startBeat: number) =>
+      createClipFromBeats({ startBeat, musicalTime: { tempos }, sourceDuration: 1 }).start;
+    expect([at(1), at(2), at(4)]).toEqual([0.5, 1, 3]);
+    const none = { startBeat: 2, musicalTime: { tempos: [] }, sourceDuration: 1 };
+    expect(createClipFromBeats(none).start).toBe(1);
   });
 
-  it('needs no sample rate', () => {
-    const clip = createClipFromTicks({
-      startTick: 960,
-      bpm: 120,
-      ppqn: 960,
-      sourceDuration: 2,
-    });
-    expect(clip.start).toBe(0.5);
-  });
-
-  it('throws when neither ticksToSeconds nor bpm and ppqn are given', () => {
-    expect(() => createClipFromTicks({ startTick: 0, sourceDuration: 1 })).toThrow(
-      'either ticksToSeconds callback or both bpm and ppqn are required'
+  it('needs a tempo', () => {
+    expect(() => createClipFromBeats({ startBeat: 0, sourceDuration: 1 } as never)).toThrow(
+      new TypeError('createClipFromBeats: give the musicalTime of the song, or a bpm')
     );
   });
 
-  it('throws when startTick is negative', () => {
-    expect(() =>
-      createClipFromTicks({ startTick: -1, bpm: 120, ppqn: 960, sourceDuration: 1 })
-    ).toThrow('startTick must be non-negative');
+  it.each([-1, NaN, 2 ** 32, '4', undefined])('refuses a startBeat of %s', (startBeat) => {
+    expect(() => createClipFromBeats({ startBeat, bpm: 120, sourceDuration: 1 } as never)).toThrow(
+      /^createClipFromBeats: startBeat: a beat must be a number/
+    );
+  });
+
+  it('refuses a tempo that is none', () => {
+    expect(() => createClipFromBeats({ startBeat: 0, bpm: 0, sourceDuration: 1 })).toThrow(
+      RangeError
+    );
   });
 });
 
@@ -342,10 +304,10 @@ describe('createClipFromSeconds without a duration plays the rest of the source 
     );
   });
 
-  it('createClipFromTicks names itself when it refuses', () => {
+  it('createClipFromBeats names itself when it refuses', () => {
     expect(() =>
-      createClipFromTicks({ startTick: 0, bpm: 120, ppqn: 960, offset: 5, sourceDuration: 5 })
-    ).toThrow(/^createClipFromTicks: offset 5 is at or past the end of the source/);
+      createClipFromBeats({ startBeat: 0, bpm: 120, offset: 5, sourceDuration: 5 })
+    ).toThrow(/^createClipFromBeats: offset 5 is at or past the end of the source/);
   });
 
   describe('a given duration that runs past the source is refused (#1093)', () => {
@@ -364,17 +326,16 @@ describe('createClipFromSeconds without a duration plays the rest of the source 
       ).toThrow(RangeError);
     });
 
-    it('createClipFromTicks names itself', () => {
+    it('createClipFromBeats names itself', () => {
       expect(() =>
-        createClipFromTicks({
-          startTick: 0,
+        createClipFromBeats({
+          startBeat: 0,
           bpm: 120,
-          ppqn: 960,
           offset: 1,
           duration: 4,
           sourceDuration: 4,
         })
-      ).toThrow(/^createClipFromTicks: the end in the source/);
+      ).toThrow(/^createClipFromBeats: the end in the source/);
     });
 
     it('reads the length from the start to the end on the grid, as the arrangement does', () => {
@@ -423,11 +384,10 @@ describe('createClipFromSeconds without a duration plays the rest of the source 
     expect(clip.duration).toBe(1);
   });
 
-  it('createClipFromTicks too', () => {
-    const clip = createClipFromTicks({
-      startTick: 0,
+  it('createClipFromBeats too', () => {
+    const clip = createClipFromBeats({
+      startBeat: 0,
       bpm: 120,
-      ppqn: 960,
       offset: 1,
       sourceDuration: 5,
     });
@@ -479,12 +439,12 @@ describe('clip times end at 2^22 seconds (#1066)', () => {
     expect(clip.start + clip.duration).toBe(2 ** 22 - 1);
   });
 
-  it('createClipFromTicks refuses a tick whose time is at the limit', () => {
+  it('createClipFromBeats refuses a beat whose time is at the limit', () => {
     expect(() =>
-      createClipFromTicks({ startTick: 2 ** 22, bpm: 60, ppqn: 1, duration: 1, sourceDuration: 1 })
+      createClipFromBeats({ startBeat: 2 ** 22, bpm: 60, duration: 1, sourceDuration: 1 })
     ).toThrow(
       new RangeError(
-        'createClipFromTicks: start must be less than 4194304 seconds (2^22, about 48 days), got 4194304'
+        'createClipFromBeats: start must be less than 4194304 seconds (2^22, about 48 days), got 4194304'
       )
     );
   });

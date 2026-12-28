@@ -2,15 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { createAnnotationSecondsSweep, createAnnotationStore } from '../index';
 import type { AnnotationData, AnnotationStore, AnnotationStoreOptions } from '../index';
 
-/** 960 ticks to the beat. */
-const at = (bpm: number) => (ticks: number) => (ticks * 60) / (bpm * 960);
+const at = (bpm: number) => (beat: number) => (beat * 60) / bpm;
 
-const inTicks = (id: string, startTick: number, endTick: number): AnnotationData => ({
+const inBeats = (id: string, startBeat: number, endBeat: number): AnnotationData => ({
   id,
-  start: startTick / 1920,
-  end: endTick / 1920,
-  startTick,
-  endTick,
+  start: startBeat / 2,
+  end: endBeat / 2,
+  startBeat,
+  endBeat,
   lines: [id],
 });
 const inSeconds = (id: string, start: number, end: number): AnnotationData => ({
@@ -23,7 +22,7 @@ const inSeconds = (id: string, start: number, end: number): AnnotationData => ({
 /** A store followed as an editor does: a sweep after each change. At 120 bpm. */
 function followed(list: AnnotationData[], options?: AnnotationStoreOptions) {
   const store = createAnnotationStore(list, options);
-  const tempo = { now: at(120) as ((ticks: number) => number) | null };
+  const tempo = { now: at(120) as ((beat: number) => number) | null };
   const warn = vi.fn();
   const update = vi.fn(store.update);
   const sweep = createAnnotationSecondsSweep({
@@ -35,7 +34,7 @@ function followed(list: AnnotationData[], options?: AnnotationStoreOptions) {
   store.subscribe(sweep);
   const told = vi.fn();
   store.subscribe(told);
-  const set = (next: ((ticks: number) => number) | null) => {
+  const set = (next: ((beat: number) => number) | null) => {
     tempo.now = next;
     sweep();
   };
@@ -45,14 +44,14 @@ const times = (store: Pick<AnnotationStore, 'getAnnotations'>) =>
   store.getAnnotations().map((a) => [a.start, a.end]);
 
 describe('createAnnotationSecondsSweep', () => {
-  it('derives the seconds from the ticks again at another tempo, in one change', () => {
-    const { store, set, told } = followed([inTicks('a', 3840, 4800), inTicks('b', 4800, 5760)]);
+  it('derives the seconds from the beats again at another tempo, in one change', () => {
+    const { store, set, told } = followed([inBeats('a', 4, 5), inBeats('b', 5, 6)]);
     set(at(60));
     expect(times(store)).toEqual([
       [4, 5],
       [5, 6],
     ]);
-    expect(store.getAnnotations()[0]).toMatchObject({ startTick: 3840, endTick: 4800 });
+    expect(store.getAnnotations()[0]).toMatchObject({ startBeat: 4, endBeat: 5 });
     expect(told).toHaveBeenCalledTimes(1);
     set(at(120));
     expect(times(store)).toEqual([
@@ -62,7 +61,7 @@ describe('createAnnotationSecondsSweep', () => {
   });
 
   it('writes nothing when nothing differs, and keeps the objects of what stays', () => {
-    const { store, set, sweep, update } = followed([inTicks('a', 0, 0), inTicks('b', 960, 1920)]);
+    const { store, set, sweep, update } = followed([inBeats('a', 0, 0), inBeats('b', 1, 2)]);
     sweep();
     expect(update).not.toHaveBeenCalled();
     const [a] = store.getAnnotations();
@@ -71,10 +70,10 @@ describe('createAnnotationSecondsSweep', () => {
     expect(update).toHaveBeenCalledTimes(1);
   });
 
-  it('leaves a seconds-based list alone, one with a single tick included', () => {
+  it('leaves a seconds-based list alone, one with a single beat included', () => {
     const { set, update, warn } = followed([
       inSeconds('a', 1, 2),
-      { ...inSeconds('b', 3, 4), startTick: 5760 },
+      { ...inSeconds('b', 3, 4), startBeat: 6 },
     ]);
     set(at(60));
     expect(update).not.toHaveBeenCalled();
@@ -82,19 +81,19 @@ describe('createAnnotationSecondsSweep', () => {
   });
 
   it('waits while there is no tempo', () => {
-    const { store, set } = followed([inTicks('a', 3840, 4800)]);
+    const { store, set } = followed([inBeats('a', 4, 5)]);
     set(null);
-    store.set([{ ...inTicks('a', 3840, 4800), start: 0, end: 0 }]);
+    store.set([{ ...inBeats('a', 4, 5), start: 0, end: 0 }]);
     expect(times(store)).toEqual([[0, 0]]);
     set(at(60));
     expect(times(store)).toEqual([[4, 5]]);
   });
 
-  it('corrects seconds and follows ticks the app sets', () => {
+  it('corrects seconds and follows beats the app sets', () => {
     const { store } = followed([]);
-    store.set([{ ...inTicks('a', 3840, 4800), start: 7, end: 9 }]);
+    store.set([{ ...inBeats('a', 4, 5), start: 7, end: 9 }]);
     expect(times(store)).toEqual([[2, 2.5]]);
-    store.update((list) => list.map((a) => ({ ...a, endTick: 5760 })));
+    store.update((list) => list.map((a) => ({ ...a, endBeat: 6 })));
     expect(times(store)).toEqual([[2, 3]]);
   });
 
@@ -104,11 +103,11 @@ describe('createAnnotationSecondsSweep', () => {
     [String(2 ** 22), 2 ** 22],
   ])('leaves out an annotation that would be at %s, and warns once', (shown, value) => {
     const { store, set, sweep, warn } = followed([
-      inTicks('a', 960, 1920),
-      inTicks('b', 1920, 2880),
-      inTicks('c', 4800, 5760),
+      inBeats('a', 1, 2),
+      inBeats('b', 2, 3),
+      inBeats('c', 5, 6),
     ]);
-    const odd = (ticks: number) => (ticks === 2880 || ticks === 4800 ? value : ticks / 960);
+    const odd = (beat: number) => (beat === 3 || beat === 5 ? value : beat);
     set(odd);
     sweep();
     expect(times(store)).toEqual([
@@ -117,14 +116,14 @@ describe('createAnnotationSecondsSweep', () => {
       [2.5, 3],
     ]);
     expect(warn.mock.calls).toEqual([
-      [`annotation "b": tick-to-seconds gave ${shown} — seconds left as they are`],
-      [`annotation "c": tick-to-seconds gave ${shown} — seconds left as they are`],
+      [`annotation "b": beat-to-seconds gave ${shown} — seconds left as they are`],
+      [`annotation "c": beat-to-seconds gave ${shown} — seconds left as they are`],
     ]);
   });
 
   it('a rule of the app that rounds is asked once in each sweep: no loop', () => {
     const round = (value: number) => Math.round(value * 10) / 10;
-    const { store, set, update, told, warn } = followed([inTicks('a', 3840, 4800)], {
+    const { store, set, update, told, warn } = followed([inBeats('a', 4, 5)], {
       beforeChange: (next) => next.map((a) => ({ ...a, start: round(a.start), end: round(a.end) })),
     });
     set(at(140));
@@ -150,7 +149,7 @@ describe('createAnnotationSecondsSweep', () => {
   ])('a lock that %s', (_, refuse) => {
     function locked() {
       const lock = { isOn: true };
-      const mounted = followed([inTicks('a', 3840, 4800), inTicks('b', 4800, 5760)], {
+      const mounted = followed([inBeats('a', 4, 5), inBeats('b', 5, 6)], {
         beforeChange: (next, current) => (lock.isOn ? refuse(current) : next),
       });
       mounted.set(at(60));
@@ -184,11 +183,11 @@ describe('createAnnotationSecondsSweep', () => {
   it.each<[string, Edit]>([
     ['changes a text', ([a, b]) => [a, { ...b, lines: ['edited'] }]],
     ['adds a field', ([a, b]) => [a, { ...b, lang: 'en' }]],
-    ['adds an annotation', (list) => [...list, inTicks('c', 5760, 6720)]],
+    ['adds an annotation', (list) => [...list, inBeats('c', 6, 7)]],
     ['removes one', ([a]) => [a]],
   ])('a lock lifted while it writes, by a subscriber that %s, is asked again', (_, edit) => {
     let isLocked = true;
-    const { store, set, told } = followed([inTicks('a', 3840, 4800), inTicks('b', 4800, 5760)], {
+    const { store, set, told } = followed([inBeats('a', 4, 5), inBeats('b', 5, 6)], {
       beforeChange: (next, current) => (isLocked ? [current[0], next[1]] : next),
     });
     told.mockImplementationOnce(() => {
@@ -201,7 +200,7 @@ describe('createAnnotationSecondsSweep', () => {
 
   it('also by a subscriber that is told before the sweep', () => {
     let isLocked = true;
-    const store = createAnnotationStore([inTicks('a', 3840, 4800), inTicks('b', 4800, 5760)], {
+    const store = createAnnotationStore([inBeats('a', 4, 5), inBeats('b', 5, 6)], {
       beforeChange: (next, current) => (isLocked ? [current[0], next[1]] : next),
     });
     store.subscribe(() => {
@@ -221,21 +220,21 @@ describe('createAnnotationSecondsSweep', () => {
   });
 
   it('wrong seconds a subscriber writes while it writes are corrected', () => {
-    const { store, set, told } = followed([inTicks('a', 3840, 4800)]);
+    const { store, set, told } = followed([inBeats('a', 4, 5)]);
     told.mockImplementationOnce(() => store.update((list) => list.map((a) => ({ ...a, end: 9 }))));
     set(at(60));
     expect(times(store)).toEqual([[4, 5]]);
   });
 
-  it('a rule that moves a tick on every call ends, with one warning', () => {
-    const { store, set, update, warn } = followed([inTicks('a', 3840, 4800)], {
-      beforeChange: (next) => next.map((a) => ({ ...a, endTick: a.endTick! + 1 })),
+  it('a rule that moves a beat on every call ends, with one warning', () => {
+    const { store, set, update, warn } = followed([inBeats('a', 4, 5)], {
+      beforeChange: (next) => next.map((a) => ({ ...a, endBeat: a.endBeat! + 1 })),
     });
     set(at(60));
     expect(update).toHaveBeenCalledTimes(10);
     set(at(100));
     expect(update).toHaveBeenCalledTimes(20);
-    expect(store.getAnnotations()[0].startTick).toBe(3840);
+    expect(store.getAnnotations()[0].startBeat).toBe(4);
     expect(warn.mock.calls).toEqual([
       [
         'annotation seconds written 10 times in a row, each followed by another change of the annotations or the tempo — left as they are',
@@ -245,7 +244,7 @@ describe('createAnnotationSecondsSweep', () => {
 
   it('a tempo set by a rule that refuses the write is followed', () => {
     let isFirst = true;
-    const mounted = followed([inTicks('a', 3840, 4800)], {
+    const mounted = followed([inBeats('a', 4, 5)], {
       beforeChange: (next, current) => {
         if (!isFirst) return next;
         isFirst = false;
@@ -260,7 +259,7 @@ describe('createAnnotationSecondsSweep', () => {
 
   it('a rule that refuses and sets a tempo every time ends too', () => {
     let bpm = 60;
-    const mounted = followed([inTicks('a', 3840, 4800)], {
+    const mounted = followed([inBeats('a', 4, 5)], {
       beforeChange: (_next, current) => {
         mounted.set(at(++bpm));
         return current;
@@ -274,7 +273,7 @@ describe('createAnnotationSecondsSweep', () => {
 
   it('a rule that changes its mind on every call is asked once in each sweep', () => {
     let calls = 0;
-    const { store, set } = followed([inTicks('a', 3840, 4800)], {
+    const { store, set } = followed([inBeats('a', 4, 5)], {
       beforeChange: (next, current) => (++calls % 2 === 1 ? [...current] : next),
     });
     set(at(60));
@@ -285,7 +284,7 @@ describe('createAnnotationSecondsSweep', () => {
 
   it('a rule of the app that refuses is asked again at the next change', () => {
     let isLocked = true;
-    const { store, set, sweep, update } = followed([inTicks('a', 3840, 4800)], {
+    const { store, set, sweep, update } = followed([inBeats('a', 4, 5)], {
       beforeChange: (next, current) => (isLocked ? current : next),
     });
     set(at(60));
@@ -297,19 +296,19 @@ describe('createAnnotationSecondsSweep', () => {
   });
 
   it('a change made while it writes gets its seconds too', () => {
-    const { store, set, told } = followed([inTicks('a', 3840, 4800)]);
+    const { store, set, told } = followed([inBeats('a', 4, 5)]);
     told.mockImplementationOnce(() =>
-      store.update((list) => list.map((a) => ({ ...a, startTick: 960, endTick: 1920 })))
+      store.update((list) => list.map((a) => ({ ...a, startBeat: 1, endBeat: 2 })))
     );
     set(at(60));
     expect(times(store)).toEqual([[1, 2]]);
   });
 
-  it('an owner that lets a waiting change in first: the seconds are those of the new ticks', () => {
-    const store = createAnnotationStore([inTicks('a', 3840, 4800)]);
+  it('an owner that lets a waiting change in first: the seconds are those of the new beats', () => {
+    const store = createAnnotationStore([inBeats('a', 4, 5)]);
     const seen: number[][][] = [];
     store.subscribe(() => seen.push(times(store)));
-    let waiting = [inTicks('a', 960, 1920)];
+    let waiting = [inBeats('a', 1, 2)];
     createAnnotationSecondsSweep({
       annotations: store.getAnnotations,
       update: (fn) => {
@@ -324,7 +323,7 @@ describe('createAnnotationSecondsSweep', () => {
   });
 
   it('two sweeps of one store at two tempos end', () => {
-    const { store, sweep } = followed([inTicks('a', 3840, 4800)]);
+    const { store, sweep } = followed([inBeats('a', 4, 5)]);
     const other = createAnnotationSecondsSweep({
       annotations: store.getAnnotations,
       update: store.update,
@@ -360,7 +359,7 @@ describe('createAnnotationSecondsSweep', () => {
     ],
   ])('several sweeps of one store, under %s', (_, beforeChange) => {
     function shared(bpms: number[]) {
-      const store = createAnnotationStore([inTicks('a', 3840, 4800), inTicks('b', 4800, 5760)], {
+      const store = createAnnotationStore([inBeats('a', 4, 5), inBeats('b', 5, 6)], {
         beforeChange,
       });
       const warn = vi.fn();
@@ -392,7 +391,7 @@ describe('createAnnotationSecondsSweep', () => {
       expect(store.getAnnotations()[1].lines).toEqual(['edited']);
       expect(warn).not.toHaveBeenCalled();
       // The seconds are those of the sweep that was asked last.
-      const seconds = at(bpms[count - 1])(4800);
+      const seconds = at(bpms[count - 1])(5);
       expect(Math.abs(store.getAnnotations()[1].start - seconds)).toBeLessThan(0.06);
     });
 
@@ -405,8 +404,8 @@ describe('createAnnotationSecondsSweep', () => {
   });
 
   it("another store's sweep, asked while this one writes, does its work", () => {
-    const { set, told } = followed([inTicks('a', 3840, 4800)]);
-    const other = followed([inTicks('b', 3840, 4800)]);
+    const { set, told } = followed([inBeats('a', 4, 5)]);
+    const other = followed([inBeats('b', 4, 5)]);
     told.mockImplementationOnce(() => other.set(at(60)));
     set(at(100));
     expect(times(other.store)).toEqual([[4, 5]]);
@@ -415,8 +414,8 @@ describe('createAnnotationSecondsSweep', () => {
   describe('two stores that hold one array', () => {
     /** `b` takes the array of `a` at each change of it, before or after the sweep of `a`. */
     function mirrored(isFirst: boolean) {
-      const b = followed([inTicks('a', 3840, 4800)]);
-      const store = createAnnotationStore([inTicks('a', 3840, 4800)]);
+      const b = followed([inBeats('a', 4, 5)]);
+      const store = createAnnotationStore([inBeats('a', 4, 5)]);
       const tempo = { now: at(120) };
       const mirror = () => b.store.set(store.getAnnotations());
       if (isFirst) store.subscribe(mirror);
@@ -448,7 +447,7 @@ describe('createAnnotationSecondsSweep', () => {
   describe('a sweep of another store inside the write of this one', () => {
     /** Two sweeps of one store at 60 and 100 bpm, and a store of its own between them. */
     function nested(inTheWriteOfOther: boolean) {
-      const { store, set, told } = followed([inTicks('a', 3840, 4800)]);
+      const { store, set, told } = followed([inBeats('a', 4, 5)]);
       const tempo = vi.fn(() => at(100));
       const second = createAnnotationSecondsSweep({
         annotations: store.getAnnotations,
@@ -456,7 +455,7 @@ describe('createAnnotationSecondsSweep', () => {
         tempo,
         warn: vi.fn(),
       });
-      const other = followed([inTicks('b', 3840, 4800)]);
+      const other = followed([inBeats('b', 4, 5)]);
       if (inTheWriteOfOther) other.told.mockImplementationOnce(second);
       told.mockImplementationOnce(() => {
         other.set(at(60));
@@ -479,7 +478,7 @@ describe('createAnnotationSecondsSweep', () => {
 
   it('works again after a sweep whose write threw', () => {
     let isBroken = true;
-    const { store, set } = followed([inTicks('a', 3840, 4800)], {
+    const { store, set } = followed([inBeats('a', 4, 5)], {
       beforeChange: (next) => {
         if (isBroken) throw new Error('rule');
         return next;
@@ -497,7 +496,7 @@ describe('createAnnotationSecondsSweep', () => {
   });
 
   it('one that was right and that the rule moves along is not asked for in the same sweep', () => {
-    const { store, set, update } = followed([inTicks('zero', 0, 0), inTicks('a', 3840, 4800)], {
+    const { store, set, update } = followed([inBeats('zero', 0, 0), inBeats('a', 4, 5)], {
       beforeChange: (next) => next.map((a) => ({ ...a, end: a.end + 0.01 })),
     });
     set(at(60));
@@ -510,7 +509,7 @@ describe('createAnnotationSecondsSweep', () => {
 
   it('can be asked again after an owner that threw', () => {
     let isBroken = true;
-    const { store, set, sweep } = followed([inTicks('a', 3840, 4800)], {
+    const { store, set, sweep } = followed([inBeats('a', 4, 5)], {
       beforeChange: (next) => {
         if (isBroken) throw new Error('rule');
         return next;

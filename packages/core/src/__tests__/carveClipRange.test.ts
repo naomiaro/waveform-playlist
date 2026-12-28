@@ -17,11 +17,11 @@ function makeClip(overrides: Partial<AudioClip> & { id: string }): AudioClip {
 const midiClip: MidiClip = {
   id: 'midi',
   start: 0,
-  startTick: 0,
+  startBeat: 0,
   duration: 4,
-  durationTicks: 7680,
+  durationBeats: 8,
   offset: 0,
-  offsetTicks: 0,
+  offsetBeats: 0,
   sourceDuration: 4,
   midiNotes: [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 7, velocity: 0.8 }],
   midiChannel: 9,
@@ -64,17 +64,17 @@ describe('carveClipRange', () => {
     expect(result[1]).toBe(right);
   });
 
-  it('cuts a MIDI clip into two windows on the same notes, without the ticks it changed', () => {
-    const { startTick, durationTicks, offsetTicks, ...inSeconds } = midiClip;
+  it('cuts a MIDI clip into two windows on the same notes, without the beats it changed', () => {
+    const { startBeat, durationBeats, offsetBeats, ...inSeconds } = midiClip;
 
     const result = carveClipRange([midiClip], 1, 2);
 
-    // The ticks of the cut need the tempo: the arrangement works them out from the seconds.
+    // The beats of the cut need the tempo: the arrangement works them out from the seconds.
     expect(result).toStrictEqual([
-      { ...inSeconds, startTick, offsetTicks, duration: 1 },
+      { ...inSeconds, startBeat, offsetBeats, duration: 1 },
       { ...inSeconds, id: result[1].id, start: 2, offset: 2, duration: 2 },
     ]);
-    expect(durationTicks).toBe(7680);
+    expect(durationBeats).toBe(8);
     expect(result[1].id).not.toBe(midiClip.id);
   });
 
@@ -108,7 +108,7 @@ describe('carveClipRange', () => {
   });
 
   it('left-trims a clip whose head overlaps the range (offset shifts)', () => {
-    const clip = makeClip({ id: 'head', start: 1.5, duration: 1, offset: 0.25, startTick: 960 });
+    const clip = makeClip({ id: 'head', start: 1.5, duration: 1, offset: 0.25, startBeat: 1 });
 
     const result = carveClipRange([clip], 1, 2);
 
@@ -116,9 +116,9 @@ describe('carveClipRange', () => {
     expect(result[0].start).toBe(2);
     expect(result[0].duration).toBe(0.5);
     expect(result[0].offset).toBe(0.25 + 0.5); // skips the carved audio
-    // The start changed: a carve in seconds cannot recompute ticks, so the
-    // stale authoritative startTick must be dropped (the engine gives a new one).
-    expect('startTick' in result[0]).toBe(false);
+    // The start changed: a carve in seconds knows no tempo, so the
+    // stale authoritative startBeat must be dropped (the engine gives a new one).
+    expect('startBeat' in result[0]).toBe(false);
     expect(clip.start).toBe(1.5); // original untouched
   });
 

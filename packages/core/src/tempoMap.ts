@@ -1,3 +1,6 @@
+import { BEAT_UNITS_PER_QUARTER, beatOfUnits, beatUnits } from './beatTime';
+import type { MeterChange } from './meterChanges';
+import { interpolationProblem, tempoChangesProblem } from './musicalTime';
 import type { MusicalTime, TempoChange, TempoInterpolation } from './musicalTime';
 import type { SnapTempo } from './utils/snap';
 import { isValidPpqn, isValidTempo } from './utils/tempoMeterRules';
@@ -129,18 +132,6 @@ function sealEntries(entries: readonly TempoEntry[]): readonly TempoEntry[] {
   );
 }
 
-/** Why a tempo cannot be reached this way, or `null`: a slope a curve cannot have, or no interpolation at all. */
-export function interpolationProblem(interpolation: unknown): string | null {
-  if (interpolation === 'step' || interpolation === 'linear') return null;
-  const { type, slope } = (interpolation ?? {}) as { type?: unknown; slope?: unknown };
-  if (type !== 'curve') {
-    return `interpolation must be 'step', 'linear' or a curve, got ${shownValue(interpolation)}`;
-  }
-  return typeof slope === 'number' && slope > 0 && slope < 1
-    ? null
-    : `curve slope must be between 0 and 1 (exclusive), got ${shownValue(slope)}`;
-}
-
 function validateInterpolation(interpolation: TempoInterpolation): void {
   const problem = interpolationProblem(interpolation);
   if (problem !== null) throw new Error(`[waveform-playlist] TempoMap: ${problem}`);
@@ -214,31 +205,25 @@ export class TempoMap {
     }
   }
 
-  /** A map of `tempos`: the first at tick 0, their ticks increasing. Throws for anything else. */
+  /**
+   * The map of a song's tempos, with its beats as ticks of `ppqn`. Not rounded:
+   * a tempo can begin between two ticks. An empty list is 120 bpm. A
+   * `RangeError` for tempos that are no list of a song's.
+   */
   static fromTempos(ppqn: number, tempos: readonly TempoChange[]): TempoMap {
+    const problem = tempos.length === 0 ? null : tempoChangesProblem(tempos);
+    if (problem !== null) throw new RangeError(`tempos: ${problem}`);
     const base = new TempoMap(ppqn, tempos[0]?.bpm);
-    if (tempos[0]?.tick !== 0) {
-      throw new Error('[waveform-playlist] TempoMap: the first tempo must be at tick 0');
-    }
-    const entries = tempos.map(({ tick, bpm, interpolation = 'step' }, i): TempoEntry => {
-      TempoMap._validateBpm(bpm);
-      validateTick('tempo', tick);
-      if (i > 0 && !(tick > tempos[i - 1].tick)) {
-        throw new Error(
-          `[waveform-playlist] TempoMap: the tempo at tick ${tick} must come after the one ` +
-            `at tick ${tempos[i - 1].tick}`
-        );
-      }
-      validateInterpolation(interpolation);
-      return {
-        tick: tick,
+    const entries = tempos.map(
+      ({ beat, bpm, interpolation = 'step' }, i): TempoEntry => ({
+        tick: (beatUnits(beat) * ppqn) / BEAT_UNITS_PER_QUARTER,
         bpm,
         // First entry is always 'step' — there's no previous entry to ramp from
         interpolation: i === 0 ? 'step' : freezeInterpolation(interpolation),
         secondsAtTick: 0,
-      };
-    });
-    return base._derive(entries, 0);
+      })
+    );
+    return entries.length === 0 ? base : base._derive(entries, 0);
   }
 
   getTempo(atTick: number = 0): number {
@@ -625,33 +610,43 @@ export class TempoMap {
   }
 }
 
-const FOUR_FOUR = [{ tick: 0, numerator: 4, denominator: 4 }];
+/** How a song converts between beats and seconds. */
+export interface SongTempo {
+  /** Not rounded. The same beat gives the same number, so give it a place's own beat, not a sum. */
+  beatToSeconds(beat: number): number;
+  /** Not rounded: `beatUnits` puts it on the grid. */
+  secondsToBeat(seconds: number): number;
+  /** The tempo at a beat; where one jumps, the new one. */
+  bpmAt(beat: number): number;
+}
+
+/** The tempo of a song. An empty list is 120 bpm. A `RangeError` for tempos that are no list of a song's. */
+export function tempoOf({ tempos }: Pick<MusicalTime, 'tempos'>): SongTempo {
+  const map = TempoMap.fromTempos(BEAT_UNITS_PER_QUARTER, tempos);
+  return {
+    beatToSeconds: (beat) => map.beatsToSeconds(beat),
+    secondsToBeat: (seconds) => beatOfUnits(map.secondsToTicksExact(seconds)),
+    // On the grid: a hair before a jump is the tempo before it.
+    bpmAt: (beat) => map.getTempo(beatUnits(beat)),
+  };
+}
+
+const FOUR_FOUR: readonly MeterChange[] = [{ beat: 0, numerator: 4, denominator: 4 }];
 
 /**
- * The tempo of a `MusicalTime` in ticks of `ppqn`: between seconds and ticks,
- * not rounded, and its meters, each on the nearest tick. The lists are counted in
- * their own `ppqn`, or in this one when they name none. An empty list is 120 bpm
- * or 4/4. Throws for tempos `TempoMap.fromTempos` refuses; the meters are not checked.
+ * The tempo of a song for what counts a view in ticks (`snapSample`,
+ * `computeMusicalTicks`): the ticks are the units of the beat grid,
+ * `BEAT_UNITS_PER_QUARTER` to a beat. Not rounded. Throws as `tempoOf` does;
+ * the time signatures are not checked.
  */
-export function tempoOf(time: MusicalTime, ppqn: number): SnapTempo {
-  const { tempos, meters, ppqn: counted = ppqn } = time;
-  const map = tempos.length > 0 ? TempoMap.fromTempos(counted, tempos) : new TempoMap(counted);
-  const meterEntries = meters.length > 0 ? meters : FOUR_FOUR;
-  if (counted === ppqn) {
-    return {
-      ppqn,
-      meterEntries,
-      secondsToTicks: (seconds) => map.secondsToTicksExact(seconds),
-      ticksToSeconds: (tick) => map.ticksToSeconds(tick),
-    };
-  }
+export function snapTempoOf({ tempos, meters }: MusicalTime): SnapTempo {
+  const map = TempoMap.fromTempos(BEAT_UNITS_PER_QUARTER, tempos);
   return {
-    ppqn,
-    meterEntries: meterEntries.map((meter) => ({
-      ...meter,
-      tick: Math.round((meter.tick * ppqn) / counted),
-    })),
-    secondsToTicks: (seconds) => (map.secondsToTicksExact(seconds) * ppqn) / counted,
-    ticksToSeconds: (tick) => map.ticksToSeconds((tick * counted) / ppqn),
+    ppqn: BEAT_UNITS_PER_QUARTER,
+    meterEntries: (meters.length > 0 ? meters : FOUR_FOUR).map(
+      ({ beat, numerator, denominator }) => ({ tick: beatUnits(beat), numerator, denominator })
+    ),
+    secondsToTicks: (seconds) => map.secondsToTicksExact(seconds),
+    ticksToSeconds: (tick) => map.ticksToSeconds(tick),
   };
 }

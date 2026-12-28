@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createAnnotationId,
   createClipFromSeconds,
-  createClipFromTicks,
+  createClipFromBeats,
   createClipId,
   createTrack,
   createTrackId,
@@ -76,12 +76,11 @@ describe('what the factories give', () => {
     expect(track.id).toMatch(/^track_/);
     expect(track.clips[0].id).toMatch(/^clip_/);
     expect(
-      createClipFromTicks({
-        startTick: 0,
+      createClipFromBeats({
+        startBeat: 0,
         duration: 1,
         sourceDuration: 1,
         bpm: 120,
-        ppqn: 960,
       }).id
     ).toMatch(/^clip_/);
   });

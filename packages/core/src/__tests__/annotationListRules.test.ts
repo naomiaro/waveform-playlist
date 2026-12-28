@@ -11,7 +11,7 @@ import {
   annotationListProblem,
   compareAnnotationOrder,
   annotationProblemMessage,
-  isTickBasedAnnotation,
+  isBeatBasedAnnotation,
 } from '../annotations/listRules';
 import type { AnnotationData } from '../types';
 
@@ -21,10 +21,10 @@ const sec = (id: string, start: number, end: number): AnnotationData => ({
   end,
   lines: [id],
 });
-const tick = (id: string, startTick: number, endTick: number, start = 0, end = 0) => ({
+const beat = (id: string, startBeat: number, endBeat: number, start = 0, end = 0) => ({
   ...sec(id, start, end),
-  startTick,
-  endTick,
+  startBeat,
+  endBeat,
 });
 const ids = (list: readonly AnnotationData[]) => list.map((a) => a.id);
 const PREFIX = '[waveform-playlist] Invalid annotations: ';
@@ -67,28 +67,28 @@ describe('the store refuses a list that breaks a rule (#960)', () => {
     );
   });
 
-  it('a list that mixes tick-based and seconds-based annotations', () => {
-    expect(() => createAnnotationStore([tick('a', 0, 960), sec('b', 5, 6)])).toThrow(
+  it('a list that mixes beat-based and seconds-based annotations', () => {
+    expect(() => createAnnotationStore([beat('a', 0, 960), sec('b', 5, 6)])).toThrow(
       new TypeError(
         PREFIX +
-          'annotation "b" is seconds-based and "a" is tick-based; the annotations of a list are ' +
-          'all tick-based (startTick and endTick) or all seconds-based.'
+          'annotation "b" is seconds-based and "a" is beat-based; the annotations of a list are ' +
+          'all beat-based (startBeat and endBeat) or all seconds-based.'
       )
     );
-    // One tick alone is seconds-based.
-    const half = { ...sec('h', 2, 3), startTick: 480 };
+    // One beat alone is seconds-based.
+    const half = { ...sec('h', 2, 3), startBeat: 480 };
     expect(() => createAnnotationStore([sec('a', 0, 1), half])).not.toThrow();
-    expect(() => createAnnotationStore([tick('a', 0, 960), half])).toThrow(/mixes|seconds-based/);
+    expect(() => createAnnotationStore([beat('a', 0, 960), half])).toThrow(/mixes|seconds-based/);
   });
 
-  it('a tick that is given and is not a number', () => {
-    expect(() => createAnnotationStore([tick('a', NaN, 960)])).toThrow(
-      new TypeError(PREFIX + 'annotation "a" has a startTick or endTick that is not a number.')
+  it('a beat that is given and is not a number', () => {
+    expect(() => createAnnotationStore([beat('a', NaN, 960)])).toThrow(
+      new TypeError(PREFIX + 'annotation "a" has a startBeat or endBeat that is not a number.')
     );
-    const half = { ...sec('h', 2, 3), endTick: Infinity };
+    const half = { ...sec('h', 2, 3), endBeat: Infinity };
     expect(() => createAnnotationStore([half])).toThrow(/not a number/);
     expect(() =>
-      createAnnotationStore([{ ...sec('n', 0, 1), startTick: undefined, endTick: undefined }])
+      createAnnotationStore([{ ...sec('n', 0, 1), startBeat: undefined, endBeat: undefined }])
     ).not.toThrow();
   });
 
@@ -109,26 +109,26 @@ describe('the store refuses a list that breaks a rule (#960)', () => {
   });
 });
 
-describe('a tick-based list is judged on its ticks (#960)', () => {
-  it('ticks that do not overlap are taken whatever their seconds hold', () => {
+describe('a beat-based list is judged on its beats (#960)', () => {
+  it('beats that do not overlap are taken whatever their seconds hold', () => {
     // The seconds are a stale cache: both 0–0, or overlapping.
-    expect(() => createAnnotationStore([tick('a', 0, 960), tick('b', 960, 1920)])).not.toThrow();
+    expect(() => createAnnotationStore([beat('a', 0, 960), beat('b', 960, 1920)])).not.toThrow();
     expect(() =>
-      createAnnotationStore([tick('a', 0, 960, 0, 5), tick('b', 960, 1920, 3, 8)])
+      createAnnotationStore([beat('a', 0, 960, 0, 5), beat('b', 960, 1920, 3, 8)])
     ).not.toThrow();
   });
 
-  it('ticks that overlap or end before they start are refused, whatever the seconds hold', () => {
+  it('beats that overlap or end before they start are refused, whatever the seconds hold', () => {
     expect(() =>
-      createAnnotationStore([tick('a', 0, 961, 0, 1), tick('b', 960, 1920, 1, 2)])
-    ).toThrow(/annotations "a" \(ticks 0–961\) and "b" \(ticks 960–1920\) overlap/);
-    expect(() => createAnnotationStore([tick('a', 960, 480, 0, 1)])).toThrow(
-      /annotation "a" ends before it starts \(ticks 960–480\)/
+      createAnnotationStore([beat('a', 0, 961, 0, 1), beat('b', 960, 1920, 1, 2)])
+    ).toThrow(/annotations "a" \(beats 0–961\) and "b" \(beats 960–1920\) overlap/);
+    expect(() => createAnnotationStore([beat('a', 960, 480, 0, 1)])).toThrow(
+      /annotation "a" ends before it starts \(beats 960–480\)/
     );
   });
 
-  it('is ordered by start tick', () => {
-    const store = createAnnotationStore([tick('b', 960, 1920, 0, 0), tick('a', 0, 960, 9, 9)]);
+  it('is ordered by start beat', () => {
+    const store = createAnnotationStore([beat('b', 960, 1920, 0, 0), beat('a', 0, 960, 9, 9)]);
     expect(ids(store.getAnnotations())).toEqual(['a', 'b']);
   });
 });
@@ -147,8 +147,8 @@ describe('the store keeps its list in time order (#960)', () => {
   it('equal in start and end, annotations keep the order they were given in', () => {
     const store = createAnnotationStore([sec('b', 1, 1), sec('a', 1, 1)]);
     expect(ids(store.getAnnotations())).toEqual(['b', 'a']);
-    const ticks = createAnnotationStore([tick('y', 960, 1920, 9, 9), tick('x', 960, 960, 9, 9)]);
-    expect(ids(ticks.getAnnotations())).toEqual(['x', 'y']);
+    const beats = createAnnotationStore([beat('y', 960, 1920, 9, 9), beat('x', 960, 960, 9, 9)]);
+    expect(ids(beats.getAnnotations())).toEqual(['x', 'y']);
   });
 
   it('a zero-length annotation at the start of another does not stand in for its neighbours', () => {
@@ -255,13 +255,13 @@ describe('updateAnnotationsIfValid refuses an edit that breaks a rule, without t
 });
 
 describe('the helpers', () => {
-  it('isTickBasedAnnotation and compareAnnotationOrder', () => {
-    expect(isTickBasedAnnotation(tick('a', 0, 1))).toBe(true);
-    expect(isTickBasedAnnotation({ startTick: 0 })).toBe(false);
-    expect(isTickBasedAnnotation({ startTick: 0, endTick: null as unknown as number })).toBe(false);
-    // Ticks for a tick-based annotation, whatever its seconds hold.
+  it('isBeatBasedAnnotation and compareAnnotationOrder', () => {
+    expect(isBeatBasedAnnotation(beat('a', 0, 1))).toBe(true);
+    expect(isBeatBasedAnnotation({ startBeat: 0 })).toBe(false);
+    expect(isBeatBasedAnnotation({ startBeat: 0, endBeat: null as unknown as number })).toBe(false);
+    // Beats for a beat-based annotation, whatever its seconds hold.
     expect(
-      compareAnnotationOrder(tick('a', 480, 960, 7, 8), tick('b', 960, 1440, 1, 2))
+      compareAnnotationOrder(beat('a', 480, 960, 7, 8), beat('b', 960, 1440, 1, 2))
     ).toBeLessThan(0);
     expect(compareAnnotationOrder(sec('a', 7, 8), sec('b', 1, 2))).toBeGreaterThan(0);
     // Starts that touch on the clip-time grid are a tie, broken by the end.
@@ -280,7 +280,7 @@ describe('the helpers', () => {
   it('annotationEntryProblem: inverted, then the kind, then an overlap with any held one', () => {
     const held = [sec('a', 0, 10), sec('b', 20, 30)];
     expect(annotationEntryProblem(held, sec('x', 5, 4))?.rule).toBe('endsBeforeStart');
-    expect(annotationEntryProblem(held, tick('x', 0, 1, 40, 41))).toMatchObject({
+    expect(annotationEntryProblem(held, beat('x', 0, 1, 40, 41))).toMatchObject({
       rule: 'mixed',
       other: { id: 'a' },
     });
@@ -289,7 +289,7 @@ describe('the helpers', () => {
       other: { id: 'b' },
     });
     expect(annotationEntryProblem(held, sec('x', 10, 20))).toBeNull();
-    expect(annotationEntryProblem([], tick('x', 0, 1))).toBeNull();
+    expect(annotationEntryProblem([], beat('x', 0, 1))).toBeNull();
   });
 
   it('the one-pass list check agrees with every pair, over random lists', () => {
@@ -319,9 +319,9 @@ describe('the helpers', () => {
     }
   });
 
-  it('annotationProblemMessage names a tick list in ticks', () => {
-    expect(annotationProblemMessage({ rule: 'endsBeforeStart', annotation: tick('a', 2, 1) })).toBe(
-      'annotation "a" ends before it starts (ticks 2–1).'
+  it('annotationProblemMessage names a list in beats', () => {
+    expect(annotationProblemMessage({ rule: 'endsBeforeStart', annotation: beat('a', 2, 1) })).toBe(
+      'annotation "a" ends before it starts (beats 2–1).'
     );
   });
 });

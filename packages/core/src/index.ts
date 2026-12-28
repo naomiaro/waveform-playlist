@@ -2,10 +2,10 @@ export * from './constants';
 export * from './ids';
 export * from './types';
 export * from './utils';
-export * from './musicalTime';
 // Named: `interpolationProblem` is core's own.
-export { TempoMap, tempoOf } from './tempoMap';
-export type { SetTempoOptions, TempoEntry } from './tempoMap';
+export { musicalTimeProblem, tempoChangesProblem } from './musicalTime';
+export type { MusicalTime, TempoChange, TempoInterpolation } from './musicalTime';
+export * from './tempoMap';
 export * from './clipTimeHelpers';
 export * from './trackKind';
 export * from './timebase';
@@ -14,9 +14,10 @@ export * from './beatTime';
 export { meterChangesProblem } from './meterChanges';
 export type { MeterChange } from './meterChanges';
 export * from './beatNotation';
-export * from './songTime';
 export * from './midiClip';
 export * from './midiClipTime';
+// Named: the reset is for core's tests.
+export { warnOfOldTicks } from './oldTicks';
 export * from './spectrogramCanvasId';
 export * from './spectrogramLayers';
 // Named, not `export *`: `fades.ts` also holds what `clipFades.ts` shares with it.
@@ -49,12 +50,12 @@ export * from './shortcutsFirst';
 export * from './annotations/store';
 // Named, without `annotationListProblem`: the store's own, not exported.
 export {
-  isTickBasedAnnotation,
+  isBeatBasedAnnotation,
   compareAnnotationOrder,
   annotationEntryProblem,
   annotationProblemMessage,
   changedDerivedSeconds,
-  changedTickBasedAnnotation,
+  changedBeatBasedAnnotation,
   isAnnotationTime,
 } from './annotations/listRules';
 export type { AnnotationProblem, AnnotationTimeField } from './annotations/listRules';
@@ -72,7 +73,7 @@ export {
   annotationsBeforeEdgeDrag,
 } from './annotations/edgeDrag';
 export type { AnnotationEdgeDrag, AnnotationEdgeDragMove } from './annotations/edgeDrag';
-export type { AnnotationEdge, AnnotationTempo } from './annotations/edgeTypes';
+export type { AnnotationEdge } from './annotations/edgeTypes';
 export * from './annotations/formatTime';
 export * from './annotations/lookup';
 export * from './annotations/resume';

@@ -114,9 +114,9 @@ function takenIdsOf(options: CarveOptions | undefined): string[] {
  *   `<original>-carve-<rangeEnd in grid units>`, or that id followed by `-2`,
  *   `-3`, … while a clip given or `options.takenIds` holds it (#1119).
  *
- * A piece loses the ticks of what changed (`startTick`, and a MIDI clip's
- * `durationTicks` and `offsetTicks`): a carve in seconds cannot count them
- * again, and the engine works out the ones a clip lacks when it enters.
+ * A piece loses the beats of what changed (`startBeat`, and a MIDI clip's
+ * `durationBeats` and `offsetBeats`): a carve in seconds knows no tempo, and
+ * the arrangement works out the ones a clip lacks when it enters.
  *
  * Pure and immutable: input clips are never mutated. An empty or inverted
  * range returns the input list unchanged.
@@ -150,9 +150,9 @@ function carveLoadedClip(clip: TrackClip, from: number, to: number, tailId: Tail
   const keepHead = clipStart < from;
   const keepTail = clipEnd > to;
 
-  // Ticks of a time that changed must not survive: they would place the piece
-  // where the clip was (the engine derives them again from the seconds).
-  const { durationTicks: _staleLength, ...sameStart } = clip;
+  // Beats of a time that changed must not survive: they would place the piece
+  // where the clip was (the arrangement works them out from the seconds).
+  const { durationBeats: _staleLength, ...sameStart } = clip;
 
   if (keepHead) {
     result.push({
@@ -163,7 +163,7 @@ function carveLoadedClip(clip: TrackClip, from: number, to: number, tailId: Tail
   }
 
   if (keepTail) {
-    const { startTick: _staleTick, offsetTicks: _staleOffset, ...untimed } = sameStart;
+    const { startBeat: _staleBeat, offsetBeats: _staleOffset, ...untimed } = sameStart;
     const tail: TrackClip = {
       ...untimed,
       id: keepHead ? tailId(clip.id) : clip.id,

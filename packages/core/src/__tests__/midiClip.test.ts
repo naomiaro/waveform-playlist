@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import {
   createClipFromSeconds,
-  createClipFromTicks,
+  createClipFromBeats,
   createMidiClip,
   createTrack,
   isMidiClip,
@@ -49,8 +49,8 @@ describe('the two kinds of clip as types', () => {
     // @ts-expect-error an audio clip has no MIDI channel
     const withChannel: AudioClip = { ...times, gain: 1, midiChannel: 1 };
     // @ts-expect-error an audio clip's length is seconds
-    const withTicks: AudioClip = { ...times, gain: 1, durationTicks: 960 };
-    expect([mixed, withGain, withFade, withChannel, withTicks]).toHaveLength(5);
+    const withBeats: AudioClip = { ...times, gain: 1, durationBeats: 1 };
+    expect([mixed, withGain, withFade, withChannel, withBeats]).toHaveLength(5);
   });
 
   it('midiNotes tells them apart', () => {
@@ -103,38 +103,38 @@ describe('createMidiClip', () => {
     expectTypeOf(clip).toEqualTypeOf<NewMidiClip>();
     expect(clip).toMatchObject({ name: 'Bass', midiChannel: 3, midiProgram: 33 });
     expect(clip.midiNotes).toEqual(notes);
-    for (const field of ['start', 'duration', 'offset', 'startTick', 'durationTicks'] as const) {
+    for (const field of ['start', 'duration', 'offset', 'startBeat', 'durationBeats'] as const) {
       expect(clip[field]).toBeUndefined();
     }
     expect('gain' in clip || 'sourceDuration' in clip).toBe(false);
   });
 
-  it('keeps the times that are given, in seconds and in ticks', () => {
+  it('keeps the times that are given, in seconds and in beats', () => {
     const seconds = { start: 2, duration: 3, offset: 0.5 };
-    const ticks = { startTick: 480, durationTicks: 1920, offsetTicks: 240 };
+    const beats = { startBeat: 0.5, durationBeats: 2, offsetBeats: 1 / 3 };
     expect(createMidiClip({ midiNotes: [], ...seconds })).toMatchObject(seconds);
-    // A startTick needs no start: the arrangement knows the tempo.
-    expect(createMidiClip({ midiNotes: [], ...ticks })).toMatchObject(ticks);
+    // A startBeat needs no start: the arrangement knows the tempo.
+    expect(createMidiClip({ midiNotes: [], ...beats })).toMatchObject(beats);
     // null, from plain JavaScript, is not given.
-    const nulls = { start: null, duration: null, offset: null, startTick: null };
+    const nulls = { start: null, duration: null, offset: null, startBeat: null };
     const clip = createMidiClip({ midiNotes: [], ...nulls } as never);
-    expect([clip.start, clip.duration, clip.offset, clip.startTick]).toEqual(
+    expect([clip.start, clip.duration, clip.offset, clip.startBeat]).toEqual(
       Array(4).fill(undefined)
     );
   });
 
   it.each([
-    ['startTick', -1],
-    ['startTick', 0.5],
-    ['offsetTicks', NaN],
-    ['durationTicks', 0],
-    ['durationTicks', 1.5],
-    ['durationTicks', 2 ** 53],
-    ['durationTicks', '960'],
+    ['startBeat', -1],
+    ['startBeat', 2 ** 32],
+    ['offsetBeats', NaN],
+    ['durationBeats', 0],
+    ['durationBeats', 1e-9],
+    ['durationBeats', Infinity],
+    ['durationBeats', '4'],
   ])('refuses %s of %o', (field, value) => {
     const options = { midiNotes: [], [field]: value } as never;
     expect(() => createMidiClip(options)).toThrow(RangeError);
-    expect(() => createMidiClip(options)).toThrow(new RegExp(`createMidiClip: ${field} must be`));
+    expect(() => createMidiClip(options)).toThrow(new RegExp(`createMidiClip: ${field}`));
   });
 
   it('keeps a color', () => {
@@ -171,9 +171,9 @@ describe('the audio factories take no notes', () => {
     expect(() => createClipFromSeconds(given as never)).toThrow(
       /createClipFromSeconds: .*createMidiClip/
     );
-    expect(() =>
-      createClipFromTicks({ ...given, startTick: 0, bpm: 120, ppqn: 960 } as never)
-    ).toThrow(/createClipFromTicks: .*createMidiClip/);
+    expect(() => createClipFromBeats({ ...given, startBeat: 0, bpm: 120 } as never)).toThrow(
+      /createClipFromBeats: .*createMidiClip/
+    );
   });
 
   it('takes midiNotes: null as not given', () => {

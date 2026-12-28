@@ -1,13 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { beatOfUnits, beatUnits, tickOfBeatUnits } from '../beatTime';
 import { clipTimeSeconds, clipTimeUnits, clipEndUnits } from '../clipTime';
-import {
-  beatTempoOf,
-  songTimeProblem,
-  tempoChangesProblem,
-  type SongTempoChange,
-} from '../songTime';
-import { tempoOf } from '../tempoMap';
+import { musicalTimeProblem, tempoChangesProblem, type TempoChange } from '../musicalTime';
+import { TempoMap, tempoOf } from '../tempoMap';
 
 /** mulberry32 */
 function random(seed: number): () => number {
@@ -21,7 +16,7 @@ function random(seed: number): () => number {
 }
 
 /** 1 to 6 tempos of 20 to 300 bpm, on ticks of 960, reached in all three ways. */
-function randomTempos(next: () => number): SongTempoChange[] {
+function randomTempos(next: () => number): TempoChange[] {
   let tick = 0;
   return Array.from({ length: 1 + Math.floor(next() * 6) }, (_, i) => {
     tick += i === 0 ? 0 : 1 + Math.floor(next() * 20_000);
@@ -69,29 +64,29 @@ describe('tempoChangesProblem', () => {
   });
 });
 
-describe('songTimeProblem', () => {
+describe('musicalTimeProblem', () => {
   it('takes empty lists and says which list is wrong', () => {
-    expect(songTimeProblem({ tempos: [], meters: [] })).toBeNull();
-    expect(songTimeProblem({ tempos: [{ beat: 2, bpm: 90 }], meters: [] })).toMatch(/^tempos: /);
+    expect(musicalTimeProblem({ tempos: [], meters: [] })).toBeNull();
+    expect(musicalTimeProblem({ tempos: [{ beat: 2, bpm: 90 }], meters: [] })).toMatch(/^tempos: /);
     const meters = [{ beat: 2, numerator: 4, denominator: 4 }];
-    expect(songTimeProblem({ tempos: [], meters })).toMatch(/^meters: /);
-    expect(songTimeProblem({ tempos: null, meters: [] } as never)).toMatch(/^tempos: /);
+    expect(musicalTimeProblem({ tempos: [], meters })).toMatch(/^meters: /);
+    expect(musicalTimeProblem({ tempos: null, meters: [] } as never)).toMatch(/^tempos: /);
   });
 });
 
-describe('beatTempoOf', () => {
+describe('tempoOf', () => {
   it('is 120 bpm without tempos', () => {
-    const tempo = beatTempoOf({ tempos: [] });
+    const tempo = tempoOf({ tempos: [] });
     expect([tempo.beatToSeconds(4), tempo.secondsToBeat(3), tempo.bpmAt(9)]).toEqual([2, 6, 120]);
   });
 
   it('refuses tempos that are no list', () => {
-    expect(() => beatTempoOf({ tempos: [{ beat: 1, bpm: 90 }] })).toThrow(RangeError);
+    expect(() => tempoOf({ tempos: [{ beat: 1, bpm: 90 }] })).toThrow(RangeError);
   });
 
   it('has the new tempo at the beat where it jumps, also a third of one', () => {
     for (const beat of [4, 1 / 3, 7 + 2 / 7]) {
-      const tempo = beatTempoOf({
+      const tempo = tempoOf({
         tempos: [
           { beat: 0, bpm: 120 },
           { beat, bpm: 60 },
@@ -108,17 +103,17 @@ describe('beatTempoOf', () => {
     const next = random(11);
     for (let i = 0; i < 300; i++) {
       const tempos = randomTempos(next);
-      const inBeats = beatTempoOf({ tempos });
-      const inTicks = tempoOf(
-        {
-          ppqn: 960,
-          tempos: tempos.map(({ beat, ...rest }) => ({ ...rest, tick: Math.round(beat * 960) })),
-          meters: [],
-        },
-        960
-      );
+      const inBeats = tempoOf({ tempos });
+      const inTicks = new TempoMap(960, tempos[0].bpm);
+      const map = tempos
+        .slice(1)
+        .reduce(
+          (sum, { beat, bpm, interpolation }) =>
+            sum.withTempo(bpm, Math.round(beat * 960), { interpolation }),
+          inTicks
+        );
       const beat = next() * 150;
-      const seconds = inTicks.ticksToSeconds(beat * 960);
+      const seconds = map.ticksToSeconds(beat * 960);
       expect(Math.abs(inBeats.beatToSeconds(beat) - seconds)).toBeLessThan(1e-9);
       expect(Math.abs(inBeats.secondsToBeat(seconds) - beat)).toBeLessThan(1e-9);
     }
@@ -127,7 +122,7 @@ describe('beatTempoOf', () => {
   it('keeps clips that touch in beats together, in seconds and in ticks of any ppqn', () => {
     const next = random(3);
     for (let song = 0; song < 200; song++) {
-      const { beatToSeconds, secondsToBeat } = beatTempoOf({ tempos: randomTempos(next) });
+      const { beatToSeconds, secondsToBeat } = tempoOf({ tempos: randomTempos(next) });
       const secondsOf = (units: number) =>
         clipTimeSeconds(clipTimeUnits(beatToSeconds(beatOfUnits(units))));
       let units = 0;

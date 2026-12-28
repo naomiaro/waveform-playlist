@@ -1,3 +1,4 @@
+import { warnOfOldTicks } from '../oldTicks';
 import type { AnnotationData } from '../types';
 import { freezeAnnotations } from './devFreeze';
 import { isSameAnnotationList } from './sameList';
@@ -15,7 +16,7 @@ import type { AnnotationProblem } from './listRules';
  */
 export interface AnnotationStore {
   /**
-   * The current annotations, in time order (by `startTick` in a tick-based
+   * The current annotations, in time order (by `startBeat` in a beat-based
    * list, else by `start`; among annotations that start together, by end, so
    * a zero-length one comes first; equal ones keep the order they were given
    * in: core's `compareAnnotationOrder`). The same array until a change.
@@ -95,26 +96,27 @@ function invalid(message: string): TypeError {
   return new TypeError('[waveform-playlist] Invalid annotations: ' + message);
 }
 
-/** A tick that is given (not undefined or null) is a finite number. */
-const badTick = (tick: number | undefined) => tick != null && !Number.isFinite(tick);
+/** A beat that is given (not undefined or null) is a finite number. */
+const isBadBeat = (beat: number | undefined) => beat != null && !Number.isFinite(beat);
 
-/** Every annotation has numeric `start` and `end` (and ticks, when given), and the ids are unique. */
+/** Every annotation has numeric `start` and `end` (and beats, when given), and the ids are unique. */
 function validateShape(list: readonly AnnotationData[]): void {
   if (!Array.isArray(list)) throw invalid('expected an array.');
   const seen = new Set<string>();
   for (const annotation of list) {
-    const { id, start, end, startTick, endTick } = annotation ?? ({} as AnnotationData);
+    const { id, start, end, startBeat, endBeat } = annotation ?? ({} as AnnotationData);
     if (!Number.isFinite(start) || !Number.isFinite(end)) {
       throw invalid(
         `annotation "${String(id)}" needs numeric start and end (got ${typeof start} and ${typeof end}). ` +
           'Parse text formats first, e.g. parseAeneas() from @waveform-playlist/annotations.'
       );
     }
-    if (badTick(startTick) || badTick(endTick)) {
-      throw invalid(`annotation "${String(id)}" has a startTick or endTick that is not a number.`);
+    if (isBadBeat(startBeat) || isBadBeat(endBeat)) {
+      throw invalid(`annotation "${String(id)}" has a startBeat or endBeat that is not a number.`);
     }
     if (seen.has(id)) throw invalid(`two annotations have the id "${id}".`);
     seen.add(id);
+    warnOfOldTicks(annotation, 'annotation');
   }
 }
 
@@ -163,13 +165,13 @@ function prepare(list: readonly AnnotationData[]): readonly AnnotationData[] {
 /**
  * Make an annotation store holding `initial` (empty when absent), in time
  * order. Throws a `TypeError` for an invalid list, here and from `set` and
- * `update`: an annotation without numeric `start` and `end`, a `startTick` or
- * `endTick` that is given and not a finite number, a time out of range (a
+ * `update`: an annotation without numeric `start` and `end`, a `startBeat` or
+ * `endBeat` that is given and not a finite number, a time out of range (a
  * `start` or `end` below 0 or at `CLIP_TIME_LIMIT_SECONDS` and past on the
- * clip-time grid, a given tick below 0; #1141), two with one id, a list that
- * mixes tick-based annotations (both ticks set) with seconds-based ones,
+ * clip-time grid, a given beat below 0 or at 2^32 and past; #1141), two with one id, a list that
+ * mixes beat-based annotations (both beats set) with seconds-based ones,
  * an annotation that ends before it starts, or two that overlap (touching is
- * allowed). A tick-based list is judged on its ticks, a seconds-based one on
+ * allowed). A beat-based list is judged on the grid of its beats, a seconds-based one on
  * the clip-time grid (#960).
  */
 export function createAnnotationStore(

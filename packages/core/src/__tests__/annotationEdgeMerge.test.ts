@@ -1,42 +1,33 @@
 import { describe, it, expect } from 'vitest';
-import { mergeBoundaryEdges, tickSpaceData } from '../annotations/edgeMerge';
-import type { AnnotationTempo } from '../annotations/edgeTypes';
+import { mergeBoundaryEdges, unitSpaceData } from '../annotations/edgeMerge';
+import { tempoOf } from '../tempoMap';
 import type { AnnotationData } from '../types';
 
-/** Real tempo converters at a constant tempo: ticks ↔ seconds. */
-function converters(ppqn: number, bpm: number): AnnotationTempo {
-  return {
-    ppqn,
-    ticksToSeconds: (t) => (t / ppqn) * (60 / bpm),
-    secondsToTicks: (s) => (s / (60 / bpm)) * ppqn,
-  };
-}
+/** A beat is a second. */
+const TEMPO = tempoOf({ tempos: [{ beat: 0, bpm: 60 }] });
+const BEAT = 322_560;
 
 const a = (id: string, start: number, end: number, extra: Partial<AnnotationData> = {}) =>
   ({ id, start, end, lines: [id], ...extra }) as AnnotationData;
 
-/** A tick-based annotation whose seconds are its ticks' at `convert`. */
-const tk = (id: string, startTick: number, endTick: number, convert: AnnotationTempo) =>
-  a(id, convert.ticksToSeconds(startTick), convert.ticksToSeconds(endTick), {
-    startTick,
-    endTick,
-  });
-
-/** The merge args of a ticks run over `origin` (a tick list), with `results` in ticks. */
-function ticksRunArgs(origin: AnnotationData[], convert: AnnotationTempo) {
-  const tickBase = origin.map((x) => tickSpaceData(x));
-  return { ...base, tempo: convert, current: origin, base: tickBase, origin };
-}
+/** An annotation in beats, with the seconds of them. */
+const inBeats = (id: string, startBeat: number, endBeat: number) =>
+  a(id, startBeat, endBeat, { startBeat, endBeat });
 
 const base = {
   draggedId: 'A',
   draggedEdge: 'end' as const,
 };
 
-describe('tickSpaceData', () => {
-  it('a tick-based annotation puts its ticks in start/end', () => {
-    const data = a('A', 1, 2, { startTick: 24, endTick: 48 });
-    expect(tickSpaceData(data)).toEqual({ ...data, start: 24, end: 48 });
+/** The merge args of a run in beats over `origin`, with `results` in units of the beat grid. */
+function beatsRunArgs(origin: AnnotationData[]) {
+  return { ...base, tempo: TEMPO, current: origin, base: origin.map(unitSpaceData), origin };
+}
+
+describe('unitSpaceData', () => {
+  it('puts the units of the beats in start and end', () => {
+    const data = a('A', 1, 2, { startBeat: 0.5, endBeat: 1 });
+    expect(unitSpaceData(data)).toEqual({ ...data, start: BEAT / 2, end: BEAT });
   });
 });
 
@@ -60,180 +51,61 @@ describe('mergeBoundaryEdges', () => {
     expect(current[0].end).toBe(5);
   });
 
-  it('a carried edge in a ticks run: both get one rounded tick and its seconds', () => {
-    const convert = converters(24, 60);
-    const origin = [tk('A', 24, 48, convert), tk('B', 48, 72, convert)];
-    const args = ticksRunArgs(origin, convert);
+  it('a carried edge in a run in beats: both get one place on the grid and its seconds', () => {
+    const args = beatsRunArgs([inBeats('A', 1, 2), inBeats('B', 2, 3)]);
     const results = [
-      { ...args.base[0], end: 50.4 },
-      { ...args.base[1], start: 50.4 },
+      { ...args.base[0], end: 2.25 * BEAT + 0.4 },
+      { ...args.base[1], start: 2.25 * BEAT + 0.4 },
     ];
     const merged = mergeBoundaryEdges({ ...args, results });
-    expect(merged[0]).toEqual(tk('A', 24, 50, convert));
-    expect(merged[1]).toEqual(tk('B', 50, 72, convert));
-    expect(merged[0].end).toBe(merged[1].start);
+    expect(merged).toEqual([inBeats('A', 1, 2.25), inBeats('B', 2.25, 3)]);
   });
 
-  it('a ticks-run end stopped at a neighbour it did not carry rounds toward its own annotation', () => {
-    // B starts at tick 48.72, 2.03 s (not linked: 0.72 tick apart).
-    const convert = converters(24, 60);
-    const origin = [tk('A', 24, 48, convert), tk('B', 48.72, 72, convert)];
-    const args = ticksRunArgs(origin, convert);
-    const results = [{ ...args.base[0], end: args.base[1].start }, args.base[1]];
-    const merged = mergeBoundaryEdges({ ...args, results });
-    // Math.round would give tick 49 (2.0417 s), past B's start.
-    expect(merged[0].endTick).toBe(48);
-    expect(merged[0].end).toBeLessThanOrEqual(merged[1].start);
-  });
-
-  it("a ticks-run edge is chosen against the neighbours' ticks, whatever their seconds hold (#960)", () => {
-    // B's seconds are stale (a cache from another tempo, as outside an
-    // editor): judged by them, tick 49 would fit; by B's tick 48.72 it crosses.
-    const convert = converters(24, 60);
-    const origin = [tk('A', 24, 48, convert), a('B', 10, 11, { startTick: 48.72, endTick: 72 })];
-    const args = ticksRunArgs(origin, convert);
-    const results = [{ ...args.base[0], end: args.base[1].start }, args.base[1]];
-    const merged = mergeBoundaryEdges({ ...args, results });
-    expect(merged[0].endTick).toBe(48);
-  });
-
-  it('a ticks-run start stopped at a neighbour it did not carry rounds toward its own annotation', () => {
-    // A ends at tick 23.28, 0.97 s (not linked: 0.72 tick apart).
-    const convert = converters(24, 60);
-    const origin = [tk('A', 0, 23.28, convert), tk('B', 24, 48, convert)];
-    const args = ticksRunArgs(origin, convert);
-    const results = [args.base[0], { ...args.base[1], start: args.base[0].end }];
-    const merged = mergeBoundaryEdges({
-      ...args,
-      draggedId: 'B',
-      draggedEdge: 'start',
-      results,
-    });
-    // Math.round would give tick 23 (0.958 s), before A's end.
-    expect(merged[1].startTick).toBe(24);
-    expect(merged[1].start).toBeGreaterThanOrEqual(merged[0].end);
-  });
-
-  it('a start drag meets the end of the neighbour before it on one whole tick', () => {
-    const convert = converters(24, 60);
-    const origin = [tk('A', 0, 24, convert), tk('B', 24, 48, convert)];
-    const args = ticksRunArgs(origin, convert);
+  it('a start drag carries the end of the neighbour before it', () => {
+    const args = beatsRunArgs([inBeats('A', 0, 1), inBeats('B', 1, 2)]);
     const results = [
-      { ...args.base[0], end: 23.28 },
-      { ...args.base[1], start: 23.28 },
+      { ...args.base[0], end: 0.75 * BEAT },
+      { ...args.base[1], start: 0.75 * BEAT },
     ];
-    const merged = mergeBoundaryEdges({
-      ...args,
-      draggedId: 'B',
-      draggedEdge: 'start',
-      results,
-    });
-    expect(merged[0]).toEqual(tk('A', 0, 23, convert));
-    expect(merged[1].start).toBe(merged[0].end);
+    const merged = mergeBoundaryEdges({ ...args, draggedId: 'B', draggedEdge: 'start', results });
+    expect(merged).toEqual([inBeats('A', 0, 0.75), inBeats('B', 0.75, 2)]);
   });
 
   it('an end has no limit but its neighbour: the timeline has no end (#851)', () => {
-    const convert = converters(24, 60);
-    const origin = [tk('A', 0, 24, convert)];
-    const args = ticksRunArgs(origin, convert);
-    const merged = mergeBoundaryEdges({ ...args, results: [{ ...args.base[0], end: 9000.4 }] });
-    expect(merged[0].endTick).toBe(9000);
-    expect(merged[0].end).toBe(convert.ticksToSeconds(9000));
+    const args = beatsRunArgs([inBeats('A', 0, 1)]);
+    const results = [{ ...args.base[0], end: 9000 * BEAT }];
+    expect(mergeBoundaryEdges({ ...args, results })).toEqual([inBeats('A', 0, 9000)]);
   });
 
-  it('the rounded meet never leaves the dragged annotation at zero length', () => {
-    // ppqn 24 at 10 bpm: one tick is 0.25 s. The core stops A's end at its minimum, tick 4.48.
-    const convert = converters(24, 10);
-    const origin = [tk('A', 4, 5, convert), tk('B', 5, 12, convert)];
-    const args = ticksRunArgs(origin, convert);
+  it.each([
+    ['at its own start', 1],
+    ['before it', 0.5],
+    ['at the end of the neighbour it carries', 3],
+  ])('an end %s does not fit: the pair stays', (_, end) => {
+    const args = beatsRunArgs([inBeats('A', 1, 2), inBeats('B', 2, 3)]);
     const results = [
-      { ...args.base[0], end: 4.48 },
-      { ...args.base[1], start: 4.48 },
+      { ...args.base[0], end: end * BEAT },
+      { ...args.base[1], start: end * BEAT },
     ];
-    const merged = mergeBoundaryEdges({ ...args, results });
-    // Tick 4 is A's start; tick 5 is not.
-    expect(merged[1].startTick).toBe(5);
-    expect(merged[0].end).toBe(merged[1].start);
-    expect(merged[0].end).toBeGreaterThan(merged[0].start);
+    expect(mergeBoundaryEdges({ ...args, results })).toBe(args.current);
   });
 
-  it('the rounded meet never leaves the dragged annotation at zero length, start drag', () => {
-    // The core stops B's start at its minimum, tick 4.52; tick 5 is B's end.
-    const convert = converters(24, 10);
-    const origin = [tk('A', 0, 4, convert), tk('B', 4, 5, convert)];
-    const args = ticksRunArgs(origin, convert);
-    const results = [
-      { ...args.base[0], end: 4.52 },
-      { ...args.base[1], start: 4.52 },
-    ];
-    const merged = mergeBoundaryEdges({
-      ...args,
-      draggedId: 'B',
-      draggedEdge: 'start',
-      results,
-    });
-    expect(merged[0].endTick).toBe(4);
-    expect(merged[1].start).toBe(merged[0].end);
-    expect(merged[1].start).toBeLessThan(merged[1].end);
-  });
-
-  it('an edge whose tick comes back to its tick at the gesture start gets its seconds then', () => {
-    // ppqn 24 at 60 bpm. B's start seconds were a stale cache at the start
-    // (tick 24, 1.0004 s); an earlier move left the pair at tick 25.
-    const convert = converters(24, 60);
-    const origin = [tk('A', 0, 24, convert), a('B', 1.0004, 2, { startTick: 24, endTick: 48 })];
-    const current = [tk('A', 0, 25, convert), tk('B', 25, 48, convert)];
-    const args = { ...ticksRunArgs(current, convert), origin };
-    const back = mergeBoundaryEdges({
-      ...args,
-      results: [
-        { ...args.base[0], end: 24 },
-        { ...args.base[1], start: 24 },
-      ],
-    });
-    expect(back[0]).toMatchObject({ endTick: 24, end: 1 });
-    expect(back[1]).toMatchObject({ startTick: 24, start: 1.0004 });
-    // A tick it did not have then gets the tempo's seconds.
-    const past = mergeBoundaryEdges({
-      ...args,
-      results: [
-        { ...args.base[0], end: 23 },
-        { ...args.base[1], start: 23 },
-      ],
-    });
-    expect(past[1]).toMatchObject({ startTick: 23, start: 23 / 24 });
-  });
-
-  it('the rounded meet never leaves a carried neighbour at zero length', () => {
-    // B is ticks 4-5; the core stops its start at its minimum, tick 4.6 (Math.round: 5, B's end).
-    const convert = converters(24, 10);
-    const origin = [tk('A', 0, 4, convert), tk('B', 4, 5, convert)];
-    const args = ticksRunArgs(origin, convert);
-    const results = [
-      { ...args.base[0], end: 4.6 },
-      { ...args.base[1], start: 4.6 },
-    ];
-    const merged = mergeBoundaryEdges({ ...args, results });
-    expect(merged[1].startTick).toBe(4);
-    expect(merged[1].start).toBeLessThan(merged[1].end);
-    expect(merged[0].end).toBe(merged[1].start);
-  });
-
-  it('an end the core put before the current start finds no tick: the current pair stays', () => {
-    // ppqn 24 at 10 bpm. E is ticks 187-212 at the gesture start; a write in
-    // between moved the pair to E 190-200, F 200-284. The core gives E's end
-    // 187.4 ticks (its minimum over the start list): every tick it tries (187,
-    // 188, 186, 189) is before E's current start.
-    const convert = converters(24, 10);
-    const origin = [tk('E', 187, 212, convert), tk('F', 212, 284, convert)];
-    const current = [tk('E', 190, 200, convert), tk('F', 200, 284, convert)];
-    const args = ticksRunArgs(origin, convert);
-    const results = [
-      { ...args.base[0], end: 187.4 },
-      { ...args.base[1], start: 187.4 },
-    ];
-    const merged = mergeBoundaryEdges({ ...args, draggedId: 'E', current, results });
-    expect(merged).toBe(current);
+  it('an edge back at its beat at the gesture start gets its beat and seconds then', () => {
+    // B's start was no whole unit, with seconds of another tempo, at the start.
+    const stale = { ...inBeats('B', 1, 2), start: 1.0004, startBeat: 1 + 1e-7 };
+    const origin = [inBeats('A', 0, 1), stale];
+    const args = { ...beatsRunArgs([inBeats('A', 0, 1.25), inBeats('B', 1.25, 2)]), origin };
+    const at = (beat: number) =>
+      mergeBoundaryEdges({
+        ...args,
+        results: [
+          { ...args.base[0], end: beat * BEAT },
+          { ...args.base[1], start: beat * BEAT },
+        ],
+      });
+    expect(at(1)).toEqual(origin);
+    // At a beat it did not have then, the seconds of the tempo.
+    expect(at(0.5)[1]).toMatchObject({ startBeat: 0.5, start: 0.5 });
   });
 
   it('skips an id the current list no longer holds', () => {

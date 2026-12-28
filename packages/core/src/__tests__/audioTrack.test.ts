@@ -199,7 +199,7 @@ describe('audioTrack follow-ups', () => {
   });
 
   it('carries a timebase only when one is given', () => {
-    expect(audioTrack({ audioBuffer: buffer, timebase: 'ticks' }).timebase).toBe('ticks');
+    expect(audioTrack({ audioBuffer: buffer, timebase: 'beats' }).timebase).toBe('beats');
     expect('timebase' in audioTrack({ audioBuffer: buffer })).toBe(false);
   });
 

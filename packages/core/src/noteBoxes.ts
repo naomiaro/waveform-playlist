@@ -1,9 +1,9 @@
 /** Where the notes of a MIDI clip are drawn: the one rule of both editors' piano rolls. */
 
-import { clipAndNotesTick } from './midiClipTime';
+import { clipAndNotesBeat } from './midiClipTime';
 import type { NotesPlace } from './midiClipTime';
 import type { MidiNoteData } from './types';
-import type { SnapTempo } from './utils/snap';
+import type { SongTempo } from './tempoMap';
 
 /** The least a note is wide, in pixels: a shorter one would be lost. */
 const MIN_NOTE_WIDTH = 2;
@@ -12,10 +12,10 @@ const MIN_NOTE_WIDTH = 2;
 export type PixelAtBeat = (beat: number) => number;
 
 /**
- * What a view draws evenly: bars (a tick is as wide everywhere, whatever the
+ * What a view draws evenly: bars (a beat is as wide everywhere, whatever the
  * tempo) or time.
  */
-export type NotesAxis = { readonly ticksPerPixel: number } | { readonly pixelsPerSecond: number };
+export type NotesAxis = { readonly pixelsPerBeat: number } | { readonly pixelsPerSecond: number };
 
 /** How a clip with notes is drawn. */
 interface NotesView {
@@ -43,13 +43,12 @@ interface PlacedNote {
 export function beatPixels(
   clip: NotesPlace,
   axis: NotesAxis,
-  tempo: SnapTempo,
+  tempo: SongTempo,
   clipLeft: number
 ): PixelAtBeat {
-  const [, notesTick] = clipAndNotesTick(clip, tempo);
-  const tickAt = (beat: number) => notesTick + beat * tempo.ppqn;
-  if ('ticksPerPixel' in axis) return (beat) => tickAt(beat) / axis.ticksPerPixel - clipLeft;
-  return (beat) => tempo.ticksToSeconds(tickAt(beat)) * axis.pixelsPerSecond - clipLeft;
+  const [, notesBeat] = clipAndNotesBeat(clip, tempo);
+  if ('pixelsPerBeat' in axis) return (beat) => (notesBeat + beat) * axis.pixelsPerBeat - clipLeft;
+  return (beat) => tempo.beatToSeconds(notesBeat + beat) * axis.pixelsPerSecond - clipLeft;
 }
 
 /**
