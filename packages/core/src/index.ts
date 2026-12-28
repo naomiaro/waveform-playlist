@@ -7,6 +7,11 @@ export * from './tempoMap';
 export * from './clipTimeHelpers';
 export * from './trackKind';
 export * from './timebase';
+export * from './beatTime';
+// Named: `barStartUnits` is core's own.
+export { meterChangesProblem } from './meterChanges';
+export type { MeterChange } from './meterChanges';
+export * from './beatNotation';
 export * from './midiClip';
 export * from './midiClipTime';
 export * from './spectrogramCanvasId';

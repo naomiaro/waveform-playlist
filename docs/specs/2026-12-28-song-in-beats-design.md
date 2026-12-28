@@ -64,9 +64,9 @@ An arrangement is complete without an engine. Attaching one converts no place.
 
 Checked against Tone 15.1.22 (`TimeBase.js`).
 
-`notationToBeats(text)`: `Nn` is 4/N beats, `Nn.` 1.5 times that, `Nt` 8/(3N); N a whole number from 1,
+`notationToBeats(text)`: `Nn` is 4/N beats, `Nn.` 1.5 times that, `Nt` 8/(3N); N a whole number from 1 (`Nn` from 2),
 case ignored. Anything else is refused with a reason, also what Tone reads as seconds (`1.5`, `8.`) and
-`192i`, `+4n`, `@1m`, `1m`. Tone reads `1n` as a bar of its time signature (3 beats in 3/4): see Open.
+`192i`, `+4n`, `@1m`, `1m`. `1n` and `1n.` are refused too: Tone reads `1n` as a bar of its time signature (3 beats in 3/4).
 
 `positionToBeat(text, musicalTime)`: `bars:quarters[:sixteenths]`, each from 0; the ruler's bar 3 is
 `2:0:0`. Bars are whole and counted through every time signature of the song. The other two may be
@@ -84,11 +84,16 @@ An upgrade entry each, which names the ppqn to divide by: a clip's `startTick` c
 and `setPpqn`. `ticks-per-pixel="24"` on a Tone adapter at 192 goes from 8 to 40 px per beat.
 What is on `dev` only gets its pending changeset corrected.
 
-## Open
+## Decided after the review (maintainer, 2026-12-28)
 
-Asked of the maintainer: what an adapter is handed; `secondsToTicks` / `ticksToSeconds` of the page;
-leftover tick names; `1n`. After that: the name of the song's time signature type (proposed:
-`MeterChange`, beside `TempoChange`).
+7. An adapter is handed beats and counts its own ticks. `ppqn` and `setPpqn` leave `PlayoutAdapter`.
+8. `secondsToTicks` and `ticksToSeconds` of `<daw-editor>` go in this PR; `beat-map-grid.html` gives
+   its tempos as a list.
+9. A leftover `startTick` or `endTick`: the item loads at its seconds, with one console warning that
+   names the new field and the upgrade guide, for one stable release.
+10. `notationToBeats('1n')` is refused: Tone reads it as a bar.
+11. The song's time signature entry is `MeterChange` `{ beat, numerator, denominator }`. `MeterEntry`
+    stays for the view until part 2.
 
 ## The line to part 2
 
