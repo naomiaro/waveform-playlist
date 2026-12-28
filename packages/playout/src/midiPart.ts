@@ -47,9 +47,10 @@ export function scheduleClipNotes(
   const song = songTempo();
   // The notes `soundingAt` has: no event starts them in this pass.
   let byHand = new Set<PlacedNote>();
-  const notes = clip.notes.flatMap((given): { note: PlacedNote; event: SongEvent }[] => {
-    const sounding = noteInWindow(given, clip);
+  const notes = clip.notes.flatMap((timed): { note: PlacedNote; event: SongEvent }[] => {
+    const sounding = noteInWindow(timed, clip.duration);
     if (!sounding) return [];
+    const given = timed.note;
     const note = {
       time: clipStart + sounding.start,
       note: given.name,

@@ -64,7 +64,7 @@ vi.mock('tone', () => ({
 import { createToneAdapter, isToneAdapter } from '../TonePlayoutAdapter';
 import { TonePlayout } from '../TonePlayout';
 import { getGlobalAudioContext, getGlobalContext, isNativeGlobalContext } from '../audioContext';
-import { tempoOf } from '@waveform-playlist/core';
+import { createMidiClip, tempoOf } from '@waveform-playlist/core';
 import type {
   AudioClip,
   ClipTrack,
@@ -75,6 +75,7 @@ import type {
 } from '@waveform-playlist/core';
 import { createArrangement, EditorEngine, type PlayoutAdapter } from '@waveform-playlist/engine';
 import type { SoundFontCache } from '../SoundFontCache';
+import { inBeats } from './helpers/notes';
 
 /** The cases count in samples at 44.1 kHz; a clip holds seconds. */
 type ClipCase<T extends TrackClip = AudioClip> = Partial<T> & {
@@ -110,7 +111,7 @@ function makeTrack(
 function makeMidiClip(overrides: ClipCase<MidiClip>): MidiClip {
   const { startSample, durationSamples, offsetSamples = 0, ...rest } = overrides;
   return {
-    midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }],
+    midiNotes: [inBeats({ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 })],
     midiChannel: 0,
     midiProgram: 5,
     start: inSeconds(startSample),
@@ -817,6 +818,87 @@ describe('createToneAdapter', () => {
       expect(end).toBeCloseTo(ticksToSeconds(192 * 8), 8);
       expect(arrangement.musicalTime).toMatchObject(time);
       engine.dispose();
+    });
+
+    describe('a note is at the seconds of its beat', () => {
+      const note = (startBeat: number) => ({
+        midi: 60,
+        name: 'C4',
+        startBeat,
+        durationBeats: 0.5,
+        velocity: 1,
+      });
+      /** The two beats of the clip are 1.5 s long either way round: only the notes move. */
+      const tempos = (first: number, then: number): MusicalTime => ({
+        ppqn: 192,
+        tempos: [
+          { tick: 0, bpm: first },
+          { tick: 192, bpm: then },
+        ],
+        meters: [],
+      });
+      const setup = () => {
+        const adapter = createToneAdapter();
+        const arrangement = createArrangement({ musicalTime: tempos(120, 60) });
+        const engine = new EditorEngine({ adapter, arrangement });
+        const midiNotes = [note(0), note(1)];
+        const clip = createMidiClip({ midiNotes, startTick: 0, durationTicks: 384 });
+        arrangement.setTracks([{ ...makeTrack('t1', [], 'midi'), clips: [clip] }]);
+        const { results } = vi.mocked(TonePlayout).mock;
+        const playout = vi.mocked(results[results.length - 1].value as TonePlayout);
+        return { adapter, arrangement, engine, playout };
+      };
+      type Subject = ReturnType<typeof setup>;
+      const played = ({ playout }: Subject) =>
+        playout.addMidiTrack.mock.lastCall![0].clips[0].notes.map((n) => [n.start, n.duration]);
+
+      it('also after a tempo change that leaves the clip where it is', () => {
+        const subject = setup();
+        const [clip] = subject.arrangement.getTracks()[0].clips;
+        expect(played(subject)).toEqual([
+          [0, 0.25],
+          [0.5, 0.5],
+        ]);
+        subject.arrangement.setMusicalTime(tempos(60, 120));
+        const [moved] = subject.arrangement.getTracks()[0].clips;
+        expect([moved.start, moved.duration]).toEqual([clip.start, clip.duration]);
+        expect(played(subject)).toEqual([
+          [0, 0.5],
+          [1, 0.25],
+        ]);
+      });
+
+      it('and an export has them there, at the tempo of now', () => {
+        const { adapter, arrangement } = setup();
+        const end = () => {
+          const { clips } = arrangement.getTracks()[0];
+          const track = makeTrack('t1', clips as TrackClip[]);
+          return adapter.prepareMidiRender!(track)!.endTime;
+        };
+        expect(end()).toBe(2); // Beat 1.5 is 1 s, and a synth fades out in 1 s.
+        arrangement.setMusicalTime(tempos(60, 120));
+        expect(end()).toBe(2.25);
+      });
+
+      it('and an adapter the engine has let go of keeps them', () => {
+        const subject = setup();
+        subject.arrangement.setMusicalTime(tempos(60, 120));
+        const before = played(subject);
+        subject.adapter.setMusicalTime!(null);
+        subject.adapter.setTracks([
+          makeTrack('t1', [...(subject.arrangement.getTracks()[0].clips as MidiClip[])]),
+        ]);
+        expect(played(subject)).toEqual(before);
+      });
+
+      it('at 120 bpm for an adapter that is told no tempo', () => {
+        const adapter = createToneAdapter();
+        const clip = makeMidiClip({ id: 'm', startSample: 0, durationSamples: 88200 });
+        adapter.setTracks([makeTrack('t1', [{ ...clip, midiNotes: [note(1)] }])]);
+        const { results } = vi.mocked(TonePlayout).mock;
+        const playout = vi.mocked(results[results.length - 1].value as TonePlayout);
+        expect(playout.addMidiTrack.mock.lastCall![0].clips[0].notes[0].start).toBe(0.5);
+      });
     });
 
     it('random tempos: every clip and the loop are where the arrangement has them', () => {

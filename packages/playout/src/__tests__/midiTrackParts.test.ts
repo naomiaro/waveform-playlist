@@ -11,15 +11,10 @@ vi.mock('tone', () => ({
 
 import { midiTrackParts, midiRingEnd, soundingNotes } from '../midiTrackParts';
 import type { SoundFontCache, SoundFontSample } from '../SoundFontCache';
+import { inBeats, STEADY } from './helpers/notes';
 
-const note = (time: number, duration: number, midi = 60, channel = 0) => ({
-  midi,
-  name: 'C4',
-  time,
-  duration,
-  velocity: 0.9,
-  channel,
-});
+const note = (time: number, duration: number, midi = 60, channel = 0) =>
+  inBeats({ midi, name: 'C4', time, duration, velocity: 0.9, channel });
 
 const clip = (fields: Partial<MidiClip>): MidiClip => ({
   id: 'c',
@@ -33,7 +28,8 @@ const clip = (fields: Partial<MidiClip>): MidiClip => ({
 
 const track = (...clips: MidiClip[]) => ({ id: 'T', clips });
 
-const ringEnd = (...args: Parameters<typeof soundingNotes>) => midiRingEnd(soundingNotes(...args));
+const ringEnd = (midi: ReturnType<typeof track>, cache: SoundFontCache | undefined) =>
+  midiRingEnd(soundingNotes(midi, STEADY, cache));
 
 /** A loaded SoundFont whose samples are `seconds` long. */
 function soundFont(fields: Partial<SoundFontSample> = {}, seconds = 3) {
@@ -61,12 +57,13 @@ describe('midiTrackParts', () => {
         clip({ start: 5, duration: 2, offset: 0.5 }),
         clip({ start: 2 })
       ),
+      STEADY,
       undefined
     );
     expect(parts).toEqual({
       clips: [
-        { notes: [note(0, 0.5)], startTime: 3, duration: 2, offset: 0.5 },
-        { notes: [note(0, 0.5)], startTime: 0, duration: 1, offset: 0 },
+        { notes: [{ note: note(0, 0.5), start: -0.5, duration: 0.5 }], startTime: 3, duration: 2 },
+        { notes: [{ note: note(0, 0.5), start: 0, duration: 0.5 }], startTime: 0, duration: 1 },
       ],
       startTime: 2,
       endTime: 7,
@@ -75,19 +72,19 @@ describe('midiTrackParts', () => {
   });
 
   it('is null when no clip holds a note', () => {
-    expect(midiTrackParts(track(clip({ midiNotes: [] })), undefined)).toBeNull();
+    expect(midiTrackParts(track(clip({ midiNotes: [] })), STEADY, undefined)).toBeNull();
   });
 
   it('takes the instrument of the first clip with notes', () => {
     const cache = soundFont();
     const melodic = track(clip({ midiProgram: 42 }), clip({ midiChannel: 9 }));
-    expect(midiTrackParts(melodic, cache)?.soundFont).toEqual({
+    expect(midiTrackParts(melodic, STEADY, cache)?.soundFont).toEqual({
       soundFontCache: cache,
       programNumber: 42,
       isPercussion: false,
     });
     const drums = track(clip({ midiChannel: 9 }));
-    expect(midiTrackParts(drums, cache)?.soundFont).toEqual({
+    expect(midiTrackParts(drums, STEADY, cache)?.soundFont).toEqual({
       soundFontCache: cache,
       programNumber: 0,
       isPercussion: true,
@@ -97,7 +94,7 @@ describe('midiTrackParts', () => {
   it('uses the synths, with a warning, for a SoundFont that is not loaded', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const cache = { isLoaded: false } as SoundFontCache;
-    expect(midiTrackParts(track(clip({})), cache)?.soundFont).toBeNull();
+    expect(midiTrackParts(track(clip({})), STEADY, cache)?.soundFont).toBeNull();
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.lastCall?.[0])).toContain('SoundFont not loaded for track "T"');
   });
@@ -171,7 +168,7 @@ describe('soundingNotes', () => {
   it('has each note from its start in the clip until it has faded out', () => {
     const notes = [note(0.5, 1), note(2, 0.25)];
     const cut = clip({ start: 10, offset: 1, duration: 3, midiNotes: notes });
-    expect(soundingNotes(track(cut), undefined)).toEqual([
+    expect(soundingNotes(track(cut), STEADY, undefined)).toEqual([
       { start: 10, end: 11.5, channels: 1 },
       { start: 11, end: 12.25, channels: 1 },
     ]);
@@ -180,13 +177,15 @@ describe('soundingNotes', () => {
   it('has the channels of the voice: a snare of the synths is stereo, no other voice is', () => {
     const midis = [35, 36, 37, 38, 39, 40, 41, 42, 45];
     const drums = clip({ midiNotes: midis.map((midi) => note(0, 0.5, midi, 9)) });
-    expect(soundingNotes(track(drums), undefined).map(({ channels }) => channels)).toEqual([
+    expect(soundingNotes(track(drums), STEADY, undefined).map(({ channels }) => channels)).toEqual([
       1, 1, 2, 2, 2, 2, 1, 1, 1,
     ]);
     const melodic = clip({ midiNotes: [note(0, 0.5, 38)] });
-    expect(soundingNotes(track(melodic), undefined)[0].channels).toBe(1);
-    expect(soundingNotes(track(drums), soundFont())[2].channels).toBe(1);
+    expect(soundingNotes(track(melodic), STEADY, undefined)[0].channels).toBe(1);
+    expect(soundingNotes(track(drums), STEADY, soundFont())[2].channels).toBe(1);
     const stereo = { duration: 3, numberOfChannels: 2 } as AudioBuffer;
-    expect(soundingNotes(track(melodic), soundFont({ buffer: stereo }))[0].channels).toBe(2);
+    expect(soundingNotes(track(melodic), STEADY, soundFont({ buffer: stereo }))[0].channels).toBe(
+      2
+    );
   });
 });

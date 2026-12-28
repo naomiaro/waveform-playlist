@@ -3,16 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getTransport, setContext, version } from 'tone';
 import { scheduleClipNotes } from '../midiPart';
 import { songTempo } from '../songTempo';
+import { timed } from './helpers/notes';
 import { newPage, type Page } from './helpers/song';
 
 /** The notes of a clip on the Transport (#759). Real Tone.js at its own 120 bpm. */
-const note = (time: number, duration = 0.5, midi = 60) => ({
-  midi,
-  name: 'C4',
-  time,
-  duration,
-  velocity: 0.9,
-});
+const note = (time: number, offset = 0) =>
+  timed({ midi: 60, name: 'C4', time, duration: 0.5, velocity: 0.9 }, offset);
 
 let page: Page;
 beforeEach(async () => {
@@ -30,8 +26,8 @@ function play(from = 0, loop: { start: number; end: number } | null = null): num
 describe('scheduleClipNotes', () => {
   it('places each note from the start of the clip, cut to the window', () => {
     const heard = vi.fn();
-    const notes = [note(0), note(0.75), note(1.5), note(2.5)];
-    scheduleClipNotes({ notes, startTime: 0, offset: 1, duration: 1 }, 2, heard);
+    const notes = [note(0, 1), note(0.75, 1), note(1.5, 1), note(2.5, 1)];
+    scheduleClipNotes({ notes, startTime: 0, duration: 1 }, 2, heard);
     const start = play(1);
     page.advance(4);
     const played = { note: 'C4', midi: 60, velocity: 0.9 };
@@ -43,7 +39,7 @@ describe('scheduleClipNotes', () => {
 
   it('a note between two ticks is on time, not on the nearest tick', () => {
     const heard = vi.fn();
-    scheduleClipNotes({ notes: [note(1.00123)], startTime: 0, offset: 0, duration: 2 }, 0, heard);
+    scheduleClipNotes({ notes: [note(1.00123)], startTime: 0, duration: 2 }, 0, heard);
     const start = play();
     page.advance(2);
     expect(heard).toHaveBeenCalledTimes(1);
@@ -54,7 +50,7 @@ describe('scheduleClipNotes', () => {
   it('plays a note once when its tick is emitted twice at one time', () => {
     const heard = vi.fn();
     const twice = vi.fn();
-    scheduleClipNotes({ notes: [note(1)], startTime: 0, offset: 0, duration: 2 }, 0, heard);
+    scheduleClipNotes({ notes: [note(1)], startTime: 0, duration: 2 }, 0, heard);
     page.transport.schedule(twice, 1);
     const start = play();
     page.raw.currentTime = start + 1 - 0.1 + 1e-12;
@@ -66,7 +62,7 @@ describe('scheduleClipNotes', () => {
 
   it('is on the Transport it was made on: an offline render has its own', () => {
     const heard = vi.fn();
-    scheduleClipNotes({ notes: [note(1)], startTime: 0, offset: 0, duration: 2 }, 0, heard);
+    scheduleClipNotes({ notes: [note(1)], startTime: 0, duration: 2 }, 0, heard);
     const { transport } = page;
     play();
     const other = new (page.context.constructor as typeof import('tone').Context)({
@@ -82,7 +78,7 @@ describe('scheduleClipNotes', () => {
   it('plays it again when a loop comes back to it, two equal ones both', () => {
     const heard = vi.fn();
     const notes = [note(1), note(1)];
-    scheduleClipNotes({ notes, startTime: 0, offset: 0, duration: 2 }, 0, heard);
+    scheduleClipNotes({ notes, startTime: 0, duration: 2 }, 0, heard);
     const start = play(0.9, { start: 0.9, end: 1.1 });
     page.advance(0.55);
     expect(heard.mock.calls.map(([, time]) => Number((time - start).toFixed(6)))).toEqual([
@@ -93,7 +89,7 @@ describe('scheduleClipNotes', () => {
   it('is off the Transport once it is disposed', () => {
     const heard = vi.fn();
     const notes = [note(1)];
-    const made = scheduleClipNotes({ notes, startTime: 0, offset: 0, duration: 2 }, 0, heard);
+    const made = scheduleClipNotes({ notes, startTime: 0, duration: 2 }, 0, heard);
     play();
     made.dispose();
     page.advance(2);

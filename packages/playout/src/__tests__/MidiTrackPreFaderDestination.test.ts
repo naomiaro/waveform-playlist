@@ -87,8 +87,9 @@ vi.mock('tone', () => {
 import { MidiToneTrack } from '../MidiToneTrack';
 import { SoundFontToneTrack } from '../SoundFontToneTrack';
 import type { SoundFontCache } from '../SoundFontCache';
+import { timed } from './helpers/notes';
 
-const NOTE = { midi: 60, name: 'C4', time: 0, duration: 0.4, velocity: 0.8, channel: 0 };
+const NOTE = timed({ midi: 60, name: 'C4', time: 0, duration: 0.4, velocity: 0.8, channel: 0 });
 
 const fakeCache = {
   getAudioBuffer: vi.fn(() => ({
@@ -126,7 +127,7 @@ interface BuildOptions {
 }
 
 function buildTrack(kind: Kind, options: BuildOptions): void {
-  const clips = [{ notes: [NOTE], startTime: 0, duration: 1, offset: 0 }];
+  const clips = [{ notes: [NOTE], startTime: 0, duration: 1 }];
   if (kind === 'midi') {
     new MidiToneTrack({ clips, track: makeTrack(), ...options });
   } else {

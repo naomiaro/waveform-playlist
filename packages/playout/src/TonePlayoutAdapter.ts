@@ -11,6 +11,7 @@ import {
   GivenLatencies,
   isMidiClip,
   ppqnProblem,
+  tempoOf,
   trackPanLaw,
   trackKind,
 } from '@waveform-playlist/core';
@@ -133,6 +134,9 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
   let _audioInitialized = false;
   let _pendingInit: Promise<void> | null = null;
   let _musicalTime: MusicalTime | null = null;
+  // What the notes, which are in beats, are timed by. An engine that lets go of
+  // the adapter leaves it: the adapter keeps what it plays.
+  let _noteTempo = tempoOf({ tempos: [], meters: [] }, _ppqn);
   let _soundFontCache = options?.soundFontCache;
   // Snapshot of the adapter's tracks, kept fresh by setTracks/addTrack/
   // updateTrack/removeTrack and the per-track control setters. Used by
@@ -191,7 +195,7 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
   }
 
   function addMidiTrackToPlayout(p: TonePlayout, track: PlayoutTrack): void {
-    const parts = midiTrackParts(track, _soundFontCache);
+    const parts = midiTrackParts(track, _noteTempo, _soundFontCache);
     if (!parts) return;
     const { clips, startTime, endTime, soundFont } = parts;
 
@@ -561,10 +565,14 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
     },
 
     setMusicalTime(time: MusicalTime | null): void {
+      const noteTempo = time ? tempoOf(time, _ppqn) : _noteTempo;
+      if (playout) {
+        if (time) songTempo().setMusicalTime(playout, time, _ppqn);
+        else songTempo().letGo(playout);
+      }
+      // Kept once nothing can throw. The engine gives the tracks whose notes move again.
       _musicalTime = time;
-      if (!playout) return;
-      if (time) songTempo().setMusicalTime(playout, time, _ppqn);
-      else songTempo().letGo(playout);
+      _noteTempo = noteTempo;
     },
 
     // --- Cross-context worklet support ---
@@ -600,7 +608,11 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
       // The voices the track was built with: a SoundFont that has loaded since
       // it was given plays only once it is given again.
       const built = _midiTrackBuild.get(track.id);
-      return prepareMidiRender(track, built === undefined ? _soundFontCache : (built ?? undefined));
+      return prepareMidiRender(
+        track,
+        _noteTempo,
+        built === undefined ? _soundFontCache : (built ?? undefined)
+      );
     },
 
     setSoundFontCache(cache: SoundFontCache | undefined): void {
