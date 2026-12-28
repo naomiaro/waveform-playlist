@@ -28,4 +28,4 @@ MIDI notes are in quarter notes, and a MIDI clip keeps its beats (#1234).
 
 New in browser: `useMusicalTime(arrangement)`. New in core: `NewMidiClip`, `NewTrack`, `beatPixels`, `timedNotes`, `PixelAtBeat`. New in the engine: `midiClipAt`, `SetMusicalTimeOptions`.
 
-Peer ranges: `@waveform-playlist/engine` asks for `@waveform-playlist/core` `>=15.0.0-next.53`, and `@dawcore/components` for core `>=15.0.0-next.53`, engine `>=16.0.0-next.27` and `@dawcore/midi` `>=0.0.8-next.53`.
+Peer ranges: `@waveform-playlist/engine` asks for `@waveform-playlist/core` `>=15.0.0-next.53`, and `@dawcore/components` for core `>=15.0.0-next.53`, engine `>=16.0.0-next.27` and `@dawcore/midi` `>=0.0.8-next.53`; `@waveform-playlist/playout` for engine `>=16.0.0-next.27`.
