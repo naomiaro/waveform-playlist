@@ -44,7 +44,8 @@ export class SpectrogramController implements ReactiveController {
    * The clips whose audio this controller gave the orchestrator, so a release
    * reaches it once: a clip can be released by the path that removed it
    * (`removeClip`, a track's removal, the page removing the element) and by
-   * the arrangement change that follows, and the orchestrator warns about a clip it does not hold.
+   * the arrangement change that follows, and the orchestrator warns about a
+   * clip it does not hold.
    */
   private clipsWithAudio = new Set<string>();
 

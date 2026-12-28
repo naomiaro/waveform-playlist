@@ -19,12 +19,13 @@ The breaking changes since v18.0.0, and the changes a page or a test can observe
 
 `AudioClip` was the type of every clip. Now an `AudioClip` is an audio clip, a `MidiClip` a MIDI clip, and the clips of a track (`ClipTrack.clips`, `ArrangementTrack.clips`) are `TrackClip`: either of the two.
 
-| In v18                                                                  | Now                                                                                   |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `createClipFromSeconds({ midiNotes, … })`, `createClipFromTicks({ … })` | `createMidiClip({ midiNotes, … })`; the other two throw a `TypeError` for `midiNotes` |
-| `sourceDuration`, required for a MIDI clip                              | not an option of `createMidiClip` (a `TypeError`): it follows from the notes          |
-| `AudioClip`, for any clip of a track                                    | `TrackClip`                                                                           |
-| `gain`, `fadeIn` and `fadeOut` of a MIDI clip                           | none: use the track's volume, or the velocity of the notes                            |
+| In v18                                                        | Now                                                                                                                                                                                                                        |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createClipFromSeconds({ midiNotes, … })`                     | `createMidiClip({ midiNotes, … })`; `createClipFromSeconds` and `createClipFromTicks` throw a `TypeError` for `midiNotes`                                                                                                  |
+| `createClipFromTicks({ startTick, bpm, ppqn, midiNotes, … })` | `createMidiClip({ midiNotes, startTick, start, … })`, with `start` the tick's place in seconds, `(startTick * 60) / (bpm * ppqn)`, or your own `ticksToSeconds(startTick)`; a `startTick` with no `start` is a `TypeError` |
+| `sourceDuration`, required for a MIDI clip                    | not an option of `createMidiClip` (a `TypeError`): it follows from the notes                                                                                                                                               |
+| `AudioClip`, for any clip of a track                          | `TrackClip`                                                                                                                                                                                                                |
+| `gain`, `fadeIn` and `fadeOut` of a MIDI clip                 | none: use the track's volume, or the velocity of the notes                                                                                                                                                                 |
 
 - `clip.midiNotes != null`, or core's `isMidiClip(clip)`, tells the two apart, and TypeScript narrows on it. The fields of the other kind are typed `undefined`.
 - A gain or a fade on a MIDI clip was never heard. The arrangement does not keep one given from plain JavaScript.
@@ -36,6 +37,8 @@ The breaking changes since v18.0.0, and the changes a page or a test can observe
 ```bash
 grep -rnE "midiNotes|\bAudioClip\b" src
 ```
+
+TypeScript also reports code that sets a `gain` or a fade on every clip of a track, which this search does not find.
 
 **Replace with:**
 
@@ -2296,7 +2299,7 @@ A custom playhead of your own draws an edge when it wants one, with `edgeColor` 
 
 **Packages:** `@waveform-playlist/core`, `engine`, `browser`, `media-element-playout`, `playout`, `recording`, `spectrogram`, `ui-components`.
 
-`ClipTrack.id` is core's `TrackId` and `AudioClip.id` its `ClipId`, and every public function, hook and prop that takes or gives such an id says which. Any string can be either, so your own ids and handlers typed `(id: string) => …` compile as before. A clip's id used as a track's, or a track's as a clip's, no longer compiles: passed to a function, assigned to the same variable, or looked up in an array or a `Set` of the other kind. An id in a plain `string` is not checked, and `trackId === clipId` still compiles.
+`ClipTrack.id` is core's `TrackId` and a clip's `id` its `ClipId`, and every public function, hook and prop that takes or gives such an id says which. Any string can be either, so your own ids and handlers typed `(id: string) => …` compile as before. A clip's id used as a track's, or a track's as a clip's, no longer compiles: passed to a function, assigned to the same variable, or looked up in an array or a `Set` of the other kind. An id in a plain `string` is not checked, and `trackId === clipId` still compiles.
 
 Generated ids are a prefix and a UUIDv7: `track_01a2a920-…`, `clip_01a2a920-…`. (The tail that a take cuts off a clip is still named after that clip, `<id>-carve-…`, and the MIDI half of a track split by kind after its track, `<id>-midi`.) In v18 they were the time and a random part (core), `track-<time>` (`MediaElementTrack`) and `clip-<time>` (a recorded take); of the last two, a second id made in the same millisecond was the same as the first. Ids you saved keep working. `createTrackId()`, `createClipId()` and `createAnnotationId()` of `@waveform-playlist/core` give you new ones; unlike `crypto.randomUUID()` they also work on a page served over plain HTTP. An id needs the global `crypto`: every browser has it, and so does Node 20, for tracks made on a server.
 

@@ -1,8 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, expectTypeOf } from 'vitest';
 import { carveClipRange } from '../utils/carveClipRange';
 import { clipTimeUnits } from '../clipTime';
 import { createMidiClip } from '../midiClip';
-import type { AudioClip } from '../types/clip';
+import type { AudioClip, MidiClip, TrackClip } from '../types/clip';
 
 function makeClip(overrides: Partial<AudioClip> & { id: string }): AudioClip {
   return {
@@ -16,6 +16,14 @@ function makeClip(overrides: Partial<AudioClip> & { id: string }): AudioClip {
 }
 
 describe('carveClipRange', () => {
+  it('gives clips of the kind it is given', () => {
+    const audio = carveClipRange([makeClip({ id: 'a' })], 2, 3);
+    const midi = carveClipRange([createMidiClip({ midiNotes: [] })], 2, 3);
+    expectTypeOf(audio).toEqualTypeOf<AudioClip[]>();
+    expectTypeOf(midi).toEqualTypeOf<MidiClip[]>();
+    expectTypeOf(carveClipRange([...audio, ...midi], 2, 3)).toExtend<TrackClip[]>();
+  });
+
   it('leaves non-overlapping clips untouched (same references)', () => {
     const before = makeClip({ id: 'before', start: 0, duration: 0.5 });
     const after = makeClip({ id: 'after', start: 3, duration: 0.5 });

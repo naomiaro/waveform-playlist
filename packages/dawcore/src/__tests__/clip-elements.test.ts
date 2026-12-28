@@ -27,6 +27,23 @@ describe('DawAudioClipElement', () => {
     expect(el.src).toBe('/audio/test.mp3');
   });
 
+  it.each(['src', 'peaksSrc'])(
+    'a change of %s is announced with daw-clip-update',
+    async (field) => {
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const el = document.createElement('daw-audio-clip') as any;
+      host.appendChild(el);
+      await el.updateComplete;
+      const events: Event[] = [];
+      host.addEventListener('daw-clip-update', (e) => events.push(e));
+      el[field] = '/audio/other';
+      await el.updateComplete;
+      expect(events).toHaveLength(1);
+      host.remove();
+    }
+  );
+
   it('reflects numeric attributes with defaults', () => {
     const el = document.createElement('daw-audio-clip') as any;
     expect(el.start).toBe(0);
@@ -207,6 +224,11 @@ describe.each(['daw-audio-clip', 'daw-midi-clip'])('<%s>: what both clip element
       el.offset = 3;
       await el.updateComplete;
       el.name = 'Take';
+      await el.updateComplete;
+      expect(events.length).toBe(4);
+
+      // An update for another reason is not a change of the clip.
+      el.requestUpdate();
       await el.updateComplete;
       expect(events.length).toBe(4);
 

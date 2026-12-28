@@ -62,7 +62,7 @@ export interface PeaksFilesHost {
   /** Fetch a peaks file (deduplicated, aborted by a swap or a disconnect: `interrupt`). */
   _fetchPeaks(src: string): Promise<WaveformData>;
   /** The width of the box a clip of these times is drawn in, at a zoom. */
-  _clipWidth(clip: Pick<AudioClip, 'start' | 'duration'>, samplesPerPixel: number): number;
+  _clipWidth(clip: Pick<TrackClip, 'start' | 'duration'>, samplesPerPixel: number): number;
   _recomputeDuration(): void;
   /**
    * A file arrived after its clip's audio and now counts for `buffer`: the

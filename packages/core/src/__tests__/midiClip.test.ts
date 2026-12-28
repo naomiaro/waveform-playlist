@@ -110,6 +110,23 @@ describe('createMidiClip', () => {
     expect(createMidiClip({ midiNotes: [], start: 0.5, startTick: 480 }).startTick).toBe(480);
   });
 
+  it('refuses a startTick without its place in seconds', () => {
+    // @ts-expect-error startTick needs start
+    expect(() => createMidiClip({ midiNotes: [], startTick: 480 })).toThrow(
+      /createMidiClip: startTick needs start/
+    );
+    const atZero = createMidiClip({ midiNotes: [], start: 0, startTick: 0 });
+    expect(atZero).toMatchObject({ start: 0, startTick: 0 });
+    // null, from plain JavaScript, is not given.
+    const nulls = { midiNotes: [], start: null, startTick: null };
+    const clip = createMidiClip(nulls as unknown as Parameters<typeof createMidiClip>[0]);
+    expect(clip).toMatchObject({ start: 0, startTick: undefined });
+  });
+
+  it('keeps a color', () => {
+    expect(createMidiClip({ midiNotes: [], color: '#123456' }).color).toBe('#123456');
+  });
+
   it('copies the notes and leaves out one it cannot play', () => {
     const notes = [note(0, 1), note(NaN, 1)];
     const clip = createMidiClip({ midiNotes: notes });

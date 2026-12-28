@@ -121,19 +121,20 @@ function takenIdsOf(options: CarveOptions | undefined): string[] {
  * Pure and immutable: input clips are never mutated. An empty or inverted
  * range returns the input list unchanged.
  */
-export function carveClipRange(
-  clips: readonly TrackClip[],
+export function carveClipRange<T extends TrackClip>(
+  clips: readonly T[],
   rangeStart: number,
   rangeEnd: number,
   options?: CarveOptions
-): TrackClip[] {
+): T[] {
   const from = clipTimeUnits(rangeStart);
   const to = clipTimeUnits(rangeEnd);
   const tailId = tailIds(clips, to, options);
   if (!(to > from)) {
     return [...clips];
   }
-  return clips.flatMap((clip) => carveLoadedClip(clip, from, to, tailId));
+  // Every piece is a copy of its clip with other times, so it has the clip's kind.
+  return clips.flatMap((clip) => carveLoadedClip(clip, from, to, tailId) as T[]);
 }
 
 /** One loaded clip with [from, to) (grid units) carved out: what `carveClipRange` keeps of it. */

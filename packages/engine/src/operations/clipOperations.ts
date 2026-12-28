@@ -224,8 +224,10 @@ export function calculateSplitPoint(splitSample: number, samplesPerPixel: number
  * @param at - The time on the timeline where the split occurs, in seconds
  * @returns Object with `left` and `right`, clips of the clip's kind
  */
-export function splitClip(clip: TrackClip, at: number): { left: TrackClip; right: TrackClip } {
-  return isMidiClip(clip) ? splitMidiClip(clip, at) : splitAudioClip(clip, at);
+export function splitClip<T extends TrackClip>(clip: T, at: number): { left: T; right: T } {
+  // Each half is a clip of the kind its splitter takes.
+  const halves = isMidiClip(clip) ? splitMidiClip(clip, at) : splitAudioClip(clip as AudioClip, at);
+  return halves as { left: T; right: T };
 }
 
 /** Where the two halves of a clip split at `at` (seconds) lie, and their names. */

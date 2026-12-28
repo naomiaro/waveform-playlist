@@ -1836,7 +1836,7 @@ A clip element dispatches `daw-clip-connected` (deferred via `setTimeout(0)` aft
 - Changing `start`, `offset`, `duration`, `gain`, `fade-in`, `fade-out`, `fade-in-type`, `fade-out-type`, `name` or a MIDI field of a live clip element, as an attribute or a property, is a request to the arrangement made by the element's setter: one undo step. `daw-clip-update` follows as a notification; the editor does not act on it. `color` is declaration-only.
 - Removing a clip element from the DOM removes its clip for good (no undo step, #994) and cleans up per-clip caches.
 
-Changing `src` on a clip element that has entered is **not** supported: remove and re-add the clip instead.
+Changing `src` on a `<daw-audio-clip>` that has entered is **not** supported: remove and re-add the clip instead.
 
 A track's upgraded clip children are read when the track enters the arrangement (#848); their own deferred `daw-clip-connected` events after that are skipped. The same event from `connectedMoveCallback` is how a `moveBefore()` into another track is seen.
 
@@ -1866,21 +1866,29 @@ interface TrackConfig {
   midi?: { notes: readonly MidiNoteData[]; channel?: number; program?: number };  // a MIDI track with one clip of these notes. Creation-only
 }
 
-interface ClipConfig {
-  src?: string;            // URL — fetched + decoded
-  peaksSrc?: string;       // URL for .dat/.json peaks
-  midiNotes?: readonly MidiNoteData[]; // for MIDI/piano-roll tracks
-  midiChannel?: number;    // 0-indexed, 9 = percussion
-  midiProgram?: number;    // 0-127
+type ClipConfig = AudioClipConfig | MidiClipConfig; // the track's kind decides which; a field of the other kind is refused
+
+interface BaseClipConfig {
   start?: number;          // seconds, default 0
   duration?: number;       // seconds, defaults to the rest of the source after offset
   offset?: number;         // seconds, default 0
-  gain?: number;           // 0..1+, default 1
   name?: string;
+}
+
+interface AudioClipConfig extends BaseClipConfig {
+  src: string;             // URL — fetched + decoded
+  peaksSrc?: string;       // URL for .dat/.json peaks
+  gain?: number;           // 0..1+, default 1
   fadeIn?: number;
   fadeOut?: number;
   fadeInType?: FadeType | null;   // needs fadeIn > 0 (or a fade-in the clip has); null takes it off, any type is stored
   fadeOutType?: FadeType | null;  // needs fadeOut > 0 (or a fade-out the clip has)
+}
+
+interface MidiClipConfig extends BaseClipConfig {
+  midiNotes?: readonly MidiNoteData[];
+  midiChannel?: number;    // 0-indexed, 9 = percussion
+  midiProgram?: number;    // 0-127
 }
 ```
 

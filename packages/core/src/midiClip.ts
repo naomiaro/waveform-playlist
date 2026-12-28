@@ -54,14 +54,9 @@ export function midiSourceSeconds(
   return Math.max(notesEnd, windowEnd, MIN_MIDI_SOURCE_SECONDS);
 }
 
-/** Options for creating a MIDI clip. Times are in seconds. */
-export interface CreateMidiClipOptions {
+interface MidiClipFields {
   /** The notes, timed from the start of the source. May be empty. */
   midiNotes: readonly MidiNoteData[];
-  /** Position on the timeline. Default 0. */
-  start?: number;
-  /** Timeline position in ticks. `start` is then its place in seconds, and is given too. */
-  startTick?: number;
   /** Default: the rest of the notes after `offset` (at least 1 s from the start of the source). */
   duration?: number;
   /** Where in the notes the clip starts playing. Default 0. */
@@ -74,9 +69,31 @@ export interface CreateMidiClipOptions {
   color?: string;
 }
 
+/** Where the clip is: in seconds, or in ticks together with their place in seconds. */
+type MidiClipPlace =
+  | {
+      /** Position on the timeline. Default 0. */
+      start?: number;
+      startTick?: undefined;
+    }
+  | {
+      /** The place of `startTick` in seconds, at the song's tempo. */
+      start: number;
+      /** Timeline position in ticks. */
+      startTick: number;
+    };
+
+/** Options for creating a MIDI clip. Times are in seconds. */
+export type CreateMidiClipOptions = MidiClipFields & MidiClipPlace;
+
 const CALLER = 'createMidiClip';
 
-/** Throws for what a MIDI clip does not take: only plain JavaScript can give it. */
+/**
+ * Throws with no `midiNotes`, and for an `audioBuffer` or a `sourceDuration`:
+ * only plain JavaScript can do either. Any other field of an audio clip is
+ * ignored. Throws too for a `startTick` with no `start`: nothing here knows the
+ * tempo, and a start of 0 would disagree with the tick.
+ */
 function assertMidiOptions(options: CreateMidiClipOptions): void {
   const given = options as CreateMidiClipOptions & {
     audioBuffer?: unknown;
@@ -94,6 +111,11 @@ function assertMidiOptions(options: CreateMidiClipOptions): void {
         'give duration for the length of the clip'
     );
   }
+  if (given.startTick != null && given.start == null) {
+    throw new TypeError(
+      `${CALLER}: startTick needs start, its place in seconds at the tempo of the song`
+    );
+  }
 }
 
 /**
@@ -105,13 +127,14 @@ function assertMidiOptions(options: CreateMidiClipOptions): void {
  * (2^22 s), or when no `duration` is given and the `offset` is at or past the
  * end of the notes.
  * @throws TypeError with no `midiNotes`, or when given an `audioBuffer` or a
- * `sourceDuration` (plain JavaScript).
+ * `sourceDuration` or a `startTick` without a `start` (plain JavaScript).
  */
 export function createMidiClip(options: CreateMidiClipOptions): MidiClip {
   assertMidiOptions(options);
-  const { startTick, midiChannel, midiProgram, name, color } = options;
+  const { midiChannel, midiProgram, name, color } = options;
   // null, from plain JavaScript, is not given.
   const start = options.start ?? 0;
+  const startTick = options.startTick ?? undefined;
   const offset = options.offset ?? 0;
   const midiNotes = validMidiNotes(options.midiNotes);
   const window = options.duration != null ? { start, offset, duration: options.duration } : null;

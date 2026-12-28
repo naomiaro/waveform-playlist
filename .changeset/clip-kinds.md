@@ -10,7 +10,7 @@
 
 An audio clip and a MIDI clip are two types, and two elements in `<daw-editor>` (#1126).
 
-**Breaking (core, engine, browser):** `AudioClip` has no `midiNotes`, `midiChannel` or `midiProgram`. A MIDI clip is a `MidiClip`, and a track's clips are `TrackClip`, either of the two (`ClipTrack.clips`, `ArrangementTrack.clips`, the arrangement's `getTracks()` and `addClip()`, `splitClip`, `carveClipRange`). `clip.midiNotes != null` (`isMidiClip`) tells them apart. `createMidiClip` makes a MIDI clip; `createClipFromSeconds` and `createClipFromTicks` throw a `TypeError` for `midiNotes`.
+**Breaking (core, engine, browser):** `AudioClip` has no `midiNotes`, `midiChannel` or `midiProgram`. A MIDI clip is a `MidiClip`, and a track's clips are `TrackClip`, either of the two (`ClipTrack.clips`, `ArrangementTrack.clips`, the arrangement's `getTracks()` and `addClip()`, `splitClip`, `carveClipRange`). `clip.midiNotes != null` (`isMidiClip`) tells them apart. `createMidiClip` makes a MIDI clip (a `startTick` needs its `start` in seconds beside it, else a `TypeError`); `createClipFromSeconds` and `createClipFromTicks` throw a `TypeError` for `midiNotes`.
 
 **Breaking:** a MIDI clip has no `gain`, `fadeIn` or `fadeOut`. The arrangement does not keep one given from plain JavaScript. Set the track's volume, or the velocity of the notes.
 

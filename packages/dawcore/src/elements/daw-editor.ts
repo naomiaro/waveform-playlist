@@ -243,7 +243,6 @@ import {
   buildArrangementTrack,
   buildLoadingClip,
   buildMidiClip,
-  clipKindError,
   clipOverlapError,
   clipRefusal,
   clipSourceOf,
@@ -433,6 +432,7 @@ function clipDescriptorOf(
   };
 }
 
+/** The extras of a track entering with this declaration: every clip it takes, with its `peaks-src`. */
 function extrasOf(descriptor: StoredTrackDescriptor): TrackExtras {
   return {
     kind: descriptor.kind,
@@ -2333,7 +2333,7 @@ export class DawEditorElement
    */
   _reextractClipPeaks(
     clipId: ClipId,
-    times: Pick<AudioClip, 'start' | 'offset' | 'duration' | 'startTick'>
+    times: Pick<TrackClip, 'start' | 'offset' | 'duration' | 'startTick'>
   ): TempoPeaks | null {
     const source = this._clipSources.get(clipId);
     if (!source) return null;
@@ -2344,7 +2344,7 @@ export class DawEditorElement
   private _cutPeaks(
     clipId: ClipId,
     source: PeaksSource,
-    times: Pick<AudioClip, 'start' | 'offset' | 'duration' | 'startTick'>
+    times: Pick<TrackClip, 'start' | 'offset' | 'duration' | 'startTick'>
   ): PeakData | null {
     const singleClipSources = new Map([[clipId, source]]);
     const singleClipOffsets = new Map([[clipId, peakSlice(times, sourceRateOf(source))]]);
@@ -3222,8 +3222,9 @@ export class DawEditorElement
    * The clips of an entering track that another track of the arrangement
    * holds (the page moved their clip element here while the track waited):
    * the track takes the held clip as it is, and `from` names what leaves
-   * where. A held clip of the other kind, or one that would overlap a clip of
-   * the entering track (#859), is refused and stays.
+   * where. A held clip that would overlap a clip of the entering track (#859)
+   * is refused and stays. It is of the track's kind: its element's tag says the
+   * kind, and an element of the other kind has been refused before this.
    */
   private _takeOverMovedClips(
     trackId: TrackId,
@@ -3238,15 +3239,9 @@ export class DawEditorElement
     const movedIds = new Set<ClipId>();
     const refused: Array<{ clipId: ClipId; error: Error }> = [];
     const others = this._arrangement.getTracks().filter((t) => t.id !== trackId);
-    const kind = trackKind(track);
     const clips: (TrackClip | LoadingClip)[] = [];
-    // Where each later clip will be: the held clip for one that moves in; one
-    // held of the other kind is refused and will be nowhere on this track.
-    const finalOf = (c: TrackClip | LoadingClip): (TrackClip | LoadingClip)[] => {
-      const held = this._heldElsewhere(trackId, c.id);
-      if (!held) return [c];
-      return isMidiClip(held) === (kind === 'midi') ? [held] : [];
-    };
+    // Where each later clip will be: the held clip for one that moves in.
+    const finalOf = (c: TrackClip | LoadingClip) => this._heldElsewhere(trackId, c.id) ?? c;
     for (const [i, clip] of track.clips.entries()) {
       const holder = others.find((t) => t.clips.some((c) => c.id === clip.id));
       const held = holder?.clips.find((c) => c.id === clip.id);
@@ -3254,10 +3249,13 @@ export class DawEditorElement
         clips.push(clip);
         continue;
       }
-      const neighbours = [...clips, ...track.clips.slice(i + 1).flatMap(finalOf)];
-      const error =
-        clipKindError(track.name || 'Untitled', kind, isMidiClip(held), held.name || held.id) ??
-        clipOverlapError(track.name || 'Untitled', neighbours, held, held.name || held.id);
+      const neighbours = [...clips, ...track.clips.slice(i + 1).map(finalOf)];
+      const error = clipOverlapError(
+        track.name || 'Untitled',
+        neighbours,
+        held,
+        held.name || held.id
+      );
       if (error) {
         refused.push({ clipId: clip.id, error });
         continue;
@@ -7731,7 +7729,7 @@ export class DawEditorElement
   /** The box the clip and its mixed-rate peaks share (#1279). In beats mode
    *  the grid uses ticks directly, before the zoom is rounded to whole samples. */
   private _clipBox(
-    clip: Pick<AudioClip, 'start' | 'duration' | 'startTick'>,
+    clip: Pick<TrackClip, 'start' | 'duration' | 'startTick'>,
     rate: number,
     spp: number
   ) {
@@ -7748,7 +7746,7 @@ export class DawEditorElement
   }
 
   /** @internal The width of a clip's box at a zoom, which mixed-rate peaks are fitted to. */
-  _clipWidth(clip: Pick<AudioClip, 'start' | 'duration' | 'startTick'>, spp: number): number {
+  _clipWidth(clip: Pick<TrackClip, 'start' | 'duration' | 'startTick'>, spp: number): number {
     return this._clipBox(clip, this.effectiveSampleRate, spp).width;
   }
 
@@ -7772,14 +7770,14 @@ export class DawEditorElement
   }
 
   /** From where to where a clip plays: in ticks, and the seconds of the first. */
-  private _playedTicks(clip: Pick<AudioClip, 'start' | 'duration' | 'startTick'>) {
+  private _playedTicks(clip: Pick<TrackClip, 'start' | 'duration' | 'startTick'>) {
     const startTick = clip.startTick ?? this._secondsToTicks(clip.start);
     const start = clip.startTick !== undefined ? this._ticksToSeconds(startTick) : clip.start;
     return { startTick, start, endTick: this._secondsToTicks(start + clip.duration) };
   }
 
   /** @internal The times of the ticks under a clip (`ClipBoxHost`). */
-  _tempoUnder(clip: Pick<AudioClip, 'start' | 'duration' | 'startTick'>): readonly TempoEdge[] {
+  _tempoUnder(clip: Pick<TrackClip, 'start' | 'duration' | 'startTick'>): readonly TempoEdge[] {
     if (this.scaleMode !== 'beats') return [];
     const { startTick, endTick } = this._playedTicks(clip);
     if (this._hasTempoSegments) return this._tempoSteps.edges(startTick, endTick);
@@ -7789,7 +7787,7 @@ export class DawEditorElement
   /** The stretches of even tempo of a clip under a changing one, and the pixels each
    *  fills. `positionAt` gives the unit: it is asked for seconds from the clip's start. */
   private _segmentsOf(
-    clip: Pick<AudioClip, 'start' | 'duration' | 'startTick'>,
+    clip: Pick<TrackClip, 'start' | 'duration' | 'startTick'>,
     positionAt: (seconds: number) => number,
     length: number
   ): ClipSegment[] {
@@ -7803,7 +7801,7 @@ export class DawEditorElement
 
   /** The segments of a clip, counted in the peaks of the part it plays. */
   private _tempoSegments(
-    clip: Pick<AudioClip, 'start' | 'offset' | 'duration' | 'startTick'>,
+    clip: Pick<TrackClip, 'start' | 'offset' | 'duration' | 'startTick'>,
     { rate, scale }: { rate: number; scale: number }
   ): ClipSegment[] {
     const { offsetSamples, durationSamples } = clipSourceSamples(clip, rate);
@@ -7822,7 +7820,7 @@ export class DawEditorElement
    * @internal
    */
   _secondsSegments(
-    clip: Pick<AudioClip, 'start' | 'duration' | 'startTick'> & Partial<Pick<AudioClip, 'id'>>
+    clip: Pick<TrackClip, 'start' | 'duration' | 'startTick'> & Partial<Pick<TrackClip, 'id'>>
   ): readonly ClipSegment[] | undefined {
     if (!this._hasTempoSegments) return undefined;
     const key = [this._tempoSteps.stamp, this.ticksPerPixel];
@@ -7851,8 +7849,8 @@ export class DawEditorElement
    * is nothing to cut.
    */
   private _tempoPeaks(
-    clip: Pick<AudioClip, 'start' | 'offset' | 'duration' | 'startTick'> &
-      Partial<Pick<AudioClip, 'id'>>,
+    clip: Pick<TrackClip, 'start' | 'offset' | 'duration' | 'startTick'> &
+      Partial<Pick<TrackClip, 'id'>>,
     source: PeaksSource
   ): TempoPeaks | undefined {
     if (!this._hasTempoSegments) return undefined;

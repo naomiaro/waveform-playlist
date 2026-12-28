@@ -192,6 +192,47 @@ describe('updateClip() of a MIDI clip', () => {
     expect(editor.tracks[0].clips[0].midiNotes).toEqual([good]);
     expect(warn.mock.calls.map(String)).toEqual([expect.stringMatching(/MIDI note 0 is left out/)]);
   });
+
+  it.each([
+    ['midiChannel', 5],
+    ['midiProgram', 24],
+    ['duration', 2],
+  ] as const)('a change of %s alone is one', async (field, value) => {
+    const { editor } = await mounted();
+    const id = await editor.addClip(await editor.addTrack({ kind: 'midi' }), NO_SOUND);
+    editor.updateClip(id, { [field]: value });
+    expect(editor.tracks[0].clips[0]).toMatchObject({ [field]: value, midiNotes: NOTES });
+    expect(editor.canUndo).toBe(true);
+  });
+
+  it('midiNotes: null takes the notes away, and an Undo brings them back', async () => {
+    const { editor } = await mounted();
+    const id = await editor.addClip(await editor.addTrack({ kind: 'midi' }), NO_SOUND);
+    editor.updateClip(id, { midiNotes: null } as unknown as Partial<ClipConfig>);
+    expect(editor.tracks[0].clips[0].midiNotes).toEqual([]);
+    editor.undo();
+    expect(editor.tracks[0].clips[0].midiNotes).toEqual(NOTES);
+  });
+
+  it('an empty name keeps the name', async () => {
+    const { editor } = await mounted();
+    const trackId = await editor.addTrack({ kind: 'midi' });
+    const id = await editor.addClip(trackId, { ...NO_SOUND, name: 'Riff' });
+    editor.updateClip(id, { name: '', midiChannel: 3 });
+    expect(editor.tracks[0].clips[0]).toMatchObject({ name: 'Riff', midiChannel: 3 });
+  });
+
+  it('a field that is undefined is not given', async () => {
+    const { editor } = await mounted();
+    const trackId = await editor.addTrack({ kind: 'midi' });
+    const id = await editor.addClip(trackId, { ...NO_SOUND, start: 3 });
+    editor.updateClip(id, { start: undefined, midiNotes: undefined, midiChannel: 2 });
+    expect(editor.tracks[0].clips[0]).toMatchObject({
+      start: 3,
+      midiNotes: NOTES,
+      midiChannel: 2,
+    });
+  });
 });
 
 describe('a field of the other kind', () => {
@@ -288,6 +329,18 @@ describe('an audio clip element with no src', () => {
   });
 });
 
+describe('a clip element inside another element of its track', () => {
+  it('leaves the arrangement when the page removes that element', async () => {
+    const { editor } = await mounted({
+      html: '<daw-track kind="midi"><div><daw-midi-clip></daw-midi-clip></div></daw-track>',
+    });
+    await settle(editor);
+    expect(arranged(editor)[0]).toHaveLength(1);
+    editor.querySelector('div')!.remove();
+    await vi.waitFor(() => expect(arranged(editor)[0]).toHaveLength(0));
+  });
+});
+
 describe('the warnings', () => {
   const about = (warn: ReturnType<typeof silence>, text: string) =>
     warn.mock.calls.filter(([message]) => String(message).includes(text));
@@ -306,6 +359,14 @@ describe('the warnings', () => {
     second.insertAdjacentHTML('beforeend', LEFT);
     await tick(3);
     expect(about(warn, '<daw-clip> is not an element any more')).toHaveLength(2);
+  });
+
+  it("a <daw-clip> of an editor inside is not the outer editor's", async () => {
+    const warn = silence();
+    await mounted({
+      html: '<daw-editor><daw-track><daw-clip src="/a.wav"></daw-clip></daw-track></daw-editor>',
+    });
+    expect(about(warn, '<daw-clip> is not an element any more')).toHaveLength(0);
   });
 
   it('an editor with the two elements does not warn', async () => {
