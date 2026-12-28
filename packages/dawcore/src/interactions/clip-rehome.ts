@@ -7,7 +7,7 @@
  */
 import { assertClipsOfTrackKind, callPastAdapter } from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
-import { isLoadingClip, isMidiClip } from '@waveform-playlist/core';
+import { isMidiClip, trackKind } from '@waveform-playlist/core';
 import type {
   ArrangementTrack,
   ClipId,
@@ -16,7 +16,10 @@ import type {
   TrackId,
   TrackKind,
 } from '@waveform-playlist/core';
+import type { RefusedClip } from '../types';
 import { clipKindError, clipOverlapError } from './track-entry';
+
+type AnyClip = TrackClip | LoadingClip;
 
 /**
  * One `updateTrack` past a playout adapter that throws (engine's
@@ -105,31 +108,102 @@ export function moveClipToTrack(
   return null;
 }
 
+/** The error for a clip that cannot enter `to`, whose clips would be `clips` with it; or null. */
+function entryError(to: ArrangementTrack, clips: readonly AnyClip[], clip: AnyClip): Error | null {
+  const trackName = to.name || 'Untitled';
+  const label = clip.name || clip.id;
+  const others = clips.filter((c) => c.id !== clip.id);
+  return (
+    clipKindError(trackName, trackKind(to), isMidiClip(clip), label) ??
+    clipOverlapError(trackName, others, clip, label)
+  );
+}
+
 /**
- * The clips of a track that has just entered without the clips it takes over
- * (`movedIds`), with those among them, in the order the page declared them.
- *
- * An earlier clip whose file was loaded already got its length at the entry,
- * with the moved clip not there to cut it. One that reaches a moved clip goes
- * back in as it was declared, still to be loaded: the arrangement gives it its
- * length again and cuts it where the moved clip starts, as it does when the
- * file arrives later. (One that declares a length reaching the moved clip
- * never gets here: that clip was refused.) A clip the track no longer holds,
- * one with nothing of its audio left, is not put back.
+ * A track has just entered without the clips it takes over (`from`: their ids
+ * by the track that holds them): move them in, in one undo step (part of the
+ * app's transaction when one is open). The page may have changed either track
+ * from an event of the entry, so everything is read from the arrangement as it
+ * is now. A clip that no longer fits is refused before anything changes, and
+ * stays on its track.
  */
-export function withMovedClips(
+export function takeOverClips(
+  arrangement: Arrangement,
   declared: ArrangementTrack,
-  movedIds: ReadonlySet<ClipId>,
-  held: readonly (TrackClip | LoadingClip)[]
-): (TrackClip | LoadingClip)[] {
-  const movedClips = declared.clips.filter((c) => movedIds.has(c.id));
-  return declared.clips.flatMap((clip) => {
-    if (movedIds.has(clip.id)) return [clip];
-    const now = held.find((c) => c.id === clip.id);
-    if (!now) return [];
-    const reachesMoved =
-      isLoadingClip(clip) &&
-      clipOverlapError(declared.name || 'Untitled', movedClips, now, now.name || now.id) !== null;
-    return [reachesMoved ? clip : now];
-  });
+  from: ReadonlyMap<TrackId, ReadonlySet<ClipId>>
+): RefusedClip[] {
+  const tracks = arrangement.getTracks();
+  const to = tracks.find((t) => t.id === declared.id);
+  const refused: RefusedClip[] = [];
+  const moving: AnyClip[] = [];
+  for (const clip of tracks.flatMap((t) => t.clips.filter((c) => from.get(t.id)?.has(c.id)))) {
+    const error = to
+      ? entryError(to, withMovedClips(declared, to.clips, [...moving, clip]), clip)
+      : trackGone(declared.id);
+    if (error) refused.push({ clipId: clip.id, error });
+    else moving.push(clip);
+  }
+  if (moving.length === 0) return refused;
+
+  const movingIds = new Set(moving.map((c) => c.id));
+  const own = arrangement.inTransaction !== true;
+  if (own) arrangement.beginTransaction();
+  try {
+    // The remove first, and on past an adapter's throw: as in moveClipToTrack.
+    for (const fromId of from.keys()) {
+      updateTrackPastAdapter(arrangement, fromId, (t) =>
+        t.clips.some((c) => movingIds.has(c.id))
+          ? { ...t, clips: t.clips.filter((c) => !movingIds.has(c.id)) }
+          : t
+      );
+    }
+    if (!arrangement.getTracks().some((t) => t.id === declared.id)) throw trackGone(declared.id);
+    updateTrackPastAdapter(arrangement, declared.id, (t) => ({
+      ...t,
+      clips: withMovedClips(declared, t.clips, moving),
+    }));
+  } catch (err) {
+    if (own) callPastAdapter(arrangement, () => arrangement.abortTransaction());
+    const error = err instanceof Error ? err : new Error(String(err));
+    return [...refused, ...moving.map(({ id }) => ({ clipId: id, error }))];
+  }
+  if (own) arrangement.commitTransaction();
+  return refused;
+}
+
+const trackGone = (trackId: TrackId): Error =>
+  new Error('track "' + trackId + '" is not in the arrangement');
+
+/**
+ * The clips a track holds (`held`) with those that move in, each after the
+ * clips the page declared before it.
+ *
+ * An earlier clip declared without a length, whose file was loaded already,
+ * got its full length at the entry, with the moved clip not there to cut it.
+ * One that reaches a moved clip goes back to be loaded again, as it is now but
+ * without its length: the arrangement cuts it where the moved clip starts, as
+ * it does when the file arrives later.
+ */
+function withMovedClips(
+  declared: ArrangementTrack,
+  held: readonly AnyClip[],
+  moving: readonly AnyClip[]
+): AnyClip[] {
+  const lengthless = new Set(declared.clips.filter((c) => c.duration == null).map((c) => c.id));
+  const kept = held.map((clip) =>
+    lengthless.has(clip.id) && clipOverlapError('', moving, clip, '') ? toBeLoaded(clip) : clip
+  );
+  const order = declared.clips.map((c) => c.id);
+  return moving.reduce<AnyClip[]>((clips, clip) => {
+    const before = new Set(order.slice(0, order.indexOf(clip.id)));
+    const at = clips.reduce((last, c, i) => (before.has(c.id) ? i + 1 : last), 0);
+    return [...clips.slice(0, at), clip, ...clips.slice(at)];
+  }, kept);
+}
+
+/** A clip as one still to be loaded, without a length; the clip itself when it names no file. */
+function toBeLoaded(clip: AnyClip): AnyClip {
+  if (clip.src == null) return clip;
+  const { id, src, start, offset, name, color, gain, fadeIn, fadeOut, waveformData } = clip;
+  return { id, src, start, offset, name, color, gain, fadeIn, fadeOut, waveformData };
 }

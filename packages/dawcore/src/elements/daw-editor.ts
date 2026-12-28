@@ -43,6 +43,7 @@ import type {
   UpdateTrackOptions,
   EditorCallOptions,
   ClipConfig,
+  RefusedClip,
 } from '../types';
 import { renamedAnnotation } from '../annotations/annotation-play';
 import type { AnnotationPlayTrack } from '../annotations/annotation-play';
@@ -255,12 +256,7 @@ import { LoadAnnouncer } from '../interactions/load-announcer';
 import { clipSeconds, loadedTrack, mixOf } from '../interactions/arrangement-view';
 import { normalizeHandedIn, swapArrangement } from '../interactions/arrangement-swap';
 import { trackDragChanged } from '../interactions/drag-watch';
-import {
-  moveClipToTrack,
-  trackHoldingClip,
-  updateTrackPastAdapter,
-  withMovedClips,
-} from '../interactions/clip-rehome';
+import { moveClipToTrack, trackHoldingClip, takeOverClips } from '../interactions/clip-rehome';
 import { abortError, PlaySignals, reasonOf } from '../interactions/abort';
 import {
   CLIP_ELEMENT_SELECTOR,
@@ -5283,6 +5279,20 @@ export class DawEditorElement
   private _enteredElsewhere(trackId: TrackId): boolean {
     return this._enteredIds.has(trackId) && !this._enteredPlayed(trackId);
   }
+  /** Say which clips of an entering track did not enter it, and why. */
+  private _reportRefusedClips(trackId: TrackId, refused: readonly RefusedClip[]): void {
+    for (const { clipId, error } of refused) {
+      console.warn('[dawcore] ' + error.message);
+      this.dispatchEvent(
+        new CustomEvent<DawClipErrorDetail>('daw-clip-error', {
+          bubbles: true,
+          composed: true,
+          detail: { trackId, clipId, error },
+        })
+      );
+    }
+  }
+
   /**
    * Enter one registered track. False when it is gone, already in, or
    * refused. No undo step unless `undoable` (#994: a track of a user's drop
@@ -5308,16 +5318,7 @@ export class DawEditorElement
     this._pending = nextPending;
     this._extras = new Map(this._extras).set(trackId, extrasOf(built.descriptor));
     this._noteEntered(trackId, this._arrangement);
-    for (const { clipId, error } of built.refused) {
-      console.warn('[dawcore] ' + error.message);
-      this.dispatchEvent(
-        new CustomEvent<DawClipErrorDetail>('daw-clip-error', {
-          bubbles: true,
-          composed: true,
-          detail: { trackId, clipId, error },
-        })
-      );
-    }
+    this._reportRefusedClips(trackId, built.refused);
     const index = el
       ? entryIndex(
           [...this.querySelectorAll('daw-track')] as DawTrackElement[],
@@ -5331,16 +5332,7 @@ export class DawEditorElement
     // and the move is one step, so no Undo shows the clip in both tracks.
     const moved = this._takeOverMovedClips(trackId, built.track);
     const entering = moved.track;
-    for (const { clipId, error } of moved.refused) {
-      console.warn('[dawcore] ' + error.message);
-      this.dispatchEvent(
-        new CustomEvent<DawClipErrorDetail>('daw-clip-error', {
-          bubbles: true,
-          composed: true,
-          detail: { trackId, clipId, error },
-        })
-      );
-    }
+    this._reportRefusedClips(trackId, moved.refused);
     // Before the add: the announcement it causes counts the refused clips,
     // and a clip whose source is loaded already is still announced ready.
     this._announcer.expect(trackId, built.refused.length + moved.refused.length);
@@ -5351,6 +5343,9 @@ export class DawEditorElement
     // track has entered (or the clip has moved), so the entry goes on and the
     // error is reported; an addTrack() call rejects with the first (#1130).
     let adapterErrors: readonly unknown[];
+    // What refuses a clip only now is a change the page made from an event of the entry.
+    let refusedLater: RefusedClip[] = [];
+    const arrangement = this._arrangement;
     try {
       // Without the clips it takes over: those arrive with the move below.
       const arriving = moved.movedIds.size
@@ -5358,28 +5353,8 @@ export class DawEditorElement
         : entering;
       // A refusal is rethrown (caught below); an add the adapter threw on stands.
       adapterErrors = this._adapterErrors.during('track "' + trackId + '" entered', () => {
-        callPastAdapter(this._arrangement, () =>
-          this._arrangement.addTrack(arriving, { index, undoable })
-        );
-        if (moved.from.size > 0) {
-          // As in moveClipToTrack: the take-over completes past an adapter's
-          // throw, so no clip is left on neither track.
-          const update = (id: string, next: Parameters<Arrangement['updateTrack']>[1]) =>
-            updateTrackPastAdapter(this._arrangement, id, next);
-          this._inOneStep([this._arrangement], () => {
-            for (const [fromId, clipIds] of moved.from) {
-              update(fromId, (t) => ({
-                ...t,
-                clips: t.clips.filter((c) => !clipIds.has(c.id)),
-              }));
-              for (const clipId of clipIds) this._forgetClip(fromId, clipId);
-            }
-            update(trackId, (t) => ({
-              ...t,
-              clips: withMovedClips(entering, moved.movedIds, t.clips),
-            }));
-          });
-        }
+        callPastAdapter(arrangement, () => arrangement.addTrack(arriving, { index, undoable }));
+        refusedLater = takeOverClips(arrangement, entering, moved.from);
       });
     } catch (err) {
       console.warn('[dawcore] Failed to add track "' + trackId + '": ' + String(err));
@@ -5401,6 +5376,11 @@ export class DawEditorElement
       );
       return false;
     }
+    const staying = new Set(refusedLater.map(({ clipId }) => clipId));
+    for (const [fromId, clipIds] of moved.from) {
+      for (const clipId of clipIds) if (!staying.has(clipId)) this._forgetClip(fromId, clipId);
+    }
+    this._reportRefusedClips(trackId, refusedLater);
     this._adapterErrors.flush();
     this._settleEntry(
       trackId,
