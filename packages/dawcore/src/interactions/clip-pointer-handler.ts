@@ -150,6 +150,8 @@ export class ClipPointerHandler {
   private _clip: TrackClip | null = null;
   // Move: what the clip collides with on its track, sorted
   private _moveSorted: readonly ClipSpan[] = [];
+  /** Move: whether the clip is drawn otherwise than where the drag started. */
+  private _isRedrawn = false;
   /** Whether the dragged clip has another box than when the drag started. */
   private _isOutdated: () => boolean = () => false;
   // The pointer's distance from the drag's start at the last move, and the
@@ -286,6 +288,7 @@ export class ClipPointerHandler {
     this._trackId = trackId;
     this._startPx = e.clientX;
     this._isDragging = false;
+    this._isRedrawn = false;
 
     this._cumulativeDelta = 0;
     // The browser moves no focus on this press: its default is prevented.
@@ -438,8 +441,9 @@ export class ClipPointerHandler {
       this._cumulativeDelta = delta;
       if (this._clipContainer) {
         const deltaPx = this._secondsToPx(this._originalStart, delta);
-        this._clipContainer.style.left = this._originalLeft + deltaPx + 'px';
-        if (clip && isMidiClip(clip)) this._previewLength(timesAfterMove(clip, delta, this._tempo));
+        const left = this._originalLeft + deltaPx;
+        this._clipContainer.style.left = left + 'px';
+        if (clip) this._previewMoved(clip, timesAfterMove(clip, delta, this._tempo), left);
       }
     } else {
       // Trim: constrain delta using engine's full collision/bounds logic,
@@ -645,12 +649,27 @@ export class ClipPointerHandler {
     return isMidiClip(clip) || edge === 'left' ? times : { ...times, startTick: clip.startTick };
   }
 
-  /** A moved MIDI clip keeps its beats: over another tempo it has another length in seconds. */
-  private _previewLength(times: ClipTimes): void {
+  /**
+   * Draw a moved clip for the tempo it is over: a MIDI clip keeps its beats, so it
+   * has another length in seconds, and where even bars are drawn an audio clip has
+   * another width. An audio clip whose box is as it was needs no new peaks.
+   */
+  private _previewMoved(clip: TrackClip, moved: ClipTimes, left: number): void {
     if (!this._clipContainer) return;
-    const width = this._host._clipWidth(times, this._host.renderSamplesPerPixel);
+    const width = this._host._clipWidth(moved, this._host.renderSamplesPerPixel);
+    const isAsBefore =
+      !isMidiClip(clip) &&
+      width === this._originalWidth &&
+      !this._host._secondsSegments(moved) &&
+      !this._host._secondsSegments(this._originalTimes);
+    if (isAsBefore && !this._isRedrawn) return;
+    this._isRedrawn = !isAsBefore;
+    const times = isAsBefore ? this._originalTimes : moved;
     this._clipContainer.style.width = width + 'px';
+    this._previewFades(times.start, times.duration);
     this._previewNotes(times, width);
+    this._updateWaveformPeaks(times);
+    this._showSpectrograms(times, left, width);
   }
 
   /** Re-extract peaks from cache and set on waveform elements during trim drag.
@@ -732,6 +751,7 @@ export class ClipPointerHandler {
     this._trackId = '';
     this._startPx = 0;
     this._isDragging = false;
+    this._isRedrawn = false;
 
     this._cumulativeDelta = 0;
     this._clipContainer = null;

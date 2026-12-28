@@ -15,6 +15,7 @@ import {
   stubPeakPipeline,
   tick,
 } from './helpers/editor-harness';
+import { songTempoOf } from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
 import { toSamples } from './helpers/samples';
 import { isLoadingClip } from '@waveform-playlist/core';
@@ -172,5 +173,75 @@ describe('<daw-editor> clip move previews and commits once (#848)', () => {
     editor._arrangement.undo();
     expect(startOf(editor, a)).toBe(0);
     expect(editor._arrangement.getTracks()).toHaveLength(2);
+  });
+});
+
+describe('a clip moved over a tempo change in beats mode', () => {
+  /** What of clip `id` is drawn: its box, and each waveform's length and stretches. */
+  function drawn(editor: Editor, id: string) {
+    const box = container(editor, id);
+    const waves = [...box.querySelectorAll('daw-waveform')] as Array<
+      HTMLElement & { length: number; segments?: unknown; peaks: ArrayLike<number> }
+    >;
+    return {
+      left: parseFloat(box.style.left),
+      width: parseFloat(box.style.width),
+      waves: waves.map((w) => ({
+        length: w.length,
+        segments: w.segments,
+        peaks: Array.from(w.peaks),
+      })),
+    };
+  }
+
+  /** Clip B (2 to 3 s, beats 4 to 6) under 120 bpm, and 60 bpm from beat 8 (4 s), at 10 ticks per pixel. */
+  async function setupBeats() {
+    const { editor, b } = await setup();
+    editor.setAttribute('scale-mode', 'beats');
+    editor.setAttribute('ticks-per-pixel', '10');
+    editor.setAttribute('snap-to', 'off');
+    editor._arrangement.setMusicalTime({
+      ppqn: 960,
+      tempos: [
+        { tick: 0, bpm: 120 },
+        { tick: 8 * 960, bpm: 60 },
+      ],
+      meters: [],
+    });
+    // The view draws several tempos with the callbacks of the page.
+    const { secondsToTicks, ticksToSeconds } = songTempoOf(editor._arrangement);
+    Object.assign(editor, { secondsToTicks, ticksToSeconds });
+    await settle(editor as never);
+    await editor.updateComplete;
+    return { editor, b };
+  }
+
+  // From 384 px: across the change at 768 px, and past it.
+  it.each([300, 600])('is drawn %i px on as the drop leaves it', async (dx) => {
+    const { editor, b } = await setupBeats();
+    // Two beats of 96 px.
+    expect(drawn(editor, b)).toMatchObject({ left: 384, width: 192 });
+    expect(drawn(editor, b).waves).not.toEqual([]);
+
+    drag(editor, b, [10, dx]);
+    const held = drawn(editor, b);
+    expect(held.left).toBe(384 + dx);
+    // A second there is fewer beats than at the start.
+    expect(held.width).toBeLessThan(192);
+
+    release(editor, 'pointerup', 100 + dx);
+    await tick();
+    await editor.updateComplete;
+    expect(drawn(editor, b)).toEqual(held);
+  });
+
+  it('is drawn as before when the drag comes back or is cancelled', async () => {
+    const { editor, b } = await setupBeats();
+    const before = drawn(editor, b);
+    drag(editor, b, [600, 5]);
+    expect(drawn(editor, b)).toEqual({ ...before, left: 389 });
+    timeline(editor).dispatchEvent(pe('pointermove', 700));
+    release(editor, 'pointercancel', 700);
+    expect(drawn(editor, b)).toEqual(before);
   });
 });
