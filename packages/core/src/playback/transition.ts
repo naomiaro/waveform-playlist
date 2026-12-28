@@ -301,6 +301,12 @@ function onContinuousPlayChanged<A>(state: PlayState<A>, now: PlayFacts<A>): Nex
 }
 
 /**
+ * How far a player may go on while it is being paused, in seconds: its audio
+ * clock runs beside the page (5 ms were seen in Chromium).
+ */
+const PAUSE_DRIFT = 0.05;
+
+/**
  * The cursor and the place a Stop returns to stay on their beats. The tempo does
  * not change during a play. The player has moved too, but one that changes in the
  * player's own stop or pause is put at the old time of the cursor after that.
@@ -315,7 +321,9 @@ function onTempoChanged<A>(
   if (state.kind === 'playing') return [state, []];
   const cursor = moved(state.cursor);
   const effects: readonly PlayEffect[] =
-    cursor === state.cursor || cursor === position ? [] : [{ do: 'place', at: cursor }];
+    cursor === state.cursor || Math.abs(cursor - position) < PAUSE_DRIFT
+      ? []
+      : [{ do: 'place', at: cursor }];
   if (state.kind === 'stopped') {
     return [cursor === state.cursor ? state : { ...state, cursor }, effects];
   }

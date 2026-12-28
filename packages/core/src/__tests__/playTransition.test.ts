@@ -159,6 +159,8 @@ describe('the end of a play', () => {
     // The player has gone there already.
     const event = { type: 'tempoChanged', moved: (seconds: number) => seconds * 2 } as const;
     expect(run(paused, event, facts({ position: 6 }))).toEqual([half[0], []]);
+    // Its clock went on by 5 ms while it was being paused.
+    expect(run(paused, event, facts({ position: 6.01 }))).toEqual([half[0], []]);
     // A tempo that lies after all of them.
     expect(run(paused, { type: 'tempoChanged', moved: (seconds) => seconds })[0]).toBe(paused);
     // One that lies between them.

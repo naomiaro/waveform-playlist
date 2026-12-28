@@ -267,6 +267,43 @@ describe('a time signature set during a play', () => {
   });
 });
 
+describe('after an adapter call that threw, a time signature sends every track', () => {
+  function failsOnce() {
+    const arrangement = playedAt(single(120));
+    const adapter = mapAdapter();
+    const updateTrack = vi.fn();
+    const engine = new EditorEngine({
+      adapter: Object.assign(adapter, { updateTrack }),
+      arrangement,
+    });
+    adapter.log.length = 0;
+    updateTrack.mockImplementationOnce(() => {
+      throw new Error('gone');
+    });
+    const { id } = arrangement.getTracks()[0];
+    const meters = [{ tick: 0, numerator: 3, denominator: 4 }];
+    const setMeter = () => arrangement.setMusicalTime({ ...arrangement.musicalTime, meters });
+    return { adapter, engine, id, setMeter };
+  }
+
+  it('also when a skipped move came between', () => {
+    const { adapter, engine, id, setMeter } = failsOnce();
+    expect(() => engine.moveClip('c', 0.5)).toThrow('gone');
+    engine.moveClip('c', 0.5, true);
+    engine.updateTrack(id);
+    setMeter();
+    expect(adapter.log).toEqual(['time', 'tracks 1']);
+  });
+
+  it('also when it was the drop of a skipped move', () => {
+    const { adapter, engine, id, setMeter } = failsOnce();
+    engine.moveClip('c', 0.5, true);
+    expect(() => engine.updateTrack(id)).toThrow('gone');
+    setMeter();
+    expect(adapter.log).toEqual(['time', 'tracks 1']);
+  });
+});
+
 describe('an adapter kept for the next engine', () => {
   it('does not go on looping', () => {
     const adapter = mapAdapter();

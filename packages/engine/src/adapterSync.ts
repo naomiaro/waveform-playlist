@@ -55,7 +55,7 @@ export class AdapterSync {
   private _syncedTracksVersion = -1;
   /**
    * An adapter call for a track change threw, so what the adapter holds is
-   * not known: the next track change sends it every track.
+   * not known: the next change sends it every track.
    */
   private _needsAllTracks = false;
   private _projection: {
@@ -125,11 +125,14 @@ export class AdapterSync {
   sendTrack(trackId: TrackId): boolean {
     const track = this._arrangement.getTracks().find((t) => t.id === trackId);
     if (!track) return false;
+    const needsAllTracks = this._needsAllTracks;
+    this._needsAllTracks = true;
     if (this._adapter?.updateTrack) {
       this._adapter.updateTrack(trackId, this._playout(this._project(track)));
     } else {
       this.sendAllTracks();
     }
+    this._needsAllTracks = needsAllTracks;
     return true;
   }
 
@@ -177,7 +180,8 @@ export class AdapterSync {
    */
   follow(change: TracksChange, at: ArrangementVersions): void {
     const isSkipped = change.type === 'update' && this._skipAt.delete(at.tracksVersion);
-    if (at.tracksVersion <= this._syncedTracksVersion) return;
+    // After a call that threw, also one that has nothing to send brings it in step.
+    if (at.tracksVersion <= this._syncedTracksVersion && !this._needsAllTracks) return;
     if (isSkipped) {
       // The caller sends that track, with `sendTrack`.
       this._syncedTracksVersion = at.tracksVersion;
