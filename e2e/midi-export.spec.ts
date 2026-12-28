@@ -81,7 +81,10 @@ test('MIDI WAV levels match the live track chain', TAGS, async ({ page, baseURL 
           const reference = await renderToneOffline(context => {
             const options = {
               track: { ...track, gain: track.volume, stereoPan: 0, startTime: 0, endTime: 1 },
-              clips: [{ notes, startTime: 0, duration: 1, offset: 0 }],
+              clips: [{
+                notes: [{ note: notes[0], start: 0, duration: 0.5 }],
+                startTime: 0, duration: 1, offset: 0
+              }],
               destination: context.destination
             };
             live = sampled ? new SoundFontToneTrack({ ...options, soundFontCache })

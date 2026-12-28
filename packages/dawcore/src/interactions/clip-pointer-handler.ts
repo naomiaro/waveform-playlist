@@ -10,7 +10,6 @@ import type {
   ArrangementTrack,
   TrackClip,
   ClipSegment,
-  NotesPlace,
   PixelAtBeat,
   SnapTo,
   MeterEntry,
@@ -103,7 +102,7 @@ export interface ClipPointerHost extends ClipBoxHost {
     times: Pick<TrackClip, 'start' | 'duration' | 'startTick'>
   ): readonly ClipSegment[] | undefined;
   /** Where the beats of a MIDI clip at these times are drawn. */
-  _pixelAtBeat(times: NotesPlace): PixelAtBeat;
+  _pixelAtBeat(times: ClipTimes): PixelAtBeat;
   /** The width of the box of a clip at these times. */
   _clipWidth(times: ClipTimes, samplesPerPixel: number): number;
 }

@@ -142,7 +142,9 @@ function placedNotes(
   ) {
     return before;
   }
-  const pixelAtBeat = beatPixels(clip, { pixelsPerSecond }, tempo);
+  // As `Clip` places the clip's box.
+  const left = Math.floor(clipTimelineSamples(clip, sampleRate).startSample / samplesPerPixel);
+  const pixelAtBeat = beatPixels(clip, { pixelsPerSecond }, tempo, left);
   return { clip, tempo, pixelsPerSecond, pixelAtBeat };
 }
 

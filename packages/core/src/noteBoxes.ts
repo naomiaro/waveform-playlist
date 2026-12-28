@@ -35,16 +35,21 @@ interface PlacedNote {
 /**
  * Where the beats of a clip are drawn. On an axis of even bars this is a
  * straight line and reads no tempo; on one of even time it goes through the
- * tempos the clip lies on. It goes on past both ends of the clip.
+ * tempos the clip lies on. It goes on past both ends of the clip. `clipLeft` is
+ * the pixel of the timeline the clip's box is drawn from: a whole one, up to a
+ * pixel off the clip's start, and a note stays on its own pixel of the timeline
+ * whatever clip holds it (the halves of a split).
  */
-export function beatPixels(clip: NotesPlace, axis: NotesAxis, tempo: SnapTempo): PixelAtBeat {
-  const [clipTick, notesTick] = clipAndNotesTick(clip, tempo);
-  if ('ticksPerPixel' in axis) {
-    return (beat) => (notesTick - clipTick + beat * tempo.ppqn) / axis.ticksPerPixel;
-  }
-  const clipStart = tempo.ticksToSeconds(clipTick);
-  return (beat) =>
-    (tempo.ticksToSeconds(notesTick + beat * tempo.ppqn) - clipStart) * axis.pixelsPerSecond;
+export function beatPixels(
+  clip: NotesPlace,
+  axis: NotesAxis,
+  tempo: SnapTempo,
+  clipLeft: number
+): PixelAtBeat {
+  const [, notesTick] = clipAndNotesTick(clip, tempo);
+  const tickAt = (beat: number) => notesTick + beat * tempo.ppqn;
+  if ('ticksPerPixel' in axis) return (beat) => tickAt(beat) / axis.ticksPerPixel - clipLeft;
+  return (beat) => tempo.ticksToSeconds(tickAt(beat)) * axis.pixelsPerSecond - clipLeft;
 }
 
 /**

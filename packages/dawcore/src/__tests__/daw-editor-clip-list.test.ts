@@ -1219,15 +1219,19 @@ describe('a MIDI clip', () => {
     await editor.updateComplete;
     const name = mounted.arrangement.getTracks()[0].clips[0].name ?? '';
     const roll = () => option(mounted, name).querySelector('daw-piano-roll')!;
-    /** How far before the clip's edge the notes begin, in seconds: a pixel is 0.01 s. */
-    const cut = () => -roll().pixelAtBeat!(0) / 100;
+    /** The whole pixel the clip is drawn from, 0.01 s each, and where on the timeline its notes begin. */
+    const drawn = () => {
+      const left = parseFloat(option(mounted, name).style.left);
+      return [left, expect.closeTo(left + roll().pixelAtBeat!(0), 6)];
+    };
+    const from = (left: number) => [left, 0];
     // The edges are on ticks, 1920 a second at 120 bpm: 0.01 s is 19 of them.
     const step = 19 / 1920;
     const [start, duration] = times(mounted, name);
     await focus(mounted, name);
     down(mounted, ']');
     await editor.updateComplete;
-    expect(cut()).toBeCloseTo(step, 9);
+    expect(from(0)).toEqual(drawn());
     up(mounted, ']');
     expect(times(mounted, name)).toEqual([
       expect.closeTo(start + step, 8),
@@ -1237,10 +1241,10 @@ describe('a MIDI clip', () => {
     const handle = option(mounted, name).querySelector('[data-boundary-edge=left]')!;
     handle.dispatchEvent(pointer('pointerdown', 100));
     timeline(mounted).dispatchEvent(pointer('pointermove', 120));
-    expect(cut()).toBeCloseTo(step + 0.2, 8);
+    expect(from(20)).toEqual(drawn());
     expect(roll().length).toBe(parseFloat(option(mounted, name).style.width));
     timeline(mounted).dispatchEvent(pointer('pointercancel', 120));
-    expect(cut()).toBeCloseTo(step, 9);
+    expect(from(0)).toEqual(drawn());
     handle.dispatchEvent(pointer('pointerdown', 100));
     timeline(mounted).dispatchEvent(pointer('pointermove', 120));
     timeline(mounted).dispatchEvent(pointer('pointerup', 120));
@@ -1250,7 +1254,8 @@ describe('a MIDI clip', () => {
     const end = option(mounted, name).querySelector('[data-boundary-edge=right]')!;
     end.dispatchEvent(pointer('pointerdown', 200));
     timeline(mounted).dispatchEvent(pointer('pointermove', 180));
-    expect([cut(), roll().length]).toEqual([expect.closeTo(step + 0.2, 8), length - 20]);
+    expect(from(20)).toEqual(drawn());
+    expect(roll().length).toBe(length - 20);
     timeline(mounted).dispatchEvent(pointer('pointercancel', 180));
   });
 

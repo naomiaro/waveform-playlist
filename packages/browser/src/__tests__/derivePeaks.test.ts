@@ -632,15 +632,25 @@ describe('derivePeaks', () => {
         cache ?? EMPTY_PEAKS_CACHE
       );
 
-    it('counts from the left edge of the clip, at the tempo there', () => {
+    it("counts from the whole pixel the clip's box begins on, at the tempo there", () => {
       const [slow, fast] = [tempoOf(60), tempoOf(120)];
       const at = (tempo: SnapTempo) => {
-        const { pixelAtBeat } = derived(midi(tempo), { tempo }).result[0][0];
-        return [0, 1, 2].map((beat) => pixelAtBeat!(beat));
+        const clip = midi(tempo);
+        const { pixelAtBeat, startSample } = derived(clip, { tempo }).result[0][0];
+        const left = Math.floor(startSample / 1024);
+        const beat = clip.start * (tempo === slow ? 1 : 2);
+        return { left, start: beat, notes: [0, 1, 2].map((n) => pixelAtBeat!(n) + left) };
       };
-      // 46.875 px in a second at 1024 samples per pixel and 48000 Hz.
-      expect(at(slow)).toEqual([-46.875, 0, 46.875].map((px) => expect.closeTo(px, 9)));
-      expect(at(fast)).toEqual([-23.4375, 0, 23.4375].map((px) => expect.closeTo(px, 9)));
+      // 46.875 px in a second at 1024 samples per pixel and 48000 Hz; the notes begin a beat
+      // before the clip.
+      for (const [tempo, beatPx] of [
+        [slow, 46.875],
+        [fast, 23.4375],
+      ] as const) {
+        const { start, notes } = at(tempo);
+        const expected = [0, 1, 2].map((n) => (start - 1 + n) * beatPx);
+        expect(notes).toEqual(expected.map((px) => expect.closeTo(px, 9)));
+      }
     });
 
     it('is the same function, in the same record, until the clip, the tempo or the zoom changes', () => {

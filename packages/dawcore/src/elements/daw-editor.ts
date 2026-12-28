@@ -7900,13 +7900,14 @@ export class DawEditorElement
    * object). The times of a drag have no id.
    * @internal
    */
-  _pixelAtBeat(clip: NotesPlace & { readonly id?: ClipId }): PixelAtBeat {
+  _pixelAtBeat(clip: NotesPlace & DrawnTimes & { readonly id?: ClipId }): PixelAtBeat {
     const { scaleMode, ticksPerPixel } = this;
     const pixelsPerSecond = this.effectiveSampleRate / this._exactSpp;
     const axis = scaleMode === 'beats' ? { ticksPerPixel } : { pixelsPerSecond };
-    return this._keptBeats.get(clip, [scaleMode, ...Object.values(axis)], () =>
-      beatPixels(clip, axis, songTempoOf(this._arrangement))
-    );
+    return this._keptBeats.get(clip, [scaleMode, ...Object.values(axis)], () => {
+      const { clipLeft } = this._clipBox(clip, this.effectiveSampleRate, this._renderSpp);
+      return beatPixels(clip, axis, songTempoOf(this._arrangement), clipLeft);
+    });
   }
 
   /** Those the trim gave the clip's spectrogram, kept through a render while the edge is held. */

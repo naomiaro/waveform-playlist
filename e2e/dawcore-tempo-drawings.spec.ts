@@ -26,13 +26,15 @@ const TEMPOS = [
 ];
 
 type Kind = 'midi' | 'spectrogram';
+/** Where the view gets the tempo from: the song itself, or the page's tick callbacks. */
+type Tempo = 'the song' | 'tick callbacks';
 
 /** Puts one track with the clip on a page of its own, and gives the pixels its sounds play at. */
-async function openClip(page: Page, kind: Kind): Promise<number[]> {
+async function openClip(page: Page, kind: Kind, from: Tempo): Promise<number[]> {
   await page.goto(`${BASE}/spectrogram.html`);
   await page.waitForFunction(() => customElements.get('daw-editor') !== undefined);
   return page.evaluate(
-    async ({ src, kind, rate, seconds, times, ticksPerPixel, startTick, tempos }) => {
+    async ({ src, kind, hasCallbacks, rate, seconds, times, ticksPerPixel, startTick, tempos }) => {
       const { NativePlayoutAdapter } = await import(
         /* @vite-ignore */ `${src}/transport/src/index.ts`
       );
@@ -42,10 +44,14 @@ async function openClip(page: Page, kind: Kind): Promise<number[]> {
         id: 'tempo',
         scaleMode: 'beats',
         ticksPerPixel,
-        secondsToTicks: (s: number) => transport.timeToTick(s),
-        ticksToSeconds: (tick: number) => transport.tickToTime(tick),
         adapter,
       });
+      if (hasCallbacks) {
+        Object.assign(editor, {
+          secondsToTicks: (s: number) => transport.timeToTick(s),
+          ticksToSeconds: (tick: number) => transport.tickToTime(tick),
+        });
+      }
       document.body.replaceChildren(editor);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const api = editor as any;
@@ -97,6 +103,7 @@ async function openClip(page: Page, kind: Kind): Promise<number[]> {
     {
       src: SRC,
       kind,
+      hasCallbacks: from === 'tick callbacks',
       rate: RATE,
       seconds: SECONDS,
       times: TIMES,
@@ -142,24 +149,62 @@ async function expectAt(page: Page, look: [string, number, number], pixels: numb
   }).toPass({ timeout: 15_000 });
 }
 
-test.describe('a tempo that changes inside a clip', () => {
-  test(
-    'notes are drawn at the time they play',
-    { tag: ['@webcomponents', '@midi'] },
-    async ({ page }) => {
-      const pixels = await openClip(page, 'midi');
-      expect(pixels[pixels.length - 1]).toBeGreaterThan(1000);
-      await expectAt(page, ['daw-piano-roll', 60, 1], pixels);
-    }
-  );
+/** Where the clip's box is, in the window. */
+const box = (page: Page) =>
+  page.evaluate(() => {
+    const clip = document.getElementById('tempo')!.shadowRoot!.querySelector('.clip-container')!;
+    const { left, width } = clip.getBoundingClientRect();
+    return { left, width };
+  });
 
-  test(
-    'a spectrogram shows each sound at the time it plays',
-    { tag: ['@webcomponents', '@spectrogram'] },
-    async ({ page }) => {
-      const pixels = await openClip(page, 'spectrogram');
-      expect(pixels[pixels.length - 1]).toBeGreaterThan(1000);
-      await expectAt(page, ['daw-spectrogram', 250, 40], pixels);
-    }
-  );
-});
+for (const from of ['the song', 'tick callbacks'] as const) {
+  test.describe(`a tempo that changes inside a clip, by ${from}`, () => {
+    test(
+      'notes are drawn at the time they play',
+      { tag: ['@webcomponents', '@midi'] },
+      async ({ page }) => {
+        const pixels = await openClip(page, 'midi', from);
+        expect(pixels[pixels.length - 1]).toBeGreaterThan(1000);
+        await expectAt(page, ['daw-piano-roll', 60, 1], pixels);
+      }
+    );
+
+    test(
+      'a spectrogram shows each sound at the time it plays',
+      { tag: ['@webcomponents', '@spectrogram'] },
+      async ({ page }) => {
+        const pixels = await openClip(page, 'spectrogram', from);
+        expect(pixels[pixels.length - 1]).toBeGreaterThan(1000);
+        await expectAt(page, ['daw-spectrogram', 250, 40], pixels);
+      }
+    );
+
+    test(
+      'an audio clip dragged off the change is dropped where and as wide as it was held',
+      { tag: ['@webcomponents', '@spectrogram'] },
+      async ({ page }) => {
+        await openClip(page, 'spectrogram', from);
+        await page.evaluate(() => {
+          const editor = document.getElementById('tempo')!;
+          Object.assign(editor, { clipHeaders: true, interactiveClips: true, ticksPerPixel: 40 });
+        });
+        const header = page.locator('#tempo .clip-header');
+        await expect(header).toBeVisible();
+        const first = await box(page);
+        const at = (await header.boundingBox())!;
+        await page.mouse.move(at.x + 20, at.y + 5);
+        await page.mouse.down();
+        await page.mouse.move(at.x + 320, at.y + 5, { steps: 5 });
+        await expect.poll(async () => (await box(page)).left).toBeCloseTo(first.left + 300, 0);
+        const held = await box(page);
+        // 7 s that all play in the fast part, or in it and before it.
+        expect(Math.abs(held.width - first.width)).toBeGreaterThan(20);
+        await page.mouse.up();
+        await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
+        const dropped = await box(page);
+        expect(Math.abs(dropped.left - held.left)).toBeLessThanOrEqual(1);
+        expect(Math.abs(dropped.width - held.width)).toBeLessThanOrEqual(1);
+      }
+    );
+  });
+}
