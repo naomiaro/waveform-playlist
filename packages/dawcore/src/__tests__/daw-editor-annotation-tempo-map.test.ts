@@ -46,7 +46,7 @@ async function mount({
   lane.innerHTML = '<daw-annotation id="a" start-tick="3840" end-tick="5760"></daw-annotation>';
   editor.appendChild(lane);
   const clip = createClipFromSeconds({ audioBuffer: makeAudioBuffer(9), start: 2, duration: 1 });
-  editor.arrangement.setTracks([createTrack({ name: 't', clips: [clip] })]);
+  editor.arrangement.setTracks([createTrack({ name: 't', timebase: 'ticks', clips: [clip] })]);
   await tick(2);
   editor.engine.setTempo(60, tempoAt);
   await tick(2);

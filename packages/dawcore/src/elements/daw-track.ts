@@ -6,6 +6,7 @@ import type {
   PanLaw,
   RenderMode,
   SpectrogramConfig,
+  Timebase,
   TrackKind,
   TrackId,
 } from '@waveform-playlist/core';
@@ -19,6 +20,7 @@ import {
   type TrackLinkValues,
 } from '../interactions/element-links';
 import { declaredPanLaw } from '../utils/track-mix';
+import { declaredTimebase } from '../utils/declared-timebase';
 import { ATTRIBUTE_TEXT, requestedNumber } from '../utils/html-numbers';
 import { TRACK_NUMBERS } from '../utils/number-specs';
 import { editorNotDefinedYet, hostEditorOf } from '../utils/host-editor';
@@ -134,6 +136,24 @@ export class DawTrackElement extends LitElement {
     this._request('soloed', Boolean(value));
   }
 
+  /**
+   * What places the track's clips: in `'seconds'` they stay where they are when
+   * the tempo changes, in `'ticks'` they stay on their beats. `null` without
+   * one: ticks for a MIDI track, and for an audio track ticks in
+   * `scale-mode="beats"`, else seconds. Setting it moves nothing; the next
+   * tempo change goes by it. Live: the arrangement's value, and a set is an
+   * undo step. A value that is none, and `'seconds'` on a MIDI track, is
+   * ignored with a warning.
+   */
+  @property({ noAccessor: true })
+  get timebase(): Timebase | null {
+    return this._linked('timebase');
+  }
+  set timebase(given: Timebase | null) {
+    const value = declaredTimebase(given, '<daw-track>');
+    if (value !== undefined) this._request('timebase', value);
+  }
+
   /** The track's position in the arrangement the editor plays; -1 when it is not there. */
   get index(): number {
     return linkHostOf(this)?._trackIndex(this.trackId) ?? -1;
@@ -147,6 +167,7 @@ export class DawTrackElement extends LitElement {
     panLaw: 'auto',
     muted: false,
     soloed: false,
+    timebase: null,
   };
   private _fromAttribute = false;
   private _internals: ElementInternals | null = this.attachInternals?.() ?? null;

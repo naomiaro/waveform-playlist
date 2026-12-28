@@ -7,7 +7,7 @@ import './jsdom-polyfills'; // must be first — sets globals the import graph n
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, waitFor } from '@testing-library/react';
 import React from 'react';
-import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
+import { createClipFromSeconds, createMidiClip, createTrack } from '@waveform-playlist/core';
 import type { EditorEngine } from '@waveform-playlist/engine';
 import {
   recordingAdapter,
@@ -36,6 +36,7 @@ const adapterAt = (ppqn: number) => Object.assign(recordingAdapter(), { ppqn });
 const clipAt = (start: number) =>
   createTrack({
     name: 'a',
+    timebase: 'ticks',
     clips: [createClipFromSeconds({ start, duration: 1, sourceDuration: 1 })],
   });
 
@@ -90,6 +91,26 @@ const AT_140 = [(2 * 120) / 140, (2.6 * 120) / 140];
 afterEach(async () => {
   await act(async () => cleanup());
   vi.restoreAllMocks();
+});
+
+describe('the clips of a React editor after a tempo change', () => {
+  it('audio stays where it is, MIDI stays on its beat, and a timebase decides for a track', async () => {
+    const { arrangement } = await mount();
+    const audio = clipAt(2);
+    act(() =>
+      arrangement.setTracks([
+        { ...clipAt(2), id: 'plain', timebase: undefined },
+        { ...audio, id: 'ticks' },
+        createTrack({
+          name: 'm',
+          kind: 'midi',
+          clips: [createMidiClip({ midiNotes: [], start: 2, duration: 1 })],
+        }),
+      ])
+    );
+    act(() => engine().setTempo(60));
+    expect(arrangement.getTracks().map(({ clips }) => clips[0].start)).toEqual([2, 4, 4]);
+  });
 });
 
 describe('useLoop() after a tempo change', () => {

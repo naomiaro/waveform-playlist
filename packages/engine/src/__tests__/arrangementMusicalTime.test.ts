@@ -3,7 +3,8 @@
 // `@dawcore/transport`'s musical-time-owner.test.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClipFromSeconds, createTrack, type MusicalTime } from '@waveform-playlist/core';
-import { createArrangement, EditorEngine, type Arrangement } from '../index';
+import { createArrangement, type Arrangement } from '../index';
+import { TicksEngine as EditorEngine } from './helpers/ticksEngine';
 import { mapAdapter, throwsAt } from './helpers/mapAdapter';
 
 const step = (tick: number, bpm: number) => ({ tick, bpm, interpolation: 'step' as const });

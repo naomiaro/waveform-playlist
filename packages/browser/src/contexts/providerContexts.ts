@@ -476,7 +476,7 @@ export interface EngineRefsContextValue {
 }
 
 /** Loop region in seconds (separate from selection). It stays on its beats:
- *  a tempo change on the engine moves loopStart and loopEnd, as it moves the clips. */
+ *  a tempo change on the engine moves loopStart and loopEnd, as it moves clips placed by ticks. */
 export interface LoopContextValue {
   isLoopEnabled: boolean;
   loopStart: number;

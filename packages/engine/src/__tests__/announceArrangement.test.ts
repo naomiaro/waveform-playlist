@@ -2,13 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAnnouncer, createTrack } from '@waveform-playlist/core';
 import type { AnnouncementText, ArrangementTrack, AudioClip } from '@waveform-playlist/core';
 import {
-  EditorEngine,
   announceArrangement,
   announceFailure,
   attachDecodeContext,
   createArrangement,
 } from '../index';
 import { attachTimeBase } from '../arrangement/attach';
+import { TicksEngine as EditorEngine } from './helpers/ticksEngine';
 import { TAKE_SAVE_WAIT } from '../arrangement/announce';
 import { fakeTake } from './helpers/fakeTake';
 import { single, throwsAt } from './helpers/mapAdapter';

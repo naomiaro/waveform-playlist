@@ -35,7 +35,7 @@ afterEach(() => {
 /** A track with one clip, on beat 4 at the tempo of the engine there is. */
 const trackAt = (start: number) => {
   const clip = createClipFromSeconds({ audioBuffer: makeAudioBuffer(9), start, duration: 1 });
-  return createTrack({ name: 't', clips: [clip] });
+  return createTrack({ name: 't', timebase: 'ticks', clips: [clip] });
 };
 
 const oneTempo = (bpm: number): MusicalTime => ({ tempos: [{ tick: 0, bpm }], meters: [] });

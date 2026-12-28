@@ -174,7 +174,7 @@ async function startInEditor(drag: EngineEdgeDrag, list: readonly core.Annotatio
   editor.snapTo = drag.snapTo;
   const audioBuffer = makeAudioBuffer(9);
   const made = core.createClipFromSeconds({ audioBuffer, start: 2, duration: 1 });
-  editor.arrangement.setTracks([core.createTrack({ name: 't', clips: [made] })]);
+  editor.arrangement.setTracks([core.createTrack({ name: 't', timebase: 'ticks', clips: [made] })]);
   await tick(2);
   for (const { bpm, tick: at } of drag.tempos) editor.engine.setTempo(bpm, at);
   const track = annotationTrack(drag, list);

@@ -182,7 +182,7 @@ interface AudioClip {
   readonly id: string;
   readonly audioBuffer?: AudioBuffer;
   readonly start: number; // Position on the timeline (seconds)
-  readonly startTick?: number; // Position in ticks (authoritative when present)
+  readonly startTick?: number; // Position in ticks (places the clip on a track in ticks)
   readonly duration: number; // How much of the audio plays (seconds)
   readonly offset: number; // Where in the audio playing starts (seconds)
   readonly sourceDuration: number; // Length of the whole source (seconds)

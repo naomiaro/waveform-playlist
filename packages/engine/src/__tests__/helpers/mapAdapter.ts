@@ -2,7 +2,7 @@
 import { vi } from 'vitest';
 import { tempoOf, type MusicalTime } from '@waveform-playlist/core';
 import type { Arrangement } from '../../arrangement';
-import { EditorEngine } from '../../EditorEngine';
+import { TicksEngine as EditorEngine } from './ticksEngine';
 import type { PlayoutAdapter } from '../../types';
 
 export const single = (bpm: number): MusicalTime => ({ tempos: [{ tick: 0, bpm }], meters: [] });

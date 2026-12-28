@@ -13,6 +13,7 @@ import type {
   DecidedPanLaw,
   ClipId,
   MusicalTime,
+  Timebase,
   TrackId,
 } from '@waveform-playlist/core';
 import {
@@ -39,6 +40,7 @@ import {
   type MoveWithTempo,
 } from './arrangement/attach';
 import {
+  checkedTimebase,
   assertFiniteNumber,
   assertNonNegative,
   assertPositiveFinite,
@@ -106,6 +108,7 @@ export class EditorEngine {
   private _toldRecording = false;
   private _measured: { tracks: readonly ClipTrack[]; duration: number } | null = null;
   private _ppqn: number;
+  private _audioTimebase: Timebase;
   private _adapter: PlayoutAdapter | null;
   private _disposed = false;
   // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
@@ -121,6 +124,7 @@ export class EditorEngine {
     if (options.bpm != null) {
       assertValidTempo(options.bpm, 'EditorEngine: bpm');
     }
+    this._audioTimebase = checkedTimebase(options.audioTimebase ?? 'seconds', 'audioTimebase');
     this._sampleRate = options.sampleRate ?? DEFAULT_SAMPLE_RATE;
     this._zoomLevels = [...(options.zoomLevels ?? DEFAULT_ZOOM_LEVELS)];
     this._adapter = options.adapter ?? null;
@@ -159,6 +163,7 @@ export class EditorEngine {
 
     const timeBase = {
       ppqn: this._ppqn,
+      audioTimebase: () => this._audioTimebase,
       tellTime: (time: MusicalTime, caller?: string) => this._tellTime(time, caller),
       followTempo: (moved: MoveWithTempo) => this._followTempo(moved),
       playback: {
@@ -698,6 +703,14 @@ export class EditorEngine {
     this._arrangement.setMusicalTime({ ...time, tempos }, `setTempo(${bpm})`);
   }
 
+  /**
+   * What places the clips of audio tracks that have no `timebase` of their own
+   * (the option `audioTimebase`). It moves nothing: the next tempo change goes by it.
+   */
+  setAudioTimebase(timebase: Timebase): void {
+    this._audioTimebase = checkedTimebase(timebase, 'setAudioTimebase');
+  }
+
   /** The arrangement's tempos and time signatures, for the adapter. Throws when it cannot play them. */
   private _tellTime(time: MusicalTime, caller = 'setMusicalTime'): void {
     if (!this._loop.canFollow(conversionsOf(time, this._ppqn).ticksToSeconds)) {
@@ -832,7 +845,7 @@ export class EditorEngine {
 
   /**
    * Set the loop, in seconds. It stays on its beats: a tempo change
-   * (`setTempo`) moves `loopStart` and `loopEnd` with the clips.
+   * (`setTempo`) moves `loopStart` and `loopEnd` with the clips placed by ticks.
    */
   setLoopRegion(start: number, end: number): void {
     const s = Math.min(start, end);

@@ -1661,7 +1661,7 @@ describe('EditorEngine', () => {
     });
 
     it('setTracks preserves existing startTick', () => {
-      const engine = new EditorEngine({ bpm: 120, ppqn: 960 });
+      const engine = new EditorEngine({ bpm: 120, ppqn: 960, audioTimebase: 'ticks' });
       engine.setTracks([
         makeTrack('t1', [
           makeClip({
@@ -1677,7 +1677,7 @@ describe('EditorEngine', () => {
     });
 
     it('setTempo recomputes start from startTick', () => {
-      const engine = new EditorEngine({ bpm: 120, ppqn: 960 });
+      const engine = new EditorEngine({ bpm: 120, ppqn: 960, audioTimebase: 'ticks' });
       engine.setTracks([
         makeTrack('t1', [
           makeClip({

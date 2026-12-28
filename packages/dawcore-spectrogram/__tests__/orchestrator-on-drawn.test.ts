@@ -199,11 +199,12 @@ describe('SpectrogramOrchestrator: onDrawn', () => {
     orch.registerCanvas(
       canvas({ canvasId: 'two', chunkIndex: 1, globalPixelOffset: 1000, onDrawn })
     );
+    // Until the second canvas is drawn: how many ticks that takes is the machine's.
+    await vi.waitFor(() => {
+      draws.forEach((draw) => draw.finish());
+      expect(onDrawn).toHaveBeenCalled();
+    });
     await settle();
-    for (let i = 0; i < draws.length || i < 2; i++) {
-      draws[i]?.finish();
-      await settle();
-    }
     expect(onDrawn).toHaveBeenCalledTimes(1);
     expect(errors).not.toHaveBeenCalled();
     expect(warn.mock.calls.flat().join()).toContain('onDrawn');

@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClipFromSeconds, createTrack, type MusicalTime } from '@waveform-playlist/core';
 import { attachPlayback, createArrangement, type RecordingTake } from '../arrangement';
-import { EditorEngine } from '../EditorEngine';
+import { TicksEngine as EditorEngine } from './helpers/ticksEngine';
 import { mapAdapter, single, throwsAt } from './helpers/mapAdapter';
 
 const WHILE_PLAYING =

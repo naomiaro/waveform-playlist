@@ -6,6 +6,7 @@ export * from './musicalTime';
 export * from './tempoMap';
 export * from './clipTimeHelpers';
 export * from './trackKind';
+export * from './timebase';
 export * from './midiClip';
 export * from './spectrogramCanvasId';
 export * from './spectrogramLayers';

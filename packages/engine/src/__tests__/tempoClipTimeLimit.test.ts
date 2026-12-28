@@ -6,7 +6,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { CLIP_TIME_LIMIT_SECONDS, createClipFromSeconds } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
-import { EditorEngine } from '../EditorEngine';
+import { TicksEngine as EditorEngine } from './helpers/ticksEngine';
 import type { PlayoutAdapter } from '../types';
 import { mapAdapter } from './helpers/mapAdapter';
 
