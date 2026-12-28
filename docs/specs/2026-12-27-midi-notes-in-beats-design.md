@@ -20,15 +20,15 @@ Working document: removed from the branch before the merge. "Read" is read in th
 
 ## Owners
 
-| State                                  | Stored where                                    | Who writes it                                               | Owner                  | How others change it                                                                                                        |
-| -------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Notes, in beats                        | `clip.midiNotes`                                | the app, a loader, `<daw-clip>`                             | the arrangement's clip | `updateTrack`, `editor.updateClip()`, the element's `midiNotes`                                                             |
-| Window of a MIDI clip, in three places | the clip's record in `ClipPlaces` (below)       | the arrangement: entry, move, trim, split                   | the arrangement        | `moveClip`, `trimClip`, `splitClip`, `updateTrack`, `<daw-clip>` attributes, `editor.updateClip()`, a typed start or length |
-| Its ticks                              | `startTick`, `durationTicks`, `offsetTicks`     | the arrangement, from the record, at the ppqn of now        | none: a projection     | given on a clip that enters, they are what the record is made from                                                          |
-| Its seconds                            | `start`, `duration`, `offset`, `sourceDuration` | the arrangement, from the record and the tempo              | none: a projection     | given on a clip that enters without ticks, they are what the record is made from                                            |
-| Length of a MIDI clip's source         | nowhere                                         | worked out from the notes and the window (`sourceDuration`) | none: a projection     | not at all                                                                                                                  |
-| Tempos and time signatures             | the arrangement's `KeptTime`                    | `setMusicalTime`, a load, undo and redo of a load           | the arrangement        | `setMusicalTime`, `editor.bpm`, `engine.setTempo()`                                                                         |
-| A note's seconds                       | nowhere                                         | worked out by who plays or draws it                         | none: a projection     | not at all                                                                                                                  |
+| State                                  | Stored where                                    | Who writes it                                               | Owner                  | How others change it                                                                                                             |
+| -------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Notes, in beats                        | `clip.midiNotes`                                | the app, a loader, `<daw-midi-clip>`                        | the arrangement's clip | `updateTrack`, `editor.updateClip()`, the element's `midiNotes`                                                                  |
+| Window of a MIDI clip, in three places | the clip's record in `ClipPlaces` (below)       | the arrangement: entry, move, trim, split                   | the arrangement        | `moveClip`, `trimClip`, `splitClip`, `updateTrack`, `<daw-midi-clip>` attributes, `editor.updateClip()`, a typed start or length |
+| Its ticks                              | `startTick`, `durationTicks`, `offsetTicks`     | the arrangement, from the record, at the ppqn of now        | none: a projection     | given on a clip that enters, they are what the record is made from                                                               |
+| Its seconds                            | `start`, `duration`, `offset`, `sourceDuration` | the arrangement, from the record and the tempo              | none: a projection     | given on a clip that enters without ticks, they are what the record is made from                                                 |
+| Length of a MIDI clip's source         | nowhere                                         | worked out from the notes and the window (`sourceDuration`) | none: a projection     | not at all                                                                                                                       |
+| Tempos and time signatures             | the arrangement's `KeptTime`                    | `setMusicalTime`, a load, undo and redo of a load           | the arrangement        | `setMusicalTime`, `editor.bpm`, `engine.setTempo()`                                                                              |
+| A note's seconds                       | nowhere                                         | worked out by who plays or draws it                         | none: a projection     | not at all                                                                                                                       |
 
 ### The record
 
@@ -68,7 +68,7 @@ With `T(tick)` the song's seconds at a tick, on the clip-time grid:
 
 - One check of the notes in core, for both editors: finite `startBeat` of 0 or more, `durationBeats` above 0, and the pitch and velocity rules dawcore has today (`validMidiNotes`). Today React has none (read), and `NaN` reaches the scheduler. A note of the old shape (`time`, no `startBeat`) gets a message that names the change, once per clip and not once per note.
 - Tick fields are whole numbers of 0 or more; `durationTicks` is at least 1.
-- A clip without `midiNotes` stores neither window field: `<daw-clip>` and `updateTrack` can turn a MIDI clip into an audio clip by copying it. An audio clip's `startTick` stays as it is today.
+- An audio clip stores neither window field: `AudioClip` has none (#1390), and one given from plain JavaScript is left out, as a MIDI clip's `gain` is. An audio clip's `startTick` stays as it is today.
 - A writer that sets seconds leaves the matching tick field out, as dawcore's `_applyClipUpdate` does for `startTick`: it rebuilds the clip from `...oldClip`, so the new fields would ride along stale. One that does not is covered by the next section.
 - A saved song is given back with its tempos before its tracks. `createArrangement` applies them in that order (read).
 
@@ -90,7 +90,7 @@ Known limit: a copy an app took before a tempo change and gives back after it ha
 
 ## Drawing and playing
 
-- Who works out a note's seconds takes the tempo as an input of its cache, not the clip object alone. Run: tempos 120 then 60, against 60 then 120, over a clip of two beats: the same start and length, and the note on beat 1 is at 0.5 s in one and 1 s in the other. Places that would miss it (read): `_placer` keeps the clip object, `adapterSync.ts` sends nothing for the same object, `PianoRollChannel`'s `drawVersion` has no tempo.
+- Every tempo change gives every MIDI clip a new object, also one whose start and length stay. Who draws or plays a clip decides "unchanged" by the object, so nobody needs the tempo as an input of a cache. Run: tempos 120 then 60, against 60 then 120, over a clip of two beats: the same start and length, and the note on beat 1 is at 0.5 s in one and 1 s in the other. Places that would miss it with the object kept (read): `_placer`, `adapterSync.ts`, `PianoRollChannel`'s `drawVersion`.
 - Tempo changes are refused while something plays (#1384), so a play that runs has no note to move.
 
 ## Who reads or writes a note's seconds or a MIDI clip's window (read)
@@ -99,7 +99,7 @@ Known limit: a copy an app took before a tempo change and gives back after it ha
 - engine: `arrangement/Arrangement.ts` (entry, tempo change, attach), `ticks.ts`, `places.ts`, `clipEdits.ts`, `clipEditing.ts` (also a writer: typed start and length), `validate.ts`, `operations/clipOperations.ts`, `adapterSync.ts`; `exportMidi.ts` reads the clip's seconds only, not its notes' times
 - playout: `midiTrackParts.ts`, `midiPart.ts`, `midiRender.ts`, `midiWindow.ts`, `MidiToneTrack.ts`, `SoundFontToneTrack.ts`, `TonePlayoutAdapter.ts`, the exported `MidiClipInfo`
 - browser and ui-components: `derivePeaks.ts`, `TrackRows.tsx` (`clipOffsetSeconds` from `offsetSamples`), `ClipPeaks` in `WebAudioProvider.tsx`, `ClipCollisionModifier.ts`, `boundaryTrim.ts`, `useClipSplitting.ts`, `useClipDragHandlers.ts`, `ChannelWithProgress`, `SmartChannel`, `PianoRollChannel`
-- dawcore: `daw-clip`, `daw-editor`, `daw-piano-roll`, `track-entry.ts`, `clip-rehome.ts`, `element-links.ts`, `midi-loader.ts`, `types.ts`, `clip-pointer-handler.ts`, `split-handler.ts`, `export-audio.ts`
+- dawcore: `daw-midi-clip`, `clip-element`, `daw-editor`, `daw-piano-roll`, `track-entry.ts`, `clip-rehome.ts`, `element-links.ts`, `midi-loader.ts`, `types.ts`, `clip-pointer-handler.ts`, `split-handler.ts`, `export-audio.ts`
 - `@dawcore/midi`: the parser and `loadMidiTracks`
 - examples and debug: `examples/tone-transport/song.ts`, `examples/dawcore-tone/midi.html`, `midi-load.html` and `soundfont.html` (both write `result.bpm` and `result.timeSignature` back into the editor), `debug/midi-playback-test.html`, `debug/standalone-midi/src/App.tsx`
 - website: `MidiExample.tsx`, `midiLoading.ts`, `pages/examples/midi.tsx`
@@ -143,4 +143,4 @@ Reading clip files is not part of 1c.
 
 ## A clip with no length
 
-#1126 comes first and gives MIDI clips a type of their own, `MidiClip`. A loader knows no tempo of the song, so it cannot fill `duration` in seconds; the file's own tempos are wrong in a song with others, and `durationTicks` needs the engine's ppqn. With `MidiClip` its times can be left out where a clip enters without touching `AudioClip`, and `getTracks()` always returns a full clip. Whether that is a second type or `createMidiClip`'s options is settled when #1126 is merged.
+A loader knows no tempo of the song, so it cannot fill `duration` in seconds; the file's own tempos are wrong in a song with others, and `durationTicks` needs the engine's ppqn. #1390 has given MIDI clips a type of their own. Proposed: what `createMidiClip` and the loaders make is a `NewMidiClip`, a `MidiClip` whose times may be missing, as a `LoadingClip`'s may. The arrangement takes one wherever it takes a clip and fills the times in; `getTracks()` always gives a full `MidiClip`. To be confirmed by the maintainer before it is built.
